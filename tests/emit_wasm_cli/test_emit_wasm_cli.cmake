@@ -65,7 +65,8 @@ file(MAKE_DIRECTORY "${TEST_DIR}/checked_price" "${TEST_DIR}/unsupported_price"
     "${TEST_DIR}/and_withdrawal" "${TEST_DIR}/and_or"
     "${TEST_DIR}/and_nested" "${TEST_DIR}/and_computed" "${TEST_DIR}/discount"
     "${TEST_DIR}/or_computed" "${TEST_DIR}/or_lookalike"
-    "${TEST_DIR}/invoice" "${TEST_DIR}/ensure_gt" "${TEST_DIR}/mixed_contracts")
+    "${TEST_DIR}/invoice" "${TEST_DIR}/ensure_gt" "${TEST_DIR}/mixed_contracts"
+    "${TEST_DIR}/mixed_compound")
 file(WRITE "${TEST_DIR}/checked_price/main.sol"
     "module example.checked_price\n@entry\npublic function launch(price: Int64, quantity: Int64) -> Int64 effects { pure } requires { quantity >= 0 } { return price * quantity }\n")
 file(WRITE "${TEST_DIR}/unsupported_price/main.sol"
@@ -104,6 +105,8 @@ file(WRITE "${TEST_DIR}/ensure_gt/main.sol"
     "module example.ensure_gt\n@entry\npublic function launch(subtotal: Int64, discount: Int64) -> Int64 effects { pure } ensures { result > 0 } { return subtotal - discount }\n")
 file(WRITE "${TEST_DIR}/mixed_contracts/main.sol"
     "module example.mixed_contracts\n@entry\npublic function launch(subtotal: Int64, discount: Int64) -> Int64 effects { pure } requires { subtotal >= 0 } ensures { result >= 0 } { return subtotal - discount }\n")
+file(WRITE "${TEST_DIR}/mixed_compound/main.sol"
+    "module example.mixed_compound\n@entry\npublic function launch(subtotal: Int64, discount: Int64) -> Int64 effects { pure } requires { subtotal >= 0 && discount >= 0 } ensures { result >= 0 } { return subtotal - discount }\n")
 run_case(checked_price 0 "${TEST_DIR}/checked_price" -o "${TEST_DIR}/checked_price.wasm")
 run_case(withdrawal 0 "${TEST_DIR}/withdrawal" -o "${TEST_DIR}/withdrawal.wasm")
 run_case(reversed_withdrawal 0 "${TEST_DIR}/reversed_withdrawal" -o "${TEST_DIR}/reversed_withdrawal.wasm")
@@ -112,7 +115,8 @@ run_case(strict_literal 0 "${TEST_DIR}/strict_literal" -o "${TEST_DIR}/strict_li
 run_case(and_withdrawal 0 "${TEST_DIR}/and_withdrawal" -o "${TEST_DIR}/and_withdrawal.wasm")
 run_case(discount 0 "${TEST_DIR}/discount" -o "${TEST_DIR}/discount.wasm")
 run_case(invoice 0 "${TEST_DIR}/invoice" -o "${TEST_DIR}/invoice.wasm")
-foreach(shape IN ITEMS and_or and_nested and_computed or_computed or_lookalike ensure_gt mixed_contracts)
+run_case(mixed_contracts 0 "${TEST_DIR}/mixed_contracts" -o "${TEST_DIR}/mixed_contracts.wasm")
+foreach(shape IN ITEMS and_or and_nested and_computed or_computed or_lookalike ensure_gt mixed_compound)
     run_case(${shape} 1 "${TEST_DIR}/${shape}" -o "${TEST_DIR}/${shape}.wasm")
     if(NOT ${shape}_error MATCHES "unsupported scalar Wasm closure"
         OR EXISTS "${TEST_DIR}/${shape}.wasm")
@@ -345,6 +349,29 @@ assert.strictEqual(invoice.run(500n, 125n), 375n);
 assert.strictEqual(invoice.code.value, 0);
 assert.strictEqual(invoice.site.value, 0);
 console.log(`invoice: ensure 14/${ensureSite}, zero 0/0, overflow 2/${arithmeticSite}, success 375/0/0`);
+const composed = load(process.argv[9]);
+assert.strictEqual(composed.run(-9223372036854775808n, 1n), 0n);
+assert.strictEqual(composed.code.value, 13);
+assert.ok(composed.site.value > 0);
+const preSite = composed.site.value;
+assert.strictEqual(composed.run(100n, 125n), 0n);
+assert.strictEqual(composed.code.value, 14);
+assert.ok(composed.site.value > 0);
+const postSite = composed.site.value;
+assert.notStrictEqual(preSite, postSite);
+assert.strictEqual(composed.run(9223372036854775807n, -1n), 0n);
+assert.strictEqual(composed.code.value, 2);
+assert.ok(composed.site.value > 0);
+const composedArithmeticSite = composed.site.value;
+assert.notStrictEqual(composedArithmeticSite, preSite);
+assert.notStrictEqual(composedArithmeticSite, postSite);
+assert.strictEqual(composed.run(100n, 100n), 0n);
+assert.strictEqual(composed.code.value, 0);
+assert.strictEqual(composed.site.value, 0);
+assert.strictEqual(composed.run(500n, 125n), 375n);
+assert.strictEqual(composed.code.value, 0);
+assert.strictEqual(composed.site.value, 0);
+console.log(`composed: require 13/${preSite}, ensure 14/${postSite}, overflow 2/${composedArithmeticSite}, zero 0/0, success 375/0/0`);
 ]=])
     execute_process(COMMAND ${node_command} "${TEST_DIR}/withdrawal.js"
         "${TEST_DIR}/withdrawal.wasm" "${TEST_DIR}/reversed_withdrawal.wasm"
@@ -352,6 +379,7 @@ console.log(`invoice: ensure 14/${ensureSite}, zero 0/0, overflow 2/${arithmetic
         "${TEST_DIR}/and_withdrawal.wasm"
         "${TEST_DIR}/discount.wasm"
         "${TEST_DIR}/invoice.wasm"
+        "${TEST_DIR}/mixed_contracts.wasm"
         RESULT_VARIABLE withdrawal_node_result OUTPUT_VARIABLE withdrawal_node_out
         ERROR_VARIABLE withdrawal_node_err)
     file(WRITE "${TEST_DIR}/withdrawal_node.stdout" "${withdrawal_node_out}")

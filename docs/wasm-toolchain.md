@@ -139,8 +139,9 @@ unsupported.
 Alternatively, one `ensures { result >= <Int64 literal> }` may check the
 computed `Int64` result of a two-input entry without calls or snapshots.
 A false postcondition returns the sentinel and publishes ensure-violation
-code 14; arithmetic failures retain their earlier failure packet. Mixed
-preconditions and postconditions remain unsupported.
+code 14; arithmetic failures retain their earlier failure packet. One such
+postcondition may be paired with one supported single-comparison precondition;
+mixed compound preconditions and other contract combinations remain unsupported.
 
 P4.2 uses the P4.1 opt-in Binaryen 129/Wasmtime 49.0.1 toolchain to emit and validate authenticated P3.6 **whole scalar direct-call closures**. It supports `Int64`, `Bool`, and Unit constants and parameters; SSA values/block parameters and parallel edges; whole-local and temporary lifetime; arbitrary dispatcher CFG and loops; infallible plus checked unary/binary/compound operations with no Wasm traps; direct ordinary internal owned-scalar calls; VALUE/Unit normal/failure dispatch; and returns.
 
