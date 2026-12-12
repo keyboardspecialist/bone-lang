@@ -1,10 +1,11 @@
 #include "support/native_progress.h"
-#define main sol_test_body
+#define main sol_scalar_suite
 #include "wasm_scalar_internal.h"
 #include "support/scalar_progress.h"
 #include "sol/package.h"
 
 #include <errno.h>
+#include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -120,7 +121,84 @@ static int provenance_cmp(const Provenance*a,const Provenance*b){if(a->tag!=b->t
 static bool u32le(const uint8_t*b,size_t n,size_t*at,uint32_t*out){if(*at>n||n-*at<4)return false;*out=(uint32_t)b[*at]|(uint32_t)b[*at+1]<<8|(uint32_t)b[*at+2]<<16|(uint32_t)b[*at+3]<<24;*at+=4;return true;}
 static bool path_clean(const uint8_t*p,size_t n){if(n==0||p[0]=='/')return false;for(size_t i=1;i<n;i++)if(p[i-1]=='.'&&p[i]=='.')return false;return true;}
 static bool provenance_decode(const SolWasmBackendBytes*b,Provenance*out,size_t cap,size_t*count){size_t at=8,found=0;*count=0;if(b->count<8||memcmp(b->bytes,"\0asm\1\0\0\0",8))return false;while(at<b->count){uint32_t length;if(at>=b->count)return false;uint8_t id=b->bytes[at++];if(!uleb(b->bytes,b->count,&at,&length)||length>b->count-at)return false;size_t end=at+length;if(id!=0){at=end;continue;}uint32_t name;if(!uleb(b->bytes,end,&at,&name)||name>end-at||name!=strlen(SOL_WASM_SCALAR_PROVENANCE_SECTION)||memcmp(b->bytes+at,SOL_WASM_SCALAR_PROVENANCE_SECTION,name)){at=end;continue;}at+=name;if(++found!=1||end-at<12||memcmp(b->bytes+at,"P42P",4))return false;at+=4;uint32_t version,records;if(!u32le(b->bytes,end,&at,&version)||!u32le(b->bytes,end,&at,&records)||version!=1||records>cap)return false;for(uint32_t i=0;i<records;i++){Provenance*r=&out[i];if(end-at<4)return false;r->tag=b->bytes[at++];r->kind=b->bytes[at++];if(b->bytes[at++]||b->bytes[at++])return false;if(!u32le(b->bytes,end,&at,&r->path_length)||r->path_length>end-at)return false;r->path=b->bytes+at;at+=r->path_length;if(!u32le(b->bytes,end,&at,&r->start)||!u32le(b->bytes,end,&at,&r->end)||!u32le(b->bytes,end,&at,&r->symbol_length)||r->symbol_length>end-at)return false;r->symbol=b->bytes+at;at+=r->symbol_length;if(!u32le(b->bytes,end,&at,&r->ordinal)||!path_clean(r->path,r->path_length))return false;if(i&&provenance_cmp(&out[i-1],r)>=0)return false;}if(at!=end)return false;*count=records;}return found==1;}
-static bool invoke_named(const SolWasmBackendBytes*b,const char*entry,int64_t value,int32_t code,int32_t site){wasm_engine_t*e=wasm_engine_new();wasm_store_t*s=e?wasm_store_new(e):NULL;wasm_byte_vec_t bytes={b->count,(wasm_byte_t*)b->bytes};wasm_module_t*m=s?wasm_module_new(s,&bytes):NULL;wasm_exporttype_vec_t types;wasm_importtype_vec_t imports;wasm_extern_vec_t exports=WASM_EMPTY_VEC,none=WASM_EMPTY_VEC;wasm_trap_t*t=NULL;wasm_instance_t*i=NULL;size_t fi=SIZE_MAX,ci=SIZE_MAX,si=SIZE_MAX;bool ok=m!=NULL;if(ok){wasm_module_imports(m,&imports);ok=imports.size==0;wasm_importtype_vec_delete(&imports);wasm_module_exports(m,&types);for(size_t q=0;q<types.size;q++){const wasm_name_t*n=wasm_exporttype_name(types.data[q]);wasm_externkind_t k=wasm_externtype_kind(wasm_exporttype_type(types.data[q]));if(name_equal(n,entry)){if(k!=WASM_EXTERN_FUNC||fi!=SIZE_MAX)ok=false;fi=q;}if(name_equal(n,SOL_WASM_SCALAR_FAILURE_CODE_EXPORT)){if(k!=WASM_EXTERN_GLOBAL||ci!=SIZE_MAX)ok=false;ci=q;}if(name_equal(n,SOL_WASM_SCALAR_FAILURE_SITE_EXPORT)){if(k!=WASM_EXTERN_GLOBAL||si!=SIZE_MAX)ok=false;si=q;}}ok=ok&&fi!=SIZE_MAX&&ci!=SIZE_MAX&&si!=SIZE_MAX;wasm_exporttype_vec_delete(&types);}if(ok)i=wasm_instance_new(s,m,&none,&t);if(t){wasm_trap_delete(t);t=NULL;ok=false;}if(ok&&i){wasm_instance_exports(i,&exports);wasm_func_t*f=wasm_extern_as_func(exports.data[fi]);wasm_global_t*c=wasm_extern_as_global(exports.data[ci]),*z=wasm_extern_as_global(exports.data[si]);wasm_functype_t*ft=f?wasm_func_type(f):NULL;const wasm_valtype_vec_t*ps=ft?wasm_functype_params(ft):NULL,*rs=ft?wasm_functype_results(ft):NULL;wasm_val_t out[1],x,y;wasm_val_vec_t a=WASM_EMPTY_VEC,r=WASM_ARRAY_VEC(out);ok=f&&c&&z&&ps->size==0&&rs->size==1&&wasm_valtype_kind(rs->data[0])==WASM_I64;if(ok)t=wasm_func_call(f,&a,&r);if(t){wasm_trap_delete(t);t=NULL;ok=false;}if(ok){wasm_global_get(c,&x);wasm_global_get(z,&y);ok=out[0].kind==WASM_I64&&out[0].of.i64==value&&x.kind==WASM_I32&&y.kind==WASM_I32&&x.of.i32==code&&y.of.i32==site;}if(ft)wasm_functype_delete(ft);}wasm_extern_vec_delete(&exports);if(i)wasm_instance_delete(i);if(m)wasm_module_delete(m);if(s)wasm_store_delete(s);if(e)wasm_engine_delete(e);return ok;}
+static bool invoke_named_observed(const SolWasmBackendBytes *b, const char *entry,
+    int32_t code, int32_t site, int64_t *observed) {
+    wasm_engine_t *e = wasm_engine_new();
+    wasm_store_t *s = e ? wasm_store_new(e) : NULL;
+    wasm_byte_vec_t bytes = {b->count, (wasm_byte_t *)b->bytes};
+    wasm_module_t *m = s ? wasm_module_new(s, &bytes) : NULL;
+    wasm_exporttype_vec_t types;
+    wasm_importtype_vec_t imports;
+    wasm_extern_vec_t exports = WASM_EMPTY_VEC, none = WASM_EMPTY_VEC;
+    wasm_trap_t *t = NULL;
+    wasm_instance_t *i = NULL;
+    size_t fi = SIZE_MAX, ci = SIZE_MAX, si = SIZE_MAX;
+    bool ok = m != NULL;
+    if (ok) {
+        wasm_module_imports(m, &imports);
+        ok = imports.size == 0;
+        wasm_importtype_vec_delete(&imports);
+        wasm_module_exports(m, &types);
+        for (size_t q = 0; q < types.size; ++q) {
+            const wasm_name_t *n = wasm_exporttype_name(types.data[q]);
+            wasm_externkind_t k = wasm_externtype_kind(wasm_exporttype_type(types.data[q]));
+            if (name_equal(n, entry)) {
+                if (k != WASM_EXTERN_FUNC || fi != SIZE_MAX) ok = false;
+                fi = q;
+            }
+            if (name_equal(n, SOL_WASM_SCALAR_FAILURE_CODE_EXPORT)) {
+                if (k != WASM_EXTERN_GLOBAL || ci != SIZE_MAX) ok = false;
+                ci = q;
+            }
+            if (name_equal(n, SOL_WASM_SCALAR_FAILURE_SITE_EXPORT)) {
+                if (k != WASM_EXTERN_GLOBAL || si != SIZE_MAX) ok = false;
+                si = q;
+            }
+        }
+        ok = ok && fi != SIZE_MAX && ci != SIZE_MAX && si != SIZE_MAX;
+        wasm_exporttype_vec_delete(&types);
+    }
+    if (ok) i = wasm_instance_new(s, m, &none, &t);
+    if (t) { wasm_trap_delete(t); t = NULL; ok = false; }
+    if (ok && !i) ok = false;
+    if (ok) {
+        wasm_instance_exports(i, &exports);
+        ok = fi < exports.size && ci < exports.size && si < exports.size;
+        if (ok) {
+            wasm_func_t *f = wasm_extern_as_func(exports.data[fi]);
+            wasm_global_t *c = wasm_extern_as_global(exports.data[ci]);
+            wasm_global_t *z = wasm_extern_as_global(exports.data[si]);
+            wasm_functype_t *ft = f ? wasm_func_type(f) : NULL;
+            const wasm_valtype_vec_t *ps = ft ? wasm_functype_params(ft) : NULL;
+            const wasm_valtype_vec_t *rs = ft ? wasm_functype_results(ft) : NULL;
+            wasm_val_t out[1], x, y;
+            wasm_val_vec_t a = WASM_EMPTY_VEC, r = WASM_ARRAY_VEC(out);
+            ok = f && c && z && ps && rs && ps->size == 0 && rs->size == 1
+                && wasm_valtype_kind(rs->data[0]) == WASM_I64;
+            if (ok) t = wasm_func_call(f, &a, &r);
+            if (t) { wasm_trap_delete(t); t = NULL; ok = false; }
+            if (ok) {
+                wasm_global_get(c, &x);
+                wasm_global_get(z, &y);
+                ok = out[0].kind == WASM_I64 && x.kind == WASM_I32
+                    && y.kind == WASM_I32 && x.of.i32 == code && y.of.i32 == site;
+                if (ok) *observed = out[0].of.i64;
+            }
+            if (ft) wasm_functype_delete(ft);
+        }
+    }
+    wasm_extern_vec_delete(&exports);
+    if (i) wasm_instance_delete(i);
+    if (m) wasm_module_delete(m);
+    if (s) wasm_store_delete(s);
+    if (e) wasm_engine_delete(e);
+    return ok;
+}
+static bool invoke_named(const SolWasmBackendBytes *b, const char *entry,
+    int64_t value, int32_t code, int32_t site) {
+    int64_t observed;
+    return invoke_named_observed(b, entry, code, site, &observed) && observed == value;
+}
 
 static bool failure_for(const Pipeline*,SolMirOperationOpcode,bool,size_t*,size_t*);
 static bool failure_record(const Pipeline*,const Provenance*,size_t,size_t,size_t*);
@@ -419,4 +497,32 @@ static void test_allocation_sweep(void) {
 
 int main(void) { SolWasmScalarOutput output;sol_wasm_scalar_output_init(&output);CHECK(sol_wasm_scalar_build_scalar(NULL,&output,NULL)==SOL_WASM_SCALAR_INVALID_ARGUMENT);CHECK(sol_wasm_scalar_validate_scalar(NULL)==SOL_WASM_SCALAR_INVALID_ARGUMENT);SolWasmBackendBytes malformed={(uint8_t*)"x",1};CHECK(sol_wasm_scalar_validate_scalar(&malformed)==SOL_WASM_SCALAR_WASMTIME_VALIDATION_FAILED);CHECK(sol_wasm_scalar_test_parallel_moves());CHECK(sol_wasm_scalar_test_rejects_capture_snapshot());CHECK(sol_wasm_scalar_test_rejects_resume_failure());CHECK(sol_wasm_scalar_test_size_add_overflow());sol_wasm_scalar_output_free(&output);test_limits_and_usage();test_call_scratch_limit();test_final_acceptance();test_allocation_sweep();test_fixture("p42_scalar","launch",SOL_MIR_PROGRAM_ROOT_ENTRY,29);test_fixture("p42_scalar_zero_loop","launch",SOL_MIR_PROGRAM_ROOT_ENTRY,31);test_fixture("p42_scalar_checked","launch",SOL_MIR_PROGRAM_ROOT_ENTRY,42);test_fixture("p42_scalar_compound","launch",SOL_MIR_PROGRAM_ROOT_ENTRY,42);test_fixture("p42_scalar_sub_success","launch",SOL_MIR_PROGRAM_ROOT_ENTRY,-5);test_fixture("p42_scalar_div_success","launch",SOL_MIR_PROGRAM_ROOT_ENTRY,-4);test_fixture("p42_scalar_rem_success","launch",SOL_MIR_PROGRAM_ROOT_ENTRY,-1);test_fixture("p42_scalar_mul_success","launch",SOL_MIR_PROGRAM_ROOT_ENTRY,0);test_fixture("p42_scalar_mul_signed","launch",SOL_MIR_PROGRAM_ROOT_ENTRY,-12);test_fixture("p42_scalar_neg_success","launch",SOL_MIR_PROGRAM_ROOT_ENTRY,-7);test_fixture("p42_scalar_compound_div","launch",SOL_MIR_PROGRAM_ROOT_ENTRY,4);test_fixture("p42_scalar_internal","scalar",SOL_MIR_PROGRAM_ROOT_INTERNAL_FIXTURE,0);test_rejections();test_compound_rejection();test_compound_overflow();test_arithmetic_failure("p42_scalar_add_overflow",SOL_MIR_OPERATION_I64_ADD,false,2);test_arithmetic_failure("p42_scalar_sub_overflow",SOL_MIR_OPERATION_I64_SUB,false,2);test_arithmetic_failure("p42_scalar_mul_overflow",SOL_MIR_OPERATION_I64_MUL,false,2);test_arithmetic_failure("p42_scalar_neg_overflow",SOL_MIR_OPERATION_I64_NEG,false,2);test_arithmetic_failure("p42_scalar_divzero",SOL_MIR_OPERATION_I64_DIV,false,3);test_arithmetic_failure("p42_scalar_remzero",SOL_MIR_OPERATION_I64_REM,false,3);test_arithmetic_failure("p42_scalar_div_overflow",SOL_MIR_OPERATION_I64_DIV,false,2);test_arithmetic_failure("p42_scalar_rem_overflow",SOL_MIR_OPERATION_I64_REM,false,2);test_arithmetic_failure("p42_scalar_compound_divzero",SOL_MIR_OPERATION_I64_DIV,true,3);test_rejected_fixture("p42_scalar_panic");test_call_catalog("p42_scalar_call",false,1,7);test_call_catalog("p42_scalar_call_args",false,1,5);test_call_catalog("p42_scalar_call_nested",false,2,19);test_call_catalog("p42_scalar_call_unit",false,1,0);test_call_catalog("p42_scalar_call_repeated",false,1,23);test_call_catalog("p42_scalar_call_cycle",true,0,0);test_provenance_limit();test_relocated_canonicality();test_internal_root_order();test_call_failure_fixture();test_call_failure_reset();test_call_depth_boundary(64,SOL_WASM_SCALAR_OK);test_call_depth_boundary(65,SOL_WASM_SCALAR_UNSUPPORTED_CLOSURE);test_call_root_order();return failures==0?0:1;}
 #undef main
-SOL_TEST_ENTRY("wasm_scalar")
+static int sol_test_body(int argc, char **argv) {
+    if (argc == 1) return sol_scalar_suite();
+    if (argc != 3 || strcmp(argv[1], "--run-package") || argv[2][0] != '/') {
+        fprintf(stderr, "usage: %s [--run-package <absolute-package-dir>]\n", argv[0]);
+        return 1;
+    }
+
+    Fixture f;
+    Pipeline p;
+    SolWasmScalarOutput output;
+    int64_t observed = 0;
+    fixture_init(&f);
+    pipeline_init(&p);
+    sol_wasm_scalar_output_init(&output);
+    bool ok = build_entry_bytes(argv[2], &output, &f, &p);
+    if (!ok) {
+        fprintf(stderr, "package loading, lowering, or scalar Wasm build failed\n");
+    } else if (!invoke_named_observed(&output.bytes, p.n.entries[0].symbol.bytes, 0, 0,
+        &observed)) {
+        fprintf(stderr, "scalar Wasm invocation failed\n");
+        ok = false;
+    }
+    sol_wasm_scalar_output_free(&output);
+    pipeline_free(&p);
+    fixture_free(&f);
+    if (!ok) return 1;
+    return printf("%" PRId64 "\n", observed) < 0 ? 1 : 0;
+}
+SOL_TEST_ARGV_ENTRY("wasm_scalar")
