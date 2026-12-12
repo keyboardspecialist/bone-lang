@@ -58,6 +58,7 @@ if(NOT WASM_ENABLED)
 endif()
 
 run_case(price 0 "${TEST_DIR}/price" -o "${TEST_DIR}/price.wasm")
+run_case(shared_invoice 0 "${FIXTURE_DIR}/../run_cli/scalar_invoice" -o "${TEST_DIR}/shared_invoice.wasm")
 file(MAKE_DIRECTORY "${TEST_DIR}/checked_price" "${TEST_DIR}/unsupported_price"
     "${TEST_DIR}/withdrawal" "${TEST_DIR}/reversed_withdrawal" "${TEST_DIR}/duplicate_formal"
     "${TEST_DIR}/duration" "${TEST_DIR}/strict_literal"
@@ -479,6 +480,15 @@ assert.strictEqual(unitPrice.run(1000n, 4n), 250n);
 assert.strictEqual(unitPrice.code.value, 0);
 assert.strictEqual(unitPrice.site.value, 0);
 console.log(`unit price: guarded 12/${guardSite} twice, success 250/0/0`);
+const sharedInvoice = load(process.argv[13]);
+for (const [subtotal, discount, expected] of [[7200n, 500n, 6700n], [5600n, 200n, 5400n]]) {
+    sharedInvoice.code.value = 7; sharedInvoice.site.value = 9;
+    const result = sharedInvoice.run(subtotal, discount);
+    assert.strictEqual(result, expected);
+    assert.strictEqual(sharedInvoice.code.value, 0);
+    assert.strictEqual(sharedInvoice.site.value, 0);
+    console.log(`shared invoice: ${result}/0/0`);
+}
 ]=])
     execute_process(COMMAND ${node_command} "${TEST_DIR}/withdrawal.js"
         "${TEST_DIR}/withdrawal.wasm" "${TEST_DIR}/reversed_withdrawal.wasm"
@@ -490,6 +500,7 @@ console.log(`unit price: guarded 12/${guardSite} twice, success 250/0/0`);
         "${TEST_DIR}/helper_invoice.wasm"
         "${TEST_DIR}/account_credit.wasm"
         "${TEST_DIR}/unit_price_guard.wasm"
+        "${TEST_DIR}/shared_invoice.wasm"
         RESULT_VARIABLE withdrawal_node_result OUTPUT_VARIABLE withdrawal_node_out
         ERROR_VARIABLE withdrawal_node_err)
     file(WRITE "${TEST_DIR}/withdrawal_node.stdout" "${withdrawal_node_out}")

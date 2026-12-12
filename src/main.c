@@ -6,6 +6,7 @@
 #include "sol/interpreter.h"
 #include "sol/package.h"
 #include "sol/source.h"
+#include "validated_ir_internal.h"
 
 #ifdef SOL_CLI_HAS_WASM
 #include "emit_wasm_cli.h"
@@ -13,6 +14,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <inttypes.h>
 #include <signal.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -27,7 +29,7 @@ static void sol_print_usage(FILE *stream) {
         "       sol inspect <file.sol|package-directory>\n"
         "       sol effects [--diagnostic-format=human|json] <file.sol|package-directory>\n"
         "       sol test [--diagnostic-format=human|json] <file.sol|package-directory>\n"
-        "       sol run [--diagnostic-format=human|json] [--config=KEY=VALUE] <file.sol|package-directory> [-- arguments...]\n"
+        "       sol run [--diagnostic-format=human|json] [--config=KEY=VALUE | --i64=VALUE ...] <file.sol|package-directory> [-- arguments...]\n"
         "       sol emit-wasm <package-directory> -o <file>\n"
         "       sol fmt [--check|--stdout] <file.sol|package-directory>\n"
         "       sol --version\n",
@@ -919,11 +921,32 @@ static bool sol_run_wire_host(
     return true;
 }
 
-static int sol_run_path(const char *path, bool json, SolRunHost *host) {
+static bool sol_run_parse_i64(const char *text, int64_t *value) {
+    bool negative = *text == '-';
+    if (negative) ++text;
+    uint64_t limit = negative ? (uint64_t)INT64_MAX + 1 : (uint64_t)INT64_MAX;
+    uint64_t magnitude = 0;
+    size_t digits = 0;
+    for (; *text != '\0'; ++text) {
+        if (*text < '0' || *text > '9' || ++digits > 19) return false;
+        unsigned int digit = (unsigned int)(*text - '0');
+        if (magnitude > (limit - digit) / 10) return false;
+        magnitude = magnitude * 10 + digit;
+    }
+    if (digits == 0) return false;
+    *value = negative ? (magnitude == (uint64_t)INT64_MAX + 1
+        ? INT64_MIN : -(int64_t)magnitude) : (int64_t)magnitude;
+    return true;
+}
+
+static int sol_run_path(const char *path, bool json, SolRunHost *host,
+    const int64_t *scalars, size_t scalar_count) {
     SolCompilationSession *session = sol_compilation_create();
     if (session == NULL) return sol_cli_infrastructure_failure(path, json,
         "compilation stopped because the compiler ran out of memory");
-    SolCompilationOutcome outcome = sol_compilation_compile_path(session, path);
+    SolCompilationOutcome outcome = scalar_count == 0
+        ? sol_compilation_compile_path(session, path)
+        : sol_compilation_compile_run_i64_path(session, path);
     SolCompilationSummary summary;
     if (!sol_compilation_summary(session, &summary)) {
         sol_compilation_free(session);
@@ -964,6 +987,33 @@ static int sol_run_path(const char *path, bool json, SolRunHost *host) {
             "package declares no @entry function", path, host);
         sol_validated_ir_free(validated);
         return 1;
+    }
+    if (scalar_count != 0) {
+        SolInterpreterResult result;
+        bool executed = sol_validated_ir_interpret_run_i64(
+            validated, scalars, scalar_count, &result);
+        int status = 1;
+        if (!executed && result.diagnostic.code == SOL_INTERPRETER_INVALID_REQUEST) {
+            sol_run_render_application_error(json, "SOL-RUN-004",
+                result.diagnostic.message, path, host);
+        } else if (!executed) {
+            sol_run_render_runtime_error(json, &result, host);
+        } else if (result.value.kind != SOL_INTERPRETER_VALUE_INT64) {
+            sol_run_render_application_error(json, "SOL-RUN-004",
+                "entrypoint did not return Int64", path, host);
+        } else {
+            status = 0;
+            if (json) {
+                sol_run_json_prefix(stdout, "returned", host);
+                fprintf(stdout, ",\"exit_status\":0,\"value\":\"%" PRId64
+                    "\",\"diagnostic\":null}\n", result.value.as.integer);
+            } else {
+                fprintf(stdout, "%" PRId64 "\n", result.value.as.integer);
+            }
+        }
+        sol_interpreter_result_free(&result);
+        sol_validated_ir_free(validated);
+        return status;
     }
     SolHostRegistry *registry = sol_host_registry_create(validated);
     if (registry == NULL || !sol_run_wire_host(validated, registry, host)) {
@@ -1245,6 +1295,8 @@ static int sol_main(int argc, char **argv) {
         SolRunConfiguration configuration[SOL_RUN_INPUT_LIMIT];
         size_t configuration_count = 0;
         size_t configuration_bytes = 0;
+        int64_t scalars[2];
+        size_t scalar_count = 0;
         for (int index = 2; index < argc; ++index) {
             const char *current = argv[index];
             if (arguments_started) {
@@ -1261,12 +1313,20 @@ static int sol_main(int argc, char **argv) {
                     fputs("sol: run requires a source path before '--'\n", stderr);
                     return 2;
                 }
+                if (scalar_count != 0) {
+                    fputs("sol: --i64 cannot be combined with '--'\n", stderr);
+                    return 2;
+                }
                 arguments_started = true;
             } else if (strcmp(current, "--diagnostic-format=json") == 0) {
                 json = true;
             } else if (strcmp(current, "--diagnostic-format=human") == 0) {
                 json = false;
             } else if (strncmp(current, "--config=", 9) == 0) {
+                if (scalar_count != 0) {
+                    fputs("sol: --i64 cannot be combined with --config\n", stderr);
+                    return 2;
+                }
                 const char *entry = current + 9;
                 const char *equal = strchr(entry, '=');
                 if (equal == NULL || equal == entry) {
@@ -1296,6 +1356,17 @@ static int sol_main(int argc, char **argv) {
                     .value_length = value_length,
                 };
                 configuration_bytes += key_length + value_length;
+            } else if (strncmp(current, "--i64=", 6) == 0) {
+                if (configuration_count != 0) {
+                    fputs("sol: --i64 cannot be combined with --config\n", stderr);
+                    return 2;
+                }
+                if (scalar_count == 2
+                    || !sol_run_parse_i64(current + 6, &scalars[scalar_count])) {
+                    fputs("sol: --i64 requires one or two valid signed decimal Int64 values\n", stderr);
+                    return 2;
+                }
+                ++scalar_count;
             } else if (current[0] == '-') {
                 fprintf(stderr, "sol: unknown option '%s'\n", current);
                 return 2;
@@ -1347,7 +1418,7 @@ static int sol_main(int argc, char **argv) {
                 },
             };
         }
-        int result = sol_run_path(path, json, &host);
+        int result = sol_run_path(path, json, &host, scalars, scalar_count);
         free(host.console);
         free(host.configuration_values);
         free(host.argument_values);

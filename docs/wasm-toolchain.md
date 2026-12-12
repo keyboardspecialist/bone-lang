@@ -124,8 +124,9 @@ convention below; export names and that convention are not a stable ABI.
 The provisional exported Wasm function takes its `i64` parameters in declaration
 order and returns an `i64`. Node callers pass and receive BigInts. Both failure
 globals are reset on every call, including repeated calls on the same instance.
-This provisional CLI scope does not add scalar input support to `sol run` or
-public contract lowering.
+The independent private `sol run --i64=VALUE` interpreter mode is described in
+[compiler status](compiler-status.md); it does not make this convention a public
+Wasm ABI or add public contract lowering.
 
 One narrow scalar-entry exception supports a single `requires` comparing an
 owned `Int64` formal with an `Int64` literal or with the other distinct owned

@@ -258,6 +258,11 @@ SolCompilationOutcome sol_compilation_compile_wasm_path(SolCompilationSession *s
     return sol_compilation_compile_path_internal(session, path, true);
 }
 
+SolCompilationOutcome sol_compilation_compile_run_i64_path(SolCompilationSession *session,
+    const char *path) {
+    return sol_compilation_compile_path_internal(session, path, true);
+}
+
 static bool sol_compilation_make_text_package(
     SolCompilationSession *session,
     const char *path,

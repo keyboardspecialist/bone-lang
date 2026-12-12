@@ -2932,7 +2932,8 @@ static SolInterpreterLimits default_limits(void) {
 static bool sol_interpret_impl(
     const SolInterpreterRequest *request,
     SolInterpreterResult *result,
-    bool validate_ir
+    bool validate_ir,
+    bool allow_scalar_entry
 ) {
     if (result == NULL) return false;
     sol_interpreter_result_init(result);
@@ -3004,7 +3005,7 @@ static bool sol_interpret_impl(
                 : "request must select a free-function callable");
         return false;
     }
-    if (sol_ir_entry_is_owned_i64_scalars(request->ir, callable)) {
+    if (!allow_scalar_entry && sol_ir_entry_is_owned_i64_scalars(request->ir, callable)) {
         diagnostic(&interpreter, SOL_INTERPRETER_INVALID_REQUEST,
             request->ir->callables[callable].span,
             "scalar Wasm entry cannot be interpreted");
@@ -3037,7 +3038,7 @@ static bool sol_interpret_impl(
 }
 
 bool sol_interpret(const SolInterpreterRequest *request, SolInterpreterResult *result) {
-    return sol_interpret_impl(request, result, true);
+    return sol_interpret_impl(request, result, true, false);
 }
 
 bool sol_validated_ir_interpret(
@@ -3046,7 +3047,7 @@ bool sol_validated_ir_interpret(
     SolInterpreterResult *result
 ) {
     if (validated == NULL || request == NULL) {
-        return sol_interpret_impl(NULL, result, false);
+        return sol_interpret_impl(NULL, result, false, false);
     }
     if (result == NULL) return false;
     if (request->host_operation != NULL || request->host_allows != NULL) {
@@ -3059,7 +3060,7 @@ bool sol_validated_ir_interpret(
     }
     SolInterpreterRequest private_request = *request;
     private_request.ir = &validated->ir;
-    return sol_interpret_impl(&private_request, result, false);
+    return sol_interpret_impl(&private_request, result, false, false);
 }
 
 static const SolHostGrant *host_registry_grant(
@@ -3393,6 +3394,32 @@ static bool host_invalid_result(SolInterpreterResult *result, const char *messag
     return false;
 }
 
+bool sol_validated_ir_interpret_run_i64(const SolValidatedIr *validated,
+    const int64_t *values, size_t count, SolInterpreterResult *result) {
+    SolEntrypointView entry;
+    if (validated == NULL || values == NULL || count < 1 || count > 2
+        || !sol_validated_ir_entrypoint(validated, &entry)
+        || !sol_ir_entry_is_owned_i64_scalars(&validated->ir, entry.callable)
+        || entry.parameter_count != count
+        || validated->ir.callables[entry.callable].effects.count != 0) {
+        return host_invalid_result(result, "entrypoint requires one or two owned Int64 parameters matching the supplied values and no effects");
+    }
+    SolInterpreterValue arguments[2];
+    for (size_t index = 0; index < count; ++index) {
+        sol_interpreter_value_init(&arguments[index]);
+        (void)sol_interpreter_value_int64(&arguments[index], values[index]);
+    }
+    SolInterpreterRequest request = {
+        .ir = &validated->ir,
+        .callable = entry.callable,
+        .definition = SOL_IR_NONE,
+        .arguments = arguments,
+        .argument_count = count,
+        .contracts = SOL_INTERPRETER_CONTRACTS_CHECK,
+    };
+    return sol_interpret_impl(&request, result, false, true);
+}
+
 bool sol_validated_ir_interpret_entrypoint(
     const SolValidatedIr *validated,
     const SolHostRegistry *registry,
@@ -3462,7 +3489,7 @@ bool sol_validated_ir_interpret_entrypoint(
     SolHostExecution execution = {.registry = registry};
     sol_interpreter_value_init(&execution.pending_result);
     hosted.host_context = &execution;
-    bool executed = sol_interpret_impl(&hosted, result, false);
+    bool executed = sol_interpret_impl(&hosted, result, false, false);
     if (execution.has_pending_result) {
         host_borrowed_result_free(&execution.pending_result);
     }

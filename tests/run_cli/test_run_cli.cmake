@@ -42,6 +42,7 @@ run_case(configuration 7 --config=mode=test "${FIXTURE_DIR}/configuration.sol")
 run_case(configuration_missing 1 "${FIXTURE_DIR}/configuration.sol")
 run_case(configuration_empty 1 --config=mode= "${FIXTURE_DIR}/configuration.sol")
 run_case(dashed_argument 100 "${FIXTURE_DIR}/arguments.sol" -- --bad)
+run_case(i64_argument 1 "${FIXTURE_DIR}/arguments_count.sol" -- --i64=42)
 
 run_case(no_entry 1 "${FIXTURE_DIR}/no_entry.sol")
 if(NOT no_entry_error MATCHES "SOL-RUN-001")
@@ -148,4 +149,69 @@ run_case(missing_path 1 "${FIXTURE_DIR}/missing.sol")
 if(NOT missing_path_error MATCHES "cannot inspect" OR NOT missing_path_output STREQUAL "")
     message(FATAL_ERROR "missing path mismatch: ${missing_path_output}${missing_path_error}")
 endif()
+
+run_case(invoice_one 0 --i64=7200 --i64=500 "${FIXTURE_DIR}/scalar_invoice")
+run_case(invoice_two 0 --i64=5600 --i64=200 "${FIXTURE_DIR}/scalar_invoice")
+if(NOT invoice_one_output STREQUAL "6700\n" OR NOT invoice_two_output STREQUAL "5400\n"
+    OR NOT invoice_one_error STREQUAL "" OR NOT invoice_two_error STREQUAL "")
+    message(FATAL_ERROR "native invoice mismatch: ${invoice_one_output}${invoice_one_error} ${invoice_two_output}${invoice_two_error}")
+endif()
+message(STATUS "native invoice outputs: ${invoice_one_output}${invoice_two_output}")
+run_case(scalar_min 0 --i64=-9223372036854775808 "${FIXTURE_DIR}/scalar_echo.sol")
+run_case(scalar_max 0 --i64=9223372036854775807 "${FIXTURE_DIR}/scalar_echo.sol")
+run_case(scalar_json 0 --diagnostic-format=json --i64=-9223372036854775808 "${FIXTURE_DIR}/scalar_echo.sol")
+if(NOT scalar_min_output STREQUAL "-9223372036854775808\n"
+    OR NOT scalar_max_output STREQUAL "9223372036854775807\n"
+    OR NOT scalar_json_output MATCHES "\"value\":\"-9223372036854775808\""
+    OR NOT scalar_json_output MATCHES "\"exit_status\":0"
+    OR NOT scalar_min_error STREQUAL "" OR NOT scalar_max_error STREQUAL ""
+    OR NOT scalar_json_error STREQUAL "")
+    message(FATAL_ERROR "scalar extremes mismatch: ${scalar_min_output} ${scalar_max_output} ${scalar_json_output}")
+endif()
+run_case(invoice_require 1 --i64=-1 --i64=0 "${FIXTURE_DIR}/scalar_invoice")
+run_case(invoice_ensure 1 --i64=100 --i64=125 "${FIXTURE_DIR}/scalar_invoice")
+if(NOT invoice_require_output STREQUAL "" OR NOT invoice_ensure_output STREQUAL ""
+    OR NOT invoice_require_error MATCHES "SOL-RUNTIME-REQUIRE-VIOLATION"
+    OR NOT invoice_ensure_error MATCHES "SOL-RUNTIME-ENSURE-VIOLATION")
+    message(FATAL_ERROR "scalar contracts mismatch: ${invoice_require_error} ${invoice_ensure_error}")
+endif()
+run_case(scalar_failure_json 1 --diagnostic-format=json --i64=100 --i64=125 "${FIXTURE_DIR}/scalar_invoice")
+if(NOT scalar_failure_json_output MATCHES "SOL-RUNTIME-ENSURE-VIOLATION"
+    OR scalar_failure_json_output MATCHES "\"value\"")
+    message(FATAL_ERROR "scalar JSON failure mismatch: ${scalar_failure_json_output}")
+endif()
+run_case(scalar_arity 1 --i64=1 "${FIXTURE_DIR}/scalar_invoice")
+run_case(scalar_capability 1 --i64=1 "${FIXTURE_DIR}/arguments_count.sol")
+run_case(scalar_no_entry 1 --i64=1 "${FIXTURE_DIR}/no_entry.sol")
+if(NOT scalar_arity_error MATCHES "SOL-RUN-004"
+    OR NOT scalar_capability_error MATCHES "SOL-RUN-004"
+    OR NOT scalar_no_entry_error MATCHES "SOL-RUN-001"
+    OR NOT scalar_arity_output STREQUAL "" OR NOT scalar_capability_output STREQUAL "")
+    message(FATAL_ERROR "scalar boundary mismatch: ${scalar_arity_error} ${scalar_capability_error} ${scalar_no_entry_error}")
+endif()
+run_case(scalar_unflagged 1 "${FIXTURE_DIR}/scalar_invoice")
+if(NOT scalar_unflagged_error MATCHES "SOL-ENTRY-003" OR NOT scalar_unflagged_output STREQUAL "")
+    message(FATAL_ERROR "unflagged scalar was admitted: ${scalar_unflagged_error}")
+endif()
+execute_process(COMMAND "${SOL_EXECUTABLE}" check "${FIXTURE_DIR}/scalar_invoice"
+    RESULT_VARIABLE scalar_check_result OUTPUT_VARIABLE scalar_check_out ERROR_VARIABLE scalar_check_err)
+if(NOT scalar_check_result EQUAL 1 OR NOT scalar_check_out STREQUAL ""
+    OR NOT scalar_check_err MATCHES "SOL-ENTRY-003")
+    message(FATAL_ERROR "check admitted scalar entry: ${scalar_check_result} ${scalar_check_out} ${scalar_check_err}")
+endif()
+foreach(invalid IN ITEMS "" "-" "+1" " 1" "1 " "0x1" "1x" "9223372036854775808" "-9223372036854775809" "00000000000000000000")
+    run_case(invalid_scalar 2 "--i64=${invalid}" "${FIXTURE_DIR}/scalar_echo.sol")
+    if(NOT invalid_scalar_output STREQUAL "" OR invalid_scalar_error STREQUAL "")
+        message(FATAL_ERROR "invalid scalar accepted or wrong streams: '${invalid}' ${invalid_scalar_output}${invalid_scalar_error}")
+    endif()
+endforeach()
+run_case(excess_scalar 2 --i64=1 --i64=2 --i64=3 "${FIXTURE_DIR}/scalar_invoice")
+run_case(mixed_config_first 2 --config=x=y --i64=1 "${FIXTURE_DIR}/scalar_echo.sol")
+run_case(mixed_scalar_first 2 --i64=1 --config=x=y "${FIXTURE_DIR}/scalar_echo.sol")
+run_case(mixed_delimiter 2 --i64=1 "${FIXTURE_DIR}/scalar_echo.sol" --)
+foreach(case IN ITEMS excess_scalar mixed_config_first mixed_scalar_first mixed_delimiter)
+    if(NOT ${case}_output STREQUAL "" OR ${case}_error STREQUAL "")
+        message(FATAL_ERROR "${case} usage streams mismatch")
+    endif()
+endforeach()
 sol_test_done("run-cli")

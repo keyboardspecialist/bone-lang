@@ -1014,6 +1014,8 @@ Opaque application hosting uses `SolHostRegistry` rather than the raw callback. 
 
 `sol run [--diagnostic-format=human|json] [--config=KEY=VALUE] <file.sol|package-directory> [-- arguments...]` executes the package's unique `@entry` with checked contracts after transferring owning IR and freeing frontend state. Human console output is byte-exact. JSON emits `sol.run-result` version 1 with base64 console data and symbolic application/runtime diagnostics. `()` maps to status 0, in-range `Int64` maps identically, driver failures use 1, and usage errors use 2. Arguments and configuration are explicit bounded snapshots; no process environment or source path is injected.
 
+Alternatively, one or two `--i64=VALUE` options select a private scalar interpreter path for a pure entry with matching owned plain `Int64` parameters and `Int64` result. Values are strict signed decimal (at most 19 digits), in declaration order; this mode cannot mix with `--config` or `--`. Success prints the full result and exits 0, or supplies a decimal string `value` in JSON; failures do not supply a value. This opt-in does not widen ordinary compilation or public/hosted interpreter admission.
+
 The argumentless `@entry` annotation selects a public nongeneric free function
 with owned root-capability parameters, explicit closed effects, and a `()` or
 `Int64` result. Compilation allows zero or one; application resolution requires
