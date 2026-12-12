@@ -42979,9 +42979,481 @@ static bool p45_root_bind_producer(void) {
     return ok;
 }
 
+/* Build the handler from the same validated owner that owns its registry. */
+static bool p44_handler_owner(void) {
+    const char *directory = SOL_TEST_SOURCE_DIR "/tests/conformance/p44_handler";
+    const char *stage = "frontend";
+    SolCompilationSession *session = sol_compilation_create();
+    SolValidatedIr *validated = NULL;
+    SolHostRegistry *registry = NULL;
+    SolDiagnostics diagnostics;
+    SolMirConcreteProgram concrete;
+    SolMirRuntimeConventions conventions;
+    SolMirRuntimeValues values;
+    SolMirRuntimeCleanup cleanup;
+    SolMirRuntimeHostAbi host;
+    SolMirRuntimeHandlerAbi handler;
+    SolMirRuntimeLoweredProgram lowered;
+    const int32_t prelude_record = 15;
+    sol_diagnostics_init(&diagnostics);
+    sol_mir_concrete_program_init(&concrete);
+    sol_mir_runtime_conventions_init(&conventions);
+    sol_mir_runtime_values_init(&values);
+    sol_mir_runtime_cleanup_init(&cleanup);
+    sol_mir_runtime_host_abi_init(&host);
+    sol_mir_runtime_handler_abi_init(&handler);
+    sol_mir_runtime_lowered_program_init(&lowered);
+    bool ok = session != NULL
+        && sol_compilation_compile_wasm_path(session, directory) == SOL_COMPILATION_SUCCEEDED
+        && sol_compilation_take_ir(session, &validated) == SOL_COMPILATION_SUCCEEDED;
+    if (!ok && session != NULL) sol_compilation_diagnostics_render_human(stderr, session);
+    SolEntrypointView entry = {0};
+    if (ok) {
+        stage = "registry";
+        ok = sol_validated_ir_entrypoint(validated, &entry) && entry.parameter_count == 3
+            && entry.result == SOL_ENTRYPOINT_RESULT_INT64
+            && (registry = sol_host_registry_create(validated)) != NULL;
+        for (size_t i = 0; ok && i < 3; ++i) ok = sol_host_registry_bind_root(registry, i);
+    }
+    SolMirProgramRoot root = {entry.callable, SOL_MIR_PROGRAM_ROOT_ENTRY};
+    SolMirTargetDescriptor target = sol_mir_target_wasm32();
+    if (ok) {
+        stage = "P2 concrete";
+        ok = sol_mir_concrete_program_build(&(SolMirConcreteBuildRequest){
+            &validated->ir, &root, 1, NULL, 0, &target, NULL}, &concrete, &diagnostics)
+            == SOL_MIR_CONCRETE_BUILD_SUCCEEDED;
+    }
+    if (ok) {
+        stage = "P3.1 conventions";
+        ok = sol_mir_runtime_conventions_build(&(SolMirRuntimeConventionsBuildRequest){
+            &concrete, NULL}, &conventions, &diagnostics) == SOL_MIR_RUNTIME_CONVENTIONS_BUILD_SUCCEEDED;
+    }
+    if (ok) {
+        stage = "P3.2 values";
+        ok = sol_mir_runtime_values_build(&(SolMirRuntimeValuesBuildRequest){
+            &conventions, NULL}, &values, &diagnostics) == SOL_MIR_RUNTIME_VALUES_BUILD_SUCCEEDED;
+    }
+    if (ok) {
+        stage = "P3.3 cleanup";
+        ok = sol_mir_runtime_cleanup_build(&(SolMirRuntimeCleanupBuildRequest){
+            &conventions, &values, NULL}, &cleanup, &diagnostics) == SOL_MIR_RUNTIME_CLEANUP_BUILD_SUCCEEDED;
+    }
+    if (ok) {
+        stage = "P3.4 host";
+        ok = sol_mir_runtime_host_abi_build(&(SolMirRuntimeHostAbiBuildRequest){
+            &conventions, &values, &cleanup, NULL}, &host, &diagnostics)
+            == SOL_MIR_RUNTIME_HOST_ABI_BUILD_SUCCEEDED;
+    }
+    if (ok) {
+        stage = "P3.5 handler";
+        ok = sol_mir_runtime_handler_abi_build(&(SolMirRuntimeHandlerAbiBuildRequest){
+            &conventions, &values, &cleanup, &host, NULL}, &handler, &diagnostics)
+            == SOL_MIR_RUNTIME_HANDLER_ABI_BUILD_SUCCEEDED;
+    }
+    if (ok) {
+        stage = "P3.6 lowered";
+        ok = sol_mir_runtime_lowered_program_build(&(SolMirRuntimeLoweredProgramBuildRequest){
+            &conventions, &values, &cleanup, &host, &handler, NULL}, &lowered, &diagnostics)
+            == SOL_MIR_RUNTIME_LOWERED_PROGRAM_BUILD_SUCCEEDED;
+    }
+    if (ok) {
+        stage = "private bound invocation";
+        SolWasmRepresentedBoundResult result = {0};
+        sol_wasm_represented_test_p44_cleanup_trace_probe(true);
+        sol_wasm_represented_test_bound_observe(true);
+        SolWasmRepresentedResult outcome = sol_wasm_represented_invoke_bound_roots(validated,
+            registry, &(SolWasmRepresentedBuildRequest){&lowered, directory, NULL}, &result, &diagnostics);
+        fprintf(stderr, "p44 handler invoke outcome=%d completed=%d value=%" PRId64 " code=%d site=%d\n",
+            (int)outcome, result.completed, result.value, result.failure_code, result.failure_site);
+        ok = outcome == SOL_WASM_REPRESENTED_OK && result.completed && result.value == 2121
+            && result.failure_code == 0 && result.failure_site == 0;
+        SolWasmRepresentedTestBoundObservation observation = sol_wasm_represented_test_bound_observation();
+        ok = ok && observation.valid && observation.retired && observation.activation_mask == 7
+            && observation.stable_mask == 7 && observation.distinct_mask == 7
+            && observation.ordinary_reader_rejected && !observation.trace_overflow
+            && observation.trace_count < 63 && (observation.trace[63].action & 255u) == 56
+            && observation.trace[63].disposition == 131330;
+        fprintf(stderr, "p44 handler success charge-bits=%u dispatch-pop=%u\n",
+            observation.trace[63].action & 255u, observation.trace[63].disposition);
+        SolWasmRepresentedOutput ordinary;
+        sol_wasm_represented_output_init(&ordinary);
+        ok = ok && sol_wasm_represented_build(
+            &(SolWasmRepresentedBuildRequest){&lowered, directory, NULL}, &ordinary, NULL)
+                == SOL_WASM_REPRESENTED_UNSUPPORTED_CLOSURE
+            && ordinary.bytes.bytes == NULL && ordinary.bytes.count == 0 && usage_zero(&ordinary.usage);
+        sol_wasm_represented_output_free(&ordinary);
+    }
+    if (ok) {
+        /* Independent physical census for this exact owner: three source
+         * callables, the zero-parameter bound entry, the meter/text helpers
+         * (24 slots), and the reservation helper (one parameter, four locals).
+         * Derive callable slots from P2/P3 rows, not admitted build usage. */
+        stage = "bound helper function/local limits";
+        const SolMirMaterialization *m = &concrete.materialization;
+        size_t functions = concrete.linkage.callable_count + conventions.entry_count + 4;
+        size_t slots = 24 + 5;
+        ok = concrete.linkage.callable_count == 3 && conventions.entry_count == 1
+            && concrete.operations.predicate_body_count == 0 && concrete.operations.snapshot_count == 0;
+        for (size_t c = 0; ok && c < concrete.linkage.callable_count; ++c) {
+            size_t image_id = concrete.linkage.callables[c].instance;
+            const SolMirRuntimeSignature *signature = NULL;
+            for (size_t s = 0; s < conventions.signature_count; ++s)
+                if (conventions.signatures[s].origin == SOL_MIR_RUNTIME_SIGNATURE_INTERNAL
+                    && conventions.signatures[s].internal == c) {
+                    if (signature != NULL) ok = false;
+                    signature = &conventions.signatures[s];
+                }
+            if (!ok || image_id >= m->image_count || signature == NULL) { ok = false; break; }
+            const SolMirMaterializedImage *image = &m->images[image_id];
+            size_t scratch = 1;
+            for (size_t b = 0; b < image->blocks.count; ++b) {
+                size_t id = image->blocks.offset + b;
+                if (id >= m->block_count) { ok = false; break; }
+                if (m->blocks[id].parameters.count > scratch) scratch = m->blocks[id].parameters.count;
+            }
+            for (size_t l = 0; ok && l < image->locals.count; ++l) {
+                size_t local = image->locals.offset + l;
+                if (local >= m->local_count || m->locals[local].type >= concrete.layout.type_count) {
+                    ok = false; break;
+                }
+                size_t recipe = concrete.layout.types[m->locals[local].type].recipe;
+                if (recipe >= concrete.representation.recipe_count
+                    || concrete.representation.recipes[recipe].kind == SOL_MIR_RECIPE_RECORD
+                    || concrete.representation.recipes[recipe].kind == SOL_MIR_RECIPE_TUPLE) ok = false;
+            }
+            size_t physical = signature->slots.count + image->values.count
+                + 2 * image->temporaries.count + 2 * image->locals.count + scratch + 1
+                + (c == conventions.entries[0].callable ? 2 : 0);
+            slots += physical;
+            fprintf(stderr, "p44 handler census callable=%zu image=%zu params=%zu values=%zu "
+                "temps=%zu locals=%zu scratch=%zu physical=%zu\n", c, image_id,
+                signature->slots.count, image->values.count, image->temporaries.count,
+                image->locals.count, scratch, physical);
+        }
+        fprintf(stderr, "p44 handler census independent functions=%zu locals=%zu\n", functions, slots);
+        for (size_t which = 0; ok && which < 4; ++which) {
+            SolWasmRepresentedLimits limits = sol_wasm_represented_default_limits();
+            bool function_cap = which < 2;
+            bool exact = (which % 2) == 0;
+            if (function_cap) limits.max_functions = functions - (exact ? 0 : 1);
+            else limits.max_locals = slots - (exact ? 0 : 1);
+            SolWasmRepresentedBoundResult result = {true, -1, -1, -1};
+            SolWasmRepresentedResult outcome = sol_wasm_represented_invoke_bound_roots(validated,
+                registry, &(SolWasmRepresentedBuildRequest){&lowered, directory, &limits}, &result, NULL);
+            SolWasmRepresentedTestBoundObservation observation = sol_wasm_represented_test_bound_observation();
+            fprintf(stderr, "p44 handler limit %s cap=%zu outcome=%d completed=%d value=%" PRId64
+                " code=%d site=%d guest=%d\n", function_cap ? "functions" : "locals",
+                function_cap ? limits.max_functions : limits.max_locals, (int)outcome,
+                result.completed, result.value, result.failure_code, result.failure_site, observation.valid);
+            ok = exact ? outcome == SOL_WASM_REPRESENTED_OK && result.completed
+                    && result.value == 2121 && result.failure_code == 0 && result.failure_site == 0
+                    && observation.valid && observation.retired
+                : outcome == SOL_WASM_REPRESENTED_RESOURCE_EXHAUSTED && !result.completed
+                    && result.value == 0 && result.failure_code == 0 && result.failure_site == 0
+                    && !observation.valid;
+        }
+    }
+    if (ok) {
+        stage = "first prelude quota";
+        SolWasmRepresentedLimits limits = sol_wasm_represented_default_limits();
+        limits.max_allocation_requests = 1;
+        SolWasmRepresentedBoundResult failed = {0};
+        SolWasmRepresentedResult outcome = sol_wasm_represented_invoke_bound_roots(validated,
+            registry, &(SolWasmRepresentedBuildRequest){&lowered, directory, &limits}, &failed, &diagnostics);
+        SolWasmRepresentedTestBoundObservation observation = sol_wasm_represented_test_bound_observation();
+        size_t selected_event = SIZE_MAX, selected_transition = SIZE_MAX, matches = 0;
+        for (size_t e = 0; e < cleanup.event_count; ++e) {
+            const SolMirRuntimeCleanupEvent *event = &cleanup.events[e];
+            if (event->phase != SOL_MIR_RUNTIME_CLEANUP_PHASE_PRE_INVOKE_CALLABLE
+                || event->transitions.offset > cleanup.transition_count
+                || event->transitions.count > cleanup.transition_count - event->transitions.offset)
+                continue;
+            for (size_t j = 0; j < event->transitions.count; ++j) {
+                size_t id = event->transitions.offset + j;
+                const SolMirRuntimeCleanupTransition *tr = &cleanup.transitions[id];
+                if (tr->edge_role != SOL_MIR_RUNTIME_CLEANUP_EDGE_TERMINAL_FAILURE
+                    || tr->actions.count != observation.trace_count
+                    || tr->actions.offset > cleanup.action_count
+                    || tr->actions.count > cleanup.action_count - tr->actions.offset) continue;
+                bool same = true;
+                for (size_t k = 0; k < tr->actions.count; ++k)
+                    if (observation.trace[k].action != k
+                        || observation.trace[k].action != tr->actions.offset + k
+                        || observation.trace[k].record != (uint32_t)prelude_record
+                        || observation.trace[k].disposition != (k + 1 == tr->actions.count ? 525u : 13u))
+                        same = false;
+                if (same) { selected_event = e; selected_transition = id; ++matches; }
+            }
+        }
+        bool source = matches == 1 && selected_event == 0 && selected_transition == 1
+            && observation.trace_count == 9;
+        if (source) {
+            const SolMirRuntimeCleanupEvent *event = &cleanup.events[selected_event];
+            const SolMirRuntimeCleanupTransition *tr = &cleanup.transitions[selected_transition];
+            size_t block = event->block;
+            source = event->supplemental_site < cleanup.supplemental_site_count
+                && cleanup.supplemental_sites[event->supplemental_site].event == selected_event
+                && tr->failure_source == SOL_MIR_RUNTIME_CLEANUP_FAILURE_SOURCE_SUPPLEMENTAL_P33
+                && tr->failure_site == event->supplemental_site && tr->primary_failure_wins
+                && block < lowered.image_terminator_count
+                && lowered.image_terminators[block].pre_operation_cleanup_event == selected_event
+                && lowered.image_terminators[block].pre_operation_supplemental_site == event->supplemental_site
+                && lowered.image_terminators[block].plan < lowered.semantic_plan_count;
+            if (source) {
+                size_t plan_id = lowered.semantic_plans[lowered.image_terminators[block].plan].plan;
+                source = plan_id < concrete.operations.callable_count;
+                if (source) {
+                    const SolMirOperationCallablePlan *plan = &concrete.operations.callables[plan_id];
+                    SolMirRuntimeAllocationDemand demand = {0};
+                    SolMirRuntimeAllocationRequest request = {
+                        plan->function_recipe, 0, plan_id, SOL_MIR_RUNTIME_ALLOCATION_REQUEST_CALLABLE};
+                    source = plan->kind == SOL_MIR_CALLABLE_PRODUCER_BOUND_OPERATION
+                        && sol_mir_runtime_values_check_allocation(&values, &request,
+                            &(SolMirRuntimeAllocationQuota){UINT64_MAX, UINT64_MAX},
+                            &(SolMirRuntimeAllocationUsage){0}, &demand)
+                            == SOL_MIR_RUNTIME_ALLOCATION_SUCCEEDED
+                        && demand.requests == 2 && demand.bytes == 12;
+                    fprintf(stderr, "p44 handler prelude block=%zu event=%zu transition=%zu supplemental=%zu "
+                        "plan=%zu charges=%" PRIu64 "/%" PRIu64 " priority=%d rollback-bits=%u dispatch-pop=%u\n",
+                        block, selected_event, selected_transition, event->supplemental_site, plan_id,
+                        demand.requests, demand.bytes, tr->primary_failure_wins,
+                        observation.trace[63].action & 255u, observation.trace[63].disposition);
+                }
+            }
+        }
+        fprintf(stderr, "p44 handler quota outcome=%d completed=%d value=%" PRId64
+            " code=%d site=%d valid=%d trace=%zu overflow=%d\n", (int)outcome,
+            failed.completed, failed.value, failed.failure_code, failed.failure_site,
+            observation.valid, observation.trace_count, observation.trace_overflow);
+        for (size_t i = 0; i < observation.trace_count; ++i)
+            fprintf(stderr, "p44 handler quota trace[%zu] action=%u kind=%d disposition=%u record=%u\n",
+                i, observation.trace[i].action,
+                observation.trace[i].action < cleanup.action_count
+                    ? (int)cleanup.actions[observation.trace[i].action].kind : -1,
+                observation.trace[i].disposition,
+                observation.trace[i].record);
+        ok = outcome == SOL_WASM_REPRESENTED_OK && failed.completed
+            && failed.value == 0 && failed.failure_code == SOL_MIR_RUNTIME_FAILURE_ALLOCATION_LIMIT
+            && failed.failure_site == prelude_record && observation.valid && observation.retired
+            && !observation.trace_overflow && observation.trace_count < 63 && source
+            && (observation.trace[63].action & 255u) == 7
+            && observation.trace[63].disposition == 131328;
+    }
+    if (ok) {
+        stage = "provider step failure";
+        {
+            uint64_t cap = 18;
+            SolWasmRepresentedLimits limits = sol_wasm_represented_default_limits();
+            limits.max_steps = cap;
+            SolWasmRepresentedBoundResult failed = {0};
+            SolWasmRepresentedResult outcome = sol_wasm_represented_invoke_bound_roots(validated,
+                registry, &(SolWasmRepresentedBuildRequest){&lowered, directory, &limits}, &failed, &diagnostics);
+            SolWasmRepresentedTestBoundObservation observation = sol_wasm_represented_test_bound_observation();
+            fprintf(stderr, "p44 handler step cap=%" PRIu64 " outcome=%d completed=%d code=%d site=%d provider-site=%zu provider-record=%zu trace=%zu dispatch-pop=%u\n",
+                cap, (int)outcome, failed.completed, failed.failure_code, failed.failure_site,
+                observation.step_site, observation.step_record, observation.trace_count,
+                observation.trace[63].disposition);
+            size_t exits = 0;
+            bool caller_ledger = observation.trace_count == 9;
+            for (size_t i = 0; i < observation.trace_count; ++i) {
+                size_t id = observation.trace[i].action;
+                fprintf(stderr, "p44 handler step trace[%zu] action=%zu kind=%d disposition=%u record=%u\n",
+                    i, id, id < cleanup.action_count ? (int)cleanup.actions[id].kind : -1,
+                    observation.trace[i].disposition, observation.trace[i].record);
+                if (id < cleanup.action_count
+                    && cleanup.actions[id].kind == SOL_MIR_RUNTIME_CLEANUP_ACTION_EXIT_HANDLER
+                    && (observation.trace[i].disposition & SOL_WASM_REPRESENTED_TEST_P44_TRACE_EXECUTED))
+                    ++exits;
+                if (i > 0 && (id != i + 8 || (i < 8
+                        ? observation.trace[i].disposition != SOL_WASM_REPRESENTED_TEST_P44_TRACE_EXECUTED
+                        : !(observation.trace[i].disposition & SOL_WASM_REPRESENTED_TEST_P44_TRACE_PENDING))))
+                    caller_ledger = false;
+            }
+            bool provider_site = false;
+            if (lowered.handler_frame_count == 1
+                && lowered.handler_frames[0].provider < concrete.linkage.callable_count
+                && observation.step_site < conventions.failure_site_count) {
+                size_t image = concrete.linkage.callables[lowered.handler_frames[0].provider].instance;
+                const SolMirRuntimeFailureSite *site = &conventions.failure_sites[observation.step_site];
+                if (image < concrete.materialization.image_count) {
+                    size_t instruction = concrete.materialization.images[image].instructions.offset;
+                    if (instruction < lowered.image_instruction_count) {
+                        size_t event_id = lowered.image_instructions[instruction].step_cleanup_event;
+                        provider_site = site->origin_kind == SOL_MIR_RUNTIME_FAILURE_ORIGIN_IMAGE_STEP
+                            && site->owner == image && site->instruction == instruction
+                            && lowered.image_instructions[instruction].step_failure_site == observation.step_site
+                            && event_id < cleanup.event_count && observation.trace_count > 0;
+                        if (provider_site) {
+                            const SolMirRuntimeCleanupEvent *event = &cleanup.events[event_id];
+                            size_t id = observation.trace[0].action;
+                            provider_site = event->operation == instruction
+                                && event->inherited_failure_site == observation.step_site
+                                && id >= event->actions.offset && id - event->actions.offset < event->actions.count
+                                && id < cleanup.action_count
+                                && cleanup.actions[id].kind == SOL_MIR_RUNTIME_CLEANUP_ACTION_PROPAGATE_FAILURE;
+                            fprintf(stderr, "p44 handler provider image=%zu instruction=%zu event=%zu "
+                                "site=%zu action=%zu pop-before-ledger=%u\n", image, instruction,
+                                event_id, observation.step_site, id, observation.trace[63].action >> 8);
+                        }
+                    }
+                }
+            }
+            size_t pending_transition = SIZE_MAX, pending_matches = 0;
+            if (observation.trace_count == 9) {
+                size_t action = observation.trace[8].action;
+                for (size_t i = 0; i < cleanup.transition_count; ++i) {
+                    const SolMirRuntimeCleanupTransition *tr = &cleanup.transitions[i];
+                    if (tr->failure_source == SOL_MIR_RUNTIME_CLEANUP_FAILURE_SOURCE_PENDING
+                        && tr->primary_failure_wins && action >= tr->actions.offset
+                        && action - tr->actions.offset < tr->actions.count) {
+                        pending_transition = i;
+                        ++pending_matches;
+                    }
+                }
+            }
+            fprintf(stderr, "p44 handler pending transition=%zu matches=%zu\n",
+                pending_transition, pending_matches);
+            ok = outcome == SOL_WASM_REPRESENTED_OK && failed.completed && failed.value == 0
+                && failed.failure_code == SOL_MIR_RUNTIME_FAILURE_STEP_LIMIT
+                && observation.valid && observation.retired && !observation.trace_overflow
+                && failed.failure_site > 0 && (size_t)failed.failure_site == observation.step_record
+                && provider_site && caller_ledger && pending_matches == 1 && exits == 0
+                && observation.trace_count < 63 && observation.trace[63].disposition == 393473
+                && observation.trace_count > 1
+                && (observation.trace[63].action >> 8) < observation.trace_count - 1
+                && observation.trace[0].record == (uint32_t)failed.failure_site
+                && observation.trace[observation.trace_count - 1].record == (uint32_t)failed.failure_site
+                && (observation.trace[observation.trace_count - 1].disposition
+                    & SOL_WASM_REPRESENTED_TEST_P44_TRACE_PENDING);
+            if (ok) {
+                SolWasmRepresentedBoundResult fresh = {0};
+                outcome = sol_wasm_represented_invoke_bound_roots(validated, registry,
+                    &(SolWasmRepresentedBuildRequest){&lowered, directory, NULL}, &fresh, &diagnostics);
+                fprintf(stderr, "p44 handler fresh outcome=%d completed=%d value=%" PRId64 " code=%d site=%d\n",
+                    (int)outcome, fresh.completed, fresh.value, fresh.failure_code, fresh.failure_site);
+                ok = outcome == SOL_WASM_REPRESENTED_OK && fresh.completed && fresh.value == 2121
+                    && fresh.failure_code == 0 && fresh.failure_site == 0;
+            }
+        }
+    }
+    if (ok) {
+        stage = "physical reservation and priority";
+        const struct { uint64_t requests, bytes, steps; int32_t code; } cases[] = {
+            {UINT64_MAX, UINT64_MAX, 17, SOL_MIR_RUNTIME_FAILURE_STEP_LIMIT},
+            {1, UINT64_MAX, 100000, SOL_MIR_RUNTIME_FAILURE_ALLOCATION_LIMIT},
+            {UINT64_MAX, 11, 100000, SOL_MIR_RUNTIME_FAILURE_ALLOCATION_LIMIT},
+            {UINT64_MAX, UINT64_MAX, 100000, SOL_MIR_RUNTIME_FAILURE_ALLOCATION_FAILED},
+        };
+        sol_wasm_represented_test_allocator_memory(1, UINT32_C(65504));
+        for (size_t i = 0; ok && i < sizeof cases / sizeof *cases; ++i) {
+            SolWasmRepresentedLimits limits = sol_wasm_represented_default_limits();
+            limits.max_allocation_requests = cases[i].requests;
+            limits.max_allocation_bytes = cases[i].bytes;
+            limits.max_steps = cases[i].steps;
+            SolWasmRepresentedBoundResult failed = {0};
+            SolWasmRepresentedResult outcome = sol_wasm_represented_invoke_bound_roots(validated,
+                registry, &(SolWasmRepresentedBuildRequest){&lowered, directory, &limits},
+                &failed, &diagnostics);
+            SolWasmRepresentedTestBoundObservation observation = sol_wasm_represented_test_bound_observation();
+            fprintf(stderr, "p44 handler physical case=%zu outcome=%d completed=%d code=%d site=%d "
+                "trace=%zu rollback=%u dispatch-pop=%u\n", i, (int)outcome, failed.completed,
+                failed.failure_code, failed.failure_site, observation.trace_count,
+                observation.trace[63].action, observation.trace[63].disposition);
+            ok = outcome == SOL_WASM_REPRESENTED_OK && failed.completed && failed.value == 0
+                && failed.failure_code == cases[i].code && failed.failure_site > 0
+                && observation.valid && observation.retired && !observation.trace_overflow
+                && observation.trace_count < 63;
+            if (ok && i == 0) {
+                size_t matches = 0, event_id = SIZE_MAX, transition_id = SIZE_MAX, exits = 0;
+                for (size_t e = 0; e < cleanup.event_count; ++e) {
+                    const SolMirRuntimeCleanupEvent *event = &cleanup.events[e];
+                    if (event->phase != SOL_MIR_RUNTIME_CLEANUP_PHASE_PRE_STEP
+                        || event->transitions.offset > cleanup.transition_count
+                        || event->transitions.count > cleanup.transition_count - event->transitions.offset)
+                        continue;
+                    for (size_t t = 0; t < event->transitions.count; ++t) {
+                        size_t id = event->transitions.offset + t;
+                        const SolMirRuntimeCleanupTransition *tr = &cleanup.transitions[id];
+                        if (tr->edge_role != SOL_MIR_RUNTIME_CLEANUP_EDGE_STEP_FAILURE
+                            || tr->actions.count != observation.trace_count
+                            || tr->actions.offset > cleanup.action_count
+                            || tr->actions.count > cleanup.action_count - tr->actions.offset) continue;
+                        bool same = true;
+                        for (size_t j = 0; j < tr->actions.count; ++j)
+                            if (observation.trace[j].action != tr->actions.offset + j
+                                || observation.trace[j].record != 80
+                                || observation.trace[j].disposition != (j + 1 == tr->actions.count ? 525u : 13u))
+                                same = false;
+                        if (same) { ++matches; event_id = e; transition_id = id; }
+                    }
+                }
+                bool owner = matches == 1 && lowered.handler_frame_count == 1
+                    && lowered.handler_frames[0].enter < lowered.image_instruction_count;
+                if (owner) {
+                    const SolMirRuntimeCleanupEvent *event = &cleanup.events[event_id];
+                    const SolMirRuntimeCleanupTransition *tr = &cleanup.transitions[transition_id];
+                    size_t site_id = event->inherited_failure_site;
+                    size_t image = lowered.image_instructions[lowered.handler_frames[0].enter].image;
+                    owner = event->owner == image && event->block == 0
+                        && site_id < conventions.failure_site_count && tr->primary_failure_wins
+                        && conventions.failure_sites[site_id].origin_kind
+                            == SOL_MIR_RUNTIME_FAILURE_ORIGIN_IMAGE_STEP
+                        && conventions.failure_sites[site_id].owner == image
+                        && conventions.failure_sites[site_id].block == event->block;
+                    if (owner && event->kind == SOL_MIR_RUNTIME_CLEANUP_EVENT_IMAGE_TERMINATOR)
+                        owner = event->block < lowered.image_terminator_count
+                            && lowered.image_terminators[event->block].step_cleanup_event == event_id
+                            && lowered.image_terminators[event->block].step_failure_site == site_id;
+                    else if (owner && event->kind == SOL_MIR_RUNTIME_CLEANUP_EVENT_IMAGE_INSTRUCTION)
+                        owner = event->operation < lowered.image_instruction_count
+                            && lowered.image_instructions[event->operation].step_cleanup_event == event_id
+                            && lowered.image_instructions[event->operation].step_failure_site == site_id;
+                    else owner = false;
+                    for (size_t j = 0; j < tr->actions.count; ++j)
+                        if (cleanup.actions[tr->actions.offset + j].kind
+                            == SOL_MIR_RUNTIME_CLEANUP_ACTION_EXIT_HANDLER) ++exits;
+                    fprintf(stderr, "p44 handler cap17 image=%zu block=%zu event=%zu transition=%zu "
+                        "site=%zu record=80 matches=%zu exits=%zu\n", image, event->block,
+                        event_id, transition_id, site_id, matches, exits);
+                }
+                ok = owner && exits == 1 && failed.failure_site == 80
+                    && observation.trace_count == 9 && observation.trace[63].action == 512
+                    && observation.trace[63].disposition == 131328;
+            }
+            if (ok && i != 0)
+                ok = failed.failure_site == prelude_record && (observation.trace[63].action & 255u) == 7
+                    && observation.trace[63].disposition == 131328 && observation.trace_count == 9;
+            for (size_t j = 0; ok && i != 0 && j < observation.trace_count; ++j)
+                ok = observation.trace[j].action == j
+                    && observation.trace[j].record == (uint32_t)prelude_record
+                    && observation.trace[j].disposition == (j + 1 == observation.trace_count ? 525u : 13u);
+        }
+        sol_wasm_represented_test_allocator_memory(0, 0);
+    }
+    sol_wasm_represented_test_bound_observe(false);
+    sol_wasm_represented_test_p44_cleanup_trace_probe(false);
+    for (size_t i = 0; i < diagnostics.count; ++i)
+        fprintf(stderr, "p44 handler diagnostic %s: %s\n", diagnostics.items[i].code, diagnostics.items[i].message);
+    fprintf(stderr, "p44 handler owner stage=%s roots=%zu requirements=%zu %s\n",
+        stage, host.entry_root_count, host.requirement_count, ok ? "PASS" : "FAIL");
+    sol_mir_runtime_lowered_program_free(&lowered);
+    sol_mir_runtime_handler_abi_free(&handler);
+    sol_mir_runtime_host_abi_free(&host);
+    sol_mir_runtime_cleanup_free(&cleanup);
+    sol_mir_runtime_values_free(&values);
+    sol_mir_runtime_conventions_free(&conventions);
+    sol_mir_concrete_program_free(&concrete);
+    sol_diagnostics_free(&diagnostics);
+    sol_host_registry_free(registry);
+    sol_validated_ir_free(validated);
+    sol_compilation_free(session);
+    return ok;
+}
+
 static void run_terminal_packets(size_t first, size_t last) {
     (void)first; (void)last;
     represented_control("terminal-packets.all-controls-mutations-quotas-sequences");
+    CHECK(p44_handler_owner());
     CHECK(p45_root_bind_producer());
     CHECK(p44_guard_call_producer(SOL_TEST_SOURCE_DIR "/tests/represented_emit_cli/runtime_input", true));
     CHECK(p44_guard_call_producer(SOL_TEST_SOURCE_DIR "/tests/conformance/p44_guard_call/accept", false));
