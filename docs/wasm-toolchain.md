@@ -148,6 +148,10 @@ mixed compound preconditions and other contract combinations remain unsupported.
 That paired-contract entry may make exactly one ordinary direct call to a
 contract-free internal helper with two owned `Int64` inputs and an `Int64`
 result. Helper failures retain their own packet and source site.
+Separately, a call-free and contract-free two-`Int64` entry may start with
+`require formal > 0 else { unreachable because { true } }` followed by a
+straight-line return. The reached fallback publishes failure code 12 and its
+statement site; other unreachable statements and guards remain unsupported.
 
 P4.2 uses the P4.1 opt-in Binaryen 129/Wasmtime 49.0.1 toolchain to emit and validate authenticated P3.6 **whole scalar direct-call closures**. It supports `Int64`, `Bool`, and Unit constants and parameters; SSA values/block parameters and parallel edges; whole-local and temporary lifetime; arbitrary dispatcher CFG and loops; infallible plus checked unary/binary/compound operations with no Wasm traps; direct ordinary internal owned-scalar calls; VALUE/Unit normal/failure dispatch; and returns.
 

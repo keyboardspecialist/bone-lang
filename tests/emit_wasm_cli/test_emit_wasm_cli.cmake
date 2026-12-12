@@ -67,7 +67,9 @@ file(MAKE_DIRECTORY "${TEST_DIR}/checked_price" "${TEST_DIR}/unsupported_price"
     "${TEST_DIR}/or_computed" "${TEST_DIR}/or_lookalike"
     "${TEST_DIR}/invoice" "${TEST_DIR}/ensure_gt" "${TEST_DIR}/mixed_contracts"
     "${TEST_DIR}/mixed_compound" "${TEST_DIR}/helper_invoice" "${TEST_DIR}/two_helpers"
-    "${TEST_DIR}/account_credit" "${TEST_DIR}/computed_old")
+    "${TEST_DIR}/account_credit" "${TEST_DIR}/computed_old"
+    "${TEST_DIR}/unit_price_guard" "${TEST_DIR}/unguarded_unreachable"
+    "${TEST_DIR}/guard_if_lookalike" "${TEST_DIR}/two_statement_guards")
 file(WRITE "${TEST_DIR}/checked_price/main.sol"
     "module example.checked_price\n@entry\npublic function launch(price: Int64, quantity: Int64) -> Int64 effects { pure } requires { quantity >= 0 } { return price * quantity }\n")
 file(WRITE "${TEST_DIR}/unsupported_price/main.sol"
@@ -116,6 +118,14 @@ file(WRITE "${TEST_DIR}/account_credit/main.sol"
     "module example.account_credit\n@entry\npublic function launch(balance: Int64, credit: Int64) -> Int64 effects { pure } ensures { result >= old(balance) } { return balance + credit }\n")
 file(WRITE "${TEST_DIR}/computed_old/main.sol"
     "module example.computed_old\n@entry\npublic function launch(balance: Int64, credit: Int64) -> Int64 effects { pure } ensures { result >= old(balance) + 1 } { return balance + credit }\n")
+file(WRITE "${TEST_DIR}/unit_price_guard/main.sol"
+    "module example.unit_price_guard\n@entry\npublic function launch(total: Int64, units: Int64) -> Int64 effects { pure } { require units > 0 else { unreachable because { true } } return total / units }\n")
+file(WRITE "${TEST_DIR}/unguarded_unreachable/main.sol"
+    "module example.unguarded_unreachable\n@entry\npublic function launch(total: Int64, units: Int64) -> Int64 effects { pure } { unreachable because { true } }\n")
+file(WRITE "${TEST_DIR}/guard_if_lookalike/main.sol"
+    "module example.guard_if_lookalike\n@entry\npublic function launch(total: Int64, units: Int64) -> Int64 effects { pure } { if units > 0 { return total / units } else { unreachable because { true } } }\n")
+file(WRITE "${TEST_DIR}/two_statement_guards/main.sol"
+    "module example.two_statement_guards\n@entry\npublic function launch(total: Int64, units: Int64) -> Int64 effects { pure } { require total > 0 else { unreachable because { true } } require units > 0 else { unreachable because { true } } return total / units }\n")
 run_case(checked_price 0 "${TEST_DIR}/checked_price" -o "${TEST_DIR}/checked_price.wasm")
 run_case(withdrawal 0 "${TEST_DIR}/withdrawal" -o "${TEST_DIR}/withdrawal.wasm")
 run_case(reversed_withdrawal 0 "${TEST_DIR}/reversed_withdrawal" -o "${TEST_DIR}/reversed_withdrawal.wasm")
@@ -127,7 +137,8 @@ run_case(invoice 0 "${TEST_DIR}/invoice" -o "${TEST_DIR}/invoice.wasm")
 run_case(mixed_contracts 0 "${TEST_DIR}/mixed_contracts" -o "${TEST_DIR}/mixed_contracts.wasm")
 run_case(helper_invoice 0 "${TEST_DIR}/helper_invoice" -o "${TEST_DIR}/helper_invoice.wasm")
 run_case(account_credit 0 "${TEST_DIR}/account_credit" -o "${TEST_DIR}/account_credit.wasm")
-foreach(shape IN ITEMS and_or and_nested and_computed or_computed or_lookalike ensure_gt mixed_compound two_helpers computed_old)
+run_case(unit_price_guard 0 "${TEST_DIR}/unit_price_guard" -o "${TEST_DIR}/unit_price_guard.wasm")
+foreach(shape IN ITEMS and_or and_nested and_computed or_computed or_lookalike ensure_gt mixed_compound two_helpers computed_old unguarded_unreachable guard_if_lookalike two_statement_guards)
     run_case(${shape} 1 "${TEST_DIR}/${shape}" -o "${TEST_DIR}/${shape}.wasm")
     if(NOT ${shape}_error MATCHES "unsupported scalar Wasm closure"
         OR EXISTS "${TEST_DIR}/${shape}.wasm")
@@ -456,6 +467,18 @@ assert.strictEqual(account.run(500n, 125n), 625n);
 assert.strictEqual(account.code.value, 0);
 assert.strictEqual(account.site.value, 0);
 console.log(`account credit: ensure 14/${accountPost}, zero 500/0/0, overflow 2/${accountOverflow}, success 625/0/0`);
+const unitPrice = load(process.argv[12]);
+assert.strictEqual(unitPrice.run(1000n, 0n), 0n);
+assert.strictEqual(unitPrice.code.value, 12);
+assert.ok(unitPrice.site.value > 0);
+const guardSite = unitPrice.site.value;
+assert.strictEqual(unitPrice.run(1000n, -1n), 0n);
+assert.strictEqual(unitPrice.code.value, 12);
+assert.strictEqual(unitPrice.site.value, guardSite);
+assert.strictEqual(unitPrice.run(1000n, 4n), 250n);
+assert.strictEqual(unitPrice.code.value, 0);
+assert.strictEqual(unitPrice.site.value, 0);
+console.log(`unit price: guarded 12/${guardSite} twice, success 250/0/0`);
 ]=])
     execute_process(COMMAND ${node_command} "${TEST_DIR}/withdrawal.js"
         "${TEST_DIR}/withdrawal.wasm" "${TEST_DIR}/reversed_withdrawal.wasm"
@@ -466,6 +489,7 @@ console.log(`account credit: ensure 14/${accountPost}, zero 500/0/0, overflow 2/
         "${TEST_DIR}/mixed_contracts.wasm"
         "${TEST_DIR}/helper_invoice.wasm"
         "${TEST_DIR}/account_credit.wasm"
+        "${TEST_DIR}/unit_price_guard.wasm"
         RESULT_VARIABLE withdrawal_node_result OUTPUT_VARIABLE withdrawal_node_out
         ERROR_VARIABLE withdrawal_node_err)
     file(WRITE "${TEST_DIR}/withdrawal_node.stdout" "${withdrawal_node_out}")

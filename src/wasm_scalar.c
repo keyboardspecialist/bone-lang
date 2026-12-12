@@ -432,8 +432,14 @@ typedef struct {
 } ScalarRequires;
 
 typedef struct {
+    bool present;
+    size_t image, block, statement;
+} ScalarGuard;
+
+typedef struct {
     size_t count;
     ScalarRequires entries[2];
+    ScalarGuard guard;
 } ScalarContracts;
 
 static const ScalarRequires *scalar_snapshot_for_image(const ScalarContracts *set, size_t image) {
@@ -1115,6 +1121,180 @@ static bool scalar_contracts(const SolWasmScalarBuildRequest *request, ScalarCon
 /* Owner validation is deliberately the first dereference after request shape
  * checks.  It authenticates the exact P3.6 chain; the backend never accepts a
  * materialization or any predecessor as a substitute input. */
+static bool scalar_guard(const SolWasmScalarBuildRequest *request, ScalarContracts *contracts) {
+    const SolMirRuntimeLoweredProgram *owner = request->program;
+    const SolMirRuntimeConventions *c = owner->conventions;
+    const SolMirConcreteProgram *concrete = c->concrete;
+    const SolMirMaterialization *m = &concrete->materialization;
+    const SolMirOperations *o = &concrete->operations;
+    const SolIr *ir = concrete->program.ir;
+    size_t terminal = SOL_MIR_RUNTIME_NONE;
+    for (size_t i = 0; i < m->block_count; ++i) {
+        if (m->blocks[i].terminator.kind != SOL_MIR_TERM_UNREACHABLE) continue;
+        if (terminal != SOL_MIR_RUNTIME_NONE) return false;
+        terminal = i;
+    }
+    if (terminal == SOL_MIR_RUNTIME_NONE) return true;
+    if (contracts->count != 0 || o->snapshot_count != 0 || c->call_count != 0
+        || owner->call_count != 0 || c->entry_count != 1 || concrete->linkage.callable_count != 1
+        || m->image_count != 1 || m->block_count != 3 || c->entries[0].callable >= 1
+        || c->entries[0].signature >= c->signature_count) return false;
+    const SolMirRuntimeSignature *sig = &c->signatures[c->entries[0].signature];
+    if (sig->slots.count != 2 || !sol_mir_runtime_signature_is_owned_i64_scalars(c, sig)) return false;
+    size_t image_id = concrete->linkage.callables[c->entries[0].callable].instance;
+    if (image_id >= m->image_count) return false;
+    const SolMirMaterializedImage *image = &m->images[image_id];
+    if (image->blocks.count != 3 || image->entry >= m->block_count
+        || image->source_callable >= ir->callable_count || terminal >= owner->image_block_count)
+        return false;
+    const SolIrCallable *callable = &ir->callables[image->source_callable];
+    if (callable->body >= ir->expression_count) return false;
+    const SolIrExpression *body = &ir->expressions[callable->body];
+    if (body->kind != SOL_IR_EXPR_BLOCK || body->as.block.statements.count != 2
+        || body->as.block.statements.offset > ir->statement_id_count
+        || body->as.block.statements.count > ir->statement_id_count - body->as.block.statements.offset)
+        return false;
+    size_t require_id = ir->statement_ids[body->as.block.statements.offset];
+    size_t return_id = ir->statement_ids[body->as.block.statements.offset + 1];
+    if (require_id >= ir->statement_count || return_id >= ir->statement_count) return false;
+    const SolIrStatement *required = &ir->statements[require_id];
+    const SolIrStatement *ret = &ir->statements[return_id];
+    if (required->kind != SOL_IR_STATEMENT_REQUIRE || ret->kind != SOL_IR_STATEMENT_RETURN
+        || required->condition >= ir->expression_count || required->expression >= ir->expression_count)
+        return false;
+    const SolIrExpression *condition = &ir->expressions[required->condition];
+    const SolIrExpression *fallback = &ir->expressions[required->expression];
+    if (condition->kind != SOL_IR_EXPR_BINARY || condition->as.binary.operator_kind != SOL_TOKEN_GREATER
+        || condition->as.binary.left >= ir->expression_count || condition->as.binary.right >= ir->expression_count
+        || fallback->kind != SOL_IR_EXPR_BLOCK || fallback->as.block.statements.count != 1
+        || fallback->as.block.statements.offset >= ir->statement_id_count) return false;
+    size_t statement = ir->statement_ids[fallback->as.block.statements.offset];
+    if (statement >= ir->statement_count) return false;
+    const SolIrStatement *unreachable = &ir->statements[statement];
+    if (unreachable->kind != SOL_IR_STATEMENT_UNREACHABLE
+        || unreachable->unreachable_obligations.count != 1
+        || unreachable->unreachable_obligations.offset >= ir->unreachable_obligation_count) return false;
+    size_t obligation_id = unreachable->unreachable_obligations.offset;
+    const SolIrUnreachableObligation *obligation = &ir->unreachable_obligations[obligation_id];
+    if (obligation->id != obligation_id || obligation->statement != statement
+        || obligation->callable != image->source_callable || obligation->proof >= ir->expression_count
+        || obligation->proof_type >= ir->type_count || ir->types[obligation->proof_type].kind != SOL_IR_TYPE_BOOL)
+        return false;
+    const SolIrExpression *proof = &ir->expressions[obligation->proof];
+    if (proof->kind == SOL_IR_EXPR_BLOCK) {
+        if (proof->as.block.statements.count != 1
+            || proof->as.block.statements.offset >= ir->statement_id_count) return false;
+        size_t s = ir->statement_ids[proof->as.block.statements.offset];
+        if (s >= ir->statement_count || ir->statements[s].kind != SOL_IR_STATEMENT_EXPRESSION
+            || ir->statements[s].expression >= ir->expression_count) return false;
+        proof = &ir->expressions[ir->statements[s].expression];
+    }
+    if (proof->kind != SOL_IR_EXPR_BOOL || !proof->as.boolean) return false;
+    const SolIrExpression *left = &ir->expressions[condition->as.binary.left];
+    const SolIrExpression *right = &ir->expressions[condition->as.binary.right];
+    if (left->kind != SOL_IR_EXPR_PLACE || left->as.place >= ir->place_count
+        || left->type >= ir->type_count || ir->types[left->type].kind != SOL_IR_TYPE_INT64
+        || right->kind != SOL_IR_EXPR_INTEGER || right->as.integer != 0
+        || right->type >= ir->type_count || ir->types[right->type].kind != SOL_IR_TYPE_INT64)
+        return false;
+    const SolIrPlace *place = &ir->places[left->as.place];
+    if (place->root_kind != SOL_IR_PLACE_ROOT_LOCAL || place->projections.count != 0
+        || place->local >= ir->local_count || ir->locals[place->local].kind != SOL_IR_LOCAL_PARAMETER
+        || ir->locals[place->local].access != SOL_ACCESS_OWNED) return false;
+    const SolMirMaterializedTerminator *branch = &m->blocks[image->entry].terminator;
+    const SolMirMaterializedTerminator *failure = &m->blocks[terminal].terminator;
+    if (branch->kind != SOL_MIR_TERM_BRANCH || branch->span.start != required->span.start
+        || branch->span.end != required->span.end || branch->true_edge >= m->edge_count
+        || branch->false_edge >= m->edge_count || branch->true_edge == branch->false_edge
+        || branch->condition >= m->value_count || failure->source_statement != statement
+        || failure->obligation_ordinal != obligation_id || failure->span.start != unreachable->span.start
+        || failure->span.end != unreachable->span.end) return false;
+    const SolMirMaterializedEdge *yes = &m->edges[branch->true_edge], *no = &m->edges[branch->false_edge];
+    if (yes->arguments.count != 0 || no->arguments.count != 0 || yes->block >= m->block_count
+        || no->block != terminal || yes->block == terminal || yes->block == image->entry
+        || m->blocks[yes->block].parameters.count != 0 || m->blocks[terminal].parameters.count != 0
+        || m->blocks[yes->block].terminator.kind != SOL_MIR_TERM_RETURN
+        || image->entry >= owner->image_block_count
+        || branch->true_edge >= owner->image_edge_count || branch->false_edge >= owner->image_edge_count)
+        return false;
+    const SolMirRuntimeLoweredImageBlock *entry_block = &owner->image_blocks[image->entry];
+    if (entry_block->state != SOL_MIR_RUNTIME_LOWERED_PRESENT || entry_block->image != image_id
+        || entry_block->block != image->entry || entry_block->incoming_edges.count != 0
+        || entry_block->outgoing_edges.count != 2
+        || entry_block->outgoing_edges.offset > owner->image_outgoing_edge_count
+        || entry_block->outgoing_edges.count > owner->image_outgoing_edge_count - entry_block->outgoing_edges.offset)
+        return false;
+    size_t edges[] = {branch->true_edge, branch->false_edge};
+    for (size_t i = 0; i < 2; ++i) {
+        const SolMirRuntimeLoweredImageEdge *edge = &owner->image_edges[edges[i]];
+        size_t target = i ? terminal : yes->block;
+        if (edge->state != SOL_MIR_RUNTIME_LOWERED_PRESENT || edge->image != image_id
+            || edge->edge != edges[i] || edge->source != image->entry || edge->target != target
+            || edge->ordinal != i
+            || target >= owner->image_block_count) return false;
+        const SolMirRuntimeLoweredImageBlockEdge *outgoing = &owner->image_outgoing_edges[entry_block->outgoing_edges.offset + i];
+        if (outgoing->state != SOL_MIR_RUNTIME_LOWERED_PRESENT || outgoing->image != image_id
+            || outgoing->block != image->entry || outgoing->edge != edges[i] || outgoing->ordinal != i)
+            return false;
+        const SolMirRuntimeLoweredImageBlock *block = &owner->image_blocks[target];
+        if (block->state != SOL_MIR_RUNTIME_LOWERED_PRESENT || block->image != image_id
+            || block->block != target || block->incoming_edges.count != 1
+            || block->incoming_edges.offset >= owner->image_incoming_edge_count) return false;
+        const SolMirRuntimeLoweredImageBlockEdge *incoming = &owner->image_incoming_edges[block->incoming_edges.offset];
+        if (incoming->state != SOL_MIR_RUNTIME_LOWERED_PRESENT || incoming->image != image_id
+            || incoming->block != target || incoming->edge != edges[i]) return false;
+    }
+    const SolMirMaterializedValue *value = &m->values[branch->condition];
+    if (value->kind != SOL_MIR_VALUE_INSTRUCTION || value->block != image->entry
+        || value->instruction >= m->instruction_count || value->source_expression != required->condition)
+        return false;
+    const SolMirMaterializedInstruction *cmp = &m->instructions[value->instruction];
+    if (cmp->kind != SOL_MIR_INST_BINARY || cmp->block != image->entry
+        || cmp->source_expression != required->condition || cmp->result != branch->condition
+        || cmp->left >= m->value_count || cmp->right >= m->value_count) return false;
+    const SolMirOperationArithmeticPlan *plan = NULL;
+    size_t plan_id = SOL_MIR_OPERATION_NONE;
+    for (size_t i = 0; i < o->arithmetic_count; ++i) if (o->arithmetic[i].instruction == value->instruction) {
+        if (plan) return false;
+        plan = &o->arithmetic[i]; plan_id = i;
+    }
+    if (!plan || plan->image != image_id || plan->opcode != SOL_MIR_OPERATION_I64_GT
+        || plan->failures != SOL_MIR_OPERATION_FAILURE_NONE || plan->compound
+        || plan->left != cmp->left || plan->right != cmp->right || plan->result != branch->condition)
+        return false;
+    if (value->instruction >= owner->image_instruction_count) return false;
+    const SolMirRuntimeLoweredImageInstruction *comparison = &owner->image_instructions[value->instruction];
+    if (comparison->state != SOL_MIR_RUNTIME_LOWERED_PRESENT || comparison->image != image_id
+        || comparison->instruction != value->instruction || comparison->block != image->entry
+        || comparison->kind != SOL_MIR_INST_BINARY || comparison->plan >= owner->semantic_plan_count)
+        return false;
+    const SolMirRuntimeLoweredSemanticPlan *semantic = &owner->semantic_plans[comparison->plan];
+    if (semantic->state != SOL_MIR_RUNTIME_LOWERED_PRESENT
+        || semantic->arena != SOL_MIR_RUNTIME_LOWERED_SEMANTIC_ARITHMETIC || semantic->plan != plan_id)
+        return false;
+    const SolMirMaterializedValue *lv = &m->values[cmp->left], *rv = &m->values[cmp->right];
+    if (lv->kind != SOL_MIR_VALUE_INSTRUCTION || rv->kind != SOL_MIR_VALUE_INSTRUCTION
+        || lv->instruction >= m->instruction_count || rv->instruction >= m->instruction_count) return false;
+    const SolMirMaterializedInstruction *load = &m->instructions[lv->instruction];
+    const SolMirMaterializedInstruction *zero = &m->instructions[rv->instruction];
+    if (load->kind != SOL_MIR_INST_LOAD_COPY || load->block != image->entry
+        || load->source_expression != condition->as.binary.left || load->result != cmp->left
+        || load->place >= m->place_count || m->places[load->place].source_place != left->as.place
+        || m->places[load->place].instance != image_id || m->places[load->place].projections.count != 0
+        || m->places[load->place].local >= m->local_count
+        || m->locals[m->places[load->place].local].source_local != place->local
+        || m->locals[m->places[load->place].local].kind != SOL_MIR_MATERIALIZED_LOCAL_PARAMETER
+        || m->locals[m->places[load->place].local].instance != image_id
+        || m->locals[m->places[load->place].local].access != SOL_ACCESS_OWNED
+        || m->locals[m->places[load->place].local].ordinal >= sig->slots.count
+        || zero->kind != SOL_MIR_INST_CONST_INT64 || zero->integer != 0 || zero->block != image->entry
+        || zero->source_expression != condition->as.binary.right || zero->result != cmp->right)
+        return false;
+    contracts->guard = (ScalarGuard){.present = true, .image = image_id,
+        .block = terminal, .statement = statement};
+    return true;
+}
+
 static bool scalar_owner(const SolWasmScalarBuildRequest *request,
     SolWasmScalarUsage *usage, ScalarContracts *requires) {
     const SolMirRuntimeLoweredProgram *owner = request->program;
@@ -1146,7 +1326,8 @@ static bool scalar_owner(const SolWasmScalarBuildRequest *request,
             return false;
     }
     if (owner->import_count != 0 || owner->host_requirement_count != 0
-        || owner->handler_frame_count != 0 || !scalar_contracts(request, requires))
+        || owner->handler_frame_count != 0 || !scalar_contracts(request, requires)
+        || !scalar_guard(request, requires))
         return false;
     for (size_t i = 0; i < materialization->local_count; ++i) {
         const SolMirMaterializedLocal *local = &materialization->locals[i];
@@ -1168,6 +1349,8 @@ static bool scalar_owner(const SolWasmScalarBuildRequest *request,
     }
     for (size_t i = 0; i < materialization->block_count; ++i)
         if (!scalar_owner_terminator(&materialization->blocks[i].terminator, owner->call_count)
+            && !(requires->guard.present && requires->guard.image == owner->image_terminators[i].image
+                && requires->guard.block == i)
             && !scalar_contract_at(requires,
                 owner->image_terminators[i].image, i, materialization->blocks[i].terminator.kind))
             return false;
@@ -1685,6 +1868,63 @@ static bool scalar_cleanup_action(const SolWasmScalarBuildRequest *request,
     }
 }
 
+static const SolMirRuntimeCleanupTransition *scalar_guard_route(
+    const SolWasmScalarBuildRequest *request, const ScalarGuard *guard) {
+    const SolMirRuntimeLoweredProgram *owner = request->program;
+    const SolMirRuntimeConventions *c = owner->conventions;
+    const SolMirRuntimeCleanup *cleanup = owner->cleanup;
+    const SolIr *ir = c->concrete->program.ir;
+    uint32_t mask = UINT32_C(1) << (SOL_MIR_RUNTIME_FAILURE_REACHED_UNREACHABLE - 1);
+    if (!guard || !guard->present || guard->block >= owner->image_terminator_count
+        || guard->statement >= ir->statement_count) return NULL;
+    const SolMirRuntimeLoweredImageTerminator *row = &owner->image_terminators[guard->block];
+    if (row->state != SOL_MIR_RUNTIME_LOWERED_PRESENT || row->image != guard->image
+        || row->block != guard->block || row->kind != SOL_MIR_TERM_UNREACHABLE
+        || row->cleanup_event >= cleanup->event_count || row->failure_site >= c->failure_site_count)
+        return NULL;
+    const SolMirRuntimeCleanupEvent *event = &cleanup->events[row->cleanup_event];
+    const SolMirRuntimeFailureSite *site = &c->failure_sites[row->failure_site];
+    SolSpan span = ir->statements[guard->statement].span;
+    if (site->source.file >= ir->file_count) return NULL;
+    const SolIrSourceFile *file = &ir->files[site->source.file];
+    if (span.start < file->aggregate_start || span.end > file->aggregate_end || span.end < span.start
+        || site->source.start != span.start - file->aggregate_start
+        || site->source.end != span.end - file->aggregate_start
+        || event->kind != SOL_MIR_RUNTIME_CLEANUP_EVENT_IMAGE_TERMINATOR
+        || event->phase != SOL_MIR_RUNTIME_CLEANUP_PHASE_AT_OPERATION
+        || event->origin != SOL_MIR_RUNTIME_CLEANUP_ORIGIN_EXPLICIT
+        || event->owner != guard->image || event->block != guard->block
+        || event->operation != SOL_MIR_RUNTIME_NONE || event->semantic_site != SOL_MIR_RUNTIME_NONE
+        || event->producer != SOL_MIR_RUNTIME_CLEANUP_PRODUCER_IMAGE_UNREACHABLE
+        || event->inherited_failure_site != row->failure_site || event->supplemental_site != SOL_MIR_RUNTIME_NONE
+        || !event->captures_failure_detail || event->capture_detail_kind != SOL_MIR_RUNTIME_FAILURE_DETAIL_NONE
+        || site->origin_kind != SOL_MIR_RUNTIME_FAILURE_ORIGIN_IMAGE_UNREACHABLE
+        || site->owner != guard->image || site->block != guard->block
+        || site->instruction != SOL_MIR_RUNTIME_NONE || site->allowed_codes != mask
+        || event->source.file != site->source.file || event->source.start != site->source.start
+        || event->source.end != site->source.end || event->transitions.count != 1
+        || event->transitions.offset >= cleanup->transition_count) return NULL;
+    const SolMirRuntimeCleanupTransition *t = &cleanup->transitions[event->transitions.offset];
+    if (t->event != row->cleanup_event || t->outcome != SOL_MIR_RUNTIME_CLEANUP_OUTCOME_FAILURE
+        || t->edge_role != SOL_MIR_RUNTIME_CLEANUP_EDGE_TERMINAL_FAILURE
+        || t->failure_source != SOL_MIR_RUNTIME_CLEANUP_FAILURE_SOURCE_INHERITED_P31
+        || t->failure_site != row->failure_site || t->failure_mask != mask || !t->primary_failure_wins
+        || t->continuation != SOL_MIR_RUNTIME_NONE || t->source_edge != SOL_MIR_RUNTIME_NONE
+        || t->destination != SOL_MIR_RUNTIME_NONE || t->actions.count == 0
+        || t->actions.offset > cleanup->action_count
+        || t->actions.count > cleanup->action_count - t->actions.offset) return NULL;
+    for (size_t i = 0; i < t->actions.count; ++i) {
+        const SolMirRuntimeCleanupAction *action = &cleanup->actions[t->actions.offset + i];
+        if (!scalar_cleanup_action(request, action)) return NULL;
+        if (action->kind == SOL_MIR_RUNTIME_CLEANUP_ACTION_PROPAGATE_FAILURE) {
+            if (i + 1 != t->actions.count || action->flags != SOL_MIR_RUNTIME_CLEANUP_ACTION_FAILURE_ONLY
+                || action->target != row->failure_site || action->recipe != SOL_MIR_RECIPE_NONE
+                || action->drop_path != SOL_MIR_RUNTIME_NONE) return NULL;
+        } else if (i + 1 == t->actions.count) return NULL;
+    }
+    return t;
+}
+
 /* A snapshot drop is admitted only by an actual terminal or arithmetic-failure
  * transition belonging to the descriptor, never by the generic action list. */
 static bool scalar_snapshot_transition(const SolWasmScalarBuildRequest *request,
@@ -1896,6 +2136,7 @@ static bool scalar_cleanup_allowed(const SolWasmScalarBuildRequest *request,
 
 static bool scalar_cleanup(const SolWasmScalarBuildRequest *request, const ScalarContracts *requires) {
     const SolMirRuntimeCleanup *cleanup = request->program->cleanup;
+    if (requires->guard.present && !scalar_guard_route(request, &requires->guard)) return false;
     for (size_t event_id = 0; event_id < cleanup->event_count; ++event_id) {
         const SolMirRuntimeCleanupEvent *event = &cleanup->events[event_id];
         if (event->actions.offset > cleanup->action_count
@@ -2587,8 +2828,10 @@ static bool scalar_function_preflight(const SolWasmScalarBuildRequest *request,
         bool contract_failure = scalar_contract_at(requires, linkage->instance, block_id,
             SOL_MIR_TERM_RESUME_FAILURE) && term->kind == SOL_MIR_TERM_RESUME_FAILURE;
         bool call_failure = catalog != NULL && catalog->resume_blocks[block_id];
+        bool guard_failure = requires->guard.present && requires->guard.image == linkage->instance
+            && requires->guard.block == block_id && term->kind == SOL_MIR_TERM_UNREACHABLE;
         if ((!scalar_terminator(term) && term->kind != SOL_MIR_TERM_RESUME_FAILURE
-                && !contract_check && !contract_violation)
+                && !contract_check && !contract_violation && !guard_failure)
             || (term->kind == SOL_MIR_TERM_INVOKE && call == NULL)
             || (term->kind != SOL_MIR_TERM_INVOKE && call != NULL)
             || (term->kind == SOL_MIR_TERM_RESUME_FAILURE
@@ -2619,6 +2862,9 @@ static bool scalar_function_preflight(const SolWasmScalarBuildRequest *request,
                 break;
             case SOL_MIR_TERM_CONTRACT_VIOLATION:
                 if (!contract_violation) return false;
+                break;
+            case SOL_MIR_TERM_UNREACHABLE:
+                if (!guard_failure || !scalar_guard_route(request, &requires->guard)) return false;
                 break;
             default: return false;
         }
@@ -3290,6 +3536,27 @@ static bool scalar_terminator_emit(const ScalarFunction *function, size_t block,
             return scalar_contract_emit(function, block, nodes);
         case SOL_MIR_TERM_CONTRACT_VIOLATION:
             return scalar_contract_violation_emit(function, block, nodes);
+        case SOL_MIR_TERM_UNREACHABLE: {
+            const ScalarGuard *guard = &function->requires->guard;
+            if (!guard->present || guard->image != function->image_id || guard->block != block)
+                return false;
+            const SolMirRuntimeCleanupTransition *transition = scalar_guard_route(function->request, guard);
+            if (!transition) return false;
+            const SolMirRuntimeLoweredProgram *owner = function->request->program;
+            size_t record;
+            if (!scalar_failure_record_index(function->request,
+                    owner->image_terminators[block].failure_site, &record)
+                || !scalar_nodes_push(nodes, BinaryenGlobalSet(function->module, P42_CODE,
+                    BinaryenConst(function->module, BinaryenLiteralInt32(
+                        SOL_MIR_RUNTIME_FAILURE_REACHED_UNREACHABLE))))
+                || !scalar_nodes_push(nodes, BinaryenGlobalSet(function->module, P42_SITE,
+                    BinaryenConst(function->module, BinaryenLiteralInt32((int32_t)record)))))
+                return false;
+            for (size_t i = 0; i < transition->actions.count; ++i)
+                if (!scalar_cleanup_emit(function,
+                    &owner->cleanup->actions[transition->actions.offset + i], nodes)) return false;
+            return scalar_nodes_push(nodes, BinaryenReturn(function->module, i64(function, 0)));
+        }
         default:
             return false;
     }
