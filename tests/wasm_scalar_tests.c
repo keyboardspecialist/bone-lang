@@ -783,6 +783,191 @@ done:
     free(source); free(directory);
 }
 
+static bool invoke_old(const SolWasmBackendBytes *bytes, const char *entry,
+    int32_t *post_site, int32_t *addition_site) {
+    wasm_engine_t *engine = wasm_engine_new();
+    wasm_store_t *store = engine ? wasm_store_new(engine) : NULL;
+    wasm_byte_vec_t input = {bytes->count, (wasm_byte_t *)bytes->bytes};
+    wasm_module_t *module = store ? wasm_module_new(store, &input) : NULL;
+    wasm_extern_vec_t exports = WASM_EMPTY_VEC, none = WASM_EMPTY_VEC;
+    wasm_instance_t *instance = NULL; wasm_trap_t *trap = NULL;
+    size_t fn = SIZE_MAX, code = SIZE_MAX, site = SIZE_MAX;
+    bool ok = module != NULL;
+    if (ok) {
+        wasm_importtype_vec_t imports; wasm_exporttype_vec_t types;
+        wasm_module_imports(module, &imports);
+        ok = imports.size == 0;
+        wasm_importtype_vec_delete(&imports);
+        wasm_module_exports(module, &types);
+        for (size_t i = 0; i < types.size; ++i) {
+            const wasm_name_t *name = wasm_exporttype_name(types.data[i]);
+            if (name_equal(name, entry)) fn = i;
+            if (name_equal(name, SOL_WASM_SCALAR_FAILURE_CODE_EXPORT)) code = i;
+            if (name_equal(name, SOL_WASM_SCALAR_FAILURE_SITE_EXPORT)) site = i;
+        }
+        ok = ok && fn != SIZE_MAX && code != SIZE_MAX && site != SIZE_MAX;
+        wasm_exporttype_vec_delete(&types);
+    }
+    if (ok) instance = wasm_instance_new(store, module, &none, &trap);
+    if (trap) { wasm_trap_delete(trap); trap = NULL; ok = false; }
+    if (ok && instance) {
+        wasm_instance_exports(instance, &exports);
+        wasm_func_t *f = wasm_extern_as_func(exports.data[fn]);
+        wasm_global_t *c = wasm_extern_as_global(exports.data[code]);
+        wasm_global_t *s = wasm_extern_as_global(exports.data[site]);
+        static const int64_t left[] = {500, 500, INT64_MAX, 500};
+        static const int64_t right[] = {-25, 0, 1, 125};
+        static const int64_t values[] = {0, 500, 0, 625};
+        static const int32_t codes[] = {14, 0, 2, 0};
+        ok = f && c && s;
+        for (size_t i = 0; ok && i < 4; ++i) {
+            wasm_val_t args_data[] = {{.kind = WASM_I64, .of.i64 = left[i]},
+                {.kind = WASM_I64, .of.i64 = right[i]}};
+            wasm_val_t result_data[1], cv, sv;
+            wasm_val_vec_t args = WASM_ARRAY_VEC(args_data), result = WASM_ARRAY_VEC(result_data);
+            trap = wasm_func_call(f, &args, &result);
+            if (trap) { wasm_trap_delete(trap); trap = NULL; ok = false; break; }
+            wasm_global_get(c, &cv); wasm_global_get(s, &sv);
+            ok = result_data[0].kind == WASM_I64 && result_data[0].of.i64 == values[i]
+                && cv.kind == WASM_I32 && cv.of.i32 == codes[i] && sv.kind == WASM_I32
+                && (codes[i] ? sv.of.i32 > 0 : sv.of.i32 == 0);
+            if (ok && i == 0) *post_site = sv.of.i32;
+            if (ok && i == 2) *addition_site = sv.of.i32;
+        }
+    } else ok = false;
+    wasm_extern_vec_delete(&exports);
+    if (instance) wasm_instance_delete(instance);
+    if (module) wasm_module_delete(module);
+    if (store) wasm_store_delete(store);
+    if (engine) wasm_engine_delete(engine);
+    return ok && *post_site != *addition_site;
+}
+
+static void test_scalar_old(void) {
+    Pipeline p; SolDiagnostics d; SolWasmScalarOutput output;
+    SolCompilationSession *session = NULL; SolValidatedIr *validated = NULL;
+    pipeline_init(&p); sol_diagnostics_init(&d); sol_wasm_scalar_output_init(&output);
+    char *directory = test_artifact_root("old");
+    char *source = directory ? joined_path(directory, "main.sol") : NULL;
+    CHECK(directory && source);
+    if (!directory || !source) goto done;
+    const char *text = "module example.account_credit\n@entry\n"
+        "public function launch(balance: Int64, credit: Int64) -> Int64 effects { pure } "
+        "ensures { result >= old(balance) } { return balance + credit }\n";
+    FILE *file = fopen(source, "w");
+    CHECK(file != NULL);
+    if (!file) goto done;
+    int written = fprintf(file, "%s", text), closed = fclose(file);
+    CHECK(written > 0 && closed == 0);
+    if (written <= 0 || closed != 0) goto done;
+    session = sol_compilation_create();
+    CHECK(session != NULL);
+    if (!session) goto done;
+    CHECK(sol_compilation_compile_wasm_path(session, directory) == SOL_COMPILATION_SUCCEEDED);
+    if (sol_compilation_take_ir(session, &validated) != SOL_COMPILATION_SUCCEEDED || !validated) {
+        CHECK(false); goto done;
+    }
+    SolEntrypointView entry;
+    CHECK(sol_validated_ir_entrypoint(validated, &entry));
+    if (!sol_validated_ir_entrypoint(validated, &entry)) goto done;
+    bool built = pipeline_build_ir(&validated->ir, &d, &p, entry.callable, SOL_MIR_PROGRAM_ROOT_ENTRY);
+    CHECK(built);
+    if (!built) goto done;
+    const SolMirOperations *operations = &p.c.operations;
+    const SolMirMaterialization *m = &p.c.materialization;
+    CHECK(operations->snapshot_count == 1 && operations->predicate_count == 1
+        && m->image_count == 1 && p.n.call_count == 0);
+    if (operations->snapshot_count != 1 || m->image_count != 1) goto done;
+    const SolMirOperationSnapshotPlan *snapshot = &operations->snapshots[0];
+    CHECK(snapshot->instruction < m->instruction_count && snapshot->local < m->local_count
+        && snapshot->instruction < p.l.image_instruction_count);
+    if (snapshot->instruction >= m->instruction_count || snapshot->local >= m->local_count
+        || snapshot->instruction >= p.l.image_instruction_count) goto done;
+    const SolMirRuntimeLoweredImageInstruction *capture = &p.l.image_instructions[snapshot->instruction];
+    CHECK(m->instructions[snapshot->instruction].kind == SOL_MIR_INST_CAPTURE_SNAPSHOT
+        && capture->plan < p.l.semantic_plan_count);
+    if (capture->plan < p.l.semantic_plan_count)
+        CHECK(p.l.semantic_plans[capture->plan].arena == SOL_MIR_RUNTIME_LOWERED_SEMANTIC_SNAPSHOT
+            && p.l.semantic_plans[capture->plan].plan == 0);
+    size_t instruction = 0, site = 0;
+    CHECK(failure_for_callable(&p, p.n.entries[0].callable, SOL_MIR_OPERATION_I64_ADD, &instruction, &site));
+    size_t return_drops = 0, violation_drops = 0, resume_drops = 0, arithmetic_drops = 0;
+    for (size_t i = 0; i < p.q.event_count; ++i) {
+        const SolMirRuntimeCleanupEvent *event = &p.q.events[i];
+        if (event->phase == SOL_MIR_RUNTIME_CLEANUP_PHASE_PRE_STEP) continue;
+        for (size_t q = 0; q < event->transitions.count; ++q) {
+            const SolMirRuntimeCleanupTransition *t = &p.q.transitions[event->transitions.offset + q];
+            for (size_t a = 0; a < t->actions.count; ++a) {
+                const SolMirRuntimeCleanupAction *drop = &p.q.actions[t->actions.offset + a];
+                if (drop->kind != SOL_MIR_RUNTIME_CLEANUP_ACTION_DROP_SNAPSHOT) continue;
+                CHECK(drop->target == 0 && drop->recipe == snapshot->recipe
+                    && drop->flags == 0 && drop->drop_path == SOL_MIR_RUNTIME_NONE
+                    && t->event == i && event->owner == snapshot->image);
+                if (event->kind == SOL_MIR_RUNTIME_CLEANUP_EVENT_IMAGE_INSTRUCTION
+                    && event->operation == instruction
+                    && t->outcome == SOL_MIR_RUNTIME_CLEANUP_OUTCOME_FAILURE) ++arithmetic_drops;
+                else if (event->kind == SOL_MIR_RUNTIME_CLEANUP_EVENT_IMAGE_TERMINATOR
+                    && event->block < m->block_count) {
+                    SolMirTerminatorKind kind = m->blocks[event->block].terminator.kind;
+                    if (kind == SOL_MIR_TERM_RETURN) ++return_drops;
+                    else if (kind == SOL_MIR_TERM_CONTRACT_VIOLATION) ++violation_drops;
+                    else if (kind == SOL_MIR_TERM_RESUME_FAILURE) ++resume_drops;
+                    else CHECK(false);
+                } else CHECK(false);
+            }
+        }
+    }
+    CHECK(return_drops == 1 && violation_drops == 1 && resume_drops == 1 && arithmetic_drops == 1);
+    SolWasmScalarBuildRequest request = {&p.l, directory, NULL};
+    SolWasmScalarResult status = sol_wasm_scalar_build_scalar(&request, &output, &d);
+    CHECK(status == SOL_WASM_SCALAR_OK);
+    if (status != SOL_WASM_SCALAR_OK) goto done;
+    int32_t post_site = 0, addition_site = 0;
+    CHECK(invoke_old(&output.bytes, p.n.entries[0].symbol.bytes, &post_site, &addition_site));
+    Provenance records[32]; size_t count = 0, record = 0;
+    CHECK(provenance_decode(&output.bytes, records, 32, &count));
+    CHECK(failure_record_for_site(&p, records, count, site, &record));
+    CHECK(addition_site > 0 && (size_t)addition_site == record + 1);
+    const char *addition = strstr(text, "balance + credit");
+    if (record < count) CHECK(addition && records[record].start == (size_t)(addition - text)
+        && records[record].end == (size_t)(addition - text) + strlen("balance + credit"));
+    size_t predicates = 0;
+    const char *clause = strstr(text, "result >= old(balance)");
+    for (size_t i = 0; i < count; ++i)
+        if (records[i].tag == 3 && records[i].kind == SOL_MIR_RUNTIME_FAILURE_ORIGIN_PREDICATE_RESULT) {
+            ++predicates;
+            CHECK(post_site > 0 && (size_t)post_site == i + 1
+                && clause && records[i].start == (size_t)(clause - text)
+                && records[i].end == (size_t)(clause - text) + strlen("result >= old(balance)"));
+        }
+    CHECK(predicates == 1);
+    const SolMirMaterializedImage *image = &m->images[snapshot->image];
+    size_t scratch = 0;
+    for (size_t i = 0; i < image->blocks.count; ++i) {
+        size_t n = m->blocks[image->blocks.offset + i].parameters.count;
+        if (n > scratch) scratch = n;
+    }
+    size_t expected = 2 + image->values.count + image->temporaries.count
+        + image->locals.count + image->temporaries.count + image->locals.count
+        + scratch + 1 /* pc */ + 1 /* snapshot */ + 2 /* wrapper parameters */;
+    CHECK(output.usage.locals == expected);
+    size_t locals = output.usage.locals;
+    sol_wasm_scalar_output_free(&output);
+    SolWasmScalarLimits limits = sol_wasm_scalar_default_limits();
+    request.limits = &limits; limits.max_locals = locals;
+    CHECK(sol_wasm_scalar_build_scalar(&request, &output, &d) == SOL_WASM_SCALAR_OK);
+    sol_wasm_scalar_output_free(&output);
+    limits.max_locals = locals - 1;
+    CHECK(sol_wasm_scalar_build_scalar(&request, &output, &d)
+        == SOL_WASM_SCALAR_RESOURCE_EXHAUSTED && output_zero(&output));
+done:
+    sol_wasm_scalar_output_free(&output); pipeline_free(&p); sol_diagnostics_free(&d);
+    sol_validated_ir_free(validated); sol_compilation_free(session);
+    if (source) (void)unlink(source);
+    if (directory) (void)rmdir(directory);
+    free(source); free(directory);
+}
+
 static void test_scalar_composed(bool helper) {
     Pipeline p; SolDiagnostics d; SolWasmScalarOutput output;
     SolCompilationSession *session = NULL; SolValidatedIr *validated = NULL;
@@ -1055,7 +1240,7 @@ done:
 #define test_final_acceptance(...) do { SOL_TEST_RUN(test_final_acceptance(__VA_ARGS__)); \
     SOL_TEST_RUN(test_scalar_entry_input(1)); SOL_TEST_RUN(test_scalar_entry_input(2)); \
     SOL_TEST_RUN(test_scalar_requires(false)); SOL_TEST_RUN(test_scalar_requires(true)); \
-    SOL_TEST_RUN(test_scalar_ensures()); SOL_TEST_RUN(test_scalar_composed(false)); \
+    SOL_TEST_RUN(test_scalar_ensures()); SOL_TEST_RUN(test_scalar_old()); SOL_TEST_RUN(test_scalar_composed(false)); \
     SOL_TEST_RUN(test_scalar_composed(true)); } while (0)
 #define test_allocation_sweep(...) SOL_TEST_RUN(test_allocation_sweep(__VA_ARGS__))
 #define test_fixture(...) SOL_TEST_RUN(test_fixture(__VA_ARGS__))

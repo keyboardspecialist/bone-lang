@@ -66,7 +66,8 @@ file(MAKE_DIRECTORY "${TEST_DIR}/checked_price" "${TEST_DIR}/unsupported_price"
     "${TEST_DIR}/and_nested" "${TEST_DIR}/and_computed" "${TEST_DIR}/discount"
     "${TEST_DIR}/or_computed" "${TEST_DIR}/or_lookalike"
     "${TEST_DIR}/invoice" "${TEST_DIR}/ensure_gt" "${TEST_DIR}/mixed_contracts"
-    "${TEST_DIR}/mixed_compound" "${TEST_DIR}/helper_invoice" "${TEST_DIR}/two_helpers")
+    "${TEST_DIR}/mixed_compound" "${TEST_DIR}/helper_invoice" "${TEST_DIR}/two_helpers"
+    "${TEST_DIR}/account_credit" "${TEST_DIR}/computed_old")
 file(WRITE "${TEST_DIR}/checked_price/main.sol"
     "module example.checked_price\n@entry\npublic function launch(price: Int64, quantity: Int64) -> Int64 effects { pure } requires { quantity >= 0 } { return price * quantity }\n")
 file(WRITE "${TEST_DIR}/unsupported_price/main.sol"
@@ -111,6 +112,10 @@ file(WRITE "${TEST_DIR}/helper_invoice/main.sol"
     "module example.helper_invoice\nfunction calculate_total(subtotal: Int64, discount: Int64) -> Int64 effects { pure } { return subtotal - discount }\n@entry\npublic function launch(subtotal: Int64, discount: Int64) -> Int64 effects { pure } requires { subtotal >= 0 } ensures { result >= 0 } { return calculate_total(subtotal, discount) }\n")
 file(WRITE "${TEST_DIR}/two_helpers/main.sol"
     "module example.two_helpers\nfunction calculate_total(subtotal: Int64, discount: Int64) -> Int64 effects { pure } { return subtotal - discount }\n@entry\npublic function launch(subtotal: Int64, discount: Int64) -> Int64 effects { pure } requires { subtotal >= 0 } ensures { result >= 0 } { let starting = calculate_total(subtotal, 0) return calculate_total(starting, discount) }\n")
+file(WRITE "${TEST_DIR}/account_credit/main.sol"
+    "module example.account_credit\n@entry\npublic function launch(balance: Int64, credit: Int64) -> Int64 effects { pure } ensures { result >= old(balance) } { return balance + credit }\n")
+file(WRITE "${TEST_DIR}/computed_old/main.sol"
+    "module example.computed_old\n@entry\npublic function launch(balance: Int64, credit: Int64) -> Int64 effects { pure } ensures { result >= old(balance) + 1 } { return balance + credit }\n")
 run_case(checked_price 0 "${TEST_DIR}/checked_price" -o "${TEST_DIR}/checked_price.wasm")
 run_case(withdrawal 0 "${TEST_DIR}/withdrawal" -o "${TEST_DIR}/withdrawal.wasm")
 run_case(reversed_withdrawal 0 "${TEST_DIR}/reversed_withdrawal" -o "${TEST_DIR}/reversed_withdrawal.wasm")
@@ -121,7 +126,8 @@ run_case(discount 0 "${TEST_DIR}/discount" -o "${TEST_DIR}/discount.wasm")
 run_case(invoice 0 "${TEST_DIR}/invoice" -o "${TEST_DIR}/invoice.wasm")
 run_case(mixed_contracts 0 "${TEST_DIR}/mixed_contracts" -o "${TEST_DIR}/mixed_contracts.wasm")
 run_case(helper_invoice 0 "${TEST_DIR}/helper_invoice" -o "${TEST_DIR}/helper_invoice.wasm")
-foreach(shape IN ITEMS and_or and_nested and_computed or_computed or_lookalike ensure_gt mixed_compound two_helpers)
+run_case(account_credit 0 "${TEST_DIR}/account_credit" -o "${TEST_DIR}/account_credit.wasm")
+foreach(shape IN ITEMS and_or and_nested and_computed or_computed or_lookalike ensure_gt mixed_compound two_helpers computed_old)
     run_case(${shape} 1 "${TEST_DIR}/${shape}" -o "${TEST_DIR}/${shape}.wasm")
     if(NOT ${shape}_error MATCHES "unsupported scalar Wasm closure"
         OR EXISTS "${TEST_DIR}/${shape}.wasm")
@@ -159,6 +165,42 @@ if(DEFINED ENV{SOL_TEST_WASM_DIS} AND NOT "$ENV{SOL_TEST_WASM_DIS}" STREQUAL "")
         message(FATAL_ERROR "missing exact lazy OR subtree in ${TEST_DIR}/discount.wat")
     endif()
     message(STATUS "verified lazy OR WAT: ${TEST_DIR}/discount.wat")
+    execute_process(COMMAND "$ENV{SOL_TEST_WASM_DIS}" "${TEST_DIR}/account_credit.wasm"
+        -o "${TEST_DIR}/account_credit.wat"
+        RESULT_VARIABLE dis_result OUTPUT_VARIABLE dis_out ERROR_VARIABLE dis_err)
+    file(WRITE "${TEST_DIR}/account_credit_dis.stdout" "${dis_out}")
+    file(WRITE "${TEST_DIR}/account_credit_dis.stderr" "${dis_err}")
+    if(NOT "${dis_result}" STREQUAL "0")
+        message(FATAL_ERROR "account credit wasm-dis failed: ${dis_result} ${dis_out} ${dis_err}")
+    endif()
+    file(READ "${TEST_DIR}/account_credit.wat" wat)
+    string(REGEX REPLACE "[ \n\r\t]+" "" flat_wat "${wat}")
+    string(REGEX MATCH "\\(local.set\\$([0-9]+)\\(local.get\\$0\\)\\)" formal_set "${flat_wat}")
+    set(formal_local "${CMAKE_MATCH_1}")
+    if(formal_set STREQUAL "")
+        message(FATAL_ERROR "missing materialized balance local in account credit WAT")
+    endif()
+    string(REGEX MATCH "\\(local.set\\$([0-9]+)\\(local.get\\$${formal_local}\\)\\)" capture_set "${flat_wat}")
+    set(snapshot_local "${CMAKE_MATCH_1}")
+    if(capture_set STREQUAL "" OR snapshot_local STREQUAL formal_local
+        OR snapshot_local STREQUAL "0" OR snapshot_local STREQUAL "1")
+        message(FATAL_ERROR "missing distinct snapshot copy in account credit WAT")
+    endif()
+    string(FIND "${flat_wat}" "${formal_set}" formal_pos)
+    string(FIND "${flat_wat}" "${capture_set}" capture_pos)
+    string(FIND "${flat_wat}" "(i64.add" addition_pos)
+    string(REGEX MATCH "\\(i64.ge_s\\(local.get\\$([0-9]+)\\)\\(local.get\\$${snapshot_local}\\)\\)" comparison "${flat_wat}")
+    set(result_local "${CMAKE_MATCH_1}")
+    if(formal_pos LESS 0 OR capture_pos LESS formal_pos OR addition_pos LESS capture_pos
+        OR comparison STREQUAL "" OR result_local STREQUAL snapshot_local)
+        message(FATAL_ERROR "snapshot capture/order/comparison mismatch in account credit WAT")
+    endif()
+    string(REGEX MATCHALL "\\(local.set\\$${snapshot_local}\\(i64.const0\\)\\)" clears "${flat_wat}")
+    list(LENGTH clears clear_count)
+    if(NOT clear_count EQUAL 4)
+        message(FATAL_ERROR "expected four terminal snapshot clears in account credit WAT, got ${clear_count}")
+    endif()
+    message(STATUS "verified account credit snapshot local ${snapshot_local}: ${TEST_DIR}/account_credit.wat")
 endif()
 foreach(shape IN ITEMS strict_duplicate strict_computed)
     run_case(${shape} 1 "${TEST_DIR}/${shape}" -o "${TEST_DIR}/${shape}.wasm")
@@ -397,6 +439,23 @@ assert.strictEqual(helperInvoice.run(500n, 125n), 375n);
 assert.strictEqual(helperInvoice.code.value, 0);
 assert.strictEqual(helperInvoice.site.value, 0);
 console.log(`helper invoice: require 13/${helperPre}, ensure 14/${helperPost}, overflow 2/${helperOverflow}, success 375/0/0`);
+const account = load(process.argv[11]);
+assert.strictEqual(account.run(500n, -25n), 0n);
+assert.strictEqual(account.code.value, 14);
+assert.ok(account.site.value > 0);
+const accountPost = account.site.value;
+assert.strictEqual(account.run(500n, 0n), 500n);
+assert.strictEqual(account.code.value, 0);
+assert.strictEqual(account.site.value, 0);
+assert.strictEqual(account.run(9223372036854775807n, 1n), 0n);
+assert.strictEqual(account.code.value, 2);
+assert.ok(account.site.value > 0);
+const accountOverflow = account.site.value;
+assert.notStrictEqual(accountOverflow, accountPost);
+assert.strictEqual(account.run(500n, 125n), 625n);
+assert.strictEqual(account.code.value, 0);
+assert.strictEqual(account.site.value, 0);
+console.log(`account credit: ensure 14/${accountPost}, zero 500/0/0, overflow 2/${accountOverflow}, success 625/0/0`);
 ]=])
     execute_process(COMMAND ${node_command} "${TEST_DIR}/withdrawal.js"
         "${TEST_DIR}/withdrawal.wasm" "${TEST_DIR}/reversed_withdrawal.wasm"
@@ -406,6 +465,7 @@ console.log(`helper invoice: require 13/${helperPre}, ensure 14/${helperPost}, o
         "${TEST_DIR}/invoice.wasm"
         "${TEST_DIR}/mixed_contracts.wasm"
         "${TEST_DIR}/helper_invoice.wasm"
+        "${TEST_DIR}/account_credit.wasm"
         RESULT_VARIABLE withdrawal_node_result OUTPUT_VARIABLE withdrawal_node_out
         ERROR_VARIABLE withdrawal_node_err)
     file(WRITE "${TEST_DIR}/withdrawal_node.stdout" "${withdrawal_node_out}")

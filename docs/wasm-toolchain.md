@@ -137,9 +137,12 @@ The same bounded entry may instead use one short-circuit `&&` or `||` of two
 such comparisons; nested Boolean combinations and computed predicate operands remain
 unsupported.
 Alternatively, one `ensures { result >= <Int64 literal> }` may check the
-computed `Int64` result of a two-input entry without calls or snapshots.
+computed `Int64` result of a two-input entry without calls. A call-free,
+single-postcondition entry also supports `result >= old(formal)` for one
+owned `Int64` formal: its value is captured once at entry and discarded on
+success or failure. Other snapshot expressions and combinations remain unsupported.
 A false postcondition returns the sentinel and publishes ensure-violation
-code 14; arithmetic failures retain their earlier failure packet. One such
+code 14; arithmetic failures retain their earlier failure packet. The literal
 postcondition may be paired with one supported single-comparison precondition;
 mixed compound preconditions and other contract combinations remain unsupported.
 That paired-contract entry may make exactly one ordinary direct call to a
