@@ -1,4 +1,5 @@
 #include "wasm_represented.h"
+#include "mir_runtime_conventions_internal.h"
 
 #include <binaryen-c.h>
 #include <wasm.h>
@@ -991,6 +992,12 @@ static bool represented_owner(const SolWasmRepresentedBuildRequest *request,
     SolWasmRepresentedUsage *usage) {
     const SolMirRuntimeLoweredProgram *owner = request->program;
     if (!sol_mir_runtime_lowered_program_validate(owner, NULL)) return false;
+    for (size_t i = 0; i < owner->conventions->entry_count; ++i) {
+        const SolMirRuntimeEntry *entry = &owner->conventions->entries[i];
+        if (entry->signature < owner->conventions->signature_count
+            && sol_mir_runtime_signature_is_single_owned_i64(owner->conventions,
+                &owner->conventions->signatures[entry->signature])) return false;
+    }
     const SolMirConcreteProgram *concrete = owner->conventions->concrete;
     const SolMirMaterialization *materialization = &concrete->materialization;
     const SolIr *ir = concrete->program.ir;

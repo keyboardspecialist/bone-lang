@@ -1,4 +1,5 @@
 #include "wasm_scalar_internal.h"
+#include "mir_runtime_conventions_internal.h"
 
 #include <binaryen-c.h>
 #include <wasm.h>
@@ -414,6 +415,16 @@ static bool scalar_owner(const SolWasmScalarBuildRequest *request,
     SolWasmScalarUsage *usage) {
     const SolMirRuntimeLoweredProgram *owner = request->program;
     if (!sol_mir_runtime_lowered_program_validate(owner, NULL)) return false;
+    for (size_t i = 0; i < owner->conventions->entry_count; ++i) {
+        const SolMirRuntimeEntry *entry = &owner->conventions->entries[i];
+        if (entry->signature >= owner->conventions->signature_count) return false;
+        const SolMirRuntimeSignature *sig = &owner->conventions->signatures[entry->signature];
+        if (sig->origin != SOL_MIR_RUNTIME_SIGNATURE_INTERNAL
+            || sig->internal != entry->callable
+            || (sig->slots.count != 0
+                && !sol_mir_runtime_signature_is_single_owned_i64(owner->conventions, sig)))
+            return false;
+    }
     const SolMirConcreteProgram *concrete = owner->conventions->concrete;
     const SolMirMaterialization *materialization = &concrete->materialization;
     const SolIr *ir = concrete->program.ir;
@@ -2282,7 +2293,31 @@ static bool scalar_entry_wrapper_emit(BinaryenModuleRef module,
     const SolMirRuntimeConventions *conventions) {
     if (entry->callable >= linkage->callable_count) return false;
     const SolMirRuntimeSignature *signature = signature_for(conventions, entry->callable);
-    if (signature == NULL || signature->slots.count != 0) return false;
+    if (signature == NULL) return false;
+    if (sol_mir_runtime_signature_is_single_owned_i64(conventions, signature)) {
+        BinaryenExpressionRef zero_code = BinaryenConst(module, BinaryenLiteralInt32(0));
+        if (!zero_code) return false;
+        BinaryenExpressionRef set_code = BinaryenGlobalSet(module, P42_CODE, zero_code);
+        if (!set_code) return false;
+        BinaryenExpressionRef zero_site = BinaryenConst(module, BinaryenLiteralInt32(0));
+        if (!zero_site) return false;
+        BinaryenExpressionRef set_site = BinaryenGlobalSet(module, P42_SITE, zero_site);
+        if (!set_site) return false;
+        BinaryenExpressionRef argument = BinaryenLocalGet(module, 0, BinaryenTypeInt64());
+        if (!argument) return false;
+        BinaryenExpressionRef call = BinaryenCall(module,
+            linkage->callables[entry->callable].symbol.bytes, &argument, 1, BinaryenTypeInt64());
+        if (!call) return false;
+        BinaryenExpressionRef result = BinaryenReturn(module, call);
+        if (!result) return false;
+        BinaryenExpressionRef body_items[] = {set_code, set_site, result};
+        BinaryenExpressionRef body = BinaryenBlock(module, NULL, body_items, 3, BinaryenTypeNone());
+        if (!body || !BinaryenAddFunction(module, entry->symbol.bytes, BinaryenTypeInt64(),
+                BinaryenTypeInt64(), NULL, 0, body)) return false;
+        BinaryenAddFunctionExport(module, entry->symbol.bytes, entry->symbol.bytes);
+        return true;
+    }
+    if (signature->slots.count != 0) return false;
     BinaryenExpressionRef body_items[] = {
         BinaryenGlobalSet(module, P42_CODE, BinaryenConst(module, BinaryenLiteralInt32(0))),
         BinaryenGlobalSet(module, P42_SITE, BinaryenConst(module, BinaryenLiteralInt32(0))),
@@ -2346,6 +2381,15 @@ SolWasmScalarResult sol_wasm_scalar_build_scalar(
         size_t locals = 0;
         if (!scalar_function_local_count(request, i, signature_for(conventions, i), &locals)
             || !scalar_add(usage.locals, locals, &usage.locals)) {
+            diagnostic(diagnostics, "P4.2 scalar local census overflowed");
+            return SOL_WASM_SCALAR_RESOURCE_EXHAUSTED;
+        }
+    }
+    for (size_t i = 0; i < conventions->entry_count; ++i) {
+        const SolMirRuntimeEntry *entry = &conventions->entries[i];
+        const SolMirRuntimeSignature *signature = &conventions->signatures[entry->signature];
+        if (sol_mir_runtime_signature_is_single_owned_i64(conventions, signature)
+            && !scalar_add(usage.locals, 1, &usage.locals)) {
             diagnostic(diagnostics, "P4.2 scalar local census overflowed");
             return SOL_WASM_SCALAR_RESOURCE_EXHAUSTED;
         }

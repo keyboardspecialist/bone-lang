@@ -113,13 +113,16 @@ without executing it:
 sol emit-wasm ./package -o ./package.wasm
 ```
 
-The package must declare a zero-argument `@entry` returning `Int64` and fit the
+The package must declare an `@entry` returning `Int64`, with either no parameters
+or one owned plain `Int64` parameter, and fit the
 scalar emitter's restrictions below. The output must not already exist; the
 POSIX artifact writer stages a complete file in the destination directory and
 publishes it without replacement. Filesystems without same-directory hard-link
 support fail closed. A backend-OFF build rejects the command. The resulting
 import-free module uses the provisional scalar entry and failure-global
 convention below; export names and that convention are not a stable ABI.
+For the one-input form the provisional exported Wasm function takes one `i64`
+and returns an `i64`; this does not add scalar input support to `sol run`.
 
 P4.2 uses the P4.1 opt-in Binaryen 129/Wasmtime 49.0.1 toolchain to emit and validate authenticated P3.6 **whole scalar direct-call closures**. It supports `Int64`, `Bool`, and Unit constants and parameters; SSA values/block parameters and parallel edges; whole-local and temporary lifetime; arbitrary dispatcher CFG and loops; infallible plus checked unary/binary/compound operations with no Wasm traps; direct ordinary internal owned-scalar calls; VALUE/Unit normal/failure dispatch; and returns.
 

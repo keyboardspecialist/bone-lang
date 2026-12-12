@@ -8590,12 +8590,13 @@ static void sol_type_validate_traits(SolTypeChecker *checker) {
     }
 }
 
-bool sol_type_check(
+bool sol_type_check_internal(
     const SolSource *source,
     const SolSyntaxTree *syntax,
     const SolHirModule *hir,
     SolTypeTable *types,
-    SolDiagnostics *diagnostics
+    SolDiagnostics *diagnostics,
+    bool allow_wasm_i64_entry
 ) {
     if (diagnostics == NULL) {
         return false;
@@ -9196,6 +9197,8 @@ bool sol_type_check(
             || types->definitions[index].kind == SOL_TYPE_INT64;
         SolParameterId parameter = item->first_parameter;
         size_t traversed = 0;
+        bool scalar_entry = allow_wasm_i64_entry
+            && types->definitions[index].kind == SOL_TYPE_INT64;
         while (parameter != SOL_AST_NONE) {
             if (parameter >= syntax->parameter_count
                 || traversed++ >= syntax->parameter_count) {
@@ -9204,6 +9207,13 @@ bool sol_type_check(
                 break;
             }
             const SolParameter *entry = &syntax->parameters[parameter];
+            if (traversed != 1 || entry->access != SOL_ACCESS_OWNED
+                || entry->type_id >= syntax->type_count
+                || syntax->types[entry->type_id].kind != SOL_SYNTAX_TYPE_PATH
+                || syntax->types[entry->type_id].is_capability
+                || syntax->types[entry->type_id].first_argument != SOL_AST_NONE
+                || types->declared_types[entry->type_id].kind != SOL_TYPE_INT64)
+                scalar_entry = false;
             if (entry->access != SOL_ACCESS_OWNED
                 || entry->type_id >= syntax->type_count
                 || syntax->types[entry->type_id].kind != SOL_SYNTAX_TYPE_PATH
@@ -9220,6 +9230,7 @@ bool sol_type_check(
             }
             parameter = entry->next;
         }
+        if (scalar_entry && traversed == 1) valid = true;
         if (!valid) {
             sol_type_error(
                 &checker,
@@ -9235,4 +9246,9 @@ bool sol_type_check(
     return !checker.allocation_failed
         && !checker.malformed
         && !diagnostics->allocation_failed;
+}
+
+bool sol_type_check(const SolSource *source, const SolSyntaxTree *syntax,
+    const SolHirModule *hir, SolTypeTable *types, SolDiagnostics *diagnostics) {
+    return sol_type_check_internal(source, syntax, hir, types, diagnostics, false);
 }

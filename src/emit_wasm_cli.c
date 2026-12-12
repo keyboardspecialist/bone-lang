@@ -166,7 +166,7 @@ int sol_cli_emit_wasm(const char *package_path, const char *output_path) {
         fprintf(stderr, "sol: emit-wasm: %s: compilation session allocation failed\n", package_path);
         goto done;
     }
-    SolCompilationOutcome front = sol_compilation_compile_path(session, root);
+    SolCompilationOutcome front = sol_compilation_compile_wasm_path(session, root);
     SolCompilationSummary summary;
     if (front != SOL_COMPILATION_SUCCEEDED || !sol_compilation_summary(session, &summary)
         || !summary.is_directory) {
@@ -184,9 +184,11 @@ int sol_cli_emit_wasm(const char *package_path, const char *output_path) {
         goto done;
     }
     SolEntrypointView entry;
-    if (!sol_validated_ir_entrypoint(validated, &entry) || entry.parameter_count != 0
-        || entry.result != SOL_ENTRYPOINT_RESULT_INT64) {
-        fprintf(stderr, "sol: emit-wasm: %s: requires one zero-argument @entry returning Int64\n",
+    if (!sol_validated_ir_entrypoint(validated, &entry)
+        || entry.result != SOL_ENTRYPOINT_RESULT_INT64
+        || (entry.parameter_count != 0
+            && !sol_ir_entry_is_single_owned_i64(&validated->ir, entry.callable))) {
+        fprintf(stderr, "sol: emit-wasm: %s: requires @entry returning Int64 with zero parameters or one owned Int64 parameter\n",
             package_path);
         goto done;
     }

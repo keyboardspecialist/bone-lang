@@ -1,5 +1,6 @@
 #include "sol/ir.h"
 #include "sol/ownership.h"
+#include "validated_ir_internal.h"
 
 #ifdef SOL_MIR_PLAN_TEST_HOOKS
 #include "ir_test_internal.h"
@@ -3018,6 +3019,34 @@ static bool sol_ir_root_slice_valid(const SolIr *ir, SolIrSlice slice) {
     return true;
 }
 
+static bool sol_ir_plain_i64(const SolIr *ir, SolIrTypeId id) {
+    if (id >= ir->type_count || ir->types == NULL) return false;
+    const SolIrType *type = &ir->types[id];
+    return type->kind == SOL_IR_TYPE_INT64 && type->definition == SOL_IR_NONE
+        && type->argument_count == 0 && type->parameter_count == 0
+        && type->result == SOL_IR_NONE && type->effects.count == 0
+        && type->effect_parameter == SOL_IR_NONE;
+}
+
+bool sol_ir_entry_is_single_owned_i64(const SolIr *ir, SolIrCallableId id) {
+    if (!ir || !ir->callables || id >= ir->callable_count) return false;
+    const SolIrCallable *callable = &ir->callables[id];
+    if (!ir->definitions || callable->owner >= ir->definition_count
+        || ir->definitions[callable->owner].kind != SOL_IR_DEFINITION_FUNCTION
+        || !ir->definitions[callable->owner].is_entrypoint
+        || ir->definitions[callable->owner].callable != id
+        || callable->kind != SOL_IR_CALLABLE_FUNCTION
+        || callable->parameters.count != 1
+        || callable->parameters.offset >= ir->root_count
+        || !ir->roots || !ir->locals || !sol_ir_plain_i64(ir, callable->result))
+        return false;
+    SolIrLocalId local_id = ir->roots[callable->parameters.offset];
+    if (local_id >= ir->local_count) return false;
+    const SolIrLocal *local = &ir->locals[local_id];
+    return local->owner == callable->owner && local->kind == SOL_IR_LOCAL_PARAMETER
+        && local->access == SOL_ACCESS_OWNED && sol_ir_plain_i64(ir, local->type);
+}
+
 static bool sol_ir_type_shape_valid(const SolIr *ir, const SolIrType *type) {
     if ((int)type->kind < 0 || type->kind > SOL_IR_TYPE_SELF) return false;
     bool no_arguments = type->argument_count == 0;
@@ -5755,6 +5784,7 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
             return sol_ir_error(diagnostics, "IR entrypoint callable has an invalid ABI");
         }
         for (size_t parameter = 0; parameter < callable->parameters.count; ++parameter) {
+            if (sol_ir_entry_is_single_owned_i64(ir, definition->callable)) break;
             SolIrLocalId local = ir->roots[callable->parameters.offset + parameter];
             if (local >= ir->local_count || ir->locals[local].access != SOL_ACCESS_OWNED
                 || ir->locals[local].type >= ir->type_count

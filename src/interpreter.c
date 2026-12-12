@@ -3004,6 +3004,12 @@ static bool sol_interpret_impl(
                 : "request must select a free-function callable");
         return false;
     }
+    if (sol_ir_entry_is_single_owned_i64(request->ir, callable)) {
+        diagnostic(&interpreter, SOL_INTERPRETER_INVALID_REQUEST,
+            request->ir->callables[callable].span,
+            "scalar Wasm entry cannot be interpreted");
+        return false;
+    }
     const SolIrCallable *entry = &request->ir->callables[callable];
     for (size_t index = 0; index < entry->parameters.count; ++index) {
         SolIrLocalId local = request->ir->roots[entry->parameters.offset + index];
@@ -3393,6 +3399,11 @@ bool sol_validated_ir_interpret_entrypoint(
     const SolInterpreterRequest *request,
     SolInterpreterResult *result
 ) {
+    SolEntrypointView scalar_entry;
+    if (validated != NULL && sol_validated_ir_entrypoint(validated, &scalar_entry)
+        && sol_ir_entry_is_single_owned_i64(&validated->ir, scalar_entry.callable)) {
+        return host_invalid_result(result, "scalar Wasm entry cannot be interpreted");
+    }
     if (validated == NULL || registry == NULL || request == NULL
         || registry->validated != validated) {
         return host_invalid_result(result,
@@ -3404,6 +3415,15 @@ bool sol_validated_ir_interpret_entrypoint(
     }
     const SolIr *ir = &validated->ir;
     const SolIrCallable *callable = &ir->callables[entrypoint.callable];
+    if (registry->root_count != entrypoint.parameter_count)
+        return host_invalid_result(result, "entrypoint host registry root count mismatch");
+    for (size_t index = 0; index < entrypoint.parameter_count; ++index) {
+        SolEntrypointParameterView parameter;
+        if (!sol_validated_ir_entrypoint_parameter_at(validated, index, &parameter)
+            || registry->roots == NULL
+            || registry->roots[index].capability != parameter.capability_definition)
+            return host_invalid_result(result, "entrypoint host registry root mismatch");
+    }
     char error[192];
     if (!host_registry_preflight(registry, callable, error, sizeof(error))) {
         return host_invalid_result(result, error);

@@ -18,6 +18,7 @@
 
 #include "validated_ir_internal.h"
 #include "host_internal.h"
+#include "typecheck_internal.h"
 
 typedef enum {
     SOL_SESSION_EMPTY,
@@ -107,7 +108,8 @@ static SolCompilationOutcome sol_compilation_phase_outcome(
     return completed ? SOL_COMPILATION_SUCCEEDED : SOL_COMPILATION_RESOURCE_FAILED;
 }
 
-static SolCompilationOutcome sol_compilation_run(SolCompilationSession *session) {
+static SolCompilationOutcome sol_compilation_run(SolCompilationSession *session,
+    bool allow_wasm_i64_entry) {
     SolPackage *package = &session->package;
     SolDiagnostics *diagnostics = &session->diagnostics;
     bool completed = !sol_diagnostics_has_errors(diagnostics);
@@ -140,9 +142,9 @@ static SolCompilationOutcome sol_compilation_run(SolCompilationSession *session)
     }
     SolCompilationOutcome outcome = sol_compilation_phase_outcome(session, completed);
     if (outcome != SOL_COMPILATION_SUCCEEDED) return outcome;
-    completed = sol_type_check(
+    completed = sol_type_check_internal(
         &package->source, &package->syntax, &session->hir, &session->types,
-        diagnostics);
+        diagnostics, allow_wasm_i64_entry);
     outcome = sol_compilation_phase_outcome(session, completed);
     if (outcome != SOL_COMPILATION_SUCCEEDED) return outcome;
     completed = sol_effect_check(
@@ -208,9 +210,10 @@ static bool sol_compilation_begin(SolCompilationSession *session) {
     return true;
 }
 
-SolCompilationOutcome sol_compilation_compile_path(
+static SolCompilationOutcome sol_compilation_compile_path_internal(
     SolCompilationSession *session,
-    const char *path
+    const char *path,
+    bool allow_wasm_i64_entry
 ) {
     if (session == NULL || path == NULL) {
         if (session != NULL) snprintf(session->error, sizeof(session->error),
@@ -238,11 +241,21 @@ SolCompilationOutcome sol_compilation_compile_path(
         }
         return sol_compilation_finish(session, outcome);
     }
-    SolCompilationOutcome outcome = sol_compilation_run(session);
+    SolCompilationOutcome outcome = sol_compilation_run(session, allow_wasm_i64_entry);
     if (outcome == SOL_COMPILATION_RESOURCE_FAILED) {
         sol_compilation_set_resource_error(session);
     }
     return sol_compilation_finish(session, outcome);
+}
+
+SolCompilationOutcome sol_compilation_compile_path(SolCompilationSession *session,
+    const char *path) {
+    return sol_compilation_compile_path_internal(session, path, false);
+}
+
+SolCompilationOutcome sol_compilation_compile_wasm_path(SolCompilationSession *session,
+    const char *path) {
+    return sol_compilation_compile_path_internal(session, path, true);
 }
 
 static bool sol_compilation_make_text_package(
@@ -327,7 +340,7 @@ SolCompilationOutcome sol_compilation_compile_source(
         && sol_compilation_make_text_package(session, path, text);
     free(text);
     SolCompilationOutcome outcome = sol_compilation_phase_outcome(session, completed);
-    if (outcome == SOL_COMPILATION_SUCCEEDED) outcome = sol_compilation_run(session);
+    if (outcome == SOL_COMPILATION_SUCCEEDED) outcome = sol_compilation_run(session, false);
     if (outcome == SOL_COMPILATION_RESOURCE_FAILED) {
         sol_compilation_set_resource_error(session);
     }
@@ -511,9 +524,21 @@ bool sol_validated_ir_entrypoint_parameter_at(
     if (parameter == NULL || !sol_validated_ir_entrypoint(validated, &entrypoint)
         || index >= entrypoint.parameter_count) return false;
     const SolIr *ir = &validated->ir;
+    if (entrypoint.callable >= ir->callable_count) return false;
     const SolIrCallable *callable = &ir->callables[entrypoint.callable];
-    const SolIrLocal *local = &ir->locals[ir->roots[callable->parameters.offset + index]];
+    if (callable->parameters.offset > ir->root_count
+        || callable->parameters.count > ir->root_count - callable->parameters.offset)
+        return false;
+    SolIrLocalId local_id = ir->roots[callable->parameters.offset + index];
+    if (local_id >= ir->local_count) return false;
+    const SolIrLocal *local = &ir->locals[local_id];
+    if (local->owner != callable->owner || local->kind != SOL_IR_LOCAL_PARAMETER
+        || local->access != SOL_ACCESS_OWNED || local->type >= ir->type_count
+        || ir->types[local->type].kind != SOL_IR_TYPE_NOMINAL) return false;
     SolIrDefinitionId capability = ir->types[local->type].definition;
+    if (capability >= ir->definition_count
+        || ir->definitions[capability].kind != SOL_IR_DEFINITION_CAPABILITY
+        || ir->definitions[capability].capability_source != SOL_IR_NONE) return false;
     *parameter = (SolEntrypointParameterView){
         .capability_definition = capability,
         .name = local->name,
@@ -597,9 +622,9 @@ SolHostRegistry *sol_host_registry_create(const SolValidatedIr *validated) {
         || callable->effects.count > SOL_HOST_OPERATION_LIMIT) return NULL;
     size_t member_count = 0;
     for (size_t index = 0; index < entrypoint.parameter_count; ++index) {
-        SolIrLocalId local = ir->roots[callable->parameters.offset + index];
-        SolIrDefinitionId capability = ir->types[ir->locals[local].type].definition;
-        size_t count = ir->definitions[capability].members.count;
+        SolEntrypointParameterView parameter;
+        if (!sol_validated_ir_entrypoint_parameter_at(validated, index, &parameter)) return NULL;
+        size_t count = ir->definitions[parameter.capability_definition].members.count;
         if (count > SOL_HOST_OPERATION_LIMIT - member_count) return NULL;
         member_count += count;
     }

@@ -400,6 +400,12 @@ static bool count_records(const SolMirConcreteProgram *c, unsigned char *indirec
         }
         if (image == NULL || image->receiver != SOL_MIR_RECIPE_NONE)
             goto unsupported_entry;
+        if (image->parameter_types.offset > m->type_id_count
+            || image->parameter_types.count > m->type_id_count - image->parameter_types.offset
+            || image->parameter_accesses.offset > m->access_count
+            || image->parameter_accesses.count != image->parameter_types.count
+            || image->parameter_accesses.count > m->access_count - image->parameter_accesses.offset)
+            goto unsupported_entry;
         for (size_t q = 0; q < image->parameter_types.count; ++q) {
             if (!build_event(1)) return false;
             SolMirRecipeId recipe
@@ -407,7 +413,11 @@ static bool count_records(const SolMirConcreteProgram *c, unsigned char *indirec
             if (recipe >= r->recipe_count
                 || m->accesses[image->parameter_accesses.offset + q]
                     != SOL_ACCESS_OWNED
-                || r->recipes[recipe].kind != SOL_MIR_RECIPE_CAPABILITY)
+                || (r->recipes[recipe].kind != SOL_MIR_RECIPE_CAPABILITY
+                    && !(image->parameter_types.count == 1
+                        && r->recipes[recipe].kind == SOL_MIR_RECIPE_INT64
+                        && image->result < r->recipe_count
+                        && r->recipes[image->result].kind == SOL_MIR_RECIPE_INT64)))
                 goto unsupported_entry;
         }
         if (image->result >= r->recipe_count
@@ -1458,24 +1468,28 @@ static bool populate_entries(Builder *builder) {
         SolMirRuntimeSignatureId signature = export_->callable;
         if (signature >= out->signature_count) return false;
         const SolMirRuntimeSignature *sig = &out->signatures[signature];
+        bool scalar_entry = sol_mir_runtime_signature_is_single_owned_i64(out, sig);
         if (sig->slots.count != 0) {
+            if (sig->slots.offset > out->signature_slot_count
+                || sig->slots.count > out->signature_slot_count - sig->slots.offset)
+                return false;
             for (size_t q = 0; q < sig->slots.count; ++q) {
                 if (!build_event(1)) return false;
                 const SolMirRuntimeSignatureSlot *slot
                     = &out->signature_slots[sig->slots.offset + q];
-                if (slot->role == SOL_MIR_RUNTIME_SLOT_RECEIVER
+                if (!scalar_entry && (slot->role == SOL_MIR_RUNTIME_SLOT_RECEIVER
                     || slot->access != SOL_ACCESS_OWNED
                     || slot->recipe >= c->representation.recipe_count
                     || c->representation.recipes[slot->recipe].kind
-                        != SOL_MIR_RECIPE_CAPABILITY)
+                        != SOL_MIR_RECIPE_CAPABILITY))
                     return fail(builder,
                         SOL_MIR_RUNTIME_CONVENTIONS_BUILD_UNSUPPORTED_CALLABLE,
                         "entry parameters must be owned root capabilities");
             }
         }
         if (sig->result_class == SOL_MIR_RUNTIME_RESULT_VALUE
-            && c->representation.recipes[sig->result].kind
-                != SOL_MIR_RECIPE_INT64)
+            && (sig->result >= c->representation.recipe_count
+                || c->representation.recipes[sig->result].kind != SOL_MIR_RECIPE_INT64))
             return fail(builder,
                 SOL_MIR_RUNTIME_CONVENTIONS_BUILD_UNSUPPORTED_CALLABLE,
                 "entry result must be Unit or Int64");

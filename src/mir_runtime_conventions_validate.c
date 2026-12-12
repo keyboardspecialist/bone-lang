@@ -1,4 +1,5 @@
 #include "sol/mir_runtime_conventions.h"
+#include "mir_runtime_conventions_internal.h"
 #include "mir_concrete_internal.h"
 #include "mir_linkage_internal.h"
 
@@ -1533,16 +1534,21 @@ static bool validate_entries(const SolMirRuntimeConventions *owner) {
         const SolMirRuntimeSignature *s = &owner->signatures[e->signature];
         if (s->result_class == SOL_MIR_RUNTIME_RESULT_NEVER
             || (s->result_class == SOL_MIR_RUNTIME_RESULT_VALUE
-                && c->representation.recipes[s->result].kind
-                    != SOL_MIR_RECIPE_INT64)) return false;
+                && (s->result >= c->representation.recipe_count
+                    || c->representation.recipes[s->result].kind
+                        != SOL_MIR_RECIPE_INT64))
+            || s->slots.offset > owner->signature_slot_count
+            || s->slots.count > owner->signature_slot_count - s->slots.offset) return false;
+        bool scalar_entry = sol_mir_runtime_signature_is_single_owned_i64(owner, s);
         for (size_t q = 0; q < s->slots.count; ++q) {
             if (!tick(1)) return false;
             const SolMirRuntimeSignatureSlot *slot
                 = &owner->signature_slots[s->slots.offset + q];
-            if (slot->role != SOL_MIR_RUNTIME_SLOT_PARAMETER
+            if (!scalar_entry && (slot->role != SOL_MIR_RUNTIME_SLOT_PARAMETER
                 || slot->access != SOL_ACCESS_OWNED
+                || slot->recipe >= c->representation.recipe_count
                 || c->representation.recipes[slot->recipe].kind
-                    != SOL_MIR_RECIPE_CAPABILITY) return false;
+                    != SOL_MIR_RECIPE_CAPABILITY)) return false;
         }
     }
     return true;

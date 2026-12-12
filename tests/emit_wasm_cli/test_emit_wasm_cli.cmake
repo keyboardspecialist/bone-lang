@@ -24,6 +24,15 @@ set(valid "${FIXTURE_DIR}/p42_scalar_checked")
 set(cycle "${FIXTURE_DIR}/p42_scalar_call_cycle")
 set(no_entry "${FIXTURE_DIR}/p42_scalar_internal")
 set(output "${TEST_DIR}/valid.wasm")
+file(MAKE_DIRECTORY "${TEST_DIR}/scalar")
+file(WRITE "${TEST_DIR}/scalar/main.sol"
+    "module example.scalar\n@entry\npublic function launch(n: Int64) -> Int64 effects { pure } { return n }\n")
+execute_process(COMMAND "${SOL_EXECUTABLE}" run "${TEST_DIR}/scalar"
+    RESULT_VARIABLE run_result OUTPUT_VARIABLE run_output ERROR_VARIABLE run_error)
+if(NOT "${run_result}" STREQUAL "1" OR NOT run_output STREQUAL ""
+    OR NOT run_error MATCHES "SOL-ENTRY-003")
+    message(FATAL_ERROR "scalar sol run must reject: ${run_result} ${run_output} ${run_error}")
+endif()
 run_case(usage 2 "${valid}")
 run_case(option_operand 2 --bad -o "${output}")
 run_case(stdout_operand 2 "${valid}" -o -)
@@ -52,10 +61,34 @@ if(NOT cyclic_error MATCHES "unsupported scalar Wasm closure"
     message(FATAL_ERROR "cycle rejection mismatch: ${cyclic_error}")
 endif()
 run_case(missing_entry 1 "${no_entry}" -o "${TEST_DIR}/missing.wasm")
-if(NOT missing_entry_error MATCHES "requires one zero-argument @entry returning Int64"
+if(NOT missing_entry_error MATCHES "requires @entry returning Int64 with zero parameters or one owned Int64 parameter"
     OR EXISTS "${TEST_DIR}/missing.wasm")
     message(FATAL_ERROR "entry rejection mismatch: ${missing_entry_error}")
 endif()
+
+file(MAKE_DIRECTORY "${TEST_DIR}/capability")
+file(COPY "${FIXTURE_DIR}/../run_cli/arguments.sol" DESTINATION "${TEST_DIR}/capability")
+run_case(capability 1 "${TEST_DIR}/capability" -o "${TEST_DIR}/capability.wasm")
+if(NOT capability_error MATCHES "requires @entry returning Int64 with zero parameters or one owned Int64 parameter"
+    OR EXISTS "${TEST_DIR}/capability.wasm")
+    message(FATAL_ERROR "capability entry rejection mismatch: ${capability_error}")
+endif()
+foreach(shape IN ITEMS bool borrowed two)
+    file(MAKE_DIRECTORY "${TEST_DIR}/${shape}")
+    if(shape STREQUAL "bool")
+        set(params "n: Bool")
+    elseif(shape STREQUAL "borrowed")
+        set(params "n: borrow Int64")
+    else()
+        set(params "n: Int64, m: Int64")
+    endif()
+    file(WRITE "${TEST_DIR}/${shape}/main.sol"
+        "module example.${shape}\n@entry\npublic function launch(${params}) -> Int64 effects { pure } { return 1 }\n")
+    run_case(${shape} 1 "${TEST_DIR}/${shape}" -o "${TEST_DIR}/${shape}.wasm")
+    if(NOT ${shape}_error MATCHES "SOL-ENTRY-003" OR EXISTS "${TEST_DIR}/${shape}.wasm")
+        message(FATAL_ERROR "${shape} rejection mismatch: ${${shape}_error}")
+    endif()
+endforeach()
 
 set(sentinel "${TEST_DIR}/sentinel.wasm")
 file(WRITE "${sentinel}" "sentinel content\n")

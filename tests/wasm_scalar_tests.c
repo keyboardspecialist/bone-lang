@@ -3,6 +3,10 @@
 #include "wasm_scalar_internal.h"
 #include "support/scalar_progress.h"
 #include "sol/package.h"
+#include "sol/interpreter.h"
+#include "validated_ir_internal.h"
+#include "wasm_represented.h"
+#include "mir_runtime_conventions_internal.h"
 
 #include <errno.h>
 #include <stdio.h>
@@ -32,7 +36,8 @@ static SolIrCallableId named(const SolIr*x,const char*n){for(size_t i=0;i<x->cal
 static bool fixture_load(Fixture*x,const char*directory){char error[256];if(!sol_package_load_directory(&x->p,directory,&x->d,error,sizeof error)||x->p.file_count>2)return false;SolHirFileScope s[2];for(size_t i=0;i<x->p.file_count;i++)s[i]=(SolHirFileScope){x->p.files[i].module_name,x->p.files[i].import_start,x->p.files[i].import_count,x->p.files[i].item_start,x->p.files[i].item_count};return sol_hir_lower_scoped(&x->p.source,&x->p.syntax,s,x->p.file_count,&x->h,&x->d)&&sol_type_check(&x->p.source,&x->p.syntax,&x->h,&x->t,&x->d)&&sol_effect_check(&x->p.source,&x->p.syntax,&x->h,&x->t,&x->e,&x->d)&&sol_contract_lower(&x->p.source,&x->p.syntax,&x->h,&x->t,&x->e,&x->k,&x->d)&&sol_ir_lower_scoped(&x->p.source,&x->p.syntax,&x->h,&x->t,&x->e,&x->k,x->p.files,x->p.file_count,&x->ir,&x->d);}
 static void pipeline_init(Pipeline*x){memset(x,0,sizeof*x);sol_mir_concrete_program_init(&x->c);sol_mir_runtime_conventions_init(&x->n);sol_mir_runtime_values_init(&x->v);sol_mir_runtime_cleanup_init(&x->q);sol_mir_runtime_host_abi_init(&x->a);sol_mir_runtime_handler_abi_init(&x->h);sol_mir_runtime_lowered_program_init(&x->l);}
 static void pipeline_free(Pipeline*x){sol_mir_runtime_lowered_program_free(&x->l);sol_mir_runtime_handler_abi_free(&x->h);sol_mir_runtime_host_abi_free(&x->a);sol_mir_runtime_cleanup_free(&x->q);sol_mir_runtime_values_free(&x->v);sol_mir_runtime_conventions_free(&x->n);sol_mir_concrete_program_free(&x->c);}
-static bool pipeline_build(Fixture*f,Pipeline*x,const char*root,SolMirProgramRootKind kind){SolMirProgramRoot r={named(&f->ir,root),kind};SolMirTargetDescriptor t=sol_mir_target_wasm32();return r.callable!=SOL_IR_NONE&&sol_mir_concrete_program_build(&(SolMirConcreteBuildRequest){&f->ir,&r,1,NULL,0,&t,NULL},&x->c,&f->d)==SOL_MIR_CONCRETE_BUILD_SUCCEEDED&&sol_mir_runtime_conventions_build(&(SolMirRuntimeConventionsBuildRequest){&x->c,NULL},&x->n,&f->d)==SOL_MIR_RUNTIME_CONVENTIONS_BUILD_SUCCEEDED&&sol_mir_runtime_values_build(&(SolMirRuntimeValuesBuildRequest){&x->n,NULL},&x->v,&f->d)==SOL_MIR_RUNTIME_VALUES_BUILD_SUCCEEDED&&sol_mir_runtime_cleanup_build(&(SolMirRuntimeCleanupBuildRequest){&x->n,&x->v,NULL},&x->q,&f->d)==SOL_MIR_RUNTIME_CLEANUP_BUILD_SUCCEEDED&&sol_mir_runtime_host_abi_build(&(SolMirRuntimeHostAbiBuildRequest){&x->n,&x->v,&x->q,NULL},&x->a,&f->d)==SOL_MIR_RUNTIME_HOST_ABI_BUILD_SUCCEEDED&&sol_mir_runtime_handler_abi_build(&(SolMirRuntimeHandlerAbiBuildRequest){&x->n,&x->v,&x->q,&x->a,NULL},&x->h,&f->d)==SOL_MIR_RUNTIME_HANDLER_ABI_BUILD_SUCCEEDED&&sol_mir_runtime_lowered_program_build(&(SolMirRuntimeLoweredProgramBuildRequest){&x->n,&x->v,&x->q,&x->a,&x->h,NULL},&x->l,&f->d)==SOL_MIR_RUNTIME_LOWERED_PROGRAM_BUILD_SUCCEEDED;}
+static bool pipeline_build_ir(const SolIr*ir,SolDiagnostics*d,Pipeline*x,SolIrCallableId callable,SolMirProgramRootKind kind){SolMirProgramRoot r={callable,kind};SolMirTargetDescriptor t=sol_mir_target_wasm32();return r.callable!=SOL_IR_NONE&&sol_mir_concrete_program_build(&(SolMirConcreteBuildRequest){ir,&r,1,NULL,0,&t,NULL},&x->c,d)==SOL_MIR_CONCRETE_BUILD_SUCCEEDED&&sol_mir_runtime_conventions_build(&(SolMirRuntimeConventionsBuildRequest){&x->c,NULL},&x->n,d)==SOL_MIR_RUNTIME_CONVENTIONS_BUILD_SUCCEEDED&&sol_mir_runtime_values_build(&(SolMirRuntimeValuesBuildRequest){&x->n,NULL},&x->v,d)==SOL_MIR_RUNTIME_VALUES_BUILD_SUCCEEDED&&sol_mir_runtime_cleanup_build(&(SolMirRuntimeCleanupBuildRequest){&x->n,&x->v,NULL},&x->q,d)==SOL_MIR_RUNTIME_CLEANUP_BUILD_SUCCEEDED&&sol_mir_runtime_host_abi_build(&(SolMirRuntimeHostAbiBuildRequest){&x->n,&x->v,&x->q,NULL},&x->a,d)==SOL_MIR_RUNTIME_HOST_ABI_BUILD_SUCCEEDED&&sol_mir_runtime_handler_abi_build(&(SolMirRuntimeHandlerAbiBuildRequest){&x->n,&x->v,&x->q,&x->a,NULL},&x->h,d)==SOL_MIR_RUNTIME_HANDLER_ABI_BUILD_SUCCEEDED&&sol_mir_runtime_lowered_program_build(&(SolMirRuntimeLoweredProgramBuildRequest){&x->n,&x->v,&x->q,&x->a,&x->h,NULL},&x->l,d)==SOL_MIR_RUNTIME_LOWERED_PROGRAM_BUILD_SUCCEEDED;}
+static bool pipeline_build(Fixture*f,Pipeline*x,const char*root,SolMirProgramRootKind kind){return pipeline_build_ir(&f->ir,&f->d,x,named(&f->ir,root),kind);}
 
 static bool name_equal(const wasm_name_t*n,const char*s){return n&&n->size==strlen(s)&&!memcmp(n->data,s,n->size);}
 static bool export_shape(const SolWasmBackendBytes*b,const char*entry){wasm_engine_t*e=wasm_engine_new();wasm_store_t*s=e?wasm_store_new(e):NULL;wasm_byte_vec_t bytes={b->count,(wasm_byte_t*)b->bytes};wasm_module_t*m=s?wasm_module_new(s,&bytes):NULL;wasm_exporttype_vec_t x;bool ok=m!=NULL;if(ok){wasm_module_exports(m,&x);ok=x.size==(entry?3:2);bool code=false,site=false,call=false;for(size_t i=0;i<x.size;i++){const wasm_name_t*n=wasm_exporttype_name(x.data[i]);wasm_externkind_t k=wasm_externtype_kind(wasm_exporttype_type(x.data[i]));code|=k==WASM_EXTERN_GLOBAL&&name_equal(n,SOL_WASM_SCALAR_FAILURE_CODE_EXPORT);site|=k==WASM_EXTERN_GLOBAL&&name_equal(n,SOL_WASM_SCALAR_FAILURE_SITE_EXPORT);call|=entry&&k==WASM_EXTERN_FUNC&&name_equal(n,entry);}ok=ok&&code&&site&&(entry?call:true);wasm_exporttype_vec_delete(&x);}if(m)wasm_module_delete(m);if(s)wasm_store_delete(s);if(e)wasm_engine_delete(e);return ok;}
@@ -398,9 +403,122 @@ static void test_allocation_sweep(void) {
     test_allocation_sweep_fixture("p42_scalar");
     test_allocation_sweep_fixture("p42_scalar_call_nested_overflow");
 }
+static void test_scalar_entry_input(void) {
+    Pipeline p;
+    SolDiagnostics d;
+    SolWasmScalarOutput output;
+    SolWasmRepresentedOutput represented;
+    SolCompilationSession *session = NULL;
+    SolValidatedIr *validated = NULL;
+    char *directory = NULL, *source = NULL;
+    pipeline_init(&p);
+    sol_diagnostics_init(&d);
+    sol_wasm_scalar_output_init(&output);
+    sol_wasm_represented_output_init(&represented);
+    CHECK(test_artifact_parent());
+    directory = test_artifact_root("input");
+    source = directory ? joined_path(directory, "main.sol") : NULL;
+    CHECK(directory && source);
+    if (!directory || !source) goto done;
+    FILE *file = fopen(source, "w");
+    CHECK(file != NULL);
+    if (!file) goto done;
+    int written = fprintf(file, "module example.input\n@entry\n"
+        "public function launch(n: Int64) -> Int64 effects { pure } { return n }\n");
+    int closed = fclose(file);
+    CHECK(written > 0 && closed == 0);
+    if (written <= 0 || closed != 0) goto done;
+    session = sol_compilation_create();
+    CHECK(session != NULL);
+    if (!session) goto done;
+    SolCompilationOutcome outcome = sol_compilation_compile_wasm_path(session, directory);
+    CHECK(outcome == SOL_COMPILATION_SUCCEEDED);
+    if (outcome != SOL_COMPILATION_SUCCEEDED) goto done;
+    outcome = sol_compilation_take_ir(session, &validated);
+    CHECK(outcome == SOL_COMPILATION_SUCCEEDED && validated);
+    if (outcome != SOL_COMPILATION_SUCCEEDED || !validated) goto done;
+    SolEntrypointView entry;
+    CHECK(sol_validated_ir_entrypoint(validated, &entry));
+    if (!sol_validated_ir_entrypoint(validated, &entry)) goto done;
+    SolEntrypointParameterView sentinel = {123, "sentinel-name", "sentinel-capability"};
+    CHECK(!sol_validated_ir_entrypoint_parameter_at(validated, 0, &sentinel)
+        && sentinel.capability_definition == 123 && !strcmp(sentinel.name, "sentinel-name")
+        && !strcmp(sentinel.capability, "sentinel-capability"));
+    SolHostRegistry *registry = sol_host_registry_create(validated);
+    CHECK(registry == NULL);
+    sol_host_registry_free(registry);
+    SolInterpreterValue argument;
+    sol_interpreter_value_init(&argument);
+    CHECK(sol_interpreter_value_int64(&argument, 42));
+    SolInterpreterRequest request = {.ir = &validated->ir, .callable = entry.callable,
+        .definition = SOL_IR_NONE, .arguments = &argument, .argument_count = 1};
+    SolInterpreterResult result;
+    CHECK(!sol_interpret(&request, &result)
+        && result.diagnostic.code == SOL_INTERPRETER_INVALID_REQUEST);
+    sol_interpreter_result_free(&result);
+    CHECK(!sol_validated_ir_interpret(validated, &request, &result)
+        && result.diagnostic.code == SOL_INTERPRETER_INVALID_REQUEST);
+    sol_interpreter_result_free(&result);
+    CHECK(!sol_validated_ir_interpret_entrypoint(validated, NULL, &request, &result)
+        && result.diagnostic.code == SOL_INTERPRETER_INVALID_REQUEST
+        && !strcmp(result.diagnostic.message, "scalar Wasm entry cannot be interpreted"));
+    sol_interpreter_result_free(&result);
+    sol_interpreter_value_free(&argument);
+    bool built = pipeline_build_ir(&validated->ir, &d, &p, entry.callable,
+        SOL_MIR_PROGRAM_ROOT_ENTRY);
+    CHECK(built);
+    if (!built) goto done;
+    CHECK(p.n.entry_count == 1 && p.n.entries[0].signature < p.n.signature_count);
+    if (p.n.entry_count != 1 || p.n.entries[0].signature >= p.n.signature_count) goto done;
+    CHECK(sol_mir_runtime_signature_is_single_owned_i64(&p.n,
+        &p.n.signatures[p.n.entries[0].signature]));
+    CHECK(p.a.entry_root_count == 0 && p.a.requirement_count == 0
+        && p.a.usage.grants == 0 && p.l.import_count == 0);
+    SolWasmScalarBuildRequest request_wasm = {&p.l, directory, NULL};
+    SolWasmScalarResult scalar = sol_wasm_scalar_build_scalar(&request_wasm, &output, &d);
+    CHECK(scalar == SOL_WASM_SCALAR_OK);
+    if (scalar != SOL_WASM_SCALAR_OK) goto done;
+    size_t locals = output.usage.locals, nodes = output.usage.generated_nodes;
+    CHECK(locals > 1 && nodes > 1);
+    sol_wasm_scalar_output_free(&output);
+    SolWasmScalarLimits limits = sol_wasm_scalar_default_limits();
+    request_wasm.limits = &limits;
+    limits.max_locals = locals;
+    CHECK(sol_wasm_scalar_build_scalar(&request_wasm, &output, &d) == SOL_WASM_SCALAR_OK);
+    sol_wasm_scalar_output_free(&output);
+    limits.max_locals = locals - 1;
+    CHECK(sol_wasm_scalar_build_scalar(&request_wasm, &output, &d)
+        == SOL_WASM_SCALAR_RESOURCE_EXHAUSTED && output_zero(&output));
+    sol_wasm_scalar_output_free(&output);
+    limits = sol_wasm_scalar_default_limits();
+    limits.max_generated_nodes = nodes;
+    CHECK(sol_wasm_scalar_build_scalar(&request_wasm, &output, &d) == SOL_WASM_SCALAR_OK);
+    sol_wasm_scalar_output_free(&output);
+    limits.max_generated_nodes = nodes - 1;
+    CHECK(sol_wasm_scalar_build_scalar(&request_wasm, &output, &d)
+        == SOL_WASM_SCALAR_RESOURCE_EXHAUSTED && output_zero(&output));
+    size_t attempts = sol_wasm_represented_test_allocation_attempts();
+    SolWasmRepresentedBuildRequest rr = {&p.l, directory, NULL};
+    CHECK(sol_wasm_represented_build(&rr, &represented, &d)
+        == SOL_WASM_REPRESENTED_UNSUPPORTED_CLOSURE
+        && represented.bytes.bytes == NULL && represented.bytes.count == 0
+        && sol_wasm_represented_test_allocation_attempts() == attempts);
+done:
+    sol_wasm_represented_output_free(&represented);
+    sol_wasm_scalar_output_free(&output);
+    pipeline_free(&p);
+    sol_diagnostics_free(&d);
+    sol_validated_ir_free(validated);
+    sol_compilation_free(session);
+    if (source) (void)unlink(source);
+    if (directory) (void)rmdir(directory);
+    free(source);
+    free(directory);
+}
 #define test_limits_and_usage(...) SOL_TEST_RUN(test_limits_and_usage(__VA_ARGS__))
 #define test_call_scratch_limit(...) SOL_TEST_RUN(test_call_scratch_limit(__VA_ARGS__))
-#define test_final_acceptance(...) SOL_TEST_RUN(test_final_acceptance(__VA_ARGS__))
+#define test_final_acceptance(...) do { SOL_TEST_RUN(test_final_acceptance(__VA_ARGS__)); \
+    SOL_TEST_RUN(test_scalar_entry_input()); } while (0)
 #define test_allocation_sweep(...) SOL_TEST_RUN(test_allocation_sweep(__VA_ARGS__))
 #define test_fixture(...) SOL_TEST_RUN(test_fixture(__VA_ARGS__))
 #define test_rejections(...) SOL_TEST_RUN(test_rejections(__VA_ARGS__))
