@@ -133,6 +133,9 @@ owned `Int64` formal with an `Int64` literal or with the other distinct owned
 precondition returns the scalar failure sentinel
 and publishes requires-violation code 13 and its provenance site. Other
 contracts and predicate expressions are not generally supported by this CLI.
+The same bounded entry may instead use one short-circuit `&&` of two such
+comparisons; other Boolean combinations and computed predicate operands remain
+unsupported.
 
 P4.2 uses the P4.1 opt-in Binaryen 129/Wasmtime 49.0.1 toolchain to emit and validate authenticated P3.6 **whole scalar direct-call closures**. It supports `Int64`, `Bool`, and Unit constants and parameters; SSA values/block parameters and parallel edges; whole-local and temporary lifetime; arbitrary dispatcher CFG and loops; infallible plus checked unary/binary/compound operations with no Wasm traps; direct ordinary internal owned-scalar calls; VALUE/Unit normal/failure dispatch; and returns.
 

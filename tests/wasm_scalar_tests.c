@@ -538,7 +538,7 @@ static bool invoke_two_inputs(const SolWasmBackendBytes *bytes, const char *entr
 }
 
 static bool invoke_checked_price(const SolWasmBackendBytes *bytes, const char *entry,
-    int32_t *site_out) {
+    int32_t *site_out, bool and_case) {
     wasm_engine_t *engine = wasm_engine_new();
     wasm_store_t *store = engine ? wasm_store_new(engine) : NULL;
     wasm_byte_vec_t input = {bytes->count, (wasm_byte_t *)bytes->bytes};
@@ -573,15 +573,16 @@ static bool invoke_checked_price(const SolWasmBackendBytes *bytes, const char *e
         wasm_global_t *s = wasm_extern_as_global(exports.data[site]);
         ok = f && c && s;
         for (size_t i = 0; ok && i < 2; ++i) {
-            wasm_val_t args_data[] = {{.kind = WASM_I64, .of.i64 = i ? 125 : INT64_MIN},
-                {.kind = WASM_I64, .of.i64 = i ? 4 : -1}};
+            wasm_val_t args_data[] = {{.kind = WASM_I64,
+                    .of.i64 = and_case ? (i ? 500 : 100) : (i ? 125 : INT64_MIN)},
+                {.kind = WASM_I64, .of.i64 = and_case ? (i ? 125 : -10) : (i ? 4 : -1)}};
             wasm_val_t result_data[1], code_value, site_value;
             wasm_val_vec_t args = WASM_ARRAY_VEC(args_data), result = WASM_ARRAY_VEC(result_data);
             trap = wasm_func_call(f, &args, &result);
             if (trap) { wasm_trap_delete(trap); trap = NULL; ok = false; break; }
             wasm_global_get(c, &code_value); wasm_global_get(s, &site_value);
             ok = result_data[0].kind == WASM_I64
-                && result_data[0].of.i64 == (i ? 500 : 0)
+                && result_data[0].of.i64 == (i ? (and_case ? 375 : 500) : 0)
                 && code_value.kind == WASM_I32 && code_value.of.i32 == (i ? 0 : 13)
                 && site_value.kind == WASM_I32 && (i ? site_value.of.i32 == 0 : site_value.of.i32 > 0);
             if (!i && ok) *site_out = site_value.of.i32;
@@ -595,7 +596,7 @@ static bool invoke_checked_price(const SolWasmBackendBytes *bytes, const char *e
     return ok;
 }
 
-static void test_scalar_requires(void) {
+static void test_scalar_requires(bool and_case) {
     Pipeline p; SolDiagnostics d; SolWasmScalarOutput output;
     SolCompilationSession *session = NULL; SolValidatedIr *validated = NULL;
     pipeline_init(&p); sol_diagnostics_init(&d); sol_wasm_scalar_output_init(&output);
@@ -606,9 +607,13 @@ static void test_scalar_requires(void) {
     FILE *file = fopen(source, "w");
     CHECK(file != NULL);
     if (!file) goto done;
-    int written = fprintf(file, "module example.checked_price\n@entry\n"
+    const char *text = and_case ? "module example.checked_price\n@entry\n"
+        "public function launch(balance: Int64, withdrawal: Int64) -> Int64 effects { pure } "
+        "requires { withdrawal > 0 && balance >= withdrawal } { return balance - withdrawal }\n"
+        : "module example.checked_price\n@entry\n"
         "public function launch(price: Int64, quantity: Int64) -> Int64 effects { pure } "
-        "requires { quantity >= 0 } { return price * quantity }\n");
+        "requires { quantity >= 0 } { return price * quantity }\n";
+    int written = fprintf(file, "%s", text);
     int closed = fclose(file);
     CHECK(written > 0 && closed == 0);
     if (written <= 0 || closed != 0) goto done;
@@ -630,7 +635,7 @@ static void test_scalar_requires(void) {
     CHECK(status == SOL_WASM_SCALAR_OK);
     if (status != SOL_WASM_SCALAR_OK) goto done;
     int32_t observed = 0;
-    CHECK(invoke_checked_price(&output.bytes, p.n.entries[0].symbol.bytes, &observed));
+    CHECK(invoke_checked_price(&output.bytes, p.n.entries[0].symbol.bytes, &observed, and_case));
     Provenance records[32]; size_t count = 0;
     CHECK(provenance_decode(&output.bytes, records, 32, &count));
     size_t matching = 0;
@@ -645,10 +650,22 @@ static void test_scalar_requires(void) {
                 && record->start == site->source.start && record->end == site->source.end
                 && record->path_length == strlen("main.sol")
                 && !memcmp(record->path, "main.sol", record->path_length));
+            if (and_case) {
+                const char *clause = "withdrawal > 0 && balance >= withdrawal";
+                const char *at = strstr(text, clause);
+                CHECK(at && record->start == (size_t)(at - text)
+                    && record->end == (size_t)(at - text) + strlen(clause));
+            }
         }
     }
     CHECK(matching == 1);
     size_t nodes = output.usage.generated_nodes;
+    size_t edges = output.usage.edges;
+    if (and_case) CHECK(p.c.operations.predicate_block_count == 4
+        && p.c.operations.predicate_value_count == 8 && p.c.operations.predicate_edge_count == 4
+        && output.usage.blocks == p.c.materialization.block_count + 4
+        && output.usage.values == p.c.materialization.value_count + 8
+        && edges == p.c.materialization.edge_count + 4);
     CHECK(nodes > 1);
     sol_wasm_scalar_output_free(&output);
     SolWasmScalarLimits limits = sol_wasm_scalar_default_limits();
@@ -658,6 +675,15 @@ static void test_scalar_requires(void) {
     limits.max_generated_nodes = nodes - 1;
     CHECK(sol_wasm_scalar_build_scalar(&request, &output, &d)
         == SOL_WASM_SCALAR_RESOURCE_EXHAUSTED && output_zero(&output));
+    if (and_case) {
+        sol_wasm_scalar_output_free(&output);
+        limits = sol_wasm_scalar_default_limits(); limits.max_edges = edges;
+        CHECK(sol_wasm_scalar_build_scalar(&request, &output, &d) == SOL_WASM_SCALAR_OK);
+        sol_wasm_scalar_output_free(&output);
+        limits.max_edges = edges - 1;
+        CHECK(sol_wasm_scalar_build_scalar(&request, &output, &d)
+            == SOL_WASM_SCALAR_RESOURCE_EXHAUSTED && output_zero(&output));
+    }
 done:
     sol_wasm_scalar_output_free(&output); pipeline_free(&p); sol_diagnostics_free(&d);
     sol_validated_ir_free(validated); sol_compilation_free(session);
@@ -791,7 +817,7 @@ done:
 #define test_call_scratch_limit(...) SOL_TEST_RUN(test_call_scratch_limit(__VA_ARGS__))
 #define test_final_acceptance(...) do { SOL_TEST_RUN(test_final_acceptance(__VA_ARGS__)); \
     SOL_TEST_RUN(test_scalar_entry_input(1)); SOL_TEST_RUN(test_scalar_entry_input(2)); \
-    SOL_TEST_RUN(test_scalar_requires()); } while (0)
+    SOL_TEST_RUN(test_scalar_requires(false)); SOL_TEST_RUN(test_scalar_requires(true)); } while (0)
 #define test_allocation_sweep(...) SOL_TEST_RUN(test_allocation_sweep(__VA_ARGS__))
 #define test_fixture(...) SOL_TEST_RUN(test_fixture(__VA_ARGS__))
 #define test_rejections(...) SOL_TEST_RUN(test_rejections(__VA_ARGS__))
