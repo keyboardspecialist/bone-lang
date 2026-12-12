@@ -606,15 +606,15 @@ static bool scalar_contract(const SolWasmScalarBuildRequest *request, size_t pla
     const SolMirOperations *o = &concrete->operations;
     const SolMirRuntimeCleanup *cleanup = owner->cleanup;
     memset(out, 0, sizeof *out);
-    if (plan_id >= o->predicate_count || owner->call_count != 0
-        || concrete->linkage.callable_count != 1 || c->entry_count != 1
-        || c->entries[0].callable != 0 || c->entries[0].signature >= c->signature_count)
+    if (plan_id >= o->predicate_count || c->entry_count != 1
+        || c->entries[0].callable >= concrete->linkage.callable_count
+        || c->entries[0].signature >= c->signature_count)
         return false;
     const SolMirRuntimeSignature *signature = &c->signatures[c->entries[0].signature];
     if (signature->slots.count != 2 || !sol_mir_runtime_signature_is_owned_i64_scalars(c, signature))
         return false;
-    size_t image = concrete->linkage.callables[0].instance;
-    if (image >= m->image_count || m->image_count != 1) return false;
+    size_t image = concrete->linkage.callables[c->entries[0].callable].instance;
+    if (image >= m->image_count) return false;
     const SolMirOperationPredicatePlan *plan = &o->predicates[plan_id];
     size_t body_id = plan->body;
     if (body_id >= o->predicate_body_count || body_id >= owner->predicate_body_count) return false;
@@ -877,6 +877,13 @@ static bool scalar_contracts(const SolWasmScalarBuildRequest *request, ScalarCon
     if (owner->predicate_body_count != o->predicate_body_count
         || o->predicate_count != o->predicate_body_count || o->predicate_count > 2)
         return false;
+    if (o->predicate_count != 0) {
+        if (owner->call_count == 0) {
+            if (c->linkage.callable_count != 1 || m->image_count != 1) return false;
+        } else if (o->predicate_count != 2 || owner->call_count != 1
+            || owner->conventions->call_count != 1
+            || c->linkage.callable_count != 2 || m->image_count != 2) return false;
+    }
     set->count = o->predicate_count;
     for (size_t i = 0; i < set->count; ++i)
         if (!scalar_contract(request, i, set->count == 2, &set->entries[i])) return false;
@@ -1837,7 +1844,8 @@ static bool scalar_call_cleanup(const SolWasmScalarBuildRequest *request,
 }
 
 static ScalarCatalogResult scalar_call_catalog(const SolWasmScalarBuildRequest *request,
-    const SolWasmScalarLimits *limits, ScalarCallCatalogGraph *graph) {
+    const SolWasmScalarLimits *limits, const ScalarContracts *contracts,
+    ScalarCallCatalogGraph *graph) {
     const SolMirRuntimeLoweredProgram *owner = request->program;
     const SolMirRuntimeConventions *conventions = owner->conventions;
     const SolMirConcreteProgram *concrete = conventions->concrete;
@@ -1968,9 +1976,13 @@ static ScalarCatalogResult scalar_call_catalog(const SolWasmScalarBuildRequest *
         ++graph->edge_count;
     }
     if (owner->call_count != conventions->call_count) goto invalid;
-    for (size_t block = 0; block < m->block_count; ++block)
-        if (m->blocks[block].terminator.kind == SOL_MIR_TERM_RESUME_FAILURE
-            && !graph->resume_blocks[block]) goto invalid;
+    for (size_t block = 0; block < m->block_count; ++block) {
+        if (m->blocks[block].terminator.kind != SOL_MIR_TERM_RESUME_FAILURE) continue;
+        bool call_owned = graph->resume_blocks[block] != 0;
+        bool contract_owned = scalar_contract_at(contracts, owner->image_terminators[block].image,
+            block, SOL_MIR_TERM_RESUME_FAILURE) != NULL;
+        if (call_owned == contract_owned) goto invalid;
+    }
     graph->count = conventions->call_count;
     if (linkage->callable_count != 0) {
         size_t *indegree = allocate(linkage->callable_count, sizeof *indegree);
@@ -2061,20 +2073,97 @@ static const ScalarCallCatalog *scalar_catalog_for(const ScalarCallCatalogGraph 
     return found;
 }
 
+/* Only the paired entry contracts may coexist with a single ordinary helper.
+ * The catalog has already authenticated the invoke, bindings and operand slots. */
+static bool scalar_contract_helper(const SolWasmScalarBuildRequest *request,
+    const ScalarContracts *contracts, const ScalarCallCatalogGraph *graph) {
+    if (contracts->count == 0) return true;
+    const SolMirRuntimeLoweredProgram *owner = request->program;
+    const SolMirRuntimeConventions *conventions = owner->conventions;
+    const SolMirConcreteProgram *concrete = conventions->concrete;
+    const SolMirMaterialization *m = &concrete->materialization;
+    if (contracts->count != 2 || graph->count != 1 || graph->has_cycle
+        || graph->edge_count != 1 || concrete->linkage.callable_count != 2
+        || m->image_count != 2 || conventions->entry_count != 1) return false;
+    const ScalarCallCatalog *call = &graph->calls[0];
+    size_t entry_callable = conventions->entries[0].callable;
+    if (entry_callable >= concrete->linkage.callable_count
+        || call->caller_callable != entry_callable || call->callee_callable == entry_callable
+        || call->callee_callable >= concrete->linkage.callable_count) return false;
+    size_t image_id = concrete->linkage.callables[entry_callable].instance;
+    size_t helper_image = concrete->linkage.callables[call->callee_callable].instance;
+    if (image_id >= m->image_count || helper_image >= m->image_count || image_id == helper_image
+        || call->caller_image != image_id || call->caller_block != m->images[image_id].contract_body
+        || call->signature >= conventions->signature_count
+        || !sol_mir_runtime_signature_is_owned_i64_scalars(conventions,
+            &conventions->signatures[call->signature])
+        || conventions->signatures[call->signature].slots.count != 2
+        || call->result_class != SOL_MIR_RUNTIME_RESULT_VALUE
+        || call->normal_edge >= m->edge_count || call->failure_edge >= m->edge_count)
+        return false;
+    const SolMirMaterializedEdge *normal = &m->edges[call->normal_edge];
+    const SolMirMaterializedEdge *failure = &m->edges[call->failure_edge];
+    if (normal->arguments.count != 1 || normal->arguments.offset >= m->edge_value_count
+        || m->edge_values[normal->arguments.offset] != call->result
+        || normal->block >= m->block_count || failure->arguments.count != 0
+        || failure->block >= owner->image_block_count || !graph->resume_blocks[failure->block])
+        return false;
+    const SolMirRuntimeLoweredImageBlock *failure_row = &owner->image_blocks[failure->block];
+    if (failure_row->state != SOL_MIR_RUNTIME_LOWERED_PRESENT || failure_row->image != image_id
+        || failure_row->incoming_edges.count != 1
+        || failure_row->incoming_edges.offset >= owner->image_incoming_edge_count
+        || owner->image_incoming_edges[failure_row->incoming_edges.offset].edge != call->failure_edge
+        || scalar_contract_at(contracts, image_id, failure->block, SOL_MIR_TERM_RESUME_FAILURE))
+        return false;
+    const SolMirMaterializedBlock *continuation = &m->blocks[normal->block];
+    if (continuation->parameters.count != 1
+        || continuation->parameters.offset >= m->parameter_value_count
+        || continuation->terminator.kind != SOL_MIR_TERM_GOTO
+        || continuation->terminator.edge >= m->edge_count) return false;
+    SolMirMaterializedValueId forwarded = m->parameter_values[continuation->parameters.offset];
+    const SolMirMaterializedEdge *epilogue = &m->edges[continuation->terminator.edge];
+    if (epilogue->block != m->images[image_id].contract_epilogue
+        || epilogue->arguments.count != 1 || epilogue->arguments.offset >= m->edge_value_count
+        || m->edge_values[epilogue->arguments.offset] != forwarded
+        || !image_edge_preflight(request, &m->images[image_id], image_id,
+            normal->block, continuation->terminator.edge)) return false;
+    return true;
+}
+
 /* 3B admits only a proof that every emitted image is success-only.  This is
  * intentionally conservative: an otherwise unreachable checked operation or
  * unfamiliar failure producer defers the entire closure to 3C. */
 static bool scalar_catalog_failures_supported(const SolWasmScalarBuildRequest *request,
-    const ScalarCallCatalogGraph *graph) {
+    const ScalarCallCatalogGraph *graph, const ScalarContracts *contracts) {
     const SolMirRuntimeCleanup *cleanup = request->program->cleanup;
     const SolMirConcreteProgram *concrete = request->program->conventions->concrete;
     const SolMirMaterialization *m = &concrete->materialization;
+    bool predicate_seen[2] = {false, false};
     if (graph->has_cycle || graph->longest_chain > 64) return false;
     for (size_t i = 0; i < cleanup->event_count; ++i) {
         const SolMirRuntimeCleanupEvent *event = &cleanup->events[i];
         if (event->phase == SOL_MIR_RUNTIME_CLEANUP_PHASE_PRE_STEP) {
             if (event->producer != SOL_MIR_RUNTIME_CLEANUP_PRODUCER_STEP_METER)
                 return false;
+            continue;
+        }
+        if (event->producer == SOL_MIR_RUNTIME_CLEANUP_PRODUCER_PREDICATE_RESULT) {
+            size_t found = SIZE_MAX;
+            for (size_t q = 0; q < contracts->count; ++q) {
+                const ScalarRequires *part = &contracts->entries[q];
+                if (event->owner != part->body
+                    || event->block != concrete->operations.predicate_bodies[part->body].entry
+                    || event->inherited_failure_site != part->site) continue;
+                if (found != SIZE_MAX) return false;
+                found = q;
+            }
+            if (contracts->count != 2 || found == SIZE_MAX || predicate_seen[found]
+                || event->kind != SOL_MIR_RUNTIME_CLEANUP_EVENT_PREDICATE_TERMINATOR
+                || event->phase != SOL_MIR_RUNTIME_CLEANUP_PHASE_AT_OPERATION
+                || event->origin != SOL_MIR_RUNTIME_CLEANUP_ORIGIN_EXPLICIT
+                || event->operation != SOL_MIR_RUNTIME_NONE
+                || event->actions.count != 0 || event->transitions.count != 0) return false;
+            predicate_seen[found] = true;
             continue;
         }
         if (event->producer != SOL_MIR_RUNTIME_CLEANUP_PRODUCER_CONTROL
@@ -2091,11 +2180,21 @@ static bool scalar_catalog_failures_supported(const SolWasmScalarBuildRequest *r
             if (transition->actions.offset > cleanup->action_count
                 || transition->actions.count > cleanup->action_count - transition->actions.offset)
                 return false;
-            for (size_t a = 0; a < transition->actions.count; ++a)
-                if (!scalar_cleanup_action(request,
-                        &cleanup->actions[transition->actions.offset + a])) return false;
+            for (size_t a = 0; a < transition->actions.count; ++a) {
+                size_t action_id = transition->actions.offset + a;
+                const SolMirRuntimeCleanupAction *action = &cleanup->actions[action_id];
+                if (action->kind == SOL_MIR_RUNTIME_CLEANUP_ACTION_CHECK_CONTRACT) {
+                    const ScalarRequires *part = scalar_contract_at(contracts, event->owner,
+                        event->block, SOL_MIR_TERM_CHECK_CONTRACT);
+                    if (!part || event->kind != SOL_MIR_RUNTIME_CLEANUP_EVENT_IMAGE_TERMINATOR
+                        || transition != part->violation
+                        || !scalar_cleanup_allowed(request, contracts, action_id)) return false;
+                } else if (!scalar_cleanup_action(request, action)) return false;
+            }
         }
     }
+    if (contracts->count != 0 && (contracts->count != 2
+        || !predicate_seen[0] || !predicate_seen[1])) return false;
     for (size_t i = 0; i < m->instruction_count; ++i) {
         const SolMirOperationArithmeticPlan *plan = arithmetic_for_instruction(request, i);
         if (plan != NULL && !infallible_opcode(plan) && !scalar_checked_opcode(plan)) return false;
@@ -2228,12 +2327,13 @@ static bool scalar_function_preflight(const SolWasmScalarBuildRequest *request,
             SOL_MIR_TERM_CONTRACT_VIOLATION) && term->kind == SOL_MIR_TERM_CONTRACT_VIOLATION;
         bool contract_failure = scalar_contract_at(requires, linkage->instance, block_id,
             SOL_MIR_TERM_RESUME_FAILURE) && term->kind == SOL_MIR_TERM_RESUME_FAILURE;
+        bool call_failure = catalog != NULL && catalog->resume_blocks[block_id];
         if ((!scalar_terminator(term) && term->kind != SOL_MIR_TERM_RESUME_FAILURE
                 && !contract_check && !contract_violation)
             || (term->kind == SOL_MIR_TERM_INVOKE && call == NULL)
             || (term->kind != SOL_MIR_TERM_INVOKE && call != NULL)
             || (term->kind == SOL_MIR_TERM_RESUME_FAILURE
-                && !contract_failure && (catalog == NULL || !catalog->resume_blocks[block_id]))) return false;
+                && contract_failure == call_failure)) return false;
         switch (term->kind) {
             case SOL_MIR_TERM_GOTO: case SOL_MIR_TERM_BREAK: case SOL_MIR_TERM_CONTINUE:
                 if (!image_edge_preflight(request, image, linkage->instance, block_id, term->edge)) return false;
@@ -2887,10 +2987,12 @@ static bool scalar_terminator_emit(const ScalarFunction *function, size_t block,
         }
         case SOL_MIR_TERM_INVOKE:
             return function->calls_enabled && scalar_call_emit(function, block, nodes);
-        case SOL_MIR_TERM_RESUME_FAILURE:
-            return (function->calls_enabled || scalar_contract_at(function->requires,
-                function->image_id, block, SOL_MIR_TERM_RESUME_FAILURE))
-                && scalar_resume_failure_emit(function, block, nodes);
+        case SOL_MIR_TERM_RESUME_FAILURE: {
+            bool call_owned = function->catalog && function->catalog->resume_blocks[block];
+            bool contract_owned = scalar_contract_at(function->requires,
+                function->image_id, block, SOL_MIR_TERM_RESUME_FAILURE) != NULL;
+            return call_owned != contract_owned && scalar_resume_failure_emit(function, block, nodes);
+        }
         case SOL_MIR_TERM_CHECK_CONTRACT:
             return scalar_contract_emit(function, block, nodes);
         case SOL_MIR_TERM_CONTRACT_VIOLATION:
@@ -3117,7 +3219,7 @@ SolWasmScalarResult sol_wasm_scalar_build_scalar(
     ScalarCallCatalogGraph catalog = {0};
     const ScalarCallCatalogGraph *active_catalog = NULL;
     if (request->program->conventions->call_count != 0) {
-        ScalarCatalogResult catalog_result = scalar_call_catalog(request, &limits, &catalog);
+        ScalarCatalogResult catalog_result = scalar_call_catalog(request, &limits, &requires, &catalog);
         if (catalog_result == SCALAR_CATALOG_RESOURCE) {
             diagnostic(diagnostics, "P4.2 scalar call catalog resource limit exceeded");
             scalar_accounting = NULL; return SOL_WASM_SCALAR_RESOURCE_EXHAUSTED;
@@ -3133,7 +3235,8 @@ SolWasmScalarResult sol_wasm_scalar_build_scalar(
                 ? SOL_WASM_SCALAR_UNSUPPORTED_CLOSURE : scalar_backend_result();
             scalar_accounting = NULL; return result;
         }
-        if (!scalar_catalog_failures_supported(request, &catalog)) {
+        if (!scalar_contract_helper(request, &requires, &catalog)
+            || !scalar_catalog_failures_supported(request, &catalog, &requires)) {
             scalar_call_catalog_free(&catalog);
             diagnostic(diagnostics, "P4.2 deferred an unsupported, cyclic, or deep call closure");
             scalar_accounting = NULL; return SOL_WASM_SCALAR_UNSUPPORTED_CLOSURE;
@@ -3259,7 +3362,7 @@ SolWasmScalarResult sol_wasm_scalar_test_call_catalog(
     if (!scalar_owner(request, &ignored, &requires) || !scalar_cleanup(request, &requires))
         return SOL_WASM_SCALAR_UNSUPPORTED_CLOSURE;
     ScalarCallCatalogGraph catalog;
-    ScalarCatalogResult result = scalar_call_catalog(request, &limits, &catalog);
+    ScalarCatalogResult result = scalar_call_catalog(request, &limits, &requires, &catalog);
     if (result == SCALAR_CATALOG_RESOURCE) return SOL_WASM_SCALAR_RESOURCE_EXHAUSTED;
     if (result == SCALAR_CATALOG_ALLOCATION) return SOL_WASM_SCALAR_ALLOCATION_FAILED;
     if (result != SCALAR_CATALOG_VALID) return SOL_WASM_SCALAR_UNSUPPORTED_CLOSURE;

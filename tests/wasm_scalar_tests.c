@@ -783,7 +783,7 @@ done:
     free(source); free(directory);
 }
 
-static void test_scalar_composed(void) {
+static void test_scalar_composed(bool helper) {
     Pipeline p; SolDiagnostics d; SolWasmScalarOutput output;
     SolCompilationSession *session = NULL; SolValidatedIr *validated = NULL;
     pipeline_init(&p); sol_diagnostics_init(&d); sol_wasm_scalar_output_init(&output);
@@ -791,7 +791,11 @@ static void test_scalar_composed(void) {
     char *source = directory ? joined_path(directory, "main.sol") : NULL;
     CHECK(directory && source);
     if (!directory || !source) goto done;
-    const char *text = "module example.composed\n@entry\n"
+    const char *text = helper ? "module example.composed\n"
+        "function calculate_total(subtotal: Int64, discount: Int64) -> Int64 effects { pure } { return subtotal - discount }\n"
+        "@entry\npublic function launch(subtotal: Int64, discount: Int64) -> Int64 effects { pure } "
+        "requires { subtotal >= 0 } ensures { result >= 0 } { return calculate_total(subtotal, discount) }\n"
+        : "module example.composed\n@entry\n"
         "public function launch(subtotal: Int64, discount: Int64) -> Int64 effects { pure } "
         "requires { subtotal >= 0 } ensures { result >= 0 } { return subtotal - discount }\n";
     FILE *file = fopen(source, "w");
@@ -824,10 +828,12 @@ static void test_scalar_composed(void) {
     CHECK(pre > 0 && post > 0 && overflow > 0 && pre != post && pre != overflow && post != overflow);
     Provenance records[32]; size_t count = 0;
     CHECK(provenance_decode(&output.bytes, records, 32, &count));
-    size_t contract_count = 0;
+    size_t contract_count = 0, pending[2] = {SIZE_MAX, SIZE_MAX};
     for (size_t block = 0; block < p.c.materialization.block_count; ++block) {
         const SolMirMaterializedTerminator *term = &p.c.materialization.blocks[block].terminator;
         if (term->kind != SOL_MIR_TERM_CHECK_CONTRACT) continue;
+        if (contract_count < 2 && term->failure_edge < p.c.materialization.edge_count)
+            pending[contract_count] = p.c.materialization.edges[term->failure_edge].block;
         ++contract_count;
         const SolMirRuntimeLoweredImageTerminator *row = &p.l.image_terminators[block];
         CHECK(row->plan < p.l.semantic_plan_count && row->cleanup_event < p.q.event_count);
@@ -862,11 +868,46 @@ static void test_scalar_composed(void) {
         CHECK(violations == 1);
     }
     CHECK(contract_count == 2);
+    SolMirLinkageCallableId arithmetic_callable = p.n.entries[0].callable;
+    if (helper) {
+        arithmetic_callable = SOL_MIR_LINKAGE_NONE;
+        SolIrCallableId source_helper = named(&validated->ir, "calculate_total");
+        for (size_t i = 0; i < p.c.linkage.callable_count; ++i) {
+            size_t image = p.c.linkage.callables[i].instance;
+            if (image < p.c.materialization.image_count
+                && p.c.materialization.images[image].source_callable == source_helper)
+                arithmetic_callable = i;
+        }
+        CHECK(p.n.call_count == 1 && p.l.call_count == 1 && p.c.linkage.callable_count == 2
+            && arithmetic_callable != SOL_MIR_LINKAGE_NONE && pending[0] != SIZE_MAX
+            && pending[1] != SIZE_MAX && pending[0] != pending[1]);
+        if (p.n.call_count == 1 && p.n.calls[0].failure_edge < p.c.materialization.edge_count) {
+            size_t call_pending = p.c.materialization.edges[p.n.calls[0].failure_edge].block;
+            CHECK(call_pending != pending[0] && call_pending != pending[1]
+                && call_pending < p.c.materialization.block_count
+                && p.c.materialization.blocks[call_pending].terminator.kind == SOL_MIR_TERM_RESUME_FAILURE
+                && call_pending < p.l.image_block_count
+                && p.l.image_blocks[call_pending].incoming_edges.count == 1);
+            for (size_t i = 0; i < 2; ++i)
+                CHECK(pending[i] < p.c.materialization.block_count
+                    && p.c.materialization.blocks[pending[i]].terminator.kind == SOL_MIR_TERM_RESUME_FAILURE);
+        }
+    }
     size_t instruction = 0, site = 0, record = 0;
-    CHECK(failure_for_callable(&p, p.n.entries[0].callable, SOL_MIR_OPERATION_I64_SUB,
+    CHECK(failure_for_callable(&p, arithmetic_callable, SOL_MIR_OPERATION_I64_SUB,
         &instruction, &site));
     CHECK(failure_record_for_site(&p, records, count, site, &record));
     CHECK(overflow > 0 && record + 1 == (size_t)overflow);
+    if (helper && record < count) {
+        const char *span = strstr(text, "subtotal - discount");
+        const char *symbol = arithmetic_callable < p.c.linkage.callable_count
+            ? p.c.linkage.callables[arithmetic_callable].symbol.bytes : NULL;
+        CHECK(span && symbol && records[record].start == (size_t)(span - text)
+            && records[record].end == (size_t)(span - text) + strlen("subtotal - discount")
+            && records[record].symbol_length == strlen(symbol)
+            && !memcmp(records[record].symbol, symbol, records[record].symbol_length)
+            && records[record].kind == SOL_MIR_RUNTIME_FAILURE_ORIGIN_IMAGE_ARITHMETIC);
+    }
     size_t blocks = output.usage.blocks;
     CHECK(p.c.operations.predicate_body_count == 2 && p.c.operations.predicate_block_count == 2
         && p.c.operations.predicate_value_count == 6
@@ -1014,7 +1055,8 @@ done:
 #define test_final_acceptance(...) do { SOL_TEST_RUN(test_final_acceptance(__VA_ARGS__)); \
     SOL_TEST_RUN(test_scalar_entry_input(1)); SOL_TEST_RUN(test_scalar_entry_input(2)); \
     SOL_TEST_RUN(test_scalar_requires(false)); SOL_TEST_RUN(test_scalar_requires(true)); \
-    SOL_TEST_RUN(test_scalar_ensures()); SOL_TEST_RUN(test_scalar_composed()); } while (0)
+    SOL_TEST_RUN(test_scalar_ensures()); SOL_TEST_RUN(test_scalar_composed(false)); \
+    SOL_TEST_RUN(test_scalar_composed(true)); } while (0)
 #define test_allocation_sweep(...) SOL_TEST_RUN(test_allocation_sweep(__VA_ARGS__))
 #define test_fixture(...) SOL_TEST_RUN(test_fixture(__VA_ARGS__))
 #define test_rejections(...) SOL_TEST_RUN(test_rejections(__VA_ARGS__))
