@@ -68,6 +68,8 @@ file(MAKE_DIRECTORY "${TEST_DIR}/checked_price" "${TEST_DIR}/unsupported_price"
     "${TEST_DIR}/or_computed" "${TEST_DIR}/or_lookalike"
     "${TEST_DIR}/invoice" "${TEST_DIR}/ensure_gt" "${TEST_DIR}/mixed_contracts"
     "${TEST_DIR}/mixed_compound" "${TEST_DIR}/helper_invoice" "${TEST_DIR}/two_helpers"
+    "${TEST_DIR}/paired_or" "${TEST_DIR}/paired_nested" "${TEST_DIR}/paired_computed"
+    "${TEST_DIR}/paired_if" "${TEST_DIR}/paired_gt" "${TEST_DIR}/paired_helper"
     "${TEST_DIR}/account_credit" "${TEST_DIR}/computed_old"
     "${TEST_DIR}/requires_old" "${TEST_DIR}/requires_old_other" "${TEST_DIR}/requires_old_compound"
     "${TEST_DIR}/requires_old_computed" "${TEST_DIR}/requires_old_multiple" "${TEST_DIR}/requires_old_helper"
@@ -113,6 +115,28 @@ file(WRITE "${TEST_DIR}/mixed_contracts/main.sol"
     "module example.mixed_contracts\n@entry\npublic function launch(subtotal: Int64, discount: Int64) -> Int64 effects { pure } requires { subtotal >= 0 } ensures { result >= 0 } { return subtotal - discount }\n")
 file(WRITE "${TEST_DIR}/mixed_compound/main.sol"
     "module example.mixed_compound\n@entry\npublic function launch(subtotal: Int64, discount: Int64) -> Int64 effects { pure } requires { subtotal >= 0 && discount >= 0 } ensures { result >= 0 } { return subtotal - discount }\n")
+foreach(shape IN ITEMS paired_or paired_nested paired_computed paired_if paired_gt paired_helper)
+    set(pre "subtotal >= 0 && discount >= 0")
+    set(post "result >= 0")
+    set(helper "")
+    set(body "subtotal - discount")
+    if(shape STREQUAL "paired_or")
+        set(pre "subtotal >= 0 || discount >= 0")
+    elseif(shape STREQUAL "paired_nested")
+        set(pre "subtotal >= 0 && discount >= 0 && subtotal > 0")
+    elseif(shape STREQUAL "paired_computed")
+        set(pre "subtotal >= 0 && discount + 1 >= 0")
+    elseif(shape STREQUAL "paired_if")
+        set(pre "if subtotal >= 0 { discount >= 0 } else { false }")
+    elseif(shape STREQUAL "paired_gt")
+        set(post "result > 0")
+    else()
+        set(helper "function calculate(subtotal: Int64, discount: Int64) -> Int64 effects { pure } { return subtotal - discount }\n")
+        set(body "calculate(subtotal, discount)")
+    endif()
+    file(WRITE "${TEST_DIR}/${shape}/main.sol"
+        "module example.${shape}\n${helper}@entry\npublic function launch(subtotal: Int64, discount: Int64) -> Int64 effects { pure } requires { ${pre} } ensures { ${post} } { return ${body} }\n")
+endforeach()
 file(WRITE "${TEST_DIR}/helper_invoice/main.sol"
     "module example.helper_invoice\nfunction calculate_total(subtotal: Int64, discount: Int64) -> Int64 effects { pure } { return subtotal - discount }\n@entry\npublic function launch(subtotal: Int64, discount: Int64) -> Int64 effects { pure } requires { subtotal >= 0 } ensures { result >= 0 } { return calculate_total(subtotal, discount) }\n")
 file(WRITE "${TEST_DIR}/two_helpers/main.sol"
@@ -150,6 +174,7 @@ run_case(and_withdrawal 0 "${TEST_DIR}/and_withdrawal" -o "${TEST_DIR}/and_withd
 run_case(discount 0 "${TEST_DIR}/discount" -o "${TEST_DIR}/discount.wasm")
 run_case(invoice 0 "${TEST_DIR}/invoice" -o "${TEST_DIR}/invoice.wasm")
 run_case(mixed_contracts 0 "${TEST_DIR}/mixed_contracts" -o "${TEST_DIR}/mixed_contracts.wasm")
+run_case(mixed_compound 0 "${TEST_DIR}/mixed_compound" -o "${TEST_DIR}/mixed_compound.wasm")
 run_case(helper_invoice 0 "${TEST_DIR}/helper_invoice" -o "${TEST_DIR}/helper_invoice.wasm")
 run_case(account_credit 0 "${TEST_DIR}/account_credit" -o "${TEST_DIR}/account_credit.wasm")
 run_case(requires_old 0 "${TEST_DIR}/requires_old" -o "${TEST_DIR}/requires_old.wasm")
@@ -190,8 +215,44 @@ foreach(case IN ITEMS pre post overflow success)
         message(FATAL_ERROR "requires-old native ${case}: ${native_out} ${native_err}")
     endif()
 endforeach()
+foreach(case IN ITEMS pre_left pre_right post zero success)
+    if(case STREQUAL "pre_left")
+        set(a -9223372036854775808)
+        set(b 1)
+        set(category SOL-RUNTIME-REQUIRE-VIOLATION)
+    elseif(case STREQUAL "pre_right")
+        set(a 0)
+        set(b -9223372036854775808)
+        set(category SOL-RUNTIME-REQUIRE-VIOLATION)
+    elseif(case STREQUAL "post")
+        set(a 100)
+        set(b 125)
+        set(category SOL-RUNTIME-ENSURE-VIOLATION)
+    elseif(case STREQUAL "zero")
+        set(a 100)
+        set(b 100)
+        set(category "")
+        set(expected_output "0\n")
+    else()
+        set(a 500)
+        set(b 125)
+        set(category "")
+        set(expected_output "375\n")
+    endif()
+    execute_process(COMMAND "${SOL_EXECUTABLE}" run "--i64=${a}" "--i64=${b}" "${TEST_DIR}/mixed_compound"
+        RESULT_VARIABLE native_result OUTPUT_VARIABLE native_out ERROR_VARIABLE native_err)
+    file(WRITE "${TEST_DIR}/mixed_compound_native_${case}.stdout" "${native_out}")
+    file(WRITE "${TEST_DIR}/mixed_compound_native_${case}.stderr" "${native_err}")
+    if(category STREQUAL "")
+        if(NOT "${native_result}" STREQUAL "0" OR NOT native_out STREQUAL expected_output OR NOT native_err STREQUAL "")
+            message(FATAL_ERROR "mixed compound native ${case}: ${native_result} ${native_out} ${native_err}")
+        endif()
+    elseif(NOT "${native_result}" STREQUAL "1" OR NOT native_out STREQUAL "" OR NOT native_err MATCHES "${category}")
+        message(FATAL_ERROR "mixed compound native ${case}: ${native_result} ${native_out} ${native_err}")
+    endif()
+endforeach()
 run_case(unit_price_guard 0 "${TEST_DIR}/unit_price_guard" -o "${TEST_DIR}/unit_price_guard.wasm")
-foreach(shape IN ITEMS and_or and_nested and_computed or_computed or_lookalike ensure_gt mixed_compound two_helpers computed_old requires_old_other requires_old_compound requires_old_computed requires_old_multiple requires_old_helper unguarded_unreachable guard_if_lookalike two_statement_guards)
+foreach(shape IN ITEMS and_or and_nested and_computed or_computed or_lookalike ensure_gt paired_or paired_nested paired_computed paired_if paired_gt paired_helper two_helpers computed_old requires_old_other requires_old_compound requires_old_computed requires_old_multiple requires_old_helper unguarded_unreachable guard_if_lookalike two_statement_guards)
     run_case(${shape} 1 "${TEST_DIR}/${shape}" -o "${TEST_DIR}/${shape}.wasm")
     if(NOT ${shape}_error MATCHES "unsupported scalar Wasm closure"
         OR EXISTS "${TEST_DIR}/${shape}.wasm")
@@ -272,6 +333,14 @@ if(DEFINED ENV{SOL_TEST_WASM_DIS} AND NOT "$ENV{SOL_TEST_WASM_DIS}" STREQUAL "")
     file(WRITE "${TEST_DIR}/requires_old_dis.stderr" "${dis_err}")
     if(NOT "${dis_result}" STREQUAL "0")
         message(FATAL_ERROR "requires-old wasm-dis failed: ${dis_result} ${dis_out} ${dis_err}")
+    endif()
+    execute_process(COMMAND "$ENV{SOL_TEST_WASM_DIS}" "${TEST_DIR}/mixed_compound.wasm"
+        -o "${TEST_DIR}/mixed_compound.wat"
+        RESULT_VARIABLE dis_result OUTPUT_VARIABLE dis_out ERROR_VARIABLE dis_err)
+    file(WRITE "${TEST_DIR}/mixed_compound_dis.stdout" "${dis_out}")
+    file(WRITE "${TEST_DIR}/mixed_compound_dis.stderr" "${dis_err}")
+    if(NOT "${dis_result}" STREQUAL "0")
+        message(FATAL_ERROR "mixed compound wasm-dis failed: ${dis_result} ${dis_out} ${dis_err}")
     endif()
 endif()
 foreach(shape IN ITEMS strict_duplicate strict_computed)
@@ -544,6 +613,63 @@ for (const [a, b, value, expectedCode] of [
     console.log(`requires-old: ${value}/${guardedAccount.code.value}/${guardedAccount.site.value}`);
 }
 assert.strictEqual(new Set(guardedSites).size, 3);
+const compound = load(process.argv[16]);
+let compoundPre = 0, compoundPost = 0;
+for (const [a, b, value, expectedCode] of [
+    [-9223372036854775808n, 1n, 0n, 13],
+    [0n, -9223372036854775808n, 0n, 13],
+    [100n, 125n, 0n, 14],
+    [100n, 100n, 0n, 0],
+    [500n, 125n, 375n, 0]]) {
+    assert.strictEqual(compound.run(a, b), value);
+    assert.strictEqual(compound.code.value, expectedCode);
+    if (expectedCode === 13) {
+        assert.ok(compound.site.value > 0);
+        if (compoundPre) assert.strictEqual(compound.site.value, compoundPre);
+        else compoundPre = compound.site.value;
+    } else if (expectedCode === 14) {
+        compoundPost = compound.site.value;
+        assert.ok(compoundPost > 0);
+        assert.notStrictEqual(compoundPost, compoundPre);
+    } else assert.strictEqual(compound.site.value, 0);
+    console.log(`mixed compound: ${value}/${compound.code.value}/${compound.site.value}`);
+}
+if (process.argv[17] !== '-') {
+    const wat = fs.readFileSync(process.argv[17], 'utf8');
+    const sections = wat.split('   (if\n    (i32.eq\n');
+    const blocks = new Map();
+    let pc;
+    for (const section of sections.slice(1)) {
+        const header = section.match(/^\s*\(local.get \$(\d+)\)\s*\(i32.const (\d+)\)/);
+        assert.ok(header);
+        if (pc === undefined) pc = header[1];
+        assert.strictEqual(header[1], pc);
+        blocks.set(Number(header[2]), section.replace(/\s+/g, ''));
+    }
+    assert.strictEqual(blocks.size, 8);
+    const entry = blocks.get(0), post = blocks.get(1), body = blocks.get(2);
+    const lazy = '(if(resulti32)(i64.ge_s(local.get$0)(i64.const0))(then(i64.ge_s(local.get$1)(i64.const0)))(else(i32.const0)))';
+    assert.ok(entry.includes(`${lazy}(then(local.set$${pc}(i32.const2))(br$label))(else`));
+    assert.ok(entry.includes(`(i32.const13)`));
+    assert.ok(entry.includes(`(local.set$${pc}(i32.const3))(br$label)`));
+    const first = entry.match(/\(local.set\$(\d+)\(local.get\$0\)\)/)[1];
+    const second = entry.match(/\(local.set\$(\d+)\(local.get\$1\)\)/)[1];
+    const left = body.match(new RegExp(`\\(local.set\\$(\\d+)\\(local.get\\$${first}\\)\\)`))[1];
+    const right = body.match(new RegExp(`\\(local.set\\$(\\d+)\\(local.get\\$${second}\\)\\)`))[1];
+    const result = body.match(new RegExp(`\\(local.set\\$(\\d+)\\(i64.sub\\(local.get\\$${left}\\)\\(local.get\\$${right}\\)\\)\\)`))[1];
+    const transfer = body.match(new RegExp(`\\(local.set\\$(\\d+)\\(local.get\\$${result}\\)\\)`))[1];
+    const epilogue = body.match(new RegExp(`\\(local.set\\$(\\d+)\\(local.get\\$${transfer}\\)\\)`))[1];
+    assert.ok(body.includes(`(local.set$${pc}(i32.const1))(br$label)`));
+    assert.ok(post.includes(`(i64.ge_s(local.get$${epilogue})(i64.const0))`));
+    assert.ok(post.includes(`(local.set$${pc}(i32.const5))(br$label)`));
+    assert.ok(post.includes(`(i32.const14)`));
+    assert.ok(post.includes(`(local.set$${pc}(i32.const6))(br$label)`));
+    const returned = post.match(new RegExp(`\\(local.set\\$(\\d+)\\(local.get\\$${epilogue}\\)\\)`))[1];
+    const final = post.match(new RegExp(`\\(local.set\\$(\\d+)\\(local.get\\$${returned}\\)\\)`))[1];
+    assert.ok(blocks.get(5).includes(`(return(local.get$${final}))`));
+    for (const n of [3, 4, 6, 7]) assert.ok(blocks.get(n).includes('(return(i64.const0))'));
+    console.log(`mixed compound WAT: pc ${pc}; pre true 2, false 3; subtraction ${result} -> post ${epilogue}; post true 5, false 6`);
+}
 if (process.argv[15] !== '-') {
     const wat = fs.readFileSync(process.argv[15], 'utf8');
     const sections = wat.split('   (if\n    (i32.eq\n');
@@ -602,8 +728,10 @@ for (const [subtotal, discount, expected] of [[7200n, 500n, 6700n], [5600n, 200n
 ]=])
     if(DEFINED ENV{SOL_TEST_WASM_DIS} AND NOT "$ENV{SOL_TEST_WASM_DIS}" STREQUAL "")
         set(requires_old_wat "${TEST_DIR}/requires_old.wat")
+        set(mixed_compound_wat "${TEST_DIR}/mixed_compound.wat")
     else()
         set(requires_old_wat "-")
+        set(mixed_compound_wat "-")
     endif()
     execute_process(COMMAND ${node_command} "${TEST_DIR}/withdrawal.js"
         "${TEST_DIR}/withdrawal.wasm" "${TEST_DIR}/reversed_withdrawal.wasm"
@@ -616,8 +744,10 @@ for (const [subtotal, discount, expected] of [[7200n, 500n, 6700n], [5600n, 200n
         "${TEST_DIR}/account_credit.wasm"
         "${TEST_DIR}/unit_price_guard.wasm"
         "${TEST_DIR}/shared_invoice.wasm"
-        "${TEST_DIR}/requires_old.wasm"
-        "${requires_old_wat}"
+         "${TEST_DIR}/requires_old.wasm"
+         "${requires_old_wat}"
+         "${TEST_DIR}/mixed_compound.wasm"
+         "${mixed_compound_wat}"
         RESULT_VARIABLE withdrawal_node_result OUTPUT_VARIABLE withdrawal_node_out
         ERROR_VARIABLE withdrawal_node_err)
     file(WRITE "${TEST_DIR}/withdrawal_node.stdout" "${withdrawal_node_out}")

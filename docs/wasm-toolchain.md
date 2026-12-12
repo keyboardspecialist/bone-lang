@@ -147,9 +147,11 @@ the precondition succeeds; precondition failures neither capture nor discard it.
 Other snapshot expressions and combinations remain unsupported.
 A false postcondition returns the sentinel and publishes ensure-violation
 code 14; arithmetic failures retain their earlier failure packet. The literal
-postcondition may be paired with one supported single-comparison precondition;
-mixed compound preconditions and other contract combinations remain unsupported.
-That paired-contract entry may make exactly one ordinary direct call to a
+postcondition may be paired with one supported single-comparison precondition.
+For a call-free pair, the precondition may instead be a short-circuit `&&` of
+two supported comparisons. Paired `||`, nested predicates, computed operands,
+and other contract combinations remain unsupported.
+The single-comparison paired-contract entry may make exactly one ordinary direct call to a
 contract-free internal helper with two owned `Int64` inputs and an `Int64`
 result. Helper failures retain their own packet and source site.
 Separately, a call-free and contract-free two-`Int64` entry may start with
