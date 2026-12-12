@@ -157,6 +157,52 @@ if(NOT invoice_one_output STREQUAL "6700\n" OR NOT invoice_two_output STREQUAL "
     message(FATAL_ERROR "native invoice mismatch: ${invoice_one_output}${invoice_one_error} ${invoice_two_output}${invoice_two_error}")
 endif()
 message(STATUS "native invoice outputs: ${invoice_one_output}${invoice_two_output}")
+run_case(scalar_panic_return 0 --i64=1000 --i64=4 "${FIXTURE_DIR}/scalar_panic.sol")
+run_case(scalar_panic_return_json 0 --diagnostic-format=json --i64=1000 --i64=4 "${FIXTURE_DIR}/scalar_panic.sol")
+if(NOT scalar_panic_return_output STREQUAL "250\n" OR NOT scalar_panic_return_error STREQUAL ""
+    OR NOT scalar_panic_return_json_error STREQUAL ""
+    OR NOT scalar_panic_return_json_output STREQUAL "{\"schema\":\"sol.run-result\",\"version\":1,\"outcome\":\"returned\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":0,\"value\":\"250\",\"diagnostic\":null}\n")
+    message(FATAL_ERROR "scalar panic return mismatch: ${scalar_panic_return_output}${scalar_panic_return_error} ${scalar_panic_return_json_output}${scalar_panic_return_json_error}")
+endif()
+
+run_case(scalar_panic_failure 1 --i64=1000 --i64=0 "${FIXTURE_DIR}/scalar_panic.sol")
+run_case(scalar_panic_failure_json 1 --diagnostic-format=json --i64=1000 --i64=0 "${FIXTURE_DIR}/scalar_panic.sol")
+set(scalar_panic_path "${FIXTURE_DIR}/scalar_panic.sol")
+string(REPLACE "\\" "\\\\" scalar_panic_json_path "${scalar_panic_path}")
+string(REPLACE "\"" "\\\"" scalar_panic_json_path "${scalar_panic_json_path}")
+if(NOT scalar_panic_failure_output STREQUAL ""
+    OR NOT scalar_panic_failure_error STREQUAL "sol: runtime error [SOL-RUNTIME-PANIC] ${scalar_panic_path}:149: units must be positive\n"
+    OR NOT scalar_panic_failure_json_error STREQUAL ""
+    OR NOT scalar_panic_failure_json_output STREQUAL "{\"schema\":\"sol.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"SOL-RUNTIME-PANIC\",\"message\":\"units must be positive\",\"path\":\"${scalar_panic_json_path}\",\"offset\":149}}\n")
+    message(FATAL_ERROR "scalar panic failure mismatch: ${scalar_panic_failure_output}${scalar_panic_failure_error} ${scalar_panic_failure_json_output}${scalar_panic_failure_json_error}")
+endif()
+
+set(scalar_admission_dir "${CMAKE_CURRENT_BINARY_DIR}/run_cli-scalar-admission")
+file(MAKE_DIRECTORY "${scalar_admission_dir}")
+file(WRITE "${scalar_admission_dir}/scalar_diverge.sol"
+    "module example.scalar_diverge\n\n@entry\npublic function launch(total: Int64, units: Int64) -> Int64 effects { diverge } { return total }\n")
+file(READ "${FIXTURE_DIR}/scalar_panic.sol" scalar_panic_source)
+string(REPLACE "effects { panic }" "effects { panic, diverge }" scalar_mixed_source "${scalar_panic_source}")
+file(WRITE "${scalar_admission_dir}/scalar_panic_diverge.sol" "${scalar_mixed_source}")
+foreach(row IN ITEMS scalar_diverge scalar_panic_diverge)
+    run_case(${row} 1 --diagnostic-format=json --i64=1000 --i64=4 "${scalar_admission_dir}/${row}.sol")
+    if(NOT ${row}_error STREQUAL ""
+        OR NOT ${row}_output MATCHES "\"schema\":\"sol.run-result\""
+        OR NOT ${row}_output MATCHES "\"outcome\":\"application_boundary_error\""
+        OR NOT ${row}_output MATCHES "\"code\":\"SOL-RUN-004\""
+        OR ${row}_output MATCHES "\"value\"")
+        message(FATAL_ERROR "${row} admission mismatch: ${${row}_output}${${row}_error}")
+    endif()
+endforeach()
+run_case(scalar_panic_arity 1 --i64=1000 "${FIXTURE_DIR}/scalar_panic.sol")
+if(NOT scalar_panic_arity_output STREQUAL "" OR NOT scalar_panic_arity_error MATCHES "SOL-RUN-004")
+    message(FATAL_ERROR "scalar panic arity mismatch: ${scalar_panic_arity_output}${scalar_panic_arity_error}")
+endif()
+run_case(scalar_panic_unflagged 1 "${FIXTURE_DIR}/scalar_panic.sol")
+if(NOT scalar_panic_unflagged_output STREQUAL "" OR NOT scalar_panic_unflagged_error MATCHES "SOL-ENTRY-003")
+    message(FATAL_ERROR "unflagged scalar panic was admitted: ${scalar_panic_unflagged_output}${scalar_panic_unflagged_error}")
+endif()
+
 run_case(scalar_min 0 --i64=-9223372036854775808 "${FIXTURE_DIR}/scalar_echo.sol")
 run_case(scalar_max 0 --i64=9223372036854775807 "${FIXTURE_DIR}/scalar_echo.sol")
 run_case(scalar_json 0 --diagnostic-format=json --i64=-9223372036854775808 "${FIXTURE_DIR}/scalar_echo.sol")

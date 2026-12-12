@@ -3394,6 +3394,16 @@ static bool host_invalid_result(SolInterpreterResult *result, const char *messag
     return false;
 }
 
+static bool scalar_entry_effects_supported(const SolIr *ir, const SolIrCallable *callable) {
+    if (callable->effect_parameter != SOL_IR_NONE) return false;
+    if (callable->effects.count == 0) return true;
+    if (callable->effects.count != 1) return false;
+    const SolIrEffect *effect = &ir->effects[callable->effects.offset];
+    return strcmp(effect->name, "panic") == 0
+        && effect->authority_kind == SOL_IR_AUTHORITY_NONE
+        && effect->authority == SOL_IR_NONE;
+}
+
 bool sol_validated_ir_interpret_run_i64(const SolValidatedIr *validated,
     const int64_t *values, size_t count, SolInterpreterResult *result) {
     SolEntrypointView entry;
@@ -3401,8 +3411,8 @@ bool sol_validated_ir_interpret_run_i64(const SolValidatedIr *validated,
         || !sol_validated_ir_entrypoint(validated, &entry)
         || !sol_ir_entry_is_owned_i64_scalars(&validated->ir, entry.callable)
         || entry.parameter_count != count
-        || validated->ir.callables[entry.callable].effects.count != 0) {
-        return host_invalid_result(result, "entrypoint requires one or two owned Int64 parameters matching the supplied values and no effects");
+        || !scalar_entry_effects_supported(&validated->ir, &validated->ir.callables[entry.callable])) {
+        return host_invalid_result(result, "entrypoint requires one or two owned Int64 parameters matching the supplied values and no effects or only an unqualified, authority-free panic");
     }
     SolInterpreterValue arguments[2];
     for (size_t index = 0; index < count; ++index) {
