@@ -74,7 +74,33 @@ file(MAKE_DIRECTORY "${TEST_DIR}/checked_price" "${TEST_DIR}/unsupported_price"
     "${TEST_DIR}/requires_old" "${TEST_DIR}/requires_old_other" "${TEST_DIR}/requires_old_compound"
     "${TEST_DIR}/requires_old_computed" "${TEST_DIR}/requires_old_multiple" "${TEST_DIR}/requires_old_helper"
     "${TEST_DIR}/unit_price_guard" "${TEST_DIR}/unguarded_unreachable"
-    "${TEST_DIR}/guard_if_lookalike" "${TEST_DIR}/two_statement_guards")
+    "${TEST_DIR}/guard_if_lookalike" "${TEST_DIR}/two_statement_guards"
+    "${TEST_DIR}/minimum_order" "${TEST_DIR}/minimum_order_or"
+    "${TEST_DIR}/minimum_order_two_calls" "${TEST_DIR}/minimum_order_helper_contract")
+set(minimum_order [=[module example.minimum_order
+
+function calculate_total(price: Int64, units: Int64) -> Int64 effects { pure } {
+    return price * units
+}
+
+@entry
+public function launch(price: Int64, units: Int64) -> Int64 effects { pure }
+    requires { price >= 0 && units > 0 }
+    ensures { result >= 100 } {
+    return calculate_total(price, units)
+}
+]=])
+file(WRITE "${TEST_DIR}/minimum_order/main.sol" "${minimum_order}")
+string(REPLACE "price >= 0 && units > 0" "price >= 0 || units > 0" negative "${minimum_order}")
+file(WRITE "${TEST_DIR}/minimum_order_or/main.sol" "${negative}")
+string(REPLACE "return calculate_total(price, units)" "let first = calculate_total(price, units)\n    return calculate_total(first, units)" negative "${minimum_order}")
+file(WRITE "${TEST_DIR}/minimum_order_two_calls/main.sol" "${negative}")
+string(REPLACE "effects { pure } {\n    return price * units" "effects { pure } requires { price >= 0 } {\n    return price * units" negative "${minimum_order}")
+file(WRITE "${TEST_DIR}/minimum_order_helper_contract/main.sol" "${negative}")
+file(SHA256 "${TEST_DIR}/minimum_order/main.sol" minimum_order_source_sha)
+if(NOT minimum_order_source_sha STREQUAL "9cbc7c49332e9b2a9b54279d49d619a2b20f1718e9c957806f9469a1aab75538")
+    message(FATAL_ERROR "minimum order source digest mismatch: ${minimum_order_source_sha}")
+endif()
 file(WRITE "${TEST_DIR}/checked_price/main.sol"
     "module example.checked_price\n@entry\npublic function launch(price: Int64, quantity: Int64) -> Int64 effects { pure } requires { quantity >= 0 } { return price * quantity }\n")
 file(WRITE "${TEST_DIR}/unsupported_price/main.sol"
@@ -175,6 +201,142 @@ run_case(discount 0 "${TEST_DIR}/discount" -o "${TEST_DIR}/discount.wasm")
 run_case(invoice 0 "${TEST_DIR}/invoice" -o "${TEST_DIR}/invoice.wasm")
 run_case(mixed_contracts 0 "${TEST_DIR}/mixed_contracts" -o "${TEST_DIR}/mixed_contracts.wasm")
 run_case(mixed_compound 0 "${TEST_DIR}/mixed_compound" -o "${TEST_DIR}/mixed_compound.wasm")
+run_case(minimum_order 0 "${TEST_DIR}/minimum_order" -o "${TEST_DIR}/minimum_order.wasm")
+file(SHA256 "${TEST_DIR}/minimum_order.wasm" minimum_order_sha)
+if(NOT minimum_order_sha STREQUAL "d445930a0844247bf62c9a384729202116bedf1a34b844d21249c270cc0c542e")
+    message(FATAL_ERROR "minimum order C/CLI Wasm digest mismatch: ${minimum_order_sha}")
+endif()
+foreach(case IN ITEMS success pre_left pre_right post overflow)
+    if(case STREQUAL "success")
+        set(a 25)
+        set(b 5)
+        set(category "")
+    elseif(case STREQUAL "pre_left")
+        set(a -1)
+        set(b 5)
+        set(category SOL-RUNTIME-REQUIRE-VIOLATION)
+    elseif(case STREQUAL "pre_right")
+        set(a 25)
+        set(b 0)
+        set(category SOL-RUNTIME-REQUIRE-VIOLATION)
+    elseif(case STREQUAL "post")
+        set(a 25)
+        set(b 3)
+        set(category SOL-RUNTIME-ENSURE-VIOLATION)
+    else()
+        set(a 9223372036854775807)
+        set(b 2)
+        set(category SOL-RUNTIME-INTEGER-OVERFLOW)
+    endif()
+    execute_process(COMMAND "${SOL_EXECUTABLE}" run "--i64=${a}" "--i64=${b}" "${TEST_DIR}/minimum_order"
+        RESULT_VARIABLE native_result OUTPUT_VARIABLE native_out ERROR_VARIABLE native_err)
+    file(WRITE "${TEST_DIR}/minimum_order_native_${case}.stdout" "${native_out}")
+    file(WRITE "${TEST_DIR}/minimum_order_native_${case}.stderr" "${native_err}")
+    file(WRITE "${TEST_DIR}/minimum_order_native_${case}.exit" "${native_result}\n")
+    if(category STREQUAL "")
+        if(NOT "${native_result}" STREQUAL "0" OR NOT native_out STREQUAL "125\n" OR NOT native_err STREQUAL "")
+            message(FATAL_ERROR "minimum order native ${case}: ${native_result} ${native_out} ${native_err}")
+        endif()
+    elseif(NOT "${native_result}" STREQUAL "1" OR NOT native_out STREQUAL "" OR NOT native_err MATCHES "${category}")
+        message(FATAL_ERROR "minimum order native ${case}: ${native_result} ${native_out} ${native_err}")
+    endif()
+endforeach()
+if(DEFINED ENV{SOL_TEST_NODE_COMMAND} AND NOT "$ENV{SOL_TEST_NODE_COMMAND}" STREQUAL "")
+    set(minimum_order_wat "-")
+    if(DEFINED ENV{SOL_TEST_WASM_DIS} AND NOT "$ENV{SOL_TEST_WASM_DIS}" STREQUAL "")
+        set(minimum_order_wat "${TEST_DIR}/minimum_order.wat")
+        execute_process(COMMAND "$ENV{SOL_TEST_WASM_DIS}" "${TEST_DIR}/minimum_order.wasm" -o "${minimum_order_wat}"
+            RESULT_VARIABLE dis_result OUTPUT_VARIABLE dis_out ERROR_VARIABLE dis_err)
+        file(WRITE "${TEST_DIR}/minimum_order_dis.stdout" "${dis_out}")
+        file(WRITE "${TEST_DIR}/minimum_order_dis.stderr" "${dis_err}")
+        file(WRITE "${TEST_DIR}/minimum_order_dis.exit" "${dis_result}\n")
+        if(NOT "${dis_result}" STREQUAL "0")
+            message(FATAL_ERROR "minimum order disassembly: ${dis_result} ${dis_err}")
+        endif()
+    endif()
+    file(WRITE "${TEST_DIR}/minimum_order.js" [=[
+const fs = require("fs"), assert = require("assert");
+const module_ = new WebAssembly.Module(fs.readFileSync(process.argv[2]));
+assert.deepStrictEqual(WebAssembly.Module.imports(module_), []);
+const exports_ = new WebAssembly.Instance(module_, {}).exports;
+const names = Object.keys(exports_);
+assert.strictEqual(names.length, 3);
+const functions = names.filter(n => typeof exports_[n] === "function");
+assert.strictEqual(functions.length, 1);
+const run = exports_[functions[0]];
+assert.strictEqual(run.length, 2);
+const code = exports_["sol.p42.failure_code.unstable"];
+const site = exports_["sol.p42.failure_site.unstable"];
+for (const [a,b,result,c,s] of [[25n,5n,125n,0,0],[-1n,5n,0n,13,5],
+    [25n,0n,0n,13,5],[25n,3n,0n,14,6],
+    [9223372036854775807n,2n,0n,2,4],[25n,5n,125n,0,0]]) {
+    assert.strictEqual(run(a,b),result);
+    assert.strictEqual(code.value,c);
+    assert.strictEqual(site.value,s);
+    console.log(`${a},${b}: ${result}/${c}/${s}`);
+}
+if (process.argv[3] !== "-") {
+    const wat = fs.readFileSync(process.argv[3], "utf8");
+    const matches = [...wat.matchAll(/^ \(func \$(\d+) /gm)];
+    const funcs = new Map(matches.map((m,i) => [m[1], wat.slice(m.index,
+        i + 1 < matches.length ? matches[i+1].index : wat.length)]));
+    const exported = wat.match(/\(export "sol\.e1\.[^"]+" \(func \$(\d+)\)\)/)[1];
+    const wrapper = funcs.get(exported), caller = funcs.get(wrapper.match(/\(call \$(\d+)/)[1]);
+    const helperId = caller.match(/\(call \$(\d+)/)[1], helper = funcs.get(helperId);
+    function blocks(text) {
+        const map = new Map();
+        for (const section of text.split('   (if\n    (i32.eq\n').slice(1)) {
+            const h = section.match(/^\s*\(local.get \$(\d+)\)\s*\(i32.const (\d+)\)/);
+            assert.ok(h); map.set(Number(h[2]), section.replace(/\s+/g, ""));
+        }
+        return map;
+    }
+    const b = blocks(caller), pre = b.get(0), post = b.get(1), invoke = b.get(2);
+    assert.ok(pre.includes("(if(resulti32)(i64.ge_s(local.get$0)(i64.const0))(then(i64.gt_s(local.get$1)(i64.const0)))(else(i32.const0)))"));
+    assert.ok(pre.includes("(then(local.set$17(i32.const2))(br$label))"));
+    assert.ok(pre.includes("(i32.const13)") && pre.includes("(local.set$17(i32.const3))") && !pre.includes("(call$"));
+    assert.ok(invoke.includes(`(local.set$12(call$${helperId}(local.get$8)(local.get$9)))`));
+    assert.ok(invoke.includes("(if(i32.ne(global.get$global$0)(i32.const0))(then(local.set$17(i32.const5))(br$label))"));
+    assert.ok(invoke.includes("(then(local.set$17(i32.const5))(br$label))"));
+    assert.ok(invoke.includes("(else(local.set$5(local.get$12))(local.set$12(local.get$5))(local.set$6(local.get$12))(local.set$17(i32.const6))(br$label))"));
+    assert.ok(!b.get(5).includes("(global.set") && b.get(5).includes("(return(i64.const0))"));
+    assert.ok(b.get(6).includes("(local.set$2(local.get$12))(local.set$17(i32.const1))(br$label)"));
+    assert.ok(post.includes("(i64.ge_s(local.get$2)(i64.const100))"));
+    assert.ok(post.includes("(local.set$17(i32.const7))") && post.includes("(i32.const14)"));
+    assert.ok(b.get(7).includes("(return(local.get$7))"));
+    const h = helper.replace(/\s+/g, "");
+    function subtree(text, start) {
+        assert.ok(start >= 0 && text[start] === "(");
+        let depth = 0;
+        for (let i = start; i < text.length; ++i) {
+            if (text[i] === "(") ++depth;
+            if (text[i] === ")" && --depth === 0) return text.slice(start, i + 1);
+        }
+        throw new Error("unclosed WAT subtree");
+    }
+    const checked = subtree(h, h.indexOf("(if(if(resulti32)"));
+    const condition = subtree(checked, 3);
+    const failed = subtree(checked, 3 + condition.length);
+    const multiplied = subtree(checked, 3 + condition.length + failed.length);
+    assert.ok(failed.startsWith("(then") && multiplied.startsWith("(else"));
+    assert.ok(failed.includes("(global.set$global$0(i32.const2))")
+        && failed.includes("(global.set$global$1(i32.const4))")
+        && failed.indexOf("(global.set$global$1(i32.const4))") < failed.indexOf("(return(i64.const0))")
+        && !failed.includes("(i64.mul"));
+    assert.ok(multiplied.includes("(i64.mul(local.get$2)(local.get$3))"));
+    console.log("WAT: pre 0 -> invoke 2 or failure 3; call -> resume 5 or result 6 -> ensures 1; final 7");
+}
+]=])
+    execute_process(COMMAND $ENV{SOL_TEST_NODE_COMMAND} "${TEST_DIR}/minimum_order.js" "${TEST_DIR}/minimum_order.wasm" "${minimum_order_wat}"
+        RESULT_VARIABLE node_result OUTPUT_VARIABLE node_out ERROR_VARIABLE node_err)
+    file(WRITE "${TEST_DIR}/minimum_order_node.stdout" "${node_out}")
+    file(WRITE "${TEST_DIR}/minimum_order_node.stderr" "${node_err}")
+    file(WRITE "${TEST_DIR}/minimum_order_node.exit" "${node_result}\n")
+    if(NOT "${node_result}" STREQUAL "0")
+        message(FATAL_ERROR "minimum order Node: ${node_result} ${node_out} ${node_err}")
+    endif()
+    message(STATUS "minimum order Node:\n${node_out}")
+endif()
 run_case(helper_invoice 0 "${TEST_DIR}/helper_invoice" -o "${TEST_DIR}/helper_invoice.wasm")
 run_case(account_credit 0 "${TEST_DIR}/account_credit" -o "${TEST_DIR}/account_credit.wasm")
 run_case(requires_old 0 "${TEST_DIR}/requires_old" -o "${TEST_DIR}/requires_old.wasm")
@@ -399,8 +561,13 @@ foreach(case IN ITEMS pre_left pre_right post zero success)
     endif()
 endforeach()
 run_case(unit_price_guard 0 "${TEST_DIR}/unit_price_guard" -o "${TEST_DIR}/unit_price_guard.wasm")
-foreach(shape IN ITEMS and_or and_nested and_computed or_computed or_lookalike ensure_gt paired_or paired_nested paired_computed paired_if paired_gt paired_helper two_helpers computed_old requires_old_other requires_old_compound requires_old_computed requires_old_multiple requires_old_helper unguarded_unreachable guard_if_lookalike two_statement_guards)
+foreach(shape IN ITEMS and_or and_nested and_computed or_computed or_lookalike ensure_gt paired_or paired_nested paired_computed paired_if paired_gt paired_helper two_helpers computed_old requires_old_other requires_old_compound requires_old_computed requires_old_multiple requires_old_helper unguarded_unreachable guard_if_lookalike two_statement_guards minimum_order_or minimum_order_two_calls minimum_order_helper_contract)
     run_case(${shape} 1 "${TEST_DIR}/${shape}" -o "${TEST_DIR}/${shape}.wasm")
+    if(shape MATCHES "^minimum_order_")
+        file(WRITE "${TEST_DIR}/${shape}.stderr" "${${shape}_error}")
+        file(WRITE "${TEST_DIR}/${shape}.stdout" "")
+        file(WRITE "${TEST_DIR}/${shape}.exit" "1\n")
+    endif()
     if(NOT ${shape}_error MATCHES "unsupported scalar Wasm closure"
         OR EXISTS "${TEST_DIR}/${shape}.wasm")
         message(FATAL_ERROR "${shape} rejection mismatch: ${${shape}_error}")

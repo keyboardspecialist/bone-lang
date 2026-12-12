@@ -1570,7 +1570,7 @@ done:
 }
 
 static void test_scalar_composed_case(int mode) {
-    bool helper = mode == 1, compound = mode == 2;
+    bool calculator = mode == 3, helper = mode == 1 || calculator, compound = mode == 2 || calculator;
     Pipeline p; SolDiagnostics d; SolWasmScalarOutput output, baseline;
     SolCompilationSession *session = NULL; SolValidatedIr *validated = NULL;
     pipeline_init(&p); sol_diagnostics_init(&d); sol_wasm_scalar_output_init(&output);
@@ -1579,7 +1579,14 @@ static void test_scalar_composed_case(int mode) {
     char *source = directory ? joined_path(directory, "main.sol") : NULL;
     CHECK(directory && source);
     if (!directory || !source) goto done;
-    const char *text = helper ? "module example.composed\n"
+    const char *text = calculator ? "module example.minimum_order\n\n"
+        "function calculate_total(price: Int64, units: Int64) -> Int64 effects { pure } {\n"
+        "    return price * units\n}\n\n@entry\n"
+        "public function launch(price: Int64, units: Int64) -> Int64 effects { pure }\n"
+        "    requires { price >= 0 && units > 0 }\n"
+        "    ensures { result >= 100 } {\n"
+        "    return calculate_total(price, units)\n}\n"
+        : helper ? "module example.composed\n"
         "function calculate_total(subtotal: Int64, discount: Int64) -> Int64 effects { pure } { return subtotal - discount }\n"
         "@entry\npublic function launch(subtotal: Int64, discount: Int64) -> Int64 effects { pure } "
         "requires { subtotal >= 0 } ensures { result >= 0 } { return calculate_total(subtotal, discount) }\n"
@@ -1589,6 +1596,17 @@ static void test_scalar_composed_case(int mode) {
         : "module example.composed\n@entry\n"
         "public function launch(subtotal: Int64, discount: Int64) -> Int64 effects { pure } "
         "requires { subtotal >= 0 } ensures { result >= 0 } { return subtotal - discount }\n";
+    if (calculator) {
+        static const unsigned char source_sha[32] = {
+            0x9c, 0xbc, 0x7c, 0x49, 0x33, 0x2e, 0x9b, 0x2a,
+            0x9b, 0x54, 0x27, 0x9d, 0x49, 0xd6, 0x19, 0xa2,
+            0xb2, 0x0f, 0x17, 0x18, 0xe9, 0xc9, 0x57, 0x80,
+            0x6f, 0x94, 0x69, 0xa1, 0xaa, 0xb7, 0x55, 0x38,
+        };
+        SolMirLinkageDigest digest = {0};
+        CHECK(sol_mir_linkage_test_sha256((const uint8_t *)text, strlen(text), &digest)
+            && !memcmp(digest.bytes, source_sha, sizeof source_sha));
+    }
     FILE *file = fopen(source, "w");
     CHECK(file != NULL);
     if (!file) goto done;
@@ -1610,12 +1628,34 @@ static void test_scalar_composed_case(int mode) {
     CHECK(built);
     if (!built) goto done;
     if (compound) {
-        CHECK(p.l.authentication && p.n.entry_count == 1 && p.c.linkage.callable_count == 1
-            && p.c.materialization.image_count == 1 && p.n.entries[0].callable < p.c.linkage.callable_count);
+        CHECK(p.l.authentication && p.n.entry_count == 1 && p.c.linkage.callable_count == (calculator ? 2u : 1u)
+            && p.c.materialization.image_count == (calculator ? 2u : 1u) && p.n.entries[0].callable < p.c.linkage.callable_count);
         if (!p.l.authentication || p.n.entry_count != 1
             || p.n.entries[0].callable >= p.c.linkage.callable_count) goto done;
-        CHECK(!strcmp(p.n.entries[0].symbol.bytes,
+        if (!calculator) CHECK(!strcmp(p.n.entries[0].symbol.bytes,
             "sol.e1.dac5c674e4c75ac539a1180dee3f40ae.9202bb8ad0bc4aec31f3d67ee565d14dbad82e0c2146acb8e6098c10956859a0"));
+    }
+    if (calculator) {
+        /* Inspect the actual lowered producer rows before invoking scalar admission. */
+        CHECK(p.l.authentication && p.n.call_count == 1 && p.l.call_count == 1
+            && p.c.materialization.image_count == 2 && p.c.linkage.callable_count == 2
+            && p.c.operations.predicate_body_count == 2 && p.c.operations.predicate_block_count == 5
+            && p.c.operations.predicate_value_count == 11 && p.c.operations.predicate_edge_count == 4
+            && p.c.operations.predicate_edge_value_count == 2);
+        if (p.n.call_count == 1) {
+            const SolMirRuntimeCall *call = &p.n.calls[0];
+            CHECK(call->owner_kind == SOL_MIR_RUNTIME_CALL_OWNER_IMAGE
+                && call->target_kind == SOL_MIR_RUNTIME_TARGET_DIRECT_INTERNAL
+                && call->operands.count == 2 && call->block < p.c.materialization.block_count
+                && call->block < p.l.image_terminator_count);
+            if (call->block < p.c.materialization.block_count && call->block < p.l.image_terminator_count)
+                CHECK(p.c.materialization.blocks[call->block].terminator.kind == SOL_MIR_TERM_INVOKE
+                    && p.l.image_terminators[call->block].call == 0);
+        }
+        size_t multiply = 0, site = 0;
+        CHECK(failure_for(&p, SOL_MIR_OPERATION_I64_MUL, false, &multiply, &site));
+        if (multiply < p.c.materialization.instruction_count)
+            CHECK(p.c.materialization.instructions[multiply].kind == SOL_MIR_INST_BINARY);
     }
     SolWasmScalarBuildRequest request = {&p.l, directory, NULL};
     SolWasmScalarResult status = sol_wasm_scalar_build_scalar(&request, &output, &d);
@@ -1624,7 +1664,7 @@ static void test_scalar_composed_case(int mode) {
     int32_t pre = 0, post = 0, overflow = 0;
     if (compound) {
         /* The identical CLI source's same-instance packets are 13/3 and 14/4. */
-        pre = 3; post = 4; overflow = 5;
+        pre = calculator ? 5 : 3; post = calculator ? 6 : 4; overflow = calculator ? 4 : 5;
     } else CHECK(invoke_checked_price(&output.bytes, p.n.entries[0].symbol.bytes,
         &post, false, &overflow, &pre));
     CHECK(pre > 0 && post > 0 && overflow > 0 && pre != post && pre != overflow && post != overflow);
@@ -1655,7 +1695,9 @@ static void test_scalar_composed_case(int mode) {
             const SolMirRuntimeFailureSite *site = &p.n.failure_sites[transition->failure_site];
             int32_t observed = term->contract_phase == SOL_CONTRACT_REQUIRES ? pre : post;
             const char *clause = term->contract_phase == SOL_CONTRACT_REQUIRES
-                ? (compound ? "subtotal >= 0 && discount >= 0" : "subtotal >= 0") : "result >= 0";
+                ? (calculator ? "price >= 0 && units > 0"
+                    : compound ? "subtotal >= 0 && discount >= 0" : "subtotal >= 0")
+                : calculator ? "result >= 100" : "result >= 0";
             const char *at = strstr(text, clause);
             CHECK(site->origin_kind == SOL_MIR_RUNTIME_FAILURE_ORIGIN_PREDICATE_RESULT
                 && site->owner == plan->body && observed > 0 && (size_t)observed <= count);
@@ -1680,7 +1722,8 @@ static void test_scalar_composed_case(int mode) {
                 }
                 CHECK(failure_record(&p, records, count, transition->failure_site, &matched)
                     && matched + 1 == (size_t)observed);
-                if (at) printf("B05 %s rank=%d span=%zu..%zu body=%zu image=%zu\n",
+                if (at) printf("%s %s rank=%d span=%zu..%zu body=%zu image=%zu\n",
+                    calculator ? "F" : "B05",
                     term->contract_phase == SOL_CONTRACT_REQUIRES ? "requires" : "ensures",
                     observed, (size_t)(at - text), (size_t)(at - text) + strlen(clause),
                     plan->body, image);
@@ -1715,22 +1758,23 @@ static void test_scalar_composed_case(int mode) {
         }
     }
     size_t instruction = 0, site = 0, record = 0;
-    CHECK(failure_for_callable(&p, arithmetic_callable, SOL_MIR_OPERATION_I64_SUB,
+    CHECK(failure_for_callable(&p, arithmetic_callable, calculator ? SOL_MIR_OPERATION_I64_MUL : SOL_MIR_OPERATION_I64_SUB,
         &instruction, &site));
     CHECK(failure_record_for_site(&p, records, count, site, &record));
     CHECK(overflow > 0 && record + 1 == (size_t)overflow);
     if ((helper || compound) && record < count) {
-        const char *span = strstr(text, "subtotal - discount");
+        const char *operation = calculator ? "price * units" : "subtotal - discount";
+        const char *span = strstr(text, operation);
         const char *symbol = arithmetic_callable < p.c.linkage.callable_count
             ? p.c.linkage.callables[arithmetic_callable].symbol.bytes : NULL;
         CHECK(span && symbol && records[record].start == (size_t)(span - text)
-            && records[record].end == (size_t)(span - text) + strlen("subtotal - discount")
+            && records[record].end == (size_t)(span - text) + strlen(operation)
             && records[record].symbol_length == strlen(symbol)
             && !memcmp(records[record].symbol, symbol, records[record].symbol_length)
             && records[record].kind == SOL_MIR_RUNTIME_FAILURE_ORIGIN_IMAGE_ARITHMETIC);
         if (compound && span)
-            printf("B05 subtraction rank=%zu span=%zu..%zu image=%zu\n", record + 1,
-                (size_t)(span - text), (size_t)(span - text) + strlen("subtotal - discount"),
+            printf("%s arithmetic rank=%zu span=%zu..%zu image=%zu\n", calculator ? "F" : "B05", record + 1,
+                (size_t)(span - text), (size_t)(span - text) + strlen(operation),
                 p.n.failure_sites[site].owner);
     }
     if (compound) {
@@ -1740,13 +1784,13 @@ static void test_scalar_composed_case(int mode) {
         CHECK(image_id < m->image_count);
         if (image_id >= m->image_count) goto done;
         const SolMirMaterializedImage *image = &m->images[image_id];
-        CHECK(image->blocks.count == m->block_count && image->values.count == m->value_count
+        CHECK((calculator || (image->blocks.count == m->block_count && image->values.count == m->value_count))
             && o->predicate_body_count == 2 && o->predicate_block_count == 5
             && o->predicate_value_count == 11 && o->predicate_edge_count == 4
             && o->predicate_edge_value_count == 2
             && p.l.predicate_block_count == 5 && p.l.predicate_edge_count == 4
-            && output.usage.blocks == image->blocks.count + 5
-            && output.usage.values == image->values.count + 11
+            && output.usage.blocks == m->block_count + 5
+            && output.usage.values == m->value_count + 11
             && output.usage.edges == m->edge_count + 4);
         static const unsigned char cli_sha[32] = {
             0xdf, 0x62, 0xea, 0x94, 0x9a, 0xb6, 0x13, 0x73,
@@ -1755,9 +1799,16 @@ static void test_scalar_composed_case(int mode) {
             0xfa, 0x96, 0xab, 0x11, 0x60, 0x12, 0x17, 0x65,
         };
         SolMirLinkageDigest digest = {0};
+        static const unsigned char calculator_sha[32] = {
+            0xd4, 0x45, 0x93, 0x0a, 0x08, 0x44, 0x24, 0x7b,
+            0xf6, 0x2c, 0x9a, 0x38, 0x47, 0x29, 0x20, 0x21,
+            0x16, 0xbe, 0xdf, 0x1a, 0x34, 0xb8, 0x44, 0xd2,
+            0x12, 0x49, 0xc2, 0x70, 0xcc, 0x0c, 0x54, 0x2e,
+        };
         CHECK(sol_mir_linkage_test_sha256(output.bytes.bytes, output.bytes.count, &digest)
-            && !memcmp(digest.bytes, cli_sha, sizeof cli_sha));
-        printf("B05 image blocks=%zu values=%zu edges=%zu; predicate blocks=%zu values=%zu edges=%zu; usage blocks=%zu values=%zu edges=%zu nodes=%zu; sha256=",
+            && !memcmp(digest.bytes, calculator ? calculator_sha : cli_sha, sizeof cli_sha));
+        printf("%s entry image blocks=%zu values=%zu total edges=%zu; predicate blocks=%zu values=%zu edges=%zu; usage blocks=%zu values=%zu edges=%zu nodes=%zu; sha256=",
+            calculator ? "F" : "B05",
             image->blocks.count, image->values.count, m->edge_count,
             o->predicate_block_count, o->predicate_value_count, o->predicate_edge_count,
             output.usage.blocks, output.usage.values, output.usage.edges, output.usage.generated_nodes);
@@ -1782,7 +1833,7 @@ static void test_scalar_composed_case(int mode) {
         && usage_equal(&output.usage, &baseline.usage) && output.bytes.count == baseline.bytes.count \
         && !memcmp(output.bytes.bytes, baseline.bytes.bytes, baseline.bytes.count)); \
     sol_wasm_scalar_output_free(&output); \
-    printf("B05 " #field " exact=%zu rejected=%zu recovered\n", value, value - 1); \
+    printf("%s " #field " exact=%zu rejected=%zu recovered\n", calculator ? "F" : "B05", value, value - 1); \
 } while (0)
         B05_LIMIT(max_blocks, baseline.usage.blocks);
         B05_LIMIT(max_values, baseline.usage.values);
@@ -1814,7 +1865,7 @@ done:
 
 static void test_scalar_composed(bool helper) {
     test_scalar_composed_case(helper ? 1 : 0);
-    if (!helper) test_scalar_composed_case(2);
+    if (!helper) { test_scalar_composed_case(2); test_scalar_composed_case(3); }
 }
 
 static void test_scalar_entry_input(size_t arity) {

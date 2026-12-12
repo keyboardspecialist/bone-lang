@@ -425,6 +425,7 @@ typedef struct {
     size_t snapshot_plan, snapshot_instruction, snapshot_local;
     SolMirRecipeId snapshot_recipe;
     size_t image, block, body, plan, context, obligation, site, violation_block, failure_block;
+    size_t return_block, return_event;
     SolMirMaterializedValueId result_value;
     size_t comparison_count;
     ScalarComparison comparisons[2];
@@ -1273,6 +1274,8 @@ static bool scalar_contract(const SolWasmScalarBuildRequest *request, size_t pla
     out->is_ensures = is_ensures;
     out->result_value = plan->result;
     out->site = out->violation->failure_site;
+    out->return_block = return_block;
+    out->return_event = owner->predicate_terminators[return_block].cleanup_event;
     out->violation_block = out->violation->destination;
     out->failure_block = out->failure->destination;
     return true;
@@ -1511,7 +1514,7 @@ static bool scalar_contracts(const SolWasmScalarBuildRequest *request, ScalarCon
     bool compound = pre->comparison_count == 2;
     if (post->comparison_count != 1 || (pre->comparison_count != 1 && !compound)
         || (compound && (pre->short_circuit_or || post->has_snapshot
-            || owner->call_count != 0 || owner->conventions->call_count != 0))
+            || owner->call_count > 1 || owner->conventions->call_count != owner->call_count))
         || o->predicate_edge_count != (compound ? 4u : 0u)
         || o->predicate_edge_value_count != (compound ? 2u : 0u)) return false;
     const SolMirPredicateBody *ba = &o->predicate_bodies[a->body];
@@ -3087,6 +3090,134 @@ static const ScalarCallCatalog *scalar_catalog_for(const ScalarCallCatalogGraph 
     return found;
 }
 
+/* The compound pair is intentionally limited to a direct two-formal
+ * multiplication helper, not the ordinary helper lane's general closure. */
+static bool scalar_compound_helper_body(const SolWasmScalarBuildRequest *request,
+    const ScalarCallCatalog *call, size_t helper_image) {
+    const SolMirConcreteProgram *p = request->program->conventions->concrete;
+    const SolMirMaterialization *m = &p->materialization;
+    const SolIr *ir = p->program.ir;
+    const SolMirMaterializedImage *images[] = {&m->images[call->caller_image], &m->images[helper_image]};
+    const SolIrCallable *fn[2];
+    const SolIrExpression *expression[2];
+    for (size_t i = 0; i < 2; ++i) {
+        if (images[i]->source_callable >= ir->callable_count) return false;
+        fn[i] = &ir->callables[images[i]->source_callable];
+        if (fn[i]->kind != SOL_IR_CALLABLE_FUNCTION || fn[i]->receiver != SOL_IR_NONE
+            || fn[i]->parameters.count != 2 || fn[i]->parameters.offset > ir->root_count
+            || 2 > ir->root_count - fn[i]->parameters.offset
+            || fn[i]->result >= ir->type_count || ir->types[fn[i]->result].kind != SOL_IR_TYPE_INT64
+            || ir->types[fn[i]->result].definition != SOL_IR_NONE
+            || fn[i]->body >= ir->expression_count) return false;
+        for (size_t q = 0; q < 2; ++q) {
+            size_t local = ir->roots[fn[i]->parameters.offset + q];
+            if (local >= ir->local_count || ir->locals[local].kind != SOL_IR_LOCAL_PARAMETER
+                || ir->locals[local].access != SOL_ACCESS_OWNED
+                || ir->locals[local].type >= ir->type_count
+                || ir->types[ir->locals[local].type].kind != SOL_IR_TYPE_INT64
+                || ir->types[ir->locals[local].type].definition != SOL_IR_NONE) return false;
+        }
+        const SolIrExpression *body = &ir->expressions[fn[i]->body];
+        if (body->kind != SOL_IR_EXPR_BLOCK || body->as.block.statements.count != 1
+            || body->as.block.statements.offset >= ir->statement_id_count) return false;
+        size_t statement = ir->statement_ids[body->as.block.statements.offset];
+        if (statement >= ir->statement_count || ir->statements[statement].kind != SOL_IR_STATEMENT_RETURN
+            || ir->statements[statement].expression >= ir->expression_count) return false;
+        expression[i] = &ir->expressions[ir->statements[statement].expression];
+    }
+    for (size_t i = 0; i < ir->obligation_count; ++i)
+        if (ir->obligations[i].owner_kind == SOL_CONTRACT_OWNER_ITEM
+            && ir->obligations[i].owner == fn[1]->owner) return false;
+    const SolMirMaterializedTerminator *term = &m->blocks[call->caller_block].terminator;
+    const SolIrExpression *invoke = expression[0], *mul = expression[1];
+    if (invoke->kind != SOL_IR_EXPR_CALL || invoke->as.call.kind != SOL_IR_CALL_FUNCTION
+        || invoke->as.call.callable != images[1]->source_callable
+        || term->source_expression != (size_t)(invoke - ir->expressions)
+        || term->binding >= m->binding_count
+        || m->bindings[term->binding].target_kind != SOL_MIR_MATERIALIZED_TARGET_INSTANCE
+        || m->bindings[term->binding].instance != helper_image
+        || m->bindings[term->binding].source.expression != term->source_expression
+        || invoke->as.call.operands.count != 2 || invoke->as.call.operands.offset > ir->operand_count
+        || 2 > ir->operand_count - invoke->as.call.operands.offset
+        || mul->kind != SOL_IR_EXPR_BINARY || mul->as.binary.operator_kind != SOL_TOKEN_STAR)
+        return false;
+    if (ir->roots[fn[0]->parameters.offset] == ir->roots[fn[0]->parameters.offset + 1]
+        || ir->roots[fn[1]->parameters.offset] == ir->roots[fn[1]->parameters.offset + 1])
+        return false;
+    size_t caller_load[2] = {SIZE_MAX, SIZE_MAX}, helper_load[2] = {SIZE_MAX, SIZE_MAX};
+    size_t staged[2] = {SIZE_MAX, SIZE_MAX};
+    for (size_t i = 0; i < 2; ++i) {
+        const SolIrOperand *operand = &ir->operands[invoke->as.call.operands.offset + i];
+        size_t formal = ir->roots[fn[0]->parameters.offset + i];
+        size_t helper_formal = ir->roots[fn[1]->parameters.offset + i];
+        const SolMirMaterializedCallArgument *arg = &m->call_arguments[term->arguments.offset + i];
+        if (operand->formal != i || operand->access != SOL_ACCESS_OWNED
+            || !scalar_inout_source_place(ir, operand->value, formal)
+            || arg->source_expression != operand->value
+            || m->temporaries[arg->temporary].source_expression != operand->value
+            || !scalar_inout_source_place(ir, i ? mul->as.binary.right : mul->as.binary.left,
+                helper_formal)) return false;
+    }
+    size_t binary = SIZE_MAX;
+    for (size_t i = 0; i < m->instruction_count; ++i) {
+        const SolMirMaterializedInstruction *ins = &m->instructions[i];
+        size_t image = request->program->image_instructions[i].image;
+        if (ins->kind == SOL_MIR_INST_BINARY) {
+            if (image != helper_image || binary != SIZE_MAX) return false;
+            binary = i;
+        } else if (ins->kind == SOL_MIR_INST_LOAD_COPY) {
+            if (ins->place >= m->place_count || m->places[ins->place].local >= m->local_count
+                || m->places[ins->place].projections.count != 0) return false;
+            const SolMirMaterializedLocal *local = &m->locals[m->places[ins->place].local];
+            size_t side = image == call->caller_image ? 0 : image == helper_image ? 1 : 2;
+            if (side == 2 || local->kind != SOL_MIR_MATERIALIZED_LOCAL_PARAMETER
+                || local->access != SOL_ACCESS_OWNED || local->ordinal >= 2
+                || local->source_local != ir->roots[fn[side]->parameters.offset + local->ordinal])
+                return false;
+            size_t ordinal = local->ordinal;
+            size_t expected = side == 0
+                ? ir->operands[invoke->as.call.operands.offset + ordinal].value
+                : ordinal ? mul->as.binary.right : mul->as.binary.left;
+            size_t *slot = side == 0 ? &caller_load[ordinal] : &helper_load[ordinal];
+            if (*slot != SIZE_MAX || ins->source_expression != expected) return false;
+            *slot = i;
+        } else if (ins->kind == SOL_MIR_INST_TEMPORARY_INIT) {
+            if (image != call->caller_image) return false;
+            size_t ordinal;
+            for (ordinal = 0; ordinal < 2; ++ordinal)
+                if (m->call_arguments[term->arguments.offset + ordinal].temporary == ins->temporary) break;
+            if (ordinal == 2 || staged[ordinal] != SIZE_MAX) return false;
+            staged[ordinal] = i;
+        } else if (ins->kind == SOL_MIR_INST_PARAMETER_LIVE || ins->kind == SOL_MIR_INST_EXPRESSION_RESULT
+            || ins->kind == SOL_MIR_INST_STORAGE_LIVE || ins->kind == SOL_MIR_INST_STORAGE_DEAD
+            || ins->kind == SOL_MIR_INST_DROP_IF_INITIALIZED || ins->kind == SOL_MIR_INST_DROP_PLACE_IF_INITIALIZED
+            || ins->kind == SOL_MIR_INST_TEMPORARY_DROP || ins->kind == SOL_MIR_INST_REGION_ENTER
+            || ins->kind == SOL_MIR_INST_REGION_EXIT || ins->kind == SOL_MIR_INST_SCOPE_ENTER
+            || ins->kind == SOL_MIR_INST_SCOPE_EXIT) {
+            continue;
+        } else return false;
+    }
+    if (binary == SIZE_MAX) return false;
+    const SolMirMaterializedInstruction *item = &m->instructions[binary];
+    const SolMirOperationArithmeticPlan *plan = arithmetic_for_instruction(request, binary);
+    if (images[1]->blocks.count != 1 || images[1]->entry != item->block) return false;
+    for (size_t i = 0; i < 2; ++i) {
+        if (caller_load[i] == SIZE_MAX || helper_load[i] == SIZE_MAX || staged[i] == SIZE_MAX
+            || m->instructions[caller_load[i]].block != call->caller_block
+            || m->instructions[staged[i]].block != call->caller_block
+            || m->instructions[staged[i]].left != m->instructions[caller_load[i]].result
+            || m->instructions[helper_load[i]].block != item->block
+            || (i ? item->right : item->left) != m->instructions[helper_load[i]].result)
+            return false;
+    }
+    return item->source_expression == (size_t)(mul - ir->expressions)
+        && item->operator_kind == SOL_TOKEN_STAR && plan && plan->image == helper_image
+        && item->block < m->block_count && m->blocks[item->block].terminator.kind == SOL_MIR_TERM_RETURN
+        && m->blocks[item->block].terminator.value == item->result
+        && plan->opcode == SOL_MIR_OPERATION_I64_MUL && !plan->compound
+        && plan->failures == SOL_MIR_OPERATION_FAILURE_OVERFLOW;
+}
+
 /* Only the paired entry contracts may coexist with a single ordinary helper.
  * The catalog has already authenticated the invoke, bindings and operand slots. */
 static bool scalar_contract_helper(const SolWasmScalarBuildRequest *request,
@@ -3151,7 +3282,16 @@ static bool scalar_contract_helper(const SolWasmScalarBuildRequest *request,
         || m->edge_values[epilogue->arguments.offset] != forwarded
         || !image_edge_preflight(request, &m->images[image_id], image_id,
             normal->block, continuation->terminator.edge)) return false;
-    return true;
+    const ScalarRequires *pre = contracts->entries[0].is_ensures
+        ? &contracts->entries[1] : &contracts->entries[0];
+    if (pre->comparison_count != 2) return true;
+    const ScalarRequires *post = contracts->entries[0].is_ensures
+        ? &contracts->entries[0] : &contracts->entries[1];
+    return scalar_inout_single_incoming(owner, image_id, normal->block, call->normal_edge, call->caller_block)
+        && scalar_inout_single_incoming(owner, image_id, post->block, continuation->terminator.edge, normal->block)
+        && scalar_inout_single_incoming(owner, image_id, post->satisfied->destination,
+            post->satisfied->continuation, post->block)
+        && scalar_compound_helper_body(request, call, helper_image);
 }
 
 /* 3B admits only a proof that every emitted image is success-only.  This is
@@ -3175,8 +3315,8 @@ static bool scalar_catalog_failures_supported(const SolWasmScalarBuildRequest *r
             size_t found = SIZE_MAX;
             for (size_t q = 0; q < contracts->count; ++q) {
                 const ScalarRequires *part = &contracts->entries[q];
-                if (event->owner != part->body
-                    || event->block != concrete->operations.predicate_bodies[part->body].entry
+                if (i != part->return_event || event->owner != part->body
+                    || event->block != part->return_block
                     || event->inherited_failure_site != part->site) continue;
                 if (found != SIZE_MAX) return false;
                 found = q;

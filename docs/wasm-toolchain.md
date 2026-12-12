@@ -154,6 +154,12 @@ and other contract combinations remain unsupported.
 The single-comparison paired-contract entry may make exactly one ordinary direct call to a
 contract-free internal helper with two owned `Int64` inputs and an `Int64`
 result. Helper failures retain their own packet and source site.
+The `&&` paired-contract entry also admits exactly one direct call when it
+returns that call on its two distinct whole formals in order, and the
+contract-free helper returns their checked multiplication in order. The
+precondition must succeed before the call; a helper failure bypasses the
+postcondition without changing its packet, and only the successful call result
+enters the postcondition. This is not general compound-contract call support.
 Separately, a one-`Int64` entry may initialize one mutable owned local from
 its input, pass that whole local to one direct internal Unit-returning helper
 with one `inout Int64` parameter, and return that local. This bounded helper
