@@ -49454,12 +49454,23 @@ static bool p44br1_interpret(P44br1Owner *owner,SolIrCallableId callable,const P
     sol_interpreter_result_free(&result);return preserved&&ok&&!ferror(out);
 }
 
-static bool p44br1_json_interpreters(P44br1Owner *owner,FILE *out,bool metadata) {
+typedef enum {
+    P44BR1_RESOURCE_LEAF_NONE,
+    P44BR1_RESOURCE_LEAF_CATALOG_CAPACITY,
+    P44BR1_RESOURCE_LEAF_INTERPRETER_PATH_ALLOCATION,
+} P44br1ResourceLeaf;
+
+static bool p44br1_json_interpreters_alloc(P44br1Owner *owner,FILE *out,bool metadata,
+    void *(*path_calloc)(size_t,size_t),P44br1ResourceLeaf *failure_leaf) {
     fputs(",\"interpreter\":",out);
     if(metadata||owner->launch==SOL_IR_NONE) {fputs("[]",out);return !ferror(out);}
     /* Interpreter CHECK establishes language results at its own default limits;
      * BR1's source walker independently establishes the backend-only cutoffs. */
-    P44f1bPath *paths=calloc(2,sizeof *paths);if(paths==NULL)return false;
+    P44f1bPath *paths=path_calloc(2,sizeof *paths);
+    if(paths==NULL) {
+        if(failure_leaf!=NULL)*failure_leaf=P44BR1_RESOURCE_LEAF_INTERPRETER_PATH_ALLOCATION;
+        return false;
+    }
     SolWasmRepresentedLimits defaults=sol_wasm_represented_default_limits();
     bool ok=p44f1e_path_prepare_profile_mode(&owner->source.core,"launch",owner->source.records,
         owner->source.record_count,defaults.max_call_depth,(size_t)defaults.max_steps,
@@ -49472,6 +49483,10 @@ static bool p44br1_json_interpreters(P44br1Owner *owner,FILE *out,bool metadata)
     if(ok)ok=p44br1_interpret(owner,owner->launch,&paths[0],out);
     if(ok&&owner->raw_enabled) {fputc(',',out);ok=p44br1_interpret(owner,owner->raw,&paths[1],out);}
     fputc(']',out);free(paths);return ok&&!ferror(out);
+}
+
+static bool p44br1_json_interpreters(P44br1Owner *owner,FILE *out,bool metadata) {
+    return p44br1_json_interpreters_alloc(owner,out,metadata,calloc,NULL);
 }
 
 static bool p44br1_witness(P44br1Owner *owner,const SolWasmRepresentedOutput *output,FILE *out) {
@@ -49605,19 +49620,25 @@ static bool p44br1_key(size_t index,char key[192]) {
     return written>0&&written<192;
 }
 
-static bool p44br1_catalog(P44br1Owner *owner,FILE *out) {
+static bool p44br1_catalog_capacity(P44br1Owner *owner,FILE *out,size_t capacity,
+    P44br1ResourceLeaf *failure_leaf) {
     P44f1eS4bOwner *s=&owner->source;const PropagationPipeline *p=&s->core.owner;
     const SolMirMaterialization *m=&p->concrete.materialization;
     const SolMirOperations *o=&p->concrete.operations;
     size_t expected=0;
     for(size_t i=0;i<m->block_count;++i)expected+=m->blocks[i].terminator.kind==SOL_MIR_TERM_INVOKE;
     for(size_t i=0;i<o->predicate_block_count;++i)expected+=o->predicate_blocks[i].terminator.kind==SOL_MIR_PREDICATE_TERM_INVOKE;
-    if(expected==0||expected>64||p->conventions.call_count!=expected)return false;
+    if(expected==0||capacity>64)return false;
+    if(expected>capacity) {
+        if(failure_leaf!=NULL)*failure_leaf=P44BR1_RESOURCE_LEAF_CATALOG_CAPACITY;
+        return false;
+    }
+    if(p->conventions.call_count!=expected)return false;
     SolWasmRepresentedTestCallCatalog summary={0},exact={0};SolWasmRepresentedTestCallCatalogEntry entries[64]={0};
     SolWasmRepresentedBuildRequest request={&p->lowered,s->directory,&s->limits};
     SolWasmRepresentedResult result=sol_wasm_represented_test_call_catalog(&request,NULL,0,&summary);
     if(!p44f1e_s4b_end(s,result==SOL_WASM_REPRESENTED_OK))return false;
-    result=sol_wasm_represented_test_call_catalog(&request,entries,64,&exact);
+    result=sol_wasm_represented_test_call_catalog(&request,entries,capacity,&exact);
     if(!p44f1e_s4b_end(s,result==SOL_WASM_REPRESENTED_OK))return false;
     if(summary.calls!=expected||summary.edges!=expected||summary.has_cycle||summary.longest_chain!=2
         ||exact.calls!=summary.calls||exact.edges!=summary.edges||exact.has_cycle||exact.longest_chain!=2)return false;
@@ -49638,6 +49659,10 @@ static bool p44br1_catalog(P44br1Owner *owner,FILE *out) {
             entry->normal_edge,entry->failure_edge,entry->failure_site,entry->chain_depth);
     }
     fputc(']',out);return p44f1e_s4b_end(s,!ferror(out));
+}
+
+static bool p44br1_catalog(P44br1Owner *owner,FILE *out) {
+    return p44br1_catalog_capacity(owner,out,64,NULL);
 }
 
 /* Compare the non-node allocation stream with the complete producer traversal,
@@ -50357,22 +50382,54 @@ static bool p44br1_limit(const char *key,size_t which) {
     if(!owner->source.core.preservation_failed)free(owner);p44br1_probes(false,false);return ok&&closed;
 }
 
-static bool p44br1_resource(const char *key,size_t field) {
+typedef struct {
+    P44br1ResourceLeaf failure_leaf;
+    bool source_serialized,source_published;
+    bool catalog_called,catalog_result,interpreter_called,interpreter_result;
+    bool prerequisite_known,prerequisite_result,closed,semantic_failed,preservation_failed;
+    size_t cost_calls,build_calls,validator_calls,result_publish_calls;
+} P44br1ResourceObservation;
+
+static bool p44br1_resource_impl(const char *key,size_t field,size_t catalog_capacity,
+    void *(*path_calloc)(size_t,size_t),P44br1ResourceObservation *observation) {
     if(field>=3)return false;
     P44br1Owner *owner=calloc(1,sizeof *owner);if(owner==NULL)return false;
     const char *directory=SOL_TEST_SOURCE_DIR "/tests/conformance/p44br1_bool_requires";
     FILE *source=tmpfile(),*result=tmpfile();
     bool ok=source!=NULL&&result!=NULL&&p44br1_prepare(owner,directory,"launch",true,false,3,SIZE_MAX,false);
-    if(ok)ok=p44br1_json_source(source,owner,key)&&p44f1e_s4b_publish(source,"P44BR1_SOURCE ");
+    if(ok) {
+        bool serialized=p44br1_json_source(source,owner,key);
+        bool published=serialized&&p44f1e_s4b_publish(source,"P44BR1_SOURCE ");
+        if(observation!=NULL) {
+            observation->source_serialized=serialized;
+            observation->source_published=published;
+        }
+        ok=published;
+    }
     SolWasmRepresentedOutput outputs[4];P44f1bAllocationCapture captures[4]={{0}};
     P44br1OutputFence baseline={0};
     for(size_t i=0;i<4;++i)sol_wasm_represented_output_init(&outputs[i]);
     if(ok) {
         fputs("{\"schema\":\"p44br1-result-v1\",\"key\":",result);p44f1e_json_string(result,key);
-        fputs(",\"catalog\":",result);ok=p44br1_catalog(owner,result);
-        if(ok)ok=p44br1_json_interpreters(owner,result,false);fputs(",\"builds\":[",result);
+        fputs(",\"catalog\":",result);
+        if(observation!=NULL)observation->catalog_called=true;
+        ok=p44br1_catalog_capacity(owner,result,catalog_capacity,
+            observation!=NULL?&observation->failure_leaf:NULL);
+        if(observation!=NULL)observation->catalog_result=ok;
+        if(ok) {
+            if(observation!=NULL)observation->interpreter_called=true;
+            ok=p44br1_json_interpreters_alloc(owner,result,false,path_calloc,
+                observation!=NULL?&observation->failure_leaf:NULL);
+            if(observation!=NULL)observation->interpreter_result=ok;
+        }
+        if(observation!=NULL) {
+            observation->prerequisite_known=true;
+            observation->prerequisite_result=ok;
+        }
+        fputs(",\"builds\":[",result);
         P44br1Cost cost;size_t value=0;
-        ok=p44br1_cost_model(owner,NULL,NULL,&cost);
+        if(ok)ok=(observation!=NULL?++observation->cost_calls:0,
+                  p44br1_cost_model(owner,NULL,NULL,&cost));
         if(ok)value=field==0?cost.nodes:field==1?cost.work:cost.peak;
         ok=ok&&value>0;
         for(size_t i=0;i<4&&ok;++i) {
@@ -50383,7 +50440,8 @@ static bool p44br1_resource(const char *key,size_t field) {
                 else if(field==1)limits.max_work_bytes=exact;else limits.max_scratch_bytes=exact;
             }
             if(i)fputc(',',result);SolWasmRepresentedResult observed=SOL_WASM_REPRESENTED_INVALID_INPUT;
-            ok=p44br1_build(owner,&limits,&outputs[i],&captures[i],result,0,i!=2,&observed);
+            ok=(observation!=NULL?++observation->build_calls:0,
+                p44br1_build(owner,&limits,&outputs[i],&captures[i],result,0,i!=2,&observed));
             if(i)ok=p44br1_output_unchanged(&outputs[0],&baseline)&&ok;
             if(ok)ok=observed==(i==2?SOL_WASM_REPRESENTED_RESOURCE_EXHAUSTED:SOL_WASM_REPRESENTED_OK);
             if(i==0&&ok) {
@@ -50401,16 +50459,53 @@ static bool p44br1_resource(const char *key,size_t field) {
                 ok=outputs[i].bytes.bytes==NULL&&outputs[i].bytes.count==0&&usage_zero(&outputs[i].usage);
             }
         }
-        if(ok)ok=p44f1e_s4b_validators(&owner->source);
+        if(ok)ok=(observation!=NULL?++observation->validator_calls:0,
+                  p44f1e_s4b_validators(&owner->source));
         fputs("],\"preserved\":true,\"final_validators\":true,\"owner_closed\":true}",result);
     }
     bool closed=p44br1_close(owner);
+    if(observation!=NULL) {
+        observation->closed=closed;
+        observation->semantic_failed=owner->source.semantic_failed;
+        observation->preservation_failed=owner->source.core.preservation_failed;
+    }
     if(baseline.bytes!=NULL)ok=p44br1_output_unchanged(&outputs[0],&baseline)&&ok;
     for(size_t i=0;i<4;++i) {sol_wasm_represented_output_free(&outputs[i]);p44f1b_allocation_capture_free(&captures[i]);}
     free(baseline.bytes);
-    if(ok&&closed)ok=p44f1e_s4b_publish(result,"P44BR1_RESULT ");
+    if(ok&&closed)ok=(observation!=NULL?++observation->result_publish_calls:0,
+                      p44f1e_s4b_publish(result,"P44BR1_RESULT "));
     if(source!=NULL)fclose(source);if(result!=NULL)fclose(result);
     if(!owner->source.core.preservation_failed)free(owner);p44br1_probes(false,false);return ok&&closed;
+}
+
+static bool p44br1_resource(const char *key,size_t field) {
+    return p44br1_resource_impl(key,field,64,calloc,NULL);
+}
+
+static void *p44br1_resource_fail_paths(size_t count,size_t size) {
+    (void)count;(void)size;return NULL;
+}
+
+static bool p44br1_resource_regression(bool catalog_failure) {
+    const char *key="represented.bool-requires.resource.traced.max-generated-nodes";
+    P44br1ResourceObservation observation={0};
+    bool result=p44br1_resource_impl(key,0,catalog_failure?0:64,
+        catalog_failure?calloc:p44br1_resource_fail_paths,&observation);
+    P44br1ResourceLeaf expected=catalog_failure?P44BR1_RESOURCE_LEAF_CATALOG_CAPACITY:
+        P44BR1_RESOURCE_LEAF_INTERPRETER_PATH_ALLOCATION;
+    bool ok=!result&&observation.source_serialized&&observation.source_published
+        &&observation.catalog_called
+        &&observation.catalog_result==!catalog_failure
+        &&observation.interpreter_called==!catalog_failure
+        &&!observation.interpreter_result
+        &&observation.prerequisite_known&&!observation.prerequisite_result
+        &&observation.failure_leaf==expected
+        &&observation.closed&&!observation.semantic_failed&&!observation.preservation_failed
+        &&observation.cost_calls==0&&observation.build_calls==0
+        &&observation.validator_calls==0&&observation.result_publish_calls==0;
+    if(!ok)fprintf(stderr,"P44BR1_RESOURCE_REGRESSION failed case=%s\n",
+        catalog_failure?"catalog":"interpreter");
+    return ok;
 }
 
 static bool p44br1_delta(P44br1Owner *owner,size_t which,P44f1dOwnerDelta *delta) {
@@ -51066,6 +51161,12 @@ static int p44br1_dispatch(const char *selected,bool list) {
 }
 
 int main(int argc, char **argv) {
+    for(int i=1;i<argc;++i)if(!strcmp(argv[i],"--p44br1-resource-regression")) {
+        if(argc!=3||i!=1||getenv("SOL_P44E_FOCUS")!=NULL)return 2;
+        if(!strcmp(argv[2],"catalog"))return p44br1_resource_regression(true)?0:1;
+        if(!strcmp(argv[2],"interpreter"))return p44br1_resource_regression(false)?0:1;
+        return 2;
+    }
     bool br1_token=false;
     for(int i=1;i<argc;++i)
         br1_token|=!strcmp(argv[i],"--p44br1-case")||!strcmp(argv[i],"--list-p44br1-cases");
