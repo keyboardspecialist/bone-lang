@@ -1195,6 +1195,380 @@ done:
     free(source); free(directory);
 }
 
+/* This is the actual source-to-lowered-program witness for lane C.  It does
+ * not open any scalar admission gate: the new backend path must consume these
+ * rows rather than manufacturing a call or a writeback in the test. */
+static void test_scalar_inout_producer(void) {
+    static const char text[] =
+        "module example.account_inout\n\n"
+        "function bump(value: inout Int64) -> () effects { pure }\n"
+        "    requires { value > 0 }\n"
+        "    ensures { value >= 10 } {\n"
+        "    value = value + 1\n"
+        "}\n\n"
+        "@entry\n"
+        "public function launch(input: Int64) -> Int64 effects { pure } {\n"
+        "    var balance = input\n"
+        "    bump(balance)\n"
+        "    return balance\n"
+        "}\n";
+    static const unsigned char expected_source_sha[] = {
+        0x75,0x82,0x52,0x01,0x89,0x44,0x43,0xc8,0x79,0x4c,0x9c,0xdf,0x17,0xb8,0x95,0xd5,
+        0x15,0xcd,0xdf,0xab,0x67,0x4a,0xcb,0x38,0xce,0x0a,0xcb,0xf5,0xbd,0x13,0xff,0xf8
+    };
+    SolMirLinkageDigest source_digest = {0};
+    CHECK(sol_mir_linkage_test_sha256(text, sizeof text - 1, &source_digest)
+        && !memcmp(source_digest.bytes, expected_source_sha, sizeof expected_source_sha));
+    Pipeline p;
+    SolDiagnostics d;
+    SolWasmScalarOutput output, baseline;
+    SolCompilationSession *session = NULL;
+    SolValidatedIr *validated = NULL;
+    pipeline_init(&p);
+    sol_diagnostics_init(&d);
+    sol_wasm_scalar_output_init(&output);
+    sol_wasm_scalar_output_init(&baseline);
+    bool parent = test_artifact_parent();
+    CHECK(parent);
+    char *directory = parent ? test_artifact_root("inout-producer") : NULL;
+    char *source = directory ? joined_path(directory, "main.sol") : NULL;
+    CHECK(directory && source);
+    if (!directory || !source) goto done;
+    FILE *file = fopen(source, "wb");
+    CHECK(file != NULL);
+    if (!file) goto done;
+    size_t written = fwrite(text, 1, sizeof text - 1, file);
+    int closed = fclose(file);
+    CHECK(written == sizeof text - 1 && closed == 0);
+    if (written != sizeof text - 1 || closed != 0) goto done;
+    session = sol_compilation_create();
+    CHECK(session != NULL);
+    if (!session) goto done;
+    SolCompilationOutcome compiled = sol_compilation_compile_wasm_path(session, directory);
+    CHECK(compiled == SOL_COMPILATION_SUCCEEDED);
+    if (compiled != SOL_COMPILATION_SUCCEEDED) goto done;
+    CHECK(sol_compilation_take_ir(session, &validated) == SOL_COMPILATION_SUCCEEDED && validated);
+    if (!validated) goto done;
+    SolEntrypointView entry;
+    bool has_entry = sol_validated_ir_entrypoint(validated, &entry);
+    CHECK(has_entry);
+    if (!has_entry) goto done;
+    bool built = pipeline_build_ir(&validated->ir, &d, &p, entry.callable,
+        SOL_MIR_PROGRAM_ROOT_ENTRY);
+    CHECK(built);
+    if (!built) goto done;
+    bool valid = sol_mir_runtime_lowered_program_validate(&p.l, NULL);
+    CHECK(valid);
+    if (!valid) goto done;
+    const SolMirMaterialization *m = &p.c.materialization;
+    CHECK(p.n.call_count == 1 && p.l.call_count == 1 && p.n.entry_count == 1
+        && p.c.linkage.callable_count == 2 && m->image_count == 2);
+    if (p.n.call_count != 1 || p.l.call_count != 1 || p.n.entry_count != 1) goto done;
+    const SolMirRuntimeCall *call = &p.n.calls[0];
+    CHECK(call->image < m->image_count && call->block < m->block_count
+        && call->signature < p.n.signature_count && call->operands.count == 1
+        && call->operands.offset < p.n.operand_count && call->writebacks.count == 1
+        && call->writebacks.offset < p.n.writeback_count);
+    if (call->image >= m->image_count || call->block >= m->block_count
+        || call->signature >= p.n.signature_count || call->operands.count != 1
+        || call->operands.offset >= p.n.operand_count || call->writebacks.count != 1
+        || call->writebacks.offset >= p.n.writeback_count) goto done;
+    const SolMirRuntimeSignature *sig = &p.n.signatures[call->signature];
+    const SolMirMaterializedTerminator *term = &m->blocks[call->block].terminator;
+    const SolMirRuntimeOperand *operand = &p.n.operands[call->operands.offset];
+    const SolMirRuntimeWriteback *writeback = &p.n.writebacks[call->writebacks.offset];
+    CHECK(sig->result_class == SOL_MIR_RUNTIME_RESULT_UNIT && sig->slots.count == 1
+        && sig->slots.offset < p.n.signature_slot_count);
+    if (sig->slots.count != 1 || sig->slots.offset >= p.n.signature_slot_count) goto done;
+    const SolMirRuntimeSignatureSlot *slot = &p.n.signature_slots[sig->slots.offset];
+    CHECK(slot->role == SOL_MIR_RUNTIME_SLOT_PARAMETER && slot->formal == 0
+        && slot->access == SOL_ACCESS_EXCLUSIVE && operand->signature_slot == sig->slots.offset
+        && operand->value.kind == SOL_MIR_RUNTIME_VALUE_MATERIALIZED_PLACE
+        && operand->value.id < m->place_count && !writeback->receiver
+        && writeback->formal == 0 && writeback->operand == call->operands.offset
+        && writeback->place == operand->value.id && writeback->recipe == slot->recipe);
+    if (operand->value.id >= m->place_count) goto done;
+    const SolMirMaterializedPlace *place = &m->places[operand->value.id];
+    CHECK(place->instance == call->image && place->projections.count == 0
+        && place->local < m->local_count);
+    if (place->local >= m->local_count) goto done;
+    const SolMirMaterializedLocal *local = &m->locals[place->local];
+    CHECK(local->instance == call->image && local->kind == SOL_MIR_MATERIALIZED_LOCAL_BODY
+        && local->access == SOL_ACCESS_OWNED && place->root_type == local->type
+        && place->final_type == local->type && local->type < p.c.layout.type_count
+        && p.c.layout.types[local->type].recipe == slot->recipe);
+    CHECK(term->kind == SOL_MIR_TERM_INVOKE && term->arguments.count == 1
+        && term->arguments.offset < m->call_argument_count && term->writebacks.count == 1
+        && term->writebacks.offset < m->writeback_count
+        && term->normal_edge == call->normal_edge && term->failure_edge == call->failure_edge
+        && call->result.kind == SOL_MIR_RUNTIME_VALUE_NONE
+        && call->result.id == SOL_MIR_RUNTIME_NONE && term->result < m->value_count);
+    if (term->result < m->value_count && m->values[term->result].type < p.c.layout.type_count)
+        CHECK(p.c.layout.types[m->values[term->result].type].recipe == sig->result);
+    else CHECK(false);
+    if (term->arguments.count != 1 || term->arguments.offset >= m->call_argument_count
+        || term->writebacks.count != 1 || term->writebacks.offset >= m->writeback_count
+        || term->normal_edge >= m->edge_count || term->failure_edge >= m->edge_count) goto done;
+    const SolMirMaterializedCallArgument *argument = &m->call_arguments[term->arguments.offset];
+    const SolMirMaterializedWriteback *materialized = &m->writebacks[term->writebacks.offset];
+    CHECK(argument->formal == 0 && argument->access == SOL_ACCESS_EXCLUSIVE
+        && argument->place == operand->value.id && argument->type == local->type
+        && !materialized->receiver && materialized->formal == 0
+        && materialized->place == operand->value.id && materialized->type == local->type);
+    const SolMirMaterializedEdge *normal = &m->edges[term->normal_edge];
+    const SolMirMaterializedEdge *failure = &m->edges[term->failure_edge];
+    CHECK(normal->arguments.count == 1 && normal->arguments.offset < m->edge_value_count
+        && m->edge_values[normal->arguments.offset] == term->result
+        && failure->arguments.count == 0 && failure->block < m->block_count
+        && m->blocks[failure->block].terminator.kind == SOL_MIR_TERM_RESUME_FAILURE);
+    CHECK(call->block < p.l.image_terminator_count);
+    if (call->block >= p.l.image_terminator_count) goto done;
+    size_t event_id = p.l.image_terminators[call->block].cleanup_event;
+    CHECK(event_id < p.q.event_count);
+    if (event_id >= p.q.event_count) goto done;
+    const SolMirRuntimeCleanupEvent *event = &p.q.events[event_id];
+    size_t normal_writes = 0, other_writes = 0, normal_routes = 0, failure_routes = 0;
+    for (size_t i = 0; i < event->transitions.count; ++i) {
+        const SolMirRuntimeCleanupTransition *route = &p.q.transitions[event->transitions.offset + i];
+        normal_routes += route->edge_role == SOL_MIR_RUNTIME_CLEANUP_EDGE_CALL_NORMAL;
+        failure_routes += route->edge_role == SOL_MIR_RUNTIME_CLEANUP_EDGE_CALL_FAILURE;
+        CHECK(route->event == event_id && route->primary_failure_wins);
+        if (route->edge_role == SOL_MIR_RUNTIME_CLEANUP_EDGE_CALL_NORMAL)
+            CHECK(route->continuation == term->normal_edge && route->destination == normal->block);
+        if (route->edge_role == SOL_MIR_RUNTIME_CLEANUP_EDGE_CALL_FAILURE)
+            CHECK(route->continuation == term->failure_edge && route->destination == failure->block
+                && route->failure_source == SOL_MIR_RUNTIME_CLEANUP_FAILURE_SOURCE_LOCAL_OR_PENDING);
+        for (size_t j = 0; j < route->actions.count; ++j) {
+            const SolMirRuntimeCleanupAction *action = &p.q.actions[route->actions.offset + j];
+            if (action->kind != SOL_MIR_RUNTIME_CLEANUP_ACTION_WRITEBACK) continue;
+            if (route->edge_role == SOL_MIR_RUNTIME_CLEANUP_EDGE_CALL_NORMAL) {
+                ++normal_writes;
+                CHECK(action->target == operand->value.id && action->recipe == slot->recipe
+                    && action->flags == SOL_MIR_RUNTIME_CLEANUP_ACTION_NORMAL_ONLY
+                    && action->drop_path == SOL_MIR_RUNTIME_NONE);
+                printf("C writeback action=%zu event=%zu place=%zu recipe=%zu normal-edge=%zu\n",
+                    route->actions.offset + j, event_id, action->target, action->recipe, term->normal_edge);
+            } else ++other_writes;
+        }
+    }
+    CHECK(normal_routes == 1 && failure_routes == 1 && normal_writes == 1 && other_writes == 0);
+    size_t total_writes = 0;
+    for (size_t i = 0; i < p.q.action_count; ++i)
+        total_writes += p.q.actions[i].kind == SOL_MIR_RUNTIME_CLEANUP_ACTION_WRITEBACK;
+    CHECK(total_writes == 1);
+    if (failure->block < p.l.image_terminator_count) {
+        size_t resume_event = p.l.image_terminators[failure->block].cleanup_event;
+        CHECK(resume_event < p.q.event_count);
+        if (resume_event < p.q.event_count) {
+            const SolMirRuntimeCleanupEvent *resume = &p.q.events[resume_event];
+            CHECK(resume->transitions.count == 1 && resume->transitions.offset < p.q.transition_count);
+            if (resume->transitions.count == 1 && resume->transitions.offset < p.q.transition_count) {
+                const SolMirRuntimeCleanupTransition *pending = &p.q.transitions[resume->transitions.offset];
+                CHECK(pending->primary_failure_wins
+                    && pending->edge_role == SOL_MIR_RUNTIME_CLEANUP_EDGE_TERMINAL_FAILURE
+                    && pending->failure_source == SOL_MIR_RUNTIME_CLEANUP_FAILURE_SOURCE_PENDING
+                    && pending->failure_site == SOL_MIR_RUNTIME_NONE && pending->failure_mask == 0);
+                printf("C resume block=%zu event=%zu pending-primary\n", failure->block, resume_event);
+            }
+        }
+    } else CHECK(false);
+    printf("C producer call=0 image=%zu block=%zu place=%zu local=%zu event=%zu normal=%zu failure=%zu\n",
+        call->image, call->block, operand->value.id, place->local, event_id,
+        term->normal_edge, term->failure_edge);
+    SolWasmScalarBuildRequest request = {&p.l, directory, NULL};
+    SolWasmScalarResult status = sol_wasm_scalar_build_scalar(&request, &output, &d);
+    CHECK(status == SOL_WASM_SCALAR_OK);
+    if (status != SOL_WASM_SCALAR_OK) goto done;
+    CHECK(sol_wasm_scalar_validate_scalar(&output.bytes) == SOL_WASM_SCALAR_OK);
+    static const unsigned char expected_sha[] = {
+        0x45,0x8d,0x36,0xda,0x6f,0x0f,0x6a,0xbb,0x51,0xba,0xe8,0x1d,0x67,0xa0,0xd6,0xb5,
+        0xdd,0x9b,0xbb,0x53,0x17,0xd6,0x53,0x6c,0x36,0x1f,0xed,0xe6,0xd0,0x58,0x95,0x35
+    };
+    SolMirLinkageDigest digest = {0};
+    CHECK(sol_mir_linkage_test_sha256(output.bytes.bytes, output.bytes.count, &digest)
+        && !memcmp(digest.bytes, expected_sha, sizeof expected_sha));
+    CHECK(p.c.operations.predicate_body_count == 2 && p.c.operations.predicate_block_count == 2
+        && p.c.operations.predicate_value_count == 6 && p.c.operations.predicate_edge_count == 0
+        && output.usage.blocks == m->block_count + 2
+        && output.usage.values == m->value_count + 6 && output.usage.edges == m->edge_count);
+    size_t expected_locals = 1; /* wrapper parameter */
+    for (size_t i = 0; i < p.c.linkage.callable_count; ++i) {
+        size_t image_id = p.c.linkage.callables[i].instance;
+        CHECK(image_id < m->image_count);
+        if (image_id >= m->image_count) goto done;
+        const SolMirMaterializedImage *image = &m->images[image_id];
+        size_t scratch = 1;
+        for (size_t b = 0; b < image->blocks.count; ++b)
+            if (m->blocks[image->blocks.offset + b].parameters.count > scratch)
+                scratch = m->blocks[image->blocks.offset + b].parameters.count;
+        expected_locals += 1 + image->values.count + image->temporaries.count
+            + image->locals.count + image->temporaries.count + image->locals.count + scratch + 1;
+    }
+    CHECK(output.usage.locals == expected_locals);
+    Provenance records[32]; size_t record_count = 0;
+    CHECK(provenance_decode(&output.bytes, records, 32, &record_count));
+    size_t helper_image = p.c.linkage.callables[call->internal].instance;
+    const char *helper_symbol = p.c.linkage.callables[call->internal].symbol.bytes;
+    CHECK(helper_image < m->image_count);
+    if (helper_image >= m->image_count) goto done;
+    const SolMirMaterializedImage *helper = &m->images[helper_image];
+    size_t helper_formal = SIZE_MAX, formal_count = 0;
+    for (size_t i = 0; i < helper->locals.count; ++i) {
+        size_t id = helper->locals.offset + i;
+        if (id < m->local_count && m->locals[id].kind == SOL_MIR_MATERIALIZED_LOCAL_PARAMETER
+            && m->locals[id].ordinal == 0 && m->locals[id].access == SOL_ACCESS_EXCLUSIVE) {
+            helper_formal = id;
+            ++formal_count;
+        }
+    }
+    CHECK(formal_count == 1 && helper->source_callable < validated->ir.callable_count);
+    if (formal_count != 1 || helper->source_callable >= validated->ir.callable_count) goto done;
+    const SolIrCallable *helper_source = &validated->ir.callables[helper->source_callable];
+    CHECK(helper_source->parameters.count == 1 && helper_source->parameters.offset < validated->ir.root_count
+        && validated->ir.roots[helper_source->parameters.offset] == m->locals[helper_formal].source_local);
+    for (size_t i = 0; i < p.c.operations.predicate_body_count; ++i) {
+        const SolMirPredicateBody *body = &p.c.operations.predicate_bodies[i];
+        CHECK(body->instance == helper_image && body->inputs.count == 1
+            && body->inputs.offset < p.c.operations.predicate_input_count);
+        if (body->inputs.count != 1 || body->inputs.offset >= p.c.operations.predicate_input_count) continue;
+        const SolMirPredicateInput *input = &p.c.operations.predicate_inputs[body->inputs.offset];
+        CHECK(input->kind == SOL_MIR_PREDICATE_INPUT_PARAMETER && input->ordinal == 0
+            && input->access == SOL_ACCESS_EXCLUSIVE && input->recipe == slot->recipe);
+    }
+    printf("C helper image=%zu formal=%zu source-local=%zu predicates=2\n",
+        helper_image, helper_formal, m->locals[helper_formal].source_local);
+    const char *spans[] = {"value > 0", "value >= 10", "value + 1"};
+    int64_t inputs[] = {0, 1, INT64_MAX};
+    SolInterpreterCode codes[] = {SOL_INTERPRETER_REQUIRE_VIOLATION,
+        SOL_INTERPRETER_ENSURE_VIOLATION, SOL_INTERPRETER_INTEGER_OVERFLOW};
+    for (size_t k = 0; k < 3; ++k) {
+        const char *span = strstr(text, spans[k]);
+        CHECK(span != NULL);
+        if (!span) continue;
+        SolInterpreterResult interpreted;
+        CHECK(!sol_validated_ir_interpret_run_i64(validated, &inputs[k], 1, &interpreted)
+            && interpreted.diagnostic.code == codes[k]
+            && interpreted.diagnostic.span.start == (size_t)(span - text)
+            && interpreted.diagnostic.span.end == (size_t)(span - text) + strlen(spans[k]));
+        sol_interpreter_result_free(&interpreted);
+        size_t matches = 0;
+        for (size_t i = 0; i < record_count; ++i) {
+            const Provenance *r = &records[i];
+            if (r->tag != 3 || r->path_length != 8 || memcmp(r->path, "main.sol", 8)
+                || r->start != (size_t)(span - text)
+                || r->end != (size_t)(span - text) + strlen(spans[k])
+                || r->symbol_length != strlen(helper_symbol)
+                || memcmp(r->symbol, helper_symbol, r->symbol_length)) continue;
+            size_t site_matches = 0;
+            for (size_t s = 0; s < p.n.failure_site_count; ++s) {
+                const SolMirRuntimeFailureSite *site = &p.n.failure_sites[s];
+                if (site->source.start != r->start || site->source.end != r->end
+                    || site->origin_kind != r->kind) continue;
+                if (k < 2 && site->origin_kind == SOL_MIR_RUNTIME_FAILURE_ORIGIN_PREDICATE_RESULT
+                    && site->owner < p.c.operations.predicate_body_count
+                    && p.c.operations.predicate_bodies[site->owner].instance == helper_image
+                    && site->block < p.l.predicate_terminator_count
+                    && p.l.predicate_terminators[site->block].failure_site == s) {
+                    const SolMirRuntimeLoweredPredicateTerminator *row = &p.l.predicate_terminators[site->block];
+                    CHECK(row->body == site->owner && row->cleanup_event < p.q.event_count
+                        && site->allowed_codes == (UINT32_C(1) << ((k == 0 ? 13 : 14) - 1)));
+                    if (row->cleanup_event < p.q.event_count) {
+                        const SolMirRuntimeCleanupEvent *predicate_event = &p.q.events[row->cleanup_event];
+                        CHECK(predicate_event->producer == SOL_MIR_RUNTIME_CLEANUP_PRODUCER_PREDICATE_RESULT
+                            && predicate_event->owner == site->owner && predicate_event->block == site->block
+                            && predicate_event->inherited_failure_site == s);
+                        printf("C predicate body=%zu block=%zu event=%zu site=%zu\n",
+                            site->owner, site->block, row->cleanup_event, s);
+                    }
+                    ++site_matches;
+                }
+                if (k == 2 && site->origin_kind == SOL_MIR_RUNTIME_FAILURE_ORIGIN_IMAGE_ARITHMETIC
+                    && site->owner == helper_image && site->instruction < p.l.image_instruction_count
+                    && p.l.image_instructions[site->instruction].failure_site == s) {
+                    const SolMirOperationArithmeticPlan *plan = plan_at(&p, site->instruction);
+                    CHECK(plan && plan->image == helper_image && plan->opcode == SOL_MIR_OPERATION_I64_ADD
+                        && plan->failures == SOL_MIR_OPERATION_FAILURE_OVERFLOW
+                        && site->allowed_codes == (UINT32_C(1) << (2 - 1)));
+                    printf("C add instruction=%zu block=%zu site=%zu\n",
+                        site->instruction, site->block, s);
+                    ++site_matches;
+                }
+            }
+            CHECK(site_matches == 1);
+            printf("C site=%zu rank=%zu span=%u..%u helper=%zu\n",
+                k, i + 1, r->start, r->end, helper_image);
+            ++matches;
+        }
+        CHECK(matches == 1);
+    }
+    printf("C usage blocks=%zu values=%zu edges=%zu locals=%zu nodes=%zu work=%zu scratch=%zu owned=%zu bytes=%zu\n",
+        output.usage.blocks, output.usage.values, output.usage.edges, output.usage.locals,
+        output.usage.generated_nodes, output.usage.work_bytes, output.usage.scratch_bytes,
+        output.usage.owned_bytes, output.usage.output_bytes);
+    baseline = output;
+    sol_wasm_scalar_output_init(&output);
+    SolWasmScalarLimits limits = sol_wasm_scalar_default_limits();
+    request.limits = &limits;
+    SolWasmScalarTestCallCatalogEntry catalog_row;
+    SolWasmScalarTestCallCatalog catalog = {0};
+    CHECK(sol_wasm_scalar_test_call_catalog(&request, &catalog_row, 1, &catalog) == SOL_WASM_SCALAR_OK
+        && catalog.calls == 1 && catalog.edges == 1 && !catalog.has_cycle
+        && catalog_row.caller_image == call->image && catalog_row.caller_block == call->block
+        && catalog_row.callee_callable == call->internal && catalog_row.result_class == SOL_MIR_RUNTIME_RESULT_UNIT
+        && catalog_row.normal_edge == term->normal_edge && catalog_row.failure_edge == term->failure_edge);
+    size_t catalog_work = catalog.work_bytes;
+    CHECK(catalog_work > 1);
+    limits.max_work_bytes = catalog_work;
+    CHECK(sol_wasm_scalar_test_call_catalog(&request, &catalog_row, 1, &catalog) == SOL_WASM_SCALAR_OK
+        && catalog.work_bytes == catalog_work);
+    limits.max_work_bytes = catalog_work - 1;
+    CHECK(sol_wasm_scalar_test_call_catalog(&request, &catalog_row, 1, &catalog)
+        == SOL_WASM_SCALAR_RESOURCE_EXHAUSTED);
+    limits.max_work_bytes = catalog_work;
+    CHECK(sol_wasm_scalar_test_call_catalog(&request, &catalog_row, 1, &catalog) == SOL_WASM_SCALAR_OK
+        && catalog.work_bytes == catalog_work);
+    printf("C catalog work exact=%zu rejected=%zu recovered\n", catalog_work, catalog_work - 1);
+#define C_LIMIT(field, measured) do { \
+    size_t value = (measured); \
+    CHECK(value > 1); \
+    limits = sol_wasm_scalar_default_limits(); limits.field = value; \
+    CHECK(sol_wasm_scalar_build_scalar(&request, &output, &d) == SOL_WASM_SCALAR_OK \
+        && usage_equal(&output.usage, &baseline.usage) && output.bytes.count == baseline.bytes.count \
+        && !memcmp(output.bytes.bytes, baseline.bytes.bytes, baseline.bytes.count)); \
+    sol_wasm_scalar_output_free(&output); limits.field = value - 1; \
+    CHECK(sol_wasm_scalar_build_scalar(&request, &output, &d) == SOL_WASM_SCALAR_RESOURCE_EXHAUSTED \
+        && output_zero(&output)); \
+    limits.field = value; \
+    CHECK(sol_wasm_scalar_build_scalar(&request, &output, &d) == SOL_WASM_SCALAR_OK \
+        && usage_equal(&output.usage, &baseline.usage) && output.bytes.count == baseline.bytes.count \
+        && !memcmp(output.bytes.bytes, baseline.bytes.bytes, baseline.bytes.count)); \
+    sol_wasm_scalar_output_free(&output); \
+    printf("C " #field " exact=%zu rejected=%zu recovered\n", value, value - 1); \
+} while (0)
+    C_LIMIT(max_locals, baseline.usage.locals);
+    C_LIMIT(max_blocks, baseline.usage.blocks);
+    C_LIMIT(max_values, baseline.usage.values);
+    C_LIMIT(max_edges, baseline.usage.edges);
+    C_LIMIT(max_generated_nodes, baseline.usage.generated_nodes);
+    C_LIMIT(max_provenance_records, baseline.usage.provenance_records);
+    C_LIMIT(max_work_bytes, baseline.usage.work_bytes);
+    C_LIMIT(max_scratch_bytes, baseline.usage.scratch_bytes);
+    C_LIMIT(max_owned_bytes, baseline.usage.owned_bytes);
+    C_LIMIT(max_output_bytes, baseline.usage.output_bytes);
+#undef C_LIMIT
+done:
+    sol_wasm_scalar_output_free(&baseline);
+    sol_wasm_scalar_output_free(&output);
+    pipeline_free(&p);
+    sol_diagnostics_free(&d);
+    sol_validated_ir_free(validated);
+    sol_compilation_free(session);
+    if (source) (void)unlink(source);
+    if (directory) (void)rmdir(directory);
+    free(source);
+    free(directory);
+}
+
 static void test_scalar_composed_case(int mode) {
     bool helper = mode == 1, compound = mode == 2;
     Pipeline p; SolDiagnostics d; SolWasmScalarOutput output, baseline;
@@ -1569,6 +1943,7 @@ done:
 #define test_limits_and_usage(...) SOL_TEST_RUN(test_limits_and_usage(__VA_ARGS__))
 #define test_call_scratch_limit(...) SOL_TEST_RUN(test_call_scratch_limit(__VA_ARGS__))
 #define test_final_acceptance(...) do { SOL_TEST_RUN(test_final_acceptance(__VA_ARGS__)); \
+    SOL_TEST_RUN(test_scalar_inout_producer()); \
     SOL_TEST_RUN(test_scalar_entry_input(1)); SOL_TEST_RUN(test_scalar_entry_input(2)); \
     SOL_TEST_RUN(test_scalar_requires(false)); SOL_TEST_RUN(test_scalar_requires(true)); \
     SOL_TEST_RUN(test_scalar_ensures()); SOL_TEST_RUN(test_scalar_old(false)); SOL_TEST_RUN(test_scalar_old(true)); \

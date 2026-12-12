@@ -178,6 +178,153 @@ run_case(mixed_compound 0 "${TEST_DIR}/mixed_compound" -o "${TEST_DIR}/mixed_com
 run_case(helper_invoice 0 "${TEST_DIR}/helper_invoice" -o "${TEST_DIR}/helper_invoice.wasm")
 run_case(account_credit 0 "${TEST_DIR}/account_credit" -o "${TEST_DIR}/account_credit.wasm")
 run_case(requires_old 0 "${TEST_DIR}/requires_old" -o "${TEST_DIR}/requires_old.wasm")
+file(MAKE_DIRECTORY "${TEST_DIR}/account_inout")
+file(WRITE "${TEST_DIR}/account_inout/main.sol" [=[module example.account_inout
+
+function bump(value: inout Int64) -> () effects { pure }
+    requires { value > 0 }
+    ensures { value >= 10 } {
+    value = value + 1
+}
+
+@entry
+public function launch(input: Int64) -> Int64 effects { pure } {
+    var balance = input
+    bump(balance)
+    return balance
+}
+]=])
+file(SHA256 "${TEST_DIR}/account_inout/main.sol" inout_source_sha)
+if(NOT inout_source_sha STREQUAL "75825201894443c8794c9cdf17b895d515cddfab674acb38ce0acbf5bd13fff8")
+    message(FATAL_ERROR "account inout C/CLI source digest mismatch: ${inout_source_sha}")
+endif()
+run_case(account_inout 0 "${TEST_DIR}/account_inout" -o "${TEST_DIR}/account_inout.wasm")
+file(SHA256 "${TEST_DIR}/account_inout.wasm" inout_sha)
+if(NOT inout_sha STREQUAL "458d36da6f0f6abb51bae81d67a0d6b5dd9bbb5317d6536c361fede6d0589535")
+    message(FATAL_ERROR "account inout C/CLI Wasm digest mismatch: ${inout_sha}")
+endif()
+file(MAKE_DIRECTORY "${TEST_DIR}/account_inout_variant")
+file(READ "${TEST_DIR}/account_inout/main.sol" inout_variant)
+string(REPLACE "value >= 10" "value >= 11" inout_variant "${inout_variant}")
+string(REPLACE "value + 1" "value + 2" inout_variant "${inout_variant}")
+file(WRITE "${TEST_DIR}/account_inout_variant/main.sol" "${inout_variant}")
+run_case(account_inout_variant 0 "${TEST_DIR}/account_inout_variant" -o "${TEST_DIR}/account_inout_variant.wasm")
+foreach(case IN ITEMS success9 success10 pre post overflow recovery)
+    if(case STREQUAL "success9" OR case STREQUAL "recovery")
+        set(value 9)
+        set(expected "10\n")
+        set(category "")
+    elseif(case STREQUAL "success10")
+        set(value 10)
+        set(expected "11\n")
+        set(category "")
+    elseif(case STREQUAL "pre")
+        set(value 0)
+        set(category SOL-RUNTIME-REQUIRE-VIOLATION)
+    elseif(case STREQUAL "post")
+        set(value 1)
+        set(category SOL-RUNTIME-ENSURE-VIOLATION)
+    else()
+        set(value 9223372036854775807)
+        set(category SOL-RUNTIME-INTEGER-OVERFLOW)
+    endif()
+    execute_process(COMMAND "${SOL_EXECUTABLE}" run "--i64=${value}" "${TEST_DIR}/account_inout"
+        RESULT_VARIABLE result OUTPUT_VARIABLE out ERROR_VARIABLE err)
+    file(WRITE "${TEST_DIR}/account_inout_native_${case}.stdout" "${out}")
+    file(WRITE "${TEST_DIR}/account_inout_native_${case}.stderr" "${err}")
+    if(category STREQUAL "")
+        if(NOT "${result}" STREQUAL "0" OR NOT out STREQUAL expected OR NOT err STREQUAL "")
+            message(FATAL_ERROR "account inout native ${case}: ${result} ${out} ${err}")
+        endif()
+    elseif(NOT "${result}" STREQUAL "1" OR NOT out STREQUAL "" OR NOT err MATCHES "${category}")
+        message(FATAL_ERROR "account inout native ${case}: ${result} ${out} ${err}")
+    endif()
+endforeach()
+foreach(shape IN ITEMS plain missing computed compound snapshot twice extra changed_input)
+    file(MAKE_DIRECTORY "${TEST_DIR}/inout_${shape}")
+    set(pre "requires { value > 0 }")
+    set(post "ensures { value >= 10 }")
+    set(calls "bump(balance)")
+    set(body "value = value + 1")
+    set(initial "input")
+    if(shape STREQUAL "plain")
+        set(pre "")
+        set(post "")
+    elseif(shape STREQUAL "missing")
+        set(post "")
+    elseif(shape STREQUAL "computed")
+        set(pre "requires { value + 1 > 0 }")
+    elseif(shape STREQUAL "compound")
+        set(pre "requires { value > 0 && value > 1 }")
+    elseif(shape STREQUAL "snapshot")
+        set(post "ensures { value >= old(value) }")
+    elseif(shape STREQUAL "twice")
+        set(calls "bump(balance) bump(balance)")
+    elseif(shape STREQUAL "extra")
+        set(body "value = value + 1 value = value + 1")
+    elseif(shape STREQUAL "changed_input")
+        set(initial "input + 1")
+    endif()
+    file(WRITE "${TEST_DIR}/inout_${shape}/main.sol"
+        "module example.inout_${shape}\nfunction bump(value: inout Int64) -> () effects { pure } ${pre} ${post} { ${body} }\n@entry\npublic function launch(input: Int64) -> Int64 effects { pure } { var balance = ${initial} ${calls} return balance }\n")
+    run_case(inout_${shape} 1 "${TEST_DIR}/inout_${shape}" -o "${TEST_DIR}/inout_${shape}.wasm")
+    if(EXISTS "${TEST_DIR}/inout_${shape}.wasm")
+        message(FATAL_ERROR "inout ${shape} published an artifact")
+    endif()
+    if(shape STREQUAL "snapshot")
+        if(NOT inout_${shape}_error MATCHES "concrete program failed \\(outcome 4\\)")
+            message(FATAL_ERROR "inout snapshot upstream rejection mismatch: ${inout_${shape}_error}")
+        endif()
+        message(STATUS "inout snapshot: upstream concrete-program rejection")
+    else()
+        if(NOT inout_${shape}_error MATCHES "unsupported scalar Wasm closure")
+            message(FATAL_ERROR "inout ${shape} scalar rejection mismatch: ${inout_${shape}_error}")
+        endif()
+        message(STATUS "inout ${shape}: scalar rejection")
+    endif()
+endforeach()
+foreach(shape IN ITEMS projection wrong_slot wrong_result alias)
+    file(MAKE_DIRECTORY "${TEST_DIR}/inout_${shape}")
+    if(shape STREQUAL "projection")
+        set(program "record Box { value: Int64 }\nfunction bump(value: inout Int64) -> () effects { pure } requires { value > 0 } ensures { value >= 10 } { value = value + 1 }\n@entry\npublic function launch(input: Int64) -> Int64 effects { pure } { var box = Box { value = input } bump(box.value) return box.value }\n")
+    elseif(shape STREQUAL "wrong_slot")
+        set(program "function bump(other: Int64, value: inout Int64) -> () effects { pure } requires { value > 0 } ensures { value >= 10 } { value = value + 1 }\n@entry\npublic function launch(input: Int64) -> Int64 effects { pure } { var balance = input bump(1, balance) return balance }\n")
+    elseif(shape STREQUAL "wrong_result")
+        set(program "function bump(value: inout Int64) -> Int64 effects { pure } requires { value > 0 } ensures { value >= 10 } { value = value + 1 return value }\n@entry\npublic function launch(input: Int64) -> Int64 effects { pure } { var balance = input bump(balance) return balance }\n")
+    else()
+        set(program "function bump(left: inout Int64, right: inout Int64) -> () effects { pure } { left = left + 1 right = right + 1 }\n@entry\npublic function launch(input: Int64) -> Int64 effects { pure } { var balance = input bump(balance, balance) return balance }\n")
+    endif()
+    file(WRITE "${TEST_DIR}/inout_${shape}/main.sol" "module example.inout_${shape}\n${program}")
+    run_case(inout_${shape} 1 "${TEST_DIR}/inout_${shape}" -o "${TEST_DIR}/inout_${shape}.wasm")
+    if(EXISTS "${TEST_DIR}/inout_${shape}.wasm")
+        message(FATAL_ERROR "inout ${shape} published an artifact")
+    endif()
+    if(shape STREQUAL "alias")
+        if(NOT inout_${shape}_error MATCHES "SOL-OWNERSHIP-002")
+            message(FATAL_ERROR "inout alias expected ownership rejection: ${inout_${shape}_error}")
+        endif()
+    elseif(shape STREQUAL "projection")
+        if(NOT inout_${shape}_error MATCHES "SOL-MIR-001: contracted inout requires a whole owned local")
+            message(FATAL_ERROR "inout projection expected MIR rejection: ${inout_${shape}_error}")
+        endif()
+    else()
+        if(NOT inout_${shape}_error MATCHES "SOL-MIR-001: callable is outside the initial P1a MIR checkpoint")
+            message(FATAL_ERROR "inout ${shape} expected MIR rejection: ${inout_${shape}_error}")
+        endif()
+    endif()
+    message(STATUS "inout ${shape}: upstream rejection: ${inout_${shape}_error}")
+endforeach()
+run_case(inout_callback 1 "${FIXTURE_DIR}/p43_callback_inout" -o "${TEST_DIR}/inout_callback.wasm")
+if(NOT inout_callback_error MATCHES "unsupported scalar Wasm closure" OR EXISTS "${TEST_DIR}/inout_callback.wasm")
+    message(FATAL_ERROR "inout callback rejection mismatch: ${inout_callback_error}")
+endif()
+file(MAKE_DIRECTORY "${TEST_DIR}/inout_public")
+file(WRITE "${TEST_DIR}/inout_public/main.sol"
+    "module example.inout_public\n@entry\npublic function launch(input: inout Int64) -> Int64 effects { pure } { return input }\n")
+run_case(inout_public 1 "${TEST_DIR}/inout_public" -o "${TEST_DIR}/inout_public.wasm")
+if(NOT inout_public_error MATCHES "SOL-ENTRY-003" OR EXISTS "${TEST_DIR}/inout_public.wasm")
+    message(FATAL_ERROR "public inout rejection mismatch: ${inout_public_error}")
+endif()
 foreach(case IN ITEMS pre post overflow success)
     if(case STREQUAL "pre")
         set(a -9223372036854775808)
@@ -342,6 +489,14 @@ if(DEFINED ENV{SOL_TEST_WASM_DIS} AND NOT "$ENV{SOL_TEST_WASM_DIS}" STREQUAL "")
     if(NOT "${dis_result}" STREQUAL "0")
         message(FATAL_ERROR "mixed compound wasm-dis failed: ${dis_result} ${dis_out} ${dis_err}")
     endif()
+    execute_process(COMMAND "$ENV{SOL_TEST_WASM_DIS}" "${TEST_DIR}/account_inout.wasm"
+        -o "${TEST_DIR}/account_inout.wat"
+        RESULT_VARIABLE dis_result OUTPUT_VARIABLE dis_out ERROR_VARIABLE dis_err)
+    file(WRITE "${TEST_DIR}/account_inout_dis.stdout" "${dis_out}")
+    file(WRITE "${TEST_DIR}/account_inout_dis.stderr" "${dis_err}")
+    if(NOT "${dis_result}" STREQUAL "0")
+        message(FATAL_ERROR "account inout wasm-dis failed: ${dis_result} ${dis_out} ${dis_err}")
+    endif()
 endif()
 foreach(shape IN ITEMS strict_duplicate strict_computed)
     run_case(${shape} 1 "${TEST_DIR}/${shape}" -o "${TEST_DIR}/${shape}.wasm")
@@ -382,6 +537,141 @@ for (const [price, quantity, expected] of [[125n, 4n, 500n], [300n, 3n, 900n]]) 
 }
 ]=])
     set(node_command "$ENV{SOL_TEST_NODE_COMMAND}")
+    file(WRITE "${TEST_DIR}/account_inout.js" [=[
+const fs = require('fs'), assert = require('assert');
+const bytes = fs.readFileSync(process.argv[2]);
+const module_ = new WebAssembly.Module(bytes);
+assert.deepStrictEqual(WebAssembly.Module.imports(module_), []);
+const exports_ = WebAssembly.Module.exports(module_);
+assert.strictEqual(exports_.length, 3);
+const functions = exports_.filter(e => e.kind === 'function');
+assert.strictEqual(functions.length, 1);
+assert.strictEqual(exports_.filter(e => e.kind === 'global').length, 2);
+const instance = new WebAssembly.Instance(module_);
+const run = instance.exports[functions[0].name];
+assert.strictEqual(run.length, 1);
+const code = instance.exports['sol.p42.failure_code.unstable'];
+const site = instance.exports['sol.p42.failure_site.unstable'];
+for (const [input, value, c, s] of [
+    [9n,10n,0,0], [10n,11n,0,0], [0n,0n,13,4],
+    [1n,0n,14,5], [9223372036854775807n,0n,2,6], [9n,10n,0,0]]) {
+    assert.strictEqual(run(input), value);
+    assert.strictEqual(code.value, c);
+    assert.strictEqual(site.value, s);
+    console.log(`${input}->${value}/${c}/${s}`);
+}
+const variantModule = new WebAssembly.Module(fs.readFileSync(process.argv[4]));
+const variantExports = WebAssembly.Module.exports(variantModule).filter(e => e.kind === 'function');
+assert.strictEqual(variantExports.length, 1);
+const variant = new WebAssembly.Instance(variantModule).exports;
+assert.strictEqual(variant[variantExports[0].name](9n), 11n);
+assert.strictEqual(variant['sol.p42.failure_code.unstable'].value, 0);
+assert.strictEqual(variant[variantExports[0].name](8n), 0n);
+assert.strictEqual(variant['sol.p42.failure_code.unstable'].value, 14);
+console.log('variant 9->11, 8->ensure failure');
+if (process.argv[3] !== '-') {
+    const wat = fs.readFileSync(process.argv[3], 'utf8');
+    const matches = [...wat.matchAll(/^ \(func \$(\d+) /gm)];
+    const funcs = new Map(matches.map((m,i) => [m[1], wat.slice(m.index,
+        i + 1 < matches.length ? matches[i+1].index : wat.length)]));
+    const exported = wat.match(/\(export "[^"]+" \(func \$(\d+)\)\)/)[1];
+    const wrapper = funcs.get(exported);
+    const callerId = wrapper.match(/\(call \$(\d+)/)[1];
+    const callerText = funcs.get(callerId);
+    const helperId = callerText.match(/\(call \$(\d+)/)[1];
+    const helperText = funcs.get(helperId);
+    assert.ok(wrapper && callerText && helperText && callerId !== helperId);
+    function blocks(text) {
+        const result = new Map(); let pc;
+        for (const section of text.split('   (if\n    (i32.eq\n').slice(1)) {
+            const h = section.match(/^\s*\(local.get \$(\d+)\)\s*\(i32.const (\d+)\)/);
+            assert.ok(h);
+            if (pc === undefined) pc = h[1];
+            assert.strictEqual(h[1], pc);
+            result.set(Number(h[2]), section.replace(/\s+/g, ''));
+        }
+        return {result, pc};
+    }
+    function subtree(text, start) {
+        assert.ok(start >= 0 && text[start] === '(');
+        let depth = 0;
+        for (let i = start; i < text.length; ++i) {
+            if (text[i] === '(') ++depth;
+            if (text[i] === ')' && --depth === 0) return text.slice(start, i + 1);
+        }
+        throw new Error('unclosed WAT subtree');
+    }
+    const c = blocks(callerText), h = blocks(helperText);
+    assert.strictEqual(c.result.size, 3); assert.strictEqual(h.result.size, 8);
+    const ce = c.result.get(0), resume = c.result.get(1), success = c.result.get(2);
+    const invoke = ce.match(new RegExp(`\\(local.set\\$(\\d+)\\(call\\$${helperId}\\(local.get\\$(\\d+)\\)\\)\\)`));
+    assert.ok(invoke);
+    const scratch = invoke[1], balance = invoke[2];
+    const callerFormal = ce.match(/\(local.set\$(\d+)\(local.get\$0\)\)/)[1];
+    const inputCopy = ce.match(new RegExp(`\\(local.set\\$(\\d+)\\(local.get\\$${callerFormal}\\)\\)`))[1];
+    const initialization = `(local.set$${balance}(local.get$${inputCopy}))`;
+    assert.ok(ce.indexOf(initialization) >= 0 && ce.indexOf(initialization) < ce.indexOf(invoke[0]));
+    const commit = ce.match(new RegExp(`\\(local.set\\$${balance}\\(local.get\\$${scratch}\\)\\)\\(local.set\\$(\\d+)\\(i32.const1\\)\\)`));
+    assert.ok(commit); const init = commit[1];
+    assert.strictEqual((callerText.match(new RegExp(`\\(local.set \\$${balance}(?!\\d)`, 'g')) || []).length, 2);
+    const packet = subtree(ce, ce.indexOf('(if(i32.ne(global.get$global$0)(i32.const0))'));
+    const then = subtree(packet, packet.indexOf('(then'));
+    const otherwise = subtree(packet, packet.indexOf('(else'));
+    assert.ok(then.includes(`(local.set$${c.pc}(i32.const1))(br$label)`));
+    for (const bad of [`(local.set$${balance}(`, `(local.set$${init}(i32.const1))`, '(global.set'])
+        assert.ok(!then.includes(bad) && !resume.includes(bad));
+    assert.ok(resume.includes('(return(i64.const0))'));
+    assert.ok(otherwise.includes(commit[0]));
+    const unit = otherwise.match(/\(local.set\$(\d+)\(i64.const0\)\)/);
+    assert.ok(unit && unit[1] !== balance && unit[1] !== scratch);
+    assert.ok(otherwise.indexOf(commit[0]) < otherwise.indexOf(unit[0]));
+    assert.ok(otherwise.includes(`(local.set$${scratch}(local.get$${unit[1]}))`));
+    assert.ok(otherwise.includes(`(local.set$${c.pc}(i32.const2))(br$label)`));
+    assert.ok(success.includes(`(local.get$${balance})`) && success.includes('(return(local.get$'));
+    const he = h.result.get(0), post = h.result.get(1), body = h.result.get(2), final = h.result.get(5);
+    const formalInit = he.match(/\(local.set\$(\d+)\(local.get\$0\)\)\(local.set\$(\d+)\(i32.const1\)\)/);
+    assert.ok(formalInit);
+    const formal = formalInit[1], formalLive = formalInit[2];
+    assert.ok(he.includes(`(i64.gt_s(local.get$${formal})(i64.const0))`));
+    assert.ok(he.includes(`(local.set$${h.pc}(i32.const2))(br$label)`));
+    assert.ok(he.includes(`(i32.const13)`));
+    assert.ok(he.includes(`(local.set$${h.pc}(i32.const3))(br$label)`));
+    assert.ok(post.includes(`(i64.ge_s(local.get$${formal})(i64.const10))`));
+    assert.ok(post.includes(`(local.set$${h.pc}(i32.const5))(br$label)`));
+    assert.ok(post.includes(`(i32.const14)`));
+    assert.ok(post.includes(`(local.set$${h.pc}(i32.const6))(br$label)`));
+    const capture = final.match(new RegExp(`\\(local.set\\$(\\d+)\\(local.get\\$${formal}\\)\\)`));
+    assert.ok(capture); const payload = capture[1];
+    assert.ok(final.includes(`(return(local.get$${payload}))`));
+    assert.ok(final.indexOf(capture[0]) < final.indexOf(`(local.set$${formalLive}(i32.const0))`));
+    for (const n of [0,1,2,3,4,6,7])
+        assert.ok(!h.result.get(n).includes(capture[0]));
+    const sum = body.match(/\(local.set\$(\d+)\(i64.add\(local.get\$(\d+)\)\(local.get\$(\d+)\)\)\)/);
+    assert.ok(sum);
+    assert.ok(body.includes(`(local.set$${sum[2]}(local.get$${formal}))`));
+    assert.ok(body.includes(`(local.set$${sum[3]}(i64.const1))`));
+    assert.ok(body.includes(`(local.set$${formal}(local.get$${sum[1]}))`));
+    assert.ok(body.indexOf('(i32.const2)') < body.indexOf(`(local.set$${formal}(local.get$${sum[1]}))`));
+    assert.ok(body.includes('(return(i64.const0))'));
+    assert.ok(body.includes(`(local.set$${h.pc}(i32.const1))(br$label)`));
+    for (const n of [3,4,6,7]) assert.ok(h.result.get(n).includes('(return(i64.const0))'));
+    console.log(`WAT caller=${callerId} pc=${c.pc} balance=${balance} init=${init} scratch=${scratch} resume=1; helper=${helperId} pc=${h.pc} formal=${formal} payload=${payload} pre=0 body=2 post=1 return=5`);
+}
+]=])
+    if(DEFINED ENV{SOL_TEST_WASM_DIS} AND NOT "$ENV{SOL_TEST_WASM_DIS}" STREQUAL "")
+        set(inout_wat "${TEST_DIR}/account_inout.wat")
+    else()
+        set(inout_wat "-")
+    endif()
+    execute_process(COMMAND ${node_command} "${TEST_DIR}/account_inout.js"
+        "${TEST_DIR}/account_inout.wasm" "${inout_wat}" "${TEST_DIR}/account_inout_variant.wasm"
+        RESULT_VARIABLE node_result OUTPUT_VARIABLE node_out ERROR_VARIABLE node_err)
+    file(WRITE "${TEST_DIR}/account_inout_node.stdout" "${node_out}")
+    file(WRITE "${TEST_DIR}/account_inout_node.stderr" "${node_err}")
+    message(STATUS "account inout Node/WAT:\n${node_out}")
+    if(NOT "${node_result}" STREQUAL "0")
+        message(FATAL_ERROR "account inout Node/WAT failed: ${node_result} ${node_out} ${node_err}")
+    endif()
     execute_process(COMMAND ${node_command} "${TEST_DIR}/price.js" "${TEST_DIR}/price.wasm"
         RESULT_VARIABLE node_result OUTPUT_VARIABLE node_out ERROR_VARIABLE node_err)
     file(WRITE "${TEST_DIR}/node.stdout" "${node_out}")

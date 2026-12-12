@@ -154,6 +154,16 @@ and other contract combinations remain unsupported.
 The single-comparison paired-contract entry may make exactly one ordinary direct call to a
 contract-free internal helper with two owned `Int64` inputs and an `Int64`
 result. Helper failures retain their own packet and source site.
+Separately, a one-`Int64` entry may initialize one mutable owned local from
+its input, pass that whole local to one direct internal Unit-returning helper
+with one `inout Int64` parameter, and return that local. This bounded helper
+has `requires { value > 0 }`, `ensures { value >= <Int64 literal> }`, and a
+straight-line checked addition of a literal to the parameter. The helper
+checks its live parameter, and only its successful normal continuation commits
+the updated value to the caller's local. A failed precondition, postcondition,
+or addition preserves the helper's failure packet and performs no caller
+writeback. This does not admit public `inout`, general helper contracts,
+projections, aliases, callbacks, snapshots, or host writebacks.
 Separately, a call-free and contract-free two-`Int64` entry may start with
 `require formal > 0 else { unreachable because { true } }` followed by a
 straight-line return. The reached fallback publishes failure code 12 and its
