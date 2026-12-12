@@ -3004,7 +3004,7 @@ static bool sol_interpret_impl(
                 : "request must select a free-function callable");
         return false;
     }
-    if (sol_ir_entry_is_single_owned_i64(request->ir, callable)) {
+    if (sol_ir_entry_is_owned_i64_scalars(request->ir, callable)) {
         diagnostic(&interpreter, SOL_INTERPRETER_INVALID_REQUEST,
             request->ir->callables[callable].span,
             "scalar Wasm entry cannot be interpreted");
@@ -3401,7 +3401,7 @@ bool sol_validated_ir_interpret_entrypoint(
 ) {
     SolEntrypointView scalar_entry;
     if (validated != NULL && sol_validated_ir_entrypoint(validated, &scalar_entry)
-        && sol_ir_entry_is_single_owned_i64(&validated->ir, scalar_entry.callable)) {
+        && sol_ir_entry_is_owned_i64_scalars(&validated->ir, scalar_entry.callable)) {
         return host_invalid_result(result, "scalar Wasm entry cannot be interpreted");
     }
     if (validated == NULL || registry == NULL || request == NULL

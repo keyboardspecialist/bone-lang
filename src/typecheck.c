@@ -9207,7 +9207,7 @@ bool sol_type_check_internal(
                 break;
             }
             const SolParameter *entry = &syntax->parameters[parameter];
-            if (traversed != 1 || entry->access != SOL_ACCESS_OWNED
+            if (traversed > 2 || entry->access != SOL_ACCESS_OWNED
                 || entry->type_id >= syntax->type_count
                 || syntax->types[entry->type_id].kind != SOL_SYNTAX_TYPE_PATH
                 || syntax->types[entry->type_id].is_capability
@@ -9230,7 +9230,8 @@ bool sol_type_check_internal(
             }
             parameter = entry->next;
         }
-        if (scalar_entry && traversed == 1) valid = true;
+        if (scalar_entry && traversed >= 1 && traversed <= 2
+            && parameter == SOL_AST_NONE) valid = true;
         if (!valid) {
             sol_type_error(
                 &checker,

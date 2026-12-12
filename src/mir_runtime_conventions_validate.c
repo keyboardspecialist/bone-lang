@@ -1539,7 +1539,7 @@ static bool validate_entries(const SolMirRuntimeConventions *owner) {
                         != SOL_MIR_RECIPE_INT64))
             || s->slots.offset > owner->signature_slot_count
             || s->slots.count > owner->signature_slot_count - s->slots.offset) return false;
-        bool scalar_entry = sol_mir_runtime_signature_is_single_owned_i64(owner, s);
+        bool scalar_entry = sol_mir_runtime_signature_is_owned_i64_scalars(owner, s);
         for (size_t q = 0; q < s->slots.count; ++q) {
             if (!tick(1)) return false;
             const SolMirRuntimeSignatureSlot *slot

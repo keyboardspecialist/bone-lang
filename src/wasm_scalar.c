@@ -422,7 +422,7 @@ static bool scalar_owner(const SolWasmScalarBuildRequest *request,
         if (sig->origin != SOL_MIR_RUNTIME_SIGNATURE_INTERNAL
             || sig->internal != entry->callable
             || (sig->slots.count != 0
-                && !sol_mir_runtime_signature_is_single_owned_i64(owner->conventions, sig)))
+                && !sol_mir_runtime_signature_is_owned_i64_scalars(owner->conventions, sig)))
             return false;
     }
     const SolMirConcreteProgram *concrete = owner->conventions->concrete;
@@ -2294,7 +2294,7 @@ static bool scalar_entry_wrapper_emit(BinaryenModuleRef module,
     if (entry->callable >= linkage->callable_count) return false;
     const SolMirRuntimeSignature *signature = signature_for(conventions, entry->callable);
     if (signature == NULL) return false;
-    if (sol_mir_runtime_signature_is_single_owned_i64(conventions, signature)) {
+    if (sol_mir_runtime_signature_is_owned_i64_scalars(conventions, signature)) {
         BinaryenExpressionRef zero_code = BinaryenConst(module, BinaryenLiteralInt32(0));
         if (!zero_code) return false;
         BinaryenExpressionRef set_code = BinaryenGlobalSet(module, P42_CODE, zero_code);
@@ -2303,16 +2303,23 @@ static bool scalar_entry_wrapper_emit(BinaryenModuleRef module,
         if (!zero_site) return false;
         BinaryenExpressionRef set_site = BinaryenGlobalSet(module, P42_SITE, zero_site);
         if (!set_site) return false;
-        BinaryenExpressionRef argument = BinaryenLocalGet(module, 0, BinaryenTypeInt64());
-        if (!argument) return false;
+        BinaryenExpressionRef arguments[2];
+        BinaryenType parameters[2] = {BinaryenTypeInt64(), BinaryenTypeInt64()};
+        for (size_t i = 0; i < signature->slots.count; ++i) {
+            arguments[i] = BinaryenLocalGet(module, (BinaryenIndex)i, BinaryenTypeInt64());
+            if (!arguments[i]) return false;
+        }
         BinaryenExpressionRef call = BinaryenCall(module,
-            linkage->callables[entry->callable].symbol.bytes, &argument, 1, BinaryenTypeInt64());
+            linkage->callables[entry->callable].symbol.bytes, arguments,
+            (BinaryenIndex)signature->slots.count, BinaryenTypeInt64());
         if (!call) return false;
         BinaryenExpressionRef result = BinaryenReturn(module, call);
         if (!result) return false;
         BinaryenExpressionRef body_items[] = {set_code, set_site, result};
         BinaryenExpressionRef body = BinaryenBlock(module, NULL, body_items, 3, BinaryenTypeNone());
-        if (!body || !BinaryenAddFunction(module, entry->symbol.bytes, BinaryenTypeInt64(),
+        BinaryenType parameter_type = BinaryenTypeCreate(parameters, (BinaryenIndex)signature->slots.count);
+        if (!body || parameter_type == BinaryenTypeNone()
+            || !BinaryenAddFunction(module, entry->symbol.bytes, parameter_type,
                 BinaryenTypeInt64(), NULL, 0, body)) return false;
         BinaryenAddFunctionExport(module, entry->symbol.bytes, entry->symbol.bytes);
         return true;
@@ -2388,8 +2395,8 @@ SolWasmScalarResult sol_wasm_scalar_build_scalar(
     for (size_t i = 0; i < conventions->entry_count; ++i) {
         const SolMirRuntimeEntry *entry = &conventions->entries[i];
         const SolMirRuntimeSignature *signature = &conventions->signatures[entry->signature];
-        if (sol_mir_runtime_signature_is_single_owned_i64(conventions, signature)
-            && !scalar_add(usage.locals, 1, &usage.locals)) {
+        if (sol_mir_runtime_signature_is_owned_i64_scalars(conventions, signature)
+            && !scalar_add(usage.locals, signature->slots.count, &usage.locals)) {
             diagnostic(diagnostics, "P4.2 scalar local census overflowed");
             return SOL_WASM_SCALAR_RESOURCE_EXHAUSTED;
         }

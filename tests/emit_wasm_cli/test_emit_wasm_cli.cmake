@@ -33,6 +33,16 @@ if(NOT "${run_result}" STREQUAL "1" OR NOT run_output STREQUAL ""
     OR NOT run_error MATCHES "SOL-ENTRY-003")
     message(FATAL_ERROR "scalar sol run must reject: ${run_result} ${run_output} ${run_error}")
 endif()
+file(MAKE_DIRECTORY "${TEST_DIR}/price")
+file(WRITE "${TEST_DIR}/price/main.sol"
+    "module example.price\n@entry\npublic function launch(price: Int64, quantity: Int64) -> Int64 effects { pure } { return price * quantity }\n")
+foreach(command IN ITEMS run check)
+    execute_process(COMMAND "${SOL_EXECUTABLE}" "${command}" "${TEST_DIR}/price"
+        RESULT_VARIABLE result OUTPUT_VARIABLE out ERROR_VARIABLE err)
+    if(NOT "${result}" STREQUAL "1" OR NOT out STREQUAL "" OR NOT err MATCHES "SOL-ENTRY-003")
+        message(FATAL_ERROR "two-input sol ${command} must reject: ${result} ${out} ${err}")
+    endif()
+endforeach()
 run_case(usage 2 "${valid}")
 run_case(option_operand 2 --bad -o "${output}")
 run_case(stdout_operand 2 "${valid}" -o -)
@@ -45,6 +55,39 @@ if(NOT WASM_ENABLED)
         message(FATAL_ERROR "disabled backend mismatch: ${disabled_error}")
     endif()
     return()
+endif()
+
+run_case(price 0 "${TEST_DIR}/price" -o "${TEST_DIR}/price.wasm")
+if(DEFINED ENV{SOL_TEST_NODE_COMMAND} AND NOT "$ENV{SOL_TEST_NODE_COMMAND}" STREQUAL "")
+    file(WRITE "${TEST_DIR}/price.js" [=[
+const fs = require('fs');
+const assert = require('assert');
+const module_ = new WebAssembly.Module(fs.readFileSync(process.argv[2]));
+assert.strictEqual(WebAssembly.Module.imports(module_).length, 0);
+const instance = new WebAssembly.Instance(module_);
+const functions = WebAssembly.Module.exports(module_).filter(e => e.kind === 'function');
+assert.strictEqual(functions.length, 1);
+const run = instance.exports[functions[0].name];
+assert.strictEqual(run.length, 2);
+const code = instance.exports['sol.p42.failure_code.unstable'];
+const site = instance.exports['sol.p42.failure_site.unstable'];
+for (const [price, quantity, expected] of [[125n, 4n, 500n], [300n, 3n, 900n]]) {
+    code.value = 7; site.value = 9;
+    const result = run(price, quantity);
+    assert.strictEqual(result, expected);
+    assert.strictEqual(code.value, 0); assert.strictEqual(site.value, 0);
+    console.log(result.toString());
+}
+]=])
+    set(node_command "$ENV{SOL_TEST_NODE_COMMAND}")
+    execute_process(COMMAND ${node_command} "${TEST_DIR}/price.js" "${TEST_DIR}/price.wasm"
+        RESULT_VARIABLE node_result OUTPUT_VARIABLE node_out ERROR_VARIABLE node_err)
+    file(WRITE "${TEST_DIR}/node.stdout" "${node_out}")
+    file(WRITE "${TEST_DIR}/node.stderr" "${node_err}")
+    message(STATUS "price Node output:\n${node_out}price scratch: ${TEST_DIR}")
+    if(NOT "${node_result}" STREQUAL "0" OR NOT node_out STREQUAL "500\n900\n")
+        message(FATAL_ERROR "price Node failed: ${node_result} ${node_out} ${node_err}")
+    endif()
 endif()
 
 run_case(success 0 "${valid}" -o "${output}")
@@ -61,7 +104,7 @@ if(NOT cyclic_error MATCHES "unsupported scalar Wasm closure"
     message(FATAL_ERROR "cycle rejection mismatch: ${cyclic_error}")
 endif()
 run_case(missing_entry 1 "${no_entry}" -o "${TEST_DIR}/missing.wasm")
-if(NOT missing_entry_error MATCHES "requires @entry returning Int64 with zero parameters or one owned Int64 parameter"
+if(NOT missing_entry_error MATCHES "requires @entry returning Int64 with zero parameters or one or two owned Int64 parameters"
     OR EXISTS "${TEST_DIR}/missing.wasm")
     message(FATAL_ERROR "entry rejection mismatch: ${missing_entry_error}")
 endif()
@@ -69,26 +112,47 @@ endif()
 file(MAKE_DIRECTORY "${TEST_DIR}/capability")
 file(COPY "${FIXTURE_DIR}/../run_cli/arguments.sol" DESTINATION "${TEST_DIR}/capability")
 run_case(capability 1 "${TEST_DIR}/capability" -o "${TEST_DIR}/capability.wasm")
-if(NOT capability_error MATCHES "requires @entry returning Int64 with zero parameters or one owned Int64 parameter"
+if(NOT capability_error MATCHES "requires @entry returning Int64 with zero parameters or one or two owned Int64 parameters"
     OR EXISTS "${TEST_DIR}/capability.wasm")
     message(FATAL_ERROR "capability entry rejection mismatch: ${capability_error}")
 endif()
-foreach(shape IN ITEMS bool borrowed two)
+foreach(shape IN ITEMS bool borrowed three second_bool second_borrowed unit)
     file(MAKE_DIRECTORY "${TEST_DIR}/${shape}")
     if(shape STREQUAL "bool")
         set(params "n: Bool")
     elseif(shape STREQUAL "borrowed")
         set(params "n: borrow Int64")
+    elseif(shape STREQUAL "three")
+        set(params "n: Int64, m: Int64, p: Int64")
+    elseif(shape STREQUAL "second_bool")
+        set(params "n: Int64, m: Bool")
+    elseif(shape STREQUAL "second_borrowed")
+        set(params "n: Int64, m: borrow Int64")
     else()
         set(params "n: Int64, m: Int64")
     endif()
+    set(result_type "Int64")
+    set(body "return 1")
+    if(shape STREQUAL "unit")
+        set(result_type "()")
+        set(body "")
+    endif()
     file(WRITE "${TEST_DIR}/${shape}/main.sol"
-        "module example.${shape}\n@entry\npublic function launch(${params}) -> Int64 effects { pure } { return 1 }\n")
+        "module example.${shape}\n@entry\npublic function launch(${params}) -> ${result_type} effects { pure } { ${body} }\n")
     run_case(${shape} 1 "${TEST_DIR}/${shape}" -o "${TEST_DIR}/${shape}.wasm")
     if(NOT ${shape}_error MATCHES "SOL-ENTRY-003" OR EXISTS "${TEST_DIR}/${shape}.wasm")
         message(FATAL_ERROR "${shape} rejection mismatch: ${${shape}_error}")
     endif()
 endforeach()
+file(MAKE_DIRECTORY "${TEST_DIR}/second_capability")
+file(READ "${FIXTURE_DIR}/../run_cli/arguments.sol" mixed_source)
+string(REPLACE "launch(arguments: capability Arguments)"
+    "launch(n: Int64, arguments: capability Arguments)" mixed_source "${mixed_source}")
+file(WRITE "${TEST_DIR}/second_capability/main.sol" "${mixed_source}")
+run_case(second_capability 1 "${TEST_DIR}/second_capability" -o "${TEST_DIR}/second_capability.wasm")
+if(NOT second_capability_error MATCHES "SOL-ENTRY-003" OR EXISTS "${TEST_DIR}/second_capability.wasm")
+    message(FATAL_ERROR "second capability rejection mismatch: ${second_capability_error}")
+endif()
 
 set(sentinel "${TEST_DIR}/sentinel.wasm")
 file(WRITE "${sentinel}" "sentinel content\n")

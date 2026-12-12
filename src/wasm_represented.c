@@ -995,7 +995,7 @@ static bool represented_owner(const SolWasmRepresentedBuildRequest *request,
     for (size_t i = 0; i < owner->conventions->entry_count; ++i) {
         const SolMirRuntimeEntry *entry = &owner->conventions->entries[i];
         if (entry->signature < owner->conventions->signature_count
-            && sol_mir_runtime_signature_is_single_owned_i64(owner->conventions,
+            && sol_mir_runtime_signature_is_owned_i64_scalars(owner->conventions,
                 &owner->conventions->signatures[entry->signature])) return false;
     }
     const SolMirConcreteProgram *concrete = owner->conventions->concrete;

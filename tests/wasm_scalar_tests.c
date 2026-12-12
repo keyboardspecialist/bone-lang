@@ -403,7 +403,63 @@ static void test_allocation_sweep(void) {
     test_allocation_sweep_fixture("p42_scalar");
     test_allocation_sweep_fixture("p42_scalar_call_nested_overflow");
 }
-static void test_scalar_entry_input(void) {
+static bool invoke_two_inputs(const SolWasmBackendBytes *bytes, const char *entry) {
+    wasm_engine_t *engine = wasm_engine_new();
+    wasm_store_t *store = engine ? wasm_store_new(engine) : NULL;
+    wasm_byte_vec_t input = {bytes->count, (wasm_byte_t *)bytes->bytes};
+    wasm_module_t *module = store ? wasm_module_new(store, &input) : NULL;
+    wasm_extern_vec_t exports = WASM_EMPTY_VEC, none = WASM_EMPTY_VEC;
+    wasm_instance_t *instance = NULL;
+    wasm_trap_t *trap = NULL;
+    size_t function_index = SIZE_MAX;
+    bool ok = module != NULL;
+    if (ok) {
+        wasm_importtype_vec_t imports;
+        wasm_exporttype_vec_t types;
+        wasm_module_imports(module, &imports);
+        ok = imports.size == 0;
+        wasm_importtype_vec_delete(&imports);
+        wasm_module_exports(module, &types);
+        for (size_t i = 0; i < types.size; ++i)
+            if (name_equal(wasm_exporttype_name(types.data[i]), entry))
+                function_index = i;
+        ok = ok && function_index != SIZE_MAX;
+        wasm_exporttype_vec_delete(&types);
+    }
+    if (ok) instance = wasm_instance_new(store, module, &none, &trap);
+    if (trap) { wasm_trap_delete(trap); trap = NULL; ok = false; }
+    if (ok && instance) {
+        wasm_instance_exports(instance, &exports);
+        wasm_func_t *function = wasm_extern_as_func(exports.data[function_index]);
+        wasm_functype_t *type = function ? wasm_func_type(function) : NULL;
+        const wasm_valtype_vec_t *params = type ? wasm_functype_params(type) : NULL;
+        const wasm_valtype_vec_t *results = type ? wasm_functype_results(type) : NULL;
+        ok = params && results && params->size == 2 && results->size == 1
+            && wasm_valtype_kind(params->data[0]) == WASM_I64
+            && wasm_valtype_kind(params->data[1]) == WASM_I64
+            && wasm_valtype_kind(results->data[0]) == WASM_I64;
+        for (size_t i = 0; ok && i < 2; ++i) {
+            wasm_val_t args_data[] = {{.kind = WASM_I64, .of.i64 = i ? 4 : 125},
+                {.kind = WASM_I64, .of.i64 = i ? 125 : 4}};
+            wasm_val_t result_data[1];
+            wasm_val_vec_t args = WASM_ARRAY_VEC(args_data);
+            wasm_val_vec_t result = WASM_ARRAY_VEC(result_data);
+            trap = wasm_func_call(function, &args, &result);
+            if (trap) { wasm_trap_delete(trap); trap = NULL; ok = false; }
+            else ok = result_data[0].kind == WASM_I64
+                && result_data[0].of.i64 == (i ? -121 : 121);
+        }
+        if (type) wasm_functype_delete(type);
+    } else ok = false;
+    wasm_extern_vec_delete(&exports);
+    if (instance) wasm_instance_delete(instance);
+    if (module) wasm_module_delete(module);
+    if (store) wasm_store_delete(store);
+    if (engine) wasm_engine_delete(engine);
+    return ok;
+}
+
+static void test_scalar_entry_input(size_t arity) {
     Pipeline p;
     SolDiagnostics d;
     SolWasmScalarOutput output;
@@ -423,8 +479,9 @@ static void test_scalar_entry_input(void) {
     FILE *file = fopen(source, "w");
     CHECK(file != NULL);
     if (!file) goto done;
-    int written = fprintf(file, "module example.input\n@entry\n"
-        "public function launch(n: Int64) -> Int64 effects { pure } { return n }\n");
+    int written = fprintf(file, "module example.input\n@entry\n%s\n", arity == 1
+        ? "public function launch(n: Int64) -> Int64 effects { pure } { return n }"
+        : "public function launch(left: Int64, right: Int64) -> Int64 effects { pure } { return left - right }");
     int closed = fclose(file);
     CHECK(written > 0 && closed == 0);
     if (written <= 0 || closed != 0) goto done;
@@ -441,17 +498,20 @@ static void test_scalar_entry_input(void) {
     CHECK(sol_validated_ir_entrypoint(validated, &entry));
     if (!sol_validated_ir_entrypoint(validated, &entry)) goto done;
     SolEntrypointParameterView sentinel = {123, "sentinel-name", "sentinel-capability"};
-    CHECK(!sol_validated_ir_entrypoint_parameter_at(validated, 0, &sentinel)
-        && sentinel.capability_definition == 123 && !strcmp(sentinel.name, "sentinel-name")
-        && !strcmp(sentinel.capability, "sentinel-capability"));
+    for (size_t i = 0; i < arity; ++i)
+        CHECK(!sol_validated_ir_entrypoint_parameter_at(validated, i, &sentinel)
+            && sentinel.capability_definition == 123 && !strcmp(sentinel.name, "sentinel-name")
+            && !strcmp(sentinel.capability, "sentinel-capability"));
     SolHostRegistry *registry = sol_host_registry_create(validated);
     CHECK(registry == NULL);
     sol_host_registry_free(registry);
-    SolInterpreterValue argument;
-    sol_interpreter_value_init(&argument);
-    CHECK(sol_interpreter_value_int64(&argument, 42));
+    SolInterpreterValue argument[2];
+    for (size_t i = 0; i < arity; ++i) {
+        sol_interpreter_value_init(&argument[i]);
+        CHECK(sol_interpreter_value_int64(&argument[i], 42));
+    }
     SolInterpreterRequest request = {.ir = &validated->ir, .callable = entry.callable,
-        .definition = SOL_IR_NONE, .arguments = &argument, .argument_count = 1};
+        .definition = SOL_IR_NONE, .arguments = argument, .argument_count = arity};
     SolInterpreterResult result;
     CHECK(!sol_interpret(&request, &result)
         && result.diagnostic.code == SOL_INTERPRETER_INVALID_REQUEST);
@@ -463,21 +523,26 @@ static void test_scalar_entry_input(void) {
         && result.diagnostic.code == SOL_INTERPRETER_INVALID_REQUEST
         && !strcmp(result.diagnostic.message, "scalar Wasm entry cannot be interpreted"));
     sol_interpreter_result_free(&result);
-    sol_interpreter_value_free(&argument);
+    for (size_t i = 0; i < arity; ++i) sol_interpreter_value_free(&argument[i]);
     bool built = pipeline_build_ir(&validated->ir, &d, &p, entry.callable,
         SOL_MIR_PROGRAM_ROOT_ENTRY);
     CHECK(built);
     if (!built) goto done;
     CHECK(p.n.entry_count == 1 && p.n.entries[0].signature < p.n.signature_count);
     if (p.n.entry_count != 1 || p.n.entries[0].signature >= p.n.signature_count) goto done;
-    CHECK(sol_mir_runtime_signature_is_single_owned_i64(&p.n,
+    CHECK(sol_mir_runtime_signature_is_owned_i64_scalars(&p.n,
         &p.n.signatures[p.n.entries[0].signature]));
+    const SolMirRuntimeSignature *signature = &p.n.signatures[p.n.entries[0].signature];
+    CHECK(signature->slots.count == arity);
+    for (size_t i = 0; i < signature->slots.count; ++i)
+        CHECK(p.n.signature_slots[signature->slots.offset + i].formal == i);
     CHECK(p.a.entry_root_count == 0 && p.a.requirement_count == 0
         && p.a.usage.grants == 0 && p.l.import_count == 0);
     SolWasmScalarBuildRequest request_wasm = {&p.l, directory, NULL};
     SolWasmScalarResult scalar = sol_wasm_scalar_build_scalar(&request_wasm, &output, &d);
     CHECK(scalar == SOL_WASM_SCALAR_OK);
     if (scalar != SOL_WASM_SCALAR_OK) goto done;
+    if (arity == 2) CHECK(invoke_two_inputs(&output.bytes, p.n.entries[0].symbol.bytes));
     size_t locals = output.usage.locals, nodes = output.usage.generated_nodes;
     CHECK(locals > 1 && nodes > 1);
     sol_wasm_scalar_output_free(&output);
@@ -518,7 +583,7 @@ done:
 #define test_limits_and_usage(...) SOL_TEST_RUN(test_limits_and_usage(__VA_ARGS__))
 #define test_call_scratch_limit(...) SOL_TEST_RUN(test_call_scratch_limit(__VA_ARGS__))
 #define test_final_acceptance(...) do { SOL_TEST_RUN(test_final_acceptance(__VA_ARGS__)); \
-    SOL_TEST_RUN(test_scalar_entry_input()); } while (0)
+    SOL_TEST_RUN(test_scalar_entry_input(1)); SOL_TEST_RUN(test_scalar_entry_input(2)); } while (0)
 #define test_allocation_sweep(...) SOL_TEST_RUN(test_allocation_sweep(__VA_ARGS__))
 #define test_fixture(...) SOL_TEST_RUN(test_fixture(__VA_ARGS__))
 #define test_rejections(...) SOL_TEST_RUN(test_rejections(__VA_ARGS__))

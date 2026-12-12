@@ -3028,7 +3028,7 @@ static bool sol_ir_plain_i64(const SolIr *ir, SolIrTypeId id) {
         && type->effect_parameter == SOL_IR_NONE;
 }
 
-bool sol_ir_entry_is_single_owned_i64(const SolIr *ir, SolIrCallableId id) {
+bool sol_ir_entry_is_owned_i64_scalars(const SolIr *ir, SolIrCallableId id) {
     if (!ir || !ir->callables || id >= ir->callable_count) return false;
     const SolIrCallable *callable = &ir->callables[id];
     if (!ir->definitions || callable->owner >= ir->definition_count
@@ -3036,15 +3036,21 @@ bool sol_ir_entry_is_single_owned_i64(const SolIr *ir, SolIrCallableId id) {
         || !ir->definitions[callable->owner].is_entrypoint
         || ir->definitions[callable->owner].callable != id
         || callable->kind != SOL_IR_CALLABLE_FUNCTION
-        || callable->parameters.count != 1
-        || callable->parameters.offset >= ir->root_count
+        || callable->parameters.count < 1 || callable->parameters.count > 2
+        || callable->parameters.offset > ir->root_count
+        || callable->parameters.count > ir->root_count - callable->parameters.offset
         || !ir->roots || !ir->locals || !sol_ir_plain_i64(ir, callable->result))
         return false;
-    SolIrLocalId local_id = ir->roots[callable->parameters.offset];
-    if (local_id >= ir->local_count) return false;
-    const SolIrLocal *local = &ir->locals[local_id];
-    return local->owner == callable->owner && local->kind == SOL_IR_LOCAL_PARAMETER
-        && local->access == SOL_ACCESS_OWNED && sol_ir_plain_i64(ir, local->type);
+    for (size_t i = 0; i < callable->parameters.count; ++i) {
+        SolIrLocalId local_id = ir->roots[callable->parameters.offset + i];
+        if (local_id >= ir->local_count
+            || (i != 0 && ir->roots[callable->parameters.offset] == local_id)) return false;
+        const SolIrLocal *local = &ir->locals[local_id];
+        if (local->owner != callable->owner || local->kind != SOL_IR_LOCAL_PARAMETER
+            || local->access != SOL_ACCESS_OWNED || !sol_ir_plain_i64(ir, local->type))
+            return false;
+    }
+    return true;
 }
 
 static bool sol_ir_type_shape_valid(const SolIr *ir, const SolIrType *type) {
@@ -5784,7 +5790,7 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
             return sol_ir_error(diagnostics, "IR entrypoint callable has an invalid ABI");
         }
         for (size_t parameter = 0; parameter < callable->parameters.count; ++parameter) {
-            if (sol_ir_entry_is_single_owned_i64(ir, definition->callable)) break;
+            if (sol_ir_entry_is_owned_i64_scalars(ir, definition->callable)) break;
             SolIrLocalId local = ir->roots[callable->parameters.offset + parameter];
             if (local >= ir->local_count || ir->locals[local].access != SOL_ACCESS_OWNED
                 || ir->locals[local].type >= ir->type_count

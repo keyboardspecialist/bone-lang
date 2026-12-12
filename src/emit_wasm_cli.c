@@ -187,8 +187,8 @@ int sol_cli_emit_wasm(const char *package_path, const char *output_path) {
     if (!sol_validated_ir_entrypoint(validated, &entry)
         || entry.result != SOL_ENTRYPOINT_RESULT_INT64
         || (entry.parameter_count != 0
-            && !sol_ir_entry_is_single_owned_i64(&validated->ir, entry.callable))) {
-        fprintf(stderr, "sol: emit-wasm: %s: requires @entry returning Int64 with zero parameters or one owned Int64 parameter\n",
+            && !sol_ir_entry_is_owned_i64_scalars(&validated->ir, entry.callable))) {
+        fprintf(stderr, "sol: emit-wasm: %s: requires @entry returning Int64 with zero parameters or one or two owned Int64 parameters\n",
             package_path);
         goto done;
     }

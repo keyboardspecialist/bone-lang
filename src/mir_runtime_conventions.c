@@ -406,20 +406,23 @@ static bool count_records(const SolMirConcreteProgram *c, unsigned char *indirec
             || image->parameter_accesses.count != image->parameter_types.count
             || image->parameter_accesses.count > m->access_count - image->parameter_accesses.offset)
             goto unsupported_entry;
+        bool all_capabilities = true;
+        bool all_scalars = image->parameter_types.count >= 1
+            && image->parameter_types.count <= 2
+            && image->result < r->recipe_count
+            && r->recipes[image->result].kind == SOL_MIR_RECIPE_INT64;
         for (size_t q = 0; q < image->parameter_types.count; ++q) {
             if (!build_event(1)) return false;
             SolMirRecipeId recipe
                 = m->type_ids[image->parameter_types.offset + q];
             if (recipe >= r->recipe_count
                 || m->accesses[image->parameter_accesses.offset + q]
-                    != SOL_ACCESS_OWNED
-                || (r->recipes[recipe].kind != SOL_MIR_RECIPE_CAPABILITY
-                    && !(image->parameter_types.count == 1
-                        && r->recipes[recipe].kind == SOL_MIR_RECIPE_INT64
-                        && image->result < r->recipe_count
-                        && r->recipes[image->result].kind == SOL_MIR_RECIPE_INT64)))
+                    != SOL_ACCESS_OWNED)
                 goto unsupported_entry;
+            all_capabilities = all_capabilities && r->recipes[recipe].kind == SOL_MIR_RECIPE_CAPABILITY;
+            all_scalars = all_scalars && r->recipes[recipe].kind == SOL_MIR_RECIPE_INT64;
         }
+        if (!all_capabilities && !all_scalars) goto unsupported_entry;
         if (image->result >= r->recipe_count
             || (r->recipes[image->result].kind != SOL_MIR_RECIPE_UNIT
                 && r->recipes[image->result].kind != SOL_MIR_RECIPE_INT64))
@@ -1468,7 +1471,7 @@ static bool populate_entries(Builder *builder) {
         SolMirRuntimeSignatureId signature = export_->callable;
         if (signature >= out->signature_count) return false;
         const SolMirRuntimeSignature *sig = &out->signatures[signature];
-        bool scalar_entry = sol_mir_runtime_signature_is_single_owned_i64(out, sig);
+        bool scalar_entry = sol_mir_runtime_signature_is_owned_i64_scalars(out, sig);
         if (sig->slots.count != 0) {
             if (sig->slots.offset > out->signature_slot_count
                 || sig->slots.count > out->signature_slot_count - sig->slots.offset)
