@@ -141,7 +141,10 @@ Alternatively, one `ensures { result >= <Int64 literal> }` may check the
 computed `Int64` result of a two-input entry without calls. A call-free,
 single-postcondition entry also supports `result >= old(formal)` for one
 owned `Int64` formal: its value is captured once at entry and discarded on
-success or failure. Other snapshot expressions and combinations remain unsupported.
+success or failure. That snapshot postcondition also supports a call-free pair
+with `requires { formal >= 0 }` on the same formal. Capture occurs only after
+the precondition succeeds; precondition failures neither capture nor discard it.
+Other snapshot expressions and combinations remain unsupported.
 A false postcondition returns the sentinel and publishes ensure-violation
 code 14; arithmetic failures retain their earlier failure packet. The literal
 postcondition may be paired with one supported single-comparison precondition;

@@ -69,6 +69,8 @@ file(MAKE_DIRECTORY "${TEST_DIR}/checked_price" "${TEST_DIR}/unsupported_price"
     "${TEST_DIR}/invoice" "${TEST_DIR}/ensure_gt" "${TEST_DIR}/mixed_contracts"
     "${TEST_DIR}/mixed_compound" "${TEST_DIR}/helper_invoice" "${TEST_DIR}/two_helpers"
     "${TEST_DIR}/account_credit" "${TEST_DIR}/computed_old"
+    "${TEST_DIR}/requires_old" "${TEST_DIR}/requires_old_other" "${TEST_DIR}/requires_old_compound"
+    "${TEST_DIR}/requires_old_computed" "${TEST_DIR}/requires_old_multiple" "${TEST_DIR}/requires_old_helper"
     "${TEST_DIR}/unit_price_guard" "${TEST_DIR}/unguarded_unreachable"
     "${TEST_DIR}/guard_if_lookalike" "${TEST_DIR}/two_statement_guards")
 file(WRITE "${TEST_DIR}/checked_price/main.sol"
@@ -119,6 +121,18 @@ file(WRITE "${TEST_DIR}/account_credit/main.sol"
     "module example.account_credit\n@entry\npublic function launch(balance: Int64, credit: Int64) -> Int64 effects { pure } ensures { result >= old(balance) } { return balance + credit }\n")
 file(WRITE "${TEST_DIR}/computed_old/main.sol"
     "module example.computed_old\n@entry\npublic function launch(balance: Int64, credit: Int64) -> Int64 effects { pure } ensures { result >= old(balance) + 1 } { return balance + credit }\n")
+file(WRITE "${TEST_DIR}/requires_old/main.sol"
+    "module example.account_credit\n@entry\npublic function launch(balance: Int64, credit: Int64) -> Int64 effects { pure } requires { balance >= 0 } ensures { result >= old(balance) } { return balance + credit }\n")
+file(WRITE "${TEST_DIR}/requires_old_other/main.sol"
+    "module example.requires_old_other\n@entry\npublic function launch(balance: Int64, credit: Int64) -> Int64 effects { pure } requires { credit >= 0 } ensures { result >= old(balance) } { return balance + credit }\n")
+file(WRITE "${TEST_DIR}/requires_old_compound/main.sol"
+    "module example.requires_old_compound\n@entry\npublic function launch(balance: Int64, credit: Int64) -> Int64 effects { pure } requires { balance >= 0 && credit >= 0 } ensures { result >= old(balance) } { return balance + credit }\n")
+file(WRITE "${TEST_DIR}/requires_old_computed/main.sol"
+    "module example.requires_old_computed\n@entry\npublic function launch(balance: Int64, credit: Int64) -> Int64 effects { pure } requires { balance >= 0 } ensures { result >= old(balance) + 1 } { return balance + credit }\n")
+file(WRITE "${TEST_DIR}/requires_old_multiple/main.sol"
+    "module example.requires_old_multiple\n@entry\npublic function launch(balance: Int64, credit: Int64) -> Int64 effects { pure } requires { balance >= 0 } ensures { result >= old(balance) + old(credit) } { return balance + credit }\n")
+file(WRITE "${TEST_DIR}/requires_old_helper/main.sol"
+    "module example.requires_old_helper\nfunction add(balance: Int64, credit: Int64) -> Int64 effects { pure } { return balance + credit }\n@entry\npublic function launch(balance: Int64, credit: Int64) -> Int64 effects { pure } requires { balance >= 0 } ensures { result >= old(balance) } { return add(balance, credit) }\n")
 file(WRITE "${TEST_DIR}/unit_price_guard/main.sol"
     "module example.unit_price_guard\n@entry\npublic function launch(total: Int64, units: Int64) -> Int64 effects { pure } { require units > 0 else { unreachable because { true } } return total / units }\n")
 file(WRITE "${TEST_DIR}/unguarded_unreachable/main.sol"
@@ -138,8 +152,46 @@ run_case(invoice 0 "${TEST_DIR}/invoice" -o "${TEST_DIR}/invoice.wasm")
 run_case(mixed_contracts 0 "${TEST_DIR}/mixed_contracts" -o "${TEST_DIR}/mixed_contracts.wasm")
 run_case(helper_invoice 0 "${TEST_DIR}/helper_invoice" -o "${TEST_DIR}/helper_invoice.wasm")
 run_case(account_credit 0 "${TEST_DIR}/account_credit" -o "${TEST_DIR}/account_credit.wasm")
+run_case(requires_old 0 "${TEST_DIR}/requires_old" -o "${TEST_DIR}/requires_old.wasm")
+foreach(case IN ITEMS pre post overflow success)
+    if(case STREQUAL "pre")
+        set(a -9223372036854775808)
+        set(b -1)
+        set(expected_exit 1)
+        set(category SOL-RUNTIME-REQUIRE-VIOLATION)
+    elseif(case STREQUAL "post")
+        set(a 500)
+        set(b -25)
+        set(expected_exit 1)
+        set(category SOL-RUNTIME-ENSURE-VIOLATION)
+    elseif(case STREQUAL "overflow")
+        set(a 9223372036854775807)
+        set(b 1)
+        set(expected_exit 1)
+        set(category SOL-RUNTIME-INTEGER-OVERFLOW)
+    else()
+        set(a 500)
+        set(b 125)
+        set(expected_exit 0)
+        set(category "")
+    endif()
+    execute_process(COMMAND "${SOL_EXECUTABLE}" run "--i64=${a}" "--i64=${b}" "${TEST_DIR}/requires_old"
+        RESULT_VARIABLE native_result OUTPUT_VARIABLE native_out ERROR_VARIABLE native_err)
+    file(WRITE "${TEST_DIR}/requires_old_native_${case}.stdout" "${native_out}")
+    file(WRITE "${TEST_DIR}/requires_old_native_${case}.stderr" "${native_err}")
+    if(NOT "${native_result}" STREQUAL "${expected_exit}")
+        message(FATAL_ERROR "requires-old native ${case}: ${native_result} ${native_out} ${native_err}")
+    endif()
+    if(case STREQUAL "success")
+        if(NOT native_out STREQUAL "625\n" OR NOT native_err STREQUAL "")
+            message(FATAL_ERROR "requires-old native success: ${native_out} ${native_err}")
+        endif()
+    elseif(NOT native_out STREQUAL "" OR NOT native_err MATCHES "${category}")
+        message(FATAL_ERROR "requires-old native ${case}: ${native_out} ${native_err}")
+    endif()
+endforeach()
 run_case(unit_price_guard 0 "${TEST_DIR}/unit_price_guard" -o "${TEST_DIR}/unit_price_guard.wasm")
-foreach(shape IN ITEMS and_or and_nested and_computed or_computed or_lookalike ensure_gt mixed_compound two_helpers computed_old unguarded_unreachable guard_if_lookalike two_statement_guards)
+foreach(shape IN ITEMS and_or and_nested and_computed or_computed or_lookalike ensure_gt mixed_compound two_helpers computed_old requires_old_other requires_old_compound requires_old_computed requires_old_multiple requires_old_helper unguarded_unreachable guard_if_lookalike two_statement_guards)
     run_case(${shape} 1 "${TEST_DIR}/${shape}" -o "${TEST_DIR}/${shape}.wasm")
     if(NOT ${shape}_error MATCHES "unsupported scalar Wasm closure"
         OR EXISTS "${TEST_DIR}/${shape}.wasm")
@@ -213,6 +265,14 @@ if(DEFINED ENV{SOL_TEST_WASM_DIS} AND NOT "$ENV{SOL_TEST_WASM_DIS}" STREQUAL "")
         message(FATAL_ERROR "expected four terminal snapshot clears in account credit WAT, got ${clear_count}")
     endif()
     message(STATUS "verified account credit snapshot local ${snapshot_local}: ${TEST_DIR}/account_credit.wat")
+    execute_process(COMMAND "$ENV{SOL_TEST_WASM_DIS}" "${TEST_DIR}/requires_old.wasm"
+        -o "${TEST_DIR}/requires_old.wat"
+        RESULT_VARIABLE dis_result OUTPUT_VARIABLE dis_out ERROR_VARIABLE dis_err)
+    file(WRITE "${TEST_DIR}/requires_old_dis.stdout" "${dis_out}")
+    file(WRITE "${TEST_DIR}/requires_old_dis.stderr" "${dis_err}")
+    if(NOT "${dis_result}" STREQUAL "0")
+        message(FATAL_ERROR "requires-old wasm-dis failed: ${dis_result} ${dis_out} ${dis_err}")
+    endif()
 endif()
 foreach(shape IN ITEMS strict_duplicate strict_computed)
     run_case(${shape} 1 "${TEST_DIR}/${shape}" -o "${TEST_DIR}/${shape}.wasm")
@@ -468,6 +528,56 @@ assert.strictEqual(account.run(500n, 125n), 625n);
 assert.strictEqual(account.code.value, 0);
 assert.strictEqual(account.site.value, 0);
 console.log(`account credit: ensure 14/${accountPost}, zero 500/0/0, overflow 2/${accountOverflow}, success 625/0/0`);
+const guardedAccount = load(process.argv[14]);
+const guardedSites = [];
+for (const [a, b, value, expectedCode] of [
+    [-9223372036854775808n, -1n, 0n, 13],
+    [500n, -25n, 0n, 14],
+    [9223372036854775807n, 1n, 0n, 2],
+    [500n, 125n, 625n, 0]]) {
+    assert.strictEqual(guardedAccount.run(a, b), value);
+    assert.strictEqual(guardedAccount.code.value, expectedCode);
+    if (expectedCode) {
+        assert.ok(guardedAccount.site.value > 0);
+        guardedSites.push(guardedAccount.site.value);
+    } else assert.strictEqual(guardedAccount.site.value, 0);
+    console.log(`requires-old: ${value}/${guardedAccount.code.value}/${guardedAccount.site.value}`);
+}
+assert.strictEqual(new Set(guardedSites).size, 3);
+if (process.argv[15] !== '-') {
+    const wat = fs.readFileSync(process.argv[15], 'utf8');
+    const sections = wat.split('   (if\n    (i32.eq\n');
+    const blocks = new Map();
+    let pc;
+    for (const section of sections.slice(1)) {
+        const header = section.match(/^\s*\(local.get \$(\d+)\)\s*\(i32.const (\d+)\)/);
+        assert.ok(header);
+        if (pc === undefined) pc = header[1];
+        assert.strictEqual(header[1], pc);
+        blocks.set(Number(header[2]), section);
+    }
+    assert.strictEqual(blocks.size, 8);
+    const flat = n => blocks.get(n).replace(/\s+/g, '');
+    const entry = flat(0), capture = flat(2);
+    const formal = entry.match(/\(local.set\$(\d+)\(local.get\$0\)\)/)[1];
+    const snapshot = capture.match(new RegExp(`\\(local.set\\$(\\d+)\\(local.get\\$${formal}\\)\\)`))[1];
+    assert.notStrictEqual(snapshot, formal);
+    assert.ok(entry.includes(`(i64.ge_s(local.get$0)(i64.const0))(then(local.set$${pc}(i32.const2))(br$label))(else`));
+    assert.ok(entry.includes(`(local.set$${pc}(i32.const3))(br$label)`));
+    assert.ok(!entry.includes(`local.set$${snapshot}`));
+    for (const n of [3, 4]) {
+        assert.ok(!flat(n).includes(`(local.get$${snapshot})`));
+        assert.ok(!flat(n).includes(`(local.set$${snapshot}(`));
+    }
+    assert.ok(flat(1).includes(`(local.get$${snapshot})`));
+    assert.ok(flat(1).includes(`(local.set$${pc}(i32.const5))(br$label)`));
+    assert.ok(flat(1).includes(`(local.set$${pc}(i32.const6))(br$label)`));
+    assert.ok(capture.includes(`(local.set$${pc}(i32.const1))(br$label)`));
+    for (const n of [2, 5, 6, 7])
+        assert.ok(flat(n).includes(`(local.set$${snapshot}(i64.const0))`));
+    assert.strictEqual((wat.match(new RegExp(`\\(local.set \\$${snapshot}\\s*\\(i64.const 0\\)`, 'g')) || []).length, 4);
+    console.log(`requires-old WAT: pc ${pc}; success 2 capture ${snapshot}; violation 3 and resume 4 do not touch it; postcapture exits clear it`);
+}
 const unitPrice = load(process.argv[12]);
 assert.strictEqual(unitPrice.run(1000n, 0n), 0n);
 assert.strictEqual(unitPrice.code.value, 12);
@@ -490,6 +600,11 @@ for (const [subtotal, discount, expected] of [[7200n, 500n, 6700n], [5600n, 200n
     console.log(`shared invoice: ${result}/0/0`);
 }
 ]=])
+    if(DEFINED ENV{SOL_TEST_WASM_DIS} AND NOT "$ENV{SOL_TEST_WASM_DIS}" STREQUAL "")
+        set(requires_old_wat "${TEST_DIR}/requires_old.wat")
+    else()
+        set(requires_old_wat "-")
+    endif()
     execute_process(COMMAND ${node_command} "${TEST_DIR}/withdrawal.js"
         "${TEST_DIR}/withdrawal.wasm" "${TEST_DIR}/reversed_withdrawal.wasm"
         "${TEST_DIR}/duration.wasm" "${TEST_DIR}/strict_literal.wasm"
@@ -501,6 +616,8 @@ for (const [subtotal, discount, expected] of [[7200n, 500n, 6700n], [5600n, 200n
         "${TEST_DIR}/account_credit.wasm"
         "${TEST_DIR}/unit_price_guard.wasm"
         "${TEST_DIR}/shared_invoice.wasm"
+        "${TEST_DIR}/requires_old.wasm"
+        "${requires_old_wat}"
         RESULT_VARIABLE withdrawal_node_result OUTPUT_VARIABLE withdrawal_node_out
         ERROR_VARIABLE withdrawal_node_err)
     file(WRITE "${TEST_DIR}/withdrawal_node.stdout" "${withdrawal_node_out}")
