@@ -223,6 +223,7 @@ boundaries remain solely in TODO.
 | Document | How to use it |
 | --- | --- |
 | [TODO](TODO.md) | Sole live work status, dependencies, acceptance criteria, and execution cursor |
+| [Language feature status](docs/feature-status.md) | Dated interpreter, MIR, and public scalar Wasm implementation baseline |
 | [Compiler status](docs/compiler-status.md) | Detailed `6ec4ba9` snapshot plus current-worktree P2.7-P4.3 addenda: compiler boundaries, runtime-lowered ownership, Wasm probe/emitter validation, and limitations |
 | [Wasm toolchain](docs/wasm-toolchain.md) | P4.1-P4.3 technical authority: Binaryen/Wasmtime versions, opt-in root-only configuration, probe and scalar-emitter contracts, validation, and provenance limits |
 | [Project analysis](docs/project-analysis.md) | Dated document-based assessment and proposed maintenance-workflow evaluation, not a fresh implementation audit |
