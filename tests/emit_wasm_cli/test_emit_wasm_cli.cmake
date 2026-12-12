@@ -58,6 +58,17 @@ if(NOT WASM_ENABLED)
 endif()
 
 run_case(price 0 "${TEST_DIR}/price" -o "${TEST_DIR}/price.wasm")
+file(MAKE_DIRECTORY "${TEST_DIR}/checked_price" "${TEST_DIR}/unsupported_price")
+file(WRITE "${TEST_DIR}/checked_price/main.sol"
+    "module example.checked_price\n@entry\npublic function launch(price: Int64, quantity: Int64) -> Int64 effects { pure } requires { quantity >= 0 } { return price * quantity }\n")
+file(WRITE "${TEST_DIR}/unsupported_price/main.sol"
+    "module example.unsupported_price\n@entry\npublic function launch(price: Int64, quantity: Int64) -> Int64 effects { pure } requires { quantity + 1 >= 0 } { return price * quantity }\n")
+run_case(checked_price 0 "${TEST_DIR}/checked_price" -o "${TEST_DIR}/checked_price.wasm")
+run_case(unsupported_price 1 "${TEST_DIR}/unsupported_price" -o "${TEST_DIR}/unsupported_price.wasm")
+if(NOT unsupported_price_error MATCHES "unsupported scalar Wasm closure"
+    OR EXISTS "${TEST_DIR}/unsupported_price.wasm")
+    message(FATAL_ERROR "unsupported price rejection mismatch: ${unsupported_price_error}")
+endif()
 if(DEFINED ENV{SOL_TEST_NODE_COMMAND} AND NOT "$ENV{SOL_TEST_NODE_COMMAND}" STREQUAL "")
     file(WRITE "${TEST_DIR}/price.js" [=[
 const fs = require('fs');
@@ -87,6 +98,35 @@ for (const [price, quantity, expected] of [[125n, 4n, 500n], [300n, 3n, 900n]]) 
     message(STATUS "price Node output:\n${node_out}price scratch: ${TEST_DIR}")
     if(NOT "${node_result}" STREQUAL "0" OR NOT node_out STREQUAL "500\n900\n")
         message(FATAL_ERROR "price Node failed: ${node_result} ${node_out} ${node_err}")
+    endif()
+    file(WRITE "${TEST_DIR}/checked_price.js" [=[
+const fs = require('fs');
+const assert = require('assert');
+const module_ = new WebAssembly.Module(fs.readFileSync(process.argv[2]));
+assert.strictEqual(WebAssembly.Module.imports(module_).length, 0);
+const functions = WebAssembly.Module.exports(module_).filter(e => e.kind === 'function');
+assert.strictEqual(functions.length, 1);
+const instance = new WebAssembly.Instance(module_);
+const run = instance.exports[functions[0].name];
+const code = instance.exports['sol.p42.failure_code.unstable'];
+const site = instance.exports['sol.p42.failure_site.unstable'];
+assert.strictEqual(run.length, 2);
+assert.strictEqual(run(-9223372036854775808n, -1n), 0n);
+assert.strictEqual(code.value, 13);
+assert.notStrictEqual(site.value, 0);
+console.log(`rejected: ${code.value}/${site.value}`);
+assert.strictEqual(run(125n, 4n), 500n);
+assert.strictEqual(code.value, 0);
+assert.strictEqual(site.value, 0);
+console.log('accepted: 500/0/0');
+]=])
+    execute_process(COMMAND ${node_command} "${TEST_DIR}/checked_price.js" "${TEST_DIR}/checked_price.wasm"
+        RESULT_VARIABLE checked_node_result OUTPUT_VARIABLE checked_node_out ERROR_VARIABLE checked_node_err)
+    file(WRITE "${TEST_DIR}/checked_node.stdout" "${checked_node_out}")
+    file(WRITE "${TEST_DIR}/checked_node.stderr" "${checked_node_err}")
+    message(STATUS "checked price Node output:\n${checked_node_out}checked price scratch: ${TEST_DIR}")
+    if(NOT "${checked_node_result}" STREQUAL "0")
+        message(FATAL_ERROR "checked price Node failed: ${checked_node_result} ${checked_node_out} ${checked_node_err}")
     endif()
 endif()
 
