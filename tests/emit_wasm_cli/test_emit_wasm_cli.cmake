@@ -63,7 +63,8 @@ file(MAKE_DIRECTORY "${TEST_DIR}/checked_price" "${TEST_DIR}/unsupported_price"
     "${TEST_DIR}/duration" "${TEST_DIR}/strict_literal"
     "${TEST_DIR}/strict_duplicate" "${TEST_DIR}/strict_computed"
     "${TEST_DIR}/and_withdrawal" "${TEST_DIR}/and_or"
-    "${TEST_DIR}/and_nested" "${TEST_DIR}/and_computed")
+    "${TEST_DIR}/and_nested" "${TEST_DIR}/and_computed" "${TEST_DIR}/discount"
+    "${TEST_DIR}/or_computed" "${TEST_DIR}/or_lookalike")
 file(WRITE "${TEST_DIR}/checked_price/main.sol"
     "module example.checked_price\n@entry\npublic function launch(price: Int64, quantity: Int64) -> Int64 effects { pure } requires { quantity >= 0 } { return price * quantity }\n")
 file(WRITE "${TEST_DIR}/unsupported_price/main.sol"
@@ -85,18 +86,25 @@ file(WRITE "${TEST_DIR}/strict_computed/main.sol"
 file(WRITE "${TEST_DIR}/and_withdrawal/main.sol"
     "module example.and_withdrawal\n@entry\npublic function launch(balance: Int64, withdrawal: Int64) -> Int64 effects { pure } requires { withdrawal > 0 && balance >= withdrawal } { return balance - withdrawal }\n")
 file(WRITE "${TEST_DIR}/and_or/main.sol"
-    "module example.and_or\n@entry\npublic function launch(balance: Int64, withdrawal: Int64) -> Int64 effects { pure } requires { withdrawal > 0 || balance >= withdrawal } { return balance - withdrawal }\n")
+    "module example.and_or\n@entry\npublic function launch(balance: Int64, withdrawal: Int64) -> Int64 effects { pure } requires { withdrawal > 0 || balance >= withdrawal || balance > 0 } { return balance - withdrawal }\n")
 file(WRITE "${TEST_DIR}/and_nested/main.sol"
     "module example.and_nested\n@entry\npublic function launch(balance: Int64, withdrawal: Int64) -> Int64 effects { pure } requires { withdrawal > 0 && balance >= withdrawal && balance > 0 } { return balance - withdrawal }\n")
 file(WRITE "${TEST_DIR}/and_computed/main.sol"
     "module example.and_computed\n@entry\npublic function launch(balance: Int64, withdrawal: Int64) -> Int64 effects { pure } requires { withdrawal > 0 && balance + 1 >= withdrawal } { return balance - withdrawal }\n")
+file(WRITE "${TEST_DIR}/discount/main.sol"
+    "module example.discount\n@entry\npublic function launch(subtotal: Int64, loyalty: Int64) -> Int64 effects { pure } requires { subtotal >= 10000 || loyalty >= 12 } { return subtotal - subtotal / 10 }\n")
+file(WRITE "${TEST_DIR}/or_computed/main.sol"
+    "module example.or_computed\n@entry\npublic function launch(subtotal: Int64, loyalty: Int64) -> Int64 effects { pure } requires { subtotal >= 10000 || loyalty + 1 >= 12 } { return subtotal }\n")
+file(WRITE "${TEST_DIR}/or_lookalike/main.sol"
+    "module example.or_lookalike\n@entry\npublic function launch(subtotal: Int64, loyalty: Int64) -> Int64 effects { pure } requires { if subtotal >= 10000 { true } else { loyalty >= 12 } } { return subtotal }\n")
 run_case(checked_price 0 "${TEST_DIR}/checked_price" -o "${TEST_DIR}/checked_price.wasm")
 run_case(withdrawal 0 "${TEST_DIR}/withdrawal" -o "${TEST_DIR}/withdrawal.wasm")
 run_case(reversed_withdrawal 0 "${TEST_DIR}/reversed_withdrawal" -o "${TEST_DIR}/reversed_withdrawal.wasm")
 run_case(duration 0 "${TEST_DIR}/duration" -o "${TEST_DIR}/duration.wasm")
 run_case(strict_literal 0 "${TEST_DIR}/strict_literal" -o "${TEST_DIR}/strict_literal.wasm")
 run_case(and_withdrawal 0 "${TEST_DIR}/and_withdrawal" -o "${TEST_DIR}/and_withdrawal.wasm")
-foreach(shape IN ITEMS and_or and_nested and_computed)
+run_case(discount 0 "${TEST_DIR}/discount" -o "${TEST_DIR}/discount.wasm")
+foreach(shape IN ITEMS and_or and_nested and_computed or_computed or_lookalike)
     run_case(${shape} 1 "${TEST_DIR}/${shape}" -o "${TEST_DIR}/${shape}.wasm")
     if(NOT ${shape}_error MATCHES "unsupported scalar Wasm closure"
         OR EXISTS "${TEST_DIR}/${shape}.wasm")
@@ -119,6 +127,21 @@ if(DEFINED ENV{SOL_TEST_WASM_DIS} AND NOT "$ENV{SOL_TEST_WASM_DIS}" STREQUAL "")
         message(FATAL_ERROR "missing exact lazy AND subtree in ${TEST_DIR}/and_withdrawal.wat")
     endif()
     message(STATUS "verified lazy AND WAT: ${TEST_DIR}/and_withdrawal.wat")
+    execute_process(COMMAND "$ENV{SOL_TEST_WASM_DIS}" "${TEST_DIR}/discount.wasm"
+        -o "${TEST_DIR}/discount.wat"
+        RESULT_VARIABLE dis_result OUTPUT_VARIABLE dis_out ERROR_VARIABLE dis_err)
+    file(WRITE "${TEST_DIR}/discount_dis.stdout" "${dis_out}")
+    file(WRITE "${TEST_DIR}/discount_dis.stderr" "${dis_err}")
+    if(NOT "${dis_result}" STREQUAL "0")
+        message(FATAL_ERROR "discount wasm-dis failed: ${dis_result} ${dis_out} ${dis_err}")
+    endif()
+    file(READ "${TEST_DIR}/discount.wat" wat)
+    string(REGEX REPLACE "[ \n\r\t]+" "" flat_wat "${wat}")
+    string(FIND "${flat_wat}" [=[(if(resulti32)(i64.ge_s(local.get$0)(i64.const10000))(then(i32.const1))(else(i64.ge_s(local.get$1)(i64.const12))))]=] or_subtree)
+    if(or_subtree EQUAL -1)
+        message(FATAL_ERROR "missing exact lazy OR subtree in ${TEST_DIR}/discount.wat")
+    endif()
+    message(STATUS "verified lazy OR WAT: ${TEST_DIR}/discount.wat")
 endif()
 foreach(shape IN ITEMS strict_duplicate strict_computed)
     run_case(${shape} 1 "${TEST_DIR}/${shape}" -o "${TEST_DIR}/${shape}.wasm")
@@ -285,11 +308,24 @@ assert.strictEqual(and.run(500n, 125n), 375n);
 assert.strictEqual(and.code.value, 0);
 assert.strictEqual(and.site.value, 0);
 console.log(`AND: rejected three 13/${andSite}; accepted 0, 375`);
+const discount = load(process.argv[7]);
+assert.strictEqual(discount.run(5000n, 6n), 0n);
+assert.strictEqual(discount.code.value, 13);
+assert.ok(discount.site.value > 0);
+const discountSite = discount.site.value;
+for (const [subtotal, loyalty, expected] of
+    [[10000n, 0n, 9000n], [5000n, 12n, 4500n], [12000n, 24n, 10800n]]) {
+    assert.strictEqual(discount.run(subtotal, loyalty), expected);
+    assert.strictEqual(discount.code.value, 0);
+    assert.strictEqual(discount.site.value, 0);
+}
+console.log(`OR: rejected 13/${discountSite}; accepted 9000, 4500, 10800`);
 ]=])
     execute_process(COMMAND ${node_command} "${TEST_DIR}/withdrawal.js"
         "${TEST_DIR}/withdrawal.wasm" "${TEST_DIR}/reversed_withdrawal.wasm"
         "${TEST_DIR}/duration.wasm" "${TEST_DIR}/strict_literal.wasm"
         "${TEST_DIR}/and_withdrawal.wasm"
+        "${TEST_DIR}/discount.wasm"
         RESULT_VARIABLE withdrawal_node_result OUTPUT_VARIABLE withdrawal_node_out
         ERROR_VARIABLE withdrawal_node_err)
     file(WRITE "${TEST_DIR}/withdrawal_node.stdout" "${withdrawal_node_out}")

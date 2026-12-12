@@ -417,6 +417,7 @@ typedef struct {
 
 typedef struct {
     bool present;
+    bool short_circuit_or;
     size_t image, block, body, site, violation_block, failure_block;
     size_t comparison_count;
     ScalarComparison comparisons[2];
@@ -630,13 +631,17 @@ static bool scalar_requires(const SolWasmScalarBuildRequest *request, ScalarRequ
             || ir->obligations[ctx->obligation].predicate >= ir->expression_count)
             return false;
         const SolIrExpression *root = &ir->expressions[ir->obligations[ctx->obligation].predicate];
-        if (root->kind != SOL_IR_EXPR_BINARY || root->as.binary.operator_kind != SOL_TOKEN_AMP_AMP
+        if (root->kind != SOL_IR_EXPR_BINARY
+            || (root->as.binary.operator_kind != SOL_TOKEN_AMP_AMP
+                && root->as.binary.operator_kind != SOL_TOKEN_PIPE_PIPE)
             || !scalar_predicate_block(owner, body, body->entry, 0, 2, SOL_MIR_PREDICATE_TERM_BRANCH)
             || !scalar_comparison(owner, body, signature, body->entry, pb->terminator.condition,
                 &out->comparisons[0], &values, &inputs)) return false;
+        bool is_or = root->as.binary.operator_kind == SOL_TOKEN_PIPE_PIPE;
         size_t e0 = pb->terminator.true_edge, e1 = pb->terminator.false_edge;
         if (e0 >= o->predicate_edge_count || e1 >= o->predicate_edge_count || e0 == e1) return false;
-        size_t right_block = o->predicate_edges[e0].target, shortcut = o->predicate_edges[e1].target;
+        size_t right_block = o->predicate_edges[is_or ? e1 : e0].target;
+        size_t shortcut = o->predicate_edges[is_or ? e0 : e1].target;
         if (right_block == body->entry || shortcut == body->entry || right_block == shortcut
             || !scalar_predicate_block(owner, body, right_block, 1, 1, SOL_MIR_PREDICATE_TERM_JUMP)
             || !scalar_predicate_block(owner, body, shortcut, 1, 1, SOL_MIR_PREDICATE_TERM_JUMP)) return false;
@@ -659,33 +664,34 @@ static bool scalar_requires(const SolWasmScalarBuildRequest *request, ScalarRequ
             || parameter->definition != 0 || parameter->recipe != body->output_recipe
             || sb->parameters.count != 0 || sb->instructions.count != 1
             || sb->instructions.offset >= o->predicate_instruction_count) return false;
-        size_t false_id = sb->instructions.offset;
-        const SolMirPredicateInstruction *f = &o->predicate_instructions[false_id];
-        if (false_id >= owner->predicate_instruction_count
-            || owner->predicate_instructions[false_id].state != SOL_MIR_RUNTIME_LOWERED_PRESENT
-            || owner->predicate_instructions[false_id].body != 0
-            || owner->predicate_instructions[false_id].block != shortcut
-            || owner->predicate_instructions[false_id].instruction != false_id
-            || owner->predicate_instructions[false_id].kind != SOL_MIR_PREDICATE_INST_BOOL
-            || f->kind != SOL_MIR_PREDICATE_INST_BOOL || f->boolean
+        size_t shortcut_id = sb->instructions.offset;
+        const SolMirPredicateInstruction *f = &o->predicate_instructions[shortcut_id];
+        if (shortcut_id >= owner->predicate_instruction_count
+            || owner->predicate_instructions[shortcut_id].state != SOL_MIR_RUNTIME_LOWERED_PRESENT
+            || owner->predicate_instructions[shortcut_id].body != 0
+            || owner->predicate_instructions[shortcut_id].block != shortcut
+            || owner->predicate_instructions[shortcut_id].instruction != shortcut_id
+            || owner->predicate_instructions[shortcut_id].kind != SOL_MIR_PREDICATE_INST_BOOL
+            || f->kind != SOL_MIR_PREDICATE_INST_BOOL || f->boolean != is_or
             || f->block != shortcut || f->recipe != body->output_recipe
             || f->failures != SOL_MIR_OPERATION_FAILURE_NONE
             || !scalar_mark(f->result, body->values.offset, body->values.count, &values)) return false;
         const SolMirPredicateValue *fv = &o->predicate_values[f->result];
         if (fv->kind != SOL_MIR_PREDICATE_VALUE_INSTRUCTION || fv->block != shortcut
-            || fv->definition != false_id || fv->recipe != body->output_recipe) return false;
+            || fv->definition != shortcut_id || fv->recipe != body->output_recipe) return false;
         if (o->predicate_edges[e2].arguments.count != 1
             || o->predicate_edges[e2].arguments.offset >= o->predicate_edge_value_count) return false;
         size_t right_value = o->predicate_edge_values[o->predicate_edges[e2].arguments.offset];
         if (!scalar_comparison(owner, body, signature, right_block, right_value,
                 &out->comparisons[1], &values, &inputs)
-            || !scalar_predicate_edge(owner, e0, body->entry, right_block, 0, 0, 0)
-            || !scalar_predicate_edge(owner, e1, body->entry, shortcut, 1, 0, 0)
+            || !scalar_predicate_edge(owner, e0, body->entry, is_or ? shortcut : right_block, 0, 0, 0)
+            || !scalar_predicate_edge(owner, e1, body->entry, is_or ? right_block : shortcut, 1, 0, 0)
             || !scalar_predicate_edge(owner, e2, right_block, return_block, 0, 1, right_value)
             || !scalar_predicate_edge(owner, e3, shortcut, return_block, 0, 1, f->result)
             || pb->instructions.count + rb->instructions.count + sb->instructions.count
                 != o->predicate_instruction_count) return false;
         out->comparison_count = 2;
+        out->short_circuit_or = is_or;
     }
     if (values != (1u << body->values.count) - 1u
         || inputs != (1u << body->inputs.count) - 1u) return false;
@@ -2645,9 +2651,12 @@ static bool scalar_contract_emit(const ScalarFunction *function, size_t block,
     if (!condition) return false;
     if (r->comparison_count == 2) {
         BinaryenExpressionRef right = scalar_comparison_emit(function, &r->comparisons[1]);
-        BinaryenExpressionRef zero = BinaryenConst(function->module, BinaryenLiteralInt32(0));
-        if (!right || !zero) return false;
-        condition = BinaryenIf(function->module, condition, right, zero);
+        BinaryenExpressionRef shortcut = BinaryenConst(function->module,
+            BinaryenLiteralInt32(r->short_circuit_or ? 1 : 0));
+        if (!right || !shortcut) return false;
+        condition = r->short_circuit_or
+            ? BinaryenIf(function->module, condition, shortcut, right)
+            : BinaryenIf(function->module, condition, right, shortcut);
     }
     return condition && scalar_nodes_push(nodes, BinaryenIf(function->module, condition, yes_body, no_body));
 }
