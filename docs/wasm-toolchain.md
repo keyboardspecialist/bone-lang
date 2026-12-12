@@ -129,7 +129,7 @@ public contract lowering.
 
 One narrow scalar-entry exception supports a single `requires` comparing an
 owned `Int64` formal with an `Int64` literal or with the other distinct owned
-`Int64` formal using signed `>=`, on a two-input entry without calls. A false
+`Int64` formal using signed `>` or `>=`, on a two-input entry without calls. A false
 precondition returns the scalar failure sentinel
 and publishes requires-violation code 13 and its provenance site. Other
 contracts and predicate expressions are not generally supported by this CLI.

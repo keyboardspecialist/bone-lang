@@ -59,7 +59,9 @@ endif()
 
 run_case(price 0 "${TEST_DIR}/price" -o "${TEST_DIR}/price.wasm")
 file(MAKE_DIRECTORY "${TEST_DIR}/checked_price" "${TEST_DIR}/unsupported_price"
-    "${TEST_DIR}/withdrawal" "${TEST_DIR}/reversed_withdrawal" "${TEST_DIR}/duplicate_formal")
+    "${TEST_DIR}/withdrawal" "${TEST_DIR}/reversed_withdrawal" "${TEST_DIR}/duplicate_formal"
+    "${TEST_DIR}/duration" "${TEST_DIR}/strict_literal"
+    "${TEST_DIR}/strict_duplicate" "${TEST_DIR}/strict_computed")
 file(WRITE "${TEST_DIR}/checked_price/main.sol"
     "module example.checked_price\n@entry\npublic function launch(price: Int64, quantity: Int64) -> Int64 effects { pure } requires { quantity >= 0 } { return price * quantity }\n")
 file(WRITE "${TEST_DIR}/unsupported_price/main.sol"
@@ -70,9 +72,26 @@ file(WRITE "${TEST_DIR}/reversed_withdrawal/main.sol"
     "module example.reversed_withdrawal\n@entry\npublic function launch(balance: Int64, withdrawal: Int64) -> Int64 effects { pure } requires { withdrawal >= balance } { return balance - withdrawal }\n")
 file(WRITE "${TEST_DIR}/duplicate_formal/main.sol"
     "module example.duplicate_formal\n@entry\npublic function launch(balance: Int64, withdrawal: Int64) -> Int64 effects { pure } requires { balance >= balance } { return balance - withdrawal }\n")
+file(WRITE "${TEST_DIR}/duration/main.sol"
+    "module example.duration\n@entry\npublic function launch(start: Int64, end: Int64) -> Int64 effects { pure } requires { end > start } { return end - start }\n")
+file(WRITE "${TEST_DIR}/strict_literal/main.sol"
+    "module example.strict_literal\n@entry\npublic function launch(start: Int64, end: Int64) -> Int64 effects { pure } requires { end > 5 } { return end - start }\n")
+file(WRITE "${TEST_DIR}/strict_duplicate/main.sol"
+    "module example.strict_duplicate\n@entry\npublic function launch(start: Int64, end: Int64) -> Int64 effects { pure } requires { end > end } { return end - start }\n")
+file(WRITE "${TEST_DIR}/strict_computed/main.sol"
+    "module example.strict_computed\n@entry\npublic function launch(start: Int64, end: Int64) -> Int64 effects { pure } requires { end + 1 > start } { return end - start }\n")
 run_case(checked_price 0 "${TEST_DIR}/checked_price" -o "${TEST_DIR}/checked_price.wasm")
 run_case(withdrawal 0 "${TEST_DIR}/withdrawal" -o "${TEST_DIR}/withdrawal.wasm")
 run_case(reversed_withdrawal 0 "${TEST_DIR}/reversed_withdrawal" -o "${TEST_DIR}/reversed_withdrawal.wasm")
+run_case(duration 0 "${TEST_DIR}/duration" -o "${TEST_DIR}/duration.wasm")
+run_case(strict_literal 0 "${TEST_DIR}/strict_literal" -o "${TEST_DIR}/strict_literal.wasm")
+foreach(shape IN ITEMS strict_duplicate strict_computed)
+    run_case(${shape} 1 "${TEST_DIR}/${shape}" -o "${TEST_DIR}/${shape}.wasm")
+    if(NOT ${shape}_error MATCHES "unsupported scalar Wasm closure"
+        OR EXISTS "${TEST_DIR}/${shape}.wasm")
+        message(FATAL_ERROR "${shape} rejection mismatch: ${${shape}_error}")
+    endif()
+endforeach()
 run_case(duplicate_formal 1 "${TEST_DIR}/duplicate_formal" -o "${TEST_DIR}/duplicate_formal.wasm")
 if(NOT duplicate_formal_error MATCHES "unsupported scalar Wasm closure"
     OR EXISTS "${TEST_DIR}/duplicate_formal.wasm")
@@ -188,9 +207,37 @@ assert.strictEqual(reversed.run(125n, 100n), 0n);
 assert.strictEqual(reversed.code.value, 13);
 assert.notStrictEqual(reversed.site.value, 0);
 console.log('reversed operands: accepted -25, rejected');
+const duration = load(process.argv[4]);
+assert.strictEqual(duration.run(100n, 100n), 0n);
+assert.strictEqual(duration.code.value, 13);
+assert.ok(duration.site.value > 0);
+const durationSite = duration.site.value;
+assert.strictEqual(duration.run(120n, 100n), 0n);
+assert.strictEqual(duration.code.value, 13);
+assert.strictEqual(duration.site.value, durationSite);
+assert.strictEqual(duration.run(-10n, 20n), 30n);
+assert.strictEqual(duration.code.value, 0);
+assert.strictEqual(duration.site.value, 0);
+assert.strictEqual(duration.run(100n, 160n), 60n);
+assert.strictEqual(duration.code.value, 0);
+assert.strictEqual(duration.site.value, 0);
+console.log(`duration: rejected twice 13/${durationSite}; accepted 30, 60`);
+const literal = load(process.argv[5]);
+assert.strictEqual(literal.run(0n, 5n), 0n);
+assert.strictEqual(literal.code.value, 13);
+assert.ok(literal.site.value > 0);
+const literalSite = literal.site.value;
+assert.strictEqual(literal.run(0n, -1n), 0n);
+assert.strictEqual(literal.code.value, 13);
+assert.strictEqual(literal.site.value, literalSite);
+assert.strictEqual(literal.run(0n, 6n), 6n);
+assert.strictEqual(literal.code.value, 0);
+assert.strictEqual(literal.site.value, 0);
+console.log(`strict literal: rejected twice 13/${literalSite}; accepted 6`);
 ]=])
     execute_process(COMMAND ${node_command} "${TEST_DIR}/withdrawal.js"
         "${TEST_DIR}/withdrawal.wasm" "${TEST_DIR}/reversed_withdrawal.wasm"
+        "${TEST_DIR}/duration.wasm" "${TEST_DIR}/strict_literal.wasm"
         RESULT_VARIABLE withdrawal_node_result OUTPUT_VARIABLE withdrawal_node_out
         ERROR_VARIABLE withdrawal_node_err)
     file(WRITE "${TEST_DIR}/withdrawal_node.stdout" "${withdrawal_node_out}")

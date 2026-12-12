@@ -414,6 +414,7 @@ typedef struct {
     size_t image, block, body, ordinal, site, violation_block, failure_block;
     size_t rhs_ordinal;
     int64_t literal;
+    SolMirOperationOpcode comparison;
     const SolMirRuntimeCleanupTransition *satisfied, *violation, *failure;
 } ScalarRequires;
 
@@ -499,7 +500,9 @@ static bool scalar_requires(const SolWasmScalarBuildRequest *request, ScalarRequ
     size_t compare_id = pb->instructions.offset + (rhs_is_formal ? 0u : 1u);
     const SolMirPredicateInstruction *compare = &o->predicate_instructions[compare_id];
     if (compare->kind != SOL_MIR_PREDICATE_INST_BINARY
-        || compare->block != body->entry || compare->opcode != SOL_MIR_OPERATION_I64_GE
+        || compare->block != body->entry
+        || (compare->opcode != SOL_MIR_OPERATION_I64_GE
+            && compare->opcode != SOL_MIR_OPERATION_I64_GT)
         || compare->failures != SOL_MIR_OPERATION_FAILURE_NONE
         || compare->recipe != body->output_recipe
         || compare->result != pb->terminator.value) return false;
@@ -622,6 +625,7 @@ static bool scalar_requires(const SolWasmScalarBuildRequest *request, ScalarRequ
         return false;
     out->present = true; out->image = image; out->block = plan->block; out->body = 0;
     out->ordinal = input->ordinal;
+    out->comparison = compare->opcode;
     out->rhs_is_formal = rhs_is_formal;
     if (rhs_is_formal) out->rhs_ordinal = rhs->ordinal;
     else out->literal = literal->integer;
@@ -2482,7 +2486,11 @@ static bool scalar_contract_emit(const ScalarFunction *function, size_t block,
         ? BinaryenLocalGet(function->module, (BinaryenIndex)r->rhs_ordinal, BinaryenTypeInt64())
         : BinaryenConst(function->module, BinaryenLiteralInt64(r->literal));
     if (!left || !right) return false;
-    BinaryenExpressionRef condition = BinaryenBinary(function->module, BinaryenGeSInt64(), left, right);
+    BinaryenOp operation;
+    if (r->comparison == SOL_MIR_OPERATION_I64_GE) operation = BinaryenGeSInt64();
+    else if (r->comparison == SOL_MIR_OPERATION_I64_GT) operation = BinaryenGtSInt64();
+    else return false;
+    BinaryenExpressionRef condition = BinaryenBinary(function->module, operation, left, right);
     return condition && scalar_nodes_push(nodes, BinaryenIf(function->module, condition, yes_body, no_body));
 }
 
