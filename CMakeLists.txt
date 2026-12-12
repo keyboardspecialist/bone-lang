@@ -692,6 +692,15 @@ if(BUILD_TESTING)
             -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/emit_wasm_cli/test_emit_wasm_cli.cmake
     )
     sol_add_test(
+        NAME represented_emit_cli
+        COMMAND ${CMAKE_COMMAND}
+            -DSOL_EXECUTABLE=$<TARGET_FILE:sol>
+            -DWASM_ENABLED=${SOL_ENABLE_WASM_BACKEND}
+            -DFIXTURE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/tests/conformance
+            -DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/tests/represented_emit_cli
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/represented_emit_cli/test_represented_emit_cli.cmake
+    )
+    sol_add_test(
         NAME effects_cli
         COMMAND ${CMAKE_COMMAND}
             -DSOL_EXECUTABLE=$<TARGET_FILE:sol>

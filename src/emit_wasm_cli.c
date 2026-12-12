@@ -4,6 +4,7 @@
 
 #include "emit_wasm_cli.h"
 #include "validated_ir_internal.h"
+#include "wasm_represented.h"
 #include "wasm_scalar_internal.h"
 
 #include <errno.h>
@@ -138,7 +139,7 @@ done:
     return committed;
 }
 
-int sol_cli_emit_wasm(const char *package_path, const char *output_path) {
+int sol_cli_emit_wasm(const char *package_path, const char *output_path, bool represented) {
     char *root = package_root(package_path);
     if (!root) return 1;
     SolCompilationSession *session = sol_compilation_create();
@@ -152,6 +153,7 @@ int sol_cli_emit_wasm(const char *package_path, const char *output_path) {
     SolMirRuntimeHandlerAbi handler;
     SolMirRuntimeLoweredProgram lowered;
     SolWasmScalarOutput output;
+    SolWasmRepresentedOutput represented_output;
     sol_diagnostics_init(&d);
     sol_mir_concrete_program_init(&concrete);
     sol_mir_runtime_conventions_init(&conventions);
@@ -161,6 +163,7 @@ int sol_cli_emit_wasm(const char *package_path, const char *output_path) {
     sol_mir_runtime_handler_abi_init(&handler);
     sol_mir_runtime_lowered_program_init(&lowered);
     sol_wasm_scalar_output_init(&output);
+    sol_wasm_represented_output_init(&represented_output);
     bool ok = false;
     if (!session) {
         fprintf(stderr, "sol: emit-wasm: %s: compilation session allocation failed\n", package_path);
@@ -184,10 +187,16 @@ int sol_cli_emit_wasm(const char *package_path, const char *output_path) {
         goto done;
     }
     SolEntrypointView entry;
-    if (!sol_validated_ir_entrypoint(validated, &entry)
+    if (represented && (!sol_validated_ir_entrypoint(validated, &entry)
+        || entry.result != SOL_ENTRYPOINT_RESULT_INT64 || entry.parameter_count != 0)) {
+        fprintf(stderr, "sol: emit-wasm: %s: --represented requires @entry returning Int64 with zero parameters\n",
+            package_path);
+        goto done;
+    }
+    if (!represented && (!sol_validated_ir_entrypoint(validated, &entry)
         || entry.result != SOL_ENTRYPOINT_RESULT_INT64
         || (entry.parameter_count != 0
-            && !sol_ir_entry_is_owned_i64_scalars(&validated->ir, entry.callable))) {
+            && !sol_ir_entry_is_owned_i64_scalars(&validated->ir, entry.callable)))) {
         fprintf(stderr, "sol: emit-wasm: %s: requires @entry returning Int64 with zero parameters or one or two owned Int64 parameters\n",
             package_path);
         goto done;
@@ -229,17 +238,33 @@ int sol_cli_emit_wasm(const char *package_path, const char *output_path) {
         &(SolMirRuntimeLoweredProgramBuildRequest){&conventions, &values, &cleanup, &host, &handler, NULL},
         &lowered, &d), SOL_MIR_RUNTIME_LOWERED_PROGRAM_BUILD_SUCCEEDED);
 #undef BUILD_STAGE
-    SolWasmScalarResult result = sol_wasm_scalar_build_scalar(
-        &(SolWasmScalarBuildRequest){&lowered, root, NULL}, &output, &d);
-    if (result != SOL_WASM_SCALAR_OK || !output.bytes.bytes || !output.bytes.count) {
-        fprintf(stderr, "sol: emit-wasm: %s: %s (outcome %d)\n", package_path,
-            result == SOL_WASM_SCALAR_UNSUPPORTED_CLOSURE ? "unsupported scalar Wasm closure"
-                : "scalar Wasm build failed", (int)result);
-        diagnostics(package_path, &d);
-        goto done;
+    if (represented) {
+        SolWasmRepresentedResult result = sol_wasm_represented_build(
+            &(SolWasmRepresentedBuildRequest){&lowered, root, NULL}, &represented_output, &d);
+        if (result != SOL_WASM_REPRESENTED_OK
+            || !represented_output.bytes.bytes || !represented_output.bytes.count) {
+            fprintf(stderr, "sol: emit-wasm: %s: %s (outcome %d)\n", package_path,
+                result == SOL_WASM_REPRESENTED_UNSUPPORTED_CLOSURE
+                    ? "unsupported represented Wasm closure" : "represented Wasm build failed",
+                (int)result);
+            diagnostics(package_path, &d);
+            goto done;
+        }
+        ok = publish(output_path, represented_output.bytes.bytes, represented_output.bytes.count);
+    } else {
+        SolWasmScalarResult result = sol_wasm_scalar_build_scalar(
+            &(SolWasmScalarBuildRequest){&lowered, root, NULL}, &output, &d);
+        if (result != SOL_WASM_SCALAR_OK || !output.bytes.bytes || !output.bytes.count) {
+            fprintf(stderr, "sol: emit-wasm: %s: %s (outcome %d)\n", package_path,
+                result == SOL_WASM_SCALAR_UNSUPPORTED_CLOSURE ? "unsupported scalar Wasm closure"
+                    : "scalar Wasm build failed", (int)result);
+            diagnostics(package_path, &d);
+            goto done;
+        }
+        ok = publish(output_path, output.bytes.bytes, output.bytes.count);
     }
-    ok = publish(output_path, output.bytes.bytes, output.bytes.count);
 done:
+    sol_wasm_represented_output_free(&represented_output);
     sol_wasm_scalar_output_free(&output);
     sol_mir_runtime_lowered_program_free(&lowered);
     sol_mir_runtime_handler_abi_free(&handler);

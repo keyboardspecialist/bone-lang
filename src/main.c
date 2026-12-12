@@ -30,7 +30,7 @@ static void sol_print_usage(FILE *stream) {
         "       sol effects [--diagnostic-format=human|json] <file.sol|package-directory>\n"
         "       sol test [--diagnostic-format=human|json] <file.sol|package-directory>\n"
         "       sol run [--diagnostic-format=human|json] [--config=KEY=VALUE | --i64=VALUE ...] <file.sol|package-directory> [-- arguments...]\n"
-        "       sol emit-wasm <package-directory> -o <file>\n"
+        "       sol emit-wasm [--represented] <package-directory> -o <file>\n"
         "       sol fmt [--check|--stdout] <file.sol|package-directory>\n"
         "       sol --version\n",
         stream
@@ -1469,14 +1469,16 @@ static int sol_main(int argc, char **argv) {
 
 int main(int argc, char **argv) {
     if (argc >= 2 && strcmp(argv[1], "emit-wasm") == 0) {
-        if (argc != 5 || argv[2][0] == '\0' || argv[2][0] == '-'
-            || strcmp(argv[3], "-o") != 0 || argv[4][0] == '\0'
-            || argv[4][0] == '-') {
+        bool represented = argc > 2 && strcmp(argv[2], "--represented") == 0;
+        int operand = represented ? 3 : 2;
+        if (argc != operand + 3 || argv[operand][0] == '\0' || argv[operand][0] == '-'
+            || strcmp(argv[operand + 1], "-o") != 0 || argv[operand + 2][0] == '\0'
+            || argv[operand + 2][0] == '-') {
             sol_print_usage(stderr);
             return 2;
         }
 #ifdef SOL_CLI_HAS_WASM
-        return sol_cli_emit_wasm(argv[2], argv[4]);
+        return sol_cli_emit_wasm(argv[operand], argv[operand + 2], represented);
 #else
         fputs("sol: emit-wasm: Wasm backend is disabled (SOL_ENABLE_WASM_BACKEND=OFF)\n",
             stderr);
