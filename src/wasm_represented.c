@@ -6846,6 +6846,317 @@ static bool represented_guard_call(const SolMirConcreteProgram *concrete,
     return false;
 }
 
+/* Search a guard's actual IR tree for a lowered call occurrence. Invalid or
+ * excessive traversal fails closed only while applying the new exception.
+ * No source spans or function names are used as ownership evidence. */
+static bool represented_guard_contains(const SolIr *ir, size_t root, size_t target,
+    size_t depth, size_t *budget, bool *found) {
+    if (root >= ir->expression_count || depth >= 256 || *budget == 0) return false;
+    --*budget;
+    if (root == target) { *found = true; return true; }
+    const SolIrExpression *e = &ir->expressions[root];
+#define GUARD_CHILD(id) do { \
+    if (!represented_guard_contains(ir, (id), target, depth + 1, budget, found)) return false; \
+    if (*found) return true; \
+} while (0)
+#define GUARD_OPTIONAL(id) do { if ((id) != SOL_IR_NONE) GUARD_CHILD(id); } while (0)
+    switch (e->kind) {
+        case SOL_IR_EXPR_PLACE: {
+            if (e->as.place >= ir->place_count) return false;
+            const SolIrPlace *place = &ir->places[e->as.place];
+            if (place->root_kind == SOL_IR_PLACE_ROOT_TEMPORARY) GUARD_CHILD(place->temporary);
+            if (place->projections.offset > ir->projection_count
+                || place->projections.count > ir->projection_count - place->projections.offset) return false;
+            for (size_t i = 0; i < place->projections.count; ++i) {
+                const SolIrProjection *projection = &ir->projections[place->projections.offset + i];
+                if (projection->kind == SOL_IR_PROJECTION_INDEX) GUARD_CHILD(projection->index);
+            }
+            break;
+        }
+        case SOL_IR_EXPR_UNARY: GUARD_CHILD(e->as.unary.operand); break;
+        case SOL_IR_EXPR_BINARY:
+            GUARD_CHILD(e->as.binary.left); GUARD_CHILD(e->as.binary.right); break;
+        case SOL_IR_EXPR_CALL:
+        case SOL_IR_EXPR_RECORD:
+        case SOL_IR_EXPR_TUPLE: {
+            SolIrSlice operands;
+            if (e->kind == SOL_IR_EXPR_CALL) {
+                GUARD_OPTIONAL(e->as.call.callee); GUARD_OPTIONAL(e->as.call.receiver);
+                operands = e->as.call.operands;
+            } else operands = e->kind == SOL_IR_EXPR_RECORD ? e->as.record.fields : e->as.tuple.operands;
+            if (operands.offset > ir->operand_count || operands.count > ir->operand_count - operands.offset)
+                return false;
+            for (size_t i = 0; i < operands.count; ++i) GUARD_CHILD(ir->operands[operands.offset + i].value);
+            break;
+        }
+        case SOL_IR_EXPR_IF:
+            GUARD_CHILD(e->as.if_expr.condition); GUARD_CHILD(e->as.if_expr.then_branch);
+            GUARD_CHILD(e->as.if_expr.else_branch); break;
+        case SOL_IR_EXPR_MATCH:
+            GUARD_CHILD(e->as.match_expr.scrutinee);
+            if (e->as.match_expr.arms.offset > ir->arm_id_count
+                || e->as.match_expr.arms.count > ir->arm_id_count - e->as.match_expr.arms.offset) return false;
+            for (size_t i = 0; i < e->as.match_expr.arms.count; ++i) {
+                size_t arm = ir->arm_ids[e->as.match_expr.arms.offset + i];
+                if (arm >= ir->arm_count) return false;
+                GUARD_OPTIONAL(ir->arms[arm].guard); GUARD_CHILD(ir->arms[arm].body);
+            }
+            break;
+        case SOL_IR_EXPR_BLOCK:
+            if (e->as.block.statements.offset > ir->statement_id_count
+                || e->as.block.statements.count > ir->statement_id_count - e->as.block.statements.offset)
+                return false;
+            for (size_t i = 0; i < e->as.block.statements.count; ++i) {
+                size_t id = ir->statement_ids[e->as.block.statements.offset + i];
+                if (id >= ir->statement_count) return false;
+                const SolIrStatement *statement = &ir->statements[id];
+                GUARD_OPTIONAL(statement->target); GUARD_OPTIONAL(statement->expression);
+                GUARD_OPTIONAL(statement->condition);
+            }
+            break;
+        case SOL_IR_EXPR_PROPAGATE: GUARD_CHILD(e->as.propagate.operand); break;
+        case SOL_IR_EXPR_HANDLE:
+            GUARD_CHILD(e->as.handler.authority); GUARD_CHILD(e->as.handler.provider);
+            GUARD_CHILD(e->as.handler.body); break;
+        case SOL_IR_EXPR_BOUND_OPERATION: GUARD_CHILD(e->as.operation.receiver); break;
+        case SOL_IR_EXPR_INTEGER: case SOL_IR_EXPR_STRING: case SOL_IR_EXPR_BOOL:
+        case SOL_IR_EXPR_UNIT: case SOL_IR_EXPR_DEFINITION: case SOL_IR_EXPR_REFINEMENT_SELF:
+        case SOL_IR_EXPR_VARIANT: case SOL_IR_EXPR_RESULT: case SOL_IR_EXPR_SNAPSHOT_READ:
+        case SOL_IR_EXPR_COMPILE_TIME_HEAD: break;
+        default: return false;
+    }
+#undef GUARD_OPTIONAL
+#undef GUARD_CHILD
+    return true;
+}
+
+/* Each catalog row already joins an image and invoke to the lowered call.
+ * Match its source occurrence only against guards of arm markers in that
+ * same image, counting the row once even if guard trees are nested. */
+static bool represented_guard_catalog_count(const SolMirConcreteProgram *concrete,
+    const RepresentedCallCatalogGraph *catalog, size_t *count) {
+    const SolMirMaterialization *m = &concrete->materialization;
+    const SolIr *ir = concrete->program.ir;
+    *count = 0;
+    for (size_t i = 0; i < catalog->count; ++i) {
+        const RepresentedCallCatalog *call = &catalog->calls[i];
+        if (call->caller_image == SOL_MIR_RUNTIME_NONE) continue;
+        if (call->caller_image >= m->image_count || call->caller_block >= m->block_count) return false;
+        const SolMirMaterializedImage *image = &m->images[call->caller_image];
+        const SolMirMaterializedTerminator *term = &m->blocks[call->caller_block].terminator;
+        if (term->source_expression == SOL_IR_NONE) continue;
+        if (term->source_expression >= ir->expression_count
+            || image->instructions.offset > m->instruction_count
+            || image->instructions.count > m->instruction_count - image->instructions.offset) return false;
+        bool found = false;
+        for (size_t j = 0; j < image->instructions.count && !found; ++j) {
+            const SolMirMaterializedInstruction *marker = &m->instructions[image->instructions.offset + j];
+            if (marker->kind != SOL_MIR_INST_MATCH_ARM) continue;
+            if (marker->source_arm >= ir->arm_count) return false;
+            size_t guard = ir->arms[marker->source_arm].guard;
+            if (guard == SOL_IR_NONE) continue;
+            size_t budget = ir->expression_count > SIZE_MAX / 256
+                ? SIZE_MAX : ir->expression_count * 256;
+            if (!represented_guard_contains(ir, guard, term->source_expression, 0, &budget, &found))
+                return false;
+        }
+        if (found && ++*count > 1) return true;
+    }
+    return true;
+}
+
+/* Only the source-owned, single-binding match guard is admitted here. The
+ * catalog has already authenticated the call and both cleanup continuations;
+ * this joins that row back to the arm, staged argument, and Bool branch. */
+static bool represented_guard_call_exact(const SolWasmRepresentedBuildRequest *request,
+    const RepresentedCallCatalogGraph *catalog, const RepresentedCallCatalog *row) {
+    const SolMirRuntimeConventions *c = request->program->conventions;
+    const SolMirConcreteProgram *concrete = c->concrete;
+    const SolMirMaterialization *m = &concrete->materialization;
+    const SolIr *ir = concrete->program.ir;
+    if (catalog == NULL || row == NULL || row->caller_image >= m->image_count
+        || row->caller_block >= m->block_count || row->call >= c->call_count
+        || row->callee_callable >= concrete->linkage.callable_count
+        || row->signature >= c->signature_count) return false;
+    const SolMirMaterializedBlock *block = &m->blocks[row->caller_block];
+    const SolMirMaterializedTerminator *term = &block->terminator;
+    const SolMirRuntimeCall *call = &c->calls[row->call];
+    const SolMirRuntimeSignature *signature = &c->signatures[row->signature];
+    const SolMirLinkageCallable *target = &concrete->linkage.callables[row->callee_callable];
+    if (term->source_expression >= ir->expression_count || target->instance >= m->image_count
+        || !represented_predicate_target_signature_exact(request, row->callee_callable)
+        || signature->result >= concrete->representation.recipe_count
+        || concrete->representation.recipes[signature->result].kind != SOL_MIR_RECIPE_BOOL
+        || call->call_kind != SOL_IR_CALL_FUNCTION
+        || call->target_kind != SOL_MIR_RUNTIME_TARGET_DIRECT_INTERNAL
+        || term->call_kind != SOL_IR_CALL_FUNCTION || term->arguments.count != 1
+        || term->arguments.offset >= m->call_argument_count || call->operands.count != 1
+        || call->operands.offset >= c->operand_count || term->binding >= m->binding_count
+        || !represented_pure_effect_row(m, term->effects) || signature->effects != term->effects
+        || term->normal_edge >= m->edge_count || term->failure_edge >= m->edge_count
+        || row->result != term->result || row->normal_edge != term->normal_edge
+        || row->failure_edge != term->failure_edge || row->result_class != SOL_MIR_RUNTIME_RESULT_VALUE)
+        return false;
+    const SolMirMaterializedImage *target_image = &m->images[target->instance];
+    if (target_image->source_callable >= ir->callable_count) return false;
+    const SolIrCallable *helper = &ir->callables[target_image->source_callable];
+    if (helper->owner >= ir->definition_count || helper->generic_parameters.count != 0
+        || helper->effect_parameters.count != 0 || helper->effects.count != 0
+        || helper->effect_parameter != SOL_IR_NONE || ir->definitions[helper->owner].is_entrypoint
+        || helper->parameters.count != 1 || helper->result >= ir->type_count
+        || ir->types[helper->result].kind != SOL_IR_TYPE_BOOL
+        || ir->types[helper->result].definition != SOL_IR_NONE
+        || ir->definitions[helper->owner].generic_parameters.count != 0
+        || ir->definitions[helper->owner].effect_parameters.count != 0
+        || !represented_predicate_leaf_scalar_target(concrete, request->program->cleanup,
+            target->instance)) return false;
+    for (size_t i = 0; i < ir->obligation_count; ++i)
+        if (ir->obligations[i].owner_kind == SOL_CONTRACT_OWNER_ITEM
+            && ir->obligations[i].owner == helper->owner) return false;
+    for (size_t i = 0; i < c->entry_count; ++i)
+        if (c->entries[i].callable == row->callee_callable) return false;
+    size_t guards = 0;
+    for (size_t i = 0; i < catalog->count; ++i) {
+        const RepresentedCallCatalog *candidate = &catalog->calls[i];
+        if (candidate->caller_callable == row->callee_callable) return false;
+    }
+    if (!represented_guard_catalog_count(concrete, catalog, &guards) || guards != 1) return false;
+    const SolIrExpression *source = &ir->expressions[term->source_expression];
+    if (source->kind != SOL_IR_EXPR_CALL || source->as.call.kind != SOL_IR_CALL_FUNCTION
+        || source->as.call.callable != target_image->source_callable
+        || source->as.call.operands.count != 1 || source->as.call.operands.offset >= ir->operand_count
+        || source->as.call.type_arguments.count != 0 || source->as.call.effects.count != 0
+        || source->type >= ir->type_count || ir->types[source->type].kind != SOL_IR_TYPE_BOOL)
+        return false;
+    const SolIrOperand *source_arg = &ir->operands[source->as.call.operands.offset];
+    if (source_arg->formal != 0 || source_arg->access != SOL_ACCESS_OWNED
+        || source_arg->value >= ir->expression_count) return false;
+    const SolIrExpression *arg_expr = &ir->expressions[source_arg->value];
+    if (arg_expr->kind != SOL_IR_EXPR_PLACE || arg_expr->as.place >= ir->place_count
+        || !represented_source_plain_int64(ir, arg_expr->type)) return false;
+    const SolIrPlace *source_place = &ir->places[arg_expr->as.place];
+    if (source_place->root_kind != SOL_IR_PLACE_ROOT_LOCAL || source_place->projections.count != 0
+        || source_place->local >= ir->local_count) return false;
+    const SolMirMaterializedCallArgument *argument = &m->call_arguments[term->arguments.offset];
+    const SolMirRuntimeOperand *operand = &c->operands[call->operands.offset];
+    if (argument->source_expression != source_arg->value || argument->formal != 0
+        || argument->access != SOL_ACCESS_OWNED || argument->temporary >= m->temporary_count
+        || operand->value.kind != SOL_MIR_RUNTIME_VALUE_MATERIALIZED_TEMPORARY
+        || operand->value.id != argument->temporary) return false;
+    const SolMirMaterializedBinding *binding = &m->bindings[term->binding];
+    if (binding->target_kind != SOL_MIR_MATERIALIZED_TARGET_INSTANCE
+        || binding->instance != target->instance || binding->source.expression != term->source_expression)
+        return false;
+    if (block->instructions.count != 7 || block->instructions.offset > m->instruction_count
+        || block->instructions.count > m->instruction_count - block->instructions.offset) return false;
+    const SolMirMaterializedInstruction *ins = &m->instructions[block->instructions.offset];
+    const SolMirMaterializedInstruction *marker = &ins[0], *extract = &ins[2];
+    if (marker->kind != SOL_MIR_INST_MATCH_ARM || marker->match_expression >= ir->expression_count
+        || marker->source_arm >= ir->arm_count || marker->arm_ordinal != 0
+        || marker->source_pattern >= ir->pattern_count
+        || ins[1].kind != SOL_MIR_INST_SCOPE_ENTER || ins[1].scope_kind != SOL_MIR_SCOPE_MATCH_ARM
+        || ins[1].scope_source != marker->source_arm
+        || extract->kind != SOL_MIR_INST_PATTERN_VALUE || extract->match_expression != marker->match_expression
+        || extract->source_arm != marker->source_arm || extract->arm_ordinal != marker->arm_ordinal
+        || extract->pattern_scrutinee != marker->pattern_scrutinee
+        || ins[3].kind != SOL_MIR_INST_STORAGE_LIVE || ins[3].local >= m->local_count
+        || m->locals[ins[3].local].source_local != source_place->local
+        || ins[4].kind != SOL_MIR_INST_STORE || ins[4].place >= m->place_count
+        || m->places[ins[4].place].local != ins[3].local || m->places[ins[4].place].projections.count != 0
+        || ins[4].left != extract->result || ins[5].kind != SOL_MIR_INST_LOAD_COPY
+        || ins[5].source_expression != source_arg->value || ins[5].place >= m->place_count
+        || m->places[ins[5].place].local != ins[3].local || m->places[ins[5].place].projections.count != 0
+        || ins[6].kind != SOL_MIR_INST_TEMPORARY_INIT || ins[6].temporary != argument->temporary
+        || ins[6].left != ins[5].result) return false;
+    const SolIrExpression *match = &ir->expressions[marker->match_expression];
+    if (match->kind != SOL_IR_EXPR_MATCH || match->as.match_expr.arms.count != 2
+        || match->as.match_expr.arms.offset > ir->arm_id_count
+        || match->as.match_expr.arms.count > ir->arm_id_count - match->as.match_expr.arms.offset
+        || ir->arm_ids[match->as.match_expr.arms.offset] != marker->source_arm) return false;
+    const SolIrArm *arm = &ir->arms[marker->source_arm];
+    size_t fallback_id = ir->arm_ids[match->as.match_expr.arms.offset + 1];
+    if (fallback_id >= ir->arm_count || arm->guard != term->source_expression
+        || arm->pattern != marker->source_pattern || ir->arms[fallback_id].guard != SOL_IR_NONE
+        || ir->arms[fallback_id].pattern >= ir->pattern_count) return false;
+    const SolIrPattern *pattern = &ir->patterns[arm->pattern];
+    const SolIrPattern *fallback = &ir->patterns[ir->arms[fallback_id].pattern];
+    if (pattern->kind != SOL_IR_PATTERN_VARIANT || fallback->kind != SOL_IR_PATTERN_VARIANT
+        || pattern->variant != fallback->variant || pattern->children.count != 1
+        || pattern->children.offset >= ir->pattern_child_count || fallback->children.count != 1
+        || fallback->children.offset >= ir->pattern_child_count) return false;
+    size_t child = ir->pattern_children[pattern->children.offset].pattern;
+    size_t other = ir->pattern_children[fallback->children.offset].pattern;
+    if (child >= ir->pattern_count || other >= ir->pattern_count
+        || ir->patterns[child].kind != SOL_IR_PATTERN_BINDING
+        || ir->patterns[child].binding != source_place->local || extract->source_pattern != child
+        || ir->patterns[other].kind != SOL_IR_PATTERN_WILDCARD) return false;
+    const SolMirMaterializedEdge *normal = &m->edges[term->normal_edge];
+    if (normal->arguments.count != 1 || normal->arguments.offset >= m->edge_value_count
+        || m->edge_values[normal->arguments.offset] != term->result || normal->block >= m->block_count)
+        return false;
+    const SolMirMaterializedBlock *next = &m->blocks[normal->block];
+    if (next->parameters.count != 1 || next->parameters.offset >= m->parameter_value_count
+        || next->terminator.kind != SOL_MIR_TERM_BRANCH
+        || next->terminator.condition != m->parameter_values[next->parameters.offset]
+        || next->terminator.condition >= m->value_count
+        || m->values[next->terminator.condition].kind != SOL_MIR_VALUE_BLOCK_PARAMETER
+        || m->values[next->terminator.condition].block != normal->block
+        || term->result >= m->value_count || m->values[term->result].kind != SOL_MIR_VALUE_TERMINATOR
+        || m->values[term->result].block != row->caller_block
+        || m->values[next->terminator.condition].type >= concrete->layout.type_count
+        || concrete->layout.types[m->values[next->terminator.condition].type].recipe != signature->result)
+        return false;
+    if (next->terminator.false_edge >= m->edge_count) return false;
+    size_t reject_id = m->edges[next->terminator.false_edge].block;
+    if (reject_id >= m->block_count) return false;
+    const SolMirMaterializedBlock *reject = &m->blocks[reject_id];
+    if (reject->terminator.kind != SOL_MIR_TERM_GOTO || reject->terminator.edge >= m->edge_count
+        || reject->instructions.offset > m->instruction_count
+        || reject->instructions.count > m->instruction_count - reject->instructions.offset) return false;
+    bool scope_exit = false;
+    for (size_t i = 0; i < reject->instructions.count; ++i) {
+        const SolMirMaterializedInstruction *item = &m->instructions[reject->instructions.offset + i];
+        if (item->kind == SOL_MIR_INST_SCOPE_EXIT && item->scope_kind == SOL_MIR_SCOPE_MATCH_ARM
+            && item->scope_source == marker->source_arm) scope_exit = true;
+        if (item->kind == SOL_MIR_INST_TEMPORARY_DROP
+            && item->temporary == marker->pattern_scrutinee) return false;
+    }
+    size_t fallback_block = m->edges[reject->terminator.edge].block;
+    if (!scope_exit || fallback_block >= m->block_count) return false;
+    size_t first_tests = 0, fallback_tests = 0;
+    const SolMirMaterializedImage *image = &m->images[row->caller_image];
+    if (image->blocks.offset > m->block_count || image->blocks.count > m->block_count - image->blocks.offset)
+        return false;
+    for (size_t b = image->blocks.offset; b < image->blocks.offset + image->blocks.count; ++b) {
+        const SolMirMaterializedBlock *candidate_block = &m->blocks[b];
+        if (candidate_block->instructions.offset > m->instruction_count
+            || candidate_block->instructions.count > m->instruction_count - candidate_block->instructions.offset)
+            return false;
+        for (size_t j = 0; j < candidate_block->instructions.count; ++j) {
+            size_t id = candidate_block->instructions.offset + j;
+            const SolMirMaterializedInstruction *item = &m->instructions[id];
+            if (item->kind != SOL_MIR_INST_PATTERN_TEST
+                || item->match_expression != marker->match_expression) continue;
+            if (item->pattern_scrutinee != marker->pattern_scrutinee
+                || represented_pattern_test_for_instruction(request, id) == NULL) return false;
+            if (item->source_arm == marker->source_arm) {
+                const SolMirMaterializedTerminator *decision = &candidate_block->terminator;
+                if (item->source_pattern != arm->pattern || item->arm_ordinal != 0
+                    || decision->kind != SOL_MIR_TERM_BRANCH || decision->condition != item->result
+                    || decision->true_edge >= m->edge_count || decision->false_edge >= m->edge_count
+                    || m->edges[decision->true_edge].block != row->caller_block
+                    || m->edges[decision->false_edge].block != fallback_block) return false;
+                ++first_tests;
+            } else if (item->source_arm == fallback_id) {
+                if (b != fallback_block || item->source_pattern != ir->arms[fallback_id].pattern
+                    || item->arm_ordinal != 1) return false;
+                ++fallback_tests;
+            } else return false;
+        }
+    }
+    return first_tests == 1 && fallback_tests == 1;
+}
+
 static bool represented_pattern_test_supported(const SolWasmRepresentedBuildRequest *request,
     const SolMirMaterializedImage *image, size_t instruction) {
     const SolMirConcreteProgram *concrete = request->program->conventions->concrete;
@@ -7145,9 +7456,8 @@ static bool represented_function_preflight(const SolWasmRepresentedBuildRequest 
                     if (!represented_pattern_extraction_supported(request, image, instruction)) return false;
                     break;
                 case SOL_MIR_INST_MATCH_ARM:
-                    /* The CFG has already evaluated a guard before it reaches
-                     * its arm marker.  Keep the marker authenticated, but do
-                     * not mistake a guarded arm for an unsupported intrinsic. */
+                    /* The marker starts the selected arm before its bindings
+                     * and guard. Do not mistake it for an unsupported intrinsic. */
                     if (item->source_arm >= concrete->program.ir->arm_count) return false;
                     break;
                 case SOL_MIR_INST_CONSTRUCT:
@@ -7319,7 +7629,8 @@ static bool represented_function_preflight(const SolWasmRepresentedBuildRequest 
         if ((!represented_terminator(term) && term->kind != SOL_MIR_TERM_RESUME_FAILURE)
             || (term->kind == SOL_MIR_TERM_INVOKE && call == NULL)
             || (term->kind != SOL_MIR_TERM_INVOKE && call != NULL)
-            || represented_guard_call(concrete, term)) return false;
+            || (represented_guard_call(concrete, term)
+                && !represented_guard_call_exact(request, catalog, call))) return false;
         switch (term->kind) {
             case SOL_MIR_TERM_GOTO: case SOL_MIR_TERM_BREAK: case SOL_MIR_TERM_CONTINUE:
                 if (represented_control_transition(request, image, qualified_index,

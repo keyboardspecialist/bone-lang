@@ -42022,9 +42022,221 @@ static void run_patterns(size_t first, size_t last) {
     sol_wasm_represented_output_free(&pattern);
 }
 
+static bool p44_guard_call_producer(const char *directory) {
+    PropagationPipeline p; propagation_pipeline_init(&p);
+    bool ok = propagation_pipeline_build_named(&p, directory, "launch", false);
+    if (!ok) fprintf(stderr, "guard call producer build failed: %s\n", directory);
+    if (ok) {
+        const SolMirMaterialization *m = &p.concrete.materialization;
+        size_t found = 0;
+        for (size_t i = 0; i < m->block_count; ++i) {
+            const SolMirMaterializedTerminator *t = &m->blocks[i].terminator;
+            if (t->kind != SOL_MIR_TERM_INVOKE) continue;
+            ++found;
+            bool join = t->normal_edge < m->edge_count && t->failure_edge < m->edge_count;
+            if (join) {
+                const SolMirMaterializedEdge *edge = &m->edges[t->normal_edge];
+                join = edge->block < m->block_count && edge->arguments.count == 1
+                    && edge->arguments.offset < m->edge_value_count;
+                if (join) {
+                    const SolMirMaterializedBlock *next = &m->blocks[edge->block];
+                    join = m->edge_values[edge->arguments.offset] == t->result
+                        && next->parameters.count == 1
+                        && next->parameters.offset < m->parameter_value_count
+                        && next->terminator.kind == SOL_MIR_TERM_BRANCH
+                        && next->terminator.condition == m->parameter_values[next->parameters.offset];
+                    if (join) {
+                        const SolMirMaterializedInstruction *marker = &m->instructions[m->blocks[i].instructions.offset];
+                        const SolMirMaterializedTerminator *branch = &next->terminator;
+                        bool false_cleanup = branch->false_edge < m->edge_count;
+                        size_t reject = false_cleanup ? m->edges[branch->false_edge].block : m->block_count;
+                        false_cleanup = false_cleanup && reject < m->block_count
+                            && m->blocks[reject].terminator.kind == SOL_MIR_TERM_GOTO;
+                        bool exit_scope = false, dropped_scrutinee = false;
+                        if (false_cleanup) for (size_t j = 0; j < m->blocks[reject].instructions.count; ++j) {
+                            const SolMirMaterializedInstruction *in = &m->instructions[m->blocks[reject].instructions.offset + j];
+                            exit_scope |= in->kind == SOL_MIR_INST_SCOPE_EXIT
+                                && in->scope_kind == SOL_MIR_SCOPE_MATCH_ARM && in->scope_source == marker->source_arm;
+                            dropped_scrutinee |= in->kind == SOL_MIR_INST_TEMPORARY_DROP
+                                && in->temporary == marker->pattern_scrutinee;
+                        }
+                        if (!false_cleanup || !exit_scope || dropped_scrutinee)
+                            fprintf(stderr, "guard call producer false cleanup mismatch reject=%zu scope=%d scrutinee_drop=%d\n",
+                                reject, exit_scope, dropped_scrutinee);
+                        join = false_cleanup && exit_scope && !dropped_scrutinee;
+                    }
+                }
+            }
+            if (!join) fprintf(stderr, "guard call producer normal Bool join mismatch at block %zu\n", i);
+            ok = ok && join;
+            if (!ok) break;
+            const SolMirRuntimeLoweredImageTerminator *row = &p.lowered.image_terminators[i];
+            const SolMirRuntimeCleanupEvent *event = row->cleanup_event < p.cleanup.event_count
+                ? &p.cleanup.events[row->cleanup_event] : NULL;
+            bool call_failure = false, pending = false;
+            if (event != NULL && event->transitions.offset <= p.cleanup.transition_count
+                && event->transitions.count <= p.cleanup.transition_count - event->transitions.offset)
+                for (size_t j = 0; j < event->transitions.count; ++j) {
+                    const SolMirRuntimeCleanupTransition *tr = &p.cleanup.transitions[event->transitions.offset + j];
+                    if (tr->edge_role == SOL_MIR_RUNTIME_CLEANUP_EDGE_CALL_FAILURE
+                        && tr->failure_source == SOL_MIR_RUNTIME_CLEANUP_FAILURE_SOURCE_LOCAL_OR_PENDING
+                        && tr->source_edge == t->failure_edge
+                        && tr->destination == m->edges[t->failure_edge].block) call_failure = true;
+                }
+            size_t resume = m->edges[t->failure_edge].block;
+            if (resume < m->block_count && m->blocks[resume].terminator.kind == SOL_MIR_TERM_RESUME_FAILURE
+                && resume < p.lowered.image_terminator_count) {
+                size_t id = p.lowered.image_terminators[resume].cleanup_event;
+                if (id < p.cleanup.event_count) {
+                    const SolMirRuntimeCleanupEvent *e = &p.cleanup.events[id];
+                    if (e->transitions.offset <= p.cleanup.transition_count
+                        && e->transitions.count <= p.cleanup.transition_count - e->transitions.offset)
+                        for (size_t j = 0; j < e->transitions.count; ++j) {
+                            const SolMirRuntimeCleanupTransition *tr = &p.cleanup.transitions[e->transitions.offset + j];
+                            if (tr->edge_role == SOL_MIR_RUNTIME_CLEANUP_EDGE_TERMINAL_FAILURE
+                                && tr->failure_source == SOL_MIR_RUNTIME_CLEANUP_FAILURE_SOURCE_PENDING)
+                                pending = true;
+                        }
+                }
+            }
+            if (!call_failure || !pending)
+                fprintf(stderr, "guard call producer failure join mismatch block=%zu local_or_pending=%d resume=%zu pending=%d\n",
+                    i, call_failure, resume, pending);
+            ok = ok && call_failure && pending;
+        }
+        if (found != 1) fprintf(stderr, "guard call producer invoke count=%zu\n", found);
+        ok = ok && found == 1;
+    }
+    propagation_pipeline_free(&p); return ok;
+}
+
+static bool p44_guard_call_packet(const char *directory, int64_t expected, int32_t expected_code) {
+    PropagationPipeline p; propagation_pipeline_init(&p);
+    SolWasmRepresentedOutput output; sol_wasm_represented_output_init(&output);
+    WasmInstance instance = {0};
+    char entry[256];
+    int64_t value = -1; int32_t code = -1, site = -1;
+    bool ok = propagation_pipeline_build_named(&p, directory, "launch", false);
+    SolWasmRepresentedResult outcome = SOL_WASM_REPRESENTED_INVALID_ARGUMENT;
+    if (ok) outcome = sol_wasm_represented_build(
+        &(SolWasmRepresentedBuildRequest){&p.lowered, directory, NULL}, &output, &p.diagnostics);
+    ok = ok && outcome == SOL_WASM_REPRESENTED_OK
+        && entry_symbol(&output.bytes, entry, sizeof entry)
+        && wasm_instance_open(&output.bytes, entry, &instance)
+        && wasm_instance_observe(&instance, &value, &code, &site)
+        && value == expected && code == expected_code && (expected_code == 0 ? site == 0 : site > 0);
+    if (ok && expected_code != 0) {
+        ProvenanceRecord record = {0};
+        ok = provenance_record(&output.bytes, (uint32_t)site, &record)
+            && record.tag == 3 && record.kind == SOL_MIR_RUNTIME_FAILURE_ORIGIN_IMAGE_ARITHMETIC
+            && record.ordinal < p.conventions.failure_site_count;
+        if (ok) {
+            const SolMirRuntimeFailureSite *origin = &p.conventions.failure_sites[record.ordinal];
+            const char *symbol = p44_symbol_for_image(&p, origin->owner);
+            const SolMirMaterialization *m = &p.concrete.materialization;
+            ok = origin->origin_kind == SOL_MIR_RUNTIME_FAILURE_ORIGIN_IMAGE_ARITHMETIC
+                && origin->owner < m->image_count
+                && m->images[origin->owner].source_callable < p.ir.callable_count
+                && !strcmp(p.ir.callables[m->images[origin->owner].source_callable].name, "guard")
+                && symbol != NULL && bytes_equal(record.symbol, record.symbol_count, symbol)
+                && bytes_equal(record.path, record.path_count, "main.sol")
+                && record.start == 148 && record.end == 153
+                && origin->source.start == record.start && origin->source.end == record.end
+                && (origin->allowed_codes & (UINT32_C(1) << (expected_code - 1))) != 0;
+            if (ok) fprintf(stderr, "guard failure site=%d owner=%zu symbol=%s span=%zu..%zu ordinal=%u\n",
+                site, origin->owner, symbol, origin->source.start, origin->source.end, record.ordinal);
+        }
+    }
+    fprintf(stderr, "guard packet %s outcome=%d value=%lld code=%d site=%d %s\n",
+        directory, outcome, (long long)value, code, site, ok ? "PASS" : "FAIL");
+    wasm_instance_close(&instance); sol_wasm_represented_output_free(&output);
+    propagation_pipeline_free(&p); return ok;
+}
+
+/* Both guarded calls must be source occurrences owned by their respective
+ * materialized image, not merely two calls somewhere in the closure. */
+static bool p44_guard_call_mixed_rejected(void) {
+    const char *directory = SOL_TEST_SOURCE_DIR "/tests/conformance/p44_guard_call/mixed";
+    PropagationPipeline p; propagation_pipeline_init(&p);
+    SolWasmRepresentedOutput output; sol_wasm_represented_output_init(&output);
+    bool source = propagation_pipeline_build_named(&p, directory, "launch", false)
+        && sol_mir_materialization_validate(&p.concrete.materialization, NULL)
+        && sol_mir_runtime_conventions_validate(&p.conventions, NULL)
+        && sol_mir_runtime_cleanup_validate(&p.cleanup, NULL)
+        && sol_mir_runtime_lowered_program_validate(&p.lowered, NULL);
+    size_t direct = SOL_IR_NONE, nested = SOL_IR_NONE, direct_arm = SOL_IR_NONE, nested_arm = SOL_IR_NONE;
+    size_t direct_count = 0, nested_count = 0;
+    for (size_t i = 0; source && i < p.ir.arm_count; ++i) {
+        size_t guard = p.ir.arms[i].guard;
+        if (guard >= p.ir.expression_count) continue;
+        const SolIrExpression *expression = &p.ir.expressions[guard];
+        if (expression->kind == SOL_IR_EXPR_CALL) {
+            direct = guard; direct_arm = i; ++direct_count;
+        } else if (expression->kind == SOL_IR_EXPR_BINARY
+            && expression->as.binary.left < p.ir.expression_count
+            && p.ir.expressions[expression->as.binary.left].kind == SOL_IR_EXPR_CALL) {
+            nested = expression->as.binary.left; nested_arm = i; ++nested_count;
+        }
+    }
+    size_t owners[2] = {SOL_MIR_RUNTIME_NONE, SOL_MIR_RUNTIME_NONE}, rows[2] = {0, 0};
+    const SolMirMaterialization *m = &p.concrete.materialization;
+    for (size_t i = 0; source && i < p.conventions.call_count; ++i) {
+        const SolMirRuntimeCall *call = &p.conventions.calls[i];
+        if (call->owner_kind != SOL_MIR_RUNTIME_CALL_OWNER_IMAGE || call->image >= m->image_count
+            || call->block >= m->block_count || call->block >= p.lowered.image_terminator_count) continue;
+        const SolMirMaterializedTerminator *term = &m->blocks[call->block].terminator;
+        size_t which = term->source_expression == direct ? 0
+            : term->source_expression == nested ? 1 : 2;
+        if (which == 2) continue;
+        size_t arm = which == 0 ? direct_arm : nested_arm, markers = 0;
+        const SolMirMaterializedImage *image = &m->images[call->image];
+        for (size_t j = 0; j < image->instructions.count; ++j) {
+            const SolMirMaterializedInstruction *in = &m->instructions[image->instructions.offset + j];
+            if (in->kind == SOL_MIR_INST_MATCH_ARM && in->source_arm == arm) ++markers;
+        }
+        const SolMirRuntimeLoweredImageTerminator *lowered = &p.lowered.image_terminators[call->block];
+        if (markers == 1 && term->kind == SOL_MIR_TERM_INVOKE
+            && lowered->state == SOL_MIR_RUNTIME_LOWERED_PRESENT && lowered->image == call->image
+            && lowered->block == call->block && lowered->call == i) {
+            owners[which] = call->image; ++rows[which];
+        }
+    }
+    source = source && direct_count == 1 && nested_count == 1 && rows[0] == 1 && rows[1] == 1
+        && owners[0] != owners[1];
+    SolWasmRepresentedResult result = source
+        ? sol_wasm_represented_build(&(SolWasmRepresentedBuildRequest){&p.lowered, directory, NULL},
+            &output, &p.diagnostics) : SOL_WASM_REPRESENTED_INVALID_INPUT;
+    bool ok = source && result == SOL_WASM_REPRESENTED_UNSUPPORTED_CLOSURE
+        && output.bytes.bytes == NULL && output.bytes.count == 0 && usage_zero(&output.usage);
+    fprintf(stderr, "guard mixed source=%d direct=%zu image=%zu nested=%zu image=%zu result=%d bytes=%zu %s\n",
+        source, direct, owners[0], nested, owners[1], result, output.bytes.count, ok ? "PASS" : "FAIL");
+    sol_wasm_represented_output_free(&output); propagation_pipeline_free(&p); return ok;
+}
+
+static bool p44_guard_call_legacy_compound(void) {
+    const char *directory = SOL_TEST_SOURCE_DIR "/tests/conformance/p44f_site_domains_guard_nested";
+    SolWasmRepresentedOutput output; sol_wasm_represented_output_init(&output);
+    char entry[256];
+    bool ok = build_named_root(directory, "launch", &output, NULL, SOL_WASM_REPRESENTED_OK)
+        && output.bytes.count == 13308 && entry_symbol(&output.bytes, entry, sizeof entry)
+        && invoke_named(&output.bytes, entry, 4, 0, 0);
+    fprintf(stderr, "guard legacy compound bytes=%zu value=4 code=0 site=0 %s\n",
+        output.bytes.count, ok ? "PASS" : "FAIL");
+    sol_wasm_represented_output_free(&output); return ok;
+}
+
 static void run_terminal_packets(size_t first, size_t last) {
     (void)first; (void)last;
     represented_control("terminal-packets.all-controls-mutations-quotas-sequences");
+    CHECK(p44_guard_call_producer(SOL_TEST_SOURCE_DIR "/tests/conformance/p44_guard_call/accept"));
+    CHECK(p44_guard_call_producer(SOL_TEST_SOURCE_DIR "/tests/conformance/p44_guard_call/decline"));
+    CHECK(p44_guard_call_producer(SOL_TEST_SOURCE_DIR "/tests/conformance/p44_guard_call/divide_zero"));
+    CHECK(p44_guard_call_packet(SOL_TEST_SOURCE_DIR "/tests/conformance/p44_guard_call/accept", 42, 0));
+    CHECK(p44_guard_call_packet(SOL_TEST_SOURCE_DIR "/tests/conformance/p44_guard_call/decline", 7, 0));
+    CHECK(p44_guard_call_packet(SOL_TEST_SOURCE_DIR "/tests/conformance/p44_guard_call/divide_zero", 0, 3));
+    CHECK(p44_guard_call_packet(SOL_TEST_SOURCE_DIR "/tests/conformance/p44_guard_call/ordinary", 42, 0));
+    CHECK(p44_guard_call_mixed_rejected());
+    CHECK(p44_guard_call_legacy_compound());
     /* P4.4a terminal packets and guarded decisions are source-backed. Every
      * packet site below is the exact canonical one-based provenance record. */
     const struct {
