@@ -1,6 +1,7 @@
 #include "wasm_represented.h"
 #include "mir_runtime_conventions_internal.h"
 #include "validated_ir_internal.h"
+#include "host_internal.h"
 
 #include <binaryen-c.h>
 #include <wasm.h>
@@ -11,6 +12,27 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+/* Private, call-scoped authority.  This is never part of a build request or
+ * serialized module and cannot be supplied by a caller as a capability. */
+typedef struct {
+    const SolValidatedIr *validated;
+    const SolHostRegistry *registry;
+    const SolWasmRepresentedBuildRequest *request;
+    size_t entry, image, callable, signature;
+    size_t roots[3], locals[3], activations[3];
+    size_t moves[3], lives[3], stores[3], receivers[3], values[3];
+    SolMirRecipeId recipes[3];
+    uint32_t base, target_index;
+} RepresentedBoundRoots;
+
+enum { P45_ROOT_COUNT = 3, P45_ROOT_BYTES = 8, P45_READY_OFFSET = 24,
+    P45_BOUND_BYTES = 32 };
+#define P45_BOUND_MEMORY "sol.p45.bound-memory.unstable"
+
+static uint32_t represented_bound_address(const RepresentedBoundRoots *bound, size_t ordinal) {
+    return bound->base + (uint32_t)ordinal * P45_ROOT_BYTES;
+}
 
 /* P4.3 deliberately has its own module shape: Wasm32 MVP memory, no imports,
  * no start, and (only for authenticated unbound callbacks) one private table.
@@ -64,6 +86,16 @@ static bool represented_test_callable_hole_cleanup_probe;
 static bool represented_test_p44_packet_reset_probe;
 static bool represented_test_p44_cleanup_trace_probe;
 static bool represented_test_p44_refinement_trace_probe;
+static bool represented_test_bound_probe;
+static SolWasmRepresentedTestBoundObservation represented_test_bound_result;
+
+void sol_wasm_represented_test_bound_observe(bool enabled) {
+    represented_test_bound_probe = enabled;
+    memset(&represented_test_bound_result, 0, sizeof represented_test_bound_result);
+}
+SolWasmRepresentedTestBoundObservation sol_wasm_represented_test_bound_observation(void) {
+    return represented_test_bound_result;
+}
 
 #define REPRESENTED_TEST_ALLOCATION_RECORD_CAPACITY 4096
 typedef struct {
@@ -955,6 +987,83 @@ static bool represented_instruction(const SolMirConcreteProgram *concrete,
     }
 }
 
+static bool represented_bound_recipe(const RepresentedBoundRoots *bound, SolMirRecipeId recipe) {
+    return bound != NULL && (recipe == bound->recipes[0] || recipe == bound->recipes[1]
+        || recipe == bound->recipes[2]);
+}
+
+static bool represented_bound_local(const RepresentedBoundRoots *bound, size_t local) {
+    if (bound != NULL) for (size_t i = 0; i < P45_ROOT_COUNT; ++i)
+        if (local == bound->locals[i] || local == bound->receivers[i]) return true;
+    return false;
+}
+
+static bool represented_bound_value(const RepresentedBoundRoots *bound, size_t value) {
+    if (bound != NULL) for (size_t i = 0; i < P45_ROOT_COUNT; ++i)
+        if (value == bound->values[i]) return true;
+    return false;
+}
+
+static bool represented_bound_place(const SolMirConcreteProgram *concrete,
+    const RepresentedBoundRoots *bound, size_t place) {
+    const SolMirMaterialization *m = &concrete->materialization;
+    if (bound == NULL || place >= m->place_count) return false;
+    const SolMirMaterializedPlace *p = &m->places[place];
+    return p->instance == bound->image && p->projections.count == 0
+        && p->local < m->local_count && represented_bound_local(bound, p->local)
+        && p->root_type == p->final_type && p->final_type == m->locals[p->local].type;
+}
+
+static bool represented_bound_instruction(const SolMirConcreteProgram *concrete,
+    const RepresentedBoundRoots *bound, size_t id) {
+    const SolMirMaterialization *m = &concrete->materialization;
+    const SolMirMaterializedInstruction *item = &m->instructions[id];
+    if (bound == NULL) return represented_instruction(concrete, item);
+    for (size_t i = 0; i < P45_ROOT_COUNT; ++i) {
+        if (id == bound->activations[i] || id == bound->moves[i]
+            || id == bound->lives[i] || id == bound->stores[i]) return true;
+    }
+    if (represented_bound_value(bound, item->result)
+        || represented_bound_value(bound, item->left)
+        || represented_bound_value(bound, item->right)) return false;
+    if (represented_bound_local(bound, item->local))
+        return item->kind == SOL_MIR_INST_DROP_IF_INITIALIZED
+            || item->kind == SOL_MIR_INST_STORAGE_DEAD;
+    if (represented_bound_place(concrete, bound, item->place))
+        return item->kind == SOL_MIR_INST_DROP_PLACE_IF_INITIALIZED;
+    return represented_instruction(concrete, item);
+}
+
+/* P3.1 calls these imports, but for this profile they are authenticated
+ * recipe metadata only. In particular CREATE does not authorize allocation. */
+static bool represented_bound_metadata(const SolMirRuntimeLoweredProgram *owner,
+    SolMirRecipeId id) {
+    const SolMirRuntimeConventions *c = owner->conventions;
+    if (id >= owner->recipe_count) return false;
+    const SolMirRuntimeLoweredRecipe *recipe = &owner->recipes[id];
+    if (recipe->state != SOL_MIR_RUNTIME_LOWERED_PRESENT || recipe->recipe != id
+        || recipe->allocation != SOL_MIR_RUNTIME_ALLOCATION_PLAN_NONE
+        || recipe->copy != SOL_MIR_RUNTIME_COPY_FORBIDDEN
+        || recipe->equality != SOL_MIR_RUNTIME_EQUALITY_FORBIDDEN
+        || recipe->ownership != SOL_MIR_RUNTIME_OWNERSHIP_CAPABILITY
+        || recipe->copy_import != SOL_MIR_RUNTIME_NONE
+        || recipe->equal_import != SOL_MIR_RUNTIME_NONE) return false;
+    const size_t imports[] = {recipe->create_import, recipe->drop_import};
+    const SolMirRuntimeImportKind kinds[] = {SOL_MIR_RUNTIME_IMPORT_RECIPE_CREATE,
+        SOL_MIR_RUNTIME_IMPORT_RECIPE_DROP};
+    const uint32_t operations[] = {SOL_MIR_LINKAGE_RUNTIME_CREATE, SOL_MIR_LINKAGE_RUNTIME_DROP};
+    for (size_t i = 0; i < 2; ++i) {
+        size_t import = imports[i];
+        if (import >= c->import_count || import >= owner->import_count
+            || owner->imports[import].state != SOL_MIR_RUNTIME_LOWERED_PRESENT
+            || owner->imports[import].import_id != import
+            || c->imports[import].recipe != id || c->imports[import].kind != kinds[i]
+            || c->imports[import].recipe_operation != operations[i]
+            || c->imports[import].host != SOL_MIR_RUNTIME_NONE) return false;
+    }
+    return true;
+}
+
 static bool represented_terminator(const SolMirMaterializedTerminator *terminator) {
     switch (terminator->kind) {
         case SOL_MIR_TERM_GOTO:
@@ -1091,13 +1200,20 @@ static bool represented_unary_entry(const SolWasmRepresentedBuildRequest *reques
 }
 
 static bool represented_owner(const SolWasmRepresentedBuildRequest *request,
-    SolWasmRepresentedUsage *usage) {
+    SolWasmRepresentedUsage *usage, const RepresentedBoundRoots *bound) {
     const SolMirRuntimeLoweredProgram *owner = request->program;
     if (!sol_mir_runtime_lowered_program_validate(owner, NULL)) return false;
+    if (bound != NULL && (bound->request != request || owner->conventions->entry_count != 1))
+        return false;
     for (size_t i = 0; i < owner->conventions->entry_count; ++i) {
         const SolMirRuntimeEntry *entry = &owner->conventions->entries[i];
         if (entry->signature >= owner->conventions->signature_count) return false;
-        if (owner->conventions->signatures[entry->signature].slots.count != 0) {
+        if (bound != NULL) {
+            if (i != bound->entry || entry->signature != bound->signature
+                || entry->callable != bound->callable
+                || owner->conventions->signatures[entry->signature].slots.count != P45_ROOT_COUNT)
+                return false;
+        } else if (owner->conventions->signatures[entry->signature].slots.count != 0) {
             RepresentedUnaryEntry unary;
             if (!represented_unary_entry(request, &unary)) return false;
         }
@@ -1120,11 +1236,18 @@ static bool represented_owner(const SolWasmRepresentedBuildRequest *request,
     }
     if (owner->host_requirement_count != 0 || owner->handler_frame_count != 0)
         return false;
+    if (bound != NULL) for (size_t i = 0; i < P45_ROOT_COUNT; ++i)
+        if (!represented_bound_metadata(owner, bound->recipes[i])) return false;
     for (size_t i = 0; i < owner->import_count; ++i) {
         const SolMirRuntimeLoweredImport *lowered = &owner->imports[i];
         if (lowered->state != SOL_MIR_RUNTIME_LOWERED_PRESENT || lowered->import_id != i
             || i >= owner->conventions->import_count) return false;
         const SolMirRuntimeImport *item = &owner->conventions->imports[i];
+        if (represented_bound_recipe(bound, item->recipe)) {
+            const SolMirRuntimeLoweredRecipe *recipe = &owner->recipes[item->recipe];
+            if (i != recipe->create_import && i != recipe->drop_import) return false;
+            continue;
+        }
         if (item->recipe >= concrete->representation.recipe_count
             || !represented_recipe(concrete, item->recipe, false)) return false;
         if (concrete->representation.recipes[item->recipe].kind == SOL_MIR_RECIPE_REFINED) {
@@ -1164,16 +1287,19 @@ static bool represented_owner(const SolWasmRepresentedBuildRequest *request,
                 && local->access != SOL_ACCESS_EXCLUSIVE)
             || (local->kind != SOL_MIR_MATERIALIZED_LOCAL_RECEIVER
                 && local->access != SOL_ACCESS_OWNED && local->access != SOL_ACCESS_EXCLUSIVE)
-            || !represented_recipe(concrete, local->type, false)) return false;
+            || (!represented_recipe(concrete, local->type, false)
+                && !represented_bound_local(bound, i))) return false;
     }
     for (size_t i = 0; i < materialization->place_count; ++i)
-        if (!represented_place(concrete, i)) return false;
+        if (!represented_place(concrete, i) && !represented_bound_place(concrete, bound, i))
+            return false;
     for (size_t i = 0; i < materialization->temporary_count; ++i)
         if (!represented_recipe(concrete, materialization->temporaries[i].type, false)) return false;
     for (size_t i = 0; i < materialization->value_count; ++i)
-        if (!represented_recipe(concrete, materialization->values[i].type, false)) return false;
+        if (!represented_recipe(concrete, materialization->values[i].type, false)
+            && !represented_bound_value(bound, i)) return false;
     for (size_t i = 0; i < materialization->instruction_count; ++i)
-        if (!represented_instruction(concrete, &materialization->instructions[i])) return false;
+        if (!represented_bound_instruction(concrete, bound, i)) return false;
     for (size_t i = 0; i < materialization->block_count; ++i)
         if (!represented_owner_terminator(&materialization->blocks[i].terminator,
                 owner->call_count)) return false;
@@ -1574,6 +1700,7 @@ static bool represented_parallel_assign(BinaryenModuleRef module, RepresentedNod
 
 typedef struct {
     const SolWasmRepresentedBuildRequest *request;
+    const RepresentedBoundRoots *bound;
     BinaryenModuleRef module;
     const SolMirMaterializedImage *image;
     const SolMirRuntimeSignature *signature;
@@ -3784,7 +3911,36 @@ static bool represented_cleanup_action(const SolWasmRepresentedBuildRequest *req
     }
 }
 
-static bool represented_step_route(const SolWasmRepresentedBuildRequest *request,
+static bool represented_bound_cleanup_action(const SolWasmRepresentedBuildRequest *request,
+    const RepresentedBoundRoots *bound, const SolMirRuntimeCleanupAction *action) {
+    if (!represented_bound_recipe(bound, action->recipe))
+        return represented_cleanup_action(request, action);
+    const SolMirRuntimeLoweredProgram *owner = request->program;
+    const SolMirRuntimeCleanup *cleanup = owner->cleanup;
+    const SolMirConcreteProgram *concrete = owner->conventions->concrete;
+    const SolMirMaterialization *m = &concrete->materialization;
+    if (action->flags != 0 && action->flags != SOL_MIR_RUNTIME_CLEANUP_ACTION_GUARDED)
+        return false;
+    if (action->drop_path >= cleanup->drop_path_count) return false;
+    const SolMirRuntimeCleanupDropPath *path = &cleanup->drop_paths[action->drop_path];
+    if (path->root != path->place || path->recipe != action->recipe || path->holes.count != 0
+        || path->holes.offset != action->drop_path + 1
+        || path->liveness != (action->flags == 0 ? SOL_MIR_RUNTIME_CLEANUP_DROP_DEFINITE
+            : SOL_MIR_RUNTIME_CLEANUP_DROP_CONDITIONAL)
+        || !represented_bound_place(concrete, bound, path->place)) return false;
+    size_t local = m->places[path->place].local;
+    for (size_t i = 0; i < P45_ROOT_COUNT; ++i) {
+        if (action->recipe != bound->recipes[i]) continue;
+        if (action->kind == SOL_MIR_RUNTIME_CLEANUP_ACTION_DROP_PARAMETER
+            && action->target == local && local == bound->locals[i]) return true;
+        if (action->kind == SOL_MIR_RUNTIME_CLEANUP_ACTION_DROP_PLACE
+            && action->target == path->place && local == bound->receivers[i]) return true;
+    }
+    return false;
+}
+
+static bool represented_step_route_for(const SolWasmRepresentedBuildRequest *request,
+    const RepresentedBoundRoots *bound,
     SolMirRuntimeCleanupEventKind kind, size_t owner_id, size_t block, size_t operation,
     size_t event_id, size_t site_id) {
     const SolMirRuntimeLoweredProgram *owner = request->program;
@@ -3904,7 +4060,7 @@ static bool represented_step_route(const SolWasmRepresentedBuildRequest *request
         const SolMirRuntimeCleanupAction *action = &cleanup->actions[action_id];
         const SolMirRuntimeLoweredCleanupFailure *action_row = represented_cleanup_row(owner,
             SOL_MIR_RUNTIME_LOWERED_CLEANUP_ACTION, action_id);
-        if (!represented_cleanup_action(request, action) || action_row == NULL
+        if (!represented_bound_cleanup_action(request, bound, action) || action_row == NULL
             || action_row->action != action_id
             || action_row->action_kind != action->kind || action_row->action_flags != action->flags
             || action_row->target != action->target || action_row->recipe != action->recipe
@@ -3916,6 +4072,13 @@ static bool represented_step_route(const SolWasmRepresentedBuildRequest *request
                 || action->drop_path != SOL_MIR_RUNTIME_NONE))) return false;
     }
     return true;
+}
+
+static bool represented_step_route(const SolWasmRepresentedBuildRequest *request,
+    SolMirRuntimeCleanupEventKind kind, size_t owner_id, size_t block, size_t operation,
+    size_t event_id, size_t site_id) {
+    return represented_step_route_for(request, NULL, kind, owner_id, block, operation,
+        event_id, site_id);
 }
 
 static bool represented_failure_route(const SolWasmRepresentedBuildRequest *request,
@@ -4574,12 +4737,13 @@ static bool represented_callable_product_whole_transfer(const SolWasmRepresented
         && represented_callable_product_zero_hole_drop(request, image, destination);
 }
 
-static bool represented_cleanup(const SolWasmRepresentedBuildRequest *request) {
+static bool represented_cleanup(const SolWasmRepresentedBuildRequest *request,
+    const RepresentedBoundRoots *bound) {
     const SolMirRuntimeCleanup *cleanup = request->program->cleanup;
     const SolMirOperations *operations = &request->program->conventions->concrete->operations;
     for (size_t i = 0; i < cleanup->action_count; ++i) {
         const SolMirRuntimeCleanupAction *action = &cleanup->actions[i];
-        if (!represented_cleanup_action(request, action)) return false;
+        if (!represented_bound_cleanup_action(request, bound, action)) return false;
     }
     for (size_t i = 0; i < cleanup->transition_count; ++i) {
         const SolMirRuntimeCleanupTransition *transition = &cleanup->transitions[i];
@@ -7402,10 +7566,14 @@ static bool represented_pattern_extraction_supported(const SolWasmRepresentedBui
 
 static bool represented_function_preflight(const SolWasmRepresentedBuildRequest *request,
     size_t callable, const SolMirRuntimeSignature *signature,
-    const RepresentedCallCatalogGraph *catalog, const RepresentedQualifiedIndex *qualified_index) {
+    const RepresentedCallCatalogGraph *catalog, const RepresentedQualifiedIndex *qualified_index,
+    const RepresentedBoundRoots *bound) {
     const SolMirConcreteProgram *concrete = request->program->conventions->concrete;
     const SolMirMaterialization *materialization = &concrete->materialization;
     const SolMirLinkageCallable *linkage = &concrete->linkage.callables[callable];
+    bool bound_entry = bound != NULL && callable == bound->callable
+        && linkage->instance == bound->image
+        && signature == &request->program->conventions->signatures[bound->signature];
     bool qualified_result = signature != NULL
         && signature->result_class == SOL_MIR_RUNTIME_RESULT_VALUE
         && represented_qualified_image(qualified_index, linkage->instance,
@@ -7489,8 +7657,9 @@ static bool represented_function_preflight(const SolWasmRepresentedBuildRequest 
             || slot->formal != (method_target ? SOL_MIR_RUNTIME_NONE : i)
             || (!method_target && slot->access
                 != (c2b_target ? SOL_ACCESS_EXCLUSIVE : SOL_ACCESS_OWNED))
-            || !represented_propagation_callable_recipe(concrete,
-                linkage->instance, slot->recipe, false))
+            || (!represented_propagation_callable_recipe(concrete,
+                linkage->instance, slot->recipe, false)
+                && !(bound_entry && i < P45_ROOT_COUNT && slot->recipe == bound->recipes[i])))
             return false;
     }
     const SolMirMaterializedImage *image = &materialization->images[linkage->instance];
@@ -7510,8 +7679,10 @@ static bool represented_function_preflight(const SolWasmRepresentedBuildRequest 
             if (slot->formal != (method_target ? SOL_MIR_RUNTIME_NONE : local->ordinal)
                 || (!method_target && slot->access
                     != (c2b_target ? SOL_ACCESS_EXCLUSIVE : SOL_ACCESS_OWNED))
-                || !represented_propagation_callable_recipe(concrete, linkage->instance,
-                    slot->recipe, false)
+                || (!represented_propagation_callable_recipe(concrete, linkage->instance,
+                    slot->recipe, false) && !(bound_entry && local->ordinal < P45_ROOT_COUNT
+                    && image->locals.offset + i == bound->locals[local->ordinal]
+                    && slot->recipe == bound->recipes[local->ordinal]))
                 || local->type >= concrete->layout.type_count
                 || concrete->layout.types[local->type].recipe != slot->recipe) return false;
         }
@@ -7539,8 +7710,8 @@ static bool represented_function_preflight(const SolWasmRepresentedBuildRequest 
             const SolMirMaterializedInstruction *item = &materialization->instructions[instruction];
             const SolMirRuntimeLoweredImageInstruction *lowered_instruction
                 = &request->program->image_instructions[instruction];
-            if (!represented_instruction(concrete, item)
-                || !represented_step_route(request,
+            if (!represented_bound_instruction(concrete, bound_entry ? bound : NULL, instruction)
+                || !represented_step_route_for(request, bound_entry ? bound : NULL,
                     SOL_MIR_RUNTIME_CLEANUP_EVENT_IMAGE_INSTRUCTION, linkage->instance,
                     block_id, instruction, lowered_instruction->step_cleanup_event,
                     lowered_instruction->step_failure_site)) return false;
@@ -7551,7 +7722,8 @@ static bool represented_function_preflight(const SolWasmRepresentedBuildRequest 
                             materialization->places[item->place].final_type].recipe)))
                 && !represented_text_allocation_route(request, instruction, &(size_t){0})) return false;
             if (item->result != SOL_MIR_MATERIALIZED_NONE
-                && !image_value(concrete, image, item->result)) return false;
+                && !image_value(concrete, image, item->result)
+                && !(bound_entry && represented_bound_value(bound, item->result))) return false;
             switch (item->kind) {
                 case SOL_MIR_INST_PATTERN_TEST:
                     if (!represented_pattern_test_supported(request, image, instruction)) return false;
@@ -7596,7 +7768,9 @@ static bool represented_function_preflight(const SolWasmRepresentedBuildRequest 
                 case SOL_MIR_INST_LOAD_UPDATE: case SOL_MIR_INST_STORE:
                 case SOL_MIR_INST_COMPOUND_UPDATE:
                 case SOL_MIR_INST_DROP_PLACE_IF_INITIALIZED:
-                    if (!image_place(concrete, image, item->place)) return false;
+                    if (!image_place(concrete, image, item->place)
+                        && !(bound_entry && represented_bound_place(concrete, bound, item->place)))
+                        return false;
                     if (item->kind == SOL_MIR_INST_LOAD_UPDATE
                         && materialization->places[item->place].projections.count != 0) return false;
                     if (item->kind == SOL_MIR_INST_DROP_PLACE_IF_INITIALIZED
@@ -7614,7 +7788,9 @@ static bool represented_function_preflight(const SolWasmRepresentedBuildRequest 
             }
             if ((item->kind == SOL_MIR_INST_STORE || item->kind == SOL_MIR_INST_TEMPORARY_INIT
                     || item->kind == SOL_MIR_INST_EXPRESSION_RESULT)
-                && !image_value(concrete, image, item->left)) return false;
+                && !image_value(concrete, image, item->left)
+                && !(bound_entry && item->kind == SOL_MIR_INST_STORE
+                    && represented_bound_value(bound, item->left))) return false;
             if ((item->kind == SOL_MIR_INST_LOAD_COPY || item->kind == SOL_MIR_INST_LOAD_MOVE
                     || item->kind == SOL_MIR_INST_LOAD_UPDATE)
                 && item->place < materialization->place_count) {
@@ -7725,7 +7901,7 @@ static bool represented_function_preflight(const SolWasmRepresentedBuildRequest 
         const SolMirMaterializedTerminator *term = &block->terminator;
         const SolMirRuntimeLoweredImageTerminator *lowered_terminator
             = &request->program->image_terminators[block_id];
-        if (!represented_step_route(request,
+        if (!represented_step_route_for(request, bound_entry ? bound : NULL,
                 SOL_MIR_RUNTIME_CLEANUP_EVENT_IMAGE_TERMINATOR, linkage->instance, block_id,
                 SOL_MIR_RUNTIME_NONE, lowered_terminator->step_cleanup_event,
                 lowered_terminator->step_failure_site)) return false;
@@ -9635,6 +9811,9 @@ static bool represented_contract_ensures_call_probe(const RepresentedFunction *f
 
 static bool represented_cleanup_emit(const RepresentedFunction *function,
     const SolMirRuntimeCleanupAction *action, RepresentedNodes *nodes) {
+    if (represented_bound_recipe(function->bound, action->recipe)
+        && !represented_bound_cleanup_action(function->request, function->bound, action))
+        return false;
     const SolMirConcreteProgram *concrete = function->request->program->conventions->concrete;
     const SolMirMaterialization *m = &concrete->materialization;
     size_t init = SIZE_MAX;
@@ -10499,6 +10678,75 @@ static bool represented_equality_emit(const RepresentedFunction *function, size_
                     pending_value)));
 }
 
+static BinaryenExpressionRef represented_bound_i32(BinaryenModuleRef module, uint32_t value) {
+    return BinaryenConst(module, BinaryenLiteralInt32((int32_t)value));
+}
+
+static BinaryenExpressionRef represented_bound_load(BinaryenModuleRef module,
+    uint32_t address, uint32_t offset) {
+    return BinaryenLoad(module, 4, false, offset, 4, BinaryenTypeInt32(),
+        represented_bound_i32(module, address), P43_MEMORY);
+}
+
+static BinaryenExpressionRef represented_bound_trap_if(BinaryenModuleRef module,
+    BinaryenExpressionRef condition) {
+    if (!represented_node_reserve()) return NULL;
+    return BinaryenIf(module, condition, represented_node_finish(BinaryenUnreachable(module)), NULL);
+}
+
+static bool represented_bound_activation_emit(const RepresentedFunction *function,
+    size_t instruction, size_t ordinal, size_t local, RepresentedNodes *nodes) {
+    const RepresentedBoundRoots *bound = function->bound;
+    if (ordinal >= P45_ROOT_COUNT || instruction != bound->activations[ordinal]
+        || local != bound->locals[ordinal] || function->image_id != bound->image) return false;
+    BinaryenModuleRef module = function->module;
+    uint32_t address = represented_bound_address(bound, ordinal);
+    return represented_nodes_push(nodes, represented_bound_trap_if(module,
+            BinaryenBinary(module, BinaryenNeInt64(),
+                BinaryenLocalGet(module, (BinaryenIndex)ordinal, BinaryenTypeInt64()),
+                i64(function, address))))
+        && represented_nodes_push(nodes, represented_bound_trap_if(module,
+            BinaryenBinary(module, BinaryenOrInt32(),
+                BinaryenUnary(module, BinaryenEqZInt32(), represented_bound_load(module, address, 0)),
+                BinaryenBinary(module, BinaryenNeInt32(),
+                    represented_bound_load(module, address, 4), represented_bound_i32(module, 0)))));
+}
+
+#ifdef SOL_MIR_PLAN_TEST_HOOKS
+/* Last 64 bytes of the existing fixed scratch are outside the cleanup ledger.
+ * Capture only while the real guest executes PARAMETER_LIVE. The host converts
+ * these ephemeral words to comparison bits before retiring the instance. */
+static bool represented_bound_activation_observe(const RepresentedFunction *function,
+    size_t ordinal, size_t local, RepresentedNodes *nodes) {
+    if (!represented_test_bound_probe) return true;
+    if (!function->bound || function->bound->base < 64 || ordinal >= P45_ROOT_COUNT)
+        return false;
+    BinaryenModuleRef module = function->module;
+    uint32_t scratch = function->bound->base - 64;
+    size_t index = local_index(function, local);
+    if (index == SIZE_MAX) return false;
+    BinaryenExpressionRef address = BinaryenUnary(module, BinaryenWrapInt64(),
+        BinaryenLocalGet(module, (BinaryenIndex)index, BinaryenTypeInt64()));
+    if (!represented_nodes_push(nodes, BinaryenStore(module, 4, 0, 4,
+            represented_bound_i32(module, scratch + (uint32_t)ordinal * 4),
+            BinaryenLoad(module, 4, false, 0, 4, BinaryenTypeInt32(), address, P43_MEMORY),
+            BinaryenTypeInt32(), P43_MEMORY))
+        || !represented_nodes_push(nodes, BinaryenStore(module, 4, 0, 4,
+            represented_bound_i32(module, scratch + 24 + (uint32_t)ordinal * 4),
+            represented_bound_i32(module, 1), BinaryenTypeInt32(), P43_MEMORY))) return false;
+    if (ordinal == P45_ROOT_COUNT - 1) for (size_t i = 0; i < P45_ROOT_COUNT; ++i) {
+        size_t active = local_index(function, function->bound->locals[i]);
+        if (active == SIZE_MAX || !represented_nodes_push(nodes, BinaryenStore(module, 4, 0, 4,
+                represented_bound_i32(module, scratch + 12 + (uint32_t)i * 4),
+                BinaryenLoad(module, 4, false, 0, 4, BinaryenTypeInt32(),
+                    BinaryenUnary(module, BinaryenWrapInt64(), BinaryenLocalGet(module,
+                        (BinaryenIndex)active, BinaryenTypeInt64())), P43_MEMORY),
+                BinaryenTypeInt32(), P43_MEMORY))) return false;
+    }
+    return true;
+}
+#endif
+
 static bool represented_instruction_emit(const RepresentedFunction *function, size_t instruction,
     RepresentedNodes *nodes) {
     const SolMirConcreteProgram *concrete = function->request->program->conventions->concrete;
@@ -10554,10 +10802,18 @@ static bool represented_instruction_emit(const RepresentedFunction *function, si
                 || (materialization->locals[item->local].kind != SOL_MIR_MATERIALIZED_LOCAL_PARAMETER
                     && materialization->locals[item->local].kind != SOL_MIR_MATERIALIZED_LOCAL_RECEIVER)
                 || materialization->locals[item->local].ordinal >= function->parameter_count) return false;
-            return represented_nodes_push(nodes, BinaryenLocalSet(function->module, (BinaryenIndex)local,
+            if (function->bound != NULL && !represented_bound_activation_emit(function,
+                    instruction, materialization->locals[item->local].ordinal, item->local, nodes))
+                return false;
+            if (!represented_nodes_push(nodes, BinaryenLocalSet(function->module, (BinaryenIndex)local,
                     BinaryenLocalGet(function->module, (BinaryenIndex)materialization->locals[item->local].ordinal,
-                        BinaryenTypeInt64()))) && represented_nodes_push(nodes, BinaryenLocalSet(function->module,
-                    (BinaryenIndex)init, BinaryenConst(function->module, BinaryenLiteralInt32(1))));
+                        BinaryenTypeInt64()))) || !represented_nodes_push(nodes, BinaryenLocalSet(function->module,
+                    (BinaryenIndex)init, BinaryenConst(function->module, BinaryenLiteralInt32(1))))) return false;
+#ifdef SOL_MIR_PLAN_TEST_HOOKS
+            if (function->bound != NULL && !represented_bound_activation_observe(function,
+                    materialization->locals[item->local].ordinal, item->local, nodes)) return false;
+#endif
+            return true;
         case SOL_MIR_INST_STORAGE_LIVE:
         case SOL_MIR_INST_STORAGE_DEAD:
             init = local_init_index(function, item->local);
@@ -11723,7 +11979,7 @@ static bool represented_function_emit(const SolWasmRepresentedBuildRequest *requ
     const char *name, const RepresentedCallCatalogGraph *catalog,
     const RepresentedQualifiedIndex *qualified_index,
     const RepresentedLiteral *literals, size_t literal_count,
-    const RepresentedProvenance *provenance) {
+    const RepresentedProvenance *provenance, const RepresentedBoundRoots *bound) {
     const SolMirConcreteProgram *concrete = request->program->conventions->concrete;
     const SolMirMaterialization *materialization = &concrete->materialization;
     const SolMirMaterializedImage *image = &materialization->images[
@@ -11759,7 +12015,7 @@ static bool represented_function_emit(const SolWasmRepresentedBuildRequest *requ
     for (; n < variables; ++n) types[n] = BinaryenTypeInt32();
     for (size_t i = 0; i < signature->slots.count; ++i) parameters[i] = BinaryenTypeInt64();
     RepresentedFunction function = {
-        .request = request, .module = module, .image = image,
+        .request = request, .module = module, .image = image, .bound = bound,
         .signature = signature, .image_id = concrete->linkage.callables[callable].instance,
         .catalog = catalog, .qualified = qualified_index, .calls_enabled = catalog != NULL,
         .literals = literals, .literal_count = literal_count, .provenance = provenance,
@@ -11931,6 +12187,48 @@ static bool represented_entry_wrapper_emit(BinaryenModuleRef module,
         return false;
     BinaryenAddFunctionExport(module, entry->symbol.bytes, entry->symbol.bytes);
     return true;
+}
+
+static bool represented_bound_wrapper_emit(BinaryenModuleRef module,
+    RepresentedBoundRoots *bound, uint32_t heap_base, bool panic_detail) {
+    const SolMirRuntimeConventions *c = bound->request->program->conventions;
+    const SolMirRuntimeEntry *entry = &c->entries[bound->entry];
+    const char *target = c->concrete->linkage.callables[bound->callable].symbol.bytes;
+    BinaryenFunctionRef internal = BinaryenGetFunction(module, target);
+    BinaryenType parameters[] = {BinaryenTypeInt64(), BinaryenTypeInt64(), BinaryenTypeInt64()};
+    if (entry->callable != bound->callable || entry->signature != bound->signature
+        || strcmp(entry->symbol.bytes, target) == 0 || internal == NULL
+        || BinaryenFunctionGetParams(internal) != BinaryenTypeCreate(parameters, P45_ROOT_COUNT)
+        || BinaryenFunctionGetResults(internal) != BinaryenTypeInt64()) return false;
+    for (BinaryenIndex i = 0; i < BinaryenGetNumExports(module); ++i) {
+        BinaryenExportRef export = BinaryenGetExportByIndex(module, i);
+        if (strcmp(BinaryenExportGetValue(export), target) == 0) return false;
+    }
+    bound->target_index = UINT32_MAX;
+    for (BinaryenIndex i = 0; i < BinaryenGetNumFunctions(module); ++i)
+        if (BinaryenGetFunctionByIndex(module, i) == internal) bound->target_index = i;
+    if (bound->target_index == UINT32_MAX) return false;
+
+    BinaryenExpressionRef body[P44_ENTRY_RESET_MAX_ITEMS + 3];
+    size_t count = 0;
+    uint32_t ready = bound->base + P45_READY_OFFSET;
+    if (!represented_entry_packet_reset_emit(module, heap_base, panic_detail,
+            body + 2, P44_ENTRY_RESET_MAX_ITEMS, &count)) return false;
+    count += 2;
+    body[0] = represented_bound_trap_if(module, BinaryenBinary(module, BinaryenNeInt32(),
+        represented_bound_load(module, ready, 0), represented_bound_i32(module, 1)));
+    body[1] = BinaryenStore(module, 4, 0, 4, represented_bound_i32(module, ready),
+        represented_bound_i32(module, 0), BinaryenTypeInt32(), P43_MEMORY);
+    BinaryenExpressionRef args[P45_ROOT_COUNT];
+    for (size_t i = 0; i < P45_ROOT_COUNT; ++i)
+        args[i] = BinaryenConst(module, BinaryenLiteralInt64(represented_bound_address(bound, i)));
+    body[count++] = BinaryenReturn(module,
+        BinaryenCall(module, target, args, P45_ROOT_COUNT, BinaryenTypeInt64()));
+    for (size_t i = 0; i < count; ++i) if (body[i] == NULL) return false;
+    return BinaryenAddFunction(module, entry->symbol.bytes, BinaryenTypeNone(),
+            BinaryenTypeInt64(), NULL, 0,
+            BinaryenBlock(module, NULL, body, (BinaryenIndex)count, BinaryenTypeNone())) != NULL
+        && BinaryenAddFunctionExport(module, entry->symbol.bytes, entry->symbol.bytes) != NULL;
 }
 
 #ifdef SOL_MIR_PLAN_TEST_HOOKS
@@ -12243,8 +12541,11 @@ static void represented_wire_exports_free(RepresentedWireExports *exports) {
  * treats the custom payload as untrusted bytes and accepts only the complete,
  * canonical v1 grammar.  Entry names are indexed during this one pass, rather
  * than reparsing the provenance section once for every module export. */
+static bool represented_name_equal(const uint8_t *name, uint32_t count, const char *text);
+
 static RepresentedWireValidation represented_provenance_validate(const uint8_t *payload,
-    size_t size, RepresentedWireEntryMap *entries, bool *has_panic) {
+    size_t size, RepresentedWireEntryMap *entries, bool *has_panic,
+    const RepresentedBoundRoots *bound) {
     const uint8_t *cursor = payload, *end = payload + size;
     uint32_t version = 0, count = 0;
     if (has_panic == NULL || size < 12 || memcmp(cursor, "P43P", 4) != 0)
@@ -12255,6 +12556,13 @@ static RepresentedWireValidation represented_provenance_validate(const uint8_t *
         || !represented_read_u32le(&cursor, end, &count) || version != 1
         || count > REPRESENTED_WIRE_MAX_PROVENANCE_RECORDS) return REPRESENTED_WIRE_INVALID;
     if (!represented_wire_entry_map_init(entries)) return REPRESENTED_WIRE_ALLOCATION;
+    const SolMirRuntimeEntry *bound_entry = bound == NULL ? NULL
+        : &bound->request->program->conventions->entries[bound->entry];
+    const char *bound_path = NULL;
+    if (bound_entry != NULL && !provenance_source(&bound->validated->ir,
+            bound->request->package_directory,
+            (SolMirRuntimeSource){bound_entry->source.file, bound_entry->source.start,
+                bound_entry->source.end}, &bound_path)) goto invalid;
     RepresentedWireProvenance previous = {0};
     for (uint32_t i = 0; i < count; ++i) {
         RepresentedWireProvenance record = {0};
@@ -12281,8 +12589,14 @@ static RepresentedWireValidation represented_provenance_validate(const uint8_t *
         previous = record;
         if (record.tag == 3 && record.kind == SOL_MIR_RUNTIME_FAILURE_ORIGIN_IMAGE_PANIC)
             *has_panic = true;
-        if (record.tag == 1 && !represented_wire_entry_insert(entries, record.symbol,
-                record.symbol_count)) goto invalid;
+        if (record.tag == 1) {
+            if (bound_entry != NULL
+                && (!represented_name_equal(record.symbol, record.symbol_count, bound_entry->symbol.bytes)
+                    || !represented_name_equal(record.path, record.path_count, bound_path)
+                    || record.start != bound_entry->source.start || record.end != bound_entry->source.end
+                    || record.ordinal != 0)) goto invalid;
+            if (!represented_wire_entry_insert(entries, record.symbol, record.symbol_count)) goto invalid;
+        }
     }
     if (cursor == end) return REPRESENTED_WIRE_VALID;
 invalid:
@@ -12317,7 +12631,7 @@ static bool represented_exports_match_provenance(RepresentedWireExports *exports
  * bytes to Wasmtime.  Full instruction/type validation remains Wasmtime's job;
  * this parser owns the P4.3 section and import/table/start invariants. */
 static RepresentedWireValidation represented_module_shape_validate(const SolWasmBackendBytes *bytes,
-    const SolMirRuntimeConventions *expected) {
+    const SolMirRuntimeConventions *expected, const RepresentedBoundRoots *bound) {
     static const uint8_t header[] = {0, 'a', 's', 'm', 1, 0, 0, 0};
     const uint8_t *cursor = bytes->bytes, *end = bytes->bytes + bytes->count;
     unsigned last_standard = 0, provenance_sections = 0, memory_sections = 0, table_sections = 0,
@@ -12348,6 +12662,8 @@ static RepresentedWireValidation represented_module_shape_validate(const SolWasm
     bool saw_failure_probe_export = false;
     bool saw_cleanup_old_callable_export = false, saw_cleanup_moved_callable_export = false;
     bool saw_cleanup_text_sibling_export = false, saw_cleanup_root_export = false;
+    if (bound != NULL && (expected != bound->request->program->conventions
+            || expected->entry_count != 1 || bound->entry != 0)) goto invalid;
     if (bytes->count < sizeof header || memcmp(cursor, header, sizeof header) != 0) goto invalid;
     cursor += sizeof header;
     while (cursor != end) {
@@ -12367,7 +12683,7 @@ static RepresentedWireValidation represented_module_shape_validate(const SolWasm
             if (represented_name_equal(name, name_count, SOL_WASM_REPRESENTED_PROVENANCE_SECTION)) {
                 if (++provenance_sections != 1) goto invalid;
                 RepresentedWireValidation validation = represented_provenance_validate(cursor,
-                    (size_t)(section_end - cursor), &provenance_entries, &provenance_has_panic);
+                    (size_t)(section_end - cursor), &provenance_entries, &provenance_has_panic, bound);
                 if (validation == REPRESENTED_WIRE_ALLOCATION) goto allocation;
                 if (validation != REPRESENTED_WIRE_VALID) goto invalid;
                 saw_provenance_payload = true;
@@ -12383,8 +12699,10 @@ static RepresentedWireValidation represented_module_shape_validate(const SolWasm
                     || !represented_read_uleb32(&cursor, section_end, &params)
                     || params > (size_t)(section_end - cursor)) goto invalid;
                 bool unary_i64 = params == 1 && *cursor == UINT8_C(0x7e);
+                bool bound_i64 = bound != NULL && params == P45_ROOT_COUNT;
                 for (uint32_t q = 0; q < params; ++q) {
                     uint8_t type = *cursor++;
+                    bound_i64 = bound_i64 && type == UINT8_C(0x7e);
                     if (type != 0x7f && type != 0x7e && type != 0x7d && type != 0x7c
                         && type != 0x7b && type != 0x70 && type != 0x6f) goto invalid;
                 }
@@ -12397,7 +12715,8 @@ static RepresentedWireValidation represented_module_shape_validate(const SolWasm
                         && type != 0x7b && type != 0x70 && type != 0x6f) goto invalid;
                 }
                 type_arity[i] = result_i64 && params == 0 ? 0
-                    : result_i64 && unary_i64 ? 1 : UINT8_MAX;
+                    : result_i64 && unary_i64 ? 1
+                    : result_i64 && bound_i64 ? P45_ROOT_COUNT : UINT8_MAX;
             }
             if (cursor != section_end) goto invalid;
         } else if (id == 6) {
@@ -12442,7 +12761,7 @@ static RepresentedWireValidation represented_module_shape_validate(const SolWasm
             if (cursor != section_end) goto invalid;
         } else if (id == 4) {
             uint32_t count = 0, flags = 0, maximum = 0;
-            if (++table_sections != 1 || !represented_read_uleb32(&cursor, section_end, &count)
+            if (bound != NULL || ++table_sections != 1 || !represented_read_uleb32(&cursor, section_end, &count)
                 || count != 1 || cursor == section_end || *cursor++ != UINT8_C(0x70)
                 || !represented_read_uleb32(&cursor, section_end, &flags) || flags != 1
                 || !represented_read_uleb32(&cursor, section_end, &table_initial)
@@ -12477,16 +12796,21 @@ static RepresentedWireValidation represented_module_shape_validate(const SolWasm
                 if (kind > 3 || !represented_read_uleb32(&cursor, section_end, &ignored)) goto invalid;
                 if (kind == 1) goto invalid; /* The callback table is private. */
                 if (kind == 3 && ignored >= 7 && ignored <= 10) goto invalid;
+                bool private_memory = represented_name_equal(name, name_count, P45_BOUND_MEMORY);
                 if (represented_name_equal(name, name_count, P43_MEMORY)) {
-                    if (kind != 2 || saw_memory_export) goto invalid;
+                    if (bound != NULL || kind != 2 || saw_memory_export) goto invalid;
                     saw_memory_export = true;
                 }
+                if (private_memory) {
+                    if (bound == NULL || kind != 2 || ignored != 0 || saw_memory_export) goto invalid;
+                    saw_memory_export = true;
+                } else if (bound != NULL && kind == 2) goto invalid;
                 if (represented_name_equal(name, name_count, SOL_WASM_REPRESENTED_FAILURE_CODE_EXPORT)) {
-                    if (kind != 3 || saw_code_export) goto invalid;
+                    if (kind != 3 || saw_code_export || (bound != NULL && ignored != 0)) goto invalid;
                     saw_code_export = true;
                 }
                 if (represented_name_equal(name, name_count, SOL_WASM_REPRESENTED_FAILURE_SITE_EXPORT)) {
-                    if (kind != 3 || saw_site_export) goto invalid;
+                    if (kind != 3 || saw_site_export || (bound != NULL && ignored != 1)) goto invalid;
                     saw_site_export = true;
                 }
                 bool panic_detail_offset = represented_name_equal(name, name_count,
@@ -12503,6 +12827,11 @@ static RepresentedWireValidation represented_module_shape_validate(const SolWasm
                     SOL_WASM_REPRESENTED_TEST_P44_TRACE_COUNT_EXPORT);
                 bool trace_overflow = represented_name_equal(name, name_count,
                     SOL_WASM_REPRESENTED_TEST_P44_TRACE_OVERFLOW_EXPORT);
+                if (bound != NULL && kind == 3 && !panic_detail_offset && !panic_detail_length
+                    && !trace_offset && !trace_count && !trace_overflow
+                    && !represented_name_equal(name, name_count, SOL_WASM_REPRESENTED_FAILURE_CODE_EXPORT)
+                    && !represented_name_equal(name, name_count, SOL_WASM_REPRESENTED_FAILURE_SITE_EXPORT))
+                    goto invalid;
                 if (panic_detail_offset) {
                     if (kind != 3 || saw_panic_detail_offset_export) goto invalid;
                     saw_panic_detail_offset_export = true; panic_detail_offset_index = ignored;
@@ -12607,6 +12936,9 @@ static RepresentedWireValidation represented_module_shape_validate(const SolWasm
 #endif
                 }
                 if (kind == 0) {
+                    if (bound != NULL && (ignored == bound->target_index
+                            || !represented_name_equal(name, name_count,
+                                expected->entries[bound->entry].symbol.bytes))) goto invalid;
                     bool test_probe = false;
 #ifdef SOL_MIR_PLAN_TEST_HOOKS
                     test_probe = represented_test_callback_writeback_probe
@@ -12626,8 +12958,10 @@ static RepresentedWireValidation represented_module_shape_validate(const SolWasm
                                 const SolMirRuntimeEntry *entry = &expected->entries[e];
                                 if (!represented_name_equal(name, name_count, entry->symbol.bytes)) continue;
                                 if (entry->signature >= expected->signature_count
-                                    || expected->signatures[entry->signature].slots.count
-                                        != type_arity[function_types[ignored]]) goto invalid;
+                                    || (bound == NULL ? expected->signatures[entry->signature].slots.count
+                                            != type_arity[function_types[ignored]]
+                                        : entry->signature != bound->signature
+                                            || type_arity[function_types[ignored]] != 0)) goto invalid;
                                 ++matches;
                             }
                             if (matches != 1) goto invalid;
@@ -12643,7 +12977,7 @@ static RepresentedWireValidation represented_module_shape_validate(const SolWasm
             saw_exports_payload = true;
         } else if (id == 9) {
             uint32_t count = 0;
-            if (++element_sections != 1 || !represented_read_uleb32(&cursor, section_end, &count)
+            if (bound != NULL || ++element_sections != 1 || !represented_read_uleb32(&cursor, section_end, &count)
                 || count != 1 || !represented_read_uleb32(&cursor, section_end, &count) || count != 0
                 || cursor == section_end || *cursor++ != UINT8_C(0x41) || cursor == section_end
                 || *cursor++ != 1 || cursor == section_end || *cursor++ != UINT8_C(0x0b)
@@ -12704,6 +13038,15 @@ static RepresentedWireValidation represented_module_shape_validate(const SolWasm
         && ((table_sections == 0 && element_sections == 0)
             || (table_sections == 1 && element_sections == 1)) && saw_memory_export
         && saw_code_export && saw_site_export && saw_provenance_payload && saw_exports_payload
+        && (bound == NULL || (bound->target_index < function_count
+            && function_types[bound->target_index] < type_count
+            && type_arity[function_types[bound->target_index]] == P45_ROOT_COUNT
+            && global_type[0] == UINT8_C(0x7f) && global_mutable[0] && global_initial[0] == 0
+            && global_type[1] == UINT8_C(0x7f) && global_mutable[1] && global_initial[1] == 0
+            && global_type[2] == UINT8_C(0x7f) && global_mutable[2]
+            && bound->base % 8 == 0 && heap_base == bound->base + P45_BOUND_BYTES
+            && heap_base <= UINT32_C(65536)
+            && (saw_active_data ? active_data_end : P43_STATIC_BASE) + P43_FIXED_SCRATCH <= bound->base))
         && (saw_panic_detail_offset_export == saw_panic_detail_length_export)
         && (saw_trace_offset_export == saw_trace_count_export)
         && (saw_trace_offset_export == saw_trace_overflow_export)
@@ -12770,23 +13113,221 @@ bool sol_wasm_represented_test_expected_wire(const SolWasmBackendBytes *bytes,
     const SolMirRuntimeConventions *expected);
 bool sol_wasm_represented_test_expected_wire(const SolWasmBackendBytes *bytes,
     const SolMirRuntimeConventions *expected) {
-    return represented_module_shape_validate(bytes, expected) == REPRESENTED_WIRE_VALID;
+    return represented_module_shape_validate(bytes, expected, NULL) == REPRESENTED_WIRE_VALID;
 }
 #endif
 
 SolWasmRepresentedResult sol_wasm_represented_validate(const SolWasmBackendBytes *bytes) {
     if (bytes == NULL || bytes->bytes == NULL || bytes->count == 0)
         return SOL_WASM_REPRESENTED_INVALID_ARGUMENT;
-    RepresentedWireValidation validation = represented_module_shape_validate(bytes, NULL);
+    RepresentedWireValidation validation = represented_module_shape_validate(bytes, NULL, NULL);
     if (validation == REPRESENTED_WIRE_ALLOCATION) return SOL_WASM_REPRESENTED_ALLOCATION_FAILED;
     if (validation != REPRESENTED_WIRE_VALID) return SOL_WASM_REPRESENTED_INVALID_INPUT;
     return wasmtime_validate(bytes) ? SOL_WASM_REPRESENTED_OK
         : SOL_WASM_REPRESENTED_WASMTIME_VALIDATION_FAILED;
 }
 
-SolWasmRepresentedResult sol_wasm_represented_build(
+/* Bind each formal to the one whole-local transfer the emitter implements.
+ * P3.3/P3.6 validation owns the control-flow/liveness proof; these joins
+ * limit which of its valid graphs this backend can represent. */
+static bool represented_bound_transfers(RepresentedBoundRoots *bound,
+    const SolMirConcreteProgram *concrete) {
+    const SolMirMaterialization *m = &concrete->materialization;
+    const SolMirMaterializedImage *image = &m->images[bound->image];
+    for (size_t ordinal = 0; ordinal < P45_ROOT_COUNT; ++ordinal) {
+        size_t move = SIZE_MAX;
+        for (size_t i = 0; i < image->instructions.count; ++i) {
+            size_t id = image->instructions.offset + i;
+            const SolMirMaterializedInstruction *item = &m->instructions[id];
+            if (item->kind != SOL_MIR_INST_LOAD_MOVE || item->place >= m->place_count
+                || m->places[item->place].local != bound->locals[ordinal]) continue;
+            if (move != SIZE_MAX || image->instructions.count - i < 3) return false;
+            move = id;
+        }
+        if (move == SIZE_MAX) return false;
+        const SolMirMaterializedInstruction *load = &m->instructions[move];
+        const SolMirMaterializedInstruction *live = &m->instructions[move + 1];
+        const SolMirMaterializedInstruction *store = &m->instructions[move + 2];
+        if (load->result >= m->value_count || live->kind != SOL_MIR_INST_STORAGE_LIVE
+            || store->kind != SOL_MIR_INST_STORE || live->local >= m->local_count
+            || store->place >= m->place_count || store->left != load->result
+            || live->block != load->block || store->block != load->block) return false;
+        const SolMirMaterializedLocal *from = &m->locals[bound->locals[ordinal]];
+        const SolMirMaterializedLocal *to = &m->locals[live->local];
+        const SolMirMaterializedPlace *source = &m->places[load->place];
+        const SolMirMaterializedPlace *dest = &m->places[store->place];
+        const SolMirMaterializedValue *value = &m->values[load->result];
+        if (to->kind != SOL_MIR_MATERIALIZED_LOCAL_BODY || to->access != SOL_ACCESS_OWNED
+            || to->instance != bound->image || source->instance != bound->image
+            || dest->instance != bound->image || dest->local != live->local
+            || source->projections.count != 0 || dest->projections.count != 0
+            || source->root_type != from->type || source->final_type != from->type
+            || dest->root_type != from->type || dest->final_type != from->type
+            || to->type != from->type || value->type != from->type
+            || value->instruction != move || value->block != load->block) return false;
+        for (size_t i = 0; i < ordinal; ++i)
+            if (bound->receivers[i] == live->local || bound->values[i] == load->result)
+                return false;
+        bound->moves[ordinal] = move;
+        bound->lives[ordinal] = move + 1;
+        bound->stores[ordinal] = move + 2;
+        bound->receivers[ordinal] = live->local;
+        bound->values[ordinal] = load->result;
+    }
+    return true;
+}
+
+/* Establish the source/registry/P3.6 join without accepting root IDs, tokens,
+ * bytes, or guest arguments from the caller. The descriptor is stack-owned. */
+static bool represented_bound_roots_authenticate(const SolValidatedIr *validated,
+    const SolHostRegistry *registry, const SolWasmRepresentedBuildRequest *request,
+    RepresentedBoundRoots *out) {
+    if (!validated || !registry || !request || !request->program || !out
+        || !request->package_directory || !is_absolute_normalized(request->package_directory)
+        || (request->limits && !limits_zero(request->limits) && !limits_complete(request->limits))
+        || registry->validated != validated || registry->root_count != 3
+        || !registry->roots || registry->grant_count != 0
+        || !sol_mir_runtime_lowered_program_validate(request->program, NULL)) return false;
+    const SolMirRuntimeLoweredProgram *owner = request->program;
+    const SolMirRuntimeConventions *c = owner->conventions;
+    const SolMirConcreteProgram *p = c->concrete;
+    const SolMirMaterialization *m = &p->materialization;
+    const SolMirRuntimeHostAbi *host = owner->host_abi;
+    SolEntrypointView source;
+    if (p->program.ir != &validated->ir || !sol_validated_ir_entrypoint(validated, &source)
+        || source.parameter_count != 3 || source.result != SOL_ENTRYPOINT_RESULT_INT64
+        || p->program.root_count != 1 || p->program.roots[0].kind != SOL_MIR_PROGRAM_ROOT_ENTRY
+        || p->program.roots[0].callable != source.callable
+        || p->program.approved_import_count != 0 || p->program.import_count != 0
+        || p->linkage.host_requirement_count != 0 || p->linkage.entry_export_count != 1
+        || c->entry_count != 1 || owner->host_requirement_count != 0
+        || owner->handler_frame_count != 0 || c->call_count != 0
+        || !host || host->entry_root_count != 3 || host->requirement_count != 0
+        || host->operation_count != 0 || host->capability_count != 3) return false;
+    SolMirTargetDescriptor wasm32 = sol_mir_target_wasm32();
+    if (!sol_mir_target_descriptor_validate(&p->layout.target)
+        || p->layout.target.pointer_size != wasm32.pointer_size
+        || p->layout.target.pointer_alignment != wasm32.pointer_alignment
+        || p->layout.target.int64_alignment != wasm32.int64_alignment
+        || p->layout.target.endianness != wasm32.endianness
+        || p->layout.target.max_object_bytes != wasm32.max_object_bytes) return false;
+    const SolMirRuntimeEntry *entry = &c->entries[0];
+    if (entry->source.callable != source.callable || entry->callable >= p->linkage.callable_count
+        || entry->signature >= c->signature_count || entry->signature >= owner->signature_count
+        || entry->export_id >= p->linkage.entry_export_count || entry->binding >= m->binding_count)
+        return false;
+    const SolMirRuntimeSignature *signature = &c->signatures[entry->signature];
+    const SolMirLinkageEntryExport *export = &p->linkage.entry_exports[entry->export_id];
+    size_t image_id = p->linkage.callables[entry->callable].instance;
+    if (signature->origin != SOL_MIR_RUNTIME_SIGNATURE_INTERNAL
+        || signature->internal != entry->callable || signature->slots.count != 3
+        || signature->slots.offset > c->signature_slot_count
+        || signature->slots.count > c->signature_slot_count - signature->slots.offset
+        || signature->result_class != SOL_MIR_RUNTIME_RESULT_VALUE
+        || signature->result >= p->representation.recipe_count
+        || p->representation.recipes[signature->result].kind != SOL_MIR_RECIPE_INT64
+        || owner->signatures[entry->signature].state != SOL_MIR_RUNTIME_LOWERED_PRESENT
+        || owner->signatures[entry->signature].signature != entry->signature
+        || export->root_binding != entry->binding || export->callable != entry->callable
+        || strcmp(export->symbol.bytes, entry->symbol.bytes)
+        || m->bindings[entry->binding].target_kind != SOL_MIR_MATERIALIZED_TARGET_INSTANCE
+        || m->bindings[entry->binding].instance != image_id || image_id >= m->image_count)
+        return false;
+    const SolMirMaterializedImage *image = &m->images[image_id];
+    const SolIr *ir = &validated->ir;
+    if (image->source_callable != source.callable || source.callable >= ir->callable_count
+        || image->entry >= m->block_count || image->receiver != SOL_MIR_MATERIALIZED_NONE
+        || image->parameter_types.count != 3 || image->parameter_accesses.count != 3)
+        return false;
+    const SolIrCallable *callable = &ir->callables[source.callable];
+    if (callable->parameters.count != 3 || callable->parameters.offset > ir->root_count
+        || 3 > ir->root_count - callable->parameters.offset) return false;
+    RepresentedBoundRoots found = {.validated = validated, .registry = registry,
+        .request = request, .entry = 0, .image = image_id, .callable = entry->callable,
+        .signature = entry->signature};
+    SolMirRuntimeHostRootBinding bindings[3];
+    for (size_t ordinal = 0; ordinal < 3; ++ordinal) {
+        SolEntrypointParameterView parameter;
+        const SolMirRuntimeSignatureSlot *slot = &c->signature_slots[signature->slots.offset + ordinal];
+        if (!sol_validated_ir_entrypoint_parameter_at(validated, ordinal, &parameter)
+            || !registry->roots[ordinal].bound
+            || registry->roots[ordinal].capability != parameter.capability_definition
+            || parameter.capability_definition >= ir->definition_count
+            || ir->definitions[parameter.capability_definition].capability_source != SOL_IR_NONE
+            || slot->role != SOL_MIR_RUNTIME_SLOT_PARAMETER || slot->formal != ordinal
+            || slot->access != SOL_ACCESS_OWNED || slot->recipe >= p->representation.recipe_count
+            || slot->recipe >= p->layout.type_count) return false;
+        const SolMirRecipe *recipe = &p->representation.recipes[slot->recipe];
+        const SolMirTypeLayout *layout = &p->layout.types[slot->recipe];
+        if (recipe->kind != SOL_MIR_RECIPE_CAPABILITY
+            || recipe->concrete_definition != parameter.capability_definition
+            || recipe->capability_source != SOL_MIR_RECIPE_NONE || recipe->is_copy
+            || layout->recipe != slot->recipe || !layout->has_object
+            || layout->object_kind != SOL_MIR_LAYOUT_OBJECT_CAPABILITY
+            || layout->object_size != 8 || layout->object_alignment != 4
+            || layout->root_token_offset != 0 || layout->private_source_handle_offset != 4)
+            return false;
+        size_t root = SIZE_MAX, local = SIZE_MAX, activation = SIZE_MAX;
+        for (size_t i = 0; i < host->entry_root_count; ++i)
+            if (host->entry_roots[i].entry == 0 && host->entry_roots[i].formal == ordinal) {
+                if (root != SIZE_MAX || host->entry_roots[i].recipe != slot->recipe
+                    || host->entry_roots[i].signature != entry->signature) return false;
+                root = i;
+            }
+        for (size_t i = 0; i < image->locals.count; ++i) {
+            size_t id = image->locals.offset + i;
+            if (id >= m->local_count) return false;
+            const SolMirMaterializedLocal *candidate = &m->locals[id];
+            if (candidate->kind != SOL_MIR_MATERIALIZED_LOCAL_PARAMETER
+                || candidate->ordinal != ordinal) continue;
+            if (local != SIZE_MAX || candidate->instance != image_id
+                || candidate->source_local != ir->roots[callable->parameters.offset + ordinal]
+                || candidate->access != SOL_ACCESS_OWNED || candidate->type >= p->layout.type_count
+                || p->layout.types[candidate->type].recipe != slot->recipe) return false;
+            local = id;
+        }
+        const SolMirMaterializedBlock *block = &m->blocks[image->entry];
+        for (size_t i = 0; i < block->instructions.count; ++i) {
+            size_t id = block->instructions.offset + i;
+            if (id >= m->instruction_count || id >= owner->image_instruction_count) return false;
+            if (m->instructions[id].kind != SOL_MIR_INST_PARAMETER_LIVE
+                || m->instructions[id].local != local) continue;
+            const SolMirRuntimeLoweredImageInstruction *row = &owner->image_instructions[id];
+            if (activation != SIZE_MAX || row->state != SOL_MIR_RUNTIME_LOWERED_PRESENT
+                || row->image != image_id || row->block != image->entry || row->instruction != id
+                || row->kind != SOL_MIR_INST_PARAMETER_LIVE) return false;
+            activation = id;
+        }
+        if (root == SIZE_MAX || local == SIZE_MAX || activation == SIZE_MAX) return false;
+        size_t plans = 0;
+        for (size_t i = 0; i < host->capability_count; ++i) {
+            const SolMirRuntimeHostCapabilityPlan *plan = &host->capabilities[i];
+            if (plan->source != SOL_MIR_RUNTIME_HOST_CAPABILITY_ROOT) return false;
+            if (plan->source_root == root) {
+                if (plan->recipe != slot->recipe || plan->parent != SOL_MIR_RUNTIME_NONE
+                    || plan->private_recipe != SOL_MIR_RECIPE_NONE) return false;
+                ++plans;
+            }
+        }
+        if (plans != 1) return false;
+        found.roots[ordinal] = root;
+        found.locals[ordinal] = local;
+        found.activations[ordinal] = activation;
+        found.recipes[ordinal] = slot->recipe;
+        bindings[ordinal] = (SolMirRuntimeHostRootBinding){root,
+            (uint64_t)(uintptr_t)&registry->roots[ordinal]};
+    }
+    if (!represented_bound_transfers(&found, p)
+        || sol_mir_runtime_host_abi_preflight(host,
+            &(SolMirRuntimeHostPreflightRequest){0, bindings, 3, NULL, 0})
+        != SOL_MIR_RUNTIME_HOST_PREFLIGHT_SUCCEEDED) return false;
+    *out = found;
+    return true;
+}
+
+static SolWasmRepresentedResult represented_build(
     const SolWasmRepresentedBuildRequest *request, SolWasmRepresentedOutput *output,
-    SolDiagnostics *diagnostics) {
+    SolDiagnostics *diagnostics, RepresentedBoundRoots *bound) {
     if (output == NULL) return SOL_WASM_REPRESENTED_INVALID_ARGUMENT;
     sol_wasm_represented_output_free(output);
     /* The fault point is deliberately relative to this invocation.  In
@@ -12816,7 +13357,7 @@ SolWasmRepresentedResult sol_wasm_represented_build(
     SolWasmRepresentedLimits limits = request->limits == NULL || limits_zero(request->limits)
         ? sol_wasm_represented_default_limits() : *request->limits;
     SolWasmRepresentedUsage usage = {0};
-    if (!represented_owner(request, &usage)) {
+    if (!represented_owner(request, &usage, bound)) {
         diagnostic(diagnostics, "P4.3 requires an authenticated represented-only closure");
         return SOL_WASM_REPRESENTED_UNSUPPORTED_CLOSURE;
     }
@@ -12828,7 +13369,7 @@ SolWasmRepresentedResult sol_wasm_represented_build(
         diagnostic(diagnostics, "P4.4 C2b1 rejected an unauthenticated snapshot closure");
         return SOL_WASM_REPRESENTED_UNSUPPORTED_CLOSURE;
     }
-    if (!represented_cleanup(request)) {
+    if (!represented_cleanup(request, bound)) {
         diagnostic(diagnostics, "P4.3 Slice 1 rejected non-represented cleanup");
         return SOL_WASM_REPRESENTED_UNSUPPORTED_CLOSURE;
     }
@@ -12838,6 +13379,10 @@ SolWasmRepresentedResult sol_wasm_represented_build(
     bool fixed_products = represented_fixed_products_needed(request);
     bool function_table = represented_function_table_needed(request);
     bool panic_detail = represented_panic_detail_needed(request);
+    if (bound != NULL && function_table) {
+        diagnostic(diagnostics, "private represented root binding does not admit a function table");
+        return SOL_WASM_REPRESENTED_UNSUPPORTED_CLOSURE;
+    }
     if (function_table && (!represented_function_table_preflight(request)
             || !represented_add(usage.table_elements, concrete->linkage.table_entry_count,
                 &usage.table_elements)
@@ -12856,8 +13401,8 @@ SolWasmRepresentedResult sol_wasm_represented_build(
     for (size_t i = 0; i < conventions->entry_count; ++i) {
         const SolMirRuntimeEntry *entry = &conventions->entries[i];
         if (entry->signature >= conventions->signature_count
-            || !represented_add(usage.locals,
-                conventions->signatures[entry->signature].slots.count, &usage.locals)) {
+            || (bound == NULL && !represented_add(usage.locals,
+                conventions->signatures[entry->signature].slots.count, &usage.locals))) {
             diagnostic(diagnostics, "P4.3 represented entry local census overflowed");
             return SOL_WASM_REPRESENTED_RESOURCE_EXHAUSTED;
         }
@@ -12986,7 +13531,7 @@ SolWasmRepresentedResult sol_wasm_represented_build(
         callables[i] = (RepresentedCallableOrder){i, linkage};
         const SolMirRuntimeSignature *signature = signature_for(conventions, i);
         if (!represented_function_preflight(request, i, signature, active_catalog,
-                &qualified_index)) {
+                 &qualified_index, bound)) {
             deallocate(callables); deallocate(entries); represented_call_catalog_free(&catalog);
             diagnostic(diagnostics, "P4.3 Slice 1 rejected a non-infallible represented function");
             represented_qualified_index_free(&qualified_index);
@@ -13073,6 +13618,21 @@ SolWasmRepresentedResult sol_wasm_represented_build(
         return SOL_WASM_REPRESENTED_RESOURCE_EXHAUSTED;
     }
     usage.static_data_bytes = static_size;
+    if (bound != NULL) {
+        size_t start = 0, end = 0;
+        if (!represented_align8(heap_base, &start)
+            || !represented_add(start, P45_BOUND_BYTES, &end) || end > UINT32_C(65536)
+            || !represented_add(static_size, end - heap_base, &usage.static_data_bytes)
+            || usage.static_data_bytes > limits.max_static_data_bytes) {
+            deallocate(static_data); deallocate(literals); deallocate(callables); deallocate(entries);
+            represented_call_catalog_free(&catalog); represented_qualified_index_free(&qualified_index);
+            represented_accounting = NULL;
+            diagnostic(diagnostics, "private represented root reservation exceeds initial memory or static budget");
+            return SOL_WASM_REPRESENTED_RESOURCE_EXHAUSTED;
+        }
+        bound->base = (uint32_t)start;
+        heap_base = (uint32_t)end;
+    }
     RepresentedProvenance provenance = {0};
     if (!represented_provenance_build(request, &provenance)) {
         deallocate(static_data); deallocate(literals); deallocate(callables); deallocate(entries);
@@ -13081,6 +13641,16 @@ SolWasmRepresentedResult sol_wasm_represented_build(
         represented_qualified_index_free(&qualified_index);
         represented_accounting = NULL; return result;
     }
+#ifdef SOL_MIR_PLAN_TEST_HOOKS
+    if (bound != NULL && represented_test_bound_probe
+        && bound->moves[0] < request->program->image_instruction_count) {
+        size_t site = request->program->image_instructions[bound->moves[0]].step_failure_site;
+        if (site < provenance.failure_site_count) {
+            represented_test_bound_result.step_site = site;
+            represented_test_bound_result.step_record = provenance.failure_record_indices[site];
+        }
+    }
+#endif
     BinaryenModuleRef module = BinaryenModuleCreate();
     if (module == NULL) { represented_provenance_free(&provenance); deallocate(static_data); deallocate(literals); deallocate(callables); deallocate(entries); represented_call_catalog_free(&catalog); represented_qualified_index_free(&qualified_index); represented_accounting = NULL; return SOL_WASM_REPRESENTED_ALLOCATION_FAILED; }
     BinaryenModuleSetFeatures(module, BinaryenFeatureMVP() | BinaryenFeatureMutableGlobals());
@@ -13107,8 +13677,8 @@ SolWasmRepresentedResult sol_wasm_represented_build(
         static_size == 0 ? NULL : segment_data, static_size == 0 ? NULL : segment_passive,
         static_size == 0 ? NULL : &segment_offset, static_size == 0 ? NULL : &segment_size,
         static_size == 0 ? 0 : 1, false, false, P43_MEMORY);
-    BinaryenAddMemoryExport(module, P43_MEMORY, P43_MEMORY);
-    bool ok = BinaryenAddGlobal(module, P43_CODE, BinaryenTypeInt32(), true,
+    bool ok = BinaryenAddMemoryExport(module, P43_MEMORY, bound == NULL ? P43_MEMORY : P45_BOUND_MEMORY)
+        != NULL && BinaryenAddGlobal(module, P43_CODE, BinaryenTypeInt32(), true,
         BinaryenConst(module, BinaryenLiteralInt32(0))) != NULL
         && BinaryenAddGlobal(module, P43_SITE, BinaryenTypeInt32(), true,
         BinaryenConst(module, BinaryenLiteralInt32(0))) != NULL
@@ -13209,20 +13779,21 @@ SolWasmRepresentedResult sol_wasm_represented_build(
             ok = represented_sum_equal_function(module, concrete, recipe);
         }
 #ifdef SOL_MIR_PLAN_TEST_HOOKS
-    if (ok && represented_test_inactive_payload_probe)
+    if (ok && bound == NULL && represented_test_inactive_payload_probe)
         ok = represented_inactive_payload_probe_functions(module, concrete);
 #endif
     for (size_t i = 0; ok && i < linkage->callable_count; ++i) {
         size_t callable = callables[i].callable;
         ok = represented_function_emit(request, module, callable,
             signature_for(conventions, callable), linkage->callables[callable].symbol.bytes,
-            active_catalog, &qualified_index, literals, literal_count, &provenance);
+            active_catalog, &qualified_index, literals, literal_count, &provenance,
+            bound != NULL && callable == bound->callable ? bound : NULL);
     }
     for (size_t i = 0; ok && i < conventions->entry_count; ++i) {
         const SolMirRuntimeEntry *entry = &conventions->entries[entries[i].entry];
         if (entry->callable >= linkage->callable_count) { ok = false; break; }
-        ok = represented_entry_wrapper_emit(module, entry, linkage, conventions, heap_base,
-            panic_detail);
+        ok = bound != NULL ? represented_bound_wrapper_emit(module, bound, heap_base, panic_detail)
+            : represented_entry_wrapper_emit(module, entry, linkage, conventions, heap_base, panic_detail);
     }
 #ifdef SOL_MIR_PLAN_TEST_HOOKS
     if (ok && represented_test_p44_packet_reset_probe && panic_detail)
@@ -13279,10 +13850,15 @@ SolWasmRepresentedResult sol_wasm_represented_build(
         represented_accounting = NULL; return SOL_WASM_REPRESENTED_RESOURCE_EXHAUSTED;
     }
     SolWasmBackendBytes bytes = {(uint8_t *)serialized.binary, serialized.binaryBytes};
-    RepresentedWireValidation wire_validation = represented_module_shape_validate(&bytes, conventions);
+    RepresentedWireValidation wire_validation = represented_module_shape_validate(&bytes, conventions, bound);
+#ifdef SOL_MIR_PLAN_TEST_HOOKS
+    if (bound != NULL && represented_test_bound_probe)
+        represented_test_bound_result.ordinary_reader_rejected =
+            sol_wasm_represented_validate(&bytes) == SOL_WASM_REPRESENTED_INVALID_INPUT;
+#endif
     if (wire_validation != REPRESENTED_WIRE_VALID
 #ifdef SOL_MIR_PLAN_TEST_HOOKS
-        && !represented_test_inactive_payload_probe
+        && (bound != NULL || !represented_test_inactive_payload_probe)
 #endif
         ) {
         free(serialized.binary);
@@ -13291,7 +13867,7 @@ SolWasmRepresentedResult sol_wasm_represented_build(
             ? represented_backend_result() : SOL_WASM_REPRESENTED_INVALID_INPUT;
         represented_accounting = NULL; return result;
     }
-    if (!wasmtime_validate(&bytes)) {
+    if (bound == NULL && !wasmtime_validate(&bytes)) {
         free(serialized.binary);
         diagnostic(diagnostics, "Wasmtime rejected represented Wasm module");
         represented_accounting = NULL; return SOL_WASM_REPRESENTED_WASMTIME_VALIDATION_FAILED;
@@ -13301,6 +13877,206 @@ SolWasmRepresentedResult sol_wasm_represented_build(
     output->usage = usage;
     represented_accounting = NULL;
     return SOL_WASM_REPRESENTED_OK;
+}
+
+SolWasmRepresentedResult sol_wasm_represented_build(
+    const SolWasmRepresentedBuildRequest *request, SolWasmRepresentedOutput *output,
+    SolDiagnostics *diagnostics) {
+    return represented_build(request, output, diagnostics, NULL);
+}
+
+/* Indices are scoped to this store; the guest receives neither host pointers
+ * nor registry IDs. Retiring the instance also retires every token and handle. */
+static bool represented_bound_stage(const RepresentedBoundRoots *bound, wasm_memory_t *memory) {
+    size_t size = wasm_memory_data_size(memory);
+    uint8_t *data = (uint8_t *)wasm_memory_data(memory);
+    if (data == NULL || bound->base == 0 || bound->base % 8 != 0 || bound->base > size
+        || P45_BOUND_BYTES > size - bound->base) return false;
+    const SolMirRuntimeHostAbi *host = bound->request->program->host_abi;
+    const SolHostRegistry *registry = bound->registry;
+    uint8_t staged[P45_READY_OFFSET] = {0};
+    for (size_t i = 0; i < P45_ROOT_COUNT; ++i) {
+        if (i >= registry->root_count || !registry->roots[i].bound
+            || bound->roots[i] >= host->entry_root_count) return false;
+        const SolMirRuntimeHostEntryRoot *row = &host->entry_roots[bound->roots[i]];
+        if (row->entry != bound->entry || row->formal != i || row->recipe != bound->recipes[i]
+            || row->signature != bound->signature) return false;
+        /* Token i+1 resolves to exactly the authenticated ordinal i in this
+         * invocation's registry/entry-root pairing, not to the nominal type. */
+        represented_put_u32(staged + i * P45_ROOT_BYTES, (uint32_t)i + 1);
+    }
+    uint8_t *reserved = data + bound->base;
+    for (size_t i = 0; i < P45_BOUND_BYTES; ++i) if (reserved[i] != 0) return false;
+    memcpy(reserved, staged, sizeof staged);
+    represented_put_u32(reserved + P45_READY_OFFSET, 1);
+    return true;
+}
+
+#ifdef SOL_MIR_PLAN_TEST_HOOKS
+static uint32_t represented_bound_test_word(const uint8_t *p) {
+    return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+}
+
+static bool represented_bound_test_capture(const RepresentedBoundRoots *bound, wasm_memory_t *memory,
+    wasm_global_t *offset, wasm_global_t *count, wasm_global_t *overflow) {
+    if (!represented_test_bound_probe) return true;
+    if (!offset || !count || !overflow || bound->base < 64) return false;
+    wasm_val_t off, n, lost;
+    wasm_global_get(offset, &off); wasm_global_get(count, &n); wasm_global_get(overflow, &lost);
+    size_t size = wasm_memory_data_size(memory);
+    const uint8_t *data = (const uint8_t *)wasm_memory_data(memory);
+    if (!data || off.kind != WASM_I32 || n.kind != WASM_I32 || lost.kind != WASM_I32
+        || off.of.i32 < 0 || n.of.i32 < 0 || n.of.i32 > 64
+        || (lost.of.i32 != 0 && lost.of.i32 != 1)
+        || (size_t)off.of.i32 > size || (size_t)n.of.i32 > (size - (size_t)off.of.i32) / 12
+        || bound->base > size || bound->base - 64 > size - 36) return false;
+    const uint8_t *sample = data + bound->base - 64;
+    uint32_t values[3];
+    for (size_t i = 0; i < 3; ++i) {
+        values[i] = represented_bound_test_word(sample + 4 * i);
+        if (represented_bound_test_word(sample + 24 + 4 * i) == 1)
+            represented_test_bound_result.activation_mask |= 1u << i;
+        if (values[i] != 0 && values[i] == represented_bound_test_word(sample + 12 + 4 * i))
+            represented_test_bound_result.stable_mask |= 1u << i;
+    }
+    if (values[0] && values[1] && values[0] != values[1])
+        represented_test_bound_result.distinct_mask |= 1u;
+    if (values[0] && values[2] && values[0] != values[2])
+        represented_test_bound_result.distinct_mask |= 2u;
+    if (values[1] && values[2] && values[1] != values[2])
+        represented_test_bound_result.distinct_mask |= 4u;
+    represented_test_bound_result.trace_count = (size_t)n.of.i32;
+    represented_test_bound_result.trace_overflow = lost.of.i32 != 0;
+    for (size_t i = 0; i < (size_t)n.of.i32; ++i) {
+        const uint8_t *p = data + (size_t)off.of.i32 + 12 * i;
+        represented_test_bound_result.trace[i].action = represented_bound_test_word(p);
+        represented_test_bound_result.trace[i].disposition = represented_bound_test_word(p + 4);
+        represented_test_bound_result.trace[i].record = represented_bound_test_word(p + 8);
+    }
+    represented_test_bound_result.valid = true;
+    return true;
+}
+#endif
+
+static SolWasmRepresentedResult represented_bound_execute(const RepresentedBoundRoots *bound,
+    const SolWasmBackendBytes *bytes, SolWasmRepresentedBoundResult *result,
+    SolDiagnostics *diagnostics) {
+    const SolMirRuntimeEntry *entry = &bound->request->program->conventions->entries[bound->entry];
+    wasm_engine_t *engine = wasm_engine_new();
+    wasm_store_t *store = engine == NULL ? NULL : wasm_store_new(engine);
+    wasm_byte_vec_t input = {bytes->count, (wasm_byte_t *)bytes->bytes};
+    /* Compile and validate the exact bytes checked by our private reader. */
+    wasm_module_t *module = store == NULL ? NULL : wasm_module_new(store, &input);
+    wasm_extern_vec_t imports = WASM_EMPTY_VEC, exports = WASM_EMPTY_VEC;
+    wasm_exporttype_vec_t types = WASM_EMPTY_VEC;
+    wasm_trap_t *trap = NULL;
+    wasm_instance_t *instance = NULL;
+    wasm_functype_t *function_type = NULL;
+    SolWasmRepresentedResult status = SOL_WASM_REPRESENTED_WASMTIME_VALIDATION_FAILED;
+    if (module == NULL) {
+        diagnostic(diagnostics, "Wasmtime could not compile the private represented module");
+        goto done;
+    }
+    instance = wasm_instance_new(store, module, &imports, &trap);
+    if (instance == NULL || trap != NULL) {
+        diagnostic(diagnostics, "Wasmtime could not instantiate the private represented module");
+        goto done;
+    }
+    wasm_module_exports(module, &types);
+    wasm_instance_exports(instance, &exports);
+    wasm_func_t *function = NULL;
+    wasm_global_t *code = NULL, *site = NULL;
+#ifdef SOL_MIR_PLAN_TEST_HOOKS
+    wasm_global_t *trace_offset = NULL, *trace_count = NULL, *trace_overflow = NULL;
+#endif
+    wasm_memory_t *memory = NULL;
+    if (types.size != exports.size) goto binding_failed;
+    for (size_t i = 0; i < exports.size; ++i) {
+        const wasm_name_t *name = wasm_exporttype_name(types.data[i]);
+        if (name->size > UINT32_MAX) goto binding_failed;
+        const uint8_t *text = (const uint8_t *)name->data;
+        uint32_t count = (uint32_t)name->size;
+        if (represented_name_equal(text, count, entry->symbol.bytes))
+            function = wasm_extern_as_func(exports.data[i]);
+        else if (represented_name_equal(text, count, P45_BOUND_MEMORY))
+            memory = wasm_extern_as_memory(exports.data[i]);
+        else if (represented_name_equal(text, count, SOL_WASM_REPRESENTED_FAILURE_CODE_EXPORT))
+            code = wasm_extern_as_global(exports.data[i]);
+        else if (represented_name_equal(text, count, SOL_WASM_REPRESENTED_FAILURE_SITE_EXPORT))
+            site = wasm_extern_as_global(exports.data[i]);
+#ifdef SOL_MIR_PLAN_TEST_HOOKS
+        else if (represented_name_equal(text, count, SOL_WASM_REPRESENTED_TEST_P44_TRACE_OFFSET_EXPORT))
+            trace_offset = wasm_extern_as_global(exports.data[i]);
+        else if (represented_name_equal(text, count, SOL_WASM_REPRESENTED_TEST_P44_TRACE_COUNT_EXPORT))
+            trace_count = wasm_extern_as_global(exports.data[i]);
+        else if (represented_name_equal(text, count, SOL_WASM_REPRESENTED_TEST_P44_TRACE_OVERFLOW_EXPORT))
+            trace_overflow = wasm_extern_as_global(exports.data[i]);
+#endif
+    }
+    if (function == NULL || memory == NULL || code == NULL || site == NULL) goto binding_failed;
+    function_type = wasm_func_type(function);
+    if (function_type == NULL || wasm_functype_params(function_type)->size != 0
+        || wasm_functype_results(function_type)->size != 1
+        || wasm_valtype_kind(wasm_functype_results(function_type)->data[0]) != WASM_I64
+        || !represented_bound_stage(bound, memory)) goto binding_failed;
+    wasm_val_t returned = {0}, got_code = {0}, got_site = {0};
+    wasm_val_vec_t args = WASM_EMPTY_VEC, values = {1, &returned};
+    trap = wasm_func_call(function, &args, &values);
+    if (trap != NULL) {
+        diagnostic(diagnostics, "private represented entry trapped");
+        goto done;
+    }
+    wasm_global_get(code, &got_code);
+    wasm_global_get(site, &got_site);
+    if (returned.kind != WASM_I64 || got_code.kind != WASM_I32 || got_site.kind != WASM_I32)
+        goto binding_failed;
+#ifdef SOL_MIR_PLAN_TEST_HOOKS
+    if (!represented_bound_test_capture(bound, memory, trace_offset, trace_count, trace_overflow))
+        goto binding_failed;
+#endif
+    *result = (SolWasmRepresentedBoundResult){true, returned.of.i64, got_code.of.i32, got_site.of.i32};
+    status = SOL_WASM_REPRESENTED_OK;
+    goto done;
+
+binding_failed:
+    diagnostic(diagnostics, "private represented Wasmtime binding or typed packet check failed");
+done:
+    if (function_type != NULL) wasm_functype_delete(function_type);
+    if (trap != NULL) wasm_trap_delete(trap);
+    wasm_extern_vec_delete(&exports);
+    wasm_exporttype_vec_delete(&types);
+    if (instance != NULL) wasm_instance_delete(instance);
+    if (module != NULL) wasm_module_delete(module);
+    if (store != NULL) wasm_store_delete(store);
+    if (engine != NULL) wasm_engine_delete(engine);
+#ifdef SOL_MIR_PLAN_TEST_HOOKS
+    if (represented_test_bound_probe && represented_test_bound_result.valid)
+        represented_test_bound_result.retired = true;
+#endif
+    return status;
+}
+
+SolWasmRepresentedResult sol_wasm_represented_invoke_bound_roots(
+    const SolValidatedIr *validated, const SolHostRegistry *registry,
+    const SolWasmRepresentedBuildRequest *request, SolWasmRepresentedBoundResult *result,
+    SolDiagnostics *diagnostics) {
+    if (result == NULL) return SOL_WASM_REPRESENTED_INVALID_ARGUMENT;
+    *result = (SolWasmRepresentedBoundResult){0};
+#ifdef SOL_MIR_PLAN_TEST_HOOKS
+    if (represented_test_bound_probe)
+        memset(&represented_test_bound_result, 0, sizeof represented_test_bound_result);
+#endif
+    RepresentedBoundRoots bound;
+    if (!represented_bound_roots_authenticate(validated, registry, request, &bound)) {
+        diagnostic(diagnostics, "private represented root binding authentication failed");
+        return SOL_WASM_REPRESENTED_INVALID_INPUT;
+    }
+    SolWasmRepresentedOutput output = {0};
+    SolWasmRepresentedResult status = represented_build(request, &output, diagnostics, &bound);
+    if (status == SOL_WASM_REPRESENTED_OK)
+        status = represented_bound_execute(&bound, &output.bytes, result, diagnostics);
+    sol_wasm_represented_output_free(&output);
+    return status;
 }
 
 #ifdef SOL_MIR_PLAN_TEST_HOOKS
@@ -13315,7 +14091,7 @@ SolWasmRepresentedResult sol_wasm_represented_test_call_catalog(
         ? sol_wasm_represented_default_limits() : *request->limits;
     SolWasmRepresentedUsage ignored = {0};
     memset(summary, 0, sizeof *summary);
-    if (!represented_owner(request, &ignored) || !represented_cleanup(request))
+    if (!represented_owner(request, &ignored, NULL) || !represented_cleanup(request, NULL))
         return SOL_WASM_REPRESENTED_UNSUPPORTED_CLOSURE;
     RepresentedQualifiedIndex qualified_index;
     RepresentedQualifiedIndexResult qualified_result = represented_qualified_index_build(request,

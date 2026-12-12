@@ -6,6 +6,7 @@
 
 #include "sol/diagnostic.h"
 #include "sol/mir_runtime_lowered_program.h"
+#include "sol/compilation.h"
 
 typedef enum {
     SOL_WASM_REPRESENTED_OK,
@@ -130,7 +131,31 @@ SolWasmRepresentedResult sol_wasm_represented_build(
     SolDiagnostics *diagnostics);
 SolWasmRepresentedResult sol_wasm_represented_validate(const SolWasmBackendBytes *bytes);
 
+/* Private one-invocation result; a non-OK return never represents a guest
+ * packet. No module bytes, guest handles, or runtime objects are returned. */
+typedef struct {
+    bool completed;
+    int64_t value;
+    int32_t failure_code;
+    int32_t failure_site;
+} SolWasmRepresentedBoundResult;
+SolWasmRepresentedResult sol_wasm_represented_invoke_bound_roots(
+    const SolValidatedIr *, const SolHostRegistry *, const SolWasmRepresentedBuildRequest *,
+    SolWasmRepresentedBoundResult *, SolDiagnostics *);
+
 #ifdef SOL_MIR_PLAN_TEST_HOOKS
+/* Copy-out facts only: neither tokens, guest addresses, memory nor bytes leave
+ * the binder. The action ledger uses the existing P4.4 trace record format. */
+typedef struct {
+    bool valid, ordinary_reader_rejected, retired;
+    unsigned activation_mask, stable_mask, distinct_mask;
+    size_t step_site, step_record, trace_count;
+    bool trace_overflow;
+    struct { uint32_t action, disposition, record; } trace[64];
+} SolWasmRepresentedTestBoundObservation;
+void sol_wasm_represented_test_bound_observe(bool);
+SolWasmRepresentedTestBoundObservation sol_wasm_represented_test_bound_observation(void);
+
 typedef struct {
     size_t calls;
     size_t edges;
