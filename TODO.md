@@ -2,22 +2,16 @@
 
 <a id="execution-cursor"></a>
 
-This list preserves the project backlog and dated status checkpoints; it is not a
-live execution cursor. The sole project cursor is
-[H/project-execution-cursor.md](../sol-lang/.git/agent-handoffs/p44-f1e/project-execution-cursor.md).
-The [old S3 cursor](../sol-lang/.git/agent-handoffs/p44-f1e/s3-faults/execution-cursor.md)
-is a completed checkpoint, not current authority. The ranked product outcomes and
-published snapshot below precede the historical execution records; those records,
-including the October 21 ledger and October 26 S5 pre-publication checkpoint, retain
-their original dates and qualifications. `README.md`'s October 3 overview/“TODO sole
-live ledger” description is dated and not current execution authority.
-The foundation was audited September 9, 2026 against baseline `6ec4ba9`; the
-checkpoint was refreshed October 21, 2026 after verified S2 publication and the
-user-authorized S3 recovery decision. Earlier S1 setup, S2 pre-acceptance, and
-pre-recovery S3 source-review statuses below are retained as history. CORE, S1,
-and S2 are complete at their own pins; S1 and S2 are published.
-The broader language and
-toolchain phases remain documented in the [README](README.md#roadmap).
+This is the public roadmap and backlog, not a live execution cursor. The ranked
+outcomes are followed by a published snapshot, history navigation, and the durable
+milestone and capability scopes. Dated execution records retain their original
+qualifications in the pinned history and the [f1e handoff](docs/p4.4f1e-handoff.md).
+For execution, the [handoff's cursor navigation](docs/p4.4f1e-handoff.md#s5-accepted-integration)
+routes to the sole external project cursor; neither this roadmap nor the README
+is another cursor.
+The old S3 cursor is a completed checkpoint. `README.md`'s October 3 “TODO sole
+live ledger” description is dated. The broader language and toolchain phases
+remain documented in the [README](README.md#roadmap).
 [Project analysis](docs/project-analysis.md) is an analysis snapshot;
 [Compiler status](docs/compiler-status.md) is the detailed implementation snapshot
 with a current-worktree addendum, not a competing queue. Impact and complexity
@@ -26,9 +20,10 @@ Ordering accounts for dependencies rather than only the impact/complexity ratio.
 
 ## Upcoming product outcomes
 
-These are ranked goals, not a second execution cursor or a promise that
-implementation is ready. The first two design lanes are independent; each needs
-an approved Sol brief before implementation. The external cursor owns dispatch.
+These are ranked goals in the December 12, 2026 roadmap, not a live execution
+cursor or a promise that implementation is ready. The first two design lanes are
+independent; each needs an approved Sol brief before implementation. The
+coordinator owns dispatch.
 
 1. **Reusable represented programs — P4.4 / 47W (lane A).** Design a Wasm
    module for an enum/match program with one runtime `Int64` input; replay
@@ -66,312 +61,22 @@ See the [feature matrix](docs/feature-status.md), [represented CLI](docs/represe
 [Wasm toolchain](docs/wasm-toolchain.md), and [account example](examples/wasm_account/README.md)
 for the supported boundaries and provisional ABI.
 
-## Historical Execution Cursor — October 21, 2026
+## Historical execution records
 
-This entire R2 ledger is superseded for status by the October 23 accepted-evidence
-record below; its zero-qualifier, absent-capture and remaining-case statements are
-historical, not current execution instructions or allowances.
+The dated October execution ledgers and S3–S5 checkpoints are history, not
+current instructions. Their original wording, evidence qualifications, failures,
+UNKNOWNs and pre-publication statuses remain recoverable at the immutable baseline:
 
-- **Exactly one ACTIVE leaf: R2 reviewed baseline and pilot requalification.** R1
-  repository persistence and review is COMPLETED: the selected new-baseline decision
-  and five-step plan are persisted, independently approved, and Astra's exit steering
-  is READY_R2. S3 is **IN PROGRESS as a container**, not a second ACTIVE
-  item. CORE is complete at its own pins (9 ON + 9 SAN only); S1 is complete and published as
-  `e93d375e2e9f59d9a819ad470770e741a1511f4a` (`Complete S1 native ensures-call
-  discovery checkpoint`). S2 is published as
-  `b1f5e540f9b76ee2cc5d11589de09c6c319612c5`; push and remote verification are complete.
-  Independent final review accepts the S2 inventory freeze: `N_W=257`, `N_X=344`, `M=601` (arithmetic
-  only), W actual-line digest
-  `defb27c27204ea4ddb0d51ccc088d202a3ed94ae4627213057868cea209d1c1d`, and X
-  actual-line digest
-  `78c31c56e9447ea9654d4345b7874da167a5d2cb39fd926b80e7ccbeb4cb261a`. The
-  pinned test source is `dce792c20186e86a098f52360ce9de454afa8bcb20491574758f746c3b869872`;
-  production remains `49a241484fcc5a31de2b7512704c803d44c5c86add69a84df5b049d3b02cc988`.
-  The three fresh initial captures were ON/W, SAN/W, SAN/X; initial ON/X is the
-  approved S1 candidate carry (`fbb0806…` test / `e2734001…` binary). Four fresh
-  assertion-pinned repeats then passed ON/W, ON/X, SAN/W, SAN/X. Full initial and
-  repeat ordered rows match; each launch asserted two-owner full-record and module-byte
-  equality, all 15 `Usage` fields, witnesses, four seven-render sets, and both closes.
-  Cross-mode module identity is length+SHA-256 (raw module blobs were not retained);
-  row digests use actual source lines without normalization. S2 technical acceptance
-  and publication are COMPLETE at `b1f5e540f9b76ee2cc5d11589de09c6c319612c5`.
-  At the S2 checkpoint, source listed ten E keys (eight CORE,
-  W, X); 77 unique controls /118 expanded controls /4,882 old fault tuples /5,000
-  ordered tuples /24 runners /50 shards /29 sweeps remain unchanged. No default,
-  metadata/list CLI, sweep, or fault injection was run for S2. Four accepted C pilots
-  remain historical observations under their original environment; they are not new-
-  baseline qualifiers. No new-baseline pilot or remaining case has launched, and the
-  new qualifying count is zero. The original seven-path WIP remains preserved and
-  untouched. See the [five-step recovery plan and current handoff](docs/p4.4f1e-handoff.md).
+- [October 21 execution ledger and October 26 S5 checkpoint](https://github.com/keyboardspecialist/sol-lang/blob/9d2898a58f35604e5edd80f646c79f3f9b2ae4d2/TODO.md#L69-L216).
+- [October 23–25 S3 and S4 checkpoints](https://github.com/keyboardspecialist/sol-lang/blob/9d2898a58f35604e5edd80f646c79f3f9b2ae4d2/TODO.md#L217-L370).
 
-| State | Bounded step | Exit / publication boundary |
-| --- | --- | --- |
-| COMPLETED | CORE at its own pins | Test `695e01…`; 9 ON + 9 SAN accepted, E1 closed for these observations only. Reopen only if an actual changed dependency affects CORE; this is not acceptance of the dirty combined tree. |
-| COMPLETED | S1 — published native ensures-call discovery checkpoint | Commit `e93d375e2e9f59d9a819ad470770e741a1511f4a`; S1 publication is complete, not full f1e acceptance. |
-| COMPLETED | S2 — accepted inventory freeze, published | Commit `b1f5e540f9b76ee2cc5d11589de09c6c319612c5`; push and remote verification complete. Technical acceptance remains at its own pins. |
-| COMPLETED | R1 — persist/review recovery decision | The selected actual-new-baseline route and five-step plan are persisted in the four named documents and independently approved; Astra's exit steering is READY_R2. This is not S3 technical acceptance or publication. |
-| **ACTIVE — sole leaf** | **R2 — reviewed baseline and four fresh qualifiers** | Source/controller/freezer/capture preparation is `APPROVED_PENDING_ACTUAL_CAPTURE`. No actual private snapshot or manifest exists; environment hashes remain null. After actual capture, independent final controller/pin-completion review, gate, coordinator execution authority, freeze, four new-context cases in two windows, and independent evidence review remain ahead. Zero configure/builds; reuse verified old outputs. Source approval and preparation approval are not new-baseline execution acceptance. |
-| BLOCKED on R2 acceptance and separate continuation authority | R3 — remaining S3 union and publication | Run the same 1,198 unconsumed cases once in 232 windows; independently reconcile exactly 1,202 new-baseline receipts (601/mode), then docs-only carry review and exact staged-tree publication review. |
-| BLOCKED on published S3 | R4 = S4 — behavior/compatibility groups | Sequential bounded groups 4a routes/bounds, 4b rejection/canonical/mutations, 4c resources/metadata, 4d compatibility; each needs its own brief, finite budget, review, and publication boundary. |
-| BLOCKED on accepted prior steps | R5 = S5 — affected integration/final publication | Bound only genuinely affected integration checks; reconcile pins, evidence, carry, deferrals, and preserved WIP; independent final review and verified publication. No default full-suite replay. |
-| OPEN / deferred from this sequence | Separate debt | R-AUTH and held resealed ±1 checks OPEN; whole-suite speed UNMET; broad P4/P4.4 OPEN. Host/E6/P4.5/P5 execution remains deferred; none is an added S1 prerequisite. |
-
-For any step, technical acceptance and independent publishability are separate. S1
-and S2 are published. The four historical S3 pilots are accepted only under their
-original context; the new-baseline qualifier count is zero and the 1,198 remaining
-cases remain unconsumed. Both original halts and the preserved D draft remain
-unchanged. Never stage the preserved original mixed WIP wholesale. S4 and S5 remain
-blocked on accepted/published S3.
-
-CORE source and bounded evidence are independently approved: both frozen CORE target
-builds and all nine selected cases per mode passed, closing E1 for those 18 fresh
-runs only. Full f1e remains incomplete beyond the published S1 checkpoint. Do not
-treat CORE binaries as current allocator binaries or cumulative
-ON18/SAN13 as 18/13 all-PASS unique cases. P4.4f1d remains the accepted published
-checkpoint: its 486 selected obligations per mode had ON 111 fresh /375 carry and
-SAN 318 fresh /168 carry; each carry includes eight earlier matching-pin mutation
-receipts. Current-binary observations were ON 119 / SAN 326, not 486 fresh runs.
-Publication did not refresh those pins or timings. See the [f1e interim handoff](docs/p4.4f1e-handoff.md).
-  P4.4f1b's bounded leaf-predicate milestone was accepted and published as
-  `ca18c6d37c6c464836be01f02b06713319d0d069`; the subsequent status-only history
-  checkpoint is `aacd482`. Its validation remains pinned to
-  `df97d7385e7aead65c78d2bba08a2e756cc9ab8c`; publication does not refresh those
-  receipts. The bounded P4.4f1c ordinary-callee-chain/recursive-SCC implementation
-  and exact evidence union are accepted and published as `24e2d16`
-  (`24e2d16f6047dd390900c36b2b9c7cb583ba985a`, `Execute ordinary scalar callee chains
-  in predicates`), pushed to `origin/master` (`aacd482..24e2d16`). Read-only
-  verification found HEAD and
-  `origin/master` equal to that commit; the worktree was clean at publication
-  verification. The accepted 506-key union and supplementary checks remain described
-  as 139 ON current-binary executions +367 historical carries and 495 SAN
-  current-binary executions +11 carries; carries are not fresh timings. Documentation
-  review, Astra readiness, coordinator smokes, preserved-WIP checks, integration,
-  commit, and push gates are complete. The status-only documentation refresh was
-  published as `7d19435`. P4.4 remains unchecked; f1c acceptance is not broad P4.4
-  closure, full-suite acceptance, R-AUTH closure, or speed success. The
-  user's standing commit/push-and-continue direction needs no renewed permission
-  stop. P4.4f1a
-  remains the prior accepted metadata checkpoint, published as `5c9c056`. See the
-  [f1c handoff](docs/p4.4f1c-handoff.md), [f1b handoff](docs/p4.4f1b-handoff.md),
-  and [f1a handoff](docs/p4.4f1a-handoff.md).
-- T1's bounded observability/audit checkpoint (`6eef9ca`) and T2's independently
-  review-approved nine-file cleanup/portability change and audit documentation
-  (`5012c62`) are integrated and available on pushed `master` at `35f4027`.
-  The earlier f1a integration worktree was `sol-lang-p44-resume-master` on
-  `p44-f1a-resume-master`; it is not the current worktree. The f1b implementation
-  was developed and validated from `df97d73` and is published in `ca18c6d`. The
-  original `paused-p44-wip` worktree and its seven source/five-fixture bytes remain
-  preserved and are not represented as a committed backup. The fresh
-  ALL60 audit is finished:
-  58 PASS, zero FAIL, two cutoffs, **NOT_ACCEPTANCE**. Speed goals remain unmet; this
-  cursor change does not resolve them. P4.4f1b and bounded f1c are accepted and
-  published; an earlier f1e checkpoint recorded CORE and S1 complete, with S1
-  published; S2 technical inventory acceptance was complete and its commit/push/remote
-  verification was the sole active item at that earlier snapshot. S3–S5 were then
-  blocked. The earlier S1 setup
-  interruption is history. Candidate evidence remains limited to its reviewed build,
-  two native semantic cases and 13 metadata invocations; the f1d counts remain
-  historical mixed fresh/carry accounting, not new f1e results.
-- M1 is resolved through its infeasibility path: the
-  [September 25 report](experiments/m1/README.md) records the missing independent
-  governance and protected evaluation boundary.
-- M2-M5 remain gated unless M1 is reopened and completed feasibly. M4E remains
-  optional within that gated track.
-- One coordinator maintains the external sole execution cursor; parallel tracks do
-  not create competing priority lists.
-
-## S5 I1–I4 accepted — October 26, 2026; I5 checkpoint, publication PENDING
-
-Full S4 is **COMPLETE/PUBLISHED** at `ec70d583bd2ddb75426f316f6761d4a4db07d567`:
-[receipt](../sol-lang/.git/agent-handoffs/p44-f1e/s4-behavior/s4d/publication-receipt.md),
-[independent published verification](../sol-lang/.git/agent-handoffs/p44-f1e/s4-behavior/s4d/publication-verification.md).
-The [S5 source-review final append](../sol-lang/.git/agent-handoffs/p44-f1e/s5-integration/source-review.md#current-correction-disposition-and-source-acceptance--2026-10-26)
-and [I1–I4 evidence acceptance](../sol-lang/.git/agent-handoffs/p44-f1e/s5-integration/evidence-review.md)
-accept the complete cumulative **14-path/594-hunk** source/affected-integration
-mapping, actual compiler-library/test pipeline and qualified original evidence.
-All14 pure checks passed in the accepted review; none is rerun by this doc task.
-No new public CLI Wasm surface or generic CLI-test coverage is claimed.
-
-The [canonical source footer](docs/p4.4f1e-handoff.md#s5-canonical-source-footer)
-owns the ordered15 path/size/full-SHA rows and413-source context; other historical
-pin tables retain their dated contexts. Source413/config/artifact10 remain unchanged.
-S4's98 nonfault identities,170 compatibility identities (140 original-D fresh+30
-original standalone carries),98 C metadata and804 remainder dispositions (543
-unavailable primaries) remain qualified original evidence, not S5 executions.
-S3 remains original1202 identities/525 FINALs/three honest no-FINAL references;
-all failures/UNKNOWNs and missing closing facts are preserved, not backfilled.
-
-**S5 I5 docs/staged acceptance and I6 publication/completion remain PENDING**.
-Normal S5 has zero new project children/builds in all modes. Only exact four-doc
-staging, separate Sol I5 review, Astra readiness, coordinator commit/push/remote/
-bridge and independent published verification can close I6. Only then, with the
-explicit original-obligation map accepted and no necessary pending obligation,
-may **bounded f1e S1–S5** completion be stated. No prospective S5 commit is claimed;
-the external receipt/bridge is final publication authority. R-AUTH/P3.6/held resealed
-±1 OPEN, speed UNMET, leaks disabled/not leak-freedom, OFF compile-only, platform/
-broad P4/P4.4 unclosed; host/E6/P4.5/P5 deferred. AGENTS/mixed WIP excluded.
-Only the sole external cursor above owns execution; the
-[S5 index](../sol-lang/.git/agent-handoffs/p44-f1e/s5-integration/evidence-index.json)
-is coordinator-owned navigation, not approval or a second cursor.
-
-## Historical full S4 technical acceptance — October 25, 2026; pre-push checkpoint
-
-S4 publication-PENDING/S5-not-started statements below are dated pre-push history;
-the verified full-S4 receipt and current S5 record above supersede status only.
-
-S4c is published/remote-verified at `50c7475816c7feb4c1f18c0d5a64365cb1f88498`
-under its [publication receipt](../sol-lang/.git/agent-handoffs/p44-f1e/s4-behavior/s4c/publication-receipt.md);
-S4a/S4b publication remains verified at its original receipts. The appended
-[S4d final review](../sol-lang/.git/agent-handoffs/p44-f1e/s4-behavior/s4d/evidence-review.md#final-san70--d1d5--full-s4-technical-evidence-acceptance--2026-10-25)
-accepts D1–D5 and **full S4 technical evidence**: **170 compatibility identities =140
-fresh +30 original-context standalone carries**, across **28 actual windows**.
-The separate **49 nonfault keys/98 mode identities** retain their own accepted
-discovery/S4a/S4b/S4c contexts, not fresh S4d execution. Original C metadata and exact
-old4999 tuples/default-source mapping carry, not default/full-suite execution.
-
-All23 typed allocation anchors, six profiles D96/T203/Q129/R297/U98/V272, full
-ten-field row obligations, ordinary full bytes/Usage15/catalog and two-path-only
-projection are accepted. Formats remain honest: D/T/Q/R summaries are backed by
-full C equality gates; U/V expose all rows. S4b's reviewed deadline fix retained
-3/27 active caps and full checks; no fault replay or new broad validation follows.
-The [handoff](docs/p4.4f1e-handoff.md#s4d-full-s4-accepted-evidence) links current
-source413/artifact10 pins, accepted remainder dispositions and preserved failures/
-UNKNOWNs. S3 remains original1202 identities/525 FINALs/three honest no-FINAL leaves.
-
-**S4d/full-S4 publication is PENDING**, not completed/published: exact four-doc
-staged review, Astra full-S4 readiness and coordinator commit/push/exact remote
-verification remain. This source-frozen docs-only carry needs no rebuild/repin/
-fresh case. Receipts override dated pre-push wording; only the external sole
-project cursor owns ongoing execution. AGENTS/external evidence/mixed WIP excluded.
-After verified publication, **S5 separately bounded affected-integration planning
-is next, NOT STARTED**. R-AUTH/held resealed ±1 OPEN, speed UNMET, leak checking and
-platform/broad P4/P4.4/full-f1e closure unclaimed; OFF compile-only, host/E6/P4.5/P5
-deferred. Technical S4 closure does not close these unrelated tracks.
-
-## Historical S4c accepted evidence — October 24, 2026; pre-push checkpoint
-
-S4c publication-PENDING and S4d-next statements below are pre-push history;
-the S4c receipt/current full-S4 technical checkpoint above supersede status only.
-
-S4b is published/remote-verified at `dacf0a21c63263c93123e0e278d4b8188342be5f`
-under its [publication receipt](../sol-lang/.git/agent-handoffs/p44-f1e/s4-behavior/s4b/publication-receipt.md).
-The [final S4c review](../sol-lang/.git/agent-handoffs/p44-f1e/s4-behavior/s4c/evidence-review.md#final-independent-s4c-c1c4-acceptance)
-accepts **six actual resources +98 metadata children +two builds =106 project
-children**, not the108 ceiling. The **49 nonfault keys** are discovery2+S4a26+
-S4b18+S4c3; their98 mode/key identities have **92 original-context carries +six
-fresh resource references**, not49 fresh executions per mode. Live E650=49+601,
-old lists/manifest/shards and exact original4999 tuples are reconciled. Default
-reachability is source-proved with actual metadata/selected evidence, **not a
-default backend/full-suite run** or650 runtime passes.
-
-All15 Usage fields, actual backend limits, defaults→exact→one-below→same-owner
-retry, independent module-local/source-edge arity joins, full bytes/witnesses,
-byte-first fences and real close are accepted. These are observed resource controls,
-not independent resource authentication. Current test/runtime pins and preserved
-failure/carry qualifications are in the [handoff](docs/p4.4f1e-handoff.md#s4c-accepted-evidence).
-S4b's reviewed deadline correction remains accepted, not a cap raise or fresh
-S3/S4a evidence. Original failure/UNKNOWN history remains unchanged by pointer.
-
-S4c publication is **PENDING** exact five-path docs/test staged review, Astra
-readiness and coordinator commit/push/remote verification. No source repin/rebuild/
-extra case for this carry. S4d compatibility is next after verified publication;
-full S4 and S5 are not closed. Only the project cursor above owns the live step;
-the sole S4 index is navigation. AGENTS/external evidence/mixed WIP are excluded.
-No leak/full-suite/speed/broad P4/P4.4/full-f1e acceptance; R-AUTH/held resealed ±1
-OPEN, leaks disabled, speed UNMET, host/E6/P4.5/P5 deferred.
-
-## Historical S4b accepted evidence — October 24, 2026; pre-push checkpoint
-
-S4b publication-PENDING and S4c-next statements below are the reviewed pre-push
-checkpoint; the S4b receipt/current S4c record above supersede status only.
-
-S4a is published/remote-verified at `acf3de0d1c23b377605fd682f207c28bc68002b5`
-under its [publication receipt](../sol-lang/.git/agent-handoffs/p44-f1e/s4-behavior/s4a/publication-receipt.md).
-The appended [S4b final review](../sol-lang/.git/agent-handoffs/p44-f1e/s4-behavior/s4b/deadline-correction/tail-binding-evidence-review.md#final-s4b-b1b6-actual-evidence-acceptance)
-accepts **36 identities, 18 per mode: nine original-context ON case carries +27
-fresh (nine ON +18 SAN)**, plus **14 original metadata invocations**. Eight
-rejections, two canonical controls and eight hostile mutations are accepted per
-mode. Metadata accepts this stage's **E647=46 nonfault+601 faults**, not final
-S4c metadata/default checks. Current source/runtime pins and the exact eight-source
-plus four-doc publication membership are in that review, not S4a's old test pin.
-
-The reviewed deadline correction retains SHA arithmetic/padding/failure states,
-per-byte hex, exact byte fences, seven initial/final renders, allocation/fault
-sequence and secure fresh-owned relocation assertions. It is not a deadline raise,
-sampling or validation cache. All fresh active/post-close/distinct-outer clocks
-meet ON≤3/<5/<5 and SAN≤27/<30/<30. The prior 52 pure tests/19 groups are source qualification,
-not substitutes for actual execution. Source-specific helper equivalence carries
-original-context evidence; no fresh S3 faults or S4a replay is claimed. See the
-[handoff](docs/p4.4f1e-handoff.md#s4b-accepted-evidence) for clocks, immutable failure/
-UNKNOWN-window pointers and carry limits.
-
-S4b publication is **PENDING** docs/exact 12-path staged review, Astra readiness and
-coordinator commit/push/remote verification. No source repin/rebuild/runtime for
-this carry. S4c's three resources plus final metadata/default checks are next after
-S4b publication; S4d compatibility remains pending and S5 has not started. Only the
-project cursor above owns the live step; the sole S4 index is navigation only.
-AGENTS/external evidence/unrelated WIP are excluded. No leak/full-suite/platform/
-speed/broad P4/P4.4/full-f1e claim; leak detection disabled, R-AUTH/held ±1 OPEN,
-speed UNMET, host/E6/P4.5/P5 deferred.
-
-## Historical S4a accepted evidence — October 24, 2026; pre-push checkpoint
-
-The S4a publication-PENDING and S4b-next statements below are pre-push history;
-the S4a receipt and current S4b checkpoint above supersede that status.
-
-S3 is published at `eb1aeb276977ab940020307b52914a2f9a8948db`, with push and
-remote-master verification complete in the
-[publication receipt](../sol-lang/.git/agent-handoffs/p44-f1e/s3-faults/s3-publication-receipt.md).
-The [S4a independent review](../sol-lang/.git/agent-handoffs/p44-f1e/s4-behavior/s4a/old-clause-correction/evidence-review.md)
-accepts all **26×2 obligations: 12 original-context ON case carries +40 fresh
-current-source identities (14 ON +26 SAN)**, plus **four separate W/X discovery
-witnesses**, not extra S4a keys or new S3 faults. The historical S4a test SHA256 is
-`355f3ed5759f4cbfd73c1979bcd1a2208f32d7cb8dbc2f70c67d7afda5ed5fa8`.
-S4a technical acceptance is not publication approval: docs/exact five-file
-staged-tree review, Astra readiness and coordinator commit/push/remote verification
-remain pending. No rebuild, repin or runtime rerun is needed for this docs carry.
-
-The **633 E keys (32 nonfault +601 faults)** are static registration evidence,
-not current metadata CLI/default runtime or full-suite acceptance. Source-specific
-S2/S3 carry uses the isolated false-default walker branch plus actual discovery;
-historical S3's 1,202 identities /525 FINALs /three no-FINAL leaves are not fresh
-S3 executions. See the [handoff](docs/p4.4f1e-handoff.md#s4a-accepted-evidence)
-for source-bounds, failure-history and carry limits, and the
-[sole S4 evidence index](../sol-lang/.git/agent-handoffs/p44-f1e/s4-behavior/evidence-index.json)
-for navigation, not authority. S4b's 18 keys are next only after verified S4a
-publication; S4c's three resources/metadata, S4d compatibility and S5 remain pending.
-R-AUTH/held resealed ±1 remain OPEN; speed UNMET; broad P4/P4.4/full-f1e and
-leak/platform/full-suite acceptance are not claimed; host/E6/P4.5/P5 stay deferred.
-
-## Historical S3 accepted evidence — October 23, 2026; pre-push checkpoint
-
-The publication-PENDING statements in this section describe October 23 only;
-the October 24 publication receipt and S4a record above supersede that status.
-
-The [independent final1202 review](../sol-lang/.git/agent-handoffs/p44-f1e/s3-faults/s3-final1202-review.md)
-accepts C3–C8 and permits docs-only publication carry. The exact disjoint union is
-**1,058 accepted original-context references +144 new cases =1,202 physical
-identities, 601 per mode**, covering ON/SAN × (W1..257, X1..344). There are **525
-real FINALs (381+144), not 1,202 FINALs**. SAN-W-0167, SAN-W-0229 and SAN-X-0199
-remain three distinct `CASE_LEVEL_REFERENCE_CARRY` leaves without FINALs; their
-missing facts and all failed/UNKNOWN histories remain unchanged.
-
-Technical acceptance is complete; publication remains **PENDING** exact staged-tree
-review and coordinator commit/push/remote verification. S4/S5 remain blocked until
-verified S3 publication and require separate assignments. No runtime remains to
-replay or rerun for this carry. The [sole evidence index](../sol-lang/.git/agent-handoffs/p44-f1e/s3-faults/s3-evidence-index.json)
-links the accepted final-integrity/capture receipts; it grants no authority.
-Actual source/build/environment attribution and evidence limits are in the
-[handoff](docs/p4.4f1e-handoff.md#s3-accepted-evidence). Test source remains
-`dd700c09b8fe4da69967e1147c2078cf71c5f8d3ae0029256306335289e634bd`.
-This dated carry is not another cursor: [H/execution-cursor.md](../sol-lang/.git/agent-handoffs/p44-f1e/s3-faults/execution-cursor.md)
-is now the completed S3 checkpoint. No leak-freedom, full-suite, speed, platform, broad P4.4 or
-full-f1e acceptance follows; R-AUTH and held resealed ±1 debt remain open.
+The [f1e handoff](docs/p4.4f1e-handoff.md) and its linked evidence records retain
+checkpoint-specific pins and limitations. Carries are not fresh executions; failed,
+interrupted, missing and UNKNOWN observations are not converted into passes.
 
 ## Test-Suite Speed and Progress Backlog
 
-The user's resumed P4.4 direction supersedes T1/T2 as the active overall cursor;
-it does not mark the speed backlog complete or accepted.
+The ranked product outcomes do not mark the speed backlog complete or accepted.
 
 T1/T2 name the test checkpoints here (called M1/M2 internally in the test brief);
 they are unrelated to the gated maintenance-workflow experiment M1-M5 below.
@@ -515,7 +220,9 @@ deferred until a concrete core API requires their smallest coherent subset.
 
 ## End-to-End and Production Track
 
-E1-E6, P1, P2, and P3 are complete for the frozen E6 profile. P4.1 through P4.3 are complete; P4 remains open. P4.4f1b leaf-predicate execution is independently accepted and published as `ca18c6d`; its validation remains pinned to the historical `df97d73` source baseline. P4.4f1c ordinary-callee-chain/recursive-SCC execution and its exact validation evidence are independently accepted and published as `24e2d16`; this bounded slice does not close P4.4. P4.4f1a remains the separately accepted metadata slice, published as `5c9c056`.
+E1-E6, P1, P2, and P3 are complete for the frozen E6 profile. P4.1 through P4.3
+are complete; P4 remains open. Bounded P4.4 slices do not close the checkpoint;
+see the [P4.4 status and handoff](#current-p44-status-and-handoff).
 Deferred language breadth is not a prerequisite for P2-P5 unless a
 milestone explicitly activates a bounded numbered-task slice. Existing numbered
 capability IDs remain stable; named slices such as `48A` account for completed portions
@@ -540,7 +247,8 @@ access for malformed IR/MIR mutation, phase-corruption assertions, differential
 evaluation, and trusted host-callback coverage.
 
 The production track is underway. P1, P2, and P3 are complete for the frozen E6
-profile; P4.1 through P4.3 are complete; P4 remains open. P4.4 is the active production track; its broad checkpoint remains unchecked:
+profile; P4.1 through P4.3 are complete; P4 remains open. P4.4 is the ranked
+production focus; its broad checkpoint remains unchecked:
 
 | Done | Order | Milestone | Dependency and numbered-backlog scope |
 | --- | ---: | --- | --- |
@@ -736,7 +444,6 @@ adapter, allocator implementation, CLI/build artifact, or tokens. The P3.3 polic
 retains exact inherited P3.1 sites and adds supplemental sites only for uncovered
 allocation/resource producers. P3.W1 remains unperformed historical/optional
 proposed work and non-cursor; it does not replace the external project execution cursor.
-The earlier S2 publication transaction is complete at its own pins.
 
 ### P4 - WebAssembly Backend and Host Adapter
 
@@ -748,191 +455,30 @@ The earlier S2 publication transaction is complete at its own pins.
 | [ ] | P4.4 | Emit runtime checks, cleanup, and handlers | Realize general runtime checks, match failure for non-total/guarded patterns, panic/arithmetic/allocation errors, require/unreachable, contracts/refinements/snapshots, complete cleanup/unwind, handler scopes/provider dispatch, and runtime depth/step codes 6/7; validate modules and compare instrumented cleanup/failure identity with the P3 contract |
 | [ ] | P4.5 | Integrate the trusted host adapter and E6 execution | Map only the E3 profiles to approved imports, preserve distinct roots and authority preflight, marshal bounded data-only values, retain exact console/host failures, and execute E6 success and panic paths from emitted Wasm; every P1 vocabulary category executes or has an explicit unreachable-by-profile rule; complete tasks 47W and 48C |
 
-P4.4 implementation audit (October 8, 2026; records bounded acceptance evidence, not full checkpoint closure):
-
-| Slice | Evidenced status and remaining boundary |
-| --- | --- |
-| P4.4a-P4.4c | Committed code covers terminal failures (`4922213`), cleanup routing/tracing (`ccc6246` and predecessors), scalar requires/ensures, scalar entry snapshots, qualified Result predicates, and leaf scalar refinements (through `f616297`). These bounded implementations do not close the broad P4.4 row. |
-| P4.4d | Committed and pushed as `43a287a`; independent review approved after the canonical identity uniqueness fix. Authenticated step-route failure/cleanup metadata across runtime conventions, cleanup, lowered-program owners, and emitters is a prerequisite only, not executed runtime depth/step limits. Fresh coordinator focused validation passed ON 5/5 and OFF 3/3; implementation reported full ON 58/58 and OFF 54/54. Sanitizer owner/scalar tests passed; full represented sanitizer validation timed out and remains incomplete. |
-| P4.4e1 | Accepted after independent technical and test-sharding review plus final acceptance; committed and pushed as `16f4cf9`. Executes `max_steps` for four base rows, Text, and panic bytes with exact code 6 cleanup in the bounded represented subset. Matching final-source full ON 58/58 and OFF 54/54 passed, as did all 47 native and 47 ASan/UBSan shards covering exactly 3504 fault IDs and 63 controls. The initial native 1500-second timeout was corrected to an explicit 7200-second budget and full ON passed. The historical monolithic ASan 7200-second timeout is superseded for the sanitizer gate by the approved exhaustive shard union; no monolithic ASan, full-project sanitizer, or leak-check pass is claimed. |
-| P4.4e2 | Final Sol 6.1 acceptance approved; committed and pushed as `f9a8432`. Bounded runtime depth is implemented: `uint32_t max_call_depth` accepts 1..64 (default 64), with root depth 1, for supported direct calls, methods, and exact callbacks. Depth decrements before packet inspection, preserves callee failures, and emits code 7 at the call site on exhaustion. Cycles and statically deep graphs are admitted within this supported subset and bounded at runtime; step exhaustion code 6 takes precedence over depth code 7. Pinned corrected-source full ON 58/58 and OFF 54/54 passed, together with all 50 native and 50 ASan/UBSan shards covering exactly 3655 fault IDs and 67 controls. Interruptions affected only unfinished work, which was recovered; the signed-LEB negative-initializer regression is covered. This is exhaustive shard-union sanitizer evidence, not a monolithic ASan, full-project sanitizer, or leak-check pass. |
-| P4.4f0 | Final Sol 6.1 review and Astra scoped-commit readiness approved; accepted and committed/pushed as `bfc6479`. A narrow origin-domain cleanup metadata correction makes the builder and independent validator use exact producer-origin namespaces, preserving authenticated same-image ensures ingress and bounded work. It enables already-supported branch/snapshot/outer-ensures composition with callbacks that was accidentally rejected; true exclusive contract-owner cases still reject upstream in MIR. No schema/emitter changes or predicate executor are added. Final-source full ON 58/58, OFF 54/54, and owner sanitizer 3/3 passed, together with all 50 native and 50 ASan/UBSan shards covering exactly 3779 fault IDs and 69 unique controls; prior IDs are preserved, with strict known-repeat CONTROL accounting and no blanket deduplication. Pinned final-source validation is complete after interruption/harness recoveries, not a test waiver. Sanitizer evidence is the exhaustive shard union, not a full-project sanitizer or leak-check pass. |
-| P4.4f1a | Bounded metadata checkpoint independently accepted on 2026-10-18; review-approved and committed/pushed to `master` as `5c9c056`. Seven contexts/eight predicate-call pairs, five new fixtures, and the required OFF/ON/SAN sets are accepted as documented in [the handoff](docs/p4.4f1a-handoff.md). This does not admit predicate-call Wasm execution, resolve R-AUTH, or close P4.4. |
-| P4.4f1b | Bounded leaf-predicate execution received independent technical and evidence acceptance on 2026-10-19 and was committed/pushed as `ca18c6d`. Per mode, 372 selected ON/SAN obligations passed at their frozen pins (349 f1b +23 f1a); two ordinary direct/recursive identity keys additionally passed on final ON/SAN binaries. The semantic/configuration union is 351 f1b +23 f1a = 374 per mode, not a fresh 374-case final-runner matrix. Manifest/source inventory is 72 controls / 4,091 faults / 50 shards; all 297 new fault ordinals and legacy D1/2 passed ON/SAN, without claiming the full 4,091 union. Evidence remains tied to its documented source/binary pins; publication and later documentation do not refresh it. See the [versioned handoff](docs/p4.4f1b-handoff.md). |
-| Residual P4.4 | The bounded gap census is complete (26 probes). f1c admits ordinary scalar chains and ordinary recursive SCCs beneath the unchanged f1b predicate call, subject to whole-transitive-closure restrictions; richer predicate signatures/forms, other predicate locations, guard control, exact handlers, and broader profile/full-cleanup execution remain outside this accepted slice. Bounded f1c implementation/evidence is accepted and published as `24e2d16`; this does not close P4.4. R-AUTH remains a separate genuine P3.6 resource-authentication defect, not an imposed resource-first dependency; preserve its six-path WIP and unaccepted coverage extension, with held `build_work`/`build_scratch_bytes` resealed ±1 checks unresolved. |
-
 #### Current P4.4 status and handoff
 
-**Prior f1a status:** the 2026-10-18 metadata result is review-approved, committed as `5c9c056`,
-fast-forwarded onto `master`, and pushed to `origin/master`. It covers only the seven-context /
-eight-pair transport metadata and its bounded evidence; the broad P4.4 row stays
-unchecked. The accepted OFF/ON/SAN coverage is not the full default suite, all shards,
-or overall P4.4 acceptance. The prior accepted P4.4e1/e2/f0 records above remain
-historical bounded slices. The 26-probe census is complete; richer predicates, guard
-control, exact handlers, and broader profile/full-cleanup closure remain open.
+Bounded P4.4 slices do not close P4.4: richer predicate forms and locations,
+guarded control, exact lexical handler selection/restoration, broader profile and
+complete cleanup/failure execution remain open. Exact panic payload and failure
+identity, resource limits and scalar panic transport remain bounded by the ranked
+outcomes; scalar transport needs an ABI decision. P4.5's trusted adapter and E6
+execution, and P5's artifact and differential execution work remain dependent on
+their milestone and approved interface boundaries. See the [f1c](docs/p4.4f1c-handoff.md),
+[f1d](docs/p4.4f1d-handoff.md), and [f1e](docs/p4.4f1e-handoff.md) handoffs for
+bounded scope, pins and evidence qualifications; publication does not refresh receipts.
 
-**Accepted f1b publication record (historical cursor; see f1c below):** Independent technical and evidence acceptance is complete;
-the milestone was committed as `ca18c6d` and pushed to `origin/master`. Each mode
-has 372 accepted selectors at original pins (349 f1b +23 f1a), plus two ordinary
-identity keys run on final ON/SAN binaries: 374 semantic/configuration obligations
-per mode, **not** a fresh 374-case final-runner matrix. The source list is 351 f1b
-+23 f1a. The validation/source baseline remains `df97d73`; the post-publication
-documentation refresh does not update or extend those receipts. See the [versioned
-f1b handoff](docs/p4.4f1b-handoff.md).
+**R-AUTH remains open:** the P3.6 lowered validator does not independently
+reconstruct `build_work` and `build_scratch_bytes`. The held resealed ±1 checks
+are unresolved, not passes; the resource coverage extension is unaccepted. This
+separate defect does not impose resource-first sequencing on f1b acceptance or f1c
+validation. Preserve the separate six-path resource WIP and older seven-source /
+five-fixture `paused-p44-wip` bytes; neither is a committed backup. Whole-suite
+speed remains unmet; no leak-freedom, platform matrix or broad P4.4 acceptance is
+implied by bounded evidence.
 
-**Published f1c status:** The approved slice lifts only the ordinary-callee-leaf
-restriction beneath the existing INSTANCE-owned, non-refinement ALWAYS `requires`
-predicate whose body is exactly one direct FUNCTION call with one owned plain
-`Int64` argument and a plain `Bool` predicate result. Each reachable ordinary
-callee has one owned plain `Int64` parameter, a plain `Int64` or `Bool` VALUE result,
-and pure scalar image/predicate/snapshot/cleanup state. Ordinary recursive SCCs are
-admitted; any reachable owned-predicate `INVOKE` (including dead blocks), mixed
-image/predicate cycle, unsupported signature, or rich/dead-Text target rejects the
-whole closure. Existing catalog authentication, Kahn/SCC metadata, runtime frames,
-depth/step ordering and pending-failure transport are reused; no emitter, ABI,
-header, IR/schema, or allocation-site change is claimed. The exact static boundary,
-pins and evidence qualifications are in the [f1c handoff](docs/p4.4f1c-handoff.md).
-
-The independent final review accepts bounded f1c technical behavior and its evidence;
-the exact **506-key union per mode =457 f1c +49 named old** is complete, with two
-ordinary identity selectors and ten CLI negatives per mode separately complete. The
-amended old49 is 23 f1a +19 mutations +6 resources +1 `launch.traced` reset/semantic
-key; it does not create a broader gate. Accounting preserves the original 492 fresh
-+14 reviewed-reuse classification and the three overlapping target replacements:
-ON is **139 current-binary executions +367 historical carries** (356 old fresh +11
-reviewed reuse); SAN is **495 current-binary executions +11 historical carries**.
-The eight current-pin targets per mode comprise five fresh +three reuse keys; ON's
-131 and SAN's 487 continuation keys also passed. Historical carries retain original
-pins/times and are not described as fresh current-binary runs. All 424 new fault IDs
-per mode are accounted: Q IDs 1–127 map to physical allocations 3–129, and R IDs
-1–297 map to 1–297. Legacy Q physical 1/2 identities and their failed-attempt then
-successful-retry behavior are preserved.
-
-The fault-only five-to-two render correction retains complete byte checks at every
-build boundary, initial/final fresh renders and all witnesses/validators; only the
-three intermediate render contents are inferred from the reviewed full input/context
-proof. Historical native R discovery (3.006150583s) and old-pin R164 (3.025444458s)
-remain UNKNOWN; six old false-baseline fault FAILs remain FAILs. None is relabeled,
-retried unchanged, or used to justify a cap increase. Actual case caps were active
-3s/full <5s native and active 27s/full <30s SAN after receipt/witness closure; SAN
-used ASan/UBSan halt-on-error with leak detection disabled.
-
-Inventory is 74 unique controls /4,515 fault IDs /50 shards; the 4,204 old ordered
-manifest tuples and multiplicity are preserved. This does not claim every inventory
-fault/shard, a default/full suite, leak check, or platform matrix ran. Q/R digests
-`172cc966…`/`8a47dee2…` are allocation-inventory digests, not module hashes. The
-technical/evidence acceptance and publication are complete at `24e2d16`. Final
-documentation review, Astra readiness, three coordinator smokes, preserved-WIP checks,
-integration, and push verification are complete. The source commit is published to
-`origin/master`; the status-only documentation refresh was published as `7d19435`.
-P4.4 stays unchecked, R-AUTH and its held ±1 resource checks remain open, and project
-speed goals are unmet. The approved P4.4f1d slice admits one direct pure type-owned
-refinement call, `type T = refined Int64 where helper(self)`, with the existing
-ordinary scalar callee-chain/SCC closure. All bounded f1d source is now independently
-approved, including the core, allocation helpers, and nonfault safety corrections.
-Two independent captures establish U=98 and V=272 allocation requests; the U tail
-has 95 requests and the new fault set is M=367. These are measured inventory
-dimensions, not semantic or resource-exactness goldens. Legacy IDs3/4/5 remain at
-physical1/2/3 with attempts1/3/3. Technical/evidence acceptance and publication are
-complete at `42fd4cd` (`7d19435..42fd4cd`, `Execute direct refinement predicate
-calls`). The accepted union remains 486 selected obligations per mode (412 f1d +74
-compatibility), zero pending. Final-batch fresh/carry counts remain ON 111/375 and
-SAN 318/168; carries include eight earlier matching-d03 mutation receipts per mode.
-Including those, current-binary semantic observations are ON 119 / SAN 326; these
-are f1d history, not f1e fresh evidence. Older source-equivalent fault evidence is
-ON 367 / SAN 160. The 207 SAN V faults passed
-fresh. The historical 19-ON/55-SAN authority deviation remains explicit and is not
-retrospectively authorized. Publication did not refresh evidence: source/binary pins,
-coverage, and timings remain those in the accepted final report. Three native
-current-binary coordinator smokes passed at 0.243s, 0.452s, and 1.863s within their
-strict caps; protected original/resource WIPs were verified unchanged. Final Sol
-review, documentation audit, Astra alignment, coordinator checks, and publication
-gates for f1d are closed. f1e CORE source and bounded evidence are independently
-approved: the frozen target builds and all nine selected cases per mode passed,
-closing E1 for these 18 fresh executions. Timings use active limits 3s/27s and
-distinct post-witness outer samples below 5s/30s. The four older semantic PASS
-results retain their original pins and durable-close timing UNKNOWN; no historical
-receipt or prior FAIL was repaired or relabeled. Historical ON9/SAN4 focused counts
-plus nine new PASSes per mode produce cumulative ON18/SAN13 accounting, not 18/13
-all-PASS unique cases. CORE build hashes belong only to that accepted checkpoint.
-
-At the October 21, 2026 pre-final-S2 snapshot, historical X at test `6e10fdfe…` remained UNKNOWN at active 3.004135583s / outer
-3.079325s, without same-source retry or deadline increase. Historical W at test
-`46e16a9d…` / ON binary `f8ee4a13…` remains a PASS at 2.405744s / 2.468456s with
-two owners and 257 provisional rows at that old source; it is not a carry or input
-golden for the current pin. Separately, the reviewed S1
-run used source `950d5b50…`, production `49a241…`, and fixture `cdaef7…`: one strict
-ON target build and one exact traced-X discovery completed at active 2.839310s,
-durable-complete 2.859487s, and distinct outer 2.882960s. Its raw inventory had 344
-physical rows numbered 1..344; this is observed evidence, not frozen `N_X`. The
-original controller slot and outer receipts remain FAIL. The review accepts the
-ordinal-base and duplicate-observer-delivery erratum; it does not rewrite those
-receipts or authorize a same-source retry. Scan completion is the largest required
-END 12485 with all 23 rows, not physical-file EOF. At this pre-final-S2 snapshot,
-`N_W`, `N_X`, and `M` remained unknown and zero pins were placeholders. The later
-S2 inventory freeze supersedes that status only; these historical rows and outcomes
-remain unchanged. The original 950 S1 source's evidence remains
-separate from the extracted-candidate results below. No current W carry is claimed.
-The original 12-launch unit is historical accounting, not current allowance; old pins,
-failures, and receipts remain unchanged.
-
-The exact candidate source `fbb0806bc0cd52cdb15f5ea0abf031478c2e4939b8cfa4457b821b9f526c6ceb`
-with production `49a241…` and fixture `cdaef7…` is SOURCE + bounded EVIDENCE APPROVED
-by the independent S1 publication review; approval is limited to this S1 checkpoint.
-It used one fresh configure/build, two fresh native semantic cases, and 13 metadata
-invocations. Candidate traced-X discovery passed at 2.670197250s active / 2.714858500s
-complete / 2.733556625s outer; retained-traced passed at 1.061952667s / 1.076693625s /
-1.095858458s. Binary/object SHA-256 are `e2734001faf16002ddbc59f79b40fd2ecfbd318bbecafd5f35d867dc11d551e8` /
-`3726447a8ab7fd90eff8211416649899b615807aa1bd78af57b0267331f542d1`. No candidate
-SAN or nine-case replay was performed. CORE's accepted 9 ON + 9 SAN observations
-remain at their own pins; only the review-approved bounded historical continuity is
-used, without claiming exact byte identity to the unavailable complete `695e01…`
-test snapshot.
-
-At the S1 publication snapshot, the accepted candidate had exactly nine real E
-selectors (eight CORE keys plus the single traced-X discovery key), and added only
-`contracts.ensures-call-core-s1`. Static inventory is 77 unique controls / 118 expanded
-control tuples / 4,882 unchanged old fault IDs / 29 sweeps / 24 runners / 50 shards /
-5,000 total ordered tuples (baseline 4,999 plus the one control). Removing only the
-new control tuple recovers the baseline sequence. New fault keys, W/plain discovery,
-and future49 obligations were unregistered in that S1 snapshot; omitted CLI keys
-returned2, not false PASS. Candidate X's 344 rows were observed native evidence, not
-yet frozen as `N_X` at that S1 snapshot; `N_W`, `N_X`, `M` and their digests were then
-unknown, not frozen zero placeholders.
-That X selector launch
-already included two independent owners and within-mode equality; it is not fault
-coverage or the required W/SAN, source-classification, cross-mode, and reviewed pin
-freeze. No second identical native-X launch or duplicate dumped inventory is requested.
-The former 78-control /
-`(4,882+M)` plan describes the original monolith and is not the current inventory;
-reconcile S2/S3 additions against the published 77-control/5,000-tuple base, without
-inferring 79 or guessing pins. This S1 publication snapshot predates S2 technical
-acceptance; the later accepted pins are recorded in the execution cursor above. The
-remaining49 obligations, M fault injections, compatibility/resources, and S3–S5
-remain pending. Full f1e is not accepted. This historical S1 snapshot predates S2
-publication and the later recovery decision; its cursor wording is not current.
-No old-486, full-4,882, SAN replay, or broad CORE replay gate is added to S1. See the
-[f1e interim handoff](docs/p4.4f1e-handoff.md) and
-[f1d handoff](docs/p4.4f1d-handoff.md).
-
-Preserve the older seven-source/five-fixture `paused-p44-wip` bytes and the separate
-six-path resource WIP; neither is to be discarded or described as committed. The
-resource coverage extension remains unaccepted. R-AUTH is the inherited independent
-P3.6 defect: `build_work` and `build_scratch_bytes` are not independently reconstructed
-by the lowered validator; their held resealed ±1 assertions are not passes. This debt
-is recorded separately and does not impose resource-first sequencing on f1b acceptance
-or f1c validation. P4.5/P5 remain dependency-deferred; no host, P5, or
-M-track work is authorized.
-
-The following are status handoffs, not competing execution cursors:
-
-| Lane / owner | Ready work and exclusive scope | Acceptance handoff |
-| --- | --- | --- |
-| P4.4f1d published / P4.4f1e — October 26, 2026 checkpoint | Full S4 COMPLETE/PUBLISHED at `ec70d583…`; S5 I1–I4 technical integration independently accepted, I5 docs/staged review and I6 publication PENDING. Zero new S5 project children/builds; original evidence contexts retained. | This table is not a cursor; consult the external sole project cursor and [S5 checkpoint/footer](docs/p4.4f1e-handoff.md#s5-accepted-integration) for exact source/obligation/publication boundaries. |
-| R-AUTH / separate Sol 6.1 High brief | Independent inherited P3.6 resource-authentication defect and preserved six-path resource WIP; coverage extension is pending and unaccepted. | Specify independent exactness reconstruction and truthful coverage; keep held `build_work`/`build_scratch_bytes` ±1 assertions unresolved until evidence exists. |
-| P4.4f1a integration / coordinator | Bounded metadata checkpoint committed as `5c9c056`, fast-forwarded to `master`, and pushed to `origin/master`; existing default selectors and full registrations remain unchanged. | Integration complete. This publication update does not refresh or extend the accepted test receipts. |
-| P4.5/P5 and host | Dependency-deferred; f1c adds no host adapter, E6 execution, artifact writer, or `sol build` work. | Requires its own approved interface and task briefs. |
-| Documentation/status / Luna 6 xhigh; steering / Astra 6 | Update only assigned status documents from reviewed evidence; Astra audits alignment and the coordinator owns cursor changes. | Diff/consistency review; distinguish implemented, active, residual, and independently accepted scope. |
+The [original P4.4 audit and dated status narratives](https://github.com/keyboardspecialist/sol-lang/blob/9d2898a58f35604e5edd80f646c79f3f9b2ae4d2/TODO.md#L751-L950)
+retain their exact historical scope, including incomplete sanitizer checks, failures,
+UNKNOWNs, carries and pre-publication qualifications. They are not live instructions.
 
 Use isolated worktrees from a reviewed baseline; require Astra 6 readiness audit
 before opening parallel lanes. Each dispatch records dependencies/readiness,
@@ -971,15 +517,15 @@ the broader backend track.
 M1 is completed through its documented infeasibility path; the remaining rows are
 OPEN proposals, not implemented features. This experiment does not wait for full
 public IR (54), SMT (52), a production backend, or patch syntax (56). The M1 report
-records projection gaps without adding those systems as prerequisites. The
-Execution Cursor governs order.
+records projection gaps without adding those systems as prerequisites. The ranked
+outcomes and the dependency gates govern roadmap order.
 
 These proposals are informed by the [September 25, 2026 workflow
 notes](sol_ai_native_workflow_notes.pdf): protected change contracts (pp. 3-5);
 context packets and reproducible evidence (p. 5); evidence states and optional
 proof (pp. 3, 6-7); controlled review (p. 7); and architecture/runtime evidence
 (pp. 5-6, workload-gated). The notes are guidance, not implemented behavior; the
-Execution Cursor and activation gates above remain authoritative.
+ranked outcomes and activation gates remain in effect.
 
 | Done | Order | Experiment | Bounded exit criteria |
 | --- | --- | --- | --- |
@@ -1041,8 +587,8 @@ IDs, production telemetry, and proof remain outside the bounded M experiment.
 ## Numbered Capability Backlog
 
 Numbers below are stable capability identifiers, not the immediate execution order.
-The active order is defined by the Execution Cursor and the E, P, and M tracks
-above, not by numeric ID or table position. Status uses `[x]` for a
+The ranked outcomes and the E, P, and M dependencies above, not numeric ID or table
+position, describe roadmap order. Status uses `[x]` for a
 completed capability, `[~]` for a completed named slice with remaining scope, and
 `[ ]` for open scope with no completed slice. Slice names such as `48A` do not create
 or renumber stable capability IDs.
