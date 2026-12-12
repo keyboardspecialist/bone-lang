@@ -11,8 +11,8 @@
 #set document(
   title: "Sol Programming Language - Language and Toolchain Design Specification v0.2",
   author: "The Sol Project",
-  date: datetime(year: 2026, month: 10, day: 3, hour: 12, minute: 0, second: 0),
-  keywords: ("Sol", "programming language", "design specification", "effects", "contracts", "6ec4ba9", "P2.6", "October 3, 2026 documentation revision"),
+  date: datetime(year: 2026, month: 12, day: 12, hour: 12, minute: 0, second: 0),
+  keywords: ("Sol", "programming language", "design specification", "effects", "contracts", "6ec4ba9", "fbcc776", "December 12, 2026 documentation revision"),
 )
 #set page(
   paper: "us-letter",
@@ -36,7 +36,7 @@
       set text(size: 7.5pt, fill: blue)
       grid(
         columns: (1fr, auto),
-        [v0.2 / Doc revision: September 29, 2026 / Baseline: 6ec4ba9 (September 9, 2026)],
+        [v0.2 / Doc revision: December 12, 2026 / Snapshot: fbcc776],
         [#counter(page).display("1")],
       )
     }
@@ -124,9 +124,11 @@
     #text(size: 14pt, weight: "bold", fill: navy)[Concept Design v0.2]
   ]
   #v(0.25in)
-  #text(size: 12pt)[Documentation revision: October 3, 2026]
+  #text(size: 12pt)[Documentation revision: December 12, 2026]
   #linebreak()
-  #text(size: 9pt, fill: blue)[Implementation baseline: September 9, 2026 / 6ec4ba9 / through P2.6]
+  #text(size: 9pt, fill: blue)[Implementation snapshot: December 12, 2026 / fbcc776]
+  #linebreak()
+  #text(size: 9pt, fill: blue)[Historical baseline: September 9, 2026 / 6ec4ba9 / through P2.6]
   #v(0.6in)
   #text(size: 10pt, weight: "bold", fill: blue)[A LANGUAGE OPTIMIZED FOR HUMAN-AI CO-DEVELOPMENT]
   #v(1fr)
@@ -135,7 +137,7 @@
     #linebreak()
     #text(size: 9.5pt, weight: "semibold")[Concept Draft with Executable-Core Decisions]
     #linebreak()
-    #text(size: 8pt)[Target design with an executable reference interpreter and experimental production internals. The September 9 baseline is complete through P2.6; the current worktree completes P2 and P3 for frozen E6. Not production-ready.]
+    #text(size: 8pt)[Target design with an executable reference interpreter, bounded P2/P3 owners, and provisional public Wasm emission. Not production-ready.]
   ]
 ]
 
@@ -147,22 +149,25 @@
   ([Field], [Value]),
   (
     ([Document], [Sol Programming Language - Language and Toolchain Design Specification]),
-    ([Version], [0.2 Concept Draft; October 3, 2026 documentation revision]),
-    ([Date], [Documentation revision: October 3, 2026]),
+    ([Version], [0.2 Concept Draft; December 12, 2026 documentation revision]),
+    ([Date], [Documentation revision: December 12, 2026]),
     ([Status], [Concept Draft with Executable-Core Decisions]),
-    ([Baseline], [September 9, 2026 implementation baseline `6ec4ba9`; E1-E6, P1, P2.1-P2.6 complete; P2 remains open.]),
+    ([Baseline], [Historical September 9, 2026 `6ec4ba9`: E1-E6, P1, P2.1-P2.6 complete; P2 then remained open. Implementation snapshot: December 12, 2026 at `fbcc776`.]),
     ([Primary objective], [Define a language whose semantics, tooling, and source representation optimize safe maintenance by humans and AI systems.]),
     ([Normative vocabulary], [MUST, MUST NOT, SHOULD, SHOULD NOT, and MAY distinguish required, recommended, and optional behavior.]),
-    ([Authority], [`docs/specification.typ` is the editable manual source. The root v0.2 PDF is generated; `TODO.md` alone owns live status and order.]),
+    ([Authority], [`docs/specification.typ` is the editable manual source. The checked-in v0.2 PDF is a historical render until separately reviewed and published. `TODO.md` is a roadmap and navigates to the external execution cursor.]),
   ),
 )
 
-#callout([SCOPE], [This document records the target design and bounded implemented decisions. Unless explicitly marked *IMPLEMENTED* or described as current bootstrap behavior, passages and examples are proposals, not delivered guarantees. Open alternatives remain open. The September 9 implementation baseline remains `6ec4ba9` through P2.6; current-worktree addenda explicitly identify the independently approved P2.7-P4.3 implementations and M1's completed-as-infeasible outcome. No M-track feature is implemented.])
+#callout([SCOPE], [This document records the target design and bounded implemented decisions. Unless explicitly marked *IMPLEMENTED* or described as bootstrap behavior, passages and examples are proposals, not delivered guarantees. The historical September 9 baseline is `6ec4ba9` through P2.6; the distinct December 12 implementation snapshot is `fbcc776`. The feature matrix below is an older snapshot at `51f9580`; the represented CLI guide at `fbcc776` covers the newer unary slice. In a checkout older than `fbcc776`, the linked guide may predate that slice. Historical checkpoint evidence is not a fresh validation report. No M-track feature is implemented.])
 
 Current references, linked relative to the root PDF:
 
-- #link("TODO.md")[TODO.md: sole live queue and execution cursor]
+- #link("TODO.md")[TODO.md: roadmap, history, and navigation to the external execution cursor]
 - #link("README.md")[README.md: project orientation]
+- #link("docs/feature-status.md")[docs/feature-status.md: implementation matrix at 51f9580]
+- #link("docs/represented-wasm-cli.md")[docs/represented-wasm-cli.md: represented emission, including the unary slice at fbcc776]
+- #link("docs/wasm-toolchain.md")[docs/wasm-toolchain.md: toolchain and bounded scalar emission]
 - #link("docs/compiler-status.md")[docs/compiler-status.md: detailed implementation snapshot]
 - #link("docs/project-analysis.md")[docs/project-analysis.md: dated findings and experiment rationale]
 - #link("sol_ai_native_workflow_notes.pdf")[sol_ai_native_workflow_notes.pdf: advisory review input incorporated into the September 25, 2026 documentation revision; not status, implementation-baseline, or design authority]
@@ -181,7 +186,7 @@ The compiler is intended to expose a canonical typed semantic graph, stable decl
 
 #status("IMPLEMENTED", [At `6ec4ba9`, the C17 edition-2027 bootstrap has bounded reference execution over owning typed IR, explicit trusted hosting, `sol run` and authored Boolean `sol test`, runtime callable CHECK policy, direct checked refined construction, deterministic cleanup, package-local stable top-level IDs, structured diagnostics, and selected versioned inspection projections. E1-E6 and P1 are complete. Separate experimental owners provide frozen-E6 callable CFG MIR, monomorphic planning and concrete materialization, representation recipes, target layout, and source-independent semantic operations/predicate bodies through P2.6. These owners are not the CLI execution pipeline and impose finite callable-closure restrictions beyond interpreter support.])
 
-The current worktree additionally completes symbols and whole-program linkage (P2.7), the complete concrete-program freeze (P2.8), and P3's target-independent runtime-lowered closure for the frozen E6 profile. `SolMirRuntimeLoweredProgram` is a separate address-stable backend-independent owner borrowing authenticated P3.1-P3.5/P2 owners. It joins complete typed same-ID image/predicate CFG and semantic operations; calls/signatures/imports/failures; recipe/value demands; cleanup/failure; requirements/distinct root grants/incidence; and handler frames/exits. An independent hostile validator proves complete transitive anti-aliasing. Draft-first build, validation, and rendering use exact limits; canonical rendering is typed, semantic, buffered, and one-write. It adds no executor, physical ABI, Wasm, adapter, allocator implementation, CLI/build artifact, or tokens. M1 completed as infeasible because independent governance and protected evaluation inputs are unavailable; M2-M5 remain gated unless M1 is reopened feasibly. P4.1 pins Binaryen 129 and Wasmtime 49.0.1 behind an opt-in root-only CMake boundary. P4.2 adds internal scalar CFG/direct-call emission; P4.3 extends the private Wasm32 emitter over authenticated P3.6 to bounded represented values, places, and indirect calls with `sol.p43.provenance.v1`, not a stable/public physical ABI or adapter. Validation was OFF Debug Werror 54/54 and ON Debug Werror 58/58; the current ON ASan/UBSan Werror represented-emitter and focused MIR tests passed, without claiming a current full ASan suite or Linux run. P4 remains open; P4.4 is next overall and the next production checkpoint. This is not a host/capability adapter, full E6 Wasm execution, production optimizer policy, artifact, or `sol build`; [the Wasm toolchain authority](docs/wasm-toolchain.md) records the exact contract and validation. Full backend emission, `sol build`, full public IR, SMT discharge, and semantic patch tooling remain absent. Loop/decreases templates are runtime-erased and unresolved; unreachable obligations are not proved. No M feature is implemented by this refresh.
+At the December 12 snapshot `fbcc776`, P2 and P3 are complete for the frozen E6 profile. `SolMirRuntimeLoweredProgram` joins authenticated target-independent P2/P3 policy and CFG owners; it does not itself provide an executor, physical ABI, adapter, or build artifact. With the optional P4 toolchain enabled, public `sol emit-wasm` writes provisional import-free scalar modules for supported entries with zero to two owned `Int64` inputs; explicit `--represented` supports bounded programs returning `Int64`, either nullary or with one owned `Int64` input when the entry image has an authenticated enum-variant match. P4.4 includes bounded slices but remains open. Diagnostic globals are unstable: there is no stable ABI, trusted Wasm host adapter, Component Model integration, full E6 Wasm execution, or reproducible `sol build`. See #link("docs/feature-status.md")[the older feature matrix], #link("docs/represented-wasm-cli.md")[represented CLI guide], and #link("docs/wasm-toolchain.md")[Wasm toolchain] for the boundaries. Full public IR, SMT discharge, and semantic patch tooling remain absent; loop/decreases templates are runtime-erased and unresolved, and unreachable obligations are not proved. M1 completed as infeasible; M2-M5 remain gated unless it is reopened feasibly.
 
 M1 evaluated an unvalidated capability-restricted hosted expense-policy candidate but could not establish an actual user, policy owner, protected held-out material, externally controlled verifier, or independent adjudicator. Existing projections and interpreter checks could support a feasibly reopened maintenance experiment without full IR or SMT. Safer or cheaper human/AI maintenance remains an unmeasured hypothesis, not a delivered benefit.
 
@@ -194,7 +199,7 @@ Implemented decisions and longer-term proposals are distinguished below; the lat
   (1fr, 2.25fr),
   ([Area], [Decision]),
   (
-    ([Execution], [Reference interpreter delivered; WebAssembly is the first planned production target over the frozen E6 core. No backend or Component Model integration yet. Native output and a possible VM/REPL are deferred long-term options.]),
+    ([Execution], [Reference interpreter and bounded provisional Wasm emission delivered; full hosted WebAssembly over frozen E6 remains the first production target. No Wasm host adapter or Component Model integration yet. Native output and a possible VM/REPL are deferred.]),
     ([Memory], [Affine ownership with inferred borrowing and lexical/explicit regions; ordinary code requires no tracing garbage collector.]),
     ([Types], [Nominal algebraic types, distinct/refined types, bounded generics and traits are implemented. Broader numerics/units and dependent relationships remain target design.]),
     ([Effects], [The target is general row polymorphism; the bootstrap implements closed normalized finite rows, one callback-inferred free-function row parameter, and exact capability-sensitive effects.]),
@@ -531,7 +536,7 @@ match nickname {
 
 == Generics, Traits, and Constraints
 
-Generics are reified in semantic metadata; the frozen production path plans canonical monomorphic instances before the first Wasm backend. Dictionaries or shared instantiations for other ABI/code-size policies remain longer-term options. Conformance is explicit and coherent; the broader package design proposes that a package implement a trait for a type only if it owns the trait or type.
+Generics are reified in semantic metadata; the frozen production path plans canonical monomorphic instances before Wasm emission. Dictionaries or shared instantiations for other ABI/code-size policies remain longer-term options. Conformance is explicit and coherent; the broader package design proposes that a package implement a trait for a type only if it owns the trait or type.
 
 #listing([Trait-bounded generic function.], ```sol
 trait Display {
@@ -796,7 +801,7 @@ Implemented wrappers are closed, nominal, and have exactly one private capabilit
 
 The target design permits selected algebraic handlers to interpret operations and remove or transform an outward effect. They suit deterministic clocks, test randomness, tracing, state, and domain effects, but cannot conceal distribution or violate ownership.
 
-#listing([Implemented exact capability-backed clock handler.], ```sol
+#listing([Illustrative fragment using the implemented exact capability-backed clock handler; not a complete application.], ```sol
 capability Clock {
     function now() -> Int64 effects { clock.read<Self> }
 }
@@ -841,7 +846,7 @@ The bootstrap types and executes exact `Result` applications and `ok`/`err` prop
 
 `panic` represents a defect or violated invariant, not normal control flow. A function that may panic carries the effect unless unreachability is proved. Verified/safety profiles prohibit outward panic. Production policy may abort, terminate a task, restart a supervised actor, or trap.
 
-#status("IMPLEMENTED", [The bootstrap provides statement-only `panic message`, `unreachable because { proof }`, and `require condition else { fallback }`. A panic message has exact type `Text`, is evaluated once, contributes the authority-free unparameterized `panic` effect, and terminates as `Never`. The reference interpreter returns a structured panic diagnostic rather than aborting and performs ordinary reverse lexical cleanup. An unreachable proof has exact type `Bool`, resolves in the current pre-statement lexical scope, passes the contract purity/forbidden-form firewall, and is erased from runtime effects, ownership transfer, cleanup, host calls, and step accounting. It emits one deterministic unresolved callable-owned obligation; no solver or discharge is implied. Reaching the statement at runtime is a distinct defensive error. A require condition has exact type `Bool`; its mandatory fallback block has exact type `Never`. The condition executes once. A true result continues as Unit without adding a refinement fact; false executes the fallback and propagates its terminating flow. Fallback-only moves do not pollute the continuing ownership state. Backend panic policy and obligation discharge remain future work.])
+#status("IMPLEMENTED", [The bootstrap provides statement-only `panic message`, `unreachable because { proof }`, and `require condition else { fallback }`. A panic message has exact type `Text`, is evaluated once, contributes the authority-free unparameterized `panic` effect, and terminates as `Never`. The reference interpreter returns a structured panic diagnostic rather than aborting and performs ordinary reverse lexical cleanup. An unreachable proof has exact type `Bool`, resolves in the current pre-statement lexical scope, passes the contract purity/forbidden-form firewall, and is erased from runtime effects, ownership transfer, cleanup, host calls, and step accounting. It emits one deterministic unresolved callable-owned obligation; no solver or discharge is implied. Reaching the statement at runtime is a distinct defensive error. A require condition has exact type `Bool`; its mandatory fallback block has exact type `Never`. The condition executes once. A true result continues as Unit without adding a refinement fact; false executes the fallback and propagates its terminating flow. Fallback-only moves do not pollute the continuing ownership state. Bounded represented Wasm supports panic failure packets and up to 191 payload bytes through provisional panic-detail exports; this is not a stable ABI. Scalar panic-message transport and proof-obligation discharge remain open.])
 
 #listing([Unreachability requires an obligation.], ```sol
 unreachable because {
@@ -1004,7 +1009,7 @@ Callable runtime checks and direct refined construction are implemented in the r
 
 The bootstrap implements only authored Boolean units:
 
-#listing([Authored bootstrap unit tests.], ```sol
+#listing([Illustrative authored bootstrap unit-test fragment; `validate_input` is not defined here.], ```sol
 test "empty input is rejected" {
     validate_input("") == false
 }
@@ -1213,11 +1218,11 @@ In the full target, stable IDs would anchor patches, API history, proof caches, 
 
 An application entrypoint is marked by the argumentless `@entry` annotation. Ordinary compilation accepts zero entrypoints so libraries and tests remain valid, and accepts at most one across the complete package. An application command requires the compiled package to contain exactly one.
 
-The marked declaration must be a named public top-level free function with a body, no type parameters, no effect-row parameter, and an explicit closed effects clause. In ordinary compilation every parameter must use owned access and an unqualified, nongeneric root capability type. Ordinary values, callbacks, tuples, `borrow`, `inout`, and member receivers are not hosted application inputs. The exact result type is either `()` or `Int64`. The private scalar command opt-in described below is a separate exception.
+The marked declaration must be a named public top-level free function with a body, no type parameters, no effect-row parameter, and an explicit closed effects clause. In ordinary compilation every parameter must use owned access and an unqualified, nongeneric root capability type. Ordinary values, callbacks, tuples, `borrow`, `inout`, and member receivers are not hosted application inputs. The exact result type is either `()` or `Int64`. Scalar `run` and Wasm emission use separate bounded entry admission.
 
 A successful `()` result maps to process status 0. A successful `Int64` result maps to the same status only when it is in the inclusive range 0 through 255; values outside that range are application-boundary errors rather than truncating or wrapping. Panic, host failure, contract failure, resource exhaustion, and every other interpreter failure remain structured runtime failures and are never interpreted as returned status values. `sol run` reports those diagnostics and uses driver-failure status 1. Application execution uses the bounded interpreter limits, with the existing deterministic defaults unless the host profile supplies explicit limits.
 
-#listing([Explicit application entrypoint.], ```sol
+#listing([Illustrative entrypoint fragment; the `Console` declaration is omitted.], ```sol
 @entry
 public function launch(console: capability Console) -> Int64
 effects { console.write<console> } {
@@ -1226,7 +1231,9 @@ effects { console.write<console> } {
 }
 ```)
 
-#status("IMPLEMENTED", [The parser accepts argumentless `@entry` and rejects arguments or duplicates on one declaration. Package HIR rejects non-function, private, bodyless, generic, open-effect, and package-duplicate entrypoints. Ordinary type checking admits only owned nongeneric root-capability parameters and exact `()` or `Int64` results; private scalar compilation has the separate opt-in below. Canonical owning IR retains the marker and independently rejects forged duplicate or malformed entrypoint metadata. The opaque validated-IR API resolves the entrypoint and maps only successful correctly typed hosted results to exact process status. The E3/E4 host and `sol run` boundaries provide trusted capability injection, missing-entry application diagnostics, and runtime rendering; ordinary library compilation intentionally does not diagnose absence.])
+The complete #link("tests/run_cli/console.sol")[console fixture] includes its module and capability declaration. From the repository root, the README's `./build/sol run tests/run_cli/console.sol` uses the reference interpreter; it prints `hello world` and a newline and exits 0.
+
+#status("IMPLEMENTED", [The parser accepts argumentless `@entry` and rejects arguments or duplicates on one declaration. Package HIR rejects non-function, private, bodyless, generic, open-effect, and package-duplicate entrypoints. Ordinary type checking admits only owned nongeneric root-capability parameters and exact `()` or `Int64` results; scalar commands have separate bounded admission. Canonical owning IR retains the marker and independently rejects forged duplicate or malformed entrypoint metadata. The opaque validated-IR API resolves the entrypoint and maps only successful correctly typed hosted results to exact process status. The E3/E4 host and `sol run` boundaries provide trusted capability injection, missing-entry application diagnostics, and runtime rendering; ordinary library compilation intentionally does not diagnose absence.])
 
 == Trusted Interpreter Host Profile
 
@@ -1341,7 +1348,7 @@ effects { ffi.call<zlib> unsafe }
 
 == WebAssembly Components
 
-The longer-term Component Model proposal would provide interface-driven composition and capability-oriented hosting, mapping records, enums, results, options, resources, and worlds to canonical interfaces. The first production track instead targets core Wasm over the frozen E6 profile, with a bounded host adapter. Neither backend nor Component Model integration exists at this baseline; effects disclose requirements, while explicit host grants supply authority.
+The longer-term Component Model proposal would provide interface-driven composition and capability-oriented hosting, mapping records, enums, results, options, resources, and worlds to canonical interfaces. The first production track instead targets core Wasm over the frozen E6 profile, with a bounded host adapter. The snapshot has bounded core-Wasm emission, but neither that adapter nor Component Model integration; effects disclose requirements, while explicit host grants supply authority.
 
 == Runtime Profiles
 
@@ -1363,7 +1370,7 @@ The following profiles are long-term candidates, not implemented runtime modes o
 
 Internal P2 layout is experimental and unstable. The target `@repr(C)`, `@repr(transparent)`, and stable ABI annotations would opt into guarantees; these are not current source features. Future public native ABI packages would freeze layout, calling convention, panic policy, and allocator ownership and emit an ABI manifest.
 
-#status("FUTURE WORK", [Package manifests/dependencies and dependency-qualified identity, schema evolution tooling, compatibility reports, FFI, production WebAssembly backend breadth and runtime profiles/ABI, and ABI manifests remain absent. P4.1 selects the opt-in toolchain and P4.2 privately emits scalar core-Wasm bytes, but neither establishes an adapter, artifact format/writes, `sol build`, or a public ABI. Executable owning IR, package-local stable top-level IDs, selected versioned inspection schemas, and experimental P2 representation/layout are already implemented; internal layouts do not establish a public ABI.])
+#status("FUTURE WORK", [Package manifests/dependencies and dependency-qualified identity, schema evolution tooling, compatibility reports, FFI, production WebAssembly backend breadth and runtime profiles/ABI, and ABI manifests remain absent. Opt-in `emit-wasm` writes bounded provisional modules without replacement, but establishes no adapter, stable artifact contract or ABI, or `sol build`. Executable owning IR, package-local stable top-level IDs, selected versioned inspection schemas, and experimental P2 representation/layout are already implemented; internal layouts do not establish a public ABI.])
 
 = AI-Native Development and Semantic Editing
 
@@ -1531,7 +1538,7 @@ The target compiler consists of deterministic cacheable stages. Parsing produces
 #figure(
   kind: "Figure",
   supplement: "Figure",
-  caption: [Implemented execution and experimental lowering, followed by the planned production boundary.],
+  caption: [Bounded execution and lowering, with later production stages proposed.],
   block(width: 100%, inset: 10pt, fill: rgb("f8fafb"), stroke: 0.5pt + rule, radius: 4pt)[
     #set align(center)
     #text(size: 9pt, weight: "bold", fill: navy)[SOL COMPILER AND VERIFICATION PIPELINE]
@@ -1549,11 +1556,13 @@ The target compiler consists of deterministic cacheable stages. Parsing produces
     #grid(
       columns: (1fr, auto, 1fr, auto, 1fr), align: center,
       block(inset: 7pt, fill: pale-green, radius: 3pt)[P1 MIR + Complete P2 Owner], [->],
-      block(inset: 7pt, fill: pale-blue, radius: 3pt)[P3 Runtime ABI], [->],
-      block(inset: 7pt, fill: pale-blue, radius: 3pt)[First Wasm Backend + Build],
+      block(inset: 7pt, fill: pale-green, radius: 3pt)[P3 Target-independent Owner], [->],
+      block(inset: 7pt, fill: pale-green, radius: 3pt)[Bounded Wasm Emission],
     )
     #v(7pt)
-    #text(size: 7.5pt, fill: blue)[Green: implemented bounded owners; blue: future production stages. P1/P2 are separate from CLI execution. Full public IR and solver workers remain future work.]
+    #block(inset: 7pt, fill: pale-blue, radius: 3pt)[Proposed: Trusted Wasm Adapter + Reproducible Build]
+    #v(7pt)
+    #text(size: 7.5pt, fill: blue)[Green: bounded implemented stages, not full E6 Wasm; blue: proposed. P1-P3 owners are separate from interpreter execution. Full public IR and solver workers remain proposed.]
   ],
 )
 
@@ -1587,7 +1596,7 @@ An MLIR-inspired multilevel approach can preserve Sol operations until semantics
   (1fr, 2fr),
   ([Backend], [Role]),
   (
-    ([WebAssembly], [First production target. P4.1 selects/pins the opt-in Binaryen 129/Wasmtime 49.0.1 toolchain; P4.2 emits, validates, and executes private scalar core-Wasm bytes for authenticated closures. Production backend breadth, exact host adapter, artifact format/writes, and `sol build` remain open; no Component Model dependency.]),
+    ([WebAssembly], [First production target. The opt-in Binaryen 129/Wasmtime 49.0.1 toolchain exposes bounded scalar and explicit represented emission. Outputs are import-free and provisional; broader support, a trusted adapter and reproducible `sol build` remain open. No Component Model dependency.]),
     ([LLVM], [Possible later optimizing native AOT and link-time optimization; not selected as the first delivered backend.]),
     ([Cranelift], [Possible later fast development/JIT option; not an active parallel backend track.]),
     ([C], [Possible later debug/integration output; the compiler's C17 implementation is not a C-emitting backend.]),
@@ -1595,7 +1604,7 @@ An MLIR-inspired multilevel approach can preserve Sol operations until semantics
   ),
 )
 
-The current C17 compiler executes its bounded core through a reference interpreter and has experimental MIR/P2 owners. P4.1 selects the toolchain, and P4.2 privately emits, validates, and executes scalar core-Wasm bytes for authenticated closures; it does not provide production backend breadth, an adapter, an artifact format or writes, or `sol build`. P3.W1 is unperformed historical/optional proposed timeboxed ABI work after relevant conventions are tested, not production backend completion.
+The C17 compiler executes its bounded core through a reference interpreter and has separate MIR/P2/P3 owners. At `fbcc776`, opt-in `emit-wasm` writes supported import-free core-Wasm modules without replacing an existing output. Default scalar emission admits zero to two owned `Int64` inputs and an `Int64` result; explicit represented emission admits a nullary entry or one owned `Int64` input with an authenticated enum-variant match in the entry image, returning `Int64`. This is not general aggregate input support. Neither mode provides a stable ABI or host adapter. P3.W1 is unperformed historical/optional proposed ABI work, not production backend completion.
 
 == Incremental Compilation
 
@@ -1619,9 +1628,13 @@ sol audit --unsafe --capabilities --proofs
 sol patch apply change.solpatch
 ```)
 
-The target commands above are illustrative, not a supported CLI inventory or frozen target-option syntax. The implemented commands are `check`, `test`, `run`, `effects`, `inspect`, and `fmt`; `run` uses the reference interpreter with exact hosting and CHECK contracts. Native and component build spellings describe deferred ambitions, not the first Wasm artifact interface.
+The target commands above are illustrative, not a supported CLI inventory or frozen target-option syntax. The implemented commands are `check`, `test`, `run`, `effects`, `inspect`, `fmt`, and `emit-wasm`; `run` uses the reference interpreter with exact hosting and CHECK contracts. Native and component build spellings describe deferred ambitions, not the Wasm emission interface.
 
-The bootstrap currently implements `sol check`, `sol test`, `sol run`, `sol effects`, `sol inspect`, and `sol fmt`. Testing accepts one file or recursively discovered directory package and executes authored Boolean units deterministically. Application execution uses the exact hosting and CHECK policy in Section 8. Formatting accepts one file or package; `--check` reports noncanonical files and `--stdout` formats one file without writing. Effect inspection compiles the same bounded package, then deterministically reports normalized callable rows, lexical authority, and source-ordered direct, capability, method, and callback call sites from owning typed IR. Dynamic callbacks and forwarded generic method evidence remain explicitly unresolved; this bounded command result is not a stable serialization of compiler schemas or internal IR.
+The bootstrap implements `sol check`, `sol test`, `sol run`, `sol effects`, `sol inspect`, `sol fmt`, and, with the backend enabled, `sol emit-wasm`. Testing accepts one file or recursively discovered directory package and executes authored Boolean units deterministically. Application execution uses the exact hosting and CHECK policy in Section 8. Formatting accepts one file or package; `--check` reports noncanonical files and `--stdout` formats one file without writing. Effect inspection compiles the same bounded package, then deterministically reports normalized callable rows, lexical authority, and source-ordered direct, capability, method, and callback call sites from owning typed IR. Dynamic callbacks and forwarded generic method evidence remain explicitly unresolved; this bounded command result is not a stable serialization of compiler schemas or internal IR.
+
+For emission, `sol emit-wasm <package> -o <new-file.wasm>` uses scalar mode; `sol emit-wasm --represented <package> -o <new-file.wasm>` explicitly selects represented mode, with no automatic fallback. The backend is off by default; setup and limits are in #link("docs/wasm-toolchain.md")[the toolchain guide] and #link("docs/represented-wasm-cli.md")[represented CLI guide]. The complete #link("examples/wasm_account/README.md")[account example] emits a two-input scalar function and calls it repeatedly from Node; its host owns balances and commits only successful results. Its `old(balance)` postcondition and unstable failure diagnostics demonstrate this bounded case, not a production account or capability adapter.
+
+The supported scalar contracts include a call-free two-input entry pairing `requires { x >= 0 }` with `ensures { result >= old(x) }`; `x` is captured only after the precondition passes. This does not implement the proposed pair of a two-comparison compound precondition with a literal-result postcondition. Contracted `inout` has a separate bounded MIR/evaluator slice (one internal `inout Int64` formal, Unit result, no snapshots, whole owned caller local, success-only writeback), but no public Wasm contracted `inout` support.
 
 `sol inspect` emits one compact outer `sol.inspection` version-3 object after successful compilation. Syntax and types are artifact version 3, while HIR, effects, contracts, and diagnostics remain version 1. Syntax v3 exposes recursive pattern and match-arm catalogs plus match ownership; types v3 exposes per-pattern types and variant, field, tuple-ordinal, and child relationships, backed by snapshot-local variant and field catalogs. Artifacts preserve original source bytes through base64, package-relative paths and file-local byte spans, package-local stable top-level semantic IDs, tagged facts, and explicitly snapshot-local dense references. They exclude C layouts, pointers, capacities, native sentinels, enumeration numbers, and internal IR. Versions 1 and 2 remain historical; version 3's schema and documentation govern current compatibility. Failures retain the diagnostic and CLI-error JSON envelopes. Inspection construction failures write no partial successful envelope; output transport can truncate a constructed envelope and returns status 1.
 
@@ -1724,15 +1737,9 @@ Runtime reflection is opt-in package metadata and cannot bypass invariants. Dese
 
 Begin with a deliberately small core proving interactions among canonical syntax, algebraic types, ownership, effects, contracts, semantic identities, and diagnostics. Simultaneously building full proof automation, workflows, native targets, and an ecosystem would obscure core coherence.
 
-E1-E6 established the bounded frontend/interpreter application core, and P1 through P2.6 are complete at the September 9 baseline `6ec4ba9`. The current worktree additionally completes P2.7, P2.8, P3.1-P3.6, and P4.1-P4.3, completing P2 and P3, pinning the opt-in Wasm probe, and adding bounded private represented emission for the frozen E6 profile. Language breadth remains frozen. The live #link("TODO.md")[execution cursor] is:
+E1-E6 established the bounded frontend/interpreter application core, and P1 through P2.6 were complete at the September 9 baseline `6ec4ba9`. By `fbcc776`, P2 and P3 are complete for frozen E6, P4.1-P4.3 and bounded P4.4 slices have shipped, and P4 remains open. The represented unary enum/match slice is shipped; the proposed compound-precondition plus literal-postcondition pair and public contracted `inout` are not. P4.5's trusted host adapter and E6 Wasm execution, and P5's reproducible build, remain proposed. Language breadth remains frozen.
 
-```text
-P4.1-P4.3 complete: pinned Binaryen 129 / Wasmtime 49.0.1 plus private scalar and represented emission
--> P4.4 runtime checks, match failure, contracts/refinements/snapshots, cleanup/unwind/handlers, depth/step codes 6/7 (next overall and production checkpoint)
--> P4.5 adapter/E6 -> P5 build artifacts
-```
-
-P2 is complete. M1 recorded its infeasibility blocker, and M2-M5 remain gated unless M1 is reopened and completed feasibly. One coordinator maintains the sole next-overall cursor. Closures, collections, user resources/allocators, unsafe, C FFI, manifests/dependencies, full public IR, concurrency, and broader handlers are not implicit P3-P5 requirements.
+#link("TODO.md")[TODO.md] is a roadmap with navigation to the external execution cursor, not a competing live cursor. M1 recorded its infeasibility blocker, and M2-M5 remain gated unless M1 is reopened and completed feasibly. Closures, collections, user resources/allocators, unsafe, C FFI, manifests/dependencies, full public IR, concurrency, and broader handlers are not implicit P3-P5 requirements.
 
 == Executable Bootstrap Baseline
 
@@ -1765,13 +1772,15 @@ The September 9, 2026 snapshot of `6ec4ba9` provides the following. This is a do
 - Structural tuple expressions, types, and recursive patterns of arity 2 through 16; static numeric projection places; recursive equality, Copy/affine ownership, partial moves, authority provenance, owning IR, interpreter values, and inspection-v3 projections.
 - One canonical three-module executable-core conformance application that passes formatter check, compilation, authored tests, effect inspection, inspection-v3 projection, and hosted execution while jointly exercising imports, stable identity, data types, generics/traits, recursive matching, ownership/mutation/cleanup, typed errors, configured runtime failure/unwind, contracts/refinements, and standard capabilities.
 
-=== Current Production Internals: P1 through P3.6
+=== Production Internals: P1 through P3.6
 
 #status("IMPLEMENTED", [These separate unstable owners cover the frozen E6 closure, not every form executable by the reference interpreter. They are compiler-internal, not the production compilation session/CLI or public serialization. P3.1 is an executable target-independent compiler contract, not language-surface semantics, a physical ABI or a backend. Builds are bounded and transactional, with independent validation and buffered deterministic rendering.])
 
+The checkpoint-specific censuses and test results below are historical evidence, not fresh validation of `fbcc776`.
+
 #spec-table(
   (0.65fr, 2.65fr),
-  ([Complete], [Current boundary]),
+  ([Complete], [Bounded owner]),
   (
     ([P1], [Callable-scoped target-neutral CFG MIR for every bodyful E6 callable: SSA/block parameters, explicit storage and affine moves/borrows, projected/partial-move paths, calls and normal-only writeback, loops, propagation, constructors/refinements, matches/guards, contracts, exact handlers, generic/effect/evidence metadata, and cleanup on every exit. Independent dominance/SSA and affine-value validation, canonical internal rendering, and a bounded evaluator/trace are present.]),
     ([P2.1], [A symbolic program owner discovers deterministic entry/test/fixture closures, caches bodyful MIR templates, and records approved bodyless capability imports, specialization demands, and callable/provider references. It does not itself specialize or choose layout.]),
@@ -1797,23 +1806,27 @@ The September 9, 2026 snapshot of `6ec4ba9` provides the following. This is a do
 
 === P4.2 Internal Scalar Wasm Emission
 
+The following records the historical P4.2 checkpoint, not the complete `fbcc776` CLI surface; later bounded contracts and public output writes are described above.
+
 #status("IMPLEMENTED", [P4.2 is an internal opt-in Binaryen 129/Wasmtime 49.0.1 emitter that consumes authenticated P3.6 whole scalar direct-call closures. It covers `Int64`, `Bool`, and Unit constants/parameters, SSA/block parameters and parallel edges, whole-local/temporary lifetime, arbitrary CFG dispatch and loops, infallible and checked unary/binary/compound operations without Wasm traps, direct ordinary internal owned-scalar calls, VALUE/Unit normal/failure dispatch, and returns. Exact P2 `sol.i1` definitions remain internal. Only exact P2 `sol.e1` functions are externally callable exports; no `sol.i1` function exports exist. The module additionally exports exactly two explicitly unstable mutable diagnostic globals for private packet observation, not as a stable/public ABI. A private entry wrapper resets those globals once. Canonical provenance is package-relative `sol.p42.provenance.v1`; nested leaf packet code/site survives callers. Cycles and chains over 64 reject statically; no runtime depth code-7 emission occurs (P4.4 owns runtime checks). The P3.3 `LOCAL_OR_PENDING` prerequisite applies only to ordinary image direct-function `INVOKE`, excluding host, indirect, capability, and predicate calls. This is private provisional scalar lowering, not a stable/public physical ABI, adapter, or E6 Wasm execution.])
 
-The representative nested-overflow usage, ordered as `(functions, blocks, edges, values, locals, generated nodes, provenance records, work bytes, scratch bytes, owned bytes, output bytes)`, is `(4, 7, 4, 7, 13, 146, 7, 4115, 1703, 1703, 1504)`, with SHA-256 `6a75a3627de544741885fcd12aad0ef27237e9d7d9f3c616f8ceb181f115ddb4`. Exact backend limits have exact, one-below, and partial-zero coverage, including backend-owned allocation sweeps/rollback. Binaryen/Wasmtime private allocations are outside quotas; serialized bytes are metered. Darwin arm64 verification was OFF Debug Werror 54/54, ON Debug Werror 57/57, and ON RelWithDebInfo ASan/UBSan Werror 57/57; no Linux run is claimed. P4.2 historically preceded the completed P4.3 represented-emitter checkpoint. P4.4 retains general runtime checks, non-total/guarded-match failure, contracts/refinements/snapshots, complete cleanup/unwind/handlers/provider dispatch, and runtime depth/step codes 6/7; P4.5 retains the host adapter and E6 execution; P5 retains artifacts and `sol build`.
+The representative nested-overflow usage, ordered as `(functions, blocks, edges, values, locals, generated nodes, provenance records, work bytes, scratch bytes, owned bytes, output bytes)`, is `(4, 7, 4, 7, 13, 146, 7, 4115, 1703, 1703, 1504)`, with SHA-256 `6a75a3627de544741885fcd12aad0ef27237e9d7d9f3c616f8ceb181f115ddb4`. Exact backend limits have exact, one-below, and partial-zero coverage, including backend-owned allocation sweeps/rollback. Binaryen/Wasmtime private allocations are outside quotas; serialized bytes are metered. Historical Darwin arm64 verification and its qualifications are recorded in #link("docs/wasm-toolchain.md")[the toolchain guide]; no fresh run is claimed here. P4.2 preceded P4.3 and later bounded P4.4 slices. General runtime checks, cleanup and handler work remain open in P4.4; P4.5 retains the host adapter and E6 execution; P5 retains reproducible artifacts and `sol build`.
 
 === P4.3 Internal Represented Wasm Emission
 
+This is the historical P4.3 internal checkpoint; the explicit public represented CLI and its later unary enum/match slice are described above.
+
 #status("IMPLEMENTED", [P4.3 is a private opt-in Binaryen 129/Wasmtime 49.0.1 Wasm32 represented emitter over authenticated P3.6 with canonical package-relative provenance `sol.p43.provenance.v1`. It covers bounded Text; finite fixed products/tuples, sums, distinct wrappers, and Unit fields; constructors/projections; deep copy, equality, and logical cleanup; guard-free total patterns and Copy extraction; Option/Result propagation; a private sentinel `funcref` table with exact unbound internal callbacks; whole-local scalar `inout` callback normal-only writeback; immediate shared/exclusive `Int64` methods; and exact callable-plus-Text product projected moves, conditional holes, repair/reopen, intact whole-root moves, and hole-aware cleanup. Deterministic bump memory, exact runtime request/byte quotas, code 5 resource failure before code 4 physical allocation failure with canonical supplemental sites, exact resource/fault rollback, deterministic module validation, bounded/capped raw parsing, and source-backed mutations are included. Bound stored trait-method values remain intentionally unsupported by the language immediate-method rule; broader represented shapes and callable signatures fail closed. This remains a private provisional convention, not a stable public ABI, host/capability adapter, or E6 Wasm execution.])
 
-Darwin arm64 validation was OFF Debug Werror 54/54 and ON Debug Werror 58/58. The current ON ASan/UBSan Werror represented-emitter test and focused MIR tests passed; this does not claim a current full ASan suite or Linux execution. P4.4 owns general runtime checks, non-total/guarded-match failure, contracts/refinements/snapshots, complete cleanup/unwind/handlers/provider dispatch, and runtime depth/step codes 6/7; P4.5 owns host adapter/E6; P5 owns artifacts and `sol build`.
+Historical Darwin arm64 validation and its qualifications are recorded in #link("docs/wasm-toolchain.md")[the toolchain guide]; this revision claims no fresh validation. P4.4 has since shipped bounded slices but still owns remaining runtime-check, cleanup and handler work; P4.5 owns host adapter/E6; P5 owns reproducible artifacts and `sol build`.
 
 === Predicate Bodies and Finite Closure
 
 P2.6b2 completes rich immutable predicate CFGs, replacing the earlier scalar-only checkpoint. Bodies support scalar/Text/Unit constants, direct contextual inputs, checked operations, short-circuit and conditional control, exact calls and function/bound-operation values under purity and finite-closure rules, aggregate/tuple/sum/wrapper/refined construction, recursive matches/guards/bindings, immutable blocks/locals, and nested refinement body references. There is no `UNRESOLVED_BODY` state. Instance and approved import contexts share this bounded vocabulary; import-owned requires/snapshots/ensures use envelope-local snapshot slots, not fake callable CFG coordinates. Contract/guard propagation remains rejected by `SOL-CONTRACT-002`; malformed propagation records are validated and rejected, not a newly lowerable source form.
 
-Ordinary and predicate callback sites require a direct static definition or bound-operation callee. Current P1 cannot materialize ordinary first-class static callback forms, so ordinary body callbacks and dynamic, conditional, or aliased producers reject at the program boundary. Static callable-value references in pure predicates are supported within the finite plan. Contextless generic, receiver, and effect-polymorphic roots reject; trait evidence must come from compatible concrete incoming contexts. Reachable bodyful capability closures are not made production-lowerable merely because the interpreter executes them.
+At the P2.6 checkpoint, ordinary and predicate callback sites required a direct static definition or bound-operation callee. P1 then could not materialize ordinary first-class static callback forms, so ordinary body callbacks and dynamic, conditional, or aliased producers rejected at the program boundary. Static callable-value references in pure predicates were supported within the finite plan. By `fbcc776`, bounded represented emission supports exact unbound internal callbacks, including the local function value in #link("tests/conformance/p43_callback_one/main.sol")[the `p43_callback_one` fixture]; broader callable signatures and bound stored trait-method values remain unsupported. Contextless generic, receiver, and effect-polymorphic roots reject; trait evidence must come from compatible concrete incoming contexts. Reachable bodyful capability closures are not made production-lowerable merely because the interpreter executes them.
 
-Callable MIR contract envelopes remain bounded: contracted generic/effect-parameter and exclusive forms, plus fallible/projected snapshots, reject transactionally. Supported snapshots are direct unprojected `Int64`, `Bool`, or Unit locals. Approved bodyless import contracts are separately closed by P2.6 and are not globally unsupported. The independent P1 evaluator still uses a bounded pure source-obligation evaluator; it is not the P2.6 source-independent operation owner. Its MIR-vs-owning-IR comparisons cover results/failure spans, host behavior, and cleanup, not future interpreter/Wasm conformance.
+At the P2.6 checkpoint, callable MIR contract envelopes were bounded: contracted generic/effect-parameter and exclusive forms, plus fallible/projected snapshots, rejected transactionally. Supported snapshots were direct unprojected `Int64`, `Bool`, or Unit locals. A later bounded internal contracted `inout` MIR/evaluator slice is described above; it does not add public Wasm support. Approved bodyless import contracts are separately closed by P2.6 and are not globally unsupported. The independent P1 evaluator still uses a bounded pure source-obligation evaluator; it is not the P2.6 source-independent operation owner. Its MIR-vs-owning-IR comparisons cover results/failure spans, host behavior, and cleanup, not future interpreter/Wasm conformance.
 
 Within `SolMirConcreteProgram`, the lifetime chain is linkage -> operations -> layout -> representation -> materialization -> plan -> program -> immutable `SolIr`. Embedded predecessor links make the owner address-stable and non-copyable; only `SolIr` remains borrowed. `SolMirLinkage` exposes `sol_mir_linkage_init`, `sol_mir_linkage_free`, `sol_mir_linkage_default_limits`, `sol_mir_linkage_build`, `sol_mir_linkage_validate`, and `sol_mir_linkage_render`. The concrete-owner API analogously initializes, frees, supplies default nested limits, builds, validates, and renders. Concrete rendering excludes source paths, pointer values, capacities, and allocator artifacts, but retains canonical source ordinals and dense IDs where graph or provenance requires them. Linkage rendering separately excludes source ordinals and unstable dense IDs. Table IDs are abstract whole-program identities, and host/runtime requirements are typed, symbolic, and ABI-neutral. Validators authenticate executable fields, CFG/SSA/type/ownership relations, provenance, and resource censuses; trusted mutable C owners are not arbitrary-pointer recovery APIs or public formats.
 
@@ -1835,7 +1848,7 @@ P3.1 chooses no physical ABI, concrete target indices, wrappers/adapters, alloca
 
 == Phased Roadmap
 
-This orientation mirrors #link("TODO.md")[the live ledger], not a second queue. P2 and P3 are complete for the frozen E6 profile; P4.1 through P4.3 are complete; P4 remains open and P4.4 is next.
+This orientation summarizes the #link("TODO.md")[roadmap], not an execution queue. At `fbcc776`, P2 and P3 are complete for the frozen E6 profile; P4.1 through P4.3 and bounded P4.4 slices are complete, but P4 remains open.
 
 #spec-table(
   (1fr, 2fr),
@@ -1844,8 +1857,8 @@ This orientation mirrors #link("TODO.md")[the live ledger], not a second queue. 
     ([E1-E6 / complete], [Bounded shared compilation, hardened input/host boundaries, explicit entrypoint, trusted interpreter profiles, `sol run`, runtime contracts/refinements, and E6 conformance.]),
     ([P1 / complete], [Frozen-E6 callable CFG MIR, dominance/affine validation, rendering, and bounded reference differential evaluation.]),
     ([P2 / complete], [P2.1-P2.8 complete for frozen E6, including the address-stable complete concrete owner, independent validation, canonical rendering, and census. P2 selects no runtime ABI, concrete target indices, adapters, Wasm output, artifact, or public format.]),
-    ([P3 / complete], [P3.1-P3.5 freeze conventions and static value, cleanup/failure, host, and handler policy; P3.6 `SolMirRuntimeLoweredProgram` joins the complete authenticated runtime-lowered closure. P3.W1 remains unperformed historical/optional proposed work and does not replace the P4.4 cursor.]),
-    ([P4 / open], [P4.1-P4.2 are complete: the opt-in Binaryen 129/Wasmtime 49.0.1 toolchain now emits authenticated P3.6 whole-scalar direct-call closures with `sol.i1` internals, only exact P2 `sol.e1` externally callable function exports (no `sol.i1` function exports), exactly two explicitly unstable mutable diagnostic globals for private packet observation, and `sol.p42.provenance.v1`. It is a private provisional scalar convention, not a stable/public ABI or adapter. P4.3 completes bounded represented values, places/projections, and indirect calls; P4.4 owns general runtime checks, match failure, contracts/refinements/snapshots, cleanup/unwind/handlers, and depth/step codes 6/7; P4.5 owns the adapter and E6 Wasm execution. No implicit Component Model scope.]),
+    ([P3 / complete], [P3.1-P3.5 freeze conventions and static value, cleanup/failure, host, and handler policy; P3.6 `SolMirRuntimeLoweredProgram` joins the complete authenticated runtime-lowered closure. P3.W1 remains unperformed historical/optional proposed work.]),
+    ([P4 / open], [P4.1-P4.3 and bounded P4.4 slices ship opt-in provisional scalar and represented emission, including the bounded unary enum/match entry. General runtime checks, cleanup and handlers remain open. P4.5 owns the trusted adapter and E6 Wasm execution. No stable ABI or implicit Component Model scope.]),
     ([P5 / open], [Immutable build API/artifacts, deterministic `sol build` writes, artifact execution, interpreter/Wasm differential tests, and byte-identical release/reproducibility acceptance.]),
     ([M1 / infeasible; M2-M5 / gated], [M1 stopped because no independent participant, protected evaluation material, externally controlled verifier, or adjudicator exists. M2-M5 require a feasibly reopened M1. Optional M4E remains only a basic editor slice. No M feature is implemented.]),
     ([Deferred breadth], [Proof/SMT, schemas, full public IR and patch language, richer libraries/numerics, resources, concurrency/workflows, general handlers, reflection, real-time profiles, native/VM targets, and ecosystem/stabilization work require explicit workload gates.]),
@@ -1883,7 +1896,7 @@ sampling, and budget policy. Full semantic patch syntax, an architecture DSL,
 generalized risk scoring, signed/deployment attestations, fine-grained persistent IDs,
 production telemetry, and proof are outside the bounded experiment.
 
-P3.W1 remains unperformed historical/optional proposed timeboxed ABI work. If separately activated, it would record candidate versions and validate/execute a minimal scalar module to expose ABI/tool mismatches. It neither owns nor replaces the then-current P4.3 cursor and did not inform or complete P4.1, 47W, 48C, component support, E6 Wasm execution, backend integration, or build tooling.
+P3.W1 remains unperformed historical/optional proposed timeboxed ABI work. If separately activated, it would record candidate versions and validate/execute a minimal scalar module to expose ABI/tool mismatches. It did not inform or complete P4.1, 47W, 48C, component support, E6 Wasm execution, backend integration, or build tooling.
 
 The fuller target still includes stable semantic graph interfaces, intent metadata, semantic patches/change reports, progressive proof, and mature deployment tooling. Larger workflows/transactions should first gain library/host-provider experience; broad numerics/units, general resumptive handlers, reflection, and real-time certification remain proposed. None is required merely to test whether bounded semantic context helps maintenance.
 
@@ -2318,7 +2331,7 @@ Sol is a proposal for a new interface between intent, implementation, verificati
 
 The most important experiment is not whether Sol compiles a benchmark. It is whether a human or model can modify a nontrivial system with less hidden context, receive bounded meaningful obligations, and demonstrate mechanically or operationally that requested behavior changed while unrelated behavior did not.
 
-#callout([NEXT WORK], [Follow #link("TODO.md")[the sole live queue]: P2 and P3 are complete for the frozen E6 profile; P4.1 through P4.3 are complete, P4 remains open, and P4.4 is next overall and the next production checkpoint. M1 remains completed as infeasible and M2-M5 remain gated unless it is reopened feasibly. Consult #link("docs/compiler-status.md")[the implementation snapshot and current-worktree addenda] for compatibility boundaries and #link("docs/project-analysis.md")[the dated analysis] for historical findings and evaluation rationale. Future RFCs should separate target semantics, implemented behavior, and unresolved decisions without creating competing priorities.])
+#callout([NEXT WORK], [Consult #link("TODO.md")[the roadmap and its external cursor navigation] for priorities, not this dated manual. P4.4 retains runtime-check, cleanup and handler work; P4.5's trusted adapter and P5's reproducible build remain open. M1 remains completed as infeasible and M2-M5 remain gated unless it is reopened feasibly. Consult #link("docs/feature-status.md")[the older feature matrix], #link("docs/represented-wasm-cli.md")[represented CLI guide], and #link("docs/project-analysis.md")[dated analysis] for their respective boundaries and evidence. Future RFCs should separate target semantics, implemented behavior, and unresolved decisions without creating competing priorities.])
 
 #v(1em)
 #align(center)[#text(size: 8pt, fill: blue)[End of Design Specification v0.2]]
