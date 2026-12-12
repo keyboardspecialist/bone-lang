@@ -132,6 +132,10 @@ endif()
 
 add_executable(sol src/main.c)
 target_link_libraries(sol PRIVATE sol_compiler)
+if(SOL_ENABLE_WASM_BACKEND)
+    target_sources(sol PRIVATE src/emit_wasm_cli.c)
+    target_compile_definitions(sol PRIVATE SOL_CLI_HAS_WASM=1)
+endif()
 
 if(SOL_BUILD_FUZZERS)
     target_link_options(sol PRIVATE -fsanitize=address,undefined)
@@ -674,6 +678,15 @@ if(BUILD_TESTING)
             -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/run_cli/test_run_cli.cmake
     )
     set_tests_properties(run_cli PROPERTIES LABELS run_cli)
+    sol_add_test(
+        NAME emit_wasm_cli
+        COMMAND ${CMAKE_COMMAND}
+            -DSOL_EXECUTABLE=$<TARGET_FILE:sol>
+            -DWASM_ENABLED=${SOL_ENABLE_WASM_BACKEND}
+            -DFIXTURE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/tests/conformance
+            -DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/tests/emit_wasm_cli
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/emit_wasm_cli/test_emit_wasm_cli.cmake
+    )
     sol_add_test(
         NAME effects_cli
         COMMAND ${CMAKE_COMMAND}

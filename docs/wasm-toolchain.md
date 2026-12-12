@@ -106,6 +106,21 @@ release acceptance across supported hosts with pinned-dependency provenance.
 
 ## P4.2 scalar-emitter contract
 
+With the optional Wasm backend enabled, a supported package can be emitted
+without executing it:
+
+```sh
+sol emit-wasm ./package -o ./package.wasm
+```
+
+The package must declare a zero-argument `@entry` returning `Int64` and fit the
+scalar emitter's restrictions below. The output must not already exist; the
+POSIX artifact writer stages a complete file in the destination directory and
+publishes it without replacement. Filesystems without same-directory hard-link
+support fail closed. A backend-OFF build rejects the command. The resulting
+import-free module uses the provisional scalar entry and failure-global
+convention below; export names and that convention are not a stable ABI.
+
 P4.2 uses the P4.1 opt-in Binaryen 129/Wasmtime 49.0.1 toolchain to emit and validate authenticated P3.6 **whole scalar direct-call closures**. It supports `Int64`, `Bool`, and Unit constants and parameters; SSA values/block parameters and parallel edges; whole-local and temporary lifetime; arbitrary dispatcher CFG and loops; infallible plus checked unary/binary/compound operations with no Wasm traps; direct ordinary internal owned-scalar calls; VALUE/Unit normal/failure dispatch; and returns.
 
 The module keeps exact P2 `sol.i1` definitions internally. Only exact P2 `sol.e1` functions are externally callable exports; no `sol.i1` function exports exist. The module additionally exports exactly two explicitly unstable mutable diagnostic globals for private packet observation, not as a stable/public ABI. A private entry wrapper resets those globals once. This is a **private provisional scalar convention**, not a stable/public physical ABI or a host adapter. Provenance is canonical package-relative `sol.p42.provenance.v1`; a nested leaf failure packet's code/site survives callers. Cycles and call chains over 64 are rejected statically. There is no runtime depth-code-7 emission: P4.4 owns runtime checks. The P3.3 `LOCAL_OR_PENDING` prerequisite permits only authenticated future caller-local code 7 or an unchanged pending callee packet, and only on ordinary image direct-function `INVOKE`; host, indirect, capability, and predicate calls remain excluded.
