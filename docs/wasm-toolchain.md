@@ -178,6 +178,13 @@ Another call-free, contract-free two-`Int64` entry may guard the second formal
 with `require units > 0 else { panic "literal" }` and return the first formal
 divided by the second. Only a direct literal panic and the unqualified `panic`
 effect are admitted; this does not add general Text or panic support.
+The same guarded division may instead be the body of one private direct helper.
+In that profile the contract-free entry forwards its two owned `Int64` formals
+in order and directly returns the helper result. Both functions have only the
+unqualified `panic` effect. A helper panic writes the packet at its own source
+site; the caller selects its pending failure continuation by code and preserves
+the packet. Additional helper hops and caller computations are not admitted by
+this profile.
 
 Only that literal-panic profile adds one fixed, one-page `sol.memory.v1` export
 and the provisional `i32` globals `sol.p44.panic_detail_offset.unstable`

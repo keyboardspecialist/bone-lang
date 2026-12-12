@@ -1106,6 +1106,278 @@ static bool invoke_literal_panic(const SolWasmBackendBytes *bytes, const char *e
     return ok;
 }
 
+static SolMirCalleeStatus helper_panic_provider(void *context, SolIrCallableId callable,
+    const SolMir **mir) {
+    const Pipeline *p = context;
+    *mir = NULL;
+    for (size_t i = 0; i < p->c.program.template_count; ++i)
+        if (p->c.program.templates[i].callable == callable) {
+            if (*mir) return SOL_MIR_CALLEE_UNAVAILABLE;
+            *mir = &p->c.program.templates[i].mir;
+        }
+    return *mir ? SOL_MIR_CALLEE_FOUND : SOL_MIR_CALLEE_UNAVAILABLE;
+}
+
+static bool helper_replace(char *out, size_t capacity, const char *text,
+    const char *needle, const char *replacement) {
+    const char *at = strstr(text, needle);
+    if (!at || strstr(at + strlen(needle), needle)) return false;
+    int n = snprintf(out, capacity, "%.*s%s%s", (int)(at - text), text,
+        replacement, at + strlen(needle));
+    return n >= 0 && (size_t)n < capacity;
+}
+
+static void helper_panic_negatives(const char *text) {
+    const char *needles[] = {
+        "return unit_price(total, units)",
+        "    return unit_price(total, units)",
+        "effects { panic } {\n    return unit_price(total, units)",
+        "@entry\n",
+        "units must be positive"
+    };
+    char long_text[193];
+    memset(long_text, 'a', 190); memcpy(long_text + 190, "\xc3\xa9", 3);
+    const char *replacements[] = {
+        "return unit_price(units, total)",
+        "    if units > 0 { return unit_price(total, units) } else { return 0 }",
+        "effects { panic } requires { total >= 0 } {\n    return unit_price(total, units)",
+        "function relay(total: Int64, units: Int64) -> Int64 effects { panic } { return unit_price(total, units) }\n\n@entry\n",
+        long_text
+    };
+    for (size_t which = 0; which < 5; ++which) {
+        char changed[2048], complete[2048];
+        bool replaced = helper_replace(changed, sizeof changed, text, needles[which], replacements[which]);
+        if (which == 3 && replaced)
+            replaced = helper_replace(complete, sizeof complete, changed,
+                "    return unit_price(total, units)\n", "    return relay(total, units)\n");
+        else if (replaced) (void)snprintf(complete, sizeof complete, "%s", changed);
+        CHECK(replaced);
+        if (!replaced) continue;
+        Pipeline p; SolDiagnostics d; SolWasmScalarOutput output;
+        SolCompilationSession *session = NULL; SolValidatedIr *validated = NULL;
+        pipeline_init(&p); sol_diagnostics_init(&d); sol_wasm_scalar_output_init(&output);
+        char *directory = test_artifact_root("helper-negative");
+        char *source = directory ? joined_path(directory, "main.sol") : NULL;
+        CHECK(directory && source);
+        if (!directory || !source) goto done_negative;
+        FILE *file = fopen(source, "wb"); CHECK(file != NULL);
+        if (!file) goto done_negative;
+        size_t length = strlen(complete), written = fwrite(complete, 1, length, file);
+        int closed = fclose(file); CHECK(written == length && closed == 0);
+        if (written != length || closed) goto done_negative;
+        session = sol_compilation_create(); CHECK(session != NULL);
+        if (!session) goto done_negative;
+        CHECK(sol_compilation_compile_wasm_path(session, directory) == SOL_COMPILATION_SUCCEEDED);
+        if (sol_compilation_take_ir(session, &validated) != SOL_COMPILATION_SUCCEEDED || !validated) {
+            CHECK(false); goto done_negative;
+        }
+        SolEntrypointView entry;
+        if (!sol_validated_ir_entrypoint(validated, &entry)
+            || !pipeline_build_ir(&validated->ir, &d, &p, entry.callable, SOL_MIR_PROGRAM_ROOT_ENTRY)) {
+            CHECK(false); goto done_negative;
+        }
+        SolWasmScalarBuildRequest request = {&p.l, directory, NULL};
+        CHECK(sol_wasm_scalar_build_scalar(&request, &output, &d) == SOL_WASM_SCALAR_UNSUPPORTED_CLOSURE
+            && output_zero(&output));
+        printf("I C negative=%zu scalar rejection empty output\n", which);
+done_negative:
+        sol_wasm_scalar_output_free(&output); pipeline_free(&p); sol_diagnostics_free(&d);
+        sol_validated_ir_free(validated); sol_compilation_free(session);
+        if (source) (void)unlink(source);
+        if (directory) (void)rmdir(directory);
+        free(source); free(directory);
+    }
+}
+
+static void test_scalar_helper_panic(void) {
+    static const char text[] =
+        "module example.unit_price_helper_panic\n\n"
+        "function unit_price(total: Int64, units: Int64) -> Int64 effects { panic } {\n"
+        "    require units > 0 else { panic \"units must be positive\" }\n"
+        "    return total / units\n}\n\n@entry\n"
+        "public function launch(total: Int64, units: Int64) -> Int64 effects { panic } {\n"
+        "    return unit_price(total, units)\n}\n";
+    static const uint8_t source_sha[] = {
+        0x3f,0xb1,0x55,0x84,0x50,0xbe,0xa5,0x0b,0x71,0x0e,0xef,0xca,0x22,0x36,0x03,0x14,
+        0x95,0x41,0x20,0xca,0x2e,0xc0,0x35,0xbb,0xf4,0x13,0xcf,0xc2,0x32,0xe1,0x6c,0x7c};
+    static const uint8_t wasm_sha[] = {
+        0x9b,0x44,0x42,0xa2,0x3b,0xdf,0x0a,0x1b,0xf0,0xd3,0x9f,0x27,0xf3,0x92,0xec,0x6f,
+        0x48,0x0b,0xb5,0xd8,0xe7,0xac,0x9a,0x3a,0xcb,0xa3,0x3c,0x11,0x55,0x00,0x18,0xef};
+    Pipeline p; SolDiagnostics d; SolWasmScalarOutput output, baseline;
+    SolCompilationSession *session = NULL; SolValidatedIr *validated = NULL;
+    pipeline_init(&p); sol_diagnostics_init(&d);
+    sol_wasm_scalar_output_init(&output); sol_wasm_scalar_output_init(&baseline);
+    bool parent = test_artifact_parent();
+    CHECK(parent);
+    if (!parent) goto done_helper_panic_no_directory;
+    char *directory = test_artifact_root("helper-panic");
+    char *source = directory ? joined_path(directory, "main.sol") : NULL;
+    CHECK(directory && source);
+    if (!directory || !source) goto done_helper_panic;
+    FILE *file = fopen(source, "wb"); CHECK(file != NULL);
+    if (!file) goto done_helper_panic;
+    size_t written = fwrite(text, 1, sizeof text - 1, file);
+    int closed = fclose(file); CHECK(written == sizeof text - 1 && closed == 0);
+    if (written != sizeof text - 1 || closed) goto done_helper_panic;
+    session = sol_compilation_create(); CHECK(session != NULL);
+    if (!session) goto done_helper_panic;
+    CHECK(sol_compilation_compile_wasm_path(session, directory) == SOL_COMPILATION_SUCCEEDED);
+    if (sol_compilation_take_ir(session, &validated) != SOL_COMPILATION_SUCCEEDED || !validated) {
+        CHECK(false); goto done_helper_panic;
+    }
+    SolEntrypointView entry;
+    if (!sol_validated_ir_entrypoint(validated, &entry)
+        || !pipeline_build_ir(&validated->ir, &d, &p, entry.callable, SOL_MIR_PROGRAM_ROOT_ENTRY)) {
+        CHECK(false); goto done_helper_panic;
+    }
+    SolWasmScalarBuildRequest request = {&p.l, directory, NULL};
+    if (sol_wasm_scalar_build_scalar(&request, &baseline, &d) != SOL_WASM_SCALAR_OK) {
+        CHECK(false); goto done_helper_panic;
+    }
+    SolMirLinkageDigest digest;
+    CHECK(sol_mir_linkage_test_sha256(text, sizeof text - 1, &digest)
+        && !memcmp(digest.bytes, source_sha, sizeof source_sha));
+    CHECK(sol_mir_linkage_test_sha256(baseline.bytes.bytes, baseline.bytes.count, &digest)
+        && !memcmp(digest.bytes, wasm_sha, sizeof wasm_sha));
+    CHECK(p.c.materialization.image_count == 2 && p.n.call_count == 1
+        && baseline.usage.functions == 3 && baseline.usage.blocks == 6 && baseline.usage.edges == 4);
+    const SolMirRuntimeCall *call = &p.n.calls[0];
+    const SolMirMaterialization *m = &p.c.materialization;
+    size_t resume_block = m->edges[call->failure_edge].block;
+    size_t invoke_event = p.l.image_terminators[call->block].cleanup_event;
+    size_t resume_event = p.l.image_terminators[resume_block].cleanup_event;
+    size_t panic_block = SIZE_MAX, literal_instruction = SIZE_MAX;
+    for (size_t i = 0; i < m->block_count; ++i)
+        if (m->blocks[i].terminator.kind == SOL_MIR_TERM_PANIC) panic_block = i;
+    for (size_t i = 0; i < m->instruction_count; ++i)
+        if (m->instructions[i].kind == SOL_MIR_INST_CONST_TEXT) literal_instruction = i;
+    CHECK(panic_block != SIZE_MAX && literal_instruction != SIZE_MAX);
+    if (panic_block != SIZE_MAX && literal_instruction != SIZE_MAX) {
+        size_t panic_event = p.l.image_terminators[panic_block].cleanup_event;
+        size_t allocation_event = p.l.image_instructions[literal_instruction].cleanup_event;
+        CHECK(invoke_event < p.q.event_count && resume_event < p.q.event_count
+            && panic_event < p.q.event_count && allocation_event < p.q.event_count);
+        printf("I joins literal=%zu allocation-event=%zu supplemental=%zu panic-block=%zu panic-event=%zu site=%zu invoke-event=%zu call-site=%zu resume-block=%zu resume-event=%zu\n",
+            literal_instruction, allocation_event, p.q.events[allocation_event].supplemental_site,
+            panic_block, panic_event, p.l.image_terminators[panic_block].failure_site,
+            invoke_event, call->failure_site, resume_block, resume_event);
+        size_t ids[] = {allocation_event, panic_event, invoke_event, resume_event};
+        for (size_t i = 0; i < 4; ++i) {
+            const SolMirRuntimeCleanupEvent *event = &p.q.events[ids[i]];
+            for (size_t j = 0; j < event->transitions.count; ++j) {
+                const SolMirRuntimeCleanupTransition *t = &p.q.transitions[event->transitions.offset + j];
+                printf("I transition=%zu event=%zu role=%d source=%d site=%zu mask=%u actions=%zu+%zu\n",
+                    event->transitions.offset + j, ids[i], (int)t->edge_role, (int)t->failure_source,
+                    t->failure_site, t->failure_mask, t->actions.offset, t->actions.count);
+                for (size_t k = 0; k < t->actions.count; ++k) {
+                    const SolMirRuntimeCleanupAction *a = &p.q.actions[t->actions.offset + k];
+                    printf("I action=%zu kind=%d flags=%u target=%zu recipe=%zu drop-path=%zu\n",
+                        t->actions.offset + k, (int)a->kind, a->flags, a->target,
+                        (size_t)a->recipe, a->drop_path);
+                }
+            }
+        }
+    }
+    size_t panic_site = SIZE_MAX, division_instruction = 0, division_site = 0;
+    for (size_t i = 0; i < p.n.failure_site_count; ++i)
+        if (p.n.failure_sites[i].origin_kind == SOL_MIR_RUNTIME_FAILURE_ORIGIN_IMAGE_PANIC) {
+            CHECK(panic_site == SIZE_MAX); panic_site = i;
+        }
+    size_t helper = p.n.calls[0].internal;
+    Provenance records[32]; size_t count = 0, panic_record = 0, division_record = 0, call_record = 0;
+    bool found = provenance_decode(&baseline.bytes, records, 32, &count)
+        && failure_record_for_site(&p, records, count, panic_site, &panic_record)
+        && failure_for_callable(&p, helper, SOL_MIR_OPERATION_I64_DIV, &division_instruction, &division_site)
+        && failure_record_for_site(&p, records, count, division_site, &division_record)
+        && failure_record_for_site(&p, records, count, p.n.calls[0].failure_site, &call_record);
+    CHECK(found && panic_record != division_record && panic_record != call_record
+        && division_record != call_record);
+    const char *panic_text = strstr(text, "panic \"units must be positive\"");
+    if (found) {
+        const char *divide = strstr(text, "total / units");
+        const char *invoke = strstr(text, "unit_price(total, units)");
+        CHECK(panic_record + 1 == 4 && records[panic_record].start == (size_t)(panic_text - text)
+            && records[panic_record].end == (size_t)(panic_text - text) + strlen("panic \"units must be positive\""));
+        CHECK(divide && invoke && records[division_record].start == (size_t)(divide - text)
+            && records[division_record].end == (size_t)(divide - text) + strlen("total / units")
+            && records[call_record].start == (size_t)(invoke - text)
+            && records[call_record].end == (size_t)(invoke - text) + strlen("unit_price(total, units)"));
+        CHECK(invoke_literal_panic(&baseline.bytes, p.n.entries[0].symbol.bytes,
+            (const uint8_t *)"units must be positive", 22, (int32_t)(panic_record + 1)));
+        printf("I panic=%zu division=%zu call=%zu\n", panic_record + 1, division_record + 1, call_record + 1);
+    }
+    const SolMir *mir = NULL;
+    CHECK(helper_panic_provider(&p, entry.callable, &mir) == SOL_MIR_CALLEE_FOUND && mir);
+    if (mir) {
+        SolInterpreterValue args[] = {{.kind = SOL_INTERPRETER_VALUE_INT64, .as.integer = 1000},
+            {.kind = SOL_INTERPRETER_VALUE_INT64, .as.integer = 0}};
+        SolMirEvaluateRequest mr = {.ir = &validated->ir, .entry = mir, .arguments = args,
+            .argument_count = 2, .callee_provider = helper_panic_provider, .callee_context = &p};
+        SolMirEvaluateResult result; sol_mir_evaluate_result_init(&result);
+        bool ok = sol_mir_evaluate(&mr, &result);
+        printf("I MIR result=%d code=%d message=%s\n", ok, (int)result.diagnostic.code, result.diagnostic.message);
+        CHECK(!ok && result.diagnostic.code == SOL_INTERPRETER_PANIC
+            && !strcmp(result.diagnostic.message, "units must be positive")
+            && !strcmp(result.diagnostic.file, source)
+            && result.diagnostic.file_offset == (size_t)(panic_text - text)
+            && result.diagnostic.span.start == validated->ir.files[0].aggregate_start + (size_t)(panic_text - text)
+            && result.diagnostic.span.end - result.diagnostic.span.start == strlen("panic \"units must be positive\""));
+        sol_mir_evaluate_result_free(&result);
+        args[1].as.integer = 4; sol_mir_evaluate_result_init(&result);
+        CHECK(sol_mir_evaluate(&mr, &result) && result.value.kind == SOL_INTERPRETER_VALUE_INT64
+            && result.value.as.integer == 250);
+        sol_mir_evaluate_result_free(&result);
+    }
+    CHECK(sol_wasm_scalar_build_scalar(&request, &output, &d) == SOL_WASM_SCALAR_OK
+        && output.bytes.count == baseline.bytes.count
+        && !memcmp(output.bytes.bytes, baseline.bytes.bytes, baseline.bytes.count));
+    SolWasmScalarLimits limits;
+    request.limits = &limits;
+#define I_LIMIT(field, measure) do { \
+    size_t exact = (measure); limits = sol_wasm_scalar_default_limits(); limits.field = exact; \
+    CHECK(exact > 1 && sol_wasm_scalar_build_scalar(&request, &output, &d) == SOL_WASM_SCALAR_OK \
+        && output.bytes.count == baseline.bytes.count \
+        && !memcmp(output.bytes.bytes, baseline.bytes.bytes, baseline.bytes.count) \
+        && !memcmp(&output.usage, &baseline.usage, sizeof output.usage)); \
+    limits.field = exact - 1; \
+    CHECK(sol_wasm_scalar_build_scalar(&request, &output, &d) == SOL_WASM_SCALAR_RESOURCE_EXHAUSTED \
+        && output_zero(&output)); \
+    limits.field = exact; \
+    CHECK(sol_wasm_scalar_build_scalar(&request, &output, &d) == SOL_WASM_SCALAR_OK \
+        && output.bytes.count == baseline.bytes.count \
+        && !memcmp(output.bytes.bytes, baseline.bytes.bytes, baseline.bytes.count) \
+        && !memcmp(&output.usage, &baseline.usage, sizeof output.usage)); \
+    printf("I " #field " exact=%zu below=%zu recovered\n", exact, exact - 1); \
+} while (0)
+    I_LIMIT(max_work_bytes, baseline.usage.work_bytes);
+    I_LIMIT(max_generated_nodes, baseline.usage.generated_nodes);
+    I_LIMIT(max_output_bytes, baseline.usage.output_bytes);
+#undef I_LIMIT
+    request.limits = NULL;
+    size_t attempts = sol_wasm_scalar_test_allocation_attempts();
+    sol_wasm_scalar_test_fail_allocation_after(attempts + 2);
+    CHECK(sol_wasm_scalar_build_scalar(&request, &output, &d) == SOL_WASM_SCALAR_ALLOCATION_FAILED
+        && output_zero(&output));
+    sol_wasm_scalar_test_fail_allocation_after(0);
+    CHECK(sol_wasm_scalar_build_scalar(&request, &output, &d) == SOL_WASM_SCALAR_OK
+        && output.bytes.count == baseline.bytes.count
+        && !memcmp(output.bytes.bytes, baseline.bytes.bytes, baseline.bytes.count)
+        && usage_equal(&output.usage, &baseline.usage));
+    printf("I catalog resume-map allocation fault cleared and recovered\n");
+    helper_panic_negatives(text);
+done_helper_panic:
+    sol_wasm_scalar_output_free(&output); sol_wasm_scalar_output_free(&baseline);
+    pipeline_free(&p); sol_diagnostics_free(&d);
+    sol_validated_ir_free(validated); sol_compilation_free(session);
+    if (source) (void)unlink(source);
+    if (directory) (void)rmdir(directory);
+    free(source); free(directory);
+    return;
+done_helper_panic_no_directory:
+    sol_wasm_scalar_output_free(&output); sol_wasm_scalar_output_free(&baseline);
+    pipeline_free(&p); sol_diagnostics_free(&d);
+}
+
 static void test_scalar_panic_literals(void) {
     static const char head[] = "module example.unit_price_panic\n\n@entry\n"
         "public function launch(total: Int64, units: Int64) -> Int64 effects { panic } {\n";
@@ -2259,6 +2531,7 @@ done:
 #define test_limits_and_usage(...) SOL_TEST_RUN(test_limits_and_usage(__VA_ARGS__))
 #define test_call_scratch_limit(...) SOL_TEST_RUN(test_call_scratch_limit(__VA_ARGS__))
 #define test_final_acceptance(...) do { SOL_TEST_RUN(test_final_acceptance(__VA_ARGS__)); \
+    SOL_TEST_RUN(test_scalar_helper_panic()); \
     SOL_TEST_RUN(test_scalar_panic_literals()); \
     SOL_TEST_RUN(test_scalar_inout_producer()); \
     SOL_TEST_RUN(test_scalar_entry_input(1)); SOL_TEST_RUN(test_scalar_entry_input(2)); \

@@ -1654,13 +1654,21 @@ static bool scalar_guard(const SolWasmScalarBuildRequest *request, ScalarContrac
         terminal = i;
     }
     if (terminal == SOL_MIR_RUNTIME_NONE) return true;
-    if (contracts->count != 0 || o->snapshot_count != 0 || c->call_count != 0
-        || owner->call_count != 0 || c->entry_count != 1 || concrete->linkage.callable_count != 1
-        || m->image_count != 1 || m->block_count != 3 || c->entries[0].callable >= 1
+    bool pair = c->call_count == 1 && owner->call_count == 1
+        && m->blocks[terminal].terminator.kind == SOL_MIR_TERM_PANIC;
+    if (contracts->count != 0 || o->snapshot_count != 0
+        || c->call_count != (pair ? 1u : 0u) || owner->call_count != (pair ? 1u : 0u)
+        || c->entry_count != 1 || concrete->linkage.callable_count != (pair ? 2u : 1u)
+        || m->image_count != (pair ? 2u : 1u) || m->block_count != (pair ? 6u : 3u)
+        || c->entries[0].callable >= concrete->linkage.callable_count
         || c->entries[0].signature >= c->signature_count) return false;
     const SolMirRuntimeSignature *sig = &c->signatures[c->entries[0].signature];
     if (sig->slots.count != 2 || !sol_mir_runtime_signature_is_owned_i64_scalars(c, sig)) return false;
-    size_t image_id = concrete->linkage.callables[c->entries[0].callable].instance;
+    size_t image_id = pair && c->calls[0].internal < concrete->linkage.callable_count
+        ? concrete->linkage.callables[c->calls[0].internal].instance
+        : concrete->linkage.callables[c->entries[0].callable].instance;
+    if (pair && (c->calls[0].internal >= concrete->linkage.callable_count
+        || c->calls[0].internal == c->entries[0].callable)) return false;
     if (image_id >= m->image_count) return false;
     const SolMirMaterializedImage *image = &m->images[image_id];
     bool panic = m->blocks[terminal].terminator.kind == SOL_MIR_TERM_PANIC;
@@ -3180,7 +3188,7 @@ static bool scalar_lowered_call_exact(const SolMirRuntimeLoweredCall *lowered,
 
 static bool scalar_call_cleanup(const SolWasmScalarBuildRequest *request,
     const SolMirRuntimeCall *call, const SolMirMaterializedTerminator *term,
-    size_t caller_image, size_t caller_block, unsigned char *resume_blocks) {
+    size_t caller_image, size_t caller_block, unsigned char *resume_blocks, bool panic_pair) {
     const SolMirRuntimeCleanup *cleanup = request->program->cleanup;
     const SolMirMaterialization *m = &request->program->conventions->concrete->materialization;
     const SolMirRuntimeConventions *conventions = request->program->conventions;
@@ -3225,6 +3233,14 @@ static bool scalar_call_cleanup(const SolWasmScalarBuildRequest *request,
         } else return false;
     }
     if (normal == NULL || failure == NULL) return false;
+    if (panic_pair && (event->phase != SOL_MIR_RUNTIME_CLEANUP_PHASE_AT_OPERATION
+        || event->origin != SOL_MIR_RUNTIME_CLEANUP_ORIGIN_EXPLICIT
+        || event->transitions.count != 2 || !scalar_panic_cleanup_rows(request, row->cleanup_event)
+        || normal->event != row->cleanup_event || failure->event != row->cleanup_event
+        || !normal->primary_failure_wins || !failure->primary_failure_wins
+        || normal->failure_source != SOL_MIR_RUNTIME_CLEANUP_FAILURE_SOURCE_NONE
+        || normal->failure_site != SOL_MIR_RUNTIME_NONE || normal->failure_mask != 0
+        || normal->actions.count != 0 || failure->actions.count != 0)) return false;
     size_t successor = m->edges[term->failure_edge].block;
     if (successor >= m->block_count
         || m->blocks[successor].terminator.kind != SOL_MIR_TERM_RESUME_FAILURE) return false;
@@ -3241,6 +3257,16 @@ static bool scalar_call_cleanup(const SolWasmScalarBuildRequest *request,
     if (resume == NULL || resume->transitions.offset > cleanup->transition_count
         || resume->transitions.count > cleanup->transition_count - resume->transitions.offset)
         return false;
+    size_t resume_id = (size_t)(resume - cleanup->events);
+    if (panic_pair && (successor >= request->program->image_terminator_count
+        || request->program->image_terminators[successor].cleanup_event != resume_id
+        || request->program->image_terminators[successor].state != SOL_MIR_RUNTIME_LOWERED_PRESENT
+        || request->program->image_terminators[successor].image != caller_image
+        || request->program->image_terminators[successor].kind != SOL_MIR_TERM_RESUME_FAILURE
+        || resume->origin != SOL_MIR_RUNTIME_CLEANUP_ORIGIN_EXPLICIT
+        || resume->producer != SOL_MIR_RUNTIME_CLEANUP_PRODUCER_CONTROL
+        || resume->operation != SOL_MIR_RUNTIME_NONE || resume->transitions.count != 1
+        || !scalar_panic_cleanup_rows(request, resume_id))) return false;
     size_t pending = 0;
     for (size_t i = 0; i < resume->transitions.count; ++i) {
         const SolMirRuntimeCleanupTransition *transition = &cleanup->transitions[
@@ -3251,6 +3277,25 @@ static bool scalar_call_cleanup(const SolWasmScalarBuildRequest *request,
             || transition->failure_source != SOL_MIR_RUNTIME_CLEANUP_FAILURE_SOURCE_PENDING
             || transition->failure_site != SOL_MIR_RUNTIME_NONE || transition->failure_mask != 0)
             return false;
+        if (panic_pair) {
+            if (transition->event != resume_id || !transition->primary_failure_wins
+                || transition->source_edge != SOL_MIR_RUNTIME_NONE
+                || transition->destination != SOL_MIR_RUNTIME_NONE
+                || transition->actions.count == 0
+                || transition->actions.offset > cleanup->action_count
+                || transition->actions.count > cleanup->action_count - transition->actions.offset)
+                return false;
+            for (size_t j = 0; j < transition->actions.count; ++j) {
+                const SolMirRuntimeCleanupAction *a = &cleanup->actions[transition->actions.offset + j];
+                if (!scalar_cleanup_action(request, a)) return false;
+                if (a->kind == SOL_MIR_RUNTIME_CLEANUP_ACTION_PROPAGATE_FAILURE) {
+                    if (j + 1 != transition->actions.count
+                        || a->flags != SOL_MIR_RUNTIME_CLEANUP_ACTION_FAILURE_ONLY
+                        || a->target != SOL_MIR_RUNTIME_NONE || a->recipe != SOL_MIR_RECIPE_NONE
+                        || a->drop_path != SOL_MIR_RUNTIME_NONE) return false;
+                } else if (j + 1 == transition->actions.count) return false;
+            }
+        }
         ++pending;
     }
     if (pending != 1 || resume_blocks == NULL || resume_blocks[successor]) return false;
@@ -3394,7 +3439,7 @@ static ScalarCatalogResult scalar_call_catalog(const SolWasmScalarBuildRequest *
             || site->instruction != SOL_MIR_RUNTIME_NONE
             || site->allowed_codes != (UINT32_C(1) << (SOL_MIR_RUNTIME_FAILURE_CALL_DEPTH_LIMIT - 1))
             || !scalar_call_cleanup(request, call, term, call->image, call->block,
-                graph->resume_blocks)) goto invalid;
+                graph->resume_blocks, contracts->panic.present)) goto invalid;
         graph->calls[id] = (ScalarCallCatalog){call->image, call->block, caller_callable, id, call->internal,
             call->signature, call->operands, signature->result_class == SOL_MIR_RUNTIME_RESULT_VALUE
                 ? term->result : SOL_MIR_MATERIALIZED_NONE, signature->result_class,
@@ -3627,6 +3672,179 @@ static bool scalar_compound_helper_body(const SolWasmScalarBuildRequest *request
         && plan->failures == SOL_MIR_OPERATION_FAILURE_OVERFLOW;
 }
 
+/* The panic exception is a pair, not permission for arbitrary callers of a
+ * panic-capable image.  The catalog supplies the authenticated binding and
+ * ABI; this proof joins it to the source return and both continuations. */
+static bool scalar_panic_helper(const SolWasmScalarBuildRequest *request,
+    const ScalarContracts *contracts, const ScalarCallCatalogGraph *graph) {
+    if (!contracts->panic.present) return true;
+    const SolMirRuntimeLoweredProgram *owner = request->program;
+    const SolMirRuntimeConventions *c = owner->conventions;
+    const SolMirConcreteProgram *p = c->concrete;
+    const SolMirMaterialization *m = &p->materialization;
+    const SolIr *ir = p->program.ir;
+    if (graph->count != 1 || graph->edge_count != 1 || graph->has_cycle
+        || graph->longest_chain != 1 || c->entry_count != 1
+        || p->linkage.callable_count != 2 || m->image_count != 2
+        || m->block_count != 6 || m->edge_count != 4
+        || ir->obligation_count != 0) return false;
+    const ScalarCallCatalog *call = &graph->calls[0];
+    if (call->caller_callable != c->entries[0].callable
+        || call->callee_callable == call->caller_callable
+        || call->callee_callable >= p->linkage.callable_count
+        || p->linkage.callables[call->callee_callable].instance != contracts->panic.image
+        || call->caller_image >= m->image_count || call->caller_image == contracts->panic.image
+        || call->caller_block != m->images[call->caller_image].entry
+        || call->result_class != SOL_MIR_RUNTIME_RESULT_VALUE
+        || call->signature >= c->signature_count
+        || c->signatures[call->signature].slots.count != 2
+        || !sol_mir_runtime_signature_is_owned_i64_scalars(c, &c->signatures[call->signature])
+        || m->images[call->caller_image].blocks.count != 3
+        || m->images[contracts->panic.image].blocks.count != 3) return false;
+    const SolMirMaterializedImage *images[] = {
+        &m->images[call->caller_image], &m->images[contracts->panic.image]
+    };
+    const SolIrCallable *fn[2];
+    for (size_t i = 0; i < 2; ++i) {
+        if (images[i]->source_callable >= ir->callable_count) return false;
+        fn[i] = &ir->callables[images[i]->source_callable];
+        if (fn[i]->kind != SOL_IR_CALLABLE_FUNCTION || fn[i]->receiver != SOL_IR_NONE
+            || fn[i]->generic_parameters.count != 0 || fn[i]->effect_parameters.count != 0
+            || fn[i]->effect_parameter != SOL_IR_NONE || fn[i]->effects.count != 1
+            || fn[i]->effects.offset >= ir->effect_count
+            || ir->effects[fn[i]->effects.offset].authority_kind != SOL_IR_AUTHORITY_NONE
+            || !ir->effects[fn[i]->effects.offset].name
+            || strcmp(ir->effects[fn[i]->effects.offset].name, "panic") != 0
+            || fn[i]->parameters.count != 2 || fn[i]->parameters.offset > ir->root_count
+            || 2 > ir->root_count - fn[i]->parameters.offset
+            || fn[i]->result >= ir->type_count || ir->types[fn[i]->result].kind != SOL_IR_TYPE_INT64
+            || ir->types[fn[i]->result].definition != SOL_IR_NONE
+            || fn[i]->body >= ir->expression_count) return false;
+        for (size_t j = 0; j < 2; ++j) {
+            size_t local = ir->roots[fn[i]->parameters.offset + j];
+            if (local >= ir->local_count || ir->locals[local].kind != SOL_IR_LOCAL_PARAMETER
+                || ir->locals[local].access != SOL_ACCESS_OWNED
+                || ir->locals[local].type >= ir->type_count
+                || ir->types[ir->locals[local].type].kind != SOL_IR_TYPE_INT64
+                || ir->types[ir->locals[local].type].definition != SOL_IR_NONE) return false;
+        }
+        if (ir->roots[fn[i]->parameters.offset] == ir->roots[fn[i]->parameters.offset + 1])
+            return false;
+    }
+    const SolIrExpression *body = &ir->expressions[fn[0]->body];
+    if (body->kind != SOL_IR_EXPR_BLOCK || body->as.block.statements.count != 1
+        || body->as.block.statements.offset >= ir->statement_id_count) return false;
+    size_t statement = ir->statement_ids[body->as.block.statements.offset];
+    if (statement >= ir->statement_count || ir->statements[statement].kind != SOL_IR_STATEMENT_RETURN
+        || ir->statements[statement].expression >= ir->expression_count) return false;
+    size_t expression = ir->statements[statement].expression;
+    const SolIrExpression *invoke = &ir->expressions[expression];
+    const SolMirMaterializedTerminator *term = &m->blocks[call->caller_block].terminator;
+    if (invoke->kind != SOL_IR_EXPR_CALL || invoke->as.call.kind != SOL_IR_CALL_FUNCTION
+        || invoke->as.call.callable != images[1]->source_callable
+        || invoke->as.call.operands.count != 2 || invoke->as.call.operands.offset > ir->operand_count
+        || 2 > ir->operand_count - invoke->as.call.operands.offset
+        || term->source_expression != expression || term->span.start != invoke->span.start
+        || term->span.end != invoke->span.end || term->binding >= m->binding_count
+        || m->bindings[term->binding].target_kind != SOL_MIR_MATERIALIZED_TARGET_INSTANCE
+        || m->bindings[term->binding].instance != contracts->panic.image
+        || m->bindings[term->binding].source.expression != expression) return false;
+    const SolMirMaterializedEdge *normal = &m->edges[call->normal_edge];
+    const SolMirMaterializedEdge *failure = &m->edges[call->failure_edge];
+    if (normal->block >= m->block_count || failure->block >= m->block_count
+        || normal->block == failure->block || normal->block == call->caller_block
+        || failure->block == call->caller_block || normal->arguments.count != 1
+        || normal->arguments.offset >= m->edge_value_count
+        || m->edge_values[normal->arguments.offset] != call->result
+        || failure->arguments.count != 0 || !graph->resume_blocks[failure->block]
+        || !scalar_inout_single_incoming(owner, call->caller_image, normal->block,
+            call->normal_edge, call->caller_block)
+        || !scalar_inout_single_incoming(owner, call->caller_image, failure->block,
+            call->failure_edge, call->caller_block)
+        || owner->image_blocks[normal->block].outgoing_edges.count != 0
+        || owner->image_blocks[failure->block].outgoing_edges.count != 0
+        || owner->image_blocks[call->caller_block].incoming_edges.count != 0
+        || owner->image_blocks[call->caller_block].outgoing_edges.count != 2) return false;
+    const SolMirMaterializedBlock *n = &m->blocks[normal->block], *f = &m->blocks[failure->block];
+    if (n->parameters.count != 1 || n->parameters.offset >= m->parameter_value_count
+        || n->terminator.kind != SOL_MIR_TERM_RETURN
+        || n->terminator.value != m->parameter_values[n->parameters.offset]
+        || f->parameters.count != 0 || f->terminator.kind != SOL_MIR_TERM_RESUME_FAILURE)
+        return false;
+    size_t loads[2] = {SIZE_MAX, SIZE_MAX}, staged[2] = {SIZE_MAX, SIZE_MAX};
+    for (size_t i = 0; i < 2; ++i) {
+        const SolIrOperand *arg = &ir->operands[invoke->as.call.operands.offset + i];
+        const SolMirMaterializedCallArgument *ma = &m->call_arguments[term->arguments.offset + i];
+        if (arg->formal != i || arg->access != SOL_ACCESS_OWNED
+            || !scalar_inout_source_place(ir, arg->value, ir->roots[fn[0]->parameters.offset + i])
+            || ma->source_expression != arg->value
+            || ma->temporary >= m->temporary_count
+            || m->temporaries[ma->temporary].source_expression != arg->value) return false;
+    }
+    for (size_t i = 0; i < m->instruction_count; ++i) {
+        const SolMirMaterializedInstruction *in = &m->instructions[i];
+        size_t image = owner->image_instructions[i].image;
+        if (image != call->caller_image) continue;
+        if (in->kind == SOL_MIR_INST_LOAD_COPY) {
+            if (in->block != call->caller_block || in->place >= m->place_count
+                || m->places[in->place].projections.count != 0
+                || m->places[in->place].local >= m->local_count) return false;
+            const SolMirMaterializedLocal *local = &m->locals[m->places[in->place].local];
+            if (local->instance != image || local->kind != SOL_MIR_MATERIALIZED_LOCAL_PARAMETER
+                || local->access != SOL_ACCESS_OWNED || local->ordinal >= 2
+                || local->source_local != ir->roots[fn[0]->parameters.offset + local->ordinal]
+                || in->source_expression != ir->operands[invoke->as.call.operands.offset + local->ordinal].value
+                || loads[local->ordinal] != SIZE_MAX) return false;
+            loads[local->ordinal] = i;
+        } else if (in->kind == SOL_MIR_INST_TEMPORARY_INIT) {
+            size_t j;
+            for (j = 0; j < 2; ++j)
+                if (m->call_arguments[term->arguments.offset + j].temporary == in->temporary) break;
+            if (j == 2 || staged[j] != SIZE_MAX || in->block != call->caller_block) return false;
+            staged[j] = i;
+        } else if (in->kind != SOL_MIR_INST_PARAMETER_LIVE
+            && in->kind != SOL_MIR_INST_EXPRESSION_RESULT && in->kind != SOL_MIR_INST_STORAGE_LIVE
+            && in->kind != SOL_MIR_INST_STORAGE_DEAD && in->kind != SOL_MIR_INST_DROP_IF_INITIALIZED
+            && in->kind != SOL_MIR_INST_DROP_PLACE_IF_INITIALIZED && in->kind != SOL_MIR_INST_TEMPORARY_DROP
+            && in->kind != SOL_MIR_INST_REGION_ENTER && in->kind != SOL_MIR_INST_REGION_EXIT
+            && in->kind != SOL_MIR_INST_SCOPE_ENTER && in->kind != SOL_MIR_INST_SCOPE_EXIT) return false;
+    }
+    for (size_t i = 0; i < 2; ++i)
+        if (loads[i] == SIZE_MAX || staged[i] == SIZE_MAX || loads[i] >= staged[i]
+            || m->instructions[staged[i]].left != m->instructions[loads[i]].result) return false;
+    const SolMirMaterializedTerminator *branch = &m->blocks[images[1]->entry].terminator;
+    if (branch->condition >= m->value_count
+        || m->values[branch->condition].instruction >= m->instruction_count) return false;
+    size_t comparison = m->values[branch->condition].instruction;
+    const SolMirMaterializedInstruction *cmp = &m->instructions[comparison];
+    const SolMirMaterializedInstruction *div = &m->instructions[contracts->panic.division];
+    size_t values[] = {cmp->left, cmp->right, div->left, div->right};
+    size_t definitions[4];
+    for (size_t i = 0; i < 4; ++i) {
+        if (values[i] >= m->value_count || m->values[values[i]].kind != SOL_MIR_VALUE_INSTRUCTION
+            || m->values[values[i]].instruction >= m->instruction_count) return false;
+        definitions[i] = m->values[values[i]].instruction;
+        for (size_t j = 0; j < i; ++j) if (definitions[i] == definitions[j]) return false;
+    }
+    for (size_t i = 0; i < m->instruction_count; ++i) {
+        if (owner->image_instructions[i].image != contracts->panic.image) continue;
+        SolMirInstructionKind kind = m->instructions[i].kind;
+        if (i == comparison || i == contracts->panic.division || i == contracts->panic.instruction
+            || i == definitions[0] || i == definitions[1]
+            || i == definitions[2] || i == definitions[3]) continue;
+        if (kind != SOL_MIR_INST_PARAMETER_LIVE && kind != SOL_MIR_INST_EXPRESSION_RESULT
+            && kind != SOL_MIR_INST_STORAGE_LIVE && kind != SOL_MIR_INST_STORAGE_DEAD
+            && kind != SOL_MIR_INST_DROP_IF_INITIALIZED && kind != SOL_MIR_INST_DROP_PLACE_IF_INITIALIZED
+            && kind != SOL_MIR_INST_TEMPORARY_DROP && kind != SOL_MIR_INST_REGION_ENTER
+            && kind != SOL_MIR_INST_REGION_EXIT && kind != SOL_MIR_INST_SCOPE_ENTER
+            && kind != SOL_MIR_INST_SCOPE_EXIT) return false;
+    }
+    if (owner->image_blocks[contracts->panic.block].outgoing_edges.count != 0
+        || owner->image_blocks[m->edges[branch->true_edge].block].outgoing_edges.count != 0)
+        return false;
+    return true;
+}
+
 /* Only the paired entry contracts may coexist with a single ordinary helper.
  * The catalog has already authenticated the invoke, bindings and operand slots. */
 static bool scalar_contract_helper(const SolWasmScalarBuildRequest *request,
@@ -3712,6 +3930,7 @@ static bool scalar_catalog_failures_supported(const SolWasmScalarBuildRequest *r
     const SolMirConcreteProgram *concrete = request->program->conventions->concrete;
     const SolMirMaterialization *m = &concrete->materialization;
     bool predicate_seen[2] = {false, false};
+    bool panic_seen = false, allocation_seen = false;
     if (graph->has_cycle || graph->longest_chain > 64) return false;
     for (size_t i = 0; i < cleanup->event_count; ++i) {
         const SolMirRuntimeCleanupEvent *event = &cleanup->events[i];
@@ -3739,7 +3958,17 @@ static bool scalar_catalog_failures_supported(const SolWasmScalarBuildRequest *r
             predicate_seen[found] = true;
             continue;
         }
-        if (event->producer != SOL_MIR_RUNTIME_CLEANUP_PRODUCER_CONTROL
+        if (contracts->panic.present
+            && (event->producer == SOL_MIR_RUNTIME_CLEANUP_PRODUCER_IMAGE_PANIC
+                || event->producer == SOL_MIR_RUNTIME_CLEANUP_PRODUCER_SUPPLEMENTAL_ALLOCATION)) {
+            bool panic_event = event->producer == SOL_MIR_RUNTIME_CLEANUP_PRODUCER_IMAGE_PANIC;
+            size_t expected = panic_event
+                ? request->program->image_terminators[contracts->panic.block].cleanup_event
+                : request->program->image_instructions[contracts->panic.instruction].cleanup_event;
+            bool *seen = panic_event ? &panic_seen : &allocation_seen;
+            if (*seen || i != expected) return false;
+            *seen = true;
+        } else if (event->producer != SOL_MIR_RUNTIME_CLEANUP_PRODUCER_CONTROL
             && event->producer != SOL_MIR_RUNTIME_CLEANUP_PRODUCER_IMAGE_INVOKE
             && event->producer != SOL_MIR_RUNTIME_CLEANUP_PRODUCER_IMAGE_ARITHMETIC)
             return false;
@@ -3766,6 +3995,7 @@ static bool scalar_catalog_failures_supported(const SolWasmScalarBuildRequest *r
             }
         }
     }
+    if (contracts->panic.present && (!panic_seen || !allocation_seen)) return false;
     if (contracts->count != 0 && (contracts->count != 2
         || !predicate_seen[0] || !predicate_seen[1])) return false;
     for (size_t i = 0; i < m->instruction_count; ++i) {
@@ -5009,6 +5239,7 @@ SolWasmScalarResult sol_wasm_scalar_build_scalar(
             scalar_accounting = NULL; return result;
         }
         if (!scalar_contract_helper(request, &requires, &catalog)
+            || !scalar_panic_helper(request, &requires, &catalog)
             || !scalar_catalog_failures_supported(request, &catalog, &requires)) {
             scalar_call_catalog_free(&catalog);
             diagnostic(diagnostics, "P4.2 deferred an unsupported, cyclic, or deep call closure");

@@ -14,7 +14,8 @@ message(STATUS "emit_wasm_cli scratch: ${TEST_DIR}")
 function(run_case name expected)
     execute_process(COMMAND "${SOL_EXECUTABLE}" emit-wasm ${ARGN}
         RESULT_VARIABLE result OUTPUT_VARIABLE out ERROR_VARIABLE err)
-    if(name MATCHES "^panic_" OR name STREQUAL "unit_price_panic")
+    if(name MATCHES "^panic_" OR name STREQUAL "unit_price_panic"
+        OR name STREQUAL "unit_price_helper_panic")
         file(WRITE "${TEST_DIR}/${name}_cli.stdout" "${out}")
         file(WRITE "${TEST_DIR}/${name}_cli.stderr" "${err}")
         file(WRITE "${TEST_DIR}/${name}_cli.exit" "${result}\n")
@@ -61,6 +62,55 @@ if(NOT WASM_ENABLED)
     endif()
     return()
 endif()
+
+file(MAKE_DIRECTORY "${TEST_DIR}/unit_price_helper_panic")
+set(helper_panic_source [=[module example.unit_price_helper_panic
+
+function unit_price(total: Int64, units: Int64) -> Int64 effects { panic } {
+    require units > 0 else { panic "units must be positive" }
+    return total / units
+}
+
+@entry
+public function launch(total: Int64, units: Int64) -> Int64 effects { panic } {
+    return unit_price(total, units)
+}
+]=])
+file(WRITE "${TEST_DIR}/unit_price_helper_panic/main.sol" "${helper_panic_source}")
+run_case(unit_price_helper_panic 0 "${TEST_DIR}/unit_price_helper_panic"
+    -o "${TEST_DIR}/unit_price_helper_panic.wasm")
+run_case(unit_price_helper_panic_repeat 0 "${TEST_DIR}/unit_price_helper_panic"
+    -o "${TEST_DIR}/unit_price_helper_panic_repeat.wasm")
+file(SHA256 "${TEST_DIR}/unit_price_helper_panic/main.sol" helper_source_sha)
+file(SHA256 "${TEST_DIR}/unit_price_helper_panic.wasm" helper_wasm_sha)
+file(SHA256 "${TEST_DIR}/unit_price_helper_panic_repeat.wasm" helper_repeat_sha)
+if(NOT helper_source_sha STREQUAL "3fb1558450bea50b710eefca22360314954120ca2ec035bbf413cfc232e16c7c"
+    OR NOT helper_wasm_sha STREQUAL "9b4442a23bdf0a1bf0d39f27f392ec6f480bb5d8e7ac9a3acba33c11550018ef"
+    OR NOT helper_wasm_sha STREQUAL helper_repeat_sha)
+    message(FATAL_ERROR "helper panic artifact digest mismatch: ${helper_source_sha} ${helper_wasm_sha} ${helper_repeat_sha}")
+endif()
+string(REPLACE "unit_price(total, units)" "unit_price(units, total)" helper_swapped "${helper_panic_source}")
+string(REPLACE "    return unit_price(total, units)"
+    "    if units > 0 { return unit_price(total, units) } else { return 0 }"
+    helper_branch "${helper_panic_source}")
+string(REPLACE "-> Int64 effects { panic } {\n    return unit_price"
+    "-> Int64 effects { panic } requires { total >= 0 } {\n    return unit_price"
+    helper_contract "${helper_panic_source}")
+string(REPLACE "@entry\n" "function relay(total: Int64, units: Int64) -> Int64 effects { panic } { return unit_price(total, units) }\n\n@entry\n"
+    helper_hop "${helper_panic_source}")
+string(REPLACE "    return unit_price(total, units)\n}\n" "    return relay(total, units)\n}\n"
+    helper_hop "${helper_hop}")
+string(REPEAT "a" 190 helper_a190)
+string(REPLACE "units must be positive" "${helper_a190}é" helper_192 "${helper_panic_source}")
+foreach(shape IN ITEMS helper_swapped helper_branch helper_contract helper_hop helper_192)
+    file(MAKE_DIRECTORY "${TEST_DIR}/${shape}")
+    file(WRITE "${TEST_DIR}/${shape}/main.sol" "${${shape}}")
+    run_case(${shape} 1 "${TEST_DIR}/${shape}" -o "${TEST_DIR}/${shape}.wasm")
+    if(NOT ${shape}_error MATCHES "unsupported scalar Wasm closure" OR EXISTS "${TEST_DIR}/${shape}.wasm")
+        message(FATAL_ERROR "${shape}: not a scalar rejection: ${${shape}_error}")
+    endif()
+    message(STATUS "I ${shape}: scalar rejection")
+endforeach()
 
 run_case(price 0 "${TEST_DIR}/price" -o "${TEST_DIR}/price.wasm")
 run_case(shared_invoice 0 "${FIXTURE_DIR}/../run_cli/scalar_invoice" -o "${TEST_DIR}/shared_invoice.wasm")
@@ -298,6 +348,115 @@ foreach(case IN ITEMS success pre_left pre_right post overflow)
     endif()
 endforeach()
 if(DEFINED ENV{SOL_TEST_NODE_COMMAND} AND NOT "$ENV{SOL_TEST_NODE_COMMAND}" STREQUAL "")
+    set(helper_wat "-")
+    if(DEFINED ENV{SOL_TEST_WASM_DIS} AND NOT "$ENV{SOL_TEST_WASM_DIS}" STREQUAL "")
+        set(helper_wat "${TEST_DIR}/unit_price_helper_panic.wat")
+        execute_process(COMMAND "$ENV{SOL_TEST_WASM_DIS}" "${TEST_DIR}/unit_price_helper_panic.wasm"
+            -o "${helper_wat}" RESULT_VARIABLE helper_dis_result
+            OUTPUT_VARIABLE helper_dis_out ERROR_VARIABLE helper_dis_err)
+        file(WRITE "${TEST_DIR}/unit_price_helper_panic_dis.stdout" "${helper_dis_out}")
+        file(WRITE "${TEST_DIR}/unit_price_helper_panic_dis.stderr" "${helper_dis_err}")
+        file(WRITE "${TEST_DIR}/unit_price_helper_panic_dis.exit" "${helper_dis_result}\n")
+        if(NOT "${helper_dis_result}" STREQUAL "0")
+            message(FATAL_ERROR "helper panic disassembly failed: ${helper_dis_result} ${helper_dis_err}")
+        endif()
+    endif()
+    file(WRITE "${TEST_DIR}/unit_price_helper_panic.js" [=[
+const fs = require('fs'), assert = require('assert'), crypto = require('crypto');
+const bytes = fs.readFileSync(process.argv[2]);
+const module_ = new WebAssembly.Module(bytes);
+assert.deepStrictEqual(WebAssembly.Module.imports(module_), []);
+const descriptors = WebAssembly.Module.exports(module_);
+const functions = descriptors.filter(x => x.kind === 'function');
+assert.strictEqual(functions.length, 1);
+assert.strictEqual(descriptors.length, 6);
+const e = new WebAssembly.Instance(module_).exports;
+const call = e[functions[0].name], code = e['sol.p42.failure_code.unstable'];
+const site = e['sol.p42.failure_site.unstable'], len = e['sol.p44.panic_detail_length.unstable'];
+const off = e['sol.p44.panic_detail_offset.unstable'], mem = e['sol.memory.v1'];
+const packet = new Uint8Array(mem.buffer);
+assert.strictEqual(mem.buffer.byteLength, 65536);
+assert.strictEqual(off.value, 31);
+let panicSite;
+for (const [a,b,failed] of [[1000n,0n,true], [1000n,4n,false],
+    [-9223372036854775808n,-1n,true], [1000n,4n,false]]) {
+    assert.strictEqual(call(a,b), failed ? 0n : 250n);
+    assert.strictEqual(code.value, failed ? 1 : 0);
+    if (failed) {
+        assert.ok(site.value > 0);
+        if (panicSite === undefined) panicSite = site.value;
+        assert.strictEqual(site.value, panicSite);
+        assert.strictEqual(len.value, 22);
+        assert.deepStrictEqual(Buffer.from(packet.slice(31, 54)),
+            Buffer.from('units must be positive\0'));
+    } else {
+        assert.strictEqual(site.value, 0);
+        assert.strictEqual(len.value, 0);
+        assert.strictEqual(packet[31], 0);
+    }
+    console.log(`${a},${b} -> ${failed ? 0 : 250}/${code.value}/${site.value}/${len.value}`);
+}
+console.log(`wasm-sha256=${crypto.createHash('sha256').update(bytes).digest('hex')} panic-site=${panicSite}`);
+if (process.argv[3] !== '-') {
+    const wat = fs.readFileSync(process.argv[3], 'utf8');
+    assert.ok(wat.includes('(memory $0 1 1)'));
+    assert.ok(wat.includes('(data $0 (i32.const 8) "units must be positive\\00")'));
+    assert.strictEqual((wat.match(/\(data /g) || []).length, 1);
+    const matches = [...wat.matchAll(/^ \(func \$(\d+) /gm)];
+    const funcs = new Map(matches.map((m,i) => [m[1], wat.slice(m.index,
+        i + 1 < matches.length ? matches[i+1].index : wat.length)]));
+    const wrapperId = wat.match(/\(export "sol\.e1\.[^"]+" \(func \$(\d+)\)\)/)[1];
+    const wrapper = funcs.get(wrapperId).replace(/\s+/g, '');
+    const callerId = wrapper.match(/\(call\$(\d+)/)[1];
+    const caller = funcs.get(callerId).replace(/\s+/g, '');
+    const helperId = caller.match(/\(call\$(\d+)/)[1];
+    const helperText = funcs.get(helperId);
+    assert.notStrictEqual(callerId, helperId);
+    assert.ok(wrapper.includes('(global.set$global$0(i32.const0))'));
+    assert.ok(wrapper.includes('(global.set$global$1(i32.const0))'));
+    assert.ok(wrapper.includes('(global.set$global$3(i32.const0))'));
+    assert.ok(wrapper.includes('(i32.store8(i32.const31)(i32.const0))'));
+    assert.ok(caller.includes('(if(i32.ne(global.get$global$0)(i32.const0))'));
+    assert.ok(!caller.includes('(global.set') && !caller.includes('(i32.store') && !caller.includes('(i64.store'));
+    const callerBlocks = new Map(); let callerPc;
+    for (const part of funcs.get(callerId).split('   (if\n    (i32.eq\n').slice(1)) {
+        const h = part.match(/^\s*\(local.get \$(\d+)\)\s*\(i32.const (\d+)\)/);
+        assert.ok(h); callerPc = h[1]; callerBlocks.set(Number(h[2]), part.replace(/\s+/g, ''));
+    }
+    assert.strictEqual(callerBlocks.size, 3);
+    const route = callerBlocks.get(0).match(/\(if\(i32.ne\(global.get\$global\$0\)\(i32.const0\)\)\(then(.*?)\)\(else(.*?)\)\)\(unreachable\)/);
+    assert.ok(route);
+    assert.ok(route[1].includes(`(local.set$${callerPc}(i32.const1))(br$label)`));
+    assert.ok(route[2].includes(`(local.set$${callerPc}(i32.const2))(br$label)`));
+    assert.ok(callerBlocks.get(1).includes('(return(i64.const0))'));
+    assert.ok(callerBlocks.get(2).includes('(return(local.get$'));
+    const blocks = new Map();
+    for (const part of helperText.split('   (if\n    (i32.eq\n').slice(1)) {
+        const h = part.match(/^\s*\(local.get \$(\d+)\)\s*\(i32.const (\d+)\)/);
+        assert.ok(h); blocks.set(Number(h[2]), part.replace(/\s+/g, ''));
+    }
+    assert.strictEqual(blocks.size, 3);
+    assert.ok(blocks.get(0).includes('(i64.gt_s'));
+    assert.ok(blocks.get(1).includes('(i64.div_s'));
+    assert.ok(!blocks.get(1).includes('(i64.store') && !blocks.get(1).includes('(i32.store'));
+    assert.ok(!blocks.get(2).includes('(i64.div_s'));
+    assert.ok(blocks.get(2).includes('(i64.storealign=1(i32.const31)(i64.loadalign=1(i32.const8)))'));
+    assert.ok(blocks.get(2).includes('(i32.store8(i32.const53)(i32.load8_u(i32.const30)))'));
+    assert.ok(blocks.get(2).includes('(global.set$global$0(i32.const1))'));
+    assert.ok(blocks.get(2).includes(`(global.set$global$1(i32.const${panicSite}))`));
+    console.log(`WAT wrapper=${wrapperId} caller=${callerId} helper=${helperId}; code-selected pending; division=1 packet=2`);
+}
+]=])
+    execute_process(COMMAND $ENV{SOL_TEST_NODE_COMMAND} "${TEST_DIR}/unit_price_helper_panic.js"
+        "${TEST_DIR}/unit_price_helper_panic.wasm" "${helper_wat}" RESULT_VARIABLE helper_node_result
+        OUTPUT_VARIABLE helper_node_out ERROR_VARIABLE helper_node_err)
+    file(WRITE "${TEST_DIR}/unit_price_helper_panic_node.stdout" "${helper_node_out}")
+    file(WRITE "${TEST_DIR}/unit_price_helper_panic_node.stderr" "${helper_node_err}")
+    file(WRITE "${TEST_DIR}/unit_price_helper_panic_node.exit" "${helper_node_result}\n")
+    if(NOT "${helper_node_result}" STREQUAL "0")
+        message(FATAL_ERROR "helper panic Node failed: ${helper_node_result} ${helper_node_out} ${helper_node_err}")
+    endif()
+    message(STATUS "helper panic Node:\n${helper_node_out}")
     set(minimum_order_wat "-")
     if(DEFINED ENV{SOL_TEST_WASM_DIS} AND NOT "$ENV{SOL_TEST_WASM_DIS}" STREQUAL "")
         set(minimum_order_wat "${TEST_DIR}/minimum_order.wat")
