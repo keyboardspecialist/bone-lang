@@ -1681,7 +1681,7 @@ SolMirRuntimeHostAbiBuildOutcome sol_mir_runtime_host_abi_internal_validate(
                 if(roots>=o->entry_root_count||sol_mir_runtime_host_abi_observe_compare_once(
                     "H37.V.sol_mir_runtime_host_abi_internal_validate.331.entry-root.row",
                     &o->entry_roots[roots],
-                    &(SolMirRuntimeHostEntryRoot){e,slot->formal,slot->recipe,entry->signature},
+                     (&(SolMirRuntimeHostEntryRoot){e,slot->formal,slot->recipe,entry->signature}),
                     sizeof(*o->entry_roots),roots,e,false)){free(active);free(seen);bad_at("H37.V.sol_mir_runtime_host_abi_internal_validate.331.1.reject",d,"entry root mismatch");return SOL_MIR_RUNTIME_HOST_ABI_BUILD_INVALID_PREDECESSOR;}
                 ++roots;
             }
