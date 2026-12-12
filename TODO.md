@@ -6,11 +6,11 @@ This list preserves the project backlog and dated status checkpoints; it is not 
 live execution cursor. The sole project cursor is
 [H/project-execution-cursor.md](../sol-lang/.git/agent-handoffs/p44-f1e/project-execution-cursor.md).
 The [old S3 cursor](../sol-lang/.git/agent-handoffs/p44-f1e/s3-faults/execution-cursor.md)
-is a completed checkpoint, not current authority. The October 26 record below
-supersedes older status: full S4 is COMPLETE/PUBLISHED; S5 I1–I4 technical integration
-is independently accepted, own publication PENDING. The October 21 ledger remains
-history. `README.md`'s October 3 overview/“TODO sole live ledger” description is
-dated, outside this four-doc scope and not current execution authority.
+is a completed checkpoint, not current authority. The ranked product outcomes and
+published snapshot below precede the historical execution records; those records,
+including the October 21 ledger and October 26 S5 pre-publication checkpoint, retain
+their original dates and qualifications. `README.md`'s October 3 overview/“TODO sole
+live ledger” description is dated and not current execution authority.
 The foundation was audited September 9, 2026 against baseline `6ec4ba9`; the
 checkpoint was refreshed October 21, 2026 after verified S2 publication and the
 user-authorized S3 recovery decision. Earlier S1 setup, S2 pre-acceptance, and
@@ -23,6 +23,48 @@ toolchain phases remain documented in the [README](README.md#roadmap).
 with a current-worktree addendum, not a competing queue. Impact and complexity
 use a 1-5 scale, where 5 is foundational or architectural.
 Ordering accounts for dependencies rather than only the impact/complexity ratio.
+
+## Upcoming product outcomes
+
+These are ranked goals, not a second execution cursor or a promise that
+implementation is ready. The first two design lanes are independent; each needs
+an approved Sol brief before implementation. The external cursor owns dispatch.
+
+1. **Reusable represented programs — P4.4 / 47W (lane A).** Design a Wasm
+   module for an enum/match program with one runtime `Int64` input; replay
+   distinct inputs on one instance with interpreter parity.
+2. **Practical checked scalar programs — P4.4 / 43, 47W (lane B).** Design a
+   call-free two-comparison `&&` input precondition paired with a literal
+   result comparison on a computed value. Internal contracted `inout` with
+   success-only writeback follows separately after backend design approval.
+3. **Bounded runtime semantics — P4.4 / 47W, 48B.** Complete exact panic
+   payload/failure identity, cleanup and resource limits, and lexical handler
+   provider selection and restoration. Preserve represented panic detail;
+   scalar transport needs an explicit ABI decision. Handler work depends on
+   lane A's shared represented backend and a provider design.
+4. **Hosted application execution — P4.5 / 48C.** Define a trusted adapter,
+   starting with an approved console capability, then arguments and
+   configuration; run Life and E6 with expected output and failures.
+5. **Reproducible applications — P5.1–P5.5 / 49C.** Agree an artifact/profile
+   contract for deterministic `sol build`, approved host execution and
+   interpreter/Wasm parity. Adapter and artifact interfaces precede dependent
+   implementations; current emission is provisional.
+
+Constants (31) are a candidate only with a real workload. Lower-priority
+language expansion and M2–M5 remain deferred at their existing dependencies.
+Formal BR1 and R06 and their dependents remain paused.
+
+## Published P4 snapshot — December 12, 2026
+
+Through published production baseline `51f9580`, P4.1–P4.3 and bounded P4.4
+slices are available, not broad P4.4 completion. Scalar Wasm emission supports
+zero to two owned `Int64` inputs and narrow contracts; explicit represented
+emission supports bounded values and patterns but currently takes no entry
+inputs. Modules are import-free; there is no host adapter, general public
+`inout` interface, or reproducible `sol build`. P4.4, P4.5 and P5 remain open.
+See the [feature matrix](docs/feature-status.md), [represented CLI](docs/represented-wasm-cli.md),
+[Wasm toolchain](docs/wasm-toolchain.md), and [account example](examples/wasm_account/README.md)
+for the supported boundaries and provisional ABI.
 
 ## Historical Execution Cursor — October 21, 2026
 
@@ -1004,6 +1046,10 @@ above, not by numeric ID or table position. Status uses `[x]` for a
 completed capability, `[~]` for a completed named slice with remaining scope, and
 `[ ]` for open scope with no completed slice. Slice names such as `48A` do not create
 or renumber stable capability IDs.
+
+In particular, partial IDs 47–50 record bounded completed slices, not general
+backend, adapter, artifact, or verification completion; the ranked outcomes
+above identify remaining product work without changing these statuses.
 
 | Done | Order | Task | Impact | Complexity | Primary dependency |
 | --- | ---: | --- | ---: | ---: | --- |
