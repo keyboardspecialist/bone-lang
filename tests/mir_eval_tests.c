@@ -275,6 +275,274 @@ static bool run_pair(Fixture *fixture, const char *name,
     return source_ok && mir_ok;
 }
 
+static void test_contracted_inout_writeback(void) {
+    Fixture fixture;
+    bool compiled = fixture_compile(&fixture,
+        "module mir_eval_inout_contract\n"
+        "function bump(value: inout Int64) -> () requires { value > 0 } "
+        "ensures { value >= 10 } { value = value + 1 }\n"
+        "function caller(input: Int64) -> Int64 { var balance = input "
+        "bump(balance) return balance }\n"
+        "function plain(value: inout Int64) -> () { value = value + 1 }\n"
+        "function plain_caller(input: Int64) -> Int64 { var balance = input "
+        "plain(balance) return balance }\n"
+        "function indirect(callback: function(inout Int64) -> () effects { pure }, "
+        "input: Int64) -> Int64 effects { pure } { var balance = input "
+        "callback(balance) return balance }\n");
+    CHECK(compiled);
+    if (!compiled) {
+        sol_diagnostics_render_human(stderr, &fixture.source, &fixture.diagnostics);
+        fixture_free(&fixture);
+        return;
+    }
+    SolIrCallableId bump = find_callable(&fixture.ir, "bump", SOL_IR_CALLABLE_FUNCTION);
+    SolIrCallableId caller = find_callable(&fixture.ir, "caller", SOL_IR_CALLABLE_FUNCTION);
+    CHECK(bump != SOL_IR_NONE && caller != SOL_IR_NONE);
+    if (bump == SOL_IR_NONE || caller == SOL_IR_NONE) {
+        fixture_free(&fixture);
+        return;
+    }
+    CHECK(fixture.outcomes[bump] == SOL_MIR_LOWER_SUCCEEDED);
+    CHECK(fixture.outcomes[caller] == SOL_MIR_LOWER_SUCCEEDED);
+    if (fixture.outcomes[bump] != SOL_MIR_LOWER_SUCCEEDED
+        || fixture.outcomes[caller] != SOL_MIR_LOWER_SUCCEEDED) {
+        fixture_free(&fixture);
+        return;
+    }
+    SolMir *callee_mir = &fixture.mirs[bump];
+    SolMir *caller_mir = &fixture.mirs[caller];
+    CHECK(sol_mir_validate(&fixture.ir, callee_mir, NULL));
+    CHECK(sol_mir_validate(&fixture.ir, caller_mir, NULL));
+    SolMirBlockId invoke = SOL_MIR_NONE;
+    for (size_t b = 0; b < caller_mir->block_count; ++b) {
+        if (caller_mir->blocks[b].terminator.kind == SOL_MIR_TERM_INVOKE) {
+            CHECK(invoke == SOL_MIR_NONE);
+            invoke = b;
+        }
+    }
+    CHECK(invoke != SOL_MIR_NONE);
+    if (invoke == SOL_MIR_NONE) {
+        fixture_free(&fixture);
+        return;
+    }
+    const SolMirTerminator *call = &caller_mir->blocks[invoke].terminator;
+    CHECK(call->as.invoke.callable == bump);
+    CHECK(call->as.invoke.arguments.count == 1);
+    SolIrPlaceId place_id = caller_mir->call_arguments[call->as.invoke.arguments.offset].place;
+    CHECK(place_id < fixture.ir.place_count);
+    if (place_id >= fixture.ir.place_count) {
+        fixture_free(&fixture);
+        return;
+    }
+    SolIrLocalId balance = fixture.ir.places[place_id].local;
+    CHECK(fixture.ir.places[place_id].projections.count == 0);
+    CHECK(fixture.ir.locals[balance].access == SOL_ACCESS_OWNED);
+    SolMirBlockId require_block = SOL_MIR_NONE, ensure_block = SOL_MIR_NONE;
+    for (size_t b = 0; b < callee_mir->block_count; ++b) {
+        const SolMirTerminator *term = &callee_mir->blocks[b].terminator;
+        if (term->kind != SOL_MIR_TERM_CHECK_CONTRACT) continue;
+        const SolIrObligation *obligation
+            = &fixture.ir.obligations[term->as.check_contract.obligation];
+        if (obligation->kind == SOL_CONTRACT_REQUIRES) require_block = b;
+        if (obligation->kind == SOL_CONTRACT_ENSURES) ensure_block = b;
+    }
+    CHECK(require_block != SOL_MIR_NONE && ensure_block != SOL_MIR_NONE);
+    if (require_block == SOL_MIR_NONE || ensure_block == SOL_MIR_NONE) {
+        fixture_free(&fixture);
+        return;
+    }
+    const int64_t inputs[] = {9, 10, 0, 1, INT64_MAX};
+    const SolInterpreterCode codes[] = {SOL_INTERPRETER_OK, SOL_INTERPRETER_OK,
+        SOL_INTERPRETER_REQUIRE_VIOLATION, SOL_INTERPRETER_ENSURE_VIOLATION,
+        SOL_INTERPRETER_INTEGER_OVERFLOW};
+    for (size_t n = 0; n < sizeof(inputs) / sizeof(inputs[0]); ++n) {
+        SolInterpreterValue argument;
+        sol_interpreter_value_int64(&argument, inputs[n]);
+        SolInterpreterResult owning;
+        SolMirEvaluateResult result;
+        Cleanup left = {0}, right = {0};
+        Trace events = {0};
+        bool ok = run_pair(&fixture, "caller", &argument, 1,
+            SOL_INTERPRETER_CONTRACTS_CHECK, (SolInterpreterLimits){0},
+            NULL, NULL, &owning, &result, &left, &right, &events, 1024);
+        CHECK(ok == (n < 2));
+        CHECK(result.diagnostic.code == codes[n]);
+        if (n < 2) {
+            CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64);
+            CHECK(result.value.as.integer == inputs[n] + 1);
+        }
+        size_t requires = 0, ensures = 0, stores = 0, drops = 0;
+        size_t failure_edge = 0, normal_edge = 0, caller_returns = 0;
+        size_t require_satisfied = 0, require_violated = 0, ensure_violated = 0;
+        size_t first_drop = SIZE_MAX, edge_at = SIZE_MAX, store_at = SIZE_MAX;
+        size_t ensure_at = SIZE_MAX;
+        SolSpan binary_span = {0};
+        for (size_t i = 0; i < events.count; ++i) {
+            const SolMirTraceEvent *event = &events.events[i];
+            if (event->callable == bump && event->kind == SOL_MIR_TRACE_TERMINATOR
+                && event->terminator_kind == SOL_MIR_TERM_CHECK_CONTRACT) {
+                if (event->block == require_block) ++requires;
+                if (event->block == ensure_block) { ++ensures; ensure_at = i; }
+            }
+            if (event->callable == bump && event->kind == SOL_MIR_TRACE_INSTRUCTION) {
+                if (event->instruction_kind == SOL_MIR_INST_STORE) {
+                    ++stores; store_at = i;
+                }
+                if (event->instruction_kind == SOL_MIR_INST_BINARY) binary_span = event->span;
+            }
+            if (event->callable == bump && event->kind == SOL_MIR_TRACE_EDGE) {
+                const SolMirTerminator *require
+                    = &callee_mir->blocks[require_block].terminator;
+                const SolMirTerminator *ensure
+                    = &callee_mir->blocks[ensure_block].terminator;
+                require_satisfied += event->edge_target
+                    == require->as.check_contract.satisfied_edge.block;
+                require_violated += event->edge_target
+                    == require->as.check_contract.violation_edge.block;
+                ensure_violated += event->edge_target
+                    == ensure->as.check_contract.violation_edge.block;
+            }
+            if (event->callable == caller && event->kind == SOL_MIR_TRACE_DROP
+                && event->local == balance) {
+                if (first_drop == SIZE_MAX) first_drop = i;
+                ++drops;
+            }
+            if (event->callable == caller && event->kind == SOL_MIR_TRACE_EDGE) {
+                if (event->edge_target == call->as.invoke.failure_edge.block) {
+                    ++failure_edge; edge_at = i;
+                }
+                if (event->edge_target == call->as.invoke.normal_edge.block) {
+                    ++normal_edge; edge_at = i;
+                }
+            }
+            if (event->callable == caller && event->kind == SOL_MIR_TRACE_RETURN)
+                ++caller_returns;
+        }
+        CHECK(requires == 1);
+        CHECK(require_satisfied == (n == 2 ? 0u : 1u));
+        CHECK(require_violated == (n == 2 ? 1u : 0u));
+        CHECK(ensure_violated == (n == 3 ? 1u : 0u));
+        CHECK(ensures == (n == 0 || n == 1 || n == 3 ? 1u : 0u));
+        CHECK(stores == (n == 0 || n == 1 || n == 3 ? 1u : 0u));
+        if (ensures != 0) CHECK(store_at < ensure_at);
+        CHECK(normal_edge == (n < 2 ? 1u : 0u));
+        CHECK(failure_edge == (n < 2 ? 0u : 1u));
+        CHECK(caller_returns == (n < 2 ? 1u : 0u));
+        CHECK(drops == (n < 2 ? 2u : 1u));
+        if (n < 2) CHECK(first_drop < edge_at);
+        else CHECK(edge_at < first_drop);
+        if (n == 2 || n == 3) {
+            SolMirBlockId b = n == 2 ? require_block : ensure_block;
+            SolObligationId id = callee_mir->blocks[b].terminator.as.check_contract.obligation;
+            SolSpan predicate = fixture.ir.expressions[fixture.ir.obligations[id].predicate].span;
+            CHECK(result.diagnostic.span.start == predicate.start);
+            CHECK(result.diagnostic.span.end == predicate.end);
+        } else if (n == 4) {
+            CHECK(result.diagnostic.span.start == binary_span.start);
+            CHECK(result.diagnostic.span.end == binary_span.end);
+        }
+        fprintf(stderr, "contracted inout input=%lld code=%d normal=%zu failure=%zu "
+            "requires=%zu stores=%zu ensures=%zu balance_drops=%zu\n",
+            (long long)inputs[n], (int)result.diagnostic.code, normal_edge,
+            failure_edge, requires, stores, ensures, drops);
+        sol_interpreter_result_free(&owning);
+        sol_mir_evaluate_result_free(&result);
+        sol_interpreter_value_free(&argument);
+    }
+    SolIrCallableId plain_caller = find_callable(&fixture.ir, "plain_caller",
+        SOL_IR_CALLABLE_FUNCTION);
+    CHECK(plain_caller != SOL_IR_NONE);
+    if (plain_caller != SOL_IR_NONE
+        && fixture.outcomes[plain_caller] == SOL_MIR_LOWER_SUCCEEDED) {
+        SolMir *plain_mir = &fixture.mirs[plain_caller];
+        const SolMirTerminator *plain_call = NULL;
+        for (size_t b = 0; b < plain_mir->block_count; ++b) {
+            if (plain_mir->blocks[b].terminator.kind == SOL_MIR_TERM_INVOKE)
+                plain_call = &plain_mir->blocks[b].terminator;
+        }
+        CHECK(plain_call != NULL);
+        if (plain_call != NULL) {
+            SolIrPlaceId p = plain_mir->call_arguments[
+                plain_call->as.invoke.arguments.offset].place;
+            SolIrLocalId plain_balance = fixture.ir.places[p].local;
+            const int64_t values[] = {9, INT64_MAX};
+            for (size_t n = 0; n < 2; ++n) {
+                SolInterpreterValue argument;
+                sol_interpreter_value_int64(&argument, values[n]);
+                SolInterpreterResult owning;
+                SolMirEvaluateResult result;
+                Cleanup left = {0}, right = {0};
+                Trace events = {0};
+                bool ok = run_pair(&fixture, "plain_caller", &argument, 1,
+                    SOL_INTERPRETER_CONTRACTS_CHECK, (SolInterpreterLimits){0},
+                    NULL, NULL, &owning, &result, &left, &right, &events, 1024);
+                CHECK(ok == (n == 0));
+                CHECK(result.diagnostic.code == (n == 0 ? SOL_INTERPRETER_OK
+                    : SOL_INTERPRETER_INTEGER_OVERFLOW));
+                if (n == 0) CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64
+                    && result.value.as.integer == 10);
+                size_t drops = 0, normal = 0, failure = 0, returns = 0;
+                size_t first_drop = SIZE_MAX, selected_edge = SIZE_MAX;
+                for (size_t i = 0; i < events.count; ++i) {
+                    const SolMirTraceEvent *event = &events.events[i];
+                    if (event->callable != plain_caller) continue;
+                    if (event->kind == SOL_MIR_TRACE_DROP
+                        && event->local == plain_balance) {
+                        if (first_drop == SIZE_MAX) first_drop = i;
+                        ++drops;
+                    } else if (event->kind == SOL_MIR_TRACE_EDGE
+                        && event->edge_target == plain_call->as.invoke.normal_edge.block) {
+                        ++normal; selected_edge = i;
+                    } else if (event->kind == SOL_MIR_TRACE_EDGE
+                        && event->edge_target == plain_call->as.invoke.failure_edge.block) {
+                        ++failure; selected_edge = i;
+                    } else if (event->kind == SOL_MIR_TRACE_RETURN) ++returns;
+                }
+                CHECK(drops == (n == 0 ? 2u : 1u));
+                CHECK(normal == (n == 0 ? 1u : 0u));
+                CHECK(failure == (n == 0 ? 0u : 1u));
+                CHECK(returns == (n == 0 ? 1u : 0u));
+                CHECK(n == 0 ? first_drop < selected_edge : selected_edge < first_drop);
+                sol_interpreter_result_free(&owning);
+                sol_mir_evaluate_result_free(&result);
+                sol_interpreter_value_free(&argument);
+            }
+        }
+    } else {
+        CHECK(false);
+    }
+    SolIrCallableId indirect = find_callable(&fixture.ir, "indirect",
+        SOL_IR_CALLABLE_FUNCTION);
+    CHECK(indirect != SOL_IR_NONE);
+    if (indirect != SOL_IR_NONE
+        && fixture.outcomes[indirect] == SOL_MIR_LOWER_SUCCEEDED) {
+        SolInterpreterValue arguments[2];
+        sol_interpreter_value_init(&arguments[0]);
+        arguments[0].kind = SOL_INTERPRETER_VALUE_FUNCTION;
+        arguments[0].as.callable.callable = bump;
+        sol_interpreter_value_int64(&arguments[1], 9);
+        SolMirEvaluateRequest request = {0};
+        request.ir = &fixture.ir;
+        request.entry = &fixture.mirs[indirect];
+        request.arguments = arguments;
+        request.argument_count = 2;
+        request.contracts = SOL_INTERPRETER_CONTRACTS_CHECK;
+        request.callee_provider = provide;
+        request.callee_context = &fixture;
+        SolMirEvaluateResult result;
+        CHECK(!sol_mir_evaluate(&request, &result));
+        CHECK(result.diagnostic.code == SOL_INTERPRETER_INVALID_IR);
+        CHECK(strcmp(result.diagnostic.message,
+            "contracted inout requires a direct whole owned local") == 0);
+        sol_mir_evaluate_result_free(&result);
+        sol_interpreter_value_free(&arguments[0]);
+        sol_interpreter_value_free(&arguments[1]);
+    } else {
+        CHECK(false);
+    }
+    fixture_free(&fixture);
+}
+
 static void test_differential_core(void) {
     Fixture fixture;
     bool compiled = fixture_compile(&fixture,
@@ -1269,6 +1537,7 @@ static void test_resource_limits_and_provider_failures(void) {
 }
 
 int main(void) {
+    SOL_TEST_RUN(test_contracted_inout_writeback());
     SOL_TEST_RUN(test_differential_core());
     SOL_TEST_RUN(test_calls_places_methods_and_host());
     SOL_TEST_RUN(test_resource_limits_and_provider_failures());

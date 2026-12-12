@@ -3432,6 +3432,27 @@ static bool invoke_terminator(MirEval *eval, MirFrame *frame,
         const SolMir *callee_mir = provided_mir(eval, target, term->span,
             false);
         if (callee_mir != NULL) {
+            const SolIrCallable *target_callable = &ir->callables[target];
+            if (callee_mir->contract_epilogue != SOL_MIR_NONE
+                && target_callable->parameters.count == 1
+                && ir->locals[ir->roots[target_callable->parameters.offset]].access
+                    == SOL_ACCESS_EXCLUSIVE) {
+                const SolMirCallArgument *argument = count == 1
+                    ? &frame->mir->call_arguments[term->as.invoke.arguments.offset]
+                    : NULL;
+                const SolIrPlace *place = argument != NULL
+                    && argument->place < ir->place_count
+                    ? &ir->places[argument->place] : NULL;
+                if (term->as.invoke.kind != SOL_IR_CALL_FUNCTION || place == NULL
+                    || argument->access != SOL_ACCESS_EXCLUSIVE
+                    || place->root_kind != SOL_IR_PLACE_ROOT_LOCAL
+                    || place->projections.count != 0
+                    || ir->locals[place->local].access != SOL_ACCESS_OWNED) {
+                    set_diagnostic(eval, SOL_INTERPRETER_INVALID_IR, term->span,
+                        "contracted inout requires a direct whole owned local");
+                    goto invoked;
+                }
+            }
             const SolIrTypeId *types = term->as.invoke.type_arguments.count == 0
                 ? NULL : ir->type_ids + term->as.invoke.type_arguments.offset;
             const SolIrDispatchEvidence *evidence
@@ -3704,6 +3725,35 @@ static bool execute_cfg(MirEval *eval, MirFrame *frame,
                     set_diagnostic(eval, SOL_INTERPRETER_INTERNAL_INVARIANT,
                         term->span, "MIR contract frame is missing");
                     return false;
+                }
+                if (obligation->kind == SOL_CONTRACT_ENSURES) {
+                    const SolIrCallable *callable = &ir->callables[frame->mir->callable];
+                    for (size_t index = 0; index < callable->parameters.count; ++index) {
+                        SolIrLocalId local = ir->roots[callable->parameters.offset + index];
+                        if (ir->locals[local].access != SOL_ACCESS_EXCLUSIVE) continue;
+                        if (callable->kind != SOL_IR_CALLABLE_FUNCTION
+                            || callable->receiver != SOL_IR_NONE
+                            || callable->parameters.count != 1
+                            || ir->types[ir->locals[local].type].kind != SOL_IR_TYPE_INT64
+                            || ir->types[callable->result].kind != SOL_IR_TYPE_UNIT
+                            || !frame->bound[local] || !frame->registered[local]
+                            || !frame->contract->bound[local]
+                            || frame->locals[local].kind != SOL_INTERPRETER_VALUE_INT64) {
+                            set_diagnostic(eval, SOL_INTERPRETER_TYPE_INVARIANT,
+                                term->span, "exclusive contract parameter is unavailable");
+                            break;
+                        }
+                        SolInterpreterValue refreshed;
+                        value_init(&refreshed);
+                        if (!clone_value(eval, term->span, &refreshed,
+                                &frame->locals[local])) break;
+                        sol_interpreter_value_free(&frame->contract->locals[local]);
+                        frame->contract->locals[local] = refreshed;
+                    }
+                    if (eval->result->diagnostic.code != SOL_INTERPRETER_OK) {
+                        edge = &term->as.check_contract.failure_edge;
+                        break;
+                    }
                 }
                 eval->frame = frame->contract;
                 bool evaluated = evaluate_obligation(eval,

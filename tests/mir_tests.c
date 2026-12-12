@@ -871,6 +871,57 @@ static void test_callable_contract_envelope(void) {
     free_compilation(&unsupported);
 }
 
+static void test_contracted_inout_admission(void) {
+    Compilation compilation;
+    bool compiled = compile(&compilation,
+        "module mir_inout_contract\n"
+        "record Pair { left: Int64 }\n"
+        "function bump(value: inout Int64) -> () requires { value > 0 } "
+        "ensures { value >= 10 } { value = value + 1 }\n"
+        "function caller(input: Int64) -> Int64 { var balance = input "
+        "bump(balance) return balance }\n"
+        "function projected() -> Int64 { var pair = Pair { left = 9 } "
+        "bump(pair.left) return pair.left }\n"
+        "function forwarded(value: inout Int64) -> () { bump(value) }\n"
+        "function two(a: inout Int64, b: inout Int64) -> () "
+        "requires { true } { a = b }\n"
+        "function boolean(value: inout Bool) -> () "
+        "requires { true } { value = false }\n"
+        "function snapshot(value: inout Int64) -> () "
+        "ensures { value >= old(value) } { value = value + 1 }\n");
+    CHECK(compiled);
+    if (!compiled) {
+        sol_diagnostics_render_human(stderr, &compilation.source,
+            &compilation.diagnostics);
+        free_compilation(&compilation);
+        return;
+    }
+    const char *names[] = {"bump", "caller", "projected", "forwarded",
+        "two", "boolean", "snapshot"};
+    for (size_t index = 0; index < sizeof(names) / sizeof(names[0]); ++index) {
+        SolMir mir;
+        SolDiagnostics diagnostics;
+        sol_mir_init(&mir);
+        sol_diagnostics_init(&diagnostics);
+        SolMirLowerOutcome outcome = sol_mir_lower_callable(&compilation.ir,
+            callable(&compilation.ir, names[index]), &mir, &diagnostics);
+        CHECK(outcome == (index < 2 ? SOL_MIR_LOWER_SUCCEEDED
+            : SOL_MIR_LOWER_UNSUPPORTED));
+        if (outcome == SOL_MIR_LOWER_SUCCEEDED) {
+            CHECK(sol_mir_validate(&compilation.ir, &mir, NULL));
+            if (index == 0) {
+                CHECK(mir.contract_body != SOL_MIR_NONE);
+                CHECK(mir.contract_epilogue != SOL_MIR_NONE);
+            }
+        } else {
+            CHECK(mir.callable == SOL_IR_NONE && mir.blocks == NULL);
+        }
+        sol_mir_free(&mir);
+        sol_diagnostics_free(&diagnostics);
+    }
+    free_compilation(&compilation);
+}
+
 static void test_calls_and_remaining_local_control(void) {
     Compilation compilation;
     CHECK(compile(&compilation,
@@ -4001,6 +4052,7 @@ int main(void) {
     SOL_TEST_RUN(test_scope_terminator_provenance());
     SOL_TEST_RUN(test_transactional_unsupported());
     SOL_TEST_RUN(test_callable_contract_envelope());
+    SOL_TEST_RUN(test_contracted_inout_admission());
     SOL_TEST_RUN(test_calls_and_remaining_local_control());
     SOL_TEST_RUN(test_validator_rejects_corruption());
     SOL_TEST_RUN(test_cfg_ssa_dominance());

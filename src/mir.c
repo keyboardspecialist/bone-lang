@@ -449,7 +449,9 @@ static SolMirInstructionId mir_append_instruction(MirLowerer *lowerer,
             stored->as.snapshot = instruction.as.snapshot; break;
         case SOL_MIR_INST_SCOPE_ENTER:
         case SOL_MIR_INST_SCOPE_EXIT:
-            stored->as.scope = instruction.as.scope; break;
+            stored->as.scope.kind = instruction.as.scope.kind;
+            stored->as.scope.source = instruction.as.scope.source;
+            break;
         default: break;
     }
     ++mir->blocks[lowerer->current].instructions.count;
@@ -967,6 +969,35 @@ static LoweredValue mir_lower_short_circuit(MirLowerer *lowerer,
     return (LoweredValue){.reachable = true, .value = parameter};
 }
 
+static bool mir_obligation_owned_by_callable(const SolIrObligation *obligation,
+    const SolIrCallable *callable, SolIrCallableId callable_id);
+
+static bool mir_bounded_contract_inout(const SolIr *ir,
+    SolIrCallableId id) {
+    const SolIrCallable *callable = &ir->callables[id];
+    if (callable->kind != SOL_IR_CALLABLE_FUNCTION
+        || callable->receiver != SOL_IR_NONE || callable->parameters.count != 1
+        || callable->generic_parameters.count != 0
+        || callable->effect_parameters.count != 0
+        || callable->effect_parameter != SOL_IR_NONE
+        || !mir_type_is(ir, callable->result, SOL_IR_TYPE_UNIT)) return false;
+    SolIrLocalId local = ir->roots[callable->parameters.offset];
+    if (ir->locals[local].access != SOL_ACCESS_EXCLUSIVE
+        || !mir_type_is(ir, ir->locals[local].type, SOL_IR_TYPE_INT64)) return false;
+    bool contracted = false;
+    for (size_t index = 0; index < ir->obligation_count; ++index) {
+        contracted = contracted || mir_obligation_owned_by_callable(
+            &ir->obligations[index], callable, id);
+    }
+    for (size_t index = 0; index < ir->snapshot_count; ++index) {
+        SolObligationId obligation = ir->snapshots[index].obligation;
+        if (obligation < ir->obligation_count
+            && mir_obligation_owned_by_callable(&ir->obligations[obligation],
+                callable, id)) return false;
+    }
+    return contracted;
+}
+
 static LoweredValue mir_lower_direct_call(MirLowerer *lowerer,
     SolIrExpressionId id, const SolIrExpression *expression,
     const Scope *scope) {
@@ -1013,6 +1044,24 @@ static LoweredValue mir_lower_direct_call(MirLowerer *lowerer,
         }
         const SolIrCallable *target
             = &lowerer->ir->callables[selected_callable];
+        if (!method && !capability
+            && mir_bounded_contract_inout(lowerer->ir, selected_callable)) {
+            const SolIrOperand *operand = &lowerer->ir->operands[
+                expression->as.call.operands.offset];
+            const SolIrExpression *source = &lowerer->ir->expressions[operand->value];
+            if (operand->access != SOL_ACCESS_EXCLUSIVE
+                || source->kind != SOL_IR_EXPR_PLACE
+                || source->as.place >= lowerer->ir->place_count
+                || lowerer->ir->places[source->as.place].root_kind
+                    != SOL_IR_PLACE_ROOT_LOCAL
+                || lowerer->ir->places[source->as.place].projections.count != 0
+                || lowerer->ir->locals[lowerer->ir->places[source->as.place].local]
+                    .access != SOL_ACCESS_OWNED) {
+                mir_unsupported(lowerer, expression->span,
+                    "contracted inout requires a whole owned local");
+                return mir_unreachable();
+            }
+        }
         if (capability) {
             for (size_t index = 0; index < target->effects.count; ++index) {
                 if (lowerer->ir->effects[target->effects.offset + index]
@@ -8140,7 +8189,8 @@ SolMirLowerOutcome sol_mir_lower_callable(const SolIr *ir,
         || (contracted
             && (callable->generic_parameters.count != 0
                 || callable->effect_parameters.count != 0
-                || exclusive_contract_parameter
+                || (exclusive_contract_parameter
+                    && !mir_bounded_contract_inout(ir, callable_id))
                 || fallible_contract_snapshot))) {
         sol_diagnostics_add(diagnostics, "SOL-MIR-001", SOL_SEVERITY_ERROR,
             callable->span,
