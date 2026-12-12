@@ -174,10 +174,24 @@ Separately, a call-free and contract-free two-`Int64` entry may start with
 `require formal > 0 else { unreachable because { true } }` followed by a
 straight-line return. The reached fallback publishes failure code 12 and its
 statement site; other unreachable statements and guards remain unsupported.
+Another call-free, contract-free two-`Int64` entry may guard the second formal
+with `require units > 0 else { panic "literal" }` and return the first formal
+divided by the second. Only a direct literal panic and the unqualified `panic`
+effect are admitted; this does not add general Text or panic support.
+
+Only that literal-panic profile adds one fixed, one-page `sol.memory.v1` export
+and the provisional `i32` globals `sol.p44.panic_detail_offset.unstable`
+(immutable) and `sol.p44.panic_detail_length.unstable` (mutable). A code-1
+packet contains at most 191 decoded bytes followed by NUL. Readers must check
+the code, length, memory bounds, and terminator before reading. The wrapper
+clears the length and the packet's first byte along with code and site on every
+call; bytes beyond the new counted packet are not wiped. Empty panic detail is
+distinguished from the cleared state by its failure code. The source literal is
+module data, not secret storage. These exports are private and unstable.
 
 P4.2 uses the P4.1 opt-in Binaryen 129/Wasmtime 49.0.1 toolchain to emit and validate authenticated P3.6 **whole scalar direct-call closures**. It supports `Int64`, `Bool`, and Unit constants and parameters; SSA values/block parameters and parallel edges; whole-local and temporary lifetime; arbitrary dispatcher CFG and loops; infallible plus checked unary/binary/compound operations with no Wasm traps; direct ordinary internal owned-scalar calls; VALUE/Unit normal/failure dispatch; and returns.
 
-The module keeps exact P2 `sol.i1` definitions internally. Only exact P2 `sol.e1` functions are externally callable exports; no `sol.i1` function exports exist. The module additionally exports exactly two explicitly unstable mutable diagnostic globals for private packet observation, not as a stable/public ABI. A private entry wrapper resets those globals on each call. This is a **private provisional scalar convention**, not a stable/public physical ABI or a host adapter. Provenance is canonical package-relative `sol.p42.provenance.v1`; a nested leaf failure packet's code/site survives callers. Cycles and call chains over 64 are rejected statically. There is no runtime depth-code-7 emission: P4.4 owns runtime checks. The P3.3 `LOCAL_OR_PENDING` prerequisite permits only authenticated future caller-local code 7 or an unchanged pending callee packet, and only on ordinary image direct-function `INVOKE`; host, indirect, capability, and predicate calls remain excluded.
+The module keeps exact P2 `sol.i1` definitions internally. Only exact P2 `sol.e1` functions are externally callable exports; no `sol.i1` function exports exist. Ordinary scalar modules additionally export exactly two explicitly unstable mutable diagnostic globals for private packet observation; the bounded literal-panic profile adds only the observation exports described above. A private entry wrapper resets the diagnostic globals on each call. This is a **private provisional scalar convention**, not a stable/public physical ABI or a host adapter. Provenance is canonical package-relative `sol.p42.provenance.v1`; a nested leaf failure packet's code/site survives callers. Cycles and call chains over 64 are rejected statically. There is no runtime depth-code-7 emission: P4.4 owns runtime checks. The P3.3 `LOCAL_OR_PENDING` prerequisite permits only authenticated future caller-local code 7 or an unchanged pending callee packet, and only on ordinary image direct-function `INVOKE`; host, indirect, capability, and predicate calls remain excluded.
 
 P4.2 historically excluded represented values, places/projections, indirect calls/callbacks/receivers/writeback, and patterns/propagation. P4.3 completes its bounded represented-emitter scope below. P4.4 owns general runtime checks, non-total/guarded-match failure, contracts/refinements/snapshots, complete cleanup/unwind/handlers/provider dispatch, and runtime depth/step codes 6/7; P4.5 owns the host adapter/E6; P5 owns artifacts and `sol build`.
 

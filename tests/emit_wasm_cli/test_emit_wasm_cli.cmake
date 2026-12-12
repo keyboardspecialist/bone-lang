@@ -14,6 +14,11 @@ message(STATUS "emit_wasm_cli scratch: ${TEST_DIR}")
 function(run_case name expected)
     execute_process(COMMAND "${SOL_EXECUTABLE}" emit-wasm ${ARGN}
         RESULT_VARIABLE result OUTPUT_VARIABLE out ERROR_VARIABLE err)
+    if(name MATCHES "^panic_" OR name STREQUAL "unit_price_panic")
+        file(WRITE "${TEST_DIR}/${name}_cli.stdout" "${out}")
+        file(WRITE "${TEST_DIR}/${name}_cli.stderr" "${err}")
+        file(WRITE "${TEST_DIR}/${name}_cli.exit" "${result}\n")
+    endif()
     if(NOT "${result}" STREQUAL "${expected}" OR NOT out STREQUAL "")
         message(FATAL_ERROR "${name}: exit=${result}, stdout=${out}, stderr=${err}")
     endif()
@@ -185,6 +190,57 @@ file(WRITE "${TEST_DIR}/requires_old_helper/main.sol"
     "module example.requires_old_helper\nfunction add(balance: Int64, credit: Int64) -> Int64 effects { pure } { return balance + credit }\n@entry\npublic function launch(balance: Int64, credit: Int64) -> Int64 effects { pure } requires { balance >= 0 } ensures { result >= old(balance) } { return add(balance, credit) }\n")
 file(WRITE "${TEST_DIR}/unit_price_guard/main.sol"
     "module example.unit_price_guard\n@entry\npublic function launch(total: Int64, units: Int64) -> Int64 effects { pure } { require units > 0 else { unreachable because { true } } return total / units }\n")
+foreach(shape IN ITEMS unit_price_panic panic_empty panic_escaped panic_191 panic_192 panic_bare panic_binding)
+    file(MAKE_DIRECTORY "${TEST_DIR}/${shape}")
+endforeach()
+set(panic_source [=[module example.unit_price_panic
+
+@entry
+public function launch(total: Int64, units: Int64) -> Int64 effects { panic } {
+    require units > 0 else { panic "units must be positive" }
+    return total / units
+}
+]=])
+file(WRITE "${TEST_DIR}/unit_price_panic/main.sol" "${panic_source}")
+file(SHA256 "${TEST_DIR}/unit_price_panic/main.sol" panic_source_sha)
+if(NOT panic_source_sha STREQUAL "2bbf0fac79dcfafbc71645bdb249dc1b468dab98eaa00aafee83657b235f3bc5")
+    message(FATAL_ERROR "panic source digest mismatch: ${panic_source_sha}")
+endif()
+string(REPLACE "\"units must be positive\"" "\"\"" panic_empty "${panic_source}")
+string(REPLACE "\"units must be positive\"" [=["\n\t\"\\"]=] panic_escaped "${panic_source}")
+string(REPEAT "a" 189 a189)
+string(REPEAT "a" 190 a190)
+string(REPLACE "units must be positive" "${a189}é" panic_191 "${panic_source}")
+string(REPLACE "units must be positive" "${a190}é" panic_192 "${panic_source}")
+string(REPLACE "require units > 0 else { panic \"units must be positive\" }"
+    "panic \"units must be positive\"" panic_bare "${panic_source}")
+string(REPLACE "panic \"units must be positive\""
+    "let message = \"units must be positive\" panic message" panic_binding "${panic_source}")
+foreach(shape IN ITEMS panic_empty panic_escaped panic_191 panic_192 panic_bare panic_binding)
+    file(WRITE "${TEST_DIR}/${shape}/main.sol" "${${shape}}")
+endforeach()
+foreach(shape IN ITEMS unit_price_panic panic_empty panic_escaped panic_191)
+    run_case(${shape} 0 "${TEST_DIR}/${shape}" -o "${TEST_DIR}/${shape}.wasm")
+endforeach()
+foreach(shape IN ITEMS panic_192 panic_bare panic_binding)
+    run_case(${shape} 1 "${TEST_DIR}/${shape}" -o "${TEST_DIR}/${shape}.wasm")
+    if(EXISTS "${TEST_DIR}/${shape}.wasm" OR NOT ${shape}_error MATCHES "unsupported scalar Wasm closure")
+        message(FATAL_ERROR "${shape}: expected scalar rejection: ${${shape}_error}")
+    endif()
+endforeach()
+run_case(panic_repeat 0 "${TEST_DIR}/unit_price_panic" -o "${TEST_DIR}/unit_price_panic_repeat.wasm")
+file(SHA256 "${TEST_DIR}/unit_price_panic.wasm" panic_sha)
+file(SHA256 "${TEST_DIR}/unit_price_panic_repeat.wasm" panic_repeat_sha)
+if(NOT panic_sha STREQUAL "a17a3aa3fc72ee133e26956f7b5eaa74519f0a583bbf7b247852923f23939cd1"
+    OR NOT panic_sha STREQUAL panic_repeat_sha)
+    message(FATAL_ERROR "panic C/CLI/repeat Wasm digest mismatch: ${panic_sha} ${panic_repeat_sha}")
+endif()
+execute_process(COMMAND "${CMAKE_COMMAND}" -E compare_files
+    "${TEST_DIR}/unit_price_panic.wasm" "${TEST_DIR}/unit_price_panic_repeat.wasm"
+    RESULT_VARIABLE panic_compare_result)
+if(NOT "${panic_compare_result}" STREQUAL "0")
+    message(FATAL_ERROR "panic repeat bytes differ: ${panic_compare_result}")
+endif()
 file(WRITE "${TEST_DIR}/unguarded_unreachable/main.sol"
     "module example.unguarded_unreachable\n@entry\npublic function launch(total: Int64, units: Int64) -> Int64 effects { pure } { unreachable because { true } }\n")
 file(WRITE "${TEST_DIR}/guard_if_lookalike/main.sol"
@@ -683,6 +739,19 @@ if(NOT unsupported_price_error MATCHES "unsupported scalar Wasm closure"
     message(FATAL_ERROR "unsupported price rejection mismatch: ${unsupported_price_error}")
 endif()
 if(DEFINED ENV{SOL_TEST_NODE_COMMAND} AND NOT "$ENV{SOL_TEST_NODE_COMMAND}" STREQUAL "")
+    set(panic_wat "-")
+    if(DEFINED ENV{SOL_TEST_WASM_DIS} AND NOT "$ENV{SOL_TEST_WASM_DIS}" STREQUAL "")
+        set(panic_wat "${TEST_DIR}/unit_price_panic.wat")
+        execute_process(COMMAND "$ENV{SOL_TEST_WASM_DIS}" "${TEST_DIR}/unit_price_panic.wasm"
+            -o "${panic_wat}" RESULT_VARIABLE panic_dis_result
+            OUTPUT_VARIABLE panic_dis_out ERROR_VARIABLE panic_dis_err)
+        file(WRITE "${TEST_DIR}/panic_dis.stdout" "${panic_dis_out}")
+        file(WRITE "${TEST_DIR}/panic_dis.stderr" "${panic_dis_err}")
+        file(WRITE "${TEST_DIR}/panic_dis.exit" "${panic_dis_result}\n")
+        if(NOT "${panic_dis_result}" STREQUAL "0")
+            message(FATAL_ERROR "panic disassembly failed: ${panic_dis_result} ${panic_dis_err}")
+        endif()
+    endif()
     file(WRITE "${TEST_DIR}/price.js" [=[
 const fs = require('fs');
 const assert = require('assert');
@@ -701,6 +770,91 @@ for (const [price, quantity, expected] of [[125n, 4n, 500n], [300n, 3n, 900n]]) 
     assert.strictEqual(result, expected);
     assert.strictEqual(code.value, 0); assert.strictEqual(site.value, 0);
     console.log(result.toString());
+}
+assert.strictEqual(run(9223372036854775807n, 2n), 0n);
+assert.strictEqual(code.value, 2); assert.ok(site.value > 0);
+assert.strictEqual(run(125n, 4n), 500n);
+assert.strictEqual(code.value, 0); assert.strictEqual(site.value, 0);
+assert.strictEqual(WebAssembly.Module.exports(module_).length, 3);
+const panicNames = [
+    'sol.p42.failure_code.unstable', 'sol.p42.failure_site.unstable', 'sol.memory.v1',
+    'sol.p44.panic_detail_offset.unstable', 'sol.p44.panic_detail_length.unstable'
+];
+const cases = [
+    [process.argv[3], Buffer.from('units must be positive')],
+    [process.argv[4], Buffer.alloc(0)],
+    [process.argv[5], Buffer.from('\n\t"\\')],
+    [process.argv[6], Buffer.concat([Buffer.alloc(189, 97), Buffer.from('é')])]
+];
+for (const [path, expected] of cases) {
+    const module = new WebAssembly.Module(fs.readFileSync(path));
+    assert.deepStrictEqual(WebAssembly.Module.imports(module), []);
+    const described = WebAssembly.Module.exports(module);
+    const fn = described.filter(x => x.kind === 'function');
+    assert.strictEqual(fn.length, 1);
+    assert.deepStrictEqual(described.map(x => x.name).sort(), [...panicNames, fn[0].name].sort());
+    const e = new WebAssembly.Instance(module).exports;
+    const call = e[fn[0].name], c = e[panicNames[0]], s = e[panicNames[1]];
+    const mem = e[panicNames[2]], off = e[panicNames[3]], len = e[panicNames[4]];
+    assert.strictEqual(call.length, 2);
+    assert.strictEqual(mem.buffer.byteLength, 65536);
+    assert.strictEqual(off.value, 9 + expected.length);
+    assert.strictEqual(c.value, 0); assert.strictEqual(s.value, 0); assert.strictEqual(len.value, 0);
+    const bytes = new Uint8Array(mem.buffer);
+    assert.deepStrictEqual(Buffer.from(bytes.slice(8, 8 + expected.length)), expected);
+    assert.strictEqual(bytes[8 + expected.length], 0); assert.strictEqual(bytes[off.value], 0);
+    let panicSite;
+    for (const [a,b,fail] of [[1000n,0n,true],[1000n,4n,false],
+        [-9223372036854775808n,-1n,true],[1000n,4n,false]]) {
+        assert.strictEqual(call(a,b), fail ? 0n : 250n);
+        assert.strictEqual(c.value, fail ? 1 : 0);
+        if (fail) {
+            assert.ok(s.value > 0); if (panicSite === undefined) panicSite = s.value;
+            assert.strictEqual(s.value, panicSite); assert.strictEqual(len.value, expected.length);
+            assert.deepStrictEqual(Buffer.from(bytes.slice(off.value, off.value + len.value)), expected);
+        } else { assert.strictEqual(s.value, 0); assert.strictEqual(len.value, 0); }
+        assert.strictEqual(bytes[off.value + len.value], 0);
+    }
+    console.log(`panic ${path} bytes=${expected.length} site=${panicSite} recovered=250`);
+}
+if (process.argv[7] !== '-') {
+    const wat = fs.readFileSync(process.argv[7], 'utf8');
+    assert.strictEqual((wat.match(/\(data /g) || []).length, 1);
+    assert.ok(wat.includes('(memory $0 1 1)'));
+    assert.ok(wat.includes('(data $0 (i32.const 8) "units must be positive\\00")'));
+    const matches = [...wat.matchAll(/^ \(func \$(\d+) /gm)];
+    const funcs = new Map(matches.map((m,i) => [m[1], wat.slice(m.index,
+        i + 1 < matches.length ? matches[i+1].index : wat.length)]));
+    const wrapperId = wat.match(/\(export "sol\.e1\.[^"]+" \(func \$(\d+)\)\)/)[1];
+    const wrapper = funcs.get(wrapperId).replace(/\s+/g, '');
+    const calleeId = wrapper.match(/\(call\$(\d+)/)[1];
+    const callee = funcs.get(calleeId);
+    assert.ok(wrapper.indexOf('(global.set$global$0(i32.const0))') < wrapper.indexOf('(call$'));
+    assert.ok(wrapper.includes('(global.set$global$1(i32.const0))'));
+    assert.ok(wrapper.includes('(global.set$global$3(i32.const0))'));
+    assert.ok(wrapper.includes('(i32.store8(i32.const31)(i32.const0))'));
+    for (const reset of ['(global.set$global$1', '(global.set$global$3', '(i32.store8'])
+        assert.ok(wrapper.indexOf(reset) < wrapper.indexOf('(call$'));
+    const blocks = new Map();
+    for (const part of callee.split('   (if\n    (i32.eq\n').slice(1)) {
+        const h = part.match(/^\s*\(local.get \$(\d+)\)\s*\(i32.const (\d+)\)/);
+        assert.ok(h); blocks.set(Number(h[2]), part.replace(/\s+/g, ''));
+    }
+    assert.strictEqual(blocks.size, 3);
+    assert.ok(blocks.get(0).includes('(i64.gt_s'));
+    assert.ok(blocks.get(0).includes('(i32.const1))(br$label)'));
+    assert.ok(blocks.get(0).includes('(i32.const2))(br$label)'));
+    assert.ok(!blocks.get(0).includes('(i64.div_s') && !blocks.get(0).includes('(i64.store'));
+    assert.ok(blocks.get(1).includes('(i64.div_s'));
+    assert.ok(!blocks.get(1).includes('(i64.store') && !blocks.get(1).includes('(i32.store8'));
+    assert.ok(!blocks.get(2).includes('(i64.div_s'));
+    assert.ok(blocks.get(2).includes('(i64.storealign=1(i32.const31)(i64.loadalign=1(i32.const8)))'));
+    assert.ok(blocks.get(2).includes('(i32.store8(i32.const53)(i32.load8_u(i32.const30)))'));
+    assert.ok(blocks.get(2).includes('(global.set$global$3(i32.const22))'));
+    assert.ok(blocks.get(2).includes('(global.set$global$0(i32.const1))'));
+    assert.ok(blocks.get(2).includes('(global.set$global$1(i32.const3))'));
+    assert.ok(blocks.get(2).includes('(return(i64.const0))'));
+    console.log('WAT wrapper reset; guard branches to division=1 and packet=2; template 8..31 packet 31..54');
 }
 ]=])
     set(node_command "$ENV{SOL_TEST_NODE_COMMAND}")
@@ -840,11 +994,14 @@ if (process.argv[3] !== '-') {
         message(FATAL_ERROR "account inout Node/WAT failed: ${node_result} ${node_out} ${node_err}")
     endif()
     execute_process(COMMAND ${node_command} "${TEST_DIR}/price.js" "${TEST_DIR}/price.wasm"
+        "${TEST_DIR}/unit_price_panic.wasm" "${TEST_DIR}/panic_empty.wasm"
+        "${TEST_DIR}/panic_escaped.wasm" "${TEST_DIR}/panic_191.wasm" "${panic_wat}"
         RESULT_VARIABLE node_result OUTPUT_VARIABLE node_out ERROR_VARIABLE node_err)
     file(WRITE "${TEST_DIR}/node.stdout" "${node_out}")
     file(WRITE "${TEST_DIR}/node.stderr" "${node_err}")
+    file(WRITE "${TEST_DIR}/node.exit" "${node_result}\n")
     message(STATUS "price Node output:\n${node_out}price scratch: ${TEST_DIR}")
-    if(NOT "${node_result}" STREQUAL "0" OR NOT node_out STREQUAL "500\n900\n")
+    if(NOT "${node_result}" STREQUAL "0")
         message(FATAL_ERROR "price Node failed: ${node_result} ${node_out} ${node_err}")
     endif()
     file(WRITE "${TEST_DIR}/checked_price.js" [=[

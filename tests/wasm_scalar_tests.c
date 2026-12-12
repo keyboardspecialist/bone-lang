@@ -4,6 +4,7 @@
 #include "support/scalar_progress.h"
 #include "sol/package.h"
 #include "sol/interpreter.h"
+#include "sol/mir_eval.h"
 #include "validated_ir_internal.h"
 #include "wasm_represented.h"
 #include "mir_runtime_conventions_internal.h"
@@ -1010,6 +1011,270 @@ done:
     free(source); free(directory);
 }
 
+static bool invoke_literal_panic(const SolWasmBackendBytes *bytes, const char *entry,
+    const uint8_t *message, size_t length, int32_t expected_site) {
+    wasm_engine_t *engine = wasm_engine_new();
+    wasm_store_t *store = engine ? wasm_store_new(engine) : NULL;
+    wasm_byte_vec_t input = {bytes->count, (wasm_byte_t *)bytes->bytes};
+    wasm_module_t *module = store ? wasm_module_new(store, &input) : NULL;
+    wasm_instance_t *instance = NULL; wasm_trap_t *trap = NULL;
+    wasm_extern_vec_t exports = WASM_EMPTY_VEC, none = WASM_EMPTY_VEC;
+    size_t fn = SIZE_MAX, code = SIZE_MAX, site = SIZE_MAX, offset = SIZE_MAX;
+    size_t count = SIZE_MAX, memory = SIZE_MAX;
+    bool ok = module != NULL;
+    if (ok) {
+        wasm_importtype_vec_t imports; wasm_exporttype_vec_t types;
+        wasm_module_imports(module, &imports);
+        ok = imports.size == 0; wasm_importtype_vec_delete(&imports);
+        wasm_module_exports(module, &types);
+        ok = ok && types.size == 6;
+        for (size_t i = 0; i < types.size; ++i) {
+            const wasm_name_t *name = wasm_exporttype_name(types.data[i]);
+            const wasm_externtype_t *type = wasm_exporttype_type(types.data[i]);
+            if (name_equal(name, entry) && wasm_externtype_kind(type) == WASM_EXTERN_FUNC) fn = i;
+            else if (name_equal(name, "sol.memory.v1") && wasm_externtype_kind(type) == WASM_EXTERN_MEMORY) {
+                const wasm_memorytype_t *mt = wasm_externtype_as_memorytype_const(type);
+                const wasm_limits_t *limits = mt ? wasm_memorytype_limits(mt) : NULL;
+                if (limits && limits->min == 1 && limits->max == 1) memory = i;
+            } else if (wasm_externtype_kind(type) == WASM_EXTERN_GLOBAL) {
+                const wasm_globaltype_t *gt = wasm_externtype_as_globaltype_const(type);
+                if (!gt || wasm_valtype_kind(wasm_globaltype_content(gt)) != WASM_I32) { ok = false; continue; }
+                if (name_equal(name, SOL_WASM_SCALAR_FAILURE_CODE_EXPORT)
+                    && wasm_globaltype_mutability(gt) == WASM_VAR) code = i;
+                else if (name_equal(name, SOL_WASM_SCALAR_FAILURE_SITE_EXPORT)
+                    && wasm_globaltype_mutability(gt) == WASM_VAR) site = i;
+                else if (name_equal(name, "sol.p44.panic_detail_offset.unstable")
+                    && wasm_globaltype_mutability(gt) == WASM_CONST) offset = i;
+                else if (name_equal(name, "sol.p44.panic_detail_length.unstable")
+                    && wasm_globaltype_mutability(gt) == WASM_VAR) count = i;
+                else ok = false;
+            } else ok = false;
+        }
+        ok = ok && fn != SIZE_MAX && code != SIZE_MAX && site != SIZE_MAX
+            && offset != SIZE_MAX && count != SIZE_MAX && memory != SIZE_MAX;
+        wasm_exporttype_vec_delete(&types);
+    }
+    if (ok) instance = wasm_instance_new(store, module, &none, &trap);
+    if (trap) { wasm_trap_delete(trap); trap = NULL; ok = false; }
+    if (ok && instance) {
+        wasm_instance_exports(instance, &exports);
+        wasm_func_t *f = wasm_extern_as_func(exports.data[fn]);
+        wasm_global_t *c = wasm_extern_as_global(exports.data[code]);
+        wasm_global_t *s = wasm_extern_as_global(exports.data[site]);
+        wasm_global_t *d = wasm_extern_as_global(exports.data[offset]);
+        wasm_global_t *n = wasm_extern_as_global(exports.data[count]);
+        wasm_memory_t *mem = wasm_extern_as_memory(exports.data[memory]);
+        wasm_functype_t *ft = f ? wasm_func_type(f) : NULL;
+        const wasm_valtype_vec_t *ps = ft ? wasm_functype_params(ft) : NULL;
+        const wasm_valtype_vec_t *rs = ft ? wasm_functype_results(ft) : NULL;
+        wasm_val_t cv, sv, dv, nv;
+        ok = f && c && s && d && n && mem && ps && rs && ps->size == 2 && rs->size == 1
+            && wasm_valtype_kind(ps->data[0]) == WASM_I64 && wasm_valtype_kind(ps->data[1]) == WASM_I64
+            && wasm_valtype_kind(rs->data[0]) == WASM_I64 && wasm_memory_data_size(mem) == 65536;
+        if (ok) {
+            wasm_global_get(c, &cv); wasm_global_get(s, &sv); wasm_global_get(d, &dv); wasm_global_get(n, &nv);
+            ok = cv.of.i32 == 0 && sv.of.i32 == 0 && nv.of.i32 == 0
+                && dv.of.i32 == (int32_t)(9 + length) && length <= 191
+                && (size_t)dv.of.i32 <= 65536 - 192;
+        }
+        const uint8_t *data = ok ? (const uint8_t *)wasm_memory_data(mem) : NULL;
+        if (ok) ok = !memcmp(data + 8, message, length) && data[8 + length] == 0
+            && data[dv.of.i32] == 0;
+        const int64_t first[] = {1000, 1000, INT64_MIN, 1000};
+        const int64_t second[] = {0, 4, -1, 4};
+        for (size_t i = 0; ok && i < 4; ++i) {
+            wasm_val_t args_data[] = {{.kind = WASM_I64, .of.i64 = first[i]},
+                {.kind = WASM_I64, .of.i64 = second[i]}}, result_data[1];
+            wasm_val_vec_t args = WASM_ARRAY_VEC(args_data), result = WASM_ARRAY_VEC(result_data);
+            trap = wasm_func_call(f, &args, &result);
+            if (trap) { wasm_trap_delete(trap); trap = NULL; ok = false; break; }
+            wasm_global_get(c, &cv); wasm_global_get(s, &sv); wasm_global_get(n, &nv);
+            bool failed = i % 2 == 0;
+            ok = result_data[0].kind == WASM_I64 && result_data[0].of.i64 == (failed ? 0 : 250)
+                && cv.of.i32 == (failed ? 1 : 0) && sv.of.i32 == (failed ? expected_site : 0)
+                && nv.of.i32 == (failed ? (int32_t)length : 0)
+                && (!failed || !memcmp(data + dv.of.i32, message, length))
+                && data[(size_t)dv.of.i32 + (failed ? length : 0)] == 0;
+        }
+        if (ft) wasm_functype_delete(ft);
+    } else ok = false;
+    wasm_extern_vec_delete(&exports);
+    if (instance) wasm_instance_delete(instance);
+    if (module) wasm_module_delete(module);
+    if (store) wasm_store_delete(store);
+    if (engine) wasm_engine_delete(engine);
+    return ok;
+}
+
+static void test_scalar_panic_literals(void) {
+    static const char head[] = "module example.unit_price_panic\n\n@entry\n"
+        "public function launch(total: Int64, units: Int64) -> Int64 effects { panic } {\n";
+    static const char tail[] = "    return total / units\n}\n";
+    static const uint8_t baseline_message[] = "units must be positive";
+    static const uint8_t escaped_message[] = "\n\t\"\\";
+    char long191[192], long192[193], escaped_source[512], text[1024];
+    bool parent = test_artifact_parent();
+    CHECK(parent);
+    if (!parent) return;
+    memset(long191, 'a', 189); memcpy(long191 + 189, "\xc3\xa9", 3);
+    memset(long192, 'a', 190); memcpy(long192 + 190, "\xc3\xa9", 3);
+    SolWasmScalarOutput output;
+    sol_wasm_scalar_output_init(&output);
+    for (size_t which = 0; which < 8; ++which) {
+        Pipeline p; SolDiagnostics d; SolWasmScalarOutput baseline;
+        SolCompilationSession *session = NULL; SolValidatedIr *validated = NULL;
+        pipeline_init(&p); sol_diagnostics_init(&d);
+        sol_wasm_scalar_output_init(&baseline);
+        char *directory = test_artifact_root("literal-panic");
+        char *source = directory ? joined_path(directory, "main.sol") : NULL;
+        CHECK(directory && source);
+        if (!directory || !source) goto done_panic_case;
+        const char *literal = (which == 0 || which == 7) ? (const char *)baseline_message
+            : which == 1 ? "" : which == 2 ? "\\n\\t\\\"\\\\"
+            : which == 3 ? long191 : long192;
+        const uint8_t *decoded = which == 2 ? escaped_message : (const uint8_t *)literal;
+        size_t length = which == 2 ? sizeof escaped_message - 1 : strlen(literal);
+        if (which == 5) {
+            snprintf(text, sizeof text, "%s    panic \"units must be positive\"\n%s", head, tail);
+        } else if (which == 6) {
+            snprintf(text, sizeof text, "%s    require units > 0 else { let message = \"units must be positive\" panic message }\n%s", head, tail);
+        } else {
+            snprintf(escaped_source, sizeof escaped_source, "    require units > 0 else { panic \"%s\" }\n", literal);
+            snprintf(text, sizeof text, "%s%s%s", head, escaped_source, tail);
+        }
+        FILE *file = fopen(source, "wb"); CHECK(file != NULL);
+        if (!file) goto done_panic_case;
+        size_t text_length = strlen(text), written = fwrite(text, 1, text_length, file);
+        int closed = fclose(file);
+        CHECK(written == text_length && closed == 0);
+        if (written != text_length || closed != 0) goto done_panic_case;
+        session = sol_compilation_create(); CHECK(session != NULL);
+        if (!session) goto done_panic_case;
+        SolCompilationOutcome compiled = sol_compilation_compile_wasm_path(session, directory);
+        CHECK(compiled == SOL_COMPILATION_SUCCEEDED);
+        if (compiled != SOL_COMPILATION_SUCCEEDED) goto done_panic_case;
+        CHECK(sol_compilation_take_ir(session, &validated) == SOL_COMPILATION_SUCCEEDED && validated);
+        if (!validated) goto done_panic_case;
+        SolEntrypointView entry;
+        bool has_entry = sol_validated_ir_entrypoint(validated, &entry);
+        CHECK(has_entry);
+        if (!has_entry || !pipeline_build_ir(&validated->ir, &d, &p, entry.callable,
+                SOL_MIR_PROGRAM_ROOT_ENTRY)) { CHECK(false); goto done_panic_case; }
+        SolWasmScalarBuildRequest request = {&p.l, directory, NULL};
+        SolWasmScalarResult status = sol_wasm_scalar_build_scalar(&request, &output, &d);
+        if (which >= 4 && which <= 6) {
+            CHECK(status == SOL_WASM_SCALAR_UNSUPPORTED_CLOSURE && output_zero(&output));
+            printf("G rejected variant=%zu output-and-usage=empty\n", which);
+            goto done_panic_case;
+        }
+        CHECK(status == SOL_WASM_SCALAR_OK);
+        if (status != SOL_WASM_SCALAR_OK) goto done_panic_case;
+        CHECK(sol_wasm_scalar_validate_scalar(&output.bytes) == SOL_WASM_SCALAR_OK);
+        Provenance records[32]; size_t record_count = 0, panic_site = SIZE_MAX;
+        size_t panic_record = 0, division_instruction = 0, division_site = 0, division_record = 0;
+        for (size_t i = 0; i < p.n.failure_site_count; ++i)
+            if (p.n.failure_sites[i].origin_kind == SOL_MIR_RUNTIME_FAILURE_ORIGIN_IMAGE_PANIC) {
+                CHECK(panic_site == SIZE_MAX); panic_site = i;
+            }
+        bool decoded_records = provenance_decode(&output.bytes, records, 32, &record_count);
+        bool found_panic = decoded_records && panic_site != SIZE_MAX
+            && failure_record_for_site(&p, records, record_count, panic_site, &panic_record);
+        bool found_division = decoded_records && failure_for_callable(&p, p.n.entries[0].callable,
+            SOL_MIR_OPERATION_I64_DIV, &division_instruction, &division_site)
+            && failure_record_for_site(&p, records, record_count, division_site, &division_record);
+        CHECK(found_panic && found_division && panic_record != division_record);
+        const char *panic_text = strstr(text, "panic \"");
+        const char *divide = strstr(text, "total / units");
+        if (found_panic && found_division) {
+            CHECK(panic_text && records[panic_record].start == (size_t)(panic_text - text)
+                && records[panic_record].end == (size_t)(panic_text - text) + strlen(literal) + 8
+                && divide && records[division_record].start == (size_t)(divide - text)
+                && records[division_record].end == (size_t)(divide - text) + strlen("total / units"));
+            CHECK(invoke_literal_panic(&output.bytes, p.n.entries[0].symbol.bytes,
+                decoded, length, (int32_t)(panic_record + 1)));
+        }
+        printf("G variant=%zu bytes=%zu panic-site=%zu division-site=%zu\n",
+            which, length, panic_record + 1, division_record + 1);
+        if (which == 0) {
+            static const uint8_t source_sha[] = {
+                0x2b,0xbf,0x0f,0xac,0x79,0xdc,0xfa,0xfb,0xc7,0x16,0x45,0xbd,0xb2,0x49,0xdc,0x1b,
+                0x46,0x8d,0xab,0x98,0xea,0xa0,0x0a,0xaf,0xee,0x83,0x65,0x7b,0x23,0x5f,0x3b,0xc5};
+            static const uint8_t wasm_sha[] = {
+                0xa1,0x7a,0x3a,0xa3,0xfc,0x72,0xee,0x13,0x3e,0x26,0x95,0x6f,0x7b,0x5e,0xaa,0x74,
+                0x51,0x9f,0x0a,0x58,0x3b,0xbf,0x7b,0x24,0x78,0x52,0x92,0x3f,0x23,0x93,0x9c,0xd1};
+            SolMirLinkageDigest digest;
+            CHECK(sol_mir_linkage_test_sha256(text, text_length, &digest)
+                && !memcmp(digest.bytes, source_sha, sizeof source_sha));
+            CHECK(sol_mir_linkage_test_sha256(output.bytes.bytes, output.bytes.count, &digest)
+                && !memcmp(digest.bytes, wasm_sha, sizeof wasm_sha));
+            const SolMir *mir = NULL;
+            for (size_t i = 0; i < p.c.program.template_count; ++i)
+                if (p.c.program.templates[i].callable == entry.callable) {
+                    CHECK(mir == NULL); mir = &p.c.program.templates[i].mir;
+                }
+            CHECK(mir != NULL);
+            if (mir) {
+                SolInterpreterValue args[] = {
+                    {.kind = SOL_INTERPRETER_VALUE_INT64, .as.integer = 1000},
+                    {.kind = SOL_INTERPRETER_VALUE_INT64, .as.integer = 0}};
+                SolMirEvaluateRequest mr = {.ir = &validated->ir, .entry = mir,
+                    .arguments = args, .argument_count = 2};
+                SolMirEvaluateResult result; sol_mir_evaluate_result_init(&result);
+                CHECK(!sol_mir_evaluate(&mr, &result)
+                    && result.diagnostic.code == SOL_INTERPRETER_PANIC
+                    && !strcmp(result.diagnostic.message, (const char *)baseline_message)
+                    && panic_text && result.diagnostic.file_offset == (size_t)(panic_text - text)
+                    && validated->ir.file_count == 1
+                    && result.diagnostic.span.start == validated->ir.files[0].aggregate_start
+                        + (size_t)(panic_text - text)
+                    && result.diagnostic.span.end - result.diagnostic.span.start == strlen("panic \"units must be positive\"")
+                    && !strcmp(result.diagnostic.file, source));
+                printf("G MIR panic code=%d file=%s span=%zu..%zu offset=%zu message=%s\n",
+                    (int)result.diagnostic.code, result.diagnostic.file, result.diagnostic.span.start,
+                    result.diagnostic.span.end, result.diagnostic.file_offset, result.diagnostic.message);
+                sol_mir_evaluate_result_free(&result);
+                args[1].as.integer = 4;
+                sol_mir_evaluate_result_init(&result);
+                CHECK(sol_mir_evaluate(&mr, &result) && result.value.kind == SOL_INTERPRETER_VALUE_INT64
+                    && result.value.as.integer == 250);
+                printf("G MIR recovery value=%" PRId64 "\n", result.value.as.integer);
+                sol_mir_evaluate_result_free(&result);
+            }
+            CHECK(sol_wasm_scalar_build_scalar(&request, &baseline, &d) == SOL_WASM_SCALAR_OK
+                && baseline.bytes.count == output.bytes.count
+                && !memcmp(baseline.bytes.bytes, output.bytes.bytes, output.bytes.count));
+            SolWasmScalarLimits limits = sol_wasm_scalar_default_limits();
+            request.limits = &limits;
+#define G_LIMIT(field, measured) do { \
+    size_t exact = (measured); CHECK(exact > 1); \
+    limits = sol_wasm_scalar_default_limits(); limits.field = exact; \
+    CHECK(sol_wasm_scalar_build_scalar(&request, &output, &d) == SOL_WASM_SCALAR_OK \
+        && output.bytes.count == baseline.bytes.count \
+        && !memcmp(output.bytes.bytes, baseline.bytes.bytes, baseline.bytes.count)); \
+    limits.field = exact - 1; \
+    CHECK(sol_wasm_scalar_build_scalar(&request, &output, &d) == SOL_WASM_SCALAR_RESOURCE_EXHAUSTED \
+        && output_zero(&output)); \
+    limits.field = exact; \
+    CHECK(sol_wasm_scalar_build_scalar(&request, &output, &d) == SOL_WASM_SCALAR_OK \
+        && output.bytes.count == baseline.bytes.count \
+        && !memcmp(output.bytes.bytes, baseline.bytes.bytes, baseline.bytes.count)); \
+    printf("G " #field " exact=%zu below=%zu recovered\n", exact, exact - 1); \
+} while (0)
+            G_LIMIT(max_generated_nodes, baseline.usage.generated_nodes);
+            G_LIMIT(max_output_bytes, baseline.usage.output_bytes);
+#undef G_LIMIT
+        }
+done_panic_case:
+        sol_wasm_scalar_output_free(&baseline);
+        pipeline_free(&p); sol_diagnostics_free(&d);
+        sol_validated_ir_free(validated); sol_compilation_free(session);
+        if (source) (void)unlink(source);
+        if (directory) (void)rmdir(directory);
+        free(source); free(directory);
+    }
+    sol_wasm_scalar_output_free(&output);
+}
+
 static void test_scalar_old(bool pair) {
     Pipeline p; SolDiagnostics d; SolWasmScalarOutput output;
     SolCompilationSession *session = NULL; SolValidatedIr *validated = NULL;
@@ -1994,6 +2259,7 @@ done:
 #define test_limits_and_usage(...) SOL_TEST_RUN(test_limits_and_usage(__VA_ARGS__))
 #define test_call_scratch_limit(...) SOL_TEST_RUN(test_call_scratch_limit(__VA_ARGS__))
 #define test_final_acceptance(...) do { SOL_TEST_RUN(test_final_acceptance(__VA_ARGS__)); \
+    SOL_TEST_RUN(test_scalar_panic_literals()); \
     SOL_TEST_RUN(test_scalar_inout_producer()); \
     SOL_TEST_RUN(test_scalar_entry_input(1)); SOL_TEST_RUN(test_scalar_entry_input(2)); \
     SOL_TEST_RUN(test_scalar_requires(false)); SOL_TEST_RUN(test_scalar_requires(true)); \
