@@ -410,10 +410,30 @@ static bool scalar_provenance_failure_site(const SolMirRuntimeFailureSite *site)
 
 typedef struct {
     bool present;
+    bool rhs_is_formal;
     size_t image, block, body, ordinal, site, violation_block, failure_block;
+    size_t rhs_ordinal;
     int64_t literal;
     const SolMirRuntimeCleanupTransition *satisfied, *violation, *failure;
 } ScalarRequires;
+
+static const SolMirPredicateInput *scalar_requires_input(
+    const SolMirOperations *operations, const SolMirPredicateBody *body,
+    const SolMirRuntimeConventions *conventions, const SolMirRuntimeSignature *signature,
+    SolMirPredicateValueId value) {
+    if (value < body->values.offset || value - body->values.offset >= body->values.count)
+        return NULL;
+    const SolMirPredicateValue *item = &operations->predicate_values[value];
+    if (item->kind != SOL_MIR_PREDICATE_VALUE_INPUT
+        || item->definition < body->inputs.offset
+        || item->definition - body->inputs.offset >= body->inputs.count) return NULL;
+    const SolMirPredicateInput *input = &operations->predicate_inputs[item->definition];
+    if (input->kind != SOL_MIR_PREDICATE_INPUT_PARAMETER || input->ordinal >= signature->slots.count
+        || input->access != SOL_ACCESS_OWNED || item->recipe != input->recipe
+        || input->recipe != conventions->signature_slots[signature->slots.offset + input->ordinal].recipe)
+        return NULL;
+    return input;
+}
 
 /* Called only after the complete lowered owner has authenticated its inputs.
  * This is deliberately a recognizer for one expression, not a predicate VM. */
@@ -455,7 +475,9 @@ static bool scalar_requires(const SolWasmScalarBuildRequest *request, ScalarRequ
         || body->output_recipe != plan->output_recipe
         || body->output_recipe >= concrete->representation.recipe_count
         || concrete->representation.recipes[body->output_recipe].kind != SOL_MIR_RECIPE_BOOL
-        || body->inputs.count != 1 || body->inputs.offset >= o->predicate_input_count
+        || (body->inputs.count != 1 && body->inputs.count != 2)
+        || body->inputs.offset > o->predicate_input_count
+        || body->inputs.count > o->predicate_input_count - body->inputs.offset
         || body->values.count != 3 || body->values.offset > o->predicate_value_count
         || body->values.count > o->predicate_value_count - body->values.offset
         || body->blocks.count != 1 || body->blocks.offset >= o->predicate_block_count
@@ -465,24 +487,21 @@ static bool scalar_requires(const SolWasmScalarBuildRequest *request, ScalarRequ
         || lowered->phase != body->phase || lowered->outcome != body->outcome
         || lowered->entry != body->entry || lowered->blocks.offset != body->blocks.offset
         || lowered->blocks.count != 1) return false;
-    const SolMirPredicateInput *input = &o->predicate_inputs[body->inputs.offset];
-    if (input->kind != SOL_MIR_PREDICATE_INPUT_PARAMETER || input->ordinal >= 2
-        || input->access != SOL_ACCESS_OWNED
-        || input->recipe != c->signature_slots[signature->slots.offset + input->ordinal].recipe)
-        return false;
+    bool rhs_is_formal = body->inputs.count == 2;
     const SolMirPredicateBlock *pb = &o->predicate_blocks[body->entry];
-    if (pb->body != 0 || pb->parameters.count != 0 || pb->instructions.count != 2
+    if (pb->body != 0 || pb->parameters.count != 0
+        || pb->instructions.count != (rhs_is_formal ? 1u : 2u)
         || pb->instructions.offset > o->predicate_instruction_count
         || pb->instructions.count > o->predicate_instruction_count - pb->instructions.offset
         || pb->terminator.kind != SOL_MIR_PREDICATE_TERM_RETURN) return false;
-    const SolMirPredicateInstruction *literal = &o->predicate_instructions[pb->instructions.offset];
-    const SolMirPredicateInstruction *compare = &o->predicate_instructions[pb->instructions.offset + 1];
-    if (literal->kind != SOL_MIR_PREDICATE_INST_I64 || literal->block != body->entry
-        || literal->failures != SOL_MIR_OPERATION_FAILURE_NONE
-        || literal->recipe != input->recipe || compare->kind != SOL_MIR_PREDICATE_INST_BINARY
+    const SolMirPredicateInstruction *literal = rhs_is_formal ? NULL
+        : &o->predicate_instructions[pb->instructions.offset];
+    size_t compare_id = pb->instructions.offset + (rhs_is_formal ? 0u : 1u);
+    const SolMirPredicateInstruction *compare = &o->predicate_instructions[compare_id];
+    if (compare->kind != SOL_MIR_PREDICATE_INST_BINARY
         || compare->block != body->entry || compare->opcode != SOL_MIR_OPERATION_I64_GE
         || compare->failures != SOL_MIR_OPERATION_FAILURE_NONE
-        || compare->recipe != body->output_recipe || compare->right != literal->result
+        || compare->recipe != body->output_recipe
         || compare->result != pb->terminator.value) return false;
     if (body->entry >= owner->predicate_block_count
         || body->entry >= owner->predicate_terminator_count
@@ -492,7 +511,7 @@ static bool scalar_requires(const SolWasmScalarBuildRequest *request, ScalarRequ
         || owner->predicate_terminators[body->entry].body != 0
         || owner->predicate_terminators[body->entry].kind != SOL_MIR_PREDICATE_TERM_RETURN)
         return false;
-    for (size_t i = 0; i < 2; ++i) {
+    for (size_t i = 0; i < pb->instructions.count; ++i) {
         size_t id = pb->instructions.offset + i;
         if (id >= owner->predicate_instruction_count
             || owner->predicate_instructions[id].state != SOL_MIR_RUNTIME_LOWERED_PRESENT
@@ -502,18 +521,26 @@ static bool scalar_requires(const SolWasmScalarBuildRequest *request, ScalarRequ
             return false;
     }
     if (compare->left < body->values.offset || compare->left - body->values.offset >= body->values.count
-        || literal->result < body->values.offset || literal->result - body->values.offset >= body->values.count
+        || compare->right < body->values.offset || compare->right - body->values.offset >= body->values.count
         || compare->result < body->values.offset || compare->result - body->values.offset >= body->values.count)
         return false;
-    const SolMirPredicateValue *left = &o->predicate_values[compare->left];
-    const SolMirPredicateValue *right = &o->predicate_values[literal->result];
+    const SolMirPredicateInput *input = scalar_requires_input(o, body, c, signature, compare->left);
+    const SolMirPredicateValue *right = &o->predicate_values[compare->right];
     const SolMirPredicateValue *result = &o->predicate_values[compare->result];
-    if (left->kind != SOL_MIR_PREDICATE_VALUE_INPUT || left->definition != body->inputs.offset
-        || left->recipe != input->recipe || right->kind != SOL_MIR_PREDICATE_VALUE_INSTRUCTION
-        || right->definition != pb->instructions.offset || right->recipe != input->recipe
-        || result->kind != SOL_MIR_PREDICATE_VALUE_INSTRUCTION
-        || result->definition != pb->instructions.offset + 1 || result->recipe != body->output_recipe)
+    if (!input || result->kind != SOL_MIR_PREDICATE_VALUE_INSTRUCTION
+        || result->definition != compare_id || result->recipe != body->output_recipe)
         return false;
+    const SolMirPredicateInput *rhs = NULL;
+    if (rhs_is_formal) {
+        rhs = scalar_requires_input(o, body, c, signature, compare->right);
+        if (!rhs || compare->left == compare->right
+            || o->predicate_values[compare->left].definition == right->definition
+            || input->ordinal == rhs->ordinal) return false;
+    } else if (o->predicate_values[compare->left].definition != body->inputs.offset
+        || literal->kind != SOL_MIR_PREDICATE_INST_I64 || literal->block != body->entry
+        || literal->failures != SOL_MIR_OPERATION_FAILURE_NONE || literal->recipe != input->recipe
+        || compare->right != literal->result || right->kind != SOL_MIR_PREDICATE_VALUE_INSTRUCTION
+        || right->definition != pb->instructions.offset || right->recipe != input->recipe) return false;
     const SolMirMaterializedTerminator *term = &m->blocks[plan->block].terminator;
     const SolMirPlanContext *context = &m->contexts[plan->context];
     if (term->kind != SOL_MIR_TERM_CHECK_CONTRACT || term->contract_phase != body->phase
@@ -594,7 +621,10 @@ static bool scalar_requires(const SolWasmScalarBuildRequest *request, ScalarRequ
         || m->blocks[out->failure->destination].terminator.kind != SOL_MIR_TERM_RESUME_FAILURE)
         return false;
     out->present = true; out->image = image; out->block = plan->block; out->body = 0;
-    out->ordinal = input->ordinal; out->literal = literal->integer;
+    out->ordinal = input->ordinal;
+    out->rhs_is_formal = rhs_is_formal;
+    if (rhs_is_formal) out->rhs_ordinal = rhs->ordinal;
+    else out->literal = literal->integer;
     out->site = out->violation->failure_site;
     out->violation_block = out->violation->destination;
     out->failure_block = out->failure->destination;
@@ -2448,7 +2478,9 @@ static bool scalar_contract_emit(const ScalarFunction *function, size_t block,
     if (!ok || !yes_body || !no_body) return false;
     BinaryenExpressionRef left = BinaryenLocalGet(function->module, (BinaryenIndex)r->ordinal,
         BinaryenTypeInt64());
-    BinaryenExpressionRef right = BinaryenConst(function->module, BinaryenLiteralInt64(r->literal));
+    BinaryenExpressionRef right = r->rhs_is_formal
+        ? BinaryenLocalGet(function->module, (BinaryenIndex)r->rhs_ordinal, BinaryenTypeInt64())
+        : BinaryenConst(function->module, BinaryenLiteralInt64(r->literal));
     if (!left || !right) return false;
     BinaryenExpressionRef condition = BinaryenBinary(function->module, BinaryenGeSInt64(), left, right);
     return condition && scalar_nodes_push(nodes, BinaryenIf(function->module, condition, yes_body, no_body));

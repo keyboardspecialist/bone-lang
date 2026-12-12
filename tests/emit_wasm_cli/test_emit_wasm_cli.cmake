@@ -58,12 +58,26 @@ if(NOT WASM_ENABLED)
 endif()
 
 run_case(price 0 "${TEST_DIR}/price" -o "${TEST_DIR}/price.wasm")
-file(MAKE_DIRECTORY "${TEST_DIR}/checked_price" "${TEST_DIR}/unsupported_price")
+file(MAKE_DIRECTORY "${TEST_DIR}/checked_price" "${TEST_DIR}/unsupported_price"
+    "${TEST_DIR}/withdrawal" "${TEST_DIR}/reversed_withdrawal" "${TEST_DIR}/duplicate_formal")
 file(WRITE "${TEST_DIR}/checked_price/main.sol"
     "module example.checked_price\n@entry\npublic function launch(price: Int64, quantity: Int64) -> Int64 effects { pure } requires { quantity >= 0 } { return price * quantity }\n")
 file(WRITE "${TEST_DIR}/unsupported_price/main.sol"
     "module example.unsupported_price\n@entry\npublic function launch(price: Int64, quantity: Int64) -> Int64 effects { pure } requires { quantity + 1 >= 0 } { return price * quantity }\n")
+file(WRITE "${TEST_DIR}/withdrawal/main.sol"
+    "module example.withdrawal\n@entry\npublic function launch(balance: Int64, withdrawal: Int64) -> Int64 effects { pure } requires { balance >= withdrawal } { return balance - withdrawal }\n")
+file(WRITE "${TEST_DIR}/reversed_withdrawal/main.sol"
+    "module example.reversed_withdrawal\n@entry\npublic function launch(balance: Int64, withdrawal: Int64) -> Int64 effects { pure } requires { withdrawal >= balance } { return balance - withdrawal }\n")
+file(WRITE "${TEST_DIR}/duplicate_formal/main.sol"
+    "module example.duplicate_formal\n@entry\npublic function launch(balance: Int64, withdrawal: Int64) -> Int64 effects { pure } requires { balance >= balance } { return balance - withdrawal }\n")
 run_case(checked_price 0 "${TEST_DIR}/checked_price" -o "${TEST_DIR}/checked_price.wasm")
+run_case(withdrawal 0 "${TEST_DIR}/withdrawal" -o "${TEST_DIR}/withdrawal.wasm")
+run_case(reversed_withdrawal 0 "${TEST_DIR}/reversed_withdrawal" -o "${TEST_DIR}/reversed_withdrawal.wasm")
+run_case(duplicate_formal 1 "${TEST_DIR}/duplicate_formal" -o "${TEST_DIR}/duplicate_formal.wasm")
+if(NOT duplicate_formal_error MATCHES "unsupported scalar Wasm closure"
+    OR EXISTS "${TEST_DIR}/duplicate_formal.wasm")
+    message(FATAL_ERROR "duplicate formal rejection mismatch: ${duplicate_formal_error}")
+endif()
 run_case(unsupported_price 1 "${TEST_DIR}/unsupported_price" -o "${TEST_DIR}/unsupported_price.wasm")
 if(NOT unsupported_price_error MATCHES "unsupported scalar Wasm closure"
     OR EXISTS "${TEST_DIR}/unsupported_price.wasm")
@@ -114,11 +128,19 @@ assert.strictEqual(run.length, 2);
 assert.strictEqual(run(-9223372036854775808n, -1n), 0n);
 assert.strictEqual(code.value, 13);
 assert.notStrictEqual(site.value, 0);
+const failureSite = site.value;
 console.log(`rejected: ${code.value}/${site.value}`);
 assert.strictEqual(run(125n, 4n), 500n);
 assert.strictEqual(code.value, 0);
 assert.strictEqual(site.value, 0);
 console.log('accepted: 500/0/0');
+assert.strictEqual(run(125n, -1n), 0n);
+assert.strictEqual(code.value, 13);
+assert.strictEqual(site.value, failureSite);
+assert.strictEqual(run(-125n, 4n), -500n);
+assert.strictEqual(code.value, 0);
+assert.strictEqual(site.value, 0);
+console.log('mixed signs: rejected, accepted -500/0/0');
 ]=])
     execute_process(COMMAND ${node_command} "${TEST_DIR}/checked_price.js" "${TEST_DIR}/checked_price.wasm"
         RESULT_VARIABLE checked_node_result OUTPUT_VARIABLE checked_node_out ERROR_VARIABLE checked_node_err)
@@ -127,6 +149,55 @@ console.log('accepted: 500/0/0');
     message(STATUS "checked price Node output:\n${checked_node_out}checked price scratch: ${TEST_DIR}")
     if(NOT "${checked_node_result}" STREQUAL "0")
         message(FATAL_ERROR "checked price Node failed: ${checked_node_result} ${checked_node_out} ${checked_node_err}")
+    endif()
+    file(WRITE "${TEST_DIR}/withdrawal.js" [=[
+const fs = require('fs');
+const assert = require('assert');
+function load(path) {
+    const module_ = new WebAssembly.Module(fs.readFileSync(path));
+    assert.strictEqual(WebAssembly.Module.imports(module_).length, 0);
+    const functions = WebAssembly.Module.exports(module_).filter(e => e.kind === 'function');
+    assert.strictEqual(functions.length, 1);
+    const instance = new WebAssembly.Instance(module_);
+    const run = instance.exports[functions[0].name];
+    assert.strictEqual(run.length, 2);
+    return {run, code: instance.exports['sol.p42.failure_code.unstable'],
+        site: instance.exports['sol.p42.failure_site.unstable']};
+}
+const {run, code, site} = load(process.argv[2]);
+assert.strictEqual(run(100n, 125n), 0n);
+assert.strictEqual(code.value, 13);
+assert.notStrictEqual(site.value, 0);
+const failureSite = site.value;
+assert.strictEqual(run(-1n, 1n), 0n);
+assert.strictEqual(code.value, 13);
+assert.strictEqual(site.value, failureSite);
+console.log(`rejected twice: 13/${failureSite}`);
+assert.strictEqual(run(125n, 125n), 0n);
+assert.strictEqual(code.value, 0);
+assert.strictEqual(site.value, 0);
+assert.strictEqual(run(500n, 125n), 375n);
+assert.strictEqual(code.value, 0);
+assert.strictEqual(site.value, 0);
+console.log('accepted: 0/0/0, 375/0/0');
+const reversed = load(process.argv[3]);
+assert.strictEqual(reversed.run(100n, 125n), -25n);
+assert.strictEqual(reversed.code.value, 0);
+assert.strictEqual(reversed.site.value, 0);
+assert.strictEqual(reversed.run(125n, 100n), 0n);
+assert.strictEqual(reversed.code.value, 13);
+assert.notStrictEqual(reversed.site.value, 0);
+console.log('reversed operands: accepted -25, rejected');
+]=])
+    execute_process(COMMAND ${node_command} "${TEST_DIR}/withdrawal.js"
+        "${TEST_DIR}/withdrawal.wasm" "${TEST_DIR}/reversed_withdrawal.wasm"
+        RESULT_VARIABLE withdrawal_node_result OUTPUT_VARIABLE withdrawal_node_out
+        ERROR_VARIABLE withdrawal_node_err)
+    file(WRITE "${TEST_DIR}/withdrawal_node.stdout" "${withdrawal_node_out}")
+    file(WRITE "${TEST_DIR}/withdrawal_node.stderr" "${withdrawal_node_err}")
+    message(STATUS "withdrawal Node output:\n${withdrawal_node_out}withdrawal scratch: ${TEST_DIR}")
+    if(NOT "${withdrawal_node_result}" STREQUAL "0")
+        message(FATAL_ERROR "withdrawal Node failed: ${withdrawal_node_result} ${withdrawal_node_out} ${withdrawal_node_err}")
     endif()
 endif()
 
