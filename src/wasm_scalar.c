@@ -418,7 +418,9 @@ typedef struct {
 typedef struct {
     bool present;
     bool short_circuit_or;
+    bool is_ensures;
     size_t image, block, body, site, violation_block, failure_block;
+    SolMirMaterializedValueId result_value;
     size_t comparison_count;
     ScalarComparison comparisons[2];
     const SolMirRuntimeCleanupTransition *satisfied, *violation, *failure;
@@ -453,7 +455,7 @@ static bool scalar_mark(size_t id, size_t offset, size_t count, unsigned *mask) 
 static bool scalar_comparison(const SolMirRuntimeLoweredProgram *owner,
     const SolMirPredicateBody *body, const SolMirRuntimeSignature *signature,
     size_t block_id, size_t result_id, ScalarComparison *out,
-    unsigned *values, unsigned *inputs) {
+    unsigned *values, unsigned *inputs, bool is_ensures) {
     const SolMirOperations *o = &owner->conventions->concrete->operations;
     if (block_id >= o->predicate_block_count) return false;
     const SolMirPredicateBlock *block = &o->predicate_blocks[block_id];
@@ -484,8 +486,19 @@ static bool scalar_comparison(const SolMirRuntimeLoweredProgram *owner,
     const SolMirPredicateValue *left = &o->predicate_values[compare->left];
     const SolMirPredicateValue *right = &o->predicate_values[compare->right];
     const SolMirPredicateValue *result = &o->predicate_values[compare->result];
-    const SolMirPredicateInput *input = scalar_requires_input(o, body, owner->conventions, signature,
-        compare->left);
+    const SolMirPredicateInput *input = NULL;
+    if (is_ensures) {
+        if (formal || compare->opcode != SOL_MIR_OPERATION_I64_GE
+            || left->kind != SOL_MIR_PREDICATE_VALUE_INPUT
+            || left->definition < body->inputs.offset
+            || left->definition - body->inputs.offset >= body->inputs.count) return false;
+        input = &o->predicate_inputs[left->definition];
+        if (input->kind != SOL_MIR_PREDICATE_INPUT_COMPLETE_RESULT || input->ordinal != 0
+            || input->access != SOL_ACCESS_OWNED || input->recipe != signature->result
+            || left->recipe != input->recipe) return false;
+    } else {
+        input = scalar_requires_input(o, body, owner->conventions, signature, compare->left);
+    }
     if (!input || left->block != block_id
         || !scalar_mark(left->definition, body->inputs.offset, body->inputs.count, inputs)
         || right->block != block_id || result->block != block_id
@@ -583,17 +596,20 @@ static bool scalar_requires(const SolWasmScalarBuildRequest *request, ScalarRequ
     const SolMirOperationPredicatePlan *plan = &o->predicates[0];
     const SolMirPredicateBody *body = &o->predicate_bodies[0];
     const SolMirRuntimeLoweredPredicateBody *lowered = &owner->predicate_bodies[0];
+    bool is_ensures = plan->contract_phase == SOL_CONTRACT_ENSURES;
     if (plan->kind != SOL_MIR_OPERATION_PREDICATE_CONTRACT || plan->body != 0
         || plan->image != image || plan->block >= m->block_count
         || plan->block >= owner->image_terminator_count || plan->context >= m->context_count
-        || plan->contract_phase != SOL_CONTRACT_REQUIRES
+        || (!is_ensures && plan->contract_phase != SOL_CONTRACT_REQUIRES)
         || plan->contract_outcome != SOL_CONTRACT_OUTCOME_ALWAYS
         || plan->input_recipe != SOL_MIR_RECIPE_NONE
         || plan->representation != SOL_MIR_MATERIALIZED_NONE
-        || plan->result != SOL_MIR_MATERIALIZED_NONE || plan->result_recipe != SOL_MIR_RECIPE_NONE
+        || (!is_ensures && (plan->result != SOL_MIR_MATERIALIZED_NONE
+            || plan->result_recipe != SOL_MIR_RECIPE_NONE))
+        || (is_ensures && (plan->result >= m->value_count || plan->result_recipe != signature->result))
         || body->owner_kind != SOL_MIR_PREDICATE_OWNER_INSTANCE || body->instance != image
         || body->import != SOL_MIR_MATERIALIZED_NONE
-        || body->context != plan->context || body->phase != SOL_CONTRACT_REQUIRES
+        || body->context != plan->context || body->phase != plan->contract_phase
         || body->outcome != SOL_CONTRACT_OUTCOME_ALWAYS
         || body->refinement_self_recipe != SOL_MIR_RECIPE_NONE
         || body->output_recipe != plan->output_recipe
@@ -618,12 +634,14 @@ static bool scalar_requires(const SolWasmScalarBuildRequest *request, ScalarRequ
     size_t return_block = body->entry;
     const SolMirPredicateBlock *pb = &o->predicate_blocks[body->entry];
     if (body->blocks.count == 1) {
-        if (body->values.count != 3 || body->inputs.count > 2 || o->predicate_edge_count != 0
+        if (body->values.count != 3 || body->inputs.count > 2
+            || (is_ensures && body->inputs.count != 1) || o->predicate_edge_count != 0
             || !scalar_predicate_block(owner, body, body->entry, 0, 0, SOL_MIR_PREDICATE_TERM_RETURN)
             || !scalar_comparison(owner, body, signature, body->entry, pb->terminator.value,
-                &out->comparisons[0], &values, &inputs)) return false;
+                &out->comparisons[0], &values, &inputs, is_ensures)) return false;
         out->comparison_count = 1;
     } else {
+        if (is_ensures) return false;
         const SolIr *ir = concrete->program.ir;
         const SolMirPlanContext *ctx = &m->contexts[plan->context];
         if (body->values.count != 8 || o->predicate_edge_count != 4
@@ -636,7 +654,7 @@ static bool scalar_requires(const SolWasmScalarBuildRequest *request, ScalarRequ
                 && root->as.binary.operator_kind != SOL_TOKEN_PIPE_PIPE)
             || !scalar_predicate_block(owner, body, body->entry, 0, 2, SOL_MIR_PREDICATE_TERM_BRANCH)
             || !scalar_comparison(owner, body, signature, body->entry, pb->terminator.condition,
-                &out->comparisons[0], &values, &inputs)) return false;
+                &out->comparisons[0], &values, &inputs, false)) return false;
         bool is_or = root->as.binary.operator_kind == SOL_TOKEN_PIPE_PIPE;
         size_t e0 = pb->terminator.true_edge, e1 = pb->terminator.false_edge;
         if (e0 >= o->predicate_edge_count || e1 >= o->predicate_edge_count || e0 == e1) return false;
@@ -683,7 +701,7 @@ static bool scalar_requires(const SolWasmScalarBuildRequest *request, ScalarRequ
             || o->predicate_edges[e2].arguments.offset >= o->predicate_edge_value_count) return false;
         size_t right_value = o->predicate_edge_values[o->predicate_edges[e2].arguments.offset];
         if (!scalar_comparison(owner, body, signature, right_block, right_value,
-                &out->comparisons[1], &values, &inputs)
+                &out->comparisons[1], &values, &inputs, false)
             || !scalar_predicate_edge(owner, e0, body->entry, is_or ? shortcut : right_block, 0, 0, 0)
             || !scalar_predicate_edge(owner, e1, body->entry, is_or ? right_block : shortcut, 1, 0, 0)
             || !scalar_predicate_edge(owner, e2, right_block, return_block, 0, 1, right_value)
@@ -699,15 +717,50 @@ static bool scalar_requires(const SolWasmScalarBuildRequest *request, ScalarRequ
     const SolMirPlanContext *context = &m->contexts[plan->context];
     if (term->kind != SOL_MIR_TERM_CHECK_CONTRACT || term->contract_phase != body->phase
         || term->contract_outcome != body->outcome || context->obligation != term->source_obligation
-        || term->result != SOL_MIR_MATERIALIZED_NONE
+        || (is_ensures ? term->result != plan->result : term->result != SOL_MIR_MATERIALIZED_NONE)
         || context->kind != SOL_MIR_PLAN_CONTEXT_CONTRACT
         || context->target_kind != SOL_MIR_PLAN_TARGET_INSTANCE || context->instance != image
         || context->obligation >= concrete->program.ir->obligation_count
-        || concrete->program.ir->obligations[context->obligation].kind != SOL_CONTRACT_REQUIRES
+        || concrete->program.ir->obligations[context->obligation].kind != body->phase
         || concrete->program.ir->obligations[context->obligation].outcome != SOL_CONTRACT_OUTCOME_ALWAYS
         || concrete->program.ir->obligations[context->obligation].snapshots.count != 0
-        || concrete->program.ir->obligations[context->obligation].result_available)
+        || concrete->program.ir->obligations[context->obligation].result_available != is_ensures)
         return false;
+    if (is_ensures) {
+        const SolIr *ir = concrete->program.ir;
+        const SolMirMaterializedImage *img = &m->images[image];
+        const SolIrObligation *obligation = &ir->obligations[context->obligation];
+        if (img->source_callable >= ir->callable_count
+            || obligation->owner_kind != SOL_CONTRACT_OWNER_ITEM
+            || obligation->owner != ir->callables[img->source_callable].owner
+            || obligation->result_type != ir->callables[img->source_callable].result
+            || plan->provenance >= o->provenance_count
+            || o->provenance[plan->provenance].kind != SOL_MIR_OPERATION_PROVENANCE_PREDICATE
+            || o->provenance[plan->provenance].executable != 0
+            || o->provenance[plan->provenance].source_obligation != context->obligation
+            || img->contract_epilogue != plan->block
+            || plan->result < img->values.offset || plan->result - img->values.offset >= img->values.count
+            || m->values[plan->result].type >= concrete->layout.type_count
+            || concrete->layout.types[m->values[plan->result].type].recipe != signature->result
+            || m->blocks[plan->block].parameters.count != 1
+            || m->blocks[plan->block].parameters.offset >= m->parameter_value_count
+            || m->parameter_values[m->blocks[plan->block].parameters.offset] != plan->result
+            || term->satisfied_edge >= m->edge_count || term->violation_edge >= m->edge_count
+            || term->failure_edge >= m->edge_count) return false;
+        const SolMirMaterializedEdge *success = &m->edges[term->satisfied_edge];
+        if (success->arguments.count != 1 || success->arguments.offset >= m->edge_value_count
+            || m->edge_values[success->arguments.offset] != plan->result
+            || m->edges[term->violation_edge].arguments.count != 0
+            || m->edges[term->failure_edge].arguments.count != 0
+            || success->block >= m->block_count) return false;
+        const SolMirMaterializedBlock *final = &m->blocks[success->block];
+        if (final->parameters.count != 1 || final->parameters.offset >= m->parameter_value_count
+            || final->terminator.kind != SOL_MIR_TERM_RETURN
+            || final->terminator.value != m->parameter_values[final->parameters.offset]
+            || final->terminator.value >= m->value_count
+            || m->values[final->terminator.value].type != m->values[plan->result].type)
+            return false;
+    }
     const SolMirRuntimeLoweredImageTerminator *row = &owner->image_terminators[plan->block];
     if (row->state != SOL_MIR_RUNTIME_LOWERED_PRESENT || row->image != image
         || row->kind != term->kind || row->plan >= owner->semantic_plan_count
@@ -742,7 +795,9 @@ static bool scalar_requires(const SolWasmScalarBuildRequest *request, ScalarRequ
                 || t->outcome != SOL_MIR_RUNTIME_CLEANUP_OUTCOME_FAILURE
                 || t->failure_source != SOL_MIR_RUNTIME_CLEANUP_FAILURE_SOURCE_INHERITED_P31
                 || t->failure_site >= c->failure_site_count
-                || t->failure_mask != (UINT32_C(1) << (SOL_MIR_RUNTIME_FAILURE_REQUIRE_VIOLATION - 1)))
+                || t->failure_mask != (UINT32_C(1) << ((is_ensures
+                    ? SOL_MIR_RUNTIME_FAILURE_ENSURE_VIOLATION
+                    : SOL_MIR_RUNTIME_FAILURE_REQUIRE_VIOLATION) - 1)))
                 return false;
             out->violation = t;
         } else if (t->edge_role == SOL_MIR_RUNTIME_CLEANUP_EDGE_CONTRACT_FAILURE) {
@@ -775,6 +830,8 @@ static bool scalar_requires(const SolWasmScalarBuildRequest *request, ScalarRequ
         || m->blocks[out->failure->destination].terminator.kind != SOL_MIR_TERM_RESUME_FAILURE)
         return false;
     out->present = true; out->image = image; out->block = plan->block; out->body = 0;
+    out->is_ensures = is_ensures;
+    out->result_value = plan->result;
     out->site = out->violation->failure_site;
     out->violation_block = out->violation->destination;
     out->failure_block = out->failure->destination;
@@ -2613,8 +2670,9 @@ static bool scalar_contract_transition_emit(const ScalarFunction *function,
 
 static BinaryenExpressionRef scalar_comparison_emit(const ScalarFunction *function,
     const ScalarComparison *comparison) {
-    BinaryenExpressionRef left = BinaryenLocalGet(function->module,
-        (BinaryenIndex)comparison->ordinal, BinaryenTypeInt64());
+    BinaryenExpressionRef left = function->requires->is_ensures
+        ? get_value(function, function->requires->result_value)
+        : BinaryenLocalGet(function->module, (BinaryenIndex)comparison->ordinal, BinaryenTypeInt64());
     BinaryenExpressionRef right = comparison->rhs_is_formal
         ? BinaryenLocalGet(function->module, (BinaryenIndex)comparison->rhs_ordinal, BinaryenTypeInt64())
         : BinaryenConst(function->module, BinaryenLiteralInt64(comparison->literal));
@@ -2636,7 +2694,8 @@ static bool scalar_contract_emit(const ScalarFunction *function, size_t block,
     bool ok = scalar_contract_transition_emit(function, r->satisfied, &yes)
         && scalar_nodes_push(&no, BinaryenGlobalSet(function->module, P42_CODE,
             BinaryenConst(function->module, BinaryenLiteralInt32(
-                SOL_MIR_RUNTIME_FAILURE_REQUIRE_VIOLATION))))
+                r->is_ensures ? SOL_MIR_RUNTIME_FAILURE_ENSURE_VIOLATION
+                    : SOL_MIR_RUNTIME_FAILURE_REQUIRE_VIOLATION))))
         && scalar_nodes_push(&no, BinaryenGlobalSet(function->module, P42_SITE,
             BinaryenConst(function->module, BinaryenLiteralInt32((int32_t)record))))
         && scalar_contract_transition_emit(function, r->violation, &no);

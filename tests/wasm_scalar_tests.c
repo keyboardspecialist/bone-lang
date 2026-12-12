@@ -538,7 +538,7 @@ static bool invoke_two_inputs(const SolWasmBackendBytes *bytes, const char *entr
 }
 
 static bool invoke_checked_price(const SolWasmBackendBytes *bytes, const char *entry,
-    int32_t *site_out, bool and_case) {
+    int32_t *site_out, bool and_case, int32_t *overflow_site) {
     wasm_engine_t *engine = wasm_engine_new();
     wasm_store_t *store = engine ? wasm_store_new(engine) : NULL;
     wasm_byte_vec_t input = {bytes->count, (wasm_byte_t *)bytes->bytes};
@@ -572,20 +572,26 @@ static bool invoke_checked_price(const SolWasmBackendBytes *bytes, const char *e
         wasm_global_t *c = wasm_extern_as_global(exports.data[code]);
         wasm_global_t *s = wasm_extern_as_global(exports.data[site]);
         ok = f && c && s;
-        for (size_t i = 0; ok && i < 2; ++i) {
+        for (size_t i = 0; ok && i < (overflow_site ? 4u : 2u); ++i) {
+            static const int64_t invoice_left[] = {100, 100, INT64_MIN, 500};
+            static const int64_t invoice_right[] = {125, 100, 1, 125};
+            static const int64_t invoice_result[] = {0, 0, 0, 375};
+            static const int32_t invoice_code[] = {14, 0, 2, 0};
             wasm_val_t args_data[] = {{.kind = WASM_I64,
-                    .of.i64 = and_case ? (i ? 500 : 100) : (i ? 125 : INT64_MIN)},
-                {.kind = WASM_I64, .of.i64 = and_case ? (i ? 125 : -10) : (i ? 4 : -1)}};
+                    .of.i64 = overflow_site ? invoice_left[i] : (and_case ? (i ? 500 : 100) : (i ? 125 : INT64_MIN))},
+                {.kind = WASM_I64, .of.i64 = overflow_site ? invoice_right[i] : (and_case ? (i ? 125 : -10) : (i ? 4 : -1))}};
             wasm_val_t result_data[1], code_value, site_value;
             wasm_val_vec_t args = WASM_ARRAY_VEC(args_data), result = WASM_ARRAY_VEC(result_data);
             trap = wasm_func_call(f, &args, &result);
             if (trap) { wasm_trap_delete(trap); trap = NULL; ok = false; break; }
             wasm_global_get(c, &code_value); wasm_global_get(s, &site_value);
             ok = result_data[0].kind == WASM_I64
-                && result_data[0].of.i64 == (i ? (and_case ? 375 : 500) : 0)
-                && code_value.kind == WASM_I32 && code_value.of.i32 == (i ? 0 : 13)
-                && site_value.kind == WASM_I32 && (i ? site_value.of.i32 == 0 : site_value.of.i32 > 0);
+                && result_data[0].of.i64 == (overflow_site ? invoice_result[i] : (i ? (and_case ? 375 : 500) : 0))
+                && code_value.kind == WASM_I32 && code_value.of.i32 == (overflow_site ? invoice_code[i] : (i ? 0 : 13))
+                && site_value.kind == WASM_I32
+                && ((overflow_site ? invoice_code[i] != 0 : i == 0) ? site_value.of.i32 > 0 : site_value.of.i32 == 0);
             if (!i && ok) *site_out = site_value.of.i32;
+            if (overflow_site && i == 2 && ok) *overflow_site = site_value.of.i32;
         }
     } else ok = false;
     wasm_extern_vec_delete(&exports);
@@ -635,7 +641,7 @@ static void test_scalar_requires(bool and_case) {
     CHECK(status == SOL_WASM_SCALAR_OK);
     if (status != SOL_WASM_SCALAR_OK) goto done;
     int32_t observed = 0;
-    CHECK(invoke_checked_price(&output.bytes, p.n.entries[0].symbol.bytes, &observed, and_case));
+    CHECK(invoke_checked_price(&output.bytes, p.n.entries[0].symbol.bytes, &observed, and_case, NULL));
     Provenance records[32]; size_t count = 0;
     CHECK(provenance_decode(&output.bytes, records, 32, &count));
     size_t matching = 0;
@@ -684,6 +690,86 @@ static void test_scalar_requires(bool and_case) {
         CHECK(sol_wasm_scalar_build_scalar(&request, &output, &d)
             == SOL_WASM_SCALAR_RESOURCE_EXHAUSTED && output_zero(&output));
     }
+done:
+    sol_wasm_scalar_output_free(&output); pipeline_free(&p); sol_diagnostics_free(&d);
+    sol_validated_ir_free(validated); sol_compilation_free(session);
+    if (source) (void)unlink(source);
+    if (directory) (void)rmdir(directory);
+    free(source); free(directory);
+}
+
+static void test_scalar_ensures(void) {
+    Pipeline p; SolDiagnostics d; SolWasmScalarOutput output;
+    SolCompilationSession *session = NULL; SolValidatedIr *validated = NULL;
+    pipeline_init(&p); sol_diagnostics_init(&d); sol_wasm_scalar_output_init(&output);
+    char *directory = test_artifact_root("ensures");
+    char *source = directory ? joined_path(directory, "main.sol") : NULL;
+    CHECK(directory && source);
+    if (!directory || !source) goto done;
+    const char *text = "module example.invoice\n@entry\n"
+        "public function launch(subtotal: Int64, discount: Int64) -> Int64 effects { pure } "
+        "ensures { result >= 0 } { return subtotal - discount }\n";
+    FILE *file = fopen(source, "w");
+    CHECK(file != NULL);
+    if (!file) goto done;
+    int written = fprintf(file, "%s", text);
+    int closed = fclose(file);
+    CHECK(written > 0 && closed == 0);
+    if (written <= 0 || closed != 0) goto done;
+    session = sol_compilation_create();
+    CHECK(session != NULL);
+    if (!session) goto done;
+    CHECK(sol_compilation_compile_wasm_path(session, directory) == SOL_COMPILATION_SUCCEEDED);
+    if (sol_compilation_take_ir(session, &validated) != SOL_COMPILATION_SUCCEEDED || !validated) {
+        CHECK(false); goto done;
+    }
+    SolEntrypointView entry;
+    CHECK(sol_validated_ir_entrypoint(validated, &entry));
+    if (!sol_validated_ir_entrypoint(validated, &entry)) goto done;
+    bool built = pipeline_build_ir(&validated->ir, &d, &p, entry.callable, SOL_MIR_PROGRAM_ROOT_ENTRY);
+    CHECK(built);
+    if (!built) goto done;
+    SolWasmScalarBuildRequest request = {&p.l, directory, NULL};
+    SolWasmScalarResult status = sol_wasm_scalar_build_scalar(&request, &output, &d);
+    CHECK(status == SOL_WASM_SCALAR_OK);
+    if (status != SOL_WASM_SCALAR_OK) goto done;
+    int32_t post_site = 0, overflow_site = 0;
+    CHECK(invoke_checked_price(&output.bytes, p.n.entries[0].symbol.bytes,
+        &post_site, false, &overflow_site));
+    CHECK(post_site > 0 && overflow_site > 0 && post_site != overflow_site);
+    Provenance records[32]; size_t count = 0;
+    CHECK(provenance_decode(&output.bytes, records, 32, &count));
+    size_t predicate_sites = 0;
+    for (size_t i = 0; i < p.n.failure_site_count; ++i) {
+        const SolMirRuntimeFailureSite *site = &p.n.failure_sites[i];
+        if (site->origin_kind != SOL_MIR_RUNTIME_FAILURE_ORIGIN_PREDICATE_RESULT) continue;
+        ++predicate_sites;
+        CHECK(post_site > 0 && (size_t)post_site <= count);
+        if (post_site > 0 && (size_t)post_site <= count) {
+            const Provenance *record = &records[(size_t)post_site - 1];
+            const char *clause = strstr(text, "result >= 0");
+            CHECK(clause && record->tag == 3 && record->kind == site->origin_kind
+                && record->start == site->source.start && record->end == site->source.end
+                && record->start == (size_t)(clause - text)
+                && record->end == (size_t)(clause - text) + strlen("result >= 0"));
+        }
+    }
+    CHECK(predicate_sites == 1);
+    size_t instruction = 0, site = 0, record = 0;
+    CHECK(failure_for_callable(&p, p.n.entries[0].callable, SOL_MIR_OPERATION_I64_SUB,
+        &instruction, &site));
+    CHECK(failure_record_for_site(&p, records, count, site, &record));
+    CHECK(overflow_site > 0 && record + 1 == (size_t)overflow_site);
+    size_t nodes = output.usage.generated_nodes;
+    CHECK(nodes > 1);
+    sol_wasm_scalar_output_free(&output);
+    SolWasmScalarLimits limits = sol_wasm_scalar_default_limits();
+    request.limits = &limits; limits.max_generated_nodes = nodes;
+    CHECK(sol_wasm_scalar_build_scalar(&request, &output, &d) == SOL_WASM_SCALAR_OK);
+    sol_wasm_scalar_output_free(&output);
+    limits.max_generated_nodes = nodes - 1;
+    CHECK(sol_wasm_scalar_build_scalar(&request, &output, &d)
+        == SOL_WASM_SCALAR_RESOURCE_EXHAUSTED && output_zero(&output));
 done:
     sol_wasm_scalar_output_free(&output); pipeline_free(&p); sol_diagnostics_free(&d);
     sol_validated_ir_free(validated); sol_compilation_free(session);
@@ -817,7 +903,8 @@ done:
 #define test_call_scratch_limit(...) SOL_TEST_RUN(test_call_scratch_limit(__VA_ARGS__))
 #define test_final_acceptance(...) do { SOL_TEST_RUN(test_final_acceptance(__VA_ARGS__)); \
     SOL_TEST_RUN(test_scalar_entry_input(1)); SOL_TEST_RUN(test_scalar_entry_input(2)); \
-    SOL_TEST_RUN(test_scalar_requires(false)); SOL_TEST_RUN(test_scalar_requires(true)); } while (0)
+    SOL_TEST_RUN(test_scalar_requires(false)); SOL_TEST_RUN(test_scalar_requires(true)); \
+    SOL_TEST_RUN(test_scalar_ensures()); } while (0)
 #define test_allocation_sweep(...) SOL_TEST_RUN(test_allocation_sweep(__VA_ARGS__))
 #define test_fixture(...) SOL_TEST_RUN(test_fixture(__VA_ARGS__))
 #define test_rejections(...) SOL_TEST_RUN(test_rejections(__VA_ARGS__))
