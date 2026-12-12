@@ -21,6 +21,7 @@ function(run_case name expected)
 endfunction()
 
 set(accept "${FIXTURE_DIR}/p44_guard_call/accept")
+set(runtime_input "${CMAKE_CURRENT_LIST_DIR}/runtime_input")
 set(output "${TEST_DIR}/missing.wasm")
 run_case(missing 2 --represented)
 run_case(missing_output 2 --represented "${accept}" -o)
@@ -57,7 +58,7 @@ file(MAKE_DIRECTORY "${TEST_DIR}/one_arg")
 file(WRITE "${TEST_DIR}/one_arg/main.sol"
     "module example.one_arg\n@entry\npublic function launch(n: Int64) -> Int64 effects { pure } { return n }\n")
 run_case(shape 1 --represented "${TEST_DIR}/one_arg" -o "${TEST_DIR}/shape.wasm")
-if(NOT shape_error MATCHES "--represented requires @entry returning Int64 with zero parameters"
+if(NOT shape_error MATCHES "unsupported represented Wasm closure"
     OR EXISTS "${TEST_DIR}/shape.wasm")
     message(FATAL_ERROR "represented shape mismatch: ${shape_error}")
 endif()
@@ -70,6 +71,46 @@ if(NOT unflagged_error MATCHES "unsupported scalar Wasm closure"
     OR EXISTS "${TEST_DIR}/unflagged.wasm")
     message(FATAL_ERROR "unflagged MATCH mismatch: ${unflagged_error}")
 endif()
+run_case(runtime_unflagged 1 "${runtime_input}" -o "${TEST_DIR}/runtime_unflagged.wasm")
+if(NOT runtime_unflagged_error MATCHES "unsupported scalar Wasm closure"
+    OR EXISTS "${TEST_DIR}/runtime_unflagged.wasm")
+    message(FATAL_ERROR "unflagged runtime input mismatch: ${runtime_unflagged_error}")
+endif()
+file(MAKE_DIRECTORY "${TEST_DIR}/two_args" "${TEST_DIR}/unit" "${TEST_DIR}/hosted")
+file(WRITE "${TEST_DIR}/two_args/main.sol"
+    "module example.two_args\n@entry\npublic function launch(a: Int64, b: Int64) -> Int64 effects { pure } { return a + b }\n")
+file(WRITE "${TEST_DIR}/unit/main.sol"
+    "module example.unit\n@entry\npublic function launch() -> () effects { pure } { return () }\n")
+file(WRITE "${TEST_DIR}/hosted/main.sol"
+    "module example.hosted\ncapability Arguments { function count() -> Int64 effects { process.arguments.count<Self> } }\n@entry\npublic function launch(arguments: capability Arguments) -> Int64 effects { process.arguments.count<arguments> } { return arguments.count() }\n")
+foreach(case IN ITEMS two_args unit hosted)
+    run_case(${case} 1 --represented "${TEST_DIR}/${case}" -o "${TEST_DIR}/${case}.wasm")
+    if(NOT ${case}_error MATCHES "--represented requires @entry returning Int64 with zero parameters or one owned Int64 parameter"
+        OR EXISTS "${TEST_DIR}/${case}.wasm")
+        message(FATAL_ERROR "${case}: shape mismatch: ${${case}_error}")
+    endif()
+endforeach()
+execute_process(COMMAND "${SOL_EXECUTABLE}" run --i64=invalid "${runtime_input}"
+    RESULT_VARIABLE invalid_result OUTPUT_VARIABLE invalid_out ERROR_VARIABLE invalid_err)
+if(NOT invalid_result EQUAL 2 OR NOT invalid_out STREQUAL "" OR NOT invalid_err MATCHES "--i64")
+    message(FATAL_ERROR "invalid runtime input: ${invalid_result} ${invalid_out} ${invalid_err}")
+endif()
+run_case(runtime_input 0 --represented "${runtime_input}" -o "${TEST_DIR}/runtime_input.wasm")
+if(NOT EXISTS "${TEST_DIR}/runtime_input.wasm")
+    message(FATAL_ERROR "runtime input artifact missing")
+endif()
+foreach(value IN ITEMS 2 4 0 2)
+    execute_process(COMMAND "${SOL_EXECUTABLE}" run "--i64=${value}" "${runtime_input}"
+        RESULT_VARIABLE native_result OUTPUT_VARIABLE native_out ERROR_VARIABLE native_err)
+    if(value EQUAL 0)
+        if(NOT native_result EQUAL 1 OR NOT native_err MATCHES "SOL-RUNTIME-DIVISION-BY-ZERO")
+            message(FATAL_ERROR "native ${value}: ${native_result} ${native_out} ${native_err}")
+        endif()
+    elseif(NOT native_result EQUAL 0 OR (value EQUAL 2 AND NOT native_out STREQUAL "42\n")
+        OR (value EQUAL 4 AND NOT native_out STREQUAL "7\n"))
+        message(FATAL_ERROR "native ${value}: ${native_result} ${native_out} ${native_err}")
+    endif()
+endforeach()
 
 foreach(case IN ITEMS accept decline divide_zero)
     run_case(${case} 0 --represented "${FIXTURE_DIR}/p44_guard_call/${case}"
@@ -186,11 +227,55 @@ assert.strictEqual(guard.length, 1);
 assert.strictEqual(record.symbol, guard[0].symbol);
 assert.ok(!source.subarray(guard[0].start, guard[0].end).toString().includes('function launch('));
 console.log(`failure record: IMAGE_ARITHMETIC ${record.path}[${record.start},${record.end}) helper guard`);
+const inputModule = new WebAssembly.Module(fs.readFileSync(process.argv[6]));
+assert.deepStrictEqual(WebAssembly.Module.imports(inputModule), []);
+const inputExports = WebAssembly.Module.exports(inputModule);
+const inputFunctions = inputExports.filter(e => e.kind === 'function');
+assert.strictEqual(inputFunctions.length, 1);
+assert.match(inputFunctions[0].name, /^sol\.e1\./);
+assert.deepStrictEqual(inputExports.map(e => [e.name, e.kind]).sort(), [
+    [inputFunctions[0].name, 'function'], ['sol.memory.v1', 'memory'],
+    ['sol.p43.failure_code.unstable', 'global'], ['sol.p43.failure_site.unstable', 'global'],
+].sort());
+const inputInstance = new WebAssembly.Instance(inputModule);
+const inputRun = inputInstance.exports[inputFunctions[0].name];
+const inputCode = inputInstance.exports['sol.p43.failure_code.unstable'];
+const inputSite = inputInstance.exports['sol.p43.failure_site.unstable'];
+assert.strictEqual(inputRun.length, 1);
+inputCode.value = 99; inputSite.value = 99;
+for (const [input, expected, expectedCode] of [[2n,42n,0],[4n,7n,0],[0n,0n,3],[2n,42n,0]]) {
+    assert.strictEqual(inputRun(input), expected);
+    assert.strictEqual(inputCode.value, expectedCode);
+    if (expectedCode === 0) assert.strictEqual(inputSite.value, 0);
+    else {
+        const sections = WebAssembly.Module.customSections(inputModule, 'sol.p43.provenance.v1');
+        assert.strictEqual(sections.length, 1);
+        const data = Buffer.from(sections[0]); let cursor = 0;
+        const take = n => { assert.ok(cursor + n <= data.length); const v = data.subarray(cursor, cursor+n); cursor += n; return v; };
+        const u = () => take(4).readUInt32LE(), text = () => take(u()).toString('utf8');
+        assert.strictEqual(take(4).toString('ascii'), 'P43P'); assert.strictEqual(u(), 1);
+        const n = u(), rows = [];
+        for (let i = 0; i < n; ++i) {
+            const h = take(4); assert.strictEqual(h.readUInt16LE(2), 0);
+            rows.push({tag:h[0], kind:h[1], path:text(), start:u(), end:u(), symbol:text(), ordinal:u()});
+        }
+        assert.strictEqual(cursor, data.length);
+        const row = rows[inputSite.value - 1], inputSource = fs.readFileSync(process.argv[7]);
+        assert.ok(row); assert.strictEqual(row.tag, 3); assert.strictEqual(row.kind, 0);
+        assert.strictEqual(row.path, 'main.sol');
+        assert.strictEqual(inputSource.subarray(row.start, row.end).toString(), '8 / n');
+        const guards = rows.filter(r => r.tag === 2 && r.path === 'main.sol'
+            && inputSource.subarray(r.start, r.end).toString().includes('function guard('));
+        assert.strictEqual(guards.length, 1); assert.strictEqual(row.symbol, guards[0].symbol);
+    }
+    console.log(`runtime input ${input}: ${expected}/${inputCode.value}/${inputSite.value}`);
+}
 ]=])
     set(node_command "$ENV{SOL_TEST_NODE_COMMAND}")
     execute_process(COMMAND ${node_command} "${TEST_DIR}/represented.js"
         "${TEST_DIR}/accept.wasm" "${TEST_DIR}/decline.wasm" "${TEST_DIR}/divide_zero.wasm"
         "${FIXTURE_DIR}/p44_guard_call/divide_zero/main.sol"
+        "${TEST_DIR}/runtime_input.wasm" "${runtime_input}/main.sol"
         RESULT_VARIABLE node_result OUTPUT_VARIABLE node_out ERROR_VARIABLE node_err)
     file(WRITE "${TEST_DIR}/node.stdout" "${node_out}")
     file(WRITE "${TEST_DIR}/node.stderr" "${node_err}")

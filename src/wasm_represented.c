@@ -1,5 +1,6 @@
 #include "wasm_represented.h"
 #include "mir_runtime_conventions_internal.h"
+#include "validated_ir_internal.h"
 
 #include <binaryen-c.h>
 #include <wasm.h>
@@ -988,15 +989,118 @@ static bool represented_owner_terminator(const SolMirMaterializedTerminator *ter
 /* Owner validation is deliberately the first dereference after request shape
  * checks.  It authenticates the exact P3.6 chain; the backend never accepts a
  * materialization or any predecessor as a substitute input. */
+static const SolMirOperationPatternTest *represented_pattern_test_for_instruction(
+    const SolWasmRepresentedBuildRequest *request, size_t instruction);
+
+typedef struct {
+    size_t callable, image, signature, local, activation;
+} RepresentedUnaryEntry;
+
+/* The enclosing lowered owner has already been validated.  Join the root,
+ * entry export and physical activation rather than inferring identity from a
+ * parameter slot or a symbol spelling. */
+static bool represented_unary_entry(const SolWasmRepresentedBuildRequest *request,
+    RepresentedUnaryEntry *out) {
+    const SolMirRuntimeLoweredProgram *owner = request->program;
+    const SolMirRuntimeConventions *c = owner->conventions;
+    const SolMirConcreteProgram *p = c->concrete;
+    const SolMirMaterialization *m = &p->materialization;
+    const SolMirLinkage *l = &p->linkage;
+    const SolIr *ir = p->program.ir;
+    if (p->program.root_count != 1 || p->program.roots[0].kind != SOL_MIR_PROGRAM_ROOT_ENTRY
+        || p->program.import_count != 0 || l->host_requirement_count != 0
+        || c->entry_count != 1 || l->entry_export_count != 1) return false;
+    const SolMirRuntimeEntry *entry = &c->entries[0];
+    if (entry->export_id >= l->entry_export_count || entry->callable >= l->callable_count
+        || entry->signature >= c->signature_count || entry->signature >= owner->signature_count)
+        return false;
+    const SolMirLinkageEntryExport *export = &l->entry_exports[entry->export_id];
+    const SolMirRuntimeSignature *signature = &c->signatures[entry->signature];
+    if (export->root_binding != entry->binding || export->callable != entry->callable
+        || strcmp(export->symbol.bytes, entry->symbol.bytes)
+        || entry->binding >= m->binding_count
+        || m->bindings[entry->binding].target_kind != SOL_MIR_MATERIALIZED_TARGET_INSTANCE
+        || m->bindings[entry->binding].instance != l->callables[entry->callable].instance
+        || signature->internal != entry->callable || signature->slots.count != 1
+        || !sol_mir_runtime_signature_is_owned_i64_scalars(c, signature)
+        || owner->signatures[entry->signature].state != SOL_MIR_RUNTIME_LOWERED_PRESENT
+        || owner->signatures[entry->signature].signature != entry->signature) return false;
+    size_t image_id = l->callables[entry->callable].instance;
+    if (image_id >= m->image_count) return false;
+    const SolMirMaterializedImage *image = &m->images[image_id];
+    size_t callable_id = p->program.roots[0].callable;
+    if (callable_id >= ir->callable_count || image->source_callable != callable_id
+        || entry->source.callable != callable_id || image->receiver != SOL_MIR_MATERIALIZED_NONE
+        || image->parameter_types.count != 1 || image->parameter_accesses.count != 1
+        || image->entry >= m->block_count) return false;
+    const SolIrCallable *callable = &ir->callables[callable_id];
+    if (callable->kind != SOL_IR_CALLABLE_FUNCTION || callable->receiver != SOL_IR_NONE
+        || callable->parameters.count != 1 || callable->parameters.offset >= ir->root_count
+        || !sol_ir_entry_is_owned_i64_scalars(ir, callable_id)) return false;
+    size_t source_local = ir->roots[callable->parameters.offset], local = SIZE_MAX, activation = SIZE_MAX;
+    for (size_t i = 0; i < image->locals.count; ++i) {
+        size_t id = image->locals.offset + i;
+        if (id >= m->local_count) return false;
+        const SolMirMaterializedLocal *candidate = &m->locals[id];
+        if (candidate->kind != SOL_MIR_MATERIALIZED_LOCAL_PARAMETER) continue;
+        if (local != SIZE_MAX || candidate->instance != image_id || candidate->ordinal != 0
+            || candidate->source_local != source_local || candidate->access != SOL_ACCESS_OWNED
+            || candidate->type >= p->layout.type_count
+            || p->layout.types[candidate->type].recipe
+                != c->signature_slots[signature->slots.offset].recipe) return false;
+        local = id;
+    }
+    if (local == SIZE_MAX) return false;
+    const SolMirMaterializedBlock *block = &m->blocks[image->entry];
+    for (size_t i = 0; i < block->instructions.count; ++i) {
+        size_t id = block->instructions.offset + i;
+        if (id >= m->instruction_count) return false;
+        if (m->instructions[id].kind != SOL_MIR_INST_PARAMETER_LIVE) continue;
+        if (activation != SIZE_MAX || m->instructions[id].local != local
+            || id >= owner->image_instruction_count
+            || owner->image_instructions[id].state != SOL_MIR_RUNTIME_LOWERED_PRESENT
+            || owner->image_instructions[id].image != image_id
+            || owner->image_instructions[id].instruction != id
+            || owner->image_instructions[id].block != image->entry
+            || owner->image_instructions[id].kind != SOL_MIR_INST_PARAMETER_LIVE) return false;
+        activation = id;
+    }
+    if (activation == SIZE_MAX) return false;
+    bool enum_test = false;
+    for (size_t i = 0; i < image->instructions.count; ++i) {
+        size_t id = image->instructions.offset + i;
+        if (id >= m->instruction_count) return false;
+        const SolMirMaterializedInstruction *item = &m->instructions[id];
+        if (item->kind != SOL_MIR_INST_PATTERN_TEST || item->source_pattern >= ir->pattern_count
+            || ir->patterns[item->source_pattern].kind != SOL_IR_PATTERN_VARIANT) continue;
+        const SolMirOperationPatternTest *test = represented_pattern_test_for_instruction(request, id);
+        if (!test || test->image != image_id || test->scrutinee >= m->temporary_count
+            || m->temporaries[test->scrutinee].type >= p->layout.type_count
+            || p->layout.types[m->temporaries[test->scrutinee].type].recipe != test->scrutinee_recipe
+            || test->scrutinee_recipe >= p->representation.recipe_count
+            || p->representation.recipes[test->scrutinee_recipe].kind != SOL_MIR_RECIPE_ENUM
+            || test->nodes.count == 0 || test->nodes.offset >= p->operations.pattern_node_count)
+            return false;
+        const SolMirOperationPatternNode *node = &p->operations.pattern_nodes[test->nodes.offset];
+        if (node->kind == SOL_MIR_OPERATION_PATTERN_SUM_TAG && node->path.count == 0
+            && node->recipe == test->scrutinee_recipe) enum_test = true;
+    }
+    if (!enum_test) return false;
+    *out = (RepresentedUnaryEntry){entry->callable, image_id, entry->signature, local, activation};
+    return true;
+}
+
 static bool represented_owner(const SolWasmRepresentedBuildRequest *request,
     SolWasmRepresentedUsage *usage) {
     const SolMirRuntimeLoweredProgram *owner = request->program;
     if (!sol_mir_runtime_lowered_program_validate(owner, NULL)) return false;
     for (size_t i = 0; i < owner->conventions->entry_count; ++i) {
         const SolMirRuntimeEntry *entry = &owner->conventions->entries[i];
-        if (entry->signature < owner->conventions->signature_count
-            && sol_mir_runtime_signature_is_owned_i64_scalars(owner->conventions,
-                &owner->conventions->signatures[entry->signature])) return false;
+        if (entry->signature >= owner->conventions->signature_count) return false;
+        if (owner->conventions->signatures[entry->signature].slots.count != 0) {
+            RepresentedUnaryEntry unary;
+            if (!represented_unary_entry(request, &unary)) return false;
+        }
     }
     const SolMirConcreteProgram *concrete = owner->conventions->concrete;
     const SolMirMaterialization *materialization = &concrete->materialization;
@@ -11784,14 +11888,22 @@ static bool represented_entry_packet_reset_emit(BinaryenModuleRef module, uint32
 static bool represented_entry_wrapper_emit(BinaryenModuleRef module,
     const SolMirRuntimeEntry *entry, const SolMirLinkage *linkage,
     const SolMirRuntimeConventions *conventions, uint32_t heap_base, bool panic_detail) {
-    if (entry->callable >= linkage->callable_count) return false;
-    const SolMirRuntimeSignature *signature = signature_for(conventions, entry->callable);
-    if (signature == NULL || signature->slots.count != 0) return false;
+    if (entry->callable >= linkage->callable_count
+        || entry->signature >= conventions->signature_count) return false;
+    const SolMirRuntimeSignature *signature = &conventions->signatures[entry->signature];
+    if (signature->origin != SOL_MIR_RUNTIME_SIGNATURE_INTERNAL
+        || signature->internal != entry->callable || signature->slots.count > 1) return false;
     BinaryenExpressionRef body_items[P44_ENTRY_WRAPPER_MAX_ITEMS]; size_t body_count = 0;
     if (!represented_entry_packet_reset_emit(module, heap_base, panic_detail, body_items,
             sizeof body_items / sizeof *body_items, &body_count)) return false;
+    BinaryenExpressionRef argument = NULL;
+    if (signature->slots.count == 1) {
+        argument = BinaryenLocalGet(module, 0, BinaryenTypeInt64());
+        if (argument == NULL) return false;
+    }
     BinaryenExpressionRef result = BinaryenReturn(module, BinaryenCall(module,
-        linkage->callables[entry->callable].symbol.bytes, NULL, 0, BinaryenTypeInt64()));
+        linkage->callables[entry->callable].symbol.bytes, argument ? &argument : NULL,
+        (BinaryenIndex)signature->slots.count, BinaryenTypeInt64()));
 #ifdef SOL_MIR_PLAN_TEST_HOOKS
     if (represented_test_callback_writeback_probe) {
         if (body_count >= P44_ENTRY_WRAPPER_MAX_ITEMS) return false;
@@ -11812,7 +11924,8 @@ static bool represented_entry_wrapper_emit(BinaryenModuleRef module,
     body_items[body_count++] = result;
     for (size_t i = 0; i < body_count; ++i)
         if (body_items[i] == NULL) return false;
-    if (BinaryenAddFunction(module, entry->symbol.bytes, BinaryenTypeNone(), BinaryenTypeInt64(),
+    if (BinaryenAddFunction(module, entry->symbol.bytes,
+            argument ? BinaryenTypeInt64() : BinaryenTypeNone(), BinaryenTypeInt64(),
             NULL, 0, BinaryenBlock(module, NULL, body_items, (BinaryenIndex)body_count,
                 BinaryenTypeNone())) == NULL)
         return false;
@@ -12203,7 +12316,8 @@ static bool represented_exports_match_provenance(RepresentedWireExports *exports
 /* Verify the intentionally narrow P4.3 physical envelope before passing the
  * bytes to Wasmtime.  Full instruction/type validation remains Wasmtime's job;
  * this parser owns the P4.3 section and import/table/start invariants. */
-static RepresentedWireValidation represented_module_shape_validate(const SolWasmBackendBytes *bytes) {
+static RepresentedWireValidation represented_module_shape_validate(const SolWasmBackendBytes *bytes,
+    const SolMirRuntimeConventions *expected) {
     static const uint8_t header[] = {0, 'a', 's', 'm', 1, 0, 0, 0};
     const uint8_t *cursor = bytes->bytes, *end = bytes->bytes + bytes->count;
     unsigned last_standard = 0, provenance_sections = 0, memory_sections = 0, table_sections = 0,
@@ -12214,6 +12328,8 @@ static RepresentedWireValidation represented_module_shape_validate(const SolWasm
     bool saw_provenance_payload = false, saw_exports_payload = false, provenance_has_panic = false;
     uint32_t table_function_type = 0;
     uint32_t function_types[REPRESENTED_WIRE_MAX_FUNCTIONS] = {0};
+    uint8_t type_arity[REPRESENTED_WIRE_MAX_FUNCTIONS] = {0};
+    uint32_t type_count = 0, expected_entries = 0;
     bool table_function_type_set = false;
     bool saw_memory_export = false, saw_code_export = false, saw_site_export = false;
     bool saw_panic_detail_offset_export = false, saw_panic_detail_length_export = false;
@@ -12260,6 +12376,30 @@ static RepresentedWireValidation represented_module_shape_validate(const SolWasm
             uint32_t count = 0;
             if (!represented_read_uleb32(&cursor, section_end, &count)
                 || count > REPRESENTED_WIRE_MAX_FUNCTIONS) goto invalid;
+            type_count = count;
+            for (uint32_t i = 0; i < count; ++i) {
+                uint32_t params = 0, results = 0;
+                if (cursor == section_end || *cursor++ != UINT8_C(0x60)
+                    || !represented_read_uleb32(&cursor, section_end, &params)
+                    || params > (size_t)(section_end - cursor)) goto invalid;
+                bool unary_i64 = params == 1 && *cursor == UINT8_C(0x7e);
+                for (uint32_t q = 0; q < params; ++q) {
+                    uint8_t type = *cursor++;
+                    if (type != 0x7f && type != 0x7e && type != 0x7d && type != 0x7c
+                        && type != 0x7b && type != 0x70 && type != 0x6f) goto invalid;
+                }
+                if (!represented_read_uleb32(&cursor, section_end, &results)
+                    || results > (size_t)(section_end - cursor)) goto invalid;
+                bool result_i64 = results == 1 && *cursor == UINT8_C(0x7e);
+                for (uint32_t q = 0; q < results; ++q) {
+                    uint8_t type = *cursor++;
+                    if (type != 0x7f && type != 0x7e && type != 0x7d && type != 0x7c
+                        && type != 0x7b && type != 0x70 && type != 0x6f) goto invalid;
+                }
+                type_arity[i] = result_i64 && params == 0 ? 0
+                    : result_i64 && unary_i64 ? 1 : UINT8_MAX;
+            }
+            if (cursor != section_end) goto invalid;
         } else if (id == 6) {
             if (!represented_read_uleb32(&cursor, section_end, &global_count)
                 || global_count > REPRESENTED_WIRE_MAX_FUNCTIONS) goto invalid;
@@ -12478,6 +12618,21 @@ static RepresentedWireValidation represented_module_shape_validate(const SolWasm
                     if (!test_probe && (!represented_name_prefix(name, name_count, "sol.e1.")
                             || entry_exports.count >= REPRESENTED_WIRE_MAX_FUNCTIONS)) goto invalid;
                     if (!test_probe) {
+                        if (ignored >= function_count || function_types[ignored] >= type_count
+                            || type_arity[function_types[ignored]] == UINT8_MAX) goto invalid;
+                        if (expected != NULL) {
+                            size_t matches = 0;
+                            for (size_t e = 0; e < expected->entry_count; ++e) {
+                                const SolMirRuntimeEntry *entry = &expected->entries[e];
+                                if (!represented_name_equal(name, name_count, entry->symbol.bytes)) continue;
+                                if (entry->signature >= expected->signature_count
+                                    || expected->signatures[entry->signature].slots.count
+                                        != type_arity[function_types[ignored]]) goto invalid;
+                                ++matches;
+                            }
+                            if (matches != 1) goto invalid;
+                            ++expected_entries;
+                        }
                         entry_exports.names[entry_exports.count] = name;
                         entry_exports.counts[entry_exports.count] = name_count;
                         ++entry_exports.count;
@@ -12538,7 +12693,8 @@ static RepresentedWireValidation represented_module_shape_validate(const SolWasm
             goto invalid;
         cursor = section_end;
     }
-    bool valid = provenance_sections == 1 && memory_sections == 1
+    bool valid = (expected == NULL || expected_entries == expected->entry_count)
+        && provenance_sections == 1 && memory_sections == 1
         && global_count >= 11 && global_type[7] == UINT8_C(0x7e) && !global_mutable[7]
         && global_initial[7] != 0 && global_type[8] == UINT8_C(0x7e) && global_mutable[8]
         && global_initial[8] == 0
@@ -12609,10 +12765,19 @@ invalid:
     return REPRESENTED_WIRE_INVALID;
 }
 
+#ifdef SOL_MIR_PLAN_TEST_HOOKS
+bool sol_wasm_represented_test_expected_wire(const SolWasmBackendBytes *bytes,
+    const SolMirRuntimeConventions *expected);
+bool sol_wasm_represented_test_expected_wire(const SolWasmBackendBytes *bytes,
+    const SolMirRuntimeConventions *expected) {
+    return represented_module_shape_validate(bytes, expected) == REPRESENTED_WIRE_VALID;
+}
+#endif
+
 SolWasmRepresentedResult sol_wasm_represented_validate(const SolWasmBackendBytes *bytes) {
     if (bytes == NULL || bytes->bytes == NULL || bytes->count == 0)
         return SOL_WASM_REPRESENTED_INVALID_ARGUMENT;
-    RepresentedWireValidation validation = represented_module_shape_validate(bytes);
+    RepresentedWireValidation validation = represented_module_shape_validate(bytes, NULL);
     if (validation == REPRESENTED_WIRE_ALLOCATION) return SOL_WASM_REPRESENTED_ALLOCATION_FAILED;
     if (validation != REPRESENTED_WIRE_VALID) return SOL_WASM_REPRESENTED_INVALID_INPUT;
     return wasmtime_validate(bytes) ? SOL_WASM_REPRESENTED_OK
@@ -12685,6 +12850,15 @@ SolWasmRepresentedResult sol_wasm_represented_build(
         if (!represented_function_local_count(request, i, signature_for(conventions, i), &locals)
             || !represented_add(usage.locals, locals, &usage.locals)) {
             diagnostic(diagnostics, "P4.3 represented local census overflowed");
+            return SOL_WASM_REPRESENTED_RESOURCE_EXHAUSTED;
+        }
+    }
+    for (size_t i = 0; i < conventions->entry_count; ++i) {
+        const SolMirRuntimeEntry *entry = &conventions->entries[i];
+        if (entry->signature >= conventions->signature_count
+            || !represented_add(usage.locals,
+                conventions->signatures[entry->signature].slots.count, &usage.locals)) {
+            diagnostic(diagnostics, "P4.3 represented entry local census overflowed");
             return SOL_WASM_REPRESENTED_RESOURCE_EXHAUSTED;
         }
     }
@@ -13105,7 +13279,7 @@ SolWasmRepresentedResult sol_wasm_represented_build(
         represented_accounting = NULL; return SOL_WASM_REPRESENTED_RESOURCE_EXHAUSTED;
     }
     SolWasmBackendBytes bytes = {(uint8_t *)serialized.binary, serialized.binaryBytes};
-    RepresentedWireValidation wire_validation = represented_module_shape_validate(&bytes);
+    RepresentedWireValidation wire_validation = represented_module_shape_validate(&bytes, conventions);
     if (wire_validation != REPRESENTED_WIRE_VALID
 #ifdef SOL_MIR_PLAN_TEST_HOOKS
         && !represented_test_inactive_payload_probe
