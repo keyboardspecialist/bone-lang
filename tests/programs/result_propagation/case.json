@@ -1,0 +1,45 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "succeeds",
+      "i64": [
+        36,
+        4
+      ],
+      "status": 0,
+      "stdout": "4\n",
+      "stderr": ""
+    },
+    {
+      "name": "first_error_propagates",
+      "i64": [
+        36,
+        0
+      ],
+      "status": 0,
+      "stdout": "-1\n",
+      "stderr": ""
+    },
+    {
+      "name": "second_error_propagates",
+      "i64": [
+        -36,
+        4
+      ],
+      "status": 0,
+      "stdout": "-2\n",
+      "stderr": ""
+    },
+    {
+      "name": "other_value",
+      "i64": [
+        100,
+        4
+      ],
+      "status": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    }
+  ]
+}

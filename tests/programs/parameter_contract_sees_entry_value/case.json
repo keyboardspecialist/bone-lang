@@ -1,0 +1,15 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "postcondition_uses_entry_parameter",
+      "i64": [
+        21,
+        0
+      ],
+      "status": 0,
+      "stdout": "42\n",
+      "stderr": ""
+    }
+  ]
+}

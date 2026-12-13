@@ -1,0 +1,35 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "predicate_divides_by_zero",
+      "i64": [
+        0,
+        1
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] refined_predicate_failure/main.sol:3:34: integer division by zero\n"
+    },
+    {
+      "name": "predicate_false",
+      "i64": [
+        200,
+        1
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-REFINEMENT-VIOLATION] refined_predicate_failure/main.sol:3:34: refined type predicate was not satisfied\n"
+    },
+    {
+      "name": "holds",
+      "i64": [
+        10,
+        1
+      ],
+      "status": 0,
+      "stdout": "1\n",
+      "stderr": ""
+    }
+  ]
+}

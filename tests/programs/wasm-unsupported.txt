@@ -15,5 +15,3 @@ conformance_e6
 example_expense_policy
 example_game_of_life
 
-# Result, enum and refined values
-example_unit_price_recovery

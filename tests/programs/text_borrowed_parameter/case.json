@@ -1,0 +1,25 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "borrowed_twice",
+      "i64": [
+        1,
+        0
+      ],
+      "status": 0,
+      "stdout": "11\n",
+      "stderr": ""
+    },
+    {
+      "name": "other_text",
+      "i64": [
+        0,
+        0
+      ],
+      "status": 0,
+      "stdout": "22\n",
+      "stderr": ""
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "three_shapes",
+      "i64": [
+        3,
+        4
+      ],
+      "status": 0,
+      "stdout": "30712\n",
+      "stderr": ""
+    }
+  ]
+}

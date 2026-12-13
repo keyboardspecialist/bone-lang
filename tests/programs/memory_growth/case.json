@@ -1,0 +1,25 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "small",
+      "i64": [
+        10,
+        0
+      ],
+      "status": 0,
+      "stdout": "20\n",
+      "stderr": ""
+    },
+    {
+      "name": "grows_linear_memory",
+      "i64": [
+        200000,
+        0
+      ],
+      "status": 0,
+      "stdout": "400000\n",
+      "stderr": ""
+    }
+  ]
+}

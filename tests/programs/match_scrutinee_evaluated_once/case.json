@@ -1,0 +1,35 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "first",
+      "i64": [
+        0,
+        4
+      ],
+      "status": 0,
+      "stdout": "25\n",
+      "stderr": ""
+    },
+    {
+      "name": "second",
+      "i64": [
+        1,
+        4
+      ],
+      "status": 0,
+      "stdout": "-25\n",
+      "stderr": ""
+    },
+    {
+      "name": "scrutinee_fails",
+      "i64": [
+        0,
+        0
+      ],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] match_scrutinee_evaluated_once/main.sol:17:26: integer division by zero\n"
+    }
+  ]
+}

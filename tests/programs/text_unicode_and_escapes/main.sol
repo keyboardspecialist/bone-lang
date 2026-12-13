@@ -1,0 +1,11 @@
+module programs.text_unicode_and_escapes
+
+function same(left: Text, right: Text) -> Int64 effects { pure } {
+    if left == right { return 1 } else { return 0 }
+}
+
+@entry
+public function launch(a: Int64, b: Int64) -> Int64 effects { pure } {
+    return same("café", "café") * 1000 + same("café", "cafe") * 100
+        + same("tab\there", "tab\there") * 10 + same("line\n", "line") + a + b
+}

@@ -117,6 +117,8 @@ add_library(sol_compiler STATIC
     $<$<BOOL:${SOL_ENABLE_WASM_BACKEND}>:src/wasm_represented.c>
     $<$<BOOL:${SOL_ENABLE_WASM_BACKEND}>:src/wasm_emit.c>
     $<$<BOOL:${SOL_ENABLE_WASM_BACKEND}>:src/wasm_emit_body.c>
+    $<$<BOOL:${SOL_ENABLE_WASM_BACKEND}>:src/wasm_emit_runtime.c>
+    $<$<BOOL:${SOL_ENABLE_WASM_BACKEND}>:src/wasm_emit_types.c>
     $<$<BOOL:${SOL_ENABLE_WASM_BACKEND}>:src/wasm_host.c>
 )
 

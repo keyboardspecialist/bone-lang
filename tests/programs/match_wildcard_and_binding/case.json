@@ -1,0 +1,25 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "guarded_wildcard",
+      "i64": [
+        -1,
+        5
+      ],
+      "status": 0,
+      "stdout": "-10\n",
+      "stderr": ""
+    },
+    {
+      "name": "binding_after_wildcard",
+      "i64": [
+        1,
+        5
+      ],
+      "status": 0,
+      "stdout": "50\n",
+      "stderr": ""
+    }
+  ]
+}

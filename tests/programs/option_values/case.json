@@ -1,0 +1,35 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "some_matches",
+      "i64": [
+        2,
+        4
+      ],
+      "status": 0,
+      "stdout": "11101\n",
+      "stderr": ""
+    },
+    {
+      "name": "none",
+      "i64": [
+        0,
+        4
+      ],
+      "status": 0,
+      "stdout": "11110\n",
+      "stderr": ""
+    },
+    {
+      "name": "equal_options",
+      "i64": [
+        2,
+        2
+      ],
+      "status": 0,
+      "stdout": "11000\n",
+      "stderr": ""
+    }
+  ]
+}

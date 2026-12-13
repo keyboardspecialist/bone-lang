@@ -6,29 +6,16 @@
 #include <string.h>
 
 /*
- * Module-level half of the Sol -> Wasm emitter: the instance worklist, static
- * data, the runtime routines every module carries (failure protocol, call
- * depth, allocation, checked arithmetic), entry wrappers, and serialization.
- * The lowering of Sol constructs lives in wasm_emit_body.c.
+ * Module-level part of the Sol -> Wasm emitter: the instance worklist, static
+ * data, entry wrappers, and serialization. The runtime routines every module
+ * carries live in wasm_emit_runtime.c, concrete types and structural equality
+ * in wasm_emit_types.c, and the lowering of Sol constructs in wasm_emit_body.c.
  */
 
 #define GLOBAL_DEPTH SOL_WASM_GLOBAL_DEPTH
-#define GLOBAL_HEAP "sol.heap"
-#define MEMORY_NAME "memory"
+#define GLOBAL_HEAP SOL_WASM_GLOBAL_HEAP
 #define WASM_PAGE_BYTES 65536u
 #define DEFAULT_MEMORY_PAGE_LIMIT 16384u
-
-static const char *const runtime_names[SOL_WASM_RUNTIME_COUNT] = {
-    [SOL_WASM_RUNTIME_FAIL] = "sol.fail",
-    [SOL_WASM_RUNTIME_ENTER] = "sol.enter",
-    [SOL_WASM_RUNTIME_ALLOC] = "sol.alloc",
-    [SOL_WASM_RUNTIME_ADD] = "sol.add",
-    [SOL_WASM_RUNTIME_SUB] = "sol.sub",
-    [SOL_WASM_RUNTIME_MUL] = "sol.mul",
-    [SOL_WASM_RUNTIME_DIV] = "sol.div",
-    [SOL_WASM_RUNTIME_REM] = "sol.rem",
-    [SOL_WASM_RUNTIME_NEG] = "sol.neg",
-};
 
 void sol_wasm_module_init(SolWasmModule *module) {
     if (module != NULL) memset(module, 0, sizeof(*module));
@@ -74,8 +61,23 @@ SolWasmExpr sol_wasm_i64(SolWasmEmitter *emitter, int64_t value) {
     return BinaryenConst(emitter->module, BinaryenLiteralInt64(value));
 }
 
-static SolWasmExpr offset_i32(SolWasmEmitter *emitter, size_t offset) {
+SolWasmExpr sol_wasm_offset(SolWasmEmitter *emitter, size_t offset) {
     return sol_wasm_i32(emitter, offset > INT32_MAX ? INT32_MAX : (int32_t)offset);
+}
+
+static SolWasmExpr address_of(SolWasmEmitter *emitter, SolWasmExpr object) {
+    return BinaryenUnary(emitter->module, BinaryenWrapInt64(), object);
+}
+
+SolWasmExpr sol_wasm_load(SolWasmEmitter *emitter, SolWasmExpr object, size_t slot) {
+    return BinaryenLoad(emitter->module, 8, false, (uint32_t)(8 * slot), 0,
+        BinaryenTypeInt64(), address_of(emitter, object), SOL_WASM_MEMORY);
+}
+
+SolWasmExpr sol_wasm_store(SolWasmEmitter *emitter, SolWasmExpr object, size_t slot,
+    SolWasmExpr value) {
+    return BinaryenStore(emitter->module, 8, (uint32_t)(8 * slot), 0,
+        address_of(emitter, object), value, BinaryenTypeInt64(), SOL_WASM_MEMORY);
 }
 
 bool sol_wasm_list_push(SolWasmEmitter *emitter, SolWasmExprList *list, SolWasmExpr item) {
@@ -158,6 +160,28 @@ size_t sol_wasm_static_text(SolWasmEmitter *emitter, const char *bytes, size_t l
     return address;
 }
 
+size_t sol_wasm_static_tag(SolWasmEmitter *emitter, size_t tag) {
+    if (tag >= emitter->tag_object_count) {
+        size_t count = tag + 1;
+        size_t *objects = count > SIZE_MAX / sizeof(*objects) ? NULL
+            : realloc(emitter->tag_objects, count * sizeof(*objects));
+        if (objects == NULL) {
+            (void)sol_wasm_internal_error(emitter, "out of memory");
+            return 0;
+        }
+        for (size_t index = emitter->tag_object_count; index < count; ++index) {
+            objects[index] = 0;
+        }
+        emitter->tag_objects = objects;
+        emitter->tag_object_count = count;
+    }
+    if (emitter->tag_objects[tag] == 0 && data_reserve(emitter, 8)) {
+        emitter->tag_objects[tag] = SOL_WASM_STATIC_BASE + emitter->data_length;
+        data_put_i64(emitter, (uint64_t)tag);
+    }
+    return emitter->tag_objects[tag];
+}
+
 /* Instances */
 
 const char *sol_wasm_instance(SolWasmEmitter *emitter, SolIrCallableId callable) {
@@ -200,6 +224,8 @@ static void emit_instance(SolWasmEmitter *emitter, size_t index) {
         .callable = callable,
         .parameter_count = (BinaryenIndex)callable->parameters.count,
         .contract_result = SOL_WASM_NO_LOCAL,
+        .refinement_self = SOL_WASM_NO_LOCAL,
+        .cells = SOL_WASM_NO_LOCAL,
     };
     function.local_slots = ir->local_count == 0 ? NULL
         : malloc(ir->local_count * sizeof(*function.local_slots));
@@ -255,295 +281,6 @@ done:
     free(function.local_slots);
 }
 
-/* Failure protocol */
-
-const char *sol_wasm_runtime(SolWasmEmitter *emitter, SolWasmRuntime routine) {
-    emitter->runtime_used[routine] = true;
-    return runtime_names[routine];
-}
-
-static SolWasmExpr fail_call(SolWasmEmitter *emitter, SolInterpreterCode code,
-    SolWasmExpr start, SolWasmExpr end, SolWasmExpr message) {
-    SolWasmExpr operands[4] = {sol_wasm_i32(emitter, (int32_t)code), start, end, message};
-    SolWasmExpr children[2] = {
-        BinaryenCall(emitter->module, sol_wasm_runtime(emitter, SOL_WASM_RUNTIME_FAIL),
-            operands, 4, BinaryenTypeNone()),
-        BinaryenUnreachable(emitter->module),
-    };
-    return BinaryenBlock(emitter->module, NULL, children, 2, BinaryenTypeUnreachable());
-}
-
-SolWasmExpr sol_wasm_fail_text(SolWasmEmitter *emitter, SolInterpreterCode code,
-    SolSpan span, SolWasmExpr message) {
-    return fail_call(emitter, code, offset_i32(emitter, span.start),
-        offset_i32(emitter, span.end), message);
-}
-
-SolWasmExpr sol_wasm_fail(SolWasmEmitter *emitter, SolInterpreterCode code,
-    SolSpan span, const char *message) {
-    return sol_wasm_fail_text(emitter, code, span, sol_wasm_i64(emitter,
-        (int64_t)sol_wasm_static_text(emitter, message, strlen(message))));
-}
-
-/* Runtime routines */
-
-static BinaryenType type_of(const BinaryenType *types, size_t count) {
-    BinaryenType copy[4];
-    memcpy(copy, types, count * sizeof(*copy));
-    return BinaryenTypeCreate(copy, (BinaryenIndex)count);
-}
-
-static SolWasmExpr local_get(SolWasmEmitter *emitter, BinaryenIndex index, BinaryenType type) {
-    return BinaryenLocalGet(emitter->module, index, type);
-}
-
-static SolWasmExpr binary(SolWasmEmitter *emitter, BinaryenOp op,
-    SolWasmExpr left, SolWasmExpr right) {
-    return BinaryenBinary(emitter->module, op, left, right);
-}
-
-/* (code, span start, span end, message): publish the failure, then trap. */
-static void define_fail(SolWasmEmitter *emitter) {
-    BinaryenModuleRef module = emitter->module;
-    const BinaryenType i32 = BinaryenTypeInt32();
-    const BinaryenType i64 = BinaryenTypeInt64();
-    SolWasmExpr body[5] = {
-        BinaryenGlobalSet(module, SOL_WASM_EXPORT_FAILURE_CODE, local_get(emitter, 0, i32)),
-        BinaryenGlobalSet(module, SOL_WASM_EXPORT_FAILURE_SPAN_START,
-            local_get(emitter, 1, i32)),
-        BinaryenGlobalSet(module, SOL_WASM_EXPORT_FAILURE_SPAN_END,
-            local_get(emitter, 2, i32)),
-        BinaryenGlobalSet(module, SOL_WASM_EXPORT_FAILURE_MESSAGE,
-            local_get(emitter, 3, i64)),
-        BinaryenUnreachable(module),
-    };
-    (void)BinaryenAddFunction(module, runtime_names[SOL_WASM_RUNTIME_FAIL],
-        type_of((BinaryenType[]){i32, i32, i32, i64}, 4), BinaryenTypeNone(), NULL, 0,
-        BinaryenBlock(module, NULL, body, 5, BinaryenTypeUnreachable()));
-}
-
-/*
- * (span start, span end): the interpreter's call-depth check, made by the
- * caller once its arguments are evaluated. The callee leaves in its epilogue.
- */
-static void define_enter(SolWasmEmitter *emitter) {
-    BinaryenModuleRef module = emitter->module;
-    const BinaryenType i32 = BinaryenTypeInt32();
-    const BinaryenType i64 = BinaryenTypeInt64();
-    static const char message[] = "call depth limit exceeded";
-    SolWasmExpr body[2] = {
-        BinaryenIf(module,
-            binary(emitter, BinaryenGeUInt64(), BinaryenGlobalGet(module, GLOBAL_DEPTH, i64),
-                BinaryenGlobalGet(module, SOL_WASM_EXPORT_CALL_DEPTH_LIMIT, i64)),
-            fail_call(emitter, SOL_INTERPRETER_CALL_DEPTH_LIMIT, local_get(emitter, 0, i32),
-                local_get(emitter, 1, i32), sol_wasm_i64(emitter,
-                    (int64_t)sol_wasm_static_text(emitter, message, sizeof(message) - 1))),
-            NULL),
-        BinaryenGlobalSet(module, GLOBAL_DEPTH, binary(emitter, BinaryenAddInt64(),
-            BinaryenGlobalGet(module, GLOBAL_DEPTH, i64), sol_wasm_i64(emitter, 1))),
-    };
-    (void)BinaryenAddFunction(module, runtime_names[SOL_WASM_RUNTIME_ENTER],
-        type_of((BinaryenType[]){i32, i32}, 2), BinaryenTypeNone(), NULL, 0,
-        BinaryenBlock(module, NULL, body, 2, BinaryenTypeNone()));
-}
-
-/*
- * (size) -> address: bump allocation of 8-aligned storage. Memory grows on
- * demand; reaching the module's maximum is a Sol failure, not a bare trap.
- */
-static void define_alloc(SolWasmEmitter *emitter) {
-    BinaryenModuleRef module = emitter->module;
-    const BinaryenType i64 = BinaryenTypeInt64();
-    enum { SIZE, ADDRESS, END, MEMORY_END };
-    SolSpan nowhere = {0, 0};
-    static const char message[] = "Wasm memory limit exceeded";
-    SolWasmExpr grow_pages = BinaryenUnary(module, BinaryenWrapInt64(),
-        binary(emitter, BinaryenShrUInt64(),
-            binary(emitter, BinaryenAddInt64(),
-                binary(emitter, BinaryenSubInt64(), local_get(emitter, END, i64),
-                    local_get(emitter, MEMORY_END, i64)),
-                sol_wasm_i64(emitter, WASM_PAGE_BYTES - 1)),
-            sol_wasm_i64(emitter, 16)));
-    SolWasmExpr body[7] = {
-        BinaryenIf(module,
-            binary(emitter, BinaryenGtUInt64(), local_get(emitter, SIZE, i64),
-                sol_wasm_i64(emitter, (int64_t)UINT32_MAX)),
-            sol_wasm_fail(emitter, SOL_INTERPRETER_VALUE_LIMIT, nowhere, message), NULL),
-        BinaryenLocalSet(module, ADDRESS, BinaryenGlobalGet(module, GLOBAL_HEAP, i64)),
-        BinaryenLocalSet(module, END, binary(emitter, BinaryenAddInt64(),
-            local_get(emitter, ADDRESS, i64),
-            binary(emitter, BinaryenAndInt64(),
-                binary(emitter, BinaryenAddInt64(), local_get(emitter, SIZE, i64),
-                    sol_wasm_i64(emitter, 7)),
-                sol_wasm_i64(emitter, -8)))),
-        BinaryenLocalSet(module, MEMORY_END, binary(emitter, BinaryenShlInt64(),
-            BinaryenUnary(module, BinaryenExtendUInt32(),
-                BinaryenMemorySize(module, MEMORY_NAME, false)),
-            sol_wasm_i64(emitter, 16))),
-        BinaryenIf(module,
-            binary(emitter, BinaryenGtUInt64(), local_get(emitter, END, i64),
-                local_get(emitter, MEMORY_END, i64)),
-            BinaryenIf(module,
-                binary(emitter, BinaryenEqInt32(),
-                    BinaryenMemoryGrow(module, grow_pages, MEMORY_NAME, false),
-                    sol_wasm_i32(emitter, -1)),
-                sol_wasm_fail(emitter, SOL_INTERPRETER_VALUE_LIMIT, nowhere, message),
-                NULL),
-            NULL),
-        BinaryenGlobalSet(module, GLOBAL_HEAP, local_get(emitter, END, i64)),
-        local_get(emitter, ADDRESS, i64),
-    };
-    (void)BinaryenAddFunction(module, runtime_names[SOL_WASM_RUNTIME_ALLOC],
-        type_of((BinaryenType[]){i64}, 1), i64,
-        (BinaryenType[]){i64, i64, i64}, 3, BinaryenBlock(module, NULL, body, 7, i64));
-    (void)BinaryenAddFunctionExport(module, runtime_names[SOL_WASM_RUNTIME_ALLOC],
-        SOL_WASM_EXPORT_ALLOC);
-}
-
-static const char overflow_message[] = "checked Int64 arithmetic overflow";
-
-/* Failure whose span arrives in the routine's two trailing i32 parameters. */
-static SolWasmExpr fail_at_parameters(SolWasmEmitter *emitter, SolInterpreterCode code,
-    BinaryenIndex start, const char *message) {
-    return fail_call(emitter, code, local_get(emitter, start, BinaryenTypeInt32()),
-        local_get(emitter, start + 1, BinaryenTypeInt32()), sol_wasm_i64(emitter,
-            (int64_t)sol_wasm_static_text(emitter, message, strlen(message))));
-}
-
-/* (left, right, span start, span end) -> left op right, or an overflow failure. */
-static void define_add_sub(SolWasmEmitter *emitter, SolWasmRuntime routine) {
-    BinaryenModuleRef module = emitter->module;
-    const BinaryenType i32 = BinaryenTypeInt32();
-    const BinaryenType i64 = BinaryenTypeInt64();
-    enum { LEFT, RIGHT, SPAN, SPAN_END, RESULT };
-    bool add = routine == SOL_WASM_RUNTIME_ADD;
-    /* add overflows iff both operands differ in sign from the result;
-       sub iff the operands differ in sign and so do left and the result. */
-    SolWasmExpr sign = binary(emitter, BinaryenAndInt64(),
-        binary(emitter, BinaryenXorInt64(), local_get(emitter, LEFT, i64),
-            local_get(emitter, add ? RESULT : RIGHT, i64)),
-        binary(emitter, BinaryenXorInt64(), local_get(emitter, add ? RIGHT : LEFT, i64),
-            local_get(emitter, RESULT, i64)));
-    SolWasmExpr body[3] = {
-        BinaryenLocalSet(module, RESULT, binary(emitter,
-            add ? BinaryenAddInt64() : BinaryenSubInt64(),
-            local_get(emitter, LEFT, i64), local_get(emitter, RIGHT, i64))),
-        BinaryenIf(module,
-            binary(emitter, BinaryenLtSInt64(), sign, sol_wasm_i64(emitter, 0)),
-            fail_at_parameters(emitter, SOL_INTERPRETER_INTEGER_OVERFLOW, SPAN,
-                overflow_message), NULL),
-        local_get(emitter, RESULT, i64),
-    };
-    (void)BinaryenAddFunction(module, runtime_names[routine],
-        type_of((BinaryenType[]){i64, i64, i32, i32}, 4), i64,
-        (BinaryenType[]){i64}, 1, BinaryenBlock(module, NULL, body, 3, i64));
-}
-
-static void define_mul(SolWasmEmitter *emitter) {
-    BinaryenModuleRef module = emitter->module;
-    const BinaryenType i32 = BinaryenTypeInt32();
-    const BinaryenType i64 = BinaryenTypeInt64();
-    enum { LEFT, RIGHT, SPAN, SPAN_END, RESULT };
-    /* With left == -1 the division below could itself overflow, so that case
-       is decided directly: only -1 * INT64_MIN overflows. */
-    SolWasmExpr overflowed = BinaryenIf(module,
-        binary(emitter, BinaryenEqInt64(), local_get(emitter, LEFT, i64),
-            sol_wasm_i64(emitter, -1)),
-        binary(emitter, BinaryenEqInt64(), local_get(emitter, RIGHT, i64),
-            sol_wasm_i64(emitter, INT64_MIN)),
-        binary(emitter, BinaryenNeInt64(),
-            binary(emitter, BinaryenDivSInt64(), local_get(emitter, RESULT, i64),
-                local_get(emitter, LEFT, i64)),
-            local_get(emitter, RIGHT, i64)));
-    SolWasmExpr body[4] = {
-        BinaryenIf(module,
-            BinaryenUnary(module, BinaryenEqZInt64(), local_get(emitter, LEFT, i64)),
-            BinaryenReturn(module, sol_wasm_i64(emitter, 0)), NULL),
-        BinaryenLocalSet(module, RESULT, binary(emitter, BinaryenMulInt64(),
-            local_get(emitter, LEFT, i64), local_get(emitter, RIGHT, i64))),
-        BinaryenIf(module, overflowed,
-            fail_at_parameters(emitter, SOL_INTERPRETER_INTEGER_OVERFLOW, SPAN,
-                overflow_message), NULL),
-        local_get(emitter, RESULT, i64),
-    };
-    (void)BinaryenAddFunction(module, runtime_names[SOL_WASM_RUNTIME_MUL],
-        type_of((BinaryenType[]){i64, i64, i32, i32}, 4), i64,
-        (BinaryenType[]){i64}, 1, BinaryenBlock(module, NULL, body, 4, i64));
-}
-
-static void define_div_rem(SolWasmEmitter *emitter, SolWasmRuntime routine) {
-    BinaryenModuleRef module = emitter->module;
-    const BinaryenType i32 = BinaryenTypeInt32();
-    const BinaryenType i64 = BinaryenTypeInt64();
-    enum { LEFT, RIGHT, SPAN, SPAN_END };
-    SolWasmExpr body[3] = {
-        BinaryenIf(module,
-            BinaryenUnary(module, BinaryenEqZInt64(), local_get(emitter, RIGHT, i64)),
-            fail_at_parameters(emitter, SOL_INTERPRETER_DIVISION_BY_ZERO, SPAN,
-                "integer division by zero"), NULL),
-        BinaryenIf(module,
-            binary(emitter, BinaryenAndInt32(),
-                binary(emitter, BinaryenEqInt64(), local_get(emitter, LEFT, i64),
-                    sol_wasm_i64(emitter, INT64_MIN)),
-                binary(emitter, BinaryenEqInt64(), local_get(emitter, RIGHT, i64),
-                    sol_wasm_i64(emitter, -1))),
-            fail_at_parameters(emitter, SOL_INTERPRETER_INTEGER_OVERFLOW, SPAN,
-                overflow_message), NULL),
-        binary(emitter,
-            routine == SOL_WASM_RUNTIME_DIV ? BinaryenDivSInt64() : BinaryenRemSInt64(),
-            local_get(emitter, LEFT, i64), local_get(emitter, RIGHT, i64)),
-    };
-    (void)BinaryenAddFunction(module, runtime_names[routine],
-        type_of((BinaryenType[]){i64, i64, i32, i32}, 4), i64, NULL, 0,
-        BinaryenBlock(module, NULL, body, 3, i64));
-}
-
-/* (operand, span start, span end) -> -operand, or an overflow failure. */
-static void define_neg(SolWasmEmitter *emitter) {
-    BinaryenModuleRef module = emitter->module;
-    const BinaryenType i32 = BinaryenTypeInt32();
-    const BinaryenType i64 = BinaryenTypeInt64();
-    enum { OPERAND, SPAN, SPAN_END };
-    SolWasmExpr body[2] = {
-        BinaryenIf(module,
-            binary(emitter, BinaryenEqInt64(), local_get(emitter, OPERAND, i64),
-                sol_wasm_i64(emitter, INT64_MIN)),
-            fail_at_parameters(emitter, SOL_INTERPRETER_INTEGER_OVERFLOW, SPAN,
-                "invalid unary operation"), NULL),
-        binary(emitter, BinaryenSubInt64(), sol_wasm_i64(emitter, 0),
-            local_get(emitter, OPERAND, i64)),
-    };
-    (void)BinaryenAddFunction(module, runtime_names[SOL_WASM_RUNTIME_NEG],
-        type_of((BinaryenType[]){i64, i32, i32}, 3), i64, NULL, 0,
-        BinaryenBlock(module, NULL, body, 2, i64));
-}
-
-static void define_runtime(SolWasmEmitter *emitter) {
-    /* Entry wrappers always need these three; sol_alloc is also an export. */
-    emitter->runtime_used[SOL_WASM_RUNTIME_FAIL] = true;
-    emitter->runtime_used[SOL_WASM_RUNTIME_ENTER] = true;
-    emitter->runtime_used[SOL_WASM_RUNTIME_ALLOC] = true;
-    for (int routine = 0; routine < SOL_WASM_RUNTIME_COUNT; ++routine) {
-        if (!emitter->runtime_used[routine]) continue;
-        switch ((SolWasmRuntime)routine) {
-            case SOL_WASM_RUNTIME_FAIL: define_fail(emitter); break;
-            case SOL_WASM_RUNTIME_ENTER: define_enter(emitter); break;
-            case SOL_WASM_RUNTIME_ALLOC: define_alloc(emitter); break;
-            case SOL_WASM_RUNTIME_ADD:
-            case SOL_WASM_RUNTIME_SUB:
-                define_add_sub(emitter, (SolWasmRuntime)routine);
-                break;
-            case SOL_WASM_RUNTIME_MUL: define_mul(emitter); break;
-            case SOL_WASM_RUNTIME_DIV:
-            case SOL_WASM_RUNTIME_REM:
-                define_div_rem(emitter, (SolWasmRuntime)routine);
-                break;
-            case SOL_WASM_RUNTIME_NEG: define_neg(emitter); break;
-            case SOL_WASM_RUNTIME_COUNT: break;
-        }
-    }
-}
-
 /* Entry points */
 
 static bool entry_supported(SolWasmEmitter *emitter, const SolIrCallable *callable) {
@@ -584,10 +321,10 @@ static void define_entry(SolWasmEmitter *emitter, SolIrCallableId callable_id,
     }
     for (size_t index = 0; index < count; ++index) {
         types[index] = i64;
-        arguments[index] = local_get(emitter, (BinaryenIndex)index, i64);
+        arguments[index] = BinaryenLocalGet(module, (BinaryenIndex)index, i64);
     }
     SolWasmExpr span[2] = {
-        offset_i32(emitter, callable->span.start), offset_i32(emitter, callable->span.end),
+        sol_wasm_offset(emitter, callable->span.start), sol_wasm_offset(emitter, callable->span.end),
     };
     SolWasmExpr body[8] = {
         BinaryenGlobalSet(module, GLOBAL_HEAP, sol_wasm_i64(emitter, (int64_t)heap_base)),
@@ -596,7 +333,7 @@ static void define_entry(SolWasmEmitter *emitter, SolIrCallableId callable_id,
         BinaryenGlobalSet(module, SOL_WASM_EXPORT_FAILURE_SPAN_START, sol_wasm_i32(emitter, 0)),
         BinaryenGlobalSet(module, SOL_WASM_EXPORT_FAILURE_SPAN_END, sol_wasm_i32(emitter, 0)),
         BinaryenGlobalSet(module, SOL_WASM_EXPORT_FAILURE_MESSAGE, sol_wasm_i64(emitter, 0)),
-        BinaryenCall(module, runtime_names[SOL_WASM_RUNTIME_ENTER], span, 2,
+        BinaryenCall(module, sol_wasm_runtime(emitter, SOL_WASM_RUNTIME_ENTER), span, 2,
             BinaryenTypeNone()),
         BinaryenCall(module, sol_wasm_instance(emitter, callable_id), arguments,
             (BinaryenIndex)count, i64),
@@ -655,7 +392,7 @@ static void define_memory(SolWasmEmitter *emitter, size_t heap_base) {
     BinaryenIndex segments = emitter->data_length == 0 ? 0 : 1;
     BinaryenSetMemory(emitter->module, (BinaryenIndex)initial, limit,
         SOL_WASM_EXPORT_MEMORY, names, datas, passive, offsets, sizes, segments,
-        false, false, MEMORY_NAME);
+        false, false, SOL_WASM_MEMORY);
 }
 
 static void emitter_free(SolWasmEmitter *emitter) {
@@ -663,6 +400,8 @@ static void emitter_free(SolWasmEmitter *emitter) {
         free(emitter->instances[index].type_arguments);
     }
     free(emitter->instances);
+    sol_wasm_types_free(emitter);
+    free(emitter->tag_objects);
     free(emitter->texts);
     free(emitter->data);
     if (emitter->module != NULL) BinaryenModuleDispose(emitter->module);
@@ -693,10 +432,12 @@ bool sol_wasm_emit(
             (void)sol_wasm_instance(&emitter, request->entries[index]);
         }
     }
-    while (emitter.next_instance < emitter.instance_count) {
-        emit_instance(&emitter, emitter.next_instance++);
-    }
-    define_runtime(&emitter);
+    do {
+        while (emitter.next_instance < emitter.instance_count) {
+            emit_instance(&emitter, emitter.next_instance++);
+        }
+    } while (sol_wasm_define_equalities(&emitter));
+    sol_wasm_define_runtime(&emitter);
 
     /* All static data is known now; the heap starts right after it. */
     size_t heap_base = (SOL_WASM_STATIC_BASE + emitter.data_length + 7) & ~(size_t)7;

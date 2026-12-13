@@ -1,0 +1,15 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "call_and_literal_roots",
+      "i64": [
+        1,
+        2
+      ],
+      "status": 0,
+      "stdout": "22103\n",
+      "stderr": ""
+    }
+  ]
+}

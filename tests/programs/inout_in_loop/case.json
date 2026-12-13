@@ -1,0 +1,25 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "two_inout_arguments",
+      "i64": [
+        0,
+        10
+      ],
+      "status": 0,
+      "stdout": "5510\n",
+      "stderr": ""
+    },
+    {
+      "name": "loop_never_runs",
+      "i64": [
+        5,
+        0
+      ],
+      "status": 0,
+      "stdout": "500\n",
+      "stderr": ""
+    }
+  ]
+}

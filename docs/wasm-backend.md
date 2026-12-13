@@ -49,7 +49,9 @@ Every Sol value is one Wasm `i64`.
 | function value | pointer to `[function-table index][bound receiver, if any]` |
 
 Heap objects are immutable once constructed, so copies, moves and shared
-borrows all pass the same `i64`. Mutation is expressed on locals:
+borrows all pass the same `i64`. A value without a payload (`none`, a
+field-less enum variant) is one shared static object per tag. Mutation is
+expressed on locals:
 
 - `var` locals are Wasm locals.
 - Assigning through a place (`p.x = v`, `t.0 += 1`) rebuilds the objects along
@@ -57,7 +59,10 @@ borrows all pass the same `i64`. Mutation is expressed on locals:
 - An `inout` argument is passed as a pointer to an 8-byte cell. The caller
   stores the current value of the argument place in the cell, calls, then
   assigns the cell's value back to the place. If the call fails, nothing is
-  written back because the whole entry call is abandoned.
+  written back because the whole entry call is abandoned. The callee works on
+  a local copy and stores it to the cell in its epilogue. A function allocates
+  the cells for all its call sites once per activation, so a loop around an
+  `inout` call does not grow the heap.
 
 Equality is structural and type-directed: the backend emits one comparison
 helper per concrete type on demand.
@@ -87,7 +92,10 @@ first for methods). The body is compiled inside a result block so `return` and
 Contracts follow the interpreter: `requires` is checked on entry, `old(...)`
 snapshots are captured after preconditions pass, `ensures` is checked on every
 normal exit, and a refined type's predicate is checked at construction.
-`invariant` and `decreases` are not executed.
+`invariant` and `decreases` are not executed. The interpreter evaluates
+contracts against a copy of the arguments taken on entry (refreshed for `inout`
+parameters after the body); the function keeps entry copies of its other
+parameters for its `ensures` clauses to the same effect.
 
 Function values and callbacks are called through the function table with
 `call_indirect`.

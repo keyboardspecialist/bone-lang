@@ -1,0 +1,35 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "frozen",
+      "i64": [
+        100,
+        -1
+      ],
+      "status": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    },
+    {
+      "name": "verified_owner",
+      "i64": [
+        100,
+        1
+      ],
+      "status": 0,
+      "stdout": "100\n",
+      "stderr": ""
+    },
+    {
+      "name": "unverified_owner",
+      "i64": [
+        100,
+        0
+      ],
+      "status": 0,
+      "stdout": "57\n",
+      "stderr": ""
+    }
+  ]
+}

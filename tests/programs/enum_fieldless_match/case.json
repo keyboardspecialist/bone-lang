@@ -1,0 +1,45 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "no_turns",
+      "i64": [
+        0,
+        0
+      ],
+      "status": 0,
+      "stdout": "101\n",
+      "stderr": ""
+    },
+    {
+      "name": "one_turn",
+      "i64": [
+        1,
+        0
+      ],
+      "status": 0,
+      "stdout": "2\n",
+      "stderr": ""
+    },
+    {
+      "name": "six_turns",
+      "i64": [
+        6,
+        0
+      ],
+      "status": 0,
+      "stdout": "3\n",
+      "stderr": ""
+    },
+    {
+      "name": "full_circles",
+      "i64": [
+        8,
+        0
+      ],
+      "status": 0,
+      "stdout": "101\n",
+      "stderr": ""
+    }
+  ]
+}

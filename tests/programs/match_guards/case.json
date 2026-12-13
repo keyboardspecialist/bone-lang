@@ -1,0 +1,35 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "first_guard",
+      "i64": [
+        5,
+        3
+      ],
+      "status": 0,
+      "stdout": "30\n",
+      "stderr": ""
+    },
+    {
+      "name": "second_guard",
+      "i64": [
+        3,
+        3
+      ],
+      "status": 0,
+      "stdout": "20\n",
+      "stderr": ""
+    },
+    {
+      "name": "guards_fall_through",
+      "i64": [
+        1,
+        3
+      ],
+      "status": 0,
+      "stdout": "10\n",
+      "stderr": ""
+    }
+  ]
+}
