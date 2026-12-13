@@ -1,6 +1,6 @@
 # Failure
 
-**Status: design, not implemented.** This replaces the built-in `Result` and
+**Status: design agreed, not implemented.** This replaces the built-in `Result` and
 `Option` types. It is built after the old Wasm pipeline is removed
 (ROADMAP.md, step 5).
 

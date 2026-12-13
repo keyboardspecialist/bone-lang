@@ -150,13 +150,13 @@ Left over:
 Precondition: step 4 is done, and every program the old `sol emit-wasm` tests
 compile is in the corpus and passes under the new backend.
 
-1. Tag the last published commit of the old pipeline as `mir-pipeline-final`
-   (done locally, at `242db4c`) and push the tag.
-2. Delete `src/mir*.c`, `src/wasm_scalar.c`, `src/wasm_represented.c`,
+1. Delete `src/mir*.c`, `src/wasm_scalar.c`, `src/wasm_represented.c`,
    `src/wasm_checked_i64.c`, `src/emit_wasm_cli.c`, their headers, the
    `sol emit-wasm` command, and their tests (`tests/mir_*`, `tests/wasm_*`,
-   the emit CLI tests, and conformance fixtures used only by them, after their
-   programs have moved into the corpus).
+   the emit CLI tests, and conformance fixtures used only by them; their
+   programs are already in the corpus as `legacy_*` cases).
+2. Update the documents and the Wasm example that still describe
+   `sol emit-wasm`.
 3. Remove the remaining test hooks from the front end and the public headers.
 
 This removes roughly 90,000 lines of compiler and a similar amount of tests.
@@ -171,9 +171,9 @@ A mid-level IR of our own is not part of v0.1. It becomes worthwhile when we
 want what Binaryen cannot do on linear memory: keeping small aggregates out of
 the heap, freeing memory when a value dies, eliding copies, and removing
 redundant contract checks. When that time comes, build a lean IR for the
-language as it then exists and lift the control-flow-graph construction from
-`src/mir.c` at the `mir-pipeline-final` tag rather than reviving the whole
-pipeline.
+language as it then exists. The old control-flow-graph construction is in the
+repository history (`src/mir.c`, last present at commit `242db4c`) if any of
+it is worth lifting; the pipeline as a whole is not coming back.
 
 ### 7. Data layer
 
@@ -199,10 +199,8 @@ handful of primitives.
   is marked with `try`, `recover` turns a failure back into a value, and a
   `fails { … when … }` contract block states when a function fails. `Option`
   becomes an ordinary generic enum in the standard prelude. The design is in
-  [docs/failure.md](docs/failure.md); the owner has agreed the direction (a
-  call-site marker, failure conditions in contracts, the whole swap at once)
-  and signs off the concrete syntax before it is built. It lands after step 5
-  so the old pipeline does not have to be taught about it.
+  [docs/failure.md](docs/failure.md) and is agreed with the owner. It lands
+  after step 5 so the old pipeline does not have to be taught about it.
 - **Function values:** allow a function value to be called more than once.
   Today they are move-only, so `f(f(x))` is an ownership error.
 
@@ -381,9 +379,13 @@ source files as a rendering of that history rather than the thing being merged.
   and the fast suite passes. BR1 and the pinned-evidence tests are dropped.
 - **The interpreter defines the semantics**, and the Wasm backend is tested
   against it differentially.
-- **The backend compiles the typed IR directly.** The MIR pipeline is tagged
-  and removed rather than maintained (step 5); see step 6 for when a mid-level
-  IR returns.
+- **The backend compiles the typed IR directly.** The MIR pipeline is removed
+  rather than maintained (step 5), with no tag or archive kept for it or for
+  the BR1 work; see step 6 for when a mid-level IR returns.
+- **Failure is an effect, not a value.** `Result` and the compiler-known
+  `Option` are replaced as designed in [docs/failure.md](docs/failure.md).
+- **Work is published on the `v0.1-dev` branch** until the old pipeline is
+  gone; `master` moves after that.
 - **Every value is one 64-bit slot** in the Wasm representation; aggregates are
   immutable heap objects. Simplicity now, with unboxing left for later.
 - **Memory is bump-allocated and reset per entry call** in v0.1.
