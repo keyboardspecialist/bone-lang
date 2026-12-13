@@ -2614,6 +2614,29 @@ static void test_edition_removed(void) {
     free_compilation(&compilation);
 }
 
+static void test_type_qualified_function_removed(void) {
+    static const char declaration[] =
+        "module qualified_declaration\n"
+        "record Point { x: Int64, y: Int64, }\n"
+        "function Point.length(self: Point) -> Int64 { return self.x + self.y }\n"
+        "function use_it(p: Point) -> Int64 { return Point.length(p) }\n";
+    TestCompilation compilation;
+    CHECK(compile_source(&compilation, declaration));
+    CHECK(has_diagnostic(&compilation, "SOL-PARSE-001"));
+    CHECK(!has_diagnostic(&compilation, "SOL-INTERNAL-003"));
+    free_compilation(&compilation);
+
+    static const char call[] =
+        "module qualified_call\n"
+        "record Point { x: Int64, y: Int64, }\n"
+        "function length(self: Point) -> Int64 { return self.x + self.y }\n"
+        "function use_it(p: Point) -> Int64 { return Point.length(p) }\n";
+    CHECK(compile_source(&compilation, call));
+    CHECK(has_diagnostic(&compilation, "SOL-TYPE-021"));
+    CHECK(!has_diagnostic(&compilation, "SOL-INTERNAL-003"));
+    free_compilation(&compilation);
+}
+
 int main(void) {
     test_tuple_types_expressions_and_projections();
     test_exact_callable_field_restore();
@@ -2687,6 +2710,7 @@ int main(void) {
     test_mutable_local_types_and_targets();
     test_open_enum_removed();
     test_edition_removed();
+    test_type_qualified_function_removed();
     if (failures != 0) {
         fprintf(stderr, "%d type-checking test failure(s)\n", failures);
         return 1;

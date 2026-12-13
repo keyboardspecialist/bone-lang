@@ -6424,7 +6424,7 @@ static SolResolution sol_type_callee_resolution(
         callee_id = callee->as.type_application.base;
         callee = &checker->syntax->expressions[callee_id];
     }
-    if (callee->kind == SOL_EXPR_PATH || callee->kind == SOL_EXPR_FIELD) {
+    if (callee->kind == SOL_EXPR_PATH) {
         return checker->hir->resolutions[callee_id];
     }
     return (SolResolution){.kind = SOL_RESOLUTION_NOT_APPLICABLE};
@@ -9421,12 +9421,7 @@ static SolType sol_type_expression_contextual(
             type = sol_type_expression_application(checker, expression);
             break;
         case SOL_EXPR_FIELD:
-            if (checker->hir->resolutions[expression_id].kind == SOL_RESOLUTION_DEFINITION) {
-                SolDefId definition = checker->hir->resolutions[expression_id].target;
-                type = checker->syntax->items[definition].kind == SOL_ITEM_FUNCTION
-                    ? (SolType){.kind = SOL_TYPE_FUNCTION, .definition = definition}
-                    : checker->types->definitions[definition];
-            } else {
+            {
                 SolType base = sol_type_expression(checker, expression->as.field.base);
                 const SolTypeApplication *base_application = sol_type_application(
                     checker->types, base);

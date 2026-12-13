@@ -3051,9 +3051,11 @@ static bool sol_parser_function(
     if (!sol_parser_expect(parser, SOL_TOKEN_FUNCTION, "expected 'function'")) {
         return false;
     }
-    if (!sol_parser_path(parser, name, "expected a function name")) {
+    SolToken function_name = sol_parser_current(parser);
+    if (!sol_parser_expect(parser, SOL_TOKEN_IDENTIFIER, "expected a function name")) {
         return false;
     }
+    *name = function_name.span;
     if (!sol_parser_generic_parameters(
         parser, !member, !member, first_type_parameter, first_effect_parameter
     )) return false;
