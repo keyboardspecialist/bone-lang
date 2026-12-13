@@ -1,0 +1,51 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "fixture",
+      "config": {"mode": "e6"},
+      "args": ["fixture"],
+      "status": 0,
+      "stdout": "E6 ok\n",
+      "stderr": ""
+    },
+    {
+      "name": "panic",
+      "config": {"mode": "panic"},
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] conformance_e6/core.sol:1766: conformance failure\n"
+    },
+    {
+      "name": "wrong_argument",
+      "config": {"mode": "e6"},
+      "args": ["other"],
+      "status": 1,
+      "stdout": "E6 failed\n",
+      "stderr": ""
+    },
+    {
+      "name": "no_inputs",
+      "status": 1,
+      "stdout": "E6 failed\n",
+      "stderr": ""
+    },
+    {
+      "name": "fixture_json",
+      "config": {"mode": "e6"},
+      "args": ["fixture"],
+      "json": true,
+      "status": 0,
+      "stdout": "{\"schema\":\"sol.run-result\",\"version\":1,\"outcome\":\"returned\",\"console\":{\"encoding\":\"base64\",\"data\":\"RTYgb2sK\"},\"exit_status\":0,\"diagnostic\":null}\n",
+      "stderr": ""
+    },
+    {
+      "name": "panic_json",
+      "config": {"mode": "panic"},
+      "json": true,
+      "status": 1,
+      "stdout": "{\"schema\":\"sol.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"SOL-RUNTIME-PANIC\",\"message\":\"conformance failure\",\"path\":\"conformance_e6/core.sol\",\"offset\":1766}}\n",
+      "stderr": ""
+    }
+  ]
+}

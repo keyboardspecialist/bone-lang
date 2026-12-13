@@ -1,0 +1,9 @@
+module programs.control_if_unit_branches
+
+@entry
+public function launch(a: Int64, b: Int64) -> Int64 effects { pure } {
+    var count = 0
+    if a > 0 { count += 1 } else { () }
+    if b > 0 { () } else { count += 10 }
+    return count
+}

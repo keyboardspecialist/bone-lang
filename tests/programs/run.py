@@ -1,0 +1,247 @@
+#!/usr/bin/env python3
+"""Runs the Sol program corpus.
+
+Every directory next to this script that contains a case.json is one case: a
+Sol package plus the runs to make of it and what each run must print.
+
+    run.py --sol build/sol            check `sol run` against the expectations
+    run.py --sol build/sol --wasm     also require `sol run --wasm` to produce
+                                      the same stdout, stderr and exit status
+    run.py --sol build/sol --update   rewrite the expectations from `sol run`
+
+case.json:
+
+    {
+      "program": "main.sol",          file or "." (the case directory); default "."
+      "runs": [
+        {
+          "name": "positive",         unique within the case
+          "i64": [1000, 4],           --i64=... values
+          "config": {"mode": "e6"},   --config=KEY=VALUE pairs
+          "args": ["fixture"],        program arguments after "--"
+          "json": false,              pass --diagnostic-format=json
+          "status": 0,                expected exit status
+          "stdout": "250\\n",          expected output, when it fits on one line;
+          "stderr": ""                longer output lives in <name>.stdout/.stderr
+        }
+      ]
+    }
+
+Programs run with this directory as the working directory and are named by
+their path relative to it, so diagnostics are the same on every machine.
+
+wasm-unsupported.txt lists the cases the Wasm backend cannot compile yet. Each
+must be rejected with SOL-WASM-001; a listed case that now works fails the run
+until it is removed from the list, so the list can only shrink.
+"""
+
+import argparse
+import concurrent.futures
+import json
+import os
+import subprocess
+import sys
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
+UNSUPPORTED_LIST = os.path.join(ROOT, "wasm-unsupported.txt")
+UNSUPPORTED_CODE = "SOL-WASM-001"
+TIMEOUT_SECONDS = 120
+INLINE_LIMIT = 400
+
+
+def load_cases(selected):
+    cases = []
+    for name in sorted(os.listdir(ROOT)):
+        path = os.path.join(ROOT, name, "case.json")
+        if not os.path.isfile(path) or (selected and name not in selected):
+            continue
+        with open(path, encoding="utf-8") as handle:
+            case = json.load(handle)
+        case["name"] = name
+        names = [run["name"] for run in case["runs"]]
+        if len(set(names)) != len(names):
+            raise SystemExit(f"{name}: run names must be unique")
+        cases.append(case)
+    missing = set(selected) - {case["name"] for case in cases}
+    if missing:
+        raise SystemExit("unknown case(s): " + ", ".join(sorted(missing)))
+    return cases
+
+
+def load_unsupported():
+    if not os.path.isfile(UNSUPPORTED_LIST):
+        return set()
+    with open(UNSUPPORTED_LIST, encoding="utf-8") as handle:
+        lines = (line.split("#", 1)[0].strip() for line in handle)
+        return {line for line in lines if line}
+
+
+def command(sol, case, run, wasm):
+    program = case.get("program", ".")
+    path = case["name"] if program == "." else f"{case['name']}/{program}"
+    argv = [sol, "run"]
+    if wasm:
+        argv.append("--wasm")
+    if run.get("json"):
+        argv.append("--diagnostic-format=json")
+    argv += [f"--config={key}={value}" for key, value in run.get("config", {}).items()]
+    argv += [f"--i64={value}" for value in run.get("i64", [])]
+    argv.append(path)
+    if "args" in run:
+        argv += ["--", *run["args"]]
+    return argv
+
+
+def execute(sol, case, run, wasm):
+    try:
+        done = subprocess.run(command(sol, case, run, wasm), cwd=ROOT,
+                              stdin=subprocess.DEVNULL, capture_output=True,
+                              timeout=TIMEOUT_SECONDS)
+    except subprocess.TimeoutExpired:
+        return {"status": "timeout", "stdout": "", "stderr": ""}
+    return {
+        "status": done.returncode,
+        "stdout": done.stdout.decode("utf-8", "backslashreplace"),
+        "stderr": done.stderr.decode("utf-8", "backslashreplace"),
+    }
+
+
+def stream_file(case, run, stream):
+    return os.path.join(ROOT, case["name"], f"{run['name']}.{stream}")
+
+
+def expected(case, run):
+    result = {"status": run.get("status")}
+    for stream in ("stdout", "stderr"):
+        path = stream_file(case, run, stream)
+        if stream in run:
+            result[stream] = run[stream]
+        elif os.path.isfile(path):
+            with open(path, encoding="utf-8", newline="") as handle:
+                result[stream] = handle.read()
+        else:
+            result[stream] = ""
+    return result
+
+
+def record(case, run, actual):
+    """Stores an interpreter outcome as the run's expectation."""
+    run["status"] = actual["status"]
+    for stream in ("stdout", "stderr"):
+        text = actual[stream]
+        path = stream_file(case, run, stream)
+        inline = len(text) <= INLINE_LIMIT and text.count("\n") <= 1
+        if inline:
+            run[stream] = text
+            if os.path.exists(path):
+                os.remove(path)
+        else:
+            run.pop(stream, None)
+            with open(path, "w", encoding="utf-8", newline="") as handle:
+                handle.write(text)
+
+
+def save(case):
+    """Writes case.json with one line per run field, so diffs stay readable."""
+    def compact(value):
+        return json.dumps(value, ensure_ascii=False)
+
+    lines = ["{", f'  "program": {compact(case.get("program", "."))},', '  "runs": [']
+    for index, run in enumerate(case["runs"]):
+        fields = [f"      {compact(key)}: {compact(value)}" for key, value in run.items()]
+        lines.append("    {")
+        lines.append(",\n".join(fields))
+        lines.append("    }" + ("," if index + 1 < len(case["runs"]) else ""))
+    lines += ["  ]", "}"]
+    path = os.path.join(ROOT, case["name"], "case.json")
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write("\n".join(lines) + "\n")
+
+
+def describe(label, want, got):
+    lines = [f"  {label}:"]
+    for key in ("status", "stdout", "stderr"):
+        if want[key] != got[key]:
+            lines.append(f"    {key}: expected {want[key]!r}")
+            lines.append(f"    {key}:      got {got[key]!r}")
+    return "\n".join(lines)
+
+
+def rejected_as_unsupported(outcome):
+    return outcome["status"] == 1 and (
+        UNSUPPORTED_CODE in outcome["stderr"] or UNSUPPORTED_CODE in outcome["stdout"])
+
+
+def check_case(sol, case, wasm, unsupported, update):
+    """Returns a list of failure descriptions for one case."""
+    failures = []
+    rejected = 0
+    for run in case["runs"]:
+        interpreted = execute(sol, case, run, wasm=False)
+        if update:
+            record(case, run, interpreted)
+        else:
+            want = expected(case, run)
+            if want != interpreted:
+                failures.append(describe(f"{run['name']} (interpreter)", want, interpreted))
+        if not wasm:
+            continue
+        compiled = execute(sol, case, run, wasm=True)
+        if compiled == interpreted:
+            continue
+        if unsupported and rejected_as_unsupported(compiled):
+            rejected += 1
+        else:
+            failures.append(describe(f"{run['name']} (wasm vs interpreter)",
+                                     interpreted, compiled))
+    if wasm and unsupported and rejected == 0 and not failures:
+        failures.append("  listed in wasm-unsupported.txt but every run now matches the "
+                        "interpreter; remove it from the list")
+    if update:
+        save(case)
+    return failures
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
+    parser.add_argument("--sol", required=True, help="path to the sol executable")
+    parser.add_argument("--wasm", action="store_true",
+                        help="also compare `sol run --wasm` with the interpreter")
+    parser.add_argument("--update", action="store_true",
+                        help="rewrite expectations from the interpreter's output")
+    parser.add_argument("--jobs", type=int, default=os.cpu_count() or 1)
+    parser.add_argument("cases", nargs="*", help="case names (default: all)")
+    options = parser.parse_args()
+
+    sol = os.path.abspath(options.sol)
+    cases = load_cases(options.cases)
+    unsupported = load_unsupported()
+    stale = unsupported - {case["name"] for case in load_cases([])}
+    if stale:
+        raise SystemExit("wasm-unsupported.txt names unknown case(s): "
+                         + ", ".join(sorted(stale)))
+
+    failed = 0
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, options.jobs)) as pool:
+        futures = [pool.submit(check_case, sol, case, options.wasm,
+                               case["name"] in unsupported, options.update)
+                   for case in cases]
+        for case, future in zip(cases, futures):
+            failures = future.result()
+            if failures:
+                failed += 1
+                print(f"FAIL {case['name']}")
+                print("\n".join(failures))
+
+    runs = sum(len(case["runs"]) for case in cases)
+    mode = "interpreter and wasm" if options.wasm else "interpreter"
+    listed = sum(1 for case in cases if case["name"] in unsupported)
+    summary = f"{len(cases) - failed}/{len(cases)} cases passed ({runs} runs, {mode})"
+    if options.wasm:
+        summary += f"; {listed} listed as unsupported by the Wasm backend"
+    print(summary)
+    return 1 if failed or not cases else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,19 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "inner_breaks_each_time",
+      "i64": [3, 5],
+      "status": 0,
+      "stdout": "15\n",
+      "stderr": ""
+    },
+    {
+      "name": "inner_breaks_at_once",
+      "i64": [2, 0],
+      "status": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    }
+  ]
+}

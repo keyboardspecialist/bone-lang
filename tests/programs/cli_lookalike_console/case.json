@@ -1,0 +1,11 @@
+{
+  "program": "lookalike_console.sol",
+  "runs": [
+    {
+      "name": "wrong_signature",
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: application error [SOL-RUN-003] cli_lookalike_console/lookalike_console.sol: entrypoint host operation 'write' is not allowed\n"
+    }
+  ]
+}

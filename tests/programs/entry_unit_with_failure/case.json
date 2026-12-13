@@ -1,0 +1,18 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "human",
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] entry_unit_with_failure/main.sol:115: value is too large\n"
+    },
+    {
+      "name": "json",
+      "json": true,
+      "status": 1,
+      "stdout": "{\"schema\":\"sol.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"SOL-RUNTIME-PANIC\",\"message\":\"value is too large\",\"path\":\"entry_unit_with_failure/main.sol\",\"offset\":115}}\n",
+      "stderr": ""
+    }
+  ]
+}

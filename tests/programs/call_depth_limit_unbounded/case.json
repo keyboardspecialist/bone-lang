@@ -1,0 +1,19 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "self_recursion",
+      "i64": [0, 0],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-CALL-DEPTH-LIMIT] call_depth_limit_unbounded/main.sol:128: call depth limit exceeded\n"
+    },
+    {
+      "name": "mutual_recursion",
+      "i64": [1, 0],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-CALL-DEPTH-LIMIT] call_depth_limit_unbounded/main.sol:320: call depth limit exceeded\n"
+    }
+  ]
+}

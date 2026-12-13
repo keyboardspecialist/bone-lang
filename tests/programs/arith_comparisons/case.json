@@ -1,0 +1,40 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "less",
+      "i64": [1, 2],
+      "status": 0,
+      "stdout": "100011\n",
+      "stderr": ""
+    },
+    {
+      "name": "equal",
+      "i64": [2, 2],
+      "status": 0,
+      "stdout": "11010\n",
+      "stderr": ""
+    },
+    {
+      "name": "greater",
+      "i64": [3, 2],
+      "status": 0,
+      "stdout": "101100\n",
+      "stderr": ""
+    },
+    {
+      "name": "extremes",
+      "i64": [-9223372036854775808, 9223372036854775807],
+      "status": 0,
+      "stdout": "100011\n",
+      "stderr": ""
+    },
+    {
+      "name": "signed",
+      "i64": [-1, 0],
+      "status": 0,
+      "stdout": "100011\n",
+      "stderr": ""
+    }
+  ]
+}

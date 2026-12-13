@@ -1,0 +1,12 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "inner_bindings_do_not_leak",
+      "i64": [1, 2],
+      "status": 0,
+      "stdout": "26\n",
+      "stderr": ""
+    }
+  ]
+}

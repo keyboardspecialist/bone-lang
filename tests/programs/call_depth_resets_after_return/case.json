@@ -1,0 +1,12 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "repeated_deep_calls",
+      "i64": [120, 5],
+      "status": 0,
+      "stdout": "600\n",
+      "stderr": ""
+    }
+  ]
+}

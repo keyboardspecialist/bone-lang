@@ -1,0 +1,96 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "small",
+      "i64": [6, 7],
+      "status": 0,
+      "stdout": "42\n",
+      "stderr": ""
+    },
+    {
+      "name": "negative",
+      "i64": [-6, 7],
+      "status": 0,
+      "stdout": "-42\n",
+      "stderr": ""
+    },
+    {
+      "name": "zero_left",
+      "i64": [0, -9223372036854775808],
+      "status": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    },
+    {
+      "name": "zero_right",
+      "i64": [-9223372036854775808, 0],
+      "status": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    },
+    {
+      "name": "minus_one_times_min",
+      "i64": [-1, -9223372036854775808],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] arith_mul/main.sol:116: checked Int64 arithmetic overflow\n"
+    },
+    {
+      "name": "min_times_minus_one",
+      "i64": [-9223372036854775808, -1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] arith_mul/main.sol:116: checked Int64 arithmetic overflow\n"
+    },
+    {
+      "name": "min_times_one",
+      "i64": [-9223372036854775808, 1],
+      "status": 0,
+      "stdout": "-9223372036854775808\n",
+      "stderr": ""
+    },
+    {
+      "name": "minus_one_times_max",
+      "i64": [-1, 9223372036854775807],
+      "status": 0,
+      "stdout": "-9223372036854775807\n",
+      "stderr": ""
+    },
+    {
+      "name": "overflow_positive",
+      "i64": [4611686018427387904, 2],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] arith_mul/main.sol:116: checked Int64 arithmetic overflow\n"
+    },
+    {
+      "name": "exact_min",
+      "i64": [4611686018427387904, -2],
+      "status": 0,
+      "stdout": "-9223372036854775808\n",
+      "stderr": ""
+    },
+    {
+      "name": "overflow_negative",
+      "i64": [-4611686018427387905, 2],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] arith_mul/main.sol:116: checked Int64 arithmetic overflow\n"
+    },
+    {
+      "name": "overflow_square",
+      "i64": [3037000500, 3037000500],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] arith_mul/main.sol:116: checked Int64 arithmetic overflow\n"
+    },
+    {
+      "name": "largest_square",
+      "i64": [3037000499, 3037000499],
+      "status": 0,
+      "stdout": "9223372030926249001\n",
+      "stderr": ""
+    }
+  ]
+}

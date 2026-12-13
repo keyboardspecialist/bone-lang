@@ -1,0 +1,26 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "holds",
+      "i64": [5, 3],
+      "status": 0,
+      "stdout": "8\n",
+      "stderr": ""
+    },
+    {
+      "name": "violated",
+      "i64": [5, -3],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] contract_old/main.sol:107: ensures contract was not satisfied\n"
+    },
+    {
+      "name": "boundary",
+      "i64": [5, 0],
+      "status": 0,
+      "stdout": "5\n",
+      "stderr": ""
+    }
+  ]
+}

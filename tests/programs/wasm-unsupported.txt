@@ -1,0 +1,19 @@
+# Cases the Wasm backend cannot compile yet. `run.py --wasm` requires each of
+# them to be rejected with SOL-WASM-001 and fails once one starts working, so
+# entries are only ever removed.
+
+# Capability entry parameters and host operations
+cli_arguments
+cli_arguments_count
+cli_configuration
+cli_console
+cli_console_one
+cli_console_two
+cli_lookalike_console
+cli_unsupported
+conformance_e6
+example_expense_policy
+example_game_of_life
+
+# Result, enum and refined values
+example_unit_price_recovery

@@ -1,0 +1,33 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "all_hold",
+      "i64": [10, 2],
+      "status": 0,
+      "stdout": "5\n",
+      "stderr": ""
+    },
+    {
+      "name": "first_reported",
+      "i64": [-10, 0],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] contract_requires_multiple/main.sol:138: requires contract was not satisfied\n"
+    },
+    {
+      "name": "second_reported",
+      "i64": [10, 0],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] contract_requires_multiple/main.sol:157: requires contract was not satisfied\n"
+    },
+    {
+      "name": "third_reported",
+      "i64": [10, 20],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] contract_requires_multiple/main.sol:178: requires contract was not satisfied\n"
+    }
+  ]
+}

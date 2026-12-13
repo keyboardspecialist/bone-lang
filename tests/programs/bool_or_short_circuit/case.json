@@ -1,0 +1,26 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "right_skipped",
+      "i64": [10, 0],
+      "status": 0,
+      "stdout": "1\n",
+      "stderr": ""
+    },
+    {
+      "name": "right_true",
+      "i64": [10, 2],
+      "status": 0,
+      "stdout": "1\n",
+      "stderr": ""
+    },
+    {
+      "name": "both_false",
+      "i64": [1, 2],
+      "status": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    }
+  ]
+}

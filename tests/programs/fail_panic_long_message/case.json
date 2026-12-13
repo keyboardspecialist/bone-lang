@@ -1,0 +1,33 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "truncated",
+      "i64": [0, 0],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] fail_panic_long_message/main.sol:136: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx01234567890\n"
+    },
+    {
+      "name": "truncated_json",
+      "i64": [0, 0],
+      "json": true,
+      "status": 1,
+      "stderr": ""
+    },
+    {
+      "name": "truncated_inside_character",
+      "i64": [1, 0],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] fail_panic_long_message/main.sol:385: yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyé\n"
+    },
+    {
+      "name": "truncated_inside_character_json",
+      "i64": [1, 0],
+      "json": true,
+      "status": 1,
+      "stderr": ""
+    }
+  ]
+}

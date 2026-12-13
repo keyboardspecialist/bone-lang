@@ -1,0 +1,18 @@
+{
+  "program": "panic.sol",
+  "runs": [
+    {
+      "name": "human",
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] cli_panic/panic.sol:82: boom\n"
+    },
+    {
+      "name": "json",
+      "json": true,
+      "status": 1,
+      "stdout": "{\"schema\":\"sol.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"SOL-RUNTIME-PANIC\",\"message\":\"boom\",\"path\":\"cli_panic/panic.sol\",\"offset\":82}}\n",
+      "stderr": ""
+    }
+  ]
+}

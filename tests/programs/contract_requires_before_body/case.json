@@ -1,0 +1,19 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "requires_wins_over_body_failure",
+      "i64": [0, 0],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] contract_requires_before_body/main.sol:130: requires contract was not satisfied\n"
+    },
+    {
+      "name": "body_fails",
+      "i64": [1, 0],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] contract_requires_before_body/main.sol:155: integer division by zero\n"
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "zero",
+      "i64": [0, 0],
+      "status": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    },
+    {
+      "name": "one",
+      "i64": [1, 0],
+      "status": 0,
+      "stdout": "1\n",
+      "stderr": ""
+    },
+    {
+      "name": "fifteen",
+      "i64": [15, 0],
+      "status": 0,
+      "stdout": "610\n",
+      "stderr": ""
+    }
+  ]
+}

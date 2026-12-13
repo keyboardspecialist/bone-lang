@@ -1,0 +1,32 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "square",
+      "i64": [12],
+      "status": 0,
+      "stdout": "144\n",
+      "stderr": ""
+    },
+    {
+      "name": "overflow",
+      "i64": [3037000500],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] entry_one_parameter/main.sol:120: checked Int64 arithmetic overflow\n"
+    },
+    {
+      "name": "too_many_values",
+      "i64": [1, 2],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: application error [SOL-RUN-004] entry_one_parameter/main.sol: entrypoint requires one or two owned Int64 parameters matching the supplied values and no effects or only an unqualified, authority-free panic\n"
+    },
+    {
+      "name": "no_values",
+      "status": 1,
+      "stdout": "",
+      "stderr": "entry_one_parameter/main.sol:3:1: error[SOL-ENTRY-003]: entrypoint parameters must be owned root capabilities and its result must be () or Int64\n"
+    }
+  ]
+}

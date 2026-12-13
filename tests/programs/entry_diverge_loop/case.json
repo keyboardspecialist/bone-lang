@@ -1,0 +1,11 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "loop_without_decreases",
+      "status": 200,
+      "stdout": "",
+      "stderr": ""
+    }
+  ]
+}

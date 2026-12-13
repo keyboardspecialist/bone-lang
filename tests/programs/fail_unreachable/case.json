@@ -1,0 +1,27 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "not_reached",
+      "i64": [1, 0],
+      "status": 0,
+      "stdout": "1\n",
+      "stderr": ""
+    },
+    {
+      "name": "reached",
+      "i64": [0, 0],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-REACHED-UNREACHABLE] fail_unreachable/main.sol:165: execution reached an unreachable statement\n"
+    },
+    {
+      "name": "reached_json",
+      "i64": [0, 0],
+      "json": true,
+      "status": 1,
+      "stdout": "{\"schema\":\"sol.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"SOL-RUNTIME-REACHED-UNREACHABLE\",\"message\":\"execution reached an unreachable statement\",\"path\":\"fail_unreachable/main.sol\",\"offset\":165}}\n",
+      "stderr": ""
+    }
+  ]
+}

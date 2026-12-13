@@ -1,0 +1,33 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "within_limit",
+      "i64": [100, 0],
+      "status": 0,
+      "stdout": "100\n",
+      "stderr": ""
+    },
+    {
+      "name": "last_depth_that_fits",
+      "i64": [126, 0],
+      "status": 0,
+      "stdout": "126\n",
+      "stderr": ""
+    },
+    {
+      "name": "first_depth_that_fails",
+      "i64": [127, 0],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-CALL-DEPTH-LIMIT] call_depth_limit/main.sol:150: call depth limit exceeded\n"
+    },
+    {
+      "name": "far_beyond",
+      "i64": [100000, 0],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-CALL-DEPTH-LIMIT] call_depth_limit/main.sol:150: call depth limit exceeded\n"
+    }
+  ]
+}

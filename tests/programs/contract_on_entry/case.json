@@ -1,0 +1,33 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "holds",
+      "i64": [10, 3],
+      "status": 0,
+      "stdout": "7\n",
+      "stderr": ""
+    },
+    {
+      "name": "requires_violated",
+      "i64": [-10, 3],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] contract_on_entry/main.sol:122: requires contract was not satisfied\n"
+    },
+    {
+      "name": "ensures_violated",
+      "i64": [3, 10],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] contract_on_entry/main.sol:141: ensures contract was not satisfied\n"
+    },
+    {
+      "name": "ensures_violated_above",
+      "i64": [3, -10],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] contract_on_entry/main.sol:141: ensures contract was not satisfied\n"
+    }
+  ]
+}

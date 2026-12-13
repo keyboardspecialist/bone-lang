@@ -1,0 +1,70 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "empty",
+      "i64": [0, 0],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] fail_panic_messages/main.sol:132: \n"
+    },
+    {
+      "name": "escapes",
+      "i64": [1, 0],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] fail_panic_messages/main.sol:171: tab\tquote\"backslash\\\n"
+    },
+    {
+      "name": "escapes_json",
+      "i64": [1, 0],
+      "json": true,
+      "status": 1,
+      "stdout": "{\"schema\":\"sol.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"SOL-RUNTIME-PANIC\",\"message\":\"tab\\tquote\\\"backslash\\\\\",\"path\":\"fail_panic_messages/main.sol\",\"offset\":171}}\n",
+      "stderr": ""
+    },
+    {
+      "name": "newline",
+      "i64": [2, 0],
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "newline_json",
+      "i64": [2, 0],
+      "json": true,
+      "status": 1,
+      "stdout": "{\"schema\":\"sol.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"SOL-RUNTIME-PANIC\",\"message\":\"line one\\nline two\",\"path\":\"fail_panic_messages/main.sol\",\"offset\":233}}\n",
+      "stderr": ""
+    },
+    {
+      "name": "unicode",
+      "i64": [3, 0],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] fail_panic_messages/main.sol:290: café ☃ 😀\n"
+    },
+    {
+      "name": "unicode_json",
+      "i64": [3, 0],
+      "json": true,
+      "status": 1,
+      "stdout": "{\"schema\":\"sol.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"SOL-RUNTIME-PANIC\",\"message\":\"café ☃ 😀\",\"path\":\"fail_panic_messages/main.sol\",\"offset\":290}}\n",
+      "stderr": ""
+    },
+    {
+      "name": "percent",
+      "i64": [4, 0],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] fail_panic_messages/main.sol:343: %s %d %% not a format\n"
+    },
+    {
+      "name": "none",
+      "i64": [9, 7],
+      "status": 0,
+      "stdout": "7\n",
+      "stderr": ""
+    }
+  ]
+}

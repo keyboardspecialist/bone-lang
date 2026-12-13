@@ -1,0 +1,19 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "deep_with_many_locals",
+      "i64": [120, 1],
+      "status": 0,
+      "stdout": "17\n",
+      "stderr": ""
+    },
+    {
+      "name": "limit_with_many_locals",
+      "i64": [1000, 1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-CALL-DEPTH-LIMIT] call_depth_limit_wide_frames/main.sol:528: call depth limit exceeded\n"
+    }
+  ]
+}

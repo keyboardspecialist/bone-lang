@@ -1,0 +1,26 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "found",
+      "i64": [100, 50],
+      "status": 0,
+      "stdout": "8\n",
+      "stderr": ""
+    },
+    {
+      "name": "not_found",
+      "i64": [3, 50],
+      "status": 0,
+      "stdout": "-1\n",
+      "stderr": ""
+    },
+    {
+      "name": "first_iteration",
+      "i64": [10, 0],
+      "status": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    }
+  ]
+}

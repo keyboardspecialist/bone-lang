@@ -1,0 +1,61 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "truncates",
+      "i64": [7, 2],
+      "status": 0,
+      "stdout": "3\n",
+      "stderr": ""
+    },
+    {
+      "name": "truncates_toward_zero",
+      "i64": [-7, 2],
+      "status": 0,
+      "stdout": "-3\n",
+      "stderr": ""
+    },
+    {
+      "name": "negative_divisor",
+      "i64": [7, -2],
+      "status": 0,
+      "stdout": "-3\n",
+      "stderr": ""
+    },
+    {
+      "name": "by_zero",
+      "i64": [7, 0],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] arith_div/main.sol:116: integer division by zero\n"
+    },
+    {
+      "name": "zero_by_zero",
+      "i64": [0, 0],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] arith_div/main.sol:116: integer division by zero\n"
+    },
+    {
+      "name": "overflow",
+      "i64": [-9223372036854775808, -1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] arith_div/main.sol:116: checked Int64 arithmetic overflow\n"
+    },
+    {
+      "name": "min_by_one",
+      "i64": [-9223372036854775808, 1],
+      "status": 0,
+      "stdout": "-9223372036854775808\n",
+      "stderr": ""
+    },
+    {
+      "name": "max_by_minus_one",
+      "i64": [9223372036854775807, -1],
+      "status": 0,
+      "stdout": "-9223372036854775807\n",
+      "stderr": ""
+    }
+  ]
+}

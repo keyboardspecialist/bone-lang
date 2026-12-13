@@ -1,0 +1,12 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "region_runs_in_place",
+      "i64": [3, 4],
+      "status": 0,
+      "stdout": "13\n",
+      "stderr": ""
+    }
+  ]
+}

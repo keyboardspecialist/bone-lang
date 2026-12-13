@@ -1,0 +1,33 @@
+{
+  "program": "arguments_count.sol",
+  "runs": [
+    {
+      "name": "three",
+      "args": ["one", "two", "three"],
+      "status": 3,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "flag_like",
+      "args": ["--i64=42"],
+      "status": 1,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "none",
+      "args": [],
+      "status": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "scalar_rejected",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: application error [SOL-RUN-004] cli_arguments_count/arguments_count.sol: entrypoint requires one or two owned Int64 parameters matching the supplied values and no effects or only an unqualified, authority-free panic\n"
+    }
+  ]
+}

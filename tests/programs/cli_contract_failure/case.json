@@ -1,0 +1,18 @@
+{
+  "program": "contract_failure.sol",
+  "runs": [
+    {
+      "name": "human",
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] cli_contract_failure/contract_failure.sol:95: requires contract was not satisfied\n"
+    },
+    {
+      "name": "json",
+      "json": true,
+      "status": 1,
+      "stdout": "{\"schema\":\"sol.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"SOL-RUNTIME-REQUIRE-VIOLATION\",\"message\":\"requires contract was not satisfied\",\"path\":\"cli_contract_failure/contract_failure.sol\",\"offset\":95}}\n",
+      "stderr": ""
+    }
+  ]
+}

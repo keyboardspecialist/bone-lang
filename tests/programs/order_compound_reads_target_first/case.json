@@ -1,0 +1,12 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "old_value_used",
+      "i64": [1, 2],
+      "status": 0,
+      "stdout": "3\n",
+      "stderr": ""
+    }
+  ]
+}

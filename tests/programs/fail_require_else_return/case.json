@@ -1,0 +1,33 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "both_hold",
+      "i64": [10, 2],
+      "status": 0,
+      "stdout": "5\n",
+      "stderr": ""
+    },
+    {
+      "name": "first_fails",
+      "i64": [0, 2],
+      "status": 0,
+      "stdout": "-1\n",
+      "stderr": ""
+    },
+    {
+      "name": "second_fails",
+      "i64": [10, 0],
+      "status": 0,
+      "stdout": "-2\n",
+      "stderr": ""
+    },
+    {
+      "name": "first_checked_first",
+      "i64": [0, 0],
+      "status": 0,
+      "stdout": "-1\n",
+      "stderr": ""
+    }
+  ]
+}

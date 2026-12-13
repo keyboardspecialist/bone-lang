@@ -1,0 +1,48 @@
+{
+  "program": "scalar_panic.sol",
+  "runs": [
+    {
+      "name": "returns",
+      "i64": [1000, 4],
+      "status": 0,
+      "stdout": "250\n",
+      "stderr": ""
+    },
+    {
+      "name": "returns_json",
+      "i64": [1000, 4],
+      "json": true,
+      "status": 0,
+      "stdout": "{\"schema\":\"sol.run-result\",\"version\":1,\"outcome\":\"returned\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":0,\"value\":\"250\",\"diagnostic\":null}\n",
+      "stderr": ""
+    },
+    {
+      "name": "panics",
+      "i64": [1000, 0],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] cli_scalar_panic/scalar_panic.sol:149: units must be positive\n"
+    },
+    {
+      "name": "panics_json",
+      "i64": [1000, 0],
+      "json": true,
+      "status": 1,
+      "stdout": "{\"schema\":\"sol.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"SOL-RUNTIME-PANIC\",\"message\":\"units must be positive\",\"path\":\"cli_scalar_panic/scalar_panic.sol\",\"offset\":149}}\n",
+      "stderr": ""
+    },
+    {
+      "name": "arity",
+      "i64": [1000],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: application error [SOL-RUN-004] cli_scalar_panic/scalar_panic.sol: entrypoint requires one or two owned Int64 parameters matching the supplied values and no effects or only an unqualified, authority-free panic\n"
+    },
+    {
+      "name": "unflagged",
+      "status": 1,
+      "stdout": "",
+      "stderr": "cli_scalar_panic/scalar_panic.sol:3:1: error[SOL-ENTRY-003]: entrypoint parameters must be owned root capabilities and its result must be () or Int64\n"
+    }
+  ]
+}

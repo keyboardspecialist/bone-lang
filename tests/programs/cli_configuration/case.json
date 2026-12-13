@@ -1,0 +1,32 @@
+{
+  "program": "configuration.sol",
+  "runs": [
+    {
+      "name": "present",
+      "config": {"mode": "test"},
+      "status": 7,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "missing",
+      "status": 1,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "empty",
+      "config": {"mode": ""},
+      "status": 1,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "other_key",
+      "config": {"other": "test"},
+      "status": 1,
+      "stdout": "",
+      "stderr": ""
+    }
+  ]
+}

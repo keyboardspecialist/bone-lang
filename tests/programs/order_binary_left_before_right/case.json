@@ -1,0 +1,26 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "both_fail_left_reported",
+      "i64": [0, 0],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] order_binary_left_before_right/main.sol:137: integer division by zero\n"
+    },
+    {
+      "name": "right_fails",
+      "i64": [1, 0],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] order_binary_left_before_right/main.sol:147: integer division by zero\n"
+    },
+    {
+      "name": "fine",
+      "i64": [5, 5],
+      "status": 0,
+      "stdout": "40\n",
+      "stderr": ""
+    }
+  ]
+}

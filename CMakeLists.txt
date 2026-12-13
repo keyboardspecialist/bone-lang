@@ -115,6 +115,9 @@ add_library(sol_compiler STATIC
     $<$<BOOL:${SOL_ENABLE_WASM_BACKEND}>:src/wasm_checked_i64.c>
     $<$<BOOL:${SOL_ENABLE_WASM_BACKEND}>:src/wasm_scalar.c>
     $<$<BOOL:${SOL_ENABLE_WASM_BACKEND}>:src/wasm_represented.c>
+    $<$<BOOL:${SOL_ENABLE_WASM_BACKEND}>:src/wasm_emit.c>
+    $<$<BOOL:${SOL_ENABLE_WASM_BACKEND}>:src/wasm_emit_body.c>
+    $<$<BOOL:${SOL_ENABLE_WASM_BACKEND}>:src/wasm_host.c>
 )
 
 target_include_directories(sol_compiler PUBLIC include)
@@ -131,7 +134,7 @@ if(SOL_BUILD_FUZZERS)
     )
 endif()
 
-add_executable(sol src/main.c)
+add_executable(sol src/main.c src/wasm_cli.c)
 target_link_libraries(sol PRIVATE sol_compiler)
 if(SOL_ENABLE_WASM_BACKEND)
     target_sources(sol PRIVATE src/emit_wasm_cli.c)
@@ -155,6 +158,8 @@ elseif(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
         -Wconversion
     )
     target_compile_options(sol PRIVATE -std=c17 -Wall -Wextra -Wpedantic)
+    set_source_files_properties(src/wasm_cli.c PROPERTIES
+        COMPILE_OPTIONS "-Wshadow;-Wconversion")
 else()
     set_target_properties(sol_compiler sol PROPERTIES
         C_STANDARD 17
@@ -736,4 +741,16 @@ if(BUILD_TESTING)
             -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/conformance/test_e6_conformance.cmake
     )
     set_tests_properties(e6_conformance PROPERTIES LABELS conformance)
+
+    # The program corpus: language behaviour, checked on both back ends.
+    add_test(NAME programs_interpreter
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/programs/run.py"
+            --sol "$<TARGET_FILE:sol>")
+    set_tests_properties(programs_interpreter PROPERTIES LABELS programs TIMEOUT 600)
+    if(SOL_ENABLE_WASM_BACKEND)
+        add_test(NAME programs_wasm
+            COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/programs/run.py"
+                --sol "$<TARGET_FILE:sol>" --wasm)
+        set_tests_properties(programs_wasm PROPERTIES LABELS programs TIMEOUT 600)
+    endif()
 endif()

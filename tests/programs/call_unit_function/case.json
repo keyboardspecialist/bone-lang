@@ -1,0 +1,12 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "unit_results",
+      "i64": [3, 4],
+      "status": 0,
+      "stdout": "7\n",
+      "stderr": ""
+    }
+  ]
+}

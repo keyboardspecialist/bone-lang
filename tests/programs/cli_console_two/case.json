@@ -1,0 +1,12 @@
+{
+  "program": "console_two.sol",
+  "runs": [
+    {
+      "name": "json",
+      "json": true,
+      "status": 0,
+      "stdout": "{\"schema\":\"sol.run-result\",\"version\":1,\"outcome\":\"returned\",\"console\":{\"encoding\":\"base64\",\"data\":\"YWI=\"},\"exit_status\":0,\"diagnostic\":null}\n",
+      "stderr": ""
+    }
+  ]
+}

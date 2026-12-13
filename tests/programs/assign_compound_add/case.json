@@ -1,0 +1,19 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "small",
+      "i64": [40, 2],
+      "status": 0,
+      "stdout": "42\n",
+      "stderr": ""
+    },
+    {
+      "name": "overflow",
+      "i64": [9223372036854775807, 1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] assign_compound_add/main.sol:137: checked Int64 arithmetic overflow\n"
+    }
+  ]
+}

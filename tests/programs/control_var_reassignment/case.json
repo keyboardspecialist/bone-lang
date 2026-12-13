@@ -1,0 +1,26 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "fibonacci_like",
+      "i64": [1, 10],
+      "status": 0,
+      "stdout": "89\n",
+      "stderr": ""
+    },
+    {
+      "name": "no_steps",
+      "i64": [5, 0],
+      "status": 0,
+      "stdout": "5\n",
+      "stderr": ""
+    },
+    {
+      "name": "overflow",
+      "i64": [1, 100],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] control_var_reassignment/main.sol:242: checked Int64 arithmetic overflow\n"
+    }
+  ]
+}

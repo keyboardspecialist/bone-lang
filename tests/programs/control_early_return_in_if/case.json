@@ -1,0 +1,26 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "falls_through",
+      "i64": [1, 2],
+      "status": 0,
+      "stdout": "1\n",
+      "stderr": ""
+    },
+    {
+      "name": "outer",
+      "i64": [5, 2],
+      "status": 0,
+      "stdout": "2\n",
+      "stderr": ""
+    },
+    {
+      "name": "nested",
+      "i64": [500, 2],
+      "status": 0,
+      "stdout": "3\n",
+      "stderr": ""
+    }
+  ]
+}

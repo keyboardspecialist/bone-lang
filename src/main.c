@@ -7,6 +7,7 @@
 #include "sol/package.h"
 #include "sol/source.h"
 #include "validated_ir_internal.h"
+#include "wasm_cli.h"
 
 #ifdef SOL_CLI_HAS_WASM
 #include "emit_wasm_cli.h"
@@ -29,7 +30,8 @@ static void sol_print_usage(FILE *stream) {
         "       sol inspect <file.sol|package-directory>\n"
         "       sol effects [--diagnostic-format=human|json] <file.sol|package-directory>\n"
         "       sol test [--diagnostic-format=human|json] <file.sol|package-directory>\n"
-        "       sol run [--diagnostic-format=human|json] [--config=KEY=VALUE | --i64=VALUE ...] <file.sol|package-directory> [-- arguments...]\n"
+        "       sol run [--wasm] [--diagnostic-format=human|json] [--config=KEY=VALUE | --i64=VALUE ...] <file.sol|package-directory> [-- arguments...]\n"
+        "       sol build <file.sol|package-directory> -o <out.wasm>\n"
         "       sol emit-wasm [--represented] <package-directory> -o <file>\n"
         "       sol emit-wasm --max-steps=N <package-directory> -o <file>\n"
         "       sol fmt [--check|--stdout] <file.sol|package-directory>\n"
@@ -655,6 +657,8 @@ typedef struct {
 
 typedef struct {
     bool json;
+    /* Execute through the Wasm backend instead of the interpreter. */
+    bool wasm;
     const char **arguments;
     size_t argument_count;
     SolHostValue *argument_values;
@@ -989,10 +993,17 @@ static int sol_run_path(const char *path, bool json, SolRunHost *host,
         sol_validated_ir_free(validated);
         return 1;
     }
+    SolWasmCliProgram *wasm_program = NULL;
+    if (host->wasm && !sol_wasm_cli_compile(validated, json, &wasm_program)) {
+        sol_validated_ir_free(validated);
+        return 1;
+    }
     if (scalar_count != 0) {
         SolInterpreterResult result;
-        bool executed = sol_validated_ir_interpret_run_i64(
-            validated, scalars, scalar_count, &result);
+        bool executed = host->wasm
+            ? sol_wasm_cli_run_i64(wasm_program, validated, scalars, scalar_count, &result)
+            : sol_validated_ir_interpret_run_i64(
+                validated, scalars, scalar_count, &result);
         int status = 1;
         if (!executed && result.diagnostic.code == SOL_INTERPRETER_INVALID_REQUEST) {
             sol_run_render_application_error(json, "SOL-RUN-004",
@@ -1013,6 +1024,7 @@ static int sol_run_path(const char *path, bool json, SolRunHost *host,
             }
         }
         sol_interpreter_result_free(&result);
+        sol_wasm_cli_program_free(wasm_program);
         sol_validated_ir_free(validated);
         return status;
     }
@@ -1024,6 +1036,7 @@ static int sol_run_path(const char *path, bool json, SolRunHost *host,
             message == NULL ? "entrypoint requires an unsupported host operation" : message,
             path, host);
         sol_host_registry_free(registry);
+        sol_wasm_cli_program_free(wasm_program);
         sol_validated_ir_free(validated);
         return 1;
     }
@@ -1031,8 +1044,9 @@ static int sol_run_path(const char *path, bool json, SolRunHost *host,
         .contracts = SOL_INTERPRETER_CONTRACTS_CHECK,
     };
     SolInterpreterResult result;
-    bool executed = sol_validated_ir_interpret_entrypoint(
-        validated, registry, &request, &result);
+    bool executed = host->wasm
+        ? sol_wasm_cli_run_entrypoint(wasm_program, validated, registry, &request, &result)
+        : sol_validated_ir_interpret_entrypoint(validated, registry, &request, &result);
     int status = 1;
     if (!executed && result.diagnostic.code == SOL_INTERPRETER_INVALID_REQUEST) {
         sol_run_render_application_error(json, "SOL-RUN-003",
@@ -1049,6 +1063,7 @@ static int sol_run_path(const char *path, bool json, SolRunHost *host,
     }
     sol_interpreter_result_free(&result);
     sol_host_registry_free(registry);
+    sol_wasm_cli_program_free(wasm_program);
     sol_validated_ir_free(validated);
     return status;
 }
@@ -1288,6 +1303,7 @@ static int sol_main(int argc, char **argv) {
 
     if (strcmp(argv[1], "run") == 0) {
         bool json = false;
+        bool wasm = false;
         bool arguments_started = false;
         const char *path = NULL;
         const char *arguments[SOL_RUN_INPUT_LIMIT];
@@ -1323,6 +1339,8 @@ static int sol_main(int argc, char **argv) {
                 json = true;
             } else if (strcmp(current, "--diagnostic-format=human") == 0) {
                 json = false;
+            } else if (strcmp(current, "--wasm") == 0) {
+                wasm = true;
             } else if (strncmp(current, "--config=", 9) == 0) {
                 if (scalar_count != 0) {
                     fputs("sol: --i64 cannot be combined with --config\n", stderr);
@@ -1383,8 +1401,10 @@ static int sol_main(int argc, char **argv) {
             sol_print_usage(stderr);
             return 2;
         }
+        if (wasm && !sol_wasm_cli_enabled("run --wasm")) return 1;
         SolRunHost host = {
             .json = json,
+            .wasm = wasm,
             .arguments = arguments,
             .argument_count = argument_count,
             .configuration = configuration,
@@ -1500,6 +1520,7 @@ int main(int argc, char **argv) {
         return 1;
 #endif
     }
+    if (argc >= 2 && strcmp(argv[1], "build") == 0) return sol_wasm_cli_build(argc, argv);
     int result = sol_main(argc, argv);
     bool output_failed = fflush(stdout) == EOF || ferror(stdout) != 0;
     return output_failed ? 1 : result;
