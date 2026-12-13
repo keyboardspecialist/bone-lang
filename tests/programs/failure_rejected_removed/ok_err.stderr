@@ -1,0 +1,2 @@
+failure_rejected_removed/ok_err.sol:8:12: error[SOL-RESOLVE-002]: unresolved name
+failure_rejected_removed/ok_err.sol:12:12: error[SOL-RESOLVE-002]: unresolved name

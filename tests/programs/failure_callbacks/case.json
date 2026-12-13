@@ -1,0 +1,89 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "value_both_succeed",
+      "i64": [1, 10],
+      "status": 0,
+      "stdout": "30060\n",
+      "stderr": ""
+    },
+    {
+      "name": "value_second_call_fails",
+      "i64": [1, 60],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_callbacks/main.sol:8:22: unhandled failure: QuotaError.exceeded(20)\n"
+    },
+    {
+      "name": "value_first_call_fails",
+      "i64": [1, 101],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_callbacks/main.sol:8:22: unhandled failure: QuotaError.exceeded(1)\n"
+    },
+    {
+      "name": "value_recovered_success",
+      "i64": [2, 10],
+      "status": 0,
+      "stdout": "30\n",
+      "stderr": ""
+    },
+    {
+      "name": "value_recovered",
+      "i64": [2, 150],
+      "status": 0,
+      "stdout": "-50\n",
+      "stderr": ""
+    },
+    {
+      "name": "row_parameter_success",
+      "i64": [3, 10],
+      "status": 0,
+      "stdout": "330\n",
+      "stderr": ""
+    },
+    {
+      "name": "row_parameter_propagates",
+      "i64": [3, 100],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_callbacks/main.sol:8:22: unhandled failure: QuotaError.exceeded(1)\n"
+    },
+    {
+      "name": "row_parameter_recovered_success",
+      "i64": [4, 10],
+      "status": 0,
+      "stdout": "330\n",
+      "stderr": ""
+    },
+    {
+      "name": "row_parameter_recovered",
+      "i64": [4, 120],
+      "status": 0,
+      "stdout": "-21\n",
+      "stderr": ""
+    },
+    {
+      "name": "row_forwarded_success",
+      "i64": [5, 10],
+      "status": 0,
+      "stdout": "631\n",
+      "stderr": ""
+    },
+    {
+      "name": "row_forwarded_recovered",
+      "i64": [5, 60],
+      "status": 0,
+      "stdout": "-21\n",
+      "stderr": ""
+    },
+    {
+      "name": "row_parameter_pure_callback",
+      "i64": [6, 10],
+      "status": 0,
+      "stdout": "50\n",
+      "stderr": ""
+    }
+  ]
+}

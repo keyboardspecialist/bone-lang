@@ -82,6 +82,9 @@ typedef struct {
        sol_type_list_free. Indexed by SolDefId: */
     SolTypeList *function_error_lists;
     unsigned char *function_error_states;
+    /* Set for a function whose inferred errors cannot be trusted because its
+       body misuses failure; what calls it is then not judged a second time. */
+    unsigned char *function_error_doubts;
     SolFailureEdge *failure_edges;
     size_t failure_edge_count;
     size_t failure_edge_capacity;
@@ -5859,6 +5862,27 @@ static void sol_type_record_failure_site(
     };
 }
 
+/* The current function misuses failure, so what it is inferred to fail with
+   says nothing reliable to its callers. */
+static void sol_type_failure_doubted(SolTypeChecker *checker) {
+    SolFailureOwner owner = sol_type_failure_owner(checker);
+    if (checker->function_error_doubts != NULL
+        && sol_type_failure_owner_inferred(checker, owner)) {
+        checker->function_error_doubts[owner.index] = 1;
+    }
+}
+
+/* Whether the call names a function whose inferred errors are in doubt. */
+static bool sol_type_call_doubted(const SolTypeChecker *checker, SolExprId call_id) {
+    const SolExpr *call = &checker->syntax->expressions[call_id];
+    if (call->kind != SOL_EXPR_CALL || checker->function_error_doubts == NULL
+        || call->as.call.callee >= checker->syntax->expression_count) return false;
+    SolType callee = checker->types->expressions[call->as.call.callee];
+    return callee.kind == SOL_TYPE_FUNCTION
+        && callee.definition < checker->syntax->item_count
+        && checker->function_error_doubts[callee.definition] != 0;
+}
+
 /* An error leaves the current function: one that infers its errors gains
    it; a declared one is checked against it when every site is settled. */
 static void sol_type_failure_propagates(
@@ -8937,6 +8961,10 @@ static SolType sol_type_try(
     SolTypeList known = {0};
     SolDefList pending = {0};
     sol_type_call_failure(checker, call_id, &known, &pending);
+    /* One mistake is reported once: a call into a function whose own errors
+       are in doubt is not judged, and passes the doubt on. */
+    bool doubted = sol_type_call_doubted(checker, call_id);
+    if (doubted) sol_type_failure_doubted(checker);
     if (!expression->as.try_expr.has_recover) {
         sol_type_failure_propagates(checker, &known, &pending);
         sol_type_list_free(&known);
@@ -8960,7 +8988,10 @@ static SolType sol_type_try(
         sol_type_list_free(&known);
         return (SolType){.kind = SOL_TYPE_ERROR};
     }
-    bool resolvable = pending.count == 0 && !pending.overflow && known.count != 0;
+    bool resolvable = pending.count == 0 && !pending.overflow && known.count != 0
+        && !doubted;
+    /* A recover block that is itself rejected handles nothing reliably. */
+    bool rejected = pending.count != 0 || pending.overflow;
     if (pending.count != 0 || pending.overflow) {
         sol_type_error(checker, "SOL-FAIL-010", expression->span,
             "the errors of this call are still being inferred, because the function "
@@ -8982,6 +9013,7 @@ static SolType sol_type_try(
         } else {
             error_index = sol_type_error_pattern(checker, arm->pattern,
                 known.items, known.count, true);
+            rejected = rejected || error_index == SIZE_MAX;
         }
         arms[arm_count] = arm_id;
         arm_types[arm_count] = error_index;
@@ -9069,11 +9101,13 @@ static SolType sol_type_try(
             sol_type_error_named(checker, "SOL-FAIL-005", expression->span,
                 "recover arms are not exhaustive for the error type ",
                 known.items[error_index], "");
+            rejected = true;
         }
     }
+    if (rejected) sol_type_failure_doubted(checker);
     /* What no arm mentions propagates. */
     SolTypeList propagated = {0};
-    for (size_t error_index = 0; error_index < known.count; ++error_index) {
+    for (size_t error_index = 0; !rejected && error_index < known.count; ++error_index) {
         if (!mentioned[error_index]) {
             sol_type_list_add(checker, &propagated, known.items[error_index], NULL);
         }
@@ -9362,6 +9396,18 @@ static SolType sol_type_expression_contextual(
             checker->try_call = SOL_AST_NONE;
             type = sol_type_call(checker, expression_id, expression);
             sol_type_record_failure_site(checker, expression_id, covering_try);
+            if (covering_try == SOL_AST_NONE) {
+                /* A failing call without `try` is reported when the sites are
+                   settled; until it is marked, its function's errors are in
+                   doubt. */
+                SolTypeList known = {0};
+                SolDefList pending = {0};
+                sol_type_call_failure(checker, expression_id, &known, &pending);
+                if (known.count != 0 || sol_type_call_doubted(checker, expression_id)) {
+                    sol_type_failure_doubted(checker);
+                }
+                sol_type_list_free(&known);
+            }
             break;
         }
         case SOL_EXPR_TRY:
@@ -9703,7 +9749,8 @@ static void sol_type_contracts(
                 sol_type_error(
                     checker,
                     "SOL-CONTRACT-001",
-                    condition->span,
+                    /* A `fails` line also spans its pattern. */
+                    checker->syntax->expressions[condition->expression].span,
                     "contract predicate must have type Bool"
                 );
             }
@@ -9852,6 +9899,7 @@ static bool sol_type_failure_prepare(SolTypeChecker *checker) {
         || !sol_resource_charge_arena(syntax->pattern_count)) return false;
     checker->function_error_lists = calloc(item_count, sizeof(*checker->function_error_lists));
     checker->function_error_states = calloc(item_count, 1);
+    checker->function_error_doubts = calloc(item_count, 1);
     types->function_errors = calloc(item_count, sizeof(*types->function_errors));
     types->member_errors = calloc(
         syntax->capability_member_count, sizeof(*types->member_errors));
@@ -9920,6 +9968,7 @@ static void sol_type_failure_release(SolTypeChecker *checker) {
     }
     free(checker->function_error_lists);
     free(checker->function_error_states);
+    free(checker->function_error_doubts);
     free(checker->failure_edges);
     free(checker->failure_sites);
 }
@@ -10019,7 +10068,9 @@ static void sol_type_settle_failures(SolTypeChecker *checker) {
         char spelled[160];
         char message[400];
         sol_type_spell_errors(checker, &known, spelled, sizeof(spelled));
-        if (known.count == 0) {
+        if (sol_type_call_doubted(checker, site->call)) {
+            /* Reported where the called function goes wrong. */
+        } else if (known.count == 0) {
             if (try_expression != NULL) {
                 /* A callback with an open effect row fails with whatever the
                    row stands for; that is the enclosing function's own row. */

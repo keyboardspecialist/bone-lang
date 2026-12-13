@@ -1,0 +1,47 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "returns",
+      "i64": [5, 10],
+      "status": 0,
+      "stdout": "55\n",
+      "stderr": ""
+    },
+    {
+      "name": "record_line",
+      "i64": [50, 10],
+      "status": 0,
+      "stdout": "150\n",
+      "stderr": ""
+    },
+    {
+      "name": "tuple_line_then_wildcard_line_returned_although_held",
+      "i64": [-3, 10],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-FAILS-VIOLATION] failure_fails_clause_patterns/main.sol:24:16: fails contract was not satisfied: the function returned although this condition held on entry\n"
+    },
+    {
+      "name": "tuple_line_false",
+      "i64": [0, 10],
+      "status": 0,
+      "stdout": "-10000\n",
+      "stderr": ""
+    },
+    {
+      "name": "type_test_line",
+      "i64": [5, -1],
+      "status": 0,
+      "stdout": "-19995\n",
+      "stderr": ""
+    },
+    {
+      "name": "wildcard_line_held",
+      "i64": [-7, 10],
+      "status": 0,
+      "stdout": "-69\n",
+      "stderr": ""
+    }
+  ]
+}

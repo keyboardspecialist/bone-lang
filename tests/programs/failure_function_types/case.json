@@ -1,0 +1,33 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "metered_within_quota",
+      "i64": [10, 0],
+      "status": 0,
+      "stdout": "30\n",
+      "stderr": ""
+    },
+    {
+      "name": "metered_recovered",
+      "i64": [150, 0],
+      "status": 0,
+      "stdout": "-50\n",
+      "stderr": ""
+    },
+    {
+      "name": "flat_never_fails",
+      "i64": [150, 1],
+      "status": 0,
+      "stdout": "50\n",
+      "stderr": ""
+    },
+    {
+      "name": "propagated_through_parameter",
+      "i64": [150, 2],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_function_types/main.sol:15:22: unhandled failure: QuotaError.exceeded(50)\n"
+    }
+  ]
+}

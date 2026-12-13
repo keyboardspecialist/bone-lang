@@ -1,0 +1,4 @@
+failure_rejected_syntax/fail_in_predicate.sol:7:65: error[SOL-PARSE-022]: this statement is not allowed in contract or refinement predicates; found fail
+failure_rejected_syntax/fail_in_predicate.sol:10:41: error[SOL-PARSE-022]: this statement is not allowed in contract or refinement predicates; found fail
+failure_rejected_syntax/fail_in_predicate.sol:11:41: error[SOL-PARSE-022]: this statement is not allowed in contract or refinement predicates; found fail
+failure_rejected_syntax/fail_in_predicate.sol:12:47: error[SOL-PARSE-022]: this statement is not allowed in contract or refinement predicates; found fail

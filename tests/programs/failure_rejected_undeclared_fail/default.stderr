@@ -1,0 +1,3 @@
+failure_rejected_undeclared_fail/main.sol:12:27: error[SOL-FAIL-004]: the enclosing function does not declare this error: add fails<RangeError> to its effects
+failure_rejected_undeclared_fail/main.sol:17:26: error[SOL-FAIL-004]: the enclosing function does not declare this error: add fails<ParseError> to its effects
+failure_rejected_undeclared_fail/main.sol:22:26: error[SOL-FAIL-004]: the enclosing function does not declare this error: add fails<Int64> to its effects

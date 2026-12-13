@@ -1,0 +1,2 @@
+failure_rejected_syntax/clause_order.sol:9:1: error[SOL-PARSE-009]: function clauses must be ordered as effects, requires, ensures, fails
+failure_rejected_syntax/clause_order.sol:17:1: error[SOL-PARSE-008]: duplicate function clause

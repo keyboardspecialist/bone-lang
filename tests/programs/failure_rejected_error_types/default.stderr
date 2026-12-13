@@ -1,0 +1,3 @@
+failure_rejected_error_types/main.sol:11:52: error[SOL-FAIL-009]: an error type must be a concrete data type that can be copied: it cannot hold a function, a capability or a type parameter
+failure_rejected_error_types/main.sol:15:64: error[SOL-FAIL-009]: an error type must be a concrete data type that can be copied: it cannot hold a function, a capability or a type parameter
+failure_rejected_error_types/main.sol:19:66: error[SOL-FAIL-009]: an error type must be a concrete data type that can be copied: it cannot hold a function, a capability or a type parameter

@@ -1,0 +1,47 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "both_reserved",
+      "i64": [2, 3],
+      "status": 0,
+      "stdout": "504\n",
+      "stderr": ""
+    },
+    {
+      "name": "second_item_short_recovered",
+      "i64": [2, 8],
+      "status": 0,
+      "stdout": "-1\n",
+      "stderr": ""
+    },
+    {
+      "name": "first_item_short_recovered",
+      "i64": [5, 9],
+      "status": 0,
+      "stdout": "-4\n",
+      "stderr": ""
+    },
+    {
+      "name": "unknown_first_item_unhandled",
+      "i64": [12, 1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_propagation_frames/main.sol:12:31: unhandled failure: CatalogError.unknown_item(12)\n"
+    },
+    {
+      "name": "unknown_second_item_unhandled",
+      "i64": [9, 1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_propagation_frames/main.sol:12:31: unhandled failure: CatalogError.unknown_item(10)\n"
+    },
+    {
+      "name": "negative_code_unhandled",
+      "i64": [-1, 0],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_propagation_frames/main.sol:12:31: unhandled failure: CatalogError.unknown_item(-1)\n"
+    }
+  ]
+}

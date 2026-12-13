@@ -1,0 +1,4 @@
+failure_rejected_recover_arms/main.sol:20:12: error[SOL-FAIL-005]: recover arms are not exhaustive for the error type Problem
+failure_rejected_recover_arms/main.sol:26:12: error[SOL-FAIL-005]: recover arms are not exhaustive for the error type Bool
+failure_rejected_recover_arms/main.sol:32:12: error[SOL-FAIL-005]: recover arms are not exhaustive for the error type Problem
+failure_rejected_recover_arms/main.sol:40:9: error[SOL-FAIL-006]: a recover arm must produce a value of the call's result type or leave the function

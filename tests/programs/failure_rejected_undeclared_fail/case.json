@@ -1,0 +1,11 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "default",
+      "i64": [1],
+      "status": 1,
+      "stdout": ""
+    }
+  ]
+}

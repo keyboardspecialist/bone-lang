@@ -1,0 +1,103 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "bounded_generic_succeeds",
+      "i64": [1, 0],
+      "status": 0,
+      "stdout": "556\n",
+      "stderr": ""
+    },
+    {
+      "name": "trait_method_failure_propagates",
+      "i64": [1, -300],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_traits_generics/main.sol:23:25: unhandled failure: ConvertError.below_zero(-27)\n"
+    },
+    {
+      "name": "trait_method_failure_recovered",
+      "i64": [2, -280],
+      "status": 0,
+      "stdout": "-7\n",
+      "stderr": ""
+    },
+    {
+      "name": "recovering_generic_succeeds",
+      "i64": [2, 10],
+      "status": 0,
+      "stdout": "576\n",
+      "stderr": ""
+    },
+    {
+      "name": "int64_implementation_succeeds",
+      "i64": [3, 5],
+      "status": 0,
+      "stdout": "10\n",
+      "stderr": ""
+    },
+    {
+      "name": "int64_implementation_recovered",
+      "i64": [3, 20000],
+      "status": 0,
+      "stdout": "-1\n",
+      "stderr": ""
+    },
+    {
+      "name": "generic_and_trait_succeed",
+      "i64": [4, 1],
+      "status": 0,
+      "stdout": "280\n",
+      "stderr": ""
+    },
+    {
+      "name": "trait_fails_after_generic_succeeded",
+      "i64": [4, 0],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_traits_generics/main.sol:23:25: unhandled failure: ConvertError.below_zero(-27)\n"
+    },
+    {
+      "name": "generic_function_fails",
+      "i64": [4, 2],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_traits_generics/main.sol:49:5: unhandled failure: RangeError.out_of_range(2)\n"
+    },
+    {
+      "name": "int64_choice_succeeds",
+      "i64": [5, 0],
+      "status": 0,
+      "stdout": "1\n",
+      "stderr": ""
+    },
+    {
+      "name": "convert_passes_range_recover",
+      "i64": [5, 1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_traits_generics/main.sol:30:27: unhandled failure: ConvertError.too_large\n"
+    },
+    {
+      "name": "range_recovered",
+      "i64": [5, 3],
+      "status": 0,
+      "stdout": "300\n",
+      "stderr": ""
+    },
+    {
+      "name": "direct_method_call_succeeds",
+      "i64": [6, -273],
+      "status": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    },
+    {
+      "name": "direct_method_call_recovered_by_type",
+      "i64": [6, -274],
+      "status": 0,
+      "stdout": "-1\n",
+      "stderr": ""
+    }
+  ]
+}

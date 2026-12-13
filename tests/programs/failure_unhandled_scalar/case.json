@@ -1,0 +1,181 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "returns",
+      "i64": [0],
+      "status": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    },
+    {
+      "name": "positive_int64",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_unhandled_scalar/main.sol:34:20: unhandled failure: 42\n"
+    },
+    {
+      "name": "negative_int64",
+      "i64": [2],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_unhandled_scalar/main.sol:35:20: unhandled failure: -7\n"
+    },
+    {
+      "name": "minimum_int64",
+      "i64": [3],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_unhandled_scalar/main.sol:36:20: unhandled failure: -9223372036854775808\n"
+    },
+    {
+      "name": "bool_true",
+      "i64": [4],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_unhandled_scalar/main.sol:37:20: unhandled failure: true\n"
+    },
+    {
+      "name": "bool_false",
+      "i64": [5],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_unhandled_scalar/main.sol:38:20: unhandled failure: false\n"
+    },
+    {
+      "name": "unit",
+      "i64": [6],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_unhandled_scalar/main.sol:39:20: unhandled failure: ()\n"
+    },
+    {
+      "name": "text",
+      "i64": [7],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_unhandled_scalar/main.sol:40:20: unhandled failure: \"plain\"\n"
+    },
+    {
+      "name": "text_escapes",
+      "i64": [8],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_unhandled_scalar/main.sol:41:20: unhandled failure: \"say \\\"hi\\\"\\\\path\\nnext\\rback\\tend\"\n"
+    },
+    {
+      "name": "empty_text",
+      "i64": [9],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_unhandled_scalar/main.sol:42:20: unhandled failure: \"\"\n"
+    },
+    {
+      "name": "tuple",
+      "i64": [10],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_unhandled_scalar/main.sol:43:21: unhandled failure: (1, \"a\", false)\n"
+    },
+    {
+      "name": "record",
+      "i64": [11],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_unhandled_scalar/main.sol:44:21: unhandled failure: Rejected { code = 3, reason = \"late\" }\n"
+    },
+    {
+      "name": "empty_record",
+      "i64": [12],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_unhandled_scalar/main.sol:45:21: unhandled failure: Empty {}\n"
+    },
+    {
+      "name": "enum_without_payload",
+      "i64": [13],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_unhandled_scalar/main.sol:46:21: unhandled failure: AccountError.frozen\n"
+    },
+    {
+      "name": "enum_with_negative_payload",
+      "i64": [14],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_unhandled_scalar/main.sol:47:21: unhandled failure: AccountError.overdrawn(-10)\n"
+    },
+    {
+      "name": "nested_values",
+      "i64": [15],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_unhandled_scalar/main.sol:49:9: unhandled failure: Batch.partial(Line { position = (2, -4), price = Cents(250) }, AccountError.overdrawn(5), Option.some(\"tab\\there\"))\n"
+    },
+    {
+      "name": "enum_with_payload",
+      "i64": [16],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_unhandled_scalar/main.sol:55:21: unhandled failure: Batch.accepted(12)\n"
+    },
+    {
+      "name": "distinct",
+      "i64": [17],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_unhandled_scalar/main.sol:56:21: unhandled failure: Cents(-250)\n"
+    },
+    {
+      "name": "refined",
+      "i64": [18],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_unhandled_scalar/main.sol:57:21: unhandled failure: Percent(75)\n"
+    },
+    {
+      "name": "option_some",
+      "i64": [19],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_unhandled_scalar/main.sol:58:21: unhandled failure: Option.some(3)\n"
+    },
+    {
+      "name": "option_none",
+      "i64": [20],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_unhandled_scalar/main.sol:61:9: unhandled failure: Option.none\n"
+    },
+    {
+      "name": "long_text_cut",
+      "i64": [21],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_unhandled_scalar/main.sol:63:21: unhandled failure: \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n"
+    },
+    {
+      "name": "long_record_cut",
+      "i64": [22],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_unhandled_scalar/main.sol:64:21: unhandled failure: Rejected { code = 1, reason = \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbb\n"
+    },
+    {
+      "name": "long_text_cut_inside_escape",
+      "i64": [23],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_unhandled_scalar/main.sol:65:21: unhandled failure: \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\\n"
+    },
+    {
+      "name": "record_json",
+      "i64": [11],
+      "json": true,
+      "status": 1,
+      "stdout": "{\"schema\":\"sol.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"SOL-RUNTIME-UNHANDLED-FAILURE\",\"message\":\"unhandled failure: Rejected { code = 3, reason = \\\"late\\\" }\",\"path\":\"failure_unhandled_scalar/main.sol\",\"offset\":1094}}\n",
+      "stderr": ""
+    }
+  ]
+}

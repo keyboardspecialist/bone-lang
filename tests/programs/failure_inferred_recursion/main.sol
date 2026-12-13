@@ -1,0 +1,31 @@
+module programs.failure_inferred_recursion
+
+enum ParityError {
+    odd_bottom,
+}
+
+function is_even(value: Int64) -> Bool {
+    if value == 0 { return true }
+    if value == 1 { fail ParityError.odd_bottom }
+    return try is_odd(value - 1)
+}
+
+function is_odd(value: Int64) -> Bool {
+    if value == 0 { return false }
+    return try is_even(value - 1)
+}
+
+function check(value: Int64) -> Int64 effects { pure } {
+    let even = try is_even(value) recover { odd_bottom => { return 0 - 1 } }
+    if even { return 1 }
+    return 0
+}
+
+@entry
+public function launch(mode: Int64, value: Int64) -> Int64 effects { fails<ParityError> } {
+    if mode == 1 {
+        if try is_odd(value) { return 1 }
+        return 0
+    }
+    return check(value)
+}

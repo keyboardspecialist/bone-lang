@@ -287,7 +287,19 @@ static bool sol_effect_function_type_matches_syntax(
         if (effect->owner_kind != SOL_EFFECT_OWNER_TYPE || effect->owner != type_id) {
             return false;
         }
-        if (!effect->is_pure
+        if (effect->is_fails) {
+            /* `fails<E>` is in the row once, however often it is written. */
+            if (effect->error_type >= checker->types->declared_type_count) return false;
+            SolType error = checker->types->declared_types[effect->error_type];
+            bool found = false;
+            for (size_t atom = 0; !found && atom < function->effects.count; ++atom) {
+                const SolEffectAtom *candidate = &function->effects.atoms[atom];
+                found = candidate->argument_kind == SOL_EFFECT_ATOM_ERROR
+                    && candidate->error.kind == error.kind
+                    && candidate->error.definition == error.definition;
+            }
+            if (!found) return false;
+        } else if (!effect->is_pure
             && checker->hir->effect_resolutions[effect_id].kind
                 != SOL_EFFECT_RESOLUTION_PARAMETER) {
             ++expected_count;
@@ -305,6 +317,11 @@ static bool sol_effect_function_type_matches_syntax(
             if (!found) return false;
         }
         effect_id = effect->next;
+    }
+    for (size_t atom = 0; atom < function->effects.count; ++atom) {
+        if (function->effects.atoms[atom].argument_kind == SOL_EFFECT_ATOM_ERROR) {
+            ++expected_count;
+        }
     }
     return function->effects.count == expected_count;
 }
@@ -4005,8 +4022,13 @@ static bool sol_effect_validate_inputs(SolEffectChecker *checker) {
         }
         for (size_t atom = 0; atom < function->effects.count; ++atom) {
             const SolEffectAtom *effect = &function->effects.atoms[atom];
-            if ((int)effect->argument_kind < 0
-                || (int)effect->argument_kind < 0
+            /* `fails<E>`: an error type instead of a name and an authority. */
+            bool fails = effect->argument_kind == SOL_EFFECT_ATOM_ERROR;
+            if (fails && (effect->parameter != SOL_AST_NONE
+                    || !sol_type_exact_reference_valid(syntax, types, effect->error))) {
+                return false;
+            }
+            if (!fails && ((int)effect->argument_kind < 0
                 || effect->argument_kind > SOL_EFFECT_ATOM_STATIC_PATH
                 || !sol_effect_span_valid(source, effect->name)
                 || !sol_effect_span_valid(source, effect->argument)
@@ -4015,11 +4037,11 @@ static bool sol_effect_validate_inputs(SolEffectChecker *checker) {
                 || (effect->argument_kind == SOL_EFFECT_ATOM_NO_ARGUMENT
                     && (effect->argument.start != 0 || effect->argument.end != 0))
                 || (effect->argument_kind == SOL_EFFECT_ATOM_STATIC_PATH
-                    && effect->argument.start == effect->argument.end)) {
+                    && effect->argument.start == effect->argument.end))) {
                 return false;
             }
-            if (!sol_effect_authority_free_semantic_atom(checker, effect)
-                || !sol_effect_function_atom_matches_syntax(checker, effect)) {
+            if (!fails && (!sol_effect_authority_free_semantic_atom(checker, effect)
+                || !sol_effect_function_atom_matches_syntax(checker, effect))) {
                 return false;
             }
             for (size_t previous = 0; previous < atom; ++previous) {

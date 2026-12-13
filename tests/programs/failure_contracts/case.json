@@ -1,0 +1,117 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "deposit_returns",
+      "i64": [1, 50],
+      "status": 0,
+      "stdout": "150\n",
+      "stderr": ""
+    },
+    {
+      "name": "ensures_skipped_on_failure",
+      "i64": [1, -30],
+      "status": 0,
+      "stdout": "-100\n",
+      "stderr": ""
+    },
+    {
+      "name": "ensures_violated_on_normal_return",
+      "i64": [1, 13],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] failure_contracts/main.sol:16:5: ensures contract was not satisfied\n"
+    },
+    {
+      "name": "requires_violated",
+      "i64": [1, 0],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] failure_contracts/main.sol:13:12: requires contract was not satisfied\n"
+    },
+    {
+      "name": "average_returns",
+      "i64": [2, 10],
+      "status": 0,
+      "stdout": "50\n",
+      "stderr": ""
+    },
+    {
+      "name": "average_fails",
+      "i64": [2, 2],
+      "status": 0,
+      "stdout": "-1\n",
+      "stderr": ""
+    },
+    {
+      "name": "requires_checked_before_condition",
+      "i64": [2, 0],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] failure_contracts/main.sol:28:12: requires contract was not satisfied\n"
+    },
+    {
+      "name": "ratio_returns",
+      "i64": [3, 10],
+      "status": 0,
+      "stdout": "50\n",
+      "stderr": ""
+    },
+    {
+      "name": "ratio_fails",
+      "i64": [3, 2],
+      "status": 0,
+      "stdout": "-1\n",
+      "stderr": ""
+    },
+    {
+      "name": "condition_evaluated_on_entry_divides_by_zero",
+      "i64": [3, 0],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] failure_contracts/main.sol:39:21: integer division by zero\n"
+    },
+    {
+      "name": "snapshot_after_condition_divides_by_zero",
+      "i64": [3, 1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] failure_contracts/main.sol:38:25: integer division by zero\n"
+    },
+    {
+      "name": "square_returns",
+      "i64": [4, 7],
+      "status": 0,
+      "stdout": "49\n",
+      "stderr": ""
+    },
+    {
+      "name": "square_recovered",
+      "i64": [4, -7],
+      "status": 0,
+      "stdout": "-1\n",
+      "stderr": ""
+    },
+    {
+      "name": "panic_under_try_not_recovered",
+      "i64": [4, 5000],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] failure_contracts/main.sol:48:23: value out of range\n"
+    },
+    {
+      "name": "square_returns_again",
+      "i64": [5, 7],
+      "status": 0,
+      "stdout": "49\n",
+      "stderr": ""
+    },
+    {
+      "name": "panic_in_recover_arm",
+      "i64": [5, -7],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] failure_contracts/main.sol:71:21: negative input\n"
+    }
+  ]
+}

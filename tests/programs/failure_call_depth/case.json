@@ -1,0 +1,75 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "propagates_from_last_depth_that_fits",
+      "i64": [1, 126],
+      "max_depth": 128,
+      "status": 0,
+      "stdout": "-126\n",
+      "stderr": ""
+    },
+    {
+      "name": "try_recursion_hits_limit",
+      "i64": [1, 127],
+      "max_depth": 128,
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-CALL-DEPTH-LIMIT] failure_call_depth/main.sol:9:20: call depth limit exceeded\n"
+    },
+    {
+      "name": "recovered_one_level_up_at_last_depth",
+      "i64": [2, 126],
+      "max_depth": 128,
+      "status": 0,
+      "stdout": "126125\n",
+      "stderr": ""
+    },
+    {
+      "name": "recovering_recursion_hits_limit",
+      "i64": [2, 127],
+      "max_depth": 128,
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-CALL-DEPTH-LIMIT] failure_call_depth/main.sol:14:16: call depth limit exceeded\n"
+    },
+    {
+      "name": "default_limit_last_depth_that_fits",
+      "i64": [1, 9998],
+      "status": 0,
+      "stdout": "-9998\n",
+      "stderr": ""
+    },
+    {
+      "name": "default_limit_exceeded",
+      "i64": [1, 9999],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-CALL-DEPTH-LIMIT] failure_call_depth/main.sol:9:20: call depth limit exceeded\n"
+    },
+    {
+      "name": "tiny_limit_exceeded",
+      "i64": [1, 2],
+      "max_depth": 3,
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-CALL-DEPTH-LIMIT] failure_call_depth/main.sol:9:20: call depth limit exceeded\n"
+    },
+    {
+      "name": "tiny_limit_fits",
+      "i64": [2, 1],
+      "max_depth": 3,
+      "status": 0,
+      "stdout": "1000\n",
+      "stderr": ""
+    },
+    {
+      "name": "tiny_limit_recovering_exceeded",
+      "i64": [2, 2],
+      "max_depth": 3,
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-CALL-DEPTH-LIMIT] failure_call_depth/main.sol:14:16: call depth limit exceeded\n"
+    }
+  ]
+}

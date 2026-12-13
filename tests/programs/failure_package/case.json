@@ -1,0 +1,47 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "taken",
+      "i64": [150, 20],
+      "status": 0,
+      "stdout": "30\n",
+      "stderr": ""
+    },
+    {
+      "name": "short_recovered_across_modules",
+      "i64": [150, 70],
+      "status": 0,
+      "stdout": "-20\n",
+      "stderr": ""
+    },
+    {
+      "name": "unknown_reraised_unhandled",
+      "i64": [42, 1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_package/main.sol:8:27: unhandled failure: InventoryError.unknown(42)\n"
+    },
+    {
+      "name": "imported_requires_violated",
+      "i64": [150, 0],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] failure_package/inventory.sol:10:12: requires contract was not satisfied\n"
+    },
+    {
+      "name": "all_stock_taken",
+      "i64": [199, 99],
+      "status": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    },
+    {
+      "name": "short_by_one",
+      "i64": [105, 6],
+      "status": 0,
+      "stdout": "-1\n",
+      "stderr": ""
+    }
+  ]
+}

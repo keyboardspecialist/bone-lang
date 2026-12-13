@@ -1,0 +1,2 @@
+failure_rejected_removed/question_operator.sol:13:24: error[SOL-LEX-001]: invalid source byte 0x3f
+failure_rejected_removed/question_operator.sol:13:24: error[SOL-PARSE-011]: expected an expression; found invalid token

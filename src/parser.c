@@ -1956,8 +1956,8 @@ static SolExprId sol_parser_try_expression(SolParser *parser) {
     if (call == SOL_AST_NONE || parser->tree->expressions[call].kind != SOL_EXPR_CALL) {
         if (call == SOL_AST_NONE
             || parser->tree->expressions[call].kind != SOL_EXPR_ERROR) {
-            sol_parser_error(parser, "SOL-PARSE-027", try_token,
-                "'try' must be written directly before a call");
+            sol_diagnostics_add(parser->diagnostics, "SOL-PARSE-027", SOL_SEVERITY_ERROR,
+                try_token.span, "'try' must be written directly before a call");
         }
         return sol_parser_add_expression(parser, (SolExpr){
             .kind = SOL_EXPR_ERROR,
@@ -1975,15 +1975,15 @@ static SolExprId sol_parser_try_expression(SolParser *parser) {
         SolToken recover_token = parser->tokens->items[parser->cursor - 1];
         end = recover_token.span.end;
         if (sol_parser_expect(parser, SOL_TOKEN_LEFT_BRACE, "expected '{' after 'recover'")) {
+            if (sol_parser_kind(parser) == SOL_TOKEN_RIGHT_BRACE) {
+                sol_parser_error(parser, "SOL-PARSE-027", sol_parser_current(parser),
+                    "a recover block needs at least one arm");
+            }
             first_arm = sol_parser_arms(parser);
             SolToken closing = sol_parser_current(parser);
             sol_parser_expect(parser, SOL_TOKEN_RIGHT_BRACE,
                 "expected '}' after recover arms");
             end = closing.span.end;
-            if (first_arm == SOL_AST_NONE) {
-                sol_parser_error(parser, "SOL-PARSE-027", recover_token,
-                    "a recover block needs at least one arm");
-            }
         }
     }
     return sol_parser_add_expression(parser, (SolExpr){
