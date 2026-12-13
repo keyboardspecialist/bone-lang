@@ -1,4 +1,5 @@
 #include "sol/ir.h"
+#include "sol/lexer.h"
 #include "sol/ownership.h"
 #include "validated_ir_internal.h"
 
@@ -6,7 +7,6 @@
 #include "ir_test_internal.h"
 #endif
 
-#include <errno.h>
 #include <stdlib.h>
 #include "resource_internal.h"
 #include <string.h>
@@ -2146,15 +2146,9 @@ static bool sol_ir_lower_expressions(SolIrLowerer *lowerer) {
         switch (source->kind) {
             case SOL_EXPR_INTEGER: {
                 output->kind = SOL_IR_EXPR_INTEGER;
-                char *text = sol_ir_copy_span(lowerer->source, source->span);
-                if (text == NULL) return false;
-                errno = 0;
-                char *end = NULL;
-                long long value = strtoll(text, &end, 10);
-                bool valid = errno == 0 && end != text && *end == '\0';
-                free(text);
-                if (!valid) return false;
-                output->as.integer = (int64_t)value;
+                /* Type checking already rejected out-of-range literals. */
+                if (!sol_integer_literal_value(
+                    lowerer->source, source->span, &output->as.integer)) return false;
                 break;
             }
             case SOL_EXPR_STRING:
