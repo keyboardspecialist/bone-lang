@@ -723,10 +723,17 @@ int sol_wasm_cli_build(int argc, char **argv, size_t call_depth_limit) {
     int status = 1;
     if (outcome == SOL_COMPILATION_LOAD_FAILED) {
         fprintf(stderr, "sol: %s\n", sol_compilation_error(session));
-    } else if (sol_compilation_diagnostic_count(session) != 0) {
+    } else if (outcome != SOL_COMPILATION_SUCCEEDED
+        || sol_compilation_diagnostic_count(session) != 0) {
         (void)sol_compilation_diagnostics_render_human(stderr, session);
-    } else if (outcome != SOL_COMPILATION_SUCCEEDED) {
-        fputs("sol: compilation stopped because the compiler ran out of memory\n", stderr);
+        const char *limit = sol_compilation_resource_limit(session);
+        if (limit != NULL) {
+            fprintf(stderr, "sol: compilation stopped at a compiler resource limit: %s\n",
+                limit);
+        } else if (outcome != SOL_COMPILATION_SUCCEEDED
+            && sol_compilation_diagnostic_count(session) == 0) {
+            fputs("sol: compilation stopped because the compiler ran out of memory\n", stderr);
+        }
     }
     SolEntrypointView entry;
     if (outcome != SOL_COMPILATION_SUCCEEDED) {

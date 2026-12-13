@@ -767,23 +767,6 @@ static void sol_package_relocate_members(SolSyntaxTree *tree, SolArenaOffsets o,
     }
 }
 
-static bool sol_package_add_diagnostics(
-    SolDiagnostics *target, const SolDiagnostics *local, size_t base
-) {
-    for (size_t index = 0; index < local->count; ++index) {
-        const SolDiagnostic *entry = &local->items[index];
-        if (!sol_diagnostics_add(
-            target,
-            entry->code,
-            entry->severity,
-            sol_relocate_span(entry->span, base),
-            "%s",
-            entry->message
-        )) return false;
-    }
-    return !local->allocation_failed;
-}
-
 static bool sol_package_parse_file(
     SolPackage *package,
     SolPackageFile *file,
@@ -793,12 +776,18 @@ static bool sol_package_parse_file(
 ) {
     SolTokens tokens;
     SolSyntaxTree local;
-    SolDiagnostics local_diagnostics;
     sol_tokens_init(&tokens);
     sol_syntax_tree_init(&local);
-    sol_diagnostics_init(&local_diagnostics);
-    bool complete = sol_lex(&file->source, &tokens, &local_diagnostics);
-    if (complete) complete = sol_parse(&file->source, &tokens, &local, &local_diagnostics);
+    /* The file's diagnostics go straight into the package's list, so each is
+       charged against the diagnostic limit once and those reported before a
+       limit stopped parsing are kept; their spans are made package-relative. */
+    size_t first_diagnostic = diagnostics->count;
+    bool complete = sol_lex(&file->source, &tokens, diagnostics);
+    if (complete) complete = sol_parse(&file->source, &tokens, &local, diagnostics);
+    for (size_t index = first_diagnostic; index < diagnostics->count; ++index) {
+        diagnostics->items[index].span = sol_relocate_span(
+            diagnostics->items[index].span, file->aggregate_start);
+    }
     SolArenaOffsets offsets = sol_package_offsets(&package->syntax);
     file->module_name = sol_relocate_span(local.module_name, file->aggregate_start);
     file->import_start = offsets.imports;
@@ -814,16 +803,12 @@ static bool sol_package_parse_file(
         sol_package_relocate_expressions(&package->syntax, offsets, file->aggregate_start);
         sol_package_relocate_arenas(&package->syntax, offsets, file->aggregate_start);
         sol_package_relocate_members(&package->syntax, offsets, file->aggregate_start);
-        complete = sol_package_add_diagnostics(
-            diagnostics, &local_diagnostics, file->aggregate_start
-        );
     }
     if (!complete) {
         diagnostics->allocation_failed = true;
         sol_package_error(error, error_size,
             "out of memory while parsing '%s'", file->path);
     }
-    sol_diagnostics_free(&local_diagnostics);
     sol_syntax_tree_free(&local);
     sol_tokens_free(&tokens);
     return complete;

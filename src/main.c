@@ -576,6 +576,17 @@ static void sol_render_failure_diagnostics_human(
     }
 }
 
+/* The JSON counterpart: the diagnostics array, then the exhausted limit as a
+   CLI error object on its own line. */
+static void sol_render_failure_diagnostics_json(
+    const SolCompilationSession *session, const char *path
+) {
+    (void)sol_compilation_diagnostics_render_json(stdout, session);
+    if (sol_compilation_resource_limit(session) != NULL) {
+        sol_render_resource_failure(session, path, true);
+    }
+}
+
 static int sol_check_path(const char *path, bool json) {
     SolCompilationSession *session = sol_compilation_create();
     if (session == NULL) {
@@ -598,7 +609,7 @@ static int sol_check_path(const char *path, bool json) {
         && summary.diagnostic_count == 0) {
         sol_render_resource_failure(session, path, true);
     } else if (json) {
-        (void)sol_compilation_diagnostics_render_json(stdout, session);
+        sol_render_failure_diagnostics_json(session, path);
     } else if (outcome == SOL_COMPILATION_LOAD_FAILED) {
         fprintf(stderr, "sol: %s\n", error);
     } else if (summary.diagnostic_count != 0) {
@@ -1065,7 +1076,7 @@ static int sol_run_path(const char *path, bool json, SolRunHost *host,
         } else if (json && summary.diagnostic_count == 0) {
             sol_render_resource_failure(session, path, true);
         } else if (json) {
-            (void)sol_compilation_diagnostics_render_json(stdout, session);
+            sol_render_failure_diagnostics_json(session, path);
         } else if (outcome == SOL_COMPILATION_LOAD_FAILED) {
             fprintf(stderr, "sol: %s\n", sol_compilation_error(session));
         } else if (summary.diagnostic_count != 0) {
@@ -1209,7 +1220,7 @@ static int sol_test_path(const char *path, bool json, const SolRunLimits *limits
         } else if (json && summary.diagnostic_count == 0) {
             sol_render_resource_failure(session, path, true);
         } else if (json) {
-            (void)sol_compilation_diagnostics_render_json(stdout, session);
+            sol_render_failure_diagnostics_json(session, path);
         } else if (outcome == SOL_COMPILATION_LOAD_FAILED) {
             fprintf(stderr, "sol: %s\n", sol_compilation_error(session));
         } else if (summary.diagnostic_count != 0) {
@@ -1371,7 +1382,7 @@ static int sol_effects_path(const char *path, bool json) {
         } else if (json && summary.diagnostic_count == 0) {
             sol_render_resource_failure(session, path, true);
         } else if (json) {
-            (void)sol_compilation_diagnostics_render_json(stdout, session);
+            sol_render_failure_diagnostics_json(session, path);
         } else if (outcome == SOL_COMPILATION_LOAD_FAILED) {
             fprintf(stderr, "sol: %s\n", sol_compilation_error(session));
         } else if (summary.diagnostic_count != 0) {
@@ -1420,7 +1431,7 @@ static int sol_inspect_path(const char *path) {
         && summary.diagnostic_count == 0) {
         sol_render_resource_failure(session, path, true);
     } else if (outcome != SOL_COMPILATION_SUCCEEDED) {
-        (void)sol_compilation_diagnostics_render_json(stdout, session);
+        sol_render_failure_diagnostics_json(session, path);
     } else if (!sol_compilation_inspection_render(stdout, session)) {
         if (ferror(stdout) == 0) sol_render_cli_error(stdout, "infrastructure",
             "cannot construct inspection projection", path);
@@ -1446,7 +1457,7 @@ static int sol_contracts_path(const char *path, bool json, bool all, bool stats)
         } else if (json && summary.diagnostic_count == 0) {
             sol_render_resource_failure(session, path, true);
         } else if (json) {
-            (void)sol_compilation_diagnostics_render_json(stdout, session);
+            sol_render_failure_diagnostics_json(session, path);
         } else if (outcome == SOL_COMPILATION_LOAD_FAILED) {
             fprintf(stderr, "sol: %s\n", sol_compilation_error(session));
         } else if (summary.diagnostic_count != 0) {
