@@ -128,26 +128,35 @@ static void test_obligations_result_and_snapshots(void) {
         "    old(value) == old(value)\n"
         "}\n"
         "{ return value }\n"
-        "function fallible(value: Int64) -> Result<Int64, Failure> effects { pure }\n"
-        "ensures {\n"
-        "    result == result\n"
-        "    success => result == old(value)\n"
-        "    failure => old(value) == value\n"
+        "function wrapped(value: Int64) -> Outcome<Int64, Failure> effects { pure }\n"
+        "ensures { result == result }\n"
+        "{ return Outcome.ok(value) }\n"
+        "function fallible(value: Int64) -> Int64 effects { fails<Failure> }\n"
+        "ensures { result == old(value) }\n"
+        "fails {\n"
+        "    invalid when value < 0\n"
+        "    Failure\n"
         "}\n"
-        "{ return ok(value) }\n";
+        "{ if value < 0 { fail Failure.invalid } return value }\n"
+        "enum Outcome<T, E> { ok(value: T), err(error: E) }\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
     if (sol_diagnostics_has_errors(&compilation.diagnostics)) {
         sol_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
     }
     CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
-    CHECK(compilation.contracts.obligation_count == 6);
-    CHECK(compilation.contracts.snapshot_count == 5);
+    CHECK(compilation.contracts.obligation_count == 7);
+    CHECK(compilation.contracts.snapshot_count == 4);
     for (size_t index = 0; index < compilation.contracts.obligation_count; ++index) {
         const SolObligation *obligation = &compilation.contracts.obligations[index];
         CHECK(obligation->id == (SolObligationId)index);
         CHECK(obligation->condition == index);
         CHECK(obligation->predicate_type.kind == SOL_TYPE_BOOL);
+        /* Only a `fails` line has an error pattern. */
+        CHECK((obligation->kind == SOL_CONTRACT_FAILS)
+            == (obligation->pattern != SOL_AST_NONE));
+        CHECK(obligation->kind == SOL_CONTRACT_FAILS
+            || obligation->predicate != SOL_AST_NONE);
     }
     CHECK(!compilation.contracts.obligations[0].result.available);
     CHECK(compilation.contracts.obligations[1].result.available);
@@ -156,9 +165,26 @@ static void test_obligations_result_and_snapshots(void) {
     CHECK(compilation.contracts.obligations[2].result.type.kind == SOL_TYPE_INT64);
     CHECK(compilation.contracts.obligations[3].result.available);
     CHECK(compilation.contracts.obligations[3].result.type.kind == SOL_TYPE_APPLICATION);
+    CHECK(compilation.contracts.obligations[4].kind == SOL_CONTRACT_ENSURES);
     CHECK(compilation.contracts.obligations[4].result.available);
     CHECK(compilation.contracts.obligations[4].result.type.kind == SOL_TYPE_INT64);
-    CHECK(!compilation.contracts.obligations[5].result.available);
+    CHECK(compilation.contracts.obligations[4].snapshot_count == 1);
+    /* The `fails` lines: an entry-state condition, then a line without one. */
+    for (size_t index = 5; index < 7; ++index) {
+        const SolObligation *line = &compilation.contracts.obligations[index];
+        CHECK(line->kind == SOL_CONTRACT_FAILS);
+        CHECK(line->owner_kind == SOL_CONTRACT_OWNER_ITEM && line->owner == 4);
+        CHECK(!line->result.available);
+        CHECK(line->snapshot_count == 0);
+        CHECK(line->pattern < compilation.syntax.pattern_count);
+        if (line->pattern < compilation.syntax.pattern_count) {
+            CHECK(span_equals(&compilation.source,
+                compilation.syntax.patterns[line->pattern].span,
+                index == 5 ? "invalid" : "Failure"));
+        }
+    }
+    CHECK(compilation.contracts.obligations[5].predicate != SOL_AST_NONE);
+    CHECK(compilation.contracts.obligations[6].predicate == SOL_AST_NONE);
     CHECK(compilation.contracts.obligations[2].snapshot_count == 2);
     SolSnapshotId first = compilation.contracts.obligations[2].first_snapshot;
     CHECK(first + 1 < compilation.contracts.snapshot_count);
@@ -167,16 +193,17 @@ static void test_obligations_result_and_snapshots(void) {
         CHECK(compilation.contracts.snapshots[first].type.kind == SOL_TYPE_INT64);
     }
 
-    SolType fallible = compilation.types.definitions[3];
-    const SolTypeApplication *application = sol_type_application(&compilation.types, fallible);
+    SolType wrapped = compilation.types.definitions[3];
+    const SolTypeApplication *application = sol_type_application(&compilation.types, wrapped);
     CHECK(application != NULL);
     if (application != NULL) {
         const SolType *arguments = NULL;
         size_t argument_count = 0;
-        CHECK(application->constructor == SOL_TYPE_CONSTRUCTOR_RESULT);
+        CHECK(application->constructor == SOL_TYPE_CONSTRUCTOR_USER);
+        CHECK(application->definition == 5);
         CHECK(sol_type_application_arguments(
             &compilation.types,
-            fallible,
+            wrapped,
             &arguments,
             &argument_count
         ));
@@ -235,8 +262,8 @@ static void test_generic_contract_templates(void) {
         "function accepts<T>(value: T) -> Bool effects { pure } { return true }\n"
         "function identity<T>(value: T) -> T effects { pure }\n"
         "ensures { accepts(result) && accepts(old(value)) } { return value }\n"
-        "function fallible<T>(value: T) -> Result<T, Failure> effects { pure }\n"
-        "ensures { success => accepts(result) && accepts(old(value)) } { return ok(value) }\n"
+        "function fallible<T>(value: T) -> T effects { fails<Failure> }\n"
+        "ensures { accepts(result) && accepts(old(value)) } { return value }\n"
         "function first() -> Int64 effects { pure } { return identity(1) }\n"
         "function second() -> Text effects { pure } { return identity<Text>(\"x\") }\n";
     TestCompilation compilation;
@@ -425,34 +452,56 @@ static void test_contract_type_errors(void) {
     CHECK(has_diagnostic(&compilation, "SOL-CONTRACT-001"));
     free_compilation(&compilation);
 
-    static const char non_result_outcomes[] =
-        "module non_result_outcomes\n"
+    /* A `fails` clause needs a function that can fail. */
+    static const char fails_without_failure[] =
+        "module fails_without_failure\n"
         "function sample() -> Int64 effects { pure }\n"
-        "ensures { success => true, failure => true } { return 1 }\n";
-    CHECK(compile_source(&compilation, non_result_outcomes));
-    CHECK(diagnostic_count(&compilation, "SOL-CONTRACT-005") == 2);
-    if (diagnostic_count(&compilation, "SOL-CONTRACT-005") == 2) {
+        "fails { Int64, Bool when true } { return 1 }\n";
+    CHECK(compile_source(&compilation, fails_without_failure));
+    CHECK(diagnostic_count(&compilation, "SOL-FAIL-007") == 2);
+    if (diagnostic_count(&compilation, "SOL-FAIL-007") == 2) {
         CHECK(span_equals(
             &compilation.source,
             compilation.diagnostics.items[0].span,
-            "success => true"
+            "Int64"
         ));
         CHECK(span_equals(
             &compilation.source,
             compilation.diagnostics.items[1].span,
-            "failure => true"
+            "Bool"
         ));
     }
     free_compilation(&compilation);
 
-    static const char result_failure[] =
-        "module result_failure\n"
+    /* A line's pattern must be about one of the declared error types. */
+    static const char fails_foreign_error[] =
+        "module fails_foreign_error\n"
         "enum Failure { invalid }\n"
-        "function sample() -> Result<Int64, Failure> effects { pure }\n"
-        "ensures { failure => result == 1 } { return ok(1) }\n";
-    CHECK(compile_source(&compilation, result_failure));
-    CHECK(has_diagnostic(&compilation, "SOL-CONTRACT-003"));
-    CHECK(!has_diagnostic(&compilation, "SOL-CONTRACT-005"));
+        "enum Other { missing }\n"
+        "function sample() -> Int64 effects { fails<Failure> }\n"
+        "fails { invalid, missing, Other } { return 1 }\n";
+    CHECK(compile_source(&compilation, fails_foreign_error));
+    CHECK(diagnostic_count(&compilation, "SOL-FAIL-007") == 2);
+    free_compilation(&compilation);
+
+    /* The condition of a `fails` line sees the entry state only. */
+    static const char fails_entry_state[] =
+        "module fails_entry_state\n"
+        "enum Failure { invalid }\n"
+        "function sample(value: Int64) -> Int64 effects { fails<Failure> }\n"
+        "fails { invalid when result == 1, invalid when old(value) == 1 } { return 1 }\n";
+    CHECK(compile_source(&compilation, fails_entry_state));
+    CHECK(diagnostic_count(&compilation, "SOL-PARSE-017") == 2);
+    CHECK(!has_diagnostic(&compilation, "SOL-CONTRACT-003"));
+    free_compilation(&compilation);
+
+    static const char fails_non_bool[] =
+        "module fails_non_bool\n"
+        "enum Failure { invalid }\n"
+        "function sample(value: Int64) -> Int64 effects { fails<Failure> }\n"
+        "fails { invalid when value } { return value }\n";
+    CHECK(compile_source(&compilation, fails_non_bool));
+    CHECK(has_diagnostic(&compilation, "SOL-CONTRACT-001"));
     free_compilation(&compilation);
 
     static const char old_forms[] =
@@ -509,15 +558,43 @@ static void test_purity_and_effect_firewall(void) {
     static const char forbidden[] =
         "module forbidden\n"
         "enum Failure { invalid }\n"
-        "function fallible() -> Result<Bool, Failure> effects { pure } { return ok(true) }\n"
-        "function sample() -> Result<Bool, Failure> effects { pure }\n"
-        "requires { if true { true } else { return ok(true) }, fallible()? == true }\n"
-        "{ return ok(true) }\n";
+        "function sample() -> Bool effects { pure }\n"
+        "requires { if true { true } else { return true } }\n"
+        "ensures { if result { true } else { return true } }\n"
+        "{ return true }\n";
     CHECK(compile_source(&compilation, forbidden));
     if (diagnostic_count(&compilation, "SOL-CONTRACT-002") != 2) {
         sol_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
     }
     CHECK(diagnostic_count(&compilation, "SOL-CONTRACT-002") == 2);
+    free_compilation(&compilation);
+
+    /* A predicate cannot fail: neither by calling something that can, in
+       any of the three clauses, nor by a `fail` of its own. */
+    static const char failing_predicates[] =
+        "module failing_predicates\n"
+        "enum Failure { invalid }\n"
+        "function fallible() -> Bool effects { fails<Failure> } { return true }\n"
+        "function sample() -> Bool effects { fails<Failure> }\n"
+        "requires { try fallible() == true }\n"
+        "ensures { try fallible() recover { invalid => false } }\n"
+        "fails { invalid when try fallible() }\n"
+        "{ return true }\n";
+    CHECK(compile_source(&compilation, failing_predicates));
+    if (diagnostic_count(&compilation, "SOL-FAIL-008") != 3) {
+        sol_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
+    }
+    CHECK(diagnostic_count(&compilation, "SOL-FAIL-008") == 3);
+    free_compilation(&compilation);
+
+    static const char fail_in_predicate[] =
+        "module fail_in_predicate\n"
+        "enum Failure { invalid }\n"
+        "function sample() -> Bool effects { fails<Failure> }\n"
+        "requires { if true { true } else { fail Failure.invalid } }\n"
+        "{ return true }\n";
+    CHECK(compile_source(&compilation, fail_in_predicate));
+    CHECK(has_diagnostic(&compilation, "SOL-PARSE-022"));
     free_compilation(&compilation);
 
     static const char handler[] =
@@ -545,7 +622,7 @@ static bool tables_equal(
         const SolObligation *b = &right->obligations[index];
         if (a->id != b->id || a->condition != b->condition
             || a->owner_kind != b->owner_kind || a->owner != b->owner
-            || a->kind != b->kind || a->outcome != b->outcome
+            || a->kind != b->kind || a->pattern != b->pattern
             || a->predicate != b->predicate
             || a->predicate_type.kind != b->predicate_type.kind
             || a->predicate_type.definition != b->predicate_type.definition
@@ -571,10 +648,13 @@ static void test_table_determinism_and_malformed_input(void) {
     static const char text[] =
         "module deterministic\n"
         "enum Failure { invalid }\n"
-        "function sample(value: Int64) -> Result<Int64, Failure> effects { pure }\n"
+        "function sample(value: Int64, hint: Outcome<Int64, Failure>) -> Int64\n"
+        "effects { fails<Failure> }\n"
         "requires { value >= 0 }\n"
-        "ensures { success => result == old(value) }\n"
-        "{ return ok(value) }\n";
+        "ensures { result == old(value) }\n"
+        "fails { invalid when value > 100, Failure }\n"
+        "{ if value > 100 { fail Failure.invalid } return value }\n"
+        "enum Outcome<T, E> { ok(value: T), err(error: E) }\n";
     TestCompilation first;
     TestCompilation second;
     CHECK(compile_source(&first, text));
@@ -586,10 +666,12 @@ static void test_table_determinism_and_malformed_input(void) {
     TestCompilation malformed;
     CHECK(compile_source(&malformed, text));
     CHECK(!sol_diagnostics_has_errors(&malformed.diagnostics));
-    SolContractOutcomeKind malformed_outcome
-        = malformed.syntax.contract_conditions[0].outcome;
-    malformed.syntax.contract_conditions[0].outcome
-        = (SolContractOutcomeKind)(SOL_CONTRACT_OUTCOME_FAILURE + 1);
+    /* Only a `fails` line carries an error pattern. */
+    CHECK(malformed.syntax.contract_condition_count == 4);
+    CHECK(malformed.syntax.contract_conditions[0].pattern == SOL_AST_NONE);
+    CHECK(malformed.syntax.contract_conditions[2].pattern != SOL_AST_NONE);
+    malformed.syntax.contract_conditions[0].pattern
+        = malformed.syntax.contract_conditions[2].pattern;
     sol_contract_table_free(&malformed.contracts);
     sol_effect_table_free(&malformed.effects);
     sol_type_table_free(&malformed.types);
@@ -606,7 +688,7 @@ static void test_table_determinism_and_malformed_input(void) {
         &malformed.diagnostics
     ));
     CHECK(has_diagnostic(&malformed, "SOL-INTERNAL-003"));
-    malformed.syntax.contract_conditions[0].outcome = malformed_outcome;
+    malformed.syntax.contract_conditions[0].pattern = SOL_AST_NONE;
     free_compilation(&malformed);
 
     sol_contract_table_free(&first.contracts);
@@ -629,22 +711,43 @@ static void test_table_determinism_and_malformed_input(void) {
 
     sol_contract_table_free(&first.contracts);
     sol_contract_table_init(&first.contracts);
-    SolContractOutcomeKind outcome = first.syntax.contract_conditions[0].outcome;
-    first.syntax.contract_conditions[0].outcome
-        = (SolContractOutcomeKind)(SOL_CONTRACT_OUTCOME_FAILURE + 1);
-    sol_diagnostics_free(&first.diagnostics);
-    sol_diagnostics_init(&first.diagnostics);
-    CHECK(!sol_contract_lower(
-        &first.source,
-        &first.syntax,
-        &first.hir,
-        &first.types,
-        &first.effects,
-        &first.contracts,
-        &first.diagnostics
-    ));
-    CHECK(has_diagnostic(&first, "SOL-INTERNAL-005"));
-    first.syntax.contract_conditions[0].outcome = outcome;
+    /*
+     * Malformed `fails` structure: a pattern on a requires condition, a line
+     * without its pattern or with one out of range, a condition dropped from
+     * a clause that needs one, and a `fails` clause relabelled as ensures.
+     */
+    SolPatternId line_pattern = first.syntax.contract_conditions[2].pattern;
+    SolExprId requires_predicate = first.syntax.contract_conditions[0].expression;
+    SolContractClauseId fails_clause = first.syntax.contract_conditions[2].owner_clause;
+    for (size_t corruption = 0; corruption < 5; ++corruption) {
+        if (corruption == 0) first.syntax.contract_conditions[0].pattern = line_pattern;
+        if (corruption == 1) first.syntax.contract_conditions[2].pattern = SOL_AST_NONE;
+        if (corruption == 2) {
+            first.syntax.contract_conditions[2].pattern = first.syntax.pattern_count;
+        }
+        if (corruption == 3) first.syntax.contract_conditions[0].expression = SOL_AST_NONE;
+        if (corruption == 4) {
+            first.syntax.contract_clauses[fails_clause].kind = SOL_CONTRACT_ENSURES;
+        }
+        sol_contract_table_free(&first.contracts);
+        sol_contract_table_init(&first.contracts);
+        sol_diagnostics_free(&first.diagnostics);
+        sol_diagnostics_init(&first.diagnostics);
+        CHECK(!sol_contract_lower(
+            &first.source,
+            &first.syntax,
+            &first.hir,
+            &first.types,
+            &first.effects,
+            &first.contracts,
+            &first.diagnostics
+        ));
+        CHECK(has_diagnostic(&first, "SOL-INTERNAL-005"));
+        first.syntax.contract_conditions[0].pattern = SOL_AST_NONE;
+        first.syntax.contract_conditions[2].pattern = line_pattern;
+        first.syntax.contract_conditions[0].expression = requires_predicate;
+        first.syntax.contract_clauses[fails_clause].kind = SOL_CONTRACT_FAILS;
+    }
 
     sol_contract_table_free(&first.contracts);
     sol_contract_table_init(&first.contracts);

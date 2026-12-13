@@ -5878,7 +5878,11 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
             || (effect->authority_kind == SOL_IR_AUTHORITY_LOCAL
                 && effect->authority >= ir->local_count)
             || (effect->authority_kind != SOL_IR_AUTHORITY_LOCAL
-                && effect->authority != SOL_IR_NONE)) {
+                && effect->authority != SOL_IR_NONE)
+            /* `fails<E>` needs no authority and names a type. */
+            || (effect->error_type != SOL_IR_NONE
+                && (effect->error_type >= ir->type_count
+                    || effect->authority_kind != SOL_IR_AUTHORITY_NONE))) {
             return sol_ir_error(diagnostics, "malformed canonical IR effect");
         }
     }

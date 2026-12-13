@@ -447,7 +447,8 @@ static void test_context_probes_and_escapes(void) {
         "function wrapped() -> Wrapped { return Wrapped(Option.none) }\n"
         "function matched(flag: Bool) -> Option<Int64> "
         "{ return match flag { true => Option.none false => Option.some(1) } }\n"
-        "function failed() -> Result<Int64, Failure> { err(Failure.bad)? return ok(1) }\n"
+        "function raises() -> Int64 effects { fails<Failure> } { fail Failure.bad }\n"
+        "function failed() -> Int64 effects { fails<Failure> } { try raises() return 1 }\n"
         "function contract() -> Option<Int64> ensures { result == Option.none } { return Option.none }\n"
         "function escaped() -> Text { return \"a\\n\\t\\\\\\\"b\" }\n");
     CHECK(compiled);
@@ -602,7 +603,11 @@ static void test_classified_calls_handler_contract(void) {
         compilation.ir.obligations[0].result_type = SOL_IR_NONE;
         CHECK(!sol_ir_validate(&compilation.ir, NULL));
         compilation.ir.obligations[0] = saved;
-        compilation.ir.obligations[0].outcome = SOL_CONTRACT_OUTCOME_SUCCESS;
+        /* Only a `fails` line has an error pattern. */
+        compilation.ir.obligations[0].pattern = 0;
+        CHECK(!sol_ir_validate(&compilation.ir, NULL));
+        compilation.ir.obligations[0] = saved;
+        compilation.ir.obligations[0].kind = SOL_CONTRACT_FAILS;
         CHECK(!sol_ir_validate(&compilation.ir, NULL));
         compilation.ir.obligations[0] = saved;
     }
@@ -621,9 +626,15 @@ static void test_builtin_context_and_propagation_rejection(void) {
     bool compiled = compile_ir(&compilation,
         "module context\n"
         "enum Failure { bad }\n"
+        "enum Outcome<T, E> { ok(value: T), err(error: E) }\n"
         "record Values { value: Option<Int64> }\n"
         "function wrap(value: Option<Int64>) -> Option<Int64> { return value }\n"
-        "function nested() -> Result<Option<Int64>, Failure> { return ok(Option.none) }\n"
+        "function nested() -> Outcome<Option<Int64>, Failure> "
+        "{ return Outcome.ok(Option.none) }\n"
+        "function raised() -> Option<Int64> effects { fails<Failure> } "
+        "{ fail Failure.bad }\n"
+        "function recovered() -> Option<Int64> "
+        "{ return try raised() recover { bad => Option.none } }\n"
         "function branch(flag: Bool) -> Option<Int64> "
         "{ return if flag { Option.none } else { Option.some(1) } }\n"
         "function later(flag: Bool) -> Option<Int64> "
@@ -655,16 +666,40 @@ static void test_builtin_context_and_propagation_rejection(void) {
     CHECK(has_code(&compilation, "SOL-TYPE-016"));
     free_compilation(&compilation);
 
+    /* A call that cannot fail must not be marked. */
     CHECK(!frontend(&compilation,
         "module generic_propagation\nrecord Box<T> { value: T }\n"
-        "function bad(value: Box<Int64>) -> Box<Int64> { return value? }\n"));
+        "function same(value: Box<Int64>) -> Box<Int64> { return value }\n"
+        "function bad(value: Box<Int64>) -> Box<Int64> { return try same(value) }\n"));
     CHECK(sol_diagnostics_has_errors(&compilation.diagnostics));
-    CHECK(has_code(&compilation, "SOL-TYPE-026"));
+    CHECK(has_code(&compilation, "SOL-FAIL-002"));
+    free_compilation(&compilation);
+
+    /* One that can fail must be, and its error has to be declared. */
+    CHECK(!frontend(&compilation,
+        "module unmarked\nenum Failure { bad }\n"
+        "function raised() -> Int64 effects { fails<Failure> } { fail Failure.bad }\n"
+        "function bad() -> Int64 effects { fails<Failure> } { return raised() }\n"));
+    CHECK(has_code(&compilation, "SOL-FAIL-001"));
     free_compilation(&compilation);
 
     CHECK(!frontend(&compilation,
+        "module undeclared\nenum Failure { bad }\n"
+        "function raised() -> Int64 effects { fails<Failure> } { fail Failure.bad }\n"
+        "function bad() -> Int64 effects { pure } { return try raised() }\n"));
+    CHECK(has_code(&compilation, "SOL-FAIL-003"));
+    free_compilation(&compilation);
+
+    CHECK(!frontend(&compilation,
+        "module wrong_error\nenum Failure { bad }\n"
+        "function bad() -> Int64 effects { fails<Failure> } { fail 1 }\n"));
+    CHECK(has_code(&compilation, "SOL-FAIL-004"));
+    free_compilation(&compilation);
+
+    /* The removed built-ins are ordinary unknown names now. */
+    CHECK(!frontend(&compilation,
         "module builtin_head\nfunction bad() -> Int64 { let value = ok return 1 }\n"));
-    CHECK(has_code(&compilation, "SOL-TYPE-025"));
+    CHECK(sol_diagnostics_has_errors(&compilation.diagnostics));
     free_compilation(&compilation);
 }
 
@@ -1231,8 +1266,12 @@ static void test_release_gate_domains(void) {
         "{ return root.read(1) }\n"
         "function method_call<T: Show>(value: T) -> Text effects { pure } "
         "{ return value.show(prefix = \"x\") }\n"
-        "function make_ok() -> Result<Int64, Text> { return ok(1) }\n"
-        "function make_err() -> Result<Int64, Text> { return err(\"x\") }\n"
+        "function make_failing(value: Int64) -> Int64 effects { fails<Text> } "
+        "{ fail \"x\" }\n"
+        "function make_tried() -> Int64 "
+        "{ return try make_failing(1) recover { Text => 1 } }\n"
+        "function make_propagating() -> Int64 effects { fails<Text> } "
+        "{ return try make_failing(value = 2) }\n"
         "function make_some() -> Option<Int64> { return Option.some(1) }\n"
         "function make_none() -> Option<Int64> { return Option.none }\n"
         "function make_meter() -> Meter { return Meter(1) }\n"
@@ -1649,9 +1688,11 @@ static void test_region_cleanup_metadata(void) {
     CHECK(compile_ir(&compilation,
         "module region_result_propagation\n"
         "capability Token {}\n"
-        "function pass(value: Result<capability Token, Text>) "
-        "-> Result<Int64, Text> { region temporary { let token = value? } "
-        "return ok(1) }\n"));
+        "function checked(value: capability Token) -> capability Token "
+        "effects { fails<Text> } { return value }\n"
+        "function pass(value: capability Token) "
+        "-> Int64 effects { fails<Text> } { region temporary { "
+        "let token = try checked(value) } return 1 }\n"));
     free_compilation(&compilation);
 }
 
@@ -2395,8 +2436,11 @@ static void test_exhaustive_validation_domains(void) {
         "let tuple = (selected, flag,) let tuple_item = tuple.0 "
         "region scratch { let scoped = selected } "
         "return match Choice<Int64>.yes(selected) { yes(item) => item _ => 0 } }\n"
-        "function propagated(value: Result<Int64, Bool>) -> Result<Int64, Bool> "
-        "{ let item = value? return ok(item) }\n"
+        "function raising(value: Int64) -> Int64 effects { fails<Bool> } "
+        "{ if value < 0 { fail false } return value }\n"
+        "function propagated(value: Int64) -> Int64 effects { fails<Bool> } "
+        "{ let item = try raising(value) "
+        "return item + try raising(item) recover { true => 1 false => 0 } }\n"
         "function boolean(value: Bool) -> Int64 { return match value "
         "{ true => 1 false => 0 } }\n"
         "function destructure(value: Bundle) -> Int64 { return match value "
@@ -2420,8 +2464,9 @@ static void test_exhaustive_validation_domains(void) {
     SolIrExpressionId record = SOL_IR_NONE;
     SolIrExpressionId if_expression = SOL_IR_NONE;
     SolIrExpressionId propagation = SOL_IR_NONE;
+    SolIrExpressionId recovery = SOL_IR_NONE;
     SolIrExpressionId generic_call = SOL_IR_NONE;
-    SolIrExpressionId builtin_call = SOL_IR_NONE;
+    SolIrExpressionId constructor_call = SOL_IR_NONE;
     SolIrExpressionId method_call = SOL_IR_NONE;
     for (size_t index = 0; index < compilation.ir.expression_count; ++index) {
         SolIrExpressionKind kind = compilation.ir.expressions[index].kind;
@@ -2438,13 +2483,19 @@ static void test_exhaustive_validation_domains(void) {
                 && expression->as.call.callable < compilation.ir.callable_count
                 && compilation.ir.callables[expression->as.call.callable]
                     .generic_parameters.count != 0) generic_call = index;
-            if (expression->as.call.kind == SOL_IR_CALL_BUILTIN_OK) builtin_call = index;
+            if (expression->as.call.kind == SOL_IR_CALL_ENUM_CONSTRUCTOR) {
+                constructor_call = index;
+            }
             if (expression->as.call.kind == SOL_IR_CALL_METHOD) method_call = index;
         }
         if (record == SOL_IR_NONE && kind == SOL_IR_EXPR_RECORD) record = index;
         if (if_expression == SOL_IR_NONE && kind == SOL_IR_EXPR_IF) if_expression = index;
-        if (propagation == SOL_IR_NONE && kind == SOL_IR_EXPR_PROPAGATE) {
-            propagation = index;
+        if (kind == SOL_IR_EXPR_TRY) {
+            if (compilation.ir.expressions[index].as.try_expr.arms.count == 0) {
+                propagation = index;
+            } else {
+                recovery = index;
+            }
         }
     }
     SolIrTypeId bool_type = SOL_IR_NONE;
@@ -2454,14 +2505,14 @@ static void test_exhaustive_validation_domains(void) {
     CHECK(integer != SOL_IR_NONE && local != SOL_IR_NONE && unary != SOL_IR_NONE
         && binary != SOL_IR_NONE && call != SOL_IR_NONE && record != SOL_IR_NONE
         && if_expression != SOL_IR_NONE && propagation != SOL_IR_NONE
-        && bool_type != SOL_IR_NONE && compilation.ir.statement_count != 0
+        && recovery != SOL_IR_NONE && bool_type != SOL_IR_NONE && compilation.ir.statement_count != 0
         && compilation.ir.arm_count != 0 && compilation.ir.callable_count != 0
         && compilation.ir.local_count != 0 && compilation.ir.type_count != 0
         && compilation.ir.effect_count != 0 && compilation.ir.access_count != 0);
-    CHECK(generic_call != SOL_IR_NONE && builtin_call != SOL_IR_NONE
+    CHECK(generic_call != SOL_IR_NONE && constructor_call != SOL_IR_NONE
         && method_call != SOL_IR_NONE);
     bool expression_kinds[SOL_IR_EXPR_BOUND_OPERATION + 1] = {false};
-    bool statement_kinds[SOL_IR_STATEMENT_REQUIRE + 1] = {false};
+    bool statement_kinds[SOL_IR_STATEMENT_FAIL + 1] = {false};
     bool pattern_kinds[SOL_IR_PATTERN_TUPLE + 1] = {false};
     for (size_t index = 0; index < compilation.ir.expression_count; ++index) {
         SolIrExpressionKind kind = compilation.ir.expressions[index].kind;
@@ -2472,8 +2523,8 @@ static void test_exhaustive_validation_domains(void) {
     }
     for (size_t index = 0; index < compilation.ir.statement_count; ++index) {
         SolIrStatementKind kind = compilation.ir.statements[index].kind;
-        CHECK((int)kind >= 0 && kind <= SOL_IR_STATEMENT_REQUIRE);
-        if ((int)kind >= 0 && kind <= SOL_IR_STATEMENT_REQUIRE) {
+        CHECK((int)kind >= 0 && kind <= SOL_IR_STATEMENT_FAIL);
+        if ((int)kind >= 0 && kind <= SOL_IR_STATEMENT_FAIL) {
             statement_kinds[kind] = true;
         }
     }
@@ -2485,7 +2536,7 @@ static void test_exhaustive_validation_domains(void) {
     for (size_t kind = 0; kind <= SOL_IR_EXPR_BOUND_OPERATION; ++kind) {
         CHECK(expression_kinds[kind]);
     }
-    for (size_t kind = 0; kind <= SOL_IR_STATEMENT_REQUIRE; ++kind) {
+    for (size_t kind = 0; kind <= SOL_IR_STATEMENT_FAIL; ++kind) {
         CHECK(statement_kinds[kind]);
     }
     for (size_t kind = 0; kind <= SOL_IR_PATTERN_TUPLE; ++kind) {
@@ -2566,12 +2617,13 @@ static void test_exhaustive_validation_domains(void) {
         CHECK_REJECTED_MUTATION(compilation.ir.expressions[generic_call].type,
             SolIrTypeId, compilation.ir.callables[target].result);
     }
-    if (builtin_call != SOL_IR_NONE && compilation.ir.type_id_count != 0) {
-        SolIrSlice saved = compilation.ir.expressions[builtin_call].as.call.type_arguments;
-        compilation.ir.expressions[builtin_call].as.call.type_arguments
+    if (constructor_call != SOL_IR_NONE && compilation.ir.type_id_count != 0) {
+        SolIrSlice saved
+            = compilation.ir.expressions[constructor_call].as.call.type_arguments;
+        compilation.ir.expressions[constructor_call].as.call.type_arguments
             = (SolIrSlice){.offset = 0, .count = 1};
         CHECK(!sol_ir_validate(&compilation.ir, NULL));
-        compilation.ir.expressions[builtin_call].as.call.type_arguments = saved;
+        compilation.ir.expressions[constructor_call].as.call.type_arguments = saved;
     }
     if (method_call != SOL_IR_NONE) {
         SolIrExpression *method = &compilation.ir.expressions[method_call];
@@ -2643,11 +2695,52 @@ static void test_exhaustive_validation_domains(void) {
         CHECK_REJECTED_MUTATION(compilation.ir.expressions[condition].type,
             SolIrTypeId, compilation.ir.expressions[if_expression].type);
     }
-    if (propagation != SOL_IR_NONE) {
-        CHECK_REJECTED_MUTATION(
-            compilation.ir.expressions[propagation].as.propagate.kind,
-            SolIrPropagationKind,
-            (SolIrPropagationKind)-1);
+    if (propagation != SOL_IR_NONE && integer != SOL_IR_NONE) {
+        /* A `try` covers a call of its own type. */
+        SolIrExpression *tried = &compilation.ir.expressions[propagation];
+        CHECK(compilation.ir.expressions[tried->as.try_expr.call].kind == SOL_IR_EXPR_CALL);
+        CHECK_REJECTED_MUTATION(tried->as.try_expr.call, SolIrExpressionId,
+            compilation.ir.expression_count);
+        CHECK_REJECTED_MUTATION(tried->as.try_expr.call, SolIrExpressionId, integer);
+        CHECK_REJECTED_MUTATION(tried->type, SolIrTypeId, bool_type);
+        CHECK_REJECTED_MUTATION(tried->as.try_expr.arms, SolIrSlice,
+            ((SolIrSlice){.offset = compilation.ir.arm_id_count, .count = 1}));
+    }
+    if (recovery != SOL_IR_NONE) {
+        /* Its arms are its own, each with a pattern, and yield its type. */
+        SolIrExpression *recovered = &compilation.ir.expressions[recovery];
+        CHECK(recovered->as.try_expr.arms.count == 2);
+        CHECK_REJECTED_MUTATION(recovered->as.try_expr.arms.count, size_t,
+            compilation.ir.arm_id_count + 1);
+        CHECK_REJECTED_MUTATION(recovered->as.try_expr.arms.count, size_t, 1);
+        SolIrArm *arm = &compilation.ir.arms[
+            compilation.ir.arm_ids[recovered->as.try_expr.arms.offset]];
+        CHECK(compilation.ir.patterns[arm->pattern].type == bool_type);
+        CHECK_REJECTED_MUTATION(arm->pattern, SolIrPatternId, compilation.ir.pattern_count);
+        CHECK_REJECTED_MUTATION(arm->body, SolIrExpressionId,
+            compilation.ir.expression_count);
+        for (size_t index = 0; index < compilation.ir.expression_count; ++index) {
+            if (compilation.ir.expressions[index].kind != SOL_IR_EXPR_BOOL) continue;
+            CHECK_REJECTED_MUTATION(arm->body, SolIrExpressionId, index);
+            break;
+        }
+        /* The failure of the covered call is an effect of that call. */
+        const SolIrExpression *covered
+            = &compilation.ir.expressions[recovered->as.try_expr.call];
+        bool fails = false;
+        for (size_t index = 0; index < covered->as.call.effects.count; ++index) {
+            fails = fails || compilation.ir.effects[
+                covered->as.call.effects.offset + index].error_type == bool_type;
+        }
+        CHECK(fails);
+    }
+    for (size_t index = 0; index < compilation.ir.statement_count; ++index) {
+        SolIrStatement *statement = &compilation.ir.statements[index];
+        if (statement->kind != SOL_IR_STATEMENT_FAIL) continue;
+        CHECK_REJECTED_MUTATION(statement->expression, SolIrExpressionId,
+            compilation.ir.expression_count);
+        CHECK_REJECTED_MUTATION(statement->expression, SolIrExpressionId, SOL_IR_NONE);
+        break;
     }
     CHECK_REJECTED_MUTATION(compilation.ir.statements[0].kind,
         SolIrStatementKind,
@@ -3207,6 +3300,216 @@ static void test_terminating_statement_ir(void) {
     free_compilation(&repeated);
 }
 
+/* How many `fails<E>` effects a row has, and whether one of them is for `type`. */
+static size_t row_error_count(const SolIr *ir, SolIrSlice row, SolIrTypeId type, bool *found) {
+    size_t count = 0;
+    for (size_t index = 0; index < row.count; ++index) {
+        const SolIrEffect *effect = &ir->effects[row.offset + index];
+        if (effect->error_type == SOL_IR_NONE) continue;
+        CHECK(strcmp(effect->name, "fails") == 0);
+        CHECK(effect->authority_kind == SOL_IR_AUTHORITY_NONE);
+        if (effect->error_type == type) *found = true;
+        ++count;
+    }
+    return count;
+}
+
+static void test_failure_ir_and_validation(void) {
+    TestCompilation compilation;
+    bool compiled = compile_ir(&compilation,
+        "module failure_ir\n"
+        "enum Problem { low(by: Int64), odd }\n"
+        "function check(value: Int64) -> Int64 effects { fails<Problem>, fails<Text> }\n"
+        "requires { value < 100 }\n"
+        "ensures { result == value }\n"
+        "fails {\n"
+        "    low(by) when value < 0\n"
+        "    odd\n"
+        "    Text when value == 7\n"
+        "}\n"
+        "{\n"
+        "    if value < 0 { fail Problem.low(0 - value) }\n"
+        "    if value == 7 { fail \"seven\" }\n"
+        "    if value == 3 { fail Problem.odd }\n"
+        "    return value\n"
+        "}\n"
+        "function forwards(value: Int64) -> Int64 { return try check(value) }\n"
+        "function partial(value: Int64) -> Int64 effects { fails<Text> } "
+        "{ return try check(value) recover { Problem => 0 } }\n"
+        "function total(value: Int64) -> Int64 effects { pure } "
+        "{ return try check(value) recover { low(by) if by > 9 => 9 low(by) => by "
+        "odd => 1 Text => 2 } }\n");
+    CHECK(compiled);
+    if (!compiled) {
+        sol_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
+        free_compilation(&compilation);
+        return;
+    }
+    SolIr *ir = &compilation.ir;
+    SolIrTypeId text_type = SOL_IR_NONE;
+    SolIrTypeId problem_type = SOL_IR_NONE;
+    for (size_t index = 0; index < ir->type_count; ++index) {
+        if (ir->types[index].kind == SOL_IR_TYPE_TEXT) text_type = index;
+        if (ir->types[index].kind == SOL_IR_TYPE_NOMINAL
+            && strcmp(ir->definitions[ir->types[index].definition].name, "Problem") == 0) {
+            problem_type = index;
+        }
+    }
+    CHECK(text_type != SOL_IR_NONE && problem_type != SOL_IR_NONE);
+
+    /* Declared and inferred error types are effects of the callable. */
+    for (size_t index = 0; index < ir->callable_count; ++index) {
+        const SolIrCallable *callable = &ir->callables[index];
+        bool text = false;
+        bool problem = false;
+        size_t count = row_error_count(ir, callable->effects, text_type, &text);
+        (void)row_error_count(ir, callable->effects, problem_type, &problem);
+        if (strcmp(callable->name, "check") == 0
+            || strcmp(callable->name, "forwards") == 0) {
+            CHECK(count == 2 && text && problem);
+        } else if (strcmp(callable->name, "partial") == 0) {
+            CHECK(count == 1 && text && !problem);
+        } else {
+            CHECK(strcmp(callable->name, "total") == 0 && count == 0);
+        }
+    }
+
+    /* Each `try` covers a call that carries both; its arms are for one
+       error type each, and a type test matches every error of its type. */
+    size_t tries = 0;
+    for (size_t index = 0; index < ir->expression_count; ++index) {
+        const SolIrExpression *expression = &ir->expressions[index];
+        if (expression->kind != SOL_IR_EXPR_TRY) continue;
+        ++tries;
+        const SolIrExpression *call = &ir->expressions[expression->as.try_expr.call];
+        bool text = false;
+        CHECK(call->kind == SOL_IR_EXPR_CALL
+            && row_error_count(ir, call->as.call.effects, text_type, &text) == 2 && text);
+        SolIrSlice arms = expression->as.try_expr.arms;
+        CHECK(arms.count == 0 || arms.count == 1 || arms.count == 4);
+        for (size_t arm = 0; arm < arms.count; ++arm) {
+            const SolIrArm *entry = &ir->arms[ir->arm_ids[arms.offset + arm]];
+            const SolIrPattern *pattern = &ir->patterns[entry->pattern];
+            if (arms.count == 1) {
+                CHECK(pattern->kind == SOL_IR_PATTERN_WILDCARD
+                    && pattern->type == problem_type);
+            } else if (arm == 3) {
+                CHECK(pattern->kind == SOL_IR_PATTERN_WILDCARD
+                    && pattern->type == text_type);
+            } else {
+                CHECK(pattern->kind == SOL_IR_PATTERN_VARIANT
+                    && pattern->type == problem_type);
+                CHECK((entry->guard != SOL_IR_NONE) == (arm == 0));
+            }
+        }
+    }
+    CHECK(tries == 3);
+
+    size_t fail_statements = 0;
+    for (size_t index = 0; index < ir->statement_count; ++index) {
+        const SolIrStatement *statement = &ir->statements[index];
+        if (statement->kind != SOL_IR_STATEMENT_FAIL) continue;
+        ++fail_statements;
+        CHECK(statement->expression < ir->expression_count);
+        SolIrTypeId type = ir->expressions[statement->expression].type;
+        CHECK(type == text_type || type == problem_type);
+    }
+    CHECK(fail_statements == 3);
+
+    /* requires, ensures, then one obligation per `fails` line. */
+    CHECK(ir->obligation_count == 5);
+    SolIrObligation *lines[3] = {NULL, NULL, NULL};
+    SolIrObligation *requirement = NULL;
+    size_t line_count = 0;
+    for (size_t index = 0; index < ir->obligation_count; ++index) {
+        SolIrObligation *obligation = &ir->obligations[index];
+        if (obligation->kind == SOL_CONTRACT_REQUIRES) requirement = obligation;
+        if (obligation->kind != SOL_CONTRACT_FAILS) {
+            CHECK(obligation->pattern == SOL_IR_NONE);
+            continue;
+        }
+        if (line_count < 3) lines[line_count] = obligation;
+        ++line_count;
+        CHECK(obligation->pattern < ir->pattern_count);
+        CHECK(!obligation->result_available && obligation->result_type == SOL_IR_NONE);
+        CHECK(obligation->snapshots.count == 0);
+    }
+    CHECK(line_count == 3 && requirement != NULL);
+    if (line_count == 3 && requirement != NULL) {
+        CHECK(lines[0]->predicate != SOL_IR_NONE && lines[1]->predicate == SOL_IR_NONE
+            && lines[2]->predicate != SOL_IR_NONE);
+        CHECK(ir->patterns[lines[0]->pattern].kind == SOL_IR_PATTERN_VARIANT
+            && ir->patterns[lines[0]->pattern].type == problem_type);
+        CHECK(ir->patterns[lines[1]->pattern].kind == SOL_IR_PATTERN_VARIANT
+            && ir->patterns[lines[1]->pattern].type == problem_type);
+        CHECK(ir->patterns[lines[2]->pattern].kind == SOL_IR_PATTERN_WILDCARD
+            && ir->patterns[lines[2]->pattern].type == text_type);
+
+        /* The error type of a `fails` effect is a type, held without authority. */
+        for (size_t index = 0; index < ir->effect_count; ++index) {
+            SolIrEffect *effect = &ir->effects[index];
+            if (effect->error_type == SOL_IR_NONE) continue;
+            SolIrTypeId error_type = effect->error_type;
+            effect->error_type = ir->type_count;
+            CHECK(validate_rejected(ir));
+            effect->error_type = error_type;
+            effect->authority_kind = SOL_IR_AUTHORITY_SELF;
+            CHECK(validate_rejected(ir));
+            effect->authority_kind = SOL_IR_AUTHORITY_NONE;
+        }
+
+        SolIrObligation saved = *lines[0];
+        lines[0]->pattern = SOL_IR_NONE;
+        CHECK(validate_rejected(ir));
+        *lines[0] = saved;
+        lines[0]->pattern = ir->pattern_count;
+        CHECK(validate_rejected(ir));
+        *lines[0] = saved;
+        lines[0]->predicate = ir->expression_count;
+        CHECK(validate_rejected(ir));
+        *lines[0] = saved;
+        /* A condition is a Bool over the entry state: no result, no `old`. */
+        for (size_t index = 0; index < ir->expression_count; ++index) {
+            if (ir->expressions[index].kind != SOL_IR_EXPR_INTEGER) continue;
+            lines[0]->predicate = index;
+            CHECK(validate_rejected(ir));
+            break;
+        }
+        *lines[0] = saved;
+        lines[0]->result_available = true;
+        lines[0]->result_type = ir->expressions[saved.predicate].type;
+        CHECK(validate_rejected(ir));
+        *lines[0] = saved;
+        lines[0]->kind = SOL_CONTRACT_REQUIRES;
+        CHECK(validate_rejected(ir));
+        *lines[0] = saved;
+        lines[0]->kind = SOL_CONTRACT_ENSURES;
+        CHECK(validate_rejected(ir));
+        *lines[0] = saved;
+        lines[0]->kind = (SolContractClauseKind)(SOL_CONTRACT_FAILS + 1);
+        CHECK(validate_rejected(ir));
+        *lines[0] = saved;
+        /* Two lines cannot share a pattern, nor a line take an arm's. */
+        SolIrPatternId first_pattern = saved.pattern;
+        saved = *lines[1];
+        lines[1]->pattern = first_pattern;
+        CHECK(validate_rejected(ir));
+        lines[1]->pattern = ir->arms[0].pattern;
+        CHECK(validate_rejected(ir));
+        *lines[1] = saved;
+        /* Only a `fails` line may be unconditional. */
+        saved = *requirement;
+        requirement->predicate = SOL_IR_NONE;
+        CHECK(validate_rejected(ir));
+        *requirement = saved;
+        requirement->pattern = lines[1]->pattern;
+        CHECK(validate_rejected(ir));
+        *requirement = saved;
+    }
+    CHECK(sol_ir_validate(ir, NULL));
+    free_compilation(&compilation);
+}
+
 static void test_tuple_ir_ownership_and_validation(void) {
     TestCompilation compilation;
     CHECK(compile_ir(&compilation,
@@ -3314,8 +3617,10 @@ static void test_recursive_pattern_ir_and_guards(void) {
         "nil => 0 cons(_) if gate => 1 cons(_) => 2 } }\n"
         "function effectful() -> Bool effects { panic } { panic \"effect\" }\n"
         "function call_effect() -> Bool effects { panic } { return effectful() }\n"
-        "function propagate(value: Result<Bool, Bool>) -> Result<Bool, Bool> { "
-        "return ok(value?) }\n"
+        "function raise(value: Bool) -> Bool effects { fails<Bool> } { "
+        "if value { fail value } return value }\n"
+        "function propagate(value: Bool) -> Bool effects { fails<Bool> } { "
+        "return try raise(value) }\n"
         "function imperative(flag: Bool) -> Bool { return if flag { "
         "var changed: Bool changed = false changed = true changed } else { false } }\n");
     if (!compiled) sol_diagnostics_render_human(stderr, &compilation.source,
@@ -3407,7 +3712,7 @@ static void test_recursive_pattern_ir_and_guards(void) {
                 || compilation.ir.types[candidate->type].kind != SOL_IR_TYPE_BOOL) continue;
             if (candidate->kind == SOL_IR_EXPR_CALL
                 && candidate->as.call.effects.count != 0) effectful = index;
-            if (candidate->kind == SOL_IR_EXPR_PROPAGATE) propagating = index;
+            if (candidate->kind == SOL_IR_EXPR_TRY) propagating = index;
             if (candidate->kind == SOL_IR_EXPR_BLOCK) {
                 for (size_t statement = 0;
                     statement < candidate->as.block.statements.count; ++statement) {
@@ -3701,6 +4006,7 @@ int main(void) {
     test_loop_ir_and_ownership();
     test_loop_obligation_ir();
     test_terminating_statement_ir();
+    test_failure_ir_and_validation();
     test_tuple_ir_ownership_and_validation();
     test_recursive_pattern_ir_and_guards();
     test_recursive_uninhabited_ir_coverage();

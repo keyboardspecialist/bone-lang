@@ -77,6 +77,53 @@ static bool make_option(SolInterpreterValue *value, const SolIrOption *option,
     return sol_interpreter_value_clone(&value->as.aggregate.fields[0], payload);
 }
 
+/* A value of the enum variant with this name, with at most one payload. */
+static bool make_variant(SolInterpreterValue *value, const SolIr *ir, const char *name,
+    const SolInterpreterValue *payload) {
+    sol_interpreter_value_init(value);
+    for (size_t index = 0; index < ir->variant_count; ++index) {
+        if (strcmp(ir->variants[index].name, name) != 0) continue;
+        value->kind = SOL_INTERPRETER_VALUE_ENUM;
+        value->as.aggregate.definition = ir->variants[index].owner;
+        value->as.aggregate.variant = index;
+        if (payload == NULL) return true;
+        value->as.aggregate.fields = calloc(1, sizeof(*value->as.aggregate.fields));
+        if (value->as.aggregate.fields == NULL) return false;
+        value->as.aggregate.field_count = 1;
+        return sol_interpreter_value_clone(&value->as.aggregate.fields[0], payload);
+    }
+    return false;
+}
+
+/* The span of the first `needle` after the first `anchor` in the IR's source. */
+static SolSpan span_after(const SolIr *ir, const char *anchor, const char *needle) {
+    size_t anchor_length = strlen(anchor);
+    size_t needle_length = strlen(needle);
+    size_t start = 0;
+    while (start + anchor_length <= ir->source_length
+        && memcmp(ir->source_bytes + start, anchor, anchor_length) != 0) ++start;
+    while (start + needle_length <= ir->source_length
+        && memcmp(ir->source_bytes + start, needle, needle_length) != 0) ++start;
+    CHECK(start + needle_length <= ir->source_length);
+    return (SolSpan){start, start + needle_length};
+}
+
+/* The span of the condition of the first `fails` line after `anchor`. */
+static SolSpan condition_after(const SolIr *ir, const char *anchor) {
+    SolSpan span = span_after(ir, anchor, "when failing");
+    span.start += strlen("when ");
+    return span;
+}
+
+/* The run ended with exactly this diagnostic. */
+static void check_diagnostic(const SolInterpreterResult *result, SolInterpreterCode code,
+    SolSpan span, const char *message) {
+    CHECK(result->diagnostic.code == code);
+    CHECK(result->diagnostic.span.start == span.start
+        && result->diagnostic.span.end == span.end);
+    CHECK(strcmp(result->diagnostic.message, message) == 0);
+}
+
 static bool compile(Compilation *compilation, const char *text) {
     memset(compilation, 0, sizeof(*compilation));
     sol_tokens_init(&compilation->tokens);
@@ -575,16 +622,28 @@ static void test_projected_moves_assignments_and_inout(void) {
         "function set_both(left: inout Int64, right: inout Int64) -> () { "
         "left = 7 right = 8 }\n"
         "function early(value: inout Int64) -> () { value = 10 return () }\n"
-        "function changed(value: inout Int64) -> Result<(), Text> { value = 11 "
-        "return err(\"stop\") }\n"
+        "function changed(value: inout Int64) -> () effects { fails<Text> } "
+        "{ value = 11 fail \"stop\" }\n"
+        "function swap_in(pair: inout Pair) -> () effects { fails<Text> } "
+        "{ pair = Pair { left = 40, right = 50 } fail \"whole\" }\n"
         "function forward(value: inout Int64) -> () { set(value) }\n"
         "function apply(callback: function(inout Int64) -> () effects { pure }, "
         "value: inout Int64) -> () effects { pure } { callback(value) }\n"
-        "function fail(value: inout Int64) -> () { value = 8 let bad = 1 / 0 }\n"
+        "function trap(value: inout Int64) -> () { value = 8 let bad = 1 / 0 }\n"
         "function scalar() -> Int64 { var value = 1 set(value) return value }\n"
         "function early_return() -> Int64 { var value = 1 early(value) return value }\n"
-        "function propagation() -> Result<Int64, Text> { var value = 1 "
-        "changed(value)? return ok(value) }\n"
+        "function propagation() -> Int64 effects { fails<Text> } { var value = 1 "
+        "try changed(value) return value }\n"
+        "function rolled_back() -> Int64 { var value = 1 "
+        "try changed(value) recover { Text => () } return value }\n"
+        "function rolled_back_field() -> Int64 { var pair = Pair { left = 1, right = 2 } "
+        "try changed(pair.left) recover { Text => () } "
+        "return pair.left * 10 + pair.right }\n"
+        "function rolled_back_record() -> Int64 { var pair = Pair { left = 1, right = 2 } "
+        "try swap_in(pair) recover { Text => () } "
+        "return pair.left * 10 + pair.right }\n"
+        "function retried() -> Int64 { var value = 1 "
+        "try changed(value) recover { Text => { set(value) } } return value }\n"
         "function nested() -> Int64 { var pair = Pair { left = 1, right = 2 } "
         "set(pair.left) return pair.left + pair.right }\n"
         "function recursive() -> Int64 { var value = 1 forward(value) return value }\n"
@@ -594,7 +653,7 @@ static void test_projected_moves_assignments_and_inout(void) {
         "left = 1, right = 2 } pair.bump() return pair.left + pair.right }\n"
         "function projected_method() -> Int64 effects { pure } { var pair = Pair { "
         "left = 1, right = 2 } pair.left.set_value() return pair.left + pair.right }\n"
-        "function failed_writeback() -> Int64 { var value = 1 fail(value) return value }\n"
+        "function failed_writeback() -> Int64 { var value = 1 trap(value) return value }\n"
         "function projected_only() -> () { var pair = Pair { left = 1, right = 2 } "
         "pair.left = 3 }\n"
         "function atomic_writeback() -> () { var pair = Pair { left = 1, right = 2 } "
@@ -611,6 +670,9 @@ static void test_projected_moves_assignments_and_inout(void) {
         {"early_return", 10}, {"nested", 9}, {"recursive", 7}, {"callback", 7},
         {"method", 8},
         {"projected_method", 14},
+        /* A failed call leaves its `inout` arguments as they were. */
+        {"rolled_back", 1}, {"rolled_back_field", 12}, {"rolled_back_record", 12},
+        {"retried", 7},
     };
     for (size_t index = 0; index < sizeof(values) / sizeof(values[0]); ++index) {
         CHECK(run(&compilation.ir, values[index].name, NULL, 0,
@@ -628,9 +690,12 @@ static void test_projected_moves_assignments_and_inout(void) {
     CHECK(log.count == 3);
     sol_interpreter_result_free(&result);
     memset(&log, 0, sizeof(log)); log.ir = &compilation.ir;
-    CHECK(run_observed(&compilation.ir, "propagation", NULL, 0, &log, &result));
-    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_RESULT
-        && result.value.as.sum.is_error && log.count == 2);
+    /* The failure passes through `propagation` and ends the run. */
+    CHECK(!run_observed(&compilation.ir, "propagation", NULL, 0, &log, &result));
+    check_diagnostic(&result, SOL_INTERPRETER_UNHANDLED_FAILURE,
+        span_after(&compilation.ir, "function changed", "fail \"stop\""),
+        "unhandled failure: \"stop\"");
+    CHECK(log.count == 1 && strcmp(log.names[0], "value") == 0);
     sol_interpreter_result_free(&result);
     memset(&log, 0, sizeof(log)); log.ir = &compilation.ir;
     CHECK(run_observed(&compilation.ir, "replaced", NULL, 0, &log, &result));
@@ -778,8 +843,19 @@ static void test_data_callbacks_generics_and_traits(void) {
         "{ return match value { some(item) => Option.some(item + 1) "
         "none => Option.none } }\n"
         "enum Failure { bad }\n"
-        "function unwrap_result(value: Result<Int64, Failure>) -> Result<Int64, Failure> "
-        "{ let item = value? return ok(item + 1) }\n"
+        "enum Outcome<T, E> { ok(value: T), err(error: E) }\n"
+        "function unwrap_outcome(value: Outcome<Int64, Failure>) -> Int64 "
+        "effects { fails<Failure> } "
+        "{ return match value { ok(item) => item + 1 err(error) => { fail error } } }\n"
+        "function relay(value: Outcome<Int64, Failure>) -> Int64 "
+        "effects { fails<Failure> } { return try unwrap_outcome(value) + 100 }\n"
+        "function recovered(value: Outcome<Int64, Failure>) -> Int64 "
+        "{ return try relay(value) recover { bad => 0 - 1 } }\n"
+        "function sum(left: Int64, right: Int64) -> Int64 effects { fails<Failure> } "
+        "{ return left + right }\n"
+        "function operand(value: Outcome<Int64, Failure>) -> Int64 "
+        "effects { fails<Failure> } "
+        "{ return try sum(1, try unwrap_outcome(value)) recover { bad => 0 - 2 } }\n"
         "function structural() -> Bool { return Pair { left = 1, right = 2 } "
         "== Pair { right = 2, left = 1 } && Option.some(1) != Option.none }\n"
         "function identity(value: Int64) -> Int64 { return value }\n"
@@ -906,31 +982,46 @@ static void test_data_callbacks_generics_and_traits(void) {
     sol_interpreter_value_free(&sum);
     sol_interpreter_value_free(&payload);
 
+    /* A call that returns: its value, through one frame, two, and a `try`
+       with arms that are not needed. */
     sol_interpreter_value_int64(&payload, 3);
-    CHECK(sol_interpreter_value_result(&sum, false, &payload));
-    CHECK(run(&compilation.ir, "unwrap_result", &sum, 1,
-        SOL_INTERPRETER_CONTRACTS_IGNORE, (SolInterpreterLimits){0},
-        NULL, NULL, &result));
-    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_RESULT
-        && !result.value.as.sum.is_error
-        && result.value.as.sum.value->as.integer == 4);
-    sol_interpreter_result_free(&result);
+    CHECK(make_variant(&sum, &compilation.ir, "ok", &payload));
+    const struct { const char *name; int64_t returned; } returning[] = {
+        {"unwrap_outcome", 4}, {"relay", 104}, {"recovered", 104}, {"operand", 5},
+    };
+    for (size_t index = 0; index < sizeof(returning) / sizeof(returning[0]); ++index) {
+        CHECK(run(&compilation.ir, returning[index].name, &sum, 1,
+            SOL_INTERPRETER_CONTRACTS_IGNORE, (SolInterpreterLimits){0},
+            NULL, NULL, &result));
+        CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64
+            && result.value.as.integer == returning[index].returned);
+        sol_interpreter_result_free(&result);
+    }
     sol_interpreter_value_free(&sum);
     sol_interpreter_value_free(&payload);
-    sol_interpreter_value_init(&payload);
-    payload.kind = SOL_INTERPRETER_VALUE_ENUM;
-    for (size_t index = 0; index < compilation.ir.variant_count; ++index) {
-        if (strcmp(compilation.ir.variants[index].name, "bad") == 0) {
-            payload.as.aggregate.definition = compilation.ir.variants[index].owner;
-            payload.as.aggregate.variant = index;
-        }
+
+    /* One that fails: nothing recovers it in the first two, so the run ends
+       with the error and the `fail` site; `recovered` takes it in its arm. */
+    CHECK(make_variant(&payload, &compilation.ir, "bad", NULL));
+    CHECK(make_variant(&sum, &compilation.ir, "err", &payload));
+    SolSpan raised = span_after(&compilation.ir, "function unwrap_outcome", "fail error");
+    const char *const escaping[] = {"unwrap_outcome", "relay", "operand"};
+    for (size_t index = 0; index < sizeof(escaping) / sizeof(escaping[0]); ++index) {
+        /* In `operand` the failing call is an operand of the call the
+           `try ... recover` covers, so those arms do not apply to it. */
+        CHECK(!run(&compilation.ir, escaping[index], &sum, 1,
+            SOL_INTERPRETER_CONTRACTS_IGNORE, (SolInterpreterLimits){0},
+            NULL, NULL, &result));
+        check_diagnostic(&result, SOL_INTERPRETER_UNHANDLED_FAILURE, raised,
+            "unhandled failure: Failure.bad");
+        CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INVALID);
+        sol_interpreter_result_free(&result);
     }
-    CHECK(sol_interpreter_value_result(&sum, true, &payload));
-    CHECK(run(&compilation.ir, "unwrap_result", &sum, 1,
+    CHECK(run(&compilation.ir, "recovered", &sum, 1,
         SOL_INTERPRETER_CONTRACTS_IGNORE, (SolInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_RESULT
-        && result.value.as.sum.is_error);
+    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64
+        && result.value.as.integer == -1);
     sol_interpreter_result_free(&result);
     sol_interpreter_value_free(&sum);
     sol_interpreter_value_free(&payload);
@@ -1936,8 +2027,14 @@ static void test_regions_and_deterministic_cleanup(void) {
         "function normal() -> () { region outer { let a = \"a\" "
             "region inner { let b = \"b\" let c = \"c\" } } }\n"
         "function returned() -> Int64 { region r { let a = \"a\" return 7 } }\n"
-        "function propagated() -> Result<Int64, Bool> { region r { let a = \"a\" "
-            "err(false)? let done = () } return ok(1) }\n"
+        "function refuse() -> () effects { fails<Bool> } { fail false }\n"
+        "function propagated() -> Int64 effects { fails<Bool> } { region r { "
+            "let a = \"a\" try refuse() let done = () } return 1 }\n"
+        "function raised() -> Int64 effects { fails<Bool> } { region r { "
+            "let a = \"a\" fail true } }\n"
+        "function kept() -> Int64 { region r { let a = \"a\" "
+            "try refuse() recover { false => () true => () } let b = \"b\" } "
+            "return 3 }\n"
         "function failed() -> Int64 { region r { let a = \"a\" "
             "let crash = 1 / 0 } return 0 }\n"
         "function moved(value: capability Token) -> capability Token "
@@ -1981,10 +2078,30 @@ static void test_regions_and_deterministic_cleanup(void) {
     sol_interpreter_result_free(&result);
 
     memset(&log, 0, sizeof(log)); log.ir = &compilation.ir;
-    CHECK(run_observed(&compilation.ir, "propagated", NULL, 0, &log, &result));
-    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_RESULT
-        && result.value.as.sum.is_error);
+    /* A failure leaving a region releases what the region holds, whether it
+       passes through from a call or is raised there. */
+    CHECK(!run_observed(&compilation.ir, "propagated", NULL, 0, &log, &result));
+    check_diagnostic(&result, SOL_INTERPRETER_UNHANDLED_FAILURE,
+        span_after(&compilation.ir, "function refuse", "fail false"),
+        "unhandled failure: false");
     CHECK(log.count == 1 && strcmp(log.names[0], "a") == 0);
+    sol_interpreter_result_free(&result);
+
+    memset(&log, 0, sizeof(log)); log.ir = &compilation.ir;
+    CHECK(!run_observed(&compilation.ir, "raised", NULL, 0, &log, &result));
+    check_diagnostic(&result, SOL_INTERPRETER_UNHANDLED_FAILURE,
+        span_after(&compilation.ir, "function raised", "fail true"),
+        "unhandled failure: true");
+    CHECK(log.count == 1 && strcmp(log.names[0], "a") == 0);
+    sol_interpreter_result_free(&result);
+
+    /* A recovered one leaves the region running. */
+    memset(&log, 0, sizeof(log)); log.ir = &compilation.ir;
+    CHECK(run_observed(&compilation.ir, "kept", NULL, 0, &log, &result));
+    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64
+        && result.value.as.integer == 3);
+    CHECK(log.count == 2 && strcmp(log.names[0], "b") == 0
+        && strcmp(log.names[1], "a") == 0);
     sol_interpreter_result_free(&result);
 
     memset(&log, 0, sizeof(log)); log.ir = &compilation.ir;
@@ -2554,12 +2671,26 @@ static void test_runtime_callable_contracts(void) {
         "ensures { result == old(value) } { return value + 1 }\n"
         "function panicking_check(value: Int64) -> Int64 "
         "requires { 1 / 0 == 0 } { return value }\n"
-        "function outcome(value: Int64, fail: Bool) -> Result<Int64, Failure> "
-        "ensures { success => result == old(value), failure => old(value) == value } "
-        "{ return if fail { err(Failure.bad) } else { ok(value) } }\n"
-        "function bad_success(value: Int64) -> Result<Int64, Failure> "
-        "ensures { success => result == old(value), failure => true } "
-        "{ return ok(value + 1) }\n"
+        "enum Other { odd(code: Int64) }\n"
+        "function outcome(value: Int64, failing: Bool) -> Int64 "
+        "effects { fails<Failure> } "
+        "ensures { result == old(value) } fails { bad when failing } "
+        "{ if failing { fail Failure.bad } return value }\n"
+        "function settled(value: Int64, failing: Bool) -> Int64 "
+        "{ return try outcome(value, failing) recover { bad => 0 - value } }\n"
+        "function bad_success(value: Int64) -> Int64 effects { fails<Failure> } "
+        "ensures { result == old(value) } fails { bad } "
+        "{ return value + 1 }\n"
+        "function silent(value: Int64, failing: Bool) -> Int64 "
+        "effects { fails<Failure> } fails { bad when failing } { return value }\n"
+        "function eager(value: Int64, failing: Bool) -> Int64 "
+        "effects { fails<Failure> } ensures { 1 / 0 == 0 } fails { bad when failing } "
+        "{ fail Failure.bad }\n"
+        "function unlisted(value: Int64) -> Int64 "
+        "effects { fails<Failure>, fails<Other> } fails { bad } "
+        "{ fail Other.odd(value) }\n"
+        "function call_unlisted(value: Int64) -> Int64 "
+        "{ return try unlisted(value) recover { bad => 1 odd(code) => code } }\n"
         "function positive(value: Int64) -> Positive { return Positive(value) }\n"
         "function identity(value: Int64) -> Identity<Int64> "
         "{ return Identity<Int64>(value) }\n"
@@ -2612,24 +2743,109 @@ static void test_runtime_callable_contracts(void) {
     CHECK(result.diagnostic.code == SOL_INTERPRETER_DIVISION_BY_ZERO);
     sol_interpreter_result_free(&result);
 
+    /* `ensures` speaks of a normal return and `fails` of a failure; a call
+       that keeps both is a value or an error as it would be unchecked. */
     sol_interpreter_value_bool(&arguments[1], false);
-    CHECK(run(&compilation.ir, "outcome", arguments, 2,
-        SOL_INTERPRETER_CONTRACTS_CHECK, (SolInterpreterLimits){0},
-        NULL, NULL, &result));
-    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_RESULT
-        && !result.value.as.sum.is_error);
-    sol_interpreter_result_free(&result);
+    const char *const kept[] = {"outcome", "settled"};
+    for (size_t index = 0; index < 2; ++index) {
+        CHECK(run(&compilation.ir, kept[index], arguments, 2,
+            SOL_INTERPRETER_CONTRACTS_CHECK, (SolInterpreterLimits){0},
+            NULL, NULL, &result));
+        CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64
+            && result.value.as.integer == 4);
+        sol_interpreter_result_free(&result);
+    }
     arguments[1].as.boolean = true;
-    CHECK(run(&compilation.ir, "outcome", arguments, 2,
+    CHECK(!run(&compilation.ir, "outcome", arguments, 2,
         SOL_INTERPRETER_CONTRACTS_CHECK, (SolInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_RESULT
-        && result.value.as.sum.is_error);
+    check_diagnostic(&result, SOL_INTERPRETER_UNHANDLED_FAILURE,
+        span_after(&compilation.ir, "function outcome", "fail Failure.bad"),
+        "unhandled failure: Failure.bad");
+    sol_interpreter_result_free(&result);
+    CHECK(run(&compilation.ir, "settled", arguments, 2,
+        SOL_INTERPRETER_CONTRACTS_CHECK, (SolInterpreterLimits){0},
+        NULL, NULL, &result));
+    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64
+        && result.value.as.integer == -4);
     sol_interpreter_result_free(&result);
     CHECK(!run(&compilation.ir, "bad_success", arguments, 1,
         SOL_INTERPRETER_CONTRACTS_CHECK, (SolInterpreterLimits){0},
         NULL, NULL, &result));
     CHECK(result.diagnostic.code == SOL_INTERPRETER_ENSURE_VIOLATION);
+    sol_interpreter_result_free(&result);
+
+    /* Returning although a condition held on entry. */
+    CHECK(!run(&compilation.ir, "silent", arguments, 2,
+        SOL_INTERPRETER_CONTRACTS_CHECK, (SolInterpreterLimits){0},
+        NULL, NULL, &result));
+    check_diagnostic(&result, SOL_INTERPRETER_FAILS_VIOLATION,
+        condition_after(&compilation.ir, "function silent"),
+        "fails contract was not satisfied: the function returned although "
+        "this condition held on entry");
+    sol_interpreter_result_free(&result);
+    CHECK(run(&compilation.ir, "silent", arguments, 2,
+        SOL_INTERPRETER_CONTRACTS_IGNORE, (SolInterpreterLimits){0},
+        NULL, NULL, &result));
+    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64
+        && result.value.as.integer == 4);
+    sol_interpreter_result_free(&result);
+    arguments[1].as.boolean = false;
+    CHECK(run(&compilation.ir, "silent", arguments, 2,
+        SOL_INTERPRETER_CONTRACTS_CHECK, (SolInterpreterLimits){0},
+        NULL, NULL, &result));
+    sol_interpreter_result_free(&result);
+
+    /* Failing with an error whose condition did not hold on entry. The
+       `ensures` clause, which could not be evaluated, is not consulted. */
+    CHECK(!run(&compilation.ir, "eager", arguments, 2,
+        SOL_INTERPRETER_CONTRACTS_CHECK, (SolInterpreterLimits){0},
+        NULL, NULL, &result));
+    check_diagnostic(&result, SOL_INTERPRETER_FAILS_VIOLATION,
+        condition_after(&compilation.ir, "function eager"),
+        "fails contract was not satisfied: the function failed with this "
+        "error although its condition did not hold on entry");
+    sol_interpreter_result_free(&result);
+    SolSpan eager_site = span_after(&compilation.ir, "function eager", "fail Failure.bad");
+    CHECK(!run(&compilation.ir, "eager", arguments, 2,
+        SOL_INTERPRETER_CONTRACTS_IGNORE, (SolInterpreterLimits){0},
+        NULL, NULL, &result));
+    check_diagnostic(&result, SOL_INTERPRETER_UNHANDLED_FAILURE, eager_site,
+        "unhandled failure: Failure.bad");
+    sol_interpreter_result_free(&result);
+    arguments[1].as.boolean = true;
+    CHECK(!run(&compilation.ir, "eager", arguments, 2,
+        SOL_INTERPRETER_CONTRACTS_CHECK, (SolInterpreterLimits){0},
+        NULL, NULL, &result));
+    check_diagnostic(&result, SOL_INTERPRETER_UNHANDLED_FAILURE, eager_site,
+        "unhandled failure: Failure.bad");
+    sol_interpreter_result_free(&result);
+
+    /* Failing with an error no line allows: a contract failure where it was
+       raised, which the caller's arm for that error does not get to see. */
+    SolSpan unlisted_site
+        = span_after(&compilation.ir, "function unlisted", "fail Other.odd(value)");
+    const char *const unlisted[] = {"unlisted", "call_unlisted"};
+    for (size_t index = 0; index < 2; ++index) {
+        CHECK(!run(&compilation.ir, unlisted[index], arguments, 1,
+            SOL_INTERPRETER_CONTRACTS_CHECK, (SolInterpreterLimits){0},
+            NULL, NULL, &result));
+        check_diagnostic(&result, SOL_INTERPRETER_FAILS_VIOLATION, unlisted_site,
+            "fails contract was not satisfied: the function failed with an error "
+            "that no line of its fails clause allows");
+        sol_interpreter_result_free(&result);
+    }
+    CHECK(!run(&compilation.ir, "unlisted", arguments, 1,
+        SOL_INTERPRETER_CONTRACTS_IGNORE, (SolInterpreterLimits){0},
+        NULL, NULL, &result));
+    check_diagnostic(&result, SOL_INTERPRETER_UNHANDLED_FAILURE, unlisted_site,
+        "unhandled failure: Other.odd(4)");
+    sol_interpreter_result_free(&result);
+    CHECK(run(&compilation.ir, "call_unlisted", arguments, 1,
+        SOL_INTERPRETER_CONTRACTS_IGNORE, (SolInterpreterLimits){0},
+        NULL, NULL, &result));
+    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64
+        && result.value.as.integer == 4);
     sol_interpreter_result_free(&result);
     arguments[0].as.integer = 1;
     CHECK(run(&compilation.ir, "positive", arguments, 1,

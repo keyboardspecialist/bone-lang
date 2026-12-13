@@ -852,9 +852,10 @@ static bool sol_contract_validate(SolContractLowerer *lowerer) {
         if ((row->count != 0 && row->atoms == NULL)
             || row->effect_parameter != SOL_AST_NONE) return false;
         for (size_t atom = 0; atom < row->count; ++atom) {
+            /* A trait method's effects name no parameter; it may fail. */
             if ((int)row->atoms[atom].argument_kind < 0
-                || (int)row->atoms[atom].argument_kind < 0
-                || row->atoms[atom].argument_kind > SOL_EFFECT_ATOM_STATIC_PATH
+                || (row->atoms[atom].argument_kind > SOL_EFFECT_ATOM_STATIC_PATH
+                    && row->atoms[atom].argument_kind != SOL_EFFECT_ATOM_ERROR)
                 || row->atoms[atom].parameter != SOL_AST_NONE
                 || !sol_contract_span_valid(lowerer->source, row->atoms[atom].name)
                 || !sol_contract_span_valid(lowerer->source, row->atoms[atom].argument)
@@ -915,15 +916,25 @@ static bool sol_contract_validate(SolContractLowerer *lowerer) {
         row_total += row_count;
         for (size_t atom = 0; atom < argument_count; ++atom) {
             if (arguments[atom].argument_kind != SOL_EFFECT_ATOM_NO_ARGUMENT
-                && arguments[atom].argument_kind != SOL_EFFECT_ATOM_STATIC_PATH) {
+                && arguments[atom].argument_kind != SOL_EFFECT_ATOM_STATIC_PATH
+                && arguments[atom].argument_kind != SOL_EFFECT_ATOM_ERROR) {
                 return false;
             }
         }
         for (size_t atom = 0; atom < row_count; ++atom) {
             if ((int)row[atom].argument_kind < 0
-                || (int)row[atom].argument_kind < 0
-                || row[atom].argument_kind > SOL_EFFECT_ATOM_SELF) return false;
+                || row[atom].argument_kind > SOL_EFFECT_ATOM_ERROR) return false;
             for (size_t previous = 0; previous < atom; ++previous) {
+                /* Two `fails` atoms are the same when their error types are;
+                   where they were written says nothing. */
+                if (row[atom].argument_kind == SOL_EFFECT_ATOM_ERROR) {
+                    if (row[previous].argument_kind == SOL_EFFECT_ATOM_ERROR
+                        && row[previous].error.kind == row[atom].error.kind
+                        && row[previous].error.definition == row[atom].error.definition) {
+                        return false;
+                    }
+                    continue;
+                }
                 bool same = row[previous].argument_kind == row[atom].argument_kind
                     && row[previous].name.start == row[atom].name.start
                     && row[previous].name.end == row[atom].name.end
