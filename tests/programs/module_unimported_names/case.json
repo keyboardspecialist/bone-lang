@@ -1,0 +1,30 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "declared",
+      "program": "declared",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "expression",
+      "program": "expression",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "bounds",
+      "program": "bounds",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "hidden",
+      "program": "hidden",
+      "status": 1,
+      "stdout": "",
+      "stderr": "module_unimported_names/hidden/main.sol:2:5: error[SOL-RESOLVE-010]: imported declaration is private\n"
+    }
+  ]
+}

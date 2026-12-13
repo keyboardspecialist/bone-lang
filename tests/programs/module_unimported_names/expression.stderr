@@ -1,0 +1,3 @@
+module_unimported_names/expression/main.sol:5:17: error[SOL-RESOLVE-002]: unresolved name
+module_unimported_names/expression/main.sol:6:17: error[SOL-RESOLVE-002]: unresolved name
+module_unimported_names/expression/main.sol:7:12: error[SOL-RESOLVE-002]: unresolved name
