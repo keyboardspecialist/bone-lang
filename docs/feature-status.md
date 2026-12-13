@@ -13,11 +13,11 @@ order of work.
 | Feature | Interpreter | Wasm backend |
 | --- | --- | --- |
 | Values: `Int64`, `Bool`, `Text` (literals and equality), `()`, records, tuples, enums, distinct and refined types | yes | yes |
-| Control: `if`, `match` with nested patterns and guards, `while`, `loop`, `panic`, `require … else` | yes | yes |
+| Control: `if`, `match` with nested patterns and guards, `while`, `loop`, `panic`, `require … else`, `unreachable` | yes | yes |
 | Failure: `fails<E>`, `fail`, `try`, `recover`, unhandled-failure reporting ([failure.md](failure.md)) | yes | yes |
 | `Option` as an ordinary enum in the prelude | yes | yes |
-| Value semantics: copies, `var` and place assignment, `borrow` and `inout` parameters, move-only capabilities and function values | yes | yes |
-| Generics, traits, function values | yes | yes (monomorphized) |
+| Value semantics: copies, initialized `var` and place assignment, `borrow` and `inout` parameters, move-only capabilities and function values (no partial moves) | yes | yes |
+| Generics over data, traits, function values | yes | yes (monomorphized) |
 | Capabilities, effect rows, capability wrappers | yes | yes |
 | Contracts: `requires`, `ensures`, `old`, `fails { … when … }`, refinement predicates, contracts on capability operations, checked at run time | yes | yes |
 | `invariant` and `decreases` | declared, not checked | declared, not checked |
@@ -29,11 +29,8 @@ order of work.
 Planned: text operations, `List` and `Map` with `for` loops, capability
 interfaces, checking `invariant` and `decreases`.
 
-Still accepted by both back ends but scheduled for removal (specification,
-Appendix B): `region` and `modify` blocks, uninitialized `var`,
-`open enum`, the `edition` line, `function Type.name` declarations, exact
-`handle … with` handlers (once capability interfaces exist),
-`unreachable because { … }`, and named arguments out of declaration order.
+Still accepted by both back ends but scheduled for removal once capability
+interfaces exist (specification, Appendix B): exact `handle … with` handlers.
 
 ## Differences
 

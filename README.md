@@ -118,9 +118,9 @@ Programs to read:
 | Area | Status |
 | --- | --- |
 | Values | `Int64`, `Bool`, `Text` (literals and equality only), `()`, records, enums, tuples, distinct and refined types; `Option` as an ordinary enum in the prelude |
-| Control | `if`, `match` with exhaustive nested patterns and guards, `while`, `loop`, `panic`, `require … else` |
+| Control | `if`, `match` with exhaustive nested patterns and guards, `while`, `loop`, `panic`, `require … else`, `unreachable` |
 | Failure | `fails<E>` effects, `fail`, `try`, `recover`, inferred errors for private functions, unhandled-failure reporting |
-| Abstraction | first-order generics, traits with one bound per parameter, function values as callbacks |
+| Abstraction | first-order generics over data, traits with one bound per parameter, function values as callbacks |
 | Mutation | `var` locals, field assignment, `borrow` and `inout` parameters; capabilities and function values are move-only |
 | Effects | inferred and declared effect rows, capabilities, capability wrappers |
 | Contracts | `requires`, `ensures`, `old`, `fails { … when … }`, refinement predicates and contracts on capability operations, all checked at run time; `invariant` and `decreases` are accepted but not yet checked |
@@ -131,8 +131,8 @@ Programs to read:
 Not implemented yet: text operations, `List` and `Map` with `for` loops,
 capability interfaces, run-time checking of `invariant` and `decreases`,
 evidence status per contract clause, package dependencies, closures. The current compiler also
-still accepts some forms the specification removes (`region`, `modify`,
-`open enum`, `edition`, exact handlers and others; see its Appendix B). Contracts
+still accepts exact `handle … with` handlers, which the specification removes
+once capability interfaces exist (its Appendix B). Contracts
 are checked at run time, so they establish a property for the executions that
 ran, not for all executions; static proof is not planned.
 
@@ -148,7 +148,6 @@ ran, not for all executions; static proof is not planned.
 | [docs/wasm-backend.md](docs/wasm-backend.md) | Design and ABI of the Wasm backend |
 | [docs/wasm-toolchain.md](docs/wasm-toolchain.md) | Binaryen and Wasmtime setup |
 | [docs/feature-status.md](docs/feature-status.md) | Feature support in the interpreter and the Wasm backend |
-| [schemas/README.md](schemas/README.md) | `sol inspect` output (a debugging aid) |
 | [tests/README.md](tests/README.md) | Running and writing tests |
 | [AGENTS.md](AGENTS.md) | How to work on this repository |
 
