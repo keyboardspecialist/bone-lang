@@ -54,7 +54,8 @@ ctest --test-dir build-wasm -L wasm -LE slow -j 8
 
 `emit_wasm_cli` and `represented_emit_cli` run in every build: without the
 backend they check that `sol emit-wasm` is rejected (label `cli`); with it they
-emit real modules (labels `cli` and `wasm`, and `emit_wasm_cli` becomes `slow`).
+emit real modules (labels `cli` and `wasm`). In a Wasm build `emit_wasm_cli` and
+`run_cli` are also `slow`, because every `sol` launch loads the Wasm libraries.
 
 ## Adding a test
 

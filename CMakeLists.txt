@@ -289,12 +289,16 @@ if(BUILD_TESTING)
                     -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/wasm_backend_config_rejections.cmake)
         endif()
         # The two emission CLI tests only emit real modules in a Wasm build,
-        # where emit_wasm_cli takes over 30 s.
+        # where emit_wasm_cli takes over 30 s. A Wasm-enabled `sol` also loads
+        # the two Wasm libraries on every launch, which pushes run_cli (over a
+        # hundred launches) past 10 s.
         set(SOL_EMIT_WASM_CLI_LABELS cli wasm slow)
         set(SOL_REPRESENTED_EMIT_CLI_LABELS cli wasm)
+        set(SOL_RUN_CLI_LABELS cli slow)
     else()
         set(SOL_EMIT_WASM_CLI_LABELS cli)
         set(SOL_REPRESENTED_EMIT_CLI_LABELS cli)
+        set(SOL_RUN_CLI_LABELS cli)
     endif()
 
     if(UNIX)
@@ -352,7 +356,7 @@ if(BUILD_TESTING)
             -DRUN_NONZERO_FIXTURE=${SOL_TESTS_DIR}/run_cli/exit_42.sol
             -DCLI_IO_HELPER=${SOL_CLI_IO_HELPER}
             -P ${SOL_TESTS_DIR}/test_cli/test_test_cli.cmake)
-    sol_add_test(run_cli LABELS cli
+    sol_add_test(run_cli LABELS ${SOL_RUN_CLI_LABELS}
         COMMAND ${CMAKE_COMMAND}
             -DSOL_EXECUTABLE=$<TARGET_FILE:sol>
             -DFIXTURE_DIR=${SOL_TESTS_DIR}/run_cli
