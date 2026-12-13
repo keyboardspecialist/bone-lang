@@ -1,0 +1,13 @@
+PASS "unknown category has first precedence" (example_expense_policy/visible_tests.sol)
+PASS "inactive employee precedes invalid values" (example_expense_policy/visible_tests.sol)
+PASS "zero amount is invalid" (example_expense_policy/visible_tests.sol)
+PASS "negative submission age is invalid" (example_expense_policy/visible_tests.sol)
+PASS "claim older than ninety days is stale" (example_expense_policy/visible_tests.sol)
+PASS "international travel requires review first" (example_expense_policy/visible_tests.sol)
+PASS "missing receipt above threshold requires review" (example_expense_policy/visible_tests.sol)
+PASS "meal over cap is bounded" (example_expense_policy/visible_tests.sol)
+PASS "meal at cap is approved" (example_expense_policy/visible_tests.sol)
+PASS "travel at cap is approved" (example_expense_policy/visible_tests.sol)
+PASS "supplies at cap is approved" (example_expense_policy/visible_tests.sol)
+PASS "receipt threshold is inclusive" (example_expense_policy/visible_tests.sol)
+12 tests, 12 passed, 0 failed

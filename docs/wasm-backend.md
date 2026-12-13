@@ -30,7 +30,11 @@ Generic callables are monomorphized. The unit of emission is an *instance*: a
 callable plus a concrete type-argument list. Emission starts from the entry
 point and follows calls with a worklist; each instance is emitted once. Trait
 method calls are resolved statically from the dispatch evidence recorded in the
-IR once type arguments are concrete. Unreachable callables are not emitted.
+IR once type arguments are concrete: a call site's evidence either names the
+implementation method or forwards one of the caller's own bounds, which the
+caller's instance already has resolved, so an instance is identified by its
+callable, its type arguments and the methods its bounds resolve to. Unreachable
+callables are not emitted.
 
 ## Values
 
@@ -178,7 +182,9 @@ accept and reject the same entry points.
 - `sol run --wasm …` compiles in memory and executes with the built-in host;
   it accepts the same arguments as `sol run`. A construct the backend does not
   support yet is a compile-time `SOL-WASM-001` diagnostic.
-- `sol test --wasm …` runs authored tests through the backend.
+- `sol test --wasm …` runs authored tests through the backend: one module
+  exports every test (as `test:<callable id>`, since labels are free text),
+  and each is called in turn with the output `sol test` would print.
 
 The backend is available when the compiler is built with
 `SOL_ENABLE_WASM_BACKEND=ON` (Binaryen builds the module, Wasmtime executes it;

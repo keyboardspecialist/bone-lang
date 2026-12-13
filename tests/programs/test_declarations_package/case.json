@@ -1,0 +1,24 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "run",
+      "status": 42,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "tests",
+      "command": "test",
+      "status": 1,
+      "stderr": ""
+    },
+    {
+      "name": "tests_json",
+      "command": "test",
+      "json": true,
+      "status": 1,
+      "stderr": ""
+    }
+  ]
+}

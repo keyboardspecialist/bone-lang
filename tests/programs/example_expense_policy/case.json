@@ -6,6 +6,19 @@
       "status": 1,
       "stdout": "",
       "stderr": "sol: application error [SOL-RUN-003] example_expense_policy: entrypoint host operation 'amount_cents' is not allowed\n"
+    },
+    {
+      "name": "tests",
+      "command": "test",
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "tests_json",
+      "command": "test",
+      "json": true,
+      "status": 0,
+      "stderr": ""
     }
   ]
 }

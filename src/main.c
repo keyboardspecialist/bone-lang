@@ -30,7 +30,7 @@ static void sol_print_usage(FILE *stream) {
         "usage: sol check [--diagnostic-format=human|json] <file.sol|package-directory>\n"
         "       sol inspect <file.sol|package-directory>\n"
         "       sol effects [--diagnostic-format=human|json] <file.sol|package-directory>\n"
-        "       sol test [--diagnostic-format=human|json] [--max-steps=N] [--max-depth=N] <file.sol|package-directory>\n"
+        "       sol test [--wasm] [--diagnostic-format=human|json] [--max-steps=N] [--max-depth=N] <file.sol|package-directory>\n"
         "       sol run [--wasm] [--diagnostic-format=human|json] [--max-steps=N] [--max-depth=N] [--config=KEY=VALUE | --i64=VALUE ...] <file.sol|package-directory> [-- arguments...]\n"
         "       sol build <file.sol|package-directory> -o <out.wasm>\n"
         "       sol emit-wasm [--represented] <package-directory> -o <file>\n"
@@ -1185,7 +1185,8 @@ static int sol_run_path(const char *path, bool json, SolRunHost *host,
     return status;
 }
 
-static int sol_test_path(const char *path, bool json, const SolRunLimits *limits) {
+static int sol_test_path(const char *path, bool json, const SolRunLimits *limits,
+    bool wasm) {
     SolCompilationSession *session = sol_compilation_create();
     if (session == NULL) {
         if (json) sol_render_cli_error(stdout, "infrastructure",
@@ -1227,6 +1228,12 @@ static int sol_test_path(const char *path, bool json, const SolRunLimits *limits
         return sol_cli_infrastructure_failure(path, json,
             "validated compilation result is unavailable");
     }
+    SolWasmCliProgram *wasm_program = NULL;
+    if (wasm && !sol_wasm_cli_compile_tests(validated, json, limits->max_depth,
+            &wasm_program)) {
+        sol_validated_ir_free(validated);
+        return 1;
+    }
 
     size_t total = 0;
     size_t passed = 0;
@@ -1235,6 +1242,7 @@ static int sol_test_path(const char *path, bool json, const SolRunLimits *limits
     for (size_t id = 0; id < definition_count; ++id) {
         SolValidatedDefinitionView test;
         if (!sol_validated_ir_definition_at(validated, id, &test)) {
+            sol_wasm_cli_program_free(wasm_program);
             sol_validated_ir_free(validated);
             return sol_cli_infrastructure_failure(path, json,
                 "validated definition is unavailable");
@@ -1246,13 +1254,16 @@ static int sol_test_path(const char *path, bool json, const SolRunLimits *limits
         };
         sol_run_apply_limits(&request, limits);
         SolInterpreterResult result;
-        bool executed = sol_validated_ir_interpret(validated, &request, &result);
+        bool executed = wasm
+            ? sol_wasm_cli_run_test(wasm_program, validated, test.callable, &request, &result)
+            : sol_validated_ir_interpret(validated, &request, &result);
         bool truth = executed && result.value.kind == SOL_INTERPRETER_VALUE_BOOL
             && result.value.as.boolean;
         const char *status = truth ? "passed" : executed ? "false" : "runtime_error";
         const char *source_path = sol_validated_ir_path_at(validated, test.span);
         if (source_path == NULL || test.name == NULL) {
             sol_interpreter_result_free(&result);
+            sol_wasm_cli_program_free(wasm_program);
             sol_validated_ir_free(validated);
             return sol_cli_infrastructure_failure(path, json,
                 "validated definition metadata is unavailable");
@@ -1291,12 +1302,15 @@ static int sol_test_path(const char *path, bool json, const SolRunLimits *limits
         total, passed, failed);
     else printf("%zu test%s, %zu passed, %zu failed\n",
         total, total == 1 ? "" : "s", passed, failed);
+    sol_wasm_cli_program_free(wasm_program);
     sol_validated_ir_free(validated);
     return failed == 0 ? 0 : 1;
 }
 
 typedef struct {
     bool testing;
+    /* For `sol test`: execute through the Wasm backend. */
+    bool wasm;
     const char *path;
     bool json;
     SolRunHost *host;
@@ -1309,7 +1323,7 @@ typedef struct {
 static void *sol_run_task_main(void *opaque) {
     SolRunTask *task = opaque;
     task->result = task->testing
-        ? sol_test_path(task->path, task->json, task->limits)
+        ? sol_test_path(task->path, task->json, task->limits, task->wasm)
         : sol_run_path(task->path, task->json, task->host,
             task->scalars, task->scalar_count, task->limits);
     return NULL;
@@ -1630,13 +1644,16 @@ static int sol_main(int argc, char **argv) {
     }
 
     bool json = false;
+    bool wasm = false;
     const char *path = NULL;
     SolRunLimits limits = sol_run_default_limits();
     for (int index = 2; index < argc; ++index) {
         int limit_option = testing ? sol_run_parse_limit_option(argv[index], &limits) : 0;
         if (limit_option < 0) return 2;
         if (limit_option > 0) continue;
-        if (strcmp(argv[index], "--diagnostic-format=json") == 0) {
+        if (testing && strcmp(argv[index], "--wasm") == 0) {
+            wasm = true;
+        } else if (strcmp(argv[index], "--diagnostic-format=json") == 0) {
             json = true;
         } else if (strcmp(argv[index], "--diagnostic-format=human") == 0) {
             json = false;
@@ -1656,7 +1673,10 @@ static int sol_main(int argc, char **argv) {
         return 2;
     }
     if (testing) {
-        SolRunTask task = {.testing = true, .path = path, .json = json, .limits = &limits};
+        if (wasm && !sol_wasm_cli_enabled("test --wasm")) return 1;
+        SolRunTask task = {
+            .testing = true, .wasm = wasm, .path = path, .json = json, .limits = &limits,
+        };
         return sol_run_task_execute(&task);
     }
     if (inspecting_effects) return sol_effects_path(path, json);

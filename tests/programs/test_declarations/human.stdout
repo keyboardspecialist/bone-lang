@@ -1,0 +1,10 @@
+PASS "passes" (test_declarations/main.sol)
+FAIL "evaluates to false" (test_declarations/main.sol): evaluated to false
+PASS "block body" (test_declarations/main.sol)
+FAIL "runtime overflow" (test_declarations/main.sol): runtime at test_declarations/main.sol:13:12: checked Int64 arithmetic overflow
+FAIL "division by zero" (test_declarations/main.sol): runtime at test_declarations/main.sol:43:25: integer division by zero
+FAIL "ensures violation" (test_declarations/main.sol): runtime at test_declarations/main.sol:17:22: ensures contract was not satisfied
+FAIL "panic" (test_declarations/main.sol): runtime at test_declarations/main.sol:24:5: deliberate failure
+FAIL "call depth" (test_declarations/main.sol): runtime at test_declarations/main.sol:29:16: call depth limit exceeded
+PASS "label with \"quotes\" and café" (test_declarations/main.sol)
+9 tests, 3 passed, 6 failed

@@ -29,6 +29,13 @@
       "status": 0,
       "stdout": "{\"schema\":\"sol.run-result\",\"version\":1,\"outcome\":\"returned\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":0,\"value\":\"250\",\"diagnostic\":null}\n",
       "stderr": ""
+    },
+    {
+      "name": "tests",
+      "command": "test",
+      "program": "quantity.sol",
+      "status": 0,
+      "stderr": ""
     }
   ]
 }

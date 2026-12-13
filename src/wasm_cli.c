@@ -30,8 +30,28 @@ bool sol_wasm_cli_compile(const SolValidatedIr *validated, bool json,
     return false;
 }
 
+bool sol_wasm_cli_compile_tests(const SolValidatedIr *validated, bool json,
+    size_t call_depth_limit, SolWasmCliProgram **program) {
+    (void)validated;
+    (void)json;
+    (void)call_depth_limit;
+    (void)program;
+    return false;
+}
+
 void sol_wasm_cli_program_free(SolWasmCliProgram *program) {
     (void)program;
+}
+
+bool sol_wasm_cli_run_test(const SolWasmCliProgram *program,
+    const SolValidatedIr *validated, size_t callable,
+    const SolInterpreterRequest *request, SolInterpreterResult *result) {
+    (void)program;
+    (void)validated;
+    (void)callable;
+    (void)request;
+    (void)result;
+    return false;
 }
 
 bool sol_wasm_cli_run_i64(const SolWasmCliProgram *program,
@@ -71,6 +91,10 @@ bool sol_wasm_cli_run_entrypoint(const SolWasmCliProgram *program,
 
 struct SolWasmCliProgram {
     SolWasmModule module;
+    /* The callables the module exports: the entry point, or every test. */
+    SolIrCallableId *entries;
+    size_t entry_count;
+    /* Describes the entry point; unused for a test program. */
     SolEntrypointView entry;
     /* The limit compiled into the module, used when a request sets none. */
     size_t call_depth_limit;
@@ -128,20 +152,24 @@ static void render_diagnostics(const SolIr *ir, const SolDiagnostics *diagnostic
 
 /* Compilation */
 
-static SolWasmCliProgram *compile_entry(const SolValidatedIr *validated, bool json,
-    size_t call_depth_limit) {
+/* Takes ownership of entries; reports failures itself and returns NULL. */
+static SolWasmCliProgram *compile_program(const SolValidatedIr *validated, bool json,
+    size_t call_depth_limit, SolIrCallableId *entries, size_t entry_count) {
     SolWasmCliProgram *program = calloc(1, sizeof(*program));
-    if (program == NULL || !sol_validated_ir_entrypoint(validated, &program->entry)) {
+    if (program == NULL || (entry_count != 0 && entries == NULL)) {
         fputs("sol: cannot prepare the Wasm backend\n", stderr);
         free(program);
+        free(entries);
         return NULL;
     }
+    program->entries = entries;
+    program->entry_count = entry_count;
     program->call_depth_limit = call_depth_limit;
-    SolIrCallableId entry = program->entry.callable;
+    (void)sol_validated_ir_entrypoint(validated, &program->entry);
     SolWasmEmitRequest request = {
         .ir = &validated->ir,
-        .entries = &entry,
-        .entry_count = 1,
+        .entries = entries,
+        .entry_count = entry_count,
         .call_depth_limit = call_depth_limit,
     };
     SolDiagnostics diagnostics;
@@ -159,14 +187,39 @@ static SolWasmCliProgram *compile_entry(const SolValidatedIr *validated, bool js
 
 bool sol_wasm_cli_compile(const SolValidatedIr *validated, bool json,
     size_t call_depth_limit, SolWasmCliProgram **program) {
+    SolEntrypointView entry;
+    if (validated == NULL || program == NULL
+        || !sol_validated_ir_entrypoint(validated, &entry)) return false;
+    SolIrCallableId *entries = malloc(sizeof(*entries));
+    if (entries != NULL) entries[0] = entry.callable;
+    *program = compile_program(validated, json, call_depth_limit, entries, 1);
+    return *program != NULL;
+}
+
+bool sol_wasm_cli_compile_tests(const SolValidatedIr *validated, bool json,
+    size_t call_depth_limit, SolWasmCliProgram **program) {
     if (validated == NULL || program == NULL) return false;
-    *program = compile_entry(validated, json, call_depth_limit);
+    const SolIr *ir = &validated->ir;
+    size_t count = 0;
+    for (size_t index = 0; index < ir->definition_count; ++index) {
+        if (ir->definitions[index].kind == SOL_IR_DEFINITION_TEST) ++count;
+    }
+    /* One spare slot so a program without tests still has an array. */
+    SolIrCallableId *entries = malloc((count + 1) * sizeof(*entries));
+    size_t used = 0;
+    for (size_t index = 0; entries != NULL && index < ir->definition_count; ++index) {
+        if (ir->definitions[index].kind == SOL_IR_DEFINITION_TEST) {
+            entries[used++] = ir->definitions[index].callable;
+        }
+    }
+    *program = compile_program(validated, json, call_depth_limit, entries, count);
     return *program != NULL;
 }
 
 void sol_wasm_cli_program_free(SolWasmCliProgram *program) {
     if (program == NULL) return;
     sol_wasm_module_free(&program->module);
+    free(program->entries);
     free(program);
 }
 
@@ -468,10 +521,13 @@ static bool reject(SolInterpreterResult *result, const char *message) {
  * the step count by engine fuel; all-zero limits leave both to the module.
  */
 static bool execute(const SolWasmCliProgram *program, const SolValidatedIr *validated,
-    const SolHostRegistry *registry, const int64_t *arguments, size_t argument_count,
-    const SolInterpreterLimits *limits, SolInterpreterResult *result) {
+    const SolHostRegistry *registry, size_t entry, const int64_t *arguments,
+    size_t argument_count, const SolInterpreterLimits *limits,
+    SolInterpreterResult *result) {
     const SolIr *ir = &validated->ir;
-    SolSpan entry_span = {program->entry.span.start, program->entry.span.end};
+    const SolIrCallable *callable = &ir->callables[program->entries[entry]];
+    SolSpan entry_span = callable->span;
+    SolIrTypeKind result_kind = ir->types[callable->result].kind;
     static const SolInterpreterLimits unset;
     bool limited = limits != NULL && memcmp(limits, &unset, sizeof(unset)) != 0;
     size_t call_depth = limited ? limits->call_depth : program->call_depth_limit;
@@ -506,7 +562,7 @@ static bool execute(const SolWasmCliProgram *program, const SolValidatedIr *vali
     SolWasmHostRequest request = {
         .bytes = program->module.bytes,
         .length = program->module.length,
-        .entry = program->entry.name,
+        .entry = program->module.exports[entry],
         .arguments = arguments,
         .argument_count = argument_count,
         .imports = imports,
@@ -519,8 +575,10 @@ static bool execute(const SolWasmCliProgram *program, const SolValidatedIr *vali
     SolWasmHostOutcome outcome;
     (void)sol_wasm_host_run(&request, &outcome);
     bool returned = outcome.status == SOL_WASM_HOST_RETURNED;
-    if (returned && program->entry.result == SOL_ENTRYPOINT_RESULT_UNIT) {
+    if (returned && result_kind == SOL_IR_TYPE_UNIT) {
         (void)sol_interpreter_value_unit(&result->value);
+    } else if (returned && result_kind == SOL_IR_TYPE_BOOL) {
+        (void)sol_interpreter_value_bool(&result->value, outcome.value != 0);
     } else if (returned) {
         (void)sol_interpreter_value_int64(&result->value, outcome.value);
     } else if (outcome.status == SOL_WASM_HOST_FAILED) {
@@ -573,7 +631,7 @@ bool sol_wasm_cli_run_i64(const SolWasmCliProgram *program,
             &validated->ir.callables[program->entry.callable])) {
         return reject(result, "entrypoint requires one or two owned Int64 parameters matching the supplied values and no effects or only an unqualified, authority-free panic");
     }
-    return execute(program, validated, NULL, values, count,
+    return execute(program, validated, NULL, 0, values, count,
         budget == NULL ? NULL : &budget->limits, result);
 }
 
@@ -604,7 +662,21 @@ bool sol_wasm_cli_run_entrypoint(const SolWasmCliProgram *program,
         return reject(result, "entrypoint host registry root count mismatch");
     }
     for (size_t index = 0; index < count; ++index) handles[index] = (int64_t)index + 1;
-    return execute(program, validated, registry, handles, count, &request->limits, result);
+    return execute(program, validated, registry, 0, handles, count, &request->limits,
+        result);
+}
+
+bool sol_wasm_cli_run_test(const SolWasmCliProgram *program,
+    const SolValidatedIr *validated, size_t callable,
+    const SolInterpreterRequest *request, SolInterpreterResult *result) {
+    if (result == NULL) return false;
+    sol_interpreter_result_init(result);
+    for (size_t index = 0; program != NULL && validated != NULL && request != NULL
+        && index < program->entry_count; ++index) {
+        if (program->entries[index] != callable) continue;
+        return execute(program, validated, NULL, index, NULL, 0, &request->limits, result);
+    }
+    return reject(result, "test request must select a test callable");
 }
 
 /* sol build */

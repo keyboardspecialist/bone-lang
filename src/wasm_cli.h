@@ -41,6 +41,13 @@ bool sol_wasm_cli_compile(
     size_t call_depth_limit,
     SolWasmCliProgram **program
 );
+/* As sol_wasm_cli_compile, for every authored test of the program instead. */
+bool sol_wasm_cli_compile_tests(
+    const SolValidatedIr *validated,
+    bool json,
+    size_t call_depth_limit,
+    SolWasmCliProgram **program
+);
 void sol_wasm_cli_program_free(SolWasmCliProgram *program);
 
 /* Counterpart of sol_validated_ir_interpret_run_i64_limited. */
@@ -58,6 +65,18 @@ bool sol_wasm_cli_run_entrypoint(
     const SolWasmCliProgram *program,
     const SolValidatedIr *validated,
     const SolHostRegistry *registry,
+    const SolInterpreterRequest *request,
+    SolInterpreterResult *result
+);
+
+/*
+ * Counterpart of sol_validated_ir_interpret for one test callable; only the
+ * request's limits are read.
+ */
+bool sol_wasm_cli_run_test(
+    const SolWasmCliProgram *program,
+    const SolValidatedIr *validated,
+    size_t callable,
     const SolInterpreterRequest *request,
     SolInterpreterResult *result
 );

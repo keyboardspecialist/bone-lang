@@ -89,7 +89,7 @@ Programs to read:
 | Effects | inferred and declared effect rows, capability provenance, lexical handlers |
 | Contracts | `requires`, `ensures`, `old`, refinement predicates, all checked at run time |
 | Hosting | console output, program arguments, explicit configuration values |
-| WebAssembly | `sol emit-wasm` compiles small integer-only programs; the general backend is in progress |
+| WebAssembly | `sol build` compiles a package to a module; `sol run --wasm` and `sol test --wasm` execute it with the same output as the interpreter (needs the optional Wasm backend) |
 
 Not implemented yet: collections, text operations, floating point, closures,
 package dependencies, static proof of contracts. Runtime checks establish a

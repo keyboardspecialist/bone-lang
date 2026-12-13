@@ -16,6 +16,8 @@ case.json:
       "runs": [
         {
           "name": "positive",         unique within the case
+          "command": "run",           "run" (default) or "test" (`sol test`)
+          "program": "lib.sol",       overrides the case's program for this run
           "i64": [1000, 4],           --i64=... values
           "config": {"mode": "e6"},   --config=KEY=VALUE pairs
           "args": ["fixture"],        program arguments after "--"
@@ -81,9 +83,9 @@ def load_unsupported():
 
 
 def command(sol, case, run, wasm):
-    program = case.get("program", ".")
+    program = run.get("program", case.get("program", "."))
     path = case["name"] if program == "." else f"{case['name']}/{program}"
-    argv = [sol, "run"]
+    argv = [sol, run.get("command", "run")]
     if wasm:
         argv.append("--wasm")
     if run.get("json"):

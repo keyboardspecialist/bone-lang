@@ -3,30 +3,21 @@
   "runs": [
     {
       "name": "receiver_written_back",
-      "i64": [
-        3,
-        5
-      ],
+      "i64": [3, 5],
       "status": 0,
       "stdout": "9309543\n",
       "stderr": ""
     },
     {
       "name": "method_panics",
-      "i64": [
-        3,
-        0
-      ],
+      "i64": [3, 0],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] trait_inout_receiver/main.sol:25:24: step must be positive\n"
     },
     {
       "name": "overflow_in_method",
-      "i64": [
-        9223372036854775807,
-        1
-      ],
+      "i64": [9223372036854775807, 1],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] trait_inout_receiver/main.sol:20:9: checked Int64 arithmetic overflow\n"
