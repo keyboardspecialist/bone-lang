@@ -1,0 +1,5 @@
+value_semantics_moves/capability_type_argument.sol:24:15: error[SOL-TYPE-032]: a type argument must be data, but Console is or holds a capability or a function
+value_semantics_moves/capability_type_argument.sol:28:16: error[SOL-TYPE-032]: a type argument must be data, but Console is or holds a capability or a function
+value_semantics_moves/capability_type_argument.sol:32:16: error[SOL-TYPE-032]: a type argument must be data, but Holder is or holds a capability or a function
+value_semantics_moves/capability_type_argument.sol:36:16: error[SOL-TYPE-032]: a type argument must be data, but function is or holds a capability or a function
+value_semantics_moves/capability_type_argument.sol:39:28: error[SOL-TYPE-032]: a type argument must be data, but Console is or holds a capability or a function

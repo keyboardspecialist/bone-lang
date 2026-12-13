@@ -124,6 +124,14 @@ static void sol_type_error(
     SolSpan span,
     const char *message
 );
+static void sol_type_error_named(
+    SolTypeChecker *checker,
+    const char *code,
+    SolSpan span,
+    const char *before,
+    SolType type,
+    const char *after
+);
 static bool sol_type_span_equal(const SolSource *source, SolSpan span, const char *text);
 static bool sol_type_exact_equal(SolType left, SolType right);
 static size_t sol_type_parameter_count(SolTypeChecker *checker, SolDefId definition);
@@ -3325,6 +3333,8 @@ static bool sol_type_equality_supported_recursive(
         case SOL_TYPE_TEXT:
         case SOL_TYPE_UNIT:
         case SOL_TYPE_NEVER:
+        /* A type parameter stands for data, which is always comparable. */
+        case SOL_TYPE_PARAMETER:
             return true;
         case SOL_TYPE_NOMINAL:
             return sol_type_equality_definition_supported(
@@ -3355,7 +3365,6 @@ static bool sol_type_equality_supported_recursive(
         case SOL_TYPE_FUNCTION_SIGNATURE:
         case SOL_TYPE_CAPABILITY_OPERATION:
         case SOL_TYPE_VARIANT:
-        case SOL_TYPE_PARAMETER:
         case SOL_TYPE_SELF:
         case SOL_TYPE_TRAIT_METHOD:
             return false;
@@ -4479,39 +4488,50 @@ static bool sol_type_concrete_representation_has_capability(
     return result;
 }
 
-static bool sol_type_application_has_unsafe_declared_representation(
-    SolTypeChecker *checker,
-    SolType type,
-    size_t depth
+/*
+ * Type parameters range over data: a type argument is never a capability or
+ * a function, nor a type that holds one. Generic code can therefore copy and
+ * compare a value of a parameter type, and no authority hides inside one.
+ */
+static bool sol_type_is_data(SolTypeChecker *checker, SolType type) {
+    if (type.kind == SOL_TYPE_FUNCTION || type.kind == SOL_TYPE_FUNCTION_SIGNATURE
+        || type.kind == SOL_TYPE_CAPABILITY_OPERATION
+        || type.kind == SOL_TYPE_TRAIT_METHOD) return false;
+    SolType expanded[256] = {0};
+    return !sol_type_representation_has_capability(
+        checker, type, 0, expanded, false, false);
+}
+
+/* Reports the first inferred type argument that is not data. */
+static bool sol_type_arguments_are_data(
+    SolTypeChecker *checker, const SolType *arguments, size_t count, SolSpan span
 ) {
-    if (depth >= 256) return true;
-    const SolTypeApplication *application = sol_type_application(checker->types, type);
-    if (application == NULL) return false;
-    SolDefId definition = application->definition;
-    SolTypeConstructor constructor = application->constructor;
-    if (constructor == SOL_TYPE_CONSTRUCTOR_USER
-        && definition < checker->syntax->item_count
-        && checker->syntax->items[definition].kind == SOL_ITEM_TYPE) {
-        SolType substituted = sol_type_member_template(
-            checker,
-            type,
-            checker->types->representations[definition].representation
-        );
-        if (sol_type_concrete_representation_has_capability(checker, substituted)) {
-            return true;
-        }
-    }
-    const SolType *arguments = NULL;
-    size_t count = 0;
-    if (!sol_type_application_arguments(checker->types, type, &arguments, &count)) {
-        return true;
-    }
     for (size_t index = 0; index < count; ++index) {
-        if (sol_type_application_has_unsafe_declared_representation(
-            checker, arguments[index], depth + 1
-        )) return true;
+        if (sol_type_is_data(checker, arguments[index])) continue;
+        sol_type_error_named(checker, "SOL-TYPE-032", span,
+            "a type argument must be data, but ", arguments[index],
+            " is or holds a capability or a function");
+        return false;
     }
-    return false;
+    return true;
+}
+
+/* Reports each written type argument in the list that is not data. */
+static void sol_type_written_arguments_are_data(
+    SolTypeChecker *checker, SolTypeArgumentId argument
+) {
+    for (size_t traversed = 0; argument < checker->syntax->type_argument_count
+        && traversed < checker->syntax->type_argument_count; ++traversed) {
+        SolTypeId written = checker->syntax->type_arguments[argument].type;
+        if (written < checker->syntax->type_count) {
+            SolType type = checker->types->declared_types[written];
+            if (type.kind != SOL_TYPE_ERROR && type.kind != SOL_TYPE_UNKNOWN) {
+                sol_type_arguments_are_data(checker, &type, 1,
+                    checker->syntax->types[written].span);
+            }
+        }
+        argument = checker->syntax->type_arguments[argument].next;
+    }
 }
 
 static SolType sol_type_replace_self(SolTypeChecker *checker, SolType type, SolType target) {
@@ -4771,16 +4791,6 @@ static SolType sol_type_expression_application(
         arguments,
         count
     );
-    if (result.kind == SOL_TYPE_APPLICATION
-        && sol_type_application_has_unsafe_declared_representation(checker, result, 0)) {
-        sol_type_error(
-            checker,
-            "SOL-TYPE-024",
-            expression->span,
-            "constructed type representation cannot contain capabilities"
-        );
-        return (SolType){.kind = SOL_TYPE_ERROR};
-    }
     return result;
 }
 
@@ -5152,89 +5162,7 @@ static bool sol_type_projected_assignment_has_authority(
     if (type.kind == SOL_TYPE_SELF || type.kind == SOL_TYPE_CAPABILITY_OPERATION
         || type.kind == SOL_TYPE_FUNCTION || type.kind == SOL_TYPE_FUNCTION_SIGNATURE) return true;
     SolType expanded[256] = {0};
-    return sol_type_representation_has_capability(checker, type, 0, expanded, true, false);
-}
-
-/* This is intentionally narrower than ordinary place equivalence: it is used
- * only for the one-statement callable restoration rule.  Both expressions
- * must name the same resolved local and spell the same field/tuple path. */
-static bool sol_type_same_local_projection(SolTypeChecker *checker,
-    SolExprId left_id, SolExprId right_id) {
-    size_t left_steps = 0, right_steps = 0;
-    SolExprId left = left_id, right = right_id;
-    while (left < checker->syntax->expression_count
-        && checker->syntax->expressions[left].kind == SOL_EXPR_FIELD) {
-        ++left_steps; left = checker->syntax->expressions[left].as.field.base;
-    }
-    while (right < checker->syntax->expression_count
-        && checker->syntax->expressions[right].kind == SOL_EXPR_FIELD) {
-        ++right_steps; right = checker->syntax->expressions[right].as.field.base;
-    }
-    if (left_steps == 0 || left_steps != right_steps
-        || left >= checker->syntax->expression_count
-        || right >= checker->syntax->expression_count
-        || checker->syntax->expressions[left].kind != SOL_EXPR_PATH
-        || checker->syntax->expressions[right].kind != SOL_EXPR_PATH
-        || checker->hir->resolutions[left].kind != SOL_RESOLUTION_LOCAL
-        || checker->hir->resolutions[left].target != checker->hir->resolutions[right].target)
-        return false;
-    left = left_id; right = right_id;
-    while (checker->syntax->expressions[left].kind == SOL_EXPR_FIELD) {
-        if (checker->types->field_resolutions[left] != checker->types->field_resolutions[right]
-            || checker->types->tuple_projections[left] != checker->types->tuple_projections[right])
-            return false;
-        left = checker->syntax->expressions[left].as.field.base;
-        right = checker->syntax->expressions[right].as.field.base;
-    }
-    return true;
-}
-
-static bool sol_type_closed_authority_free_callable(SolTypeChecker *checker,
-    SolType type, size_t depth) {
-    if (depth >= 256) return false;
-    if (type.kind == SOL_TYPE_INT64 || type.kind == SOL_TYPE_BOOL
-        || type.kind == SOL_TYPE_TEXT || type.kind == SOL_TYPE_UNIT
-        || type.kind == SOL_TYPE_NEVER) return true;
-    if (type.kind != SOL_TYPE_FUNCTION_SIGNATURE
-        || type.definition >= checker->types->function_type_count) return false;
-    const SolFunctionType *function = &checker->types->function_types[type.definition];
-    if (function->effect_parameter != SOL_AST_NONE) return false;
-    for (size_t i = 0; i < function->effects.count; ++i)
-        if (function->effects.atoms[i].argument_kind != SOL_EFFECT_ATOM_NO_ARGUMENT)
-            return false;
-    if (!sol_type_closed_authority_free_callable(checker, function->result, depth + 1))
-        return false;
-    for (size_t i = 0; i < function->parameter_count; ++i) {
-        if (!sol_type_closed_authority_free_callable(checker,
-                function->parameters[i], depth + 1)) return false;
-    }
-    return true;
-}
-
-static bool sol_type_callable_projection_restore(SolTypeChecker *checker,
-    const SolStatement *assignment, SolStatementId previous_id) {
-    SolExprId target = assignment->as.assignment.target;
-    SolExprId value = assignment->as.assignment.value;
-    if (assignment->as.assignment.operator_kind != SOL_TOKEN_EQUAL
-        || previous_id == SOL_AST_NONE || target >= checker->syntax->expression_count
-        || value >= checker->syntax->expression_count
-        || checker->syntax->expressions[value].kind != SOL_EXPR_PATH) return false;
-    const SolStatement *previous = &checker->syntax->statements[previous_id];
-    if (previous->kind != SOL_STATEMENT_LET) return false;
-    SolLocalId saved = checker->hir->resolutions[value].target;
-    if (saved >= checker->hir->local_count) return false;
-    const SolHirLocal *binding = &checker->hir->locals[saved];
-    SolExprId initializer = previous->as.let_statement.value;
-    return binding->kind == SOL_LOCAL_BINDING && binding->access == SOL_ACCESS_OWNED
-        && !binding->mutable && binding->syntax_id == previous_id
-        && initializer != SOL_AST_NONE
-        && sol_type_same_local_projection(checker, target, initializer)
-        && checker->types->expression_capability_origins[target] == SOL_PROVENANCE_NONE
-        && checker->types->expression_operation_origins[target] == SOL_PROVENANCE_NONE
-        && checker->types->expression_capability_origins[value] == SOL_PROVENANCE_NONE
-        && checker->types->expression_operation_origins[value] == SOL_PROVENANCE_NONE
-        && sol_type_closed_authority_free_callable(checker, checker->types->expressions[target], 0)
-        && sol_type_closed_authority_free_callable(checker, checker->types->expressions[value], 0);
+    return sol_type_representation_has_capability(checker, type, 0, expanded, false, false);
 }
 
 static SolType sol_type_closed_function_signature(SolTypeChecker *checker,
@@ -5815,7 +5743,6 @@ static SolType sol_type_block(SolTypeChecker *checker, const SolExpr *block) {
     SolType result = {.kind = SOL_TYPE_UNIT};
     bool terminated = false;
     SolStatementId statement_id = block->as.block.first_statement;
-    SolStatementId previous_id = SOL_AST_NONE;
     size_t traversed = 0;
     while (statement_id != SOL_AST_NONE && traversed++ < checker->syntax->statement_count) {
         const SolStatement *statement = &checker->syntax->statements[statement_id];
@@ -6070,8 +5997,6 @@ static SolType sol_type_block(SolTypeChecker *checker, const SolExpr *block) {
                 sol_type_error(checker, "SOL-TYPE-002", statement->span,
                     "assignment value is not assignable to the mutable local's fixed type");
             }
-            bool callable_projection_restore = projected
-                && sol_type_callable_projection_restore(checker, statement, previous_id);
             if (assignable && !projected
                 && value.kind != SOL_TYPE_NEVER
                 && (sol_type_projected_assignment_has_authority(checker, target_type)
@@ -6087,7 +6012,6 @@ static SolType sol_type_block(SolTypeChecker *checker, const SolExpr *block) {
                 sol_type_error(checker, "SOL-AUTHORITY-001", statement->span,
                     "whole assignment cannot replace untracked nested authority");
             } else if (assignable && projected && value.kind != SOL_TYPE_NEVER
-                && !callable_projection_restore
                 && (sol_type_projected_assignment_has_authority(checker, target_type)
                     || sol_type_projected_assignment_has_authority(checker, value)
                     || checker->types->expression_capability_origins[target_id]
@@ -6178,7 +6102,6 @@ static SolType sol_type_block(SolTypeChecker *checker, const SolExpr *block) {
         if (unreachable_loop_transfer && checker->loop_count != 0) {
             checker->loops[checker->loop_count - 1] = saved_loop;
         }
-        previous_id = statement_id;
         statement_id = statement->next;
     }
     if (statement_id != SOL_AST_NONE) {
@@ -6899,16 +6822,8 @@ static SolType sol_type_call(
                 generic_arguments,
                 generic_count
             );
-            if (result.kind == SOL_TYPE_APPLICATION
-                && sol_type_application_has_unsafe_declared_representation(
-                    checker, result, 0
-                )) {
-                sol_type_error(
-                    checker,
-                    "SOL-TYPE-024",
-                    call->span,
-                    "constructed type representation cannot contain capabilities"
-                );
+            if (!explicit_arguments && !sol_type_arguments_are_data(
+                    checker, generic_arguments, generic_count, call->span)) {
                 result = (SolType){.kind = SOL_TYPE_ERROR};
             }
             sol_type_record_call_instantiation(
@@ -7392,14 +7307,12 @@ static SolType sol_type_inference_finish(
         }
         return (SolType){.kind = SOL_TYPE_ERROR};
     }
-    SolType result = sol_type_intern_application(checker,
-        SOL_TYPE_CONSTRUCTOR_USER, inference->definition, arguments, inference->count);
-    if (result.kind == SOL_TYPE_APPLICATION
-        && sol_type_application_has_unsafe_declared_representation(checker, result, 0)) {
-        sol_type_error(checker, "SOL-TYPE-024", span,
-            "constructed type representation cannot contain capabilities");
+    if (!sol_type_arguments_are_data(checker, arguments, inference->count, span)) {
+        free(arguments);
         return (SolType){.kind = SOL_TYPE_ERROR};
     }
+    SolType result = sol_type_intern_application(checker,
+        SOL_TYPE_CONSTRUCTOR_USER, inference->definition, arguments, inference->count);
     return result;
 }
 
@@ -10665,20 +10578,6 @@ bool sol_type_check(
         }
     }
     sol_type_reject_valueless_types(&checker);
-    for (SolTypeId type_id = 0; type_id < syntax->type_count; ++type_id) {
-        SolType type = checker.types->declared_types[type_id];
-        if (type.kind == SOL_TYPE_APPLICATION
-            && sol_type_application_has_unsafe_declared_representation(
-                &checker, type, 0
-            )) {
-            sol_type_error(
-                &checker,
-                "SOL-TYPE-024",
-                syntax->types[type_id].span,
-                "constructed type representation cannot contain capabilities"
-            );
-        }
-    }
     sol_type_validate_traits(&checker);
     for (size_t start = 0; start < syntax->item_count; ++start) {
         if (syntax->items[start].kind != SOL_ITEM_CAPABILITY
@@ -10859,6 +10758,20 @@ bool sol_type_check(
     /* Call sites are judged once every error set is known, in the order the
        bodies were checked; report them in source order. */
     size_t settled = diagnostics->count;
+    /* Every written type argument, of a type or of a call, now that the
+       bodies have resolved theirs. */
+    for (SolTypeId type_id = 0; type_id < syntax->type_count; ++type_id) {
+        if (syntax->types[type_id].kind == SOL_SYNTAX_TYPE_PATH) {
+            sol_type_written_arguments_are_data(
+                &checker, syntax->types[type_id].first_argument);
+        }
+    }
+    for (SolExprId expression = 0; expression < syntax->expression_count; ++expression) {
+        if (syntax->expressions[expression].kind == SOL_EXPR_TYPE_APPLICATION) {
+            sol_type_written_arguments_are_data(&checker,
+                syntax->expressions[expression].as.type_application.first_argument);
+        }
+    }
     sol_type_settle_failures(&checker);
     for (size_t index = settled + 1; index < diagnostics->count; ++index) {
         SolDiagnostic moved = diagnostics->items[index];

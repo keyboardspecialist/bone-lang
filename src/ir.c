@@ -3155,143 +3155,57 @@ static bool sol_ir_type_is_capability(const SolIr *ir, SolIrTypeId type_id) {
             == SOL_IR_DEFINITION_CAPABILITY;
 }
 
-typedef struct SolIrAuthorityEnvironment SolIrAuthorityEnvironment;
-struct SolIrAuthorityEnvironment {
-    SolIrDefinitionId definition;
-    const SolIrType *application;
-    const SolIrAuthorityEnvironment *parent;
-};
-
-typedef struct {
-    SolIrTypeId type;
-    const SolIrAuthorityEnvironment *environment;
-} SolIrAuthorityExpansion;
-
-static bool sol_ir_authority_types_equal(
-    const SolIr *ir, SolIrTypeId left_id,
-    const SolIrAuthorityEnvironment *left_environment, SolIrTypeId right_id,
-    const SolIrAuthorityEnvironment *right_environment, size_t depth
-) {
-    if (left_id >= ir->type_count || right_id >= ir->type_count || depth >= 256) {
-        return false;
-    }
-    const SolIrType *left = &ir->types[left_id];
-    const SolIrType *right = &ir->types[right_id];
-    if (left->kind == SOL_IR_TYPE_PARAMETER) {
-        for (const SolIrAuthorityEnvironment *entry = left_environment;
-            entry != NULL; entry = entry->parent) {
-            SolIrSlice parameters = ir->definitions[entry->definition].generic_parameters;
-            if (left->definition < parameters.offset
-                || left->definition - parameters.offset >= parameters.count) continue;
-            size_t ordinal = left->definition - parameters.offset;
-            return ordinal < entry->application->argument_count
-                && sol_ir_authority_types_equal(ir,
-                    ir->type_ids[entry->application->argument_offset + ordinal],
-                    entry->parent, right_id, right_environment, depth + 1);
-        }
-    }
-    if (right->kind == SOL_IR_TYPE_PARAMETER) {
-        for (const SolIrAuthorityEnvironment *entry = right_environment;
-            entry != NULL; entry = entry->parent) {
-            SolIrSlice parameters = ir->definitions[entry->definition].generic_parameters;
-            if (right->definition < parameters.offset
-                || right->definition - parameters.offset >= parameters.count) continue;
-            size_t ordinal = right->definition - parameters.offset;
-            return ordinal < entry->application->argument_count
-                && sol_ir_authority_types_equal(ir, left_id, left_environment,
-                    ir->type_ids[entry->application->argument_offset + ordinal],
-                    entry->parent, depth + 1);
-        }
-    }
-    if (left->kind != right->kind || left->definition != right->definition
-        || left->argument_count != right->argument_count) return false;
-    for (size_t index = 0; index < left->argument_count; ++index) {
-        if (!sol_ir_authority_types_equal(ir,
-            ir->type_ids[left->argument_offset + index], left_environment,
-            ir->type_ids[right->argument_offset + index], right_environment,
-            depth + 1)) return false;
-    }
-    return true;
-}
-
+/*
+ * Whether values of a type can hold a capability or a function. Type
+ * parameters stand for data, so a generic type is judged by its declared
+ * fields alone; `active` holds the definitions being examined.
+ */
 static bool sol_ir_type_may_carry_authority_inner(
-    const SolIr *ir, SolIrTypeId type_id, size_t depth, bool unresolved_parameters,
-    const SolIrAuthorityEnvironment *environment, SolIrAuthorityExpansion *expanded,
-    size_t expanded_count
+    const SolIr *ir, SolIrTypeId type_id, SolIrDefinitionId *active, size_t depth
 ) {
-    if (type_id >= ir->type_count || depth >= 256 || expanded_count >= 256) return true;
+    if (type_id >= ir->type_count || depth >= 64) return true;
     const SolIrType *type = &ir->types[type_id];
-    if (type->kind == SOL_IR_TYPE_PARAMETER) {
-        for (const SolIrAuthorityEnvironment *entry = environment; entry != NULL;
-            entry = entry->parent) {
-            if (entry->definition >= ir->definition_count) return true;
-            SolIrSlice parameters = ir->definitions[entry->definition].generic_parameters;
-            if (type->definition < parameters.offset
-                || type->definition - parameters.offset >= parameters.count) continue;
-            size_t ordinal = type->definition - parameters.offset;
-            if (entry->application == NULL
-                || ordinal >= entry->application->argument_count) return true;
-            return sol_ir_type_may_carry_authority_inner(ir,
-                ir->type_ids[entry->application->argument_offset + ordinal],
-                depth + 1, unresolved_parameters, entry->parent, expanded,
-                expanded_count);
-        }
-        return unresolved_parameters;
-    }
     if (type->kind == SOL_IR_TYPE_FUNCTION || type->kind == SOL_IR_TYPE_SELF) return true;
-    if (sol_ir_type_is_capability(ir, type_id)) return true;
     if (type->kind == SOL_IR_TYPE_TUPLE) {
         for (size_t index = 0; index < type->argument_count; ++index) {
             if (sol_ir_type_may_carry_authority_inner(ir,
-                ir->type_ids[type->argument_offset + index], depth + 1,
-                unresolved_parameters, environment, expanded,
-                expanded_count)) return true;
+                ir->type_ids[type->argument_offset + index], active, depth)) return true;
         }
     }
     if (type->kind != SOL_IR_TYPE_NOMINAL
         || type->definition >= ir->definition_count) return false;
     const SolIrDefinition *definition = &ir->definitions[type->definition];
-    for (size_t index = 0; index < expanded_count; ++index) {
-        if (sol_ir_authority_types_equal(ir, type_id, environment,
-            expanded[index].type, expanded[index].environment, 0)) return false;
+    if (definition->kind == SOL_IR_DEFINITION_CAPABILITY) return true;
+    for (size_t index = 0; index < depth; ++index) {
+        if (active[index] == type->definition) return false;
     }
-    expanded[expanded_count] = (SolIrAuthorityExpansion){type_id, environment};
-    SolIrAuthorityEnvironment nested = {
-        .definition = type->definition,
-        .application = type,
-        .parent = environment,
-    };
+    active[depth] = type->definition;
     if (definition->kind == SOL_IR_DEFINITION_RECORD) {
         for (size_t index = 0; index < definition->fields.count; ++index) {
             if (sol_ir_type_may_carry_authority_inner(ir,
-                ir->fields[definition->fields.offset + index].type, depth + 1,
-                unresolved_parameters, &nested, expanded,
-                expanded_count + 1)) return true;
+                ir->fields[definition->fields.offset + index].type,
+                active, depth + 1)) return true;
         }
     } else if (definition->kind == SOL_IR_DEFINITION_ENUM) {
         for (size_t variant = 0; variant < definition->variants.count; ++variant) {
             SolIrSlice fields = ir->variants[definition->variants.offset + variant].fields;
             for (size_t field = 0; field < fields.count; ++field) {
                 if (sol_ir_type_may_carry_authority_inner(ir,
-                    ir->fields[fields.offset + field].type, depth + 1,
-                    unresolved_parameters, &nested, expanded,
-                    expanded_count + 1)) return true;
+                    ir->fields[fields.offset + field].type,
+                    active, depth + 1)) return true;
             }
         }
-    } else if ((definition->kind == SOL_IR_DEFINITION_DISTINCT
-            || definition->kind == SOL_IR_DEFINITION_REFINED)
-        && sol_ir_type_may_carry_authority_inner(ir, definition->representation,
-            depth + 1, unresolved_parameters, &nested, expanded,
-            expanded_count + 1)) return true;
+    } else if (definition->kind == SOL_IR_DEFINITION_DISTINCT
+        || definition->kind == SOL_IR_DEFINITION_REFINED) {
+        return sol_ir_type_may_carry_authority_inner(ir, definition->representation,
+            active, depth + 1);
+    }
     return false;
 }
 
-static bool sol_ir_type_may_carry_authority(
-    const SolIr *ir, SolIrTypeId type_id, bool unresolved_parameters
-) {
-    SolIrAuthorityExpansion expanded[256];
-    return sol_ir_type_may_carry_authority_inner(
-        ir, type_id, 0, unresolved_parameters, NULL, expanded, 0);
+static bool sol_ir_type_may_carry_authority(const SolIr *ir, SolIrTypeId type_id) {
+    SolIrDefinitionId active[64];
+    return sol_ir_type_may_carry_authority_inner(ir, type_id, active, 0);
 }
 
 static bool sol_ir_roots_equal(const SolIr *ir, SolIrSlice left, SolIrSlice right) {
@@ -3351,81 +3265,6 @@ static bool sol_ir_local_place(
         || place->local >= ir->local_count) return false;
     if (local != NULL) *local = place->local;
     return true;
-}
-
-static bool sol_ir_same_local_projection(const SolIr *ir, const SolIrPlace *left,
-    const SolIrPlace *right) {
-    if (left == NULL || right == NULL || left->root_kind != SOL_IR_PLACE_ROOT_LOCAL
-        || right->root_kind != SOL_IR_PLACE_ROOT_LOCAL || left->local != right->local
-        || left->projections.count == 0
-        || left->projections.count != right->projections.count) return false;
-    for (size_t i = 0; i < left->projections.count; ++i) {
-        const SolIrProjection *a = &ir->projections[left->projections.offset + i];
-        const SolIrProjection *b = &ir->projections[right->projections.offset + i];
-        if (a->kind != b->kind || a->type != b->type || a->field != b->field
-            || a->ordinal != b->ordinal || a->index != b->index) return false;
-    }
-    return true;
-}
-
-static bool sol_ir_closed_authority_free_callable(const SolIr *ir, SolIrTypeId id,
-    size_t depth) {
-    if (id >= ir->type_count || depth >= 256) return false;
-    const SolIrType *type = &ir->types[id];
-    /* This is the deliberately narrow exception for an immediate restoration
-     * of a moved callable field.  Do not expand nominal representations here:
-     * even an apparently empty nominal is an authority boundary the local
-     * proof does not own. */
-    if (type->kind == SOL_IR_TYPE_INT64 || type->kind == SOL_IR_TYPE_BOOL
-        || type->kind == SOL_IR_TYPE_TEXT || type->kind == SOL_IR_TYPE_UNIT
-        || type->kind == SOL_IR_TYPE_NEVER) return true;
-    if (type->kind == SOL_IR_TYPE_FUNCTION) {
-        if (type->effect_parameter != SOL_IR_NONE) return false;
-        if (!sol_ir_slice_valid(type->effects, ir->effect_count)) return false;
-        for (size_t i = 0; i < type->effects.count; ++i)
-            if (ir->effects[type->effects.offset + i].authority_kind
-                != SOL_IR_AUTHORITY_NONE) return false;
-        if (!sol_ir_closed_authority_free_callable(ir, type->result, depth + 1)) return false;
-        for (size_t i = 0; i < type->parameter_count; ++i)
-            if (!sol_ir_closed_authority_free_callable(ir,
-                    ir->type_ids[type->parameter_offset + i], depth + 1)) return false;
-        return true;
-    }
-    return false;
-}
-
-static bool sol_ir_exact_callable_restore(const SolIr *ir,
-    const SolIrStatement *assignment) {
-    if (assignment->operator_kind != SOL_TOKEN_EQUAL
-        || assignment->target >= ir->expression_count
-        || assignment->expression >= ir->expression_count) return false;
-    const SolIrExpression *target = &ir->expressions[assignment->target];
-    const SolIrExpression *value = &ir->expressions[assignment->expression];
-    const SolIrPlace *target_place = sol_ir_expression_place(ir, assignment->target);
-    const SolIrPlace *value_place = sol_ir_expression_place(ir, assignment->expression);
-    if (target_place == NULL || value_place == NULL || target_place->projections.count == 0
-        || value_place->projections.count != 0 || target->type >= ir->type_count
-        || value->type != target->type || ir->types[target->type].kind != SOL_IR_TYPE_FUNCTION
-        || !sol_ir_closed_authority_free_callable(ir, target->type, 0)
-        || value_place->local >= ir->local_count) return false;
-    const SolIrLocal *saved = &ir->locals[value_place->local];
-    if (saved->kind != SOL_IR_LOCAL_BINDING || saved->access != SOL_ACCESS_OWNED
-        || saved->mutable) return false;
-    for (size_t expression = 0; expression < ir->expression_count; ++expression) {
-        const SolIrExpression *block = &ir->expressions[expression];
-        if (block->kind != SOL_IR_EXPR_BLOCK) continue;
-        for (size_t i = 1; i < block->as.block.statements.count; ++i) {
-            SolIrStatementId current = ir->statement_ids[block->as.block.statements.offset + i];
-            if (current >= ir->statement_count || &ir->statements[current] != assignment) continue;
-            const SolIrStatement *previous = &ir->statements[ir->statement_ids[
-                block->as.block.statements.offset + i - 1]];
-            if (previous->kind != SOL_IR_STATEMENT_LET || previous->local != value_place->local
-                || previous->expression >= ir->expression_count) return false;
-            const SolIrPlace *moved = sol_ir_expression_place(ir, previous->expression);
-            return sol_ir_same_local_projection(ir, target_place, moved);
-        }
-    }
-    return false;
 }
 
 static bool sol_ir_place_types_valid(
@@ -6398,7 +6237,6 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
                 || (local->kind == SOL_IR_LOCAL_PARAMETER
                     && local->access == SOL_ACCESS_EXCLUSIVE);
             bool compound = statement->operator_kind != SOL_TOKEN_EQUAL;
-            bool projected_callable_restore = sol_ir_exact_callable_restore(ir, statement);
             if (statement->target == statement->expression
                 || !sol_ir_slice_valid(local->capability_roots, ir->root_count)
                 || !sol_ir_slice_valid(local->operation_roots, ir->root_count)
@@ -6409,8 +6247,8 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
                     && target->operation_roots.count == 0
                     && value->capability_roots.count == 0
                     && value->operation_roots.count == 0
-                    && (sol_ir_type_may_carry_authority(ir, target->type, true)
-                        || sol_ir_type_may_carry_authority(ir, value->type, true)))
+                    && (sol_ir_type_may_carry_authority(ir, target->type)
+                        || sol_ir_type_may_carry_authority(ir, value->type)))
                 || (compound && (!sol_ir_type_is(ir, target->type,
                         SOL_IR_TYPE_INT64)
                     || (!sol_ir_type_is(ir, value->type, SOL_IR_TYPE_INT64)
@@ -6421,14 +6259,14 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
                     && ir->types[value->type].kind != SOL_IR_TYPE_NEVER)
                 || target->capability_roots.count != local->capability_roots.count
                 || target->operation_roots.count != local->operation_roots.count
-                || (place->projections.count != 0 && !projected_callable_restore
+                || (place->projections.count != 0
                     && (target->capability_roots.count != 0
                         || target->operation_roots.count != 0
                         || sol_ir_type_may_carry_authority(
-                            ir, target->type, true)
+                            ir, target->type)
                         || (ir->types[value->type].kind != SOL_IR_TYPE_NEVER
                             && (sol_ir_type_may_carry_authority(
-                                    ir, value->type, true)
+                                    ir, value->type)
                                 || value->capability_roots.count != 0
                                 || value->operation_roots.count != 0))))
                 || (ir->types[value->type].kind != SOL_IR_TYPE_NEVER
