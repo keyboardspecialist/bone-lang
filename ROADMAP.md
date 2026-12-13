@@ -28,7 +28,7 @@ v0.1 is done when:
 | --- | --- | --- |
 | 1 | Reset the repository | done |
 | 2 | Simplify tests and build | in progress |
-| 3 | Fix front-end bugs and friction | in progress |
+| 3 | Fix front-end bugs and friction | done |
 | 4 | Wasm backend from the typed IR | in progress |
 | 5 | Retire the old pipeline | after 4 |
 | 6 | Turn on the Binaryen optimizer | after 4 |
@@ -54,7 +54,7 @@ README and this plan replace them. The GitHub remote is configured as `origin`.
 - CI: default and sanitizer jobs on Linux, a default job on macOS, a
   Wasm-enabled job, and a nightly job for `slow`.
 
-### 3. Fix front-end bugs and friction
+### 3. Fix front-end bugs and friction — done
 
 - A trait with no implementation, and integer literals with `_` or out of
   range, no longer produce internal errors.
@@ -144,6 +144,17 @@ the same change.
   capabilities.
 - Capability interfaces, so one capability can stand in for another without a
   handler.
+
+Known smaller issues, to fix alongside:
+
+- Compile time grows quadratically with the number of functions (9,000
+  functions take about 16 s in a debug build).
+- More than 256 diagnostics prints only the limit message.
+- `sol fmt` formats `-> () effects` as `-> ()effects` and `return (` as
+  `return(`.
+- The most negative `Int64` cannot be written as a literal.
+- With `decreases` optional, a `pure` function may contain a loop that does
+  not terminate; `pure` no longer implies total.
 
 ### 9. Packaging
 
