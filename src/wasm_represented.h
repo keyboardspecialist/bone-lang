@@ -143,9 +143,11 @@ SolWasmRepresentedResult sol_wasm_represented_invoke_bound_roots(
     const SolValidatedIr *, const SolHostRegistry *, const SolWasmRepresentedBuildRequest *,
     SolWasmRepresentedBoundResult *, SolDiagnostics *);
 
-/* One private Console.write invocation. An OK return publishes a typed Unit
+/* One private Console invocation. An OK return publishes a typed Unit
  * packet (possibly failed); every other return leaves this result clear.
- * Detail is length-delimited, and only an authenticated HOST_ERROR has it. */
+ * Detail is length-delimited, and only an authenticated HOST_ERROR has it.
+ * The host-attempt budget must be positive and at most 10000. A refusal
+ * consumes an attempt; prior writes are not rolled back. */
 typedef struct {
     bool completed;
     int32_t failure_code, failure_site;
@@ -154,16 +156,20 @@ typedef struct {
 } SolWasmRepresentedConsoleResult;
 SolWasmRepresentedResult sol_wasm_represented_invoke_console(
     const SolValidatedIr *, const SolHostRegistry *, const SolWasmRepresentedBuildRequest *,
-    SolWasmRepresentedConsoleResult *, SolDiagnostics *);
+    uint32_t max_host_attempts, SolWasmRepresentedConsoleResult *, SolDiagnostics *);
 
 #ifdef SOL_MIR_PLAN_TEST_HOOKS
 #define SOL_WASM_REPRESENTED_TEST_CONSOLE_ROUTE (UINT32_MAX - 1u)
 typedef struct {
     bool backend_entered, emitted, store_created, ordinary_reader_rejected, trace_valid, trace_overflow;
+    bool root_released;
     size_t failure_record, supplemental_record, trace_count;
     uint32_t reservation_mask;
     uint32_t wire_rejections;
     uint64_t prior_requests, prior_bytes;
+    /* Hook-only copy of the authenticated provenance index joins. */
+    size_t inherited_count, supplemental_count;
+    uint32_t inherited_records[256], supplemental_records[256];
     struct { uint32_t action, disposition, record; } trace[64];
 } SolWasmRepresentedTestConsoleObservation;
 void sol_wasm_represented_test_console_observe(bool);

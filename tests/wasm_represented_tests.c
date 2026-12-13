@@ -42931,7 +42931,7 @@ static bool p45_console_reject(const char *label, const SolValidatedIr *validate
     memset(packet.detail, 0xff, sizeof packet.detail);
     *capture = (P45ConsoleCapture){0};
     SolWasmRepresentedResult outcome = sol_wasm_represented_invoke_console(validated, registry,
-        &(SolWasmRepresentedBuildRequest){lowered, directory, NULL}, &packet, NULL);
+        &(SolWasmRepresentedBuildRequest){lowered, directory, NULL}, 1, &packet, NULL);
     SolWasmRepresentedTestConsoleObservation observation = sol_wasm_represented_test_console_observation();
     bool clear = p45_console_clear_packet(&packet);
     bool no_capture = capture->calls == 0 && capture->length == 0;
@@ -43102,10 +43102,565 @@ static bool p45_console_quota_trace(const SolMirRuntimeCleanup *cleanup,
     return roots == 1 && texts == 1;
 }
 
+typedef struct {
+    size_t calls, committed, refuse_at;
+    size_t lengths[4];
+    char bytes[4][16];
+} P45ConsoleWrites;
+
+static bool p45_console_record(void *context, const SolHostValue *args, size_t argc,
+    SolHostValue *result, SolInterpreterHostFailure *failure) {
+    P45ConsoleWrites *writes = context;
+    size_t i = writes->calls++;
+    if (i >= sizeof writes->lengths / sizeof *writes->lengths
+        || argc != 1 || args[0].kind != SOL_HOST_VALUE_TEXT
+        || args[0].as.text.length > sizeof writes->bytes[i]) return false;
+    writes->lengths[i] = args[0].as.text.length;
+    memcpy(writes->bytes[i], args[0].as.text.bytes, writes->lengths[i]);
+    if (writes->calls == writes->refuse_at) {
+        static const char detail[] = "capture refused";
+        memcpy(failure->bytes, detail, sizeof detail - 1);
+        failure->length = sizeof detail - 1;
+        return false;
+    }
+    ++writes->committed;
+    *result = (SolHostValue){.kind = SOL_HOST_VALUE_UNIT};
+    return true;
+}
+
+static bool p45_console_writes_equal(const P45ConsoleWrites *writes, const char *const *expected,
+    size_t count) {
+    if (writes->calls != count || count > sizeof writes->lengths / sizeof *writes->lengths)
+        return false;
+    for (size_t i = 0; i < count; ++i)
+        if (strlen(expected[i]) != writes->lengths[i]
+            || memcmp(expected[i], writes->bytes[i], writes->lengths[i]) != 0) return false;
+    return true;
+}
+
+static bool p45_console_progress_failure(const SolValidatedIr *validated, SolHostRegistry *registry,
+    const SolWasmRepresentedBuildRequest *request, P45ConsoleWrites *writes, const char *const *expected,
+    const SolWasmRepresentedTestConsoleObservation *normal, uint32_t budget, size_t refuse_at,
+    SolDiagnostics *diagnostics) {
+    const SolMirRuntimeLoweredProgram *owner = request->program;
+    const SolMirRuntimeCleanup *cleanup = owner->cleanup;
+    const SolMirRuntimeHostAbi *host = owner->host_abi;
+    size_t attempts = refuse_at == 0 ? budget : refuse_at;
+    size_t denied_call = refuse_at == 0 ? budget + 1 : refuse_at;
+    size_t selected = SIZE_MAX, preceding = 0;
+    /* Find the site of this dynamic occurrence from the successful run's
+     * actual guest route. Join its normal transition to the host requirement. */
+    for (size_t i = 0; i < normal->trace_count; ++i) {
+        if (normal->trace[i].action != SOL_WASM_REPRESENTED_TEST_CONSOLE_ROUTE
+            || ++preceding != denied_call) continue;
+        size_t transition = normal->trace[i].disposition;
+        if (transition >= cleanup->transition_count) return false;
+        size_t event = cleanup->transitions[transition].event;
+        for (size_t r = 0; r < host->requirement_count; ++r)
+            if (host->requirements[r].event == event) selected = r;
+    }
+    if (selected == SIZE_MAX) return false;
+    const SolMirRuntimeHostRequirement *requirement = &host->requirements[selected];
+    const SolMirRuntimeCall *call = &owner->conventions->calls[requirement->call];
+    const SolMirRuntimeFailureSite *site = &owner->conventions->failure_sites[call->failure_site];
+
+    *writes = (P45ConsoleWrites){.refuse_at = refuse_at};
+    SolWasmRepresentedConsoleResult packet = {0};
+    sol_wasm_represented_test_console_observe(true);
+    SolWasmRepresentedResult outcome = sol_wasm_represented_invoke_console(validated, registry,
+        request, budget, &packet, diagnostics);
+    SolWasmRepresentedTestConsoleObservation failed = sol_wasm_represented_test_console_observation();
+    sol_wasm_represented_test_console_observe(false);
+    bool refusal = refuse_at != 0;
+    bool ok = outcome == SOL_WASM_REPRESENTED_OK && packet.completed
+        && failed.trace_valid && !failed.trace_overflow && failed.root_released
+        && p45_console_writes_equal(writes, expected, attempts)
+        && writes->committed == attempts - refusal && packet.failure_site > 0
+        && packet.failure_code == (refusal ? SOL_MIR_RUNTIME_FAILURE_HOST_ERROR
+            : SOL_MIR_RUNTIME_FAILURE_HOST_CALL_LIMIT)
+        && (refusal ? packet.detail_length == sizeof "capture refused" - 1
+            && memcmp(packet.detail, "capture refused", sizeof "capture refused" - 1) == 0
+            : packet.detail_length == 0);
+    size_t seen_normal = 0, seen_failure = 0;
+    for (size_t i = 0; i < failed.trace_count; ++i) {
+        if (failed.trace[i].action != SOL_WASM_REPRESENTED_TEST_CONSOLE_ROUTE) continue;
+        if (failed.trace[i].record == 0) {
+            ok = ok && seen_failure == 0;
+            ++seen_normal;
+        } else {
+            ok = ok && failed.trace[i].disposition == requirement->failure_transition
+                && failed.trace[i].record == (uint32_t)packet.failure_site;
+            ++seen_failure;
+        }
+    }
+    ok = ok && seen_normal == writes->committed && seen_failure == 1;
+    fprintf(stderr, "GC %s budget=%u outcome=%d attempted=%zu committed=%zu code=%d record=%d"
+        " inherited-site=%zu span=%zu..%zu failure-transition=%zu edge=%zu root-release=%d detail=%.*s %s\n",
+        refusal ? "later-refusal" : "cap-denial", budget, (int)outcome, writes->calls, writes->committed,
+        packet.failure_code, packet.failure_site, call->failure_site, site->source.start, site->source.end,
+        requirement->failure_transition, call->failure_edge, failed.root_released,
+        (int)packet.detail_length, (const char *)packet.detail, ok ? "PASS" : "FAIL");
+    p45_console_trace(refusal ? "later-refusal" : "cap-denial", cleanup, failed);
+    return ok;
+}
+
+static bool p45_console_helper_limits(const SolValidatedIr *validated, SolHostRegistry *registry,
+    const SolWasmRepresentedBuildRequest *request, P45ConsoleWrites *writes, SolDiagnostics *diagnostics) {
+    const SolMirRuntimeLoweredProgram *owner = request->program;
+    const SolMirRuntimeCleanup *cleanup = owner->cleanup;
+    const SolMirRuntimeConventions *conventions = owner->conventions;
+    const SolMirConcreteProgram *concrete = conventions->concrete;
+    const SolMirMaterialization *m = &concrete->materialization;
+    const SolMirRuntimeCall *helper = NULL;
+    for (size_t i = 0; i < conventions->call_count; ++i) {
+        const SolMirRuntimeCall *call = &conventions->calls[i];
+        if (call->target_kind != SOL_MIR_RUNTIME_TARGET_DIRECT_INTERNAL) continue;
+        if (helper != NULL) return false;
+        helper = call;
+    }
+    if (helper == NULL || helper->internal >= concrete->linkage.callable_count
+        || helper->image >= m->image_count || helper->block >= m->block_count
+        || m->images[helper->image].entry != helper->block) return false;
+    size_t helper_image = concrete->linkage.callables[helper->internal].instance;
+    if (helper_image >= m->image_count || m->images[helper_image].entry >= m->block_count) return false;
+    const SolMirMaterializedBlock *caller_block = &m->blocks[helper->block];
+    const SolMirMaterializedBlock *helper_block = &m->blocks[m->images[helper_image].entry];
+    uint64_t step_cap = 1;
+    for (size_t i = 0; i < caller_block->instructions.count; ++i) {
+        size_t id = caller_block->instructions.offset + i;
+        if (id >= owner->image_instruction_count) return false;
+        if (owner->image_instructions[id].state == SOL_MIR_RUNTIME_LOWERED_PRESENT) ++step_cap;
+    }
+    size_t helper_instruction = SIZE_MAX;
+    for (size_t i = 0; i < helper_block->instructions.count; ++i) {
+        size_t id = helper_block->instructions.offset + i;
+        if (id >= owner->image_instruction_count) return false;
+        if (owner->image_instructions[id].state == SOL_MIR_RUNTIME_LOWERED_PRESENT) {
+            helper_instruction = id;
+            break;
+        }
+    }
+    if (helper_instruction == SIZE_MAX) return false;
+    const SolMirRuntimeLoweredImageInstruction *step = &owner->image_instructions[helper_instruction];
+    if (step->image != helper_image || step->step_cleanup_event >= cleanup->event_count) return false;
+    const SolMirRuntimeCleanupEvent *step_event = &cleanup->events[step->step_cleanup_event];
+    if (step_event->owner != helper_image || step_event->operation != helper_instruction
+        || step_event->phase != SOL_MIR_RUNTIME_CLEANUP_PHASE_PRE_STEP
+        || step_event->inherited_failure_site != step->step_failure_site) return false;
+    SolWasmRepresentedLimits limits = sol_wasm_represented_default_limits();
+    limits.max_call_depth = 1;
+    SolWasmRepresentedBuildRequest bounded = *request;
+    bounded.limits = &limits;
+    *writes = (P45ConsoleWrites){0};
+    SolWasmRepresentedConsoleResult packet = {0};
+    sol_wasm_represented_test_console_observe(true);
+    SolWasmRepresentedResult outcome = sol_wasm_represented_invoke_console(
+        validated, registry, &bounded, 4, &packet, diagnostics);
+    SolWasmRepresentedTestConsoleObservation observation = sol_wasm_represented_test_console_observation();
+    sol_wasm_represented_test_console_observe(false);
+    bool ok = outcome == SOL_WASM_REPRESENTED_OK && packet.completed
+        && packet.failure_code == SOL_MIR_RUNTIME_FAILURE_CALL_DEPTH_LIMIT
+        && packet.failure_site > 0 && packet.detail_length == 0
+        && writes->calls == 0 && writes->committed == 0
+        && observation.trace_valid && !observation.trace_overflow && observation.root_released
+        && helper->failure_site < observation.inherited_count
+        && observation.inherited_records[helper->failure_site] == (uint32_t)packet.failure_site;
+    fprintf(stderr, "GC helper depth=%u call-site=%zu outcome=%d calls=%zu code=%d record=%d root-release=%d %s\n",
+        limits.max_call_depth, helper->failure_site, (int)outcome, writes->calls, packet.failure_code, packet.failure_site,
+        observation.root_released, ok ? "PASS" : "FAIL");
+    p45_console_trace("helper-depth", cleanup, observation);
+    SolWasmRepresentedTestConsoleObservation depth_observation = observation;
+    int32_t depth_record = packet.failure_site;
+    size_t root_drops = 0, propagated = 0;
+    for (size_t i = 0; i < depth_observation.trace_count; ++i) {
+        size_t id = depth_observation.trace[i].action;
+        if (id >= cleanup->action_count) { ok = false; continue; }
+        const SolMirRuntimeCleanupAction *action = &cleanup->actions[id];
+        if (action->kind == SOL_MIR_RUNTIME_CLEANUP_ACTION_DROP_PARAMETER
+            && (depth_observation.trace[i].disposition & SOL_WASM_REPRESENTED_TEST_P44_TRACE_EXECUTED))
+            ++root_drops;
+        if (action->kind == SOL_MIR_RUNTIME_CLEANUP_ACTION_PROPAGATE_FAILURE
+            && depth_observation.trace[i].record == (uint32_t)depth_record) ++propagated;
+    }
+    ok = ok && root_drops == 1 && propagated == 1;
+    limits = sol_wasm_represented_default_limits();
+    limits.max_steps = step_cap;
+    *writes = (P45ConsoleWrites){0};
+    packet = (SolWasmRepresentedConsoleResult){0};
+    sol_wasm_represented_test_console_observe(true);
+    outcome = sol_wasm_represented_invoke_console(validated, registry, &bounded, 4, &packet, diagnostics);
+    observation = sol_wasm_represented_test_console_observation();
+    sol_wasm_represented_test_console_observe(false);
+    bool step_ok = outcome == SOL_WASM_REPRESENTED_OK && packet.completed
+        && packet.failure_code == SOL_MIR_RUNTIME_FAILURE_STEP_LIMIT && packet.failure_site > 0
+        && packet.detail_length == 0 && writes->calls == 0 && writes->committed == 0
+        && observation.trace_valid && !observation.trace_overflow && observation.root_released
+        && step->step_failure_site < observation.inherited_count
+        && observation.inherited_records[step->step_failure_site] == (uint32_t)packet.failure_site;
+    const SolMirRuntimeCleanupTransition *step_failure = NULL;
+    for (size_t i = 0; i < step_event->transitions.count; ++i) {
+        size_t id = step_event->transitions.offset + i;
+        if (id >= cleanup->transition_count) { step_ok = false; break; }
+        if (cleanup->transitions[id].edge_role == SOL_MIR_RUNTIME_CLEANUP_EDGE_STEP_FAILURE)
+            step_failure = &cleanup->transitions[id];
+    }
+    if (step_failure == NULL || step_failure->actions.count > observation.trace_count
+        || (step_failure != NULL
+            && observation.trace_count != step_failure->actions.count + depth_observation.trace_count)) {
+        step_ok = false;
+    } else {
+        size_t prefix = step_failure->actions.count;
+        for (size_t i = 0; i < prefix; ++i)
+            step_ok = step_ok && observation.trace[i].action == step_failure->actions.offset + i
+                && observation.trace[i].record == (uint32_t)packet.failure_site;
+        for (size_t i = 0; i < depth_observation.trace_count; ++i)
+            step_ok = step_ok && observation.trace[prefix + i].action == depth_observation.trace[i].action
+                && observation.trace[prefix + i].disposition == depth_observation.trace[i].disposition
+                && observation.trace[prefix + i].record
+                    == (depth_observation.trace[i].record == (uint32_t)depth_record
+                        ? (uint32_t)packet.failure_site : depth_observation.trace[i].record);
+    }
+    fprintf(stderr, "GC helper step cap=%" PRIu64 " image=%zu instruction=%zu event=%zu inherited-site=%zu"
+        " outcome=%d calls=%zu code=%d record=%d root-release=%d %s\n", step_cap, helper_image,
+        helper_instruction, step->step_cleanup_event, step->step_failure_site, (int)outcome, writes->calls,
+        packet.failure_code, packet.failure_site, observation.root_released, step_ok ? "PASS" : "FAIL");
+    p45_console_trace("helper-step", cleanup, observation);
+    *writes = (P45ConsoleWrites){0};
+    packet = (SolWasmRepresentedConsoleResult){0};
+    sol_wasm_represented_test_console_observe(true);
+    outcome = sol_wasm_represented_invoke_console(validated, registry, request, 4, &packet, diagnostics);
+    observation = sol_wasm_represented_test_console_observation();
+    sol_wasm_represented_test_console_observe(false);
+    bool fresh = outcome == SOL_WASM_REPRESENTED_OK && packet.completed
+        && packet.failure_code == 0 && packet.failure_site == 0 && packet.detail_length == 0
+        && writes->calls == 0 && observation.root_released;
+    fprintf(stderr, "GC helper fresh outcome=%d calls=%zu code=%d record=%d root-release=%d %s\n",
+        (int)outcome, writes->calls, packet.failure_code, packet.failure_site,
+        observation.root_released, fresh ? "PASS" : "FAIL");
+    return ok && step_ok && fresh;
+}
+
+static bool p45_console_later_quota(const SolValidatedIr *validated, SolHostRegistry *registry,
+    const SolWasmRepresentedBuildRequest *request, P45ConsoleWrites *writes,
+    const char *const *expected, const SolWasmRepresentedTestConsoleObservation *normal,
+    SolDiagnostics *diagnostics) {
+    const SolMirRuntimeLoweredProgram *owner = request->program;
+    const SolMirRuntimeCleanup *cleanup = owner->cleanup;
+    const SolMirRuntimeHostAbi *host = owner->host_abi;
+    const SolMirConcreteProgram *concrete = owner->conventions->concrete;
+    size_t transition = SIZE_MAX;
+    for (size_t i = 0; i < normal->trace_count; ++i)
+        if (normal->trace[i].action == SOL_WASM_REPRESENTED_TEST_CONSOLE_ROUTE)
+            transition = normal->trace[i].disposition;
+    if (transition >= cleanup->transition_count) return false;
+    size_t event = cleanup->transitions[transition].event;
+    size_t requirement = SIZE_MAX;
+    for (size_t i = 0; i < host->requirement_count; ++i)
+        if (host->requirements[i].event == event) requirement = i;
+    if (requirement == SIZE_MAX) return false;
+    size_t call_id = host->requirements[requirement].call;
+    if (call_id >= owner->conventions->call_count) return false;
+    size_t block = owner->conventions->calls[call_id].block;
+    if (block >= owner->image_terminator_count) return false;
+    const SolMirRuntimeLoweredImageTerminator *term = &owner->image_terminators[block];
+    if (term->plan >= owner->semantic_plan_count
+        || term->pre_operation_cleanup_event >= cleanup->event_count) return false;
+    size_t plan_id = owner->semantic_plans[term->plan].plan;
+    if (plan_id >= concrete->operations.callable_count) return false;
+    const SolMirOperationCallablePlan *plan = &concrete->operations.callables[plan_id];
+    SolMirRuntimeAllocationRequest allocation = {
+        plan->function_recipe, 0, plan_id, SOL_MIR_RUNTIME_ALLOCATION_REQUEST_CALLABLE};
+    SolMirRuntimeAllocationDemand demand = {0};
+    if (sol_mir_runtime_values_check_allocation(owner->values, &allocation,
+            &(SolMirRuntimeAllocationQuota){UINT64_MAX, UINT64_MAX},
+            &(SolMirRuntimeAllocationUsage){0}, &demand) != SOL_MIR_RUNTIME_ALLOCATION_SUCCEEDED
+        || demand.requests < 2 || normal->prior_requests > UINT64_MAX - demand.requests) return false;
+    const SolMirRuntimeCleanupEvent *pre = &cleanup->events[term->pre_operation_cleanup_event];
+    if (pre->phase != SOL_MIR_RUNTIME_CLEANUP_PHASE_PRE_INVOKE_CALLABLE
+        || pre->supplemental_site >= cleanup->supplemental_site_count
+        || cleanup->supplemental_sites[pre->supplemental_site].event != term->pre_operation_cleanup_event)
+        return false;
+    const SolMirRuntimeCleanupTransition *failure = NULL;
+    for (size_t i = 0; i < pre->transitions.count; ++i) {
+        size_t id = pre->transitions.offset + i;
+        if (id >= cleanup->transition_count) return false;
+        if (cleanup->transitions[id].edge_role == SOL_MIR_RUNTIME_CLEANUP_EDGE_TERMINAL_FAILURE)
+            failure = &cleanup->transitions[id];
+    }
+    if (failure == NULL || failure->actions.count > 64) return false;
+    SolWasmRepresentedLimits limits = sol_wasm_represented_default_limits();
+    limits.max_allocation_requests = normal->prior_requests + demand.requests - 1;
+    SolWasmRepresentedBuildRequest bounded = *request;
+    bounded.limits = &limits;
+    *writes = (P45ConsoleWrites){0};
+    SolWasmRepresentedConsoleResult packet = {0};
+    sol_wasm_represented_test_console_observe(true);
+    SolWasmRepresentedResult outcome = sol_wasm_represented_invoke_console(
+        validated, registry, &bounded, 4, &packet, diagnostics);
+    SolWasmRepresentedTestConsoleObservation observed = sol_wasm_represented_test_console_observation();
+    sol_wasm_represented_test_console_observe(false);
+    bool ok = outcome == SOL_WASM_REPRESENTED_OK && packet.completed
+        && packet.failure_code == SOL_MIR_RUNTIME_FAILURE_ALLOCATION_LIMIT
+        && packet.failure_site > 0 && packet.detail_length == 0
+        && p45_console_writes_equal(writes, expected, 3) && writes->committed == 3
+        && observed.root_released && observed.trace_valid && !observed.trace_overflow
+        && pre->supplemental_site < observed.supplemental_count
+        && observed.supplemental_records[pre->supplemental_site] == (uint32_t)packet.failure_site
+        && observed.reservation_mask == 7 && observed.prior_requests == normal->prior_requests
+        && observed.prior_bytes == normal->prior_bytes && observed.trace_count >= failure->actions.count;
+    size_t start = observed.trace_count >= failure->actions.count
+        ? observed.trace_count - failure->actions.count : 0;
+    for (size_t i = 0; i < failure->actions.count && start + i < observed.trace_count; ++i)
+        ok = ok && observed.trace[start + i].action == failure->actions.offset + i
+            && observed.trace[start + i].record == (uint32_t)packet.failure_site
+            && observed.trace[start + i].disposition == (i + 1 == failure->actions.count ? 525u : 13u);
+    fprintf(stderr, "GC later quota block=%zu event=%zu supplemental=%zu plan=%zu prior=%" PRIu64
+        "/%" PRIu64 " demand=%" PRIu64 "/%" PRIu64 " cap=%" PRIu64
+        " outcome=%d calls=%zu code=%d record=%d mask=%u root-release=%d %s\n",
+        block, term->pre_operation_cleanup_event, pre->supplemental_site, plan_id,
+        observed.prior_requests, observed.prior_bytes, demand.requests, demand.bytes,
+        limits.max_allocation_requests, (int)outcome, writes->calls, packet.failure_code,
+        packet.failure_site, observed.reservation_mask, observed.root_released, ok ? "PASS" : "FAIL");
+    p45_console_trace("later-quota", cleanup, observed);
+    return ok;
+}
+
+static bool p45_console_panic_guest(const char *directory, const SolValidatedIr *validated,
+    const SolMirRuntimeLoweredProgram *owner, SolDiagnostics *diagnostics) {
+    const SolMirRuntimeConventions *c = owner->conventions;
+    const SolMirConcreteProgram *concrete = c->concrete;
+    const SolMirMaterialization *m = &concrete->materialization;
+    const SolMirRuntimeCleanup *cleanup = owner->cleanup;
+    const SolMirRuntimeCall *call = NULL;
+    for (size_t i = 0; i < c->call_count; ++i)
+        if (c->calls[i].target_kind == SOL_MIR_RUNTIME_TARGET_DIRECT_INTERNAL) {
+            if (call != NULL) return false;
+            call = &c->calls[i];
+        }
+    if (call == NULL || call->internal >= concrete->linkage.callable_count
+        || call->signature >= c->signature_count || call->failure_edge >= m->edge_count) return false;
+    size_t image = concrete->linkage.callables[call->internal].instance;
+    size_t row = c->signatures[call->signature].effects;
+    if (image >= m->image_count || row >= m->effect_row_count
+        || m->images[image].effects != row) return false;
+    const SolMirPlanSlice atoms = m->effect_rows[row].atoms;
+    if (atoms.offset > m->effect_row_atom_count
+        || atoms.count > m->effect_row_atom_count - atoms.offset) return false;
+    bool panic_effect = false, diverge_effect = false;
+    for (size_t i = 0; i < atoms.count; ++i) {
+        size_t id = m->effect_row_atoms[atoms.offset + i];
+        if (id >= m->effect_atom_count) return false;
+        const SolMirMaterializedEffectAtom *atom = &m->effect_atoms[id];
+        if (atom->authority != SOL_MIR_PLAN_EFFECT_AUTHORITY_NONE || atom->ordinal != 0
+            || atom->name.offset > m->effect_name_count
+            || atom->name.count > m->effect_name_count - atom->name.offset) return false;
+        const char *name = m->effect_names + atom->name.offset;
+        if (atom->name.count == 5 && memcmp(name, "panic", 5) == 0) panic_effect = true;
+        else if (atom->name.count == 7 && memcmp(name, "diverge", 7) == 0) diverge_effect = true;
+        else return false;
+    }
+    size_t leaf = SIZE_MAX;
+    for (size_t i = 0; i < c->failure_site_count; ++i)
+        if (c->failure_sites[i].origin_kind == SOL_MIR_RUNTIME_FAILURE_ORIGIN_IMAGE_PANIC
+            && c->failure_sites[i].owner == image) {
+            if (leaf != SIZE_MAX) return false;
+            leaf = i;
+        }
+    const SolMirRuntimeCleanupTransition *leaf_transition = NULL, *call_failure = NULL;
+    for (size_t i = 0; i < cleanup->event_count; ++i) {
+        const SolMirRuntimeCleanupEvent *event = &cleanup->events[i];
+        if (event->transitions.offset > cleanup->transition_count
+            || event->transitions.count > cleanup->transition_count - event->transitions.offset) return false;
+        for (size_t j = 0; j < event->transitions.count; ++j) {
+            const SolMirRuntimeCleanupTransition *tr = &cleanup->transitions[event->transitions.offset + j];
+            if (event->producer == SOL_MIR_RUNTIME_CLEANUP_PRODUCER_IMAGE_PANIC
+                && event->owner == image && event->inherited_failure_site == leaf
+                && tr->edge_role == SOL_MIR_RUNTIME_CLEANUP_EDGE_TERMINAL_FAILURE) {
+                if (leaf_transition != NULL) return false;
+                leaf_transition = tr;
+            }
+            if (call->block < owner->image_terminator_count
+                && owner->image_terminators[call->block].cleanup_event == i
+                && tr->edge_role == SOL_MIR_RUNTIME_CLEANUP_EDGE_CALL_FAILURE
+                && tr->failure_source == SOL_MIR_RUNTIME_CLEANUP_FAILURE_SOURCE_LOCAL_OR_PENDING
+                && tr->source_edge == call->failure_edge) {
+                if (call_failure != NULL) return false;
+                call_failure = tr;
+            }
+        }
+    }
+    size_t resume_block = m->edges[call->failure_edge].block;
+    const SolMirRuntimeCleanupTransition *pending = NULL;
+    for (size_t i = 0; i < cleanup->event_count; ++i) {
+        const SolMirRuntimeCleanupEvent *event = &cleanup->events[i];
+        if (event->kind != SOL_MIR_RUNTIME_CLEANUP_EVENT_IMAGE_TERMINATOR
+            || event->phase != SOL_MIR_RUNTIME_CLEANUP_PHASE_AT_OPERATION
+            || event->owner != call->image || event->block != resume_block) continue;
+        for (size_t j = 0; j < event->transitions.count; ++j) {
+            size_t id = event->transitions.offset + j;
+            if (id >= cleanup->transition_count) return false;
+            const SolMirRuntimeCleanupTransition *tr = &cleanup->transitions[id];
+            if (tr->edge_role == SOL_MIR_RUNTIME_CLEANUP_EDGE_TERMINAL_FAILURE
+                && tr->failure_source == SOL_MIR_RUNTIME_CLEANUP_FAILURE_SOURCE_PENDING) {
+                if (pending != NULL) return false;
+                pending = tr;
+            }
+        }
+    }
+    if (!panic_effect || !diverge_effect || leaf == SIZE_MAX || pending == NULL
+        || leaf_transition == NULL || leaf_transition->actions.count == 0 || call_failure == NULL
+        || !(c->failure_sites[leaf].allowed_codes
+            & (UINT32_C(1) << (SOL_MIR_RUNTIME_FAILURE_PANIC - 1)))) return false;
+    P45ConsoleWrites writes = {0};
+    SolHostRegistry *registry = sol_host_registry_create(validated);
+    SolWasmRepresentedConsoleResult packet = {0};
+    SolWasmRepresentedBuildRequest request = {owner, directory, NULL};
+    sol_wasm_represented_test_console_observe(true);
+    SolWasmRepresentedResult outcome = registry && sol_host_registry_bind_root(registry, 0)
+        && sol_host_registry_allow(registry, 0, "write", p45_console_record, &writes)
+        ? sol_wasm_represented_invoke_console(validated, registry, &request, 4, &packet, diagnostics)
+        : SOL_WASM_REPRESENTED_INVALID_INPUT;
+    SolWasmRepresentedTestConsoleObservation observed = sol_wasm_represented_test_console_observation();
+    sol_wasm_represented_test_console_observe(false);
+    const char *const expected[] = {"before\n"};
+    bool ok = outcome == SOL_WASM_REPRESENTED_OK && packet.completed
+        && packet.failure_code == SOL_MIR_RUNTIME_FAILURE_PANIC
+        && leaf < observed.inherited_count
+        && observed.inherited_records[leaf] == (uint32_t)packet.failure_site
+        && packet.detail_length == sizeof "helper halted" - 1
+        && memcmp(packet.detail, "helper halted", sizeof "helper halted" - 1) == 0
+        && p45_console_writes_equal(&writes, expected, 1) && writes.committed == 1
+        && observed.root_released && observed.trace_valid && !observed.trace_overflow
+        && pending->actions.count > 0 && pending->actions.count <= observed.trace_count;
+    size_t routes = 0, roots = 0, root_index = SIZE_MAX, leaf_index = SIZE_MAX;
+    for (size_t i = 0; i < observed.trace_count; ++i) {
+        size_t id = observed.trace[i].action;
+        if (id == SOL_WASM_REPRESENTED_TEST_CONSOLE_ROUTE) {
+            ++routes;
+            ok = ok && observed.trace[i].record == 0;
+        } else if (id < cleanup->action_count
+            && cleanup->actions[id].kind == SOL_MIR_RUNTIME_CLEANUP_ACTION_DROP_PARAMETER
+            && (observed.trace[i].disposition & SOL_WASM_REPRESENTED_TEST_P44_TRACE_EXECUTED)) {
+            ++roots;
+            root_index = i;
+        }
+        if (id == leaf_transition->actions.offset) leaf_index = i;
+    }
+    if (leaf_index > observed.trace_count
+        || leaf_transition->actions.count > observed.trace_count - leaf_index) ok = false;
+    else for (size_t i = 0; i < leaf_transition->actions.count; ++i)
+        ok = ok && observed.trace[leaf_index + i].action == leaf_transition->actions.offset + i
+            && observed.trace[leaf_index + i].record == (uint32_t)packet.failure_site;
+    if (pending->actions.count <= observed.trace_count) {
+        size_t start = observed.trace_count - pending->actions.count;
+        for (size_t i = 0; i < pending->actions.count; ++i)
+            ok = ok && observed.trace[start + i].action == pending->actions.offset + i
+                && observed.trace[start + i].record == (uint32_t)packet.failure_site;
+    }
+    ok = ok && routes == 1 && roots == 1 && leaf_index < root_index
+        && root_index < observed.trace_count - pending->actions.count;
+    fprintf(stderr, "GC512 helper row=%zu panic=%d diverge=%d image=%zu leaf=%zu span=%zu..%zu"
+        " caller-edge=%zu pending-transition=%zu outcome=%d calls=%zu code=%d record=%d"
+        " detail=%.*s roots=%zu %s\n", row, panic_effect, diverge_effect, image, leaf,
+        c->failure_sites[leaf].source.start, c->failure_sites[leaf].source.end, call->failure_edge,
+        (size_t)(pending - cleanup->transitions), (int)outcome, writes.calls, packet.failure_code,
+        packet.failure_site, (int)packet.detail_length, (const char *)packet.detail, roots, ok ? "PASS" : "FAIL");
+    p45_console_trace("helper-panic", cleanup, observed);
+    writes = (P45ConsoleWrites){.refuse_at = 1};
+    packet = (SolWasmRepresentedConsoleResult){0};
+    sol_wasm_represented_test_console_observe(true);
+    outcome = sol_wasm_represented_invoke_console(validated, registry, &request, 4, &packet, diagnostics);
+    observed = sol_wasm_represented_test_console_observation();
+    sol_wasm_represented_test_console_observe(false);
+    bool refused = outcome == SOL_WASM_REPRESENTED_OK && packet.completed
+        && packet.failure_code == SOL_MIR_RUNTIME_FAILURE_HOST_ERROR
+        && packet.failure_site > 0 && packet.detail_length == sizeof "capture refused" - 1
+        && memcmp(packet.detail, "capture refused", sizeof "capture refused" - 1) == 0
+        && p45_console_writes_equal(&writes, expected, 1) && writes.committed == 0
+        && observed.trace_valid && !observed.trace_overflow && observed.root_released;
+    size_t failed_routes = 0;
+    for (size_t i = 0; i < observed.trace_count; ++i)
+        if (observed.trace[i].action == SOL_WASM_REPRESENTED_TEST_CONSOLE_ROUTE) {
+            ++failed_routes;
+            refused = refused && observed.trace[i].record == (uint32_t)packet.failure_site;
+        }
+    refused = refused && failed_routes == 1;
+    fprintf(stderr, "GC512 panic-module refusal outcome=%d calls=%zu committed=%zu code=%d record=%d"
+        " detail=%.*s root-release=%d %s\n", (int)outcome, writes.calls, writes.committed,
+        packet.failure_code, packet.failure_site, (int)packet.detail_length, (const char *)packet.detail,
+        observed.root_released, refused ? "PASS" : "FAIL");
+    p45_console_trace("panic-module-refusal", cleanup, observed);
+    sol_host_registry_free(registry);
+    return ok && refused;
+}
+
+static bool p45_console_source_guest(const char *source, const char *directory,
+    const SolValidatedIr *validated, const SolMirRuntimeLoweredProgram *owner,
+    const char *const *expected, size_t count, bool progress, SolDiagnostics *diagnostics) {
+    P45ConsoleWrites writes = {0};
+    SolHostRegistry *registry = sol_host_registry_create(validated);
+    const SolWasmRepresentedBuildRequest request = {owner, directory, NULL};
+    SolWasmRepresentedOutput public_output = {0};
+    bool rejected = sol_wasm_represented_build(&request, &public_output, NULL)
+        == SOL_WASM_REPRESENTED_UNSUPPORTED_CLOSURE && public_output.bytes.count == 0;
+    sol_wasm_represented_output_free(&public_output);
+    SolWasmRepresentedConsoleResult packet = {0};
+    sol_wasm_represented_test_console_observe(true);
+    SolWasmRepresentedResult outcome = registry && sol_host_registry_bind_root(registry, 0)
+        && sol_host_registry_allow(registry, 0, "write", p45_console_record, &writes)
+        ? sol_wasm_represented_invoke_console(validated, registry, &request, 4, &packet, diagnostics)
+        : SOL_WASM_REPRESENTED_INVALID_INPUT;
+    SolWasmRepresentedTestConsoleObservation observation = sol_wasm_represented_test_console_observation();
+    sol_wasm_represented_test_console_observe(false);
+    bool ok = rejected && outcome == SOL_WASM_REPRESENTED_OK && packet.completed
+        && packet.failure_code == 0 && packet.failure_site == 0 && packet.detail_length == 0
+        && p45_console_writes_equal(&writes, expected, count) && writes.committed == count
+        && owner->host_requirement_count > 0
+        && observation.store_created && observation.root_released
+        && observation.ordinary_reader_rejected && observation.trace_valid && !observation.trace_overflow;
+    if (count == 0) {
+        for (size_t i = 0; i < observation.trace_count; ++i)
+            if (observation.trace[i].action == SOL_WASM_REPRESENTED_TEST_CONSOLE_ROUTE) ok = false;
+    }
+    fprintf(stderr, "GC source=%s outcome=%d Unit=%d code=%d site=%d detail=%zu static-sites=%zu"
+        " calls=%zu guest-root-release=%d public-build-rejected=%d reader-rejected=%d\n",
+        source, (int)outcome, packet.completed, packet.failure_code, packet.failure_site,
+        packet.detail_length, owner->host_requirement_count, writes.calls, observation.root_released,
+        rejected, observation.ordinary_reader_rejected);
+    for (size_t i = 0; i < writes.calls && i < sizeof writes.lengths / sizeof *writes.lengths; ++i) {
+        fprintf(stderr, "GC argument[%zu] bytes=%zu hex=", i, writes.lengths[i]);
+        for (size_t j = 0; j < writes.lengths[i]; ++j)
+            fprintf(stderr, "%02x", (unsigned)(unsigned char)writes.bytes[i][j]);
+        fprintf(stderr, "\n");
+    }
+    p45_console_trace("source-guest", owner->cleanup, observation);
+    fprintf(stderr, "GC source guest %s\n", ok ? "PASS" : "FAIL");
+    if (ok && progress) {
+        bool capped = p45_console_progress_failure(validated, registry, &request, &writes,
+            expected, &observation, 2, 0, diagnostics);
+        bool refused = p45_console_progress_failure(validated, registry, &request, &writes,
+            expected, &observation, 4, 4, diagnostics);
+        bool quota = p45_console_later_quota(validated, registry, &request, &writes,
+            expected, &observation, diagnostics);
+        writes = (P45ConsoleWrites){0};
+        outcome = sol_wasm_represented_invoke_console(validated, registry, &request, 4, &packet, diagnostics);
+        bool recovered = outcome == SOL_WASM_REPRESENTED_OK && packet.completed && packet.failure_code == 0
+            && packet.failure_site == 0 && packet.detail_length == 0
+            && p45_console_writes_equal(&writes, expected, count) && writes.committed == count;
+        fprintf(stderr, "GC fresh after cap/refusal outcome=%d calls=%zu code=%d site=%d detail=%zu %s\n",
+            (int)outcome, writes.calls, packet.failure_code, packet.failure_site, packet.detail_length,
+            recovered ? "PASS" : "FAIL");
+        ok = capped && refused && quota && recovered;
+    }
+    if (ok && count == 0)
+        ok = p45_console_helper_limits(validated, registry, &request, &writes, diagnostics);
+    sol_host_registry_free(registry);
+    return ok;
+}
+
 /* Exercise the unchanged Console source through the actual lowered owner. */
-static bool p45_console_owner_case(bool negative) {
-    const char *directory = negative ? SOL_TEST_SOURCE_DIR "/tests/conformance/p45_console_denied"
-        : SOL_TEST_SOURCE_DIR "/tests/conformance/p34_console";
+static bool p45_console_owner_case(const char *source, const char *directory, bool negative,
+    const char *const *expected, size_t writes, bool progress, bool panic_case) {
     const char *stage = "frontend";
     SolCompilationSession *session = sol_compilation_create();
     SolValidatedIr *validated = NULL;
@@ -43125,7 +43680,7 @@ static bool p45_console_owner_case(bool negative) {
     sol_mir_runtime_host_abi_init(&host);
     sol_mir_runtime_handler_abi_init(&handler);
     sol_mir_runtime_lowered_program_init(&lowered);
-    bool ok = session && sol_compilation_compile_wasm_path(session, directory)
+    bool ok = session && sol_compilation_compile_wasm_path(session, source)
             == SOL_COMPILATION_SUCCEEDED
         && sol_compilation_take_ir(session, &validated) == SOL_COMPILATION_SUCCEEDED;
     SolEntrypointView entry = {0};
@@ -43187,13 +43742,18 @@ static bool p45_console_owner_case(bool negative) {
             ok && sol_mir_runtime_lowered_program_validate(&lowered, NULL));
         if (ok) ok = sol_mir_runtime_lowered_program_validate(&lowered, NULL);
     }
-    fprintf(stderr, "CW owner stage=%s operation=%zu roots=%zu operations=%zu requirements=%zu %s\n",
-        stage, operation, host.entry_root_count, host.operation_count, host.requirement_count,
+    fprintf(stderr, "CW owner source=%s stage=%s operation=%zu roots=%zu operations=%zu requirements=%zu %s\n",
+        source, stage, operation, host.entry_root_count, host.operation_count, host.requirement_count,
         ok ? "PASS" : "FAIL");
     SolHostRegistry *registry = NULL;
     P45ConsoleCapture capture = {0};
     SolWasmRepresentedConsoleResult packet = {0};
-    if (ok && negative) {
+    if (ok && panic_case) {
+        ok = p45_console_panic_guest(directory, validated, &lowered, &diagnostics);
+    } else if (ok && expected != NULL) {
+        ok = p45_console_source_guest(source, directory, validated, &lowered, expected, writes,
+            progress, &diagnostics);
+    } else if (ok && negative) {
         sol_wasm_represented_test_console_observe(true);
         registry = sol_host_registry_create(validated);
         ok = registry && sol_host_registry_bind_root(registry, 0)
@@ -43245,9 +43805,29 @@ static bool p45_console_owner_case(bool negative) {
         registry = sol_host_registry_create(validated);
         ok = ok && registry != NULL && sol_host_registry_bind_root(registry, 0)
             && sol_host_registry_allow(registry, 0, "write", p45_console_capture, &capture);
+        if (ok) {
+            const uint32_t invalid_limits[] = {0, 10001};
+            for (size_t i = 0; i < sizeof invalid_limits / sizeof invalid_limits[0]; ++i) {
+                packet = (SolWasmRepresentedConsoleResult){.completed = true, .failure_code = 16,
+                    .failure_site = 1, .detail_length = 1};
+                memset(packet.detail, 0xff, sizeof packet.detail);
+                SolWasmRepresentedResult invalid = sol_wasm_represented_invoke_console(
+                    validated, registry, &(SolWasmRepresentedBuildRequest){&lowered, directory, NULL},
+                    invalid_limits[i], &packet, NULL);
+                SolWasmRepresentedTestConsoleObservation observation =
+                    sol_wasm_represented_test_console_observation();
+                bool rejected = invalid == SOL_WASM_REPRESENTED_INVALID_ARGUMENT
+                    && p45_console_clear_packet(&packet) && capture.calls == 0
+                    && !observation.backend_entered && !observation.emitted && !observation.store_created;
+                fprintf(stderr, "CW invalid host cap=%u outcome=%d clear=%d pre-backend=%d %s\n",
+                    invalid_limits[i], (int)invalid, p45_console_clear_packet(&packet),
+                    !observation.backend_entered, rejected ? "PASS" : "FAIL");
+                ok = ok && rejected;
+            }
+        }
         SolWasmRepresentedResult outcome = ok
             ? sol_wasm_represented_invoke_console(validated, registry,
-                &(SolWasmRepresentedBuildRequest){&lowered, directory, NULL}, &packet, &diagnostics)
+                &(SolWasmRepresentedBuildRequest){&lowered, directory, NULL}, 1, &packet, &diagnostics)
             : SOL_WASM_REPRESENTED_INVALID_INPUT;
         ok = ok && outcome == SOL_WASM_REPRESENTED_OK && packet.completed
             && packet.failure_code == 0 && packet.failure_site == 0 && packet.detail_length == 0
@@ -43269,7 +43849,7 @@ static bool p45_console_owner_case(bool negative) {
             capture = (P45ConsoleCapture){.refuse = true};
             packet = (SolWasmRepresentedConsoleResult){0};
             outcome = sol_wasm_represented_invoke_console(validated, registry,
-                &(SolWasmRepresentedBuildRequest){&lowered, directory, NULL}, &packet, &diagnostics);
+                &(SolWasmRepresentedBuildRequest){&lowered, directory, NULL}, 1, &packet, &diagnostics);
             SolWasmRepresentedTestConsoleObservation observation =
                 sol_wasm_represented_test_console_observation();
             bool refused = outcome == SOL_WASM_REPRESENTED_OK && packet.completed
@@ -43315,7 +43895,7 @@ static bool p45_console_owner_case(bool negative) {
             capture = (P45ConsoleCapture){0};
             packet = (SolWasmRepresentedConsoleResult){0};
             outcome = derived ? sol_wasm_represented_invoke_console(validated, registry,
-                &(SolWasmRepresentedBuildRequest){&lowered, directory, &limits}, &packet, &diagnostics)
+                &(SolWasmRepresentedBuildRequest){&lowered, directory, &limits}, 1, &packet, &diagnostics)
                 : SOL_WASM_REPRESENTED_INVALID_INPUT;
             SolWasmRepresentedTestConsoleObservation observation =
                 sol_wasm_represented_test_console_observation();
@@ -43343,7 +43923,7 @@ static bool p45_console_owner_case(bool negative) {
             capture = (P45ConsoleCapture){0};
             packet = (SolWasmRepresentedConsoleResult){0};
             outcome = sol_wasm_represented_invoke_console(validated, registry,
-                &(SolWasmRepresentedBuildRequest){&lowered, directory, NULL}, &packet, &diagnostics);
+                &(SolWasmRepresentedBuildRequest){&lowered, directory, NULL}, 1, &packet, &diagnostics);
             bool fresh = outcome == SOL_WASM_REPRESENTED_OK && packet.completed
                 && packet.failure_code == 0 && packet.failure_site == 0 && packet.detail_length == 0
                 && capture.calls == 1 && capture.length == 6
@@ -43372,7 +43952,23 @@ static bool p45_console_owner_case(bool negative) {
 }
 
 static bool p45_console_owner(void) {
-    return p45_console_owner_case(false) && p45_console_owner_case(true);
+    const char *const hello[] = {"hello", " world\n"};
+    bool unchanged = p45_console_owner_case(SOL_TEST_SOURCE_DIR "/tests/run_cli/console.sol",
+        SOL_TEST_SOURCE_DIR "/tests/run_cli", false, hello, sizeof hello / sizeof *hello, false, false);
+    const char *const progress[] = {"tick\n", "tock\n", "tick\n", "done\n"};
+    const char *control = SOL_TEST_SOURCE_DIR "/tests/conformance/p45_console_control";
+    bool loop = p45_console_owner_case(control, control, false, progress,
+        sizeof progress / sizeof *progress, true, false);
+    const char *panic_source = SOL_TEST_SOURCE_DIR "/tests/conformance/p45_console_panic";
+    bool panicked = p45_console_owner_case(panic_source, panic_source, false, NULL, 0, false, true);
+    const char *const quiet_expected[] = {NULL};
+    const char *quiet = SOL_TEST_SOURCE_DIR "/tests/conformance/p45_console_quiet";
+    bool silent = p45_console_owner_case(quiet, quiet, false, quiet_expected, 0, false, false);
+    const char *subset = SOL_TEST_SOURCE_DIR "/tests/conformance/p34_console";
+    const char *denied = SOL_TEST_SOURCE_DIR "/tests/conformance/p45_console_denied";
+    bool original = p45_console_owner_case(subset, subset, false, NULL, 0, false, false);
+    bool negative = p45_console_owner_case(denied, denied, true, NULL, 0, false, false);
+    return unchanged && loop && panicked && silent && original && negative;
 }
 
 /* Prove the requested registry and producer on the same validated owner
