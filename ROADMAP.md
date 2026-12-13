@@ -59,7 +59,7 @@ v0.1 is done when:
 | 4 | Wasm backend from the typed IR | done |
 | 5 | Retire the old pipeline | done |
 | 6 | Turn on the Binaryen optimizer | done |
-| 7 | Data layer | after 3 and 4 |
+| 7 | Data layer | in progress: failure as an effect |
 | 11 | Apply the specification review to the compiler | after the failure change in 7 |
 | 8 | Remaining language friction | after 7 |
 | 9 | Packaging | after 7 |
@@ -314,8 +314,8 @@ Known smaller issues, to fix alongside:
   and the `sol_` / `SOL_` prefixes, and is done after step 5 so it does not
   touch code that is about to be deleted. The name is the owner's choice and
   is not chosen yet.
-- Remove the previous team's linked worktrees and merged branches.
-- Move the handoff archive out of the repository's `.git` directory.
+- Done: the previous team's worktrees and branches are removed, and the
+  handoff archive is out of the repository's `.git` directory.
 
 ### C1. Compact contract view
 
