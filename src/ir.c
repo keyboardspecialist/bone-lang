@@ -7481,6 +7481,19 @@ bool sol_ir_lower_scoped(
     if (valid && !sol_ir_lower_contracts(&lowerer)) valid = sol_ir_error(diagnostics, "IR contract lowering failed");
     if (valid && !sol_ir_lower_files(&lowerer)) valid = sol_ir_error(diagnostics, "IR source-file lowering failed");
     if (valid && !lowerer.failed) {
+        /* Pattern tests are implicit MIR producers, so intern their type only
+           after all source types have received their stable IDs. */
+        for (size_t i = 0; i < lowered.expression_count; ++i) {
+            const SolIrExpression *expression = &lowered.expressions[i];
+            if (expression->kind == SOL_IR_EXPR_MATCH
+                && expression->as.match_expr.arms.count != 0) {
+                if (sol_ir_type(&lowerer, (SolType){.kind = SOL_TYPE_BOOL})
+                    == SOL_IR_NONE) valid = false;
+                break;
+            }
+        }
+    }
+    if (valid && !lowerer.failed) {
         valid = sol_ir_validate_impl(&lowered, diagnostics, false);
     }
     if (valid && !lowerer.failed) valid = sol_ir_analyze_ownership(&lowered, diagnostics);

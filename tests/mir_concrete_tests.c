@@ -316,6 +316,133 @@ static void test_unsupported_closure(void) {
     check_zero(&program); text_compilation_free(&c);
 }
 
+static void check_type_rows(const SolIr *ir, const SolIrTypeKind *kinds,
+    size_t count) {
+    CHECK(ir->type_count == count);
+    if (ir->type_count != count) return;
+    for (size_t i = 0; i < count; ++i) {
+        const SolIrType *t = &ir->types[i];
+        CHECK(t->kind == kinds[i]);
+        CHECK(t->definition == (kinds[i] == SOL_IR_TYPE_NOMINAL ? 0 : SOL_IR_NONE));
+        CHECK(t->argument_offset == 0 && t->argument_count == 0
+            && t->parameter_offset == 0 && t->parameter_count == 0
+            && t->parameter_access_offset == 0 && t->result == SOL_IR_NONE
+            && t->effects.offset == 0 && t->effects.count == 0
+            && t->effect_parameter == SOL_IR_NONE);
+    }
+}
+
+static void test_implicit_pattern_bool(void) {
+    static const char source[] =
+        "module implicit_pattern_bool\n"
+        "enum Choice { yes(value: Int64), no }\n"
+        "function select(value: Choice) -> Int64 effects { pure } { "
+        "return match value { yes(item) => item no => 0 } }\n";
+    TextCompilation c;
+    bool ok = compile_text(&c, source);
+    CHECK(ok);
+    if (!ok) { print_diagnostics(&c.diagnostics); text_compilation_free(&c); return; }
+    CHECK(sol_ir_validate(&c.ir, NULL));
+    const SolIrTypeKind expected[] = {SOL_IR_TYPE_NOMINAL, SOL_IR_TYPE_INT64,
+        SOL_IR_TYPE_NEVER, SOL_IR_TYPE_BOOL};
+    check_type_rows(&c.ir, expected, 4);
+    SolMir mir; sol_mir_init(&mir);
+    SolMirLowerOutcome outcome = sol_mir_lower_callable(&c.ir,
+        callable(&c.ir, "select", SOL_IR_CALLABLE_FUNCTION), &mir, &c.diagnostics);
+    fprintf(stderr, "corrected MIR outcome %d blocks %zu instructions %zu values %zu\n",
+        outcome, mir.block_count, mir.instruction_count, mir.value_count);
+    CHECK(outcome == SOL_MIR_LOWER_SUCCEEDED);
+    CHECK(sol_mir_validate(&c.ir, &mir, NULL));
+    size_t tests = 0, bindings = 0;
+    for (size_t i = 0; i < mir.instruction_count; ++i) {
+        const SolMirInstruction *inst = &mir.instructions[i];
+        bindings += inst->kind == SOL_MIR_INST_PATTERN_VALUE;
+        if (inst->kind != SOL_MIR_INST_PATTERN_TEST) continue;
+        ++tests;
+        CHECK(inst->type == 3 && inst->result < mir.value_count
+            && inst->block < mir.block_count);
+        if (inst->result < mir.value_count && inst->block < mir.block_count) {
+            CHECK(mir.values[inst->result].type == 3
+                && mir.blocks[inst->block].terminator.kind == SOL_MIR_TERM_BRANCH
+                && mir.blocks[inst->block].terminator.as.branch.condition == inst->result);
+            fprintf(stderr, "direct pattern instruction %zu value %zu block %zu type %zu\n",
+                i, inst->result, inst->block, inst->type);
+        }
+    }
+    CHECK(tests == 2 && bindings != 0);
+    SolMirProgramRoot root = {callable(&c.ir, "select", SOL_IR_CALLABLE_FUNCTION),
+        SOL_MIR_PROGRAM_ROOT_INTERNAL_FIXTURE};
+    SolMirTargetDescriptor target = sol_mir_target_wasm32();
+    SolMirConcreteBuildRequest request = {&c.ir, &root, 1, NULL, 0, &target, NULL};
+    SolMirConcreteProgram program; sol_mir_concrete_program_init(&program);
+    SolMirConcreteBuildOutcome built = sol_mir_concrete_program_build(&request,
+        &program, &c.diagnostics);
+    if (built != SOL_MIR_CONCRETE_BUILD_SUCCEEDED) print_diagnostics(&c.diagnostics);
+    CHECK(built == SOL_MIR_CONCRETE_BUILD_SUCCEEDED);
+    if (built == SOL_MIR_CONCRETE_BUILD_SUCCEEDED) {
+        CHECK(sol_mir_concrete_program_validate(&program, NULL));
+        size_t concrete_tests = 0;
+        for (size_t i = 0; i < program.materialization.instruction_count; ++i) {
+            const SolMirMaterializedInstruction *inst = &program.materialization.instructions[i];
+            if (inst->kind != SOL_MIR_INST_PATTERN_TEST) continue;
+            ++concrete_tests;
+            CHECK(inst->type < program.materialization.type_count
+                && inst->type < program.layout.type_count
+                && inst->result < program.materialization.value_count
+                && inst->block < program.materialization.block_count);
+            if (inst->type >= program.layout.type_count
+                || inst->result >= program.materialization.value_count
+                || inst->block >= program.materialization.block_count) continue;
+            SolMirRecipeId recipe = program.layout.types[inst->type].recipe;
+            CHECK(recipe < program.representation.recipe_count);
+            if (recipe < program.representation.recipe_count)
+                CHECK(program.representation.recipes[recipe].kind == SOL_MIR_RECIPE_BOOL);
+            CHECK(program.materialization.values[inst->result].type == inst->type
+                && program.materialization.blocks[inst->block].terminator.kind == SOL_MIR_TERM_BRANCH
+                && program.materialization.blocks[inst->block].terminator.condition == inst->result);
+            fprintf(stderr, "concrete pattern instruction %zu value %zu block %zu type %zu recipe %zu\n",
+                i, inst->result, inst->block, inst->type, recipe);
+        }
+        CHECK(concrete_tests == 2);
+    }
+    sol_mir_concrete_program_free(&program);
+    sol_mir_free(&mir); text_compilation_free(&c);
+    const char *controls[] = {
+        "module control_bool\n"
+        "enum Choice { yes(value: Int64), no }\n"
+        "function select(value: Choice, flag: Bool) -> Int64 effects { pure } { "
+        "return match value { yes(item) => item no => 0 } }\n",
+        "module control_none\n"
+        "function select(value: Int64) -> Int64 effects { pure } { return value }\n",
+        "module control_empty\n"
+        "enum Empty {}\n"
+        "function select(value: Empty) -> Int64 effects { pure } { return match value {} }\n",
+    };
+    const SolIrTypeKind control_types[][4] = {
+        {SOL_IR_TYPE_NOMINAL, SOL_IR_TYPE_BOOL, SOL_IR_TYPE_INT64, SOL_IR_TYPE_NEVER},
+        {SOL_IR_TYPE_INT64, SOL_IR_TYPE_NEVER},
+        {SOL_IR_TYPE_NOMINAL, SOL_IR_TYPE_INT64, SOL_IR_TYPE_NEVER},
+    };
+    const size_t control_counts[] = {4, 2, 3};
+    for (size_t k = 0; k < 3; ++k) {
+        ok = compile_text(&c, controls[k]); CHECK(ok);
+        if (!ok) { print_diagnostics(&c.diagnostics); text_compilation_free(&c); continue; }
+        CHECK(sol_ir_validate(&c.ir, NULL));
+        check_type_rows(&c.ir, control_types[k], control_counts[k]);
+        sol_mir_init(&mir);
+        outcome = sol_mir_lower_callable(&c.ir,
+            callable(&c.ir, "select", SOL_IR_CALLABLE_FUNCTION), &mir, &c.diagnostics);
+        fprintf(stderr, "control %zu MIR outcome %d\n", k, outcome);
+        CHECK(outcome == SOL_MIR_LOWER_SUCCEEDED);
+        CHECK(sol_mir_validate(&c.ir, &mir, NULL));
+        if (k == 2) {
+            for (size_t i = 0; i < mir.instruction_count; ++i)
+                CHECK(mir.instructions[i].kind != SOL_MIR_INST_PATTERN_TEST);
+        }
+        sol_mir_free(&mir); text_compilation_free(&c);
+    }
+}
+
 static void check_counts(const char *stage, const size_t *actual,
     const size_t *expected, size_t count) {
     for (size_t i = 0; i < count; ++i) {
@@ -1156,6 +1283,7 @@ int main(void) {
     for (size_t i = 0; i < 4; ++i) CHECK(e6.imports[i] != SOL_IR_NONE);
     SOL_TEST_RUN(test_lifecycle_requests_and_limits(&compilation, &e6));
     SOL_TEST_RUN(test_unsupported_closure());
+    SOL_TEST_RUN(test_implicit_pattern_bool());
     SOL_TEST_RUN(test_e6_complete_and_deterministic(&compilation, &e6));
     SOL_TEST_RUN(test_independent_ir_and_collision(&compilation, &e6));
     compilation_free(&compilation);

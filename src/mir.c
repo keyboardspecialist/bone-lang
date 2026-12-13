@@ -1650,13 +1650,15 @@ static LoweredValue mir_lower_match(MirLowerer *lowerer,
         scrutinee.value, &temporary)) return mir_failure(lowerer);
     size_t match_depth = lowerer->pending_temporary_count;
     SolIrTypeId bool_type = SOL_IR_NONE;
-    for (size_t type = 0; type < lowerer->ir->type_count; ++type) {
-        if (lowerer->ir->types[type].kind == SOL_IR_TYPE_BOOL) {
-            bool_type = type;
-            break;
+    if (expression->as.match_expr.arms.count != 0) {
+        for (size_t type = 0; type < lowerer->ir->type_count; ++type) {
+            if (lowerer->ir->types[type].kind == SOL_IR_TYPE_BOOL) {
+                bool_type = type;
+                break;
+            }
         }
+        if (bool_type == SOL_IR_NONE) return mir_failure(lowerer);
     }
-    if (bool_type == SOL_IR_NONE) return mir_failure(lowerer);
     SolMirBlockId join = SOL_MIR_NONE;
     SolMirValueId parameter = SOL_MIR_NONE;
     for (size_t index = 0; index < expression->as.match_expr.arms.count;
