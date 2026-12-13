@@ -25,7 +25,7 @@ function composite(value: Option<Int64>, choice: Choice, source: capability Read
     let tuple = (local, selected,)
     let projection = tuple.0
     panic "relocated panic"
-    unreachable because { selected == local }
+    unreachable
     require true else { panic "relocated fallback" }
     return Option.some(selected + local + handled + propagated + projection)
 }

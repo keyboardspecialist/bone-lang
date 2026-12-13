@@ -840,7 +840,7 @@ static void test_failure_statement_resolution(void) {
     static const char text[] =
         "module failure_resolution\n"
         "function guard(flag: Bool, message: Text) -> () { "
-        "panic message unreachable because { flag == false } "
+        "panic message unreachable "
         "require flag else { panic message } }\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
@@ -866,11 +866,11 @@ static void test_failure_statement_resolution(void) {
             require = index;
         }
     }
-    CHECK(resolved_payload_paths == 4);
+    CHECK(resolved_payload_paths == 3);
     CHECK(unreachable < compilation.syntax.statement_count);
     CHECK(require < compilation.syntax.statement_count);
-    if (unreachable < compilation.syntax.statement_count) {
-        compilation.syntax.statements[unreachable].as.unreachable_statement.proof
+    if (require < compilation.syntax.statement_count) {
+        compilation.syntax.statements[require].as.require_statement.condition
             = compilation.syntax.expression_count;
         reset_hir_diagnostics(&compilation);
         CHECK(!sol_hir_lower(&compilation.source, &compilation.syntax,

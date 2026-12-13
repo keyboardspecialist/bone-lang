@@ -204,8 +204,7 @@ static void test_termination_statement_effects(void) {
         "function noisy() -> Bool effects { panic } { return true }\n"
         "function inferred() -> Int64 { panic \"inferred\" }\n"
         "function explicit() -> Int64 effects { panic } { panic \"explicit\" }\n"
-        "function erased() -> Int64 effects { pure } "
-            "{ unreachable because { noisy() } }\n"
+        "function erased() -> Int64 effects { pure } { unreachable }\n"
         "function guarded(flag: Bool) -> Int64 effects { panic } "
             "{ require flag else { panic \"fallback\" } return 1 }\n"));
     CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));

@@ -187,10 +187,6 @@ typedef struct {
             SolExprId error;
         } fail_statement;
         struct {
-            SolExprId proof;
-            SolSpan because_span;
-        } unreachable_statement;
-        struct {
             SolExprId condition;
             SolExprId fallback_block;
         } require_statement;

@@ -892,6 +892,7 @@ static bool sol_type_validate(SolTypeChecker *checker) {
             ? statement->as.loop_statement.body
             : statement->kind == SOL_STATEMENT_BREAK
                     || statement->kind == SOL_STATEMENT_CONTINUE
+                    || statement->kind == SOL_STATEMENT_UNREACHABLE
                 ? SOL_AST_NONE
             : statement->kind == SOL_STATEMENT_LET
                 || statement->kind == SOL_STATEMENT_VAR
@@ -906,8 +907,6 @@ static bool sol_type_validate(SolTypeChecker *checker) {
                 ? statement->as.fail_statement.error
             : statement->kind == SOL_STATEMENT_PANIC
                 ? statement->as.panic_statement.message
-            : statement->kind == SOL_STATEMENT_UNREACHABLE
-                ? statement->as.unreachable_statement.proof
             : statement->kind == SOL_STATEMENT_REQUIRE
                 ? statement->as.require_statement.fallback_block
                 : statement->as.expression;
@@ -916,7 +915,9 @@ static bool sol_type_validate(SolTypeChecker *checker) {
         bool loop_exit = statement->kind == SOL_STATEMENT_BREAK
             || statement->kind == SOL_STATEMENT_CONTINUE;
         bool uninitialized = binding && value == SOL_AST_NONE;
-        if ((!loop_exit && !uninitialized && value >= syntax->expression_count)
+        if ((!loop_exit && !uninitialized
+                && statement->kind != SOL_STATEMENT_UNREACHABLE
+                && value >= syntax->expression_count)
             || (loop_exit && statement->next != SOL_AST_NONE)
             || (loop_exit && statement->as.expression != SOL_AST_NONE)
             || (binding && (uninitialized
@@ -943,20 +944,6 @@ static bool sol_type_validate(SolTypeChecker *checker) {
             || (statement->kind == SOL_STATEMENT_MODIFY
                 && (statement->as.modify.target >= syntax->expression_count
                     || syntax->expressions[value].kind != SOL_EXPR_BLOCK))
-            || (statement->kind == SOL_STATEMENT_UNREACHABLE
-                && (!sol_type_span_valid(checker->source,
-                        statement->as.unreachable_statement.because_span)
-                    || statement->as.unreachable_statement.because_span.end
-                        != statement->span.end
-                    || statement->as.unreachable_statement.because_span.start
-                        <= statement->span.start
-                    || statement->as.unreachable_statement.because_span.end
-                        - statement->as.unreachable_statement.because_span.start < 7
-                    || !sol_type_span_equal(checker->source,
-                        (SolSpan){
-                            statement->as.unreachable_statement.because_span.start,
-                            statement->as.unreachable_statement.because_span.start + 7,
-                        }, "because")))
             || (statement->kind == SOL_STATEMENT_PANIC
                 && (statement->span.end - statement->span.start < 5
                     || !sol_type_span_equal(checker->source,
@@ -1351,7 +1338,6 @@ void sol_type_table_free(SolTypeTable *table) {
     free(table->representations);
     free(table->constructions);
     free(table->loop_facts);
-    free(table->unreachable_facts);
     free(table->error_types);
     free(table->function_errors);
     free(table->member_errors);
@@ -3821,8 +3807,6 @@ static bool sol_type_allocate(SolTypeChecker *checker) {
             / sizeof(*checker->types->argument_field_resolutions)
         || checker->syntax->statement_count > SIZE_MAX
             / sizeof(*checker->types->loop_facts)
-        || checker->syntax->statement_count > SIZE_MAX
-            / sizeof(*checker->types->unreachable_facts)
         || expression_count > SIZE_MAX / sizeof(*checker->types->constructions)
         || local_count > SIZE_MAX / sizeof(*checker->types->locals)
         || local_count > SIZE_MAX / sizeof(*checker->types->local_capability_origins)
@@ -3920,10 +3904,6 @@ static bool sol_type_allocate(SolTypeChecker *checker) {
         checker->syntax->statement_count,
         sizeof(*checker->types->loop_facts)
     );
-    checker->types->unreachable_facts = calloc(
-        checker->syntax->statement_count,
-        sizeof(*checker->types->unreachable_facts)
-    );
     checker->states = calloc(expression_count, sizeof(*checker->states));
     checker->declared_states = calloc(
         checker->syntax->type_count,
@@ -3942,8 +3922,7 @@ static bool sol_type_allocate(SolTypeChecker *checker) {
                 || checker->types->constructions == NULL
                 || checker->states == NULL))
         || (checker->syntax->statement_count != 0
-            && (checker->types->loop_facts == NULL
-                || checker->types->unreachable_facts == NULL))
+            && checker->types->loop_facts == NULL)
         || (local_count != 0
             && (checker->types->locals == NULL
                 || checker->types->local_capability_origins == NULL
@@ -3997,7 +3976,6 @@ static bool sol_type_allocate(SolTypeChecker *checker) {
     checker->types->representation_count = definition_count;
     checker->types->construction_count = expression_count;
     checker->types->loop_fact_count = checker->syntax->statement_count;
-    checker->types->unreachable_fact_count = checker->syntax->statement_count;
     for (size_t index = 0; index < expression_count; ++index) {
         checker->types->expression_capability_origins[index] = SOL_PROVENANCE_NONE;
         checker->types->expression_operation_origins[index] = SOL_PROVENANCE_NONE;
@@ -4932,6 +4910,7 @@ static SolProvenanceId sol_type_block_origin(
             ? statement->as.loop_statement.body
             : statement->kind == SOL_STATEMENT_BREAK
                     || statement->kind == SOL_STATEMENT_CONTINUE
+                    || statement->kind == SOL_STATEMENT_UNREACHABLE
                 ? SOL_AST_NONE
             : statement->kind == SOL_STATEMENT_LET
                 || statement->kind == SOL_STATEMENT_VAR
@@ -4946,13 +4925,12 @@ static SolProvenanceId sol_type_block_origin(
                 ? statement->as.fail_statement.error
             : statement->kind == SOL_STATEMENT_PANIC
                 ? statement->as.panic_statement.message
-            : statement->kind == SOL_STATEMENT_UNREACHABLE
-                ? statement->as.unreachable_statement.proof
             : statement->kind == SOL_STATEMENT_REQUIRE
                 ? statement->as.require_statement.fallback_block
                 : statement->as.expression;
         if (value_id == SOL_AST_NONE) {
             if (!terminated) result = SOL_PROVENANCE_NONE;
+            if (statement->kind == SOL_STATEMENT_UNREACHABLE) terminated = true;
             statement_id = statement->next;
             continue;
         }
@@ -4971,7 +4949,6 @@ static SolProvenanceId sol_type_block_origin(
                 || statement->kind == SOL_STATEMENT_CONTINUE
                 || statement->kind == SOL_STATEMENT_PANIC
                 || statement->kind == SOL_STATEMENT_FAIL
-                || statement->kind == SOL_STATEMENT_UNREACHABLE
                 || (statement->kind != SOL_STATEMENT_REQUIRE
                     && value.kind == SOL_TYPE_NEVER);
         }
@@ -6108,25 +6085,6 @@ static SolType sol_type_block(SolTypeChecker *checker, const SolExpr *block) {
                 terminated = true;
             }
         } else if (statement->kind == SOL_STATEMENT_UNREACHABLE) {
-            SolExprId proof_id = statement->as.unreachable_statement.proof;
-            const char *enclosing_context = checker->pure_context;
-            checker->pure_context = "an unreachable proof";
-            SolType proof = sol_type_expression(checker, proof_id);
-            checker->pure_context = enclosing_context;
-            if (proof.kind != SOL_TYPE_BOOL && proof.kind != SOL_TYPE_ERROR) {
-                sol_type_error(checker, "SOL-CONTRACT-001",
-                    checker->syntax->expressions[proof_id].span,
-                    "unreachable proof must have type Bool");
-            }
-            if (statement_id < checker->types->unreachable_fact_count) {
-                checker->types->unreachable_facts[statement_id]
-                    = (SolUnreachableFact){
-                        .is_unreachable = true,
-                        .owner = checker->current_definition,
-                        .owner_member = checker->current_member,
-                        .owner_trait_method = checker->current_trait_method,
-                    };
-            }
             if (!terminated) {
                 result = (SolType){.kind = SOL_TYPE_NEVER};
                 terminated = true;
@@ -10389,7 +10347,7 @@ bool sol_type_check(
         || types->argument_field_resolutions != NULL
         || types->implementation_targets != NULL
         || types->representations != NULL || types->constructions != NULL
-        || types->loop_facts != NULL || types->unreachable_facts != NULL
+        || types->loop_facts != NULL
         || types->expression_count != 0 || types->local_count != 0
         || types->definition_count != 0 || types->declared_type_count != 0
         || types->type_application_count != 0 || types->type_application_capacity != 0
@@ -10411,7 +10369,7 @@ bool sol_type_check(
         || types->pattern_resolution_count != 0
         || types->pattern_child_resolution_count != 0
         || types->argument_resolution_count != 0
-        || types->loop_fact_count != 0 || types->unreachable_fact_count != 0
+        || types->loop_fact_count != 0
         || types->implementation_target_count != 0
         || types->representation_count != 0 || types->construction_count != 0) {
         sol_type_malformed(&checker);

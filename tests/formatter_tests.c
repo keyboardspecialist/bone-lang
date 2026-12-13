@@ -459,13 +459,13 @@ static void test_construct_golden_formatting(void) {
 static void test_failure_statement_formatting(void) {
     static const char source[] =
         "module failures\nfunction guard(ready:Bool)->(){\n"
-        "panic\"bad\"\nunreachable because{ready==false}\n"
+        "panic\"bad\"\nunreachable\n"
         "require ready else{panic\"required\"}\n}\n";
     static const char expected[] =
         "module failures\n"
         "function guard(ready: Bool) -> () {\n"
         "    panic \"bad\"\n"
-        "    unreachable because { ready == false }\n"
+        "    unreachable\n"
         "    require ready else { panic \"required\" }\n"
         "}\n";
     SolFormatted formatted;

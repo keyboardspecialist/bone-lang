@@ -2325,10 +2325,7 @@ static void test_terminating_statements_runtime(void) {
         "function panic_now() -> () effects { panic } "
             "{ let outer = \"x\" panic message() }\n"
         "function unreachable_short(flag: Bool) -> () "
-            "{ let outer = \"x\" unreachable because { false } }\n"
-        "function unreachable_long(flag: Bool) -> () "
-            "{ let outer = \"x\" unreachable because "
-            "{ flag == false && 1 + 2 == 3 } }\n"
+            "{ let outer = \"x\" unreachable }\n"
         "function required(flag: Bool) -> Int64 effects { panic } "
             "{ let outer = \"x\" require flag else { panic \"required\" } "
             "return 7 }\n"
@@ -2365,15 +2362,6 @@ static void test_terminating_statements_runtime(void) {
     CHECK(!run_observed(&compilation.ir, "unreachable_short", &flag, 1,
         &log, &result));
     CHECK(result.diagnostic.code == SOL_INTERPRETER_REACHED_UNREACHABLE);
-    CHECK(log.count == 2 && strcmp(log.names[0], "outer") == 0
-        && strcmp(log.names[1], "flag") == 0);
-    size_t short_steps = result.used.steps;
-    sol_interpreter_result_free(&result);
-    memset(&log, 0, sizeof(log)); log.ir = &compilation.ir;
-    CHECK(!run_observed(&compilation.ir, "unreachable_long", &flag, 1,
-        &log, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_REACHED_UNREACHABLE);
-    CHECK(result.used.steps == short_steps);
     CHECK(log.count == 2 && strcmp(log.names[0], "outer") == 0
         && strcmp(log.names[1], "flag") == 0);
     sol_interpreter_result_free(&result);
