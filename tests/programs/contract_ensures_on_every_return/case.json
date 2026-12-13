@@ -13,14 +13,14 @@
       "i64": [2, 0],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] contract_ensures_on_every_return/main.sol:131: ensures contract was not satisfied\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] contract_ensures_on_every_return/main.sol:4:11: ensures contract was not satisfied\n"
     },
     {
       "name": "implicit_result_violates",
       "i64": [3, 0],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] contract_ensures_on_every_return/main.sol:131: ensures contract was not satisfied\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] contract_ensures_on_every_return/main.sol:4:11: ensures contract was not satisfied\n"
     },
     {
       "name": "final_return_holds",

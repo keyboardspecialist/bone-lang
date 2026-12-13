@@ -21,7 +21,7 @@
       "i64": [1000, 0],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] cli_scalar_panic/scalar_panic.sol:149: units must be positive\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] cli_scalar_panic/scalar_panic.sol:5:30: units must be positive\n"
     },
     {
       "name": "panics_json",
@@ -40,9 +40,9 @@
     },
     {
       "name": "unflagged",
-      "status": 1,
+      "status": 2,
       "stdout": "",
-      "stderr": "cli_scalar_panic/scalar_panic.sol:3:1: error[SOL-ENTRY-003]: entrypoint parameters must be owned root capabilities and its result must be () or Int64\n"
+      "stderr": "sol: entrypoint 'launch' takes 2 Int64 arguments; pass each as --i64=VALUE\n"
     }
   ]
 }

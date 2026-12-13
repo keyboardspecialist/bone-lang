@@ -1,2 +1,2 @@
-sol: runtime error [SOL-RUNTIME-PANIC] fail_panic_messages/main.sol:233: line one
+sol: runtime error [SOL-RUNTIME-PANIC] fail_panic_messages/main.sol:7:17: line one
 line two

@@ -54,12 +54,18 @@ static void set_engine_error(SolWasmHostOutcome *outcome, const char *what,
     wasm_byte_vec_t message = WASM_EMPTY_VEC;
     if (error != NULL) wasmtime_error_message(error, &message);
     else if (trap != NULL) wasm_trap_message(trap, &message);
-    /* Only the first line: the rest is an engine backtrace. */
+    /* Engine messages span several lines; keep the start, on one line. */
+    char text[200];
     size_t length = 0;
-    while (length < message.size && message.data[length] != '\n'
-        && message.data[length] != '\0') ++length;
-    set_error(outcome, "%s: %.*s", what, (int)(length > 200 ? 200 : length),
-        message.data == NULL ? "" : message.data);
+    for (size_t index = 0; index < message.size && length + 1 < sizeof(text); ++index) {
+        char byte = message.data[index];
+        if (byte == '\0') break;
+        if (byte == '\n' || byte == '\r' || byte == '\t') byte = ' ';
+        if (byte == ' ' && length != 0 && text[length - 1] == ' ') continue;
+        text[length++] = byte;
+    }
+    text[length] = '\0';
+    set_error(outcome, "%s: %s", what, text);
     wasm_byte_vec_delete(&message);
     if (error != NULL) wasmtime_error_delete(error);
     if (trap != NULL) wasm_trap_delete(trap);
@@ -191,7 +197,14 @@ static void read_failure(Run *run, const wasmtime_instance_t *instance, wasm_tra
         return;
     }
     if (code.of.i32 == 0 && !run->host_failed) {
-        set_engine_error(outcome, "Wasm trap without a Sol failure", NULL, trap);
+        wasmtime_trap_code_t trap_code;
+        if (wasmtime_trap_code(trap, &trap_code)
+            && trap_code == WASMTIME_TRAP_CODE_OUT_OF_FUEL) {
+            wasm_trap_delete(trap);
+            outcome->status = SOL_WASM_HOST_OUT_OF_FUEL;
+        } else {
+            set_engine_error(outcome, "Wasm trap without a Sol failure", NULL, trap);
+        }
         return;
     }
     wasm_trap_delete(trap);
@@ -235,7 +248,10 @@ static void run_module(Run *run) {
         set_error(outcome, "cannot configure the Wasm engine");
         return;
     }
+    /* The engine insists that its (unused) async stacks could hold the Wasm stack. */
+    wasmtime_config_async_stack_size_set(config, request->stack_bytes + STACK_GRANULARITY);
     wasmtime_config_max_wasm_stack_set(config, request->stack_bytes);
+    wasmtime_config_consume_fuel_set(config, request->fuel != 0);
     engine = wasm_engine_new_with_config(config);
     store = engine == NULL ? NULL : wasmtime_store_new(engine, NULL, NULL);
     linker = engine == NULL ? NULL : wasmtime_linker_new(engine);
@@ -251,6 +267,14 @@ static void run_module(Run *run) {
         goto done;
     }
     if (!define_imports(run, linker)) goto done;
+    /* The budget is for the entry call; instantiation is not charged to it. */
+    if (request->fuel != 0) {
+        error = wasmtime_context_set_fuel(run->context, UINT64_MAX);
+        if (error != NULL) {
+            set_engine_error(outcome, "cannot set the fuel budget", error, NULL);
+            goto done;
+        }
+    }
 
     wasmtime_instance_t instance;
     wasm_trap_t *trap = NULL;
@@ -297,6 +321,13 @@ static void run_module(Run *run) {
         goto done;
     }
 
+    if (request->fuel != 0) {
+        error = wasmtime_context_set_fuel(run->context, request->fuel);
+        if (error != NULL) {
+            set_engine_error(outcome, "cannot set the fuel budget", error, NULL);
+            goto done;
+        }
+    }
     if (request->argument_count != 0) {
         arguments = malloc(request->argument_count * sizeof(*arguments));
         if (arguments == NULL) {

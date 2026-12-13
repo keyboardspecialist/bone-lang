@@ -6,14 +6,14 @@
       "i64": [0, 0],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] fail_panic_messages/main.sol:132: \n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] fail_panic_messages/main.sol:5:17: \n"
     },
     {
       "name": "escapes",
       "i64": [1, 0],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] fail_panic_messages/main.sol:171: tab\tquote\"backslash\\\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] fail_panic_messages/main.sol:6:17: tab\tquote\"backslash\\\n"
     },
     {
       "name": "escapes_json",
@@ -42,7 +42,7 @@
       "i64": [3, 0],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] fail_panic_messages/main.sol:290: café ☃ 😀\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] fail_panic_messages/main.sol:8:17: café ☃ 😀\n"
     },
     {
       "name": "unicode_json",
@@ -57,7 +57,7 @@
       "i64": [4, 0],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] fail_panic_messages/main.sol:343: %s %d %% not a format\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] fail_panic_messages/main.sol:9:17: %s %d %% not a format\n"
     },
     {
       "name": "none",

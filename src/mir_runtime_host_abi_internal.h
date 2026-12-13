@@ -105,6 +105,8 @@ void sol_mir_runtime_host_abi_observe_capability_comparison(const char *,
     const void *, const void *, size_t, size_t, size_t, bool);
 void sol_mir_runtime_host_abi_test_emit_comparison(FILE *,
     const SolMirRuntimeHostAbiObservationContext *);
+/* Enables the stderr H37 evidence trace of later builds on this thread. */
+void sol_mir_runtime_host_abi_test_emit_observation_trace(bool value);
 /* Both non-null operands must point to readable, properly aligned capability
  * rows for the duration of the call.  Null operands are rejected. */
 bool sol_mir_runtime_host_abi_test_capability_fields_equal(

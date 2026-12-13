@@ -13,7 +13,7 @@
       "i64": [10, 0],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] fail_require_else_panic/main.sol:146: divisor must not be zero\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] fail_require_else_panic/main.sol:5:27: divisor must not be zero\n"
     }
   ]
 }

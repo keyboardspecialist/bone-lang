@@ -1482,37 +1482,6 @@ static SolResultBinding sol_contract_result_binding(
     return binding;
 }
 
-static bool sol_contract_effect_row_total(
-    const SolContractLowerer *lowerer,
-    const SolEffectRow *row
-) {
-    if (row == NULL) return false;
-    for (size_t index = 0; index < row->count; ++index) {
-        const SolEffectAtom *atom = &row->atoms[index];
-        if (atom->argument_kind == SOL_EFFECT_ATOM_NO_ARGUMENT
-            && sol_contract_span_text_equal(lowerer->source, atom->name, "diverge")) {
-            return false;
-        }
-    }
-    return true;
-}
-
-static bool sol_contract_loop_owner_total(
-    const SolContractLowerer *lowerer,
-    const SolLoopFact *fact
-) {
-    if (fact->owner_member != SOL_AST_NONE) {
-        return sol_contract_effect_row_total(
-            lowerer, &lowerer->effects->capability_members[fact->owner_member]);
-    }
-    if (fact->owner_trait_method != SOL_AST_NONE) {
-        return sol_contract_effect_row_total(
-            lowerer, &lowerer->effects->trait_methods[fact->owner_trait_method]);
-    }
-    return sol_contract_effect_row_total(
-        lowerer, &lowerer->effects->functions[fact->owner]);
-}
-
 static int sol_contract_loop_obligation_compare(const void *left, const void *right) {
     const SolLoopObligation *a = left;
     const SolLoopObligation *b = right;
@@ -1542,13 +1511,9 @@ static void sol_contract_lower_loops(SolContractLowerer *lowerer) {
                 && lowerer->syntax->expressions[expression].span.end >= loop->span.end;
         }
         if (in_predicate) continue;
+        /* 'invariant' and 'decreases' are optional specifications: nothing
+           discharges a termination measure, so its absence is not an error. */
         const SolLoopFact *fact = &lowerer->types->loop_facts[statement];
-        if (fact->reachable_backedge
-            && loop->as.loop_statement.decreases == SOL_AST_NONE
-            && sol_contract_loop_owner_total(lowerer, fact)) {
-            sol_contract_error(lowerer, "SOL-CONTRACT-006", loop->span,
-                "a total callable loop with a reachable backedge requires decreases");
-        }
         SolLoopInvariantId invariant = loop->as.loop_statement.first_invariant;
         size_t traversed = 0;
         while (invariant != SOL_AST_NONE) {

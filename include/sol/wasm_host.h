@@ -47,6 +47,8 @@ typedef struct {
     size_t import_count;
     /* Written to the module's sol_call_depth_limit before the call. */
     size_t call_depth_limit;
+    /* Engine fuel for the call, roughly one unit per Wasm instruction; 0 = unmetered. */
+    uint64_t fuel;
     /*
      * Engine stack available to Wasm frames, in bytes. Size it so the module's
      * call-depth limit is reached first: the run happens on a dedicated thread
@@ -60,6 +62,8 @@ typedef enum {
     SOL_WASM_HOST_RETURNED,
     /* A Sol runtime failure; the failure_* fields describe it. */
     SOL_WASM_HOST_FAILED,
+    /* The call used up its fuel. */
+    SOL_WASM_HOST_OUT_OF_FUEL,
     /* The engine could not run the module; error says why. */
     SOL_WASM_HOST_ERROR,
 } SolWasmHostStatus;
@@ -77,7 +81,7 @@ typedef struct {
     char error[256];
 } SolWasmHostOutcome;
 
-/* Always fills outcome; returns true unless the status is SOL_WASM_HOST_ERROR. */
+/* Always fills outcome; returns false when the status is SOL_WASM_HOST_ERROR. */
 bool sol_wasm_host_run(const SolWasmHostRequest *request, SolWasmHostOutcome *outcome);
 void sol_wasm_host_outcome_free(SolWasmHostOutcome *outcome);
 

@@ -13,7 +13,7 @@
       "i64": [-1, 0],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] contract_in_recursion/main.sol:109: requires contract was not satisfied\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] contract_in_recursion/main.sol:4:12: requires contract was not satisfied\n"
     }
   ]
 }

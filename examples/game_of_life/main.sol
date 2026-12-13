@@ -16,43 +16,27 @@ effects { pure } {
     // A row is five bits wide. Test boundaries before using each neighbor.
     if y > 0 && x > 0 {
         count += cell(board, weight / 64)
-    } else {
-        ()
     }
     if y > 0 {
         count += cell(board, weight / 32)
-    } else {
-        ()
     }
     if y > 0 && x < 4 {
         count += cell(board, weight / 16)
-    } else {
-        ()
     }
     if x > 0 {
         count += cell(board, weight / 2)
-    } else {
-        ()
     }
     if x < 4 {
         count += cell(board, weight * 2)
-    } else {
-        ()
     }
     if y < 4 && x > 0 {
         count += cell(board, weight * 16)
-    } else {
-        ()
     }
     if y < 4 {
         count += cell(board, weight * 32)
-    } else {
-        ()
     }
     if y < 4 && x < 4 {
         count += cell(board, weight * 64)
-    } else {
-        ()
     }
     return count
 }
@@ -68,8 +52,6 @@ function next_generation(board: Int64) -> Int64 effects { pure } {
             // B3/S23: birth with three; survive with two or three.
             if count == 3 || (count == 2 && cell(board, weight) == 1) {
                 next += weight
-            } else {
-                ()
             }
             weight *= 2
             x += 1
@@ -106,8 +88,6 @@ effects { console.write<console> } {
         if generation < 5 {
             console.write("\n")
             board = next_generation(board)
-        } else {
-            ()
         }
     }
 }

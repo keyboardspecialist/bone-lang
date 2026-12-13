@@ -815,6 +815,14 @@ static void check_resource_limit(
         == SOL_COMPILATION_RESOURCE_FAILED);
     CHECK(sol_compilation_error(session) != NULL);
     CHECK(strstr(sol_compilation_error(session), message) != NULL);
+    /* The exhausted limit is named, and no internal-error symptom hides it. */
+    CHECK(sol_compilation_resource_limit(session) != NULL
+        && strcmp(sol_compilation_resource_limit(session), message) == 0);
+    for (size_t index = 0; index < sol_compilation_diagnostic_count(session); ++index) {
+        SolCompilationDiagnosticView diagnostic;
+        CHECK(sol_compilation_diagnostic_at(session, index, &diagnostic)
+            && strncmp(diagnostic.code, "SOL-INTERNAL-", 13) != 0);
+    }
     SolValidatedIr *validated = NULL;
     CHECK(sol_compilation_take_ir(session, &validated)
         == SOL_COMPILATION_INVALID_ARGUMENT);
@@ -835,6 +843,10 @@ static void test_resource_limits(void) {
     CHECK(defaults.diagnostics != 0);
     CHECK(defaults.allocation_bytes != 0);
     CHECK(defaults.allocation_count != 0);
+    /* A file at the per-file byte limit must fit the cumulative budgets. */
+    CHECK(defaults.tokens >= defaults.source_bytes_per_file);
+    CHECK(defaults.arena_entries / 4 >= defaults.source_bytes_per_file);
+    CHECK(defaults.allocation_bytes / 256 >= defaults.source_bytes_per_file);
     sol_compilation_limits_default(NULL);
     CHECK(sol_compilation_create_with_limits(NULL) == NULL);
 
@@ -863,6 +875,40 @@ static void test_resource_limits(void) {
     limits.allocation_count = 1;
     check_resource_limit(limits, source, "compiler allocation count limit exceeded");
 
+    /* A budget that runs out mid-pipeline used to surface only as an internal
+       lowering diagnostic at 1:1. */
+    static const char larger[] =
+        "module limited\n"
+        "function first(value: Int64) -> Int64 { let next = value + 1\n return next * 2 }\n"
+        "function second(value: Int64) -> Int64 { let next = value + 2\n return next * 3 }\n"
+        "function third(value: Int64) -> Int64 { return first(value) + second(value) }\n";
+    for (size_t entries = 8; entries <= 512; entries *= 2) {
+        limits = defaults;
+        limits.arena_entries = entries;
+        SolCompilationSession *bounded = sol_compilation_create_with_limits(&limits);
+        CHECK(bounded != NULL);
+        SolCompilationOutcome outcome
+            = sol_compilation_compile_text(bounded, "limited.sol", larger);
+        CHECK(outcome == SOL_COMPILATION_RESOURCE_FAILED
+            || outcome == SOL_COMPILATION_SUCCEEDED);
+        if (outcome == SOL_COMPILATION_RESOURCE_FAILED) {
+            CHECK(sol_compilation_resource_limit(bounded) != NULL
+                && strcmp(sol_compilation_resource_limit(bounded),
+                    "compiler arena limit exceeded") == 0);
+            CHECK(sol_compilation_diagnostic_count(bounded) == 0);
+        } else {
+            CHECK(sol_compilation_resource_limit(bounded) == NULL);
+        }
+        sol_compilation_free(bounded);
+    }
+    SolCompilationSession *unlimited = sol_compilation_create();
+    CHECK(unlimited != NULL);
+    CHECK(sol_compilation_compile_text(unlimited, "limited.sol", larger)
+        == SOL_COMPILATION_SUCCEEDED);
+    CHECK(sol_compilation_resource_limit(unlimited) == NULL);
+    CHECK(sol_compilation_resource_limit(NULL) == NULL);
+    sol_compilation_free(unlimited);
+
     limits = defaults;
     limits.directory_depth = 0;
     SolCompilationSession *session = sol_compilation_create_with_limits(&limits);
@@ -883,6 +929,183 @@ static void test_resource_limits(void) {
     sol_compilation_free(session);
 }
 
+/* Compiles source with no diagnostics and runs its test declarations. */
+static void check_tests_pass(const char *source, size_t expected) {
+    SolCompilationSession *session = sol_compilation_create();
+    CHECK(session != NULL);
+    SolCompilationOutcome outcome
+        = sol_compilation_compile_text(session, "accepted.sol", source);
+    CHECK(outcome == SOL_COMPILATION_SUCCEEDED);
+    CHECK(sol_compilation_diagnostic_count(session) == 0);
+    SolValidatedIr *validated = NULL;
+    if (outcome == SOL_COMPILATION_SUCCEEDED) {
+        CHECK(sol_compilation_take_ir(session, &validated) == SOL_COMPILATION_SUCCEEDED);
+    }
+    sol_compilation_free(session);
+    size_t passed = 0;
+    for (size_t id = 0; id < sol_validated_ir_definition_count(validated); ++id) {
+        SolValidatedDefinitionView test;
+        if (!sol_validated_ir_definition_at(validated, id, &test)
+            || test.kind != SOL_VALIDATED_DEFINITION_TEST) continue;
+        SolInterpreterRequest request = {
+            .callable = test.callable, .definition = SOL_IR_NONE,
+            .contracts = SOL_INTERPRETER_CONTRACTS_CHECK, .test_entry = true,
+        };
+        SolInterpreterResult result;
+        if (sol_validated_ir_interpret(validated, &request, &result)
+            && result.value.kind == SOL_INTERPRETER_VALUE_BOOL
+            && result.value.as.boolean) ++passed;
+        sol_interpreter_result_free(&result);
+    }
+    CHECK(passed == expected);
+    sol_validated_ir_free(validated);
+}
+
+static void test_front_end_regressions(void) {
+    /* A trait needs no implementation to be a valid program. */
+    check_tests_pass(
+        "module t\n\n"
+        "trait Marker { function mark(self: Self) -> Bool effects { pure } }\n", 0);
+    check_tests_pass(
+        "module interfaces\n"
+        "public trait Display {\n"
+        "    function display(self: Self) -> Text effects { pure }\n"
+        "    function pair(self: Self, other: Self) -> (Int64, Option<Text>) effects { pure }\n"
+        "}\n", 0);
+    check_rejected(
+        "module t\n"
+        "trait Marker { function mark(self: Self) -> Missing effects { pure } }\n",
+        "SOL-TYPE-009");
+
+    /* '_' separators are part of integer literals; range errors are diagnostics. */
+    check_tests_pass(
+        "module literals\n"
+        "function thousand() -> Int64 { return 1_000 }\n"
+        "test \"separator\" thousand() == 1000 && 1_0_0 == 100 && 0_ == 0\n"
+        "test \"maximum\" 9_223_372_036_854_775_807 == 9223372036854775807\n"
+        "test \"contract literal\" guarded(2_000) == 2000\n"
+        "function guarded(value: Int64) -> Int64 requires { value >= 1_000 } { return value }\n",
+        3);
+    check_rejected(
+        "module literals\n"
+        "function big() -> Int64 { return 9223372036854775808 }\n",
+        "SOL-TYPE-029");
+    check_rejected(
+        "module literals\n"
+        "function big() -> Int64 { return 99_999_999_999_999_999_999_999 }\n",
+        "SOL-TYPE-029");
+
+    /* Entry typing does not depend on which command compiles the package. */
+    check_tests_pass(
+        "module scalar\n"
+        "@entry public function launch(price: Int64, quantity: Int64) -> Int64 "
+        "effects { pure } { return price * quantity }\n"
+        "test \"callable\" launch(6, 7) == 42\n", 1);
+    check_tests_pass(
+        "module scalar\n"
+        "@entry public function launch(value: Int64) -> Int64 effects { pure } { return value }\n",
+        0);
+    check_rejected(
+        "module scalar\n"
+        "@entry public function launch(a: Int64, b: Int64, c: Int64) -> Int64 "
+        "effects { pure } { return a + b + c }\n",
+        "SOL-ENTRY-003");
+    check_rejected(
+        "module scalar\n"
+        "@entry public function launch(value: borrow Int64) -> Int64 "
+        "effects { pure } { return 1 }\n",
+        "SOL-ENTRY-003");
+    check_rejected(
+        "module scalar\n"
+        "capability Console {}\n"
+        "@entry public function launch(value: Int64, console: capability Console) -> Int64 "
+        "effects { pure } { return value }\n",
+        "SOL-ENTRY-003");
+
+    /* A statement 'if' may omit 'else'; it then means 'else { () }'. */
+    check_tests_pass(
+        "module branches\n"
+        "function classify(n: Int64) -> Int64 effects { pure } {\n"
+        "    var result = 0\n"
+        "    if n > 10 {\n"
+        "        result = 2\n"
+        "    } else if n > 5 {\n"
+        "        result = 1\n"
+        "    }\n"
+        "    if n < 0 { return -1 }\n"
+        "    if n == 7 { result += 100 }\n"
+        "    return result\n"
+        "}\n"
+        "function tail(flag: Bool) -> () effects { pure } {\n"
+        "    if flag { () }\n"
+        "}\n"
+        "function explicit(n: Int64) -> Int64 effects { pure } {\n"
+        "    var result = 0\n"
+        "    if n > 10 { result = 2 } else if n > 5 { result = 1 } else { () }\n"
+        "    if n < 0 { return -1 } else { () }\n"
+        "    if n == 7 { result += 100 } else { () }\n"
+        "    return result\n"
+        "}\n"
+        "test \"plain\" classify(3) == 0 && explicit(3) == 0\n"
+        "test \"else if\" classify(6) == 1 && explicit(6) == 1\n"
+        "test \"then\" classify(11) == 2 && explicit(11) == 2\n"
+        "test \"return\" classify(-4) == -1 && explicit(-4) == -1\n"
+        "test \"compound\" classify(7) == 101 && explicit(7) == 101\n"
+        "test \"tail\" tail(true) == () && tail(false) == ()\n", 6);
+    check_rejected(
+        "module branches\n"
+        "function value(n: Int64) -> Int64 effects { pure } {\n"
+        "    let chosen = if n > 0 { 1 }\n"
+        "    return chosen\n"
+        "}\n",
+        "SOL-PARSE-012");
+    check_rejected(
+        "module branches\n"
+        "function value(n: Int64) -> Int64 effects { pure } {\n"
+        "    return if n > 0 { 1 }\n"
+        "}\n",
+        "SOL-PARSE-012");
+    check_rejected(
+        "module branches\n"
+        "function value(n: Int64) -> Int64 effects { pure } {\n"
+        "    if n > 0 { 1 }\n"
+        "    return 0\n"
+        "}\n",
+        "SOL-TYPE-008");
+    check_rejected(
+        "module branches\n"
+        "function value(n: Int64) -> Int64 effects { pure } {\n"
+        "    if n > 0 { 1 }\n"
+        "}\n",
+        "SOL-TYPE-008");
+
+    /* Loops need no termination measure, in total functions included. */
+    check_tests_pass(
+        "module loops\n"
+        "function count(limit: Int64) -> Int64 effects { pure } {\n"
+        "    var index = 0\n"
+        "    while index < limit { index += 1 }\n"
+        "    loop {\n"
+        "        if index >= limit * 2 { break }\n"
+        "        index += 1\n"
+        "    }\n"
+        "    return index\n"
+        "}\n"
+        "function measured(limit: Int64) -> Int64 effects { pure } {\n"
+        "    var index = 0\n"
+        "    while index < limit invariant { index >= 0 } decreases { limit - index } "
+        "{ index += 1 }\n"
+        "    return index\n"
+        "}\n"
+        "test \"unmeasured\" count(50) == 100\n"
+        "test \"measured\" measured(50) == 50\n", 2);
+    check_rejected(
+        "module loops\n"
+        "function count(flag: Bool) -> () effects { pure } "
+        "{ while flag decreases { flag } { continue } }\n",
+        "SOL-CONTRACT-001");
+}
+
 int main(void) {
     SOL_TEST_RUN(test_text_success_and_transfer());
     SOL_TEST_RUN(test_rejections_and_failure_teardown());
@@ -894,6 +1117,7 @@ int main(void) {
     SOL_TEST_RUN(test_source_bytes_validation_and_retry());
     SOL_TEST_RUN(test_paths_and_scopes());
     SOL_TEST_RUN(test_resource_limits());
+    SOL_TEST_RUN(test_front_end_regressions());
     if (failures != 0) {
         fprintf(stderr, "%d compilation test%s failed\n",
             failures, failures == 1 ? "" : "s");

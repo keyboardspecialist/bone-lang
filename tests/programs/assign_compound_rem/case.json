@@ -13,14 +13,14 @@
       "i64": [42, 0],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] assign_compound_rem/main.sol:137: integer division by zero\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] assign_compound_rem/main.sol:6:5: integer division by zero\n"
     },
     {
       "name": "overflow",
       "i64": [-9223372036854775808, -1],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] assign_compound_rem/main.sol:137: checked Int64 arithmetic overflow\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] assign_compound_rem/main.sol:6:5: checked Int64 arithmetic overflow\n"
     }
   ]
 }

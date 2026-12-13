@@ -13,7 +13,7 @@
       "i64": [0, 0],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-REACHED-UNREACHABLE] fail_unreachable/main.sol:165: execution reached an unreachable statement\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-REACHED-UNREACHABLE] fail_unreachable/main.sol:8:9: execution reached an unreachable statement\n"
     },
     {
       "name": "reached_json",

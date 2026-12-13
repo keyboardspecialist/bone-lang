@@ -5,7 +5,7 @@
       "name": "human",
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] cli_panic/panic.sol:82: boom\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] cli_panic/panic.sol:5:5: boom\n"
     },
     {
       "name": "json",

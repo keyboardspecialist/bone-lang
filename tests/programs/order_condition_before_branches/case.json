@@ -6,21 +6,21 @@
       "i64": [0, 0],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] order_condition_before_branches/main.sol:134: integer division by zero\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] order_condition_before_branches/main.sol:5:8: integer division by zero\n"
     },
     {
       "name": "then_fails",
       "i64": [1, 0],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] order_condition_before_branches/main.sol:155: integer division by zero\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] order_condition_before_branches/main.sol:5:29: integer division by zero\n"
     },
     {
       "name": "else_fails",
       "i64": [-1, 0],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] order_condition_before_branches/main.sol:183: integer division by zero\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] order_condition_before_branches/main.sol:5:57: integer division by zero\n"
     },
     {
       "name": "fine",

@@ -20,6 +20,10 @@ case.json:
           "config": {"mode": "e6"},   --config=KEY=VALUE pairs
           "args": ["fixture"],        program arguments after "--"
           "json": false,              pass --diagnostic-format=json
+          "max_depth": 128,           --max-depth=N
+          "max_steps": 1000,          --max-steps=N
+          "interpreter_only": false,  skip the Wasm comparison for this run (step
+                                      limits count different units per back end)
           "status": 0,                expected exit status
           "stdout": "250\\n",          expected output, when it fits on one line;
           "stderr": ""                longer output lives in <name>.stdout/.stderr
@@ -84,6 +88,10 @@ def command(sol, case, run, wasm):
         argv.append("--wasm")
     if run.get("json"):
         argv.append("--diagnostic-format=json")
+    if "max_depth" in run:
+        argv.append(f"--max-depth={run['max_depth']}")
+    if "max_steps" in run:
+        argv.append(f"--max-steps={run['max_steps']}")
     argv += [f"--config={key}={value}" for key, value in run.get("config", {}).items()]
     argv += [f"--i64={value}" for value in run.get("i64", [])]
     argv.append(path)
@@ -184,7 +192,7 @@ def check_case(sol, case, wasm, unsupported, update):
             want = expected(case, run)
             if want != interpreted:
                 failures.append(describe(f"{run['name']} (interpreter)", want, interpreted))
-        if not wasm:
+        if not wasm or run.get("interpreter_only"):
             continue
         compiled = execute(sol, case, run, wasm=True)
         if compiled == interpreted:

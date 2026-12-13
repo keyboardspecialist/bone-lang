@@ -5,7 +5,7 @@
       "name": "human",
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] cli_contract_failure/contract_failure.sol:95: requires contract was not satisfied\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] cli_contract_failure/contract_failure.sol:6:12: requires contract was not satisfied\n"
     },
     {
       "name": "json",

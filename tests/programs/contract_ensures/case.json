@@ -20,7 +20,7 @@
       "i64": [-5, 10],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] contract_ensures/main.sol:137: ensures contract was not satisfied\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] contract_ensures/main.sol:6:5: ensures contract was not satisfied\n"
     },
     {
       "name": "violated_json",

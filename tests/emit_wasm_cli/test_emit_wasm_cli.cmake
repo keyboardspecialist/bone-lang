@@ -28,6 +28,10 @@ function(run_case name expected)
     if(NOT "${result}" STREQUAL "${expected}" OR NOT out STREQUAL "")
         message(FATAL_ERROR "${name}: exit=${result}, stdout=${out}, stderr=${err}")
     endif()
+    # The host-ABI evidence trace is test-hook opt-in and never a CLI output.
+    if(err MATCHES "H37\t")
+        message(FATAL_ERROR "${name}: evidence trace leaked to stderr: ${err}")
+    endif()
     set("${name}_error" "${err}" PARENT_SCOPE)
 endfunction()
 
@@ -40,20 +44,29 @@ file(WRITE "${TEST_DIR}/scalar/main.sol"
     "module example.scalar\n@entry\npublic function launch(n: Int64) -> Int64 effects { pure } { return n }\n")
 execute_process(COMMAND "${SOL_EXECUTABLE}" run "${TEST_DIR}/scalar"
     RESULT_VARIABLE run_result OUTPUT_VARIABLE run_output ERROR_VARIABLE run_error)
-if(NOT "${run_result}" STREQUAL "1" OR NOT run_output STREQUAL ""
-    OR NOT run_error MATCHES "SOL-ENTRY-003")
-    message(FATAL_ERROR "scalar sol run must reject: ${run_result} ${run_output} ${run_error}")
+if(NOT "${run_result}" STREQUAL "2" OR NOT run_output STREQUAL ""
+    OR NOT run_error STREQUAL "sol: entrypoint 'launch' takes 1 Int64 argument; pass each as --i64=VALUE\n")
+    message(FATAL_ERROR "scalar sol run without --i64 must be a usage error: ${run_result} ${run_output} ${run_error}")
 endif()
 file(MAKE_DIRECTORY "${TEST_DIR}/price")
 file(WRITE "${TEST_DIR}/price/main.sol"
     "module example.price\n@entry\npublic function launch(price: Int64, quantity: Int64) -> Int64 effects { pure } { return price * quantity }\n")
-foreach(command IN ITEMS run check)
-    execute_process(COMMAND "${SOL_EXECUTABLE}" "${command}" "${TEST_DIR}/price"
-        RESULT_VARIABLE result OUTPUT_VARIABLE out ERROR_VARIABLE err)
-    if(NOT "${result}" STREQUAL "1" OR NOT out STREQUAL "" OR NOT err MATCHES "SOL-ENTRY-003")
-        message(FATAL_ERROR "two-input sol ${command} must reject: ${result} ${out} ${err}")
-    endif()
-endforeach()
+execute_process(COMMAND "${SOL_EXECUTABLE}" run "${TEST_DIR}/price"
+    RESULT_VARIABLE result OUTPUT_VARIABLE out ERROR_VARIABLE err)
+if(NOT "${result}" STREQUAL "2" OR NOT out STREQUAL ""
+    OR NOT err STREQUAL "sol: entrypoint 'launch' takes 2 Int64 arguments; pass each as --i64=VALUE\n")
+    message(FATAL_ERROR "two-input sol run without --i64 must be a usage error: ${result} ${out} ${err}")
+endif()
+execute_process(COMMAND "${SOL_EXECUTABLE}" check "${TEST_DIR}/price"
+    RESULT_VARIABLE result OUTPUT_VARIABLE out ERROR_VARIABLE err)
+if(NOT "${result}" STREQUAL "0" OR NOT err STREQUAL "" OR NOT out MATCHES "^checked ")
+    message(FATAL_ERROR "two-input sol check must accept the scalar entry: ${result} ${out} ${err}")
+endif()
+execute_process(COMMAND "${SOL_EXECUTABLE}" run --i64=6 --i64=7 "${TEST_DIR}/price"
+    RESULT_VARIABLE result OUTPUT_VARIABLE out ERROR_VARIABLE err)
+if(NOT "${result}" STREQUAL "0" OR NOT out STREQUAL "42\n" OR NOT err STREQUAL "")
+    message(FATAL_ERROR "two-input sol run with --i64 mismatch: ${result} ${out} ${err}")
+endif()
 run_case(usage 2 "${valid}")
 run_case(option_operand 2 --bad -o "${output}")
 run_case(stdout_operand 2 "${valid}" -o -)

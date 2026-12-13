@@ -13,21 +13,21 @@
       "i64": [-10, 3],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] contract_on_entry/main.sol:122: requires contract was not satisfied\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] contract_on_entry/main.sol:5:12: requires contract was not satisfied\n"
     },
     {
       "name": "ensures_violated",
       "i64": [3, 10],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] contract_on_entry/main.sol:141: ensures contract was not satisfied\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] contract_on_entry/main.sol:6:11: ensures contract was not satisfied\n"
     },
     {
       "name": "ensures_violated_above",
       "i64": [3, -10],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] contract_on_entry/main.sol:141: ensures contract was not satisfied\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] contract_on_entry/main.sol:6:11: ensures contract was not satisfied\n"
     }
   ]
 }

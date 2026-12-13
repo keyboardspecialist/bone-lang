@@ -13,14 +13,14 @@
       "i64": [9223372036854775807, 2],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] assign_compound_mul/main.sol:137: checked Int64 arithmetic overflow\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] assign_compound_mul/main.sol:6:5: checked Int64 arithmetic overflow\n"
     },
     {
       "name": "minus_one_times_min",
       "i64": [-1, -9223372036854775808],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] assign_compound_mul/main.sol:137: checked Int64 arithmetic overflow\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] assign_compound_mul/main.sol:6:5: checked Int64 arithmetic overflow\n"
     },
     {
       "name": "zero",

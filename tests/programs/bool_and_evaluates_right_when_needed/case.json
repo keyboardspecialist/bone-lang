@@ -6,7 +6,7 @@
       "i64": [1, 0],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] bool_and_evaluates_right_when_needed/main.sol:148: integer division by zero\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] bool_and_evaluates_right_when_needed/main.sol:5:17: integer division by zero\n"
     },
     {
       "name": "right_skipped",

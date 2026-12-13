@@ -20,14 +20,14 @@
       "i64": [9223372036854775807, 1],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] arith_add/main.sol:116: checked Int64 arithmetic overflow\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] arith_add/main.sol:5:12: checked Int64 arithmetic overflow\n"
     },
     {
       "name": "overflow_low",
       "i64": [-9223372036854775808, -1],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] arith_add/main.sol:116: checked Int64 arithmetic overflow\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] arith_add/main.sol:5:12: checked Int64 arithmetic overflow\n"
     },
     {
       "name": "extremes_cancel",

@@ -27,7 +27,7 @@
       "i64": [21, 0],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] call_recursion_factorial/main.sol:148: checked Int64 arithmetic overflow\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] call_recursion_factorial/main.sol:4:46: checked Int64 arithmetic overflow\n"
     },
     {
       "name": "ten",

@@ -5,7 +5,7 @@
       "name": "human",
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] entry_unit_with_failure/main.sol:115: value is too large\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] entry_unit_with_failure/main.sol:4:20: value is too large\n"
     },
     {
       "name": "json",

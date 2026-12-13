@@ -24,26 +24,32 @@ typedef struct SolWasmCliProgram SolWasmCliProgram;
  */
 bool sol_wasm_cli_enabled(const char *command);
 
-/* `sol build <file.sol|package-directory> -o <out.wasm>`; returns the exit status. */
-int sol_wasm_cli_build(int argc, char **argv);
+/*
+ * `sol build <file.sol|package-directory> -o <out.wasm>`; returns the exit
+ * status. call_depth_limit is the limit a host gets unless it sets its own.
+ */
+int sol_wasm_cli_build(int argc, char **argv, size_t call_depth_limit);
 
 /*
- * Compiles the validated program's entry point. On failure the diagnostics
- * have been rendered (human on stderr, JSON on stdout) and false is returned.
+ * Compiles the validated program's entry point; call_depth_limit becomes the
+ * module's built-in limit. On failure the diagnostics have been rendered
+ * (human on stderr, JSON on stdout) and false is returned.
  */
 bool sol_wasm_cli_compile(
     const SolValidatedIr *validated,
     bool json,
+    size_t call_depth_limit,
     SolWasmCliProgram **program
 );
 void sol_wasm_cli_program_free(SolWasmCliProgram *program);
 
-/* Counterpart of sol_validated_ir_interpret_run_i64. */
+/* Counterpart of sol_validated_ir_interpret_run_i64_limited. */
 bool sol_wasm_cli_run_i64(
     const SolWasmCliProgram *program,
     const SolValidatedIr *validated,
     const int64_t *values,
     size_t count,
+    const SolInterpreterRequest *budget,
     SolInterpreterResult *result
 );
 

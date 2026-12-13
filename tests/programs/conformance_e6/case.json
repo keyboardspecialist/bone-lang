@@ -14,7 +14,7 @@
       "config": {"mode": "panic"},
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] conformance_e6/core.sol:1766: conformance failure\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] conformance_e6/core.sol:68:5: conformance failure\n"
     },
     {
       "name": "wrong_argument",

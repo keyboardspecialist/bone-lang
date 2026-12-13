@@ -6,21 +6,21 @@
       "i64": [1, 0],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] order_binary_failure_kinds/main.sol:134: checked Int64 arithmetic overflow\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] order_binary_failure_kinds/main.sol:5:13: checked Int64 arithmetic overflow\n"
     },
     {
       "name": "division",
       "i64": [0, 0],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] order_binary_failure_kinds/main.sol:161: integer division by zero\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] order_binary_failure_kinds/main.sol:5:40: integer division by zero\n"
     },
     {
       "name": "overflow_in_sum",
       "i64": [0, 4],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] order_binary_failure_kinds/main.sol:134: checked Int64 arithmetic overflow\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] order_binary_failure_kinds/main.sol:5:13: checked Int64 arithmetic overflow\n"
     }
   ]
 }

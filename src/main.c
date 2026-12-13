@@ -16,6 +16,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <inttypes.h>
+#include <pthread.h>
 #include <signal.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -29,8 +30,8 @@ static void sol_print_usage(FILE *stream) {
         "usage: sol check [--diagnostic-format=human|json] <file.sol|package-directory>\n"
         "       sol inspect <file.sol|package-directory>\n"
         "       sol effects [--diagnostic-format=human|json] <file.sol|package-directory>\n"
-        "       sol test [--diagnostic-format=human|json] <file.sol|package-directory>\n"
-        "       sol run [--wasm] [--diagnostic-format=human|json] [--config=KEY=VALUE | --i64=VALUE ...] <file.sol|package-directory> [-- arguments...]\n"
+        "       sol test [--diagnostic-format=human|json] [--max-steps=N] [--max-depth=N] <file.sol|package-directory>\n"
+        "       sol run [--wasm] [--diagnostic-format=human|json] [--max-steps=N] [--max-depth=N] [--config=KEY=VALUE | --i64=VALUE ...] <file.sol|package-directory> [-- arguments...]\n"
         "       sol build <file.sol|package-directory> -o <out.wasm>\n"
         "       sol emit-wasm [--represented] <package-directory> -o <file>\n"
         "       sol emit-wasm --max-steps=N <package-directory> -o <file>\n"
@@ -546,6 +547,33 @@ static int sol_cli_infrastructure_failure(
     return 1;
 }
 
+/* Explains a compilation that stopped without a source diagnostic to blame:
+   the exhausted compiler resource limit when there is one, else memory. */
+static void sol_render_resource_failure(
+    const SolCompilationSession *session, const char *path, bool json
+) {
+    char message[160];
+    const char *limit = sol_compilation_resource_limit(session);
+    if (limit == NULL) {
+        snprintf(message, sizeof(message),
+            "compilation stopped because the compiler ran out of memory");
+    } else {
+        snprintf(message, sizeof(message),
+            "compilation stopped at a compiler resource limit: %s", limit);
+    }
+    if (json) sol_render_cli_error(stdout, "infrastructure", message, path);
+    else fprintf(stderr, "sol: %s\n", message);
+}
+
+static void sol_render_failure_diagnostics_human(
+    const SolCompilationSession *session, const char *path
+) {
+    (void)sol_compilation_diagnostics_render_human(stderr, session);
+    if (sol_compilation_resource_limit(session) != NULL) {
+        sol_render_resource_failure(session, path, false);
+    }
+}
+
 static int sol_check_path(const char *path, bool json) {
     SolCompilationSession *session = sol_compilation_create();
     if (session == NULL) {
@@ -566,16 +594,15 @@ static int sol_check_path(const char *path, bool json) {
         sol_render_cli_error(stdout, "load", error, path);
     } else if (json && outcome == SOL_COMPILATION_RESOURCE_FAILED
         && summary.diagnostic_count == 0) {
-        sol_render_cli_error(stdout, "infrastructure",
-            "compilation stopped because the compiler ran out of memory", path);
+        sol_render_resource_failure(session, path, true);
     } else if (json) {
         (void)sol_compilation_diagnostics_render_json(stdout, session);
     } else if (outcome == SOL_COMPILATION_LOAD_FAILED) {
         fprintf(stderr, "sol: %s\n", error);
     } else if (summary.diagnostic_count != 0) {
-        (void)sol_compilation_diagnostics_render_human(stderr, session);
+        sol_render_failure_diagnostics_human(session, path);
     } else if (outcome != SOL_COMPILATION_SUCCEEDED) {
-        fputs("sol: compilation stopped because the compiler ran out of memory\n", stderr);
+        sol_render_resource_failure(session, path, false);
     } else if (summary.is_directory) {
         printf("checked %s: %zu file%s, %zu declaration%s\n", path,
             summary.file_count,
@@ -648,6 +675,79 @@ static void sol_print_json_string(FILE *stream, const char *text) {
 #define SOL_RUN_INPUT_BYTE_LIMIT 1048576
 #define SOL_RUN_CONSOLE_BYTE_LIMIT 1048576
 
+/* Deterministic `sol run` / `sol test` execution budgets. The interpreter runs
+   on a dedicated thread whose stack is sized from the call depth limit, so the
+   limit is reached before the native stack can overflow. */
+#define SOL_RUN_DEFAULT_MAX_STEPS UINT64_C(10000000000)
+#define SOL_RUN_DEFAULT_MAX_DEPTH 10000u
+#define SOL_RUN_MAX_DEPTH_LIMIT 1000000u
+#define SOL_RUN_STACK_BYTES_PER_CALL ((size_t)64 * 1024)
+#define SOL_RUN_STACK_RESERVE_BYTES ((size_t)16 * 1024 * 1024)
+
+typedef struct {
+    size_t max_steps;
+    size_t max_depth;
+} SolRunLimits;
+
+static SolRunLimits sol_run_default_limits(void) {
+    return (SolRunLimits){
+        .max_steps = SOL_RUN_DEFAULT_MAX_STEPS > SIZE_MAX
+            ? SIZE_MAX : (size_t)SOL_RUN_DEFAULT_MAX_STEPS,
+        .max_depth = SOL_RUN_DEFAULT_MAX_DEPTH,
+    };
+}
+
+static size_t sol_run_scaled_limit(size_t steps, size_t factor, size_t minimum) {
+    size_t scaled = steps > SIZE_MAX / factor ? SIZE_MAX : steps * factor;
+    return scaled < minimum ? minimum : scaled;
+}
+
+/* Value-node, text-byte, and host-call budgets are cumulative work meters like
+   the step count, so they scale with it instead of bounding a long run first. */
+static void sol_run_apply_limits(SolInterpreterRequest *request, const SolRunLimits *limits) {
+    request->limits = (SolInterpreterLimits){
+        .steps = limits->max_steps,
+        .call_depth = limits->max_depth,
+        .value_nodes = sol_run_scaled_limit(limits->max_steps, 16, 100000),
+        .text_bytes = sol_run_scaled_limit(limits->max_steps, 128, 1024 * 1024),
+        .host_calls = sol_run_scaled_limit(limits->max_steps, 1, 10000),
+    };
+    request->stack_bytes = limits->max_depth * SOL_RUN_STACK_BYTES_PER_CALL
+        + SOL_RUN_STACK_RESERVE_BYTES / 2;
+}
+
+static bool sol_run_parse_limit(const char *text, size_t maximum, size_t *value) {
+    size_t parsed = 0;
+    if (*text == '\0') return false;
+    for (; *text != '\0'; ++text) {
+        if (*text < '0' || *text > '9') return false;
+        size_t digit = (size_t)(*text - '0');
+        if (parsed > (maximum - digit) / 10) return false;
+        parsed = parsed * 10 + digit;
+    }
+    if (parsed == 0) return false;
+    *value = parsed;
+    return true;
+}
+
+/* Returns 0 when current is not a limit option, 1 when parsed, -1 when invalid. */
+static int sol_run_parse_limit_option(const char *current, SolRunLimits *limits) {
+    if (strncmp(current, "--max-steps=", 12) == 0) {
+        if (sol_run_parse_limit(current + 12, SIZE_MAX, &limits->max_steps)) return 1;
+        fputs("sol: --max-steps requires a positive decimal step count\n", stderr);
+        return -1;
+    }
+    if (strncmp(current, "--max-depth=", 12) == 0) {
+        if (sol_run_parse_limit(current + 12, SOL_RUN_MAX_DEPTH_LIMIT, &limits->max_depth)
+            && limits->max_depth <= (SIZE_MAX - SOL_RUN_STACK_RESERVE_BYTES)
+                / SOL_RUN_STACK_BYTES_PER_CALL) return 1;
+        fprintf(stderr, "sol: --max-depth requires a decimal call depth from 1 through %u\n",
+            SOL_RUN_MAX_DEPTH_LIMIT);
+        return -1;
+    }
+    return 0;
+}
+
 typedef struct {
     const char *key;
     size_t key_length;
@@ -668,6 +768,8 @@ typedef struct {
     char *console;
     size_t console_length;
     size_t console_capacity;
+    /* True when '--' was given, even with no arguments after it. */
+    bool arguments_supplied;
 } SolRunHost;
 
 static void sol_run_host_failure(
@@ -877,9 +979,9 @@ static void sol_run_render_runtime_error(
 ) {
     const char *code = sol_run_runtime_code(result->diagnostic.code);
     if (!json) {
-        fprintf(stderr, "sol: runtime error [%s] %s:%zu: %s\n",
-            code, result->diagnostic.file, result->diagnostic.file_offset,
-            result->diagnostic.message);
+        fprintf(stderr, "sol: runtime error [%s] %s:%zu:%zu: %s\n",
+            code, result->diagnostic.file, result->diagnostic.line,
+            result->diagnostic.column, result->diagnostic.message);
         return;
     }
     sol_run_json_prefix(stdout, "runtime_error", host);
@@ -945,13 +1047,11 @@ static bool sol_run_parse_i64(const char *text, int64_t *value) {
 }
 
 static int sol_run_path(const char *path, bool json, SolRunHost *host,
-    const int64_t *scalars, size_t scalar_count) {
+    const int64_t *scalars, size_t scalar_count, const SolRunLimits *limits) {
     SolCompilationSession *session = sol_compilation_create();
     if (session == NULL) return sol_cli_infrastructure_failure(path, json,
         "compilation stopped because the compiler ran out of memory");
-    SolCompilationOutcome outcome = scalar_count == 0
-        ? sol_compilation_compile_path(session, path)
-        : sol_compilation_compile_run_i64_path(session, path);
+    SolCompilationOutcome outcome = sol_compilation_compile_path(session, path);
     SolCompilationSummary summary;
     if (!sol_compilation_summary(session, &summary)) {
         sol_compilation_free(session);
@@ -961,16 +1061,15 @@ static int sol_run_path(const char *path, bool json, SolRunHost *host,
         if (json && outcome == SOL_COMPILATION_LOAD_FAILED) {
             sol_render_cli_error(stdout, "load", sol_compilation_error(session), path);
         } else if (json && summary.diagnostic_count == 0) {
-            sol_render_cli_error(stdout, "infrastructure",
-                "compilation stopped because the compiler ran out of memory", path);
+            sol_render_resource_failure(session, path, true);
         } else if (json) {
             (void)sol_compilation_diagnostics_render_json(stdout, session);
         } else if (outcome == SOL_COMPILATION_LOAD_FAILED) {
             fprintf(stderr, "sol: %s\n", sol_compilation_error(session));
         } else if (summary.diagnostic_count != 0) {
-            (void)sol_compilation_diagnostics_render_human(stderr, session);
+            sol_render_failure_diagnostics_human(session, path);
         } else {
-            fputs("sol: compilation stopped because the compiler ran out of memory\n", stderr);
+            sol_render_resource_failure(session, path, false);
         }
         sol_compilation_free(session);
         return 1;
@@ -993,17 +1092,34 @@ static int sol_run_path(const char *path, bool json, SolRunHost *host,
         sol_validated_ir_free(validated);
         return 1;
     }
+    if (scalar_count == 0
+        && sol_ir_entry_is_owned_i64_scalars(&validated->ir, entrypoint.callable)) {
+        /* A usage error: how the entry is launched does not affect its typing. */
+        fprintf(stderr,
+            "sol: entrypoint '%s' takes %zu Int64 argument%s; pass each as --i64=VALUE%s\n",
+            entrypoint.name, entrypoint.parameter_count,
+            entrypoint.parameter_count == 1 ? "" : "s",
+            host->configuration_count != 0 || host->arguments_supplied
+                ? " (--config and '--' arguments apply only to capability entrypoints)"
+                : "");
+        sol_validated_ir_free(validated);
+        return 2;
+    }
     SolWasmCliProgram *wasm_program = NULL;
-    if (host->wasm && !sol_wasm_cli_compile(validated, json, &wasm_program)) {
+    if (host->wasm && !sol_wasm_cli_compile(validated, json, limits->max_depth,
+            &wasm_program)) {
         sol_validated_ir_free(validated);
         return 1;
     }
     if (scalar_count != 0) {
+        SolInterpreterRequest budget = {0};
+        sol_run_apply_limits(&budget, limits);
         SolInterpreterResult result;
         bool executed = host->wasm
-            ? sol_wasm_cli_run_i64(wasm_program, validated, scalars, scalar_count, &result)
-            : sol_validated_ir_interpret_run_i64(
-                validated, scalars, scalar_count, &result);
+            ? sol_wasm_cli_run_i64(wasm_program, validated, scalars, scalar_count,
+                &budget, &result)
+            : sol_validated_ir_interpret_run_i64_limited(
+                validated, scalars, scalar_count, &budget, &result);
         int status = 1;
         if (!executed && result.diagnostic.code == SOL_INTERPRETER_INVALID_REQUEST) {
             sol_run_render_application_error(json, "SOL-RUN-004",
@@ -1043,6 +1159,7 @@ static int sol_run_path(const char *path, bool json, SolRunHost *host,
     SolInterpreterRequest request = {
         .contracts = SOL_INTERPRETER_CONTRACTS_CHECK,
     };
+    sol_run_apply_limits(&request, limits);
     SolInterpreterResult result;
     bool executed = host->wasm
         ? sol_wasm_cli_run_entrypoint(wasm_program, validated, registry, &request, &result)
@@ -1068,7 +1185,7 @@ static int sol_run_path(const char *path, bool json, SolRunHost *host,
     return status;
 }
 
-static int sol_test_path(const char *path, bool json) {
+static int sol_test_path(const char *path, bool json, const SolRunLimits *limits) {
     SolCompilationSession *session = sol_compilation_create();
     if (session == NULL) {
         if (json) sol_render_cli_error(stdout, "infrastructure",
@@ -1087,16 +1204,15 @@ static int sol_test_path(const char *path, bool json) {
         if (json && outcome == SOL_COMPILATION_LOAD_FAILED) {
             sol_render_cli_error(stdout, "load", sol_compilation_error(session), path);
         } else if (json && summary.diagnostic_count == 0) {
-            sol_render_cli_error(stdout, "infrastructure",
-                "compilation stopped because the compiler ran out of memory", path);
+            sol_render_resource_failure(session, path, true);
         } else if (json) {
             (void)sol_compilation_diagnostics_render_json(stdout, session);
         } else if (outcome == SOL_COMPILATION_LOAD_FAILED) {
             fprintf(stderr, "sol: %s\n", sol_compilation_error(session));
         } else if (summary.diagnostic_count != 0) {
-            (void)sol_compilation_diagnostics_render_human(stderr, session);
+            sol_render_failure_diagnostics_human(session, path);
         }
-        else fputs("sol: compilation stopped because the compiler ran out of memory\n", stderr);
+        else sol_render_resource_failure(session, path, false);
         sol_compilation_free(session);
         return 1;
     }
@@ -1128,6 +1244,7 @@ static int sol_test_path(const char *path, bool json) {
             .ir = NULL, .callable = test.callable, .definition = SOL_IR_NONE,
             .contracts = SOL_INTERPRETER_CONTRACTS_CHECK, .test_entry = true,
         };
+        sol_run_apply_limits(&request, limits);
         SolInterpreterResult result;
         bool executed = sol_validated_ir_interpret(validated, &request, &result);
         bool truth = executed && result.value.kind == SOL_INTERPRETER_VALUE_BOOL
@@ -1159,9 +1276,9 @@ static int sol_test_path(const char *path, bool json) {
             sol_print_json_string(stdout, test.name);
             printf(" (%s)", source_path);
             if (executed && !truth) fputs(": evaluated to false", stdout);
-            else if (!executed) printf(": runtime at %s:%zu: %s",
-                result.diagnostic.file, result.diagnostic.file_offset,
-                result.diagnostic.message);
+            else if (!executed) printf(": runtime at %s:%zu:%zu: %s",
+                result.diagnostic.file, result.diagnostic.line,
+                result.diagnostic.column, result.diagnostic.message);
             fputc('\n', stdout);
         }
         ++total;
@@ -1176,6 +1293,45 @@ static int sol_test_path(const char *path, bool json) {
         total, total == 1 ? "" : "s", passed, failed);
     sol_validated_ir_free(validated);
     return failed == 0 ? 0 : 1;
+}
+
+typedef struct {
+    bool testing;
+    const char *path;
+    bool json;
+    SolRunHost *host;
+    const int64_t *scalars;
+    size_t scalar_count;
+    const SolRunLimits *limits;
+    int result;
+} SolRunTask;
+
+static void *sol_run_task_main(void *opaque) {
+    SolRunTask *task = opaque;
+    task->result = task->testing
+        ? sol_test_path(task->path, task->json, task->limits)
+        : sol_run_path(task->path, task->json, task->host,
+            task->scalars, task->scalar_count, task->limits);
+    return NULL;
+}
+
+/* Runs the task on a thread whose stack covers the configured call depth. */
+static int sol_run_task_execute(SolRunTask *task) {
+    size_t stack_bytes = task->limits->max_depth * SOL_RUN_STACK_BYTES_PER_CALL
+        + SOL_RUN_STACK_RESERVE_BYTES;
+    pthread_attr_t attributes;
+    pthread_t thread;
+    bool started = false;
+    if (pthread_attr_init(&attributes) == 0) {
+        started = pthread_attr_setstacksize(&attributes, stack_bytes) == 0
+            && pthread_create(&thread, &attributes, sol_run_task_main, task) == 0;
+        (void)pthread_attr_destroy(&attributes);
+    }
+    if (!started || pthread_join(thread, NULL) != 0) {
+        return sol_cli_infrastructure_failure(task->path, task->json,
+            "cannot reserve the interpreter call stack; lower --max-depth");
+    }
+    return task->result;
 }
 
 static int sol_effects_path(const char *path, bool json) {
@@ -1197,16 +1353,15 @@ static int sol_effects_path(const char *path, bool json) {
         if (json && outcome == SOL_COMPILATION_LOAD_FAILED) {
             sol_render_cli_error(stdout, "load", sol_compilation_error(session), path);
         } else if (json && summary.diagnostic_count == 0) {
-            sol_render_cli_error(stdout, "infrastructure",
-                "compilation stopped because the compiler ran out of memory", path);
+            sol_render_resource_failure(session, path, true);
         } else if (json) {
             (void)sol_compilation_diagnostics_render_json(stdout, session);
         } else if (outcome == SOL_COMPILATION_LOAD_FAILED) {
             fprintf(stderr, "sol: %s\n", sol_compilation_error(session));
         } else if (summary.diagnostic_count != 0) {
-            (void)sol_compilation_diagnostics_render_human(stderr, session);
+            sol_render_failure_diagnostics_human(session, path);
         } else {
-            fputs("sol: compilation stopped because the compiler ran out of memory\n", stderr);
+            sol_render_resource_failure(session, path, false);
         }
         sol_compilation_free(session);
         return 1;
@@ -1247,8 +1402,7 @@ static int sol_inspect_path(const char *path) {
         sol_render_cli_error(stdout, "load", sol_compilation_error(session), path);
     } else if (outcome == SOL_COMPILATION_RESOURCE_FAILED
         && summary.diagnostic_count == 0) {
-        sol_render_cli_error(stdout, "infrastructure",
-            "compilation stopped because the compiler ran out of memory", path);
+        sol_render_resource_failure(session, path, true);
     } else if (outcome != SOL_COMPILATION_SUCCEEDED) {
         (void)sol_compilation_diagnostics_render_json(stdout, session);
     } else if (!sol_compilation_inspection_render(stdout, session)) {
@@ -1314,8 +1468,13 @@ static int sol_main(int argc, char **argv) {
         size_t configuration_bytes = 0;
         int64_t scalars[2];
         size_t scalar_count = 0;
+        SolRunLimits limits = sol_run_default_limits();
         for (int index = 2; index < argc; ++index) {
             const char *current = argv[index];
+            int limit_option = arguments_started
+                ? 0 : sol_run_parse_limit_option(current, &limits);
+            if (limit_option < 0) return 2;
+            if (limit_option > 0) continue;
             if (arguments_started) {
                 size_t length = strlen(current);
                 if (argument_count == SOL_RUN_INPUT_LIMIT
@@ -1409,6 +1568,7 @@ static int sol_main(int argc, char **argv) {
             .argument_count = argument_count,
             .configuration = configuration,
             .configuration_count = configuration_count,
+            .arguments_supplied = arguments_started,
         };
         if (argument_count != 0) {
             host.argument_values = calloc(argument_count, sizeof(*host.argument_values));
@@ -1439,7 +1599,15 @@ static int sol_main(int argc, char **argv) {
                 },
             };
         }
-        int result = sol_run_path(path, json, &host, scalars, scalar_count);
+        SolRunTask task = {
+            .path = path,
+            .json = json,
+            .host = &host,
+            .scalars = scalars,
+            .scalar_count = scalar_count,
+            .limits = &limits,
+        };
+        int result = sol_run_task_execute(&task);
         free(host.console);
         free(host.configuration_values);
         free(host.argument_values);
@@ -1463,7 +1631,11 @@ static int sol_main(int argc, char **argv) {
 
     bool json = false;
     const char *path = NULL;
+    SolRunLimits limits = sol_run_default_limits();
     for (int index = 2; index < argc; ++index) {
+        int limit_option = testing ? sol_run_parse_limit_option(argv[index], &limits) : 0;
+        if (limit_option < 0) return 2;
+        if (limit_option > 0) continue;
         if (strcmp(argv[index], "--diagnostic-format=json") == 0) {
             json = true;
         } else if (strcmp(argv[index], "--diagnostic-format=human") == 0) {
@@ -1483,7 +1655,10 @@ static int sol_main(int argc, char **argv) {
         sol_print_usage(stderr);
         return 2;
     }
-    if (testing) return sol_test_path(path, json);
+    if (testing) {
+        SolRunTask task = {.testing = true, .path = path, .json = json, .limits = &limits};
+        return sol_run_task_execute(&task);
+    }
     if (inspecting_effects) return sol_effects_path(path, json);
     return sol_check_path(path, json);
 }
@@ -1520,7 +1695,9 @@ int main(int argc, char **argv) {
         return 1;
 #endif
     }
-    if (argc >= 2 && strcmp(argv[1], "build") == 0) return sol_wasm_cli_build(argc, argv);
+    if (argc >= 2 && strcmp(argv[1], "build") == 0) {
+        return sol_wasm_cli_build(argc, argv, SOL_RUN_DEFAULT_MAX_DEPTH);
+    }
     int result = sol_main(argc, argv);
     bool output_failed = fflush(stdout) == EOF || ferror(stdout) != 0;
     return output_failed ? 1 : result;

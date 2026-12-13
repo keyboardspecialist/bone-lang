@@ -13,7 +13,7 @@
       "i64": [3, 2],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] fail_panic/main.sol:122: left operand is larger\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] fail_panic/main.sol:5:16: left operand is larger\n"
     },
     {
       "name": "panics_json",

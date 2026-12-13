@@ -1,4 +1,8 @@
-# Sol roadmap
+# Sol plan
+
+This is the one plan for the project. It says what v0.1 is, the order of work,
+and the decisions already taken. Update it in the same change that completes or
+re-scopes a step; do not keep status anywhere else.
 
 ## Goal: v0.1
 
@@ -6,38 +10,181 @@ Every program the interpreter runs also compiles to WebAssembly and behaves
 identically, and the language has enough of a data layer to write small real
 programs.
 
-Concretely, v0.1 is done when:
+v0.1 is done when:
 
 - `sol build <package> -o out.wasm` and `sol run --wasm` work for the whole
   language the interpreter supports, including console output, arguments and
   configuration;
-- the examples in `examples/` and the E6 conformance program run under both
-  back ends with the same output;
-- text can be built and inspected (concatenation, length, integer formatting),
-  and there are list and map types with iteration;
-- the fast test suite passes in the default and Wasm-enabled builds in CI.
+- the programs in `examples/` and the E6 conformance program produce the same
+  output under both back ends;
+- text can be built and inspected (concatenation, length, integer formatting
+  and parsing), and there are list and map types with iteration;
+- the fast test suite passes in the default and the Wasm-enabled build, locally
+  and in CI.
 
-## Work, in order
+## Steps
 
-1. **Wasm backend from the typed IR** — see [docs/wasm-backend.md](docs/wasm-backend.md).
-   Scalars and control flow, then aggregates and patterns, then capabilities and
-   host imports, then generics and traits. Each step is checked against the
-   interpreter by the program corpus.
-2. **Retire the old pipeline.** Once the new backend covers what `sol emit-wasm`
-   did, delete the MIR layers, the two old emitters and their tests.
-3. **Data layer.** `Text` operations and integer formatting; `List` and `Map`
-   with iteration; unwrapping distinct and refined values; validation that
-   returns `Result` instead of failing.
-4. **Language friction.** A call-site marker for `inout` arguments; evaluation
-   of named arguments in written order; effectful callbacks; capability
-   interfaces so one capability can stand in for another.
-5. **Packaging.** Path dependencies between packages; a JavaScript host shim so
-   built modules run in Node and browsers.
+| # | Step | Status |
+| --- | --- | --- |
+| 1 | Reset the repository | done |
+| 2 | Simplify tests and build | in progress |
+| 3 | Fix front-end bugs and friction | done |
+| 4 | Wasm backend from the typed IR | in progress |
+| 5 | Retire the old pipeline | after 4 |
+| 6 | Turn on the Binaryen optimizer | after 4 |
+| 7 | Data layer | after 3 and 4 |
+| 8 | Remaining language friction | after 7 |
+| 9 | Packaging | after 7 |
+| 10 | Workspace cleanup and merge to `master` | last |
+
+### 1. Reset the repository — done
+
+Work happens on `v0.1-dev`, branched from `master`. The handoff notes, status
+snapshots, execution ledger and historical PDFs are gone; `AGENTS.md`, the
+README and this plan replace them. The GitHub remote is configured as `origin`.
+
+### 2. Simplify tests and build
+
+- Remove the Python test supervisor, its self-tests and the audit runner; tests
+  are plain CTest tests with timeouts.
+- Label tests `unit`, `cli`, `wasm`, and `slow` for the heavy legacy suites.
+  `ctest -LE slow` is the everyday command and must be green.
+- Build the shipped `sol` without test hooks; tests link a hooks-enabled
+  variant of the library.
+- CI: default and sanitizer jobs on Linux, a default job on macOS, a
+  Wasm-enabled job, and a nightly job for `slow`.
+
+### 3. Fix front-end bugs and friction — done
+
+- A trait with no implementation, and integer literals with `_` or out of
+  range, no longer produce internal errors.
+- Runtime errors report `file:line:column`.
+- `sol run` and `sol test` have realistic default limits and `--max-steps` /
+  `--max-depth` flags.
+- Exceeding the compiler's memory budget reports the real cause.
+- Entry-point typing no longer depends on the subcommand.
+- `if` without `else` is allowed as a statement.
+- `decreases` and `invariant` are optional on loops.
+- `sol emit-wasm` no longer prints an internal trace.
+
+### 4. Wasm backend from the typed IR
+
+Design and ABI: [docs/wasm-backend.md](docs/wasm-backend.md). The backend
+compiles the IR the interpreter executes and mirrors the interpreter construct
+by construct. It is correct when `sol run --wasm` matches `sol run` on stdout,
+stderr and exit status for every case in `tests/programs/`.
+
+| Stage | Scope |
+| --- | --- |
+| 4.1 | Module skeleton, failure protocol, `Int64`/`Bool`/`()`, control flow, calls, contracts, `sol build`, `sol run --wasm`, the program corpus and its runner |
+| 4.2 | `Text`, records, tuples, enums, `Option`/`Result`, distinct and refined types, patterns, `?`, places, `borrow`/`inout` |
+| 4.3 | Capabilities, host imports, hosted entry points, function values, handlers |
+| 4.4 | Generics, traits, `sol test --wasm` |
+
+`tests/programs/wasm-unsupported.txt` lists what the backend cannot yet
+compile. The runner fails if a listed case starts working, so the list only
+shrinks. Step 4 is done when it is empty.
+
+### 5. Retire the old pipeline
+
+Precondition: step 4 is done, and every program the old `sol emit-wasm` tests
+compile is in the corpus and passes under the new backend.
+
+1. Tag the last commit that contains the old pipeline as `mir-pipeline-final`
+   and push the tag.
+2. Delete `src/mir*.c`, `src/wasm_scalar.c`, `src/wasm_represented.c`,
+   `src/wasm_checked_i64.c`, `src/emit_wasm_cli.c`, their headers, the
+   `sol emit-wasm` command, and their tests (`tests/mir_*`, `tests/wasm_*`,
+   the emit CLI tests, and conformance fixtures used only by them, after their
+   programs have moved into the corpus).
+3. Remove the remaining test hooks from the front end and the public headers.
+
+This removes roughly 90,000 lines of compiler and a similar amount of tests.
+The `slow` label should have nothing left in it.
+
+### 6. Turn on the Binaryen optimizer
+
+Add `-O` to `sol build` and `sol run --wasm` (Binaryen's standard pipeline).
+The corpus runs in both modes.
+
+A mid-level IR of our own is not part of v0.1. It becomes worthwhile when we
+want what Binaryen cannot do on linear memory: keeping small aggregates out of
+the heap, freeing memory when a value dies, eliding copies, and removing
+redundant contract checks. When that time comes, build a lean IR for the
+language as it then exists and lift the control-flow-graph construction from
+`src/mir.c` at the `mir-pipeline-final` tag rather than reviving the whole
+pipeline.
+
+### 7. Data layer
+
+The compiler gets an intrinsic mechanism and a small standard library written
+mostly in Sol, so the interpreter and the Wasm backend each implement only a
+handful of primitives.
+
+- **Text:** concatenation, length, integer-to-text, text-to-integer returning
+  `Option<Int64>`, ordering.
+- **`List<T>`:** an immutable value with `empty`, `push`, `length`, `get`
+  returning `Option<T>`, indexing that fails out of range, `set`, and
+  `for x in xs { … }`.
+- **`Map<K, V>`:** an immutable value with insertion-ordered iteration;
+  `empty`, `insert`, `get`, `remove`, `length`.
+- **Distinct and refined values:** read the underlying value; a validating
+  constructor that returns `Result` instead of failing.
+
+The surface syntax for each of these is a language-design decision and is
+agreed with the owner before implementation; the specification is updated in
+the same change.
+
+### 8. Remaining language friction
+
+- A call-site marker for `inout` arguments.
+- Named arguments evaluated in written order (or required to be written in
+  declaration order).
+- Effectful callbacks, so higher-order functions can take functions that use
+  capabilities.
+- Capability interfaces, so one capability can stand in for another without a
+  handler.
+
+Known smaller issues, to fix alongside:
+
+- Compile time grows quadratically with the number of functions (9,000
+  functions take about 16 s in a debug build).
+- More than 256 diagnostics prints only the limit message.
+- `sol fmt` formats `-> () effects` as `-> ()effects` and `return (` as
+  `return(`.
+- The most negative `Int64` cannot be written as a literal.
+- With `decreases` optional, a `pure` function may contain a loop that does
+  not terminate; `pure` no longer implies total.
+
+### 9. Packaging
+
+- Path dependencies between packages.
+- A JavaScript host shim so built modules run in Node and browsers.
+- Stable, documented export names and failure codes for built modules.
+
+### 10. Workspace cleanup and merge
+
+- Merge `v0.1-dev` to `master` and push, once the owner agrees.
+- Remove the previous team's linked worktrees and merged branches.
+- Move the handoff archive out of the repository's `.git` directory.
+
+## Decisions taken
+
+- **No formal validation regime.** A change is done when it works, has a test
+  and the fast suite passes. BR1 and the pinned-evidence tests are dropped.
+- **The interpreter defines the semantics**, and the Wasm backend is tested
+  against it differentially.
+- **The backend compiles the typed IR directly.** The MIR pipeline is tagged
+  and removed rather than maintained (step 5); see step 6 for when a mid-level
+  IR returns.
+- **Every value is one 64-bit slot** in the Wasm representation; aggregates are
+  immutable heap objects. Simplicity now, with unboxing left for later.
+- **Memory is bump-allocated and reset per entry call** in v0.1.
 
 ## Not in v0.1
 
 Solver-backed proofs, ghost state, units, concurrency, protocols, transactions,
-durable workflows, unsafe/FFI, a native backend, and the intent/patch tooling
-described in the specification. The specification
-(`docs/specification.typ`) describes the long-term language; the README lists
-what is implemented.
+durable workflows, unsafe/FFI, a native backend, memory reclamation within an
+entry call, and the intent/patch tooling described in the specification. The
+specification (`docs/specification.typ`) describes the long-term language; the
+README lists what is implemented.

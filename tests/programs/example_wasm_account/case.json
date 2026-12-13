@@ -20,14 +20,14 @@
       "i64": [500, -1],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] example_wasm_account/main.sol:132: ensures contract was not satisfied\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] example_wasm_account/main.sol:5:15: ensures contract was not satisfied\n"
     },
     {
       "name": "overflow",
       "i64": [9223372036854775807, 1],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] example_wasm_account/main.sol:170: checked Int64 arithmetic overflow\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] example_wasm_account/main.sol:6:12: checked Int64 arithmetic overflow\n"
     },
     {
       "name": "debit_rejected_json",

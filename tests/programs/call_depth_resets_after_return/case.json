@@ -7,6 +7,14 @@
       "status": 0,
       "stdout": "600\n",
       "stderr": ""
+    },
+    {
+      "name": "repeated_deep_calls_near_limit",
+      "i64": [120, 5],
+      "max_depth": 122,
+      "status": 0,
+      "stdout": "600\n",
+      "stderr": ""
     }
   ]
 }

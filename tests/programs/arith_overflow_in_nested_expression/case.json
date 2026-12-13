@@ -13,21 +13,21 @@
       "i64": [9223372036854775807, 1],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] arith_overflow_in_nested_expression/main.sol:143: checked Int64 arithmetic overflow\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] arith_overflow_in_nested_expression/main.sol:5:13: checked Int64 arithmetic overflow\n"
     },
     {
       "name": "left_outer",
       "i64": [4611686018427387904, 1],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] arith_overflow_in_nested_expression/main.sol:143: checked Int64 arithmetic overflow\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] arith_overflow_in_nested_expression/main.sol:5:13: checked Int64 arithmetic overflow\n"
     },
     {
       "name": "right_inner",
       "i64": [1, -9223372036854775808],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] arith_overflow_in_nested_expression/main.sol:157: checked Int64 arithmetic overflow\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] arith_overflow_in_nested_expression/main.sol:5:27: checked Int64 arithmetic overflow\n"
     }
   ]
 }
