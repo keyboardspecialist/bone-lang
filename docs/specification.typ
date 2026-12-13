@@ -159,14 +159,13 @@
   ),
 )
 
-#callout([SCOPE], [This document records the target design and bounded implemented decisions. Unless explicitly marked *IMPLEMENTED* or described as bootstrap behavior, passages and examples are proposals, not delivered guarantees. The historical September 9 baseline is `6ec4ba9` through P2.6; the distinct December 12 implementation snapshot is `fbcc776`. The feature matrix below is an older snapshot at `51f9580`; the represented CLI guide at `fbcc776` covers the newer unary slice. In a checkout older than `fbcc776`, the linked guide may predate that slice. Historical checkpoint evidence is not a fresh validation report. No M-track feature is implemented.])
+#callout([SCOPE], [This document records the target design and bounded implemented decisions. Unless explicitly marked *IMPLEMENTED* or described as bootstrap behavior, passages and examples are proposals, not delivered guarantees. The historical September 9 baseline is `6ec4ba9` through P2.6; the distinct December 12 implementation snapshot is `fbcc776`. The feature matrix below is an older snapshot at `51f9580`. Historical checkpoint evidence is not a fresh validation report. No M-track feature is implemented.])
 
 Current references, linked relative to the root PDF:
 
 - #link("TODO.md")[TODO.md: roadmap, history, and navigation to the external execution cursor]
 - #link("README.md")[README.md: project orientation]
-- #link("docs/feature-status.md")[docs/feature-status.md: implementation matrix at 51f9580]
-- #link("docs/represented-wasm-cli.md")[docs/represented-wasm-cli.md: represented emission, including the unary slice at fbcc776]
+- #link("docs/feature-status.md")[docs/feature-status.md: feature support in the interpreter and the Wasm backend]
 - #link("docs/wasm-toolchain.md")[docs/wasm-toolchain.md: toolchain and bounded scalar emission]
 - #link("docs/compiler-status.md")[docs/compiler-status.md: detailed implementation snapshot]
 - #link("docs/project-analysis.md")[docs/project-analysis.md: dated findings and experiment rationale]
@@ -1370,7 +1369,7 @@ The following profiles are long-term candidates, not implemented runtime modes o
 
 Internal P2 layout is experimental and unstable. The target `@repr(C)`, `@repr(transparent)`, and stable ABI annotations would opt into guarantees; these are not current source features. Future public native ABI packages would freeze layout, calling convention, panic policy, and allocator ownership and emit an ABI manifest.
 
-#status("FUTURE WORK", [Package manifests/dependencies and dependency-qualified identity, schema evolution tooling, compatibility reports, FFI, production WebAssembly backend breadth and runtime profiles/ABI, and ABI manifests remain absent. Opt-in `emit-wasm` writes bounded provisional modules without replacement, but establishes no adapter, stable artifact contract or ABI, or `sol build`. Executable owning IR, package-local stable top-level IDs, selected versioned inspection schemas, and experimental P2 representation/layout are already implemented; internal layouts do not establish a public ABI.])
+#status("FUTURE WORK", [Package manifests/dependencies and dependency-qualified identity, schema evolution tooling, compatibility reports, FFI, production WebAssembly backend breadth and runtime profiles/ABI, and ABI manifests remain absent. Opt-in `sol build` writes modules, but establishes no adapter or stable artifact contract or ABI. Executable owning IR, package-local stable top-level IDs, selected versioned inspection schemas, and experimental P2 representation/layout are already implemented; internal layouts do not establish a public ABI.])
 
 = AI-Native Development and Semantic Editing
 
@@ -1604,7 +1603,7 @@ An MLIR-inspired multilevel approach can preserve Sol operations until semantics
   ),
 )
 
-The C17 compiler executes its bounded core through a reference interpreter and has separate MIR/P2/P3 owners. At `fbcc776`, opt-in `emit-wasm` writes supported import-free core-Wasm modules without replacing an existing output. Default scalar emission admits zero to two owned `Int64` inputs and an `Int64` result; explicit represented emission admits a nullary entry or one owned `Int64` input with an authenticated enum-variant match in the entry image, returning `Int64`. This is not general aggregate input support. Neither mode provides a stable ABI or host adapter. P3.W1 is unperformed historical/optional proposed ABI work, not production backend completion.
+The C17 compiler executes its bounded core through a reference interpreter, and an opt-in Wasm backend compiles the same typed IR (`sol build`, `sol run --wasm`, `sol test --wasm`; see #link("docs/wasm-backend.md")[the backend design]). It provides no stable ABI or host adapter yet.
 
 == Incremental Compilation
 
@@ -1628,11 +1627,11 @@ sol audit --unsafe --capabilities --proofs
 sol patch apply change.solpatch
 ```)
 
-The target commands above are illustrative, not a supported CLI inventory or frozen target-option syntax. The implemented commands are `check`, `test`, `run`, `effects`, `inspect`, `fmt`, and `emit-wasm`; `run` uses the reference interpreter with exact hosting and CHECK contracts. Native and component build spellings describe deferred ambitions, not the Wasm emission interface.
+The target commands above are illustrative, not a supported CLI inventory or frozen target-option syntax. The implemented commands are `check`, `test`, `run`, `effects`, `inspect`, `fmt`, and `build`; `run` uses the reference interpreter with exact hosting and CHECK contracts. Native and component build spellings describe deferred ambitions, not the Wasm emission interface.
 
-The bootstrap implements `sol check`, `sol test`, `sol run`, `sol effects`, `sol inspect`, `sol fmt`, and, with the backend enabled, `sol emit-wasm`. Testing accepts one file or recursively discovered directory package and executes authored Boolean units deterministically. Application execution uses the exact hosting and CHECK policy in Section 8. Formatting accepts one file or package; `--check` reports noncanonical files and `--stdout` formats one file without writing. Effect inspection compiles the same bounded package, then deterministically reports normalized callable rows, lexical authority, and source-ordered direct, capability, method, and callback call sites from owning typed IR. Dynamic callbacks and forwarded generic method evidence remain explicitly unresolved; this bounded command result is not a stable serialization of compiler schemas or internal IR.
+The bootstrap implements `sol check`, `sol test`, `sol run`, `sol effects`, `sol inspect`, `sol fmt`, and, with the backend enabled, `sol build`. Testing accepts one file or recursively discovered directory package and executes authored Boolean units deterministically. Application execution uses the exact hosting and CHECK policy in Section 8. Formatting accepts one file or package; `--check` reports noncanonical files and `--stdout` formats one file without writing. Effect inspection compiles the same bounded package, then deterministically reports normalized callable rows, lexical authority, and source-ordered direct, capability, method, and callback call sites from owning typed IR. Dynamic callbacks and forwarded generic method evidence remain explicitly unresolved; this bounded command result is not a stable serialization of compiler schemas or internal IR.
 
-For emission, `sol emit-wasm <package> -o <new-file.wasm>` uses scalar mode; `sol emit-wasm --represented <package> -o <new-file.wasm>` explicitly selects represented mode, with no automatic fallback. The backend is off by default; setup and limits are in #link("docs/wasm-toolchain.md")[the toolchain guide] and #link("docs/represented-wasm-cli.md")[represented CLI guide]. The complete #link("examples/wasm_account/README.md")[account example] emits a two-input scalar function and calls it repeatedly from Node; its host owns balances and commits only successful results. Its `old(balance)` postcondition and unstable failure diagnostics demonstrate this bounded case, not a production account or capability adapter.
+For compilation to WebAssembly, `sol build <package> -o <out.wasm>` writes a module, and `sol run --wasm` and `sol test --wasm` execute through it. The backend is off by default; setup is in #link("docs/wasm-toolchain.md")[the toolchain guide]. The complete #link("examples/wasm_account/README.md")[account example] builds a two-input function and calls it repeatedly from Node; its host owns balances and commits only successful results. Its `old(balance)` postcondition and failure reporting demonstrate this case, not a production account or capability adapter.
 
 The supported scalar contracts include a call-free two-input entry pairing `requires { x >= 0 }` with `ensures { result >= old(x) }`; `x` is captured only after the precondition passes. This does not implement the proposed pair of a two-comparison compound precondition with a literal-result postcondition. Contracted `inout` has a separate bounded MIR/evaluator slice (one internal `inout Int64` formal, Unit result, no snapshots, whole owned caller local, success-only writeback), but no public Wasm contracted `inout` support.
 
