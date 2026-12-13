@@ -2383,44 +2383,60 @@ static void test_bounded_mutation_types(void) {
     free_compilation(&compilation);
 }
 
-static void test_termination_statement_types_and_facts(void) {
+static void test_termination_statement_types(void) {
     TestCompilation compilation;
     CHECK(compile_source(&compilation,
         "module termination_types\n"
         "function abort() -> Int64 { panic \"failed\" }\n"
-        "function prove(flag: Bool) -> Int64 { unreachable because { flag } }\n"
-        "function guard(flag: Bool) -> Int64 { require flag else { panic \"no\" } "
+        "function impossible() -> Int64 { unreachable }\n"
+        "function guard(flag: Bool) -> Int64 { require flag else { unreachable } "
             "return 1 }\n"));
     CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
     size_t unreachable_count = 0;
     for (SolStatementId statement = 0;
-        statement < compilation.types.unreachable_fact_count; ++statement) {
-        const SolUnreachableFact *fact
-            = &compilation.types.unreachable_facts[statement];
-        if (!fact->is_unreachable) continue;
-        ++unreachable_count;
-        CHECK(fact->owner == 1);
-        CHECK(fact->owner_member == SOL_AST_NONE);
-        CHECK(fact->owner_trait_method == SOL_AST_NONE);
+        statement < compilation.syntax.statement_count; ++statement) {
+        const SolStatement *entry = &compilation.syntax.statements[statement];
+        if (entry->kind == SOL_STATEMENT_UNREACHABLE) {
+            ++unreachable_count;
+            CHECK(span_text_equal(&compilation.source, entry->span, "unreachable"));
+        }
+        if (entry->kind == SOL_STATEMENT_REQUIRE) {
+            CHECK(compilation.types.expressions[
+                entry->as.require_statement.fallback_block].kind == SOL_TYPE_NEVER);
+        }
     }
-    CHECK(unreachable_count == 1);
+    CHECK(unreachable_count == 2);
+    for (SolDefId item = 0; item < compilation.syntax.item_count; ++item) {
+        const SolSyntaxItem *entry = &compilation.syntax.items[item];
+        if (entry->kind == SOL_ITEM_FUNCTION
+            && span_text_equal(&compilation.source, entry->name, "impossible")) {
+            CHECK(compilation.types.expressions[entry->body].kind == SOL_TYPE_NEVER);
+        }
+    }
     free_compilation(&compilation);
 
     CHECK(compile_source(&compilation,
         "module bad_termination_types\n"
         "function panic_type() -> () { panic 1 }\n"
-        "function proof_type() -> () { unreachable because { 1 } }\n"
         "function condition_type() -> () { require 1 else { panic \"x\" } }\n"
         "function fallback_type() -> () { require true else { () } }\n"));
     CHECK(diagnostic_count(&compilation, "SOL-TYPE-002") == 2);
     CHECK(has_diagnostic(&compilation, "SOL-TYPE-003"));
-    CHECK(has_diagnostic(&compilation, "SOL-CONTRACT-001"));
+    free_compilation(&compilation);
+
+    /* The former proof clause is not part of the language. */
+    CHECK(compile_source(&compilation,
+        "module old_proof\n"
+        "function bad() -> Int64 { unreachable because { true } }\n"));
+    CHECK(has_diagnostic(&compilation, "SOL-PARSE-001"));
     free_compilation(&compilation);
 
     CHECK(compile_source(&compilation,
-        "module unreachable_scope\n"
-        "function bad() -> () { unreachable because { hidden } let hidden = true }\n"));
-    CHECK(has_diagnostic(&compilation, "SOL-RESOLVE-002"));
+        "module because_name\n"
+        "function because(because: Int64) -> Int64 { let reason = because "
+            "return reason }\n"
+        "function caller() -> Int64 { return because(1) }\n"));
+    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
     free_compilation(&compilation);
 }
 
@@ -2626,7 +2642,7 @@ int main(void) {
     test_access_modes_are_exact();
     test_loop_types_and_reachability();
     test_loop_specification_types_scope_and_facts();
-    test_termination_statement_types_and_facts();
+    test_termination_statement_types();
     test_bounded_mutation_types();
     test_mutable_local_types_and_targets();
     if (failures != 0) {

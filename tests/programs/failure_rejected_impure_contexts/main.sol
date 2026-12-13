@@ -57,13 +57,6 @@ function in_loop(value: Int64) -> Int64 effects { fails<Problem> } {
     return count
 }
 
-function in_unreachable(value: Int64) -> Int64 effects { fails<Problem> } {
-    if value > 0 {
-        return value
-    }
-    unreachable because { try risky(value) }
-}
-
 @entry
 public function launch(a: Int64) -> Int64 effects { pure } {
     return a

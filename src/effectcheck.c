@@ -1708,7 +1708,7 @@ static bool sol_effect_validate_expression_arena(SolEffectChecker *checker) {
             : statement->kind == SOL_STATEMENT_PANIC
                 ? statement->as.panic_statement.message
             : statement->kind == SOL_STATEMENT_UNREACHABLE
-                ? statement->as.unreachable_statement.proof
+                ? SOL_AST_NONE
             : statement->kind == SOL_STATEMENT_REQUIRE
                 ? statement->as.require_statement.fallback_block
                 : statement->as.expression;
@@ -1716,7 +1716,8 @@ static bool sol_effect_validate_expression_arena(SolEffectChecker *checker) {
             || statement->kind == SOL_STATEMENT_VAR;
         bool loop_exit = statement->kind == SOL_STATEMENT_BREAK
             || statement->kind == SOL_STATEMENT_CONTINUE;
-        if ((!loop_exit && value >= syntax->expression_count)
+        if ((!loop_exit && statement->kind != SOL_STATEMENT_UNREACHABLE
+                && value >= syntax->expression_count)
             || (loop_exit && statement->next != SOL_AST_NONE)
             || (loop_exit && statement->as.expression != SOL_AST_NONE)
             || (binding && statement->as.let_statement.type_id != SOL_AST_NONE
@@ -1734,20 +1735,6 @@ static bool sol_effect_validate_expression_arena(SolEffectChecker *checker) {
                             != SOL_TOKEN_SLASH_EQUAL
                         && statement->as.assignment.operator_kind
                             != SOL_TOKEN_PERCENT_EQUAL)))) return false;
-        if (statement->kind == SOL_STATEMENT_UNREACHABLE
-            && (!sol_effect_span_valid(source,
-                    statement->as.unreachable_statement.because_span)
-                || statement->as.unreachable_statement.because_span.end
-                    != statement->span.end
-                || statement->as.unreachable_statement.because_span.start
-                    <= statement->span.start
-                || statement->as.unreachable_statement.because_span.end
-                    - statement->as.unreachable_statement.because_span.start < 7
-                || !sol_effect_span_text_equal(source,
-                    (SolSpan){
-                        statement->as.unreachable_statement.because_span.start,
-                        statement->as.unreachable_statement.because_span.start + 7,
-                    }, "because"))) return false;
         if (statement->kind == SOL_STATEMENT_REQUIRE
             && (statement->as.require_statement.condition >= syntax->expression_count
                 || syntax->expressions[value].kind != SOL_EXPR_BLOCK)) return false;
@@ -2371,7 +2358,7 @@ static bool sol_effect_build_expression_owners(SolEffectChecker *checker) {
                             : current->kind == SOL_STATEMENT_PANIC
                                 ? current->as.panic_statement.message
                             : current->kind == SOL_STATEMENT_UNREACHABLE
-                                ? current->as.unreachable_statement.proof
+                                ? SOL_AST_NONE
                             : current->kind == SOL_STATEMENT_REQUIRE
                                 ? current->as.require_statement.fallback_block
                                 : current->as.expression;
@@ -2571,14 +2558,15 @@ static SolProvenanceId sol_effect_block_origin(
             : current->kind == SOL_STATEMENT_PANIC
                 ? current->as.panic_statement.message
             : current->kind == SOL_STATEMENT_UNREACHABLE
-                ? current->as.unreachable_statement.proof
+                ? SOL_AST_NONE
             : current->kind == SOL_STATEMENT_REQUIRE
                 ? current->as.require_statement.fallback_block
                 : current->as.expression;
         if (value_id == SOL_AST_NONE) {
             if (!terminated) result = SOL_PROVENANCE_NONE;
             if (!terminated && (current->kind == SOL_STATEMENT_BREAK
-                    || current->kind == SOL_STATEMENT_CONTINUE)) {
+                    || current->kind == SOL_STATEMENT_CONTINUE
+                    || current->kind == SOL_STATEMENT_UNREACHABLE)) {
                 terminated = true;
             }
             statement = current->next;
@@ -2595,7 +2583,6 @@ static SolProvenanceId sol_effect_block_origin(
             terminated = current->kind == SOL_STATEMENT_RETURN
                 || current->kind == SOL_STATEMENT_PANIC
                 || current->kind == SOL_STATEMENT_FAIL
-                || current->kind == SOL_STATEMENT_UNREACHABLE
                 || (current->kind != SOL_STATEMENT_REQUIRE
                     && value.kind == SOL_TYPE_NEVER);
         }
@@ -3031,7 +3018,7 @@ static void sol_effect_push_expression_provenance_dependencies(
                 : current->kind == SOL_STATEMENT_PANIC
                     ? current->as.panic_statement.message
                 : current->kind == SOL_STATEMENT_UNREACHABLE
-                    ? current->as.unreachable_statement.proof
+                    ? SOL_AST_NONE
                 : current->kind == SOL_STATEMENT_REQUIRE
                     ? current->as.require_statement.fallback_block
                     : current->as.expression;
@@ -3648,7 +3635,6 @@ static bool sol_effect_validate_inputs(SolEffectChecker *checker) {
         || types->representation_count != syntax->item_count
         || types->construction_count != syntax->expression_count
         || types->loop_fact_count != syntax->statement_count
-        || types->unreachable_fact_count != syntax->statement_count
         || ((types->function_coercion_count == 0)
             != (types->function_coercion_capacity == 0))
         || (types->expression_count != 0 && types->expressions == NULL)
@@ -3690,9 +3676,7 @@ static bool sol_effect_validate_inputs(SolEffectChecker *checker) {
             && types->implementation_targets == NULL)
         || (types->representation_count != 0 && types->representations == NULL)
         || (types->construction_count != 0 && types->constructions == NULL)
-        || (types->loop_fact_count != 0 && types->loop_facts == NULL)
-        || (types->unreachable_fact_count != 0
-            && types->unreachable_facts == NULL)) {
+        || (types->loop_fact_count != 0 && types->loop_facts == NULL)) {
         return false;
     }
     if (!sol_syntax_contracts_validate(source, syntax)

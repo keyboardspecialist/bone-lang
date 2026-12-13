@@ -2247,53 +2247,8 @@ static SolStatementId sol_parser_statement(SolParser *parser) {
                 : parser->tree->expressions[error].span.end,
         };
     } else if (sol_parser_match(parser, SOL_TOKEN_UNREACHABLE)) {
-        SolToken because = sol_parser_current(parser);
-        sol_parser_expect(parser, SOL_TOKEN_BECAUSE,
-            "expected 'because' after 'unreachable'");
-        SolToken opening = sol_parser_current(parser);
-        SolExprId proof = SOL_AST_NONE;
-        if (sol_parser_expect(parser, SOL_TOKEN_LEFT_BRACE,
-                "expected a proof clause after 'because'")) {
-            if (sol_parser_kind(parser) == SOL_TOKEN_RIGHT_BRACE) {
-                sol_parser_error(parser, "SOL-PARSE-023", sol_parser_current(parser),
-                    "an unreachable proof clause requires exactly one expression");
-            } else if (sol_parser_kind(parser) != SOL_TOKEN_EOF) {
-                bool previous_suppression = parser->suppress_record_literal;
-                parser->suppress_record_literal = true;
-                proof = sol_parser_expression(parser, 1);
-                parser->suppress_record_literal = previous_suppression;
-            }
-            if (sol_parser_kind(parser) != SOL_TOKEN_RIGHT_BRACE
-                && sol_parser_kind(parser) != SOL_TOKEN_EOF) {
-                sol_parser_error(parser, "SOL-PARSE-023", sol_parser_current(parser),
-                    "an unreachable proof clause contains exactly one expression");
-                size_t brace_depth = 0;
-                while (sol_parser_kind(parser) != SOL_TOKEN_EOF) {
-                    if (sol_parser_kind(parser) == SOL_TOKEN_LEFT_BRACE) {
-                        ++brace_depth;
-                    } else if (sol_parser_kind(parser) == SOL_TOKEN_RIGHT_BRACE) {
-                        if (brace_depth == 0) break;
-                        --brace_depth;
-                    }
-                    sol_parser_advance(parser);
-                }
-            }
-        }
-        SolToken closing = sol_parser_current(parser);
-        sol_parser_expect(parser, SOL_TOKEN_RIGHT_BRACE,
-            "expected '}' after unreachable proof");
         statement.kind = SOL_STATEMENT_UNREACHABLE;
-        statement.as.unreachable_statement.proof = proof;
-        statement.as.unreachable_statement.because_span = (SolSpan){
-            .start = because.span.start,
-            .end = closing.kind == SOL_TOKEN_RIGHT_BRACE
-                ? closing.span.end : opening.span.end,
-        };
-        statement.span = (SolSpan){
-            .start = start.span.start,
-            .end = closing.kind == SOL_TOKEN_RIGHT_BRACE
-                ? closing.span.end : start.span.end,
-        };
+        statement.span = start.span;
     } else if (sol_parser_match(parser, SOL_TOKEN_REQUIRE)) {
         bool previous_suppression = parser->suppress_record_literal;
         parser->suppress_record_literal = true;

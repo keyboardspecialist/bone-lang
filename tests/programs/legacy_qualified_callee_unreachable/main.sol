@@ -3,7 +3,7 @@ module programs.legacy_qualified_callee_unreachable
 enum Failure { failed }
 
 function refuse() -> Int64 effects { pure } {
-    unreachable because { true }
+    unreachable
 }
 
 function checked() -> Int64 effects { fails<Failure> }

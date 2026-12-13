@@ -320,8 +320,6 @@ static bool sol_structure_statements(
                 value = current->as.fail_statement.error;
                 break;
             case SOL_STATEMENT_UNREACHABLE:
-                value = current->as.unreachable_statement.proof;
-                break;
             case SOL_STATEMENT_LOOP:
             case SOL_STATEMENT_WHILE:
             case SOL_STATEMENT_BREAK:
@@ -334,18 +332,6 @@ static bool sol_structure_statements(
                     current->as.assignment.operator_kind)
                 || !sol_structure_expression(validator, current->as.assignment.target,
                     context, depth))) return false;
-        if (current->kind == SOL_STATEMENT_UNREACHABLE) {
-            SolSpan because = current->as.unreachable_statement.because_span;
-            if (!sol_structure_span_valid(validator, because)
-                || because.start == because.end
-                || because.start < current->span.start
-                || because.end > current->span.end
-                || value >= validator->tree->expression_count
-                || validator->tree->expressions[value].span.start < because.start
-                || validator->tree->expressions[value].span.end > because.end) {
-                return false;
-            }
-        }
         if (current->kind == SOL_STATEMENT_REQUIRE) {
             SolExprId condition = current->as.require_statement.condition;
             SolExprId fallback = current->as.require_statement.fallback_block;

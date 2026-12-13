@@ -969,8 +969,6 @@ static bool sol_resolver_validate(SolResolver *resolver) {
                 value = statement->as.fail_statement.error;
                 break;
             case SOL_STATEMENT_UNREACHABLE:
-                value = statement->as.unreachable_statement.proof;
-                break;
             case SOL_STATEMENT_BREAK:
             case SOL_STATEMENT_CONTINUE:
                 break;
@@ -982,8 +980,9 @@ static bool sol_resolver_validate(SolResolver *resolver) {
             || statement->kind == SOL_STATEMENT_VAR;
         bool loop_exit = statement->kind == SOL_STATEMENT_BREAK
             || statement->kind == SOL_STATEMENT_CONTINUE;
+        bool unreachable = statement->kind == SOL_STATEMENT_UNREACHABLE;
         if (!sol_span_valid(resolver->source, statement->span)
-            || (!loop_exit && value >= syntax->expression_count)
+            || (!loop_exit && !unreachable && value >= syntax->expression_count)
             || (statement->next != SOL_AST_NONE && statement->next >= syntax->statement_count)
             || (loop_exit && statement->next != SOL_AST_NONE)
             || (loop_exit && statement->as.expression != SOL_AST_NONE)
@@ -1004,19 +1003,6 @@ static bool sol_resolver_validate(SolResolver *resolver) {
                             != SOL_TOKEN_SLASH_EQUAL
                         && statement->as.assignment.operator_kind
                             != SOL_TOKEN_PERCENT_EQUAL)))
-            || (statement->kind == SOL_STATEMENT_UNREACHABLE
-                && (!sol_span_valid(resolver->source,
-                        statement->as.unreachable_statement.because_span)
-                    || statement->as.unreachable_statement.because_span.start
-                        == statement->as.unreachable_statement.because_span.end
-                    || statement->as.unreachable_statement.because_span.start
-                        < statement->span.start
-                    || statement->as.unreachable_statement.because_span.end
-                        > statement->span.end
-                    || syntax->expressions[value].span.start
-                        < statement->as.unreachable_statement.because_span.start
-                    || syntax->expressions[value].span.end
-                        > statement->as.unreachable_statement.because_span.end))
             || (statement->kind == SOL_STATEMENT_REQUIRE
                 && (statement->as.require_statement.condition
                         >= syntax->expression_count
@@ -1696,7 +1682,7 @@ static void sol_resolver_block(SolResolver *resolver, const SolExpr *block) {
         } else if (statement->kind == SOL_STATEMENT_FAIL) {
             sol_resolver_expression(resolver, statement->as.fail_statement.error);
         } else if (statement->kind == SOL_STATEMENT_UNREACHABLE) {
-            sol_resolver_expression(resolver, statement->as.unreachable_statement.proof);
+            /* Plain 'unreachable' has no operands to resolve. */
         } else if (statement->kind == SOL_STATEMENT_REQUIRE) {
             sol_resolver_expression(resolver, statement->as.require_statement.condition);
             sol_resolver_expression(resolver,

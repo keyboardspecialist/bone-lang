@@ -356,7 +356,6 @@ typedef struct {
     SolIrExpressionId condition;
     SolTokenKind operator_kind;
     SolIrSlice loop_obligations;
-    SolIrSlice unreachable_obligations;
 } SolIrStatement;
 
 typedef enum {
@@ -428,15 +427,6 @@ typedef struct {
 } SolIrLoopObligation;
 
 typedef struct {
-    size_t id;
-    SolIrStatementId statement;
-    SolIrCallableId callable;
-    SolIrExpressionId proof;
-    SolIrTypeId proof_type;
-    SolSpan span;
-} SolIrUnreachableObligation;
-
-typedef struct {
     char *path;
     size_t aggregate_start;
     size_t aggregate_end;
@@ -502,8 +492,6 @@ typedef struct {
     size_t snapshot_count;
     SolIrLoopObligation *loop_obligations;
     size_t loop_obligation_count;
-    SolIrUnreachableObligation *unreachable_obligations;
-    size_t unreachable_obligation_count;
     SolIrSourceFile *files;
     size_t file_count;
     /* The last prelude_definition_count definitions are the standard prelude's. */

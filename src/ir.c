@@ -131,7 +131,6 @@ void sol_ir_free(SolIr *ir) {
     free(ir->obligations);
     free(ir->snapshots);
     free(ir->loop_obligations);
-    free(ir->unreachable_obligations);
     for (size_t index = 0; index < ir->file_count; ++index) free(ir->files[index].path);
     free(ir->files);
     memset(ir, 0, sizeof(*ir));
@@ -806,14 +805,10 @@ static bool sol_ir_frontend_shape_valid(SolIrLowerer *lowerer) {
         || contracts->expression_count != syntax->expression_count
         || contracts->snapshot_count > contracts->snapshot_capacity
         || contracts->loop_obligation_count > contracts->loop_obligation_capacity
-        || contracts->unreachable_obligation_count
-            > contracts->unreachable_obligation_capacity
         || (contracts->obligation_count != 0 && contracts->obligations == NULL)
         || (contracts->snapshot_count != 0 && contracts->snapshots == NULL)
         || (contracts->loop_obligation_count != 0
             && contracts->loop_obligations == NULL)
-        || (contracts->unreachable_obligation_count != 0
-            && contracts->unreachable_obligations == NULL)
         || (contracts->expression_count != 0 && contracts->expression_snapshots == NULL)) {
         return false;
     }
@@ -927,23 +922,6 @@ static bool sol_ir_frontend_shape_valid(SolIrLowerer *lowerer) {
                     != SOL_STATEMENT_WHILE)
             || obligation->expression >= syntax->expression_count
             || fact == NULL || !fact->is_loop
-            || obligation->owner != fact->owner
-            || obligation->owner_member != fact->owner_member
-            || obligation->owner_trait_method != fact->owner_trait_method
-            || !sol_ir_span_valid(lowerer->source, obligation->span)) return false;
-    }
-    for (size_t index = 0; index < contracts->unreachable_obligation_count; ++index) {
-        const SolUnreachableObligation *obligation
-            = &contracts->unreachable_obligations[index];
-        const SolUnreachableFact *fact
-            = obligation->statement < types->unreachable_fact_count
-                ? &types->unreachable_facts[obligation->statement] : NULL;
-        if (obligation->id != index
-            || obligation->statement >= syntax->statement_count
-            || syntax->statements[obligation->statement].kind
-                != SOL_STATEMENT_UNREACHABLE
-            || obligation->proof >= syntax->expression_count
-            || fact == NULL || !fact->is_unreachable
             || obligation->owner != fact->owner
             || obligation->owner_member != fact->owner_member
             || obligation->owner_trait_method != fact->owner_trait_method
@@ -2677,8 +2655,6 @@ static bool sol_ir_lower_contracts(SolIrLowerer *lowerer) {
     size_t obligation_count = lowerer->contracts->obligation_count;
     size_t snapshot_count = lowerer->contracts->snapshot_count;
     size_t loop_obligation_count = lowerer->contracts->loop_obligation_count;
-    size_t unreachable_obligation_count
-        = lowerer->contracts->unreachable_obligation_count;
     if (obligation_count != 0) {
         lowerer->ir->obligations = sol_ir_allocate(obligation_count,
             sizeof(*lowerer->ir->obligations), true);
@@ -2694,16 +2670,9 @@ static bool sol_ir_lower_contracts(SolIrLowerer *lowerer) {
             sizeof(*lowerer->ir->loop_obligations), true);
         if (lowerer->ir->loop_obligations == NULL) return false;
     }
-    if (unreachable_obligation_count != 0) {
-        lowerer->ir->unreachable_obligations = sol_ir_allocate(
-            unreachable_obligation_count,
-            sizeof(*lowerer->ir->unreachable_obligations), true);
-        if (lowerer->ir->unreachable_obligations == NULL) return false;
-    }
     lowerer->ir->obligation_count = obligation_count;
     lowerer->ir->snapshot_count = snapshot_count;
     lowerer->ir->loop_obligation_count = loop_obligation_count;
-    lowerer->ir->unreachable_obligation_count = unreachable_obligation_count;
     for (size_t index = 0; index < obligation_count; ++index) {
         const SolObligation *source = &lowerer->contracts->obligations[index];
         SolIrObligation *output = &lowerer->ir->obligations[index];
@@ -2785,37 +2754,6 @@ static bool sol_ir_lower_contracts(SolIrLowerer *lowerer) {
             .span = source->span,
         };
         if (output->expression_type == SOL_IR_NONE) return false;
-    }
-    for (size_t index = 0; index < unreachable_obligation_count; ++index) {
-        const SolUnreachableObligation *source
-            = &lowerer->contracts->unreachable_obligations[index];
-        if (source->id != index || source->statement >= lowerer->ir->statement_count
-            || source->proof >= lowerer->ir->expression_count) return false;
-        SolIrCallableId callable = source->owner_member != SOL_AST_NONE
-            ? source->owner_member < lowerer->syntax->capability_member_count
-                ? lowerer->member_callables[source->owner_member] : SOL_IR_NONE
-            : source->owner_trait_method != SOL_AST_NONE
-                ? source->owner_trait_method < lowerer->syntax->trait_method_count
-                    ? lowerer->method_callables[source->owner_trait_method] : SOL_IR_NONE
-                : source->owner < lowerer->syntax->item_count
-                    ? lowerer->definition_callables[source->owner] : SOL_IR_NONE;
-        SolIrStatement *statement = &lowerer->ir->statements[source->statement];
-        if (callable == SOL_IR_NONE || callable >= lowerer->ir->callable_count
-            || statement->kind != SOL_IR_STATEMENT_UNREACHABLE
-            || statement->unreachable_obligations.count != 0) return false;
-        statement->unreachable_obligations = (SolIrSlice){index, 1};
-        lowerer->ir->unreachable_obligations[index]
-            = (SolIrUnreachableObligation){
-                .id = source->id,
-                .statement = source->statement,
-                .callable = callable,
-                .proof = source->proof,
-                .proof_type = sol_ir_type(lowerer, source->proof_type),
-                .span = source->span,
-            };
-        if (lowerer->ir->unreachable_obligations[index].proof_type == SOL_IR_NONE) {
-            return false;
-        }
     }
     return !lowerer->failed;
 }
@@ -4147,37 +4085,9 @@ static bool sol_ir_executable_expression(
                             owner, callable_id, callable_result, states,
                             statement_callables, local_callables, introduced,
                             loop_depth + 1, &saw_break, diagnostics)) return false;
-                } else if (statement->kind == SOL_IR_STATEMENT_UNREACHABLE) {
-                    SolIrSlice obligations = statement->unreachable_obligations;
-                    if (obligations.count != 1) return false;
-                    unsigned char *proof_states = ir->expression_count == 0 ? NULL
-                        : calloc(ir->expression_count, 1);
-                    SolIrCallableId *proof_callables = ir->expression_count == 0
-                        ? NULL : malloc(ir->expression_count
-                            * sizeof(*proof_callables));
-                    if (ir->expression_count != 0
-                        && (proof_states == NULL || proof_callables == NULL)) {
-                        free(proof_states);
-                        free(proof_callables);
-                        if (diagnostics != NULL)
-                            diagnostics->allocation_failed = true;
-                        return false;
-                    }
-                    for (size_t proof = 0; proof < ir->expression_count; ++proof) {
-                        proof_callables[proof] = SOL_IR_NONE;
-                    }
-                    const SolIrUnreachableObligation *obligation
-                        = &ir->unreachable_obligations[obligations.offset];
-                    bool valid = obligation->callable == callable_id
-                        && sol_ir_proof_expression_non_executable(ir,
-                            obligation->proof, callable_id, owner, NULL,
-                            states, proof_states,
-                            proof_callables, local_callables, introduced, 0);
-                    free(proof_states);
-                    free(proof_callables);
-                    if (!valid) return false;
                 } else if (statement->kind != SOL_IR_STATEMENT_BREAK
-                    && statement->kind != SOL_IR_STATEMENT_CONTINUE) {
+                    && statement->kind != SOL_IR_STATEMENT_CONTINUE
+                    && statement->kind != SOL_IR_STATEMENT_UNREACHABLE) {
                     if (statement->kind == SOL_IR_STATEMENT_REQUIRE) {
                         SOL_IR_EXEC(statement->condition);
                     }
@@ -5371,9 +5281,7 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
         || (ir->effect_count != 0 && ir->effects == NULL)
         || (ir->obligation_count != 0 && ir->obligations == NULL)
         || (ir->snapshot_count != 0 && ir->snapshots == NULL)
-        || (ir->loop_obligation_count != 0 && ir->loop_obligations == NULL)
-        || (ir->unreachable_obligation_count != 0
-            && ir->unreachable_obligations == NULL)) {
+        || (ir->loop_obligation_count != 0 && ir->loop_obligations == NULL)) {
         return sol_ir_error(diagnostics, "malformed canonical IR ownership or counts");
     }
     for (size_t index = 0; index < ir->type_count; ++index) {
@@ -6504,11 +6412,6 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
             || !sol_ir_slice_valid(statement->loop_obligations,
                 ir->loop_obligation_count)
             || (!loop && statement->loop_obligations.count != 0)
-            || !sol_ir_slice_valid(statement->unreachable_obligations,
-                ir->unreachable_obligation_count)
-            || (statement->kind == SOL_IR_STATEMENT_UNREACHABLE
-                ? statement->unreachable_obligations.count != 1
-                : statement->unreachable_obligations.count != 0)
             || (statement->kind == SOL_IR_STATEMENT_PANIC
                 && !sol_ir_type_is(ir,
                     ir->expressions[statement->expression].type,
@@ -6976,81 +6879,6 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
         if (owners != 1) return sol_ir_error(diagnostics,
             "IR loop obligation is missing or duplicated in its owner slice");
     }
-    for (size_t index = 0; index < ir->unreachable_obligation_count; ++index) {
-        const SolIrUnreachableObligation *obligation
-            = &ir->unreachable_obligations[index];
-        if (obligation->id != index
-            || obligation->statement >= ir->statement_count
-            || ir->statements[obligation->statement].kind
-                != SOL_IR_STATEMENT_UNREACHABLE
-            || obligation->callable >= ir->callable_count
-            || obligation->proof >= ir->expression_count
-            || obligation->proof_type >= ir->type_count
-            || obligation->proof_type != ir->expressions[obligation->proof].type
-            || !sol_ir_type_is(ir, obligation->proof_type, SOL_IR_TYPE_BOOL)
-            || obligation->span.start >= obligation->span.end
-            || obligation->span.end > ir->source_length
-            || ir->expressions[obligation->proof].span.start < obligation->span.start
-            || ir->expressions[obligation->proof].span.end > obligation->span.end) {
-            return sol_ir_error(diagnostics,
-                "malformed canonical IR unreachable obligation");
-        }
-        size_t owners = 0;
-        for (size_t statement_id = 0; statement_id < ir->statement_count;
-            ++statement_id) {
-            SolIrSlice slice
-                = ir->statements[statement_id].unreachable_obligations;
-            if (index >= slice.offset && index - slice.offset < slice.count) {
-                ++owners;
-                if (statement_id != obligation->statement) {
-                    return sol_ir_error(diagnostics,
-                        "IR unreachable obligation has the wrong owner slice");
-                }
-            }
-        }
-        if (owners != 1) return sol_ir_error(diagnostics,
-            "IR unreachable obligation is missing or duplicated in its owner slice");
-        if (index != 0) {
-            const SolIrUnreachableObligation *previous
-                = &ir->unreachable_obligations[index - 1];
-            if (previous->span.start > obligation->span.start
-                || (previous->span.start == obligation->span.start
-                    && (previous->span.end > obligation->span.end
-                        || (previous->span.end == obligation->span.end
-                            && previous->statement >= obligation->statement)))) {
-                return sol_ir_error(diagnostics,
-                    "IR unreachable obligations are not in canonical order");
-            }
-        }
-        for (size_t contract = 0; contract < ir->obligation_count; ++contract) {
-            unsigned char *contract_states = ir->expression_count == 0 ? NULL
-                : calloc(ir->expression_count, 1);
-            unsigned char *proof_states = ir->expression_count == 0 ? NULL
-                : calloc(ir->expression_count, 1);
-            if (ir->expression_count != 0
-                && (contract_states == NULL || proof_states == NULL)) {
-                free(contract_states);
-                free(proof_states);
-                return sol_ir_allocation_error(diagnostics,
-                    "IR unreachable proof validation allocation failed");
-            }
-            bool shared = ir->obligations[contract].predicate != SOL_IR_NONE
-                && sol_ir_expression_reaches(ir,
-                    ir->obligations[contract].predicate, SOL_IR_NONE,
-                    contract_states, 0);
-            for (SolIrExpressionId expression = 0;
-                !shared && expression < ir->expression_count; ++expression) {
-                if (contract_states[expression] == 0) continue;
-                memset(proof_states, 0, ir->expression_count);
-                shared = sol_ir_expression_reaches(ir, obligation->proof,
-                    expression, proof_states, 0);
-            }
-            free(contract_states);
-            free(proof_states);
-            if (shared) return sol_ir_error(diagnostics,
-                "IR unreachable proof expression is shared with a contract predicate");
-        }
-    }
     for (size_t statement_id = 0; statement_id < ir->statement_count;
         ++statement_id) {
         const SolIrStatement *statement = &ir->statements[statement_id];
@@ -7314,25 +7142,6 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
             free(introduced);
             return sol_ir_error(diagnostics,
                 "IR loop proof expression is executable or shared with runtime code");
-        }
-    }
-    for (size_t index = 0; index < ir->unreachable_obligation_count; ++index) {
-        const SolIrUnreachableObligation *obligation
-            = &ir->unreachable_obligations[index];
-        if (obligation->callable >= ir->callable_count
-            || statement_callables[obligation->statement] != obligation->callable
-            || !sol_ir_proof_expression_non_executable(ir, obligation->proof,
-                obligation->callable, ir->callables[obligation->callable].owner,
-                NULL, states, proof_states, proof_callables, local_callables,
-                NULL, 0)) {
-            free(proof_states);
-            free(proof_callables);
-            free(states);
-            free(statement_callables);
-            free(local_callables);
-            free(introduced);
-            return sol_ir_error(diagnostics,
-                "IR unreachable proof expression is executable, impure, or shared");
         }
     }
     free(proof_states);

@@ -489,14 +489,7 @@ static void test_composite_relocation(void) {
             CHECK(statement->as.panic_statement.message < package.syntax.expression_count);
         } else if (statement->kind == SOL_STATEMENT_UNREACHABLE) {
             ++relocated_unreachable;
-            CHECK(statement->as.unreachable_statement.proof >= seed.syntax.expression_count);
-            CHECK(statement->as.unreachable_statement.proof
-                < package.syntax.expression_count);
-            CHECK(statement->as.unreachable_statement.because_span.start
-                >= package.files[1].aggregate_start);
-            CHECK(span_text_equal(&package.source,
-                statement->as.unreachable_statement.because_span,
-                "because { selected == local }"));
+            CHECK(span_text_equal(&package.source, statement->span, "unreachable"));
         } else if (statement->kind == SOL_STATEMENT_REQUIRE) {
             ++relocated_requires;
             CHECK(statement->as.require_statement.condition
