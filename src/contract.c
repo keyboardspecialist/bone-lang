@@ -1547,7 +1547,7 @@ static void sol_contract_lower_loops(SolContractLowerer *lowerer) {
             && loop->as.loop_statement.decreases == SOL_AST_NONE
             && sol_contract_loop_owner_total(lowerer, fact)) {
             sol_contract_error(lowerer, "SOL-CONTRACT-006", loop->span,
-                "a total callable loop with a reachable backedge requires decreases");
+                "a loop that can repeat needs 'decreases' unless its function declares the 'diverge' effect");
         }
         SolLoopInvariantId invariant = loop->as.loop_statement.first_invariant;
         size_t traversed = 0;

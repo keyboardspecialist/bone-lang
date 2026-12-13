@@ -59,7 +59,19 @@ typedef struct {
     Frame *frame;
     Handler *handler;
     size_t depth;
+    uintptr_t stack_base;
 } Interpreter;
+
+/* Approximate native stack position; real frame addresses stay comparable
+   even when a sanitizer relocates addressable locals. */
+static uintptr_t stack_position(void) {
+#if defined(__GNUC__) || defined(__clang__)
+    return (uintptr_t)__builtin_frame_address(0);
+#else
+    volatile char marker = 0;
+    return (uintptr_t)&marker;
+#endif
+}
 
 static void value_clear(SolInterpreterValue *value) {
     memset(value, 0, sizeof(*value));
@@ -439,13 +451,30 @@ static void diagnostic(Interpreter *interpreter, SolInterpreterCode code,
     output->file_offset = span.start;
     if (interpreter->request->ir != NULL) {
         const SolIr *ir = interpreter->request->ir;
+        size_t file_start = 0;
         for (size_t index = 0; index < ir->file_count; ++index) {
             if (span.start >= ir->files[index].aggregate_start
                 && span.start <= ir->files[index].aggregate_end) {
                 file = ir->files[index].path;
-                output->file_offset = span.start - ir->files[index].aggregate_start;
+                file_start = ir->files[index].aggregate_start;
+                output->file_offset = span.start - file_start;
                 break;
             }
+        }
+        if (ir->source_bytes != NULL && span.start <= ir->source_length) {
+            /* Same line rules as sol_source_position: LF, CR, or CRLF. */
+            size_t line_start = file_start;
+            output->line = 1;
+            for (size_t index = file_start; index < span.start; ++index) {
+                char byte = ir->source_bytes[index];
+                if (byte == '\r' && index + 1 < span.start
+                    && ir->source_bytes[index + 1] == '\n') ++index;
+                if (byte == '\r' || byte == '\n') {
+                    ++output->line;
+                    line_start = index + 1;
+                }
+            }
+            output->column = span.start - line_start + 1;
         }
     }
     if (file != NULL) {
@@ -2482,6 +2511,16 @@ static Flow evaluate(Interpreter *interpreter, SolIrExpressionId expression_id) 
     if (!consume(interpreter, &interpreter->result->used.steps,
         interpreter->request->limits.steps, SOL_INTERPRETER_STEP_LIMIT,
         expression->span, "step")) return flow_new(FLOW_ERROR);
+    if (interpreter->request->stack_bytes != 0) {
+        uintptr_t position = stack_position();
+        uintptr_t used = position < interpreter->stack_base
+            ? interpreter->stack_base - position : position - interpreter->stack_base;
+        if (used > interpreter->request->stack_bytes) {
+            diagnostic(interpreter, SOL_INTERPRETER_CALL_DEPTH_LIMIT, expression->span,
+                "call stack budget exceeded");
+            return flow_new(FLOW_ERROR);
+        }
+    }
     Flow output = flow_new(FLOW_VALUE);
     switch (expression->kind) {
         case SOL_IR_EXPR_INTEGER:
@@ -2948,7 +2987,9 @@ static bool sol_interpret_impl(
     if (memcmp(&normalized.limits, &zero, sizeof(zero)) == 0) {
         normalized.limits = default_limits();
     }
-    Interpreter interpreter = {.request = &normalized, .result = result};
+    Interpreter interpreter = {
+        .request = &normalized, .result = result, .stack_base = stack_position(),
+    };
     if (validate_ir) {
         SolDiagnostics diagnostics;
         sol_diagnostics_init(&diagnostics);
@@ -3406,6 +3447,13 @@ static bool scalar_entry_effects_supported(const SolIr *ir, const SolIrCallable 
 
 bool sol_validated_ir_interpret_run_i64(const SolValidatedIr *validated,
     const int64_t *values, size_t count, SolInterpreterResult *result) {
+    return sol_validated_ir_interpret_run_i64_limited(
+        validated, values, count, NULL, result);
+}
+
+bool sol_validated_ir_interpret_run_i64_limited(const SolValidatedIr *validated,
+    const int64_t *values, size_t count, const SolInterpreterRequest *budget,
+    SolInterpreterResult *result) {
     SolEntrypointView entry;
     if (validated == NULL || values == NULL || count < 1 || count > 2
         || !sol_validated_ir_entrypoint(validated, &entry)
@@ -3427,6 +3475,10 @@ bool sol_validated_ir_interpret_run_i64(const SolValidatedIr *validated,
         .argument_count = count,
         .contracts = SOL_INTERPRETER_CONTRACTS_CHECK,
     };
+    if (budget != NULL) {
+        request.limits = budget->limits;
+        request.stack_bytes = budget->stack_bytes;
+    }
     return sol_interpret_impl(&request, result, false, true);
 }
 
@@ -3492,6 +3544,7 @@ bool sol_validated_ir_interpret_entrypoint(
         .argument_count = entrypoint.parameter_count,
         .contracts = request->contracts,
         .limits = request->limits,
+        .stack_bytes = request->stack_bytes,
         .host_operation = host_registry_dispatch,
         .host_allows = host_registry_allows,
         .host_context = NULL,

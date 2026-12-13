@@ -167,8 +167,12 @@ endfunction()
 
 sol_add_compiler_library(sol_compiler)
 
+# `sol run` executes the interpreter on its own thread.
+set(THREADS_PREFER_PTHREAD_FLAG ON)
+find_package(Threads REQUIRED)
+
 add_executable(sol src/main.c)
-target_link_libraries(sol PRIVATE sol_compiler)
+target_link_libraries(sol PRIVATE sol_compiler Threads::Threads)
 if(SOL_ENABLE_WASM_BACKEND)
     target_sources(sol PRIVATE src/emit_wasm_cli.c)
     target_compile_definitions(sol PRIVATE SOL_CLI_HAS_WASM=1)

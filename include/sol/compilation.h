@@ -214,6 +214,9 @@ bool sol_compilation_inspection_render(
 );
 /* Borrowed from the session and valid until sol_compilation_free. */
 const char *sol_compilation_error(const SolCompilationSession *session);
+/* Names the SolCompilationLimits budget that stopped compilation, or NULL when
+   no limit was exceeded. Static storage. */
+const char *sol_compilation_resource_limit(const SolCompilationSession *session);
 /*
  * On entry, validated must be non-null and *validated must be NULL. On failure
  * caller storage is unchanged. The returned handle owns immutable validated IR.

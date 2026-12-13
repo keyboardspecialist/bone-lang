@@ -6,8 +6,8 @@ runs each test command directly and a test passes when it exits 0.
 
 ## Build
 
-Requires a C17 compiler, CMake 3.17+ (3.20+ for `ctest --test-dir`), Ninja, and
-Python 3 (used only by the `inspection_cli` schema check). Useful options:
+Requires a C17 compiler, a current CMake (3.20 or newer), Ninja, and Python 3
+(used only by the `inspection_cli` schema check). Useful options:
 `-DSOL_ENABLE_WERROR=ON`, `-DSOL_ENABLE_SANITIZERS=ON`.
 
 ```sh

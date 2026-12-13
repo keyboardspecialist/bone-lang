@@ -168,7 +168,7 @@ set(scalar_panic_path "${FIXTURE_DIR}/scalar_panic.sol")
 string(REPLACE "\\" "\\\\" scalar_panic_json_path "${scalar_panic_path}")
 string(REPLACE "\"" "\\\"" scalar_panic_json_path "${scalar_panic_json_path}")
 if(NOT scalar_panic_failure_output STREQUAL ""
-    OR NOT scalar_panic_failure_error STREQUAL "sol: runtime error [SOL-RUNTIME-PANIC] ${scalar_panic_path}:149: units must be positive\n"
+    OR NOT scalar_panic_failure_error STREQUAL "sol: runtime error [SOL-RUNTIME-PANIC] ${scalar_panic_path}:5:30: units must be positive\n"
     OR NOT scalar_panic_failure_json_error STREQUAL ""
     OR NOT scalar_panic_failure_json_output STREQUAL "{\"schema\":\"sol.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"SOL-RUNTIME-PANIC\",\"message\":\"units must be positive\",\"path\":\"${scalar_panic_json_path}\",\"offset\":149}}\n")
     message(FATAL_ERROR "scalar panic failure mismatch: ${scalar_panic_failure_output}${scalar_panic_failure_error} ${scalar_panic_failure_json_output}${scalar_panic_failure_json_error}")
@@ -209,9 +209,10 @@ run_case(scalar_panic_arity 1 --i64=1000 "${FIXTURE_DIR}/scalar_panic.sol")
 if(NOT scalar_panic_arity_output STREQUAL "" OR NOT scalar_panic_arity_error MATCHES "SOL-RUN-004")
     message(FATAL_ERROR "scalar panic arity mismatch: ${scalar_panic_arity_output}${scalar_panic_arity_error}")
 endif()
-run_case(scalar_panic_unflagged 1 "${FIXTURE_DIR}/scalar_panic.sol")
-if(NOT scalar_panic_unflagged_output STREQUAL "" OR NOT scalar_panic_unflagged_error MATCHES "SOL-ENTRY-003")
-    message(FATAL_ERROR "unflagged scalar panic was admitted: ${scalar_panic_unflagged_output}${scalar_panic_unflagged_error}")
+run_case(scalar_panic_unflagged 2 "${FIXTURE_DIR}/scalar_panic.sol")
+if(NOT scalar_panic_unflagged_output STREQUAL ""
+    OR NOT scalar_panic_unflagged_error STREQUAL "sol: entrypoint 'launch' takes 2 Int64 arguments; pass each as --i64=VALUE\n")
+    message(FATAL_ERROR "unflagged scalar panic usage mismatch: ${scalar_panic_unflagged_output}${scalar_panic_unflagged_error}")
 endif()
 
 run_case(scalar_min 0 --i64=-9223372036854775808 "${FIXTURE_DIR}/scalar_echo.sol")
@@ -246,15 +247,42 @@ if(NOT scalar_arity_error MATCHES "SOL-RUN-004"
     OR NOT scalar_arity_output STREQUAL "" OR NOT scalar_capability_output STREQUAL "")
     message(FATAL_ERROR "scalar boundary mismatch: ${scalar_arity_error} ${scalar_capability_error} ${scalar_no_entry_error}")
 endif()
-run_case(scalar_unflagged 1 "${FIXTURE_DIR}/scalar_invoice")
-if(NOT scalar_unflagged_error MATCHES "SOL-ENTRY-003" OR NOT scalar_unflagged_output STREQUAL "")
-    message(FATAL_ERROR "unflagged scalar was admitted: ${scalar_unflagged_error}")
+# Entry typing is the same for every subcommand: a scalar entry type-checks, and
+# launching it without matching --i64 values is a usage error, not a type error.
+run_case(scalar_unflagged 2 "${FIXTURE_DIR}/scalar_invoice")
+run_case(scalar_unflagged_json 2 --diagnostic-format=json "${FIXTURE_DIR}/scalar_invoice")
+run_case(scalar_echo_unflagged 2 "${FIXTURE_DIR}/scalar_echo.sol")
+run_case(scalar_with_config 2 --config=mode=test "${FIXTURE_DIR}/scalar_invoice")
+run_case(scalar_with_arguments 2 "${FIXTURE_DIR}/scalar_invoice" -- 7200 500)
+run_case(scalar_with_delimiter 2 "${FIXTURE_DIR}/scalar_invoice" --)
+foreach(case IN ITEMS scalar_unflagged scalar_unflagged_json scalar_with_config
+        scalar_with_arguments scalar_with_delimiter)
+    if(NOT ${case}_output STREQUAL ""
+        OR NOT ${case}_error MATCHES "^sol: entrypoint 'launch' takes 2 Int64 arguments; pass each as --i64=VALUE"
+        OR ${case}_error MATCHES "SOL-ENTRY-003")
+        message(FATAL_ERROR "${case} usage mismatch: ${${case}_output}${${case}_error}")
+    endif()
+endforeach()
+if(NOT scalar_echo_unflagged_error STREQUAL "sol: entrypoint 'launch' takes 1 Int64 argument; pass each as --i64=VALUE\n"
+    OR NOT scalar_unflagged_error STREQUAL "sol: entrypoint 'launch' takes 2 Int64 arguments; pass each as --i64=VALUE\n"
+    OR NOT scalar_with_config_error MATCHES "--config and '--' arguments apply only to capability entrypoints"
+    OR NOT scalar_with_arguments_error MATCHES "--config and '--' arguments apply only to capability entrypoints"
+    OR NOT scalar_with_delimiter_error MATCHES "--config and '--' arguments apply only to capability entrypoints")
+    message(FATAL_ERROR "scalar usage text mismatch: ${scalar_echo_unflagged_error}${scalar_unflagged_error}${scalar_with_config_error}${scalar_with_arguments_error}${scalar_with_delimiter_error}")
 endif()
-execute_process(COMMAND "${SOL_EXECUTABLE}" check "${FIXTURE_DIR}/scalar_invoice"
-    RESULT_VARIABLE scalar_check_result OUTPUT_VARIABLE scalar_check_out ERROR_VARIABLE scalar_check_err)
-if(NOT scalar_check_result EQUAL 1 OR NOT scalar_check_out STREQUAL ""
-    OR NOT scalar_check_err MATCHES "SOL-ENTRY-003")
-    message(FATAL_ERROR "check admitted scalar entry: ${scalar_check_result} ${scalar_check_out} ${scalar_check_err}")
+foreach(command IN ITEMS check test effects)
+    execute_process(COMMAND "${SOL_EXECUTABLE}" "${command}" "${FIXTURE_DIR}/scalar_invoice"
+        RESULT_VARIABLE scalar_check_result OUTPUT_VARIABLE scalar_check_out ERROR_VARIABLE scalar_check_err)
+    if(NOT scalar_check_result EQUAL 0 OR scalar_check_out STREQUAL ""
+        OR NOT scalar_check_err STREQUAL "")
+        message(FATAL_ERROR "${command} rejected scalar entry: ${scalar_check_result} ${scalar_check_out} ${scalar_check_err}")
+    endif()
+endforeach()
+execute_process(COMMAND "${SOL_EXECUTABLE}" check "${recovery_example}"
+    RESULT_VARIABLE recovery_check_result OUTPUT_VARIABLE recovery_check_out ERROR_VARIABLE recovery_check_err)
+if(NOT recovery_check_result EQUAL 0 OR NOT recovery_check_err STREQUAL ""
+    OR NOT recovery_check_out MATCHES "^checked .*unit_price_recovery: 2 files, 9 declarations\n$")
+    message(FATAL_ERROR "check rejected the recovery example: ${recovery_check_result} ${recovery_check_out} ${recovery_check_err}")
 endif()
 foreach(invalid IN ITEMS "" "-" "+1" " 1" "1 " "0x1" "1x" "9223372036854775808" "-9223372036854775809" "00000000000000000000")
     run_case(invalid_scalar 2 "--i64=${invalid}" "${FIXTURE_DIR}/scalar_echo.sol")
@@ -270,4 +298,133 @@ foreach(case IN ITEMS excess_scalar mixed_config_first mixed_scalar_first mixed_
     if(NOT ${case}_output STREQUAL "" OR ${case}_error STREQUAL "")
         message(FATAL_ERROR "${case} usage streams mismatch")
     endif()
+endforeach()
+
+# Runtime errors name file:line:column, and execution budgets are generous by
+# default and explicit on request.
+run_case(long_loop 0 "${FIXTURE_DIR}/long_loop.sol")
+if(NOT long_loop_output STREQUAL "" OR NOT long_loop_error STREQUAL "")
+    message(FATAL_ERROR "default step budget mismatch: ${long_loop_output}${long_loop_error}")
+endif()
+run_case(long_loop_limited 1 --max-steps=1000 "${FIXTURE_DIR}/long_loop.sol")
+run_case(long_loop_limited_json 1 --diagnostic-format=json --max-steps=1000 "${FIXTURE_DIR}/long_loop.sol")
+if(NOT long_loop_limited_output STREQUAL ""
+    OR NOT long_loop_limited_error STREQUAL "sol: runtime error [SOL-RUNTIME-STEP-LIMIT] ${FIXTURE_DIR}/long_loop.sol:8:18: step limit exceeded\n"
+    OR NOT long_loop_limited_json_error STREQUAL ""
+    OR NOT long_loop_limited_json_output MATCHES "\"code\":\"SOL-RUNTIME-STEP-LIMIT\""
+    OR NOT long_loop_limited_json_output MATCHES "\"offset\":[0-9]+}}\n$")
+    message(FATAL_ERROR "step limit location mismatch: ${long_loop_limited_output}${long_loop_limited_error}${long_loop_limited_json_output}")
+endif()
+run_case(long_loop_exact 0 --max-steps=1000000 --max-depth=1 "${FIXTURE_DIR}/long_loop.sol")
+run_case(deep_recursion 0 "${FIXTURE_DIR}/deep_recursion.sol")
+if(NOT deep_recursion_output STREQUAL "" OR NOT deep_recursion_error STREQUAL "")
+    message(FATAL_ERROR "default call depth mismatch: ${deep_recursion_output}${deep_recursion_error}")
+endif()
+run_case(deep_recursion_limited 1 --max-depth=100 "${FIXTURE_DIR}/deep_recursion.sol")
+if(NOT deep_recursion_limited_error STREQUAL "sol: runtime error [SOL-RUNTIME-CALL-DEPTH-LIMIT] ${FIXTURE_DIR}/deep_recursion.sol:4:47: call depth limit exceeded\n")
+    message(FATAL_ERROR "call depth limit mismatch: ${deep_recursion_limited_error}")
+endif()
+run_case(deep_recursion_raised 0 --max-depth=20000 "${FIXTURE_DIR}/deep_recursion.sol")
+foreach(invalid IN ITEMS "--max-steps=" "--max-steps=0" "--max-steps=-1" "--max-steps=1x"
+        "--max-steps=1_000" "--max-steps=99999999999999999999999" "--max-depth="
+        "--max-depth=0" "--max-depth=1000001" "--max-depth=ten")
+    run_case(invalid_limit 2 "${invalid}" "${FIXTURE_DIR}/long_loop.sol")
+    if(NOT invalid_limit_output STREQUAL "" OR NOT invalid_limit_error MATCHES "^sol: --max-(steps|depth) requires ")
+        message(FATAL_ERROR "invalid limit accepted or wrong streams: '${invalid}' ${invalid_limit_output}${invalid_limit_error}")
+    endif()
+endforeach()
+run_case(limit_as_argument 3 "${FIXTURE_DIR}/arguments_count.sol" -- --max-steps=1 --max-depth=1 last)
+function(test_case name expected)
+    execute_process(COMMAND "${SOL_EXECUTABLE}" test ${ARGN}
+        RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE error)
+    if(NOT result EQUAL expected)
+        message(FATAL_ERROR "${name}: exit ${result}, expected ${expected}\n${output}${error}")
+    endif()
+    set("${name}_output" "${output}" PARENT_SCOPE)
+endfunction()
+test_case(test_depth_default 0 "${FIXTURE_DIR}/deep_recursion.sol")
+test_case(test_depth_limited 1 --max-depth=100 "${FIXTURE_DIR}/deep_recursion.sol")
+test_case(test_steps_limited 1 --max-steps=50 "${FIXTURE_DIR}/deep_recursion.sol")
+test_case(test_limit_usage 2 --max-depth=0 "${FIXTURE_DIR}/deep_recursion.sol")
+if(NOT test_depth_default_output MATCHES "1 test, 1 passed, 0 failed"
+    OR NOT test_depth_limited_output MATCHES "deep_recursion.sol:4:47: call depth limit exceeded"
+    OR NOT test_steps_limited_output MATCHES "deep_recursion.sol:4:[0-9]+: step limit exceeded")
+    message(FATAL_ERROR "test limits mismatch: ${test_depth_default_output}${test_depth_limited_output}${test_steps_limited_output}")
+endif()
+foreach(command IN ITEMS check effects)
+    execute_process(COMMAND "${SOL_EXECUTABLE}" "${command}" --max-steps=5 "${FIXTURE_DIR}/long_loop.sol"
+        RESULT_VARIABLE limit_scope_result OUTPUT_VARIABLE limit_scope_out ERROR_VARIABLE limit_scope_err)
+    if(NOT limit_scope_result EQUAL 2 OR NOT limit_scope_err MATCHES "unknown option")
+        message(FATAL_ERROR "${command} accepted an execution limit: ${limit_scope_result} ${limit_scope_out}${limit_scope_err}")
+    endif()
+endforeach()
+
+# A statement `if` needs no `else`; the formatter neither adds nor requires one.
+run_case(if_statement 101 "${FIXTURE_DIR}/if_statement.sol")
+file(READ "${FIXTURE_DIR}/if_statement.sol" if_statement_source)
+execute_process(COMMAND "${SOL_EXECUTABLE}" fmt --stdout "${FIXTURE_DIR}/if_statement.sol"
+    RESULT_VARIABLE if_format_result OUTPUT_VARIABLE if_format_out ERROR_VARIABLE if_format_err)
+if(NOT if_format_result EQUAL 0 OR NOT if_format_err STREQUAL ""
+    OR NOT if_format_out STREQUAL "${if_statement_source}")
+    message(FATAL_ERROR "formatter changed a statement if: ${if_format_result} ${if_format_out}${if_format_err}")
+endif()
+get_filename_component(life_example "${CMAKE_CURRENT_LIST_DIR}/../../examples/game_of_life" ABSOLUTE)
+run_case(game_of_life 0 "${life_example}")
+if(NOT game_of_life_error STREQUAL "" OR NOT game_of_life_output STREQUAL
+    ".#...\n..#..\n###..\n.....\n.....\n\n.....\n#.#..\n.##..\n.#...\n.....\n\n.....\n..#..\n#.#..\n.##..\n.....\n\n.....\n.#...\n..##.\n.##..\n.....\n\n.....\n..#..\n...#.\n.###.\n.....\n")
+    message(FATAL_ERROR "game of life output mismatch: ${game_of_life_output}${game_of_life_error}")
+endif()
+file(READ "${life_example}/main.sol" life_source)
+if(life_source MATCHES "else {[ \t\r\n]*\\(\\)[ \t\r\n]*}")
+    message(FATAL_ERROR "game of life still spells out unit else branches")
+endif()
+
+# A trait without an implementation is a valid program.
+get_filename_component(interface_fixture "${CMAKE_CURRENT_LIST_DIR}/../packages/valid/interfaces/display.sol" ABSOLUTE)
+execute_process(COMMAND "${SOL_EXECUTABLE}" check "${interface_fixture}"
+    RESULT_VARIABLE trait_result OUTPUT_VARIABLE trait_out ERROR_VARIABLE trait_err)
+if(NOT trait_result EQUAL 0 OR NOT trait_err STREQUAL "" OR NOT trait_out MATCHES ": 1 declaration\n$")
+    message(FATAL_ERROR "trait without implementation mismatch: ${trait_result} ${trait_out}${trait_err}")
+endif()
+
+# Integer literals: separators evaluate, and range errors are source diagnostics.
+set(literal_dir "${CMAKE_CURRENT_BINARY_DIR}/run_cli-literals")
+file(MAKE_DIRECTORY "${literal_dir}")
+file(WRITE "${literal_dir}/separator.sol"
+    "module example.separator\n\n@entry\npublic function launch() -> Int64 effects { pure } {\n    return 1_000 - 9_5_8\n}\n")
+file(WRITE "${literal_dir}/range.sol"
+    "module example.range\n\n@entry\npublic function launch() -> Int64 effects { pure } {\n    return 9223372036854775808\n}\n")
+run_case(literal_separator 42 "${literal_dir}/separator.sol")
+run_case(literal_range 1 "${literal_dir}/range.sol")
+if(NOT literal_range_output STREQUAL ""
+    OR NOT literal_range_error STREQUAL "${literal_dir}/range.sol:5:12: error[SOL-TYPE-029]: integer literal is out of range for Int64\n")
+    message(FATAL_ERROR "literal range mismatch: ${literal_range_output}${literal_range_error}")
+endif()
+
+# An exhausted compiler resource limit is reported by name on every surface.
+set(limit_dir "${CMAKE_CURRENT_BINARY_DIR}/run_cli-limits")
+file(REMOVE_RECURSE "${limit_dir}")
+set(deep_dir "${limit_dir}/deep")
+foreach(level RANGE 1 70)
+    string(APPEND deep_dir "/d")
+endforeach()
+file(MAKE_DIRECTORY "${deep_dir}")
+file(WRITE "${deep_dir}/main.sol" "module example.deep\n")
+string(REPEAT "@ " 300 many_errors)
+file(WRITE "${limit_dir}/errors.sol" "module example.errors\n${many_errors}\n")
+foreach(command IN ITEMS check run test effects)
+    foreach(operand IN ITEMS "${limit_dir}/deep" "${limit_dir}/errors.sol")
+        execute_process(COMMAND "${SOL_EXECUTABLE}" "${command}" "${operand}"
+            RESULT_VARIABLE limit_result OUTPUT_VARIABLE limit_out ERROR_VARIABLE limit_err)
+        execute_process(COMMAND "${SOL_EXECUTABLE}" "${command}" --diagnostic-format=json "${operand}"
+            RESULT_VARIABLE limit_json_result OUTPUT_VARIABLE limit_json_out ERROR_VARIABLE limit_json_err)
+        if(NOT limit_result EQUAL 1 OR NOT limit_out STREQUAL ""
+            OR NOT limit_err MATCHES "sol: compilation stopped at a compiler resource limit: (directory depth|diagnostic) limit exceeded\n$"
+            OR limit_err MATCHES "SOL-INTERNAL" OR limit_err MATCHES "out of memory"
+            OR NOT limit_json_result EQUAL 1 OR NOT limit_json_err STREQUAL ""
+            OR limit_json_out MATCHES "SOL-INTERNAL" OR limit_json_out MATCHES "out of memory"
+            OR NOT limit_json_out MATCHES "compilation stopped at a compiler resource limit: (directory depth|diagnostic) limit exceeded")
+            message(FATAL_ERROR "${command} resource limit mismatch for ${operand}: ${limit_result} ${limit_out}${limit_err} ${limit_json_out}${limit_json_err}")
+        endif()
+    endforeach()
 endforeach()

@@ -406,6 +406,27 @@ invalid_character:
 #undef SOL_ADD_SINGLE
 #undef SOL_ADD_DOUBLE
 
+bool sol_integer_literal_value(
+    const SolSource *source,
+    SolSpan span,
+    int64_t *value
+) {
+    if (source == NULL || source->text == NULL || value == NULL
+        || span.start >= span.end || span.end > source->length
+        || isdigit((unsigned char)source->text[span.start]) == 0) return false;
+    uint64_t magnitude = 0;
+    for (size_t index = span.start; index < span.end; ++index) {
+        unsigned char byte = (unsigned char)source->text[index];
+        if (byte == '_') continue;
+        if (isdigit(byte) == 0) return false;
+        uint64_t digit = (uint64_t)(byte - '0');
+        if (magnitude > ((uint64_t)INT64_MAX - digit) / 10) return false;
+        magnitude = magnitude * 10 + digit;
+    }
+    *value = (int64_t)magnitude;
+    return true;
+}
+
 const char *sol_token_kind_name(SolTokenKind kind) {
     static const char *names[] = {
         "end of file", "invalid token", "whitespace", "newline", "line comment",

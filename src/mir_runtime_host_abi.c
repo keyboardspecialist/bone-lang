@@ -33,6 +33,9 @@ void sol_mir_runtime_host_abi_internal_record_validation_work(size_t audit,
 void sol_mir_runtime_host_abi_test_force_persistent_allocation_failure(bool value) { fail_persistent = value; }
 void sol_mir_runtime_host_abi_test_force_persistent_allocation_failure_attempt(size_t value) { fail_persistent_attempt = value; }
 void sol_mir_runtime_host_abi_test_force_build_scratch_allocation_failure(bool value) { fail_build_scratch = value; }
+/* The H37 evidence trace is opt-in so ordinary builds keep stderr clean. */
+static _Thread_local bool emit_observation_trace;
+void sol_mir_runtime_host_abi_test_emit_observation_trace(bool value) { emit_observation_trace = value; }
 #endif
 
 #ifdef SOL_MIR_PLAN_TEST_HOOKS
@@ -3313,7 +3316,7 @@ SolMirRuntimeHostAbiBuildOutcome sol_mir_runtime_host_abi_build(
         context.capture_gap=true;
         context.capture_gap_reason="non-success producer outcome without a captured terminating predicate";
     }
-    observation_emit(&context);
+    if(emit_observation_trace)observation_emit(&context);
     sol_mir_runtime_host_abi_observation_context=previous;
     return outcome;
 }
