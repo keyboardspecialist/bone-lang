@@ -58,8 +58,9 @@ v0.1 is done when:
 | 3 | Fix front-end bugs and friction | done |
 | 4 | Wasm backend from the typed IR | done |
 | 5 | Retire the old pipeline | done |
-| 6 | Turn on the Binaryen optimizer | next |
+| 6 | Turn on the Binaryen optimizer | done |
 | 7 | Data layer | after 3 and 4 |
+| 11 | Apply the specification review to the compiler | after the failure change in 7 |
 | 8 | Remaining language friction | after 7 |
 | 9 | Packaging | after 7 |
 | 10 | Workspace cleanup and merge to `master` | last |
@@ -191,7 +192,7 @@ handful of primitives.
 - **`Map<K, V>`:** an immutable value with insertion-ordered iteration;
   `empty`, `insert`, `get`, `remove`, `length`.
 - **Distinct and refined values:** read the underlying value; a validating
-  constructor that returns `Result` instead of failing.
+  constructor that fails with an error (`fails<E>`) instead of stopping.
 - **`Option` and `Result` stop being compiler built-ins.** Today they are
   special-cased throughout the compiler (dedicated type kinds, the
   `ok`/`err`/`some`/`none` built-ins, `?`, the `success =>` / `failure =>`
@@ -204,21 +205,91 @@ handful of primitives.
   [docs/failure.md](docs/failure.md) and is agreed with the owner. It lands
   after step 5 so the old pipeline does not have to be taught about it.
 - **Function values:** allow a function value to be called more than once.
-  Today they are move-only, so `f(f(x))` is an ownership error.
+  Today they are move-only, so `f(f(x))` is an ownership error. Lambda
+  expressions with captured values are not part of this; they need their own
+  short design under value semantics (specification, chapter "Later").
 
 The surface syntax for each of these is a language-design decision and is
 agreed with the owner before implementation; the specification is updated in
 the same change.
 
+### 11. Apply the specification review to the compiler
+
+The specification review is approved and the specification (v0.3) describes
+the result. The compiler still implements several forms the review removes or
+simplifies. This step removes them, with their tests, corpus cases and
+diagnostics, and fixes the bugs the review found.
+
+It comes after the failure change in step 7 because both rewrite the same
+files — parser, type checker, ownership checker, IR, interpreter and Wasm
+emitter. Doing it first would mean changing code that is about to be
+rewritten, and the failure change already removes `Result`, the built-in
+`Option`, `?` and the `success =>` / `failure =>` qualifiers.
+
+Remove:
+
+- [ ] `region` blocks (OWN-15).
+- [ ] `modify` blocks (OWN-13).
+- [ ] Uninitialized `var x: T` and definite-initialization analysis (OWN-11).
+- [ ] `open enum` and its fallback-arm rule (TYP-3), including the open/closed
+  facet in `sol diff`.
+- [ ] The `edition` line (SYN-6).
+- [ ] `function Type.name` declarations (SYN-10). Replace them with a dot call
+  on an ordinary function whose first parameter is `self` of a type declared
+  in the same module.
+- [ ] `unreachable because { … }`: keep plain `unreachable` (EFF-14).
+- [ ] The IGNORE contract policy in the interpreter API, so contracts are
+  always checked (CON-5).
+- [ ] `sol effects` and its test; `sol contracts` shows every row (AI-10).
+- [ ] Versioning of `sol inspect` output: schema versions, compatibility rules,
+  the historical schemas and their checks. The output stays as a debugging
+  aid (AI-9).
+- [ ] Named arguments written out of declaration order: reject them, so that
+  the written order is the evaluation order (SYN-13).
+- [ ] The interpreter's cleanup observer, which exists only for tests (OWN-25).
+
+Simplify:
+
+- [ ] The ownership checker to value semantics (OWN-1, OWN-2, OWN-4, OWN-10):
+  track only capabilities and function values (and values that may contain
+  them) and the overlap of `inout` arguments; drop move tracking for data and
+  partial moves. How values of a generic parameter type are treated (today
+  move-only, since they may be instantiated with a capability) is decided as
+  part of this item.
+- [ ] The formatter: add and remove trailing commas by the canonical rule
+  (multiline lists end with one, single-line lists do not) (SYN-1).
+
+Fix:
+
+- [ ] Calling a qualified method declaration as `Type.name(…)` stops the
+  compiler with internal error `SOL-INTERNAL-003` (goes away with the
+  removal above; add a regression test).
+- [ ] A record that contains itself, directly or through other records or
+  tuples, is accepted; reject it.
+
+Exact `handle … with` handlers stay until capability interfaces land
+(step 8).
+
 ### 8. Remaining language friction
 
 - A call-site marker for `inout` arguments.
-- Named arguments evaluated in written order (or required to be written in
-  declaration order).
 - Effectful callbacks, so higher-order functions can take functions that use
-  capabilities.
+  capabilities: the one effect-row parameter carries `fails<E>` and capability
+  effects (EFF-3).
 - Capability interfaces, so one capability can stand in for another without a
-  handler.
+  handler. Interface operations carry `requires` and `ensures`, as capability
+  operations already do. When interfaces land, exact `handle … with` handlers
+  are removed (EFF-9), capability wrappers become "implement this interface
+  from that source" (EFF-8), and `authority { result derives_from … }` is
+  revisited (EFF-7).
+- Contracts on trait methods, so an abstraction over data has a contract too.
+- Record update (`with`) and a variant test (`is`), which make "everything
+  else unchanged" and state preconditions one-line contracts (SYN-18,
+  SYN-19); a grouped import of several declarations from one module (MOD-3).
+  The syntax of each is agreed with the owner first.
+
+Named arguments are decided: they must be written in declaration order; the
+change is in step 11.
 
 Known smaller issues, to fix alongside:
 
@@ -267,9 +338,13 @@ stderr). Not yet done: selecting one declaration and its dependencies.
 - Check `decreases` and `invariant` at run time, in both back ends, so no
   accepted clause is silently ignored; require a measure for recursion in
   functions that do not declare `diverge`.
-- Show the evidence status of each clause in the contract view.
+- Show the evidence status of each clause in the contract view, and define
+  what "checked" means for each kind of clause (precondition, postcondition,
+  refinement, loop clause, `fails` line).
 - Contract-driven testing: generate inputs that satisfy `requires` and check
   `ensures`, as an evidence tier between hand-written tests and proof.
+  Boundary values from refinements, shrinking and seeds come after the first
+  version (CON-16).
 - Report contracts that say nothing (for example a postcondition that follows
   from the result type alone) and public functions with no postcondition.
 
@@ -387,13 +462,23 @@ source files as a rendering of that history rather than the thing being merged.
 - **Every value is one 64-bit slot** in the Wasm representation; aggregates are
   immutable heap objects. Simplicity now, with unboxing left for later.
 - **Memory is bump-allocated and reset per entry call** in v0.1.
+- **The specification review is approved.** Every feature of the previous
+  specification was kept, simplified, deferred or cut; the specification
+  (v0.3) describes the result, with the cuts in its Appendix B and the
+  deferrals in its chapter "Later". Step 11 applies the review to the compiler.
+- **The language model is value semantics.** Data is copied; aggregates are
+  immutable; mutation is local to `var` bindings and `inout` parameters; only
+  capabilities and, until function values become copyable, function values
+  are move-only. There are no reference values, lifetimes, destructors or
+  user-visible memory management.
 
 ## Not in v0.1
 
 Solver-backed proofs, ghost state, units, concurrency, protocols, transactions,
 durable workflows, unsafe/FFI, a native backend, memory reclamation within an
-entry call, edits anchored inside function bodies, and the later stages of the
-workflow in the notes: change contracts, evidence bundles, architecture policy
-and runtime effect tracing. The
-specification (`docs/specification.typ`) describes the long-term language; the
-README lists what is implemented.
+entry call, closures, edits anchored inside function bodies, and the later
+stages of the workflow in the notes: change contracts, evidence bundles,
+architecture policy and runtime effect tracing. The specification
+(`docs/specification.typ`) describes the language as decided and gives the
+implementation status of each feature; its chapter "Later" and Appendix B list
+what is deferred and what is not part of Sol.

@@ -48,15 +48,15 @@ if(TYPST_EXECUTABLE)
     add_custom_target(manual
         COMMAND ${TYPST_EXECUTABLE} compile
             ${CMAKE_CURRENT_SOURCE_DIR}/docs/specification.typ
-            ${CMAKE_CURRENT_SOURCE_DIR}/Sol_Programming_Language_Design_Specification_v0.2.pdf
+            ${CMAKE_CURRENT_SOURCE_DIR}/Sol_Programming_Language_Design_Specification_v0.3.pdf
         DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/docs/specification.typ
-        COMMENT "Building Sol Design Specification v0.2"
+        COMMENT "Building Sol Design Specification v0.3"
         VERBATIM
     )
 else()
     add_custom_target(manual
         COMMAND ${CMAKE_COMMAND} -E echo
-            "Typst was not found. Install Typst 0.15.1, reconfigure CMake, or run: typst compile docs/specification.typ Sol_Programming_Language_Design_Specification_v0.2.pdf"
+            "Typst was not found. Install Typst 0.15.1, reconfigure CMake, or run: typst compile docs/specification.typ Sol_Programming_Language_Design_Specification_v0.3.pdf"
         COMMAND ${CMAKE_COMMAND} -E false
         VERBATIM
     )
