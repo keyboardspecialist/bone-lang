@@ -1,0 +1,47 @@
+#ifndef SOL_CONTRACT_VIEW_H
+#define SOL_CONTRACT_VIEW_H
+
+#include "sol/package.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+
+/*
+ * The compact contract view of a package: each file's module line followed by
+ * its declarations in source order with implementations removed. Declaration
+ * text is taken by span from the canonically formatted source (the author's
+ * text when the formatter declines); ordinary comments are dropped and `///`
+ * comment lines are kept.
+ */
+struct SolContractView {
+    /* Owned, NUL-terminated view text; empty when nothing is shown. */
+    char *text;
+    size_t length;
+    size_t capacity;
+    /* Total bytes of the package's source files. */
+    size_t source_bytes;
+    /* Public top-level functions, and those with at least one clause of each kind. */
+    size_t public_functions;
+    size_t public_functions_with_requires;
+    size_t public_functions_with_ensures;
+};
+
+typedef struct SolContractView SolContractView;
+
+void sol_contract_view_init(SolContractView *view);
+void sol_contract_view_free(SolContractView *view);
+
+/*
+ * Renders the view of a successfully parsed and checked package. With all
+ * false, only public declarations are shown, plus every non-public type,
+ * capability or trait declaration they refer to (transitively), and
+ * implementations whose trait and target type are both visible. Returns false
+ * only when memory runs out; the view is then left empty.
+ */
+bool sol_contract_view_render(
+    const SolPackage *package,
+    bool all,
+    SolContractView *view
+);
+
+#endif

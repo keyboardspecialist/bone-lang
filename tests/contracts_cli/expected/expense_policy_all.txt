@@ -1,0 +1,134 @@
+module expense_policy.domain
+
+public enum ExpenseCategory {
+    meal,
+    travel,
+    supplies,
+    unknown,
+}
+
+public record ExpenseClaim {
+    amount_cents: Int64,
+    category: Text,
+    receipt: Bool,
+    employee_active: Bool,
+    domestic: Bool,
+    submitted_days_ago: Int64,
+}
+
+public record ExpenseDecision {
+    outcome: Text,
+    reason: Text,
+    reimbursable_cents: Int64,
+}
+
+public function parse_category(value: borrow Text) -> ExpenseCategory
+effects { pure }
+
+public function category_cap(category: ExpenseCategory) -> Int64
+effects { pure }
+ensures { result >= 0 }
+
+public function make_decision(
+    outcome: Text,
+    reason: Text,
+    reimbursable_cents: Int64,
+) -> ExpenseDecision
+effects { pure }
+requires { reimbursable_cents >= 0 }
+ensures {
+    result.outcome == outcome
+    result.reason == reason
+    result.reimbursable_cents == reimbursable_cents
+}
+
+module expense_policy.main
+
+capability ExpenseClaimInput {
+    function amount_cents() -> Int64
+    effects { expense.claim.amount_cents<Self> }
+
+    function category() -> Text
+    effects { expense.claim.category<Self> }
+
+    function receipt() -> Bool
+    effects { expense.claim.receipt<Self> }
+
+    function employee_active() -> Bool
+    effects { expense.claim.employee_active<Self> }
+
+    function domestic() -> Bool
+    effects { expense.claim.domestic<Self> }
+
+    function submitted_days_ago() -> Int64
+    effects { expense.claim.submitted_days_ago<Self> }
+}
+
+capability ExpenseDecisionOutput {
+    function publish(
+        outcome: Text,
+        reason: Text,
+        reimbursable_cents: Int64,
+    ) -> ()
+    effects { expense.decision.publish<Self> }
+}
+
+@entry
+public function evaluate(
+    input: capability ExpenseClaimInput,
+    output: capability ExpenseDecisionOutput,
+) -> ()
+effects {
+    expense.claim.amount_cents<input>
+    expense.claim.category<input>
+    expense.claim.domestic<input>
+    expense.claim.employee_active<input>
+    expense.claim.receipt<input>
+    expense.claim.submitted_days_ago<input>
+    expense.decision.publish<output>
+}
+
+module expense_policy.policy
+
+public function decide(claim: ExpenseClaim) -> ExpenseDecision
+effects { pure }
+ensures { result.reimbursable_cents >= 0 }
+
+module expense_policy.visible_tests
+
+function matches(
+    amount_cents: Int64,
+    category: Text,
+    receipt: Bool,
+    employee_active: Bool,
+    domestic: Bool,
+    submitted_days_ago: Int64,
+    outcome: Text,
+    reason: Text,
+    reimbursable_cents: Int64,
+) -> Bool
+effects { pure }
+
+test "unknown category has first precedence"
+
+test "inactive employee precedes invalid values"
+
+test "zero amount is invalid"
+
+test "negative submission age is invalid"
+
+test "claim older than ninety days is stale"
+
+test "international travel requires review first"
+
+test "missing receipt above threshold requires review"
+
+test "meal over cap is bounded"
+
+test "meal at cap is approved"
+
+test "travel at cap is approved"
+
+test "supplies at cap is approved"
+
+test "receipt threshold is inclusive"

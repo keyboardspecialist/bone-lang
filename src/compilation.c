@@ -1,6 +1,7 @@
 #include "sol/compilation.h"
 
 #include "sol/contract.h"
+#include "sol/contract_view.h"
 #include "sol/diagnostic.h"
 #include "sol/effects.h"
 #include "sol/hir.h"
@@ -429,6 +430,16 @@ bool sol_compilation_inspection_render(
         && sol_inspection_render(stream, &session->package, &session->hir,
             &session->types, &session->effects, &session->contracts,
             &session->diagnostics);
+}
+
+bool sol_compilation_contract_view_render(
+    const SolCompilationSession *session,
+    bool all,
+    SolContractView *view
+) {
+    return view != NULL && session != NULL
+        && session->state == SOL_SESSION_COMPILED && session->frontend_live
+        && sol_contract_view_render(&session->package, all, view);
 }
 
 const char *sol_compilation_error(const SolCompilationSession *session) {

@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "sol/compilation.h"
+#include "sol/contract_view.h"
 #include "sol/diagnostic.h"
 #include "sol/formatter.h"
 #include "sol/interpreter.h"
@@ -29,6 +30,7 @@ static void sol_print_usage(FILE *stream) {
         "usage: sol check [--diagnostic-format=human|json] <file.sol|package-directory>\n"
         "       sol inspect <file.sol|package-directory>\n"
         "       sol effects [--diagnostic-format=human|json] <file.sol|package-directory>\n"
+        "       sol contracts [--all] [--stats] [--diagnostic-format=human|json] <file.sol|package-directory>\n"
         "       sol test [--diagnostic-format=human|json] [--max-steps=N] [--max-depth=N] <file.sol|package-directory>\n"
         "       sol run [--diagnostic-format=human|json] [--max-steps=N] [--max-depth=N] [--config=KEY=VALUE | --i64=VALUE ...] <file.sol|package-directory> [-- arguments...]\n"
         "       sol emit-wasm [--represented] <package-directory> -o <file>\n"
@@ -1397,6 +1399,57 @@ static int sol_inspect_path(const char *path) {
     return outcome == SOL_COMPILATION_SUCCEEDED ? 0 : 1;
 }
 
+static int sol_contracts_path(const char *path, bool json, bool all, bool stats) {
+    SolCompilationSession *session = sol_compilation_create();
+    if (session == NULL) return sol_cli_infrastructure_failure(path, json,
+        "compilation stopped because the compiler ran out of memory");
+    SolCompilationOutcome outcome = sol_compilation_compile_path(session, path);
+    SolCompilationSummary summary;
+    if (!sol_compilation_summary(session, &summary)) {
+        sol_compilation_free(session);
+        return sol_cli_infrastructure_failure(path, json, "compilation result is unavailable");
+    }
+    if (outcome != SOL_COMPILATION_SUCCEEDED) {
+        if (json && outcome == SOL_COMPILATION_LOAD_FAILED) {
+            sol_render_cli_error(stdout, "load", sol_compilation_error(session), path);
+        } else if (json && summary.diagnostic_count == 0) {
+            sol_render_resource_failure(session, path, true);
+        } else if (json) {
+            (void)sol_compilation_diagnostics_render_json(stdout, session);
+        } else if (outcome == SOL_COMPILATION_LOAD_FAILED) {
+            fprintf(stderr, "sol: %s\n", sol_compilation_error(session));
+        } else if (summary.diagnostic_count != 0) {
+            sol_render_failure_diagnostics_human(session, path);
+        } else {
+            sol_render_resource_failure(session, path, false);
+        }
+        sol_compilation_free(session);
+        return 1;
+    }
+    if (!json && summary.diagnostic_count != 0) {
+        (void)sol_compilation_diagnostics_render_human(stderr, session);
+    }
+    SolContractView view;
+    sol_contract_view_init(&view);
+    bool rendered = sol_compilation_contract_view_render(session, all, &view);
+    sol_compilation_free(session);
+    if (!rendered) return sol_cli_infrastructure_failure(path, json,
+        "cannot construct contract view");
+    (void)fwrite(view.text, 1, view.length, stdout);
+    if (stats) {
+        double percent = view.source_bytes == 0 ? 0.0
+            : 100.0 * (double)view.length / (double)view.source_bytes;
+        fprintf(stderr,
+            "contracts: source %zu bytes, view %zu bytes (%.1f%%)\n"
+            "contracts: %zu public function%s, %zu with requires, %zu with ensures\n",
+            view.source_bytes, view.length, percent, view.public_functions,
+            view.public_functions == 1 ? "" : "s",
+            view.public_functions_with_requires, view.public_functions_with_ensures);
+    }
+    sol_contract_view_free(&view);
+    return 0;
+}
+
 static int sol_main(int argc, char **argv) {
     signal(SIGPIPE, SIG_IGN);
     if (argc == 2 && strcmp(argv[1], "--version") == 0) {
@@ -1590,6 +1643,33 @@ static int sol_main(int argc, char **argv) {
         free(host.configuration_values);
         free(host.argument_values);
         return result;
+    }
+
+    if (strcmp(argv[1], "contracts") == 0) {
+        bool json = false;
+        bool all = false;
+        bool stats = false;
+        const char *path = NULL;
+        for (int index = 2; index < argc; ++index) {
+            if (strcmp(argv[index], "--all") == 0) all = true;
+            else if (strcmp(argv[index], "--stats") == 0) stats = true;
+            else if (strcmp(argv[index], "--diagnostic-format=json") == 0) json = true;
+            else if (strcmp(argv[index], "--diagnostic-format=human") == 0) json = false;
+            else if (argv[index][0] == '-') {
+                fprintf(stderr, "sol: unknown option '%s'\n", argv[index]);
+                return 2;
+            } else if (path != NULL) {
+                fputs("sol: contracts accepts one source file or package directory\n", stderr);
+                return 2;
+            } else {
+                path = argv[index];
+            }
+        }
+        if (path == NULL) {
+            sol_print_usage(stderr);
+            return 2;
+        }
+        return sol_contracts_path(path, json, all, stats);
     }
 
     if (strcmp(argv[1], "inspect") == 0) {

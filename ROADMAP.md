@@ -230,6 +230,10 @@ what it depends on. The output is readable Sol-like text, not JSON
 describes). A summary reports the size of the view against the source and how
 many public functions state a postcondition.
 
+Status: `sol contracts [--all] [--stats]` exists (public declarations plus the
+private types they mention, or everything; size and postcondition summary on
+stderr). Not yet done: selecting one declaration and its dependencies.
+
 ### C2. Trustworthy contracts
 
 - Check `decreases` and `invariant` at run time, in both back ends, so no
