@@ -52,5 +52,5 @@ both the default and the Wasm-enabled build before committing.
 | `tests/` | C unit tests, CLI tests, program corpus |
 | `examples/` | Complete Sol programs |
 | `docs/` | Language specification source and backend documentation |
-| `schemas/` | JSON schemas for `sol inspect` output |
+| `schemas/` | JSON schemas for `sol inspect` output (a debugging aid, not a versioned interface) |
 | `fuzz/` | libFuzzer targets |

@@ -10,6 +10,8 @@ have, and which authority it was given to perform them.
 The aim is contract-based programs: a declaration's types, effects,
 capabilities and contracts should say what the code means compactly enough that
 an agent or a reviewer can work from them instead of reading the implementation.
+The contract tools show a package's contract surface, report a change as a
+contract delta, and patch and merge code by declaration.
 
 Sol is not production-ready. The interpreter runs the whole implemented
 language, and the optional WebAssembly backend compiles all of it with the same
@@ -37,15 +39,20 @@ program can write to the console without being handed that capability. The
 `effects` row says which operations the function may perform and on which
 capability.
 
-- **Domain types** — nominal records and enums, tuples, `Option`/`Result`,
-  distinct types and refined types with a checked predicate.
-- **Ownership** — values are moved, or passed as `borrow`/`inout` parameters;
-  there are no reference values and no lifetimes to annotate.
+- **Domain types** — nominal records and enums, tuples, distinct types and
+  refined types with a checked predicate.
+- **Value semantics** — data is copied and aggregates are immutable; mutation
+  is local to `var` bindings and `inout` parameters. There are no reference
+  values, lifetimes or destructors.
 - **Effects and capabilities** — effects are inferred locally and declared on
   public functions; imports grant names, never authority.
+- **Failure as an effect** — a function declares `fails<E>` and callers mark
+  the call with `try` (agreed design, being implemented; see
+  [docs/failure.md](docs/failure.md)).
 - **Contracts** — `requires`, `ensures` and `old(...)` are checked at run time.
 - **Tooling** — a canonical formatter, structured diagnostics, stable
-  identities for top-level declarations and JSON inspection output.
+  identities for top-level declarations, and contract tools: `sol contracts`,
+  `sol diff`, `sol show`, `sol patch`, `sol merge` and `sol merge-file`.
 
 ## Build
 
@@ -69,9 +76,13 @@ The Wasm backend is optional and needs Binaryen and Wasmtime; see
 ./build/sol check tests/valid.sol                # type, effect and ownership checks
 ./build/sol test examples/expense_policy         # run authored tests
 ./build/sol fmt --check tests/valid.sol          # canonical formatting
-./build/sol effects tests/valid.sol              # effect summary
 ./build/sol contracts examples/expense_policy    # declarations without bodies
-./build/sol inspect tests/valid.sol              # JSON view of the checked program
+./build/sol contracts --targets examples/expense_policy  # with identities and fingerprints
+./build/sol diff old-package new-package         # contract delta between two versions
+./build/sol show examples/expense_policy expense_policy.policy::decide  # one declaration
+./build/sol patch --dry-run <package> change.patch      # apply a patch addressed to declarations
+./build/sol merge <base> <ours> <theirs> -o merged      # three-way merge by declaration
+./build/sol inspect tests/valid.sol              # JSON view of the checked program (debugging aid)
 ```
 
 With the Wasm backend enabled (here in `build-wasm`):
@@ -84,6 +95,8 @@ With the Wasm backend enabled (here in `build-wasm`):
 ```
 
 A directory is a package: all `.sol` files in it are compiled together.
+`sol merge-file` is the single-file form of `sol merge`, for use as a git merge
+driver ([docs/merging.md](docs/merging.md)).
 
 Programs to read:
 
@@ -96,33 +109,40 @@ Programs to read:
 
 | Area | Status |
 | --- | --- |
-| Values | `Int64`, `Bool`, `Text` (literals and equality only), `()`, records, enums, tuples, distinct and refined types, `Option`, `Result` |
-| Control | `if`, `match` with exhaustive nested patterns and guards, `while`, `loop`, `?` propagation, `panic`, `require` |
+| Values | `Int64`, `Bool`, `Text` (literals and equality only), `()`, records, enums, tuples, distinct and refined types; built-in `Option` and `Result` until failure as an effect lands |
+| Control | `if`, `match` with exhaustive nested patterns and guards, `while`, `loop`, `panic`, `require … else`, `?` propagation (until failure as an effect lands) |
 | Abstraction | first-order generics, traits with one bound per parameter, function values as callbacks |
-| Ownership | moves, `borrow` and `inout` parameters, partial moves, definite initialization |
-| Effects | inferred and declared effect rows, capability provenance, lexical handlers |
-| Contracts | `requires`, `ensures`, `old`, refinement predicates, all checked at run time |
-| Hosting | console output, program arguments, explicit configuration values |
+| Mutation | `var` locals, field assignment, `borrow` and `inout` parameters; capabilities and function values are move-only |
+| Effects | inferred and declared effect rows, capabilities, capability wrappers |
+| Contracts | `requires`, `ensures`, `old`, refinement predicates and contracts on capability operations, all checked at run time; `invariant` and `decreases` are accepted but not yet checked |
+| Hosting | console output, program arguments, explicit configuration values, `--i64` scalar entry points |
+| Contract tools | `sol contracts`, `sol diff`, `sol show`, `sol patch`, `sol merge`, `sol merge-file` |
 | WebAssembly | the whole language above: `sol build` writes a module, `sol run --wasm` and `sol test --wasm` execute through it with the same output as the interpreter (optional backend; see [docs/feature-status.md](docs/feature-status.md) for the differences in limits) |
 
-Not implemented yet: collections, text operations, floating point, closures,
-package dependencies, static proof of contracts. Runtime checks establish a
-property for the executions that ran, not for all executions.
+Not implemented yet: failure as an effect and the prelude `Option` (agreed,
+in progress), text operations, `List` and `Map` with `for` loops, capability
+interfaces, run-time checking of `invariant` and `decreases`, evidence status
+per contract clause, package dependencies, closures. The current compiler also
+still accepts some forms the specification removes (`region`, `modify`,
+`open enum`, `edition`, exact handlers and others; see its Appendix B). Contracts
+are checked at run time, so they establish a property for the executions that
+ran, not for all executions; static proof is not planned.
 
 ## Documentation
 
 | Document | Contents |
 | --- | --- |
 | [ROADMAP.md](ROADMAP.md) | What v0.1 means and the order of work |
-| [docs/specification.typ](docs/specification.typ) | Language design specification (Typst source; [PDF](Sol_Programming_Language_Design_Specification_v0.2.pdf)). Describes the long-term language, not only what is implemented |
+| [docs/specification.typ](docs/specification.typ) | Language specification (Typst source; [PDF](Sol_Programming_Language_Design_Specification_v0.3.pdf)). Describes the language as decided and the implementation status of each feature |
 | [docs/ai-native-workflow-notes.pdf](docs/ai-native-workflow-notes.pdf) | The contract-centered development workflow Sol is aiming at |
-| [docs/failure.md](docs/failure.md) | Design for failure as an effect, replacing the built-in `Result` and `Option` (not implemented yet) |
+| [docs/failure.md](docs/failure.md) | Design for failure as an effect, replacing the built-in `Result` and `Option` (agreed; implementation in progress) |
+| [docs/merging.md](docs/merging.md) | Declaration-level merging with `sol merge` and `sol merge-file` |
 | [docs/wasm-backend.md](docs/wasm-backend.md) | Design and ABI of the Wasm backend |
 | [docs/wasm-toolchain.md](docs/wasm-toolchain.md) | Binaryen and Wasmtime setup |
 | [docs/feature-status.md](docs/feature-status.md) | Feature support in the interpreter and the Wasm backend |
-| [schemas/README.md](schemas/README.md) | `sol inspect` output format |
+| [schemas/README.md](schemas/README.md) | `sol inspect` output (a debugging aid) |
 | [tests/README.md](tests/README.md) | Running and writing tests |
 | [AGENTS.md](AGENTS.md) | How to work on this repository |
 
-Sol draws on refinement and contract systems (F\*, Dafny, SPARK), ownership and
-capability systems (Rust, Pony) and effect systems (Koka).
+Sol draws on contract and refinement systems (Eiffel, Dafny, SPARK), effect
+systems (Koka), object capabilities (E, Pony), and ML-family data types.
