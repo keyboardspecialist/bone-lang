@@ -25,20 +25,23 @@ typedef struct SolWasmCliProgram SolWasmCliProgram;
 bool sol_wasm_cli_enabled(const char *command);
 
 /*
- * `sol build <file.sol|package-directory> -o <out.wasm>`; returns the exit
- * status. call_depth_limit is the limit a host gets unless it sets its own.
+ * `sol build [-O] <file.sol|package-directory> -o <out.wasm>`; returns the
+ * exit status. call_depth_limit is the limit a host gets unless it sets its
+ * own.
  */
 int sol_wasm_cli_build(int argc, char **argv, size_t call_depth_limit);
 
 /*
  * Compiles the validated program's entry point; call_depth_limit becomes the
- * module's built-in limit. On failure the diagnostics have been rendered
+ * module's built-in limit, and optimize runs Binaryen's optimizer (`-O`). On
+ * failure the diagnostics have been rendered
  * (human on stderr, JSON on stdout) and false is returned.
  */
 bool sol_wasm_cli_compile(
     const SolValidatedIr *validated,
     bool json,
     size_t call_depth_limit,
+    bool optimize,
     SolWasmCliProgram **program
 );
 /* As sol_wasm_cli_compile, for every authored test of the program instead. */
@@ -46,6 +49,7 @@ bool sol_wasm_cli_compile_tests(
     const SolValidatedIr *validated,
     bool json,
     size_t call_depth_limit,
+    bool optimize,
     SolWasmCliProgram **program
 );
 void sol_wasm_cli_program_free(SolWasmCliProgram *program);

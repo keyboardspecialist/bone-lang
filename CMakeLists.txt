@@ -374,6 +374,11 @@ if(BUILD_TESTING)
         sol_add_test(programs_wasm LABELS cli wasm
             COMMAND "${Python3_EXECUTABLE}" ${SOL_TESTS_DIR}/programs/run.py
                 --sol $<TARGET_FILE:sol> --wasm)
+        # The same comparison with Binaryen's optimizer (`-O`); slow, so the
+        # everyday `ctest -LE slow` leaves it to the full Wasm suite.
+        sol_add_test(programs_wasm_optimized LABELS cli wasm slow
+            COMMAND "${Python3_EXECUTABLE}" ${SOL_TESTS_DIR}/programs/run.py
+                --sol $<TARGET_FILE:sol> --wasm-optimized)
     endif()
     # The corpus launches `sol` once or twice per run and grows with every new
     # case, so its time depends on core count and on what else is running; give

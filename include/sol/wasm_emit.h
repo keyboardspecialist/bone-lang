@@ -66,6 +66,11 @@ typedef struct {
     size_t call_depth_limit;
     /* Linear-memory ceiling in 64 KiB pages; 0 selects the default. */
     uint32_t memory_page_limit;
+    /*
+     * Run Binaryen's standard optimization pipeline on the validated module
+     * before serializing it. Behavior, including failures, is unchanged.
+     */
+    bool optimize;
 } SolWasmEmitRequest;
 
 void sol_wasm_module_init(SolWasmModule *module);

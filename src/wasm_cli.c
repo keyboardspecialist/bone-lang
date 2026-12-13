@@ -22,19 +22,21 @@ int sol_wasm_cli_build(int argc, char **argv, size_t call_depth_limit) {
 }
 
 bool sol_wasm_cli_compile(const SolValidatedIr *validated, bool json,
-    size_t call_depth_limit, SolWasmCliProgram **program) {
+    size_t call_depth_limit, bool optimize, SolWasmCliProgram **program) {
     (void)validated;
     (void)json;
     (void)call_depth_limit;
+    (void)optimize;
     (void)program;
     return false;
 }
 
 bool sol_wasm_cli_compile_tests(const SolValidatedIr *validated, bool json,
-    size_t call_depth_limit, SolWasmCliProgram **program) {
+    size_t call_depth_limit, bool optimize, SolWasmCliProgram **program) {
     (void)validated;
     (void)json;
     (void)call_depth_limit;
+    (void)optimize;
     (void)program;
     return false;
 }
@@ -154,7 +156,7 @@ static void render_diagnostics(const SolIr *ir, const SolDiagnostics *diagnostic
 
 /* Takes ownership of entries; reports failures itself and returns NULL. */
 static SolWasmCliProgram *compile_program(const SolValidatedIr *validated, bool json,
-    size_t call_depth_limit, SolIrCallableId *entries, size_t entry_count) {
+    size_t call_depth_limit, bool optimize, SolIrCallableId *entries, size_t entry_count) {
     SolWasmCliProgram *program = calloc(1, sizeof(*program));
     if (program == NULL || (entry_count != 0 && entries == NULL)) {
         fputs("sol: cannot prepare the Wasm backend\n", stderr);
@@ -171,6 +173,7 @@ static SolWasmCliProgram *compile_program(const SolValidatedIr *validated, bool 
         .entries = entries,
         .entry_count = entry_count,
         .call_depth_limit = call_depth_limit,
+        .optimize = optimize,
     };
     SolDiagnostics diagnostics;
     sol_diagnostics_init(&diagnostics);
@@ -186,18 +189,18 @@ static SolWasmCliProgram *compile_program(const SolValidatedIr *validated, bool 
 }
 
 bool sol_wasm_cli_compile(const SolValidatedIr *validated, bool json,
-    size_t call_depth_limit, SolWasmCliProgram **program) {
+    size_t call_depth_limit, bool optimize, SolWasmCliProgram **program) {
     SolEntrypointView entry;
     if (validated == NULL || program == NULL
         || !sol_validated_ir_entrypoint(validated, &entry)) return false;
     SolIrCallableId *entries = malloc(sizeof(*entries));
     if (entries != NULL) entries[0] = entry.callable;
-    *program = compile_program(validated, json, call_depth_limit, entries, 1);
+    *program = compile_program(validated, json, call_depth_limit, optimize, entries, 1);
     return *program != NULL;
 }
 
 bool sol_wasm_cli_compile_tests(const SolValidatedIr *validated, bool json,
-    size_t call_depth_limit, SolWasmCliProgram **program) {
+    size_t call_depth_limit, bool optimize, SolWasmCliProgram **program) {
     if (validated == NULL || program == NULL) return false;
     const SolIr *ir = &validated->ir;
     size_t count = 0;
@@ -212,7 +215,7 @@ bool sol_wasm_cli_compile_tests(const SolValidatedIr *validated, bool json,
             entries[used++] = ir->definitions[index].callable;
         }
     }
-    *program = compile_program(validated, json, call_depth_limit, entries, count);
+    *program = compile_program(validated, json, call_depth_limit, optimize, entries, count);
     return *program != NULL;
 }
 
@@ -638,13 +641,23 @@ static bool write_file(const char *path, const uint8_t *bytes, size_t length) {
 }
 
 int sol_wasm_cli_build(int argc, char **argv, size_t call_depth_limit) {
-    if (argc != 5 || argv[2][0] == '\0' || argv[2][0] == '-'
-        || strcmp(argv[3], "-o") != 0 || argv[4][0] == '\0') {
-        fputs("usage: sol build <file.sol|package-directory> -o <out.wasm>\n", stderr);
+    /* `-O` may appear anywhere; the rest is `<path> -o <out.wasm>`. */
+    bool optimize = false;
+    const char *operands[3] = {NULL, NULL, NULL};
+    int operand_count = 0;
+    bool usable = true;
+    for (int index = 2; index < argc && usable; ++index) {
+        if (strcmp(argv[index], "-O") == 0 && !optimize) optimize = true;
+        else if (operand_count < 3) operands[operand_count++] = argv[index];
+        else usable = false;
+    }
+    if (!usable || operand_count != 3 || operands[0][0] == '\0' || operands[0][0] == '-'
+        || strcmp(operands[1], "-o") != 0 || operands[2][0] == '\0') {
+        fputs("usage: sol build [-O] <file.sol|package-directory> -o <out.wasm>\n", stderr);
         return 2;
     }
-    const char *path = argv[2];
-    const char *output = argv[4];
+    const char *path = operands[0];
+    const char *output = operands[2];
     SolCompilationSession *session = sol_compilation_create();
     if (session == NULL) {
         fputs("sol: compilation stopped because the compiler ran out of memory\n", stderr);
@@ -676,7 +689,7 @@ int sol_wasm_cli_build(int argc, char **argv, size_t call_depth_limit) {
         fputs("sol: validated compilation result is unavailable\n", stderr);
     } else if (!sol_validated_ir_entrypoint(validated, &entry)) {
         fprintf(stderr, "sol: build: %s: package declares no @entry function\n", path);
-    } else if (!sol_wasm_cli_compile(validated, false, call_depth_limit, &program)) {
+    } else if (!sol_wasm_cli_compile(validated, false, call_depth_limit, optimize, &program)) {
         /* Reported by the compile step. */
     } else if (!write_file(output, program->module.bytes, program->module.length)) {
         fprintf(stderr, "sol: build: cannot write '%s': %s\n", output, strerror(errno));

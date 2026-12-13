@@ -30,7 +30,7 @@ Every test has labels:
 | `unit` | C tests of the compiler library (front end, IR, interpreter, ...) |
 | `cli`  | CMake scripts that run `sol` and check exit codes and output |
 | `wasm` | Needs the Wasm backend; only registered in a Wasm build |
-| `slow` | Added to tests that take more than about 10 s in a Debug build; only `run_cli` in a Wasm build |
+| `slow` | Added to tests that take more than about 10 s in a Debug build; only `run_cli` and `programs_wasm_optimized` in a Wasm build |
 
 Non-slow tests time out after 120 s (180 s with sanitizers), slow tests after
 1800 s. `ctest -N -L <label>` lists what a label selects.
@@ -66,6 +66,7 @@ library only) drives it, running cases in parallel:
 ```sh
 python3 tests/programs/run.py --sol build/sol              # check `sol run`
 python3 tests/programs/run.py --sol build-wasm/sol --wasm  # and `sol run --wasm`
+python3 tests/programs/run.py --sol build-wasm/sol --wasm-optimized  # and `sol run --wasm -O`
 python3 tests/programs/run.py --sol build/sol --update     # re-record expectations
 python3 tests/programs/run.py --sol build/sol arith_add    # selected cases
 ```
@@ -75,7 +76,9 @@ match the interpreter byte for byte. `wasm-unsupported.txt` lists the cases
 the backend cannot compile yet; each must be rejected with `SOL-WASM-001`, and
 a listed case that starts working fails the run until it is removed, so the
 list only shrinks. CTest runs the corpus as `programs_interpreter` (label
-`cli`) and, in a Wasm build, `programs_wasm` (labels `cli wasm`).
+`cli`) and, in a Wasm build, `programs_wasm` (labels `cli wasm`) and
+`programs_wasm_optimized` (`--wasm-optimized`: the same comparison for
+`sol run --wasm -O` and `sol test --wasm -O`; labels `cli wasm slow`).
 
 To add a case, create the directory with its `.sol` files and a `case.json`
 naming the runs (the format is described at the top of `run.py`), run

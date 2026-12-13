@@ -20,6 +20,7 @@ not have yet.
 | Hosting: console output, program arguments, `--config` values, `--i64` entry values | yes | yes |
 | Authored tests | `sol test` | `sol test --wasm` (recompiles the module for every test) |
 | Build artifact | none | `sol build` writes a module; ABI in [wasm-backend.md](wasm-backend.md) |
+| Optimization | none | `-O` on `sol build`, `sol run --wasm` and `sol test --wasm` runs Binaryen's optimizer; same behavior |
 
 ## Differences
 
