@@ -194,12 +194,15 @@ handful of primitives.
   special-cased throughout the compiler (dedicated type kinds, the
   `ok`/`err`/`some`/`none` built-ins, `?`, the `success =>` / `failure =>`
   contract qualifiers) and, unlike every other enum, cannot be pattern-matched.
-  `Option` becomes an ordinary generic enum in the standard prelude. For
-  failure the direction under discussion is errors as effects: a function
-  declares the errors it can fail with in its effect row, callers propagate or
-  handle them, and contracts can state when a function fails. The design is
-  agreed with the owner before any of it is built, and it lands after step 5 so
-  the old pipeline does not have to be taught about it.
+  They are replaced by failure as an effect, in one change: a function
+  declares the errors it can fail with (`fails<E>`), every call that can fail
+  is marked with `try`, `recover` turns a failure back into a value, and a
+  `fails { … when … }` contract block states when a function fails. `Option`
+  becomes an ordinary generic enum in the standard prelude. The design is in
+  [docs/failure.md](docs/failure.md); the owner has agreed the direction (a
+  call-site marker, failure conditions in contracts, the whole swap at once)
+  and signs off the concrete syntax before it is built. It lands after step 5
+  so the old pipeline does not have to be taught about it.
 - **Function values:** allow a function value to be called more than once.
   Today they are move-only, so `f(f(x))` is an ownership error.
 

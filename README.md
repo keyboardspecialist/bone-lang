@@ -107,6 +107,7 @@ property for the executions that ran, not for all executions.
 | [ROADMAP.md](ROADMAP.md) | What v0.1 means and the order of work |
 | [docs/specification.typ](docs/specification.typ) | Language design specification (Typst source; [PDF](Sol_Programming_Language_Design_Specification_v0.2.pdf)). Describes the long-term language, not only what is implemented |
 | [docs/ai-native-workflow-notes.pdf](docs/ai-native-workflow-notes.pdf) | The contract-centered development workflow Sol is aiming at |
+| [docs/failure.md](docs/failure.md) | Design for failure as an effect, replacing the built-in `Result` and `Option` (not implemented yet) |
 | [docs/wasm-backend.md](docs/wasm-backend.md) | Design and ABI of the Wasm backend |
 | [docs/wasm-toolchain.md](docs/wasm-toolchain.md) | Binaryen and Wasmtime setup |
 | [docs/feature-status.md](docs/feature-status.md) | Feature support by execution path |
