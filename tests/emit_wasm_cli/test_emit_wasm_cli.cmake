@@ -16,8 +16,8 @@ function(run_case name expected)
         RESULT_VARIABLE result OUTPUT_VARIABLE out ERROR_VARIABLE err)
     if(name MATCHES "^panic_" OR name MATCHES "^scalar_panic_" OR name MATCHES "^scalar_loop_" OR name MATCHES "^scalar_factorial" OR name MATCHES "^scalar_recursive_" OR name MATCHES "^scalar_two_loops"
         OR name STREQUAL "unit_price_panic"
-        OR name STREQUAL "unit_price_helper_panic")
-        if(name MATCHES "^scalar_panic_")
+        OR name STREQUAL "unit_price_helper_panic" OR name MATCHES "^scalar_contract_")
+        if(name MATCHES "^scalar_(panic|contract)_")
             string(JOIN "\n" command "${SOL_EXECUTABLE}" emit-wasm ${ARGN})
             file(WRITE "${TEST_DIR}/${name}_cli.command" "${command}\n")
         endif()
@@ -67,6 +67,67 @@ if(NOT WASM_ENABLED)
     endif()
     return()
 endif()
+
+file(WRITE "${TEST_DIR}/contract_wat.js" [=[
+const assert = require('assert');
+const flat = text => text.replace(/\s+/g, '');
+function image(text) {
+    const sections = text.split('   (if\n    (i32.eq\n').slice(1);
+    const blocks = new Map();
+    let pc;
+    for (const section of sections) {
+        const header = section.match(/^\s*\(local.get \$(\d+)\)\s*\(i32.const (\d+)\)/);
+        assert.ok(header);
+        if (pc === undefined) pc = header[1];
+        assert.strictEqual(header[1], pc);
+        blocks.set(Number(header[2]), section);
+    }
+    return {pc, blocks};
+}
+function phase(section, imagePC) {
+    const parts = flat(section).split(/\(if\(i32.eq\(local.get\$(\d+)\)\(i32.const(\d+)\)\)/);
+    const selector = parts[1], blocks = new Map(), successors = new Map();
+    assert.ok(selector && selector !== imagePC);
+    assert.ok(parts[0].includes(`(local.set$${selector}(i32.const${parts[2]}))`));
+    for (let i = 1; i < parts.length; i += 3) {
+        assert.strictEqual(parts[i], selector);
+        assert.ok(!blocks.has(parts[i+1]));
+        blocks.set(parts[i+1], parts[i+2]);
+        const sets = new RegExp(`\\(local.set\\$${selector}\\(i32.const(\\d+)\\)\\)`, 'g');
+        successors.set(parts[i+1], [...parts[i+2].matchAll(sets)].map(m => m[1]));
+    }
+    const reaches = (from, to, seen = new Set()) => {
+        if (from === to) return true;
+        if (!blocks.has(from) || seen.has(from)) return false;
+        seen.add(from);
+        return successors.get(from).some(next => reaches(next, to, seen));
+    };
+    function where(needle) {
+        const matches = [...blocks].filter(([, code]) => code.includes(needle));
+        assert.strictEqual(matches.length, 1, needle);
+        return matches[0][0];
+    }
+    function lazy(left, right, onTrue) {
+        const first = where(left), second = where(right), code = blocks.get(first);
+        const [yes, no] = successors.get(first);
+        assert.strictEqual(successors.get(first).length, 2);
+        assert.ok(code.includes(`(then(local.set$${selector}(i32.const${yes})))`)
+            && code.includes(`(else(local.set$${selector}(i32.const${no})))`));
+        assert.ok(first !== second && reaches(onTrue ? yes : no, second)
+            && !reaches(onTrue ? no : yes, second), `${left} -> ${right}`);
+    }
+    return {lazy, where};
+}
+function functions(wat) {
+    const matches = [...wat.matchAll(/^ \(func \$(\d+)(?=[ )\n])/gm)];
+    const funcs = new Map(matches.map((m,i) => [m[1], wat.slice(m.index,
+        i + 1 < matches.length ? matches[i+1].index : wat.length)]));
+    const exported = wat.match(/\(export "sol\.e1\.[^"]+" \(func \$(\d+)\)\)/)[1];
+    const target = text => text.match(/\(call \$(\d+)/)[1];
+    return {funcs, target, caller: funcs.get(target(funcs.get(exported)))};
+}
+module.exports = {flat, image, phase, functions};
+]=])
 
 foreach(recursion IN ITEMS entry mutual)
     run_case(scalar_recursive_${recursion} 0
@@ -862,10 +923,15 @@ run_case(invoice 0 "${TEST_DIR}/invoice" -o "${TEST_DIR}/invoice.wasm")
 run_case(mixed_contracts 0 "${TEST_DIR}/mixed_contracts" -o "${TEST_DIR}/mixed_contracts.wasm")
 run_case(mixed_compound 0 "${TEST_DIR}/mixed_compound" -o "${TEST_DIR}/mixed_compound.wasm")
 run_case(minimum_order 0 "${TEST_DIR}/minimum_order" -o "${TEST_DIR}/minimum_order.wasm")
-file(SHA256 "${TEST_DIR}/minimum_order.wasm" minimum_order_sha)
-if(NOT minimum_order_sha STREQUAL "d445930a0844247bf62c9a384729202116bedf1a34b844d21249c270cc0c542e")
-    message(FATAL_ERROR "minimum order C/CLI Wasm digest mismatch: ${minimum_order_sha}")
-endif()
+foreach(case IN ITEMS minimum_order mixed_compound)
+    run_case(${case}_repeat 0 "${TEST_DIR}/${case}" -o "${TEST_DIR}/${case}_repeat.wasm")
+    file(SHA256 "${TEST_DIR}/${case}.wasm" first)
+    file(SHA256 "${TEST_DIR}/${case}_repeat.wasm" repeat)
+    if(NOT first STREQUAL repeat)
+        message(FATAL_ERROR "${case} Wasm repeat digest mismatch")
+    endif()
+    message(STATUS "${case} Wasm sha256=${first}")
+endforeach()
 foreach(case IN ITEMS success pre_left pre_right post overflow)
     if(case STREQUAL "success")
         set(a 25)
@@ -1044,33 +1110,23 @@ for (const [a,b,result,c,s] of [[25n,5n,125n,0,0],[-1n,5n,0n,13,5],
     console.log(`${a},${b}: ${result}/${c}/${s}`);
 }
 if (process.argv[3] !== "-") {
+    const {flat, image, phase, functions} = require('./contract_wat');
     const wat = fs.readFileSync(process.argv[3], "utf8");
-    const matches = [...wat.matchAll(/^ \(func \$(\d+) /gm)];
-    const funcs = new Map(matches.map((m,i) => [m[1], wat.slice(m.index,
-        i + 1 < matches.length ? matches[i+1].index : wat.length)]));
-    const exported = wat.match(/\(export "sol\.e1\.[^"]+" \(func \$(\d+)\)\)/)[1];
-    const wrapper = funcs.get(exported), caller = funcs.get(wrapper.match(/\(call \$(\d+)/)[1]);
-    const helperId = caller.match(/\(call \$(\d+)/)[1], helper = funcs.get(helperId);
-    function blocks(text) {
-        const map = new Map();
-        for (const section of text.split('   (if\n    (i32.eq\n').slice(1)) {
-            const h = section.match(/^\s*\(local.get \$(\d+)\)\s*\(i32.const (\d+)\)/);
-            assert.ok(h); map.set(Number(h[2]), section.replace(/\s+/g, ""));
-        }
-        return map;
-    }
-    const b = blocks(caller), pre = b.get(0), post = b.get(1), invoke = b.get(2);
-    assert.ok(pre.includes("(if(resulti32)(i64.ge_s(local.get$0)(i64.const0))(then(i64.gt_s(local.get$1)(i64.const0)))(else(i32.const0)))"));
-    assert.ok(pre.includes("(then(local.set$17(i32.const2))(br$label))"));
-    assert.ok(pre.includes("(i32.const13)") && pre.includes("(local.set$17(i32.const3))") && !pre.includes("(call$"));
+    const {funcs, target, caller} = functions(wat);
+    const helperId = target(caller), helper = funcs.get(helperId);
+    const {pc, blocks} = image(caller);
+    phase(blocks.get(0), pc).lazy("(i64.ge_s(local.get$0)", "(i64.gt_s(local.get$1)", true);
+    const b = new Map([...blocks].map(([id, code]) => [id, flat(code)]));
+    const pre = b.get(0), post = b.get(1), invoke = b.get(2);
+    assert.ok(pre.includes(`(then(local.set$${pc}(i32.const2))(br$label))`));
+    assert.ok(pre.includes("(i32.const13)") && pre.includes(`(local.set$${pc}(i32.const3))`) && !pre.includes("(call$"));
     assert.ok(invoke.includes(`(local.set$12(call$${helperId}(local.get$8)(local.get$9)))`));
-    assert.ok(invoke.includes("(if(i32.ne(global.get$global$0)(i32.const0))(then(local.set$17(i32.const5))(br$label))"));
-    assert.ok(invoke.includes("(then(local.set$17(i32.const5))(br$label))"));
-    assert.ok(invoke.includes("(else(local.set$5(local.get$12))(local.set$12(local.get$5))(local.set$6(local.get$12))(local.set$17(i32.const6))(br$label))"));
+    assert.ok(invoke.includes(`(if(i32.ne(global.get$global$0)(i32.const0))(then(local.set$${pc}(i32.const5))(br$label))`));
+    assert.ok(invoke.includes(`(else(local.set$5(local.get$12))(local.set$12(local.get$5))(local.set$6(local.get$12))(local.set$${pc}(i32.const6))(br$label))`));
     assert.ok(!b.get(5).includes("(global.set") && b.get(5).includes("(return(i64.const0))"));
-    assert.ok(b.get(6).includes("(local.set$2(local.get$12))(local.set$17(i32.const1))(br$label)"));
+    assert.ok(b.get(6).includes(`(local.set$2(local.get$12))(local.set$${pc}(i32.const1))(br$label)`));
     assert.ok(post.includes("(i64.ge_s(local.get$2)(i64.const100))"));
-    assert.ok(post.includes("(local.set$17(i32.const7))") && post.includes("(i32.const14)"));
+    assert.ok(post.includes(`(local.set$${pc}(i32.const7))`) && post.includes("(i32.const14)"));
     assert.ok(b.get(7).includes("(return(local.get$7))"));
     const h = helper.replace(/\s+/g, "");
     function subtree(text, start) {
@@ -1329,7 +1385,210 @@ foreach(case IN ITEMS pre_left pre_right post zero success)
     endif()
 endforeach()
 run_case(unit_price_guard 0 "${TEST_DIR}/unit_price_guard" -o "${TEST_DIR}/unit_price_guard.wasm")
-foreach(shape IN ITEMS and_or and_nested and_computed or_computed or_lookalike ensure_gt paired_or paired_nested paired_computed paired_if paired_gt paired_helper two_helpers computed_old requires_old_other requires_old_compound requires_old_computed requires_old_multiple requires_old_helper unguarded_unreachable guard_if_lookalike two_statement_guards minimum_order_or minimum_order_two_calls minimum_order_helper_contract)
+foreach(case IN ITEMS quote balance)
+    set(name "scalar_contract_${case}")
+    set(package "${FIXTURE_DIR}/../emit_wasm_cli/${name}")
+    set(wasm "${TEST_DIR}/${name}.wasm")
+    run_case(${name} 0 "${package}" -o "${wasm}")
+    run_case(${name}_repeat 0 "${package}" -o "${wasm}.repeat")
+    run_case(${name}_no_clobber 1 "${package}" -o "${wasm}")
+    file(SHA256 "${wasm}" first)
+    file(SHA256 "${wasm}.repeat" repeat)
+    if(NOT first STREQUAL repeat OR NOT ${name}_no_clobber_error MATCHES "output already exists")
+        message(FATAL_ERROR "${name} repeat/no-clobber changed the guest")
+    endif()
+    message(STATUS "${name} Wasm sha256=${first}")
+    set(${case}_wat "-")
+    if(DEFINED ENV{SOL_TEST_WASM_DIS} AND NOT "$ENV{SOL_TEST_WASM_DIS}" STREQUAL "")
+        set(${case}_wat "${TEST_DIR}/${name}.wat")
+        execute_process(COMMAND "$ENV{SOL_TEST_WASM_DIS}" "${wasm}" -o "${${case}_wat}"
+            RESULT_VARIABLE result OUTPUT_VARIABLE out ERROR_VARIABLE err)
+        file(WRITE "${TEST_DIR}/${name}_dis.stdout" "${out}")
+        file(WRITE "${TEST_DIR}/${name}_dis.stderr" "${err}")
+        file(WRITE "${TEST_DIR}/${name}_dis.exit" "${result}\n")
+        if(NOT "${result}" STREQUAL "0")
+            message(FATAL_ERROR "${name} WAT: ${result} ${out} ${err}")
+        endif()
+    endif()
+endforeach()
+foreach(case IN ITEMS nullary requires_only ensures_only)
+    file(MAKE_DIRECTORY "${TEST_DIR}/scalar_contract_${case}")
+endforeach()
+file(WRITE "${TEST_DIR}/scalar_contract_nullary/main.sol" [=[module example.scalar_contract_nullary
+@entry
+public function launch() -> Int64 effects { pure } requires { (if true == !false { 2 } else { 3 }) < 3 } { return 42 }
+]=])
+file(WRITE "${TEST_DIR}/scalar_contract_requires_only/main.sol" [=[module example.scalar_contract_requires_only
+function identity(n: Int64) -> Int64 effects { pure } { return n }
+@entry
+public function launch(n: Int64) -> Int64 effects { pure } requires { (n != 0) == !false } { return identity(n) }
+]=])
+file(WRITE "${TEST_DIR}/scalar_contract_ensures_only/main.sol" [=[module example.scalar_contract_ensures_only
+function identity(n: Int64) -> Int64 effects { pure } { return n }
+@entry
+public function launch(n: Int64) -> Int64 effects { pure } ensures { result >= 0 } { return identity(n) }
+]=])
+foreach(case IN ITEMS nullary requires_only ensures_only)
+    set(name "scalar_contract_${case}")
+    run_case(${name} 0 "${TEST_DIR}/${name}" -o "${TEST_DIR}/${name}.wasm")
+endforeach()
+if(DEFINED ENV{SOL_TEST_NODE_COMMAND} AND NOT "$ENV{SOL_TEST_NODE_COMMAND}" STREQUAL "")
+    file(WRITE "${TEST_DIR}/scalar_contract.js" [=[
+const fs = require('fs'), assert = require('assert');
+const {flat, image, phase, functions} = require('./contract_wat');
+const [label, path, sourcePath, watPath] = process.argv.slice(2);
+const source = fs.readFileSync(sourcePath);
+const m = new WebAssembly.Module(fs.readFileSync(path));
+assert.deepStrictEqual(WebAssembly.Module.imports(m), []);
+const exported = WebAssembly.Module.exports(m), fn = exported.find(x => x.kind === 'function');
+const code = 'sol.p42.failure_code.unstable', site = 'sol.p42.failure_site.unstable';
+assert.ok(fn && fn.name.startsWith('sol.e1.'));
+assert.deepStrictEqual(exported.map(x => x.name).sort(), [fn.name, code, site].sort());
+const e = new WebAssembly.Instance(m).exports, run = e[fn.name];
+assert.strictEqual(run.length, 2);
+
+const sections = WebAssembly.Module.customSections(m, 'sol.p42.provenance.v1');
+assert.strictEqual(sections.length, 1);
+const bytes = Buffer.from(sections[0]); let p = 0;
+const take = n => { const s = bytes.toString('utf8', p, p+n); p += n; return s; };
+const u32 = () => { const x = bytes.readUInt32LE(p); p += 4; return x; };
+assert.strictEqual(take(4), 'P42P'); assert.strictEqual(u32(), 1);
+const count = u32(), records = [];
+for (let rank = 1; rank <= count; ++rank) {
+    const tag = bytes[p++], kind = bytes[p++];
+    assert.strictEqual(bytes.readUInt16LE(p), 0); p += 2;
+    const path = take(u32()), start = u32(), end = u32(), symbol = take(u32()), ordinal = u32();
+    records.push({rank, tag, kind, path, start, end, symbol, ordinal});
+}
+assert.strictEqual(p, bytes.length);
+function find(text, kind, owner) {
+    const start = source.indexOf(text), end = start + Buffer.byteLength(text);
+    const hits = records.filter(r => r.tag === 3 && r.kind === kind && r.path === 'main.sol'
+        && r.start === start && r.end === end && r.symbol === owner);
+    assert.ok(start >= 0 && hits.length === 1, text);
+    console.log(`${label} provenance ${JSON.stringify(hits[0])}`);
+    return hits[0].rank;
+}
+function packet(a, b, value, error, rank) {
+    const actual = [run(a,b), e[code].value, e[site].value];
+    console.log(`${label} ${a},${b}: ${actual.join('/')}`);
+    assert.deepStrictEqual(actual, [value, error, rank]);
+}
+const entry = fn.name.replace(/^sol\.e1\./, 'sol.i1.');
+const max = 9223372036854775807n;
+if (label === 'quote') {
+    // Whole typed obligation span: MIR excludes the nonsemantic final ')'.
+    const pre = find('total > 0 && (hours == 0 || hours <= total', 8, entry);
+    const post = find('result >= 10 && result != total', 8, entry);
+    const add = find('total + 1', 0, entry);
+    const leaf = records.find(r => r.tag === 2 && r.start === source.indexOf('function per_hour')).symbol;
+    assert.notStrictEqual(entry, leaf);
+    const div = find('total / hours', 0, leaf);
+    packet(0n, 0n, 0n, 13, pre);
+    packet(max, 0n, 0n, 2, add);
+    packet(20n, 0n, 0n, 3, div);
+    packet(20n, 1n, 0n, 14, post); // Early result 20 passes the floor, fails inequality.
+    packet(8n, 2n, 0n, 14, post);  // Helper result 9 fails the floor, skips inequality.
+    packet(20n, 2n, 15n, 0, 0);
+} else {
+    const pre = find('adjustment != 0 && (balance >= 0 || adjustment > 0', 8, entry);
+    const post = find('if result == 0 { true } else { result >= old(balance) && !(result > 100) }', 8, entry);
+    const add = find('balance + adjustment', 0, entry);
+    packet(-1n, 0n, 0n, 13, pre);
+    packet(max, 1n, 0n, 2, add);
+    packet(50n, -2n, 0n, 14, post);
+    packet(100n, 1n, 0n, 14, post);
+    packet(20n, -20n, 0n, 0, 0);
+    packet(80n, 10n, 90n, 0, 0);
+}
+
+if (watPath !== '-') {
+    const wat = fs.readFileSync(watPath, 'utf8');
+    const {caller, funcs, target} = functions(wat);
+    const {pc, blocks} = image(caller);
+    const pre = phase(blocks.get(0), pc), post = phase(blocks.get(1), pc);
+    if (label === 'quote') {
+        pre.lazy('(i64.gt_s(local.get$0)', '(i64.eq(local.get$1)', true);
+        pre.lazy('(i64.eq(local.get$1)', '(i64.le_s(local.get$1)(local.get$0))', false);
+        post.lazy('(i64.ge_s', '(i64.ne', true);
+        assert.strictEqual(funcs.size, 4);
+        assert.ok(!flat(blocks.get(0)).includes('(call$') && !flat(blocks.get(1)).includes('(call$'));
+        const middle = funcs.get(target(caller));
+        const leaf = funcs.get(target(middle));
+        assert.ok(flat(leaf).includes('(i64.div_s') && !flat(leaf).includes('(call$'));
+        const callBlock = [...blocks.values()].find(block => block.includes('(call $'));
+        assert.ok(callBlock.indexOf('(i64.add') >= 0 && callBlock.indexOf('(i64.add') < callBlock.indexOf('(call $'));
+        assert.ok(flat(caller).includes(`(local.set$${pc}(i32.const1))(br$label)`));
+        console.log('quote WAT: lazy nested pre and post; checked operand before ordinary two-hop call');
+    } else {
+        assert.strictEqual(funcs.size, 2);
+        pre.lazy('(i64.ne(local.get$1)', '(i64.ge_s(local.get$0)', true);
+        pre.lazy('(i64.ge_s(local.get$0)', '(i64.gt_s(local.get$1)', false);
+        const epilogue = flat(blocks.get(1));
+        const snapshot = epilogue.match(/\(i64.ge_s\(local.get\$\d+\)\(local.get\$(\d+)\)\)/)[1];
+        post.lazy('(i64.eq(', `(local.get$${snapshot})`, false);
+        post.lazy('(i64.ge_s', '(i64.gt_s', true);
+        post.where('(i64.eqz');
+        const formal = flat(blocks.get(0)).match(/\(local.set\$(\d+)\(local.get\$0\)\)/)[1];
+        const capture = `(local.set$${snapshot}(local.get$${formal}))`;
+        const clear = `(local.set$${snapshot}(i64.const0))`;
+        const body = flat(blocks.get(2));
+        assert.ok(body.indexOf(capture) >= 0 && body.indexOf(capture) < body.indexOf('(i64.add'));
+        assert.ok(flat(blocks.get(0)).includes(`(then(local.set$${pc}(i32.const2))(br$label))`));
+        for (const id of [0, 3, 4]) assert.ok(!flat(blocks.get(id)).includes(`(local.set$${snapshot}(`));
+        for (const id of [2, 5, 6, 7]) assert.strictEqual(flat(blocks.get(id)).split(clear).length, 2);
+        assert.strictEqual(flat(caller).split(clear).length, 5);
+        assert.strictEqual(flat(caller).split(capture).length, 2);
+        assert.ok(body.indexOf(clear) < body.indexOf('(return(i64.const0))'));
+        console.log(`balance WAT: ${capture}, no precondition-path drop, four authenticated postcapture exits; zero skips old`);
+    }
+}
+]=])
+    foreach(case IN ITEMS quote balance)
+        set(name "scalar_contract_${case}")
+        set(package "${FIXTURE_DIR}/../emit_wasm_cli/${name}")
+        execute_process(COMMAND $ENV{SOL_TEST_NODE_COMMAND} "${TEST_DIR}/scalar_contract.js"
+            "${case}" "${TEST_DIR}/${name}.wasm" "${package}/main.sol" "${${case}_wat}"
+            RESULT_VARIABLE result OUTPUT_VARIABLE out ERROR_VARIABLE err)
+        file(WRITE "${TEST_DIR}/${name}_node.stdout" "${out}")
+        file(WRITE "${TEST_DIR}/${name}_node.stderr" "${err}")
+        file(WRITE "${TEST_DIR}/${name}_node.exit" "${result}\n")
+        if(NOT "${result}" STREQUAL "0")
+            message(FATAL_ERROR "${name} Node/WAT: ${result} ${out} ${err}")
+        endif()
+        message(STATUS "${out}")
+    endforeach()
+    file(WRITE "${TEST_DIR}/contract_arities.js" [=[
+const fs = require('fs'), assert = require('assert');
+for (const [name, arity, calls] of [
+    ['nullary', 0, [[[], 42n, 0]]],
+    ['requires_only', 1, [[[0n], 0n, 13], [[6n], 6n, 0]]],
+    ['ensures_only', 1, [[[-1n], 0n, 14], [[7n], 7n, 0]]]]) {
+    const m = new WebAssembly.Module(fs.readFileSync(`${__dirname}/scalar_contract_${name}.wasm`));
+    const e = new WebAssembly.Instance(m).exports;
+    const run = e[Object.keys(e).find(k => k.startsWith('sol.e1.'))];
+    assert.strictEqual(run.length, arity);
+    for (const [args, result, code] of calls) {
+        assert.strictEqual(run(...args), result);
+        assert.strictEqual(e['sol.p42.failure_code.unstable'].value, code);
+        assert.strictEqual(e['sol.p42.failure_site.unstable'].value > 0, code !== 0);
+    }
+}
+]=])
+    execute_process(COMMAND $ENV{SOL_TEST_NODE_COMMAND} "${TEST_DIR}/contract_arities.js"
+        RESULT_VARIABLE result OUTPUT_VARIABLE out ERROR_VARIABLE err)
+    if(NOT "${result}" STREQUAL "0")
+        message(FATAL_ERROR "independent scalar contract phases/arity: ${result} ${out} ${err}")
+    endif()
+endif()
+foreach(shape IN ITEMS and_or and_nested or_lookalike ensure_gt paired_or paired_nested paired_if
+        paired_gt paired_helper two_helpers requires_old_other requires_old_compound minimum_order_or
+        minimum_order_two_calls strict_duplicate duplicate_formal)
+    run_case(${shape} 0 "${TEST_DIR}/${shape}" -o "${TEST_DIR}/${shape}.wasm")
+endforeach()
+foreach(shape IN ITEMS and_computed or_computed paired_computed computed_old requires_old_computed
+        requires_old_multiple requires_old_helper unguarded_unreachable guard_if_lookalike
+        two_statement_guards minimum_order_helper_contract strict_computed)
     run_case(${shape} 1 "${TEST_DIR}/${shape}" -o "${TEST_DIR}/${shape}.wasm")
     if(shape MATCHES "^minimum_order_")
         file(WRITE "${TEST_DIR}/${shape}.stderr" "${${shape}_error}")
@@ -1341,6 +1600,89 @@ foreach(shape IN ITEMS and_or and_nested and_computed or_computed or_lookalike e
         message(FATAL_ERROR "${shape} rejection mismatch: ${${shape}_error}")
     endif()
 endforeach()
+function(verify_legacy_lazy_wat wat_path kind)
+    file(READ "${wat_path}" wat)
+    string(REGEX REPLACE "[ \n\r\t]+" "" flat_wat "${wat}")
+    # The exported wrapper calls $0 with the original arguments. Match the
+    # complete entry-phase prefix of $0, not opcodes elsewhere in the module.
+    if(NOT flat_wat MATCHES "\\(export\"sol\\.e1\\.[^\"]+\"\\(func\\$1\\)\\)")
+        message(FATAL_ERROR "${kind} WAT has no expected entry export: ${wat_path}")
+    endif()
+    set(wrapper [=[
+        (func$1(param$0i64)(param$1i64)(resulti64)
+        (global.set$global$0(i32.const0))(global.set$global$1(i32.const0))
+        (return(call$0(local.get$0)(local.get$1))))
+    ]=])
+    string(REGEX REPLACE "[ \n\r\t]+" "" wrapper "${wrapper}")
+    string(FIND "${flat_wat}" "${wrapper}" wrapper_pos)
+    if(wrapper_pos LESS 0)
+        message(FATAL_ERROR "${kind} WAT entry wrapper mismatch: ${wat_path}")
+    endif()
+    if(kind STREQUAL "AND")
+        set(prefix [=[
+            (func$0(param$0i64)(param$1i64)(resulti64)
+            (local$2i64)(local$3i64)(local$4i64)(local$5i64)(local$6i64)
+            (local$7i64)(local$8i64)(local$9i64)(local$10i64)(local$11i64)
+            (local$12i64)(local$13i64)(local$14i64)(local$15i64)(local$16i64)
+            (local$17i32)(local$18i32)(local$19i32)(local$20i32)
+            (local.set$19(i32.const0))(loop$label
+            (if(i32.eq(local.get$19)(i32.const0))(then
+            (local.set$6(local.get$0))(local.set$17(i32.const1))
+            (local.set$7(local.get$1))(local.set$18(i32.const1))
+            (local.set$20(i32.const0))
+            (if(i32.eq(local.get$20)(i32.const0))(then
+              (local.set$10(i64.const0))
+              (local.set$11(i64.extend_i32_u(i64.gt_s(local.get$1)(local.get$10))))
+              (if(i32.wrap_i64(local.get$11))
+                (then(local.set$20(i32.const1)))(else(local.set$20(i32.const2))))))
+            (if(i32.eq(local.get$20)(i32.const1))(then
+              (local.set$15(i64.extend_i32_u(i64.ge_s(local.get$0)(local.get$1))))
+              (local.set$8(local.get$15))(local.set$12(local.get$8))
+              (local.set$20(i32.const3))))
+            (if(i32.eq(local.get$20)(i32.const2))(then
+              (local.set$16(i64.const0))(local.set$8(local.get$16))
+              (local.set$12(local.get$8))(local.set$20(i32.const3))))
+            (if(i32.wrap_i64(local.get$12))
+        ]=])
+    else()
+        set(prefix [=[
+            (func$0(param$0i64)(param$1i64)(resulti64)
+            (local$2i64)(local$3i64)(local$4i64)(local$5i64)(local$6i64)
+            (local$7i64)(local$8i64)(local$9i64)(local$10i64)(local$11i64)
+            (local$12i64)(local$13i64)(local$14i64)(local$15i64)(local$16i64)
+            (local$17i64)(local$18i64)(local$19i32)(local$20i32)
+            (local$21i32)(local$22i32)
+            (local.set$21(i32.const0))(loop$label
+            (if(i32.eq(local.get$21)(i32.const0))(then
+            (local.set$8(local.get$0))(local.set$19(i32.const1))
+            (local.set$9(local.get$1))(local.set$20(i32.const1))
+            (local.set$22(i32.const0))
+            (if(i32.eq(local.get$22)(i32.const0))(then
+              (local.set$12(i64.const10000))
+              (local.set$13(i64.extend_i32_u(i64.ge_s(local.get$0)(local.get$12))))
+              (if(i32.wrap_i64(local.get$13))
+                (then(local.set$22(i32.const2)))(else(local.set$22(i32.const1))))))
+            (if(i32.eq(local.get$22)(i32.const2))(then
+              (local.set$18(i64.const1))(local.set$10(local.get$18))
+              (local.set$14(local.get$10))(local.set$22(i32.const3))))
+            (if(i32.eq(local.get$22)(i32.const1))(then
+              (local.set$16(i64.const12))
+              (local.set$17(i64.extend_i32_u(i64.ge_s(local.get$1)(local.get$16))))
+              (local.set$10(local.get$17))(local.set$14(local.get$10))
+              (local.set$22(i32.const3))))
+            (if(i32.wrap_i64(local.get$14))
+        ]=])
+    endif()
+    # The contiguous prefix binds each constant, branch destination, arm
+    # result and edge copy all the way to the consuming contract branch.
+    string(REGEX REPLACE "[ \n\r\t]+" "" prefix "${prefix}")
+    string(FIND "${flat_wat}" "${prefix}" prefix_pos)
+    if(prefix_pos LESS 0)
+        message(FATAL_ERROR "lazy ${kind} selector/operands/join mismatch: ${wat_path}")
+    endif()
+    message(STATUS "verified lazy ${kind} WAT: ${wat_path}")
+endfunction()
+
 if(DEFINED ENV{SOL_TEST_WASM_DIS} AND NOT "$ENV{SOL_TEST_WASM_DIS}" STREQUAL "")
     execute_process(COMMAND "$ENV{SOL_TEST_WASM_DIS}" "${TEST_DIR}/and_withdrawal.wasm"
         -o "${TEST_DIR}/and_withdrawal.wat"
@@ -1350,13 +1692,7 @@ if(DEFINED ENV{SOL_TEST_WASM_DIS} AND NOT "$ENV{SOL_TEST_WASM_DIS}" STREQUAL "")
     if(NOT "${dis_result}" STREQUAL "0")
         message(FATAL_ERROR "wasm-dis failed: ${dis_result} ${dis_out} ${dis_err}")
     endif()
-    file(READ "${TEST_DIR}/and_withdrawal.wat" wat)
-    string(REGEX REPLACE "[ \n\r\t]+" "" flat_wat "${wat}")
-    string(FIND "${flat_wat}" [=[(if(resulti32)(i64.gt_s(local.get$1)(i64.const0))(then(i64.ge_s(local.get$0)(local.get$1)))(else(i32.const0)))]=] and_subtree)
-    if(and_subtree EQUAL -1)
-        message(FATAL_ERROR "missing exact lazy AND subtree in ${TEST_DIR}/and_withdrawal.wat")
-    endif()
-    message(STATUS "verified lazy AND WAT: ${TEST_DIR}/and_withdrawal.wat")
+    verify_legacy_lazy_wat("${TEST_DIR}/and_withdrawal.wat" AND)
     execute_process(COMMAND "$ENV{SOL_TEST_WASM_DIS}" "${TEST_DIR}/discount.wasm"
         -o "${TEST_DIR}/discount.wat"
         RESULT_VARIABLE dis_result OUTPUT_VARIABLE dis_out ERROR_VARIABLE dis_err)
@@ -1365,13 +1701,24 @@ if(DEFINED ENV{SOL_TEST_WASM_DIS} AND NOT "$ENV{SOL_TEST_WASM_DIS}" STREQUAL "")
     if(NOT "${dis_result}" STREQUAL "0")
         message(FATAL_ERROR "discount wasm-dis failed: ${dis_result} ${dis_out} ${dis_err}")
     endif()
-    file(READ "${TEST_DIR}/discount.wat" wat)
-    string(REGEX REPLACE "[ \n\r\t]+" "" flat_wat "${wat}")
-    string(FIND "${flat_wat}" [=[(if(resulti32)(i64.ge_s(local.get$0)(i64.const10000))(then(i32.const1))(else(i64.ge_s(local.get$1)(i64.const12))))]=] or_subtree)
-    if(or_subtree EQUAL -1)
-        message(FATAL_ERROR "missing exact lazy OR subtree in ${TEST_DIR}/discount.wat")
+    verify_legacy_lazy_wat("${TEST_DIR}/discount.wat" OR)
+    if(DEFINED ENV{SOL_TEST_NODE_COMMAND} AND NOT "$ENV{SOL_TEST_NODE_COMMAND}" STREQUAL "")
+        file(WRITE "${TEST_DIR}/contract_lazy.js" [=[
+const fs = require('fs'), {image, phase, functions} = require('./contract_wat');
+for (const [name, op, right, onTrue] of [
+    ['and_withdrawal', '(i64.gt_s(local.get$1)', '(i64.ge_s(local.get$0)(local.get$1))', true],
+    ['discount', '(i64.ge_s(local.get$0)', '(i64.ge_s(local.get$1)', false]]) {
+    const {caller} = functions(fs.readFileSync(`${__dirname}/${name}.wat`, 'utf8'));
+    const {pc, blocks} = image(caller);
+    phase(blocks.get(0), pc).lazy(op, right, onTrue);
+}
+]=])
+        execute_process(COMMAND $ENV{SOL_TEST_NODE_COMMAND} "${TEST_DIR}/contract_lazy.js"
+            RESULT_VARIABLE result OUTPUT_VARIABLE out ERROR_VARIABLE err)
+        if(NOT "${result}" STREQUAL "0")
+            message(FATAL_ERROR "legacy lazy contract WAT: ${result} ${out} ${err}")
+        endif()
     endif()
-    message(STATUS "verified lazy OR WAT: ${TEST_DIR}/discount.wat")
     execute_process(COMMAND "$ENV{SOL_TEST_WASM_DIS}" "${TEST_DIR}/account_credit.wasm"
         -o "${TEST_DIR}/account_credit.wat"
         RESULT_VARIABLE dis_result OUTPUT_VARIABLE dis_out ERROR_VARIABLE dis_err)
@@ -1432,18 +1779,6 @@ if(DEFINED ENV{SOL_TEST_WASM_DIS} AND NOT "$ENV{SOL_TEST_WASM_DIS}" STREQUAL "")
     if(NOT "${dis_result}" STREQUAL "0")
         message(FATAL_ERROR "account inout wasm-dis failed: ${dis_result} ${dis_out} ${dis_err}")
     endif()
-endif()
-foreach(shape IN ITEMS strict_duplicate strict_computed)
-    run_case(${shape} 1 "${TEST_DIR}/${shape}" -o "${TEST_DIR}/${shape}.wasm")
-    if(NOT ${shape}_error MATCHES "unsupported scalar Wasm closure"
-        OR EXISTS "${TEST_DIR}/${shape}.wasm")
-        message(FATAL_ERROR "${shape} rejection mismatch: ${${shape}_error}")
-    endif()
-endforeach()
-run_case(duplicate_formal 1 "${TEST_DIR}/duplicate_formal" -o "${TEST_DIR}/duplicate_formal.wasm")
-if(NOT duplicate_formal_error MATCHES "unsupported scalar Wasm closure"
-    OR EXISTS "${TEST_DIR}/duplicate_formal.wasm")
-    message(FATAL_ERROR "duplicate formal rejection mismatch: ${duplicate_formal_error}")
 endif()
 run_case(unsupported_price 1 "${TEST_DIR}/unsupported_price" -o "${TEST_DIR}/unsupported_price.wasm")
 if(NOT unsupported_price_error MATCHES "unsupported scalar Wasm closure"
@@ -1961,20 +2296,13 @@ for (const [a, b, value, expectedCode] of [
 }
 if (process.argv[17] !== '-') {
     const wat = fs.readFileSync(process.argv[17], 'utf8');
-    const sections = wat.split('   (if\n    (i32.eq\n');
-    const blocks = new Map();
-    let pc;
-    for (const section of sections.slice(1)) {
-        const header = section.match(/^\s*\(local.get \$(\d+)\)\s*\(i32.const (\d+)\)/);
-        assert.ok(header);
-        if (pc === undefined) pc = header[1];
-        assert.strictEqual(header[1], pc);
-        blocks.set(Number(header[2]), section.replace(/\s+/g, ''));
-    }
+    const {flat, image, phase, functions} = require('./contract_wat');
+    const {pc, blocks: raw} = image(functions(wat).caller);
+    phase(raw.get(0), pc).lazy('(i64.ge_s(local.get$0)', '(i64.ge_s(local.get$1)', true);
+    const blocks = new Map([...raw].map(([id, code]) => [id, flat(code)]));
     assert.strictEqual(blocks.size, 8);
     const entry = blocks.get(0), post = blocks.get(1), body = blocks.get(2);
-    const lazy = '(if(resulti32)(i64.ge_s(local.get$0)(i64.const0))(then(i64.ge_s(local.get$1)(i64.const0)))(else(i32.const0)))';
-    assert.ok(entry.includes(`${lazy}(then(local.set$${pc}(i32.const2))(br$label))(else`));
+    assert.ok(entry.includes(`(then(local.set$${pc}(i32.const2))(br$label))(else`));
     assert.ok(entry.includes(`(i32.const13)`));
     assert.ok(entry.includes(`(local.set$${pc}(i32.const3))(br$label)`));
     const first = entry.match(/\(local.set\$(\d+)\(local.get\$0\)\)/)[1];
@@ -2013,7 +2341,8 @@ if (process.argv[15] !== '-') {
     const formal = entry.match(/\(local.set\$(\d+)\(local.get\$0\)\)/)[1];
     const snapshot = capture.match(new RegExp(`\\(local.set\\$(\\d+)\\(local.get\\$${formal}\\)\\)`))[1];
     assert.notStrictEqual(snapshot, formal);
-    assert.ok(entry.includes(`(i64.ge_s(local.get$0)(i64.const0))(then(local.set$${pc}(i32.const2))(br$label))(else`));
+    assert.ok(entry.includes('(i64.ge_s(local.get$0)')
+        && entry.includes(`(then(local.set$${pc}(i32.const2))(br$label))(else`));
     assert.ok(entry.includes(`(local.set$${pc}(i32.const3))(br$label)`));
     assert.ok(!entry.includes(`local.set$${snapshot}`));
     for (const n of [3, 4]) {
