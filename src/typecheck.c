@@ -5760,7 +5760,8 @@ static void sol_type_value_failure(
         && type.definition < checker->types->member_error_count) {
         SolErrorSet set = checker->types->member_errors[type.definition];
         sol_type_list_add_all(checker, known,
-            checker->types->error_types + set.offset, set.count);
+            set.count == 0 ? NULL : checker->types->error_types + set.offset,
+            set.count);
     }
 }
 
@@ -5781,7 +5782,8 @@ static void sol_type_call_failure(
         if (method->requirement < checker->types->trait_method_error_count) {
             SolErrorSet set = checker->types->trait_method_errors[method->requirement];
             sol_type_list_add_all(checker, known,
-                checker->types->error_types + set.offset, set.count);
+                set.count == 0 ? NULL : checker->types->error_types + set.offset,
+            set.count);
         }
         return;
     }
@@ -10135,7 +10137,7 @@ static void sol_type_settle_failures(SolTypeChecker *checker) {
         checker->current_member = member_id;
         checker->current_trait_method = SOL_AST_NONE;
         sol_type_fails_clauses(checker, syntax->capability_members[member_id].first_contract,
-            types->error_types + errors.offset, errors.count);
+            errors.count == 0 ? NULL : types->error_types + errors.offset, errors.count);
     }
 }
 
