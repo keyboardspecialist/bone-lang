@@ -370,7 +370,7 @@ in source order among themselves.
 
 ## Next revision
 
-**Status: agreed in outline, syntax awaiting sign-off, not implemented.** Three
+**Status: design and syntax agreed, not implemented.** Three
 changes decided after writing real programs with the first version. Nothing
 above this section changes until they are built.
 

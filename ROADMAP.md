@@ -292,9 +292,9 @@ Exact `handle … with` handlers stay until capability interfaces land
 Named arguments are decided: they must be written in declaration order; the
 change is in step 11.
 
-Failure, next revision (decided by the owner; the syntax is written in
-[docs/failure.md](docs/failure.md) under "Next revision" and awaits sign-off;
-built after step 11, which rewrites the same files):
+Failure, next revision (design and syntax agreed with the owner; written in
+[docs/failure.md](docs/failure.md) under "Next revision"; built after step 11,
+which rewrites the same files):
 
 - Conditioned `fails` lines become guards: `<error> when <condition>` makes
   the function fail on entry, in written order, so the body no longer restates
