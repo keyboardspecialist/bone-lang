@@ -75,7 +75,7 @@ tooling, not the back end.
 | C4 | Stronger contracts over data | with step 7 |
 | C5 | Measure the thesis | after C1 and step 7 |
 | C6 | Semantic patches | first version done |
-| C7 | Declaration-level merge | next |
+| C7 | Declaration-level merge | first version done |
 
 ### 1. Reset the repository — done
 
