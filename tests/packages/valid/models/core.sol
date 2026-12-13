@@ -3,7 +3,7 @@ module example.models
 use example.rules.nonnegative
 
 public record Counter {
-    value: Int64
+    value: Int64,
 }
 
 public type CounterId = distinct Int64

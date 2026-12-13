@@ -49,7 +49,7 @@ effects {
         fail Batch.partial(
             Line { position = (2, 0 - 4), price = Cents(250) },
             AccountError.overdrawn(5),
-            Option.some("tab\there")
+            Option.some("tab\there"),
         )
     }
     if kind == 16 { fail Batch.accepted(12) }
