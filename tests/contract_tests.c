@@ -976,20 +976,6 @@ static void test_function_valued_distinct_construction(void) {
     free_compilation(&compilation);
 }
 
-static void test_regions_forbidden_in_predicates(void) {
-    TestCompilation compilation;
-    CHECK(compile_source(&compilation,
-        "module region_contract\n"
-        "function bad() -> Bool requires { region r { true } } { return true }\n"));
-    CHECK(has_diagnostic(&compilation, "SOL-PARSE-022"));
-    free_compilation(&compilation);
-    CHECK(compile_source(&compilation,
-        "module region_refinement\n"
-        "type Bad = refined Int64 where region r { true }\n"));
-    CHECK(has_diagnostic(&compilation, "SOL-PARSE-022"));
-    free_compilation(&compilation);
-}
-
 static void test_loops_forbidden_in_predicates(void) {
     TestCompilation compilation;
     CHECK(compile_source(&compilation,
@@ -1044,7 +1030,7 @@ static void test_mutation_forbidden_in_predicates(void) {
     CHECK(compile_source(&compilation,
         "module bounded_contract\n"
         "function bad() -> Bool requires { var value: Bool value = true "
-        "value += true modify value { value = false } value } { return true }\n"));
+        "value += true value } { return true }\n"));
     CHECK(sol_diagnostics_has_errors(&compilation.diagnostics));
     free_compilation(&compilation);
 }
@@ -1279,7 +1265,6 @@ int main(void) {
     test_trait_method_contract_purity();
     test_refinement_contracts_and_distinct_construction();
     test_function_valued_distinct_construction();
-    test_regions_forbidden_in_predicates();
     test_loops_forbidden_in_predicates();
     test_mutation_forbidden_in_predicates();
     test_loop_proof_templates_and_termination();

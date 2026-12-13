@@ -294,7 +294,6 @@ if(BUILD_TESTING)
     sol_add_check_invalid_test(cli_authority_error invalid_authority.sol SOL-EFFECT-010)
     sol_add_check_invalid_test(cli_ownership_error invalid_ownership.sol SOL-OWNERSHIP-001)
     sol_add_check_invalid_test(cli_borrow_error invalid_borrow.sol SOL-OWNERSHIP-002)
-    sol_add_check_invalid_test(cli_region_error invalid_region.sol SOL-REGION-001)
     sol_add_test(cli_diagnostic_limit LABELS cli
         COMMAND ${CMAKE_COMMAND}
             -DSOL_EXECUTABLE=$<TARGET_FILE:sol>

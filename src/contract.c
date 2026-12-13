@@ -1155,22 +1155,12 @@ static void sol_contract_statements(
                 "return is not allowed in a contract predicate"
             );
         }
-        if (entry->kind == SOL_STATEMENT_REGION) {
-            sol_contract_error(lowerer, "SOL-CONTRACT-002", entry->span,
-                "region statements are not allowed in contract or refinement predicates");
-        }
         if (entry->kind == SOL_STATEMENT_ASSIGNMENT) {
             sol_contract_error(lowerer, "SOL-CONTRACT-002", entry->span,
                 entry->as.assignment.operator_kind == SOL_TOKEN_EQUAL
                     ? "assignment is not allowed in contract or refinement predicates"
                     : "compound assignment is not allowed in contract or refinement predicates");
             sol_contract_expression(lowerer, entry->as.assignment.target, in_old);
-        }
-        if (entry->kind == SOL_STATEMENT_MODIFY) {
-            sol_contract_error(lowerer, "SOL-CONTRACT-002", entry->span,
-                "modify is not allowed in contract or refinement predicates");
-            sol_contract_expression(
-                lowerer, entry->as.modify.target, in_old);
         }
         if (entry->kind == SOL_STATEMENT_VAR) {
             sol_contract_error(lowerer, "SOL-CONTRACT-002", entry->span,
@@ -1210,10 +1200,6 @@ static void sol_contract_statements(
             ? entry->as.let_statement.value
             : entry->kind == SOL_STATEMENT_ASSIGNMENT
                 ? entry->as.assignment.value
-            : entry->kind == SOL_STATEMENT_REGION
-                ? entry->as.region_statement.body
-            : entry->kind == SOL_STATEMENT_MODIFY
-                ? entry->as.modify.body
             : entry->kind == SOL_STATEMENT_FAIL
                 ? entry->as.fail_statement.error
             : entry->kind == SOL_STATEMENT_PANIC

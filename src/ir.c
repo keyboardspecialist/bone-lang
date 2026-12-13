@@ -96,9 +96,6 @@ void sol_ir_free(SolIr *ir) {
         if (expression->kind == SOL_IR_EXPR_STRING) free(expression->as.string);
         if (expression->kind == SOL_IR_EXPR_HANDLE) free(expression->as.handler.effect_name);
     }
-    for (size_t index = 0; index < ir->statement_count; ++index) {
-        free(ir->statements[index].region_label);
-    }
     for (size_t index = 0; index < ir->effect_count; ++index) free(ir->effects[index].name);
     for (size_t index = 0; index < ir->generic_parameter_count; ++index) {
         free(ir->generic_parameters[index].name);
@@ -152,25 +149,6 @@ static bool sol_ir_empty(const SolIr *ir) {
 static bool sol_ir_span_valid(const SolSource *source, SolSpan span) {
     return source != NULL && source->text != NULL
         && span.start <= span.end && span.end <= source->length;
-}
-
-static bool sol_ir_region_label_valid(const SolIr *ir,
-    const SolIrStatement *statement) {
-    SolSpan span = statement->region_label_span;
-    if (statement->region_label == NULL || span.start >= span.end
-        || span.end > ir->source_length
-        || strlen(statement->region_label) != span.end - span.start
-        || memcmp(statement->region_label, ir->source_bytes + span.start,
-            span.end - span.start) != 0) return false;
-    for (size_t index = 0; index < span.end - span.start; ++index) {
-        unsigned char byte = (unsigned char)statement->region_label[index];
-        bool letter = (byte >= (unsigned char)'a' && byte <= (unsigned char)'z')
-            || (byte >= (unsigned char)'A' && byte <= (unsigned char)'Z')
-            || byte == (unsigned char)'_';
-        bool digit = byte >= (unsigned char)'0' && byte <= (unsigned char)'9';
-        if (!letter && (index == 0 || !digit)) return false;
-    }
-    return true;
 }
 
 static char *sol_ir_copy_text(const char *text, size_t length) {
@@ -2621,7 +2599,6 @@ static bool sol_ir_lower_statements_arms(SolIrLowerer *lowerer) {
         output->span = source->span;
         output->local = SOL_IR_NONE;
         output->target = SOL_IR_NONE;
-        output->region_label = NULL;
         output->expression = SOL_IR_NONE;
         output->condition = SOL_IR_NONE;
         output->operator_kind = SOL_TOKEN_EOF;
@@ -2638,17 +2615,6 @@ static bool sol_ir_lower_statements_arms(SolIrLowerer *lowerer) {
             output->target = source->as.assignment.target;
             output->expression = source->as.assignment.value;
             output->operator_kind = source->as.assignment.operator_kind;
-        } else if (source->kind == SOL_STATEMENT_REGION) {
-            output->kind = SOL_IR_STATEMENT_REGION;
-            output->expression = source->as.region_statement.body;
-            output->region_label = sol_ir_copy_span(lowerer->source,
-                source->as.region_statement.label);
-            output->region_label_span = source->as.region_statement.label;
-            if (output->region_label == NULL) return false;
-        } else if (source->kind == SOL_STATEMENT_MODIFY) {
-            output->kind = SOL_IR_STATEMENT_MODIFY;
-            output->target = source->as.modify.target;
-            output->expression = source->as.modify.body;
         } else if (source->kind == SOL_STATEMENT_LOOP
             || source->kind == SOL_STATEMENT_WHILE) {
             output->kind = source->kind == SOL_STATEMENT_LOOP
@@ -4140,9 +4106,6 @@ static bool sol_ir_executable_expression(
                             &target_local)
                         || !introduced[target_local]
                         || ir->locals[target_local].owner != owner) return false;
-                    SOL_IR_EXEC(statement->target);
-                }
-                if (statement->kind == SOL_IR_STATEMENT_MODIFY) {
                     SOL_IR_EXEC(statement->target);
                 }
                 if (statement->kind == SOL_IR_STATEMENT_LOOP
@@ -6505,7 +6468,6 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
         bool binding = statement->kind == SOL_IR_STATEMENT_LET
             || statement->kind == SOL_IR_STATEMENT_DECLARE;
         bool assignment = statement->kind == SOL_IR_STATEMENT_ASSIGNMENT;
-        bool modify = statement->kind == SOL_IR_STATEMENT_MODIFY;
         bool loop = statement->kind == SOL_IR_STATEMENT_LOOP
             || statement->kind == SOL_IR_STATEMENT_WHILE;
         bool exit = statement->kind == SOL_IR_STATEMENT_BREAK
@@ -6526,7 +6488,7 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
             || (binding
                 ? statement->local >= ir->local_count
                 : statement->local != SOL_IR_NONE)
-            || (assignment || modify
+            || (assignment
                 ? statement->target >= ir->expression_count
                 : statement->target != SOL_IR_NONE)
             || (assignment ? !assignment_operator
@@ -6567,22 +6529,7 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
                         SOL_IR_TYPE_BOOL)
                     || !sol_ir_type_is(ir,
                         ir->expressions[statement->expression].type,
-                        SOL_IR_TYPE_NEVER)))
-            || (statement->kind == SOL_IR_STATEMENT_REGION
-                ? !sol_ir_region_label_valid(ir, statement)
-                    || statement->region_label_span.start
-                        >= statement->region_label_span.end
-                    || statement->region_label_span.start < statement->span.start
-                    || statement->region_label_span.end > statement->span.end
-                    || ir->expressions[statement->expression].kind != SOL_IR_EXPR_BLOCK
-                    || ir->expressions[statement->expression].type >= ir->type_count
-                    || (ir->types[ir->expressions[statement->expression].type].kind
-                            != SOL_IR_TYPE_UNIT
-                        && ir->types[ir->expressions[statement->expression].type].kind
-                            != SOL_IR_TYPE_NEVER)
-                : statement->region_label != NULL
-                    || statement->region_label_span.start != 0
-                    || statement->region_label_span.end != 0)) {
+                        SOL_IR_TYPE_NEVER)))) {
             return sol_ir_error(diagnostics, "malformed IR statement");
         }
         if (binding) {
@@ -6615,8 +6562,7 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
             bool writable = (local->kind == SOL_IR_LOCAL_BINDING
                     && local->access == SOL_ACCESS_OWNED)
                 || (local->kind == SOL_IR_LOCAL_PARAMETER
-                    && (local->access == SOL_ACCESS_EXCLUSIVE
-                        || local->access == SOL_ACCESS_OWNED));
+                    && local->access == SOL_ACCESS_EXCLUSIVE);
             bool compound = statement->operator_kind != SOL_TOKEN_EQUAL;
             bool projected_callable_restore = sol_ir_exact_callable_restore(ir, statement);
             if (statement->target == statement->expression
@@ -6676,22 +6622,6 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
                             "IR assignment provenance does not match its local");
                     }
                 }
-            }
-        } else if (statement->kind == SOL_IR_STATEMENT_MODIFY) {
-            SolIrLocalId local_id = SOL_IR_NONE;
-            const SolIrPlace *place = sol_ir_expression_place(ir, statement->target);
-            const SolIrExpression *body = &ir->expressions[statement->expression];
-            if (!sol_ir_local_place(ir, statement->target, &local_id)
-                || place == NULL || place->projections.count != 0
-                || local_id >= ir->local_count
-                || ir->locals[local_id].access != SOL_ACCESS_OWNED
-                || !((ir->locals[local_id].kind == SOL_IR_LOCAL_BINDING
-                        && !ir->locals[local_id].mutable)
-                    || ir->locals[local_id].kind == SOL_IR_LOCAL_PARAMETER)
-                || body->kind != SOL_IR_EXPR_BLOCK || body->type >= ir->type_count
-                || (ir->types[body->type].kind != SOL_IR_TYPE_UNIT
-                    && ir->types[body->type].kind != SOL_IR_TYPE_NEVER)) {
-                return sol_ir_error(diagnostics, "IR modify statement is invalid");
             }
         }
     }

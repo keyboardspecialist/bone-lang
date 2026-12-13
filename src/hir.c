@@ -958,12 +958,6 @@ static bool sol_resolver_validate(SolResolver *resolver) {
             case SOL_STATEMENT_EXPRESSION:
                 value = statement->as.expression;
                 break;
-            case SOL_STATEMENT_REGION:
-                value = statement->as.region_statement.body;
-                break;
-            case SOL_STATEMENT_MODIFY:
-                value = statement->as.modify.body;
-                break;
             case SOL_STATEMENT_LOOP:
             case SOL_STATEMENT_WHILE:
                 value = statement->as.loop_statement.body;
@@ -1015,15 +1009,6 @@ static bool sol_resolver_validate(SolResolver *resolver) {
                             != SOL_TOKEN_SLASH_EQUAL
                         && statement->as.assignment.operator_kind
                             != SOL_TOKEN_PERCENT_EQUAL)))
-            || (statement->kind == SOL_STATEMENT_REGION
-                && (!sol_span_valid(resolver->source,
-                        statement->as.region_statement.label)
-                    || statement->as.region_statement.label.start
-                        == statement->as.region_statement.label.end
-                    || syntax->expressions[value].kind != SOL_EXPR_BLOCK))
-            || (statement->kind == SOL_STATEMENT_MODIFY
-                && (statement->as.modify.target >= syntax->expression_count
-                    || syntax->expressions[value].kind != SOL_EXPR_BLOCK))
             || (statement->kind == SOL_STATEMENT_UNREACHABLE
                 && (!sol_span_valid(resolver->source,
                         statement->as.unreachable_statement.because_span)
@@ -1713,11 +1698,6 @@ static void sol_resolver_block(SolResolver *resolver, const SolExpr *block) {
         } else if (statement->kind == SOL_STATEMENT_ASSIGNMENT) {
             sol_resolver_expression(resolver, statement->as.assignment.target);
             sol_resolver_expression(resolver, statement->as.assignment.value);
-        } else if (statement->kind == SOL_STATEMENT_REGION) {
-            sol_resolver_expression(resolver, statement->as.region_statement.body);
-        } else if (statement->kind == SOL_STATEMENT_MODIFY) {
-            sol_resolver_expression(resolver, statement->as.modify.target);
-            sol_resolver_expression(resolver, statement->as.modify.body);
         } else if (statement->kind == SOL_STATEMENT_PANIC) {
             sol_resolver_expression(resolver, statement->as.panic_statement.message);
         } else if (statement->kind == SOL_STATEMENT_FAIL) {

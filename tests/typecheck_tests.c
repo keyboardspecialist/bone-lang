@@ -1512,19 +1512,19 @@ static void test_invalid_return_authority_contract(void) {
     free_compilation(&compilation);
 
     CHECK(compile_source(&compilation,
-        "module modify_inout_authority\ncapability Token {}\n"
+        "module var_inout_authority\ncapability Token {}\n"
         "record Box<T> { value: T }\n"
         "function replace(target: inout Box<capability Token>, "
         "source: Box<capability Token>) -> () { target = source }\n"
         "function swap(left: Box<capability Token>, right: Box<capability Token>) "
-        "-> Box<capability Token> { modify left { replace(left, right) } return left }\n"));
+        "-> Box<capability Token> { var slot = left replace(slot, right) return slot }\n"));
     CHECK(has_diagnostic(&compilation, "SOL-AUTHORITY-001"));
     free_compilation(&compilation);
 
     CHECK(compile_source(&compilation,
-        "module modify_authority\ncapability Token {}\nrecord Box<T> { value: T }\n"
+        "module var_authority\ncapability Token {}\nrecord Box<T> { value: T }\n"
         "function swap(left: Box<capability Token>, right: Box<capability Token>) "
-        "-> Box<capability Token> { modify left { left = right } return left }\n"));
+        "-> Box<capability Token> { var slot = left slot = right return slot }\n"));
     CHECK(has_diagnostic(&compilation, "SOL-AUTHORITY-001"));
     free_compilation(&compilation);
 
@@ -2259,19 +2259,6 @@ static void test_access_modes_are_exact(void) {
     free_compilation(&compilation);
 }
 
-static void test_region_types(void) {
-    TestCompilation compilation;
-    CHECK(compile_source(&compilation,
-        "module regions\nfunction valid() -> () { region outer { "
-        "let a = 1 region inner { let b = 2 } } }\n"));
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
-    free_compilation(&compilation);
-    CHECK(compile_source(&compilation,
-        "module bad_region\nfunction bad() -> () { region r { 1 } }\n"));
-    CHECK(has_diagnostic(&compilation, "SOL-TYPE-002"));
-    free_compilation(&compilation);
-}
-
 static void test_loop_types_and_reachability(void) {
     TestCompilation compilation;
     CHECK(compile_source(&compilation,
@@ -2371,9 +2358,8 @@ static void test_bounded_mutation_types(void) {
     CHECK(compile_source(&compilation,
         "module bounded_mutation\n"
         "function local() -> Int64 { var pending: Int64 pending = 1 pending += 2 "
-        "let value = pending modify value { value *= 3 } return value }\n"
-        "function parameter(value: Int64) -> Int64 { modify value { value -= 1 } "
-        "return value }\n"));
+        "var value = pending value *= 3 return value }\n"
+        "function parameter(value: inout Int64) -> () { value -= 1 }\n"));
     CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
     free_compilation(&compilation);
 
@@ -2393,10 +2379,8 @@ static void test_bounded_mutation_types(void) {
     free_compilation(&compilation);
 
     CHECK(compile_source(&compilation,
-        "module bad_modify\n"
-        "record Pair { value: Int64, }\n"
-        "function bad() -> () { let pair = Pair { value = 1, } "
-        "modify pair.value { pair.value = 2 } }\n"));
+        "module owned_parameter_assignment\n"
+        "function bad(value: Int64) -> () { value = 2 }\n"));
     CHECK(has_diagnostic(&compilation, "SOL-TYPE-025"));
     free_compilation(&compilation);
 }
@@ -2642,7 +2626,6 @@ int main(void) {
     test_type_metadata_defensive_validation();
     test_runtime_identity_equality_rejected();
     test_access_modes_are_exact();
-    test_region_types();
     test_loop_types_and_reachability();
     test_loop_specification_types_scope_and_facts();
     test_termination_statement_types_and_facts();

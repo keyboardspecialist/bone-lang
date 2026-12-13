@@ -214,17 +214,12 @@ static bool ir_equal(const SolIr *left, const SolIr *right) {
             || a->expression != b->expression || a->condition != b->condition
             || a->span.start != b->span.start
             || a->span.end != b->span.end
-            || a->region_label_span.start != b->region_label_span.start
-            || a->region_label_span.end != b->region_label_span.end
             || a->loop_obligations.offset != b->loop_obligations.offset
             || a->loop_obligations.count != b->loop_obligations.count
             || a->unreachable_obligations.offset
                 != b->unreachable_obligations.offset
             || a->unreachable_obligations.count
-                != b->unreachable_obligations.count
-            || ((a->region_label == NULL) != (b->region_label == NULL))
-            || (a->region_label != NULL
-                && strcmp(a->region_label, b->region_label) != 0)) return false;
+                != b->unreachable_obligations.count) return false;
     }
     for (size_t index = 0; index < left->local_count; ++index) {
         if (left->locals[index].mutable != right->locals[index].mutable) return false;
@@ -1625,28 +1620,21 @@ static void test_affine_ownership(void) {
     free_compilation(&compilation);
 }
 
-static void test_region_cleanup_metadata(void) {
+static void test_block_cleanup_metadata(void) {
     TestCompilation compilation;
     CHECK(compile_ir(&compilation,
-        "module region_ir\n"
+        "module block_ir\n"
         "enum Payload { item(value: Text) }\n"
         "function first(input: Text, payload: Payload) -> () { "
-        "region outer { let a = input region inner { let b = input } } "
+        "{ { let b = input } let a = input } "
         "match payload { item(text) => () } }\n"
         "function second() -> () { let foreign = \"x\" }\n"));
     SolIrExpression *block = NULL;
-    SolIrStatement *region = NULL;
     SolIrArm *arm = NULL;
     for (size_t index = 0; index < compilation.ir.expression_count; ++index) {
         SolIrExpression *candidate = &compilation.ir.expressions[index];
         if (candidate->kind == SOL_IR_EXPR_BLOCK
             && candidate->as.block.cleanup.count == 1 && block == NULL) block = candidate;
-    }
-    for (size_t index = 0; index < compilation.ir.statement_count; ++index) {
-        if (compilation.ir.statements[index].kind == SOL_IR_STATEMENT_REGION) {
-            region = &compilation.ir.statements[index];
-            break;
-        }
     }
     for (size_t index = 0; index < compilation.ir.arm_count; ++index) {
         if (compilation.ir.arms[index].cleanup.count != 0) {
@@ -1654,7 +1642,7 @@ static void test_region_cleanup_metadata(void) {
             break;
         }
     }
-    CHECK(block != NULL && region != NULL && arm != NULL);
+    CHECK(block != NULL && arm != NULL);
     if (block != NULL) {
         SolIrLocalId saved = compilation.ir.cleanup_locals[
             block->as.block.cleanup.offset];
@@ -1672,26 +1660,16 @@ static void test_region_cleanup_metadata(void) {
         CHECK(!sol_ir_validate(&compilation.ir, NULL));
         compilation.ir.cleanup_locals[arm->cleanup.offset] = saved;
     }
-    if (region != NULL) {
-        char *saved_label = region->region_label;
-        region->region_label = NULL;
-        CHECK(!sol_ir_validate(&compilation.ir, NULL));
-        region->region_label = saved_label;
-        SolIrExpressionId saved_body = region->expression;
-        region->expression = 0;
-        CHECK(!sol_ir_validate(&compilation.ir, NULL));
-        region->expression = saved_body;
-    }
     CHECK(sol_ir_validate(&compilation.ir, NULL));
     free_compilation(&compilation);
 
     CHECK(compile_ir(&compilation,
-        "module region_result_propagation\n"
+        "module block_result_propagation\n"
         "capability Token {}\n"
         "function checked(value: capability Token) -> capability Token "
         "effects { fails<Text> } { return value }\n"
         "function pass(value: capability Token) "
-        "-> Int64 effects { fails<Text> } { region temporary { "
+        "-> Int64 effects { fails<Text> } { { "
         "let token = try checked(value) } return 1 }\n"));
     free_compilation(&compilation);
 }
@@ -1821,13 +1799,6 @@ static void test_mutable_assignment_ir_and_ownership(void) {
     free_compilation(&compilation);
 
     CHECK(!compile_ir(&compilation,
-        "module region_update\ncapability Token {}\n"
-        "function bad(value: capability Token) -> Int64 { var slot = value "
-        "region deeper { slot = slot } return 0 }\n"));
-    CHECK(has_code(&compilation, "SOL-REGION-001"));
-    free_compilation(&compilation);
-
-    CHECK(!compile_ir(&compilation,
         "module loan_update\n"
         "capability Read { function read() -> Int64 effects { service.read<Self> } }\n"
         "capability Mock { function read() -> Int64 effects { pure } }\n"
@@ -1849,26 +1820,22 @@ static void test_initialization_modify_and_compound_ir(void) {
         "if flag { value = 3 } else { return 4 } return value }\n"
         "function matched(flag: Bool) -> Int64 { var value: Int64 match flag "
         "{ true => { value = 5 } false => { value = 6 } } return value }\n"
-        "function local() -> Int64 { let value = 10 modify value { value += 2 "
-        "value -= 1 value *= 3 value /= 2 value %= 8 } return value }\n"
-        "function parameter(value: Int64) -> Int64 { modify value { value = 7 } "
-        "return value }\n"
+        "function local() -> Int64 { var value = 10 value += 2 "
+        "value -= 1 value *= 3 value /= 2 value %= 8 return value }\n"
         "function set(value: inout Int64) -> () { value = 9 }\n"
-        "function exclusive() -> Int64 { let value = 1 modify value { set(value) } "
+        "function exclusive() -> Int64 { var value = 1 set(value) "
         "return value }\n"
         "function terminating_match(flag: Bool) -> Int64 { var value: Int64 "
         "match flag { true => { value = 8 } false => { return 9 } } return value }\n"));
     size_t declarations = 0;
-    size_t modifies = 0;
     size_t compounds = 0;
     for (size_t index = 0; index < compilation.ir.statement_count; ++index) {
         const SolIrStatement *statement = &compilation.ir.statements[index];
         declarations += statement->kind == SOL_IR_STATEMENT_DECLARE;
-        modifies += statement->kind == SOL_IR_STATEMENT_MODIFY;
         compounds += statement->kind == SOL_IR_STATEMENT_ASSIGNMENT
             && statement->operator_kind != SOL_TOKEN_EQUAL;
     }
-    CHECK(declarations == 5 && modifies == 3 && compounds == 5);
+    CHECK(declarations == 5 && compounds == 5);
     CHECK(sol_ir_validate(&compilation.ir, NULL));
     free_compilation(&compilation);
 
@@ -2321,11 +2288,6 @@ static void test_projected_ownership(void) {
         "function bad() -> () { let value = \"x\" set(value) }\n",
         "module owned_inout\nfunction set(value: inout Text) -> () {}\n"
         "function bad(value: Text) -> () { set(value) }\n",
-        /* A generic record is move-only while its type argument is unknown. */
-        "module region_inout\nrecord Box<T> { value: T }\n"
-        "function set<T>(value: inout Box<T>) -> () {}\n"
-        "function bad<T>(input: Box<T>) -> () { var value = input "
-        "region r { set(value) } }\n",
     };
     for (size_t index = 0; index < sizeof(invalid) / sizeof(invalid[0]); ++index) {
         CHECK(frontend(&compilation, invalid[index]));
@@ -2334,7 +2296,7 @@ static void test_projected_ownership(void) {
             &compilation.contracts, &compilation.ir, &compilation.diagnostics));
         const char *code = index < 6 ? "SOL-OWNERSHIP-001"
             : index == 6 ? "SOL-OWNERSHIP-002"
-            : index < 10 ? "SOL-OWNERSHIP-004" : "SOL-REGION-001";
+            : "SOL-OWNERSHIP-004";
         CHECK(has_code(&compilation, code));
         free_compilation(&compilation);
     }
@@ -2430,11 +2392,11 @@ static void test_exhaustive_validation_domains(void) {
         "{ let text = \"metadata\" let unit = () 1 "
         "return handle service.read<source> with mock { source.read() } }\n"
         "function cover(flag: Bool) -> Int64 effects { panic } { var value = 1 "
-        "var pending: Int64 pending = 0 let fixed = 4 modify fixed { fixed += 1 } "
+        "var pending: Int64 pending = 0 var fixed = 4 fixed += 1 "
         "value = identity(-value + 2) let pair = Pair { left = value, right = 3 } "
         "let selected = if true { pair.left } else { 0 } "
+        "{ let scoped = selected } "
         "let tuple = (selected, flag,) let tuple_item = tuple.0 "
-        "region scratch { let scoped = selected } "
         "return match Choice<Int64>.yes(selected) { yes(item) => item _ => 0 } }\n"
         "function raising(value: Int64) -> Int64 effects { fails<Bool> } "
         "{ if value < 0 { fail false } return value }\n"
@@ -2553,15 +2515,13 @@ static void test_exhaustive_validation_domains(void) {
 
     SolIrStatement *declaration = NULL;
     SolIrStatement *compound = NULL;
-    SolIrStatement *modify = NULL;
     for (size_t index = 0; index < compilation.ir.statement_count; ++index) {
         SolIrStatement *statement = &compilation.ir.statements[index];
         if (statement->kind == SOL_IR_STATEMENT_DECLARE) declaration = statement;
         if (statement->kind == SOL_IR_STATEMENT_ASSIGNMENT
             && statement->operator_kind != SOL_TOKEN_EQUAL) compound = statement;
-        if (statement->kind == SOL_IR_STATEMENT_MODIFY) modify = statement;
     }
-    CHECK(declaration != NULL && compound != NULL && modify != NULL);
+    CHECK(declaration != NULL && compound != NULL);
     if (declaration != NULL) {
         CHECK_REJECTED_MUTATION(declaration->expression, SolIrExpressionId, 0);
         CHECK_REJECTED_MUTATION(declaration->operator_kind, SolTokenKind,
@@ -2571,13 +2531,6 @@ static void test_exhaustive_validation_domains(void) {
         CHECK_REJECTED_MUTATION(compound->operator_kind, SolTokenKind,
             SOL_TOKEN_EQUAL_EQUAL);
         CHECK_REJECTED_MUTATION(compound->local, SolIrLocalId, 0);
-    }
-    if (modify != NULL) {
-        CHECK_REJECTED_MUTATION(modify->operator_kind, SolTokenKind,
-            SOL_TOKEN_EQUAL);
-        CHECK_REJECTED_MUTATION(modify->local, SolIrLocalId, 0);
-        CHECK_REJECTED_MUTATION(modify->expression, SolIrExpressionId,
-            modify->target);
     }
 
     if (integer != SOL_IR_NONE) {
@@ -3997,7 +3950,7 @@ int main(void) {
     test_release_gate_domains();
     test_exact_member_table_ownership();
     test_affine_ownership();
-    test_region_cleanup_metadata();
+    test_block_cleanup_metadata();
     test_mutable_assignment_ir_and_ownership();
     test_initialization_modify_and_compound_ir();
     test_place_representation_and_validation();

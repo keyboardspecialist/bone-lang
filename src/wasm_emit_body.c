@@ -1232,8 +1232,6 @@ static SolWasmExpr lower_statement(SolWasmFunction *function,
                 statement->expression == SOL_IR_NONE ? constant(function, 0)
                     : lower_expression(function, statement->expression));
         case SOL_IR_STATEMENT_EXPRESSION:
-        case SOL_IR_STATEMENT_REGION:
-        case SOL_IR_STATEMENT_MODIFY:
             return BinaryenDrop(module, lower_expression(function, statement->expression));
         case SOL_IR_STATEMENT_LOOP:
         case SOL_IR_STATEMENT_WHILE:
@@ -1272,8 +1270,7 @@ static SolWasmExpr lower_statement(SolWasmFunction *function,
 }
 
 static bool statement_yields_value(const SolIrStatement *statement) {
-    return statement->kind == SOL_IR_STATEMENT_EXPRESSION
-        || statement->kind == SOL_IR_STATEMENT_REGION;
+    return statement->kind == SOL_IR_STATEMENT_EXPRESSION;
 }
 
 /* A block's value is that of its final expression statement, else unit. */
@@ -1593,8 +1590,8 @@ static void bind_frame(SolWasmFunction *function, SolWasmExprList *list) {
  *
  * The interpreter checks contracts against a copy of the arguments taken on
  * entry, refreshed for `inout` parameters after the body. So an ensures clause
- * sees an owned or borrowed parameter as it was passed, even if the body
- * assigned to it inside `modify`, and an `inout` parameter as the body left it.
+ * sees an owned or borrowed parameter as it was passed, and an `inout`
+ * parameter as the body left it.
  */
 static SolWasmExpr leave_depth(SolWasmFunction *function) {
     BinaryenModuleRef module = module_of(function);

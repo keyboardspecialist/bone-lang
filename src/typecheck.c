@@ -108,9 +108,7 @@ typedef struct {
     SolType contextual_expected;
     SolContractClauseKind contract_kind;
     SolType contract_result;
-    SolLocalId modify_roots[256];
     SolTypeLoopFrame loops[256];
-    size_t modify_root_count;
     size_t loop_count;
     size_t loop_overflow;
     bool in_contract;
@@ -898,10 +896,6 @@ static bool sol_type_validate(SolTypeChecker *checker) {
             ? statement->as.let_statement.value
             : statement->kind == SOL_STATEMENT_ASSIGNMENT
                 ? statement->as.assignment.value
-            : statement->kind == SOL_STATEMENT_REGION
-                ? statement->as.region_statement.body
-            : statement->kind == SOL_STATEMENT_MODIFY
-                ? statement->as.modify.body
             : statement->kind == SOL_STATEMENT_FAIL
                 ? statement->as.fail_statement.error
             : statement->kind == SOL_STATEMENT_PANIC
@@ -938,11 +932,6 @@ static bool sol_type_validate(SolTypeChecker *checker) {
                             != SOL_TOKEN_SLASH_EQUAL
                         && statement->as.assignment.operator_kind
                             != SOL_TOKEN_PERCENT_EQUAL)))
-            || (statement->kind == SOL_STATEMENT_REGION
-                && syntax->expressions[value].kind != SOL_EXPR_BLOCK)
-            || (statement->kind == SOL_STATEMENT_MODIFY
-                && (statement->as.modify.target >= syntax->expression_count
-                    || syntax->expressions[value].kind != SOL_EXPR_BLOCK))
             || (statement->kind == SOL_STATEMENT_UNREACHABLE
                 && (!sol_type_span_valid(checker->source,
                         statement->as.unreachable_statement.because_span)
@@ -4938,10 +4927,6 @@ static SolProvenanceId sol_type_block_origin(
             ? statement->as.let_statement.value
             : statement->kind == SOL_STATEMENT_ASSIGNMENT
                 ? statement->as.assignment.value
-            : statement->kind == SOL_STATEMENT_REGION
-                ? statement->as.region_statement.body
-            : statement->kind == SOL_STATEMENT_MODIFY
-                ? statement->as.modify.body
             : statement->kind == SOL_STATEMENT_FAIL
                 ? statement->as.fail_statement.error
             : statement->kind == SOL_STATEMENT_PANIC
@@ -5253,16 +5238,6 @@ static bool sol_type_assignment_root(SolTypeChecker *checker, SolExprId expressi
     *resolution = checker->hir->resolutions[current];
     return resolution->kind == SOL_RESOLUTION_LOCAL
         && resolution->target < checker->hir->local_count;
-}
-
-static bool sol_type_modify_root_active(
-    const SolTypeChecker *checker,
-    SolLocalId local
-) {
-    for (size_t index = checker->modify_root_count; index > 0; --index) {
-        if (checker->modify_roots[index - 1] == local) return true;
-    }
-    return false;
 }
 
 static bool sol_type_projected_assignment_has_authority(
@@ -6219,12 +6194,9 @@ static SolType sol_type_block(SolTypeChecker *checker, const SolExpr *block) {
             bool exclusive_parameter = root != NULL
                 && root->kind == SOL_LOCAL_PARAMETER
                 && root->access == SOL_ACCESS_EXCLUSIVE;
-            bool modify_writable = root != NULL
-                && root->access == SOL_ACCESS_OWNED
-                && sol_type_modify_root_active(checker, resolution.target);
             bool valid_target = root != NULL
                 && root->owner == checker->current_definition
-                && (mutable_binding || exclusive_parameter || modify_writable);
+                && (mutable_binding || exclusive_parameter);
             if (!valid_target) {
                 sol_type_error(checker, "SOL-TYPE-025", statement->span,
                     "assignment target must be a mutable local or inout parameter place");
@@ -6281,61 +6253,6 @@ static SolType sol_type_block(SolTypeChecker *checker, const SolExpr *block) {
                 result = value.kind == SOL_TYPE_NEVER
                     ? value : (SolType){.kind = SOL_TYPE_UNIT};
                 terminated = value.kind == SOL_TYPE_NEVER;
-            }
-        } else if (statement->kind == SOL_STATEMENT_MODIFY) {
-            SolExprId target_id = statement->as.modify.target;
-            SolResolution resolution = {.kind = SOL_RESOLUTION_ERROR};
-            bool projected = false;
-            sol_type_expression(checker, target_id);
-            bool has_root = sol_type_assignment_root(
-                checker, target_id, &resolution, &projected);
-            const SolHirLocal *root = has_root
-                ? &checker->hir->locals[resolution.target] : NULL;
-            bool valid_target = root != NULL && !projected
-                && root->owner == checker->current_definition
-                && root->access == SOL_ACCESS_OWNED
-                && ((root->kind == SOL_LOCAL_BINDING && !root->mutable)
-                    || root->kind == SOL_LOCAL_PARAMETER);
-            if (!valid_target) {
-                sol_type_error(checker, "SOL-TYPE-025", statement->span,
-                    "modify target must be an immutable owned whole local or owned parameter");
-            }
-            bool pushed = valid_target && checker->modify_root_count < 256;
-            if (pushed) {
-                checker->modify_roots[checker->modify_root_count++] = resolution.target;
-            } else if (valid_target) {
-                sol_type_error(checker, "SOL-TYPE-007", statement->span,
-                    "nested modify scopes exceed the limit of 256");
-            }
-            SolType body = sol_type_expression(
-                checker, statement->as.modify.body);
-            if (pushed) {
-                --checker->modify_root_count;
-            }
-            if (body.kind != SOL_TYPE_UNIT && body.kind != SOL_TYPE_NEVER
-                && body.kind != SOL_TYPE_ERROR) {
-                sol_type_error(checker, "SOL-TYPE-002", statement->span,
-                    "a modify body must have type Unit");
-            }
-            if (!terminated) {
-                result = body.kind == SOL_TYPE_NEVER
-                    ? body : (SolType){.kind = SOL_TYPE_UNIT};
-                terminated = body.kind == SOL_TYPE_NEVER;
-            }
-        } else if (statement->kind == SOL_STATEMENT_REGION) {
-            SolType body = sol_type_expression(checker,
-                statement->as.region_statement.body);
-            SolType unit = {.kind = SOL_TYPE_UNIT};
-            if (body.kind != SOL_TYPE_NEVER
-                && !sol_type_assignable(checker, unit, body,
-                    statement->as.region_statement.body)) {
-                sol_type_error(checker, "SOL-TYPE-002", statement->span,
-                    "a region statement body must have type Unit");
-            }
-            if (!terminated) {
-                result = body.kind == SOL_TYPE_NEVER
-                    ? body : (SolType){.kind = SOL_TYPE_UNIT};
-                terminated = body.kind == SOL_TYPE_NEVER;
             }
         } else {
             SolType value = statement->kind == SOL_STATEMENT_RETURN

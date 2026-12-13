@@ -1523,10 +1523,6 @@ static void sol_effect_expression(SolEffectChecker *checker, SolExprId expressio
                     ? statement->as.let_statement.value
                     : statement->kind == SOL_STATEMENT_ASSIGNMENT
                         ? statement->as.assignment.value
-                    : statement->kind == SOL_STATEMENT_REGION
-                        ? statement->as.region_statement.body
-                    : statement->kind == SOL_STATEMENT_MODIFY
-                        ? statement->as.modify.body
                     : statement->kind == SOL_STATEMENT_FAIL
                         ? statement->as.fail_statement.error
                     : statement->kind == SOL_STATEMENT_PANIC
@@ -1538,8 +1534,6 @@ static void sol_effect_expression(SolEffectChecker *checker, SolExprId expressio
                         : statement->as.expression;
                 if (statement->kind == SOL_STATEMENT_ASSIGNMENT) {
                     sol_effect_expression(checker, statement->as.assignment.target);
-                } else if (statement->kind == SOL_STATEMENT_MODIFY) {
-                    sol_effect_expression(checker, statement->as.modify.target);
                 } else if (statement->kind == SOL_STATEMENT_WHILE) {
                     sol_effect_expression(
                         checker, statement->as.loop_statement.condition
@@ -1689,11 +1683,6 @@ static bool sol_effect_validate_expression_arena(SolEffectChecker *checker) {
             || ((statement->kind == SOL_STATEMENT_LET
                     || statement->kind == SOL_STATEMENT_VAR)
                 && !sol_effect_span_valid(source, statement->as.let_statement.name))
-            || (statement->kind == SOL_STATEMENT_REGION
-                && (!sol_effect_span_valid(source,
-                        statement->as.region_statement.label)
-                    || statement->as.region_statement.label.start
-                        == statement->as.region_statement.label.end))
             || (statement->kind == SOL_STATEMENT_PANIC
                 && (statement->span.end - statement->span.start < 5
                     || !sol_effect_span_text_equal(source,
@@ -1714,10 +1703,6 @@ static bool sol_effect_validate_expression_arena(SolEffectChecker *checker) {
             ? statement->as.let_statement.value
             : statement->kind == SOL_STATEMENT_ASSIGNMENT
                 ? statement->as.assignment.value
-            : statement->kind == SOL_STATEMENT_REGION
-                ? statement->as.region_statement.body
-            : statement->kind == SOL_STATEMENT_MODIFY
-                ? statement->as.modify.body
             : statement->kind == SOL_STATEMENT_FAIL
                 ? statement->as.fail_statement.error
             : statement->kind == SOL_STATEMENT_PANIC
@@ -1753,12 +1738,7 @@ static bool sol_effect_validate_expression_arena(SolEffectChecker *checker) {
                         && statement->as.assignment.operator_kind
                             != SOL_TOKEN_SLASH_EQUAL
                         && statement->as.assignment.operator_kind
-                            != SOL_TOKEN_PERCENT_EQUAL)))
-            || (statement->kind == SOL_STATEMENT_REGION
-                && syntax->expressions[value].kind != SOL_EXPR_BLOCK)) return false;
-        if (statement->kind == SOL_STATEMENT_MODIFY
-            && (statement->as.modify.target >= syntax->expression_count
-                || syntax->expressions[value].kind != SOL_EXPR_BLOCK)) return false;
+                            != SOL_TOKEN_PERCENT_EQUAL)))) return false;
         if (statement->kind == SOL_STATEMENT_UNREACHABLE
             && (!sol_effect_span_valid(source,
                     statement->as.unreachable_statement.because_span)
@@ -2391,10 +2371,6 @@ static bool sol_effect_build_expression_owners(SolEffectChecker *checker) {
                             ? current->as.let_statement.value
                             : current->kind == SOL_STATEMENT_ASSIGNMENT
                                 ? current->as.assignment.value
-                            : current->kind == SOL_STATEMENT_REGION
-                                ? current->as.region_statement.body
-                            : current->kind == SOL_STATEMENT_MODIFY
-                                ? current->as.modify.body
                             : current->kind == SOL_STATEMENT_FAIL
                                 ? current->as.fail_statement.error
                             : current->kind == SOL_STATEMENT_PANIC
@@ -2407,10 +2383,6 @@ static bool sol_effect_build_expression_owners(SolEffectChecker *checker) {
                         if (current->kind == SOL_STATEMENT_ASSIGNMENT) {
                             valid = sol_effect_schedule_owned_expression(
                                 checker, owner, current->as.assignment.target,
-                                states, stack, &stack_count);
-                        } else if (current->kind == SOL_STATEMENT_MODIFY) {
-                            valid = sol_effect_schedule_owned_expression(
-                                checker, owner, current->as.modify.target,
                                 states, stack, &stack_count);
                         } else if (current->kind == SOL_STATEMENT_WHILE) {
                             valid = sol_effect_schedule_owned_expression(
@@ -2599,10 +2571,6 @@ static SolProvenanceId sol_effect_block_origin(
             ? current->as.let_statement.value
             : current->kind == SOL_STATEMENT_ASSIGNMENT
                 ? current->as.assignment.value
-            : current->kind == SOL_STATEMENT_REGION
-                ? current->as.region_statement.body
-            : current->kind == SOL_STATEMENT_MODIFY
-                ? current->as.modify.body
             : current->kind == SOL_STATEMENT_FAIL
                 ? current->as.fail_statement.error
             : current->kind == SOL_STATEMENT_PANIC
@@ -3063,10 +3031,6 @@ static void sol_effect_push_expression_provenance_dependencies(
                 ? current->as.let_statement.value
                 : current->kind == SOL_STATEMENT_ASSIGNMENT
                     ? current->as.assignment.value
-                : current->kind == SOL_STATEMENT_REGION
-                    ? current->as.region_statement.body
-                : current->kind == SOL_STATEMENT_MODIFY
-                    ? current->as.modify.body
                 : current->kind == SOL_STATEMENT_FAIL
                     ? current->as.fail_statement.error
                 : current->kind == SOL_STATEMENT_PANIC

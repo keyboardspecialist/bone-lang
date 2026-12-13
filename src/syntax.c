@@ -283,9 +283,7 @@ static bool sol_structure_statements(
         const SolStatement *current = &validator->tree->statements[statement];
         if ((int)current->kind < 0 || current->kind > SOL_STATEMENT_FAIL
             || !sol_structure_span_valid(validator, current->span)
-            || ((current->kind == SOL_STATEMENT_REGION
-                    || current->kind == SOL_STATEMENT_MODIFY
-                    || current->kind == SOL_STATEMENT_LOOP
+            || ((current->kind == SOL_STATEMENT_LOOP
                     || current->kind == SOL_STATEMENT_WHILE
                     || current->kind == SOL_STATEMENT_BREAK
                     || current->kind == SOL_STATEMENT_CONTINUE
@@ -319,12 +317,6 @@ static bool sol_structure_statements(
             case SOL_STATEMENT_EXPRESSION:
                 value = current->as.expression;
                 break;
-            case SOL_STATEMENT_REGION:
-                value = current->as.region_statement.body;
-                break;
-            case SOL_STATEMENT_MODIFY:
-                value = current->as.modify.body;
-                break;
             case SOL_STATEMENT_PANIC:
                 value = current->as.panic_statement.message;
                 break;
@@ -341,25 +333,10 @@ static bool sol_structure_statements(
             case SOL_STATEMENT_REQUIRE:
                 break;
         }
-        if (current->kind == SOL_STATEMENT_REGION
-            && (!sol_structure_span_valid(validator,
-                    current->as.region_statement.label)
-                || current->as.region_statement.label.start
-                    == current->as.region_statement.label.end
-                || value >= validator->tree->expression_count
-                || validator->tree->expressions[value].kind != SOL_EXPR_BLOCK)) {
-            return false;
-        }
         if (current->kind == SOL_STATEMENT_ASSIGNMENT
             && (!sol_structure_assignment_operator_valid(
                     current->as.assignment.operator_kind)
                 || !sol_structure_expression(validator, current->as.assignment.target,
-                    context, depth))) return false;
-        if (current->kind == SOL_STATEMENT_MODIFY
-            && (current->as.modify.body >= validator->tree->expression_count
-                || validator->tree->expressions[current->as.modify.body].kind
-                    != SOL_EXPR_BLOCK
-                || !sol_structure_expression(validator, current->as.modify.target,
                     context, depth))) return false;
         if (current->kind == SOL_STATEMENT_UNREACHABLE) {
             SolSpan because = current->as.unreachable_statement.because_span;

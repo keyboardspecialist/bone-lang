@@ -113,7 +113,7 @@ static void test_bounded_statement_resolution(void) {
     CHECK(compile_source(&compilation,
         "module bounded_resolution\n"
         "function update() -> Int64 { var pending: Int64 pending = 1 "
-        "let fixed = pending modify fixed { fixed += 1 } return fixed }\n"));
+        "let fixed = pending return fixed + fixed * fixed }\n"));
     CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
     CHECK(compilation.hir.local_count == 2);
     if (compilation.hir.local_count == 2) {

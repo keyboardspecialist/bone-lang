@@ -1,11 +1,11 @@
-module programs.legacy_region_repeated_calls
+module programs.legacy_block_repeated_calls
 
 function fold(parameter: Text) -> Int64 effects { pure } {
     let check = parameter == "trace"
     let result = match "temporary" {
         _ => 43
     }
-    region owned_parameter {
+    {
         {
             let inner = "inner"
         }

@@ -130,11 +130,6 @@ static void check_ast_links(const SolSyntaxTree *tree) {
         } else if (statement->kind == SOL_STATEMENT_ASSIGNMENT) {
             CHECK(statement->as.assignment.target < tree->expression_count);
             CHECK(statement->as.assignment.value < tree->expression_count);
-        } else if (statement->kind == SOL_STATEMENT_REGION) {
-            CHECK(statement->as.region_statement.body < tree->expression_count);
-        } else if (statement->kind == SOL_STATEMENT_MODIFY) {
-            CHECK(statement->as.modify.target < tree->expression_count);
-            CHECK(statement->as.modify.body < tree->expression_count);
         } else if (statement->kind == SOL_STATEMENT_LOOP
             || statement->kind == SOL_STATEMENT_WHILE) {
             CHECK((statement->kind == SOL_STATEMENT_LOOP
@@ -2069,51 +2064,38 @@ static void test_callable_access_syntax(void) {
     sol_source_free(&source);
 }
 
-static void test_region_statement_syntax(void) {
+static bool parse_has_code(const char *text, const char *code) {
     SolSource source;
     SolTokens tokens;
     SolDiagnostics diagnostics;
     SolSyntaxTree tree;
-    CHECK(sol_source_from_text(&source, "regions.sol",
-        "module regions\nfunction f() -> () { region outer { "
-        "region inner { let value = 1 } } }\n"));
+    CHECK(sol_source_from_text(&source, "parsed.sol", text));
     sol_tokens_init(&tokens);
     sol_diagnostics_init(&diagnostics);
     sol_syntax_tree_init(&tree);
     CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
-    CHECK(!sol_diagnostics_has_errors(&diagnostics));
-    CHECK(tree.item_count == 1);
-    SolStatementId statement = SOL_AST_NONE;
-    if (tree.item_count == 1 && tree.items[0].body < tree.expression_count) {
-        statement = tree.expressions[tree.items[0].body].as.block.first_statement;
-    }
-    CHECK(statement < tree.statement_count);
-    if (statement < tree.statement_count) {
-        CHECK(tree.statements[statement].kind == SOL_STATEMENT_REGION);
-        SolToken label = {.span = tree.statements[statement].as.region_statement.label};
-        CHECK(sol_token_text_equal(&source, label, "outer"));
-        SolExprId body = tree.statements[statement].as.region_statement.body;
-        CHECK(body < tree.expression_count && tree.expressions[body].kind == SOL_EXPR_BLOCK);
+    sol_parse(&source, &tokens, &tree, &diagnostics);
+    bool found = code == NULL ? !sol_diagnostics_has_errors(&diagnostics) : false;
+    for (size_t index = 0; code != NULL && index < diagnostics.count; ++index) {
+        found = found || strcmp(diagnostics.items[index].code, code) == 0;
     }
     sol_syntax_tree_free(&tree);
     sol_diagnostics_free(&diagnostics);
     sol_tokens_free(&tokens);
     sol_source_free(&source);
+    return found;
+}
 
-    CHECK(sol_source_from_text(&source, "bad_regions.sol",
-        "module bad\nfunction f() -> () { region { } }\n"
-        "function g() -> () { return region named { } }\n"));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
-    CHECK(sol_diagnostics_has_errors(&diagnostics));
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+/* `region` and `modify` are not keywords: the old block forms no longer parse
+   as statements, and both words are ordinary names. */
+static void test_region_and_modify_are_names(void) {
+    CHECK(parse_has_code("module bad\nfunction f() -> () { region outer { let value = 1 } }\n",
+        "SOL-PARSE-001"));
+    CHECK(parse_has_code("module bad\nfunction f(value: Int64) -> Int64 "
+        "{ modify value { value += 1 } return value }\n", "SOL-PARSE-001"));
+    CHECK(parse_has_code("module names\nfunction region(modify: Int64) -> Int64 "
+        "{ let region = modify var modify_copy = region modify_copy += 1 "
+        "return modify_copy }\n", NULL));
 }
 
 static void test_mutable_statement_syntax(void) {
@@ -2157,30 +2139,26 @@ static void test_projected_mutation_frontend(void) {
     static const char valid[] =
         "module mutation\nfunction f() -> Int64 { "
         "var pending: Int64 var value = 1 value += 2 value -= 3 value *= 4 "
-        "value /= 5 value %= 6 modify value { value = 7 } return value }\n";
+        "value /= 5 value %= 6 value = 7 return value }\n";
     CHECK(sol_source_from_text(&source, "mutation.sol", valid));
     sol_tokens_init(&tokens);
     sol_diagnostics_init(&diagnostics);
     sol_syntax_tree_init(&tree);
     CHECK(sol_lex(&source, &tokens, &diagnostics));
     size_t compound_tokens = 0;
-    size_t modify_tokens = 0;
     for (size_t index = 0; index < tokens.count; ++index) {
         SolTokenKind kind = tokens.items[index].kind;
         compound_tokens += kind == SOL_TOKEN_PLUS_EQUAL || kind == SOL_TOKEN_MINUS_EQUAL
             || kind == SOL_TOKEN_STAR_EQUAL || kind == SOL_TOKEN_SLASH_EQUAL
             || kind == SOL_TOKEN_PERCENT_EQUAL;
-        modify_tokens += kind == SOL_TOKEN_MODIFY;
     }
     CHECK(compound_tokens == 5);
-    CHECK(modify_tokens == 1);
     CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
     CHECK(!sol_diagnostics_has_errors(&diagnostics));
     CHECK(sol_syntax_contracts_validate(&source, &tree));
     size_t typed_vars = 0;
     size_t initialized_vars = 0;
     size_t assignments = 0;
-    size_t modifies = 0;
     bool saw_compounds[5] = {false};
     for (size_t index = 0; index < tree.statement_count; ++index) {
         const SolStatement *statement = &tree.statements[index];
@@ -2199,16 +2177,11 @@ static void test_projected_mutation_frontend(void) {
                 saw_compounds[statement->as.assignment.operator_kind
                     - SOL_TOKEN_PLUS_EQUAL] = true;
             }
-        } else if (statement->kind == SOL_STATEMENT_MODIFY) {
-            ++modifies;
-            CHECK(tree.expressions[statement->as.modify.target].kind == SOL_EXPR_PATH);
-            CHECK(tree.expressions[statement->as.modify.body].kind == SOL_EXPR_BLOCK);
         }
     }
     CHECK(typed_vars == 1);
     CHECK(initialized_vars == 1);
     CHECK(assignments == 6);
-    CHECK(modifies == 1);
     for (size_t index = 0; index < 5; ++index) CHECK(saw_compounds[index]);
     check_ast_links(&tree);
 
@@ -2229,9 +2202,7 @@ static void test_projected_mutation_frontend(void) {
         "module bad\n"
         "function annotated() -> () { let value: Int64 = 1 }\n"
         "function initialized() -> () { var value: Int64 = 1 }\n"
-        "function missing() -> () { var value }\n"
-        "function bad_modify() -> () { modify { } }\n"
-        "function expression_modify() -> () { return modify value { } }\n";
+        "function missing() -> () { var value }\n";
     CHECK(sol_source_from_text(&source, "bad_mutation.sol", malformed));
     sol_tokens_init(&tokens);
     sol_diagnostics_init(&diagnostics);
@@ -3124,7 +3095,7 @@ int main(void) {
     test_trait_and_implementation_syntax();
     test_malformed_trait_method_recovery();
     test_trait_method_authority_rejected();
-    test_region_statement_syntax();
+    test_region_and_modify_are_names();
     test_mutable_statement_syntax();
     test_projected_mutation_frontend();
     test_loop_statement_syntax();

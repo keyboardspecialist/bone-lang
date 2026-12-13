@@ -28,10 +28,7 @@ typedef struct {
     size_t loan_count;
     bool *introduced;
     bool *initialized;
-    size_t *modify_depths;
-    size_t *introduction_depths;
     SolIrDefinitionId owner;
-    size_t region_depth;
     bool validating;
     OwnershipLoop *loop;
 } Ownership;
@@ -364,11 +361,9 @@ static bool analyze_assignment(Ownership *analysis, const SolIrStatement *statem
     const SolIrLocal *local = &analysis->ir->locals[target_local];
     bool writable_binding = local->kind == SOL_IR_LOCAL_BINDING
         && local->access == SOL_ACCESS_OWNED
-        && (local->mutable || analysis->modify_depths[target_local] != 0);
+        && local->mutable;
     bool writable_parameter = local->kind == SOL_IR_LOCAL_PARAMETER
-        && (local->access == SOL_ACCESS_EXCLUSIVE
-            || (local->access == SOL_ACCESS_OWNED
-                && analysis->modify_depths[target_local] != 0));
+        && local->access == SOL_ACCESS_EXCLUSIVE;
     if (target->kind != SOL_IR_EXPR_PLACE || local->owner != analysis->owner
         || (!writable_binding && !writable_parameter)) {
         return ownership_error(analysis, statement->span,
@@ -405,54 +400,12 @@ static bool analyze_assignment(Ownership *analysis, const SolIrStatement *statem
             "local place cannot be updated while it is borrowed");
     }
     analysis->uses[statement->target] = SOL_IR_LOCAL_USE_UPDATE;
-    if (analysis->region_depth > analysis->introduction_depths[target_local]
-        && !type_is_copy(analysis,
-            target->type)
-        && !type_is_copy(analysis,
-            analysis->ir->expressions[statement->expression].type)) {
-        return ownership_error_code(analysis, statement->span, "SOL-REGION-001",
-            "an affine value from a deeper explicit region cannot update an outer local");
-    }
     if (!restore_path(analysis, statement->target, unavailable)) {
         return ownership_error(analysis, target->span,
             "assignment target is below a moved parent place");
     }
     if (place->projections.count == 0) analysis->initialized[target_local] = true;
     return true;
-}
-
-static bool analyze_modify(Ownership *analysis, const SolIrStatement *statement,
-    bool *unavailable, bool *reachable) {
-    SolIrLocalId local = SOL_IR_NONE;
-    const SolIrPlace *place = expression_place(analysis->ir, statement->target);
-    if (!local_place(analysis->ir, statement->target, &local) || place == NULL
-        || place->projections.count != 0 || !analysis->introduced[local]) {
-        return ownership_internal(analysis, statement->span,
-            "modify target is not an introduced whole local");
-    }
-    const SolIrLocal *metadata = &analysis->ir->locals[local];
-    if (metadata->access != SOL_ACCESS_OWNED
-        || !((metadata->kind == SOL_IR_LOCAL_BINDING && !metadata->mutable)
-            || metadata->kind == SOL_IR_LOCAL_PARAMETER)) {
-        return ownership_internal(analysis, statement->span,
-            "modify target is not an immutable owned local");
-    }
-    if (!analysis->initialized[local]) return ownership_error_code(analysis,
-        statement->span, "SOL-INITIALIZATION-001",
-        "local is used before it is initialized");
-    if (!path_available(analysis, statement->target, unavailable)) {
-        return ownership_error(analysis, statement->span,
-            "modify target is used after part of it was moved");
-    }
-    if (loan_conflicts(analysis, statement->target, SOL_ACCESS_EXCLUSIVE)) {
-        return ownership_error_code(analysis, statement->span, "SOL-OWNERSHIP-003",
-            "local cannot be modified while it is borrowed");
-    }
-    ++analysis->modify_depths[local];
-    bool valid = analyze_expression(analysis, statement->expression, unavailable,
-        SOL_ACCESS_OWNED, reachable);
-    --analysis->modify_depths[local];
-    return valid;
 }
 
 static bool begin_loan(Ownership *analysis, SolIrExpressionId id,
@@ -486,18 +439,10 @@ static bool begin_loan(Ownership *analysis, SolIrExpressionId id,
         bool writable = (root->kind == SOL_IR_LOCAL_BINDING && root->mutable
                 && root->access == SOL_ACCESS_OWNED)
             || (root->kind == SOL_IR_LOCAL_PARAMETER
-                && root->access == SOL_ACCESS_EXCLUSIVE)
-            || (root->access == SOL_ACCESS_OWNED
-                && analysis->modify_depths[local] != 0);
+                && root->access == SOL_ACCESS_EXCLUSIVE);
         if (!writable) return ownership_error_code(analysis, expression->span,
             "SOL-OWNERSHIP-004",
             "exclusive arguments must be mutable local or inout parameter places");
-        if (analysis->region_depth > analysis->introduction_depths[local]
-            && !type_is_copy(analysis, expression->type)) {
-            return ownership_error_code(analysis, expression->span,
-                "SOL-REGION-001",
-                "an affine inout place cannot write back across an explicit region");
-        }
     }
     if (loan_conflicts(analysis, id, access)) {
         return ownership_error_code(analysis, expression->span,
@@ -621,8 +566,6 @@ static bool analyze_loop(Ownership *analysis, const SolIrStatement *statement,
     LOOP_ALLOC(back_initialized, local_count);
     LOOP_ALLOC(false_initialized, local_count);
     LOOP_ALLOC(entry_introduced, local_count);
-    size_t *entry_depths = local_count == 0 ? NULL
-        : malloc(local_count * sizeof(*entry_depths));
 #undef LOOP_ALLOC
     if ((place_count != 0 && (entry_unavailable == NULL
             || header_unavailable == NULL || next_unavailable == NULL
@@ -631,13 +574,12 @@ static bool analyze_loop(Ownership *analysis, const SolIrStatement *statement,
         || (local_count != 0 && (entry_initialized == NULL
             || header_initialized == NULL || next_initialized == NULL
             || break_initialized == NULL || back_initialized == NULL
-            || false_initialized == NULL || entry_introduced == NULL
-            || entry_depths == NULL))) {
+            || false_initialized == NULL || entry_introduced == NULL))) {
         free(entry_unavailable); free(header_unavailable); free(next_unavailable);
         free(break_unavailable); free(back_unavailable); free(false_unavailable);
         free(entry_initialized); free(header_initialized); free(next_initialized);
         free(break_initialized); free(back_initialized); free(false_initialized);
-        free(entry_introduced); free(entry_depths);
+        free(entry_introduced);
         return ownership_allocation_error(analysis, statement->span,
             "ownership loop allocation failed");
     }
@@ -652,8 +594,6 @@ static bool analyze_loop(Ownership *analysis, const SolIrStatement *statement,
             local_count * sizeof(*header_initialized));
         memcpy(entry_introduced, analysis->introduced,
             local_count * sizeof(*entry_introduced));
-        memcpy(entry_depths, analysis->introduction_depths,
-            local_count * sizeof(*entry_depths));
     }
     SolDiagnostics *diagnostics = analysis->diagnostics;
     bool valid = true;
@@ -667,8 +607,6 @@ static bool analyze_loop(Ownership *analysis, const SolIrStatement *statement,
                 local_count * sizeof(*header_initialized));
             memcpy(analysis->introduced, entry_introduced,
                 local_count * sizeof(*entry_introduced));
-            memcpy(analysis->introduction_depths, entry_depths,
-                local_count * sizeof(*entry_depths));
         }
         OwnershipLoop loop = {.parent = analysis->loop,
             .entry_introduced = entry_introduced,
@@ -800,14 +738,12 @@ static bool analyze_loop(Ownership *analysis, const SolIrStatement *statement,
     if (local_count != 0) {
         memcpy(analysis->introduced, entry_introduced,
             local_count * sizeof(*entry_introduced));
-        memcpy(analysis->introduction_depths, entry_depths,
-            local_count * sizeof(*entry_depths));
     }
     free(entry_unavailable); free(header_unavailable); free(next_unavailable);
     free(break_unavailable); free(back_unavailable); free(false_unavailable);
     free(entry_initialized); free(header_initialized); free(next_initialized);
     free(break_initialized); free(back_initialized); free(false_initialized);
-    free(entry_introduced); free(entry_depths);
+    free(entry_introduced);
     return valid;
 }
 
@@ -915,7 +851,6 @@ static bool analyze_arms(Ownership *analysis, const SolIrExpression *expression,
             clear_local_paths(analysis, branch, local);
             analysis->introduced[local] = true;
             analysis->initialized[local] = true;
-            analysis->introduction_depths[local] = analysis->region_depth;
         }
         bool branch_reachable = true;
         if (arm->guard != SOL_IR_NONE) {
@@ -1177,9 +1112,6 @@ call_complete:
                 const SolIrStatement *statement = &analysis->ir->statements[
                     analysis->ir->statement_ids[
                         expression->as.block.statements.offset + index]];
-                if (statement->kind == SOL_IR_STATEMENT_REGION) {
-                    ++analysis->region_depth;
-                }
                 bool valid_statement;
                 if (statement->kind == SOL_IR_STATEMENT_DECLARE) {
                     valid_statement = true;
@@ -1187,9 +1119,6 @@ call_complete:
                     const SolIrStatement *previous = index == 0 ? NULL : &analysis->ir->statements[
                         analysis->ir->statement_ids[expression->as.block.statements.offset + index - 1]];
                     valid_statement = analyze_assignment(analysis, statement, previous,
-                        unavailable, reachable);
-                } else if (statement->kind == SOL_IR_STATEMENT_MODIFY) {
-                    valid_statement = analyze_modify(analysis, statement,
                         unavailable, reachable);
                 } else if (statement->kind == SOL_IR_STATEMENT_LOOP
                     || statement->kind == SOL_IR_STATEMENT_WHILE) {
@@ -1217,16 +1146,12 @@ call_complete:
                             : malloc(local_count * sizeof(*saved_initialized));
                         bool *saved_introduced = local_count == 0 ? NULL
                             : malloc(local_count * sizeof(*saved_introduced));
-                        size_t *saved_depths = local_count == 0 ? NULL
-                            : malloc(local_count * sizeof(*saved_depths));
                         if ((place_count != 0 && fallback_unavailable == NULL)
                             || (local_count != 0 && (saved_initialized == NULL
-                                || saved_introduced == NULL
-                                || saved_depths == NULL))) {
+                                || saved_introduced == NULL))) {
                             free(fallback_unavailable);
                             free(saved_initialized);
                             free(saved_introduced);
-                            free(saved_depths);
                             return ownership_allocation_error(analysis,
                                 statement->span,
                                 "ownership require branch allocation failed");
@@ -1238,8 +1163,6 @@ call_complete:
                                 local_count * sizeof(*saved_initialized));
                             memcpy(saved_introduced, analysis->introduced,
                                 local_count * sizeof(*saved_introduced));
-                            memcpy(saved_depths, analysis->introduction_depths,
-                                local_count * sizeof(*saved_depths));
                         }
                         bool fallback_reachable = true;
                         valid_statement = analyze_expression(analysis,
@@ -1255,13 +1178,10 @@ call_complete:
                                 local_count * sizeof(*saved_initialized));
                             memcpy(analysis->introduced, saved_introduced,
                                 local_count * sizeof(*saved_introduced));
-                            memcpy(analysis->introduction_depths, saved_depths,
-                                local_count * sizeof(*saved_depths));
                         }
                         free(fallback_unavailable);
                         free(saved_initialized);
                         free(saved_introduced);
-                        free(saved_depths);
                     }
                 } else if (statement->kind == SOL_IR_STATEMENT_BREAK
                     || statement->kind == SOL_IR_STATEMENT_CONTINUE) {
@@ -1288,31 +1208,14 @@ call_complete:
                     valid_statement = analyze_expression(analysis,
                         statement->expression, unavailable, SOL_ACCESS_OWNED, reachable);
                 }
-                if (!valid_statement) {
-                    if (statement->kind == SOL_IR_STATEMENT_REGION) {
-                        --analysis->region_depth;
-                    }
-                    return false;
-                }
-                if (statement->kind == SOL_IR_STATEMENT_REGION) {
-                    --analysis->region_depth;
-                }
+                if (!valid_statement) return false;
                 if (*reachable && (statement->kind == SOL_IR_STATEMENT_LET
                         || statement->kind == SOL_IR_STATEMENT_DECLARE)) {
                     clear_local_paths(analysis, unavailable, statement->local);
                     analysis->introduced[statement->local] = true;
                     analysis->initialized[statement->local]
                         = statement->kind == SOL_IR_STATEMENT_LET;
-                    analysis->introduction_depths[statement->local]
-                        = analysis->region_depth;
                 } else if (*reachable && statement->kind == SOL_IR_STATEMENT_RETURN) {
-                    if (analysis->region_depth != 0
-                        && !type_is_copy(analysis,
-                            analysis->ir->expressions[statement->expression].type)) {
-                        return ownership_error_code(analysis, statement->span,
-                            "SOL-REGION-001",
-                            "an affine value cannot return from an explicit region");
-                    }
                     *reachable = false;
                 }
             }
@@ -1363,7 +1266,6 @@ static bool run_ownership(Ownership *analysis) {
             analysis->ir->local_count * sizeof(*analysis->initialized));
         analysis->loan_count = 0;
         analysis->owner = callable->owner;
-        analysis->region_depth = 0;
         for (size_t parameter = 0; parameter < callable->parameters.count; ++parameter) {
             SolIrLocalId local = analysis->ir->roots[
                 callable->parameters.offset + parameter];
@@ -1404,26 +1306,18 @@ static bool ownership_prepare(const SolIr *ir, SolDiagnostics *diagnostics,
         : calloc(ir->local_count, sizeof(*analysis->introduced));
     analysis->initialized = ir->local_count == 0 ? NULL
         : calloc(ir->local_count, sizeof(*analysis->initialized));
-    analysis->modify_depths = ir->local_count == 0 ? NULL
-        : calloc(ir->local_count, sizeof(*analysis->modify_depths));
-    analysis->introduction_depths = ir->local_count == 0 ? NULL
-        : calloc(ir->local_count, sizeof(*analysis->introduction_depths));
     if ((ir->expression_count != 0 && analysis->uses == NULL)
         || (ir->type_count != 0 && analysis->copy_states == NULL)
         || (ir->expression_count != 0
             && (analysis->loan_places == NULL || analysis->loan_modes == NULL))
         || (ir->local_count != 0
-            && (analysis->introduced == NULL || analysis->initialized == NULL
-                || analysis->modify_depths == NULL
-                || analysis->introduction_depths == NULL))) {
+            && (analysis->introduced == NULL || analysis->initialized == NULL))) {
         free(analysis->uses);
         free(analysis->copy_states);
         free(analysis->loan_places);
         free(analysis->loan_modes);
         free(analysis->introduced);
         free(analysis->initialized);
-        free(analysis->modify_depths);
-        free(analysis->introduction_depths);
         return ownership_allocation_error(analysis, (SolSpan){0},
             "ownership metadata allocation failed");
     }
@@ -1449,8 +1343,6 @@ bool sol_ir_analyze_ownership(SolIr *ir, SolDiagnostics *diagnostics) {
     free(analysis.loan_modes);
     free(analysis.introduced);
     free(analysis.initialized);
-    free(analysis.modify_depths);
-    free(analysis.introduction_depths);
     return valid;
 }
 
@@ -1473,7 +1365,5 @@ bool sol_ir_validate_ownership(const SolIr *ir, SolDiagnostics *diagnostics) {
     free(analysis.loan_modes);
     free(analysis.introduced);
     free(analysis.initialized);
-    free(analysis.modify_depths);
-    free(analysis.introduction_depths);
     return valid;
 }

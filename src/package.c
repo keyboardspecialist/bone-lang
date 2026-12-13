@@ -574,16 +574,6 @@ static void sol_package_relocate_arenas(SolSyntaxTree *tree, SolArenaOffsets o, 
                 entry->as.assignment.target, o.expressions);
             entry->as.assignment.value = sol_relocate_id(
                 entry->as.assignment.value, o.expressions);
-        } else if (entry->kind == SOL_STATEMENT_REGION) {
-            entry->as.region_statement.label = sol_relocate_span(
-                entry->as.region_statement.label, base);
-            entry->as.region_statement.body = sol_relocate_id(
-                entry->as.region_statement.body, o.expressions);
-        } else if (entry->kind == SOL_STATEMENT_MODIFY) {
-            entry->as.modify.target = sol_relocate_id(
-                entry->as.modify.target, o.expressions);
-            entry->as.modify.body = sol_relocate_id(
-                entry->as.modify.body, o.expressions);
         } else if (entry->kind == SOL_STATEMENT_LOOP
             || entry->kind == SOL_STATEMENT_WHILE) {
             entry->as.loop_statement.condition = sol_relocate_id(

@@ -2510,19 +2510,6 @@ static Flow evaluate_block(Interpreter *interpreter,
             sol_interpreter_value_unit(&last.value);
             continue;
         }
-        if (statement->kind == SOL_IR_STATEMENT_MODIFY) {
-            Flow body = evaluate(interpreter, statement->expression);
-            if (body.kind != FLOW_VALUE) {
-                sol_interpreter_value_free(&last.value);
-                cleanup_slice(interpreter, expression->as.block.cleanup);
-                return body;
-            }
-            sol_interpreter_value_free(&body.value);
-            sol_interpreter_value_free(&last.value);
-            last = flow_new(FLOW_VALUE);
-            sol_interpreter_value_unit(&last.value);
-            continue;
-        }
         if (statement->kind == SOL_IR_STATEMENT_BREAK
             || statement->kind == SOL_IR_STATEMENT_CONTINUE) {
             sol_interpreter_value_free(&last.value);

@@ -2555,17 +2555,6 @@ static void test_distinct_borrowed_function_signatures(void) {
     free_compilation(&compilation);
 }
 
-static void test_region_effects(void) {
-    TestCompilation compilation;
-    CHECK(compile_source(&compilation,
-        "module region_effects\n"
-        "function helper() -> () effects { panic } { () }\n"
-        "function caller() -> () effects { panic } "
-        "{ region work { helper() } }\n"));
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
-    free_compilation(&compilation);
-}
-
 static void test_loop_effect_union(void) {
     TestCompilation compilation;
     CHECK(compile_source(&compilation,
@@ -2614,16 +2603,16 @@ static void test_bounded_mutation_effects(void) {
     CHECK(compile_source(&compilation,
         "module bounded_effects\n"
         "function source() -> Int64 effects { panic } { return 2 }\n"
-        "function good() -> Int64 effects { panic } { let value = 1 "
-        "modify value { value += source() } return value }\n"));
+        "function good() -> Int64 effects { panic } { var value = 1 "
+        "value += source() return value }\n"));
     CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
     free_compilation(&compilation);
 
     CHECK(compile_source(&compilation,
         "module bounded_effect_error\n"
         "function source() -> Int64 effects { panic } { return 2 }\n"
-        "function bad() -> Int64 effects { pure } { let value = 1 "
-        "modify value { value += source() } return value }\n"));
+        "function bad() -> Int64 effects { pure } { var value = 1 "
+        "value += source() return value }\n"));
     CHECK(has_diagnostic(&compilation, "SOL-EFFECT-002"));
     free_compilation(&compilation);
 }
@@ -2798,7 +2787,6 @@ int main(void) {
     test_trait_method_effects_and_metadata();
     test_distinct_implementation_and_function_representation();
     test_distinct_borrowed_function_signatures();
-    test_region_effects();
     test_loop_effect_union();
     test_assignment_rhs_effects();
     test_bounded_mutation_effects();

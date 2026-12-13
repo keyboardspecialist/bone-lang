@@ -524,10 +524,8 @@ static void test_declaration_modify_and_compound_runtime(void) {
         "value -= 3 value *= 2 value /= 4 value %= 9 return value }\n"
         "function projected() -> Int64 { var pair = Pair { value = 7 } "
         "pair.value *= 6 pair.value %= 10 return pair.value }\n"
-        "function modified() -> Int64 { let value = 1 modify value { value += 4 } "
-        "return value }\n"
         "function set(value: inout Int64) -> () { value = 9 }\n"
-        "function modified_call() -> Int64 { let value = 1 modify value { set(value) } "
+        "function modified_call() -> Int64 { var value = 1 set(value) "
         "return value }\n"
         "function returned() -> Int64 { var value = 1 value += { return 7 } }\n"
         "function unbound() -> () { var value: Int64 }\n"
@@ -543,7 +541,7 @@ static void test_declaration_modify_and_compound_runtime(void) {
     free_frontend(&compilation);
     SolInterpreterResult result;
     const struct { const char *name; int64_t expected; } values[] = {
-        {"direct", 2}, {"projected", 2}, {"modified", 5},
+        {"direct", 2}, {"projected", 2},
         {"modified_call", 9}, {"returned", 7},
     };
     for (size_t index = 0; index < sizeof(values) / sizeof(values[0]); ++index) {
@@ -2024,18 +2022,18 @@ static void test_regions_and_deterministic_cleanup(void) {
         "module cleanup\n"
         "capability Token {}\n"
         "enum Payload { item(value: Text) }\n"
-        "function normal() -> () { region outer { let a = \"a\" "
-            "region inner { let b = \"b\" let c = \"c\" } } }\n"
-        "function returned() -> Int64 { region r { let a = \"a\" return 7 } }\n"
+        "function normal() -> () { { let a = \"a\" "
+            "{ let b = \"b\" let c = \"c\" } } }\n"
+        "function returned() -> Int64 { { let a = \"a\" return 7 } }\n"
         "function refuse() -> () effects { fails<Bool> } { fail false }\n"
-        "function propagated() -> Int64 effects { fails<Bool> } { region r { "
+        "function propagated() -> Int64 effects { fails<Bool> } { { "
             "let a = \"a\" try refuse() let done = () } return 1 }\n"
-        "function raised() -> Int64 effects { fails<Bool> } { region r { "
+        "function raised() -> Int64 effects { fails<Bool> } { { "
             "let a = \"a\" fail true } }\n"
-        "function kept() -> Int64 { region r { let a = \"a\" "
+        "function kept() -> Int64 { { let a = \"a\" "
             "try refuse() recover { false => () true => () } let b = \"b\" } "
             "return 3 }\n"
-        "function failed() -> Int64 { region r { let a = \"a\" "
+        "function failed() -> Int64 { { let a = \"a\" "
             "let crash = 1 / 0 } return 0 }\n"
         "function moved(value: capability Token) -> capability Token "
             "authority { result derives_from value } { return value }\n"
@@ -2078,7 +2076,7 @@ static void test_regions_and_deterministic_cleanup(void) {
     sol_interpreter_result_free(&result);
 
     memset(&log, 0, sizeof(log)); log.ir = &compilation.ir;
-    /* A failure leaving a region releases what the region holds, whether it
+    /* A failure leaving a block releases what the block holds, whether it
        passes through from a call or is raised there. */
     CHECK(!run_observed(&compilation.ir, "propagated", NULL, 0, &log, &result));
     check_diagnostic(&result, SOL_INTERPRETER_UNHANDLED_FAILURE,
@@ -2095,7 +2093,7 @@ static void test_regions_and_deterministic_cleanup(void) {
     CHECK(log.count == 1 && strcmp(log.names[0], "a") == 0);
     sol_interpreter_result_free(&result);
 
-    /* A recovered one leaves the region running. */
+    /* A recovered one leaves the block running. */
     memset(&log, 0, sizeof(log)); log.ir = &compilation.ir;
     CHECK(run_observed(&compilation.ir, "kept", NULL, 0, &log, &result));
     CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64
@@ -2170,14 +2168,6 @@ static void test_regions_and_deterministic_cleanup(void) {
     sol_interpreter_value_free(&argument);
     sol_ir_free(&compilation.ir);
     sol_diagnostics_free(&compilation.diagnostics);
-
-    CHECK(!compile(&compilation,
-        "module escape\ncapability Token {}\n"
-        "function bad(value: capability Token) -> capability Token "
-        "authority { result derives_from value } "
-        "{ region r { return value } }\n"));
-    CHECK(has_code(&compilation, "SOL-REGION-001"));
-    free_compilation(&compilation);
 }
 
 static void test_loop_execution_and_cleanup(void) {

@@ -17,7 +17,7 @@ function parse(code: Int64) -> Int64 effects { fails<InputError> } {
 
 function scaled(code: Int64, factor: Int64) -> Int64 effects { fails<InputError> } {
     var total = 0
-    region scratch {
+    {
         let label = "scratch"
         total = try parse(code)
         if factor == 0 { fail InputError.invalid(0 - 99) }
