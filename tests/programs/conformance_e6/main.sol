@@ -29,8 +29,8 @@ test "contracted ownership core" compute(4, false) == ok(9)
 test "typed error path" compute(4, true) == err(Failure.invalid)
 
 test "option propagation" {
-    increment_option(some(4)) == some(5)
-    && increment_option(none()) == none()
+    increment_option(Option.some(4)) == Option.some(5)
+    && increment_option(Option.none) == Option.none
 }
 
 test "result propagation" {
@@ -53,15 +53,15 @@ effects {
 }
 {
     let mode = configuration.read("mode")
-    if mode == some("panic") {
+    if mode == Option.some("panic") {
         fail_runtime()
         return 1
     } else {
         let first = arguments.get(0)
         let count = arguments.count()
         let result = compute(4, false)
-        if mode == some("e6")
-        && first == some("fixture")
+        if mode == Option.some("e6")
+        && first == Option.some("fixture")
         && count == 1
         && result == ok(9)
         {

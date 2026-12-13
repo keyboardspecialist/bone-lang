@@ -988,7 +988,7 @@ static bool sol_type_validate(SolTypeChecker *checker) {
         } else if (resolution.kind == SOL_RESOLUTION_LOCAL) {
             valid = valid && resolution.target < hir->local_count;
         } else if (resolution.kind == SOL_RESOLUTION_BUILTIN) {
-            valid = valid && resolution.target <= SOL_BUILTIN_NONE;
+            valid = valid && resolution.target <= SOL_BUILTIN_ERR;
         } else if (resolution.kind == SOL_RESOLUTION_REFINEMENT_SELF) {
             valid = valid && resolution.target < syntax->item_count
                 && syntax->items[resolution.target].kind == SOL_ITEM_TYPE
@@ -1054,9 +1054,7 @@ static bool sol_type_validate(SolTypeChecker *checker) {
                     ? "Bool"
                     : resolution.target == SOL_TYPE_BUILTIN_TEXT
                         ? "Text"
-                        : resolution.target == SOL_TYPE_BUILTIN_OPTION
-                            ? "Option"
-                            : "Result";
+                        : "Result";
             if (!sol_type_span_equal(checker->source, type->name, name)) {
                 sol_type_malformed(checker);
                 return false;
@@ -1065,7 +1063,6 @@ static bool sol_type_validate(SolTypeChecker *checker) {
             bool resolvable = sol_type_span_equal(checker->source, type->name, "Int64")
                 || sol_type_span_equal(checker->source, type->name, "Bool")
                 || sol_type_span_equal(checker->source, type->name, "Text")
-                || sol_type_span_equal(checker->source, type->name, "Option")
                 || sol_type_span_equal(checker->source, type->name, "Result");
             SolTypeParameterId parameter
                 = syntax->items[type->owner_item].first_type_parameter;
@@ -1275,9 +1272,6 @@ const SolTypeApplication *sol_type_application(
     if ((int)application->constructor < 0
         || application->constructor > SOL_TYPE_CONSTRUCTOR_TUPLE
         || application->argument_count == 0
-        || (application->constructor == SOL_TYPE_CONSTRUCTOR_OPTION
-            && (application->definition != SOL_AST_NONE
-                || application->argument_count != 1))
         || (application->constructor == SOL_TYPE_CONSTRUCTOR_RESULT
             && (application->definition != SOL_AST_NONE
                 || application->argument_count != 2))
@@ -2666,8 +2660,7 @@ static SolType sol_type_intern_application(
     if (argument_count == 0 || arguments == NULL
         || (tuple && (definition != SOL_AST_NONE
                 || argument_count < 2 || argument_count > 16))
-        || (!tuple && constructor != SOL_TYPE_CONSTRUCTOR_OPTION
-            && constructor != SOL_TYPE_CONSTRUCTOR_RESULT
+        || (!tuple && constructor != SOL_TYPE_CONSTRUCTOR_RESULT
             && constructor != SOL_TYPE_CONSTRUCTOR_USER)) {
         free(arguments);
         sol_type_malformed(checker);
@@ -2973,10 +2966,7 @@ static SolType sol_type_from_id(SolTypeChecker *checker, SolTypeId type_id) {
         SolTypeConstructor constructor = SOL_TYPE_CONSTRUCTOR_USER;
         SolDefId definition = SOL_AST_NONE;
         if (resolution.kind == SOL_TYPE_RESOLUTION_BUILTIN) {
-            if (resolution.target == SOL_TYPE_BUILTIN_OPTION) {
-                expected_count = 1;
-                constructor = SOL_TYPE_CONSTRUCTOR_OPTION;
-            } else if (resolution.target == SOL_TYPE_BUILTIN_RESULT) {
+            if (resolution.target == SOL_TYPE_BUILTIN_RESULT) {
                 expected_count = 2;
                 constructor = SOL_TYPE_CONSTRUCTOR_RESULT;
             }
@@ -3298,8 +3288,7 @@ static bool sol_type_equality_supported_recursive(
                 sol_type_malformed(checker);
                 return false;
             }
-            if (application->constructor == SOL_TYPE_CONSTRUCTOR_OPTION
-                || application->constructor == SOL_TYPE_CONSTRUCTOR_RESULT
+            if (application->constructor == SOL_TYPE_CONSTRUCTOR_RESULT
                 || application->constructor == SOL_TYPE_CONSTRUCTOR_TUPLE) {
                 for (size_t index = 0; index < argument_count; ++index) {
                     if (!sol_type_equality_supported_recursive(
@@ -3924,39 +3913,133 @@ static void sol_type_error(
 }
 
 static SolType sol_type_expression(SolTypeChecker *checker, SolExprId expression_id);
-static bool sol_type_contextual_builtin_expression(
-    const SolTypeChecker *checker, SolExprId expression
+static SolType sol_type_from_id(SolTypeChecker *checker, SolTypeId type_id);
+static SolVariantId sol_type_find_variant(
+    SolTypeChecker *checker, SolDefId definition, SolSpan name);
+
+static bool sol_type_mentions_parameter(
+    const SolTypeChecker *checker,
+    SolType type,
+    SolTypeParameterId parameter,
+    size_t depth
 ) {
-    if (expression >= checker->syntax->expression_count) return false;
-    if (checker->syntax->expressions[expression].kind == SOL_EXPR_TUPLE) {
-        SolArgumentId element
-            = checker->syntax->expressions[expression].as.tuple.first_element;
-        size_t traversed = 0;
-        while (element != SOL_AST_NONE
-            && element < checker->syntax->argument_count
-            && traversed++ < checker->syntax->argument_count) {
-            if (sol_type_contextual_builtin_expression(
-                    checker, checker->syntax->arguments[element].value)) return true;
-            element = checker->syntax->arguments[element].next;
+    if (depth >= 256) return false;
+    if (type.kind == SOL_TYPE_PARAMETER) return type.definition == parameter;
+    if (type.kind == SOL_TYPE_APPLICATION) {
+        const SolType *arguments = NULL;
+        size_t count = 0;
+        if (!sol_type_application_arguments(
+                checker->types, type, &arguments, &count)) return false;
+        for (size_t index = 0; index < count; ++index) {
+            if (sol_type_mentions_parameter(
+                    checker, arguments[index], parameter, depth + 1)) return true;
         }
         return false;
     }
-    if (checker->syntax->expressions[expression].kind != SOL_EXPR_CALL) return false;
-    SolExprId callee = checker->syntax->expressions[expression].as.call.callee;
-    while (callee < checker->syntax->expression_count
-        && checker->syntax->expressions[callee].kind == SOL_EXPR_TYPE_APPLICATION) {
-        callee = checker->syntax->expressions[callee].as.type_application.base;
+    if (type.kind == SOL_TYPE_FUNCTION_SIGNATURE
+        && type.definition < checker->types->function_type_count) {
+        const SolFunctionType *function
+            = &checker->types->function_types[type.definition];
+        for (size_t index = 0; index < function->parameter_count; ++index) {
+            if (sol_type_mentions_parameter(
+                    checker, function->parameters[index], parameter, depth + 1)) {
+                return true;
+            }
+        }
+        return sol_type_mentions_parameter(
+            checker, function->result, parameter, depth + 1);
     }
-    if (callee >= checker->hir->resolution_count
-        || checker->hir->resolutions[callee].kind != SOL_RESOLUTION_BUILTIN) return false;
-    if (checker->hir->resolutions[callee].target != SOL_BUILTIN_SOME) return true;
-    SolArgumentId argument
-        = checker->syntax->expressions[expression].as.call.first_argument;
-    return argument < checker->syntax->argument_count
-        && checker->syntax->arguments[argument].next == SOL_AST_NONE
-        && sol_type_contextual_builtin_expression(
-            checker, checker->syntax->arguments[argument].value
-        );
+    return false;
+}
+
+/*
+ * True when the type of the expression has to come from the expected type: it
+ * is a record literal or enum constructor of a generic type written without
+ * type arguments whose fields or payload cannot fix every type parameter
+ * (because a parameter does not occur in them, or an argument is itself such
+ * an expression), a built-in constructor, or a tuple with such an element.
+ * It decides which operand of a comparison is checked first.
+ */
+static bool sol_type_expression_needs_context(
+    SolTypeChecker *checker, SolExprId expression, size_t depth
+) {
+    if (expression >= checker->syntax->expression_count || depth >= 256) return false;
+    const SolExpr *node = &checker->syntax->expressions[expression];
+    SolArgumentId first_argument = SOL_AST_NONE;
+    SolExprId head = SOL_AST_NONE;
+    SolSpan variant_name = {0};
+    bool variant = false;
+    if (node->kind == SOL_EXPR_TUPLE) {
+        first_argument = node->as.tuple.first_element;
+    } else if (node->kind == SOL_EXPR_RECORD) {
+        head = node->as.record.type;
+        first_argument = node->as.record.first_field;
+    } else if (node->kind == SOL_EXPR_FIELD) {
+        head = node->as.field.base;
+        variant_name = node->as.field.name;
+        variant = true;
+    } else if (node->kind == SOL_EXPR_CALL) {
+        SolExprId callee = node->as.call.callee;
+        if (callee >= checker->syntax->expression_count) return false;
+        if (callee < checker->hir->resolution_count
+            && checker->hir->resolutions[callee].kind == SOL_RESOLUTION_BUILTIN) return true;
+        if (checker->syntax->expressions[callee].kind != SOL_EXPR_FIELD) return false;
+        head = checker->syntax->expressions[callee].as.field.base;
+        variant_name = checker->syntax->expressions[callee].as.field.name;
+        variant = true;
+        first_argument = node->as.call.first_argument;
+    } else {
+        return false;
+    }
+    SolFieldId first_field = SOL_AST_NONE;
+    SolTypeParameterId first_parameter = SOL_AST_NONE;
+    if (node->kind != SOL_EXPR_TUPLE) {
+        if (head >= checker->syntax->expression_count
+            || head >= checker->hir->resolution_count
+            || checker->syntax->expressions[head].kind == SOL_EXPR_TYPE_APPLICATION) {
+            return false;
+        }
+        SolResolution resolution = checker->hir->resolutions[head];
+        if (resolution.kind != SOL_RESOLUTION_DEFINITION
+            || resolution.target >= checker->syntax->item_count) return false;
+        const SolSyntaxItem *item = &checker->syntax->items[resolution.target];
+        if (item->first_type_parameter == SOL_AST_NONE
+            || item->kind != (variant ? SOL_ITEM_ENUM : SOL_ITEM_RECORD)) return false;
+        first_parameter = item->first_type_parameter;
+        first_field = item->first_field;
+        if (variant) {
+            SolVariantId found = sol_type_find_variant(
+                checker, resolution.target, variant_name);
+            if (found == SOL_AST_NONE) return false;
+            first_field = checker->syntax->variants[found].first_field;
+        }
+    }
+    size_t traversed = 0;
+    for (SolTypeParameterId parameter = first_parameter;
+        parameter != SOL_AST_NONE && parameter < checker->syntax->type_parameter_count
+            && traversed++ < checker->syntax->type_parameter_count;
+        parameter = checker->syntax->type_parameters[parameter].next) {
+        bool mentioned = false;
+        size_t fields = 0;
+        for (SolFieldId field = first_field;
+            !mentioned && field != SOL_AST_NONE && field < checker->syntax->field_count
+                && fields++ < checker->syntax->field_count;
+            field = checker->syntax->fields[field].next) {
+            mentioned = sol_type_mentions_parameter(checker,
+                sol_type_from_id(checker, checker->syntax->fields[field].type),
+                parameter, 0);
+        }
+        if (!mentioned) return true;
+    }
+    traversed = 0;
+    while (first_argument != SOL_AST_NONE
+        && first_argument < checker->syntax->argument_count
+        && traversed++ < checker->syntax->argument_count) {
+        if (sol_type_expression_needs_context(checker,
+                checker->syntax->arguments[first_argument].value, depth + 1)) return true;
+        first_argument = checker->syntax->arguments[first_argument].next;
+    }
+    return false;
 }
 
 static bool sol_type_context_available(
@@ -3982,14 +4065,24 @@ static bool sol_type_context_available(
     }
     return true;
 }
+static SolType sol_type_expression_contextual(
+    SolTypeChecker *checker, SolExprId expression_id
+);
+/* Checks an expression in a position that expects the given type. */
 static SolType sol_type_expression_expected(
     SolTypeChecker *checker, SolExprId expression_id, SolType expected
 ) {
     SolType previous = checker->contextual_expected;
     checker->contextual_expected = expected;
-    SolType result = sol_type_expression(checker, expression_id);
+    SolType result = sol_type_expression_contextual(checker, expression_id);
     checker->contextual_expected = previous;
     return result;
+}
+/* Checks an expression in a position that expects no particular type: an
+   enclosing expectation never reaches an operand, callee or condition. */
+static SolType sol_type_expression(SolTypeChecker *checker, SolExprId expression_id) {
+    return sol_type_expression_expected(
+        checker, expression_id, (SolType){.kind = SOL_TYPE_UNKNOWN});
 }
 static SolType sol_type_variant_call(
     SolTypeChecker *checker,
@@ -5908,21 +6001,20 @@ static SolType sol_type_builtin_constructor_call(
     SolArgumentId argument = call->as.call.first_argument;
     size_t count = 0;
     SolType value = {.kind = SOL_TYPE_UNKNOWN};
+    SolType contextual = checker->contextual_expected;
     const SolTypeApplication *expected = sol_type_application(
-        checker->types, checker->contextual_expected
+        checker->types, contextual
     );
-    SolTypeConstructor constructor = builtin == SOL_BUILTIN_NONE
-        || builtin == SOL_BUILTIN_SOME
-        ? SOL_TYPE_CONSTRUCTOR_OPTION : SOL_TYPE_CONSTRUCTOR_RESULT;
     const SolType *expected_arguments = NULL;
     size_t expected_argument_count = 0;
-    bool exact_context = expected != NULL && expected->constructor == constructor
+    bool exact_context = expected != NULL
+        && expected->constructor == SOL_TYPE_CONSTRUCTOR_RESULT
         && sol_type_application_arguments(
-            checker->types, checker->contextual_expected,
+            checker->types, contextual,
             &expected_arguments, &expected_argument_count
         )
-        && expected_argument_count
-            == (constructor == SOL_TYPE_CONSTRUCTOR_OPTION ? 1 : 2);
+        && expected_argument_count == 2;
+    size_t selected = builtin == SOL_BUILTIN_ERR ? 1 : 0;
     while (argument != SOL_AST_NONE) {
         if (argument >= checker->syntax->argument_count
             || count++ >= checker->syntax->argument_count) {
@@ -5931,51 +6023,32 @@ static SolType sol_type_builtin_constructor_call(
         }
         SolExprId value_expression = checker->syntax->arguments[argument].value;
         SolType value_expected = {.kind = SOL_TYPE_UNKNOWN};
-        if (exact_context) {
-            value_expected = expected_arguments[
-                builtin == SOL_BUILTIN_ERR ? 1 : 0
-            ];
-        }
+        if (exact_context) value_expected = expected_arguments[selected];
         value = sol_type_expression_expected(checker, value_expression, value_expected);
         argument = checker->syntax->arguments[argument].next;
     }
-    size_t expected_count = builtin == SOL_BUILTIN_NONE ? 0 : 1;
-    if (count != expected_count) {
+    if (count != 1) {
         sol_type_error(checker, "SOL-TYPE-025", call->span,
             "builtin constructor has the wrong number of arguments");
         return (SolType){.kind = SOL_TYPE_ERROR};
-    }
-    if (builtin == SOL_BUILTIN_SOME && !exact_context) {
-        SolType *arguments = malloc(sizeof(*arguments));
-        if (arguments == NULL) {
-            checker->allocation_failed = true;
-            return (SolType){.kind = SOL_TYPE_ERROR};
-        }
-        arguments[0] = value;
-        return sol_type_intern_application(
-            checker, SOL_TYPE_CONSTRUCTOR_OPTION, SOL_AST_NONE, arguments, 1
-        );
     }
     if (!exact_context) {
         sol_type_error(checker, "SOL-TYPE-025", call->span,
             "builtin constructor requires an exact contextual type");
         return (SolType){.kind = SOL_TYPE_ERROR};
     }
-    if (builtin != SOL_BUILTIN_NONE) {
-        size_t selected = builtin == SOL_BUILTIN_ERR ? 1 : 0;
-        SolExprId value_expression = checker->syntax->arguments[
-            call->as.call.first_argument
-        ].value;
-        if (!sol_type_assignable(
-            checker, expected_arguments[selected], value, value_expression
-        )) {
-            sol_type_error(checker, "SOL-TYPE-025",
-                checker->syntax->expressions[value_expression].span,
-                "builtin constructor value does not match its result type");
-            return (SolType){.kind = SOL_TYPE_ERROR};
-        }
+    SolExprId value_expression = checker->syntax->arguments[
+        call->as.call.first_argument
+    ].value;
+    if (!sol_type_assignable(
+        checker, expected_arguments[selected], value, value_expression
+    )) {
+        sol_type_error(checker, "SOL-TYPE-025",
+            checker->syntax->expressions[value_expression].span,
+            "builtin constructor value does not match its result type");
+        return (SolType){.kind = SOL_TYPE_ERROR};
     }
-    return checker->contextual_expected;
+    return contextual;
 }
 
 static SolType sol_type_call(
@@ -5989,7 +6062,7 @@ static SolType sol_type_call(
     }
     SolResolution resolution = sol_type_callee_resolution(checker, call->as.call.callee);
     if (resolution.kind == SOL_RESOLUTION_BUILTIN
-        && resolution.target <= SOL_BUILTIN_NONE) {
+        && resolution.target <= SOL_BUILTIN_ERR) {
         if (checker->syntax->expressions[call->as.call.callee].kind
             == SOL_EXPR_TYPE_APPLICATION) {
             sol_type_error(checker, "SOL-TYPE-025",
@@ -6728,6 +6801,166 @@ static SolDefId sol_type_variant_owner(SolTypeChecker *checker, SolVariantId var
     return checker->syntax->variants[variant_id].owner_item;
 }
 
+/*
+ * Inference of the type arguments omitted from a record literal or an enum
+ * constructor of a generic type. Each type parameter is taken from the
+ * expected type when that is an instantiation of the same type; a parameter
+ * still unknown is fixed by the first field or payload argument whose declared
+ * type mentions it, matched against that argument's type.
+ */
+typedef struct {
+    SolDefId definition;
+    /* One entry per type parameter; SOL_TYPE_UNKNOWN until fixed. NULL when
+       the type arguments were written or the type is not generic. */
+    SolType *arguments;
+    size_t count;
+    /* An argument was itself in error, so an unknown is not reported again. */
+    bool erroneous;
+} SolTypeArgumentInference;
+
+static bool sol_type_inference_begin(
+    SolTypeChecker *checker,
+    SolType owner,
+    SolTypeArgumentInference *inference
+) {
+    *inference = (SolTypeArgumentInference){.definition = SOL_AST_NONE};
+    if (owner.kind != SOL_TYPE_NOMINAL
+        || owner.definition >= checker->syntax->item_count) return true;
+    size_t count = sol_type_parameter_count(checker, owner.definition);
+    if (count == 0) return true;
+    SolType *arguments = calloc(count, sizeof(*arguments));
+    if (arguments == NULL) {
+        checker->allocation_failed = true;
+        return false;
+    }
+    const SolTypeApplication *expected = sol_type_application(
+        checker->types, checker->contextual_expected);
+    const SolType *expected_arguments = NULL;
+    size_t expected_count = 0;
+    if (expected != NULL && expected->constructor == SOL_TYPE_CONSTRUCTOR_USER
+        && expected->definition == owner.definition
+        && sol_type_application_arguments(checker->types,
+            checker->contextual_expected, &expected_arguments, &expected_count)
+        && expected_count == count) {
+        for (size_t index = 0; index < count; ++index) {
+            if (sol_type_context_available(checker, expected_arguments[index], 0)) {
+                arguments[index] = expected_arguments[index];
+            }
+        }
+    }
+    *inference = (SolTypeArgumentInference){owner.definition, arguments, count, false};
+    return true;
+}
+
+/* Whether every type parameter of the inferred type that `type` mentions is fixed. */
+static bool sol_type_inference_determines(
+    const SolTypeChecker *checker,
+    const SolTypeArgumentInference *inference,
+    SolType type,
+    size_t depth
+) {
+    if (depth >= 256) return false;
+    if (type.kind == SOL_TYPE_PARAMETER) {
+        SolTypeParameterId parameter
+            = checker->syntax->items[inference->definition].first_type_parameter;
+        for (size_t index = 0;
+            index < inference->count && parameter != SOL_AST_NONE; ++index) {
+            if (parameter == type.definition) {
+                return inference->arguments[index].kind != SOL_TYPE_UNKNOWN;
+            }
+            parameter = checker->syntax->type_parameters[parameter].next;
+        }
+        return true;
+    }
+    if (type.kind == SOL_TYPE_APPLICATION) {
+        const SolType *arguments = NULL;
+        size_t count = 0;
+        if (!sol_type_application_arguments(
+                checker->types, type, &arguments, &count)) return false;
+        for (size_t index = 0; index < count; ++index) {
+            if (!sol_type_inference_determines(
+                    checker, inference, arguments[index], depth + 1)) return false;
+        }
+        return true;
+    }
+    if (type.kind == SOL_TYPE_FUNCTION_SIGNATURE) {
+        if (type.definition >= checker->types->function_type_count) return false;
+        const SolFunctionType *function
+            = &checker->types->function_types[type.definition];
+        for (size_t index = 0; index < function->parameter_count; ++index) {
+            if (!sol_type_inference_determines(
+                    checker, inference, function->parameters[index], depth + 1)) {
+                return false;
+            }
+        }
+        return sol_type_inference_determines(
+            checker, inference, function->result, depth + 1);
+    }
+    return true;
+}
+
+/* The type expected of a field or payload argument whose declared type is
+   `declared`, as far as inference has got. */
+static SolType sol_type_inference_expected(
+    SolTypeChecker *checker,
+    const SolTypeArgumentInference *inference,
+    SolType declared
+) {
+    if (!sol_type_inference_determines(checker, inference, declared, 0)) {
+        return (SolType){.kind = SOL_TYPE_UNKNOWN};
+    }
+    return sol_type_substitute(checker, declared, inference->definition,
+        inference->arguments, inference->count);
+}
+
+static void sol_type_inference_observe(
+    SolTypeChecker *checker,
+    SolTypeArgumentInference *inference,
+    SolType declared,
+    SolType actual
+) {
+    if (actual.kind == SOL_TYPE_ERROR) inference->erroneous = true;
+    /* A conflict surfaces as a type mismatch once the arguments are fixed. */
+    bool conflict = false;
+    sol_type_infer_argument(checker, declared, actual, inference->definition,
+        inference->arguments, inference->count, &conflict);
+}
+
+/* Ends inference: the instantiated type, or SOL_TYPE_ERROR after reporting at
+   `span` that an argument could not be inferred. Releases the inference. */
+static SolType sol_type_inference_finish(
+    SolTypeChecker *checker,
+    SolTypeArgumentInference *inference,
+    SolSpan span
+) {
+    SolType *arguments = inference->arguments;
+    inference->arguments = NULL;
+    bool erroneous = inference->erroneous;
+    bool unknown = false;
+    for (size_t index = 0; index < inference->count; ++index) {
+        erroneous = erroneous || arguments[index].kind == SOL_TYPE_ERROR;
+        unknown = unknown || arguments[index].kind == SOL_TYPE_UNKNOWN;
+    }
+    if (erroneous || unknown) {
+        free(arguments);
+        if (!erroneous) {
+            sol_type_error(checker, "SOL-TYPE-016", span,
+                "cannot infer the type arguments of this generic type; write them "
+                "explicitly or use the value where its type is expected");
+        }
+        return (SolType){.kind = SOL_TYPE_ERROR};
+    }
+    SolType result = sol_type_intern_application(checker,
+        SOL_TYPE_CONSTRUCTOR_USER, inference->definition, arguments, inference->count);
+    if (result.kind == SOL_TYPE_APPLICATION
+        && sol_type_application_has_unsafe_declared_representation(checker, result, 0)) {
+        sol_type_error(checker, "SOL-TYPE-024", span,
+            "constructed type representation cannot contain capabilities");
+        return (SolType){.kind = SOL_TYPE_ERROR};
+    }
+    return result;
+}
+
 static SolType sol_type_variant_call(
     SolTypeChecker *checker,
     SolType constructor_type,
@@ -6773,6 +7006,12 @@ static SolType sol_type_variant_call(
     for (size_t index = 0; index < field_count; ++index) {
         field_ids[index] = field_id;
         field_id = checker->syntax->fields[field_id].next;
+    }
+    SolTypeArgumentInference inference;
+    if (!sol_type_inference_begin(checker, owner_type, &inference)) {
+        free(field_ids);
+        free(used);
+        return (SolType){.kind = SOL_TYPE_ERROR};
     }
 
     SolArgumentId argument_id = call->as.call.first_argument;
@@ -6831,15 +7070,19 @@ static SolType sol_type_variant_call(
         } else {
             used[matched] = true;
             checker->types->argument_field_resolutions[argument_id] = field_ids[matched];
-            SolType expected = sol_type_from_id(
+            SolType declared = sol_type_from_id(
                 checker,
                 checker->syntax->fields[field_ids[matched]].type
             );
-            expected = sol_type_member_template(checker, owner_type, expected);
+            SolType expected = inference.arguments != NULL
+                ? sol_type_inference_expected(checker, &inference, declared)
+                : sol_type_member_template(checker, owner_type, declared);
             SolType actual = sol_type_expression_expected(
                 checker, argument->value, expected
             );
-            if (!sol_type_assignable(checker, expected, actual, argument->value)) {
+            if (inference.arguments != NULL) {
+                sol_type_inference_observe(checker, &inference, declared, actual);
+            } else if (!sol_type_assignable(checker, expected, actual, argument->value)) {
                 sol_type_error(
                     checker,
                     "SOL-TYPE-014",
@@ -6849,6 +7092,39 @@ static SolType sol_type_variant_call(
             }
         }
         argument_id = argument->next;
+    }
+    if (inference.arguments != NULL) {
+        owner_type = sol_type_inference_finish(checker, &inference,
+            checker->syntax->expressions[call->as.call.callee].span);
+        argument_id = owner_type.kind == SOL_TYPE_ERROR
+            ? SOL_AST_NONE : call->as.call.first_argument;
+        while (argument_id != SOL_AST_NONE) {
+            const SolArgument *argument = &checker->syntax->arguments[argument_id];
+            SolFieldId field = checker->types->argument_field_resolutions[argument_id];
+            if (field != SOL_AST_NONE) {
+                SolType expected = sol_type_member_template(checker, owner_type,
+                    sol_type_from_id(checker, checker->syntax->fields[field].type));
+                if (!sol_type_assignable(checker, expected,
+                        checker->types->expressions[argument->value], argument->value)) {
+                    sol_type_error(
+                        checker,
+                        "SOL-TYPE-014",
+                        checker->syntax->expressions[argument->value].span,
+                        "enum constructor payload has the wrong type"
+                    );
+                }
+            }
+            argument_id = argument->next;
+        }
+        /* The head and the constructor now denote the instantiated type. */
+        const SolExpr *callee = &checker->syntax->expressions[call->as.call.callee];
+        if (callee->kind == SOL_EXPR_FIELD
+            && callee->as.field.base < checker->syntax->expression_count) {
+            checker->types->expressions[callee->as.field.base] = owner_type;
+        }
+        checker->types->expressions[call->as.call.callee]
+            = owner_type.kind == SOL_TYPE_ERROR ? owner_type
+            : sol_type_intern_variant_constructor(checker, variant_id, owner_type);
     }
     bool missing = false;
     for (size_t index = 0; index < field_count; ++index) missing = missing || !used[index];
@@ -6981,6 +7257,12 @@ static SolType sol_type_record(SolTypeChecker *checker, const SolExpr *record) {
         field_ids[index] = field_id;
         field_id = checker->syntax->fields[field_id].next;
     }
+    SolTypeArgumentInference inference;
+    if (!sol_type_inference_begin(checker, record_type, &inference)) {
+        free(used);
+        free(field_ids);
+        return (SolType){.kind = SOL_TYPE_ERROR};
+    }
 
     SolArgumentId argument_id = record->as.record.first_field;
     size_t traversed = 0;
@@ -7019,15 +7301,19 @@ static SolType sol_type_record(SolTypeChecker *checker, const SolExpr *record) {
         } else {
             used[matched] = true;
             checker->types->argument_field_resolutions[argument_id] = field_ids[matched];
-            SolType expected = sol_type_from_id(
+            SolType declared = sol_type_from_id(
                 checker,
                 checker->syntax->fields[field_ids[matched]].type
             );
-            expected = sol_type_member_template(checker, record_type, expected);
+            SolType expected = inference.arguments != NULL
+                ? sol_type_inference_expected(checker, &inference, declared)
+                : sol_type_member_template(checker, record_type, declared);
             SolType actual = sol_type_expression_expected(
                 checker, argument->value, expected
             );
-            if (!sol_type_assignable(checker, expected, actual, argument->value)) {
+            if (inference.arguments != NULL) {
+                sol_type_inference_observe(checker, &inference, declared, actual);
+            } else if (!sol_type_assignable(checker, expected, actual, argument->value)) {
                 sol_type_error(
                     checker,
                     "SOL-TYPE-013",
@@ -7041,6 +7327,31 @@ static SolType sol_type_record(SolTypeChecker *checker, const SolExpr *record) {
             sol_type_expression(checker, argument->value);
         }
         argument_id = argument->next;
+    }
+    if (inference.arguments != NULL) {
+        record_type = sol_type_inference_finish(checker, &inference,
+            checker->syntax->expressions[type_expression].span);
+        argument_id = record_type.kind == SOL_TYPE_ERROR
+            ? SOL_AST_NONE : record->as.record.first_field;
+        while (argument_id != SOL_AST_NONE) {
+            const SolArgument *argument = &checker->syntax->arguments[argument_id];
+            SolFieldId field = checker->types->argument_field_resolutions[argument_id];
+            if (field != SOL_AST_NONE) {
+                SolType expected = sol_type_member_template(checker, record_type,
+                    sol_type_from_id(checker, checker->syntax->fields[field].type));
+                if (!sol_type_assignable(checker, expected,
+                        checker->types->expressions[argument->value], argument->value)) {
+                    sol_type_error(
+                        checker,
+                        "SOL-TYPE-013",
+                        checker->syntax->expressions[argument->value].span,
+                        "record field value has the wrong type"
+                    );
+                }
+            }
+            argument_id = argument->next;
+        }
+        checker->types->expressions[type_expression] = record_type;
     }
     for (size_t index = 0; index < field_count; ++index) {
         if (!used[index]) {
@@ -7058,13 +7369,17 @@ static SolType sol_type_record(SolTypeChecker *checker, const SolExpr *record) {
     return record_type;
 }
 
+/* A pattern binding carries no authority provenance, so it may not hold a
+   function or capability. A type parameter (or Self) is taken to stand for
+   neither: a value of such a type is tracked no further in a `let`, and a
+   capability reached through one has no known authority to use. */
 static bool sol_type_pattern_binding_safe(SolTypeChecker *checker, SolType type) {
     if (type.kind == SOL_TYPE_FUNCTION || type.kind == SOL_TYPE_FUNCTION_SIGNATURE
-        || type.kind == SOL_TYPE_CAPABILITY_OPERATION || type.kind == SOL_TYPE_SELF
-        || type.kind == SOL_TYPE_PARAMETER) return false;
+        || type.kind == SOL_TYPE_CAPABILITY_OPERATION) return false;
+    if (type.kind == SOL_TYPE_SELF) return true;
     SolType expanded[256] = {0};
     return !sol_type_representation_has_capability(
-        checker, type, 0, expanded, true, true
+        checker, type, 0, expanded, false, true
     );
 }
 
@@ -7436,10 +7751,6 @@ static SolInhabitation sol_type_finite_inhabitation(
         return result;
     }
     if (application != NULL
-        && application->constructor == SOL_TYPE_CONSTRUCTOR_OPTION) {
-        return SOL_INHABITATION_INHABITED;
-    }
-    if (application != NULL
         && application->constructor == SOL_TYPE_CONSTRUCTOR_RESULT) {
         const SolType *arguments = NULL;
         size_t count = 0;
@@ -7797,10 +8108,15 @@ static SolType sol_type_match(SolTypeChecker *checker, const SolExpr *match_expr
                     "match guard must have exact type Bool");
             }
         }
-        SolType arm_type = checker->contextual_expected.kind == SOL_TYPE_UNKNOWN
-            ? sol_type_expression(checker, arm->value)
-            : sol_type_expression_expected(
-                checker, arm->value, checker->contextual_expected);
+        /* An arm is expected to have the type the match is expected to
+           have, or else the type an earlier arm produced. */
+        SolType arm_expected = checker->contextual_expected;
+        if (arm_expected.kind == SOL_TYPE_UNKNOWN && have_result
+            && result.kind != SOL_TYPE_NEVER && result.kind != SOL_TYPE_ERROR) {
+            arm_expected = result;
+        }
+        SolType arm_type = sol_type_expression_expected(
+            checker, arm->value, arm_expected);
         if (!have_result || result.kind == SOL_TYPE_NEVER) {
             result = arm_type;
             have_result = true;
@@ -7938,7 +8254,9 @@ static SolType sol_type_tuple_expression(
         SOL_AST_NONE, elements, count);
 }
 
-static SolType sol_type_expression(SolTypeChecker *checker, SolExprId expression_id) {
+static SolType sol_type_expression_contextual(
+    SolTypeChecker *checker, SolExprId expression_id
+) {
     if (expression_id >= checker->syntax->expression_count) {
         return (SolType){.kind = SOL_TYPE_ERROR};
     }
@@ -8058,11 +8376,13 @@ static SolType sol_type_expression(SolTypeChecker *checker, SolExprId expression
             SolType expected = logical
                 ? (SolType){.kind = SOL_TYPE_BOOL}
                 : (SolType){.kind = SOL_TYPE_INT64};
-            bool left_contextual = equality && sol_type_contextual_builtin_expression(
-                checker, expression->as.binary.left
+            /* Each operand of a comparison is the other's expected type; the
+               one whose type does not depend on context is checked first. */
+            bool left_contextual = equality && sol_type_expression_needs_context(
+                checker, expression->as.binary.left, 0
             );
-            bool right_contextual = equality && sol_type_contextual_builtin_expression(
-                checker, expression->as.binary.right
+            bool right_contextual = equality && sol_type_expression_needs_context(
+                checker, expression->as.binary.right, 0
             );
             SolType left;
             SolType right;
@@ -8073,7 +8393,7 @@ static SolType sol_type_expression(SolTypeChecker *checker, SolExprId expression
                 );
             } else {
                 left = sol_type_expression(checker, expression->as.binary.left);
-                right = right_contextual && !left_contextual
+                right = right_contextual
                     ? sol_type_expression_expected(
                         checker, expression->as.binary.right, left
                     )
@@ -8090,6 +8410,7 @@ static SolType sol_type_expression(SolTypeChecker *checker, SolExprId expression
                     "invalid operand types for binary operator"
                 );
             } else if (equality && equal_types
+                && left.kind != SOL_TYPE_ERROR && left.kind != SOL_TYPE_UNKNOWN
                 && !sol_type_equality_supported(checker, left)
                 && !checker->allocation_failed && !checker->malformed) {
                 sol_type_error(
@@ -8219,7 +8540,16 @@ static SolType sol_type_expression(SolTypeChecker *checker, SolExprId expression
                         type = (SolType){.kind = SOL_TYPE_ERROR};
                     } else if (checker->syntax->variants[variant].first_field == SOL_AST_NONE) {
                         checker->types->variant_resolutions[expression_id] = variant;
-                        type = base;
+                        SolTypeArgumentInference inference;
+                        if (!sol_type_inference_begin(checker, base, &inference)) {
+                            type = (SolType){.kind = SOL_TYPE_ERROR};
+                        } else if (inference.arguments != NULL) {
+                            type = sol_type_inference_finish(
+                                checker, &inference, expression->span);
+                            checker->types->expressions[expression->as.field.base] = type;
+                        } else {
+                            type = base;
+                        }
                     } else {
                         checker->types->variant_resolutions[expression_id] = variant;
                         type = sol_type_intern_variant_constructor(
@@ -8279,14 +8609,17 @@ static SolType sol_type_expression(SolTypeChecker *checker, SolExprId expression
                     "if condition must have type Bool"
                 );
             }
-            SolType then_type = checker->contextual_expected.kind == SOL_TYPE_UNKNOWN
-                ? sol_type_expression(checker, expression->as.if_expr.then_branch)
-                : sol_type_expression_expected(checker,
-                    expression->as.if_expr.then_branch, checker->contextual_expected);
-            SolType else_type = checker->contextual_expected.kind == SOL_TYPE_UNKNOWN
-                ? sol_type_expression(checker, expression->as.if_expr.else_branch)
-                : sol_type_expression_expected(checker,
-                    expression->as.if_expr.else_branch, checker->contextual_expected);
+            SolType branch_expected = checker->contextual_expected;
+            SolType then_type = sol_type_expression_expected(checker,
+                expression->as.if_expr.then_branch, branch_expected);
+            /* Like a later match arm, 'else' is expected to have the type
+               'then' produced when nothing else is expected. */
+            if (branch_expected.kind == SOL_TYPE_UNKNOWN
+                && then_type.kind != SOL_TYPE_NEVER && then_type.kind != SOL_TYPE_ERROR) {
+                branch_expected = then_type;
+            }
+            SolType else_type = sol_type_expression_expected(checker,
+                expression->as.if_expr.else_branch, branch_expected);
             if (then_type.kind == SOL_TYPE_NEVER) {
                 type = else_type;
             } else if (else_type.kind == SOL_TYPE_NEVER) {
@@ -8331,8 +8664,7 @@ static SolType sol_type_expression(SolTypeChecker *checker, SolExprId expression
             size_t argument_count = 0;
             size_t expected_count = 0;
             bool propagation_constructor = application != NULL
-                && (application->constructor == SOL_TYPE_CONSTRUCTOR_OPTION
-                    || application->constructor == SOL_TYPE_CONSTRUCTOR_RESULT);
+                && application->constructor == SOL_TYPE_CONSTRUCTOR_RESULT;
             bool valid = propagation_constructor && expected != NULL
                 && application->constructor == expected->constructor
                 && sol_type_application_arguments(
@@ -8343,12 +8675,11 @@ static SolType sol_type_expression(SolTypeChecker *checker, SolExprId expression
                     &expected_arguments, &expected_count
                 )
                 && argument_count == expected_count
-                && (argument_count == 1
-                    || (argument_count == 2
-                        && sol_type_exact_equal(arguments[1], expected_arguments[1])));
+                && argument_count == 2
+                && sol_type_exact_equal(arguments[1], expected_arguments[1]);
             if (!valid) {
                 sol_type_error(checker, "SOL-TYPE-026", expression->span,
-                    "propagation requires matching enclosing Option or Result return type");
+                    "propagation requires matching enclosing Result return type");
                 type = (SolType){.kind = SOL_TYPE_ERROR};
             } else {
                 type = arguments[0];

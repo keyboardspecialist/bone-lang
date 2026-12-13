@@ -16,7 +16,7 @@ public function launch(a: Int64, b: Int64) -> Int64 effects { pure } {
         return 2
     }
     if a == 2 {
-        let wrapped = some((100 / b, some(9223372036854775807 + 1)))
+        let wrapped = Option.some((100 / b, Option.some(9223372036854775807 + 1)))
         return 3
     }
     return 0

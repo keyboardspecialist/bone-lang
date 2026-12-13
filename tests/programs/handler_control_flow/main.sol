@@ -30,10 +30,13 @@ function maybe(source: borrow capability Source, provider: borrow capability Pro
     present: Bool) -> Option<Int64>
 effects { source.read<source> } {
     let found = handle source.read<source> with provider {
-        let wrapped = if present { some(source.read()) } else { none() }
-        wrapped?
+        let wrapped = if present { Option.some(source.read()) } else { Option.none }
+        match wrapped {
+            some(inner) => inner
+            none => { return Option.none }
+        }
     }
-    return some(found + source.read())
+    return Option.some(found + source.read())
 }
 
 function looped(source: borrow capability Source, provider: borrow capability Provider)
@@ -61,8 +64,8 @@ effects { console.write<console> } {
         if early(source, provider, true) == 700 { console.write("return leaves the handler\n") }
         if early(source, provider, false) == 8 { console.write("handler ends with its body\n") }
         if source.read() == 1 { console.write("restored after return\n") }
-        if maybe(source, provider, true) == some(8) { console.write("propagation success\n") }
-        if maybe(source, provider, false) == none() {
+        if maybe(source, provider, true) == Option.some(8) { console.write("propagation success\n") }
+        if maybe(source, provider, false) == Option.none {
             console.write("propagation leaves the handler\n")
         }
         if source.read() == 1 { console.write("restored after propagation\n") }

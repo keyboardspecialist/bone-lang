@@ -276,6 +276,11 @@ static bool guest_slot(const uint8_t *memory, size_t size, int64_t object, size_
     return true;
 }
 
+/* The tag of one of the prelude Option's variants: its ordinal in the enum. */
+static size_t option_tag(const SolIr *ir, const SolIrOption *option, SolIrVariantId variant) {
+    return variant - ir->definitions[option->definition].variants.offset;
+}
+
 /* A borrowed host view of a guest value; text bytes stay in guest memory. */
 static bool guest_to_host(const SolIr *ir, SolIrTypeId type_id, int64_t value,
     const uint8_t *memory, size_t size, SolHostValue *output) {
@@ -302,19 +307,28 @@ static bool guest_to_host(const SolIr *ir, SolIrTypeId type_id, int64_t value,
             output->as.text.length = (size_t)length;
             return true;
         }
-        case SOL_IR_TYPE_OPTION:
+        case SOL_IR_TYPE_NOMINAL:
         case SOL_IR_TYPE_RESULT: {
-            bool option = type->kind == SOL_IR_TYPE_OPTION;
+            /* The prelude's Option<T> is an ordinary enum: `[tag][payload]`
+               with the tag its variant's ordinal. */
+            SolIrOption shape;
+            SolIrTypeId payload_type = SOL_IR_NONE;
+            bool option = type->kind == SOL_IR_TYPE_NOMINAL;
+            if (option && (!sol_ir_prelude_option(ir, &shape)
+                    || !sol_ir_type_option_payload(ir, type_id, &payload_type))) {
+                return false;
+            }
             int64_t tag;
             int64_t payload;
             if (!guest_slot(memory, size, value, 0, &tag) || (tag != 0 && tag != 1)) return false;
+            bool absent = option && (size_t)tag == option_tag(ir, &shape, shape.none);
             output->kind = option ? SOL_HOST_VALUE_OPTION : SOL_HOST_VALUE_RESULT;
             output->as.sum.is_error = !option && tag == 1;
-            if (option && tag == 0) return true;
+            if (absent) return true;
+            if (!option) payload_type = ir->type_ids[type->argument_offset + (size_t)tag];
             SolHostValue *inner = calloc(1, sizeof(*inner));
             if (inner == NULL || !guest_slot(memory, size, value, 1, &payload)
-                || !guest_to_host(ir, ir->type_ids[type->argument_offset
-                        + (option ? 0 : (size_t)tag)], payload, memory, size, inner)) {
+                || !guest_to_host(ir, payload_type, payload, memory, size, inner)) {
                 free(inner);
                 return false;
             }
@@ -380,17 +394,27 @@ static bool host_to_guest(const SolIr *ir, SolIrTypeId type_id, const SolHostVal
             free(copy);
             return built;
         }
-        case SOL_IR_TYPE_OPTION:
+        case SOL_IR_TYPE_NOMINAL:
         case SOL_IR_TYPE_RESULT: {
-            bool option = type->kind == SOL_IR_TYPE_OPTION;
+            SolIrOption shape;
+            SolIrTypeId payload_type = SOL_IR_NONE;
+            bool option = type->kind == SOL_IR_TYPE_NOMINAL;
+            if (option && (!sol_ir_prelude_option(ir, &shape)
+                    || !sol_ir_type_option_payload(ir, type_id, &payload_type))) {
+                return false;
+            }
             if (value->kind != (option ? SOL_HOST_VALUE_OPTION : SOL_HOST_VALUE_RESULT)
                 || (option && value->as.sum.is_error)
                 || (!option && value->as.sum.value == NULL)) return false;
             int64_t slots[2] = {0, 0};
-            if (value->as.sum.value == NULL) return guest_object(call, slots, 1, output);
-            slots[0] = option || value->as.sum.is_error ? 1 : 0;
-            return host_to_guest(ir, ir->type_ids[type->argument_offset
-                    + (option ? 0 : (size_t)slots[0])], value->as.sum.value, call, &slots[1])
+            if (value->as.sum.value == NULL) {
+                slots[0] = (int64_t)option_tag(ir, &shape, shape.none);
+                return guest_object(call, slots, 1, output);
+            }
+            slots[0] = option ? (int64_t)option_tag(ir, &shape, shape.some)
+                : value->as.sum.is_error ? 1 : 0;
+            if (!option) payload_type = ir->type_ids[type->argument_offset + (size_t)slots[0]];
+            return host_to_guest(ir, payload_type, value->as.sum.value, call, &slots[1])
                 && guest_object(call, slots, 2, output);
         }
         default:

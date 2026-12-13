@@ -8,6 +8,7 @@
 
 #include <stdbool.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static int failures = 0;
@@ -30,6 +31,23 @@ typedef struct {
     SolEffectTable effects;
 } TestCompilation;
 
+/* The low-level front-end entry points see no standard prelude, so a test
+   source that uses Option gets the prelude's declaration of it appended. */
+static bool test_source_from_text(SolSource *source, const char *path, const char *text) {
+    static const char option[] = "\nenum Option<T> { none, some(value: T) }\n";
+    if (strstr(text, "Option") == NULL || strstr(text, "enum Option") != NULL) {
+        return sol_source_from_text(source, path, text);
+    }
+    size_t length = strlen(text);
+    char *combined = malloc(length + sizeof(option));
+    if (combined == NULL) return false;
+    memcpy(combined, text, length);
+    memcpy(combined + length, option, sizeof(option));
+    bool loaded = sol_source_from_text(source, path, combined);
+    free(combined);
+    return loaded;
+}
+
 static bool compile_source(TestCompilation *compilation, const char *text) {
     memset(compilation, 0, sizeof(*compilation));
     sol_tokens_init(&compilation->tokens);
@@ -38,7 +56,7 @@ static bool compile_source(TestCompilation *compilation, const char *text) {
     sol_hir_module_init(&compilation->hir);
     sol_type_table_init(&compilation->types);
     sol_effect_table_init(&compilation->effects);
-    if (!sol_source_from_text(&compilation->source, "effects.sol", text)
+    if (!test_source_from_text(&compilation->source, "effects.sol", text)
         || !sol_lex(&compilation->source, &compilation->tokens, &compilation->diagnostics)
         || !sol_parse(
             &compilation->source,
@@ -324,7 +342,7 @@ static void test_effect_row_generic_instantiation(void) {
 
     static const char nested_output[] =
         "module nested_output_row\n"
-        "function bad<effects E>(callback: function() -> Int64 effects E) -> Option<function() -> Int64 effects E> effects { E } { return none() }\n";
+        "function bad<effects E>(callback: function() -> Int64 effects E) -> Option<function() -> Int64 effects E> effects { E } { return Option.none }\n";
     CHECK(compile_source(&compilation, nested_output));
     CHECK(has_diagnostic(&compilation, "SOL-EFFECT-008"));
     free_compilation(&compilation);

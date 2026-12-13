@@ -71,71 +71,123 @@ static bool type_is_copy(Ownership *analysis, SolIrTypeId id) {
     return id < analysis->ir->type_count && analysis->copy_states[id];
 }
 
-static bool copy_dependencies_hold(Ownership *analysis, SolIrTypeId id) {
-    const SolIrType *type = &analysis->ir->types[id];
-    if (type->kind == SOL_IR_TYPE_OPTION || type->kind == SOL_IR_TYPE_RESULT
-        || type->kind == SOL_IR_TYPE_TUPLE) {
-        for (size_t index = 0; index < type->argument_count; ++index) {
-            if (!type_is_copy(analysis,
-                analysis->ir->type_ids[type->argument_offset + index])) return false;
+/* The type arguments standing for one generic definition's parameters while
+   its fields are examined; arguments are interpreted in `outer`. */
+typedef struct CopyEnvironment {
+    SolIrDefinitionId owner;
+    const SolIrTypeId *arguments;
+    size_t count;
+    const struct CopyEnvironment *outer;
+} CopyEnvironment;
+
+#define SOL_COPY_DEPTH_LIMIT 64
+#define SOL_COPY_STEP_LIMIT 4096
+
+/*
+ * Whether values of a type are copied rather than moved. Scalars and text are;
+ * a tuple, record, enum, distinct or refined type is when everything it holds
+ * is, with a generic type judged under its type arguments. Functions,
+ * capabilities and type parameters that stand for an unknown type are not.
+ * A type met again while it is being examined is assumed copyable, so a
+ * recursive type is decided by its other members.
+ */
+static bool type_copyable(
+    const SolIr *ir,
+    SolIrTypeId id,
+    const CopyEnvironment *environment,
+    const SolIrDefinitionId *active,
+    size_t depth,
+    size_t *steps
+) {
+    if (id >= ir->type_count || depth >= SOL_COPY_DEPTH_LIMIT
+        || (*steps)++ >= SOL_COPY_STEP_LIMIT) return false;
+    const SolIrType *type = &ir->types[id];
+    switch (type->kind) {
+        case SOL_IR_TYPE_INT64:
+        case SOL_IR_TYPE_BOOL:
+        case SOL_IR_TYPE_TEXT:
+        case SOL_IR_TYPE_UNIT:
+        case SOL_IR_TYPE_NEVER:
+            return true;
+        case SOL_IR_TYPE_RESULT:
+        case SOL_IR_TYPE_TUPLE:
+            if (type->argument_offset > ir->type_id_count
+                || type->argument_count > ir->type_id_count - type->argument_offset) {
+                return false;
+            }
+            for (size_t index = 0; index < type->argument_count; ++index) {
+                if (!type_copyable(ir, ir->type_ids[type->argument_offset + index],
+                        environment, active, depth, steps)) return false;
+            }
+            return true;
+        case SOL_IR_TYPE_PARAMETER: {
+            if (type->definition >= ir->generic_parameter_count) return false;
+            const SolIrGenericParameter *parameter
+                = &ir->generic_parameters[type->definition];
+            for (const CopyEnvironment *scope = environment; scope != NULL;
+                scope = scope->outer) {
+                if (scope->owner != parameter->owner) continue;
+                return parameter->ordinal < scope->count
+                    && type_copyable(ir, scope->arguments[parameter->ordinal],
+                        scope->outer, active, depth, steps);
+            }
+            return false;
+        }
+        case SOL_IR_TYPE_NOMINAL:
+            break;
+        case SOL_IR_TYPE_FUNCTION:
+        case SOL_IR_TYPE_SELF:
+            return false;
+    }
+    if (type->definition >= ir->definition_count) return false;
+    const SolIrDefinition *definition = &ir->definitions[type->definition];
+    if (definition->kind != SOL_IR_DEFINITION_RECORD
+        && definition->kind != SOL_IR_DEFINITION_ENUM
+        && definition->kind != SOL_IR_DEFINITION_DISTINCT
+        && definition->kind != SOL_IR_DEFINITION_REFINED) return false;
+    if (type->argument_count != definition->generic_parameters.count
+        || type->argument_offset > ir->type_id_count
+        || type->argument_count > ir->type_id_count - type->argument_offset) return false;
+    for (size_t index = 0; index < depth; ++index) {
+        if (active[index] == type->definition) return true;
+    }
+    SolIrDefinitionId nested[SOL_COPY_DEPTH_LIMIT];
+    memcpy(nested, active, depth * sizeof(*nested));
+    nested[depth] = type->definition;
+    CopyEnvironment inner = {
+        .owner = type->definition,
+        .arguments = ir->type_ids + type->argument_offset,
+        .count = type->argument_count,
+        .outer = environment,
+    };
+    if (definition->kind == SOL_IR_DEFINITION_RECORD) {
+        for (size_t index = 0; index < definition->fields.count; ++index) {
+            if (!type_copyable(ir, ir->fields[definition->fields.offset + index].type,
+                    &inner, nested, depth + 1, steps)) return false;
         }
         return true;
     }
-    if (type->kind != SOL_IR_TYPE_NOMINAL
-        || type->definition >= analysis->ir->definition_count) return true;
-    const SolIrDefinition *definition = &analysis->ir->definitions[type->definition];
-    if (definition->kind == SOL_IR_DEFINITION_RECORD) {
-        for (size_t index = 0; index < definition->fields.count; ++index) {
-            if (!type_is_copy(analysis,
-                analysis->ir->fields[definition->fields.offset + index].type)) return false;
-        }
-    } else if (definition->kind == SOL_IR_DEFINITION_ENUM) {
+    if (definition->kind == SOL_IR_DEFINITION_ENUM) {
         for (size_t variant = 0; variant < definition->variants.count; ++variant) {
-            SolIrSlice fields = analysis->ir->variants[
-                definition->variants.offset + variant].fields;
+            SolIrSlice fields = ir->variants[definition->variants.offset + variant].fields;
             for (size_t field = 0; field < fields.count; ++field) {
-                if (!type_is_copy(analysis,
-                    analysis->ir->fields[fields.offset + field].type)) return false;
+                if (!type_copyable(ir, ir->fields[fields.offset + field].type,
+                        &inner, nested, depth + 1, steps)) return false;
             }
         }
-    } else if (definition->representation >= analysis->ir->type_count
-        || !type_is_copy(analysis, definition->representation)) return false;
-    return true;
+        return true;
+    }
+    return type_copyable(ir, definition->representation, &inner, nested, depth + 1, steps);
 }
 
 static bool sol_ir_compute_copyability(const SolIr *ir, bool *copyable, size_t count) {
     if (ir == NULL || count != ir->type_count
         || (count != 0 && copyable == NULL)) return false;
-    Ownership analysis = {.ir = ir, .copy_states = copyable};
     for (size_t id = 0; id < ir->type_count; ++id) {
-        const SolIrType *type = &ir->types[id];
-        bool candidate = type->kind == SOL_IR_TYPE_INT64
-            || type->kind == SOL_IR_TYPE_BOOL || type->kind == SOL_IR_TYPE_TEXT
-            || type->kind == SOL_IR_TYPE_UNIT || type->kind == SOL_IR_TYPE_NEVER
-            || type->kind == SOL_IR_TYPE_OPTION || type->kind == SOL_IR_TYPE_RESULT
-            || type->kind == SOL_IR_TYPE_TUPLE;
-        if (type->kind == SOL_IR_TYPE_NOMINAL
-            && type->definition < ir->definition_count) {
-            const SolIrDefinition *definition
-                = &ir->definitions[type->definition];
-            candidate = definition->generic_parameters.count == 0
-                && (definition->kind == SOL_IR_DEFINITION_RECORD
-                    || definition->kind == SOL_IR_DEFINITION_ENUM
-                    || definition->kind == SOL_IR_DEFINITION_DISTINCT
-                    || definition->kind == SOL_IR_DEFINITION_REFINED);
-        }
-        copyable[id] = candidate;
+        SolIrDefinitionId active[SOL_COPY_DEPTH_LIMIT];
+        size_t steps = 0;
+        copyable[id] = type_copyable(ir, id, NULL, active, 0, &steps);
     }
-    bool changed;
-    do {
-        changed = false;
-        for (size_t id = 0; id < ir->type_count; ++id) {
-            if (copyable[id] && !copy_dependencies_hold(&analysis, id)) {
-                copyable[id] = false;
-                changed = true;
-            }
-        }
-    } while (changed);
     return true;
 }
 

@@ -549,7 +549,7 @@ static bool sol_contract_validate(SolContractLowerer *lowerer) {
             || (resolution.kind == SOL_RESOLUTION_LOCAL
                 && resolution.target >= hir->local_count)
             || (resolution.kind == SOL_RESOLUTION_BUILTIN
-                && resolution.target > SOL_BUILTIN_NONE)
+                && resolution.target > SOL_BUILTIN_ERR)
             || (resolution.kind == SOL_RESOLUTION_REFINEMENT_SELF
                 && (syntax->expressions[index].kind != SOL_EXPR_PATH
                     || !sol_contract_span_text_equal(
@@ -568,9 +568,7 @@ static bool sol_contract_validate(SolContractLowerer *lowerer) {
         const SolTypeApplication *application = &types->type_applications[index];
         const SolType *arguments = NULL;
         size_t argument_count = 0;
-        size_t expected = application->constructor == SOL_TYPE_CONSTRUCTOR_OPTION
-            ? 1
-            : application->constructor == SOL_TYPE_CONSTRUCTOR_RESULT ? 2
+        size_t expected = application->constructor == SOL_TYPE_CONSTRUCTOR_RESULT ? 2
             : application->constructor == SOL_TYPE_CONSTRUCTOR_TUPLE
                 ? application->argument_count : 0;
         if (application->constructor == SOL_TYPE_CONSTRUCTOR_USER

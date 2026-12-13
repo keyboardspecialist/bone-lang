@@ -15,8 +15,11 @@ function increment(value: inout Int64) -> () effects { pure } {
 public function increment_option(value: Option<Int64>) -> Option<Int64>
 effects { pure }
 {
-    let item = value?
-    return some(item + 1)
+    let item = match value {
+        some(inner) => inner
+        none => { return Option.none }
+    }
+    return Option.some(item + 1)
 }
 
 public function increment_result(

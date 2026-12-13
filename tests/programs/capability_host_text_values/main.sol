@@ -15,8 +15,8 @@ capability Configuration {
 
 function emit(console: borrow capability Console, value: Option<Text>) -> Bool
 effects { console.write<console> } {
-    if value == none() { return false }
-    if value == some("skip") { return true }
+    if value == Option.none { return false }
+    if value == Option.some("skip") { return true }
     console.write("<value>\n")
     return true
 }

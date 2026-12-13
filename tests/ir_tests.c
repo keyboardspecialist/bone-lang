@@ -28,6 +28,23 @@ typedef struct {
     SolIr ir;
 } TestCompilation;
 
+/* The low-level front-end entry points see no standard prelude, so a test
+   source that uses Option gets the prelude's declaration of it appended. */
+static bool test_source_from_text(SolSource *source, const char *path, const char *text) {
+    static const char option[] = "\nenum Option<T> { none, some(value: T) }\n";
+    if (strstr(text, "Option") == NULL || strstr(text, "enum Option") != NULL) {
+        return sol_source_from_text(source, path, text);
+    }
+    size_t length = strlen(text);
+    char *combined = malloc(length + sizeof(option));
+    if (combined == NULL) return false;
+    memcpy(combined, text, length);
+    memcpy(combined + length, option, sizeof(option));
+    bool loaded = sol_source_from_text(source, path, combined);
+    free(combined);
+    return loaded;
+}
+
 static bool frontend(TestCompilation *compilation, const char *text) {
     memset(compilation, 0, sizeof(*compilation));
     sol_tokens_init(&compilation->tokens);
@@ -38,7 +55,7 @@ static bool frontend(TestCompilation *compilation, const char *text) {
     sol_effect_table_init(&compilation->effects);
     sol_contract_table_init(&compilation->contracts);
     sol_ir_init(&compilation->ir);
-    return sol_source_from_text(&compilation->source, "ir.sol", text)
+    return test_source_from_text(&compilation->source, "ir.sol", text)
         && sol_lex(&compilation->source, &compilation->tokens, &compilation->diagnostics)
         && sol_parse(&compilation->source, &compilation->tokens,
             &compilation->syntax, &compilation->diagnostics)
@@ -305,7 +322,7 @@ static void test_complete_ir_and_lifetime(void) {
         "module complete\n"
         "record Pair { left: Option<Int64>, right: Int64 }\n"
         "enum Choice { yes(value: Int64), no }\n"
-        "function make() -> Option<Option<Int64>> effects { panic, diverge } { return some(none()) }\n"
+        "function make() -> Option<Option<Int64>> effects { panic, diverge } { return Option.some(Option.none) }\n"
         "function get(pair: Pair) -> Int64 { return pair.right }\n"
         "function choose(choice: Choice) -> Int64 ensures { result == result } "
         "{ return match choice { yes(value) => value, no => 0 } }\n";
@@ -319,7 +336,7 @@ static void test_complete_ir_and_lifetime(void) {
         return;
     }
     CHECK(ir_equal(&left.ir, &right.ir));
-    CHECK(left.ir.definition_count == 5);
+    CHECK(left.ir.definition_count == 6);
     CHECK(left.ir.definitions[0].semantic_id.high
         == right.ir.definitions[0].semantic_id.high);
     bool field = false;
@@ -329,8 +346,8 @@ static void test_complete_ir_and_lifetime(void) {
         const SolIrExpression *expression = &left.ir.expressions[index];
         field = field || (expression->kind == SOL_IR_EXPR_PLACE
             && left.ir.places[expression->as.place].projections.count != 0);
-        nested_none = nested_none || (expression->kind == SOL_IR_EXPR_CALL
-            && expression->as.call.kind == SOL_IR_CALL_BUILTIN_NONE);
+        nested_none = nested_none || (expression->kind == SOL_IR_EXPR_VARIANT
+            && strcmp(left.ir.variants[expression->as.variant.variant].name, "none") == 0);
     }
     for (size_t index = 0; index < left.ir.arm_count; ++index) {
         pattern = pattern || left.ir.patterns[left.ir.arms[index].pattern].kind
@@ -342,10 +359,13 @@ static void test_complete_ir_and_lifetime(void) {
     bool nested_type = false;
     for (size_t index = 0; index < left.ir.type_count; ++index) {
         const SolIrType *outer = &left.ir.types[index];
-        if (outer->kind != SOL_IR_TYPE_OPTION || outer->argument_count != 1) continue;
+        /* Option is the generic enum declared last. */
+        if (outer->kind != SOL_IR_TYPE_NOMINAL || outer->definition != 5
+            || outer->argument_count != 1) continue;
         SolIrTypeId child = left.ir.type_ids[outer->argument_offset];
         if (child < left.ir.type_count
-            && left.ir.types[child].kind == SOL_IR_TYPE_OPTION
+            && left.ir.types[child].kind == SOL_IR_TYPE_NOMINAL
+            && left.ir.types[child].definition == 5
             && left.ir.types[child].argument_count == 1) {
             SolIrTypeId leaf = left.ir.type_ids[left.ir.types[child].argument_offset];
             nested_type = leaf < left.ir.type_count
@@ -423,11 +443,12 @@ static void test_context_probes_and_escapes(void) {
         "module probes\n"
         "enum Failure { bad }\n"
         "type Wrapped = distinct Option<Int64>\n"
-        "function probe() -> Option<Int64> { { let unrelated = 1 none() } }\n"
-        "function wrapped() -> Wrapped { return Wrapped(none()) }\n"
-        "function propagated() -> Option<Int64> { none()? return none() }\n"
+        "function probe() -> Option<Int64> { { let unrelated = 1 Option.none } }\n"
+        "function wrapped() -> Wrapped { return Wrapped(Option.none) }\n"
+        "function matched(flag: Bool) -> Option<Int64> "
+        "{ return match flag { true => Option.none false => Option.some(1) } }\n"
         "function failed() -> Result<Int64, Failure> { err(Failure.bad)? return ok(1) }\n"
-        "function contract() -> Option<Int64> ensures { result == none() } { return none() }\n"
+        "function contract() -> Option<Int64> ensures { result == Option.none } { return Option.none }\n"
         "function escaped() -> Text { return \"a\\n\\t\\\\\\\"b\" }\n");
     CHECK(compiled);
     if (!compiled) {
@@ -444,16 +465,19 @@ static void test_context_probes_and_escapes(void) {
 
     CHECK(compile_ir(&compilation,
         "module equality_context\n"
-        "function left() -> Bool { return none() == some(1) }\n"
-        "function right() -> Bool { return some(1) == none() }\n"
-        "function nested_left() -> Bool { return some(none()) == some(some(1)) }\n"
-        "function nested_right() -> Bool { return some(some(1)) == some(none()) }\n"));
+        "function left() -> Bool { return Option.none == Option.some(1) }\n"
+        "function right() -> Bool { return Option.some(1) == Option.none }\n"
+        "function nested_left() -> Bool "
+        "{ return Option.some(Option.none) == Option.some(Option.some(1)) }\n"
+        "function nested_right() -> Bool "
+        "{ return Option.some(Option.some(1)) == Option.some(Option.none) }\n"));
     free_compilation(&compilation);
 
     CHECK(!frontend(&compilation,
         "module equality_ambiguous\n"
-        "function bad() -> Bool { return some(none()) == some(none()) }\n"));
-    CHECK(has_code(&compilation, "SOL-TYPE-025"));
+        "function bad() -> Bool "
+        "{ return Option.some(Option.none) == Option.some(Option.none) }\n"));
+    CHECK(has_code(&compilation, "SOL-TYPE-016"));
     free_compilation(&compilation);
 
     CHECK(!frontend(&compilation,
@@ -490,7 +514,7 @@ static void test_generic_metadata_and_cycles(void) {
     sol_diagnostics_free(&compilation.diagnostics);
 
     CHECK(frontend(&compilation,
-        "module cycle\nfunction value() -> Option<Int64> { return none() }\n"));
+        "module cycle\nfunction value() -> Option<Int64> { return Option.none }\n"));
     CHECK(compilation.types.type_application_count != 0);
     if (compilation.types.type_application_count != 0) {
         SolTypeApplication *application = &compilation.types.type_applications[0];
@@ -514,7 +538,7 @@ static void test_generic_metadata_and_cycles(void) {
     free_compilation(&compilation);
 
     CHECK(frontend(&compilation,
-        "module mutual_cycle\nfunction value() -> Option<Option<Int64>> { return none() }\n"));
+        "module mutual_cycle\nfunction value() -> Option<Option<Int64>> { return Option.none }\n"));
     if (compilation.types.type_application_count >= 2) {
         SolTypeApplication *first = &compilation.types.type_applications[0];
         SolTypeApplication *second = &compilation.types.type_applications[1];
@@ -599,10 +623,13 @@ static void test_builtin_context_and_propagation_rejection(void) {
         "enum Failure { bad }\n"
         "record Values { value: Option<Int64> }\n"
         "function wrap(value: Option<Int64>) -> Option<Int64> { return value }\n"
-        "function nested() -> Result<Option<Int64>, Failure> { return ok(none()) }\n"
-        "function branch(flag: Bool) -> Option<Int64> { return if flag { none() } else { some(1) } }\n"
-        "function field() -> Values { return Values { value = none() } }\n"
-        "function argument() -> Option<Int64> { return wrap(none()) }\n");
+        "function nested() -> Result<Option<Int64>, Failure> { return ok(Option.none) }\n"
+        "function branch(flag: Bool) -> Option<Int64> "
+        "{ return if flag { Option.none } else { Option.some(1) } }\n"
+        "function later(flag: Bool) -> Option<Int64> "
+        "{ let value = if flag { Option.some(1) } else { Option.none } return value }\n"
+        "function field() -> Values { return Values { value = Option.none } }\n"
+        "function argument() -> Option<Int64> { return wrap(Option.none) }\n");
     CHECK(compiled);
     if (!compiled) {
         sol_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
@@ -612,20 +639,20 @@ static void test_builtin_context_and_propagation_rejection(void) {
     CHECK(compile_ir(&compilation,
         "module generic_builtin\n"
         "function choose<T>(first: T, second: Option<T>) -> Option<T> { return second }\n"
-        "function good() -> Option<Int64> { return choose(1, none()) }\n"));
+        "function good() -> Option<Int64> { return choose(1, Option.none) }\n"));
     free_compilation(&compilation);
 
     CHECK(!frontend(&compilation,
         "module generic_builtin_ambiguous\n"
         "function choose<T>(first: Option<T>, second: T) -> T { return second }\n"
-        "function bad() -> Int64 { return choose(none(), 1) }\n"));
+        "function bad() -> Int64 { return choose(Option.none, 1) }\n"));
     CHECK(sol_diagnostics_has_errors(&compilation.diagnostics));
     free_compilation(&compilation);
 
     CHECK(!frontend(&compilation,
-        "module ambiguous\nfunction bad() -> Int64 { let value = none() return 1 }\n"));
+        "module ambiguous\nfunction bad() -> Int64 { let value = Option.none return 1 }\n"));
     CHECK(sol_diagnostics_has_errors(&compilation.diagnostics));
-    CHECK(has_code(&compilation, "SOL-TYPE-025"));
+    CHECK(has_code(&compilation, "SOL-TYPE-016"));
     free_compilation(&compilation);
 
     CHECK(!frontend(&compilation,
@@ -636,7 +663,7 @@ static void test_builtin_context_and_propagation_rejection(void) {
     free_compilation(&compilation);
 
     CHECK(!frontend(&compilation,
-        "module builtin_head\nfunction bad() -> Int64 { let value = none return 1 }\n"));
+        "module builtin_head\nfunction bad() -> Int64 { let value = ok return 1 }\n"));
     CHECK(has_code(&compilation, "SOL-TYPE-025"));
     free_compilation(&compilation);
 }
@@ -1206,8 +1233,8 @@ static void test_release_gate_domains(void) {
         "{ return value.show(prefix = \"x\") }\n"
         "function make_ok() -> Result<Int64, Text> { return ok(1) }\n"
         "function make_err() -> Result<Int64, Text> { return err(\"x\") }\n"
-        "function make_some() -> Option<Int64> { return some(1) }\n"
-        "function make_none() -> Option<Int64> { return none() }\n"
+        "function make_some() -> Option<Int64> { return Option.some(1) }\n"
+        "function make_none() -> Option<Int64> { return Option.none }\n"
         "function make_meter() -> Meter { return Meter(1) }\n"
         "function make_choice() -> Choice { return Choice.yes(value = 1) }\n"
         "function make_wrapper(root: capability Root) -> capability Wrapper "
@@ -2225,9 +2252,10 @@ static void test_projected_ownership(void) {
         "function bad<T>(value: Pair<T>) -> Pair<T> { let moved = value.left return value }\n",
         "module partial_repeat\nrecord Pair<T> { left: T, right: T }\n"
         "function bad<T>(value: Pair<T>) -> T { let moved = value.left return value.left }\n",
-        "module below_parent\nrecord Payload<T> { value: T }\n"
-        "record Box<T> { value: T }\nrecord Outer<T> { box: Box<T> }\n"
-        "function bad(input: Outer<Payload<Int64>>, replacement: Payload<Int64>) "
+        /* A generic record is move-only while its type argument is unknown. */
+        "module below_parent\n"
+        "record Box<T> { value: Int64, other: T }\nrecord Outer<T> { box: Box<T> }\n"
+        "function bad<T>(input: Outer<T>, replacement: Int64) "
         "-> () { var value = input "
         "let moved = value.box value.box.value = replacement }\n",
         "module branch_partial\nrecord Pair<T> { left: T, right: T }\n"
@@ -2252,9 +2280,10 @@ static void test_projected_ownership(void) {
         "function bad() -> () { let value = \"x\" set(value) }\n",
         "module owned_inout\nfunction set(value: inout Text) -> () {}\n"
         "function bad(value: Text) -> () { set(value) }\n",
+        /* A generic record is move-only while its type argument is unknown. */
         "module region_inout\nrecord Box<T> { value: T }\n"
-        "function set(value: inout Box<Text>) -> () { value.value = \"set\" }\n"
-        "function bad(input: Box<Text>) -> () { var value = input "
+        "function set<T>(value: inout Box<T>) -> () {}\n"
+        "function bad<T>(input: Box<T>) -> () { var value = input "
         "region r { set(value) } }\n",
     };
     for (size_t index = 0; index < sizeof(invalid) / sizeof(invalid[0]); ++index) {
@@ -2366,8 +2395,8 @@ static void test_exhaustive_validation_domains(void) {
         "let tuple = (selected, flag,) let tuple_item = tuple.0 "
         "region scratch { let scoped = selected } "
         "return match Choice<Int64>.yes(selected) { yes(item) => item _ => 0 } }\n"
-        "function propagated(value: Option<Int64>) -> Option<Int64> "
-        "{ let item = value? return some(item) }\n"
+        "function propagated(value: Result<Int64, Bool>) -> Result<Int64, Bool> "
+        "{ let item = value? return ok(item) }\n"
         "function boolean(value: Bool) -> Int64 { return match value "
         "{ true => 1 false => 0 } }\n"
         "function destructure(value: Bundle) -> Int64 { return match value "
@@ -2409,7 +2438,7 @@ static void test_exhaustive_validation_domains(void) {
                 && expression->as.call.callable < compilation.ir.callable_count
                 && compilation.ir.callables[expression->as.call.callable]
                     .generic_parameters.count != 0) generic_call = index;
-            if (expression->as.call.kind == SOL_IR_CALL_BUILTIN_SOME) builtin_call = index;
+            if (expression->as.call.kind == SOL_IR_CALL_BUILTIN_OK) builtin_call = index;
             if (expression->as.call.kind == SOL_IR_CALL_METHOD) method_call = index;
         }
         if (record == SOL_IR_NONE && kind == SOL_IR_EXPR_RECORD) record = index;
@@ -3285,8 +3314,8 @@ static void test_recursive_pattern_ir_and_guards(void) {
         "nil => 0 cons(_) if gate => 1 cons(_) => 2 } }\n"
         "function effectful() -> Bool effects { panic } { panic \"effect\" }\n"
         "function call_effect() -> Bool effects { panic } { return effectful() }\n"
-        "function propagate(value: Option<Bool>) -> Option<Bool> { "
-        "return some(value?) }\n"
+        "function propagate(value: Result<Bool, Bool>) -> Result<Bool, Bool> { "
+        "return ok(value?) }\n"
         "function imperative(flag: Bool) -> Bool { return if flag { "
         "var changed: Bool changed = false changed = true changed } else { false } }\n");
     if (!compiled) sol_diagnostics_render_human(stderr, &compilation.source,
@@ -3450,15 +3479,18 @@ static void test_recursive_pattern_ir_and_guards(void) {
 
     CHECK(!compile_ir(&compilation,
         "module guard_move\n"
+        /* A generic record is move-only while its type argument is unknown. */
         "record Box<T> { value: T }\n"
-        "enum Hold { one(item: Box<Int64>) }\n"
-        "function consume(value: Box<Int64>, result: Bool) -> Bool { return result }\n"
-        "function bad(value: Hold) -> Int64 { return match value { "
+        "enum Hold<T> { one(item: Box<T>) }\n"
+        "function consume<T>(value: Box<T>, result: Bool) -> Bool { return result }\n"
+        "function bad<T>(value: Hold<T>) -> Int64 { return match value { "
         "one(item) if consume(item, true) => 1 one(_) => 0 } }\n"
-        "function outer_true(value: Hold, box: Box<Int64>) -> Int64 { "
-        "return match value { one(_) if consume(box, true) => box.value one(_) => 0 } }\n"
-        "function outer_false(value: Hold, box: Box<Int64>) -> Int64 { "
-        "return match value { one(_) if consume(box, false) => 1 one(_) => box.value } }\n"));
+        "function outer_true<T>(value: Hold<T>, box: Box<T>) -> Bool { "
+        "return match value { one(_) if consume(box, true) => consume(box, true) "
+        "one(_) => false } }\n"
+        "function outer_false<T>(value: Hold<T>, box: Box<T>) -> Bool { "
+        "return match value { one(_) if consume(box, false) => true "
+        "one(_) => consume(box, true) } }\n"));
     CHECK(has_code(&compilation, "SOL-OWNERSHIP-005"));
     free_compilation(&compilation);
 

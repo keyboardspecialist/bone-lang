@@ -5,8 +5,8 @@ enum Chain {
 }
 
 function build(length: Int64) -> Option<Chain> effects { pure } {
-    if length == 0 { return none() }
-    return some(Chain.link(length, build(length - 1)))
+    if length == 0 { return Option.none }
+    return Option.some(Chain.link(length, build(length - 1)))
 }
 
 function head(chain: Chain) -> Int64 effects { pure } {
@@ -16,15 +16,17 @@ function head(chain: Chain) -> Int64 effects { pure } {
 }
 
 function first(chain: Option<Chain>) -> Option<Int64> effects { pure } {
-    let present = chain?
-    return some(head(present))
+    return match chain {
+        some(present) => Option.some(head(present))
+        none => Option.none
+    }
 }
 
 @entry
 public function launch(a: Int64, b: Int64) -> Int64 effects { pure } {
     var result = 0
     if build(a) == build(b) { result += 1 }
-    if first(build(a)) == some(a) { result += 10 }
-    if first(build(0)) == none() { result += 100 }
+    if first(build(a)) == Option.some(a) { result += 10 }
+    if first(build(0)) == Option.none { result += 100 }
     return result
 }

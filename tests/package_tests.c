@@ -57,7 +57,8 @@ static void check_valid_package(const SolPackage *package) {
     CHECK(strcmp(package->path, VALID_DIRECTORY) == 0);
     CHECK(package->file_count == sizeof(expected_files) / sizeof(expected_files[0]));
     CHECK(package->syntax.import_count == 12);
-    CHECK(package->syntax.item_count == 14);
+    CHECK(package->has_prelude && package->syntax.prelude_item_count != 0);
+    CHECK(package->syntax.item_count == 14 + package->syntax.prelude_item_count);
     CHECK(package->syntax.import_capacity > package->syntax.import_count);
     CHECK(package->syntax.item_capacity > package->syntax.item_count);
 #define CHECK_ARENA_CAPACITY(name) \
@@ -105,7 +106,13 @@ static void check_valid_package(const SolPackage *package) {
         CHECK(file->item_start == expected->item_start);
         CHECK(file->item_count == expected->item_count);
     }
-    CHECK(package->source.length == aggregate_offset);
+    /* The prelude follows the last file after one separator byte. */
+    CHECK(package->prelude.aggregate_start == aggregate_offset + 1);
+    CHECK(package->prelude.aggregate_end == package->source.length);
+    CHECK(package->prelude.item_start == 14);
+    CHECK(package->prelude.item_count == package->syntax.prelude_item_count);
+    CHECK(span_text_equal(&package->source, package->prelude.module_name, "sol.prelude"));
+    CHECK(sol_package_file_at(package, package->source.length) == &package->prelude);
 
     CHECK(span_text_equal(&package->source, package->syntax.module_name, "example.interfaces"));
     CHECK(expected_files[2].item_start + expected_files[2].item_count
@@ -160,14 +167,17 @@ static void test_package_reuse(void) {
     CHECK(sol_package_load(&package, SINGLE_FILE, &diagnostics, error, sizeof(error)));
     CHECK(!package.is_directory);
     CHECK(package.file_count == 1);
-    CHECK(package.source.length == package.files[0].source.length);
+    CHECK(package.source.length
+        == package.files[0].source.length + 1 + package.prelude.source.length);
     CHECK(package.syntax.import_count == 1);
-    CHECK(package.syntax.item_count == 24);
+    CHECK(package.syntax.item_count == 24 + package.syntax.prelude_item_count);
     CHECK(strcmp(package.path, SINGLE_FILE) == 0);
     CHECK(strcmp(package.files[0].path, SINGLE_FILE) == 0);
     CHECK(package.files[0].aggregate_start == 0);
-    CHECK(package.files[0].aggregate_end == package.source.length);
-    CHECK(sol_package_file_at(&package, package.source.length) == &package.files[0]);
+    CHECK(package.files[0].aggregate_end == package.files[0].source.length);
+    CHECK(sol_package_file_at(&package, package.files[0].aggregate_end)
+        == &package.files[0]);
+    CHECK(sol_package_file_at(&package, package.source.length) == &package.prelude);
     CHECK(sol_syntax_contracts_validate(&package.source, &package.syntax));
 
     CHECK(sol_package_load(&package, VALID_DIRECTORY, &diagnostics, error, sizeof(error)));
@@ -245,7 +255,7 @@ static void test_type_declaration_relocation(void) {
     CHECK(sol_package_load(&package, directory, &diagnostics, error, sizeof(error)));
     CHECK(!sol_diagnostics_has_errors(&diagnostics));
     CHECK(package.file_count == 2);
-    CHECK(package.syntax.item_count == 3);
+    CHECK(package.syntax.item_count == 3 + package.syntax.prelude_item_count);
     if (package.syntax.item_count >= 3) {
         SolExprId body = package.syntax.items[2].body;
         CHECK(body < package.syntax.expression_count);

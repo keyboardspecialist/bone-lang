@@ -865,15 +865,12 @@ static SolWasmExpr lower_call(SolWasmFunction *function, const SolIrExpression *
             return lower_function_call(function, expression);
         case SOL_IR_CALL_DISTINCT_CONSTRUCTOR:
             return lower_distinct_constructor(function, expression);
-        case SOL_IR_CALL_BUILTIN_NONE:
-        case SOL_IR_CALL_BUILTIN_SOME:
         case SOL_IR_CALL_BUILTIN_OK:
         case SOL_IR_CALL_BUILTIN_ERR:
-            /* Option: none = 0, some = 1. Result: ok = 0, err = 1. */
+            /* Result: ok = 0, err = 1. */
             if ((values = lower_operands(function, operands)) == NULL) break;
             result = tagged(function,
-                expression->as.call.kind == SOL_IR_CALL_BUILTIN_SOME
-                    || expression->as.call.kind == SOL_IR_CALL_BUILTIN_ERR ? 1 : 0,
+                expression->as.call.kind == SOL_IR_CALL_BUILTIN_ERR ? 1 : 0,
                 values, operands.count);
             free(values);
             return result;
@@ -1024,16 +1021,15 @@ static SolWasmExpr lower_match(SolWasmFunction *function, const SolIrExpression 
     return block;
 }
 
-/* `operand?`: unwrap a present/ok value, or return the operand itself. */
+/* `operand?`: unwrap an ok value, or return the operand itself. */
 static SolWasmExpr lower_propagate(SolWasmFunction *function,
     const SolIrExpression *expression) {
     BinaryenModuleRef module = module_of(function);
     BinaryenIndex operand = new_local(function);
     SolWasmExpr tag = load(function, get(function, operand), 0);
-    /* The residual is `none` (tag 0) for Option and `err` (tag 1) for Result. */
-    SolWasmExpr residual = expression->as.propagate.kind == SOL_IR_PROPAGATE_OPTION
-        ? BinaryenUnary(module, BinaryenEqZInt64(), tag)
-        : BinaryenBinary(module, BinaryenNeInt64(), tag, constant(function, 0));
+    /* The residual is `err` (tag 1). */
+    SolWasmExpr residual = BinaryenBinary(
+        module, BinaryenNeInt64(), tag, constant(function, 0));
     SolWasmExpr children[3] = {
         set(function, operand, lower_expression(function, expression->as.propagate.operand)),
         BinaryenIf(module, residual,

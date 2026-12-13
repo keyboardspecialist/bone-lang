@@ -175,9 +175,11 @@ static void test_text_success_and_transfer(void) {
     CHECK(!summary.is_directory);
     CHECK(strcmp(summary.path, "memory.sol") == 0);
     CHECK(summary.declaration_count == 2);
-    CHECK(summary.hir_definition_count == 2);
-    CHECK(summary.type_definition_count == 2);
-    CHECK(summary.effect_function_count == 2);
+    CHECK(summary.prelude_declaration_count != 0);
+    size_t compiled_declarations = 2 + summary.prelude_declaration_count;
+    CHECK(summary.hir_definition_count == compiled_declarations);
+    CHECK(summary.type_definition_count == compiled_declarations);
+    CHECK(summary.effect_function_count == compiled_declarations);
     CHECK(summary.contract_obligation_count == 0);
     CHECK(summary.diagnostic_count == 0);
     CHECK(sol_compilation_diagnostic_count(session) == 0);
@@ -202,7 +204,8 @@ static void test_text_success_and_transfer(void) {
     CHECK(sol_compilation_error(session) != NULL);
     sol_compilation_free(session);
 
-    CHECK(sol_validated_ir_definition_count(validated) == 2);
+    /* The package's two definitions come first, the prelude's after them. */
+    CHECK(sol_validated_ir_definition_count(validated) == compiled_declarations);
     SolValidatedDefinitionView definition;
     CHECK(sol_validated_ir_definition_at(validated, 0, &definition));
     CHECK(definition.kind == SOL_VALIDATED_DEFINITION_FUNCTION);
@@ -619,7 +622,7 @@ static void test_root_specific_allowlist(void) {
         "capability Echo { function echo(value: Option<Text>) -> Option<Text> "
         "effects { host.echo<Self> } }\n"
         "@entry public function launch(echo: capability Echo) -> () "
-        "effects { host.echo<echo> } { let value = echo.echo(some(\"value\")) }\n";
+        "effects { host.echo<echo> } { let value = echo.echo(Option.some(\"value\")) }\n";
     session = sol_compilation_create();
     CHECK(session != NULL);
     CHECK(sol_compilation_compile_text(session, "alias.sol", alias_source)

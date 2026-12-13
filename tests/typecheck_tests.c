@@ -7,6 +7,7 @@
 
 #include <stdbool.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static int failures = 0;
@@ -28,6 +29,23 @@ typedef struct {
     SolTypeTable types;
 } TestCompilation;
 
+/* The low-level front-end entry points see no standard prelude, so a test
+   source that uses Option gets the prelude's declaration of it appended. */
+static bool test_source_from_text(SolSource *source, const char *path, const char *text) {
+    static const char option[] = "\nenum Option<T> { none, some(value: T) }\n";
+    if (strstr(text, "Option") == NULL || strstr(text, "enum Option") != NULL) {
+        return sol_source_from_text(source, path, text);
+    }
+    size_t length = strlen(text);
+    char *combined = malloc(length + sizeof(option));
+    if (combined == NULL) return false;
+    memcpy(combined, text, length);
+    memcpy(combined + length, option, sizeof(option));
+    bool loaded = sol_source_from_text(source, path, combined);
+    free(combined);
+    return loaded;
+}
+
 static bool compile_source(TestCompilation *compilation, const char *text) {
     memset(compilation, 0, sizeof(*compilation));
     sol_tokens_init(&compilation->tokens);
@@ -35,7 +53,7 @@ static bool compile_source(TestCompilation *compilation, const char *text) {
     sol_syntax_tree_init(&compilation->syntax);
     sol_hir_module_init(&compilation->hir);
     sol_type_table_init(&compilation->types);
-    if (!sol_source_from_text(&compilation->source, "types.sol", text)
+    if (!test_source_from_text(&compilation->source, "types.sol", text)
         || !sol_lex(&compilation->source, &compilation->tokens, &compilation->diagnostics)
         || !sol_parse(
             &compilation->source,
@@ -393,7 +411,9 @@ static void test_structural_generic_types(void) {
     if (option != NULL) {
         const SolType *arguments = NULL;
         size_t count = 0;
-        CHECK(option->constructor == SOL_TYPE_CONSTRUCTOR_OPTION);
+        /* Option is the ordinary generic enum declared after the functions. */
+        CHECK(option->constructor == SOL_TYPE_CONSTRUCTOR_USER);
+        CHECK(option->definition == 3);
         CHECK(sol_type_application_arguments(
             &compilation.types,
             compilation.types.definitions[1],
@@ -1807,8 +1827,8 @@ static void test_mutable_local_types_and_targets(void) {
         "module mutable_types\n"
         "function good(flag: Bool) -> Int64 { var value = 1 { var value = 2 "
         "value = 3 } value = if flag { 2 } else { 3 } return value }\n"
-        "function contextual() -> Option<Int64> { var value = some(1) "
-        "value = none() return value }\n"
+        "function contextual() -> Option<Int64> { var value = Option.some(1) "
+        "value = Option.none return value }\n"
         "record Box<T> { value: T }\nrecord Outer<T> { box: Box<T> }\n"
         "function nested(value: Int64, other: Int64) -> Int64 { "
         "var outer = Outer<Int64> { box = Box<Int64> { value = value } } "
@@ -2424,7 +2444,7 @@ static void test_tuple_types_expressions_and_projections(void) {
     static const char text[] =
         "module semantic_tuples\n"
         "function id<T>(value: (T, Bool)) -> (T, Bool) { return value }\n"
-        "function contextual() -> (Option<Int64>, Bool) { return (none(), true) }\n"
+        "function contextual() -> (Option<Int64>, Bool) { return (Option.none, true) }\n"
         "function nested(value: ((Int64, Bool), Text)) -> Bool { return value.0.1 }\n"
         "function inferred() -> Int64 { return id((7, true)).0 }\n"
         "function equal() -> Bool { return (1, true) == (1, true) }\n";
@@ -2498,14 +2518,14 @@ static void test_tuple_types_expressions_and_projections(void) {
 
     CHECK(compile_source(&compilation,
         "module tuple_contextual_equality\n"
-        "function equal() -> Bool { return (none(), true) == (some(1), true) }\n"));
+        "function equal() -> Bool { return (Option.none, true) == (Option.some(1), true) }\n"));
     CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
     free_compilation(&compilation);
 
     CHECK(compile_source(&compilation,
         "module tuple_generic_context\n"
         "function consume<T>(value: (Option<T>, Bool)) -> () { () }\n"
-        "function bad() -> () { consume((none(), true)) }\n"));
+        "function bad() -> () { consume((Option.none, true)) }\n"));
     CHECK(sol_diagnostics_has_errors(&compilation.diagnostics));
     free_compilation(&compilation);
 

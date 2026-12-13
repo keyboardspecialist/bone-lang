@@ -43,14 +43,6 @@ struct SolCompilationSession {
     bool frontend_live;
 };
 
-static char *sol_compilation_copy_string(const char *text) {
-    size_t length = strlen(text);
-    if (length == SIZE_MAX) return NULL;
-    char *copy = malloc(length + 1);
-    if (copy != NULL) memcpy(copy, text, length + 1);
-    return copy;
-}
-
 static void sol_compilation_frontend_free(SolCompilationSession *session) {
     if (!session->frontend_live) return;
     sol_contract_table_free(&session->contracts);
@@ -305,37 +297,6 @@ SolCompilationOutcome sol_compilation_compile_files(
     return sol_compilation_finish(session, outcome);
 }
 
-static bool sol_compilation_make_text_package(
-    SolCompilationSession *session,
-    const char *path,
-    const char *text
-) {
-    SolPackage *package = &session->package;
-    package->path = sol_compilation_copy_string(path);
-    package->files = calloc(1, sizeof(*package->files));
-    if (package->path == NULL || package->files == NULL) return false;
-    package->file_capacity = 1;
-    package->file_count = 1;
-    package->files[0].path = sol_compilation_copy_string(path);
-    if (package->files[0].path == NULL) return false;
-    if (!sol_source_from_text(
-        &package->files[0].source, package->files[0].path, text
-    )) return false;
-    if (!sol_source_from_text(&package->source, package->path, text)) return false;
-    package->files[0].aggregate_end = package->source.length;
-
-    SolTokens tokens;
-    sol_tokens_init(&tokens);
-    bool completed = sol_lex(&package->source, &tokens, &session->diagnostics);
-    if (completed) completed = sol_parse(
-        &package->source, &tokens, &package->syntax, &session->diagnostics);
-    sol_tokens_free(&tokens);
-    package->files[0].module_name = package->syntax.module_name;
-    package->files[0].import_count = package->syntax.import_count;
-    package->files[0].item_count = package->syntax.item_count;
-    return completed;
-}
-
 SolCompilationOutcome sol_compilation_compile_text(
     SolCompilationSession *session,
     const char *path,
@@ -374,17 +335,16 @@ SolCompilationOutcome sol_compilation_compile_source(
     if (!sol_compilation_begin(session)) {
         return session->outcome;
     }
-    if (!sol_resource_charge_file() || !sol_resource_charge_source(length)) {
-        sol_compilation_set_resource_error(session);
-        return sol_compilation_finish(session, SOL_COMPILATION_RESOURCE_FAILED);
-    }
     char *text = malloc(length + 1);
     if (text != NULL) {
         memcpy(text, bytes, length);
         text[length] = '\0';
     }
-    bool completed = text != NULL
-        && sol_compilation_make_text_package(session, path, text);
+    const char *const paths[] = {path};
+    const char *const texts[] = {text};
+    bool completed = text != NULL && sol_package_load_texts(
+        &session->package, path, false, 1, paths, texts,
+        &session->diagnostics, session->error, sizeof(session->error));
     free(text);
     SolCompilationOutcome outcome = sol_compilation_phase_outcome(session, completed);
     if (outcome == SOL_COMPILATION_SUCCEEDED) outcome = sol_compilation_run(session);
@@ -408,7 +368,9 @@ bool sol_compilation_summary(
         .path = session->package.path,
         .is_directory = session->package.is_directory,
         .file_count = session->package.file_count,
-        .declaration_count = session->package.syntax.item_count,
+        .declaration_count = session->package.syntax.item_count
+            - session->package.syntax.prelude_item_count,
+        .prelude_declaration_count = session->package.syntax.prelude_item_count,
         .diagnostic_count = session->diagnostics.count,
         .hir_definition_count = session->hir.definition_count,
         .hir_file_scope_count = session->hir.file_scope_count,
@@ -643,8 +605,12 @@ static bool sol_host_type_supported(const SolIr *ir, SolIrTypeId id, size_t dept
     const SolIrType *type = &ir->types[id];
     if (type->kind == SOL_IR_TYPE_INT64 || type->kind == SOL_IR_TYPE_BOOL
         || type->kind == SOL_IR_TYPE_TEXT || type->kind == SOL_IR_TYPE_UNIT) return true;
-    if (type->kind != SOL_IR_TYPE_OPTION && type->kind != SOL_IR_TYPE_RESULT) return false;
-    size_t expected = type->kind == SOL_IR_TYPE_OPTION ? 1 : 2;
+    SolIrTypeId payload = SOL_IR_NONE;
+    if (sol_ir_type_option_payload(ir, id, &payload)) {
+        return sol_host_type_supported(ir, payload, depth + 1);
+    }
+    if (type->kind != SOL_IR_TYPE_RESULT) return false;
+    size_t expected = 2;
     if (type->argument_count != expected
         || type->argument_offset > ir->type_id_count
         || expected > ir->type_id_count - type->argument_offset) return false;
@@ -789,12 +755,9 @@ bool sol_host_registry_operation_required(
 }
 
 static bool sol_host_option_text(const SolIr *ir, SolIrTypeId type_id) {
-    if (type_id >= ir->type_count) return false;
-    const SolIrType *type = &ir->types[type_id];
-    return type->kind == SOL_IR_TYPE_OPTION && type->argument_count == 1
-        && type->argument_offset < ir->type_id_count
-        && ir->type_ids[type->argument_offset] < ir->type_count
-        && ir->types[ir->type_ids[type->argument_offset]].kind == SOL_IR_TYPE_TEXT;
+    SolIrTypeId payload = SOL_IR_NONE;
+    return sol_ir_type_option_payload(ir, type_id, &payload)
+        && payload < ir->type_count && ir->types[payload].kind == SOL_IR_TYPE_TEXT;
 }
 
 bool sol_host_registry_profile_required(

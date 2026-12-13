@@ -135,9 +135,21 @@ static void sol_inspection_string(SolInspectionBuffer *buffer, const char *text)
     sol_inspection_string_bytes(buffer, text, strlen(text));
 }
 
+/* The file an aggregate offset lies in: the standard prelude, one of a
+   directory package's files, or NULL for the one file of a file package. */
 static const SolPackageFile *sol_inspection_file(const SolInspector *inspector, size_t offset) {
-    return inspector->package->is_directory
-        ? sol_package_file_at(inspector->package, offset) : NULL;
+    const SolPackage *package = inspector->package;
+    if (package->has_prelude && offset >= package->prelude.aggregate_start) {
+        return &package->prelude;
+    }
+    return package->is_directory ? sol_package_file_at(package, offset) : NULL;
+}
+
+/* The length of a file package's one file, which the prelude follows. */
+static size_t sol_inspection_single_length(const SolInspector *inspector) {
+    const SolPackage *package = inspector->package;
+    return package->has_prelude && package->prelude.aggregate_start != 0
+        ? package->prelude.aggregate_start - 1 : package->source.length;
 }
 
 static bool sol_inspection_path_separator(char character) {
@@ -168,6 +180,7 @@ static bool sol_inspection_output_path_valid(const char *path) {
 
 static const char *sol_inspection_path(const SolInspector *inspector, const SolPackageFile *file) {
     const char *path = file == NULL ? inspector->package->source.path : file->path;
+    if (file != NULL && file == &inspector->package->prelude) return path;
     if (inspector->package->is_directory) {
         size_t root = strlen(inspector->package->path);
         while (root != 0 && sol_inspection_path_separator(
@@ -205,7 +218,8 @@ static void sol_inspection_path_string(
 static void sol_inspection_span(SolInspector *inspector, SolSpan span) {
     const SolPackageFile *file = sol_inspection_file(inspector, span.start);
     size_t base = file == NULL ? 0 : file->aggregate_start;
-    size_t length = file == NULL ? inspector->source->length : file->source.length;
+    size_t length = file == NULL
+        ? sol_inspection_single_length(inspector) : file->source.length;
     size_t start = span.start < base ? 0 : span.start - base;
     size_t end = span.end < base ? 0 : span.end - base;
     if (start > length) start = length;
@@ -346,22 +360,27 @@ static void sol_inspection_base64(
 
 static void sol_inspection_syntax(SolInspector *inspector) {
     SolInspectionBuffer *out = inspector->output;
-    sol_inspection_text(out, "\"syntax\":{\"schema\":\"sol.inspection.syntax\",\"version\":3,\"edition\":");
+    sol_inspection_text(out, "\"syntax\":{\"schema\":\"sol.inspection.syntax\",\"version\":4,\"edition\":");
     sol_inspection_format(out, "%u,\"files\":[", inspector->syntax->edition);
+    /* The package's own files, then the standard prelude compiled with them. */
     size_t file_count = inspector->package->is_directory ? inspector->package->file_count : 1;
-    for (size_t index = 0; index < file_count; ++index) {
-        const SolPackageFile *file = inspector->package->is_directory
-            ? &inspector->package->files[index] : NULL;
-        const SolSource *source = file == NULL ? &inspector->package->source : &file->source;
+    size_t listed = file_count + (inspector->package->has_prelude ? 1u : 0u);
+    for (size_t index = 0; index < listed; ++index) {
+        bool prelude = index == file_count;
+        const SolPackageFile *file = prelude ? &inspector->package->prelude
+            : inspector->package->is_directory ? &inspector->package->files[index] : NULL;
+        const char *text = file == NULL ? inspector->package->source.text : file->source.text;
+        size_t length = file == NULL
+            ? sol_inspection_single_length(inspector) : file->source.length;
         SolSpan module = file == NULL ? inspector->syntax->module_name : file->module_name;
         if (index != 0) sol_inspection_text(out, ",");
         sol_inspection_text(out, "{\"path\":");
         sol_inspection_path_string(out, inspector, file);
-        sol_inspection_format(out, ",\"byteLength\":%zu,\"sourceBase64\":", source->length);
-        sol_inspection_base64(out, (const unsigned char *)source->text, source->length);
+        sol_inspection_format(out, ",\"byteLength\":%zu,\"sourceBase64\":", length);
+        sol_inspection_base64(out, (const unsigned char *)text, length);
         sol_inspection_text(out, ",\"module\":");
         sol_inspection_source_span(inspector, module);
-        sol_inspection_text(out, "}");
+        sol_inspection_text(out, prelude ? ",\"prelude\":true}" : ",\"prelude\":false}");
     }
     sol_inspection_text(out, "],\"declarations\":[");
     for (size_t index = 0; index < inspector->syntax->item_count; ++index) {
@@ -650,7 +669,7 @@ static bool sol_inspection_field_parent(
 
 static void sol_inspection_types(SolInspector *inspector) {
     SolInspectionBuffer *out = inspector->output;
-    sol_inspection_text(out, "\"types\":{\"schema\":\"sol.inspection.types\",\"version\":3,");
+    sol_inspection_text(out, "\"types\":{\"schema\":\"sol.inspection.types\",\"version\":4,");
     sol_inspection_type_facts(inspector, "expressions", "expr", inspector->types->expressions,
         inspector->types->expression_count, false); sol_inspection_text(out, ",");
     sol_inspection_type_facts(inspector, "locals", "local", inspector->types->locals,
@@ -663,8 +682,8 @@ static void sol_inspection_types(SolInspector *inspector) {
     for (size_t index = 0; index < inspector->types->type_application_count; ++index) {
         const SolTypeApplication *application = &inspector->types->type_applications[index];
         if (index != 0) sol_inspection_text(out, ",");
-        const char *constructor = application->constructor == SOL_TYPE_CONSTRUCTOR_OPTION ? "option"
-            : application->constructor == SOL_TYPE_CONSTRUCTOR_RESULT ? "result"
+        const char *constructor
+            = application->constructor == SOL_TYPE_CONSTRUCTOR_RESULT ? "result"
             : application->constructor == SOL_TYPE_CONSTRUCTOR_TUPLE ? "tuple" : "user";
         sol_inspection_format(out, "{\"id\":\"type-app:%zu\",\"constructor\":", index);
         sol_inspection_string(out, constructor); sol_inspection_text(out, ",\"definition\":");
@@ -1469,7 +1488,7 @@ static bool sol_inspection_preflight(SolInspector *inspector) {
             || (resolution.kind == SOL_RESOLUTION_LOCAL
                 && resolution.target >= hir->local_count)
             || (resolution.kind == SOL_RESOLUTION_BUILTIN
-                && resolution.target > SOL_BUILTIN_NONE)) return false;
+                && resolution.target > SOL_BUILTIN_ERR)) return false;
     }
     for (size_t index = 0; index < hir->type_resolution_count; ++index) {
         SolTypeResolution resolution = hir->type_resolutions[index];
@@ -1939,7 +1958,7 @@ bool sol_inspection_render(
         .contracts = contracts, .diagnostics = diagnostics,
     };
     if (!sol_inspection_preflight(&inspector)) return false;
-    sol_inspection_text(&output, "{\"schema\":\"sol.inspection\",\"version\":3,"
+    sol_inspection_text(&output, "{\"schema\":\"sol.inspection\",\"version\":4,"
         "\"producer\":{\"name\":\"sol\",\"version\":\"0.1.0-dev\"},\"package\":{\"kind\":");
     sol_inspection_string(&output, package->is_directory ? "directory" : "file");
     sol_inspection_format(&output, ",\"edition\":%u,\"fileCount\":%zu},\"artifacts\":{",

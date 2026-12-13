@@ -62,6 +62,13 @@ typedef struct {
 typedef struct {
     SolSpan module_name;
     unsigned int edition;
+    /*
+     * The last prelude_item_count items are the standard prelude's
+     * (sol/prelude.h), declared in module prelude_module_name. Zero for a tree
+     * parsed from one source; the package loader appends the prelude.
+     */
+    size_t prelude_item_count;
+    SolSpan prelude_module_name;
     SolImport *imports;
     size_t import_count;
     size_t import_capacity;

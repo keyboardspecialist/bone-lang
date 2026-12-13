@@ -37,8 +37,8 @@ static bool compile_fixture(TestCompilation *compilation) {
         "capability Read { function read() -> Int64 effects { service.read<Self> } }\n"
         "capability Mock { function read() -> Int64 effects { pure } }\n"
         "function identity<T>(value: T) -> T { return value }\n"
-        "function propagated(value: Option<Int64>) -> Option<Int64> "
-        "{ let item = value? return some(item) }\n"
+        "function propagated(value: Result<Int64, Bool>) -> Result<Int64, Bool> "
+        "{ let item = value? return ok(item) }\n"
         "function expressions(source: capability Read, mock: capability Mock) -> Int64 "
         "effects { pure } { let text = \"fixture\" let unit = () "
         "let tuple = (text, 7,) let projected = tuple.1 "
@@ -124,9 +124,9 @@ static void test_expression_kind_spellings(TestCompilation *compilation) {
     CHECK(compilation->contracts.unreachable_obligation_count == 1);
     CHECK(strstr(output, "\"loopObligations\"") == NULL);
     CHECK(strstr(output, "\"unreachableObligations\"") == NULL);
-    CHECK(strstr(output, "\"schema\":\"sol.inspection\",\"version\":3") != NULL);
-    CHECK(strstr(output, "\"syntax\":{\"schema\":\"sol.inspection.syntax\",\"version\":3") != NULL);
-    CHECK(strstr(output, "\"types\":{\"schema\":\"sol.inspection.types\",\"version\":3") != NULL);
+    CHECK(strstr(output, "\"schema\":\"sol.inspection\",\"version\":4") != NULL);
+    CHECK(strstr(output, "\"syntax\":{\"schema\":\"sol.inspection.syntax\",\"version\":4") != NULL);
+    CHECK(strstr(output, "\"types\":{\"schema\":\"sol.inspection.types\",\"version\":4") != NULL);
     CHECK(strstr(output, "\"hir\":{\"schema\":\"sol.inspection.hir\",\"version\":1") != NULL);
     CHECK(strstr(output, "\"constructor\":\"tuple\"") != NULL);
     CHECK(strstr(output, "\"tupleProjections\":[") != NULL);

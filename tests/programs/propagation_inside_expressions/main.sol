@@ -1,17 +1,30 @@
 module programs.propagation_inside_expressions
 
 function positive(value: Int64) -> Option<Int64> effects { pure } {
-    if value > 0 { return some(value) }
-    return none()
+    if value > 0 { return Option.some(value) }
+    return Option.none
+}
+
+function or_stop(value: Option<Int64>, fallback: Int64) -> Int64 effects { pure } {
+    return match value {
+        some(inner) => inner
+        none => fallback
+    }
 }
 
 function sum(left: Int64, right: Int64) -> Option<Int64> effects { pure } {
-    return some(positive(left)? + positive(right)? * 2)
+    return Option.some((match positive(left) {
+        some(inner) => inner
+        none => { return Option.none }
+    }) + or_stop(positive(right), 0) * 2 + (match positive(right) {
+        some(_) => 0
+        none => { return Option.none }
+    }))
 }
 
 @entry
 public function launch(a: Int64, b: Int64) -> Int64 effects { pure } {
-    if sum(a, b) == none() { return 0 - 1 }
-    if sum(a, b) == some(a + b * 2) { return a + b * 2 }
+    if sum(a, b) == Option.none { return 0 - 1 }
+    if sum(a, b) == Option.some(a + b * 2) { return a + b * 2 }
     return 0
 }

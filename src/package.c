@@ -3,6 +3,7 @@
 #include "sol/package.h"
 
 #include "sol/lexer.h"
+#include "sol/prelude.h"
 
 #include "source_internal.h"
 
@@ -259,6 +260,10 @@ void sol_package_free(SolPackage *package) {
         free(package->files[index].path);
     }
     free(package->files);
+    if (package->has_prelude) {
+        sol_source_free(&package->prelude.source);
+        free(package->prelude.path);
+    }
     sol_syntax_tree_free(&package->syntax);
     sol_source_free(&package->source);
     free(package->path);
@@ -841,6 +846,31 @@ static bool sol_package_aggregate(
             return false;
         }
     }
+    /* The prelude follows the last file, after the same one-byte separator. */
+    bool with_prelude = package->file_count != 0;
+    if (with_prelude) {
+        package->prelude.path = sol_package_copy_string(SOL_PRELUDE_PATH);
+        if (package->prelude.path == NULL || !sol_source_from_text(
+                &package->prelude.source, package->prelude.path, sol_prelude_source)) {
+            free(package->prelude.path);
+            memset(&package->prelude, 0, sizeof(package->prelude));
+            diagnostics->allocation_failed = true;
+            sol_package_error(error, error_size, "out of memory while aggregating '%s'", root);
+            return false;
+        }
+        package->has_prelude = true;
+        if (!sol_package_add_size(aggregate_length, 1, &aggregate_length)) {
+            sol_package_error(error, error_size, "package source is too large at '%s'", root);
+            return false;
+        }
+        package->prelude.aggregate_start = aggregate_length;
+        if (!sol_package_add_size(aggregate_length, package->prelude.source.length,
+                &aggregate_length)) {
+            sol_package_error(error, error_size, "package source is too large at '%s'", root);
+            return false;
+        }
+        package->prelude.aggregate_end = aggregate_length;
+    }
     if (aggregate_length == SIZE_MAX) {
         sol_package_error(error, error_size, "package source is too large at '%s'", root);
         return false;
@@ -857,6 +887,11 @@ static bool sol_package_aggregate(
         memcpy(text + cursor, source->text, source->length);
         cursor += source->length;
         if (index + 1 < package->file_count) text[cursor++] = '\n';
+    }
+    if (with_prelude) {
+        text[cursor++] = '\n';
+        memcpy(text + cursor, package->prelude.source.text, package->prelude.source.length);
+        cursor += package->prelude.source.length;
     }
     text[cursor] = '\0';
     bool complete = sol_source_from_text(&package->source, package->path, text);
@@ -884,6 +919,11 @@ static bool sol_package_aggregate(
             package, &package->files[index], diagnostics, error, error_size
         )) return false;
     }
+    if (!sol_package_parse_file(
+        package, &package->prelude, diagnostics, error, error_size
+    )) return false;
+    package->syntax.prelude_item_count = package->prelude.item_count;
+    package->syntax.prelude_module_name = package->prelude.module_name;
     package->syntax.module_name = package->files[0].module_name;
     if (!sol_diagnostics_has_errors(diagnostics)
         && !sol_syntax_contracts_validate(&package->source, &package->syntax)) {
@@ -1094,6 +1134,10 @@ const SolPackageFile *sol_package_file_at(const SolPackage *package, size_t aggr
         } else {
             return file;
         }
+    }
+    if (package->has_prelude && aggregate_offset >= package->prelude.aggregate_start
+        && aggregate_offset <= package->prelude.aggregate_end) {
+        return &package->prelude;
     }
     return NULL;
 }

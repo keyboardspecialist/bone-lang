@@ -12,9 +12,9 @@ type Packed = distinct Pair
 
 @entry
 public function first() -> Int64 effects { pure } {
-    let present = Context.option(some(7))
+    let present = Context.option(Option.some(7))
     let present_copy = present
-    let absent = Context.option(none())
+    let absent = Context.option(Option.none)
     let absent_copy = absent
     let good = Context.result(ok(9))
     let good_copy = good

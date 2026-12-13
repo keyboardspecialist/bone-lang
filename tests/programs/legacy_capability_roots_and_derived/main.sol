@@ -72,7 +72,7 @@ effects {
     arguments.count()
     arguments.get(0)
     configuration.read("p34")
-    nested_shape(some(ok("shape")))
+    nested_shape(Option.some(ok("shape")))
     let first = Derived { source = left }
     let second = Derived { source = right }
     let hidden = Derived { source = secret }

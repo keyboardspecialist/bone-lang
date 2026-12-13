@@ -27,14 +27,14 @@
       "i64": [2, 0],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] order_aggregate_construction/main.sol:19:29: integer division by zero\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] order_aggregate_construction/main.sol:19:36: integer division by zero\n"
     },
     {
       "name": "nested_constructor_overflow",
       "i64": [2, 1],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] order_aggregate_construction/main.sol:19:43: checked Int64 arithmetic overflow\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] order_aggregate_construction/main.sol:19:57: checked Int64 arithmetic overflow\n"
     }
   ]
 }

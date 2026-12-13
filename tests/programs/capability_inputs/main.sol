@@ -16,15 +16,17 @@ capability Configuration {
 function first_or(arguments: borrow capability Arguments, fallback: Text) -> Text
 effects { process.arguments.get<arguments> } {
     let first = arguments.get(0)
-    if first == none() { return fallback }
-    if first == some("alpha") { return "ALPHA" }
+    if first == Option.none { return fallback }
+    if first == Option.some("alpha") { return "ALPHA" }
     return "other"
 }
 
 function second(arguments: borrow capability Arguments) -> Option<Text>
 effects { process.arguments.get<arguments> } {
-    let first = arguments.get(0)?
-    return arguments.get(1)
+    return match arguments.get(0) {
+        some(_) => arguments.get(1)
+        none => Option.none
+    }
 }
 
 @entry
@@ -42,18 +44,18 @@ effects {
 {
     console.write(first_or(arguments, "none"))
     console.write("\n")
-    if second(arguments) == some("beta") {
+    if second(arguments) == Option.some("beta") {
         console.write("second is beta\n")
     }
-    if configuration.read("mode") == some("loud") {
+    if configuration.read("mode") == Option.some("loud") {
         console.write("LOUD\n")
-    } else if configuration.read("mode") == none() {
+    } else if configuration.read("mode") == Option.none {
         console.write("no mode\n")
     }
-    if configuration.read("empty") == some("") {
+    if configuration.read("empty") == Option.some("") {
         console.write("empty value\n")
     }
-    if arguments.get(arguments.count()) != none() || arguments.get(0 - 1) != none() {
+    if arguments.get(arguments.count()) != Option.none || arguments.get(0 - 1) != Option.none {
         return 99
     }
     return arguments.count()

@@ -25,8 +25,12 @@ typedef struct {
     size_t loop_depth;
     SolDefId current_definition;
     SolDefId refinement_self_definition;
+    /* The caller's file scopes followed by the prelude's scope, if any. */
     const SolHirFileScope *scopes;
     size_t scope_count;
+    size_t file_scope_count;
+    /* Index of the prelude's scope in scopes, or SOL_AST_NONE. */
+    size_t prelude_scope;
     SolDefId *import_targets;
     SolSpan *import_names;
     bool package_aware;
@@ -1250,7 +1254,7 @@ static bool sol_resolver_allocate(SolResolver *resolver) {
     resolver->module->semantic_reference_capacity = reference_capacity;
     resolver->module->import_resolution_count
         = resolver->package_aware ? syntax->import_count : 0;
-    resolver->module->file_scope_count = resolver->scope_count;
+    resolver->module->file_scope_count = resolver->file_scope_count;
     resolver->module->definitions = calloc(
         syntax->item_count,
         sizeof(*resolver->module->definitions)
@@ -1287,7 +1291,7 @@ static bool sol_resolver_allocate(SolResolver *resolver) {
         sizeof(*resolver->module->import_resolutions)
     );
     resolver->module->file_scopes = malloc(
-        resolver->scope_count * sizeof(*resolver->module->file_scopes)
+        resolver->file_scope_count * sizeof(*resolver->module->file_scopes)
     );
     resolver->module->item_files = malloc(
         syntax->item_count * sizeof(*resolver->module->item_files)
@@ -1317,7 +1321,7 @@ static bool sol_resolver_allocate(SolResolver *resolver) {
     memcpy(
         resolver->module->file_scopes,
         resolver->scopes,
-        resolver->scope_count * sizeof(*resolver->scopes)
+        resolver->file_scope_count * sizeof(*resolver->scopes)
     );
     for (size_t file = 0; file < resolver->scope_count; ++file) {
         const SolHirFileScope *scope = &resolver->scopes[file];
@@ -1404,12 +1408,6 @@ static SolResolution sol_resolver_builtin(const SolSource *source, SolSpan name)
     if (sol_span_text_equal(source, name, "err")) {
         return (SolResolution){.kind = SOL_RESOLUTION_BUILTIN, .target = SOL_BUILTIN_ERR};
     }
-    if (sol_span_text_equal(source, name, "some")) {
-        return (SolResolution){.kind = SOL_RESOLUTION_BUILTIN, .target = SOL_BUILTIN_SOME};
-    }
-    if (sol_span_text_equal(source, name, "none")) {
-        return (SolResolution){.kind = SOL_RESOLUTION_BUILTIN, .target = SOL_BUILTIN_NONE};
-    }
     return (SolResolution){.kind = SOL_RESOLUTION_ERROR};
 }
 
@@ -1463,6 +1461,23 @@ static SolResolution sol_resolver_visible_definition(
             return (SolResolution){
                 SOL_RESOLUTION_DEFINITION, resolver->import_targets[import]
             };
+        }
+    }
+    /* The prelude's public declarations are visible everywhere, after the
+       module's own declarations and its imports. */
+    if (resolver->prelude_scope != SOL_AST_NONE && file != resolver->prelude_scope) {
+        const SolHirFileScope *prelude = &resolver->scopes[resolver->prelude_scope];
+        for (size_t offset = 0; offset < prelude->item_count; ++offset) {
+            size_t definition = prelude->item_start + offset;
+            if (resolver->syntax->items[definition].kind != SOL_ITEM_TEST
+                && resolver->syntax->items[definition].is_public
+                && sol_path_span_equal(
+                    resolver->source,
+                    resolver->module->definitions[definition].name,
+                    name
+                )) {
+                return (SolResolution){SOL_RESOLUTION_DEFINITION, definition};
+            }
         }
     }
     return (SolResolution){SOL_RESOLUTION_ERROR, SOL_AST_NONE};
@@ -2147,9 +2162,6 @@ static SolTypeResolution sol_resolver_builtin_type(
     if (sol_span_text_equal(source, name, "Text")) {
         return (SolTypeResolution){SOL_TYPE_RESOLUTION_BUILTIN, SOL_TYPE_BUILTIN_TEXT};
     }
-    if (sol_span_text_equal(source, name, "Option")) {
-        return (SolTypeResolution){SOL_TYPE_RESOLUTION_BUILTIN, SOL_TYPE_BUILTIN_OPTION};
-    }
     if (sol_span_text_equal(source, name, "Result")) {
         return (SolTypeResolution){SOL_TYPE_RESOLUTION_BUILTIN, SOL_TYPE_BUILTIN_RESULT};
     }
@@ -2523,11 +2535,42 @@ static bool sol_hir_lower_impl(
         .diagnostics = diagnostics,
         .scopes = scopes,
         .scope_count = scope_count,
+        .file_scope_count = scope_count,
+        .prelude_scope = SOL_AST_NONE,
         .package_aware = package_aware,
         .refinement_self_definition = SOL_AST_NONE,
     };
+    SolHirFileScope *extended = NULL;
+    if (syntax != NULL && syntax->prelude_item_count != 0) {
+        if (scopes == NULL || scope_count == 0
+            || scope_count >= SIZE_MAX / sizeof(*extended)
+            || syntax->prelude_item_count > syntax->item_count) {
+            sol_resolver_malformed(&resolver);
+            return false;
+        }
+        extended = malloc((scope_count + 1) * sizeof(*extended));
+        if (extended == NULL) {
+            sol_diagnostics_add(
+                diagnostics, "SOL-INTERNAL-001", SOL_SEVERITY_ERROR, (SolSpan){0},
+                "out of memory while lowering semantic HIR"
+            );
+            return false;
+        }
+        memcpy(extended, scopes, scope_count * sizeof(*extended));
+        extended[scope_count] = (SolHirFileScope){
+            .module_name = syntax->prelude_module_name,
+            .import_start = package_aware ? syntax->import_count : 0,
+            .import_count = 0,
+            .item_start = syntax->item_count - syntax->prelude_item_count,
+            .item_count = syntax->prelude_item_count,
+        };
+        resolver.scopes = extended;
+        resolver.scope_count = scope_count + 1;
+        resolver.prelude_scope = scope_count;
+    }
     if (!sol_resolver_validate(&resolver)
         || !sol_resolver_validate_scopes(&resolver)) {
+        free(extended);
         return false;
     }
     if (!sol_resolver_allocate(&resolver)) {
@@ -2542,9 +2585,19 @@ static bool sol_hir_lower_impl(
         free(resolver.expression_states);
         free(resolver.import_targets);
         free(resolver.import_names);
+        free(extended);
         return false;
     }
 
+    for (size_t file = 0; file < resolver.file_scope_count; ++file) {
+        if (sol_resolver_same_module(&resolver, file, resolver.prelude_scope)) {
+            sol_diagnostics_add(
+                diagnostics, "SOL-RESOLVE-013", SOL_SEVERITY_ERROR,
+                resolver.scopes[file].module_name,
+                "module name is reserved for the standard prelude"
+            );
+        }
+    }
     sol_resolver_collect_definitions(&resolver);
     if (package_aware) sol_resolver_resolve_imports(&resolver);
     sol_resolver_resolve_types(&resolver);
@@ -2567,6 +2620,7 @@ static bool sol_hir_lower_impl(
     free(resolver.expression_states);
     free(resolver.import_targets);
     free(resolver.import_names);
+    free(extended);
     if (!package_aware) {
         free(module->file_scopes);
         free(module->item_files);
@@ -2604,7 +2658,8 @@ bool sol_hir_lower(
         .import_start = 0,
         .import_count = 0,
         .item_start = 0,
-        .item_count = syntax->item_count,
+        .item_count = syntax->item_count >= syntax->prelude_item_count
+            ? syntax->item_count - syntax->prelude_item_count : 0,
     };
     return sol_hir_lower_impl(
         source, syntax, &scope, 1, false, module, diagnostics

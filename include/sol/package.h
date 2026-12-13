@@ -28,6 +28,15 @@ typedef struct {
     SolPackageFile *files;
     size_t file_count;
     size_t file_capacity;
+    /*
+     * The standard prelude (sol/prelude.h), aggregated and parsed after the
+     * package's own files, so their offsets and arena indices are unaffected.
+     * It is not one of `files`: tools that list, format or rewrite a package
+     * see only the files the package owns. Absent (has_prelude false) until a
+     * load aggregates at least one file.
+     */
+    SolPackageFile prelude;
+    bool has_prelude;
 } SolPackage;
 
 /* Initializes an empty package. Call once before loading or freeing the package. */
@@ -74,6 +83,7 @@ bool sol_package_load_texts(
     size_t error_size
 );
 
+/* The file containing an aggregate offset; the prelude for offsets inside it. */
 const SolPackageFile *sol_package_file_at(const SolPackage *package, size_t aggregate_offset);
 void sol_package_diagnostics_render_human(
     FILE *stream,

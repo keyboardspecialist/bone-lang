@@ -36,7 +36,7 @@ ARTIFACT_TAGS = {
     "contracts": "sol.inspection.contracts",
     "diagnostics": "sol.inspection.diagnostics",
 }
-ARTIFACT_VERSIONS = {"syntax": 3, "types": 3, "hir": 1, "effects": 1,
+ARTIFACT_VERSIONS = {"syntax": 4, "types": 4, "hir": 1, "effects": 1,
                      "contracts": 1, "diagnostics": 1}
 
 
@@ -115,7 +115,7 @@ def schema_accepts(schema, definition, value):
 def validate_schema(schema, previous):
     require_object(schema, ["$schema", "$id", "required", "properties", "$defs"], "schema")
     assert schema["properties"]["schema"] == {"const": "sol.inspection"}
-    assert schema["properties"]["version"] == {"const": 3}
+    assert schema["properties"]["version"] == {"const": 4}
     for name, tag in ARTIFACT_TAGS.items():
         artifact = schema["$defs"][name]
         assert tag == artifact["properties"]["schema"]["const"]
@@ -197,20 +197,26 @@ def validate_schema(schema, previous):
     assert schema["$defs"]["types"]["properties"]["fields"]["items"] == {
         "$ref": "#/$defs/fieldSemantic"
     }
-    unchanged = set(previous["$defs"]) - {"syntax", "types"}
+    # Version 4 changes the syntax and types artifacts and the type
+    # application constructors; every other definition is version 3's.
+    unchanged = set(previous["$defs"]) - {"syntax", "types", "typeApplication"}
     for name in unchanged:
         assert schema["$defs"][name] == previous["$defs"][name], (
-            f"v3 weakened or changed unchanged v2 definition {name}"
+            f"v4 weakened or changed unchanged v3 definition {name}"
         )
-    for name in ("files", "declarations", "arenaCounts"):
+    for name in ("declarations", "arenaCounts"):
         assert schema["$defs"]["syntax"]["properties"][name] == previous["$defs"]["syntax"]["properties"][name]
+    file_entry = schema["$defs"]["syntax"]["properties"]["files"]["items"]
+    assert "prelude" in file_entry["required"]
+    assert file_entry["properties"]["prelude"] == {"type": "boolean"}
     preserved_type_fields = set(previous["$defs"]["types"]["properties"]) - {
-        "schema", "version", "patternVariantResolutions"
+        "schema", "version"
     }
     for name in preserved_type_fields:
         assert schema["$defs"]["types"]["properties"][name] == previous["$defs"]["types"]["properties"][name], (
-            f"v3 weakened unchanged types.{name}"
+            f"v4 weakened unchanged types.{name}"
         )
+    assert "option" not in applications["constructor"]["enum"]
 
     semantic = "sem:1:" + "0" * 32
     primitive = {"kind": "int64", "definition": None, "snapshotRef": None}
@@ -361,11 +367,11 @@ def validate(path, schema_path, require_generic, require_tuple, require_patterns
     assert "SIZE_MAX" not in text and "SOL_AST_NONE" not in text, "native sentinel leaked"
     data = json.loads(text)
     schema = json.loads(schema_path.read_text(encoding="utf-8"))
-    previous = json.loads(schema_path.with_name("sol-inspection-2.schema.json").read_text(encoding="utf-8"))
+    previous = json.loads(schema_path.with_name("sol-inspection-3.schema.json").read_text(encoding="utf-8"))
     validate_schema(schema, previous)
 
     require_object(data, ["schema", "version", "producer", "package", "artifacts"], "root")
-    assert data["schema"] == "sol.inspection" and data["version"] == 3
+    assert data["schema"] == "sol.inspection" and data["version"] == 4
     require_object(data["producer"], ["name", "version"], "producer")
     assert data["producer"]["name"] == "sol"
     require_object(data["package"], ["kind", "edition", "fileCount"], "package")
@@ -391,11 +397,17 @@ def validate(path, schema_path, require_generic, require_tuple, require_patterns
 
     syntax = artifacts["syntax"]
     files = syntax["files"]
-    assert data["package"]["fileCount"] == len(files) and files
+    # The package's own files come first; the standard prelude compiled with
+    # them, if any, is the last entry and the only one marked as such.
+    own_files = [entry for entry in files if not entry.get("prelude")]
+    assert data["package"]["fileCount"] == len(own_files) and own_files
+    assert files[:len(own_files)] == own_files and len(files) - len(own_files) <= 1
     lengths = {}
     sources = {}
     for entry in files:
-        require_object(entry, ["path", "byteLength", "sourceBase64", "module"], "syntax.files[]")
+        require_object(entry, ["path", "byteLength", "sourceBase64", "module", "prelude"],
+                       "syntax.files[]")
+        assert isinstance(entry["prelude"], bool)
         package_path = entry["path"]
         assert isinstance(package_path, str) and package_path
         assert not package_path.startswith(("/", "\\")) and "\\" not in package_path
@@ -540,7 +552,7 @@ def validate(path, schema_path, require_generic, require_tuple, require_patterns
     for index, application in enumerate(types["applications"]):
         require_object(application, ["id", "constructor", "definition", "arguments"], "type application")
         assert application["id"] == f"type-app:{index}"
-        assert application["constructor"] in ("option", "result", "user", "tuple")
+        assert application["constructor"] in ("result", "user", "tuple")
         if application["constructor"] == "tuple":
             assert application["definition"] is None
             assert 2 <= len(application["arguments"]) <= 16

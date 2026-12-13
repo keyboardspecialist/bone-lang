@@ -49,7 +49,11 @@ typedef struct {
     const char *path;
     bool is_directory;
     size_t file_count;
+    /* Declarations in the package's own files. */
     size_t declaration_count;
+    /* Declarations of the standard prelude compiled with the package; the
+       table sizes below count the package's and the prelude's together. */
+    size_t prelude_declaration_count;
     size_t diagnostic_count;
     size_t hir_definition_count;
     size_t hir_file_scope_count;

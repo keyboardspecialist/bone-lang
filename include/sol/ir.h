@@ -39,7 +39,6 @@ typedef enum {
     SOL_IR_TYPE_UNIT,
     SOL_IR_TYPE_NEVER,
     SOL_IR_TYPE_NOMINAL,
-    SOL_IR_TYPE_OPTION,
     SOL_IR_TYPE_RESULT,
     SOL_IR_TYPE_TUPLE,
     SOL_IR_TYPE_FUNCTION,
@@ -261,14 +260,11 @@ typedef enum {
     SOL_IR_CALL_METHOD,
     SOL_IR_CALL_BUILTIN_OK,
     SOL_IR_CALL_BUILTIN_ERR,
-    SOL_IR_CALL_BUILTIN_SOME,
-    SOL_IR_CALL_BUILTIN_NONE,
     SOL_IR_CALL_ENUM_CONSTRUCTOR,
     SOL_IR_CALL_DISTINCT_CONSTRUCTOR,
 } SolIrCallKind;
 
 typedef enum {
-    SOL_IR_PROPAGATE_OPTION,
     SOL_IR_PROPAGATE_RESULT,
 } SolIrPropagationKind;
 
@@ -515,7 +511,26 @@ typedef struct {
     size_t unreachable_obligation_count;
     SolIrSourceFile *files;
     size_t file_count;
+    /* The last prelude_definition_count definitions are the standard prelude's. */
+    size_t prelude_definition_count;
 } SolIr;
+
+/*
+ * The standard prelude's `Option<T>`, for hosts that exchange optional values
+ * with a program: its definition and the `none` and `some` variants.
+ */
+typedef struct {
+    SolIrDefinitionId definition;
+    SolIrVariantId none;
+    SolIrVariantId some;
+} SolIrOption;
+
+/* The public prelude definition with this name, or SOL_IR_NONE. */
+SolIrDefinitionId sol_ir_prelude_definition(const SolIr *ir, const char *name);
+/* Finds the prelude's Option; false when the IR carries no such prelude enum. */
+bool sol_ir_prelude_option(const SolIr *ir, SolIrOption *option);
+/* Whether type is an instantiation Option<T>; stores T in *payload when it is. */
+bool sol_ir_type_option_payload(const SolIr *ir, SolIrTypeId type, SolIrTypeId *payload);
 
 void sol_ir_init(SolIr *ir);
 void sol_ir_free(SolIr *ir);

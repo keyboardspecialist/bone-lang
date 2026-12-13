@@ -29,6 +29,54 @@ typedef struct {
     SolIr ir;
 } Compilation;
 
+/* The low-level front-end entry points see no standard prelude, so a test
+   source that uses Option gets the prelude's declaration of it appended. */
+static bool test_source_from_text(SolSource *source, const char *path, const char *text) {
+    static const char option[] = "\nenum Option<T> { none, some(value: T) }\n";
+    if (strstr(text, "Option") == NULL || strstr(text, "enum Option") != NULL) {
+        return sol_source_from_text(source, path, text);
+    }
+    size_t length = strlen(text);
+    char *combined = malloc(length + sizeof(option));
+    if (combined == NULL) return false;
+    memcpy(combined, text, length);
+    memcpy(combined + length, option, sizeof(option));
+    bool loaded = sol_source_from_text(source, path, combined);
+    free(combined);
+    return loaded;
+}
+
+/* The Option enum a test source declares, located the way the prelude's is. */
+static bool find_option(const SolIr *ir, SolIrOption *option) {
+    *option = (SolIrOption){SOL_IR_NONE, SOL_IR_NONE, SOL_IR_NONE};
+    for (size_t index = 0; index < ir->definition_count; ++index) {
+        const SolIrDefinition *definition = &ir->definitions[index];
+        if (definition->kind != SOL_IR_DEFINITION_ENUM
+            || strcmp(definition->name, "Option") != 0) continue;
+        option->definition = index;
+        for (size_t variant = 0; variant < definition->variants.count; ++variant) {
+            SolIrVariantId id = definition->variants.offset + variant;
+            if (strcmp(ir->variants[id].name, "none") == 0) option->none = id;
+            if (strcmp(ir->variants[id].name, "some") == 0) option->some = id;
+        }
+    }
+    return option->definition != SOL_IR_NONE && option->none != SOL_IR_NONE
+        && option->some != SOL_IR_NONE;
+}
+
+static bool make_option(SolInterpreterValue *value, const SolIrOption *option,
+    const SolInterpreterValue *payload) {
+    sol_interpreter_value_init(value);
+    value->kind = SOL_INTERPRETER_VALUE_ENUM;
+    value->as.aggregate.definition = option->definition;
+    value->as.aggregate.variant = payload == NULL ? option->none : option->some;
+    if (payload == NULL) return true;
+    value->as.aggregate.fields = calloc(1, sizeof(*value->as.aggregate.fields));
+    if (value->as.aggregate.fields == NULL) return false;
+    value->as.aggregate.field_count = 1;
+    return sol_interpreter_value_clone(&value->as.aggregate.fields[0], payload);
+}
+
 static bool compile(Compilation *compilation, const char *text) {
     memset(compilation, 0, sizeof(*compilation));
     sol_tokens_init(&compilation->tokens);
@@ -39,7 +87,7 @@ static bool compile(Compilation *compilation, const char *text) {
     sol_effect_table_init(&compilation->effects);
     sol_contract_table_init(&compilation->contracts);
     sol_ir_init(&compilation->ir);
-    return sol_source_from_text(&compilation->source, "interpreter.sol", text)
+    return test_source_from_text(&compilation->source, "interpreter.sol", text)
         && sol_lex(&compilation->source, &compilation->tokens,
             &compilation->diagnostics)
         && sol_parse(&compilation->source, &compilation->tokens,
@@ -569,7 +617,9 @@ static void test_projected_moves_assignments_and_inout(void) {
     CleanupLog log;
     memset(&log, 0, sizeof(log)); log.ir = &compilation.ir;
     CHECK(run_observed(&compilation.ir, "reinit", NULL, 0, &log, &result));
-    CHECK(log.count == 1);
+    /* Payload<Int64> is copyable: `moved` and the assignment each hold a
+       copy, so the replaced field, `moved` and `pair` are all released. */
+    CHECK(log.count == 3);
     sol_interpreter_result_free(&result);
     memset(&log, 0, sizeof(log)); log.ir = &compilation.ir;
     CHECK(run_observed(&compilation.ir, "propagation", NULL, 0, &log, &result));
@@ -719,12 +769,13 @@ static void test_data_callbacks_generics_and_traits(void) {
         "function enum_pair() -> Int64 { let value = Duo.pair(right = 4, left = 3) "
         "return match value { pair(left, right) => left * 10 + right } }\n"
         "function unwrap(value: Option<Int64>) -> Option<Int64> "
-        "{ let item = value? return some(item + 1) }\n"
+        "{ return match value { some(item) => Option.some(item + 1) "
+        "none => Option.none } }\n"
         "enum Failure { bad }\n"
         "function unwrap_result(value: Result<Int64, Failure>) -> Result<Int64, Failure> "
         "{ let item = value? return ok(item + 1) }\n"
         "function structural() -> Bool { return Pair { left = 1, right = 2 } "
-        "== Pair { right = 2, left = 1 } && some(1) != none() }\n"
+        "== Pair { right = 2, left = 1 } && Option.some(1) != Option.none }\n"
         "function identity(value: Int64) -> Int64 { return value }\n"
         "function apply(callback: function(Int64) -> Int64 effects { pure }, value: Int64) "
         "-> Int64 { return callback(value) }\n"
@@ -825,21 +876,26 @@ static void test_data_callbacks_generics_and_traits(void) {
     SolInterpreterValue payload;
     SolInterpreterValue sum;
     sol_interpreter_value_int64(&payload, 6);
-    CHECK(sol_interpreter_value_option(&sum, &payload));
+    SolIrOption option;
+    /* The test source declares Option itself, as the prelude does. */
+    CHECK(find_option(&compilation.ir, &option));
+    CHECK(make_option(&sum, &option, &payload));
     CHECK(run(&compilation.ir, "unwrap", &sum, 1,
         SOL_INTERPRETER_CONTRACTS_IGNORE, (SolInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_OPTION
-        && result.value.as.sum.has_value
-        && result.value.as.sum.value->as.integer == 7);
+    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_ENUM
+        && result.value.as.aggregate.variant == option.some
+        && result.value.as.aggregate.field_count == 1
+        && result.value.as.aggregate.fields[0].as.integer == 7);
     sol_interpreter_result_free(&result);
     sol_interpreter_value_free(&sum);
-    CHECK(sol_interpreter_value_option(&sum, NULL));
+    CHECK(make_option(&sum, &option, NULL));
     CHECK(run(&compilation.ir, "unwrap", &sum, 1,
         SOL_INTERPRETER_CONTRACTS_IGNORE, (SolInterpreterLimits){0},
         NULL, NULL, &result));
-    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_OPTION
-        && !result.value.as.sum.has_value);
+    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_ENUM
+        && result.value.as.aggregate.variant == option.none
+        && result.value.as.aggregate.field_count == 0);
     sol_interpreter_result_free(&result);
     sol_interpreter_value_free(&sum);
     sol_interpreter_value_free(&payload);
@@ -1874,8 +1930,8 @@ static void test_regions_and_deterministic_cleanup(void) {
         "function normal() -> () { region outer { let a = \"a\" "
             "region inner { let b = \"b\" let c = \"c\" } } }\n"
         "function returned() -> Int64 { region r { let a = \"a\" return 7 } }\n"
-        "function propagated() -> Option<Int64> { region r { let a = \"a\" "
-            "none()? let done = () } return some(1) }\n"
+        "function propagated() -> Result<Int64, Bool> { region r { let a = \"a\" "
+            "err(false)? let done = () } return ok(1) }\n"
         "function failed() -> Int64 { region r { let a = \"a\" "
             "let crash = 1 / 0 } return 0 }\n"
         "function moved(value: capability Token) -> capability Token "
@@ -1920,8 +1976,8 @@ static void test_regions_and_deterministic_cleanup(void) {
 
     memset(&log, 0, sizeof(log)); log.ir = &compilation.ir;
     CHECK(run_observed(&compilation.ir, "propagated", NULL, 0, &log, &result));
-    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_OPTION
-        && !result.value.as.sum.has_value);
+    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_RESULT
+        && result.value.as.sum.is_error);
     CHECK(log.count == 1 && strcmp(log.names[0], "a") == 0);
     sol_interpreter_result_free(&result);
 
@@ -2422,9 +2478,10 @@ static void test_recursive_patterns_guards_and_cleanup(void) {
     CHECK(run_observed(&compilation.ir, "choose", arguments, 2, &log, &result));
     CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64
         && result.value.as.integer == 7);
-    CHECK(log.count == 3 && strcmp(log.names[0], "number") == 0
-        && strcmp(log.names[1], "payload") == 0
-        && strcmp(log.names[2], "gate") == 0);
+    CHECK(log.count == 4 && strcmp(log.names[0], "number") == 0
+        && strcmp(log.names[1], "value") == 0
+        && strcmp(log.names[2], "payload") == 0
+        && strcmp(log.names[3], "gate") == 0);
     sol_interpreter_result_free(&result);
 
     sol_interpreter_value_free(&arguments[0]);
@@ -2432,11 +2489,14 @@ static void test_recursive_patterns_guards_and_cleanup(void) {
     memset(&log, 0, sizeof(log)); log.ir = &compilation.ir;
     CHECK(run_observed(&compilation.ir, "choose", arguments, 2, &log, &result));
     CHECK(result.value.as.integer == 17);
-    CHECK(log.count == 5 && strcmp(log.names[0], "number") == 0
+    /* The envelope is copyable, so the match reads a copy of `value` and the
+       local itself is released with the function's other locals. */
+    CHECK(log.count == 6 && strcmp(log.names[0], "number") == 0
         && strcmp(log.names[1], "number") == 0
         && strcmp(log.names[2], "ignored") == 0
-        && strcmp(log.names[3], "payload") == 0
-        && strcmp(log.names[4], "gate") == 0);
+        && strcmp(log.names[3], "value") == 0
+        && strcmp(log.names[4], "payload") == 0
+        && strcmp(log.names[5], "gate") == 0);
     sol_interpreter_result_free(&result);
 
     sol_interpreter_value_free(&arguments[1]);
@@ -2444,8 +2504,9 @@ static void test_recursive_patterns_guards_and_cleanup(void) {
     memset(&log, 0, sizeof(log)); log.ir = &compilation.ir;
     CHECK(run_observed(&compilation.ir, "choose", arguments, 2, &log, &result));
     CHECK(result.value.as.integer == 0);
-    CHECK(log.count == 2 && strcmp(log.names[0], "payload") == 0
-        && strcmp(log.names[1], "gate") == 0);
+    CHECK(log.count == 3 && strcmp(log.names[0], "value") == 0
+        && strcmp(log.names[1], "payload") == 0
+        && strcmp(log.names[2], "gate") == 0);
     sol_interpreter_result_free(&result);
     sol_interpreter_value_free(&arguments[0]);
     sol_interpreter_value_free(&arguments[1]);
@@ -2453,19 +2514,23 @@ static void test_recursive_patterns_guards_and_cleanup(void) {
     memset(&log, 0, sizeof(log)); log.ir = &compilation.ir;
     CHECK(!run_observed(&compilation.ir, "guard_error", NULL, 0, &log, &result));
     CHECK(result.diagnostic.code == SOL_INTERPRETER_DIVISION_BY_ZERO);
-    CHECK(log.count == 1 && strcmp(log.names[0], "number") == 0);
+    CHECK(log.count == 2 && strcmp(log.names[0], "number") == 0
+        && strcmp(log.names[1], "value") == 0);
     sol_interpreter_result_free(&result);
     free_compilation(&compilation);
 
     CHECK(!compile(&compilation,
         "module rejected_guard_moves\n"
+        /* A generic record is move-only while its type argument is unknown. */
         "record Box<T> { value: T }\n"
         "enum Hold { one }\n"
-        "function consume(value: Box<Int64>, result: Bool) -> Bool { return result }\n"
-        "function true_path(value: Hold, box: Box<Int64>) -> Int64 { "
-        "return match value { one if consume(box, true) => box.value one => 0 } }\n"
-        "function false_path(value: Hold, box: Box<Int64>) -> Int64 { "
-        "return match value { one if consume(box, false) => 1 one => box.value } }\n"));
+        "function consume<T>(value: Box<T>, result: Bool) -> Bool { return result }\n"
+        "function true_path<T>(value: Hold, box: Box<T>) -> Bool { "
+        "return match value { one if consume(box, true) => consume(box, true) "
+        "one => false } }\n"
+        "function false_path<T>(value: Hold, box: Box<T>) -> Bool { "
+        "return match value { one if consume(box, false) => true "
+        "one => consume(box, true) } }\n"));
     free_compilation(&compilation);
 }
 

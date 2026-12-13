@@ -1811,7 +1811,7 @@ static bool sol_effect_validate_expression_arena(SolEffectChecker *checker) {
         } else if (resolution.kind == SOL_RESOLUTION_LOCAL) {
             valid = valid && resolution.target < hir->local_count;
         } else if (resolution.kind == SOL_RESOLUTION_BUILTIN) {
-            valid = valid && resolution.target <= SOL_BUILTIN_NONE;
+            valid = valid && resolution.target <= SOL_BUILTIN_ERR;
         } else if (resolution.kind == SOL_RESOLUTION_REFINEMENT_SELF) {
             valid = valid
                 && expression->kind == SOL_EXPR_PATH
@@ -3663,9 +3663,7 @@ static bool sol_effect_validate_inputs(SolEffectChecker *checker) {
         const SolTypeApplication *application = &types->type_applications[index];
         const SolType *arguments = NULL;
         size_t argument_count = 0;
-        size_t expected = application->constructor == SOL_TYPE_CONSTRUCTOR_OPTION
-            ? 1
-            : application->constructor == SOL_TYPE_CONSTRUCTOR_RESULT ? 2
+        size_t expected = application->constructor == SOL_TYPE_CONSTRUCTOR_RESULT ? 2
             : application->constructor == SOL_TYPE_CONSTRUCTOR_TUPLE
                 ? application->argument_count : 0;
         if (application->constructor == SOL_TYPE_CONSTRUCTOR_USER

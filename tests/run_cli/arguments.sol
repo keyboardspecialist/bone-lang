@@ -8,9 +8,9 @@ capability Arguments {
 @entry
 public function launch(arguments: capability Arguments) -> Int64
 effects { process.arguments.count<arguments> process.arguments.get<arguments> } {
-    if arguments.get(-1) == none()
-        && arguments.get(99) == none()
-        && arguments.get(0) == some("first") {
+    if arguments.get(-1) == Option.none
+        && arguments.get(99) == Option.none
+        && arguments.get(0) == Option.some("first") {
         return arguments.count()
     } else {
         return 100

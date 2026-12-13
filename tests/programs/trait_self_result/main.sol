@@ -16,8 +16,8 @@ implementation Grow for Meters {
         return Meters { value = self.value + by }
     }
     function maybe(self: Self) -> Option<Self> effects { pure } {
-        if self.value > 0 { return some(self) }
-        return none()
+        if self.value > 0 { return Option.some(self) }
+        return Option.none
     }
     function pair(self: Self, other: Self) -> (Self, Int64) effects { pure } {
         return (Meters { value = self.value + other.value }, other.value)
@@ -27,7 +27,7 @@ implementation Grow for Meters {
 
 implementation Grow for Int64 {
     function grown(self: Self, by: Int64) -> Self effects { pure } { return self * by }
-    function maybe(self: Self) -> Option<Self> effects { pure } { return some(self) }
+    function maybe(self: Self) -> Option<Self> effects { pure } { return Option.some(self) }
     function pair(self: Self, other: Self) -> (Self, Int64) effects { pure } {
         return (self - other, 1)
     }
@@ -39,13 +39,15 @@ function twice<T: Grow>(value: T, by: Int64) -> T effects { pure } {
 }
 
 function maybe_size<T: Grow>(value: T) -> Option<Int64> effects { pure } {
-    let inner = value.maybe()?
-    return some(inner.size())
+    return match value.maybe() {
+        some(inner) => Option.some(inner.size())
+        none => Option.none
+    }
 }
 
 @entry
 public function launch(a: Int64) -> Int64 effects { pure } {
     let m = Meters { value = a }
     let p = m.pair(m)
-    return twice(m, 2).size() * 10000 + twice(a, 3) * 100 + (if maybe_size(m) == some(a) { 7 } else { 0 }) + p.0.size() + p.1
+    return twice(m, 2).size() * 10000 + twice(a, 3) * 100 + (if maybe_size(m) == Option.some(a) { 7 } else { 0 }) + p.0.size() + p.1
 }

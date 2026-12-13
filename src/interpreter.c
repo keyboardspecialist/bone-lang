@@ -131,13 +131,6 @@ static bool value_shape_valid_recursive(const SolInterpreterValue *value,
                     ancestors, owned, depth + 1)) return false;
             }
             return true;
-        case SOL_INTERPRETER_VALUE_OPTION:
-            if (value->as.sum.is_error
-                || value->as.sum.has_value != (value->as.sum.value != NULL)) return false;
-            return value->as.sum.value == NULL
-                || (shape_pointer_add(owned, value->as.sum.value)
-                    && value_shape_valid_recursive(
-                        value->as.sum.value, ancestors, owned, depth + 1));
         case SOL_INTERPRETER_VALUE_RESULT:
             return value->as.sum.has_value && value->as.sum.value != NULL
                 && shape_pointer_add(owned, value->as.sum.value)
@@ -218,7 +211,6 @@ static void value_free_recursive(SolInterpreterValue *value, ValuePointers *poin
             if (pointers->count != before) free(value->as.aggregate.fields);
             break;
         }
-        case SOL_INTERPRETER_VALUE_OPTION:
         case SOL_INTERPRETER_VALUE_RESULT:
             if (value->as.sum.value != NULL) {
                 SolInterpreterValue *child = value->as.sum.value;
@@ -308,7 +300,6 @@ bool sol_interpreter_value_clone(SolInterpreterValue *destination,
                 }
             }
             return true;
-        case SOL_INTERPRETER_VALUE_OPTION:
         case SOL_INTERPRETER_VALUE_RESULT:
             destination->as.sum = source->as.sum;
             destination->as.sum.value = NULL;
@@ -380,13 +371,22 @@ bool sol_interpreter_value_unit(SolInterpreterValue *value) {
     return true;
 }
 
-bool sol_interpreter_value_option(SolInterpreterValue *value,
+bool sol_interpreter_value_option(SolInterpreterValue *value, const SolIr *ir,
     const SolInterpreterValue *payload) {
-    if (value == NULL) return false;
+    SolIrOption option;
+    if (value == NULL || !sol_ir_prelude_option(ir, &option)) return false;
     sol_interpreter_value_init(value);
-    value->kind = SOL_INTERPRETER_VALUE_OPTION;
-    value->as.sum.has_value = payload != NULL;
-    if (payload != NULL && !clone_pointer(&value->as.sum.value, payload)) {
+    value->kind = SOL_INTERPRETER_VALUE_ENUM;
+    value->as.aggregate.definition = option.definition;
+    value->as.aggregate.variant = payload == NULL ? option.none : option.some;
+    if (payload == NULL) return true;
+    value->as.aggregate.fields = calloc(1, sizeof(*value->as.aggregate.fields));
+    if (value->as.aggregate.fields == NULL) {
+        sol_interpreter_value_init(value);
+        return false;
+    }
+    value->as.aggregate.field_count = 1;
+    if (!sol_interpreter_value_clone(&value->as.aggregate.fields[0], payload)) {
         sol_interpreter_value_free(value);
         return false;
     }
@@ -539,7 +539,6 @@ static bool value_metrics(const SolInterpreterValue *value,
                     nodes, text_bytes)) return false;
             }
             break;
-        case SOL_INTERPRETER_VALUE_OPTION:
         case SOL_INTERPRETER_VALUE_RESULT:
             if (value->as.sum.value != NULL
                 && !value_metrics(value->as.sum.value, nodes, text_bytes)) return false;
@@ -875,7 +874,6 @@ static bool value_equal(const SolInterpreterValue *left,
                     &right->as.aggregate.fields[index], supported) || !*supported) return false;
             }
             return true;
-        case SOL_INTERPRETER_VALUE_OPTION:
         case SOL_INTERPRETER_VALUE_RESULT:
             if (left->as.sum.has_value != right->as.sum.has_value
                 || left->as.sum.is_error != right->as.sum.is_error) return false;
@@ -958,17 +956,22 @@ static bool value_matches_type(Interpreter *interpreter,
     const SolIr *ir = interpreter->request->ir;
     if (type_id >= ir->type_count || depth >= 256) return false;
     const SolIrType *type = &ir->types[type_id];
-    if (type->kind == SOL_IR_TYPE_PARAMETER) {
+    /* A type parameter stands for its argument at the same nesting depth;
+       the hop count bounds a parameter that never reaches a type. */
+    for (size_t hops = 0; type->kind == SOL_IR_TYPE_PARAMETER; ++hops) {
+        SolIrTypeId argument = SOL_IR_NONE;
         for (Frame *frame = interpreter->frame; frame != NULL; frame = frame->parent) {
             if (type->definition >= frame->type_parameter_offset
                 && type->definition - frame->type_parameter_offset
                     < frame->type_argument_count) {
-                return value_matches_type(interpreter, value,
-                    frame->type_arguments[type->definition
-                        - frame->type_parameter_offset], self, depth + 1);
+                argument = frame->type_arguments[type->definition
+                    - frame->type_parameter_offset];
+                break;
             }
         }
-        return false;
+        if (argument >= ir->type_count || hops >= 256) return false;
+        type_id = argument;
+        type = &ir->types[type_id];
     }
     if (type->kind == SOL_IR_TYPE_SELF) {
         if (self == NULL || value->kind != self->kind) return false;
@@ -1030,12 +1033,6 @@ static bool value_matches_type(Interpreter *interpreter,
             }
             return true;
         }
-        case SOL_IR_TYPE_OPTION:
-            return value->kind == SOL_INTERPRETER_VALUE_OPTION
-                && (!value->as.sum.has_value
-                    || (value->as.sum.value != NULL && type->argument_count == 1
-                        && value_matches_type(interpreter, value->as.sum.value,
-                            ir->type_ids[type->argument_offset], self, depth + 1)));
         case SOL_IR_TYPE_RESULT:
             if (value->kind != SOL_INTERPRETER_VALUE_RESULT
                 || !value->as.sum.has_value || value->as.sum.value == NULL
@@ -2098,17 +2095,12 @@ static Flow evaluate_call(Interpreter *interpreter,
     }
     Flow output = flow_new(FLOW_ERROR);
     switch (expression->as.call.kind) {
-        case SOL_IR_CALL_BUILTIN_NONE:
-        case SOL_IR_CALL_BUILTIN_SOME:
         case SOL_IR_CALL_BUILTIN_OK:
         case SOL_IR_CALL_BUILTIN_ERR:
             if (new_value(interpreter, expression->span)) {
                 output.kind = FLOW_VALUE;
-                output.value.kind = expression->as.call.kind == SOL_IR_CALL_BUILTIN_NONE
-                    || expression->as.call.kind == SOL_IR_CALL_BUILTIN_SOME
-                    ? SOL_INTERPRETER_VALUE_OPTION : SOL_INTERPRETER_VALUE_RESULT;
-                output.value.as.sum.has_value
-                    = expression->as.call.kind != SOL_IR_CALL_BUILTIN_NONE;
+                output.value.kind = SOL_INTERPRETER_VALUE_RESULT;
+                output.value.as.sum.has_value = true;
                 output.value.as.sum.is_error
                     = expression->as.call.kind == SOL_IR_CALL_BUILTIN_ERR;
                 if (output.value.as.sum.has_value) {
@@ -2865,12 +2857,8 @@ static Flow evaluate(Interpreter *interpreter, SolIrExpressionId expression_id) 
         case SOL_IR_EXPR_PROPAGATE: {
             Flow operand = evaluate(interpreter, expression->as.propagate.operand);
             if (operand.kind != FLOW_VALUE) return operand;
-            if ((operand.value.kind != SOL_INTERPRETER_VALUE_OPTION
-                    && operand.value.kind != SOL_INTERPRETER_VALUE_RESULT)
-                || (operand.value.kind == SOL_INTERPRETER_VALUE_OPTION
-                    && expression->as.propagate.kind != SOL_IR_PROPAGATE_OPTION)
-                || (operand.value.kind == SOL_INTERPRETER_VALUE_RESULT
-                    && expression->as.propagate.kind != SOL_IR_PROPAGATE_RESULT)) {
+            if (operand.value.kind != SOL_INTERPRETER_VALUE_RESULT
+                || expression->as.propagate.kind != SOL_IR_PROPAGATE_RESULT) {
                 sol_interpreter_value_free(&operand.value);
                 diagnostic(interpreter, SOL_INTERPRETER_TYPE_INVARIANT,
                     expression->span, "propagation operand is invalid");
@@ -3161,7 +3149,16 @@ static void host_value_view_free(SolHostValue *value) {
     memset(value, 0, sizeof(*value));
 }
 
+static bool host_value_view_child(
+    const SolIr *ir,
+    const SolInterpreterValue *source,
+    SolHostValue *output,
+    size_t depth
+);
+
+/* A host sees the prelude's Option<T> as SOL_HOST_VALUE_OPTION. */
 static bool host_value_view(
+    const SolIr *ir,
     const SolInterpreterValue *source,
     SolHostValue *output,
     size_t depth
@@ -3185,23 +3182,43 @@ static bool host_value_view(
         case SOL_INTERPRETER_VALUE_UNIT:
             output->kind = SOL_HOST_VALUE_UNIT;
             return true;
-        case SOL_INTERPRETER_VALUE_OPTION:
+        case SOL_INTERPRETER_VALUE_ENUM: {
+            SolIrOption option;
+            if (!sol_ir_prelude_option(ir, &option)
+                || source->as.aggregate.definition != option.definition) return false;
+            output->kind = SOL_HOST_VALUE_OPTION;
+            if (source->as.aggregate.variant == option.none) {
+                return source->as.aggregate.field_count == 0;
+            }
+            return source->as.aggregate.variant == option.some
+                && source->as.aggregate.field_count == 1
+                && host_value_view_child(
+                    ir, &source->as.aggregate.fields[0], output, depth);
+        }
         case SOL_INTERPRETER_VALUE_RESULT:
-            output->kind = source->kind == SOL_INTERPRETER_VALUE_OPTION
-                ? SOL_HOST_VALUE_OPTION : SOL_HOST_VALUE_RESULT;
+            output->kind = SOL_HOST_VALUE_RESULT;
             output->as.sum.is_error = source->as.sum.is_error;
             if (!source->as.sum.has_value) return true;
-            output->as.sum.value = calloc(1, sizeof(*output->as.sum.value));
-            if (output->as.sum.value == NULL
-                || !host_value_view(source->as.sum.value,
-                    (SolHostValue *)output->as.sum.value, depth + 1)) {
-                host_value_view_free(output);
-                return false;
-            }
-            return true;
+            return host_value_view_child(ir, source->as.sum.value, output, depth);
         default:
             return false;
     }
+}
+
+static bool host_value_view_child(
+    const SolIr *ir,
+    const SolInterpreterValue *source,
+    SolHostValue *output,
+    size_t depth
+) {
+    output->as.sum.value = calloc(1, sizeof(*output->as.sum.value));
+    if (output->as.sum.value == NULL
+        || !host_value_view(ir, source,
+            (SolHostValue *)output->as.sum.value, depth + 1)) {
+        host_value_view_free(output);
+        return false;
+    }
+    return true;
 }
 
 static bool host_value_result(
@@ -3238,17 +3255,24 @@ static bool host_value_result(
             if (source->kind != SOL_HOST_VALUE_UNIT) return false;
             output->kind = SOL_INTERPRETER_VALUE_UNIT;
             return true;
-        case SOL_IR_TYPE_OPTION: {
-            if (source->kind != SOL_HOST_VALUE_OPTION || source->as.sum.is_error
-                || type->argument_count != 1) return false;
-            output->kind = SOL_INTERPRETER_VALUE_OPTION;
-            output->as.sum.has_value = source->as.sum.value != NULL;
-            output->as.sum.is_error = false;
+        case SOL_IR_TYPE_NOMINAL: {
+            SolIrOption option;
+            SolIrTypeId payload = SOL_IR_NONE;
+            if (!sol_ir_prelude_option(ir, &option)
+                || !sol_ir_type_option_payload(ir, type_id, &payload)
+                || source->kind != SOL_HOST_VALUE_OPTION || source->as.sum.is_error) {
+                return false;
+            }
+            output->kind = SOL_INTERPRETER_VALUE_ENUM;
+            output->as.aggregate.definition = option.definition;
+            output->as.aggregate.variant = source->as.sum.value == NULL
+                ? option.none : option.some;
             if (source->as.sum.value == NULL) return true;
-            output->as.sum.value = calloc(1, sizeof(*output->as.sum.value));
-            return output->as.sum.value != NULL
-                && host_value_result(ir, ir->type_ids[type->argument_offset],
-                    source->as.sum.value, output->as.sum.value, depth + 1);
+            output->as.aggregate.fields = calloc(1, sizeof(*output->as.aggregate.fields));
+            if (output->as.aggregate.fields == NULL) return false;
+            output->as.aggregate.field_count = 1;
+            return host_value_result(ir, payload, source->as.sum.value,
+                &output->as.aggregate.fields[0], depth + 1);
         }
         case SOL_IR_TYPE_RESULT: {
             if (source->kind != SOL_HOST_VALUE_RESULT || source->as.sum.value == NULL
@@ -3268,13 +3292,17 @@ static bool host_value_result(
     }
 }
 
+/* Releases the containers of a converted host result; its text is the host's. */
 static void host_borrowed_result_free(SolInterpreterValue *value) {
     if (value == NULL) return;
-    if ((value->kind == SOL_INTERPRETER_VALUE_OPTION
-            || value->kind == SOL_INTERPRETER_VALUE_RESULT)
-        && value->as.sum.value != NULL) {
+    if (value->kind == SOL_INTERPRETER_VALUE_RESULT && value->as.sum.value != NULL) {
         host_borrowed_result_free(value->as.sum.value);
         free(value->as.sum.value);
+    } else if (value->kind == SOL_INTERPRETER_VALUE_ENUM) {
+        for (size_t index = 0; index < value->as.aggregate.field_count; ++index) {
+            host_borrowed_result_free(&value->as.aggregate.fields[index]);
+        }
+        free(value->as.aggregate.fields);
     }
     sol_interpreter_value_init(value);
 }
@@ -3317,7 +3345,7 @@ static bool host_registry_dispatch(
     if (views == NULL && argument_count != 0) return false;
     bool valid = true;
     for (size_t index = 0; index < argument_count; ++index) {
-        if (!host_value_view(&arguments[index], &views[index], 0)) {
+        if (!host_value_view(ir, &arguments[index], &views[index], 0)) {
             valid = false;
             break;
         }

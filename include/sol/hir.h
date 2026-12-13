@@ -28,7 +28,6 @@ typedef enum {
     SOL_TYPE_BUILTIN_INT64,
     SOL_TYPE_BUILTIN_BOOL,
     SOL_TYPE_BUILTIN_TEXT,
-    SOL_TYPE_BUILTIN_OPTION,
     SOL_TYPE_BUILTIN_RESULT,
 } SolTypeBuiltin;
 
@@ -100,8 +99,6 @@ typedef enum {
 typedef enum {
     SOL_BUILTIN_OK,
     SOL_BUILTIN_ERR,
-    SOL_BUILTIN_SOME,
-    SOL_BUILTIN_NONE,
 } SolBuiltin;
 
 typedef struct {

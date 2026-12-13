@@ -16,7 +16,6 @@ typedef enum {
     SOL_INTERPRETER_VALUE_TUPLE,
     SOL_INTERPRETER_VALUE_RECORD,
     SOL_INTERPRETER_VALUE_ENUM,
-    SOL_INTERPRETER_VALUE_OPTION,
     SOL_INTERPRETER_VALUE_RESULT,
     SOL_INTERPRETER_VALUE_DISTINCT,
     SOL_INTERPRETER_VALUE_CAPABILITY,
@@ -221,7 +220,8 @@ bool sol_interpreter_value_bool(SolInterpreterValue *value, bool boolean);
 bool sol_interpreter_value_text(SolInterpreterValue *value,
     const char *bytes, size_t length);
 bool sol_interpreter_value_unit(SolInterpreterValue *value);
-bool sol_interpreter_value_option(SolInterpreterValue *value,
+/* A value of the prelude's Option in ir: `some(payload)`, or `none` for NULL. */
+bool sol_interpreter_value_option(SolInterpreterValue *value, const SolIr *ir,
     const SolInterpreterValue *payload);
 bool sol_interpreter_value_result(SolInterpreterValue *value, bool is_error,
     const SolInterpreterValue *payload);
