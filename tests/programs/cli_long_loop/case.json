@@ -1,0 +1,27 @@
+{
+  "program": "long_loop.sol",
+  "runs": [
+    {
+      "name": "default_budget",
+      "status": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "interpreter_step_limit",
+      "max_steps": 1000,
+      "interpreter_only": true,
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-STEP-LIMIT] cli_long_loop/long_loop.sol:8:18: step limit exceeded\n"
+    },
+    {
+      "name": "exact_budgets",
+      "max_steps": 1000000,
+      "max_depth": 1,
+      "status": 0,
+      "stdout": "",
+      "stderr": ""
+    }
+  ]
+}

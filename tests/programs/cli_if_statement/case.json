@@ -1,0 +1,11 @@
+{
+  "program": "if_statement.sol",
+  "runs": [
+    {
+      "name": "runs",
+      "status": 101,
+      "stdout": "",
+      "stderr": ""
+    }
+  ]
+}

@@ -515,6 +515,14 @@ static bool reject(SolInterpreterResult *result, const char *message) {
 }
 
 /*
+ * Engine fuel granted per interpreter step. Fuel counts Wasm instructions, and
+ * compiled Sol runs about five to eleven of them per interpreter step, so this
+ * rate lets a program that fits a step budget in the interpreter fit it here
+ * too while still stopping a runaway loop.
+ */
+#define FUEL_PER_STEP 16u
+
+/*
  * Runs the compiled entry and translates the outcome into the interpreter's
  * result shape: a value, or a diagnostic with the failure's code, location
  * and message. Of the limits, the call depth is enforced by the module and
@@ -568,7 +576,8 @@ static bool execute(const SolWasmCliProgram *program, const SolValidatedIr *vali
         .imports = imports,
         .import_count = import_count,
         .call_depth_limit = call_depth,
-        .fuel = limited ? (uint64_t)limits->steps : 0,
+        .fuel = !limited ? 0 : limits->steps > UINT64_MAX / FUEL_PER_STEP
+            ? UINT64_MAX : (uint64_t)limits->steps * FUEL_PER_STEP,
         .stack_bytes = frames > (SIZE_MAX - 65536) / program->module.frame_bytes
             ? SIZE_MAX : frames * program->module.frame_bytes + 65536,
     };

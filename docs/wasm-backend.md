@@ -140,9 +140,12 @@ on the stack one call level needs, and the host runs the module on a thread
 whose stack is sized from that bound and the limit.
 
 Step limits are not compiled into the module. The host enforces `--max-steps`
-with engine fuel, which counts Wasm instructions rather than interpreter steps,
-so the two back ends stop at different points and a fuel failure is reported at
-the entry point rather than at the expression that exhausted it.
+with engine fuel, which counts Wasm instructions rather than interpreter steps.
+`sol run --wasm` grants 16 units of fuel per step, enough that a program within
+its step budget in the interpreter is within it here as well; a runaway program
+still stops, but at a different point than in the interpreter, and the failure
+is reported at the entry point rather than at the expression that exhausted
+the budget.
 
 ## Host interface
 
