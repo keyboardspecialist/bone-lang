@@ -368,6 +368,91 @@ in source order among themselves.
 - `sol fmt`, `sol show`, `sol patch` and `sol merge` handle the new syntax
   like any other.
 
+## Next revision
+
+**Status: agreed in outline, syntax awaiting sign-off, not implemented.** Three
+changes decided after writing real programs with the first version. Nothing
+above this section changes until they are built.
+
+### Conditioned `fails` lines are guards
+
+Today a `fails` line with `when` is checked against what the body does, so the
+body has to repeat the guard and every condition has to be safe to evaluate on
+every call. Instead, a conditioned line *is* the guard:
+
+```sol
+function withdraw(account: inout Account, amount: Int64) -> Int64
+effects { fails<AccountError> }
+requires { amount > 0 }
+ensures { account.balance == old(account.balance) - amount }
+fails {
+    AccountError.frozen when account.frozen
+    AccountError.overdrawn(amount - account.balance) when account.balance < amount
+}
+{
+    account.balance -= amount
+    return account.balance
+}
+```
+
+- A conditioned line is `<error expression> when <condition>`. The error
+  expression is what would follow `fail`: a pure expression of one of the
+  function's declared error types. It replaces the pattern the first version
+  wrote there.
+- On entry, after `requires`, the lines are tried in written order. The first
+  one whose condition is true makes the function fail with that line's error,
+  before the body runs. Later conditions are not evaluated, so a line may rely
+  on every earlier condition being false
+  (`no_units when units == 0` followed by `expensive when total / units > 100`).
+- A line without `when` stays a pattern, as today: the body may fail with an
+  error that matches it. When a `fails` block is present, every error the body
+  raises must match one of these lines; an error the block does not allow is
+  still a contract violation.
+- Conditions and error expressions are pure, are evaluated in the state
+  `requires` sees, and cannot use `old(…)` or `result`.
+- The two violation kinds about conditions ("returned although the condition
+  held", "failed although the condition did not hold") disappear, because both
+  are now true by construction. The contract view shows exactly when a
+  function fails and with what.
+
+### Binding a whole error
+
+A `recover` arm may bind the entire error value by naming its type:
+
+```sol
+return try reserve(sku, count) recover {
+    out_of_stock(_) => 0
+    other: InventoryError => { fail other }
+}
+```
+
+- `name: Type => …` matches every error of that type not matched by an
+  earlier arm and binds it. It makes re-raising the rest of an enum one line,
+  and makes scalar errors readable (`message: Text => …`).
+- The bare type name without a binding remains a type test, as today.
+- Exhaustiveness per error type is unchanged; a typed binding completes it.
+
+### A success arm
+
+A `recover` block may also have an arm for the call's result, written the same
+way with the call's result type. When it is present, the arms no longer have
+to produce the call's result type: every arm, success and error, produces one
+common type, which is the type of the whole expression.
+
+```sol
+let worked = try parse(text) recover {
+    value: Int64 => true
+    ParseError => false
+}
+```
+
+- `name: ResultType => …` binds the result; `ResultType => …` ignores it.
+- Without a success arm the rules are as today: a successful call's value is
+  the value of the expression and every arm produces that type.
+- Error types that no arm mentions still propagate.
+- If the call's result type is also one of its error types, an arm naming that
+  type is ambiguous and is rejected; give the error its own type.
+
 ## Not in the first version
 
 - A block form that recovers from several calls at once.

@@ -292,18 +292,19 @@ Exact `handle … with` handlers stay until capability interfaces land
 Named arguments are decided: they must be written in declaration order; the
 change is in step 11.
 
-Failure, open design questions for the owner, from writing real programs with
-it (no syntax proposed):
+Failure, next revision (decided by the owner; the syntax is written in
+[docs/failure.md](docs/failure.md) under "Next revision" and awaits sign-off;
+built after step 11, which rewrites the same files):
 
-- The rule "if any `fails` condition held on entry, the function must not
-  return normally" makes a `fails` block restate the body's guards, and each
-  condition must guard itself against its own traps (it is evaluated on every
-  call).
-- There is no partial recovery within one error enum: a `recover` block that
-  handles one variant must re-raise every other variant by hand.
-- There is no way to ask "did this call fail?" without recovering into a
-  sentinel value, and an `Int64` or `Text` error can be recognized in
-  `recover` but its value cannot be read.
+- Conditioned `fails` lines become guards: `<error> when <condition>` makes
+  the function fail on entry, in written order, so the body no longer restates
+  the condition and a later condition may rely on the earlier ones being
+  false.
+- A `recover` arm may bind a whole error by type (`other: InventoryError`),
+  which makes re-raising the rest of an enum one line and scalar errors
+  readable.
+- A `recover` block may have a success arm on the call's result type, so a
+  failing call can be turned into a value of another type without a sentinel.
 
 Failure, known gaps ([docs/failure.md](docs/failure.md)):
 
