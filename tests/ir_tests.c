@@ -3596,12 +3596,14 @@ static void test_recursive_pattern_ir_and_guards(void) {
 static void test_recursive_uninhabited_ir_coverage(void) {
     static const char source[] =
         "module recursive_uninhabited_ir\n"
-        "enum Loop { next(value: Loop) }\n"
-        "enum First { second(value: Second) }\n"
+        "enum Never {}\n"
+        "enum Loop { stop(never: Never), next(value: Loop) }\n"
+        "enum First { stop(never: Never), second(value: Second) }\n"
         "enum Second { first(value: First) }\n"
         "record Holder { value: Nested }\n"
-        "enum Nested { tuple(value: (Nested, Bool)), boxed(value: Holder) }\n"
-        "enum Generic<T> { next(value: Generic<T>) }\n"
+        "enum Nested { stop(never: Never), tuple(value: (Nested, Bool)), "
+            "boxed(value: Holder) }\n"
+        "enum Generic<T> { stop(never: Never), next(value: Generic<T>) }\n"
         "enum List { nil, cons(value: List) }\n"
         "function direct(value: Loop) -> Int64 { return match value {} }\n"
         "function mutual(value: First) -> Int64 { return match value {} }\n"
@@ -3625,7 +3627,8 @@ static void test_recursive_uninhabited_ir_coverage(void) {
 
     CHECK(compile_ir(&compilation,
         "module malformed_recursive_coverage\n"
-        "enum Loop { next(value: Loop) }\n"
+        "enum Never {}\n"
+        "enum Loop { stop(never: Never), next(value: Loop) }\n"
         "function direct(value: Loop) -> Int64 { return match value {} }\n"
         "function boolean(value: Bool) -> Bool { return value }\n"));
     SolIrTypeId bool_type = SOL_IR_NONE;

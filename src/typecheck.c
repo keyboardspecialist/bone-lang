@@ -10130,6 +10130,215 @@ static void sol_type_function_bodies(SolTypeChecker *checker) {
     free(ends);
 }
 
+/*
+ * Whether a declared type has a finite value. A record needs a value of every
+ * field; an enum needs one variant whose payload it can supply (an enum with
+ * no variants is deliberately empty and is not judged here); a distinct or
+ * refined type needs a value of its representation. A generic type is judged
+ * once for each combination of "this type argument has a value", so
+ * `Option<Node>` has one whatever `Node` is, and `Box<Node>` only if `Node`
+ * has. The answers are the least fixed point: a type that needs a value of
+ * itself before one can exist has none.
+ */
+typedef struct {
+    SolDefId definition;
+    uint64_t arguments;
+    bool has_value;
+} SolTypeValueFact;
+
+typedef struct {
+    SolTypeValueFact *items;
+    size_t count;
+    size_t capacity;
+} SolTypeValueFacts;
+
+static bool sol_type_declares_values(const SolTypeChecker *checker, SolDefId definition) {
+    if (definition >= checker->syntax->item_count) return false;
+    SolItemKind kind = checker->syntax->items[definition].kind;
+    return kind == SOL_ITEM_RECORD || kind == SOL_ITEM_ENUM || kind == SOL_ITEM_TYPE;
+}
+
+/* The current answer for a definition under an argument mask; a fact met for
+   the first time starts as "no value" and is settled by the iteration. */
+static bool sol_type_value_fact(
+    SolTypeChecker *checker, SolTypeValueFacts *facts, SolDefId definition, uint64_t arguments
+) {
+    for (size_t index = 0; index < facts->count; ++index) {
+        if (facts->items[index].definition == definition
+            && facts->items[index].arguments == arguments) {
+            return facts->items[index].has_value;
+        }
+    }
+    if (facts->count == facts->capacity) {
+        size_t capacity = facts->capacity == 0 ? 64 : facts->capacity * 2;
+        SolTypeValueFact *grown = capacity > SIZE_MAX / sizeof(*grown)
+            ? NULL : realloc(facts->items, capacity * sizeof(*grown));
+        if (grown == NULL) {
+            checker->allocation_failed = true;
+            return true;
+        }
+        facts->items = grown;
+        facts->capacity = capacity;
+    }
+    facts->items[facts->count++] = (SolTypeValueFact){definition, arguments, false};
+    return false;
+}
+
+static bool sol_type_has_value(
+    SolTypeChecker *checker,
+    SolTypeValueFacts *facts,
+    SolType type,
+    SolDefId owner,
+    uint64_t owner_arguments,
+    size_t depth
+) {
+    if (depth >= 64) return true;
+    if (type.kind == SOL_TYPE_PARAMETER) {
+        SolTypeParameterId parameter = checker->syntax->items[owner].first_type_parameter;
+        for (size_t ordinal = 0; ordinal < 64 && parameter != SOL_AST_NONE
+            && parameter < checker->syntax->type_parameter_count; ++ordinal) {
+            if (parameter == type.definition) {
+                return (owner_arguments >> ordinal & 1u) != 0;
+            }
+            parameter = checker->syntax->type_parameters[parameter].next;
+        }
+        return true;
+    }
+    if (type.kind == SOL_TYPE_NOMINAL) {
+        return !sol_type_declares_values(checker, type.definition)
+            || sol_type_value_fact(checker, facts, type.definition, UINT64_MAX);
+    }
+    if (type.kind != SOL_TYPE_APPLICATION) return true;
+    const SolTypeApplication *application = sol_type_application(checker->types, type);
+    const SolType *arguments = NULL;
+    size_t count = 0;
+    if (application == NULL || !sol_type_application_arguments(
+            checker->types, type, &arguments, &count)) return true;
+    bool tuple = application->constructor == SOL_TYPE_CONSTRUCTOR_TUPLE;
+    uint64_t mask = UINT64_MAX;
+    for (size_t index = 0; index < count; ++index) {
+        if (sol_type_has_value(checker, facts, arguments[index], owner,
+                owner_arguments, depth + 1)) continue;
+        if (tuple) return false;
+        if (index < 64) mask &= ~((uint64_t)1 << index);
+    }
+    return tuple || !sol_type_declares_values(checker, application->definition)
+        || sol_type_value_fact(checker, facts, application->definition, mask);
+}
+
+static bool sol_type_fields_have_values(
+    SolTypeChecker *checker, SolTypeValueFacts *facts, SolFieldId field,
+    const SolTypeValueFact *fact
+) {
+    size_t traversed = 0;
+    while (field != SOL_AST_NONE) {
+        if (field >= checker->syntax->field_count
+            || traversed++ >= checker->syntax->field_count) return true;
+        SolType type = sol_type_from_id(checker, checker->syntax->fields[field].type);
+        if (!sol_type_has_value(checker, facts, type, fact->definition,
+                fact->arguments, 0)) return false;
+        field = checker->syntax->fields[field].next;
+    }
+    return true;
+}
+
+static bool sol_type_definition_has_value(
+    SolTypeChecker *checker, SolTypeValueFacts *facts, SolTypeValueFact fact
+) {
+    const SolSyntaxItem *item = &checker->syntax->items[fact.definition];
+    if (item->kind == SOL_ITEM_RECORD) {
+        return sol_type_fields_have_values(checker, facts, item->first_field, &fact);
+    }
+    if (item->kind == SOL_ITEM_TYPE) {
+        const SolTypeRepresentation *representation
+            = sol_type_representation(checker->types, fact.definition);
+        return representation == NULL || sol_type_has_value(checker, facts,
+            representation->representation, fact.definition, fact.arguments, 0);
+    }
+    SolVariantId variant = item->first_variant;
+    size_t traversed = 0;
+    while (variant != SOL_AST_NONE) {
+        if (variant >= checker->syntax->variant_count
+            || traversed++ >= checker->syntax->variant_count) return true;
+        if (sol_type_fields_have_values(checker, facts,
+                checker->syntax->variants[variant].first_field, &fact)) return true;
+        variant = checker->syntax->variants[variant].next;
+    }
+    return item->first_variant == SOL_AST_NONE;
+}
+
+/* Whether a field in the list holds the definition, through any type. */
+static bool sol_type_fields_reach(
+    SolTypeChecker *checker, SolFieldId field, SolDefId target, unsigned char *expanded
+) {
+    for (size_t traversed = 0; field < checker->syntax->field_count
+        && traversed < checker->syntax->field_count; ++traversed) {
+        memset(expanded, 0, checker->syntax->item_count);
+        if (sol_type_representation_reaches(checker,
+                sol_type_from_id(checker, checker->syntax->fields[field].type),
+                target, 0, expanded)) return true;
+        field = checker->syntax->fields[field].next;
+    }
+    return false;
+}
+
+/* Rejects a record, or an enum with no base case, that contains itself. */
+static void sol_type_reject_valueless_types(SolTypeChecker *checker) {
+    const SolSyntaxTree *syntax = checker->syntax;
+    SolTypeValueFacts facts = {0};
+    for (SolDefId item = 0; item < syntax->item_count; ++item) {
+        if (sol_type_declares_values(checker, item)) {
+            sol_type_value_fact(checker, &facts, item, UINT64_MAX);
+        }
+    }
+    /* Facts only ever change from "no value" to "has a value", and the facts
+       one definition can ask for are bounded by its type parameters. */
+    size_t limit = syntax->item_count * 16 + 1024;
+    for (bool changed = true; changed && !checker->allocation_failed;) {
+        changed = false;
+        for (size_t index = 0; index < facts.count && facts.count <= limit; ++index) {
+            if (facts.items[index].has_value) continue;
+            bool has_value = sol_type_definition_has_value(
+                checker, &facts, facts.items[index]);
+            if (has_value) {
+                facts.items[index].has_value = true;
+                changed = true;
+            }
+        }
+    }
+    unsigned char *expanded = syntax->item_count == 0 || facts.count > limit
+        ? NULL : calloc(syntax->item_count, 1);
+    if (syntax->item_count != 0 && facts.count <= limit && expanded == NULL) {
+        checker->allocation_failed = true;
+    }
+    for (SolDefId definition = 0; expanded != NULL
+        && definition < syntax->item_count; ++definition) {
+        const SolSyntaxItem *item = &syntax->items[definition];
+        if ((item->kind != SOL_ITEM_RECORD && item->kind != SOL_ITEM_ENUM)
+            || sol_type_value_fact(checker, &facts, definition, UINT64_MAX)) continue;
+        /* Report the types on the cycle, not those that merely hold one. */
+        bool contains_itself = sol_type_fields_reach(
+            checker, item->first_field, definition, expanded);
+        SolVariantId variant = item->first_variant;
+        for (size_t traversed = 0; !contains_itself && variant < syntax->variant_count
+            && traversed < syntax->variant_count; ++traversed) {
+            contains_itself = sol_type_fields_reach(checker,
+                syntax->variants[variant].first_field, definition, expanded);
+            variant = syntax->variants[variant].next;
+        }
+        if (!contains_itself) continue;
+        sol_type_error(checker, "SOL-TYPE-031", item->name,
+            item->kind == SOL_ITEM_RECORD
+                ? "a record cannot contain itself, directly or through other "
+                  "types: no value of it could exist; put the recursion in an "
+                  "enum variant that has an alternative"
+                : "every variant of this enum contains the enum itself, so no "
+                  "value of it could exist; add a variant that does not");
+    }
+    free(expanded);
+    free(facts.items);
+}
+
 bool sol_type_check(
     const SolSource *source,
     const SolSyntaxTree *syntax,
@@ -10455,6 +10664,7 @@ bool sol_type_check(
             );
         }
     }
+    sol_type_reject_valueless_types(&checker);
     for (SolTypeId type_id = 0; type_id < syntax->type_count; ++type_id) {
         SolType type = checker.types->declared_types[type_id];
         if (type.kind == SOL_TYPE_APPLICATION

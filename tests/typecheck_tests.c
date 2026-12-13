@@ -1055,12 +1055,14 @@ static void test_recursive_pattern_semantics(void) {
 static void test_recursive_uninhabited_match_domains(void) {
     static const char valid[] =
         "module recursive_uninhabited\n"
-        "enum Loop { next(value: Loop) }\n"
-        "enum First { second(value: Second) }\n"
+        "enum Never {}\n"
+        "enum Loop { stop(never: Never), next(value: Loop) }\n"
+        "enum First { stop(never: Never), second(value: Second) }\n"
         "enum Second { first(value: First) }\n"
         "record Holder { value: Nested }\n"
-        "enum Nested { tuple(value: (Nested, Bool)), boxed(value: Holder) }\n"
-        "enum Generic<T> { next(value: Generic<T>) }\n"
+        "enum Nested { stop(never: Never), tuple(value: (Nested, Bool)), "
+            "boxed(value: Holder) }\n"
+        "enum Generic<T> { stop(never: Never), next(value: Generic<T>) }\n"
         "enum List { nil, cons(value: List) }\n"
         "function direct(value: Loop) -> Int64 { return match value {} }\n"
         "function mutual(value: First) -> Int64 { return match value {} }\n"
@@ -1092,7 +1094,8 @@ static void test_recursive_uninhabited_match_domains(void) {
 
     static const char impossible_arm[] =
         "module impossible_recursive_arm\n"
-        "enum Loop { next(value: Loop) }\n"
+        "enum Never {}\n"
+        "enum Loop { stop(never: Never), next(value: Loop) }\n"
         "function bad(value: Loop) -> Int64 { return match value { next(_) => 0 } }\n";
     CHECK(compile_source(&compilation, impossible_arm));
     CHECK(has_diagnostic(&compilation, "SOL-MATCH-001"));
@@ -1102,6 +1105,41 @@ static void test_recursive_uninhabited_match_domains(void) {
             "structurally unreachable") != NULL;
     }
     CHECK(unreachable);
+    free_compilation(&compilation);
+}
+
+static void test_types_that_contain_themselves(void) {
+    TestCompilation compilation;
+    /* No value of these could exist: each needs one of itself first. */
+    static const char *const rejected[] = {
+        "module direct\nrecord Node { value: Int64, next: Node }\n",
+        "module through_record\nrecord A { b: B }\nrecord B { a: A }\n",
+        "module through_tuple\nrecord Node { pair: (Int64, Node) }\n",
+        "module through_generic\nrecord Box<T> { value: T }\n"
+            "record Node { inner: Box<Node> }\n",
+        "module no_base_case\nenum Chain { link(rest: Chain), "
+            "pair(left: Chain, right: Int64) }\n",
+    };
+    for (size_t index = 0; index < sizeof(rejected) / sizeof(rejected[0]); ++index) {
+        CHECK(compile_source(&compilation, rejected[index]));
+        CHECK(has_diagnostic(&compilation, "SOL-TYPE-031"));
+        free_compilation(&compilation);
+    }
+    /* A type that merely holds such a type is not reported a second time. */
+    CHECK(compile_source(&compilation,
+        "module holder\nrecord Node { next: Node }\nrecord Holder { node: Node }\n"));
+    CHECK(compilation.diagnostics.count == 1
+        && strcmp(compilation.diagnostics.items[0].code, "SOL-TYPE-031") == 0);
+    free_compilation(&compilation);
+    /* Recursion through a variant with an alternative has values. */
+    CHECK(compile_source(&compilation,
+        "module legal\n"
+        "enum List { nil, cons(head: Int64, tail: List) }\n"
+        "record Box<T> { value: T }\n"
+        "record Tree { left: Option<Tree>, right: Option<Box<Tree>>, list: List }\n"
+        "enum Rose<T> { leaf(value: T), node(children: Box<Rose<T>>) }\n"
+        "enum Never {}\nrecord Empty { never: Never }\n"));
+    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
     free_compilation(&compilation);
 }
 
@@ -2732,6 +2770,7 @@ int main(void) {
     test_invalid_match();
     test_recursive_pattern_semantics();
     test_recursive_uninhabited_match_domains();
+    test_types_that_contain_themselves();
     test_nested_bare_enum_variant_ambiguity();
     test_invalid_enum_constructor();
     test_capability_operation_calls();
