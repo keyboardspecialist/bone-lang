@@ -190,12 +190,6 @@ static BinaryenExpressionRef scalar_drop(BinaryenModuleRef m, BinaryenExpression
 static BinaryenExpressionRef scalar_return(BinaryenModuleRef m, BinaryenExpressionRef value) {
     return scalar_node_reserve() ? scalar_node_finish(BinaryenReturn(m, value)) : NULL;
 }
-static BinaryenExpressionRef scalar_load(BinaryenModuleRef m, uint32_t bytes,
-    bool signed_, uint32_t offset, uint32_t align, BinaryenType type,
-    BinaryenExpressionRef pointer, const char *memory) {
-    return scalar_node_reserve() ? scalar_node_finish(BinaryenLoad(m, bytes, signed_,
-        offset, align, type, pointer, memory)) : NULL;
-}
 static BinaryenExpressionRef scalar_store(BinaryenModuleRef m, uint32_t bytes,
     uint32_t offset, uint32_t align, BinaryenExpressionRef pointer,
     BinaryenExpressionRef value, BinaryenType type, const char *memory) {
@@ -217,7 +211,6 @@ static BinaryenExpressionRef scalar_store(BinaryenModuleRef m, uint32_t bytes,
 #define BinaryenGlobalSet scalar_global_set
 #define BinaryenDrop scalar_drop
 #define BinaryenReturn scalar_return
-#define BinaryenLoad scalar_load
 #define BinaryenStore scalar_store
 
 static void diagnostic(SolDiagnostics *diagnostics, const char *message) {
@@ -454,14 +447,19 @@ typedef struct {
     size_t image, block, statement;
 } ScalarGuard;
 
-/* Identity of the only Text value scalar emission may discharge.  This does
- * not make Text a scalar recipe: all exceptions must match these exact IDs. */
+/* These exact operands are discharged by their own terminal operation, not
+ * materialized as guest Text. Entries are sorted by materialized block. */
 typedef struct {
-    bool present;
-    size_t image, block, statement, instruction, value, division;
+    size_t image, block, instruction, value;
     const uint8_t *bytes;
     size_t length;
+    const SolMirRuntimeCleanupTransition *failure;
 } ScalarPanicLiteral;
+
+typedef struct {
+    ScalarPanicLiteral *sites;
+    size_t count, detail_offset;
+} ScalarPanics;
 
 /* Private, stack-only identity for the one supported inout call.  It is not a
  * catalog record: changing those records changes the legacy work quota. */
@@ -480,12 +478,23 @@ typedef struct {
     size_t count;
     ScalarRequires entries[2];
     ScalarGuard guard;
-    ScalarPanicLiteral panic;
+    ScalarPanics panics;
     ScalarInout inout;
     ScalarRecursion recursion;
     int64_t max_steps;
     size_t *step_ranks;
 } ScalarContracts;
+
+static const ScalarPanicLiteral *scalar_panic_at(const ScalarPanics *panics, size_t block) {
+    size_t left = 0, right = panics->count;
+    while (left < right) {
+        size_t mid = left + (right - left) / 2;
+        if (panics->sites[mid].block < block) left = mid + 1;
+        else right = mid;
+    }
+    return left < panics->count && panics->sites[left].block == block
+        ? &panics->sites[left] : NULL;
+}
 
 /* Called after complete lowered-owner validation.  All exceptional admission
  * below is keyed to these identities, never merely to exclusive access. */
@@ -1644,9 +1653,7 @@ static bool scalar_contracts(const SolWasmScalarBuildRequest *request, ScalarCon
     return !set->inout.present || scalar_inout_bodies(request, set, pre, post);
 }
 
-/* Owner validation is deliberately the first dereference after request shape
- * checks.  It authenticates the exact P3.6 chain; the backend never accepts a
- * materialization or any predecessor as a substitute input. */
+/* Separate code-12 unreachable profile. Literal panic is not a guard. */
 static bool scalar_guard(const SolWasmScalarBuildRequest *request, ScalarContracts *contracts) {
     const SolMirRuntimeLoweredProgram *owner = request->program;
     const SolMirRuntimeConventions *c = owner->conventions;
@@ -1656,30 +1663,22 @@ static bool scalar_guard(const SolWasmScalarBuildRequest *request, ScalarContrac
     const SolIr *ir = concrete->program.ir;
     size_t terminal = SOL_MIR_RUNTIME_NONE;
     for (size_t i = 0; i < m->block_count; ++i) {
-        if (m->blocks[i].terminator.kind != SOL_MIR_TERM_UNREACHABLE
-            && m->blocks[i].terminator.kind != SOL_MIR_TERM_PANIC) continue;
+        if (m->blocks[i].terminator.kind != SOL_MIR_TERM_UNREACHABLE) continue;
         if (terminal != SOL_MIR_RUNTIME_NONE) return false;
         terminal = i;
     }
     if (terminal == SOL_MIR_RUNTIME_NONE) return true;
-    bool pair = c->call_count == 1 && owner->call_count == 1
-        && m->blocks[terminal].terminator.kind == SOL_MIR_TERM_PANIC;
     if (contracts->count != 0 || o->snapshot_count != 0
-        || c->call_count != (pair ? 1u : 0u) || owner->call_count != (pair ? 1u : 0u)
-        || c->entry_count != 1 || concrete->linkage.callable_count != (pair ? 2u : 1u)
-        || m->image_count != (pair ? 2u : 1u) || m->block_count != (pair ? 6u : 3u)
+        || c->call_count != 0 || owner->call_count != 0
+        || c->entry_count != 1 || concrete->linkage.callable_count != 1
+        || m->image_count != 1 || m->block_count != 3
         || c->entries[0].callable >= concrete->linkage.callable_count
         || c->entries[0].signature >= c->signature_count) return false;
     const SolMirRuntimeSignature *sig = &c->signatures[c->entries[0].signature];
     if (sig->slots.count != 2 || !sol_mir_runtime_signature_is_owned_i64_scalars(c, sig)) return false;
-    size_t image_id = pair && c->calls[0].internal < concrete->linkage.callable_count
-        ? concrete->linkage.callables[c->calls[0].internal].instance
-        : concrete->linkage.callables[c->entries[0].callable].instance;
-    if (pair && (c->calls[0].internal >= concrete->linkage.callable_count
-        || c->calls[0].internal == c->entries[0].callable)) return false;
+    size_t image_id = concrete->linkage.callables[c->entries[0].callable].instance;
     if (image_id >= m->image_count) return false;
     const SolMirMaterializedImage *image = &m->images[image_id];
-    bool panic = m->blocks[terminal].terminator.kind == SOL_MIR_TERM_PANIC;
     if (image->blocks.count != 3 || image->entry >= m->block_count
         || image->source_callable >= ir->callable_count || terminal >= owner->image_block_count)
         return false;
@@ -1707,36 +1706,25 @@ static bool scalar_guard(const SolWasmScalarBuildRequest *request, ScalarContrac
     size_t statement = ir->statement_ids[fallback->as.block.statements.offset];
     if (statement >= ir->statement_count) return false;
     const SolIrStatement *unreachable = &ir->statements[statement];
-    size_t obligation_id = SOL_MIR_RUNTIME_NONE;
-    if (!panic) {
-        if (unreachable->kind != SOL_IR_STATEMENT_UNREACHABLE
-            || unreachable->unreachable_obligations.count != 1
-            || unreachable->unreachable_obligations.offset >= ir->unreachable_obligation_count) return false;
-        obligation_id = unreachable->unreachable_obligations.offset;
-        const SolIrUnreachableObligation *obligation = &ir->unreachable_obligations[obligation_id];
-        if (obligation->id != obligation_id || obligation->statement != statement
-            || obligation->callable != image->source_callable || obligation->proof >= ir->expression_count
-            || obligation->proof_type >= ir->type_count || ir->types[obligation->proof_type].kind != SOL_IR_TYPE_BOOL)
-            return false;
-        const SolIrExpression *proof = &ir->expressions[obligation->proof];
-        if (proof->kind == SOL_IR_EXPR_BLOCK) {
-            if (proof->as.block.statements.count != 1
-                || proof->as.block.statements.offset >= ir->statement_id_count) return false;
-            size_t s = ir->statement_ids[proof->as.block.statements.offset];
-            if (s >= ir->statement_count || ir->statements[s].kind != SOL_IR_STATEMENT_EXPRESSION
-                || ir->statements[s].expression >= ir->expression_count) return false;
-            proof = &ir->expressions[ir->statements[s].expression];
-        }
-        if (proof->kind != SOL_IR_EXPR_BOOL || !proof->as.boolean) return false;
-    } else if (unreachable->kind != SOL_IR_STATEMENT_PANIC
-        || unreachable->expression >= ir->expression_count
-        || ir->expressions[unreachable->expression].kind != SOL_IR_EXPR_STRING
-        || ir->expressions[unreachable->expression].as.string == NULL
-        || callable->effects.count != 1 || callable->effects.offset >= ir->effect_count
-        || callable->effect_parameter != SOL_IR_NONE
-        || ir->effects[callable->effects.offset].authority_kind != SOL_IR_AUTHORITY_NONE
-        || ir->effects[callable->effects.offset].name == NULL
-        || strcmp(ir->effects[callable->effects.offset].name, "panic") != 0) return false;
+    if (unreachable->kind != SOL_IR_STATEMENT_UNREACHABLE
+        || unreachable->unreachable_obligations.count != 1
+        || unreachable->unreachable_obligations.offset >= ir->unreachable_obligation_count) return false;
+    size_t obligation_id = unreachable->unreachable_obligations.offset;
+    const SolIrUnreachableObligation *obligation = &ir->unreachable_obligations[obligation_id];
+    if (obligation->id != obligation_id || obligation->statement != statement
+        || obligation->callable != image->source_callable || obligation->proof >= ir->expression_count
+        || obligation->proof_type >= ir->type_count || ir->types[obligation->proof_type].kind != SOL_IR_TYPE_BOOL)
+        return false;
+    const SolIrExpression *proof = &ir->expressions[obligation->proof];
+    if (proof->kind == SOL_IR_EXPR_BLOCK) {
+        if (proof->as.block.statements.count != 1
+            || proof->as.block.statements.offset >= ir->statement_id_count) return false;
+        size_t s = ir->statement_ids[proof->as.block.statements.offset];
+        if (s >= ir->statement_count || ir->statements[s].kind != SOL_IR_STATEMENT_EXPRESSION
+            || ir->statements[s].expression >= ir->expression_count) return false;
+        proof = &ir->expressions[ir->statements[s].expression];
+    }
+    if (proof->kind != SOL_IR_EXPR_BOOL || !proof->as.boolean) return false;
     const SolIrExpression *left = &ir->expressions[condition->as.binary.left];
     const SolIrExpression *right = &ir->expressions[condition->as.binary.right];
     if (left->kind != SOL_IR_EXPR_PLACE || left->as.place >= ir->place_count
@@ -1754,8 +1742,7 @@ static bool scalar_guard(const SolWasmScalarBuildRequest *request, ScalarContrac
         || branch->span.end != required->span.end || branch->true_edge >= m->edge_count
         || branch->false_edge >= m->edge_count || branch->true_edge == branch->false_edge
         || branch->condition >= m->value_count
-        || (!panic && (failure->source_statement != statement
-            || failure->obligation_ordinal != obligation_id))
+        || failure->source_statement != statement || failure->obligation_ordinal != obligation_id
         || failure->span.start != unreachable->span.start
         || failure->span.end != unreachable->span.end) return false;
     const SolMirMaterializedEdge *yes = &m->edges[branch->true_edge], *no = &m->edges[branch->false_edge];
@@ -1836,90 +1823,11 @@ static bool scalar_guard(const SolWasmScalarBuildRequest *request, ScalarContrac
         || m->locals[m->places[load->place].local].instance != image_id
         || m->locals[m->places[load->place].local].access != SOL_ACCESS_OWNED
         || m->locals[m->places[load->place].local].ordinal >= sig->slots.count
-        || (panic && m->locals[m->places[load->place].local].ordinal != 1)
         || zero->kind != SOL_MIR_INST_CONST_INT64 || zero->integer != 0 || zero->block != image->entry
         || zero->source_expression != condition->as.binary.right || zero->result != cmp->right)
         return false;
-    if (!panic) {
-        contracts->guard = (ScalarGuard){.present = true, .image = image_id,
-            .block = terminal, .statement = statement};
-        return true;
-    }
-    if (failure->value >= m->value_count) return false;
-    const SolMirMaterializedValue *text_value = &m->values[failure->value];
-    if (text_value->kind != SOL_MIR_VALUE_INSTRUCTION || text_value->block != terminal
-        || text_value->source_expression != unreachable->expression
-        || text_value->instruction >= m->instruction_count) return false;
-    const SolMirMaterializedInstruction *text = &m->instructions[text_value->instruction];
-    const SolIrExpression *literal = &ir->expressions[unreachable->expression];
-    if (text->kind != SOL_MIR_INST_CONST_TEXT || text->block != terminal
-        || text->result != failure->value || text->source_expression != unreachable->expression
-        || text_value->type != text->type || literal->span.start < unreachable->span.start
-        || literal->span.end > unreachable->span.end || literal->span.end < literal->span.start
-        || text->span.start != literal->span.start || text->span.end != literal->span.end
-        || text_value->span.start != literal->span.start || text_value->span.end != literal->span.end
-        || text->text.count > SOL_MIR_RUNTIME_HOST_DETAIL_MAX
-        || text->text.offset >= m->literal_byte_count
-        || text->text.count >= m->literal_byte_count - text->text.offset) return false;
-    const char *bytes = m->literal_bytes + text->text.offset;
-    if (bytes[text->text.count] != '\0' || memchr(bytes, '\0', text->text.count)
-        || strlen(literal->as.string) != text->text.count
-        || memcmp(bytes, literal->as.string, text->text.count) != 0) return false;
-    size_t texts = 0;
-    for (size_t i = 0; i < m->instruction_count; ++i)
-        if (m->instructions[i].kind == SOL_MIR_INST_CONST_TEXT) ++texts;
-    if (texts != 1 || ret->expression >= ir->expression_count) return false;
-    const SolIrExpression *division = &ir->expressions[ret->expression];
-    const SolMirMaterializedTerminator *returned = &m->blocks[yes->block].terminator;
-    if (division->kind != SOL_IR_EXPR_BINARY || division->as.binary.operator_kind != SOL_TOKEN_SLASH
-        || division->as.binary.left >= ir->expression_count
-        || division->as.binary.right >= ir->expression_count || returned->value >= m->value_count)
-        return false;
-    const SolMirMaterializedValue *div_value = &m->values[returned->value];
-    if (div_value->kind != SOL_MIR_VALUE_INSTRUCTION || div_value->block != yes->block
-        || div_value->instruction >= m->instruction_count
-        || div_value->source_expression != ret->expression) return false;
-    const SolMirMaterializedInstruction *div = &m->instructions[div_value->instruction];
-    if (div->kind != SOL_MIR_INST_BINARY || div->block != yes->block
-        || div->source_expression != ret->expression || div->result != returned->value
-        || div->span.start != division->span.start || div->span.end != division->span.end
-        || div_value->span.start != division->span.start || div_value->span.end != division->span.end
-        || div->left >= m->value_count || div->right >= m->value_count) return false;
-    const SolMirOperationArithmeticPlan *divide = NULL;
-    for (size_t i = 0; i < o->arithmetic_count; ++i)
-        if (o->arithmetic[i].instruction == div_value->instruction) {
-            if (divide) return false;
-            divide = &o->arithmetic[i];
-        }
-    if (!divide || divide->image != image_id || divide->opcode != SOL_MIR_OPERATION_I64_DIV
-        || divide->compound || divide->left != div->left || divide->right != div->right
-        || divide->result != returned->value) return false;
-    size_t operands[] = {div->left, div->right};
-    SolIrExpressionId sources[] = {division->as.binary.left, division->as.binary.right};
-    for (size_t i = 0; i < 2; ++i) {
-        const SolMirMaterializedValue *v = &m->values[operands[i]];
-        if (v->kind != SOL_MIR_VALUE_INSTRUCTION || v->instruction >= m->instruction_count
-            || v->block != yes->block || v->source_expression != sources[i]) return false;
-        const SolMirMaterializedInstruction *in = &m->instructions[v->instruction];
-        const SolIrExpression *source = &ir->expressions[sources[i]];
-        if (in->kind != SOL_MIR_INST_LOAD_COPY || in->block != yes->block
-            || in->result != operands[i] || in->source_expression != sources[i]
-            || source->kind != SOL_IR_EXPR_PLACE || source->as.place >= ir->place_count
-            || in->place >= m->place_count || m->places[in->place].projections.count != 0
-            || m->places[in->place].source_place != source->as.place
-            || m->places[in->place].local >= m->local_count) return false;
-        const SolMirMaterializedLocal *local = &m->locals[m->places[in->place].local];
-        if (local->instance != image_id || local->kind != SOL_MIR_MATERIALIZED_LOCAL_PARAMETER
-            || local->access != SOL_ACCESS_OWNED || local->ordinal != i
-            || ir->places[source->as.place].root_kind != SOL_IR_PLACE_ROOT_LOCAL
-            || ir->places[source->as.place].projections.count != 0
-            || ir->places[source->as.place].local != local->source_local
-            || (i == 1 && local->source_local != place->local)) return false;
-    }
-    contracts->panic = (ScalarPanicLiteral){.present = true, .image = image_id,
-        .block = terminal, .statement = statement, .instruction = text_value->instruction,
-        .value = failure->value, .division = div_value->instruction,
-        .bytes = (const uint8_t *)bytes, .length = text->text.count};
+    contracts->guard = (ScalarGuard){.present = true, .image = image_id,
+        .block = terminal, .statement = statement};
     return true;
 }
 
@@ -1930,7 +1838,7 @@ static bool scalar_panic_recipe(const SolWasmScalarBuildRequest *request,
     const SolMirConcreteProgram *p = c->concrete;
     const SolMirMaterialization *m = &p->materialization;
     const SolMirRuntimeValues *v = owner->values;
-    if (!panic->present || panic->instruction >= m->instruction_count
+    if (panic->instruction >= m->instruction_count
         || panic->instruction >= owner->image_instruction_count) return false;
     const SolMirMaterializedInstruction *in = &m->instructions[panic->instruction];
     const SolMirRuntimeLoweredImageInstruction *row = &owner->image_instructions[panic->instruction];
@@ -1990,6 +1898,8 @@ static bool scalar_panic_recipe(const SolWasmScalarBuildRequest *request,
     return true;
 }
 
+static bool scalar_panic_sites(const SolWasmScalarBuildRequest *request, ScalarContracts *requires);
+
 static bool scalar_owner(const SolWasmScalarBuildRequest *request,
     SolWasmScalarUsage *usage, ScalarContracts *requires) {
     const SolMirRuntimeLoweredProgram *owner = request->program;
@@ -2023,9 +1933,7 @@ static bool scalar_owner(const SolWasmScalarBuildRequest *request,
     if (owner->host_requirement_count != 0 || owner->handler_frame_count != 0
         || !scalar_contracts(request, requires)
         || !scalar_guard(request, requires)
-        || (requires->panic.present ? (owner->host_grant_count != 0
-                || !scalar_panic_recipe(request, &requires->panic))
-            : owner->import_count != 0))
+        || !scalar_panic_sites(request, requires))
         return false;
     for (size_t i = 0; i < materialization->local_count; ++i) {
         const SolMirMaterializedLocal *local = &materialization->locals[i];
@@ -2039,22 +1947,29 @@ static bool scalar_owner(const SolWasmScalarBuildRequest *request,
         if (!whole_scalar_place(concrete, i)) return false;
     for (size_t i = 0; i < materialization->temporary_count; ++i)
         if (!scalar_recipe(concrete, materialization->temporaries[i].type, false)) return false;
-    for (size_t i = 0; i < materialization->value_count; ++i)
-        if (!scalar_recipe(concrete, materialization->values[i].type, false)
-            && !(requires->panic.present && i == requires->panic.value)) return false;
+    /* These are definition exceptions only. The ordinary scalar preflight
+     * still requires scalar operands at every other executable use (including
+     * edges and call staging), so a site cannot pass its Text out. */
+    for (size_t i = 0; i < materialization->value_count; ++i) {
+        const SolMirMaterializedValue *value = &materialization->values[i];
+        if (scalar_recipe(concrete, value->type, false)) continue;
+        const ScalarPanicLiteral *panic = scalar_panic_at(&requires->panics, value->block);
+        if (!panic || panic->value != i) return false;
+    }
     for (size_t i = 0; i < materialization->instruction_count; ++i) {
         const ScalarRequires *snapshot = scalar_snapshot_for_image(requires,
             owner->image_instructions[i].image);
-        if (!scalar_instruction(concrete, &materialization->instructions[i])
-            && !(snapshot && snapshot->snapshot_instruction == i)
-            && !(requires->panic.present && requires->panic.instruction == i)) return false;
+        const SolMirMaterializedInstruction *in = &materialization->instructions[i];
+        if (scalar_instruction(concrete, in) || (snapshot && snapshot->snapshot_instruction == i))
+            continue;
+        const ScalarPanicLiteral *panic = scalar_panic_at(&requires->panics, in->block);
+        if (!panic || panic->instruction != i) return false;
     }
     for (size_t i = 0; i < materialization->block_count; ++i)
         if (!scalar_owner_terminator(&materialization->blocks[i].terminator, owner->call_count)
             && !(requires->guard.present && requires->guard.image == owner->image_terminators[i].image
                 && requires->guard.block == i)
-            && !(requires->panic.present && requires->panic.image == owner->image_terminators[i].image
-                && requires->panic.block == i)
+            && !scalar_panic_at(&requires->panics, i)
             && !scalar_contract_at(requires,
                 owner->image_terminators[i].image, i, materialization->blocks[i].terminator.kind))
             return false;
@@ -2668,6 +2583,14 @@ static bool scalar_panic_cleanup_rows(const SolWasmScalarBuildRequest *request, 
     return true;
 }
 
+static bool scalar_source_span(const SolIr *ir, SolMirRuntimeSource source, SolSpan span) {
+    if (source.file >= ir->file_count) return false;
+    const SolIrSourceFile *file = &ir->files[source.file];
+    return span.start >= file->aggregate_start && span.end <= file->aggregate_end
+        && span.end >= span.start && source.start == span.start - file->aggregate_start
+        && source.end == span.end - file->aggregate_start;
+}
+
 static bool scalar_panic_allocation_route(const SolWasmScalarBuildRequest *request,
     const ScalarPanicLiteral *panic) {
     const SolMirRuntimeLoweredProgram *owner = request->program;
@@ -2693,7 +2616,10 @@ static bool scalar_panic_allocation_route(const SolWasmScalarBuildRequest *reque
         || event->transitions.count > cleanup->transition_count - event->transitions.offset)
         return false;
     const SolMirRuntimeCleanupSupplementalSite *site = &cleanup->supplemental_sites[event->supplemental_site];
-    if (site->event != row->cleanup_event || site->allowed_codes != mask
+    const SolMirConcreteProgram *p = owner->conventions->concrete;
+    if (!scalar_source_span(p->program.ir, event->source,
+            p->materialization.instructions[panic->instruction].span)
+        || site->event != row->cleanup_event || site->allowed_codes != mask
         || site->source.file != event->source.file || site->source.start != event->source.start
         || site->source.end != event->source.end) return false;
     size_t supplemental_row;
@@ -2793,7 +2719,7 @@ static bool scalar_metered_profile(const SolWasmScalarBuildRequest *request,
     const SolIr *ir = p->program.ir;
     if (c->entry_count != 1 || c->call_count || o->call_count
         || p->linkage.callable_count != 1 || m->image_count != 1 || m->loop_count != 1
-        || requires->count || requires->guard.present || requires->panic.present
+        || requires->count || requires->guard.present || requires->panics.count
         || requires->inout.present || p->operations.predicate_body_count
         || c->entries[0].signature >= c->signature_count
         || c->entries[0].callable >= p->linkage.callable_count) return false;
@@ -2856,29 +2782,24 @@ static bool scalar_metered_profile(const SolWasmScalarBuildRequest *request,
 static bool scalar_panic_steps(const SolWasmScalarBuildRequest *request,
     const ScalarPanicLiteral *p) {
     const SolMirRuntimeLoweredProgram *o = request->program;
-    if (p->instruction >= o->image_instruction_count || p->division >= o->image_instruction_count
-        || p->block >= o->image_terminator_count) return false;
+    const SolMirConcreteProgram *concrete = o->conventions->concrete;
+    const SolMirMaterialization *m = &concrete->materialization;
     const SolMirRuntimeLoweredImageInstruction *literal = &o->image_instructions[p->instruction];
-    const SolMirRuntimeLoweredImageInstruction *division = &o->image_instructions[p->division];
     const SolMirRuntimeLoweredImageTerminator *term = &o->image_terminators[p->block];
-    size_t a = literal->step_failure_site, b = division->step_failure_site, c = term->step_failure_site;
-    return term->failure_site != division->failure_site
-        && a != b && a != c && b != c && a != term->failure_site && b != term->failure_site
-        && c != term->failure_site && a != division->failure_site
-        && b != division->failure_site && c != division->failure_site
-        && literal->step_cleanup_event != division->step_cleanup_event
-        && literal->step_cleanup_event != term->step_cleanup_event
-        && division->step_cleanup_event != term->step_cleanup_event
-        && scalar_panic_step(request, p->image, p->block, p->instruction,
-            literal->step_cleanup_event, a, false)
-        && scalar_panic_step(request, p->image, division->block, p->division,
-            division->step_cleanup_event, b, false)
+    return scalar_panic_step(request, p->image, p->block, p->instruction,
+            literal->step_cleanup_event, literal->step_failure_site, false)
         && scalar_panic_step(request, p->image, p->block, SOL_MIR_RUNTIME_NONE,
-            term->step_cleanup_event, c, true);
+            term->step_cleanup_event, term->step_failure_site, true)
+        && scalar_source_span(concrete->program.ir,
+            o->conventions->failure_sites[literal->step_failure_site].source,
+            m->instructions[p->instruction].span)
+        && scalar_source_span(concrete->program.ir,
+            o->conventions->failure_sites[term->step_failure_site].source,
+            m->blocks[p->block].terminator.span);
 }
 
-static const SolMirRuntimeCleanupTransition *scalar_guard_route(
-    const SolWasmScalarBuildRequest *request, const ScalarGuard *guard,
+static const SolMirRuntimeCleanupTransition *scalar_explicit_failure_route(
+    const SolWasmScalarBuildRequest *request, size_t image, size_t block, size_t statement,
     const ScalarPanicLiteral *panic) {
     const SolMirRuntimeLoweredProgram *owner = request->program;
     const SolMirRuntimeConventions *c = owner->conventions;
@@ -2887,26 +2808,20 @@ static const SolMirRuntimeCleanupTransition *scalar_guard_route(
     bool is_panic = panic != NULL;
     uint32_t mask = UINT32_C(1) << ((is_panic ? SOL_MIR_RUNTIME_FAILURE_PANIC
         : SOL_MIR_RUNTIME_FAILURE_REACHED_UNREACHABLE) - 1);
-    if (!guard || !guard->present || guard->block >= owner->image_terminator_count
-        || guard->statement >= ir->statement_count) return NULL;
-    const SolMirRuntimeLoweredImageTerminator *row = &owner->image_terminators[guard->block];
-    if (row->state != SOL_MIR_RUNTIME_LOWERED_PRESENT || row->image != guard->image
-        || row->block != guard->block || row->kind != (is_panic
+    if (block >= owner->image_terminator_count || statement >= ir->statement_count) return NULL;
+    const SolMirRuntimeLoweredImageTerminator *row = &owner->image_terminators[block];
+    if (row->state != SOL_MIR_RUNTIME_LOWERED_PRESENT || row->image != image
+        || row->block != block || row->kind != (is_panic
             ? SOL_MIR_TERM_PANIC : SOL_MIR_TERM_UNREACHABLE)
         || row->cleanup_event >= cleanup->event_count || row->failure_site >= c->failure_site_count)
         return NULL;
     const SolMirRuntimeCleanupEvent *event = &cleanup->events[row->cleanup_event];
     const SolMirRuntimeFailureSite *site = &c->failure_sites[row->failure_site];
-    SolSpan span = ir->statements[guard->statement].span;
-    if (site->source.file >= ir->file_count) return NULL;
-    const SolIrSourceFile *file = &ir->files[site->source.file];
-    if (span.start < file->aggregate_start || span.end > file->aggregate_end || span.end < span.start
-        || site->source.start != span.start - file->aggregate_start
-        || site->source.end != span.end - file->aggregate_start
+    if (!scalar_source_span(ir, site->source, ir->statements[statement].span)
         || event->kind != SOL_MIR_RUNTIME_CLEANUP_EVENT_IMAGE_TERMINATOR
         || event->phase != SOL_MIR_RUNTIME_CLEANUP_PHASE_AT_OPERATION
         || event->origin != SOL_MIR_RUNTIME_CLEANUP_ORIGIN_EXPLICIT
-        || event->owner != guard->image || event->block != guard->block
+        || event->owner != image || event->block != block
         || event->operation != SOL_MIR_RUNTIME_NONE || event->semantic_site != SOL_MIR_RUNTIME_NONE
         || event->producer != (is_panic ? SOL_MIR_RUNTIME_CLEANUP_PRODUCER_IMAGE_PANIC
             : SOL_MIR_RUNTIME_CLEANUP_PRODUCER_IMAGE_UNREACHABLE)
@@ -2915,7 +2830,7 @@ static const SolMirRuntimeCleanupTransition *scalar_guard_route(
             ? SOL_MIR_RUNTIME_FAILURE_DETAIL_PANIC_TEXT : SOL_MIR_RUNTIME_FAILURE_DETAIL_NONE)
         || site->origin_kind != (is_panic ? SOL_MIR_RUNTIME_FAILURE_ORIGIN_IMAGE_PANIC
             : SOL_MIR_RUNTIME_FAILURE_ORIGIN_IMAGE_UNREACHABLE)
-        || site->owner != guard->image || site->block != guard->block
+        || site->owner != image || site->block != block
         || site->instruction != SOL_MIR_RUNTIME_NONE || site->allowed_codes != mask
         || event->source.file != site->source.file || event->source.start != site->source.start
         || event->source.end != site->source.end || event->transitions.count != 1
@@ -2949,6 +2864,122 @@ static const SolMirRuntimeCleanupTransition *scalar_guard_route(
             || detail.bytes[panic->length] != '\0') return NULL;
     }
     return t;
+}
+
+static const SolMirRuntimeCleanupTransition *scalar_guard_route(
+    const SolWasmScalarBuildRequest *request, const ScalarGuard *guard) {
+    return guard->present ? scalar_explicit_failure_route(request,
+        guard->image, guard->block, guard->statement, NULL) : NULL;
+}
+
+static bool scalar_panic_effects(const SolMirMaterialization *m,
+    const SolMirMaterializedImage *image, bool *has_panic) {
+    if (image->effects >= m->effect_row_count) return false;
+    const SolMirPlanSlice atoms = m->effect_rows[image->effects].atoms;
+    *has_panic = atoms.count != 0;
+    if (!*has_panic) return true;
+    if (atoms.count != 1 || atoms.offset >= m->effect_row_atom_count
+        || m->effect_row_atoms[atoms.offset] >= m->effect_atom_count) return false;
+    const SolMirMaterializedEffectAtom *atom = &m->effect_atoms[m->effect_row_atoms[atoms.offset]];
+    return atom->authority == SOL_MIR_PLAN_EFFECT_AUTHORITY_NONE && atom->name.count == 5
+        && atom->name.offset <= m->effect_name_count
+        && atom->name.count <= m->effect_name_count - atom->name.offset
+        && memcmp(m->effect_names + atom->name.offset, "panic", 5) == 0;
+}
+
+static bool scalar_panic_site(const SolWasmScalarBuildRequest *request,
+    size_t image_id, size_t block_id, ScalarPanicLiteral *site) {
+    const SolMirRuntimeLoweredProgram *o = request->program;
+    const SolMirConcreteProgram *p = o->conventions->concrete;
+    const SolMirMaterialization *m = &p->materialization;
+    const SolIr *ir = p->program.ir;
+    const SolMirMaterializedImage *image = &m->images[image_id];
+    const SolMirMaterializedBlock *block = &m->blocks[block_id];
+    const SolMirMaterializedTerminator *term = &block->terminator;
+    if (image->source_callable >= ir->callable_count
+        || term->value >= m->value_count || term->value < image->values.offset
+        || term->value - image->values.offset >= image->values.count
+        || block->source_block >= image->topology.block_count
+        || image->topology.callable != image->source_callable) return false;
+    const SolMirTerminator *source = &image->topology.blocks[block->source_block].terminator;
+    if (source->kind != SOL_MIR_TERM_PANIC || source->as.value != term->value - image->values.offset
+        || source->span.start != term->span.start || source->span.end != term->span.end) return false;
+
+    const SolMirMaterializedValue *value = &m->values[term->value];
+    if (value->kind != SOL_MIR_VALUE_INSTRUCTION || value->block != block_id
+        || value->instruction >= m->instruction_count
+        || value->instruction < block->instructions.offset
+        || value->instruction - block->instructions.offset >= block->instructions.count
+        || value->source_expression >= ir->expression_count) return false;
+    const SolMirMaterializedInstruction *in = &m->instructions[value->instruction];
+    const SolIrExpression *literal = &ir->expressions[value->source_expression];
+    if (in->kind != SOL_MIR_INST_CONST_TEXT || in->block != block_id
+        || in->result != term->value || in->type != value->type
+        || in->source_expression != value->source_expression
+        || literal->kind != SOL_IR_EXPR_STRING || literal->as.string == NULL
+        || literal->type >= ir->type_count || ir->types[literal->type].kind != SOL_IR_TYPE_TEXT
+        || literal->span.start < term->span.start || literal->span.end > term->span.end
+        || literal->span.end < literal->span.start
+        || in->span.start != literal->span.start || in->span.end != literal->span.end
+        || value->span.start != literal->span.start || value->span.end != literal->span.end
+        || in->text.count > SOL_MIR_RUNTIME_HOST_DETAIL_MAX
+        || in->text.offset >= m->literal_byte_count
+        || in->text.count >= m->literal_byte_count - in->text.offset) return false;
+
+    /* P2 retains the statement span and value, not a panic statement ID.
+     * Join them to the typed statement without recognizing its surroundings. */
+    size_t statement = SOL_IR_NONE;
+    for (size_t i = 0; i < ir->statement_count; ++i) {
+        const SolIrStatement *s = &ir->statements[i];
+        if (s->kind != SOL_IR_STATEMENT_PANIC || s->expression != value->source_expression
+            || s->span.start != term->span.start || s->span.end != term->span.end) continue;
+        if (statement != SOL_IR_NONE) return false;
+        statement = i;
+    }
+    const char *bytes = m->literal_bytes + in->text.offset;
+    if (statement == SOL_IR_NONE || bytes[in->text.count] != '\0'
+        || strlen(literal->as.string) != in->text.count
+        || memcmp(bytes, literal->as.string, in->text.count) != 0) return false;
+    *site = (ScalarPanicLiteral){.image = image_id, .block = block_id,
+        .instruction = value->instruction, .value = term->value,
+        .bytes = (const uint8_t *)bytes, .length = in->text.count};
+    site->failure = scalar_explicit_failure_route(request, image_id, block_id, statement, site);
+    return site->failure && scalar_panic_recipe(request, site)
+        && scalar_panic_allocation_route(request, site) && scalar_panic_steps(request, site);
+}
+
+static bool scalar_panic_sites(const SolWasmScalarBuildRequest *request, ScalarContracts *requires) {
+    const SolMirRuntimeLoweredProgram *o = request->program;
+    const SolMirConcreteProgram *p = o->conventions->concrete;
+    const SolMirMaterialization *m = &p->materialization;
+    size_t count = 0;
+    for (size_t b = 0; b < m->block_count; ++b)
+        count += m->blocks[b].terminator.kind == SOL_MIR_TERM_PANIC;
+    if (!count) return o->import_count == 0;
+    if (requires->count || requires->guard.present || requires->inout.present
+        || p->operations.snapshot_count || o->host_grant_count) return false;
+    requires->panics.sites = allocate(count, sizeof *requires->panics.sites);
+    if (!requires->panics.sites) return false;
+    size_t longest = 0;
+    for (size_t i = 0; i < m->image_count; ++i) {
+        const SolMirMaterializedImage *image = &m->images[i];
+        bool has_panic;
+        if (!scalar_panic_effects(m, image, &has_panic)) return false;
+        for (size_t n = 0; n < image->blocks.count; ++n) {
+            size_t b = image->blocks.offset + n;
+            if (m->blocks[b].terminator.kind != SOL_MIR_TERM_PANIC) continue;
+            if (!has_panic || requires->panics.count == count) return false;
+            ScalarPanicLiteral *site = &requires->panics.sites[requires->panics.count];
+            if (!scalar_panic_site(request, i, b, site)
+                || (requires->panics.count && (site - 1)->block >= b)) return false;
+            ++requires->panics.count;
+            if (site->length > longest) longest = site->length;
+        }
+    }
+    /* Keep the old singleton offset and 192-byte window, even though the
+     * bytes before that window are no longer used as a template. */
+    requires->panics.detail_offset = 9 + longest;
+    return requires->panics.count == count;
 }
 
 /* A snapshot drop is admitted only by an actual terminal or arithmetic-failure
@@ -3176,15 +3207,9 @@ static bool scalar_cleanup_allowed(const SolWasmScalarBuildRequest *request,
 }
 
 static bool scalar_cleanup(const SolWasmScalarBuildRequest *request, const ScalarContracts *requires) {
-    const SolMirRuntimeCleanup *cleanup = request->program->cleanup;
-    if (requires->guard.present && !scalar_guard_route(request, &requires->guard, NULL)) return false;
-    if (requires->panic.present) {
-        ScalarGuard g = {true, requires->panic.image, requires->panic.block,
-            requires->panic.statement};
-        if (!scalar_guard_route(request, &g, &requires->panic)
-            || !scalar_panic_allocation_route(request, &requires->panic)
-            || !scalar_panic_steps(request, &requires->panic)) return false;
-    }
+    const SolMirRuntimeLoweredProgram *owner = request->program;
+    const SolMirRuntimeCleanup *cleanup = owner->cleanup;
+    if (requires->guard.present && !scalar_guard_route(request, &requires->guard)) return false;
     for (size_t event_id = 0; event_id < cleanup->event_count; ++event_id) {
         const SolMirRuntimeCleanupEvent *event = &cleanup->events[event_id];
         if (event->actions.offset > cleanup->action_count
@@ -3193,6 +3218,15 @@ static bool scalar_cleanup(const SolWasmScalarBuildRequest *request, const Scala
             if (event->producer != SOL_MIR_RUNTIME_CLEANUP_PRODUCER_STEP_METER)
                 return false;
             continue;
+        }
+        if (event->producer == SOL_MIR_RUNTIME_CLEANUP_PRODUCER_IMAGE_PANIC
+            || event->producer == SOL_MIR_RUNTIME_CLEANUP_PRODUCER_SUPPLEMENTAL_ALLOCATION) {
+            const ScalarPanicLiteral *site = scalar_panic_at(&requires->panics, event->block);
+            if (!site || event->owner != site->image) return false;
+            size_t expected = event->producer == SOL_MIR_RUNTIME_CLEANUP_PRODUCER_IMAGE_PANIC
+                ? owner->image_terminators[site->block].cleanup_event
+                : owner->image_instructions[site->instruction].cleanup_event;
+            if (event_id != expected) return false;
         }
         if (event->transitions.offset > cleanup->transition_count
             || event->transitions.count > cleanup->transition_count
@@ -3320,8 +3354,7 @@ static bool scalar_lowered_call_exact(const SolMirRuntimeLoweredCall *lowered,
 
 static bool scalar_call_cleanup(const SolWasmScalarBuildRequest *request,
     const SolMirRuntimeCall *call, const SolMirMaterializedTerminator *term,
-    size_t caller_image, size_t caller_block, unsigned char *resume_blocks, bool exact,
-    bool allow_actions) {
+    size_t caller_image, size_t caller_block, unsigned char *resume_blocks, bool exact) {
     const SolMirRuntimeCleanup *cleanup = request->program->cleanup;
     const SolMirMaterialization *m = &request->program->conventions->concrete->materialization;
     const SolMirRuntimeConventions *conventions = request->program->conventions;
@@ -3372,9 +3405,8 @@ static bool scalar_call_cleanup(const SolWasmScalarBuildRequest *request,
         || normal->event != row->cleanup_event || failure->event != row->cleanup_event
         || !normal->primary_failure_wins || !failure->primary_failure_wins
         || normal->failure_source != SOL_MIR_RUNTIME_CLEANUP_FAILURE_SOURCE_NONE
-        || normal->failure_site != SOL_MIR_RUNTIME_NONE || normal->failure_mask != 0
-        || (!allow_actions && (normal->actions.count != 0 || failure->actions.count != 0)))) return false;
-    if (exact && allow_actions) {
+         || normal->failure_site != SOL_MIR_RUNTIME_NONE || normal->failure_mask != 0)) return false;
+    if (exact) {
         const SolMirRuntimeCleanupTransition *routes[] = {normal, failure};
         for (size_t i = 0; i < 2; ++i)
             for (size_t j = 0; j < routes[i]->actions.count; ++j)
@@ -3579,7 +3611,7 @@ static ScalarCatalogResult scalar_call_catalog(const SolWasmScalarBuildRequest *
             || site->instruction != SOL_MIR_RUNTIME_NONE
             || site->allowed_codes != (UINT32_C(1) << (SOL_MIR_RUNTIME_FAILURE_CALL_DEPTH_LIMIT - 1))
             || !scalar_call_cleanup(request, call, term, call->image, call->block,
-                graph->resume_blocks, contracts->panic.present, false)) goto invalid;
+                 graph->resume_blocks, contracts->panics.count != 0)) goto invalid;
         graph->calls[id] = (ScalarCallCatalog){call->image, call->block, caller_callable, id, call->internal,
             call->signature, call->operands, signature->result_class == SOL_MIR_RUNTIME_RESULT_VALUE
                 ? term->result : SOL_MIR_MATERIALIZED_NONE, signature->result_class,
@@ -3812,179 +3844,6 @@ static bool scalar_compound_helper_body(const SolWasmScalarBuildRequest *request
         && plan->failures == SOL_MIR_OPERATION_FAILURE_OVERFLOW;
 }
 
-/* The panic exception is a pair, not permission for arbitrary callers of a
- * panic-capable image.  The catalog supplies the authenticated binding and
- * ABI; this proof joins it to the source return and both continuations. */
-static bool scalar_panic_helper(const SolWasmScalarBuildRequest *request,
-    const ScalarContracts *contracts, const ScalarCallCatalogGraph *graph) {
-    if (!contracts->panic.present) return true;
-    const SolMirRuntimeLoweredProgram *owner = request->program;
-    const SolMirRuntimeConventions *c = owner->conventions;
-    const SolMirConcreteProgram *p = c->concrete;
-    const SolMirMaterialization *m = &p->materialization;
-    const SolIr *ir = p->program.ir;
-    if (graph->count != 1 || graph->edge_count != 1 || graph->has_cycle
-        || graph->longest_chain != 1 || c->entry_count != 1
-        || p->linkage.callable_count != 2 || m->image_count != 2
-        || m->block_count != 6 || m->edge_count != 4
-        || ir->obligation_count != 0) return false;
-    const ScalarCallCatalog *call = &graph->calls[0];
-    if (call->caller_callable != c->entries[0].callable
-        || call->callee_callable == call->caller_callable
-        || call->callee_callable >= p->linkage.callable_count
-        || p->linkage.callables[call->callee_callable].instance != contracts->panic.image
-        || call->caller_image >= m->image_count || call->caller_image == contracts->panic.image
-        || call->caller_block != m->images[call->caller_image].entry
-        || call->result_class != SOL_MIR_RUNTIME_RESULT_VALUE
-        || call->signature >= c->signature_count
-        || c->signatures[call->signature].slots.count != 2
-        || !sol_mir_runtime_signature_is_owned_i64_scalars(c, &c->signatures[call->signature])
-        || m->images[call->caller_image].blocks.count != 3
-        || m->images[contracts->panic.image].blocks.count != 3) return false;
-    const SolMirMaterializedImage *images[] = {
-        &m->images[call->caller_image], &m->images[contracts->panic.image]
-    };
-    const SolIrCallable *fn[2];
-    for (size_t i = 0; i < 2; ++i) {
-        if (images[i]->source_callable >= ir->callable_count) return false;
-        fn[i] = &ir->callables[images[i]->source_callable];
-        if (fn[i]->kind != SOL_IR_CALLABLE_FUNCTION || fn[i]->receiver != SOL_IR_NONE
-            || fn[i]->generic_parameters.count != 0 || fn[i]->effect_parameters.count != 0
-            || fn[i]->effect_parameter != SOL_IR_NONE || fn[i]->effects.count != 1
-            || fn[i]->effects.offset >= ir->effect_count
-            || ir->effects[fn[i]->effects.offset].authority_kind != SOL_IR_AUTHORITY_NONE
-            || !ir->effects[fn[i]->effects.offset].name
-            || strcmp(ir->effects[fn[i]->effects.offset].name, "panic") != 0
-            || fn[i]->parameters.count != 2 || fn[i]->parameters.offset > ir->root_count
-            || 2 > ir->root_count - fn[i]->parameters.offset
-            || fn[i]->result >= ir->type_count || ir->types[fn[i]->result].kind != SOL_IR_TYPE_INT64
-            || ir->types[fn[i]->result].definition != SOL_IR_NONE
-            || fn[i]->body >= ir->expression_count) return false;
-        for (size_t j = 0; j < 2; ++j) {
-            size_t local = ir->roots[fn[i]->parameters.offset + j];
-            if (local >= ir->local_count || ir->locals[local].kind != SOL_IR_LOCAL_PARAMETER
-                || ir->locals[local].access != SOL_ACCESS_OWNED
-                || ir->locals[local].type >= ir->type_count
-                || ir->types[ir->locals[local].type].kind != SOL_IR_TYPE_INT64
-                || ir->types[ir->locals[local].type].definition != SOL_IR_NONE) return false;
-        }
-        if (ir->roots[fn[i]->parameters.offset] == ir->roots[fn[i]->parameters.offset + 1])
-            return false;
-    }
-    const SolIrExpression *body = &ir->expressions[fn[0]->body];
-    if (body->kind != SOL_IR_EXPR_BLOCK || body->as.block.statements.count != 1
-        || body->as.block.statements.offset >= ir->statement_id_count) return false;
-    size_t statement = ir->statement_ids[body->as.block.statements.offset];
-    if (statement >= ir->statement_count || ir->statements[statement].kind != SOL_IR_STATEMENT_RETURN
-        || ir->statements[statement].expression >= ir->expression_count) return false;
-    size_t expression = ir->statements[statement].expression;
-    const SolIrExpression *invoke = &ir->expressions[expression];
-    const SolMirMaterializedTerminator *term = &m->blocks[call->caller_block].terminator;
-    if (invoke->kind != SOL_IR_EXPR_CALL || invoke->as.call.kind != SOL_IR_CALL_FUNCTION
-        || invoke->as.call.callable != images[1]->source_callable
-        || invoke->as.call.operands.count != 2 || invoke->as.call.operands.offset > ir->operand_count
-        || 2 > ir->operand_count - invoke->as.call.operands.offset
-        || term->source_expression != expression || term->span.start != invoke->span.start
-        || term->span.end != invoke->span.end || term->binding >= m->binding_count
-        || m->bindings[term->binding].target_kind != SOL_MIR_MATERIALIZED_TARGET_INSTANCE
-        || m->bindings[term->binding].instance != contracts->panic.image
-        || m->bindings[term->binding].source.expression != expression) return false;
-    const SolMirMaterializedEdge *normal = &m->edges[call->normal_edge];
-    const SolMirMaterializedEdge *failure = &m->edges[call->failure_edge];
-    if (normal->block >= m->block_count || failure->block >= m->block_count
-        || normal->block == failure->block || normal->block == call->caller_block
-        || failure->block == call->caller_block || normal->arguments.count != 1
-        || normal->arguments.offset >= m->edge_value_count
-        || m->edge_values[normal->arguments.offset] != call->result
-        || failure->arguments.count != 0 || !graph->resume_blocks[failure->block]
-        || !scalar_inout_single_incoming(owner, call->caller_image, normal->block,
-            call->normal_edge, call->caller_block)
-        || !scalar_inout_single_incoming(owner, call->caller_image, failure->block,
-            call->failure_edge, call->caller_block)
-        || owner->image_blocks[normal->block].outgoing_edges.count != 0
-        || owner->image_blocks[failure->block].outgoing_edges.count != 0
-        || owner->image_blocks[call->caller_block].incoming_edges.count != 0
-        || owner->image_blocks[call->caller_block].outgoing_edges.count != 2) return false;
-    const SolMirMaterializedBlock *n = &m->blocks[normal->block], *f = &m->blocks[failure->block];
-    if (n->parameters.count != 1 || n->parameters.offset >= m->parameter_value_count
-        || n->terminator.kind != SOL_MIR_TERM_RETURN
-        || n->terminator.value != m->parameter_values[n->parameters.offset]
-        || f->parameters.count != 0 || f->terminator.kind != SOL_MIR_TERM_RESUME_FAILURE)
-        return false;
-    size_t loads[2] = {SIZE_MAX, SIZE_MAX}, staged[2] = {SIZE_MAX, SIZE_MAX};
-    for (size_t i = 0; i < 2; ++i) {
-        const SolIrOperand *arg = &ir->operands[invoke->as.call.operands.offset + i];
-        const SolMirMaterializedCallArgument *ma = &m->call_arguments[term->arguments.offset + i];
-        if (arg->formal != i || arg->access != SOL_ACCESS_OWNED
-            || !scalar_inout_source_place(ir, arg->value, ir->roots[fn[0]->parameters.offset + i])
-            || ma->source_expression != arg->value
-            || ma->temporary >= m->temporary_count
-            || m->temporaries[ma->temporary].source_expression != arg->value) return false;
-    }
-    for (size_t i = 0; i < m->instruction_count; ++i) {
-        const SolMirMaterializedInstruction *in = &m->instructions[i];
-        size_t image = owner->image_instructions[i].image;
-        if (image != call->caller_image) continue;
-        if (in->kind == SOL_MIR_INST_LOAD_COPY) {
-            if (in->block != call->caller_block || in->place >= m->place_count
-                || m->places[in->place].projections.count != 0
-                || m->places[in->place].local >= m->local_count) return false;
-            const SolMirMaterializedLocal *local = &m->locals[m->places[in->place].local];
-            if (local->instance != image || local->kind != SOL_MIR_MATERIALIZED_LOCAL_PARAMETER
-                || local->access != SOL_ACCESS_OWNED || local->ordinal >= 2
-                || local->source_local != ir->roots[fn[0]->parameters.offset + local->ordinal]
-                || in->source_expression != ir->operands[invoke->as.call.operands.offset + local->ordinal].value
-                || loads[local->ordinal] != SIZE_MAX) return false;
-            loads[local->ordinal] = i;
-        } else if (in->kind == SOL_MIR_INST_TEMPORARY_INIT) {
-            size_t j;
-            for (j = 0; j < 2; ++j)
-                if (m->call_arguments[term->arguments.offset + j].temporary == in->temporary) break;
-            if (j == 2 || staged[j] != SIZE_MAX || in->block != call->caller_block) return false;
-            staged[j] = i;
-        } else if (in->kind != SOL_MIR_INST_PARAMETER_LIVE
-            && in->kind != SOL_MIR_INST_EXPRESSION_RESULT && in->kind != SOL_MIR_INST_STORAGE_LIVE
-            && in->kind != SOL_MIR_INST_STORAGE_DEAD && in->kind != SOL_MIR_INST_DROP_IF_INITIALIZED
-            && in->kind != SOL_MIR_INST_DROP_PLACE_IF_INITIALIZED && in->kind != SOL_MIR_INST_TEMPORARY_DROP
-            && in->kind != SOL_MIR_INST_REGION_ENTER && in->kind != SOL_MIR_INST_REGION_EXIT
-            && in->kind != SOL_MIR_INST_SCOPE_ENTER && in->kind != SOL_MIR_INST_SCOPE_EXIT) return false;
-    }
-    for (size_t i = 0; i < 2; ++i)
-        if (loads[i] == SIZE_MAX || staged[i] == SIZE_MAX || loads[i] >= staged[i]
-            || m->instructions[staged[i]].left != m->instructions[loads[i]].result) return false;
-    const SolMirMaterializedTerminator *branch = &m->blocks[images[1]->entry].terminator;
-    if (branch->condition >= m->value_count
-        || m->values[branch->condition].instruction >= m->instruction_count) return false;
-    size_t comparison = m->values[branch->condition].instruction;
-    const SolMirMaterializedInstruction *cmp = &m->instructions[comparison];
-    const SolMirMaterializedInstruction *div = &m->instructions[contracts->panic.division];
-    size_t values[] = {cmp->left, cmp->right, div->left, div->right};
-    size_t definitions[4];
-    for (size_t i = 0; i < 4; ++i) {
-        if (values[i] >= m->value_count || m->values[values[i]].kind != SOL_MIR_VALUE_INSTRUCTION
-            || m->values[values[i]].instruction >= m->instruction_count) return false;
-        definitions[i] = m->values[values[i]].instruction;
-        for (size_t j = 0; j < i; ++j) if (definitions[i] == definitions[j]) return false;
-    }
-    for (size_t i = 0; i < m->instruction_count; ++i) {
-        if (owner->image_instructions[i].image != contracts->panic.image) continue;
-        SolMirInstructionKind kind = m->instructions[i].kind;
-        if (i == comparison || i == contracts->panic.division || i == contracts->panic.instruction
-            || i == definitions[0] || i == definitions[1]
-            || i == definitions[2] || i == definitions[3]) continue;
-        if (kind != SOL_MIR_INST_PARAMETER_LIVE && kind != SOL_MIR_INST_EXPRESSION_RESULT
-            && kind != SOL_MIR_INST_STORAGE_LIVE && kind != SOL_MIR_INST_STORAGE_DEAD
-            && kind != SOL_MIR_INST_DROP_IF_INITIALIZED && kind != SOL_MIR_INST_DROP_PLACE_IF_INITIALIZED
-            && kind != SOL_MIR_INST_TEMPORARY_DROP && kind != SOL_MIR_INST_REGION_ENTER
-            && kind != SOL_MIR_INST_REGION_EXIT && kind != SOL_MIR_INST_SCOPE_ENTER
-            && kind != SOL_MIR_INST_SCOPE_EXIT) return false;
-    }
-    if (owner->image_blocks[contracts->panic.block].outgoing_edges.count != 0
-        || owner->image_blocks[m->edges[branch->true_edge].block].outgoing_edges.count != 0)
-        return false;
-    return true;
-}
-
 /* Only the paired entry contracts may coexist with a single ordinary helper.
  * The catalog has already authenticated the invoke, bindings and operand slots. */
 static bool scalar_contract_helper(const SolWasmScalarBuildRequest *request,
@@ -4061,16 +3920,14 @@ static bool scalar_contract_helper(const SolWasmScalarBuildRequest *request,
         && scalar_compound_helper_body(request, call, helper_image);
 }
 
-/* 3B admits only a proof that every emitted image is success-only.  This is
- * intentionally conservative: an otherwise unreachable checked operation or
- * unfamiliar failure producer defers the entire closure to 3C. */
+/* Admit only known failure producers over the entire call closure, including
+ * blocks not reached by a particular execution. */
 static bool scalar_catalog_failures_supported(const SolWasmScalarBuildRequest *request,
     const ScalarCallCatalogGraph *graph, const ScalarContracts *contracts) {
     const SolMirRuntimeCleanup *cleanup = request->program->cleanup;
     const SolMirConcreteProgram *concrete = request->program->conventions->concrete;
     const SolMirMaterialization *m = &concrete->materialization;
     bool predicate_seen[2] = {false, false};
-    bool panic_seen = false, allocation_seen = false;
     if ((graph->has_cycle && !contracts->recursion.present)
         || graph->longest_chain > 64) return false;
     for (size_t i = 0; i < cleanup->event_count; ++i) {
@@ -4099,17 +3956,11 @@ static bool scalar_catalog_failures_supported(const SolWasmScalarBuildRequest *r
             predicate_seen[found] = true;
             continue;
         }
-        if (contracts->panic.present
-            && (event->producer == SOL_MIR_RUNTIME_CLEANUP_PRODUCER_IMAGE_PANIC
-                || event->producer == SOL_MIR_RUNTIME_CLEANUP_PRODUCER_SUPPLEMENTAL_ALLOCATION)) {
-            bool panic_event = event->producer == SOL_MIR_RUNTIME_CLEANUP_PRODUCER_IMAGE_PANIC;
-            size_t expected = panic_event
-                ? request->program->image_terminators[contracts->panic.block].cleanup_event
-                : request->program->image_instructions[contracts->panic.instruction].cleanup_event;
-            bool *seen = panic_event ? &panic_seen : &allocation_seen;
-            if (*seen || i != expected) return false;
-            *seen = true;
-        } else if (event->producer != SOL_MIR_RUNTIME_CLEANUP_PRODUCER_CONTROL
+        /* The panic and literal allocation rows were joined by scalar_cleanup. */
+        if (event->producer == SOL_MIR_RUNTIME_CLEANUP_PRODUCER_IMAGE_PANIC
+            || event->producer == SOL_MIR_RUNTIME_CLEANUP_PRODUCER_SUPPLEMENTAL_ALLOCATION)
+            continue;
+        if (event->producer != SOL_MIR_RUNTIME_CLEANUP_PRODUCER_CONTROL
             && event->producer != SOL_MIR_RUNTIME_CLEANUP_PRODUCER_IMAGE_INVOKE
             && event->producer != SOL_MIR_RUNTIME_CLEANUP_PRODUCER_IMAGE_ARITHMETIC)
             return false;
@@ -4136,7 +3987,6 @@ static bool scalar_catalog_failures_supported(const SolWasmScalarBuildRequest *r
             }
         }
     }
-    if (contracts->panic.present && (!panic_seen || !allocation_seen)) return false;
     if (contracts->count != 0 && (contracts->count != 2
         || !predicate_seen[0] || !predicate_seen[1])) return false;
     for (size_t i = 0; i < m->instruction_count; ++i) {
@@ -4217,6 +4067,7 @@ static bool scalar_function_preflight(const SolWasmScalarBuildRequest *request,
             || request->program->image_blocks[block_id].image != linkage->instance
             || request->program->image_terminators[block_id].image != linkage->instance) return false;
         const SolMirMaterializedBlock *block = &materialization->blocks[block_id];
+        const ScalarPanicLiteral *panic = scalar_panic_at(&requires->panics, block_id);
         if (block->parameters.offset > materialization->parameter_value_count
             || block->parameters.count > materialization->parameter_value_count - block->parameters.offset)
             return false;
@@ -4233,14 +4084,13 @@ static bool scalar_function_preflight(const SolWasmScalarBuildRequest *request,
                 return false;
             const SolMirMaterializedInstruction *item = &materialization->instructions[instruction];
             const ScalarRequires *snapshot = scalar_snapshot_for_image(requires, linkage->instance);
-            bool panic_literal = requires->panic.present && requires->panic.instruction == instruction
-                && requires->panic.image == linkage->instance;
+            bool panic_literal = panic && panic->instruction == instruction;
             if (!scalar_instruction(concrete, item)
                 && !(snapshot && snapshot->snapshot_instruction == instruction)
                 && !panic_literal) return false;
             if (item->result != SOL_MIR_MATERIALIZED_NONE
                 && !image_value(concrete, image, item->result)
-                && !(panic_literal && item->result == requires->panic.value)) return false;
+                && !(panic_literal && item->result == panic->value)) return false;
             switch (item->kind) {
                 case SOL_MIR_INST_LOAD_COPY: case SOL_MIR_INST_LOAD_MOVE:
                 case SOL_MIR_INST_LOAD_UPDATE: case SOL_MIR_INST_STORE:
@@ -4287,8 +4137,7 @@ static bool scalar_function_preflight(const SolWasmScalarBuildRequest *request,
         bool call_failure = catalog != NULL && catalog->resume_blocks[block_id];
         bool guard_failure = requires->guard.present && requires->guard.image == linkage->instance
             && requires->guard.block == block_id && term->kind == SOL_MIR_TERM_UNREACHABLE;
-        bool panic_failure = requires->panic.present && requires->panic.image == linkage->instance
-            && requires->panic.block == block_id && term->kind == SOL_MIR_TERM_PANIC;
+        bool panic_failure = panic && panic->image == linkage->instance && term->kind == SOL_MIR_TERM_PANIC;
         if ((!scalar_terminator(term) && term->kind != SOL_MIR_TERM_RESUME_FAILURE
                 && !contract_check && !contract_violation && !guard_failure && !panic_failure)
             || (term->kind == SOL_MIR_TERM_INVOKE && call == NULL)
@@ -4323,15 +4172,11 @@ static bool scalar_function_preflight(const SolWasmScalarBuildRequest *request,
                 if (!contract_violation) return false;
                 break;
             case SOL_MIR_TERM_UNREACHABLE:
-                if (!guard_failure || !scalar_guard_route(request, &requires->guard, NULL)) return false;
+                if (!guard_failure || !scalar_guard_route(request, &requires->guard)) return false;
                 break;
-            case SOL_MIR_TERM_PANIC: {
-                ScalarGuard g = {true, requires->panic.image, requires->panic.block,
-                    requires->panic.statement};
-                if (!panic_failure || term->value != requires->panic.value
-                    || !scalar_guard_route(request, &g, &requires->panic)) return false;
+            case SOL_MIR_TERM_PANIC:
+                if (!panic_failure || term->value != panic->value) return false;
                 break;
-            }
             default: return false;
         }
     }
@@ -4674,10 +4519,10 @@ static bool scalar_instruction_emit(const ScalarFunction *function, size_t instr
     size_t destination = value_index(function, item->result);
     size_t local, init, temporary;
     switch (item->kind) {
-        case SOL_MIR_INST_CONST_TEXT:
-            return function->requires->panic.present
-                && function->requires->panic.image == function->image_id
-                && function->requires->panic.instruction == instruction;
+        case SOL_MIR_INST_CONST_TEXT: {
+            const ScalarPanicLiteral *panic = scalar_panic_at(&function->requires->panics, item->block);
+            return panic && panic->image == function->image_id && panic->instruction == instruction;
+        }
         case SOL_MIR_INST_CONST_INT64:
             return destination != SIZE_MAX && scalar_nodes_push(nodes, BinaryenLocalSet(function->module,
                 (BinaryenIndex)destination, BinaryenConst(function->module,
@@ -4827,8 +4672,9 @@ static bool scalar_call_emit(const ScalarFunction *function, size_t block,
     BinaryenExpressionRef invoke_statement = call->result_class == SOL_MIR_RUNTIME_RESULT_VALUE || inout
         ? BinaryenLocalSet(function->module, (BinaryenIndex)function->scratch_base, invoke)
         : BinaryenDrop(function->module, invoke);
-    if (bounded) {
-        size_t record;
+    if (bounded || function->requires->panics.count) {
+        /* Transfer the already staged values, without reevaluating operands.
+         * The invoke and pending-resume routes own subsequent cleanup. */
         for (size_t i = 0; i < call->operands.count; ++i) {
             size_t init = temporary_init_index(function,
                 conventions->operands[call->operands.offset + i].value.id);
@@ -4836,6 +4682,9 @@ static bool scalar_call_emit(const ScalarFunction *function, size_t block,
                 BinaryenLocalSet(function->module, (BinaryenIndex)init,
                     BinaryenConst(function->module, BinaryenLiteralInt32(0))))) return false;
         }
+    }
+    if (bounded) {
+        size_t record;
         if (!scalar_failure_record_index(function->request, function->requires,
                 call->failure_site, &record)) return false;
         BinaryenExpressionRef denied[] = {
@@ -5115,32 +4964,30 @@ static bool scalar_terminator_emit(const ScalarFunction *function, size_t block,
         case SOL_MIR_TERM_CONTRACT_VIOLATION:
             return scalar_contract_violation_emit(function, block, nodes);
         case SOL_MIR_TERM_PANIC: {
-            const ScalarPanicLiteral *p = &function->requires->panic;
-            ScalarGuard g = {true, p->image, p->block, p->statement};
-            if (!p->present || p->image != function->image_id || p->block != block)
-                return false;
-            const SolMirRuntimeCleanupTransition *transition = scalar_guard_route(
-                function->request, &g, p);
+            const ScalarPanics *panics = &function->requires->panics;
+            const ScalarPanicLiteral *p = scalar_panic_at(panics, block);
+            if (!p || p->image != function->image_id) return false;
+            const SolMirRuntimeCleanupTransition *transition = p->failure;
             const SolMirRuntimeLoweredProgram *owner = function->request->program;
-            size_t record, destination = 8 + p->length + 1;
-            if (!transition || destination > 65536 - 192
-                || !scalar_failure_record_index(function->request, function->requires,
-                    owner->image_terminators[block].failure_site, &record)) return false;
+            size_t record;
+            if (!scalar_failure_record_index(function->request, function->requires,
+                     owner->image_terminators[block].failure_site, &record)) return false;
             size_t count = p->length + 1;
             for (size_t at = 0; at < count;) {
                 uint32_t width = count - at >= 8 ? 8 : 1;
                 BinaryenType type = width == 8 ? BinaryenTypeInt64() : BinaryenTypeInt32();
-                BinaryenExpressionRef source_address = BinaryenConst(function->module,
-                    BinaryenLiteralInt32((int32_t)(8 + at)));
-                if (!source_address) return false;
-                BinaryenExpressionRef load = BinaryenLoad(function->module, width, false, 0, 1, type,
-                    source_address, P44_MEMORY);
-                if (!load) return false;
+                uint64_t bits = 0;
+                for (uint32_t b = 0; b < width; ++b)
+                    bits |= (uint64_t)p->bytes[at + b] << (8 * b);
+                int64_t word;
+                memcpy(&word, &bits, sizeof word);
+                BinaryenExpressionRef value = BinaryenConst(function->module, width == 8
+                    ? BinaryenLiteralInt64(word) : BinaryenLiteralInt32((int32_t)bits));
                 BinaryenExpressionRef target_address = BinaryenConst(function->module,
-                    BinaryenLiteralInt32((int32_t)(destination + at)));
-                if (!target_address) return false;
+                    BinaryenLiteralInt32((int32_t)(panics->detail_offset + at)));
+                if (!value || !target_address) return false;
                 BinaryenExpressionRef store = BinaryenStore(function->module, width, 0, 1,
-                    target_address, load, type, P44_MEMORY);
+                    target_address, value, type, P44_MEMORY);
                 if (!scalar_nodes_push(nodes, store)) return false;
                 at += width;
             }
@@ -5161,7 +5008,7 @@ static bool scalar_terminator_emit(const ScalarFunction *function, size_t block,
             const ScalarGuard *guard = &function->requires->guard;
             if (!guard->present || guard->image != function->image_id || guard->block != block)
                 return false;
-            const SolMirRuntimeCleanupTransition *transition = scalar_guard_route(function->request, guard, NULL);
+            const SolMirRuntimeCleanupTransition *transition = scalar_guard_route(function->request, guard);
             if (!transition) return false;
             const SolMirRuntimeLoweredProgram *owner = function->request->program;
             size_t record;
@@ -5306,7 +5153,7 @@ static int entry_order_compare(const void *left, const void *right) {
 
 static bool scalar_entry_wrapper_emit(BinaryenModuleRef module,
     const SolMirRuntimeEntry *entry, const SolMirLinkage *linkage,
-    const SolMirRuntimeConventions *conventions, const ScalarPanicLiteral *panic, bool bounded) {
+    const SolMirRuntimeConventions *conventions, size_t detail_offset, bool bounded) {
     if (entry->callable >= linkage->callable_count) return false;
     const SolMirRuntimeSignature *signature = signature_for(conventions, entry->callable);
     if (signature == NULL) return false;
@@ -5335,14 +5182,12 @@ static bool scalar_entry_wrapper_emit(BinaryenModuleRef module,
         if (!result) return false;
         BinaryenExpressionRef body_items[5] = {set_code, set_site, result, NULL, NULL};
         size_t body_count = 3;
-        if (panic->present) {
-            size_t destination = 8 + panic->length + 1;
-            if (destination > 65536 - 192) return false;
+        if (detail_offset) {
             BinaryenExpressionRef zero_length = BinaryenConst(module, BinaryenLiteralInt32(0));
             if (!zero_length) return false;
             body_items[2] = BinaryenGlobalSet(module, P44_DETAIL_LENGTH, zero_length);
             if (!body_items[2]) return false;
-            BinaryenExpressionRef address = BinaryenConst(module, BinaryenLiteralInt32((int32_t)destination));
+            BinaryenExpressionRef address = BinaryenConst(module, BinaryenLiteralInt32((int32_t)detail_offset));
             BinaryenExpressionRef zero_byte = BinaryenConst(module, BinaryenLiteralInt32(0));
             if (!address || !zero_byte) return false;
             body_items[3] = BinaryenStore(module, 1, 0, 1, address, zero_byte,
@@ -5362,16 +5207,32 @@ static bool scalar_entry_wrapper_emit(BinaryenModuleRef module,
     }
     if (signature->slots.count != 0) return false;
     BinaryenExpressionRef depth = bounded ? BinaryenConst(module, BinaryenLiteralInt32(1)) : NULL;
-    BinaryenExpressionRef body_items[] = {
+    BinaryenExpressionRef body_items[5] = {
         BinaryenGlobalSet(module, P42_CODE, BinaryenConst(module, BinaryenLiteralInt32(0))),
         BinaryenGlobalSet(module, P42_SITE, BinaryenConst(module, BinaryenLiteralInt32(0))),
         BinaryenReturn(module, BinaryenCall(module, linkage->callables[entry->callable].symbol.bytes,
             bounded ? &depth : NULL, bounded ? 1 : 0, BinaryenTypeInt64())),
+        NULL, NULL,
     };
     if (body_items[0] == NULL || body_items[1] == NULL || body_items[2] == NULL
-        || BinaryenAddFunction(module, entry->symbol.bytes, BinaryenTypeNone(), BinaryenTypeInt64(),
-            NULL, 0, BinaryenBlock(module, NULL, body_items, 3, BinaryenTypeNone())) == NULL)
+        || (bounded && depth == NULL))
         return false;
+    size_t body_count = 3;
+    if (detail_offset) {
+        body_items[4] = body_items[2];
+        BinaryenExpressionRef zero_length = BinaryenConst(module, BinaryenLiteralInt32(0));
+        BinaryenExpressionRef address = BinaryenConst(module, BinaryenLiteralInt32((int32_t)detail_offset));
+        BinaryenExpressionRef zero_byte = BinaryenConst(module, BinaryenLiteralInt32(0));
+        if (!zero_length || !address || !zero_byte) return false;
+        body_items[2] = BinaryenGlobalSet(module, P44_DETAIL_LENGTH, zero_length);
+        body_items[3] = BinaryenStore(module, 1, 0, 1, address, zero_byte,
+            BinaryenTypeInt32(), P44_MEMORY);
+        if (body_items[2] == NULL || body_items[3] == NULL) return false;
+        body_count = 5;
+    }
+    if (BinaryenAddFunction(module, entry->symbol.bytes, BinaryenTypeNone(), BinaryenTypeInt64(),
+            NULL, 0, BinaryenBlock(module, NULL, body_items, (BinaryenIndex)body_count,
+                BinaryenTypeNone())) == NULL) return false;
     BinaryenAddFunctionExport(module, entry->symbol.bytes, entry->symbol.bytes);
     return true;
 }
@@ -5393,38 +5254,23 @@ SolWasmScalarResult sol_wasm_scalar_validate_scalar(const SolWasmBackendBytes *b
         : SOL_WASM_SCALAR_WASMTIME_VALIDATION_FAILED;
 }
 
-static SolWasmScalarResult scalar_build(
-    const SolWasmScalarBuildRequest *request, int64_t max_steps, SolWasmScalarOutput *output,
-    SolDiagnostics *diagnostics) {
-    if (output == NULL) return SOL_WASM_SCALAR_INVALID_ARGUMENT;
-    sol_wasm_scalar_output_free(output);
-    if (request == NULL || request->program == NULL || request->package_directory == NULL
-        || (request->limits != NULL && !limits_zero(request->limits)
-            && !limits_complete(request->limits))) {
-        diagnostic(diagnostics, "invalid scalar Wasm build request");
-        return SOL_WASM_SCALAR_INVALID_ARGUMENT;
-    }
-    SolWasmScalarLimits limits = request->limits == NULL || limits_zero(request->limits)
-        ? sol_wasm_scalar_default_limits() : *request->limits;
-    SolWasmScalarUsage usage = {0};
-    ScalarContracts requires;
-    if (!scalar_owner(request, &usage, &requires)) {
-        diagnostic(diagnostics, "P4.2 requires an authenticated scalar-only closure");
-        return SOL_WASM_SCALAR_UNSUPPORTED_CLOSURE;
-    }
-    requires.max_steps = max_steps;
-    if (max_steps && !scalar_metered_profile(request, &requires)) {
+static SolWasmScalarResult scalar_build_owner(const SolWasmScalarBuildRequest *request,
+    SolWasmScalarOutput *output, SolDiagnostics *diagnostics, ScalarContracts requires,
+    ScalarAccounting *accounting) {
+    const SolWasmScalarLimits *limits = accounting->limits;
+    SolWasmScalarUsage *usage = accounting->usage;
+    if (requires.max_steps && !scalar_metered_profile(request, &requires)) {
         diagnostic(diagnostics, "P4.2 rejected the metered scalar loop profile");
         return SOL_WASM_SCALAR_UNSUPPORTED_CLOSURE;
     }
-    if (max_steps) {
+    if (requires.max_steps) {
         const SolMirRuntimeConventions *c = request->program->conventions;
         for (size_t i = 0; i < c->failure_site_count; ++i)
             if (c->failure_sites[i].origin_kind == SOL_MIR_RUNTIME_FAILURE_ORIGIN_IMAGE_STEP
-                && !scalar_add(usage.provenance_records, 1, &usage.provenance_records))
+                && !scalar_add(usage->provenance_records, 1, &usage->provenance_records))
                 return SOL_WASM_SCALAR_RESOURCE_EXHAUSTED;
     }
-    if (!scalar_usage_census(request, &usage)) {
+    if (!scalar_usage_census(request, usage)) {
         diagnostic(diagnostics, "P4.2 scalar resource census overflowed or was inconsistent");
         return SOL_WASM_SCALAR_RESOURCE_EXHAUSTED;
     }
@@ -5437,7 +5283,7 @@ static SolWasmScalarResult scalar_build(
     for (size_t i = 0; i < linkage->callable_count; ++i) {
         size_t locals = 0;
         if (!scalar_function_local_count(request, i, signature_for(conventions, i), &requires, &locals)
-            || !scalar_add(usage.locals, locals, &usage.locals)) {
+            || !scalar_add(usage->locals, locals, &usage->locals)) {
             diagnostic(diagnostics, "P4.2 scalar local census overflowed");
             return SOL_WASM_SCALAR_RESOURCE_EXHAUSTED;
         }
@@ -5446,41 +5292,37 @@ static SolWasmScalarResult scalar_build(
         const SolMirRuntimeEntry *entry = &conventions->entries[i];
         const SolMirRuntimeSignature *signature = &conventions->signatures[entry->signature];
         if (sol_mir_runtime_signature_is_owned_i64_scalars(conventions, signature)
-            && !scalar_add(usage.locals, signature->slots.count, &usage.locals)) {
+            && !scalar_add(usage->locals, signature->slots.count, &usage->locals)) {
             diagnostic(diagnostics, "P4.2 scalar local census overflowed");
             return SOL_WASM_SCALAR_RESOURCE_EXHAUSTED;
         }
     }
-    if (usage.functions > limits.max_functions || usage.blocks > limits.max_blocks
-        || usage.edges > limits.max_edges || usage.values > limits.max_values
-        || usage.locals > limits.max_locals
-        || usage.provenance_records > limits.max_provenance_records) {
+    if (usage->functions > limits->max_functions || usage->blocks > limits->max_blocks
+        || usage->edges > limits->max_edges || usage->values > limits->max_values
+        || usage->locals > limits->max_locals
+        || usage->provenance_records > limits->max_provenance_records) {
         diagnostic(diagnostics, "P4.2 scalar Wasm resource limit exceeded");
         return SOL_WASM_SCALAR_RESOURCE_EXHAUSTED;
     }
-    ScalarAccounting accounting = {&limits, &usage, 0, 0, SCALAR_BACKEND_OK};
-    scalar_accounting = &accounting;
     ScalarCallCatalogGraph catalog = {0};
     const ScalarCallCatalogGraph *active_catalog = NULL;
     if (request->program->conventions->call_count != 0) {
-        ScalarCatalogResult catalog_result = scalar_call_catalog(request, &limits, &requires, &catalog);
+        ScalarCatalogResult catalog_result = scalar_call_catalog(request, limits, &requires, &catalog);
         if (catalog_result == SCALAR_CATALOG_RESOURCE) {
             diagnostic(diagnostics, "P4.2 scalar call catalog resource limit exceeded");
-            scalar_accounting = NULL; return SOL_WASM_SCALAR_RESOURCE_EXHAUSTED;
+            return SOL_WASM_SCALAR_RESOURCE_EXHAUSTED;
         }
         if (catalog_result == SCALAR_CATALOG_ALLOCATION) {
             diagnostic(diagnostics, "P4.2 scalar call catalog allocation failed");
-            SolWasmScalarResult result = scalar_backend_result();
-            scalar_accounting = NULL; return result;
+            return scalar_backend_result();
         }
         if (catalog_result != SCALAR_CATALOG_VALID) {
             diagnostic(diagnostics, "P4.2 rejected an unauthenticated scalar call catalog");
-            SolWasmScalarResult result = accounting.status == SCALAR_BACKEND_OK
+            return accounting->status == SCALAR_BACKEND_OK
                 ? SOL_WASM_SCALAR_UNSUPPORTED_CLOSURE : scalar_backend_result();
-            scalar_accounting = NULL; return result;
         }
         if (catalog.has_cycle && !requires.count && !requires.guard.present
-            && !requires.panic.present && !requires.inout.present && !requires.max_steps
+            && !requires.panics.count && !requires.inout.present && !requires.max_steps
             && !conventions->concrete->operations.predicate_count) {
             requires.recursion.present = true;
             const SolMirMaterialization *m = &conventions->concrete->materialization;
@@ -5490,21 +5332,20 @@ static SolWasmScalarResult scalar_build(
                 const ScalarCallCatalog *call = &catalog.calls[i];
                 exact = scalar_call_cleanup(request, &conventions->calls[call->call],
                     &m->blocks[call->caller_block].terminator, call->caller_image,
-                    call->caller_block, resumes, true, true);
+                    call->caller_block, resumes, true);
             }
             deallocate(resumes);
             if (!exact) {
                 scalar_call_catalog_free(&catalog);
                 diagnostic(diagnostics, "P4.2 rejected recursive call cleanup");
-                SolWasmScalarResult result = accounting.status == SCALAR_BACKEND_OK
+                return accounting->status == SCALAR_BACKEND_OK
                     ? SOL_WASM_SCALAR_UNSUPPORTED_CLOSURE : scalar_backend_result();
-                scalar_accounting = NULL; return result;
             }
-            if (!scalar_add(usage.locals, linkage->callable_count, &usage.locals)
-                || usage.locals > limits.max_locals) {
+            if (!scalar_add(usage->locals, linkage->callable_count, &usage->locals)
+                || usage->locals > limits->max_locals) {
                 scalar_call_catalog_free(&catalog);
                 diagnostic(diagnostics, "P4.2 scalar Wasm resource limit exceeded");
-                scalar_accounting = NULL; return SOL_WASM_SCALAR_RESOURCE_EXHAUSTED;
+                return SOL_WASM_SCALAR_RESOURCE_EXHAUSTED;
             }
             for (size_t i = 0; i < linkage->callable_count; ++i) {
                 size_t physical = 0;
@@ -5512,16 +5353,15 @@ static SolWasmScalarResult scalar_build(
                         &requires, &physical) || physical > 64) {
                     scalar_call_catalog_free(&catalog);
                     diagnostic(diagnostics, "P4.2 recursive image local limit exceeded");
-                    scalar_accounting = NULL; return SOL_WASM_SCALAR_UNSUPPORTED_CLOSURE;
+                    return SOL_WASM_SCALAR_UNSUPPORTED_CLOSURE;
                 }
             }
         }
         if (!scalar_contract_helper(request, &requires, &catalog)
-            || !scalar_panic_helper(request, &requires, &catalog)
             || !scalar_catalog_failures_supported(request, &catalog, &requires)) {
             scalar_call_catalog_free(&catalog);
             diagnostic(diagnostics, "P4.2 deferred an unsupported, cyclic, or deep call closure");
-            scalar_accounting = NULL; return SOL_WASM_SCALAR_UNSUPPORTED_CLOSURE;
+            return SOL_WASM_SCALAR_UNSUPPORTED_CLOSURE;
         }
         active_catalog = &catalog;
     }
@@ -5532,8 +5372,7 @@ static SolWasmScalarResult scalar_build(
     if ((linkage->callable_count != 0 && callables == NULL)
         || (conventions->entry_count != 0 && entries == NULL)) {
         deallocate(callables); deallocate(entries); scalar_call_catalog_free(&catalog);
-        SolWasmScalarResult result = scalar_backend_result();
-        scalar_accounting = NULL; return result;
+        return scalar_backend_result();
     }
     for (size_t i = 0; i < linkage->callable_count; ++i) {
         callables[i] = (ScalarCallableOrder){i, linkage};
@@ -5541,14 +5380,14 @@ static SolWasmScalarResult scalar_build(
         if (!scalar_function_preflight(request, i, signature, active_catalog, &requires)) {
             deallocate(callables); deallocate(entries); scalar_call_catalog_free(&catalog);
             diagnostic(diagnostics, "P4.2 Slice 1 rejected a non-infallible scalar function");
-            scalar_accounting = NULL; return SOL_WASM_SCALAR_UNSUPPORTED_CLOSURE;
+            return SOL_WASM_SCALAR_UNSUPPORTED_CLOSURE;
         }
     }
     for (size_t i = 0; i < conventions->entry_count; ++i) {
         entries[i] = (ScalarEntryOrder){i, conventions};
         if (conventions->entries[i].callable >= linkage->callable_count) {
             deallocate(callables); deallocate(entries); scalar_call_catalog_free(&catalog);
-            scalar_accounting = NULL; return SOL_WASM_SCALAR_INVALID_INPUT;
+            return SOL_WASM_SCALAR_INVALID_INPUT;
         }
     }
     qsort(callables, linkage->callable_count, sizeof *callables, callable_order_compare);
@@ -5556,25 +5395,25 @@ static SolWasmScalarResult scalar_build(
     for (size_t i = 1; i < linkage->callable_count; ++i)
         if (callable_order_compare(&callables[i - 1], &callables[i]) == 0) {
             deallocate(callables); deallocate(entries); scalar_call_catalog_free(&catalog);
-            scalar_accounting = NULL; return SOL_WASM_SCALAR_INVALID_INPUT;
+            return SOL_WASM_SCALAR_INVALID_INPUT;
         }
     for (size_t i = 1; i < conventions->entry_count; ++i)
         if (entry_order_compare(&entries[i - 1], &entries[i]) == 0) {
             deallocate(callables); deallocate(entries); scalar_call_catalog_free(&catalog);
-            scalar_accounting = NULL; return SOL_WASM_SCALAR_INVALID_INPUT;
+            return SOL_WASM_SCALAR_INVALID_INPUT;
         }
-    if (max_steps) {
+    if (requires.max_steps) {
         requires.step_ranks = allocate(conventions->failure_site_count, sizeof *requires.step_ranks);
         if (!requires.step_ranks) {
             deallocate(callables); deallocate(entries); scalar_call_catalog_free(&catalog);
-            SolWasmScalarResult result = scalar_backend_result(); scalar_accounting = NULL; return result;
+            return scalar_backend_result();
         }
     }
     size_t provenance_size = 0;
     uint8_t *section = provenance(request, &provenance_size, &requires);
-    if (section == NULL) { deallocate(requires.step_ranks); deallocate(callables); deallocate(entries); scalar_call_catalog_free(&catalog); SolWasmScalarResult result = scalar_backend_result(); scalar_accounting = NULL; return result; }
+    if (section == NULL) { deallocate(requires.step_ranks); deallocate(callables); deallocate(entries); scalar_call_catalog_free(&catalog); return scalar_backend_result(); }
     BinaryenModuleRef module = BinaryenModuleCreate();
-    if (module == NULL) { deallocate(section); deallocate(requires.step_ranks); deallocate(callables); deallocate(entries); scalar_call_catalog_free(&catalog); scalar_accounting = NULL; return SOL_WASM_SCALAR_ALLOCATION_FAILED; }
+    if (module == NULL) { deallocate(section); deallocate(requires.step_ranks); deallocate(callables); deallocate(entries); scalar_call_catalog_free(&catalog); return SOL_WASM_SCALAR_ALLOCATION_FAILED; }
     BinaryenModuleSetFeatures(module, BinaryenFeatureMVP() | BinaryenFeatureMutableGlobals());
     bool ok = BinaryenAddGlobal(module, P42_CODE, BinaryenTypeInt32(), true,
         BinaryenConst(module, BinaryenLiteralInt32(0))) != NULL
@@ -5584,33 +5423,19 @@ static SolWasmScalarResult scalar_build(
         BinaryenAddGlobalExport(module, P42_CODE, SOL_WASM_SCALAR_FAILURE_CODE_EXPORT);
         BinaryenAddGlobalExport(module, P42_SITE, SOL_WASM_SCALAR_FAILURE_SITE_EXPORT);
     }
-    if (ok && requires.panic.present) {
-        const ScalarPanicLiteral *p = &requires.panic;
-        size_t packet = 8 + p->length + 1;
-        if (p->length > SOL_MIR_RUNTIME_HOST_DETAIL_MAX || packet > 65536 - 192) ok = false;
+    if (ok && requires.panics.count) {
+        BinaryenSetMemory(module, 1, 1, NULL, NULL, NULL, NULL, NULL, NULL,
+            0, false, false, P44_MEMORY);
+        BinaryenAddMemoryExport(module, P44_MEMORY, P44_MEMORY);
+        BinaryenExpressionRef offset = BinaryenConst(module,
+            BinaryenLiteralInt32((int32_t)requires.panics.detail_offset));
+        BinaryenExpressionRef length = BinaryenConst(module, BinaryenLiteralInt32(0));
+        ok = offset && length && BinaryenAddGlobal(module, P44_DETAIL_OFFSET, BinaryenTypeInt32(),
+            false, offset) != NULL && BinaryenAddGlobal(module, P44_DETAIL_LENGTH, BinaryenTypeInt32(),
+            true, length) != NULL;
         if (ok) {
-            const char *names[] = {"sol.p44.scalar-template"};
-            const char *data[] = {(const char *)p->bytes};
-            bool passive[] = {false};
-            BinaryenIndex size = (BinaryenIndex)(p->length + 1);
-            BinaryenExpressionRef offset = BinaryenConst(module, BinaryenLiteralInt32(8));
-            if (!offset) ok = false;
-            if (ok) {
-                BinaryenSetMemory(module, 1, 1, NULL, names, data, passive, &offset, &size,
-                    1, false, false, P44_MEMORY);
-                BinaryenAddMemoryExport(module, P44_MEMORY, P44_MEMORY);
-                BinaryenExpressionRef initial_offset = BinaryenConst(module, BinaryenLiteralInt32((int32_t)packet));
-                ok = initial_offset && BinaryenAddGlobal(module, P44_DETAIL_OFFSET, BinaryenTypeInt32(),
-                    false, initial_offset) != NULL;
-                BinaryenExpressionRef initial_length = ok
-                    ? BinaryenConst(module, BinaryenLiteralInt32(0)) : NULL;
-                ok = ok && initial_length && BinaryenAddGlobal(module, P44_DETAIL_LENGTH, BinaryenTypeInt32(),
-                    true, initial_length) != NULL;
-            }
-            if (ok) {
-                BinaryenAddGlobalExport(module, P44_DETAIL_OFFSET, "sol.p44.panic_detail_offset.unstable");
-                BinaryenAddGlobalExport(module, P44_DETAIL_LENGTH, "sol.p44.panic_detail_length.unstable");
-            }
+            BinaryenAddGlobalExport(module, P44_DETAIL_OFFSET, "sol.p44.panic_detail_offset.unstable");
+            BinaryenAddGlobalExport(module, P44_DETAIL_LENGTH, "sol.p44.panic_detail_length.unstable");
         }
     }
     for (size_t i = 0; ok && i < linkage->callable_count; ++i) {
@@ -5622,47 +5447,75 @@ static SolWasmScalarResult scalar_build(
     for (size_t i = 0; ok && i < conventions->entry_count; ++i) {
         const SolMirRuntimeEntry *entry = &conventions->entries[entries[i].entry];
         if (entry->callable >= linkage->callable_count) { ok = false; break; }
-        ok = scalar_entry_wrapper_emit(module, entry, linkage, conventions, &requires.panic,
+        ok = scalar_entry_wrapper_emit(module, entry, linkage, conventions, requires.panics.detail_offset,
             requires.recursion.present);
     }
     if (ok) BinaryenAddCustomSection(module, SOL_WASM_SCALAR_PROVENANCE_SECTION,
         (const char *)section, (BinaryenIndex)provenance_size);
     deallocate(section); deallocate(requires.step_ranks); deallocate(callables); deallocate(entries); scalar_call_catalog_free(&catalog);
-    if (accounting.status != SCALAR_BACKEND_OK) {
+    if (accounting->status != SCALAR_BACKEND_OK) {
         BinaryenModuleDispose(module);
-        SolWasmScalarResult result = scalar_backend_result();
-        scalar_accounting = NULL; return result;
+        return scalar_backend_result();
     }
     if (!ok || !BinaryenModuleValidate(module)) {
         BinaryenModuleDispose(module);
         diagnostic(diagnostics, "Binaryen rejected scalar Wasm module");
-        scalar_accounting = NULL; return SOL_WASM_SCALAR_BINARYEN_VALIDATION_FAILED;
+        return SOL_WASM_SCALAR_BINARYEN_VALIDATION_FAILED;
     }
     BinaryenModuleAllocateAndWriteResult serialized = BinaryenModuleAllocateAndWrite(module, NULL);
     BinaryenModuleDispose(module);
     if (serialized.binary == NULL || serialized.binaryBytes == 0) {
         free(serialized.binary);
-        scalar_accounting = NULL; return SOL_WASM_SCALAR_SERIALIZATION_FAILED;
+        return SOL_WASM_SCALAR_SERIALIZATION_FAILED;
     }
-    if (serialized.binaryBytes > limits.max_output_bytes) {
+    if (serialized.binaryBytes > limits->max_output_bytes) {
         free(serialized.binary);
-        scalar_accounting = NULL; return SOL_WASM_SCALAR_RESOURCE_EXHAUSTED;
+        return SOL_WASM_SCALAR_RESOURCE_EXHAUSTED;
     }
-    if (!scalar_transfer_output(&accounting, serialized.binaryBytes)) {
+    if (!scalar_transfer_output(accounting, serialized.binaryBytes)) {
         free(serialized.binary);
-        scalar_accounting = NULL; return SOL_WASM_SCALAR_RESOURCE_EXHAUSTED;
+        return SOL_WASM_SCALAR_RESOURCE_EXHAUSTED;
     }
     SolWasmBackendBytes bytes = {(uint8_t *)serialized.binary, serialized.binaryBytes};
     if (!wasmtime_validate(&bytes)) {
         free(serialized.binary);
         diagnostic(diagnostics, "Wasmtime rejected scalar Wasm module");
-        scalar_accounting = NULL; return SOL_WASM_SCALAR_WASMTIME_VALIDATION_FAILED;
+        return SOL_WASM_SCALAR_WASMTIME_VALIDATION_FAILED;
     }
-    usage.output_bytes = bytes.count;
+    usage->output_bytes = bytes.count;
     output->bytes = bytes;
-    output->usage = usage;
-    scalar_accounting = NULL;
+    output->usage = *usage;
     return SOL_WASM_SCALAR_OK;
+}
+
+static SolWasmScalarResult scalar_build(const SolWasmScalarBuildRequest *request,
+    int64_t max_steps, SolWasmScalarOutput *output, SolDiagnostics *diagnostics) {
+    if (output == NULL) return SOL_WASM_SCALAR_INVALID_ARGUMENT;
+    sol_wasm_scalar_output_free(output);
+    if (request == NULL || request->program == NULL || request->package_directory == NULL
+        || (request->limits != NULL && !limits_zero(request->limits)
+            && !limits_complete(request->limits))) {
+        diagnostic(diagnostics, "invalid scalar Wasm build request");
+        return SOL_WASM_SCALAR_INVALID_ARGUMENT;
+    }
+    SolWasmScalarLimits limits = request->limits == NULL || limits_zero(request->limits)
+        ? sol_wasm_scalar_default_limits() : *request->limits;
+    SolWasmScalarUsage usage = {0};
+    ScalarAccounting accounting = {&limits, &usage, 0, 0, SCALAR_BACKEND_OK};
+    ScalarContracts requires = {0};
+    scalar_accounting = &accounting;
+    SolWasmScalarResult result;
+    if (!scalar_owner(request, &usage, &requires)) {
+        diagnostic(diagnostics, "P4.2 requires an authenticated scalar-only closure");
+        result = accounting.status == SCALAR_BACKEND_OK
+            ? SOL_WASM_SCALAR_UNSUPPORTED_CLOSURE : scalar_backend_result();
+    } else {
+        requires.max_steps = max_steps;
+        result = scalar_build_owner(request, output, diagnostics, requires, &accounting);
+    }
+    deallocate(requires.panics.sites);
+    scalar_accounting = NULL;
+    return result;
 }
 
 SolWasmScalarResult sol_wasm_scalar_build_scalar(
@@ -5693,9 +5546,16 @@ SolWasmScalarResult sol_wasm_scalar_test_call_catalog(
         ? sol_wasm_scalar_default_limits() : *request->limits;
     SolWasmScalarUsage ignored = {0};
     memset(summary, 0, sizeof *summary);
-    ScalarContracts requires;
-    if (!scalar_owner(request, &ignored, &requires) || !scalar_cleanup(request, &requires))
-        return SOL_WASM_SCALAR_UNSUPPORTED_CLOSURE;
+    ScalarContracts requires = {0};
+    ScalarAccounting accounting = {&limits, &ignored, 0, 0, SCALAR_BACKEND_OK};
+    scalar_accounting = &accounting;
+    bool valid = scalar_owner(request, &ignored, &requires) && scalar_cleanup(request, &requires);
+    deallocate(requires.panics.sites);
+    requires.panics.sites = NULL; /* The catalog only needs the profile flag. */
+    SolWasmScalarResult admission = accounting.status == SCALAR_BACKEND_OK
+        ? SOL_WASM_SCALAR_UNSUPPORTED_CLOSURE : scalar_backend_result();
+    scalar_accounting = NULL;
+    if (!valid) return admission;
     ScalarCallCatalogGraph catalog;
     ScalarCatalogResult result = scalar_call_catalog(request, &limits, &requires, &catalog);
     if (result == SCALAR_CATALOG_RESOURCE) return SOL_WASM_SCALAR_RESOURCE_EXHAUSTED;

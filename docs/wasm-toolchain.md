@@ -188,27 +188,26 @@ Separately, a call-free and contract-free two-`Int64` entry may start with
 `require formal > 0 else { unreachable because { true } }` followed by a
 straight-line return. The reached fallback publishes failure code 12 and its
 statement site; other unreachable statements and guards remain unsupported.
-Another call-free, contract-free two-`Int64` entry may guard the second formal
-with `require units > 0 else { panic "literal" }` and return the first formal
-divided by the second. Only a direct literal panic and the unqualified `panic`
-effect are admitted; this does not add general Text or panic support.
-The same guarded division may instead be the body of one private direct helper.
-In that profile the contract-free entry forwards its two owned `Int64` formals
-in order and directly returns the helper result. Both functions have only the
-unqualified `panic` effect. A helper panic writes the packet at its own source
-site; the caller selects its pending failure continuation by code and preserves
-the packet. Additional helper hops and caller computations are not admitted by
-this profile.
+An otherwise supported scalar CFG or acyclic direct-call closure may use
+`panic` with a nonescaping Text literal of at most 191 decoded bytes. Scalar
+bodies may have an empty effect row or the unqualified `panic` effect.
+Each reached panic publishes its own statement site. Callers follow their
+failure continuations and run cleanup without overwriting the leaf's packet;
+an earlier arithmetic failure still takes precedence. This profile does not
+admit dynamic or stored Text, recursion, contracts, predicates, snapshots,
+`inout`, the code-12 guard profile, or `--max-steps` composition.
 
 Only that literal-panic profile adds one fixed, one-page `sol.memory.v1` export
 and the provisional `i32` globals `sol.p44.panic_detail_offset.unstable`
 (immutable) and `sol.p44.panic_detail_length.unstable` (mutable). A code-1
-packet contains at most 191 decoded bytes followed by NUL. Readers must check
+packet contains at most 191 decoded bytes followed by NUL. Its offset is
+nine plus the longest admitted decoded literal length, and only the reached
+site writes its bytes into the 192-byte window. Readers must check
 the code, length, memory bounds, and terminator before reading. The wrapper
 clears the length and the packet's first byte along with code and site on every
 call; bytes beyond the new counted packet are not wiped. Empty panic detail is
-distinguished from the cleared state by its failure code. The source literal is
-module data, not secret storage. These exports are private and unstable.
+distinguished from the cleared state by its failure code. Literal bytes are
+encoded as Wasm constants, not secret storage. These exports are private and unstable.
 
 P4.2 uses the P4.1 opt-in Binaryen 129/Wasmtime 49.0.1 toolchain to emit and validate authenticated P3.6 **whole scalar direct-call closures**. It supports `Int64`, `Bool`, and Unit constants and parameters; SSA values/block parameters and parallel edges; whole-local and temporary lifetime; arbitrary dispatcher CFG and loops; infallible plus checked unary/binary/compound operations with no Wasm traps; direct ordinary internal owned-scalar calls; VALUE/Unit normal/failure dispatch; and returns.
 

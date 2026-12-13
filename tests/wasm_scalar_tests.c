@@ -219,7 +219,6 @@ static const SolMirOperationArithmeticPlan*plan_at(const Pipeline*p,size_t instr
 static bool failure_for(const Pipeline*p,SolMirOperationOpcode opcode,bool compound,size_t*instruction,size_t*site){bool found=false;size_t latest=0;for(size_t i=0;i<p->c.materialization.instruction_count;i++){const SolMirOperationArithmeticPlan*plan=plan_at(p,i);if(!plan||plan->opcode!=opcode||plan->compound!=compound)continue;const SolMirRuntimeLoweredImageInstruction*r=&p->l.image_instructions[i];if(r->failure_site>=p->n.failure_site_count)return false;const SolMirRuntimeFailureSite*f=&p->n.failure_sites[r->failure_site];if(f->origin_kind!=SOL_MIR_RUNTIME_FAILURE_ORIGIN_IMAGE_ARITHMETIC||f->instruction!=i||f->owner!=plan->image)return false;if(!found||f->source.start>latest){*instruction=i;*site=r->failure_site;latest=f->source.start;found=true;}}return found;}
 static bool failure_record(const Pipeline*p,const Provenance*records,size_t count,size_t site,size_t*record){if(site>=p->n.failure_site_count||p->n.entry_count!=1)return false;const SolMirRuntimeFailureSite*f=&p->n.failure_sites[site];const char*symbol=p->c.linkage.callables[p->n.entries[0].callable].symbol.bytes;size_t found=0;for(size_t i=0;i<count;i++){const Provenance*r=&records[i];if(r->tag!=3||r->kind!=f->origin_kind||r->path_length!=8||memcmp(r->path,"main.sol",8)||r->start!=f->source.start||r->end!=f->source.end||r->symbol_length!=strlen(symbol)||memcmp(r->symbol,symbol,r->symbol_length))continue;*record=i;++found;}return found==1;}
 static void test_arithmetic_failure(const char*leaf,SolMirOperationOpcode opcode,bool compound,int32_t code){char directory[512];snprintf(directory,sizeof directory,"%s/tests/conformance/%s",SOL_TEST_SOURCE_DIR,leaf);Fixture f;Pipeline p;fixture_init(&f);pipeline_init(&p);CHECK(fixture_load(&f,directory));CHECK(pipeline_build(&f,&p,"launch",SOL_MIR_PROGRAM_ROOT_ENTRY));if(p.l.authentication&&p.n.entry_count==1){size_t instruction,site;CHECK(failure_for(&p,opcode,compound,&instruction,&site));SolWasmScalarOutput a,b;sol_wasm_scalar_output_init(&a);sol_wasm_scalar_output_init(&b);SolWasmScalarBuildRequest r={&p.l,directory,NULL};CHECK(sol_wasm_scalar_build_scalar(&r,&a,&f.d)==SOL_WASM_SCALAR_OK);CHECK(sol_wasm_scalar_build_scalar(&r,&b,&f.d)==SOL_WASM_SCALAR_OK);CHECK(a.bytes.count==b.bytes.count&&!memcmp(a.bytes.bytes,b.bytes.bytes,a.bytes.count));CHECK(sol_wasm_scalar_validate_scalar(&a.bytes)==SOL_WASM_SCALAR_OK);CHECK(export_shape(&a.bytes,p.n.entries[0].symbol.bytes));Provenance records[32];size_t count=0,index=0;CHECK(provenance_decode(&a.bytes,records,32,&count));CHECK(failure_record(&p,records,count,site,&index));if(index<count)CHECK(invoke_named(&a.bytes,p.n.entries[0].symbol.bytes,0,code,(int32_t)(index+1)));sol_wasm_scalar_output_free(&a);sol_wasm_scalar_output_free(&b);}pipeline_free(&p);fixture_free(&f);}
-static void test_rejected_fixture(const char*leaf){char directory[512];snprintf(directory,sizeof directory,"%s/tests/conformance/%s",SOL_TEST_SOURCE_DIR,leaf);Fixture f;Pipeline p;fixture_init(&f);pipeline_init(&p);CHECK(fixture_load(&f,directory));CHECK(pipeline_build(&f,&p,"launch",SOL_MIR_PROGRAM_ROOT_ENTRY));if(p.l.authentication){SolWasmScalarOutput o;sol_wasm_scalar_output_init(&o);SolWasmScalarBuildRequest r={&p.l,directory,NULL};CHECK(sol_wasm_scalar_build_scalar(&r,&o,&f.d)==SOL_WASM_SCALAR_UNSUPPORTED_CLOSURE&&o.bytes.bytes==NULL&&o.bytes.count==0);sol_wasm_scalar_output_free(&o);}pipeline_free(&p);fixture_free(&f);}
 static bool copy_file(const char*from,const char*to){FILE*in=fopen(from,"rb"),*out=to?fopen(to,"wb"):NULL;char buffer[1024];bool ok=in&&out;size_t n;while(ok&&(n=fread(buffer,1,sizeof buffer,in))!=0)ok=fwrite(buffer,1,n,out)==n;ok=ok&&in&&!ferror(in)&&out&&!ferror(out);if(in)fclose(in);if(out)fclose(out);return ok;}
 static bool build_entry_bytes(const char*directory,SolWasmScalarOutput*out,Fixture*f,Pipeline*p){if(!fixture_load(f,directory)||!pipeline_build(f,p,"launch",SOL_MIR_PROGRAM_ROOT_ENTRY)||p->n.entry_count!=1)return false;SolWasmScalarBuildRequest r={&p->l,directory,NULL};return sol_wasm_scalar_build_scalar(&r,out,&f->d)==SOL_WASM_SCALAR_OK;}
 static bool records_equal(const Provenance*a,const Provenance*b,size_t count){for(size_t i=0;i<count;i++)if(a[i].tag!=b[i].tag||a[i].kind!=b[i].kind||a[i].path_length!=b[i].path_length||a[i].start!=b[i].start||a[i].end!=b[i].end||a[i].symbol_length!=b[i].symbol_length||a[i].ordinal!=b[i].ordinal||memcmp(a[i].path,b[i].path,a[i].path_length)||memcmp(a[i].symbol,b[i].symbol,a[i].symbol_length))return false;return true;}
@@ -1020,7 +1019,8 @@ done:
 }
 
 static bool invoke_literal_panic(const SolWasmBackendBytes *bytes, const char *entry,
-    const uint8_t *message, size_t length, int32_t expected_site) {
+    const uint8_t *message, size_t length, int32_t expected_site,
+    size_t arity, bool bare) {
     wasm_engine_t *engine = wasm_engine_new();
     wasm_store_t *store = engine ? wasm_store_new(engine) : NULL;
     wasm_byte_vec_t input = {bytes->count, (wasm_byte_t *)bytes->bytes};
@@ -1076,8 +1076,9 @@ static bool invoke_literal_panic(const SolWasmBackendBytes *bytes, const char *e
         const wasm_valtype_vec_t *ps = ft ? wasm_functype_params(ft) : NULL;
         const wasm_valtype_vec_t *rs = ft ? wasm_functype_results(ft) : NULL;
         wasm_val_t cv, sv, dv, nv;
-        ok = f && c && s && d && n && mem && ps && rs && ps->size == 2 && rs->size == 1
-            && wasm_valtype_kind(ps->data[0]) == WASM_I64 && wasm_valtype_kind(ps->data[1]) == WASM_I64
+        ok = f && c && s && d && n && mem && ps && rs && ps->size == arity && rs->size == 1
+            && (arity == 0 || (arity == 2 && wasm_valtype_kind(ps->data[0]) == WASM_I64
+                && wasm_valtype_kind(ps->data[1]) == WASM_I64))
             && wasm_valtype_kind(rs->data[0]) == WASM_I64 && wasm_memory_data_size(mem) == 65536;
         if (ok) {
             wasm_global_get(c, &cv); wasm_global_get(s, &sv); wasm_global_get(d, &dv); wasm_global_get(n, &nv);
@@ -1086,18 +1087,22 @@ static bool invoke_literal_panic(const SolWasmBackendBytes *bytes, const char *e
                 && (size_t)dv.of.i32 <= 65536 - 192;
         }
         const uint8_t *data = ok ? (const uint8_t *)wasm_memory_data(mem) : NULL;
-        if (ok) ok = !memcmp(data + 8, message, length) && data[8 + length] == 0
-            && data[dv.of.i32] == 0;
+        if (ok) {
+            for (size_t at = 8; at <= (size_t)dv.of.i32; ++at)
+                if (data[at] != 0) ok = false;
+        }
         const int64_t first[] = {1000, 1000, INT64_MIN, 1000};
         const int64_t second[] = {0, 4, -1, 4};
         for (size_t i = 0; ok && i < 4; ++i) {
             wasm_val_t args_data[] = {{.kind = WASM_I64, .of.i64 = first[i]},
                 {.kind = WASM_I64, .of.i64 = second[i]}}, result_data[1];
-            wasm_val_vec_t args = WASM_ARRAY_VEC(args_data), result = WASM_ARRAY_VEC(result_data);
+            wasm_val_vec_t args = arity ? (wasm_val_vec_t)WASM_ARRAY_VEC(args_data)
+                : (wasm_val_vec_t)WASM_EMPTY_VEC;
+            wasm_val_vec_t result = WASM_ARRAY_VEC(result_data);
             trap = wasm_func_call(f, &args, &result);
             if (trap) { wasm_trap_delete(trap); trap = NULL; ok = false; break; }
             wasm_global_get(c, &cv); wasm_global_get(s, &sv); wasm_global_get(n, &nv);
-            bool failed = i % 2 == 0;
+            bool failed = bare || i % 2 == 0;
             ok = result_data[0].kind == WASM_I64 && result_data[0].of.i64 == (failed ? 0 : 250)
                 && cv.of.i32 == (failed ? 1 : 0) && sv.of.i32 == (failed ? expected_site : 0)
                 && nv.of.i32 == (failed ? (int32_t)length : 0)
@@ -1135,7 +1140,7 @@ static bool helper_replace(char *out, size_t capacity, const char *text,
     return n >= 0 && (size_t)n < capacity;
 }
 
-static void helper_panic_negatives(const char *text) {
+static void helper_panic_variants(const char *text) {
     const char *needles[] = {
         "return unit_price(total, units)",
         "    return unit_price(total, units)",
@@ -1164,7 +1169,7 @@ static void helper_panic_negatives(const char *text) {
         Pipeline p; SolDiagnostics d; SolWasmScalarOutput output;
         SolCompilationSession *session = NULL; SolValidatedIr *validated = NULL;
         pipeline_init(&p); sol_diagnostics_init(&d); sol_wasm_scalar_output_init(&output);
-        char *directory = test_artifact_root("helper-negative");
+        char *directory = test_artifact_root("helper-panic-variant");
         char *source = directory ? joined_path(directory, "main.sol") : NULL;
         CHECK(directory && source);
         if (!directory || !source) goto done_negative;
@@ -1185,9 +1190,12 @@ static void helper_panic_negatives(const char *text) {
             CHECK(false); goto done_negative;
         }
         SolWasmScalarBuildRequest request = {&p.l, directory, NULL};
-        CHECK(sol_wasm_scalar_build_scalar(&request, &output, &d) == SOL_WASM_SCALAR_UNSUPPORTED_CLOSURE
-            && output_zero(&output));
-        printf("I C negative=%zu scalar rejection empty output\n", which);
+        SolWasmScalarResult status = sol_wasm_scalar_build_scalar(&request, &output, &d);
+        if (which == 2 || which == 4)
+            CHECK(status == SOL_WASM_SCALAR_UNSUPPORTED_CLOSURE && output_zero(&output));
+        else
+            CHECK(status == SOL_WASM_SCALAR_OK && output.bytes.count != 0);
+        printf("I C variant=%zu outcome=%d bytes=%zu\n", which, status, output.bytes.count);
 done_negative:
         sol_wasm_scalar_output_free(&output); pipeline_free(&p); sol_diagnostics_free(&d);
         sol_validated_ir_free(validated); sol_compilation_free(session);
@@ -1209,8 +1217,8 @@ static void test_scalar_helper_panic(void) {
         0x3f,0xb1,0x55,0x84,0x50,0xbe,0xa5,0x0b,0x71,0x0e,0xef,0xca,0x22,0x36,0x03,0x14,
         0x95,0x41,0x20,0xca,0x2e,0xc0,0x35,0xbb,0xf4,0x13,0xcf,0xc2,0x32,0xe1,0x6c,0x7c};
     static const uint8_t wasm_sha[] = {
-        0x9b,0x44,0x42,0xa2,0x3b,0xdf,0x0a,0x1b,0xf0,0xd3,0x9f,0x27,0xf3,0x92,0xec,0x6f,
-        0x48,0x0b,0xb5,0xd8,0xe7,0xac,0x9a,0x3a,0xcb,0xa3,0x3c,0x11,0x55,0x00,0x18,0xef};
+        0xfa,0x5d,0x95,0x80,0xa1,0x35,0xa6,0x77,0xc7,0xcb,0x31,0x0d,0x4d,0xeb,0x35,0x5c,
+        0xaa,0xa4,0xbf,0x34,0x11,0x77,0x83,0xf2,0x3f,0xfb,0x33,0x47,0xf3,0x92,0x6e,0xc9};
     Pipeline p; SolDiagnostics d; SolWasmScalarOutput output, baseline;
     SolCompilationSession *session = NULL; SolValidatedIr *validated = NULL;
     pipeline_init(&p); sol_diagnostics_init(&d);
@@ -1311,7 +1319,7 @@ static void test_scalar_helper_panic(void) {
             && records[call_record].start == (size_t)(invoke - text)
             && records[call_record].end == (size_t)(invoke - text) + strlen("unit_price(total, units)"));
         CHECK(invoke_literal_panic(&baseline.bytes, p.n.entries[0].symbol.bytes,
-            (const uint8_t *)"units must be positive", 22, (int32_t)(panic_record + 1)));
+            (const uint8_t *)"units must be positive", 22, (int32_t)(panic_record + 1), 2, false));
         printf("I panic=%zu division=%zu call=%zu\n", panic_record + 1, division_record + 1, call_record + 1);
     }
     const SolMir *mir = NULL;
@@ -1358,21 +1366,25 @@ static void test_scalar_helper_panic(void) {
     printf("I " #field " exact=%zu below=%zu recovered\n", exact, exact - 1); \
 } while (0)
     I_LIMIT(max_work_bytes, baseline.usage.work_bytes);
+    I_LIMIT(max_scratch_bytes, baseline.usage.scratch_bytes);
+    I_LIMIT(max_owned_bytes, baseline.usage.owned_bytes);
     I_LIMIT(max_generated_nodes, baseline.usage.generated_nodes);
     I_LIMIT(max_output_bytes, baseline.usage.output_bytes);
 #undef I_LIMIT
     request.limits = NULL;
-    size_t attempts = sol_wasm_scalar_test_allocation_attempts();
-    sol_wasm_scalar_test_fail_allocation_after(attempts + 2);
-    CHECK(sol_wasm_scalar_build_scalar(&request, &output, &d) == SOL_WASM_SCALAR_ALLOCATION_FAILED
-        && output_zero(&output));
-    sol_wasm_scalar_test_fail_allocation_after(0);
-    CHECK(sol_wasm_scalar_build_scalar(&request, &output, &d) == SOL_WASM_SCALAR_OK
-        && output.bytes.count == baseline.bytes.count
-        && !memcmp(output.bytes.bytes, baseline.bytes.bytes, baseline.bytes.count)
-        && usage_equal(&output.usage, &baseline.usage));
-    printf("I catalog resume-map allocation fault cleared and recovered\n");
-    helper_panic_negatives(text);
+    for (size_t fail = 1; fail <= 3; ++fail) {
+        size_t attempts = sol_wasm_scalar_test_allocation_attempts();
+        sol_wasm_scalar_test_fail_allocation_after(attempts + fail);
+        CHECK(sol_wasm_scalar_build_scalar(&request, &output, &d) == SOL_WASM_SCALAR_ALLOCATION_FAILED
+            && output_zero(&output));
+        sol_wasm_scalar_test_fail_allocation_after(0);
+        CHECK(sol_wasm_scalar_build_scalar(&request, &output, &d) == SOL_WASM_SCALAR_OK
+            && output.bytes.count == baseline.bytes.count
+            && !memcmp(output.bytes.bytes, baseline.bytes.bytes, baseline.bytes.count)
+            && usage_equal(&output.usage, &baseline.usage));
+    }
+    printf("I site index and call catalog allocation faults cleared and recovered\n");
+    helper_panic_variants(text);
 done_helper_panic:
     sol_wasm_scalar_output_free(&output); sol_wasm_scalar_output_free(&baseline);
     pipeline_free(&p); sol_diagnostics_free(&d);
@@ -1409,7 +1421,7 @@ static void test_scalar_panic_literals(void) {
         char *source = directory ? joined_path(directory, "main.sol") : NULL;
         CHECK(directory && source);
         if (!directory || !source) goto done_panic_case;
-        const char *literal = (which == 0 || which == 7) ? (const char *)baseline_message
+        const char *literal = (which == 0 || which == 5 || which == 7) ? (const char *)baseline_message
             : which == 1 ? "" : which == 2 ? "\\n\\t\\\"\\\\"
             : which == 3 ? long191 : long192;
         const uint8_t *decoded = which == 2 ? escaped_message : (const uint8_t *)literal;
@@ -1442,7 +1454,7 @@ static void test_scalar_panic_literals(void) {
                 SOL_MIR_PROGRAM_ROOT_ENTRY)) { CHECK(false); goto done_panic_case; }
         SolWasmScalarBuildRequest request = {&p.l, directory, NULL};
         SolWasmScalarResult status = sol_wasm_scalar_build_scalar(&request, &output, &d);
-        if (which >= 4 && which <= 6) {
+        if (which == 4 || which == 6) {
             CHECK(status == SOL_WASM_SCALAR_UNSUPPORTED_CLOSURE && output_zero(&output));
             printf("G rejected variant=%zu output-and-usage=empty\n", which);
             goto done_panic_case;
@@ -1462,26 +1474,28 @@ static void test_scalar_panic_literals(void) {
         bool found_division = decoded_records && failure_for_callable(&p, p.n.entries[0].callable,
             SOL_MIR_OPERATION_I64_DIV, &division_instruction, &division_site)
             && failure_record_for_site(&p, records, record_count, division_site, &division_record);
-        CHECK(found_panic && found_division && panic_record != division_record);
+        CHECK(found_panic && (which == 5 ? !found_division
+            : found_division && panic_record != division_record));
         const char *panic_text = strstr(text, "panic \"");
         const char *divide = strstr(text, "total / units");
-        if (found_panic && found_division) {
+        if (found_panic) {
             CHECK(panic_text && records[panic_record].start == (size_t)(panic_text - text)
-                && records[panic_record].end == (size_t)(panic_text - text) + strlen(literal) + 8
-                && divide && records[division_record].start == (size_t)(divide - text)
-                && records[division_record].end == (size_t)(divide - text) + strlen("total / units"));
+                && records[panic_record].end == (size_t)(panic_text - text) + strlen(literal) + 8);
+            if (found_division)
+                CHECK(divide && records[division_record].start == (size_t)(divide - text)
+                    && records[division_record].end == (size_t)(divide - text) + strlen("total / units"));
             CHECK(invoke_literal_panic(&output.bytes, p.n.entries[0].symbol.bytes,
-                decoded, length, (int32_t)(panic_record + 1)));
+                decoded, length, (int32_t)(panic_record + 1), 2, which == 5));
         }
         printf("G variant=%zu bytes=%zu panic-site=%zu division-site=%zu\n",
-            which, length, panic_record + 1, division_record + 1);
+            which, length, panic_record + 1, found_division ? division_record + 1 : 0);
         if (which == 0) {
             static const uint8_t source_sha[] = {
                 0x2b,0xbf,0x0f,0xac,0x79,0xdc,0xfa,0xfb,0xc7,0x16,0x45,0xbd,0xb2,0x49,0xdc,0x1b,
                 0x46,0x8d,0xab,0x98,0xea,0xa0,0x0a,0xaf,0xee,0x83,0x65,0x7b,0x23,0x5f,0x3b,0xc5};
             static const uint8_t wasm_sha[] = {
-                0xa1,0x7a,0x3a,0xa3,0xfc,0x72,0xee,0x13,0x3e,0x26,0x95,0x6f,0x7b,0x5e,0xaa,0x74,
-                0x51,0x9f,0x0a,0x58,0x3b,0xbf,0x7b,0x24,0x78,0x52,0x92,0x3f,0x23,0x93,0x9c,0xd1};
+                0xa3,0x35,0x5e,0x68,0xd3,0x06,0x79,0x38,0x51,0x70,0x03,0x37,0xaa,0x58,0x94,0xaf,
+                0xc3,0x77,0x22,0x7f,0x8e,0xf6,0xe9,0x04,0x6f,0x1c,0x45,0x29,0x88,0x13,0xcd,0x75};
             SolMirLinkageDigest digest;
             CHECK(sol_mir_linkage_test_sha256(text, text_length, &digest)
                 && !memcmp(digest.bytes, source_sha, sizeof source_sha));
@@ -1553,6 +1567,154 @@ done_panic_case:
         free(source); free(directory);
     }
     sol_wasm_scalar_output_free(&output);
+}
+
+typedef struct {
+    size_t calls, returns, resume_count, drop_count;
+    SolIrCallableId resumes[2];
+    SolIrLocalId drops[5];
+} LiteralPanicTrace;
+
+static void literal_panic_trace(void *context, const SolMirTraceEvent *event) {
+    LiteralPanicTrace *trace = context;
+    if (event->kind == SOL_MIR_TRACE_CALL) ++trace->calls;
+    if (event->kind == SOL_MIR_TRACE_RETURN) ++trace->returns;
+    if (event->kind == SOL_MIR_TRACE_TERMINATOR
+        && event->terminator_kind == SOL_MIR_TERM_RESUME_FAILURE) {
+        if (trace->resume_count < 2) trace->resumes[trace->resume_count] = event->callable;
+        ++trace->resume_count;
+        printf("LP MIR pending resume callable=%zu depth=%zu block=%zu\n",
+            event->callable, event->call_depth, event->block);
+    }
+    if (event->kind == SOL_MIR_TRACE_DROP && event->local != SOL_IR_NONE) {
+        if (trace->drop_count < sizeof trace->drops / sizeof trace->drops[0])
+            trace->drops[trace->drop_count] = event->local;
+        ++trace->drop_count;
+        printf("LP MIR cleanup callable=%zu depth=%zu local=%zu\n",
+            event->callable, event->call_depth, event->local);
+    }
+}
+
+static void test_scalar_panic_witness(bool chain) {
+    char directory[512];
+    snprintf(directory, sizeof directory, "%s/tests/emit_wasm_cli/scalar_panic_%s",
+        SOL_TEST_SOURCE_DIR, chain ? "chain" : "cfg");
+    Fixture f; Pipeline p; SolWasmScalarOutput output;
+    fixture_init(&f); pipeline_init(&p); sol_wasm_scalar_output_init(&output);
+    bool ready = fixture_load(&f, directory) && pipeline_build(&f, &p, "launch", SOL_MIR_PROGRAM_ROOT_ENTRY);
+    CHECK(ready);
+    if (!ready) goto done;
+    const SolMir *mir = NULL;
+    SolIrCallableId launch = named(&f.ir, "launch");
+    CHECK(helper_panic_provider(&p, launch, &mir) == SOL_MIR_CALLEE_FOUND && mir);
+    if (!mir) goto done;
+    SolWasmScalarBuildRequest build = {&p.l, directory, NULL};
+    CHECK(sol_wasm_scalar_build_scalar(&build, &output, &f.d) == SOL_WASM_SCALAR_OK);
+    Provenance records[32]; size_t record_count = 0;
+    CHECK(provenance_decode(&output.bytes, records, 32, &record_count));
+    CHECK(p.n.call_count == (chain ? 2u : 0u));
+    if (chain) {
+        CHECK(scalar_failure_all_call_cleanup(&p));
+        const SolMirMaterialization *m = &p.c.materialization;
+        for (size_t i = 0; i < p.n.call_count; ++i) {
+            const SolMirRuntimeCall *call = &p.n.calls[i];
+            size_t resume = m->edges[call->failure_edge].block;
+            size_t id = p.l.image_terminators[resume].cleanup_event;
+            const SolMirRuntimeCleanupEvent *event = &p.q.events[id];
+            const SolMirRuntimeCleanupTransition *t = &p.q.transitions[event->transitions.offset];
+            CHECK(event->transitions.count == 1
+                && t->failure_source == SOL_MIR_RUNTIME_CLEANUP_FAILURE_SOURCE_PENDING
+                && t->primary_failure_wins && t->actions.count != 0);
+            printf("LP P3.6 call=%zu failure-edge=%zu resume-block=%zu event=%zu actions=%zu+%zu\n",
+                i, call->failure_edge, resume, id, t->actions.offset, t->actions.count);
+        }
+    }
+
+    SolIrCallableId relay = chain ? named(&f.ir, "relay") : SOL_IR_NONE;
+    SolIrCallableId leaf = chain ? named(&f.ir, "leaf") : SOL_IR_NONE;
+    SolIrLocalId launch_param = f.ir.roots[f.ir.callables[launch].parameters.offset];
+    const int64_t inputs[] = {chain ? -1 : 3, chain ? INT64_MAX : -1, chain ? 1 : 2};
+    const char *spans[] = {chain ? "panic \"leaf\\n\"" : "panic \"too many\"",
+        chain ? "value + 1" : "panic \"\""};
+    const char *base = f.ir.source_bytes;
+    for (size_t i = 0; i < 3; ++i) {
+        SolInterpreterValue argument = {.kind = SOL_INTERPRETER_VALUE_INT64, .as.integer = inputs[i]};
+        LiteralPanicTrace trace = {0};
+        SolMirEvaluateRequest request = {.ir = &f.ir, .entry = mir, .arguments = &argument,
+            .argument_count = 1, .callee_provider = helper_panic_provider, .callee_context = &p,
+            .limits = {.steps = 100000, .call_depth = 8, .value_nodes = 100000,
+                .text_bytes = 100000, .host_calls = 1000}, .trace_events = 100000,
+            .trace_observer = literal_panic_trace, .trace_context = &trace};
+        SolMirEvaluateResult result; sol_mir_evaluate_result_init(&result);
+        bool ok = sol_mir_evaluate(&request, &result);
+        size_t rank = 0;
+        CHECK(!result.trace_truncated && result.cleanup_actions == trace.drop_count);
+        CHECK(trace.calls == (chain && i != 1 ? 3u : 1u));
+        CHECK(trace.returns == (i == 2 ? (chain ? 3u : 1u) : 0u));
+        CHECK(trace.resume_count == (chain && i == 0 ? 2u : 0u));
+        if (chain && i == 0) CHECK(trace.resumes[0] == relay && trace.resumes[1] == launch);
+        /* Each compound update drops the previous value of current. Both
+         * exits then drop the final current before the parameter. */
+        size_t drops = i == 1 ? 1 : chain ? 3 : (size_t)inputs[i] + 2;
+        CHECK(trace.drop_count == drops && trace.drops[drops - 1] == launch_param);
+        if (chain && i != 1) {
+            CHECK(trace.drops[0] == f.ir.roots[f.ir.callables[leaf].parameters.offset]);
+            CHECK(trace.drops[1] == f.ir.roots[f.ir.callables[relay].parameters.offset]);
+        } else if (!chain && i != 1) {
+            CHECK(trace.drops[0] < f.ir.local_count && !strcmp(f.ir.locals[trace.drops[0]].name, "current"));
+            for (size_t j = 1; j < drops - 1; ++j) CHECK(trace.drops[j] == trace.drops[0]);
+        }
+        if (i == 2) {
+            CHECK(ok && result.value.kind == SOL_INTERPRETER_VALUE_INT64
+                && result.value.as.integer == (chain ? 10 : 2));
+        } else {
+            const char *span = strstr(base, spans[i]);
+            bool overflow = chain && i == 1;
+            CHECK(!ok && span && result.diagnostic.span.start == (size_t)(span - base)
+                && result.diagnostic.span.end == (size_t)(span - base) + strlen(spans[i])
+                && result.diagnostic.file_offset == (size_t)(span - base)
+                && result.diagnostic.code == (overflow ? SOL_INTERPRETER_INTEGER_OVERFLOW : SOL_INTERPRETER_PANIC));
+            if (!overflow)
+                CHECK(!strcmp(result.diagnostic.message, chain ? "leaf\n" : i == 0 ? "too many" : ""));
+            for (size_t j = 0; j < record_count; ++j) {
+                if (records[j].tag != 3
+                    || records[j].kind != (overflow ? SOL_MIR_RUNTIME_FAILURE_ORIGIN_IMAGE_ARITHMETIC
+                        : SOL_MIR_RUNTIME_FAILURE_ORIGIN_IMAGE_PANIC)
+                    || records[j].start != result.diagnostic.file_offset
+                    || records[j].end != result.diagnostic.file_offset + strlen(spans[i])) continue;
+                CHECK(rank == 0); rank = j + 1;
+            }
+            CHECK(rank != 0);
+        }
+        printf("LP MIR %s input=%" PRId64 " value=%" PRId64 " code=%d rank=%zu span=%zu..%zu calls=%zu resumes=%zu drops=%zu returns=%zu\n",
+            chain ? "chain" : "cfg", inputs[i], ok ? result.value.as.integer : 0,
+            result.diagnostic.code, rank, result.diagnostic.span.start, result.diagnostic.span.end,
+            trace.calls, trace.resume_count, trace.drop_count, trace.returns);
+        sol_mir_evaluate_result_free(&result);
+    }
+    p.l.authentication ^= 1;
+    CHECK(sol_wasm_scalar_build_scalar(&build, &output, &f.d) == SOL_WASM_SCALAR_UNSUPPORTED_CLOSURE
+        && output_zero(&output));
+    p.l.authentication ^= 1;
+    CHECK(sol_wasm_scalar_build_scalar(&build, &output, &f.d) == SOL_WASM_SCALAR_OK);
+done:
+    sol_wasm_scalar_output_free(&output); pipeline_free(&p); fixture_free(&f);
+}
+
+static void test_scalar_nullary_panic(void) {
+    const char *directory = SOL_TEST_SOURCE_DIR "/tests/conformance/p42_scalar_panic";
+    const uint8_t detail[] = "not supported by P4.2";
+    Fixture f; Pipeline p; SolWasmScalarOutput output;
+    fixture_init(&f); pipeline_init(&p); sol_wasm_scalar_output_init(&output);
+    bool ready = fixture_load(&f, directory) && pipeline_build(&f, &p, "launch", SOL_MIR_PROGRAM_ROOT_ENTRY);
+    CHECK(ready);
+    if (ready) {
+        SolWasmScalarBuildRequest request = {&p.l, directory, NULL};
+        CHECK(sol_wasm_scalar_build_scalar(&request, &output, &f.d) == SOL_WASM_SCALAR_OK
+            && p.n.entry_count == 1 && invoke_literal_panic(&output.bytes, p.n.entries[0].symbol.bytes,
+                detail, sizeof detail - 1, 3, 0, true));
+    }
+    sol_wasm_scalar_output_free(&output); pipeline_free(&p); fixture_free(&f);
 }
 
 static void test_scalar_old(bool pair) {
@@ -3024,6 +3186,9 @@ done:
     SOL_TEST_RUN(test_scalar_metered_loop()); \
     SOL_TEST_RUN(test_scalar_helper_panic()); \
     SOL_TEST_RUN(test_scalar_panic_literals()); \
+    SOL_TEST_RUN(test_scalar_panic_witness(false)); \
+    SOL_TEST_RUN(test_scalar_panic_witness(true)); \
+    SOL_TEST_RUN(test_scalar_nullary_panic()); \
     SOL_TEST_RUN(test_scalar_inout_producer()); \
     SOL_TEST_RUN(test_scalar_entry_input(1)); SOL_TEST_RUN(test_scalar_entry_input(2)); \
     SOL_TEST_RUN(test_scalar_requires(false)); SOL_TEST_RUN(test_scalar_requires(true)); \
@@ -3036,7 +3201,6 @@ done:
 #define test_compound_rejection(...) SOL_TEST_RUN(test_compound_rejection(__VA_ARGS__))
 #define test_compound_overflow(...) SOL_TEST_RUN(test_compound_overflow(__VA_ARGS__))
 #define test_arithmetic_failure(...) SOL_TEST_RUN(test_arithmetic_failure(__VA_ARGS__))
-#define test_rejected_fixture(...) SOL_TEST_RUN(test_rejected_fixture(__VA_ARGS__))
 #define test_call_catalog(...) SOL_TEST_RUN(test_call_catalog(__VA_ARGS__))
 #define test_provenance_limit(...) SOL_TEST_RUN(test_provenance_limit(__VA_ARGS__))
 #define test_relocated_canonicality(...) SOL_TEST_RUN(test_relocated_canonicality(__VA_ARGS__))
@@ -3046,7 +3210,7 @@ done:
 #define test_call_depth_boundary(...) SOL_TEST_RUN(test_call_depth_boundary(__VA_ARGS__))
 #define test_call_root_order(...) SOL_TEST_RUN(test_call_root_order(__VA_ARGS__))
 
-int main(void) { SolWasmScalarOutput output;sol_wasm_scalar_output_init(&output);CHECK(sol_wasm_scalar_build_scalar(NULL,&output,NULL)==SOL_WASM_SCALAR_INVALID_ARGUMENT);CHECK(sol_wasm_scalar_validate_scalar(NULL)==SOL_WASM_SCALAR_INVALID_ARGUMENT);SolWasmBackendBytes malformed={(uint8_t*)"x",1};CHECK(sol_wasm_scalar_validate_scalar(&malformed)==SOL_WASM_SCALAR_WASMTIME_VALIDATION_FAILED);CHECK(sol_wasm_scalar_test_parallel_moves());CHECK(sol_wasm_scalar_test_rejects_capture_snapshot());CHECK(sol_wasm_scalar_test_rejects_resume_failure());CHECK(sol_wasm_scalar_test_size_add_overflow());sol_wasm_scalar_output_free(&output);test_limits_and_usage();test_call_scratch_limit();test_final_acceptance();test_allocation_sweep();test_fixture("p42_scalar","launch",SOL_MIR_PROGRAM_ROOT_ENTRY,29);test_fixture("p42_scalar_zero_loop","launch",SOL_MIR_PROGRAM_ROOT_ENTRY,31);test_fixture("p42_scalar_checked","launch",SOL_MIR_PROGRAM_ROOT_ENTRY,42);test_fixture("p42_scalar_compound","launch",SOL_MIR_PROGRAM_ROOT_ENTRY,42);test_fixture("p42_scalar_sub_success","launch",SOL_MIR_PROGRAM_ROOT_ENTRY,-5);test_fixture("p42_scalar_div_success","launch",SOL_MIR_PROGRAM_ROOT_ENTRY,-4);test_fixture("p42_scalar_rem_success","launch",SOL_MIR_PROGRAM_ROOT_ENTRY,-1);test_fixture("p42_scalar_mul_success","launch",SOL_MIR_PROGRAM_ROOT_ENTRY,0);test_fixture("p42_scalar_mul_signed","launch",SOL_MIR_PROGRAM_ROOT_ENTRY,-12);test_fixture("p42_scalar_neg_success","launch",SOL_MIR_PROGRAM_ROOT_ENTRY,-7);test_fixture("p42_scalar_compound_div","launch",SOL_MIR_PROGRAM_ROOT_ENTRY,4);test_fixture("p42_scalar_internal","scalar",SOL_MIR_PROGRAM_ROOT_INTERNAL_FIXTURE,0);test_rejections();test_compound_rejection();test_compound_overflow();test_arithmetic_failure("p42_scalar_add_overflow",SOL_MIR_OPERATION_I64_ADD,false,2);test_arithmetic_failure("p42_scalar_sub_overflow",SOL_MIR_OPERATION_I64_SUB,false,2);test_arithmetic_failure("p42_scalar_mul_overflow",SOL_MIR_OPERATION_I64_MUL,false,2);test_arithmetic_failure("p42_scalar_neg_overflow",SOL_MIR_OPERATION_I64_NEG,false,2);test_arithmetic_failure("p42_scalar_divzero",SOL_MIR_OPERATION_I64_DIV,false,3);test_arithmetic_failure("p42_scalar_remzero",SOL_MIR_OPERATION_I64_REM,false,3);test_arithmetic_failure("p42_scalar_div_overflow",SOL_MIR_OPERATION_I64_DIV,false,2);test_arithmetic_failure("p42_scalar_rem_overflow",SOL_MIR_OPERATION_I64_REM,false,2);test_arithmetic_failure("p42_scalar_compound_divzero",SOL_MIR_OPERATION_I64_DIV,true,3);test_rejected_fixture("p42_scalar_panic");test_call_catalog("p42_scalar_call",false,1,7);test_call_catalog("p42_scalar_call_args",false,1,5);test_call_catalog("p42_scalar_call_nested",false,2,19);test_call_catalog("p42_scalar_call_unit",false,1,0);test_call_catalog("p42_scalar_call_repeated",false,1,23);test_call_catalog("p42_scalar_call_cycle",true,0,0);test_provenance_limit();test_relocated_canonicality();test_internal_root_order();test_call_failure_fixture();test_call_failure_reset();test_call_depth_boundary(64,SOL_WASM_SCALAR_OK);test_call_depth_boundary(65,SOL_WASM_SCALAR_UNSUPPORTED_CLOSURE);test_call_root_order();return failures==0?0:1;}
+int main(void) { SolWasmScalarOutput output;sol_wasm_scalar_output_init(&output);CHECK(sol_wasm_scalar_build_scalar(NULL,&output,NULL)==SOL_WASM_SCALAR_INVALID_ARGUMENT);CHECK(sol_wasm_scalar_validate_scalar(NULL)==SOL_WASM_SCALAR_INVALID_ARGUMENT);SolWasmBackendBytes malformed={(uint8_t*)"x",1};CHECK(sol_wasm_scalar_validate_scalar(&malformed)==SOL_WASM_SCALAR_WASMTIME_VALIDATION_FAILED);CHECK(sol_wasm_scalar_test_parallel_moves());CHECK(sol_wasm_scalar_test_rejects_capture_snapshot());CHECK(sol_wasm_scalar_test_rejects_resume_failure());CHECK(sol_wasm_scalar_test_size_add_overflow());sol_wasm_scalar_output_free(&output);test_limits_and_usage();test_call_scratch_limit();test_final_acceptance();test_allocation_sweep();test_fixture("p42_scalar","launch",SOL_MIR_PROGRAM_ROOT_ENTRY,29);test_fixture("p42_scalar_zero_loop","launch",SOL_MIR_PROGRAM_ROOT_ENTRY,31);test_fixture("p42_scalar_checked","launch",SOL_MIR_PROGRAM_ROOT_ENTRY,42);test_fixture("p42_scalar_compound","launch",SOL_MIR_PROGRAM_ROOT_ENTRY,42);test_fixture("p42_scalar_sub_success","launch",SOL_MIR_PROGRAM_ROOT_ENTRY,-5);test_fixture("p42_scalar_div_success","launch",SOL_MIR_PROGRAM_ROOT_ENTRY,-4);test_fixture("p42_scalar_rem_success","launch",SOL_MIR_PROGRAM_ROOT_ENTRY,-1);test_fixture("p42_scalar_mul_success","launch",SOL_MIR_PROGRAM_ROOT_ENTRY,0);test_fixture("p42_scalar_mul_signed","launch",SOL_MIR_PROGRAM_ROOT_ENTRY,-12);test_fixture("p42_scalar_neg_success","launch",SOL_MIR_PROGRAM_ROOT_ENTRY,-7);test_fixture("p42_scalar_compound_div","launch",SOL_MIR_PROGRAM_ROOT_ENTRY,4);test_fixture("p42_scalar_internal","scalar",SOL_MIR_PROGRAM_ROOT_INTERNAL_FIXTURE,0);test_rejections();test_compound_rejection();test_compound_overflow();test_arithmetic_failure("p42_scalar_add_overflow",SOL_MIR_OPERATION_I64_ADD,false,2);test_arithmetic_failure("p42_scalar_sub_overflow",SOL_MIR_OPERATION_I64_SUB,false,2);test_arithmetic_failure("p42_scalar_mul_overflow",SOL_MIR_OPERATION_I64_MUL,false,2);test_arithmetic_failure("p42_scalar_neg_overflow",SOL_MIR_OPERATION_I64_NEG,false,2);test_arithmetic_failure("p42_scalar_divzero",SOL_MIR_OPERATION_I64_DIV,false,3);test_arithmetic_failure("p42_scalar_remzero",SOL_MIR_OPERATION_I64_REM,false,3);test_arithmetic_failure("p42_scalar_div_overflow",SOL_MIR_OPERATION_I64_DIV,false,2);test_arithmetic_failure("p42_scalar_rem_overflow",SOL_MIR_OPERATION_I64_REM,false,2);test_arithmetic_failure("p42_scalar_compound_divzero",SOL_MIR_OPERATION_I64_DIV,true,3);test_call_catalog("p42_scalar_call",false,1,7);test_call_catalog("p42_scalar_call_args",false,1,5);test_call_catalog("p42_scalar_call_nested",false,2,19);test_call_catalog("p42_scalar_call_unit",false,1,0);test_call_catalog("p42_scalar_call_repeated",false,1,23);test_call_catalog("p42_scalar_call_cycle",true,0,0);test_provenance_limit();test_relocated_canonicality();test_internal_root_order();test_call_failure_fixture();test_call_failure_reset();test_call_depth_boundary(64,SOL_WASM_SCALAR_OK);test_call_depth_boundary(65,SOL_WASM_SCALAR_UNSUPPORTED_CLOSURE);test_call_root_order();return failures==0?0:1;}
 #undef main
 static int sol_test_body(int argc, char **argv) {
     if (argc == 1) return sol_scalar_suite();

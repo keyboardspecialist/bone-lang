@@ -14,9 +14,13 @@ message(STATUS "emit_wasm_cli scratch: ${TEST_DIR}")
 function(run_case name expected)
     execute_process(COMMAND "${SOL_EXECUTABLE}" emit-wasm ${ARGN}
         RESULT_VARIABLE result OUTPUT_VARIABLE out ERROR_VARIABLE err)
-    if(name MATCHES "^panic_" OR name MATCHES "^scalar_loop_" OR name MATCHES "^scalar_factorial" OR name MATCHES "^scalar_recursive_" OR name MATCHES "^scalar_two_loops"
+    if(name MATCHES "^panic_" OR name MATCHES "^scalar_panic_" OR name MATCHES "^scalar_loop_" OR name MATCHES "^scalar_factorial" OR name MATCHES "^scalar_recursive_" OR name MATCHES "^scalar_two_loops"
         OR name STREQUAL "unit_price_panic"
         OR name STREQUAL "unit_price_helper_panic")
+        if(name MATCHES "^scalar_panic_")
+            string(JOIN "\n" command "${SOL_EXECUTABLE}" emit-wasm ${ARGN})
+            file(WRITE "${TEST_DIR}/${name}_cli.command" "${command}\n")
+        endif()
         file(WRITE "${TEST_DIR}/${name}_cli.stdout" "${out}")
         file(WRITE "${TEST_DIR}/${name}_cli.stderr" "${err}")
         file(WRITE "${TEST_DIR}/${name}_cli.exit" "${result}\n")
@@ -442,7 +446,7 @@ file(SHA256 "${TEST_DIR}/unit_price_helper_panic/main.sol" helper_source_sha)
 file(SHA256 "${TEST_DIR}/unit_price_helper_panic.wasm" helper_wasm_sha)
 file(SHA256 "${TEST_DIR}/unit_price_helper_panic_repeat.wasm" helper_repeat_sha)
 if(NOT helper_source_sha STREQUAL "3fb1558450bea50b710eefca22360314954120ca2ec035bbf413cfc232e16c7c"
-    OR NOT helper_wasm_sha STREQUAL "9b4442a23bdf0a1bf0d39f27f392ec6f480bb5d8e7ac9a3acba33c11550018ef"
+    OR NOT helper_wasm_sha STREQUAL "fa5d9580a135a677c7cb310d4deb355caaa4bf34117783f23ffb3347f3926ec9"
     OR NOT helper_wasm_sha STREQUAL helper_repeat_sha)
     message(FATAL_ERROR "helper panic artifact digest mismatch: ${helper_source_sha} ${helper_wasm_sha} ${helper_repeat_sha}")
 endif()
@@ -459,7 +463,12 @@ string(REPLACE "    return unit_price(total, units)\n}\n" "    return relay(tota
     helper_hop "${helper_hop}")
 string(REPEAT "a" 190 helper_a190)
 string(REPLACE "units must be positive" "${helper_a190}é" helper_192 "${helper_panic_source}")
-foreach(shape IN ITEMS helper_swapped helper_branch helper_contract helper_hop helper_192)
+foreach(shape IN ITEMS helper_swapped helper_branch helper_hop)
+    file(MAKE_DIRECTORY "${TEST_DIR}/${shape}")
+    file(WRITE "${TEST_DIR}/${shape}/main.sol" "${${shape}}")
+    run_case(${shape} 0 "${TEST_DIR}/${shape}" -o "${TEST_DIR}/${shape}.wasm")
+endforeach()
+foreach(shape IN ITEMS helper_contract helper_192)
     file(MAKE_DIRECTORY "${TEST_DIR}/${shape}")
     file(WRITE "${TEST_DIR}/${shape}/main.sol" "${${shape}}")
     run_case(${shape} 1 "${TEST_DIR}/${shape}" -o "${TEST_DIR}/${shape}.wasm")
@@ -626,10 +635,10 @@ string(REPLACE "panic \"units must be positive\""
 foreach(shape IN ITEMS panic_empty panic_escaped panic_191 panic_192 panic_bare panic_binding)
     file(WRITE "${TEST_DIR}/${shape}/main.sol" "${${shape}}")
 endforeach()
-foreach(shape IN ITEMS unit_price_panic panic_empty panic_escaped panic_191)
+foreach(shape IN ITEMS unit_price_panic panic_empty panic_escaped panic_191 panic_bare)
     run_case(${shape} 0 "${TEST_DIR}/${shape}" -o "${TEST_DIR}/${shape}.wasm")
 endforeach()
-foreach(shape IN ITEMS panic_192 panic_bare panic_binding)
+foreach(shape IN ITEMS panic_192 panic_binding)
     run_case(${shape} 1 "${TEST_DIR}/${shape}" -o "${TEST_DIR}/${shape}.wasm")
     if(EXISTS "${TEST_DIR}/${shape}.wasm" OR NOT ${shape}_error MATCHES "unsupported scalar Wasm closure")
         message(FATAL_ERROR "${shape}: expected scalar rejection: ${${shape}_error}")
@@ -638,7 +647,7 @@ endforeach()
 run_case(panic_repeat 0 "${TEST_DIR}/unit_price_panic" -o "${TEST_DIR}/unit_price_panic_repeat.wasm")
 file(SHA256 "${TEST_DIR}/unit_price_panic.wasm" panic_sha)
 file(SHA256 "${TEST_DIR}/unit_price_panic_repeat.wasm" panic_repeat_sha)
-if(NOT panic_sha STREQUAL "a17a3aa3fc72ee133e26956f7b5eaa74519f0a583bbf7b247852923f23939cd1"
+if(NOT panic_sha STREQUAL "a3355e68d306793851700337aa5894afc377227f8ef6e9046f1c45298813cd75"
     OR NOT panic_sha STREQUAL panic_repeat_sha)
     message(FATAL_ERROR "panic C/CLI/repeat Wasm digest mismatch: ${panic_sha} ${panic_repeat_sha}")
 endif()
@@ -648,6 +657,194 @@ execute_process(COMMAND "${CMAKE_COMMAND}" -E compare_files
 if(NOT "${panic_compare_result}" STREQUAL "0")
     message(FATAL_ERROR "panic repeat bytes differ: ${panic_compare_result}")
 endif()
+
+set(scalar_panic_cfg "${CMAKE_CURRENT_LIST_DIR}/scalar_panic_cfg")
+set(scalar_panic_chain "${CMAKE_CURRENT_LIST_DIR}/scalar_panic_chain")
+set(scalar_panic_nullary "${FIXTURE_DIR}/p42_scalar_panic")
+foreach(case IN ITEMS cfg chain nullary)
+    set(package "${scalar_panic_${case}}")
+    set(wasm "${TEST_DIR}/scalar_panic_${case}.wasm")
+    run_case(scalar_panic_${case} 0 "${package}" -o "${wasm}")
+    run_case(scalar_panic_${case}_repeat 0 "${package}" -o "${wasm}.repeat")
+    file(SHA256 "${wasm}" first)
+    file(SHA256 "${wasm}.repeat" repeat)
+    if(NOT first STREQUAL repeat)
+        message(FATAL_ERROR "scalar panic ${case} is nondeterministic")
+    endif()
+endforeach()
+file(MAKE_DIRECTORY "${TEST_DIR}/panic_recursive")
+file(WRITE "${TEST_DIR}/panic_recursive/main.sol" [=[
+module example.panic_recursive
+
+@entry
+public function launch(n: Int64) -> Int64 effects { panic } {
+    if n <= 0 { panic "bottom" } else { return launch(n - 1) }
+}
+]=])
+run_case(panic_recursive 1 "${TEST_DIR}/panic_recursive" -o "${TEST_DIR}/panic_recursive.wasm")
+if(EXISTS "${TEST_DIR}/panic_recursive.wasm"
+    OR NOT panic_recursive_error MATCHES "unsupported scalar Wasm closure")
+    message(FATAL_ERROR "recursive literal-panic profile was not rejected: ${panic_recursive_error}")
+endif()
+run_case(scalar_panic_metered 1 --max-steps=100 "${scalar_panic_cfg}" -o "${TEST_DIR}/scalar_panic_metered.wasm")
+if(EXISTS "${TEST_DIR}/scalar_panic_metered.wasm"
+    OR NOT scalar_panic_metered_error MATCHES "unsupported scalar Wasm closure")
+    message(FATAL_ERROR "metered literal-panic profile produced an artifact")
+endif()
+run_case(scalar_panic_no_clobber 1 "${scalar_panic_cfg}" -o "${TEST_DIR}/scalar_panic_cfg.wasm")
+file(SHA256 "${TEST_DIR}/scalar_panic_cfg.wasm" cfg_after_no_clobber)
+file(SHA256 "${TEST_DIR}/scalar_panic_cfg.wasm.repeat" cfg_expected)
+if(NOT cfg_after_no_clobber STREQUAL cfg_expected
+    OR NOT scalar_panic_no_clobber_error MATCHES "output already exists")
+    message(FATAL_ERROR "scalar panic no-clobber changed the output")
+endif()
+
+if(DEFINED ENV{SOL_TEST_NODE_COMMAND} AND NOT "$ENV{SOL_TEST_NODE_COMMAND}" STREQUAL "")
+    file(WRITE "${TEST_DIR}/scalar_panic.js" [=[
+const fs = require('fs'), assert = require('assert');
+const [name, path, source, watPath] = process.argv.slice(2);
+const module_ = new WebAssembly.Module(fs.readFileSync(path));
+assert.deepStrictEqual(WebAssembly.Module.imports(module_), []);
+const entry = WebAssembly.Module.exports(module_).filter(x => x.kind === 'function');
+assert.strictEqual(entry.length, 1);
+assert.strictEqual(WebAssembly.Module.exports(module_).length, 6);
+const e = new WebAssembly.Instance(module_).exports, run = e[entry[0].name];
+const code = e['sol.p42.failure_code.unstable'], site = e['sol.p42.failure_site.unstable'];
+const len = e['sol.p44.panic_detail_length.unstable'], off = e['sol.p44.panic_detail_offset.unstable'];
+const data = new Uint8Array(e['sol.memory.v1'].buffer);
+const expected = {
+    cfg: [[[3n], 0n, 1, 'too many', 'panic "too many"'], [[-1n], 0n, 1, '', 'panic ""'],
+        [[2n], 2n, 0, '', '']],
+    chain: [[[-1n], 0n, 1, 'leaf\n', 'panic "leaf\\n"'],
+        [[9223372036854775807n], 0n, 2, '', 'value + 1'], [[1n], 10n, 0, '', '']],
+    nullary: [[[], 0n, 1, 'not supported by P4.2', 'panic "not supported by P4.2"'],
+        [[], 0n, 1, 'not supported by P4.2', 'panic "not supported by P4.2"']],
+}[name];
+assert.strictEqual(run.length, expected[0][0].length);
+assert.strictEqual(data.length, 65536);
+assert.strictEqual(off.value, 9 + Math.max(...expected.map(row => Buffer.byteLength(row[3]))));
+assert.deepStrictEqual([code.value, site.value, len.value, data[off.value]], [0, 0, 0, 0]);
+
+const sections = WebAssembly.Module.customSections(module_, 'sol.p42.provenance.v1');
+assert.strictEqual(sections.length, 1);
+const section = Buffer.from(sections[0]), input = fs.readFileSync(source);
+let pos = 4;
+function u32() { const n = section.readUInt32LE(pos); pos += 4; return n; }
+function string() {
+    const size = u32(), s = section.toString('utf8', pos, pos + size);
+    pos += size; return s;
+}
+assert.strictEqual(section.toString('ascii', 0, 4), 'P42P');
+assert.strictEqual(u32(), 1);
+const records = [null], count = u32();
+for (let i = 0; i < count; ++i) {
+    const tag = section[pos], kind = section[pos + 1]; pos += 4;
+    records.push({tag, kind, file: string(), start: u32(), end: u32(), owner: string(), ordinal: u32()});
+}
+assert.strictEqual(pos, section.length);
+const sites = [];
+for (const [args, value, failure, text, span] of expected) {
+    const detail = Buffer.from(text);
+    assert.strictEqual(run(...args), value);
+    assert.strictEqual(code.value, failure);
+    assert.strictEqual(len.value, detail.length);
+    assert.deepStrictEqual(Buffer.from(data.slice(off.value, off.value + len.value + 1)),
+        Buffer.concat([detail, Buffer.alloc(1)]));
+    const row = records[site.value];
+    if (failure) {
+        assert.ok(row && row.tag === 3 && row.kind === (failure === 1 ? 2 : 0));
+        assert.strictEqual(row.file, 'main.sol');
+        assert.strictEqual(input.indexOf(span), row.start);
+        assert.strictEqual(input.toString('utf8', row.start, row.end), span);
+        assert.ok(row.owner.startsWith('sol.i1.'));
+    } else assert.strictEqual(site.value, 0);
+    sites.push(site.value);
+    console.log(`${name}(${args}) -> ${value}/${code.value}/${site.value}/${len.value} bytes=${detail.toString('hex')} span=${row ? `${row.file}:${row.start}..${row.end}` : '-'}`);
+}
+if (name === 'cfg') assert.notStrictEqual(sites[0], sites[1]);
+if (name === 'nullary') assert.strictEqual(sites[0], sites[1]);
+
+if (watPath !== '-') {
+    const wat = fs.readFileSync(watPath, 'utf8');
+    assert.ok(wat.includes('(memory $0 1 1)') && !wat.includes('(data ') && !wat.includes('.load'));
+    const ids = [...wat.matchAll(/^ \(func \$(\d+) /gm)];
+    const funcs = new Map(ids.map((m,i) => [m[1], wat.slice(m.index,
+        i + 1 < ids.length ? ids[i+1].index : wat.length)]));
+    const compact = s => s.replace(/\s+/g, '');
+    const wrapper = compact(funcs.get(wat.match(/\(export "sol\.e1\.[^"]+" \(func \$(\d+)\)\)/)[1]));
+    const callTarget = s => s.match(/\(call\$(\d+)/)[1];
+    let at = -1;
+    for (const op of ['(global.set$global$0(i32.const0))', '(global.set$global$1(i32.const0))',
+        '(global.set$global$3(i32.const0))', `(i32.store8(i32.const${off.value})(i32.const0))`, '(call$']) {
+        const next = wrapper.indexOf(op);
+        assert.ok(next > at, op); at = next;
+    }
+    if (name === 'chain') {
+        let target = callTarget(wrapper);
+        for (const operation of ['(i64.mul', '(i64.add']) {
+            const caller = funcs.get(target), calls = compact(caller).match(/\(call\$\d+/g);
+            assert.strictEqual(calls.length, 1);
+            const blocks = new Map();
+            let pc;
+            for (const part of caller.split('   (if\n    (i32.eq\n').slice(1)) {
+                const h = part.match(/^\s*\(local.get \$(\d+)\)\s*\(i32.const (\d+)\)/);
+                assert.ok(h); pc = h[1]; blocks.set(h[2], compact(part));
+            }
+            const invoke = [...blocks.values()].find(x => x.includes(calls[0]));
+            const route = invoke.match(/\(if\(i32.ne\(global.get\$global\$0\)\(i32.const0\)\)\(then(.*?)\)\(else(.*?)\)\)\(unreachable\)/);
+            assert.ok(route && invoke.indexOf(calls[0]) < route.index);
+            const jump = new RegExp(`\\(local.set\\$${pc}\\(i32.const(\\d+)\\)\\)\\(br\\$label\\)`);
+            assert.strictEqual(route[1], route[1].match(jump)[0]);
+            const pending = blocks.get(route[1].match(jump)[1]), normal = blocks.get(route[2].match(jump)[1]);
+            assert.match(pending, /\(local.set\$\d+\(i32.const0\)\).*\(return\(i64.const0\)\)/);
+            assert.ok(!pending.includes('(global.set') && !pending.includes(operation));
+            assert.ok(route[2].includes('(local.get$') && normal.includes(operation));
+            assert.ok(!caller.includes('.store') && !compact(caller).includes('(global.set$global$3'));
+            console.log(`WAT caller=${target} pending=${route[1].match(jump)[1]} cleans and returns sentinel; normal=${route[2].match(jump)[1]} computes ${operation.slice(1)}`);
+            target = callTarget(invoke);
+        }
+        const leaf = compact(funcs.get(target));
+        assert.ok(leaf.includes('(global.set$global$3(i32.const5))'));
+        assert.ok(leaf.includes(`(global.set$global$1(i32.const${sites[0]}))`));
+    } else if (name === 'cfg') {
+        const body = compact(funcs.get(callTarget(wrapper)));
+        for (const s of sites.slice(0, 2))
+            assert.ok(body.includes(`(global.set$global$1(i32.const${s}))`));
+        assert.ok(body.includes(`(i64.storealign=1(i32.const${off.value})(i64.const8750038247350955892))`));
+    }
+    console.log(`WAT ${name} wrapper clears packet before entry; bounded constant stores, no template`);
+}
+]=])
+    foreach(case IN ITEMS cfg chain nullary)
+        set(wasm "${TEST_DIR}/scalar_panic_${case}.wasm")
+        set(wat "-")
+        if(DEFINED ENV{SOL_TEST_WASM_DIS} AND NOT "$ENV{SOL_TEST_WASM_DIS}" STREQUAL "")
+            set(wat "${TEST_DIR}/scalar_panic_${case}.wat")
+            string(JOIN "\n" dis "$ENV{SOL_TEST_WASM_DIS}" "${wasm}" -o "${wat}")
+            file(WRITE "${TEST_DIR}/scalar_panic_${case}_dis.command" "${dis}\n")
+            execute_process(COMMAND "$ENV{SOL_TEST_WASM_DIS}" "${wasm}" -o "${wat}"
+                RESULT_VARIABLE result OUTPUT_FILE "${TEST_DIR}/scalar_panic_${case}_dis.stdout"
+                ERROR_FILE "${TEST_DIR}/scalar_panic_${case}_dis.stderr")
+            file(WRITE "${TEST_DIR}/scalar_panic_${case}_dis.exit" "${result}\n")
+            if(NOT result STREQUAL "0")
+                message(FATAL_ERROR "scalar panic ${case} disassembly failed: ${result}")
+            endif()
+        endif()
+        set(args "${TEST_DIR}/scalar_panic.js" "${case}" "${wasm}" "${scalar_panic_${case}}/main.sol" "${wat}")
+        string(JOIN "\n" command $ENV{SOL_TEST_NODE_COMMAND} ${args})
+        file(WRITE "${TEST_DIR}/scalar_panic_${case}_node.command" "${command}\n")
+        execute_process(COMMAND $ENV{SOL_TEST_NODE_COMMAND} ${args}
+            RESULT_VARIABLE result OUTPUT_VARIABLE out ERROR_VARIABLE err)
+        file(WRITE "${TEST_DIR}/scalar_panic_${case}_node.stdout" "${out}")
+        file(WRITE "${TEST_DIR}/scalar_panic_${case}_node.stderr" "${err}")
+        file(WRITE "${TEST_DIR}/scalar_panic_${case}_node.exit" "${result}\n")
+        if(NOT result STREQUAL "0")
+            message(FATAL_ERROR "scalar panic ${case} Node/WAT failed: ${result} ${out} ${err}")
+        endif()
+        message(STATUS "${out}")
+    endforeach()
+endif()
+
 file(WRITE "${TEST_DIR}/unguarded_unreachable/main.sol"
     "module example.unguarded_unreachable\n@entry\npublic function launch(total: Int64, units: Int64) -> Int64 effects { pure } { unreachable because { true } }\n")
 file(WRITE "${TEST_DIR}/guard_if_lookalike/main.sol"
@@ -757,8 +954,7 @@ console.log(`wasm-sha256=${crypto.createHash('sha256').update(bytes).digest('hex
 if (process.argv[3] !== '-') {
     const wat = fs.readFileSync(process.argv[3], 'utf8');
     assert.ok(wat.includes('(memory $0 1 1)'));
-    assert.ok(wat.includes('(data $0 (i32.const 8) "units must be positive\\00")'));
-    assert.strictEqual((wat.match(/\(data /g) || []).length, 1);
+    assert.ok(!wat.includes('(data ') && !wat.includes('.load'));
     const matches = [...wat.matchAll(/^ \(func \$(\d+) /gm)];
     const funcs = new Map(matches.map((m,i) => [m[1], wat.slice(m.index,
         i + 1 < matches.length ? matches[i+1].index : wat.length)]));
@@ -797,8 +993,8 @@ if (process.argv[3] !== '-') {
     assert.ok(blocks.get(1).includes('(i64.div_s'));
     assert.ok(!blocks.get(1).includes('(i64.store') && !blocks.get(1).includes('(i32.store'));
     assert.ok(!blocks.get(2).includes('(i64.div_s'));
-    assert.ok(blocks.get(2).includes('(i64.storealign=1(i32.const31)(i64.loadalign=1(i32.const8)))'));
-    assert.ok(blocks.get(2).includes('(i32.store8(i32.const53)(i32.load8_u(i32.const30)))'));
+    assert.ok(blocks.get(2).includes('(i64.storealign=1(i32.const31)(i64.const8461454955145424501))'));
+    assert.ok(blocks.get(2).includes('(i32.store8(i32.const53)(i32.const0))'));
     assert.ok(blocks.get(2).includes('(global.set$global$0(i32.const1))'));
     assert.ok(blocks.get(2).includes(`(global.set$global$1(i32.const${panicSite}))`));
     console.log(`WAT wrapper=${wrapperId} caller=${callerId} helper=${helperId}; code-selected pending; division=1 packet=2`);
@@ -1317,8 +1513,8 @@ for (const [path, expected] of cases) {
     assert.strictEqual(off.value, 9 + expected.length);
     assert.strictEqual(c.value, 0); assert.strictEqual(s.value, 0); assert.strictEqual(len.value, 0);
     const bytes = new Uint8Array(mem.buffer);
-    assert.deepStrictEqual(Buffer.from(bytes.slice(8, 8 + expected.length)), expected);
-    assert.strictEqual(bytes[8 + expected.length], 0); assert.strictEqual(bytes[off.value], 0);
+    assert.deepStrictEqual(Buffer.from(bytes.slice(8, off.value)), Buffer.alloc(expected.length + 1));
+    assert.strictEqual(bytes[off.value], 0);
     let panicSite;
     for (const [a,b,fail] of [[1000n,0n,true],[1000n,4n,false],
         [-9223372036854775808n,-1n,true],[1000n,4n,false]]) {
@@ -1335,9 +1531,8 @@ for (const [path, expected] of cases) {
 }
 if (process.argv[7] !== '-') {
     const wat = fs.readFileSync(process.argv[7], 'utf8');
-    assert.strictEqual((wat.match(/\(data /g) || []).length, 1);
     assert.ok(wat.includes('(memory $0 1 1)'));
-    assert.ok(wat.includes('(data $0 (i32.const 8) "units must be positive\\00")'));
+    assert.ok(!wat.includes('(data ') && !wat.includes('.load'));
     const matches = [...wat.matchAll(/^ \(func \$(\d+) /gm)];
     const funcs = new Map(matches.map((m,i) => [m[1], wat.slice(m.index,
         i + 1 < matches.length ? matches[i+1].index : wat.length)]));
@@ -1364,13 +1559,13 @@ if (process.argv[7] !== '-') {
     assert.ok(blocks.get(1).includes('(i64.div_s'));
     assert.ok(!blocks.get(1).includes('(i64.store') && !blocks.get(1).includes('(i32.store8'));
     assert.ok(!blocks.get(2).includes('(i64.div_s'));
-    assert.ok(blocks.get(2).includes('(i64.storealign=1(i32.const31)(i64.loadalign=1(i32.const8)))'));
-    assert.ok(blocks.get(2).includes('(i32.store8(i32.const53)(i32.load8_u(i32.const30)))'));
+    assert.ok(blocks.get(2).includes('(i64.storealign=1(i32.const31)(i64.const8461454955145424501))'));
+    assert.ok(blocks.get(2).includes('(i32.store8(i32.const53)(i32.const0))'));
     assert.ok(blocks.get(2).includes('(global.set$global$3(i32.const22))'));
     assert.ok(blocks.get(2).includes('(global.set$global$0(i32.const1))'));
     assert.ok(blocks.get(2).includes('(global.set$global$1(i32.const3))'));
     assert.ok(blocks.get(2).includes('(return(i64.const0))'));
-    console.log('WAT wrapper reset; guard branches to division=1 and packet=2; template 8..31 packet 31..54');
+    console.log('WAT wrapper reset; guard branches to division=1 and packet=2; constant stores into packet 31..54');
 }
 ]=])
     set(node_command "$ENV{SOL_TEST_NODE_COMMAND}")
