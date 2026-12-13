@@ -170,7 +170,6 @@ static bool ir_equal(const SolIr *left, const SolIr *right) {
                 != right->definitions[index].semantic_id.high
             || left->definitions[index].semantic_id.low
                 != right->definitions[index].semantic_id.low
-            || left->definitions[index].open != right->definitions[index].open
             || left->definitions[index].is_entrypoint
                 != right->definitions[index].is_entrypoint
             || strcmp(left->definitions[index].name, right->definitions[index].name) != 0) {

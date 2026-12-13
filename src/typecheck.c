@@ -2358,77 +2358,30 @@ bool sol_type_call_instantiation_valid(
         0
     )) return false;
 
-    size_t parameter_count = 0;
+    /* Argument i supplies parameter i (named arguments are in declaration order). */
     SolParameterId parameter = function->first_parameter;
-    while (parameter != SOL_AST_NONE) {
-        if (parameter >= syntax->parameter_count
-            || parameter_count++ >= syntax->parameter_count) return false;
+    SolArgumentId argument = syntax->expressions[expression].as.call.first_argument;
+    size_t traversed = 0;
+    while (argument != SOL_AST_NONE || parameter != SOL_AST_NONE) {
+        if (argument >= syntax->argument_count || parameter >= syntax->parameter_count
+            || traversed++ >= syntax->argument_count) return false;
+        const SolArgument *actual_argument = &syntax->arguments[argument];
+        if (actual_argument->value >= table->expression_count
+            || syntax->parameters[parameter].type_id >= table->declared_type_count
+            || !sol_type_instantiated_argument_matches(
+                syntax,
+                table,
+                table->declared_types[syntax->parameters[parameter].type_id],
+                table->expressions[actual_argument->value],
+                actual_argument->value,
+                instantiation->function,
+                arguments,
+                argument_count
+            )) return false;
+        argument = actual_argument->next;
         parameter = syntax->parameters[parameter].next;
     }
-    bool *used = parameter_count == 0 ? NULL : calloc(parameter_count, sizeof(*used));
-    if (parameter_count != 0 && used == NULL) return false;
-    SolArgumentId argument = syntax->expressions[expression].as.call.first_argument;
-    size_t positional = 0;
-    size_t supplied = 0;
-    bool valid = true;
-    while (valid && argument != SOL_AST_NONE) {
-        if (argument >= syntax->argument_count || supplied++ >= syntax->argument_count) {
-            valid = false;
-            break;
-        }
-        const SolArgument *actual_argument = &syntax->arguments[argument];
-        size_t matched = SIZE_MAX;
-        SolParameterId matched_parameter = SOL_AST_NONE;
-        parameter = function->first_parameter;
-        for (size_t index = 0; index < parameter_count; ++index) {
-            if (parameter == SOL_AST_NONE || parameter >= syntax->parameter_count) {
-                valid = false;
-                break;
-            }
-            if ((!actual_argument->is_named && index == positional)
-                || (actual_argument->is_named
-                    && actual_argument->name.start <= actual_argument->name.end
-                    && actual_argument->name.end <= source->length
-                    && syntax->parameters[parameter].name.start
-                        <= syntax->parameters[parameter].name.end
-                    && syntax->parameters[parameter].name.end <= source->length
-                    && sol_type_name_equal(
-                        source,
-                        actual_argument->name,
-                        syntax->parameters[parameter].name
-                    ))) {
-                matched = index;
-                matched_parameter = parameter;
-                break;
-            }
-            parameter = syntax->parameters[parameter].next;
-        }
-        if (!actual_argument->is_named) ++positional;
-        if (!valid || matched == SIZE_MAX || used[matched]
-            || actual_argument->value >= table->expression_count
-            || syntax->parameters[matched_parameter].type_id >= table->declared_type_count) {
-            valid = false;
-            break;
-        }
-        used[matched] = true;
-        valid = sol_type_instantiated_argument_matches(
-            syntax,
-            table,
-            table->declared_types[syntax->parameters[matched_parameter].type_id],
-            table->expressions[actual_argument->value],
-            actual_argument->value,
-            instantiation->function,
-            arguments,
-            argument_count
-        );
-        argument = actual_argument->next;
-    }
-    if (supplied != parameter_count) valid = false;
-    for (size_t index = 0; valid && index < parameter_count; ++index) {
-        if (!used[index]) valid = false;
-    }
-    free(used);
-    return valid;
+    return true;
 }
 
 static const char *sol_type_name(SolType type) {
@@ -5009,37 +4962,19 @@ static SolExprId sol_type_find_authority_actual(
     SolParameterId first_parameter,
     SolParameterId required
 ) {
-    SolParameterId positional = first_parameter;
+    SolParameterId parameter = first_parameter;
     SolArgumentId argument = call->as.call.first_argument;
     size_t traversed = 0;
-    while (argument != SOL_AST_NONE) {
+    while (argument != SOL_AST_NONE && parameter != SOL_AST_NONE) {
         if (argument >= checker->syntax->argument_count
+            || parameter >= checker->syntax->parameter_count
             || traversed++ >= checker->syntax->argument_count) {
             return SOL_AST_NONE;
         }
         const SolArgument *actual = &checker->syntax->arguments[argument];
-        SolParameterId matched = SOL_AST_NONE;
-        if (actual->is_named) {
-            SolParameterId parameter = first_parameter;
-            while (parameter != SOL_AST_NONE) {
-                if (sol_type_name_equal(
-                    checker->source,
-                    checker->syntax->parameters[parameter].name,
-                    actual->name
-                )) {
-                    matched = parameter;
-                    break;
-                }
-                parameter = checker->syntax->parameters[parameter].next;
-            }
-        } else {
-            matched = positional;
-            if (positional != SOL_AST_NONE) {
-                positional = checker->syntax->parameters[positional].next;
-            }
-        }
-        if (matched == required) return actual->value;
+        if (parameter == required) return actual->value;
         argument = actual->next;
+        parameter = checker->syntax->parameters[parameter].next;
     }
     return SOL_AST_NONE;
 }
@@ -5746,31 +5681,17 @@ static void sol_type_call_failure(
     sol_type_function_failure(checker, target, known, pending);
     const SolSyntaxItem *item = &checker->syntax->items[target];
     if (item->first_effect_parameter == SOL_AST_NONE) return;
-    /* Arguments are matched to parameters as the call itself matched them:
-       by name, or else by position. */
-    size_t position = 0;
+    /* Argument i supplies parameter i. */
     size_t traversed = 0;
+    SolParameterId parameter_id = item->first_parameter;
     for (SolArgumentId argument_id = call->as.call.first_argument;
         argument_id != SOL_AST_NONE && argument_id < checker->syntax->argument_count
-            && traversed++ < checker->syntax->argument_count;
-        argument_id = checker->syntax->arguments[argument_id].next) {
-        const SolArgument *argument = &checker->syntax->arguments[argument_id];
-        SolParameterId parameter_id = item->first_parameter;
-        size_t ordinal = 0;
-        size_t parameters = 0;
-        while (parameter_id != SOL_AST_NONE
+            && parameter_id != SOL_AST_NONE
             && parameter_id < checker->syntax->parameter_count
-            && parameters++ < checker->syntax->parameter_count) {
-            const SolParameter *parameter = &checker->syntax->parameters[parameter_id];
-            if (argument->is_named
-                ? sol_type_name_equal(checker->source, parameter->name, argument->name)
-                : ordinal == position) break;
-            ++ordinal;
-            parameter_id = parameter->next;
-        }
-        if (!argument->is_named) ++position;
-        if (parameter_id == SOL_AST_NONE
-            || parameter_id >= checker->syntax->parameter_count) continue;
+            && traversed++ < checker->syntax->argument_count;
+        argument_id = checker->syntax->arguments[argument_id].next,
+            parameter_id = checker->syntax->parameters[parameter_id].next) {
+        const SolArgument *argument = &checker->syntax->arguments[argument_id];
         SolType declared = sol_type_from_id(
             checker, checker->syntax->parameters[parameter_id].type_id);
         if (declared.kind != SOL_TYPE_FUNCTION_SIGNATURE
@@ -6266,6 +6187,32 @@ static SolType sol_type_block(SolTypeChecker *checker, const SolExpr *block) {
     return result;
 }
 
+typedef struct {
+    size_t last;
+    bool reported;
+} SolArgumentOrder;
+
+/* Named arguments are written in declaration order, so the written order is
+   the evaluation order. Reported once per call, at the first argument that
+   names a parameter declared before an earlier argument's. */
+static void sol_type_argument_order(
+    SolTypeChecker *checker,
+    SolArgumentOrder *order,
+    const SolArgument *argument,
+    size_t matched
+) {
+    if (matched == SIZE_MAX) return;
+    if (order->last != SIZE_MAX && matched < order->last) {
+        if (!order->reported) {
+            sol_type_error(checker, "SOL-TYPE-030", argument->name,
+                "named arguments must be written in declaration order");
+        }
+        order->reported = true;
+        return;
+    }
+    order->last = matched;
+}
+
 static SolResolution sol_type_callee_resolution(
     SolTypeChecker *checker,
     SolExprId callee_id
@@ -6275,7 +6222,7 @@ static SolResolution sol_type_callee_resolution(
         callee_id = callee->as.type_application.base;
         callee = &checker->syntax->expressions[callee_id];
     }
-    if (callee->kind == SOL_EXPR_PATH || callee->kind == SOL_EXPR_FIELD) {
+    if (callee->kind == SOL_EXPR_PATH) {
         return checker->hir->resolutions[callee_id];
     }
     return (SolResolution){.kind = SOL_RESOLUTION_NOT_APPLICABLE};
@@ -6411,6 +6358,7 @@ static SolType sol_type_method_call(
     size_t argument_count = 0;
     size_t positional_index = 0;
     bool seen_named = false;
+    SolArgumentOrder order = {SIZE_MAX, false};
     while (argument != SOL_AST_NONE) {
         if (argument >= checker->syntax->argument_count
             || argument_count++ >= checker->syntax->argument_count) {
@@ -6437,6 +6385,7 @@ static SolType sol_type_method_call(
                 sol_type_error(checker, "SOL-TYPE-012", actual->name,
                     "named argument does not match a parameter");
             }
+            sol_type_argument_order(checker, &order, actual, matched);
         } else if (seen_named) {
             sol_type_error(checker, "SOL-TYPE-012",
                 checker->syntax->expressions[actual->value].span,
@@ -6773,6 +6722,7 @@ static SolType sol_type_call(
     size_t argument_count = 0;
     size_t positional_index = 0;
     bool seen_named = false;
+    SolArgumentOrder order = {SIZE_MAX, false};
     while (argument_id != SOL_AST_NONE) {
         if (argument_count++ >= checker->syntax->argument_count) {
             sol_type_malformed(checker);
@@ -6802,6 +6752,7 @@ static SolType sol_type_call(
                     "named argument does not match a parameter"
                 );
             }
+            sol_type_argument_order(checker, &order, argument, matched);
         } else if (seen_named) {
             sol_type_error(
                 checker,
@@ -7509,6 +7460,7 @@ static SolType sol_type_variant_call(
     size_t argument_count = 0;
     size_t positional = 0;
     bool seen_named = false;
+    SolArgumentOrder order = {SIZE_MAX, false};
     while (argument_id != SOL_AST_NONE) {
         if (argument_count++ >= checker->syntax->argument_count) {
             sol_type_malformed(checker);
@@ -7528,6 +7480,7 @@ static SolType sol_type_variant_call(
                     break;
                 }
             }
+            sol_type_argument_order(checker, &order, argument, matched);
         } else if (seen_named) {
             sol_type_error(
                 checker,
@@ -8252,7 +8205,7 @@ static SolInhabitation sol_type_finite_inhabitation(
         return sol_type_fields_inhabitation(checker, type, item->first_field,
             stack, depth + 1, steps);
     }
-    if (item->kind != SOL_ITEM_ENUM || item->is_open) {
+    if (item->kind != SOL_ITEM_ENUM) {
         return SOL_INHABITATION_INHABITED;
     }
     SolInhabitation result = SOL_INHABITATION_EMPTY;
@@ -8418,8 +8371,7 @@ static bool sol_type_match_useful(
     product = product || (definition < checker->syntax->item_count
         && checker->syntax->items[definition].kind == SOL_ITEM_RECORD);
     bool closed_enum = definition < checker->syntax->item_count
-        && checker->syntax->items[definition].kind == SOL_ITEM_ENUM
-        && !checker->syntax->items[definition].is_open;
+        && checker->syntax->items[definition].kind == SOL_ITEM_ENUM;
     bool complete = types[0].kind == SOL_TYPE_BOOL || product || closed_enum;
 
     SolMatchConstructor constructors[2] = {{0}};
@@ -9273,12 +9225,7 @@ static SolType sol_type_expression_contextual(
             type = sol_type_expression_application(checker, expression);
             break;
         case SOL_EXPR_FIELD:
-            if (checker->hir->resolutions[expression_id].kind == SOL_RESOLUTION_DEFINITION) {
-                SolDefId definition = checker->hir->resolutions[expression_id].target;
-                type = checker->syntax->items[definition].kind == SOL_ITEM_FUNCTION
-                    ? (SolType){.kind = SOL_TYPE_FUNCTION, .definition = definition}
-                    : checker->types->definitions[definition];
-            } else {
+            {
                 SolType base = sol_type_expression(checker, expression->as.field.base);
                 const SolTypeApplication *base_application = sol_type_application(
                     checker->types, base);

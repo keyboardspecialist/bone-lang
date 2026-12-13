@@ -13,7 +13,6 @@ typedef struct {
 
 static const SolKeyword SOL_KEYWORDS[] = {
     {"module", SOL_TOKEN_MODULE},
-    {"edition", SOL_TOKEN_EDITION},
     {"use", SOL_TOKEN_USE},
     {"public", SOL_TOKEN_PUBLIC},
     {"private", SOL_TOKEN_PRIVATE},
@@ -23,7 +22,6 @@ static const SolKeyword SOL_KEYWORDS[] = {
     {"distinct", SOL_TOKEN_DISTINCT},
     {"refined", SOL_TOKEN_REFINED},
     {"where", SOL_TOKEN_WHERE},
-    {"open", SOL_TOKEN_OPEN},
     {"capability", SOL_TOKEN_CAPABILITY},
     {"trait", SOL_TOKEN_TRAIT},
     {"implementation", SOL_TOKEN_IMPLEMENTATION},
@@ -464,8 +462,8 @@ bool sol_negated_integer_literal_value(
 const char *sol_token_kind_name(SolTokenKind kind) {
     static const char *names[] = {
         "end of file", "invalid token", "whitespace", "newline", "line comment",
-        "block comment", "identifier", "integer", "string", "module", "edition",
-        "use", "public", "private", "record", "enum", "type", "distinct", "refined", "where", "open", "capability",
+        "block comment", "identifier", "integer", "string", "module",
+        "use", "public", "private", "record", "enum", "type", "distinct", "refined", "where", "capability",
         "trait", "implementation", "for", "function", "borrow", "inout", "test", "effects", "requires", "ensures", "pure", "require", "panic", "unreachable", "let", "var", "return",
         "if", "else", "match", "handle", "with", "true", "false", "loop", "while", "invariant", "decreases", "break", "continue",
         "fail", "try", "recover", "fails", "when", "(", ")", "{", "}", "[",

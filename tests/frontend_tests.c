@@ -276,7 +276,6 @@ static void check_ast_links(const SolSyntaxTree *tree) {
 static void test_valid_declarations(void) {
     static const char source_text[] =
         "module demo.main\n"
-        "edition 2027\n"
         "use core.Text\n"
         "@stable(\"demo.User.v1\")\n"
         "public record User { name: Text, }\n"
@@ -303,7 +302,6 @@ static void test_valid_declarations(void) {
     CHECK(sol_lex(&source, &tokens, &diagnostics));
     CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
     CHECK(!sol_diagnostics_has_errors(&diagnostics));
-    CHECK(tree.edition == 2027);
     CHECK(tree.import_count == 1);
     if (tree.import_count == 1) {
         CHECK(span_text_equal(&source, tree.imports[0].path, "core.Text"));

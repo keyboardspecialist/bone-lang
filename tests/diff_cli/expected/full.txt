@@ -63,9 +63,6 @@ changed  enum           diffs.types::Color  (public)
 changed  type           diffs.types::Identifier  (public)
     representation was:  distinct Int64
     representation now:  distinct Text
-changed  enum           diffs.types::Mode  (public)
-    representation was:  closed enum
-    representation now:  open enum
 changed  record         diffs.types::Ordered  (public)
     fields:              reordered
 changed  record         diffs.types::Shape  (public)
@@ -76,7 +73,7 @@ changed  type           diffs.types::Small  (public)
     predicate now:       self > 0 && self < 100
 
 summary
-  public API:      changed (2 added, 1 removed, 14 changed in signature or shape)
+  public API:      changed (2 added, 1 removed, 13 changed in signature or shape)
   effects:         changed in 2 declarations (2 added, 2 removed)
   authority:       changed in 1 declaration (1 capability parameter added, 0 removed)
   contracts:       1 compatible, 1 may break callers, 1 unknown

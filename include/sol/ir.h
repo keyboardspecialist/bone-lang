@@ -114,7 +114,6 @@ typedef struct {
     SolIrSlice generic_parameters;
     SolIrSlice effect_parameters;
     SolIrLocalId capability_source;
-    bool open;
     bool is_entrypoint;
 } SolIrDefinition;
 

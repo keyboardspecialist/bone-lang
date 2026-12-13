@@ -2955,9 +2955,11 @@ static bool sol_parser_function(
     if (!sol_parser_expect(parser, SOL_TOKEN_FUNCTION, "expected 'function'")) {
         return false;
     }
-    if (!sol_parser_path(parser, name, "expected a function name")) {
+    SolToken function_name = sol_parser_current(parser);
+    if (!sol_parser_expect(parser, SOL_TOKEN_IDENTIFIER, "expected a function name")) {
         return false;
     }
+    *name = function_name.span;
     if (!sol_parser_generic_parameters(
         parser, !member, !member, first_type_parameter, first_effect_parameter
     )) return false;
@@ -3808,7 +3810,6 @@ static SolParsedAnnotation sol_parser_annotation(SolParser *parser) {
 static bool sol_parser_is_declaration_start(SolTokenKind kind) {
     return kind == SOL_TOKEN_AT || kind == SOL_TOKEN_PUBLIC || kind == SOL_TOKEN_PRIVATE
         || kind == SOL_TOKEN_RECORD || kind == SOL_TOKEN_ENUM || kind == SOL_TOKEN_TYPE
-        || kind == SOL_TOKEN_OPEN
         || kind == SOL_TOKEN_CAPABILITY || kind == SOL_TOKEN_TRAIT
         || kind == SOL_TOKEN_IMPLEMENTATION || kind == SOL_TOKEN_FUNCTION
         || kind == SOL_TOKEN_TEST;
@@ -3893,7 +3894,6 @@ static void sol_parser_declaration(SolParser *parser) {
     SolTypeId return_type_id = SOL_AST_NONE;
     SolFieldId first_field = SOL_AST_NONE;
     SolVariantId first_variant = SOL_AST_NONE;
-    bool is_open = false;
     SolEffectId first_effect = SOL_AST_NONE;
     bool has_effect_clause = false;
     SolContractClauseId first_contract = SOL_AST_NONE;
@@ -3929,20 +3929,7 @@ static void sol_parser_declaration(SolParser *parser) {
             &first_field,
             &first_type_parameter
         );
-    } else if (kind == SOL_TOKEN_OPEN || kind == SOL_TOKEN_ENUM) {
-        if (kind == SOL_TOKEN_OPEN) {
-            is_open = true;
-            sol_parser_advance(parser);
-            if (sol_parser_kind(parser) != SOL_TOKEN_ENUM) {
-                sol_parser_error(
-                    parser,
-                    "SOL-PARSE-001",
-                    sol_parser_current(parser),
-                    "expected 'enum' after 'open'"
-                );
-                return;
-            }
-        }
+    } else if (kind == SOL_TOKEN_ENUM) {
         item_kind = SOL_ITEM_ENUM;
         parsed = sol_parser_enum(
             parser,
@@ -4047,7 +4034,6 @@ static void sol_parser_declaration(SolParser *parser) {
             .return_type_id = return_type_id,
             .first_field = first_field,
             .first_variant = first_variant,
-            .is_open = is_open,
             .first_effect = first_effect,
             .has_effect_clause = has_effect_clause,
             .first_contract = first_contract,
@@ -4094,22 +4080,6 @@ static void sol_parser_header(SolParser *parser) {
         );
     } else {
         sol_parser_path(parser, &parser->tree->module_name, "expected a module path");
-    }
-
-    parser->tree->edition = 2027;
-    if (sol_parser_match(parser, SOL_TOKEN_EDITION)) {
-        SolToken edition = sol_parser_current(parser);
-        if (sol_parser_expect(parser, SOL_TOKEN_INTEGER, "expected an edition number")) {
-            if (!sol_token_text_equal(parser->source, edition, "2027")) {
-                sol_diagnostics_add(
-                    parser->diagnostics,
-                    "SOL-PARSE-005",
-                    SOL_SEVERITY_ERROR,
-                    edition.span,
-                    "unsupported edition; this compiler supports edition 2027"
-                );
-            }
-        }
     }
 
     while (sol_parser_match(parser, SOL_TOKEN_USE)) {

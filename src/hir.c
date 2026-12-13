@@ -475,7 +475,7 @@ static bool sol_resolver_validate(SolResolver *resolver) {
                 || item->return_type.start != 0 || item->return_type.end != 0
                 || item->return_type_id != SOL_AST_NONE
                 || item->first_field != SOL_AST_NONE
-                || item->first_variant != SOL_AST_NONE || item->is_open
+                || item->first_variant != SOL_AST_NONE
                 || item->first_effect != SOL_AST_NONE || item->has_effect_clause
                 || item->first_contract != SOL_AST_NONE
                 || item->first_member != SOL_AST_NONE
@@ -1461,21 +1461,6 @@ static SolResolution sol_resolver_lookup(SolResolver *resolver, SolSpan name) {
     return (SolResolution){.kind = SOL_RESOLUTION_ERROR};
 }
 
-static SolResolution sol_resolver_lookup_definition(SolResolver *resolver, SolSpan name) {
-    return sol_resolver_visible_definition(
-        resolver, resolver->current_definition, name
-    );
-}
-
-static SolExprId sol_resolver_field_root(SolResolver *resolver, SolExprId expression_id) {
-    SolExprId root = expression_id;
-    while (root < resolver->syntax->expression_count
-        && resolver->syntax->expressions[root].kind == SOL_EXPR_FIELD) {
-        root = resolver->syntax->expressions[root].as.field.base;
-    }
-    return root;
-}
-
 static bool sol_resolver_add_binding(
     SolResolver *resolver,
     SolSpan name,
@@ -1773,28 +1758,7 @@ static void sol_resolver_expression(SolResolver *resolver, SolExprId expression_
             sol_resolver_expression(resolver, expression->as.type_application.base);
             break;
         case SOL_EXPR_FIELD:
-            {
-                SolExprId root = sol_resolver_field_root(resolver, expression_id);
-                if (root < resolver->syntax->expression_count
-                    && resolver->syntax->expressions[root].kind == SOL_EXPR_PATH) {
-                    SolSpan base_name = resolver->syntax->expressions[root].as.name;
-                    SolResolution base_resolution = sol_resolver_lookup(resolver, base_name);
-                    if (base_resolution.kind == SOL_RESOLUTION_LOCAL) {
-                        sol_resolver_expression(resolver, expression->as.field.base);
-                        break;
-                    }
-                }
-            }
-            resolver->module->resolutions[expression_id] = sol_resolver_lookup_definition(
-                resolver,
-                expression->span
-            );
-            if (resolver->module->resolutions[expression_id].kind == SOL_RESOLUTION_ERROR) {
-                resolver->module->resolutions[expression_id] = (SolResolution){
-                    .kind = SOL_RESOLUTION_NOT_APPLICABLE,
-                };
-                sol_resolver_expression(resolver, expression->as.field.base);
-            }
+            sol_resolver_expression(resolver, expression->as.field.base);
             break;
         case SOL_EXPR_RECORD:
             sol_resolver_expression(resolver, expression->as.record.type);

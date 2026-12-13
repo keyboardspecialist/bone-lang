@@ -436,8 +436,7 @@ static bool sol_effect_parameter_is_capability(
 static SolParameterId sol_effect_find_parameter(
     SolEffectChecker *checker,
     SolParameterId parameter_id,
-    SolSpan name,
-    bool capability_only
+    SolSpan name
 ) {
     size_t traversed = 0;
     while (parameter_id != SOL_AST_NONE) {
@@ -448,8 +447,7 @@ static SolParameterId sol_effect_find_parameter(
         }
         const SolParameter *parameter = &checker->syntax->parameters[parameter_id];
         if (sol_effect_span_equal(checker->source, parameter->name, name)
-            && (!capability_only
-                || sol_effect_parameter_is_capability(checker, parameter_id))) {
+            && sol_effect_parameter_is_capability(checker, parameter_id)) {
             return parameter_id;
         }
         parameter_id = parameter->next;
@@ -478,8 +476,7 @@ static SolEffectAtom sol_effect_normalize_atom(
     SolParameterId parameter = sol_effect_find_parameter(
         checker,
         first_parameter,
-        effect->argument,
-        true
+        effect->argument
     );
     if (parameter != SOL_AST_NONE) {
         atom.argument_kind = SOL_EFFECT_ATOM_PARAMETER;
@@ -671,35 +668,20 @@ static SolExprId sol_effect_find_actual_argument(
     SolParameterId required_parameter,
     SolArgumentId argument_id
 ) {
-    SolParameterId positional_parameter = first_parameter;
+    /* Argument i supplies parameter i. */
+    SolParameterId parameter_id = first_parameter;
     size_t traversed = 0;
-    while (argument_id != SOL_AST_NONE) {
+    while (argument_id != SOL_AST_NONE && parameter_id != SOL_AST_NONE) {
         if (argument_id >= checker->syntax->argument_count
+            || parameter_id >= checker->syntax->parameter_count
             || traversed++ >= checker->syntax->argument_count) {
             checker->malformed = true;
             return SOL_AST_NONE;
         }
         const SolArgument *argument = &checker->syntax->arguments[argument_id];
-        SolParameterId matched = SOL_AST_NONE;
-        if (argument->is_named) {
-            matched = sol_effect_find_parameter(
-                checker,
-                first_parameter,
-                argument->name,
-                false
-            );
-        } else {
-            matched = positional_parameter;
-            if (positional_parameter != SOL_AST_NONE) {
-                if (positional_parameter >= checker->syntax->parameter_count) {
-                    checker->malformed = true;
-                    return SOL_AST_NONE;
-                }
-                positional_parameter = checker->syntax->parameters[positional_parameter].next;
-            }
-        }
-        if (matched == required_parameter) return argument->value;
+        if (parameter_id == required_parameter) return argument->value;
         argument_id = argument->next;
+        parameter_id = checker->syntax->parameters[parameter_id].next;
     }
     return SOL_AST_NONE;
 }
