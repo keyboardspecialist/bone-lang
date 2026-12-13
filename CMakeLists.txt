@@ -102,37 +102,7 @@ set(SOL_COMPILER_SOURCES
     src/ir.c
     src/interpreter.c
     src/lexer.c
-    src/mir.c
-    src/mir_concrete.c
-    src/mir_concrete_validate.c
-    src/mir_eval.c
-    src/mir_layout.c
-    src/mir_layout_validate.c
-    src/mir_linkage.c
-    src/mir_linkage_digest.c
-    src/mir_linkage_validate.c
-    src/mir_materialize.c
-    src/mir_materialize_validate.c
-    src/mir_operations.c
-    src/mir_operations_validate.c
-    src/mir_plan.c
-    src/mir_program.c
-    src/mir_representation.c
-    src/mir_representation_validate.c
-    src/mir_runtime_conventions.c
-    src/mir_runtime_conventions_validate.c
-    src/mir_runtime_values.c
-    src/mir_runtime_values_validate.c
-    src/mir_runtime_cleanup.c
-    src/mir_runtime_cleanup_validate.c
-    src/mir_runtime_host_abi.c
-    src/mir_runtime_host_abi_validate.c
-    src/mir_runtime_handler_abi.c
-    src/mir_runtime_handler_abi_validate.c
-    src/mir_runtime_lowered_program.c
-    src/mir_runtime_lowered_program_validate.c
     src/merge.c
-    src/mir_render.c
     src/ownership.c
     src/package.c
     src/parser.c
@@ -145,10 +115,6 @@ set(SOL_COMPILER_SOURCES
 )
 if(SOL_ENABLE_WASM_BACKEND)
     list(APPEND SOL_COMPILER_SOURCES
-        src/wasm_backend.c
-        src/wasm_checked_i64.c
-        src/wasm_scalar.c
-        src/wasm_represented.c
         src/wasm_emit.c
         src/wasm_emit_body.c
         src/wasm_emit_runtime.c
@@ -157,26 +123,20 @@ if(SOL_ENABLE_WASM_BACKEND)
     )
 endif()
 
-# The compiler is built as a static library twice: `sol_compiler` is what the
-# `sol` binary ships, and `sol_compiler_testhooks` (tests only) is the same
-# sources with the fault-injection and observation hooks compiled in.
-function(sol_add_compiler_library target)
-    add_library(${target} STATIC ${SOL_COMPILER_SOURCES})
-    target_include_directories(${target} PUBLIC include)
-    if(SOL_ENABLE_WASM_BACKEND)
-        target_link_libraries(${target} PRIVATE
-            sol_binaryen_dependency sol_wasmtime_dependency)
-    endif()
-    if(SOL_BUILD_FUZZERS)
-        target_compile_options(${target} PRIVATE
-            -fsanitize=fuzzer-no-link,address,undefined
-            -fno-omit-frame-pointer
-        )
-    endif()
-    sol_configure_target(${target} STRICT)
-endfunction()
-
-sol_add_compiler_library(sol_compiler)
+# The compiler library, linked by the `sol` binary and by the C tests.
+add_library(sol_compiler STATIC ${SOL_COMPILER_SOURCES})
+target_include_directories(sol_compiler PUBLIC include)
+if(SOL_ENABLE_WASM_BACKEND)
+    target_link_libraries(sol_compiler PRIVATE
+        sol_binaryen_dependency sol_wasmtime_dependency)
+endif()
+if(SOL_BUILD_FUZZERS)
+    target_compile_options(sol_compiler PRIVATE
+        -fsanitize=fuzzer-no-link,address,undefined
+        -fno-omit-frame-pointer
+    )
+endif()
+sol_configure_target(sol_compiler STRICT)
 
 # `sol run` executes the interpreter on its own thread.
 set(THREADS_PREFER_PTHREAD_FLAG ON)
@@ -185,7 +145,6 @@ find_package(Threads REQUIRED)
 add_executable(sol src/main.c src/wasm_cli.c)
 target_link_libraries(sol PRIVATE sol_compiler Threads::Threads)
 if(SOL_ENABLE_WASM_BACKEND)
-    target_sources(sol PRIVATE src/emit_wasm_cli.c)
     target_compile_definitions(sol PRIVATE SOL_CLI_HAS_WASM=1)
 endif()
 if(SOL_BUILD_FUZZERS)
@@ -206,9 +165,6 @@ include(CTest)
 if(BUILD_TESTING)
     # Only the inspection CLI test needs Python (JSON schema validation).
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
-
-    sol_add_compiler_library(sol_compiler_testhooks)
-    target_compile_definitions(sol_compiler_testhooks PRIVATE SOL_MIR_PLAN_TEST_HOOKS)
 
     # Labels: `unit` (C tests of the library), `cli` (scripts driving `sol`),
     # `wasm` (needs the Wasm backend), plus `slow` for anything over about 10 s
@@ -236,12 +192,11 @@ if(BUILD_TESTING)
         set_tests_properties(${name} PROPERTIES LABELS "${arg_LABELS}" TIMEOUT ${timeout})
     endfunction()
 
-    # sol_add_c_test(<name> LABELS <label>... [STEM <stem>] [STRICT]
-    #                [LIBS <target>...] [DEFINITIONS <definition>...])
+    # sol_add_c_test(<name> LABELS <label>... [STEM <stem>] [STRICT])
     # Builds tests/<stem>_tests.c (stem defaults to the test name) as
-    # sol_<stem>_tests against the hook-enabled library and registers it.
+    # sol_<stem>_tests against the compiler library and registers it.
     function(sol_add_c_test name)
-        cmake_parse_arguments(PARSE_ARGV 1 arg "STRICT" "STEM" "LABELS;LIBS;DEFINITIONS")
+        cmake_parse_arguments(PARSE_ARGV 1 arg "STRICT" "STEM" "LABELS")
         if(arg_UNPARSED_ARGUMENTS)
             message(FATAL_ERROR "sol_add_c_test(${name}): unexpected ${arg_UNPARSED_ARGUMENTS}")
         endif()
@@ -250,11 +205,9 @@ if(BUILD_TESTING)
         endif()
         set(target sol_${arg_STEM}_tests)
         add_executable(${target} tests/${arg_STEM}_tests.c)
-        target_link_libraries(${target} PRIVATE sol_compiler_testhooks ${arg_LIBS})
+        target_link_libraries(${target} PRIVATE sol_compiler)
         target_compile_definitions(${target} PRIVATE
-            SOL_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
-            ${arg_DEFINITIONS}
-        )
+            SOL_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
         if(arg_STRICT)
             sol_configure_target(${target} STRICT)
         else()
@@ -265,37 +218,15 @@ if(BUILD_TESTING)
 
     foreach(unit_test
         frontend compilation formatter sema typecheck effectcheck contract package
-        ir mir mir_eval mir_program mir_plan mir_materialize mir_representation
-        mir_layout mir_operations mir_linkage mir_concrete interpreter inspection)
+        ir interpreter inspection)
         sol_add_c_test(${unit_test} LABELS unit)
     endforeach()
     sol_add_c_test(test_declarations STEM test_declaration LABELS unit)
     sol_add_c_test(sha256 LABELS unit STRICT)
 
-    foreach(slow_unit_test
-        mir_runtime_conventions mir_runtime_values mir_runtime_cleanup
-        mir_runtime_host_abi mir_runtime_handler_abi mir_runtime_lowered_program)
-        sol_add_c_test(${slow_unit_test} LABELS unit slow)
-    endforeach()
-
     if(SOL_ENABLE_WASM_BACKEND)
-        sol_add_c_test(wasm_backend LABELS wasm)
-        sol_add_c_test(wasm_scalar LABELS wasm slow STRICT
-            LIBS sol_wasmtime_dependency
-            DEFINITIONS
-                SOL_TEST_BINARY_DIR="${CMAKE_CURRENT_BINARY_DIR}/p42_scalar_test_artifacts"
-                SOL_MIR_PLAN_TEST_HOOKS)
-        sol_add_c_test(wasm_represented LABELS wasm slow STRICT
-            LIBS sol_binaryen_dependency sol_wasmtime_dependency
-            DEFINITIONS
-                SOL_TEST_BINARY_DIR="${CMAKE_CURRENT_BINARY_DIR}/p43_represented_test_artifacts"
-                SOL_MIR_PLAN_TEST_HOOKS)
-        foreach(wasm_test_target
-            sol_wasm_backend_tests sol_wasm_scalar_tests sol_wasm_represented_tests)
-            target_include_directories(${wasm_test_target} PRIVATE src)
-        endforeach()
         if(UNIX)
-            sol_add_test(wasm_backend_config_rejections LABELS wasm slow
+            sol_add_test(wasm_backend_config_rejections LABELS wasm
                 COMMAND ${CMAKE_COMMAND}
                     -DSOL_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
                     -DSOL_CMAKE_GENERATOR=${CMAKE_GENERATOR}
@@ -304,16 +235,10 @@ if(BUILD_TESTING)
                     -DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/tests/wasm_backend_config_rejections
                     -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/wasm_backend_config_rejections.cmake)
         endif()
-        # The two emission CLI tests only emit real modules in a Wasm build,
-        # where emit_wasm_cli takes over 30 s. A Wasm-enabled `sol` also loads
-        # the two Wasm libraries on every launch, which pushes run_cli (over a
-        # hundred launches) past 10 s.
-        set(SOL_EMIT_WASM_CLI_LABELS cli wasm slow)
-        set(SOL_REPRESENTED_EMIT_CLI_LABELS cli wasm)
+        # A Wasm-enabled `sol` loads the two Wasm libraries on every launch,
+        # which pushes run_cli (over a hundred launches) past 10 s.
         set(SOL_RUN_CLI_LABELS cli slow)
     else()
-        set(SOL_EMIT_WASM_CLI_LABELS cli)
-        set(SOL_REPRESENTED_EMIT_CLI_LABELS cli)
         set(SOL_RUN_CLI_LABELS cli)
     endif()
 
@@ -383,20 +308,6 @@ if(BUILD_TESTING)
             -DSOL_EXECUTABLE=$<TARGET_FILE:sol>
             -DFIXTURE_DIR=${SOL_TESTS_DIR}/run_cli
             -P ${SOL_TESTS_DIR}/run_cli/test_run_cli.cmake)
-    sol_add_test(emit_wasm_cli LABELS ${SOL_EMIT_WASM_CLI_LABELS}
-        COMMAND ${CMAKE_COMMAND}
-            -DSOL_EXECUTABLE=$<TARGET_FILE:sol>
-            -DWASM_ENABLED=${SOL_ENABLE_WASM_BACKEND}
-            -DFIXTURE_DIR=${SOL_TESTS_DIR}/conformance
-            -DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/tests/emit_wasm_cli
-            -P ${SOL_TESTS_DIR}/emit_wasm_cli/test_emit_wasm_cli.cmake)
-    sol_add_test(represented_emit_cli LABELS ${SOL_REPRESENTED_EMIT_CLI_LABELS}
-        COMMAND ${CMAKE_COMMAND}
-            -DSOL_EXECUTABLE=$<TARGET_FILE:sol>
-            -DWASM_ENABLED=${SOL_ENABLE_WASM_BACKEND}
-            -DFIXTURE_DIR=${SOL_TESTS_DIR}/conformance
-            -DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/tests/represented_emit_cli
-            -P ${SOL_TESTS_DIR}/represented_emit_cli/test_represented_emit_cli.cmake)
     sol_add_test(effects_cli LABELS cli
         COMMAND ${CMAKE_COMMAND}
             -DSOL_EXECUTABLE=$<TARGET_FILE:sol>

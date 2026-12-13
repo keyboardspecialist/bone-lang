@@ -3466,12 +3466,6 @@ static bool scalar_entry_effects_supported(const SolIr *ir, const SolIrCallable 
         && effect->authority == SOL_IR_NONE;
 }
 
-bool sol_validated_ir_interpret_run_i64(const SolValidatedIr *validated,
-    const int64_t *values, size_t count, SolInterpreterResult *result) {
-    return sol_validated_ir_interpret_run_i64_limited(
-        validated, values, count, NULL, result);
-}
-
 bool sol_validated_ir_scalar_entry_admit(const SolValidatedIr *validated,
     const int64_t *values, size_t count, SolInterpreterResult *result) {
     SolEntrypointView entry;

@@ -103,7 +103,7 @@ static bool copy_dependencies_hold(Ownership *analysis, SolIrTypeId id) {
     return true;
 }
 
-bool sol_ir_compute_copyability(const SolIr *ir, bool *copyable, size_t count) {
+static bool sol_ir_compute_copyability(const SolIr *ir, bool *copyable, size_t count) {
     if (ir == NULL || count != ir->type_count
         || (count != 0 && copyable == NULL)) return false;
     Ownership analysis = {.ir = ir, .copy_states = copyable};
