@@ -3728,36 +3728,294 @@ static bool scalar_catalog_failures_supported(const SolWasmScalarBuildRequest *r
     return true;
 }
 
-static bool scalar_compound_chain(const SolMirConcreteProgram *concrete,
+typedef struct {
+    size_t initializer_plus_one;
+    bool crosses_blocks;
+    bool live_at_call, dropped_at_resume;
+} ScalarCompoundTemporary;
+
+static bool scalar_compound_index(const SolMirMaterialization *m,
+    const SolMirMaterializedImage *image, ScalarCompoundTemporary **index) {
+    if (image->instructions.offset > m->instruction_count
+        || image->instructions.count > m->instruction_count - image->instructions.offset)
+        return false;
+    *index = allocate(image->temporaries.count, sizeof **index);
+    if (*index == NULL) return false;
+    for (size_t i = 0; i < image->instructions.count; ++i) {
+        size_t id = image->instructions.offset + i;
+        const SolMirMaterializedInstruction *item = &m->instructions[id];
+        if (item->kind != SOL_MIR_INST_TEMPORARY_INIT) continue;
+        size_t slot = item->temporary - image->temporaries.offset;
+        if (slot >= image->temporaries.count || (*index)[slot].initializer_plus_one)
+            return false;
+        (*index)[slot].initializer_plus_one = id + 1;
+    }
+    return true;
+}
+
+static const SolMirRuntimeCleanupTransition *scalar_compound_transition(
+    const SolWasmScalarBuildRequest *request, size_t event_id,
+    SolMirRuntimeCleanupEventKind kind, size_t image, size_t block, size_t operation,
+    SolMirRuntimeCleanupOutcome outcome, SolMirRuntimeCleanupEdgeRole role) {
+    const SolMirRuntimeCleanup *q = request->program->cleanup;
+    if (event_id >= q->event_count || !scalar_panic_cleanup_rows(request, event_id)) return NULL;
+    const SolMirRuntimeCleanupEvent *event = &q->events[event_id];
+    if (event->kind != kind || event->owner != image || event->block != block
+        || event->operation != operation) return NULL;
+    const SolMirRuntimeCleanupTransition *found = NULL;
+    for (size_t i = 0; i < event->transitions.count; ++i) {
+        const SolMirRuntimeCleanupTransition *t = &q->transitions[event->transitions.offset + i];
+        if (t->outcome != outcome || t->edge_role != role) continue;
+        if (found || t->event != event_id || !t->primary_failure_wins
+            || t->actions.offset < event->actions.offset
+            || t->actions.offset - event->actions.offset > event->actions.count
+            || t->actions.count > event->actions.count - (t->actions.offset - event->actions.offset))
+            return NULL;
+        found = t;
+    }
+    return found;
+}
+
+static bool scalar_compound_replacement(const SolWasmScalarBuildRequest *request,
+    const SolMirMaterializedBlock *block, size_t instruction,
+    const SolMirOperationArithmeticPlan *plan) {
+    const SolMirRuntimeLoweredProgram *owner = request->program;
+    const SolMirMaterialization *m = &owner->conventions->concrete->materialization;
+    if (block->instructions.count - (instruction - block->instructions.offset) < 3) return false;
+    const SolMirMaterializedInstruction *update = &m->instructions[instruction];
+    const SolMirMaterializedInstruction *drop = &m->instructions[instruction + 1];
+    const SolMirMaterializedInstruction *store = &m->instructions[instruction + 2];
+    if (drop->kind != SOL_MIR_INST_DROP_PLACE_IF_INITIALIZED || drop->place != update->place
+        || store->kind != SOL_MIR_INST_STORE || store->place != update->place
+        || store->left != plan->result) return false;
+    const SolMirRuntimeCleanupTransition *replacement = scalar_compound_transition(request,
+        owner->image_instructions[instruction + 1].cleanup_event,
+        SOL_MIR_RUNTIME_CLEANUP_EVENT_IMAGE_INSTRUCTION, plan->image, update->block,
+        instruction + 1, SOL_MIR_RUNTIME_CLEANUP_OUTCOME_NORMAL, SOL_MIR_RUNTIME_CLEANUP_EDGE_GOTO);
+    if (!replacement || replacement->actions.count != 1
+        || replacement->continuation != SOL_MIR_RUNTIME_NONE) return false;
+    const SolMirRuntimeCleanupAction *action = &owner->cleanup->actions[replacement->actions.offset];
+    if (action->kind != SOL_MIR_RUNTIME_CLEANUP_ACTION_DROP_PLACE
+        || action->target != update->place || action->recipe != plan->result_recipe) return false;
+    const SolMirRuntimeCleanupTransition *failure = scalar_compound_transition(request,
+        owner->image_instructions[instruction].cleanup_event,
+        SOL_MIR_RUNTIME_CLEANUP_EVENT_IMAGE_INSTRUCTION, plan->image, update->block,
+        instruction, SOL_MIR_RUNTIME_CLEANUP_OUTCOME_FAILURE,
+        SOL_MIR_RUNTIME_CLEANUP_EDGE_TERMINAL_FAILURE);
+    const SolMirRuntimeCleanupTransition *normal = scalar_compound_transition(request,
+        owner->image_instructions[instruction].cleanup_event,
+        SOL_MIR_RUNTIME_CLEANUP_EVENT_IMAGE_INSTRUCTION, plan->image, update->block,
+        instruction, SOL_MIR_RUNTIME_CLEANUP_OUTCOME_NORMAL, SOL_MIR_RUNTIME_CLEANUP_EDGE_GOTO);
+    if (!failure || !normal || normal->actions.count != 0
+        || normal->continuation != SOL_MIR_RUNTIME_NONE) return false;
+    size_t drops = 0;
+    for (size_t i = 0; i < failure->actions.count; ++i) {
+        const SolMirRuntimeCleanupAction *a = &owner->cleanup->actions[failure->actions.offset + i];
+        if (a->kind != SOL_MIR_RUNTIME_CLEANUP_ACTION_DROP_TEMPORARY
+            || a->target != plan->previous) continue;
+        if (++drops != 1 || a->recipe != plan->operand_recipe || a->flags != 0
+            || a->drop_path != SOL_MIR_RUNTIME_NONE) return false;
+    }
+    return drops == 1;
+}
+
+static bool scalar_compound_chain(const SolWasmScalarBuildRequest *request,
     const SolMirMaterializedImage *image, const SolMirMaterializedBlock *block,
-    size_t instruction, const SolMirOperationArithmeticPlan *plan) {
+    size_t instruction, const SolMirOperationArithmeticPlan *plan,
+    ScalarCompoundTemporary **index, const ScalarContracts *requires) {
+    const SolMirConcreteProgram *concrete = request->program->conventions->concrete;
     const SolMirMaterialization *m = &concrete->materialization;
-    if (!plan->compound || plan->previous >= m->temporary_count
-        || !whole_scalar_place(concrete, m->instructions[instruction].place)
-        || !scalar_recipe(concrete, m->temporaries[plan->previous].type, false)
-        || !image_value(concrete, image, plan->right)) return false;
-    bool initialized = false, updated = false;
-    for (size_t i = 0; i < block->instructions.count; ++i) {
-        size_t candidate = block->instructions.offset + i;
-        if (candidate >= instruction) break;
-        const SolMirMaterializedInstruction *item = &m->instructions[candidate];
-        if (item->kind == SOL_MIR_INST_LOAD_UPDATE && item->place == m->instructions[instruction].place
-            && image_value(concrete, image, item->result)) {
-            updated = true;
-            continue;
-        }
-        if (updated && item->kind == SOL_MIR_INST_TEMPORARY_INIT
-            && item->temporary == plan->previous && image_value(concrete, image, item->left)) {
-            initialized = true;
-            continue;
+    const SolMirMaterializedInstruction *update = &m->instructions[instruction];
+    size_t slot = plan->previous - image->temporaries.offset;
+    if (!plan->compound || slot >= image->temporaries.count
+        || update->previous != plan->previous || update->right != plan->right
+        || !whole_scalar_place(concrete, update->place)
+        || !image_value(concrete, image, plan->right) || !image_value(concrete, image, plan->result)
+        || !scalar_checked_opcode(plan)
+        || plan->operand_recipe >= concrete->representation.recipe_count
+        || concrete->representation.recipes[plan->operand_recipe].kind != SOL_MIR_RECIPE_INT64
+        || plan->result_recipe != plan->operand_recipe) return false;
+    size_t type = m->temporaries[plan->previous].type;
+    if (type >= concrete->layout.type_count || concrete->layout.types[type].recipe != plan->operand_recipe
+        || m->places[update->place].final_type != type || update->type != type
+        || m->values[plan->right].type != type || m->values[plan->result].type != type) return false;
+    size_t initializer = SOL_MIR_MATERIALIZED_NONE;
+    if (*index == NULL) {
+        for (size_t id = block->instructions.offset; id < instruction; ++id) {
+            const SolMirMaterializedInstruction *item = &m->instructions[id];
+            if (item->kind != SOL_MIR_INST_TEMPORARY_INIT || item->temporary != plan->previous)
+                continue;
+            if (initializer != SOL_MIR_MATERIALIZED_NONE) return false;
+            initializer = id;
         }
     }
-    return updated && initialized;
+    if (initializer == SOL_MIR_MATERIALIZED_NONE) {
+        if (*index == NULL && !scalar_compound_index(m, image, index)) return false;
+        if (!(*index)[slot].initializer_plus_one) return false;
+        initializer = (*index)[slot].initializer_plus_one - 1;
+    }
+    const SolMirMaterializedInstruction *init = &m->instructions[initializer];
+    if (!image_value(concrete, image, init->left)) return false;
+    const SolMirMaterializedValue *old = &m->values[init->left];
+    if (old->kind != SOL_MIR_VALUE_INSTRUCTION || old->type != type
+        || old->instruction - image->instructions.offset >= image->instructions.count) return false;
+    const SolMirMaterializedInstruction *load = &m->instructions[old->instruction];
+    if (load->kind != SOL_MIR_INST_LOAD_UPDATE || load->result != init->left
+        || load->block != old->block || load->place != update->place
+        || load->source_statement != update->source_statement || load->type != type
+        || m->values[plan->result].kind != SOL_MIR_VALUE_INSTRUCTION
+        || m->values[plan->result].instruction != instruction
+        || (load->block == init->block && old->instruction >= initializer)
+        || (init->block == update->block && initializer >= instruction)) return false;
+    if (load->block == update->block && init->block == update->block) return true;
+    if (requires->count || requires->guard.present || requires->panics.count
+        || requires->inout.present || requires->recursion.present || requires->max_steps
+        || m->loop_count) return false;
+    if (*index == NULL && !scalar_compound_index(m, image, index)) return false;
+    if ((*index)[slot].initializer_plus_one != initializer + 1
+        || !scalar_compound_replacement(request, block, instruction, plan)) return false;
+    (*index)[slot].crosses_blocks = true;
+    return true;
+}
+
+static bool scalar_compound_incoming(const SolMirRuntimeLoweredProgram *owner,
+    size_t image, size_t block, size_t edge) {
+    if (edge >= owner->image_edge_count) return false;
+    const SolMirRuntimeLoweredImageEdge *relation = &owner->image_edges[edge];
+    if (relation->target >= owner->image_block_count) return false;
+    const SolMirRuntimeLoweredImageBlock *target = &owner->image_blocks[relation->target];
+    SolMirRuntimeSlice slice = target->incoming_edges;
+    if (relation->state != SOL_MIR_RUNTIME_LOWERED_PRESENT || relation->edge != edge
+        || relation->source != block || relation->image != image
+        || target->state != SOL_MIR_RUNTIME_LOWERED_PRESENT || target->image != image
+        || target->block != relation->target || slice.count == 0
+        || slice.offset > owner->image_incoming_edge_count
+        || slice.count > owner->image_incoming_edge_count - slice.offset) return false;
+    const SolMirRuntimeLoweredImageBlockEdge *rows = owner->image_incoming_edges + slice.offset;
+    size_t lo = 0, hi = slice.count;
+    while (lo < hi) {
+        size_t mid = lo + (hi - lo) / 2;
+        if (rows[mid].edge < edge) lo = mid + 1;
+        else hi = mid;
+    }
+    return lo < slice.count && rows[lo].state == SOL_MIR_RUNTIME_LOWERED_PRESENT
+        && rows[lo].image == image && rows[lo].block == relation->target
+        && rows[lo].edge == edge && rows[lo].ordinal == relation->ordinal;
+}
+
+/* P3.6 already proves the equal incoming temporary stacks. Inspect each
+ * invoke once, using its pre-step drop rows as the live-stage witness. */
+static bool scalar_compound_invokes(const SolWasmScalarBuildRequest *request,
+    const ScalarCallCatalogGraph *catalog, size_t image_id, ScalarCompoundTemporary *index) {
+    if (!index) return true;
+    const SolMirRuntimeLoweredProgram *owner = request->program;
+    const SolMirMaterialization *m = &owner->conventions->concrete->materialization;
+    const SolMirMaterializedImage *image = &m->images[image_id];
+    for (size_t i = 0; i < image->blocks.count; ++i) {
+        size_t block = image->blocks.offset + i;
+        const SolMirMaterializedTerminator *term = &m->blocks[block].terminator;
+        if (term->kind != SOL_MIR_TERM_INVOKE) continue;
+        const SolMirRuntimeLoweredImageTerminator *row = &owner->image_terminators[block];
+        const SolMirRuntimeCleanupTransition *step = scalar_compound_transition(request,
+            row->step_cleanup_event, SOL_MIR_RUNTIME_CLEANUP_EVENT_IMAGE_TERMINATOR,
+            image_id, block, SOL_MIR_RUNTIME_NONE, SOL_MIR_RUNTIME_CLEANUP_OUTCOME_FAILURE,
+            SOL_MIR_RUNTIME_CLEANUP_EDGE_STEP_FAILURE);
+        if (!step) return false;
+        bool live = false;
+        for (size_t n = 0; n < step->actions.count; ++n) {
+            const SolMirRuntimeCleanupAction *a = &owner->cleanup->actions[step->actions.offset + n];
+            size_t slot = a->target - image->temporaries.offset;
+            if (a->kind != SOL_MIR_RUNTIME_CLEANUP_ACTION_DROP_TEMPORARY
+                || slot >= image->temporaries.count || !index[slot].crosses_blocks) continue;
+            if (a->flags || a->drop_path != SOL_MIR_RUNTIME_NONE || index[slot].live_at_call)
+                return false;
+            index[slot].live_at_call = true;
+            live = true;
+        }
+        if (!live) continue;
+        if (!catalog || row->call >= catalog->count
+            || row->call >= owner->conventions->call_count) return false;
+        const ScalarCallCatalog *call = &catalog->calls[row->call];
+        const SolMirRuntimeCall *source = &owner->conventions->calls[row->call];
+        if (call->call != row->call || call->caller_image != image_id || call->caller_block != block
+            || source->call_kind != SOL_IR_CALL_FUNCTION
+            || source->target_kind != SOL_MIR_RUNTIME_TARGET_DIRECT_INTERNAL
+            || source->writebacks.count || term->writebacks.count) return false;
+        for (size_t n = 0; n < source->operands.count; ++n) {
+            const SolMirRuntimeOperand *operand = &owner->conventions->operands[source->operands.offset + n];
+            size_t slot = operand->value.id - image->temporaries.offset;
+            if (operand->value.kind == SOL_MIR_RUNTIME_VALUE_MATERIALIZED_TEMPORARY
+                && slot < image->temporaries.count && index[slot].live_at_call) return false;
+        }
+        const SolMirRuntimeCleanupTransition *normal = scalar_compound_transition(request,
+            row->cleanup_event, SOL_MIR_RUNTIME_CLEANUP_EVENT_IMAGE_TERMINATOR,
+            image_id, block, SOL_MIR_RUNTIME_NONE, SOL_MIR_RUNTIME_CLEANUP_OUTCOME_NORMAL,
+            SOL_MIR_RUNTIME_CLEANUP_EDGE_CALL_NORMAL);
+        const SolMirRuntimeCleanupTransition *failure = scalar_compound_transition(request,
+            row->cleanup_event, SOL_MIR_RUNTIME_CLEANUP_EVENT_IMAGE_TERMINATOR,
+            image_id, block, SOL_MIR_RUNTIME_NONE, SOL_MIR_RUNTIME_CLEANUP_OUTCOME_FAILURE,
+            SOL_MIR_RUNTIME_CLEANUP_EDGE_CALL_FAILURE);
+        if (!normal || !failure || normal->source_edge != call->normal_edge
+            || failure->source_edge != call->failure_edge
+            || !scalar_compound_incoming(owner, image_id, block, call->normal_edge)
+            || !scalar_compound_incoming(owner, image_id, block, call->failure_edge)) return false;
+        const SolMirRuntimeCleanupTransition *routes[] = {normal, failure};
+        for (size_t r = 0; r < 2; ++r)
+            for (size_t n = 0; n < routes[r]->actions.count; ++n) {
+                const SolMirRuntimeCleanupAction *a = &owner->cleanup->actions[routes[r]->actions.offset + n];
+                size_t slot = a->target - image->temporaries.offset;
+                if (a->kind == SOL_MIR_RUNTIME_CLEANUP_ACTION_DROP_TEMPORARY
+                    && slot < image->temporaries.count && index[slot].live_at_call) return false;
+            }
+        size_t successor = m->edges[call->failure_edge].block;
+        if (successor >= m->block_count || m->blocks[successor].terminator.kind != SOL_MIR_TERM_RESUME_FAILURE)
+            return false;
+        const SolMirMaterializedBlock *resume = &m->blocks[successor];
+        const SolMirRuntimeCleanupTransition *pending = scalar_compound_transition(request,
+            owner->image_terminators[successor].cleanup_event,
+            SOL_MIR_RUNTIME_CLEANUP_EVENT_IMAGE_TERMINATOR, image_id, successor,
+            SOL_MIR_RUNTIME_NONE, SOL_MIR_RUNTIME_CLEANUP_OUTCOME_FAILURE,
+            SOL_MIR_RUNTIME_CLEANUP_EDGE_TERMINAL_FAILURE);
+        if (!pending || pending->failure_source != SOL_MIR_RUNTIME_CLEANUP_FAILURE_SOURCE_PENDING
+            || pending->continuation != SOL_MIR_RUNTIME_NONE) return false;
+        for (size_t n = 0; n < resume->instructions.count; ++n) {
+            size_t id = resume->instructions.offset + n;
+            const SolMirMaterializedInstruction *item = &m->instructions[id];
+            size_t slot = item->temporary - image->temporaries.offset;
+            if (item->kind != SOL_MIR_INST_TEMPORARY_DROP || slot >= image->temporaries.count
+                || !index[slot].live_at_call) continue;
+            const SolMirRuntimeCleanupTransition *drop = scalar_compound_transition(request,
+                owner->image_instructions[id].cleanup_event,
+                SOL_MIR_RUNTIME_CLEANUP_EVENT_IMAGE_INSTRUCTION, image_id, successor, id,
+                SOL_MIR_RUNTIME_CLEANUP_OUTCOME_NORMAL, SOL_MIR_RUNTIME_CLEANUP_EDGE_GOTO);
+            if (index[slot].dropped_at_resume || !drop || drop->actions.count != 1
+                || drop->continuation != SOL_MIR_RUNTIME_NONE) return false;
+            const SolMirRuntimeCleanupAction *a = &owner->cleanup->actions[drop->actions.offset];
+            size_t type = m->temporaries[item->temporary].type;
+            if (type >= owner->conventions->concrete->layout.type_count
+                || a->kind != SOL_MIR_RUNTIME_CLEANUP_ACTION_DROP_TEMPORARY
+                || a->target != item->temporary || a->flags != 0
+                || a->drop_path != SOL_MIR_RUNTIME_NONE
+                || a->recipe != owner->conventions->concrete->layout.types[type].recipe) return false;
+            index[slot].dropped_at_resume = true;
+        }
+        for (size_t n = 0; n < step->actions.count; ++n) {
+            const SolMirRuntimeCleanupAction *a = &owner->cleanup->actions[step->actions.offset + n];
+            size_t slot = a->target - image->temporaries.offset;
+            if (a->kind != SOL_MIR_RUNTIME_CLEANUP_ACTION_DROP_TEMPORARY
+                || slot >= image->temporaries.count || !index[slot].live_at_call) continue;
+            if (!index[slot].dropped_at_resume) return false;
+            index[slot].live_at_call = false;
+            index[slot].dropped_at_resume = false;
+        }
+    }
+    return true;
 }
 
 static bool scalar_function_preflight(const SolWasmScalarBuildRequest *request,
     size_t callable, const SolMirRuntimeSignature *signature,
-    const ScalarCallCatalogGraph *catalog, const ScalarContracts *requires) {
+    const ScalarCallCatalogGraph *catalog, const ScalarContracts *requires,
+    ScalarCompoundTemporary **compound_index) {
     const SolMirConcreteProgram *concrete = request->program->conventions->concrete;
     const SolMirMaterialization *materialization = &concrete->materialization;
     const SolMirLinkageCallable *linkage = &concrete->linkage.callables[callable];
@@ -3851,8 +4109,8 @@ static bool scalar_function_preflight(const SolWasmScalarBuildRequest *request,
                     || (plan->opcode != SOL_MIR_OPERATION_BOOL_NOT
                         && plan->opcode != SOL_MIR_OPERATION_I64_NEG
                         && !image_value(concrete, image, plan->right))
-                    || (plan->compound && !scalar_compound_chain(concrete, image, block,
-                        instruction, plan))
+                     || (plan->compound && !scalar_compound_chain(request, image, block,
+                         instruction, plan, compound_index, requires))
                     || (!infallible_opcode(plan) && !scalar_checked_opcode(plan))
                     || (scalar_checked_opcode(plan)
                         && !scalar_failure_route(request, instruction, plan, requires))) return false;
@@ -3912,7 +4170,7 @@ static bool scalar_function_preflight(const SolWasmScalarBuildRequest *request,
             default: return false;
         }
     }
-    return true;
+    return scalar_compound_invokes(request, catalog, linkage->instance, *compound_index);
 }
 
 static BinaryenExpressionRef scalar_binary(const ScalarFunction *function,
@@ -5267,10 +5525,15 @@ static SolWasmScalarResult scalar_build_owner(const SolWasmScalarBuildRequest *r
     for (size_t i = 0; i < linkage->callable_count; ++i) {
         callables[i] = (ScalarCallableOrder){i, linkage};
         const SolMirRuntimeSignature *signature = signature_for(conventions, i);
-        if (!scalar_function_preflight(request, i, signature, active_catalog, &requires)) {
+        ScalarCompoundTemporary *compound_index = NULL;
+        bool preflight = scalar_function_preflight(request, i, signature, active_catalog,
+            &requires, &compound_index);
+        deallocate(compound_index);
+        if (!preflight) {
             deallocate(callables); deallocate(entries); scalar_call_catalog_free(&catalog);
             diagnostic(diagnostics, "P4.2 Slice 1 rejected a non-infallible scalar function");
-            return SOL_WASM_SCALAR_UNSUPPORTED_CLOSURE;
+            return scalar_accounting != NULL && scalar_accounting->status != SCALAR_BACKEND_OK
+                ? scalar_backend_result() : SOL_WASM_SCALAR_UNSUPPORTED_CLOSURE;
         }
     }
     for (size_t i = 0; i < conventions->entry_count; ++i) {
