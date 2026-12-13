@@ -257,12 +257,6 @@ static void test_text_success_and_transfer(void) {
     CHECK(result.value.kind == SOL_INTERPRETER_VALUE_BOOL);
     CHECK(result.value.as.boolean);
     sol_interpreter_result_free(&result);
-    FILE *effects = tmpfile();
-    CHECK(effects != NULL);
-    if (effects != NULL) {
-        CHECK(sol_validated_ir_effects_render(effects, validated, false));
-        CHECK(fclose(effects) == 0);
-    }
     sol_validated_ir_free(validated);
     CHECK(sol_validated_ir_definition_count(NULL) == 0);
     CHECK(sol_validated_ir_file_count(NULL) == 0);
@@ -274,7 +268,6 @@ static void test_text_success_and_transfer(void) {
     CHECK(sol_validated_ir_path_at(NULL, (SolCompilationSpan){0}) == NULL);
     CHECK(!sol_validated_ir_interpret(NULL, &request, &result));
     sol_interpreter_result_free(&result);
-    CHECK(!sol_validated_ir_effects_render(NULL, NULL, false));
     sol_validated_ir_free(NULL);
 }
 

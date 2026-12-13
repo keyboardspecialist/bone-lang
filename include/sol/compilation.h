@@ -356,11 +356,6 @@ bool sol_validated_ir_interpret(
     const SolInterpreterRequest *request,
     SolInterpreterResult *result
 );
-bool sol_validated_ir_effects_render(
-    FILE *stream,
-    const SolValidatedIr *validated,
-    bool json
-);
 void sol_validated_ir_free(SolValidatedIr *validated);
 
 #endif

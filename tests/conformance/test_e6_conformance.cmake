@@ -35,19 +35,6 @@ if(NOT test_output MATCHES "\"schema\":\"sol.test-results\""
     message(FATAL_ERROR "test output mismatch: ${test_output}${test_error}")
 endif()
 
-run_case(effects effects --diagnostic-format=json "${PACKAGE_DIR}")
-if(NOT effects_output MATCHES "\"schema\":\"sol.effects\""
-    OR NOT effects_output MATCHES "\"name\":\"compute\""
-    OR NOT effects_output MATCHES "\"name\":\"fail_runtime\""
-    OR NOT effects_output MATCHES "\"name\":\"launch\""
-    OR NOT effects_output MATCHES "\"name\":\"panic\""
-    OR NOT effects_output MATCHES "\"target\":\"fail_runtime\""
-    OR NOT effects_output MATCHES "\"name\":\"console.write\""
-    OR NOT effects_output MATCHES "\"name\":\"configuration.read\""
-    OR NOT effects_error STREQUAL "")
-    message(FATAL_ERROR "effects output mismatch: ${effects_output}${effects_error}")
-endif()
-
 run_case(inspect inspect "${PACKAGE_DIR}")
 if(NOT inspect_output MATCHES "\"schema\":\"sol.inspection\""
     OR NOT inspect_output MATCHES "\"version\":3"

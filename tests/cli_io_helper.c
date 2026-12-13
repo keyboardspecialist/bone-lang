@@ -222,9 +222,6 @@ int main(int argc, char **argv) {
     char *test_human[] = {(char *)sol, "test", (char *)valid_source, NULL};
     char *test_json[] = {(char *)sol, "test", "--diagnostic-format=json",
         (char *)valid_source, NULL};
-    char *effects_human[] = {(char *)sol, "effects", (char *)valid_source, NULL};
-    char *effects_json[] = {(char *)sol, "effects", "--diagnostic-format=json",
-        (char *)valid_source, NULL};
     char *inspect[] = {(char *)sol, "inspect", (char *)valid_source, NULL};
     char *run_human[] = {(char *)sol, "run", (char *)run_source, NULL};
     char *run_json[] = {(char *)sol, "run", "--diagnostic-format=json",
@@ -233,7 +230,6 @@ int main(int argc, char **argv) {
         (char *)run_nonzero_source, NULL};
     if (!run_closed(sol, check_human, 1) || !run_closed(sol, check_json, 1)
         || !run_closed(sol, test_human, 1) || !run_closed(sol, test_json, 1)
-        || !run_closed(sol, effects_human, 1) || !run_closed(sol, effects_json, 1)
         || !run_closed(sol, inspect, 1) || !run_closed(sol, run_human, 1)
         || !run_closed(sol, run_json, 1) || !run_closed(sol, run_nonzero_json, 1)) return 1;
 

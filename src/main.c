@@ -29,7 +29,6 @@ static void sol_print_usage(FILE *stream) {
     fputs(
         "usage: sol check [--diagnostic-format=human|json] <file.sol|package-directory>\n"
         "       sol inspect <file.sol|package-directory>\n"
-        "       sol effects [--diagnostic-format=human|json] <file.sol|package-directory>\n"
         "       sol contracts [--all] [--stats] [--targets] [--diagnostic-format=human|json] <file.sol|package-directory>\n"
         "       sol diff <old-file.sol|old-package> <new-file.sol|new-package>\n"
         "       sol show <file.sol|package-directory> <target>\n"
@@ -1362,56 +1361,6 @@ static int sol_run_task_execute(SolRunTask *task) {
     return task->result;
 }
 
-static int sol_effects_path(const char *path, bool json) {
-    SolCompilationSession *session = sol_compilation_create();
-    if (session == NULL) {
-        if (json) sol_render_cli_error(stdout, "infrastructure",
-            "compilation stopped because the compiler ran out of memory", path);
-        else fputs("sol: compilation stopped because the compiler ran out of memory\n", stderr);
-        return 1;
-    }
-    SolCompilationOutcome outcome = sol_compilation_compile_path(session, path);
-    SolCompilationSummary summary;
-    if (!sol_compilation_summary(session, &summary)) {
-        sol_compilation_free(session);
-        return sol_cli_infrastructure_failure(path, json,
-            "compilation result is unavailable");
-    }
-    if (outcome != SOL_COMPILATION_SUCCEEDED) {
-        if (json && outcome == SOL_COMPILATION_LOAD_FAILED) {
-            sol_render_cli_error(stdout, "load", sol_compilation_error(session), path);
-        } else if (json && summary.diagnostic_count == 0) {
-            sol_render_resource_failure(session, path, true);
-        } else if (json) {
-            sol_render_failure_diagnostics_json(session, path);
-        } else if (outcome == SOL_COMPILATION_LOAD_FAILED) {
-            fprintf(stderr, "sol: %s\n", sol_compilation_error(session));
-        } else if (summary.diagnostic_count != 0) {
-            sol_render_failure_diagnostics_human(session, path);
-        } else {
-            sol_render_resource_failure(session, path, false);
-        }
-        sol_compilation_free(session);
-        return 1;
-    }
-    SolValidatedIr *validated = NULL;
-    SolCompilationOutcome transfer = sol_compilation_take_ir(session, &validated);
-    sol_compilation_free(session);
-    if (transfer != SOL_COMPILATION_SUCCEEDED || validated == NULL) {
-        sol_validated_ir_free(validated);
-        return sol_cli_infrastructure_failure(path, json,
-            "validated compilation result is unavailable");
-    }
-    bool rendered = sol_validated_ir_effects_render(stdout, validated, json);
-    sol_validated_ir_free(validated);
-    if (!rendered && ferror(stdout) == 0) {
-        if (json) sol_render_cli_error(stdout, "infrastructure",
-            "cannot construct effects report", path);
-        else fputs("sol: cannot construct effects report\n", stderr);
-    }
-    return rendered ? 0 : 1;
-}
-
 static int sol_inspect_path(const char *path) {
     SolCompilationSession *session = sol_compilation_create();
     if (session == NULL) {
@@ -1929,8 +1878,7 @@ static int sol_main(int argc, char **argv) {
     }
 
     bool testing = strcmp(argv[1], "test") == 0;
-    bool inspecting_effects = strcmp(argv[1], "effects") == 0;
-    if (!testing && !inspecting_effects && strcmp(argv[1], "check") != 0) {
+    if (!testing && strcmp(argv[1], "check") != 0) {
         sol_print_usage(stderr);
         return 2;
     }
@@ -1957,7 +1905,7 @@ static int sol_main(int argc, char **argv) {
             return 2;
         } else if (path != NULL) {
             fprintf(stderr, "sol: %s accepts one source file or package directory\n",
-                testing ? "test" : inspecting_effects ? "effects" : "check");
+                testing ? "test" : "check");
             return 2;
         } else {
             path = argv[index];
@@ -1979,7 +1927,6 @@ static int sol_main(int argc, char **argv) {
         };
         return sol_run_task_execute(&task);
     }
-    if (inspecting_effects) return sol_effects_path(path, json);
     return sol_check_path(path, json);
 }
 

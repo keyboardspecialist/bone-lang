@@ -95,7 +95,6 @@ set(SOL_COMPILER_SOURCES
     src/declaration_index.c
     src/diagnostic.c
     src/effectcheck.c
-    src/effects.c
     src/formatter.c
     src/hir.c
     src/inspection.c
@@ -324,14 +323,6 @@ if(BUILD_TESTING)
             -DSOL_EXECUTABLE=$<TARGET_FILE:sol>
             -DFIXTURE_DIR=${SOL_TESTS_DIR}/run_cli
             -P ${SOL_TESTS_DIR}/run_cli/test_run_cli.cmake)
-    sol_add_test(effects_cli LABELS cli
-        COMMAND ${CMAKE_COMMAND}
-            -DSOL_EXECUTABLE=$<TARGET_FILE:sol>
-            -DSOURCE_FILE=${SOL_TESTS_DIR}/valid.sol
-            -DPACKAGE_DIR=${SOL_TESTS_DIR}/packages/valid
-            -DSUBSTITUTION_FILE=${SOL_TESTS_DIR}/effects_cli/substitution.sol
-            -DINVALID_FILE=${SOL_TESTS_DIR}/invalid.sol
-            -P ${SOL_TESTS_DIR}/effects_cli/test_effects_cli.cmake)
     sol_add_test(contracts_cli LABELS cli
         COMMAND ${CMAKE_COMMAND}
             -DSOL_EXECUTABLE=$<TARGET_FILE:sol>

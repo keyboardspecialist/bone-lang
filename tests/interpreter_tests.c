@@ -1,5 +1,4 @@
 #include "sol/interpreter.h"
-#include "sol/effects.h"
 #include "sol/lexer.h"
 
 #include <stdio.h>
@@ -2296,18 +2295,6 @@ static void test_loop_execution_and_cleanup(void) {
     CHECK(result.used.host_calls == plain_host_calls);
     CHECK(result.cleanup_actions == plain_cleanups);
     sol_interpreter_result_free(&result);
-
-    FILE *effects = tmpfile();
-    CHECK(effects != NULL);
-    if (effects != NULL) {
-        CHECK(sol_effects_render(effects, &compilation.ir, false));
-        rewind(effects);
-        char output[16384];
-        size_t length = fread(output, 1, sizeof(output) - 1, effects);
-        output[length] = '\0';
-        CHECK(strstr(output, "  call ") == NULL);
-        fclose(effects);
-    }
 
     memset(&log, 0, sizeof(log)); log.ir = &compilation.ir;
     CHECK(!run_observed_limits(&compilation.ir, "endless",
