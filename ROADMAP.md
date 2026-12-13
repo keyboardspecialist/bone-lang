@@ -144,8 +144,8 @@ Left over:
 ### 5. Retire the old pipeline — done
 
 The MIR middle end (`src/mir*`, `include/sol/mir*`), the scalar, represented
-and checked-`Int64` Wasm emitters, the probe backend and the `sol emit-wasm`
-command are deleted, with their unit tests, the two emit CLI tests, the
+and checked-`Int64` Wasm emitters, the probe backend and the command that
+drove them are deleted, with their unit tests, the two emit CLI tests, the
 conformance fixtures only they used (their programs are in the corpus as
 `legacy_*` cases), the progress shims under `tests/support/`, and the front-end
 entry points only they called. The IR allocation-capture hooks went with them,
