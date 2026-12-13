@@ -2,11 +2,11 @@
 
 Sol is an experimental language and a C17 compiler. The goal of current work is
 in [ROADMAP.md](ROADMAP.md): ordinary Sol programs run in the interpreter and
-compile to WebAssembly with identical behaviour.
+compile to WebAssembly with identical behavior.
 
 ## Priorities
 
-1. Working programs over process. A change is done when the behaviour works,
+1. Working programs over process. A change is done when the behavior works,
    has a test, and the fast suite passes. No receipts, evidence indexes,
    cursors, or sign-off documents.
 2. The interpreter (`src/interpreter.c`) defines the semantics. The Wasm backend
@@ -29,18 +29,18 @@ both the default and the Wasm-enabled build before committing.
 
 ## Tests
 
-- Language behaviour belongs in `tests/programs/`: a small Sol program plus its
+- Language behavior belongs in `tests/programs/`: a small Sol program plus its
   expected output, run through both the interpreter and the Wasm backend.
-- Compiler-internal behaviour (diagnostics, a specific pass) belongs in the C
+- Compiler-internal behavior (diagnostics, a specific pass) belongs in the C
   unit tests under `tests/`.
-- Assert behaviour a user could observe. Avoid assertions that break when the
-  implementation is refactored without changing behaviour.
+- Assert behavior a user could observe. Avoid assertions that break when the
+  implementation is refactored without changing behavior.
 
 ## Changes
 
 - Keep commits focused, with a message that says what changed and why.
 - Work on a branch; do not push or rewrite `master` without being asked.
-- Update `docs/` and the README in the same change when behaviour changes.
+- Update `docs/` and the README in the same change when behavior changes.
 - A language-design change (new syntax, changed semantics) needs the owner's
   agreement before it lands; record the decision in `docs/specification.typ`.
 

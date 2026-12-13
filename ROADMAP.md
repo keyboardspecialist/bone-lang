@@ -64,7 +64,8 @@ README and this plan replace them. The GitHub remote is configured as `origin`.
 - Exceeding the compiler's memory budget reports the real cause.
 - Entry-point typing no longer depends on the subcommand.
 - `if` without `else` is allowed as a statement.
-- `decreases` and `invariant` are optional on loops.
+- A loop that can repeat needs `decreases` unless its function declares the
+  `diverge` effect (unchanged rule, clearer message).
 - `sol emit-wasm` no longer prints an internal trace.
 
 ### 4. Wasm backend from the typed IR
@@ -153,8 +154,10 @@ Known smaller issues, to fix alongside:
 - `sol fmt` formats `-> () effects` as `-> ()effects` and `return (` as
   `return(`.
 - The most negative `Int64` cannot be written as a literal.
-- With `decreases` optional, a `pure` function may contain a loop that does
-  not terminate; `pure` no longer implies total.
+- `decreases` and `invariant` are declared but never checked, and recursion
+  needs no measure at all, so the absence of `diverge` is not yet enforced.
+  Checking the measure at run time (non-negative, strictly smaller each
+  iteration) would make it a real contract like `requires` and `ensures`.
 
 ### 9. Packaging
 

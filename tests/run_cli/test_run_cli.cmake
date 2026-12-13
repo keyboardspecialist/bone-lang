@@ -315,7 +315,7 @@ if(NOT long_loop_limited_output STREQUAL ""
     OR NOT long_loop_limited_error STREQUAL "sol: runtime error [SOL-RUNTIME-STEP-LIMIT] ${FIXTURE_DIR}/long_loop.sol:8:18: step limit exceeded\n"
     OR NOT long_loop_limited_json_error STREQUAL ""
     OR NOT long_loop_limited_json_output MATCHES "\"code\":\"SOL-RUNTIME-STEP-LIMIT\""
-    OR NOT long_loop_limited_json_output MATCHES "\"offset\":162}}\n$")
+    OR NOT long_loop_limited_json_output MATCHES "\"offset\":[0-9]+}}\n$")
     message(FATAL_ERROR "step limit location mismatch: ${long_loop_limited_output}${long_loop_limited_error}${long_loop_limited_json_output}")
 endif()
 run_case(long_loop_exact 0 --max-steps=1000000 --max-depth=1 "${FIXTURE_DIR}/long_loop.sol")

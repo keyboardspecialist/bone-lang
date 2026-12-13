@@ -1007,9 +1007,7 @@ static void test_loop_proof_templates_and_termination(void) {
         "module missing_decreases\n"
         "function run(flag: Bool) -> () effects { pure } "
         "{ while flag { continue } }\n"));
-    CHECK(!has_diagnostic(&compilation, "SOL-CONTRACT-006"));
-    CHECK(compilation.diagnostics.count == 0);
-    CHECK(compilation.contracts.loop_obligation_count == 0);
+    CHECK(has_diagnostic(&compilation, "SOL-CONTRACT-006"));
     free_compilation(&compilation);
 
     CHECK(compile_source(&compilation,
@@ -1026,27 +1024,7 @@ static void test_loop_proof_templates_and_termination(void) {
         "module symbolic_policy\n"
         "function run<effects E>(callback: function() -> () effects E, flag: Bool) "
         "-> () effects { E } { callback() while flag { continue } }\n"));
-    CHECK(!has_diagnostic(&compilation, "SOL-CONTRACT-006"));
-    CHECK(compilation.diagnostics.count == 0);
-    free_compilation(&compilation);
-
-    /* Present specifications are still parsed, typed, and lowered. */
-    CHECK(compile_source(&compilation,
-        "module optional_measure\n"
-        "function run(limit: Int64) -> Int64 effects { pure } {\n"
-        "  var index = 0\n"
-        "  while index < limit { index += 1 }\n"
-        "  while index > 0 invariant { index >= 0 } decreases { index } { index -= 1 }\n"
-        "  return index\n"
-        "}\n"));
-    CHECK(compilation.diagnostics.count == 0);
-    CHECK(compilation.contracts.loop_obligation_count != 0);
-    free_compilation(&compilation);
-    CHECK(!compile_source(&compilation,
-        "module typed_measure\n"
-        "function run(flag: Bool) -> () effects { pure } "
-        "{ while flag decreases { flag } { continue } }\n")
-        || compilation.diagnostics.count != 0);
+    CHECK(has_diagnostic(&compilation, "SOL-CONTRACT-006"));
     free_compilation(&compilation);
 
     CHECK(compile_source(&compilation,

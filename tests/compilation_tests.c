@@ -1079,10 +1079,23 @@ static void test_front_end_regressions(void) {
         "}\n",
         "SOL-TYPE-008");
 
-    /* Loops need no termination measure, in total functions included. */
-    check_tests_pass(
+    /* A loop that can repeat needs a termination measure unless its function
+       declares the diverge effect. */
+    check_rejected(
         "module loops\n"
         "function count(limit: Int64) -> Int64 effects { pure } {\n"
+        "    var index = 0\n"
+        "    while index < limit { index += 1 }\n"
+        "    return index\n"
+        "}\n",
+        "SOL-CONTRACT-006");
+    check_rejected(
+        "module loops\n"
+        "function spin() -> () effects { pure } { loop { () } }\n",
+        "SOL-CONTRACT-006");
+    check_tests_pass(
+        "module loops\n"
+        "function count(limit: Int64) -> Int64 effects { diverge } {\n"
         "    var index = 0\n"
         "    while index < limit { index += 1 }\n"
         "    loop {\n"
