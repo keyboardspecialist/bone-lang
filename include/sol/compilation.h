@@ -13,6 +13,7 @@ typedef struct SolInterpreterResult SolInterpreterResult;
 typedef struct SolInterpreterHostFailure SolInterpreterHostFailure;
 typedef struct SolHostRegistry SolHostRegistry;
 typedef struct SolContractView SolContractView;
+typedef struct SolDeclarationIndex SolDeclarationIndex;
 
 #define SOL_HOST_ROOT_LIMIT 64
 #define SOL_HOST_OPERATION_LIMIT 256
@@ -188,6 +189,19 @@ SolCompilationOutcome sol_compilation_compile_source(
     const void *bytes,
     size_t length
 );
+/*
+ * Compiles count in-memory files, given in package order, as if loaded from
+ * root: a package directory when is_directory, else exactly one source file.
+ * Paths name the files in diagnostics; nothing is read from disk.
+ */
+SolCompilationOutcome sol_compilation_compile_files(
+    SolCompilationSession *session,
+    const char *root,
+    bool is_directory,
+    size_t count,
+    const char *const *paths,
+    const char *const *texts
+);
 /* Caller owns the output value; its path is borrowed as documented above. */
 bool sol_compilation_summary(
     const SolCompilationSession *session,
@@ -222,6 +236,22 @@ bool sol_compilation_contract_view_render(
     const SolCompilationSession *session,
     bool all,
     SolContractView *view
+);
+/* As above; with targets, each declaration has a target header comment. */
+bool sol_compilation_contract_view_render_targets(
+    const SolCompilationSession *session,
+    bool all,
+    bool targets,
+    SolContractView *view
+);
+/*
+ * Builds the declaration index (see sol/declaration_index.h) of a successfully
+ * compiled session, with semantic identities, into an initialized index.
+ * Available only before take_ir.
+ */
+bool sol_compilation_declaration_index(
+    const SolCompilationSession *session,
+    SolDeclarationIndex *index
 );
 /* Borrowed from the session and valid until sol_compilation_free. */
 const char *sol_compilation_error(const SolCompilationSession *session);

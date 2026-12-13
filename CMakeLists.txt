@@ -90,7 +90,9 @@ endfunction()
 set(SOL_COMPILER_SOURCES
     src/compilation.c
     src/contract.c
+    src/contract_diff.c
     src/contract_view.c
+    src/declaration_index.c
     src/diagnostic.c
     src/effectcheck.c
     src/effects.c
@@ -134,6 +136,7 @@ set(SOL_COMPILER_SOURCES
     src/package.c
     src/parser.c
     src/resource.c
+    src/sha256.c
     src/source.c
     src/syntax.c
     src/typecheck.c
@@ -256,6 +259,7 @@ if(BUILD_TESTING)
         sol_add_c_test(${unit_test} LABELS unit)
     endforeach()
     sol_add_c_test(test_declarations STEM test_declaration LABELS unit)
+    sol_add_c_test(sha256 LABELS unit STRICT)
 
     foreach(slow_unit_test
         mir_runtime_conventions mir_runtime_values mir_runtime_cleanup
@@ -390,6 +394,12 @@ if(BUILD_TESTING)
             -DREPO_DIR=${CMAKE_CURRENT_SOURCE_DIR}
             -DFIXTURE_DIR=${SOL_TESTS_DIR}/contracts_cli
             -P ${SOL_TESTS_DIR}/contracts_cli/test_contracts_cli.cmake)
+    sol_add_test(diff_cli LABELS cli
+        COMMAND ${CMAKE_COMMAND}
+            -DSOL_EXECUTABLE=$<TARGET_FILE:sol>
+            -DREPO_DIR=${CMAKE_CURRENT_SOURCE_DIR}
+            -DFIXTURE_DIR=${SOL_TESTS_DIR}/diff_cli
+            -P ${SOL_TESTS_DIR}/diff_cli/test_diff_cli.cmake)
     sol_add_test(inspection_cli LABELS cli
         COMMAND ${CMAKE_COMMAND}
             -DSOL_EXECUTABLE=$<TARGET_FILE:sol>
