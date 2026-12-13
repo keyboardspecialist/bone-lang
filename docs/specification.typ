@@ -112,12 +112,6 @@
   body,
 )
 
-// A listing in the agreed failure syntax, which the current compiler does not accept yet.
-#let agreed-listing(caption, body) = listing(
-  [#text(weight: "bold")[Agreed syntax, not yet implemented.] #caption],
-  body,
-)
-
 #align(center)[
   #v(0.55in)
   #block(width: 1.1in, height: 0.11in, fill: gold, radius: 5pt)
@@ -180,14 +174,14 @@ The words MUST, MUST NOT, SHOULD and MAY have their usual normative meaning. Eve
   ([Status], [Meaning]),
   (
     ([Implemented], [The compiler accepts it, the reference interpreter executes it, and the WebAssembly backend compiles it with the same observable behavior (the program corpus checks this). Exceptions are stated where they apply.]),
-    ([Agreed, not yet implemented], [The design is decided and written here; the implementation is in progress. This applies to failure as an effect and the prelude `Option` (Chapter 7).]),
+    ([Agreed, not yet implemented], [The design is decided and written here; the implementation is in progress. No feature has this status at present.]),
     ([Planned], [The intent is decided; the syntax and details are not. This document says what is intended and does not invent syntax.]),
     ([Scheduled for removal], [The current compiler accepts it, but it is not part of the language. Appendix B lists every such feature with what replaces it.]),
     ([Later], [Not designed and not planned for now. Chapter 12 lists these with what each waits on.]),
   ),
 )
 
-Code listings are complete source files that the current compiler accepts, unless their caption says otherwise. Listings in the agreed failure syntax are labeled _Agreed syntax, not yet implemented_.
+Code listings are complete source files that the current compiler accepts, unless their caption says otherwise.
 
 == Influences
 
@@ -314,6 +308,7 @@ summary
   effects:         unchanged
   authority:       unchanged
   contracts:       0 compatible, 1 may break callers, 0 unknown
+  failure:         unchanged
   implementation:  unchanged
   documentation:   unchanged
   tests:           unchanged
@@ -329,7 +324,7 @@ A source file is UTF-8 text with the extension `.sol`. It begins with a `module`
 == Lexical rules
 
 - *Identifiers* are ASCII: a letter or `_`, then letters, digits and `_`. Non-ASCII characters are allowed only in text literals and comments. By convention types and capabilities use `UpperCamelCase`; functions, fields, variants, modules and effect names use `snake_case`. The convention is not enforced.
-- *Keywords* are reserved: `module use public private record enum type distinct refined where capability trait implementation for function borrow inout test effects requires ensures pure require panic unreachable let var return if else match true false loop while invariant decreases break continue`. The words `result`, `old`, `Self`, `authority` and `derives_from` have special meaning only in the positions described below. The failure design reserves `fail`, `try`, `recover`, `fails` and `when` (Chapter 7).
+- *Keywords* are reserved: `module use public private record enum type distinct refined where capability trait implementation for function borrow inout test effects requires ensures fails when pure require panic unreachable fail try recover let var return if else match true false loop while invariant decreases break continue`. The words `result`, `old`, `Self`, `authority` and `derives_from` have special meaning only in the positions described below.
 - *Integer literals* are decimal and may use `_` between digits: `1_000_000`. A literal must fit in `Int64`.
 - *Text literals* are written in double quotes. The escapes are `\n`, `\r`, `\t`, `\\` and `\"`; any other escape is an error. Braces in a text literal are ordinary characters.
 - *Comments* are `// …` to the end of the line and `/* … */`, which nests. A `///` comment directly above a declaration is its documentation; it travels with the declaration in the contract view, in patches and in merges.
@@ -362,7 +357,7 @@ Two annotations exist: `@entry` marks the application entry point (@entry), and 
 
 == Functions and calls
 
-A function declaration gives its name, optional type parameters, parameters with their types and modes, a result type, and then its clauses in this order, each at most once: `authority`, `effects`, `requires`, `ensures`. The agreed failure design adds a `fails` block after `ensures` (Chapter 7). The body follows. A function whose result type is `()` may omit `return`; otherwise the body's last expression or a `return` gives the result.
+A function declaration gives its name, optional type parameters, parameters with their types and modes, a result type, and then its clauses in this order, each at most once: `authority`, `effects`, `requires`, `ensures`, `fails` (Chapter 7). The body follows. A function whose result type is `()` may omit `return`; otherwise the body's last expression or a `return` gives the result.
 
 #listing([Positional and named arguments.], ```sol
 module shapes
@@ -412,6 +407,7 @@ Arguments are positional or named. Named arguments MUST be written in declaratio
     ([`while c { … }`, `loop { … }`], [Loops, with optional `invariant` and `decreases` clauses (@loops); `break` and `continue` apply to the innermost loop.]),
     ([`return e`], [Ends the function with a result.]),
     ([`panic "message"`, `require c else { … }`, `unreachable`], [Defensive stops (@defects).]),
+    ([`fail e`, `try f(…)`, `try f(…) recover { pattern => e … }`], [Raising, propagating and recovering from a failure (Chapter 7).]),
   ),
 )
 
@@ -530,15 +526,17 @@ public function full() -> Percent effects { pure } {
 
 Planned with the data layer: reading the underlying value of a distinct or refined value, and a validating constructor that fails with an error (`fails<E>`, Chapter 7) instead of stopping. Their syntax is not settled.
 
-== Generics
+== Generics <generics>
 
 Records, enums, distinct and refined types, and functions may have type parameters. In a type position every parameter is given explicitly (`Box<Int64>`). At a call, type arguments are inferred from the arguments, or all are given explicitly.
+
+A value of a generic record or enum may be written without type arguments: `Option.some(3)`, `Option.none`, `Box { value = 1 }`. Each type parameter is taken from the expected type when that is an instance of the same generic type; a parameter still unknown is fixed by the first field or payload argument, in source order, whose declared type mentions it; a parameter still unknown after that is an error (`SOL-TYPE-016`). The expected type comes from a `return` or a body's final expression, a declared parameter, field or payload type, the target of an assignment, an annotated `let name: Type = value`, the other operand of `==` or `!=`, the other branch of an `if`, or an earlier arm of a `match` or `recover`. So `let empty = Option.none` is an error and `let empty: Option<Int64> = Option.none` is not.
 
 *Type parameters range over data.* A type argument is a data type: a primitive, a record, an enum, a tuple, a distinct or refined type, or another type parameter. A capability type, or a type that contains a capability, is not a type argument. Generic code may therefore copy, compare and discard a value of type `T` like any other data.
 
 Capabilities obey different laws --- each is a unique token of authority, tracked by the name that holds it --- so code that is generic over both could only carry a capability around, and doing so would hide the authority from the signature. A capability is held where its type says so: in a parameter, or in a field declared with a capability type. Abstraction over _which_ capability is the job of capability interfaces (@capabilities), and abstraction over what a callback may do is the job of the effect-row parameter.
 
-#status("SCHEDULED FOR REMOVAL", [The current compiler accepts a capability as a type argument, but an operation called through it is rejected because its authority can no longer be named, and it treats every value of a type parameter as move-only in case it is a capability. Both go when the ownership checker is reduced to value semantics.])
+#status("SCHEDULED FOR REMOVAL", [The current compiler accepts a capability as a type argument, but an operation called through it is rejected because its authority can no longer be named, and it treats every value of a type parameter as move-only in case it is a capability. Both go when the ownership checker is reduced to value semantics. A value of a generic record or enum is already copyable when everything it holds is, under its type arguments (an `Option<Int64>` copies like an `Int64`); only a value whose type still mentions a type parameter is not.])
 
 #listing([A generic record and function.], ```sol
 module boxes
@@ -747,7 +745,7 @@ Every function type carries an effect row: the set of things the function may do
   (
     ([`panic`], [May stop the program with a defect (@defects).]),
     ([`diverge`], [May not terminate. A loop that can repeat needs a `decreases` clause unless its function declares `diverge` (@loops).]),
-    ([`fails<E>`], [May fail with an error of type `E` (Chapter 7; agreed, not yet implemented).]),
+    ([`fails<E>`], [May fail with an error of type `E` (Chapter 7).]),
     ([`name<c>`], [Performs the operation `name` on capability `c`, for example `console.write<console>`. Inside a capability's own operations, `Self` names the capability: `console.write<Self>`.]),
   ),
 )
@@ -846,7 +844,7 @@ function increment(x: Int64) -> Int64 effects { pure } {
 test "apply passes the argument" apply(increment, 2) == 3
 ```)
 
-Today the row parameter can carry only `panic` and `diverge`. Extending it to `fails<E>` and to capability effects, so that higher-order functions can take callbacks that use capabilities, is planned.
+Today the row parameter can carry `panic`, `diverge` and `fails<E>`; a call through a callback with an open row is written without `try` (Chapter 7). Extending it to capability effects, so that higher-order functions can take callbacks that use capabilities, is planned.
 
 == What the capability model guarantees
 
@@ -857,45 +855,86 @@ Today the row parameter can carry only `panic` and `diverge`. Extending it to `f
 
 #status-table((
   ([Effect rows, `pure`, `panic`, `diverge`, capability-parameterized effects], [Implemented]),
-  ([`fails<E>`], [Agreed, not yet implemented]),
+  ([`fails<E>`], [Implemented]),
   ([Declared public rows, inferred private rows], [Implemented]),
   ([Capabilities, host and Sol operations, contracts on operations], [Implemented]),
   ([Wrappers, `authority { result derives_from p }`], [Implemented; revisited with capability interfaces]),
   ([Capability interfaces], [Planned]),
   ([Exact `handle … with` handlers], [Scheduled for removal]),
-  ([One effect-row parameter (`panic`, `diverge` only)], [Implemented]),
-  ([Row parameter carrying `fails<E>` and capability effects], [Planned]),
+  ([One effect-row parameter (`panic`, `diverge`, `fails<E>`)], [Implemented]),
+  ([Row parameter carrying capability effects], [Planned]),
 ))
 
 = Failure <failure>
 
-#callout([STATUS], [The design in this chapter is agreed. Its implementation is in progress; the current compiler still has the built-in `Result` and `Option` types, `ok`, `err`, `some` and `none`, the `?` operator, and `success =>` / `failure =>` postconditions, all of which are scheduled for removal by this change. Listings in this chapter are labeled accordingly.])
-
 A program can stop doing what it was doing in three different ways, and Sol keeps them apart:
 
-- *Failure* is an expected outcome that the caller can handle: an overdrawn account, a missing key, a host operation that did not succeed. It is an effect, declared as `fails<E>`.
+- *Failure* is an expected outcome that the caller can handle: an overdrawn account, a missing key, a rejected request. It is an effect, declared as `fails<E>`.
 - *Defects* are bugs: a `panic`, a violated contract or refinement, overflow, division by zero, an exhausted limit. They cannot be handled; the program reports and stops.
-- *Absence* is not an error at all. A value that may be missing has type `Option<T>`, an ordinary enum.
+- *Absence* is not an error at all. A value that may be missing has type `Option<T>`, an ordinary enum (@option).
 
 == Declaring failure
 
-A function that can fail lists `fails<E>` in its row, where `E` is any data type, in practice an enum. A function may list several error types; there is no wrapper type to unify them. Like `panic` and `diverge`, `fails<E>` needs no capability. A function that can fail is not `pure`, so contract predicates, guards and refinement predicates cannot fail. Function types, capability operations and the effect-row parameter carry `fails<E>` like any other effect.
+A function that can fail lists `fails<E>` in its row and returns its real result type. A function may list several error types, `effects { fails<ParseError>, fails<Rejected> }`; there is no wrapper type to unify them. Like `panic` and `diverge`, `fails<E>` needs no capability. A function that can fail is not `pure`.
 
-== Raising, propagating and recovering
+- *Error types.* `E` is concrete data that can be copied: `Int64`, `Bool`, `Text`, `()`, tuples, and records, enums, distinct and refined types built from those, including instances of generic types such as `Option<Int64>`. It MUST NOT hold a function or a capability or mention a type parameter (`SOL-FAIL-009`), so every error a program can raise has a type known when it is compiled. In practice it is an enum. Two `fails` atoms are the same effect exactly when their error types are the same type.
+- *The declared row is the contract.* A function may declare `fails<E>` and never fail; its callers still write `try`.
+- *Inference.* The errors of a private function without an `effects` clause are inferred from its body: the types it `fail`s with and those its `try` calls let propagate. Functions that call each other in a cycle are inferred together; a `recover` block inside such a group on a call into it is rejected (`SOL-FAIL-010`) until the callee declares its effects.
+- *Where it appears.* Function types (`function(Text) -> Int64 effects { fails<ParseError> }`), capability operations with a body, and trait and implementation methods may declare `fails<E>`. A generic function's effect-row parameter carries it through callbacks. A scalar (`--i64`) entry point may have `panic` and `fails<E>` and no other effects.
 
-- `fail e` ends the current function with the error `e`, whose type MUST be one of the function's declared error types. It is a statement, like `return`, and may appear in a `require … else` block.
-- Every call to something that can fail is written `try f(…)`. A call that cannot fail MUST NOT be marked. `try` covers exactly one call, and makes every early exit visible when reading the body.
-- Without a `recover` block, the failure propagates: the caller ends with the same error and MUST itself declare `fails<E>` for it.
-- `try f(…) recover { … }` handles the failure. Its arms are patterns over the call's error types, exhaustive for each error type they mention; an error type no arm mentions propagates. Each arm produces a value of the call's result type or leaves the function (`return`, `fail`, `panic`, `break`, `continue`).
-- When a call fails, its `inout` arguments are left as they were before the call. Effects already performed through capabilities are not undone.
+== Raising: `fail`
 
-#agreed-listing([Declaring, raising, and stating failure.], ```sol-agreed
-enum AccountError {
+`fail e` ends the current function with the error `e`, whose type MUST be one of the function's declared error types (`SOL-FAIL-004`). It is a statement, like `return` and `panic`, and may appear wherever `return` may, including a `require … else` block. It is not allowed in a contract or refinement predicate (`SOL-PARSE-022`). A test has no row, so `fail` in a test may raise any error type.
+
+== Calling: `try`
+
+Every call to something whose row contains `fails<…>` is written `try f(…)` (`SOL-FAIL-001` when the marker is missing); a call that cannot fail MUST NOT be marked (`SOL-FAIL-002`). The marker makes every place a function can end early visible when reading its body. Without a `recover` block the failure propagates: the caller ends with the same error and MUST itself declare `fails<E>` for it (`SOL-FAIL-003`).
+
+- `try` is written directly before the call, which may be in parentheses, and binds to it alone: `try f(x) == 5` compares the result of `try f(x)`. Anything else after `try` is `SOL-PARSE-027`.
+- The operands of the call are evaluated first and are not covered: a call that can fail among them needs its own `try`, and its failure is never taken by the outer call's `recover` block.
+- A call in a context that must be pure --- a contract or refinement predicate, a `match` or `recover` guard, a loop clause --- cannot fail at all (`SOL-FAIL-008`).
+- A call through a callback whose type has an open effect row (`function(Int64) -> Int64 effects R`) names no error type. Whatever `R` stands for is already in the calling function's row, so the call is written without `try` and a failure passes through it. This is the one place a function can end early without a marker; the call that supplies the failing callback, `try apply(risky, 2)`, is marked as usual.
+- When a call fails, its `inout` arguments are left as they were before the call: a failed call has no effect on the caller's values. Effects already performed through capabilities are not undone.
+
+== Recovering: `recover`
+
+`try f(…) recover { arms }` handles the failure. Each arm either produces a value of the call's result type, which becomes the value of the whole expression, or leaves the function with `return`, `fail`, `panic`, `break` or `continue` (`SOL-FAIL-006` otherwise). A block needs at least one arm (`SOL-PARSE-027`). To keep an outcome as data, recover into an ordinary enum of your own; no compiler-known result type is involved.
+
+A call can fail with several unrelated types, so each arm's pattern concerns exactly one of them, chosen by its shape:
+
+#spec-table(
+  (1.3fr, 2.2fr),
+  ([Pattern], [Concerns]),
+  (
+    ([`frozen`, `overdrawn(short)`], [The error enum that has that variant.]),
+    ([`Rejected { code = c }`], [The error record of that name.]),
+    ([`true`, `(left, right)`], [The `Bool` or tuple error type.]),
+    ([`AccountError`, `Int64`, `Text`], [A type test: every error of that type.]),
+    ([`_`], [The call's only error type; rejected when there are several.]),
+  ),
+)
+
+- A pattern that fits none of the call's error types, or more than one (a variant name two error enums share, or a name that is a variant of one error type and the name of another), is `SOL-FAIL-007`. A name that is both a variant of an enum and that enum's own name is the variant.
+- As in `match`, a bare name never binds the whole value, so an `Int64` or `Text` error can be recognized but its value cannot be read in the arm. Give errors whose value matters an enum or record type.
+- Arms are tried in order and may have guards; a guarded arm does not count toward exhaustiveness, and an arm no error can reach is `SOL-MATCH-001`.
+- The arms MUST be exhaustive for every error type they mention (`SOL-FAIL-005`); an error type no arm mentions propagates. There is no partial recovery within one type: to recover from one variant of an enum and pass the others on, the other arms re-raise them with `fail`.
+- Arms, like the lines of a `fails` block, are separated by a newline or a comma. As in `match`, a line that begins with `(` continues the expression before it, so a tuple pattern after an arm value or a `when` condition needs the comma.
+
+#listing([`bank/accounts.sol`: declaring, raising, stating and propagating failure.], ```sol
+module bank.accounts
+
+public enum AccountError {
     overdrawn(short: Int64),
     frozen,
 }
 
-function withdraw(account: inout Account, amount: Int64) -> Int64
+public record Account {
+    balance: Int64,
+    frozen: Bool,
+}
+
+/// Takes amount out of the account and returns the new balance.
+public function withdraw(account: inout Account, amount: Int64) -> Int64
 effects { fails<AccountError> }
 requires { amount > 0 }
 ensures { account.balance == old(account.balance) - amount }
@@ -911,48 +950,175 @@ fails {
     account.balance -= amount
     return account.balance
 }
-```)
 
-#agreed-listing([Propagating and recovering.], ```sol-agreed
-let balance = try withdraw(account, 50)
+/// Takes the same amount out twice; either failure propagates.
+public function withdraw_twice(account: inout Account, amount: Int64) -> Int64
+effects { fails<AccountError> }
+requires { amount > 0 }
+{
+    try withdraw(account, amount)
+    return try withdraw(account, amount)
+}
 
-let settled = try withdraw(account, 50) recover {
-    frozen => 0
-    overdrawn(short) => {
-        log.write("short")
-        return 0 - short
+test "a withdrawal lowers the balance" {
+    var account = Account { balance = 100, frozen = false }
+    try withdraw(account, 30) == 70 && account.balance == 70
+}
+
+test "a failed call leaves its inout argument unchanged" {
+    var account = Account { balance = 50, frozen = false }
+    let short = try withdraw_twice(account, 30) recover {
+        overdrawn(short) => short
+        frozen => 0
     }
+    short == 10 && account.balance == 50
+}
+```) <failure-listing>
+
+#listing([`bank/main.sol`: recovering. `sol run bank` prints `short` and exits with status 3.], ```sol
+module bank.main
+
+use bank.accounts.Account
+use bank.accounts.withdraw
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function launch(console: capability Console) -> Int64
+effects { console.write<console> }
+{
+    var account = Account { balance = 20, frozen = false }
+    let remaining = try withdraw(account, 50) recover {
+        frozen => 0
+        overdrawn(short) => {
+            console.write("short\n")
+            return 3
+        }
+    }
+    if remaining == 0 { console.write("empty\n") }
+    return 0
 }
 ```)
 
-To keep an outcome as data, recover into an ordinary enum of your own; no compiler-known result type is involved.
+#listing([Several error types: variant patterns, a type test, and re-raising the rest of an enum.], ```sol
+module inventory
 
-== Contracts on failure
+public enum InventoryError {
+    unknown(sku: Int64),
+    out_of_stock(sku: Int64),
+}
 
-`ensures` describes normal return only. A `fails { … }` block, after `ensures`, describes failure. Each line is an error pattern, optionally followed by `when condition`:
+public record Rejected {
+    code: Int64,
+}
 
-- Conditions are evaluated in the state `requires` sees, on entry, so they are written without `old(…)`.
+function reserve(sku: Int64, count: Int64) -> Int64
+effects { fails<InventoryError>, fails<Rejected> }
+requires { count > 0 }
+fails {
+    unknown(_) when sku <= 0
+    Rejected when count > 100
+    out_of_stock(_)
+}
+{
+    if sku <= 0 { fail InventoryError.unknown(sku) }
+    if count > 100 { fail Rejected { code = 413 } }
+    if count > 10 { fail InventoryError.out_of_stock(sku) }
+    return count
+}
+
+/// Reserves stock; an item out of stock or a rejected request reserves nothing.
+public function reserve_or_zero(sku: Int64, count: Int64) -> Int64
+effects { fails<InventoryError> }
+requires { count > 0 }
+{
+    return try reserve(sku, count) recover {
+        out_of_stock(_) => 0
+        unknown(id) => { fail InventoryError.unknown(id) }
+        Rejected => 0
+    }
+}
+
+test "a large request reserves nothing" try reserve_or_zero(7, 500) == 0
+test "an unknown item is passed on" {
+    let reserved = try reserve_or_zero(0, 1) recover {
+        InventoryError => -1
+    }
+    reserved == -1
+}
+```)
+
+== Contracts on failure <failure-contracts>
+
+`ensures` describes normal return only. A `fails { … }` block, after `ensures`, describes failure. Each line is an error pattern, as in the table above, over the error types the function declares, optionally followed by `when condition`:
+
+- Conditions are evaluated on entry, in the state `requires` sees, so they are written without `old(…)`; `result` and `old` are rejected there (`SOL-PARSE-017`). Names the pattern binds are not in scope in the condition, which MUST be pure.
 - If the function fails with an error that matches a line with a condition, that condition held on entry.
 - If any line's condition held on entry, the function does not return normally.
-- A line without `when` says only that the function may fail with that error; it is for failures whose cause is not a fact about the arguments, such as a host operation failing.
-- When a `fails` block is present, every error the function fails with MUST match one of its lines.
+- A line without `when` says only that the function may fail with that error; it is for failures whose cause is not a fact about the arguments.
+- When a `fails` block is present, every error the function fails with MUST match one of its lines. Lines are independent: an error may match several, and every conditioned line it matches must have held.
+- A block needs at least one line (`SOL-PARSE-017`). A block on a function that cannot fail, or a line about a type the function does not declare, is `SOL-FAIL-007`.
+- Functions and capability operations may have a `fails` block. Trait and implementation methods carry no contract clauses, so they may declare `fails<E>` but have no `fails` block.
 
-These rules are checked at run time like `requires` and `ensures`, in both back ends; a violated `fails` clause is a defect, not a failure. The contract view shows the `fails` block, so a reader learns which errors a function produces and exactly when without opening the body.
+*Checking.* On every call the order is: `requires`, then every `when` condition, then the `old(…)` snapshots, then the body. Every condition is evaluated whichever way the call ends, so it MUST be safe to evaluate for every argument `requires` admits; a division by zero in one is a runtime error on entry. On normal return the `ensures` clauses are checked first, then the rule that no condition held. On failure `ensures` is skipped, nothing is written back, and the `fails` lines are checked in order. A violation is a defect, not a failure: it cannot be recovered. It is reported with code `SOL-RUNTIME-FAILS-VIOLATION` and one of three messages:
 
-== Unhandled failure
+- `fails contract was not satisfied: the function returned although this condition held on entry`, at the condition;
+- `fails contract was not satisfied: the function failed with this error although its condition did not hold on entry`, at the condition;
+- `fails contract was not satisfied: the function failed with an error that no line of its fails clause allows`, at the `fail` statement.
 
-An entry point may declare `fails<E>`; a failure that reaches the host ends the run with a runtime error naming the error value and the `fail` site. A test whose expression fails is a failed test.
+The contract view shows the `fails` atoms and the `fails` block, so a reader learns which errors a function produces and exactly when without opening the body.
 
-== `Option`
+== Unhandled failure <unhandled>
 
-`Option<T>` is an ordinary generic enum in the standard prelude, `enum Option<T> { none, some(value: T) }`, matched like any other enum. Generic enums and records are copyable when their type arguments are, so an `Option<Int64>` copies like an `Int64`. The host profile's `Arguments.get` and `Configuration.read` return `Option<Text>`.
+An entry point may declare `fails<E>`. A failure that reaches the host ends the run with the runtime error `SOL-RUNTIME-UNHANDLED-FAILURE` at the `fail` statement that raised it, with the message `unhandled failure: ` followed by the error value. A test whose expression fails is a failed test, reported with the same location and message. Both back ends render the value identically:
+
+#spec-table(
+  (1fr, 2.6fr),
+  ([Value], [Rendering]),
+  (
+    ([`Int64`, `Bool`, `()`], [`42`, `-7`, `true`, `()`]),
+    ([`Text`], [In double quotes, with `"`, `\`, newline, carriage return and tab written `\"`, `\\`, `\n`, `\r`, `\t`.]),
+    ([Tuple, record], [`(1, "a")`; `Rejected { code = 3, reason = "late" }`, `Empty {}`.]),
+    ([Enum value], [`AccountError.frozen`, `AccountError.overdrawn(10)`; type arguments are not shown (`Option.some(3)`).]),
+    ([Distinct or refined value], [`Cents(250)`.]),
+  ),
+)
+
+The whole message is cut off at 191 bytes, as a `panic` message is, so the cut can split a multi-byte character or an escape.
+
+== `Option` <option>
+
+`Option<T>` is an ordinary generic enum in the standard prelude (@prelude), `enum Option<T> { none, some(value: T) }`, constructed as `Option.some(3)` and `Option.none` and matched like any other enum. Its type arguments are inferred like those of any generic constructor (@generics), and an `Option<Int64>` copies like an `Int64`. The host profile's `Arguments.get` and `Configuration.read` return `Option<Text>`.
+
+#listing([`Option` is an ordinary enum.], ```sol
+module lookup
+
+function first_positive(a: Int64, b: Int64) -> Option<Int64> effects { pure } {
+    if a > 0 { return Option.some(a) }
+    if b > 0 { return Option.some(b) }
+    return Option.none
+}
+
+function or_zero(value: Option<Int64>) -> Int64 effects { pure } {
+    return match value {
+        some(v) => v
+        none => 0
+    }
+}
+
+test "absence is a value" {
+    or_zero(first_positive(-1, 4)) == 4 && first_positive(0, 0) == Option.none
+}
+```)
 
 == Defects <defects>
 
 A defect stops the program with a structured runtime error that names its cause and source location (@runtime-errors). Defects are never recovered and never declared with `fails`. The statements for stopping deliberately are:
 
 - `panic "message"` stops with a message and adds `panic` to the function's row.
-- `require condition else { … }` continues when the condition holds; otherwise it runs the block, which MUST NOT complete normally (it ends with `return`, `panic`, `break`, `continue`, or, with the failure design, `fail`).
+- `require condition else { … }` continues when the condition holds; otherwise it runs the block, which MUST NOT complete normally (it ends with `return`, `fail`, `panic`, `break` or `continue`).
 - `unreachable` marks a point the author believes cannot be reached; reaching it is a runtime error.
 
 #listing([`require … else` and `panic`.], ```sol
@@ -971,18 +1137,20 @@ function sign(value: Int64) -> Int64 effects { pure } {
 
 #status("SCHEDULED FOR REMOVAL", [The current compiler requires `unreachable because { predicate }`. The predicate is type-checked but never evaluated or proved, so it is an untrustworthy claim; the language keeps plain `unreachable`, which the current compiler does not yet accept.])
 
-== What this removes
+== Known gaps
 
-The built-in `Result` type with `ok` and `err`; the compiler-known `Option` with the `some` and `none` built-ins (in favor of the prelude enum); the `?` operator; and the `success =>` and `failure =>` postcondition qualifiers.
+- A capability operation that the host provides, or that is the source of a `handle` block, is recognized by having exactly its one own effect, so it cannot also declare `fails<E>`: `sol run` does not accept it as a host operation (`SOL-RUN-003`) and `handle` does not accept it as a source (`SOL-HANDLER-001`). A handler's provider operation must be pure. Neither the host nor a handler can therefore raise an error.
+- A type test names the type without arguments, so two instances of one generic type (`fails<Option<Int64>>, fails<Option<Text>>`) cannot be told apart in a `recover` block and can only propagate together. Give such errors distinct types.
 
 == Not in the first version
 
 A block that recovers from several calls at once; converting a refinement violation at construction into a `fails` error; deriving the effect row from the `fails` block or the reverse.
 
 #status-table((
-  ([`fails<E>`, `fail`, `try`, `recover`, `fails { … when … }`], [Agreed, not yet implemented]),
-  ([Prelude `Option<T>` enum], [Agreed, not yet implemented]),
-  ([`Result`, `ok`, `err`, built-in `Option`, `some`, `none`, `?`, `success =>`, `failure =>`], [Scheduled for removal (current compiler)]),
+  ([`fails<E>`, `fail`, `try`, `recover`, `fails { … when … }`, unhandled-failure reporting], [Implemented]),
+  ([Inferred errors for private functions], [Implemented]),
+  ([`fails<E>` on host-provided and handler-source operations], [Not supported (known gap)]),
+  ([Prelude `Option<T>` enum], [Implemented]),
   ([`panic`, `require … else`, runtime errors as defects], [Implemented]),
   ([Plain `unreachable`], [Planned]),
   ([`unreachable because { … }`], [Scheduled for removal]),
@@ -998,15 +1166,17 @@ In `ensures`, `result` is the returned value, an `inout` parameter has its final
 
 == Contract purity <purity>
 
-A contract condition, a refinement predicate, a `match` guard and a loop specification are _predicates_. A predicate MAY call only functions and capability operations whose rows are empty, and MUST NOT assign, loop, `return`, `panic`, or (with the failure design) `try`. A predicate can still stop with a runtime error, for example overflow; that is reported as the runtime error, not as a false condition.
+A contract condition, a refinement predicate, a `match` guard and a loop specification are _predicates_. A predicate MAY call only functions and capability operations whose rows are empty, and MUST NOT assign, loop, `return`, `panic`, `fail` or `try`. A predicate can still stop with a runtime error, for example overflow; that is reported as the runtime error, not as a false condition.
 
 == Checking
 
 Contracts are always checked at run time, in the interpreter and in WebAssembly, in every run:
 
 + On entry, the `requires` conditions are evaluated in order. A false one stops the program with a precondition violation at that clause.
++ The `when` conditions of a `fails` block are evaluated (@failure-contracts).
 + The `old(…)` snapshots are taken.
-+ On every normal return, the `ensures` conditions are evaluated in order, before `inout` arguments are written back. A false one stops the program with a postcondition violation.
++ On every normal return, the `ensures` conditions are evaluated in order, before `inout` arguments are written back. A false one stops the program with a postcondition violation. Then no `fails` condition may have held.
++ On failure, `ensures` is skipped and the error is checked against the `fails` lines.
 + A refined type's predicate is evaluated at every construction.
 + The same applies around every capability operation, whether its body is Sol code or the host serves it.
 
@@ -1016,7 +1186,7 @@ There is no mode in which accepted clauses are skipped. The one gap today is loo
 
 == Contracts on abstractions
 
-Capability operations carry `requires` and `ensures` today. Trait methods do not; contracts on trait members and on capability-interface operations are planned, so an abstraction has a contract that callers and implementations can work from.
+Capability operations carry `requires`, `ensures` and `fails` today. Trait methods do not; contracts on trait members and on capability-interface operations are planned, so an abstraction has a contract that callers and implementations can work from.
 
 == Loops <loops>
 
@@ -1045,7 +1215,7 @@ ensures { result >= 0 }
 
 == Tests <tests>
 
-`test "label" expression` declares a test; the expression, often a block, has type `Bool`. Tests are private, take no parameters, and have their effects inferred. `sol test` runs every test in a package: `true` passes; `false`, a runtime error or a violated contract fails. Tests receive no capabilities.
+`test "label" expression` declares a test; the expression, often a block, has type `Bool`. Tests are private, take no parameters, and have their effects inferred. `sol test` runs every test in a package: `true` passes; `false`, a runtime error, a violated contract or an unhandled failure fails. A test has no row to declare errors in, so it may `fail` with, and let propagate, any error type. Tests receive no capabilities.
 
 == Evidence status
 
@@ -1103,9 +1273,9 @@ requires { amount >= 0 }
 
 Identities are what the contract tools match declarations by (Chapter 11). Private declarations cannot carry `@stable`, so renaming one is a removal plus an addition. Fields, variants, trait and capability members, and locals have no identity of their own and are matched by name.
 
-== The prelude and the standard library
+== The prelude and the standard library <prelude>
 
-There will be one prelude, written in Sol on a small set of compiler intrinsics, providing `Option`, text operations, `List` and `Map`; and host capability declarations for what the host provides. Today the prelude is empty and programs declare the host capabilities they use (@host).
+There is one prelude, a Sol source file (module `sol.prelude`) compiled with every package. Its public declarations are visible in every module without `use`, after the module's own declarations and its imports, so a module that declares its own `Option` uses that one. The module name `sol.prelude` is reserved (`SOL-RESOLVE-013`). Today the prelude declares only `Option` (@option). Text operations, `List` and `Map` will be added to it, written in Sol on a small set of compiler intrinsics, together with host capability declarations for what the host provides; until then programs declare the host capabilities they use (@host).
 
 #status-table((
   ([`module`, multi-file modules, single-declaration `use`, import cycles], [Implemented]),
@@ -1114,7 +1284,8 @@ There will be one prelude, written in Sol on a small set of compiler intrinsics,
   ([Directory packages], [Implemented]),
   ([Path dependencies between packages], [Planned]),
   ([Semantic identities, `@stable`], [Implemented]),
-  ([Prelude written in Sol], [Planned (data layer)]),
+  ([Prelude written in Sol, providing `Option`], [Implemented]),
+  ([Text operations, `List` and `Map` in the prelude], [Planned (data layer)]),
 ))
 
 = Execution
@@ -1141,8 +1312,8 @@ An entry point may instead take one or two `Int64` parameters, return `Int64` an
   (
     ([`Console.write(value: Text) -> ()` \ `effects { console.write<Self> }`], [Writes the bytes to standard output, with no added newline.]),
     ([`Arguments.count() -> Int64` \ `effects { process.arguments.count<Self> }`], [The number of program arguments given after `--`.]),
-    ([`Arguments.get(index: Int64) -> Option<Text>` \ `effects { process.arguments.get<Self> }`], [Argument `index`, counting from 0, or `none`.]),
-    ([`Configuration.read(key: Text) -> Option<Text>` \ `effects { configuration.read<Self> }`], [The value given with `--config=KEY=VALUE`, or `none`. The process environment is never consulted.]),
+    ([`Arguments.get(index: Int64) -> Option<Text>` \ `effects { process.arguments.get<Self> }`], [Argument `index`, counting from 0, or `Option.none`.]),
+    ([`Configuration.read(key: Text) -> Option<Text>` \ `effects { configuration.read<Self> }`], [The value given with `--config=KEY=VALUE`, or `Option.none`. The process environment is never consulted.]),
   ),
 )
 
@@ -1156,7 +1327,7 @@ sol run [--wasm [-O]] --i64=VALUE [--i64=VALUE] <file.sol|package>
 
 == Runtime errors <runtime-errors>
 
-A defect (@defects) or an exhausted limit stops the run: nothing is caught, unwound into user code or retried. `sol run` prints the error, with its code and `file:line:column`, to standard error and exits with status 1. Codes include precondition, postcondition and refinement violations, `panic`, overflow, division by zero, an unmatched case, reaching `unreachable`, and each exhausted limit.
+A defect (@defects) or an exhausted limit stops the run: nothing is caught, unwound into user code or retried. `sol run` prints the error, with its code and `file:line:column`, to standard error and exits with status 1. Codes include precondition, postcondition, `fails` and refinement violations, `panic`, overflow, division by zero, an unmatched case, reaching `unreachable`, and each exhausted limit. A failure that reaches the host is reported the same way (@unhandled).
 
 == WebAssembly
 
@@ -1167,7 +1338,8 @@ The WebAssembly backend compiles the same typed representation the interpreter e
 - *Mutation.* `var` locals are Wasm locals; assigning through a place rebuilds the objects along the path; an `inout` argument is passed through a cell that is written back when the call returns.
 - *Memory.* One exported linear memory with a bump allocator. Nothing is freed during an entry call and the heap is reset at the start of each one. Exhausting memory is a runtime error.
 - *Contracts* are checked exactly where the interpreter checks them.
-- *Failures.* A runtime error stores its code, source span and message in exported globals and traps; the host reads them and reports the same error the interpreter would.
+- *Failure as an effect.* `fail` records the error in internal globals and returns; after every call that can fail the caller tests them before reading the result or writing back `inout` arguments, and branches to the `recover` arms or to its own failure exit. No Wasm exception handling is used.
+- *Runtime errors.* A runtime error stores its code, source span and message in exported globals and traps; the host reads them and reports the same error the interpreter would.
 - *Host.* A host-provided capability operation is an import in module `sol` named `Capability.operation`; only reachable operations are imported. `sol run --wasm` serves them with the same host profile and admission checks as the interpreter.
 - *Differences.* The step limit is enforced with engine fuel, so a runaway program stops at a different point; the interpreter's value and text limits correspond to the memory limit.
 
@@ -1215,7 +1387,7 @@ A declaration's text is its canonical source including the `///` comments direct
 
 == `sol contracts`
 
-`sol contracts <package>` prints the package with every implementation removed: type declarations in full; for every function, capability operation and trait method its documentation, signature, effects, `authority`, `requires` and `ensures`; refined types with their predicates. By default it shows public declarations and the private types they mention; `--all` shows everything. `--stats` reports the size of the view against the source and how many public functions state a postcondition. `--targets` precedes every declaration with a comment giving its target, identity and fingerprint, so a patch can be written without opening bodies:
+`sol contracts <package>` prints the package with every implementation removed: type declarations in full; for every function, capability operation and trait method its documentation, signature, effects (including `fails<E>`), `authority`, `requires`, `ensures` and `fails`; refined types with their predicates. By default it shows public declarations and the private types they mention; `--all` shows everything. `--stats` reports the size of the view against the source and how many public functions state a postcondition or a `fails` block. `--targets` precedes every declaration with a comment giving its target, identity and fingerprint, so a patch can be written without opening bodies:
 
 ```text
 // function bank.account::withdraw  sem:1:3eabaf7c0d73dc38fa2b0bc8233aa013  base fp:8256822041afb648
@@ -1237,7 +1409,9 @@ Showing one declaration together with what it depends on is planned. Doc comment
   ),
 )
 
-A summary ends the report: public API, effects, authority, contracts (compatible, may break callers, unknown), implementation, documentation, tests, and `behavior: unknown (not analyzed)`. Anything the tool cannot decide is reported as unknown, never as compatible.
+Error types and `fails` lines added and removed are reported as a facet of their own, `failure:`: a change that only removes them is `fails less (compatible for callers)`, one that only adds them is `fails more (may break callers)`, and any other is `changed (unknown)`.
+
+A summary ends the report: public API, effects, authority, contracts and failure (each as compatible, may break callers, unknown), implementation, documentation, tests, and `behavior: unknown (not analyzed)`. Anything the tool cannot decide is reported as unknown, never as compatible.
 
 == `sol show`
 
@@ -1345,7 +1519,7 @@ These are neither designed nor planned for now. Each line says what the item is 
 
 = Grammar
 
-The grammar of the language described here: the implemented syntax plus the agreed failure syntax, marked `(agreed)`. Forms scheduled for removal are not included. Terminals are in quotes; `NAME` is an identifier, `TEXT` a text literal, `INTEGER` an integer literal, `NL` a newline. In lists, commas and newlines both separate items.
+The grammar of the language described here, as implemented. Forms scheduled for removal are not included. Terminals are in quotes; `NAME` is an identifier, `TEXT` a text literal, `INTEGER` an integer literal, `NL` a newline. In lists, commas and newlines both separate items.
 
 ```text
 file            := "module" path NL use* declaration*
@@ -1381,11 +1555,12 @@ mode            := "borrow" | "inout"
 authority       := "authority" "{" "result" "derives_from" NAME "}"
 effects         := "effects" "{" (effect ("," effect)*)? "}"
 effect          := "pure" | "panic" | "diverge" | NAME
-                 | "fails" "<" type ">"                                   (agreed)
+                 | "fails" "<" type ">"
                  | path "<" (NAME | "Self") ">"
 contract        := "requires" "{" condition* "}"
                  | "ensures" "{" condition* "}"
-                 | "fails" "{" (pattern ("when" expression)?)* "}"        (agreed)
+                 | "fails" "{" fails_line+ "}"
+fails_line      := pattern ("when" expression)?
 condition       := expression
 test            := "test" TEXT expression
 
@@ -1407,7 +1582,7 @@ statement       := "let" NAME (":" type)? "=" expression
                  | "panic" expression
                  | "require" expression "else" block
                  | "unreachable"
-                 | "fail" expression                                      (agreed)
+                 | "fail" expression
                  | expression
 if_expr         := "if" expression block ("else" (block | if_expr))?
 assign_op       := "=" | "+=" | "-=" | "*=" | "/=" | "%="
@@ -1423,7 +1598,9 @@ expression      := literal | NAME | path | block | "(" expression ")"
                  | NAME type_args? "{" (NAME ("=" expression)?)* "}"
                  | unary_op expression | expression binary_op expression
                  | "old" "(" expression ")" | "result"
-                 | "try" expression ("recover" "{" arm* "}")?             (agreed)
+                 | "try" call ("recover" "{" arm+ "}")?
+call            := expression type_args? "(" (argument ("," argument)*)? ")"
+                 | "(" call ")"
 argument        := (NAME "=")? expression
 arm             := pattern ("if" expression)? "=>" expression
 pattern         := "_" | "true" | "false" | NAME
@@ -1436,7 +1613,7 @@ binary_op       := "||" | "&&" | "==" | "!=" | "<" | "<=" | ">" | ">="
                  | "+" | "-" | "*" | "/" | "%"
 ```
 
-Notes. Clauses appear in the order `authority`, `effects`, `requires`, `ensures`, `fails`, each at most once; capability operations may carry `requires` and `ensures`, trait methods may not. `result` is valid only in `ensures`, and `old` only in `ensures`. In an expression, `<…>` is read as type arguments only directly after a name or field and only when it closes before `(`, `.` or `{`; otherwise `<` is a comparison. A payloadless variant inside another pattern is written `name()`. As an expression, `if` requires `else`. A zero-arm `match` is valid only on an enum with no variants. A test's expression is usually a block.
+Notes. Clauses appear in the order `authority`, `effects`, `requires`, `ensures`, `fails`, each at most once; capability operations may carry `requires`, `ensures` and `fails`, trait methods may not. `try` binds to the call alone, so `try f(x) == 5` compares the call's result. The patterns of a `recover` arm or a `fails` line may also be a bare type name (Chapter 7). `result` is valid only in `ensures`, and `old` only in `ensures`. In an expression, `<…>` is read as type arguments only directly after a name or field and only when it closes before `(`, `.` or `{`; otherwise `<` is a comparison. A payloadless variant inside another pattern is written `name()`. As an expression, `if` requires `else`. A zero-arm `match` is valid only on an enum with no variants. A test's expression is usually a block.
 
 = Not part of Sol <not-part>
 
@@ -1464,6 +1641,7 @@ These features are familiar from other languages or have been proposed for Sol, 
     ([Module, package and friend visibility levels; wildcard, relative and aliased imports, re-exports; capability-gated internal access], [Public and private suffice; visibility is not authority.]),
     ([Procedural and typed derives, semantic transforms, build scripts, runtime reflection], [Structural equality and copying cover what derives usually produce; reflection weakens what a signature promises.]),
     ([Intent blocks; a semantic-patch language with prose `preserve` clauses; change-evidence envelopes and attestations; a full serialized semantic IR as a public artifact; `sol check-change`, `sol verify`, `sol audit`, native build targets], [Prose fields are unchecked claims; `sol contracts`, `sol diff` and `sol patch` are the compact projections the purpose needs; process infrastructure is not language.]),
+    ([A built-in `Result` type with `ok` and `err`, a compiler-known `Option` with `some` and `none`, the `?` operator, `success =>` and `failure =>` postconditions (all removed)], [Failure is an effect declared in the row, with every early exit marked by `try`, and stated by a `fails` block; absence is the ordinary prelude enum `Option` (Chapter 7).]),
     ([Panic policies (abort, restart, terminate task)], [One behavior: report and stop.]),
     ([Contract-ignoring execution policies], ["Runtime-checked" must always mean checked.]),
   ),
@@ -1489,7 +1667,6 @@ The current compiler still accepts these. Programs SHOULD NOT use them; each wil
     ([The contract-ignoring interpreter policy], [Contracts always checked.]),
     ([`sol effects`], [`sol contracts`, which shows every row.]),
     ([Versioned `sol inspect` schemas], [`sol inspect` as an unversioned debugging aid.]),
-    ([`Result`, `ok`, `err`, built-in `Option`, `some`, `none`, `?`, `success =>`, `failure =>`], [Failure as an effect and the prelude `Option` (Chapter 7).]),
   ),
 )
 
@@ -1505,6 +1682,31 @@ Every diagnostic has a code of the form `SOL-AREA-NNN` (for example `SOL-PARSE-0
   "locations":[{"file":"chain.sol","start":{"line":2,"column":56},
                 "end":{"line":2,"column":65},"role":"primary"}]}]
 ```
+
+Failure as an effect has its own family of codes:
+
+#spec-table(
+  (1.25fr, 2.6fr),
+  ([Code], [Meaning]),
+  (
+    ([`SOL-FAIL-001`], [A call that can fail is not marked with `try`.]),
+    ([`SOL-FAIL-002`], [`try` on a call that cannot fail.]),
+    ([`SOL-FAIL-003`], [An error propagates out of a function that does not declare it.]),
+    ([`SOL-FAIL-004`], [`fail` with a type the function does not declare.]),
+    ([`SOL-FAIL-005`], [`recover` arms are not exhaustive for an error type they mention.]),
+    ([`SOL-FAIL-006`], [A `recover` arm neither yields the call's result type nor leaves.]),
+    ([`SOL-FAIL-007`], [An error pattern fits none, or more than one, of the error types; a `fails` block on something that cannot fail.]),
+    ([`SOL-FAIL-008`], [A call that can fail where the code must be pure.]),
+    ([`SOL-FAIL-009`], [A type that cannot be an error type.]),
+    ([`SOL-FAIL-010`], [`recover` on a call whose errors are still being inferred.]),
+    ([`SOL-PARSE-027`], [`try` not directly before a call; `recover` without arms.]),
+    ([`SOL-RESOLVE-013`], [A module named `sol.prelude`.]),
+    ([`SOL-RUNTIME-FAILS-VIOLATION`], [A `fails` block was violated (runtime).]),
+    ([`SOL-RUNTIME-UNHANDLED-FAILURE`], [A failure reached the host (runtime).]),
+  ),
+)
+
+A mistake is reported once: a function whose body misuses failure is not also reported at its callers. `SOL-FAIL-001`, `-002`, `-003` and `-008` are decided when every function's errors are known, so they follow a file's other type errors, in source order among themselves.
 
 `sol run` with JSON output prints one `sol.run-result` object (outcome, exit status, base64 console output, diagnostic); `sol test` prints one `sol.test-results` object (each test's label, status and diagnostic, and totals). Load and usage failures use `sol.cli-error`.
 

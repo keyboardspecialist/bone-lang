@@ -46,9 +46,17 @@ capability.
   values, lifetimes or destructors.
 - **Effects and capabilities** — effects are inferred locally and declared on
   public functions; imports grant names, never authority.
-- **Failure as an effect** — a function declares `fails<E>` and callers mark
-  the call with `try` (agreed design, being implemented; see
-  [docs/failure.md](docs/failure.md)).
+- **Failure as an effect** — a function declares `fails<E>`, raises with
+  `fail`, and callers mark the call with `try` and may `recover`; a
+  `fails { … when … }` contract states when it fails
+  ([docs/failure.md](docs/failure.md)):
+
+  ```sol
+  let paid = try withdraw(account, 50) recover {
+      frozen => 0
+      overdrawn(short) => 50 - short
+  }
+  ```
 - **Contracts** — `requires`, `ensures` and `old(...)` are checked at run time.
 - **Tooling** — a canonical formatter, structured diagnostics, stable
   identities for top-level declarations, and contract tools: `sol contracts`,
@@ -102,27 +110,27 @@ Programs to read:
 
 - [examples/game_of_life](examples/game_of_life) — loops, arithmetic, console output
 - [examples/expense_policy](examples/expense_policy) — records, enums, contracts, authored tests
-- [examples/unit_price_recovery](examples/unit_price_recovery) — refined types and `Result`
+- [examples/unit_price_recovery](examples/unit_price_recovery) — refined types and failure
 - [tests/conformance/e6](tests/conformance/e6) — a three-module program using most of the language
 
 ## What is implemented
 
 | Area | Status |
 | --- | --- |
-| Values | `Int64`, `Bool`, `Text` (literals and equality only), `()`, records, enums, tuples, distinct and refined types; built-in `Option` and `Result` until failure as an effect lands |
-| Control | `if`, `match` with exhaustive nested patterns and guards, `while`, `loop`, `panic`, `require … else`, `?` propagation (until failure as an effect lands) |
+| Values | `Int64`, `Bool`, `Text` (literals and equality only), `()`, records, enums, tuples, distinct and refined types; `Option` as an ordinary enum in the prelude |
+| Control | `if`, `match` with exhaustive nested patterns and guards, `while`, `loop`, `panic`, `require … else` |
+| Failure | `fails<E>` effects, `fail`, `try`, `recover`, inferred errors for private functions, unhandled-failure reporting |
 | Abstraction | first-order generics, traits with one bound per parameter, function values as callbacks |
 | Mutation | `var` locals, field assignment, `borrow` and `inout` parameters; capabilities and function values are move-only |
 | Effects | inferred and declared effect rows, capabilities, capability wrappers |
-| Contracts | `requires`, `ensures`, `old`, refinement predicates and contracts on capability operations, all checked at run time; `invariant` and `decreases` are accepted but not yet checked |
+| Contracts | `requires`, `ensures`, `old`, `fails { … when … }`, refinement predicates and contracts on capability operations, all checked at run time; `invariant` and `decreases` are accepted but not yet checked |
 | Hosting | console output, program arguments, explicit configuration values, `--i64` scalar entry points |
 | Contract tools | `sol contracts`, `sol diff`, `sol show`, `sol patch`, `sol merge`, `sol merge-file` |
 | WebAssembly | the whole language above: `sol build` writes a module, `sol run --wasm` and `sol test --wasm` execute through it with the same output as the interpreter (optional backend; see [docs/feature-status.md](docs/feature-status.md) for the differences in limits) |
 
-Not implemented yet: failure as an effect and the prelude `Option` (agreed,
-in progress), text operations, `List` and `Map` with `for` loops, capability
-interfaces, run-time checking of `invariant` and `decreases`, evidence status
-per contract clause, package dependencies, closures. The current compiler also
+Not implemented yet: text operations, `List` and `Map` with `for` loops,
+capability interfaces, run-time checking of `invariant` and `decreases`,
+evidence status per contract clause, package dependencies, closures. The current compiler also
 still accepts some forms the specification removes (`region`, `modify`,
 `open enum`, `edition`, exact handlers and others; see its Appendix B). Contracts
 are checked at run time, so they establish a property for the executions that
@@ -135,7 +143,7 @@ ran, not for all executions; static proof is not planned.
 | [ROADMAP.md](ROADMAP.md) | What v0.1 means and the order of work |
 | [docs/specification.typ](docs/specification.typ) | Language specification (Typst source; [PDF](Sol_Programming_Language_Design_Specification_v0.3.pdf)). Describes the language as decided and the implementation status of each feature |
 | [docs/ai-native-workflow-notes.pdf](docs/ai-native-workflow-notes.pdf) | The contract-centered development workflow Sol is aiming at |
-| [docs/failure.md](docs/failure.md) | Design for failure as an effect, replacing the built-in `Result` and `Option` (agreed; implementation in progress) |
+| [docs/failure.md](docs/failure.md) | Failure as an effect and the prelude `Option`, as implemented, with the settled rules and diagnostics |
 | [docs/merging.md](docs/merging.md) | Declaration-level merging with `sol merge` and `sol merge-file` |
 | [docs/wasm-backend.md](docs/wasm-backend.md) | Design and ABI of the Wasm backend |
 | [docs/wasm-toolchain.md](docs/wasm-toolchain.md) | Binaryen and Wasmtime setup |

@@ -59,8 +59,8 @@ v0.1 is done when:
 | 4 | Wasm backend from the typed IR | done |
 | 5 | Retire the old pipeline | done |
 | 6 | Turn on the Binaryen optimizer | done |
-| 7 | Data layer | in progress: failure as an effect |
-| 11 | Apply the specification review to the compiler | after the failure change in 7 |
+| 7 | Data layer | in progress: failure as an effect done; text operations, `List`, `Map`, iteration, distinct/refined projection and function values callable more than once remain |
+| 11 | Apply the specification review to the compiler | after the failure change in 7 (done) |
 | 8 | Remaining language friction | after 7 |
 | 9 | Packaging | after 7 |
 | 10 | Workspace cleanup and merge to `master` | last |
@@ -193,17 +193,12 @@ handful of primitives.
   `empty`, `insert`, `get`, `remove`, `length`.
 - **Distinct and refined values:** read the underlying value; a validating
   constructor that fails with an error (`fails<E>`) instead of stopping.
-- **`Option` and `Result` stop being compiler built-ins.** Today they are
-  special-cased throughout the compiler (dedicated type kinds, the
-  `ok`/`err`/`some`/`none` built-ins, `?`, the `success =>` / `failure =>`
-  contract qualifiers) and, unlike every other enum, cannot be pattern-matched.
-  They are replaced by failure as an effect, in one change: a function
-  declares the errors it can fail with (`fails<E>`), every call that can fail
-  is marked with `try`, `recover` turns a failure back into a value, and a
-  `fails { … when … }` contract block states when a function fails. `Option`
-  becomes an ordinary generic enum in the standard prelude. The design is in
-  [docs/failure.md](docs/failure.md) and is agreed with the owner. It lands
-  after step 5 so the old pipeline does not have to be taught about it.
+- **Done: failure as an effect.** The built-in `Result`, `ok`/`err`/`some`/
+  `none`, `?` and the `success =>` / `failure =>` qualifiers are replaced by
+  `fails<E>`, `fail`, `try`, `recover` and a runtime-checked
+  `fails { … when … }` block in both back ends, and `Option` is an ordinary
+  generic enum in an embedded Sol prelude ([docs/failure.md](docs/failure.md),
+  with the settled rules). The program corpus has 553 cases.
 - **Function values:** allow a function value to be called more than once.
   Today they are move-only, so `f(f(x))` is an ownership error. Lambda
   expressions with captured values are not part of this; they need their own
@@ -280,8 +275,8 @@ Exact `handle … with` handlers stay until capability interfaces land
 
 - A call-site marker for `inout` arguments.
 - Effectful callbacks, so higher-order functions can take functions that use
-  capabilities: the one effect-row parameter carries `fails<E>` and capability
-  effects (EFF-3).
+  capabilities: the one effect-row parameter carries capability effects
+  (EFF-3). It already carries `fails<E>`.
 - Capability interfaces, so one capability can stand in for another without a
   handler. Interface operations carry `requires` and `ensures`, as capability
   operations already do. When interfaces land, exact `handle … with` handlers
@@ -296,6 +291,27 @@ Exact `handle … with` handlers stay until capability interfaces land
 
 Named arguments are decided: they must be written in declaration order; the
 change is in step 11.
+
+Failure, open design questions for the owner, from writing real programs with
+it (no syntax proposed):
+
+- The rule "if any `fails` condition held on entry, the function must not
+  return normally" makes a `fails` block restate the body's guards, and each
+  condition must guard itself against its own traps (it is evaluated on every
+  call).
+- There is no partial recovery within one error enum: a `recover` block that
+  handles one variant must re-raise every other variant by hand.
+- There is no way to ask "did this call fail?" without recovering into a
+  sentinel value, and an `Int64` or `Text` error can be recognized in
+  `recover` but its value cannot be read.
+
+Failure, known gaps ([docs/failure.md](docs/failure.md)):
+
+- A host-provided capability operation, or one that is the source of a
+  `handle`, cannot declare `fails<E>`, so neither the host nor a handler can
+  raise an error.
+- Two instances of one generic error type (`fails<Option<Int64>>`,
+  `fails<Option<Text>>`) cannot be told apart in `recover`.
 
 Known smaller issues, to fix alongside:
 
@@ -462,7 +478,8 @@ source files as a rendering of that history rather than the thing being merged.
   rather than maintained (step 5), with no tag or archive kept for it or for
   the BR1 work; see step 6 for when a mid-level IR returns.
 - **Failure is an effect, not a value.** `Result` and the compiler-known
-  `Option` are replaced as designed in [docs/failure.md](docs/failure.md).
+  `Option` are replaced as designed in [docs/failure.md](docs/failure.md);
+  implemented in both back ends (step 7).
 - **Work is published on the `v0.1-dev` branch** until the old pipeline is
   gone; `master` moves after that.
 - **Every value is one 64-bit slot** in the Wasm representation; aggregates are
