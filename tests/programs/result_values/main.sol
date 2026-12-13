@@ -5,18 +5,23 @@ enum Failure {
     too_large(limit: Int64),
 }
 
-function check(value: Int64, limit: Int64) -> Result<Int64, Failure> effects { pure } {
-    if value < 0 { return err(Failure.negative) }
-    if value > limit { return err(Failure.too_large(limit)) }
-    return ok(value)
+enum Outcome<T, E> {
+    ok(value: T),
+    err(error: E),
+}
+
+function check(value: Int64, limit: Int64) -> Outcome<Int64, Failure> effects { pure } {
+    if value < 0 { return Outcome.err(Failure.negative) }
+    if value > limit { return Outcome.err(Failure.too_large(limit)) }
+    return Outcome.ok(value)
 }
 
 @entry
 public function launch(a: Int64, b: Int64) -> Int64 effects { pure } {
     var result = 0
-    if check(a, b) == ok(a) { result += 1 }
-    if check(a, b) == err(Failure.negative) { result += 10 }
-    if check(a, b) == err(Failure.too_large(b)) { result += 100 }
-    if check(a, b) != err(Failure.too_large(b + 1)) { result += 1000 }
+    if check(a, b) == Outcome.ok(a) { result += 1 }
+    if check(a, b) == Outcome.err(Failure.negative) { result += 10 }
+    if check(a, b) == Outcome.err(Failure.too_large(b)) { result += 100 }
+    if check(a, b) != Outcome.err(Failure.too_large(b + 1)) { result += 1000 }
     return result
 }

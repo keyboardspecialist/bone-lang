@@ -2,14 +2,14 @@ module programs.legacy_qualified_text_payload
 
 enum Failure { failed }
 
-function checked() -> Result<Text, Failure> effects { pure }
-ensures { success => true }
+function checked() -> Text effects { fails<Failure> }
+ensures { true }
 {
-    return ok("text")
+    return "text"
 }
 
 @entry
 public function launch() -> Int64 effects { pure } {
-    let value = checked()
-    return if value == ok("text") { 42 } else { 0 }
+    let value = try checked() recover { failed => "" }
+    return if value == "text" { 42 } else { 0 }
 }

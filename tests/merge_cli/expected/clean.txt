@@ -25,6 +25,7 @@ summary
   effects:         unchanged
   authority:       unchanged
   contracts:       2 compatible, 0 may break callers, 0 unknown
+  failure:         unchanged
   implementation:  unchanged
   documentation:   changed in 1 declaration
   tests:           1 added, 0 removed, 0 changed

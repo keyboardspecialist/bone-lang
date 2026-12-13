@@ -2,21 +2,19 @@ module programs.legacy_qualified_callee_unreachable
 
 enum Failure { failed }
 
-function fail() -> Int64 effects { pure } {
+function refuse() -> Int64 effects { pure } {
     unreachable because { true }
 }
 
-function checked() -> Result<Int64, Failure> effects { pure }
-ensures {
-    success => false
-    failure => false
-}
+function checked() -> Int64 effects { fails<Failure> }
+ensures { false }
+fails { failed when false }
 {
-    return ok(fail())
+    return refuse()
 }
 
 @entry
 public function launch() -> Int64 effects { pure } {
-    let value = checked()
-    return if value == err(Failure.failed) { 42 } else { 0 }
+    let value = try checked() recover { failed => 42 }
+    return if value == 42 { 42 } else { 0 }
 }

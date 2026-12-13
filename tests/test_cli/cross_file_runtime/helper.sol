@@ -1,3 +1,3 @@
 module cross_file
 
-private function fail() -> Bool { 1 / 0 == 0 }
+private function trap() -> Bool { 1 / 0 == 0 }

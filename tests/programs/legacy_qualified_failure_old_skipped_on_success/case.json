@@ -3,9 +3,9 @@
   "runs": [
     {
       "name": "default",
-      "status": 42,
+      "status": 1,
       "stdout": "",
-      "stderr": ""
+      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] legacy_qualified_failure_old_skipped_on_success/main.sol:6:21: integer division by zero\n"
     }
   ]
 }

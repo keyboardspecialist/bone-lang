@@ -2,14 +2,17 @@ module programs.legacy_qualified_error_with_payload
 
 enum Failure { failed(code: Int64) }
 
-function checked(fail: Bool) -> Result<Int64, Failure> effects { pure }
-ensures { success => result == 42 }
+function checked(failing: Bool) -> Int64 effects { fails<Failure> }
+ensures { result == 42 }
+fails { failed(code) when failing }
 {
-    return if fail { err(Failure.failed(7)) } else { ok(42) }
+    if failing { fail Failure.failed(7) }
+    return 42
 }
 
 @entry
 public function launch() -> Int64 effects { pure } {
-    let value = checked(false)
-    return if value == ok(42) { 42 } else { 0 }
+    let value = try checked(false) recover { failed(code) => code }
+    let payload = try checked(true) recover { failed(code) => code }
+    return if value == 42 && payload == 7 { 42 } else { 0 }
 }

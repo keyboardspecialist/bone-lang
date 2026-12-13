@@ -2,14 +2,15 @@ module programs.legacy_qualified_failure_old_predicate_divides_by_zero
 
 enum Failure { failed }
 
-function checked(value: Int64, fail: Bool) -> Result<Int64, Failure> effects { pure }
-ensures { failure => old(value) == value / 0 }
+function checked(value: Int64, failing: Bool) -> Int64 effects { fails<Failure> }
+fails { failed when value == value / 0 }
 {
-    return if fail { err(Failure.failed) } else { ok(value + 1) }
+    if failing { fail Failure.failed }
+    return value + 1
 }
 
 @entry
 public function launch() -> Int64 effects { pure } {
-    let value = checked(41, true)
-    return if value == err(Failure.failed) { 42 } else { 0 }
+    let value = try checked(41, true) recover { failed => 42 }
+    return if value == 42 { 42 } else { 0 }
 }

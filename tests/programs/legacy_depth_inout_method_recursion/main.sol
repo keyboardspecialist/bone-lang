@@ -20,4 +20,4 @@ public function launch() -> Int64 effects { pure } {
     value.bump()
     return value + 42
 }
-public function fail() -> Int64 effects { pure } { return 43 }
+public function failing() -> Int64 effects { pure } { return 43 }

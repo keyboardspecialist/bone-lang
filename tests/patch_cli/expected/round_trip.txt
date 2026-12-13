@@ -10,6 +10,7 @@ summary
   effects:         unchanged
   authority:       unchanged
   contracts:       1 compatible, 0 may break callers, 0 unknown
+  failure:         unchanged
   implementation:  unchanged
   documentation:   unchanged
   tests:           unchanged

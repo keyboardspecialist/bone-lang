@@ -2,14 +2,15 @@ module programs.legacy_qualified_old_skipped_on_failure
 
 enum Failure { failed }
 
-function checked(value: Int64, fail: Bool) -> Result<Int64, Failure> effects { pure }
-ensures { success => old(value) / 0 > 0 }
+function checked(value: Int64, failing: Bool) -> Int64 effects { fails<Failure> }
+ensures { old(value) / 0 > 0 }
 {
-    return if fail { err(Failure.failed) } else { ok(value) }
+    if failing { fail Failure.failed }
+    return value
 }
 
 @entry
 public function launch() -> Int64 effects { pure } {
-    let value = checked(7, true)
-    return if value == err(Failure.failed) { 42 } else { 0 }
+    let value = try checked(7, true) recover { failed => 0 - 1 }
+    return if value == 0 - 1 { 42 } else { 0 }
 }

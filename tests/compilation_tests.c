@@ -103,8 +103,7 @@ static bool safe_argument_get(void *context, const SolHostValue *arguments,
     if (argument_count != 1 || arguments[0].kind != SOL_HOST_VALUE_INT64
         || arguments[0].as.integer != 0) return false;
     result->kind = SOL_HOST_VALUE_OPTION;
-    result->as.sum.is_error = false;
-    result->as.sum.value = &host->argument_value;
+    result->as.option.value = &host->argument_value;
     return true;
 }
 
@@ -118,8 +117,7 @@ static bool safe_configuration(void *context,
         return false;
     }
     result->kind = SOL_HOST_VALUE_OPTION;
-    result->as.sum.is_error = false;
-    result->as.sum.value = &host->configuration_value;
+    result->as.option.value = &host->configuration_value;
     return true;
 }
 

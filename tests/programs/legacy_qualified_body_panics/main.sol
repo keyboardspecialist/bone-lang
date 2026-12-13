@@ -2,19 +2,19 @@ module programs.legacy_qualified_body_panics
 
 enum Failure { failed }
 
-function fail() -> Int64 effects { panic } {
+function refuse() -> Int64 effects { panic } {
     panic "qualified body panic"
 }
 
-function checked() -> Result<Int64, Failure> effects { panic }
-ensures { failure => false }
+function checked() -> Int64 effects { panic, fails<Failure> }
+fails { failed when false }
 {
-    let ignored = fail()
-    return if ignored == 0 { err(Failure.failed) } else { err(Failure.failed) }
+    let ignored = refuse()
+    if ignored == 0 { fail Failure.failed } else { fail Failure.failed }
 }
 
 @entry
 public function launch() -> Int64 effects { panic } {
-    let value = checked()
-    return if value == err(Failure.failed) { 42 } else { 0 }
+    let value = try checked() recover { failed => 42 }
+    return if value == 42 { 42 } else { 0 }
 }

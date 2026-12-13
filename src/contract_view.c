@@ -259,16 +259,20 @@ static void sol_view_count_function(SolContractView *view, const SolSyntaxTree *
     ++view->public_functions;
     bool requires = false;
     bool ensures = false;
+    bool fails = false;
     size_t steps = 0;
     for (SolContractClauseId clause = item->first_contract;
          clause != SOL_AST_NONE && clause < tree->contract_clause_count
              && steps++ < tree->contract_clause_count;
          clause = tree->contract_clauses[clause].next) {
-        if (tree->contract_clauses[clause].kind == SOL_CONTRACT_REQUIRES) requires = true;
+        SolContractClauseKind kind = tree->contract_clauses[clause].kind;
+        if (kind == SOL_CONTRACT_REQUIRES) requires = true;
+        else if (kind == SOL_CONTRACT_FAILS) fails = true;
         else ensures = true;
     }
     if (requires) ++view->public_functions_with_requires;
     if (ensures) ++view->public_functions_with_ensures;
+    if (fails) ++view->public_functions_with_fails;
 }
 
 static bool sol_view_assemble(const SolViewState *state, bool targets, SolContractView *view) {

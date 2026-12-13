@@ -5,7 +5,7 @@
       "name": "default",
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] legacy_qualified_old_violated/main.sol:6:22: ensures contract was not satisfied\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] legacy_qualified_old_violated/main.sol:6:11: ensures contract was not satisfied\n"
     }
   ]
 }

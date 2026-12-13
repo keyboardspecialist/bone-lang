@@ -454,8 +454,10 @@ static void test_composite_relocation(void) {
             if (expression->as.block.first_statement != SOL_AST_NONE) {
                 CHECK(expression->as.block.first_statement != 0);
             }
-        } else if (expression->kind == SOL_EXPR_PROPAGATE) {
-            children[0] = expression->as.propagated;
+        } else if (expression->kind == SOL_EXPR_TRY) {
+            children[0] = expression->as.try_expr.call;
+            CHECK(expression->as.try_expr.first_arm != SOL_AST_NONE
+                && expression->as.try_expr.first_arm != 0);
         } else if (expression->kind == SOL_EXPR_HANDLE) {
             children[0] = expression->as.handle.authority;
             children[1] = expression->as.handle.provider;
@@ -483,7 +485,7 @@ static void test_composite_relocation(void) {
     CHECK(kinds[SOL_EXPR_IF]);
     CHECK(kinds[SOL_EXPR_MATCH]);
     CHECK(kinds[SOL_EXPR_BLOCK]);
-    CHECK(kinds[SOL_EXPR_PROPAGATE]);
+    CHECK(kinds[SOL_EXPR_TRY]);
     CHECK(kinds[SOL_EXPR_HANDLE]);
     CHECK(kinds[SOL_EXPR_RESULT]);
     CHECK(kinds[SOL_EXPR_OLD]);

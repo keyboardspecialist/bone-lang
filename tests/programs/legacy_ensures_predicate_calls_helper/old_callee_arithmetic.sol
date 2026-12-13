@@ -86,10 +86,11 @@ ensures { helper(v) }
     return v
 }
 
-function reject_qualified(v: Int64) -> Result<Int64, Failure> effects { pure }
-ensures { success => helper(result) }
+function reject_qualified(v: Int64) -> Int64 effects { fails<Failure> }
+ensures { helper(result) }
 {
-    return ok(v)
+    if v == -7 { fail Failure.failed }
+    return v
 }
 
 function bool_helper(v: Bool) -> Bool effects { pure } {

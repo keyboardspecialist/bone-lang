@@ -391,9 +391,10 @@ static void test_structural_generic_types(void) {
         "module generic_types\n"
         "enum Failure { invalid }\n"
         "function option(value: Option<Int64>) -> Option<Int64> { return value }\n"
-        "function result(value: Result<Int64, Failure>) -> Result<Int64, Failure> {\n"
+        "function outcome(value: Outcome<Int64, Failure>) -> Outcome<Int64, Failure> {\n"
         "    return value\n"
-        "}\n";
+        "}\n"
+        "enum Outcome<T, E> { ok(value: T), err(error: E) }\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
     CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
@@ -413,7 +414,7 @@ static void test_structural_generic_types(void) {
         size_t count = 0;
         /* Option is the ordinary generic enum declared after the functions. */
         CHECK(option->constructor == SOL_TYPE_CONSTRUCTOR_USER);
-        CHECK(option->definition == 3);
+        CHECK(option->definition == 4);
         CHECK(sol_type_application_arguments(
             &compilation.types,
             compilation.types.definitions[1],
@@ -426,7 +427,8 @@ static void test_structural_generic_types(void) {
     if (result != NULL) {
         const SolType *arguments = NULL;
         size_t count = 0;
-        CHECK(result->constructor == SOL_TYPE_CONSTRUCTOR_RESULT);
+        CHECK(result->constructor == SOL_TYPE_CONSTRUCTOR_USER);
+        CHECK(result->definition == 3);
         CHECK(sol_type_application_arguments(
             &compilation.types,
             compilation.types.definitions[2],
@@ -447,7 +449,7 @@ static void test_invalid_generic_component(void) {
     static const char text[] =
         "module invalid_generic\n"
         "function missing(value: Option<Missing>) -> Option<Missing> { return value }\n"
-        "function arity(value: Result<Int64>) -> Result<Int64> { return value }\n";
+        "function arity(value: Option<Int64, Bool>) -> Option<Int64, Bool> { return value }\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
     CHECK(has_diagnostic(&compilation, "SOL-TYPE-009"));
@@ -2403,7 +2405,7 @@ static void test_termination_statement_types_and_facts(void) {
     TestCompilation compilation;
     CHECK(compile_source(&compilation,
         "module termination_types\n"
-        "function fail() -> Int64 { panic \"failed\" }\n"
+        "function abort() -> Int64 { panic \"failed\" }\n"
         "function prove(flag: Bool) -> Int64 { unreachable because { flag } }\n"
         "function guard(flag: Bool) -> Int64 { require flag else { panic \"no\" } "
             "return 1 }\n"));

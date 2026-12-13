@@ -10,10 +10,10 @@
     },
     {
       "name": "fail",
-      "program": "fail.sol",
+      "program": "failing.sol",
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] legacy_requires_subtract_overflow/fail.sol:9:62: checked Int64 arithmetic overflow\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] legacy_requires_subtract_overflow/failing.sol:9:65: checked Int64 arithmetic overflow\n"
     }
   ]
 }

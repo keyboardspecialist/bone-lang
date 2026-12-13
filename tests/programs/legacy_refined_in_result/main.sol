@@ -1,10 +1,11 @@
 module programs.legacy_refined_in_result
 
 enum Error { failed }
+enum Outcome<T, E> { ok(value: T), err(error: E) }
 type Positive = refined Int64 where self > 0
 
-function wrapped(value: Int64) -> Result<Positive, Error> effects { pure } {
-    return ok(Positive(value))
+function wrapped(value: Int64) -> Outcome<Positive, Error> effects { pure } {
+    return Outcome.ok(Positive(value))
 }
 
 @entry

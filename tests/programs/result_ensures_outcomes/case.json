@@ -2,32 +2,39 @@
   "program": "main.sol",
   "runs": [
     {
-      "name": "success_clause_holds",
+      "name": "ensures_holds",
       "i64": [10, 0],
       "status": 0,
       "stdout": "11\n",
       "stderr": ""
     },
     {
-      "name": "success_clause_violated",
+      "name": "ensures_violated",
       "i64": [10, 1],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] result_ensures_outcomes/main.sol:9:16: ensures contract was not satisfied\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] result_ensures_outcomes/main.sol:8:11: ensures contract was not satisfied\n"
     },
     {
-      "name": "failure_clause_holds",
+      "name": "fails_condition_holds",
       "i64": [10, 2],
       "status": 0,
       "stdout": "-1\n",
       "stderr": ""
     },
     {
-      "name": "failure_clause_violated",
+      "name": "failed_without_condition",
       "i64": [500, 2],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] result_ensures_outcomes/main.sol:10:16: ensures contract was not satisfied\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-FAILS-VIOLATION] result_ensures_outcomes/main.sol:9:23: fails contract was not satisfied: the function failed with this error although its condition did not hold on entry\n"
+    },
+    {
+      "name": "fails_condition_held_but_returned",
+      "i64": [10, 3],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-FAILS-VIOLATION] result_ensures_outcomes/main.sol:9:23: fails contract was not satisfied: the function returned although this condition held on entry\n"
     }
   ]
 }

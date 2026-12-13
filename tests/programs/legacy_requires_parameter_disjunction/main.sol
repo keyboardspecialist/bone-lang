@@ -11,6 +11,6 @@ public function launch() -> Int64 effects { pure } {
     return forward(42)
 }
 
-public function fail() -> Int64 effects { pure } {
+public function failing() -> Int64 effects { pure } {
     return forward(0)
 }

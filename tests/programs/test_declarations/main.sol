@@ -13,14 +13,14 @@ function norm(point: Point) -> Int64 effects { pure } {
     return point.x * point.x + point.y * point.y
 }
 
-function checked(value: Int64) -> Result<Int64, Failure> effects { pure }
-ensures { success => result >= 0 }
+function checked(value: Int64) -> Int64 effects { fails<Failure> }
+ensures { result >= 0 }
 {
-    if value < 0 { return err(Failure.negative) }
-    return ok(value - 5)
+    if value < 0 { fail Failure.negative }
+    return value - 5
 }
 
-function fail(message: Text) -> Bool effects { panic } {
+function refuse(message: Text) -> Bool effects { panic } {
     panic "deliberate failure"
 }
 
@@ -34,18 +34,20 @@ test "passes" norm(Point { x = 3, y = 4 }) == 25
 test "evaluates to false" norm(Point { x = 1, y = 1 }) == 3
 
 test "block body" {
-    checked(10) == ok(5)
-    && checked(0 - 1) == err(Failure.negative)
+    try checked(10) == 5
+    && try checked(0 - 1) recover { negative => 0 - 1 } == 0 - 1
 }
 
 test "runtime overflow" norm(Point { x = 3037000500, y = 0 }) > 0
 
 test "division by zero" 10 / (norm(Point { x = 0, y = 0 })) == 1
 
-test "ensures violation" checked(2) == ok(0 - 3)
+test "ensures violation" try checked(2) == 0 - 3
 
-test "panic" fail("unused")
+test "panic" refuse("unused")
 
 test "call depth" descend(100000) == 100000
 
 test "label with \"quotes\" and café" descend(10) == 10
+
+test "unhandled failure" try checked(0 - 1) == 0

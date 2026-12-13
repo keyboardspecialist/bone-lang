@@ -4,7 +4,7 @@ capability Console {
     function write(value: Text) -> () effects { console.write<Self> }
 }
 
-function fail(value: Int64) -> Int64 effects { panic, diverge } {
+function refuse(value: Int64) -> Int64 effects { panic, diverge } {
     panic "helper halted"
 }
 
@@ -12,6 +12,6 @@ function fail(value: Int64) -> Int64 effects { panic, diverge } {
 public function launch(console: capability Console) -> ()
 effects { console.write<console>, panic, diverge } {
     console.write("before\n")
-    let value = fail(1)
+    let value = refuse(1)
     console.write("after\n")
 }

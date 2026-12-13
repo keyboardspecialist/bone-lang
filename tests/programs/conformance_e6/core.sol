@@ -22,13 +22,11 @@ effects { pure }
     return Option.some(item + 1)
 }
 
-public function increment_result(
-    value: Result<Int64, Failure>,
-) -> Result<Int64, Failure>
-effects { pure }
+public function increment_checked(value: Int64, failing: Bool) -> Int64
+effects { fails<Failure> }
 {
-    let item = value?
-    return ok(item + 1)
+    let item = try compute(value, failing)
+    return item + 1
 }
 
 public function extract(value: Envelope<Int64>) -> Int64 effects { pure } {
@@ -40,13 +38,11 @@ public function extract(value: Envelope<Int64>) -> Int64 effects { pure } {
 }
 
 @stable("conformance.compute.v1")
-public function compute(value: Int64, fail: Bool) -> Result<Int64, Failure>
-effects { pure }
+public function compute(value: Int64, failing: Bool) -> Int64
+effects { fails<Failure> }
 requires { value > 0 }
-ensures {
-    success => result >= old(value)
-    failure => true
-}
+ensures { result >= old(value) }
+fails { invalid when failing }
 {
     let checked = Positive(value)
     var pair = Pair { left = identity(value), right = score(value) }
@@ -54,15 +50,15 @@ ensures {
     region temporary {
         let disposable = Pair { left = pair.left, right = pair.right }
     }
-    if fail {
-        return err(Failure.invalid)
+    if failing {
+        fail Failure.invalid
     } else {
         let packet = Packet<Int64> {
             ignored = false,
             data = (pair.left, true),
         }
         let envelope = Envelope<Int64>.wrapped(packet = packet)
-        return ok(extract(envelope) + pair.right)
+        return extract(envelope) + pair.right
     }
 }
 

@@ -309,11 +309,20 @@ static void sol_inspection_type(SolInspector *inspector, SolType type) {
 }
 
 static const char *sol_inspection_authority_kind(SolEffectAtomArgumentKind kind) {
-    static const char *const names[] = {"none", "static", "parameter", "self"};
+    static const char *const names[] = {"none", "static", "parameter", "self", "error"};
     return (size_t)kind < sizeof(names) / sizeof(names[0]) ? names[kind] : "unknown";
 }
 
 static void sol_inspection_atom(SolInspector *inspector, const SolEffectAtom *atom) {
+    /* `fails<E>`: an inferred one has no spelling of its own in the source. */
+    if (atom->argument_kind == SOL_EFFECT_ATOM_ERROR) {
+        sol_inspection_text(inspector->output,
+            "{\"name\":\"fails\",\"authority\":{\"kind\":\"error\",\"parameter\":null},"
+            "\"error\":");
+        sol_inspection_type(inspector, atom->error);
+        sol_inspection_text(inspector->output, "}");
+        return;
+    }
     sol_inspection_text(inspector->output, "{\"name\":");
     sol_inspection_source_span(inspector, atom->name);
     sol_inspection_text(inspector->output, ",\"authority\":{\"kind\":");
@@ -1255,7 +1264,14 @@ static bool sol_inspection_patterns_valid(const SolInspector *inspector) {
         SolType subject = types->pattern_types[index];
         SolVariantId variant = types->pattern_variant_resolutions[index];
         SolDefId definition = sol_inspection_nominal_definition(inspector, subject);
-        if ((pattern->kind == SOL_PATTERN_VARIANT) != (variant != SOL_AST_NONE)) return false;
+        /* A bare name that is no variant tests for an error type. */
+        bool type_test = types->pattern_type_tests != NULL
+            && types->pattern_type_tests[index];
+        if (type_test ? pattern->kind != SOL_PATTERN_VARIANT || variant != SOL_AST_NONE
+                || pattern->first_binding != SOL_AST_NONE
+            : (pattern->kind == SOL_PATTERN_VARIANT) != (variant != SOL_AST_NONE)) {
+            return false;
+        }
         SolFieldId variant_field = SOL_AST_NONE;
         if (variant != SOL_AST_NONE) {
             if (variant >= syntax->variant_count
@@ -1337,7 +1353,9 @@ static bool sol_inspection_atom_valid(
     const SolInspector *inspector, const SolEffectAtom *atom
 ) {
     return (int)atom->argument_kind >= 0
-        && atom->argument_kind <= SOL_EFFECT_ATOM_SELF
+        && atom->argument_kind <= SOL_EFFECT_ATOM_ERROR
+        && (atom->argument_kind != SOL_EFFECT_ATOM_ERROR
+            || sol_inspection_type_valid(inspector, atom->error))
         && sol_inspection_span_valid(atom->name, inspector->source->length)
         && (atom->argument_kind != SOL_EFFECT_ATOM_PARAMETER
             || atom->parameter < inspector->syntax->parameter_count);

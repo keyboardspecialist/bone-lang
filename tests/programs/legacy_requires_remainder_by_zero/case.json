@@ -10,10 +10,10 @@
     },
     {
       "name": "fail",
-      "program": "fail.sol",
+      "program": "failing.sol",
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] legacy_requires_remainder_by_zero/fail.sol:9:61: integer division by zero\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] legacy_requires_remainder_by_zero/failing.sol:9:64: integer division by zero\n"
     }
   ]
 }

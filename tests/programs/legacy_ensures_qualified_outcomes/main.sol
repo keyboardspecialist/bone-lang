@@ -2,51 +2,53 @@ module programs.legacy_ensures_qualified_outcomes
 
 enum Failure { failed }
 
-function checked(value: Int64, fail: Bool) -> Result<Int64, Failure>
-effects { pure }
-ensures {
-    success => result == value
-    failure => value == old(value)
-} {
-    return if fail { err(Failure.failed) } else { ok(value) }
-}
-
-function checked_bool(value: Bool, fail: Bool) -> Result<Bool, Failure>
-effects { pure }
-ensures {
-    success => result == value
-    failure => true
-} {
-    return if fail { err(Failure.failed) } else { ok(value) }
-}
-
-function skipped_success() -> Result<Int64, Failure>
-effects { pure }
-ensures { success => result / 0 > 0 }
+function checked(value: Int64, failing: Bool) -> Int64
+effects { fails<Failure> }
+ensures { result == value }
+fails { failed when failing }
 {
-    return err(Failure.failed)
+    if failing { fail Failure.failed }
+    return value
 }
 
-function skipped_failure() -> Result<Int64, Failure>
-effects { pure }
-ensures { failure => 1 / 0 > 0 }
+function checked_bool(value: Bool, failing: Bool) -> Bool
+effects { fails<Failure> }
+ensures { result == value }
+fails { failed }
 {
-    return ok(7)
+    if failing { fail Failure.failed }
+    return value
+}
+
+/* A failed call checks no ensures clause. */
+function skipped_ensures() -> Int64
+effects { fails<Failure> }
+ensures { result / 0 > 0 }
+{
+    fail Failure.failed
+}
+
+/* A line whose condition did not hold says nothing about a normal return. */
+function condition_not_held(value: Int64) -> Int64
+effects { fails<Failure> }
+fails { failed when value / 7 > 1 }
+{
+    return value
 }
 
 @entry
 public function launch() -> Int64 effects { pure } {
-    let ok_value = checked(42, false)
-    let err_value = checked(42, true)
-    let ok_bool = checked_bool(true, false)
-    let err_bool = checked_bool(false, true)
-    let skipped_ok = skipped_success()
-    let skipped_err = skipped_failure()
-    return if ok_value == ok(42)
-        && err_value == err(Failure.failed)
-        && ok_bool == ok(true)
-        && err_bool == err(Failure.failed)
-        && skipped_ok == err(Failure.failed)
-        && skipped_err == ok(7)
+    let ok_value = try checked(42, false) recover { failed => 0 - 1 }
+    let err_value = try checked(42, true) recover { failed => 0 - 1 }
+    let ok_bool = try checked_bool(true, false) recover { failed => false }
+    let err_bool = try checked_bool(true, true) recover { failed => false }
+    let skipped = try skipped_ensures() recover { failed => 0 - 1 }
+    let returned = try condition_not_held(7) recover { failed => 0 - 1 }
+    return if ok_value == 42
+        && err_value == 0 - 1
+        && ok_bool
+        && !err_bool
+        && skipped == 0 - 1
+        && returned == 7
     { 42 } else { 0 }
 }

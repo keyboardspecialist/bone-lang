@@ -1,4 +1,4 @@
-module programs.legacy_requires_bool_parameter.fail
+module programs.legacy_requires_bool_parameter.failing
 
 function forward(predicate: Bool) -> Int64 effects { pure } requires {
     true && predicate
@@ -12,6 +12,6 @@ public function launch() -> Int64 effects { pure } {
 
 @entry
 
-public function fail() -> Int64 effects { pure } {
+public function failing() -> Int64 effects { pure } {
     return forward(false)
 }

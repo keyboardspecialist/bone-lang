@@ -1489,10 +1489,12 @@ static int sol_contracts_path(const char *path, bool json, bool all, bool stats,
             : 100.0 * (double)view.length / (double)view.source_bytes;
         fprintf(stderr,
             "contracts: source %zu bytes, view %zu bytes (%.1f%%)\n"
-            "contracts: %zu public function%s, %zu with requires, %zu with ensures\n",
+            "contracts: %zu public function%s, %zu with requires, %zu with ensures, "
+            "%zu with fails\n",
             view.source_bytes, view.length, percent, view.public_functions,
             view.public_functions == 1 ? "" : "s",
-            view.public_functions_with_requires, view.public_functions_with_ensures);
+            view.public_functions_with_requires, view.public_functions_with_ensures,
+            view.public_functions_with_fails);
     }
     sol_contract_view_free(&view);
     return 0;

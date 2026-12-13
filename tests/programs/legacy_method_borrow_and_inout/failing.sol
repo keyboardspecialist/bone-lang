@@ -1,4 +1,4 @@
-module programs.legacy_method_borrow_and_inout.fail
+module programs.legacy_method_borrow_and_inout.failing
 
 trait Counter {
     function read(self: borrow Self) -> Int64 effects { pure }
@@ -19,7 +19,7 @@ public function launch() -> Int64 effects { pure } {
 
 @entry
 
-public function fail() -> Int64 effects { pure } {
+public function failing() -> Int64 effects { pure } {
     var value = 9223372036854775807
     value.bump()
     return value

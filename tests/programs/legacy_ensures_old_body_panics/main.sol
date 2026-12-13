@@ -1,12 +1,12 @@
 module programs.legacy_ensures_old_body_panics
 
-function fail() -> Int64 effects { panic } {
+function refuse() -> Int64 effects { panic } {
     panic "old snapshot body panic"
 }
 
 function checked(value: Int64) -> Int64 effects { panic }
 ensures { result == old(value) } {
-    return fail()
+    return refuse()
 }
 
 @entry

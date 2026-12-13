@@ -2,16 +2,19 @@ module programs.legacy_qualified_direct_and_indirect_calls
 
 enum Failure { failed }
 
-function checked(value: Int64) -> Result<Int64, Failure> effects { pure }
-ensures { success => result == value }
+function checked(value: Int64) -> Int64 effects { fails<Failure> }
+ensures { result == value }
+fails { failed when value < 0 }
 {
-    return ok(value)
+    if value < 0 { fail Failure.failed }
+    return value
 }
 
 @entry
 public function launch() -> Int64 effects { pure } {
-    let direct = checked(20)
+    let direct = try checked(20) recover { failed => 0 }
     let callback = checked
-    let indirect = callback(22)
-    return if direct == ok(20) && indirect == ok(22) { 42 } else { 0 }
+    let indirect = try callback(22) recover { failed => 0 }
+    let refused = try callback(0 - 1) recover { failed => 0 - 1 }
+    return if direct == 20 && indirect == 22 && refused == 0 - 1 { 42 } else { 0 }
 }

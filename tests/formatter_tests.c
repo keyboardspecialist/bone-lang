@@ -419,7 +419,7 @@ static void test_construct_golden_formatting(void) {
         "function update(value:Option<Int64>,choice:Choice)->Option<Int64> "
         "ensures{result==old(result)}{\n"
         "var current=0\n"
-        "current=value?\n"
+        "current=try read(value)recover{_=>0}\n"
         "let pair=Pair{left=current,right=1}\n"
         "return match choice{\n"
         "yes(item)=>some(pair.left+item)\n"
@@ -435,7 +435,7 @@ static void test_construct_golden_formatting(void) {
         "function update(value: Option<Int64>, choice: Choice) -> Option<Int64> "
         "ensures { result == old(result) } {\n"
         "    var current = 0\n"
-        "    current = value?\n"
+        "    current = try read(value) recover { _ => 0 }\n"
         "    let pair = Pair { left = current, right = 1 }\n"
         "    return match choice {\n"
         "        yes(item) => some(pair.left + item)\n"
@@ -467,6 +467,51 @@ static void test_failure_statement_formatting(void) {
         "    panic \"bad\"\n"
         "    unreachable because { ready == false }\n"
         "    require ready else { panic \"required\" }\n"
+        "}\n";
+    SolFormatted formatted;
+    SolDiagnostics diagnostics;
+    sol_formatted_init(&formatted);
+    sol_diagnostics_init(&diagnostics);
+    CHECK(format_text(source, &formatted, &diagnostics));
+    CHECK(!sol_diagnostics_has_errors(&diagnostics));
+    check_output(&formatted, expected);
+    check_second_pass(&formatted);
+    sol_diagnostics_free(&diagnostics);
+    sol_formatted_free(&formatted);
+}
+
+static void test_failure_effect_formatting(void) {
+    static const char source[] =
+        "module failing\nenum E{a(n:Int64),b}\n"
+        "function f(x:inout Int64,y:Int64)->Int64 effects{fails<E>,fails<Int64>}\n"
+        "requires{y>0}\nfails{\na(n)when y>5\nb\nInt64 when y==3\n}\n{\n"
+        "if y>5{fail E.a(y)}\nif y==3{fail 3}\nx+=y\nreturn x\n}\n"
+        "function g(y:Int64)->Int64 effects{fails<Int64>}{\nvar x=0\n"
+        "let v=try f(x,y)recover{\na(n)=>n\nb=>{return 0}\n}\n"
+        "return v+try f(x,y)recover{a(n)if n>2=>1,E=>2}\n}\n";
+    static const char expected[] =
+        "module failing\n"
+        "enum E { a(n: Int64), b }\n"
+        "function f(x: inout Int64, y: Int64) -> Int64 effects { fails<E>, fails<Int64> }\n"
+        "requires { y > 0 }\n"
+        "fails {\n"
+        "    a(n) when y > 5\n"
+        "    b\n"
+        "    Int64 when y == 3\n"
+        "}\n"
+        "{\n"
+        "    if y > 5 { fail E.a(y) }\n"
+        "    if y == 3 { fail 3 }\n"
+        "    x += y\n"
+        "    return x\n"
+        "}\n"
+        "function g(y: Int64) -> Int64 effects { fails<Int64> } {\n"
+        "    var x = 0\n"
+        "    let v = try f(x, y) recover {\n"
+        "        a(n) => n\n"
+        "        b => { return 0 }\n"
+        "    }\n"
+        "    return v + try f(x, y) recover { a(n) if n > 2 => 1, E => 2 }\n"
         "}\n";
     SolFormatted formatted;
     SolDiagnostics diagnostics;
@@ -571,6 +616,7 @@ int main(void) {
     test_loop_formatting();
     test_construct_golden_formatting();
     test_failure_statement_formatting();
+    test_failure_effect_formatting();
     test_tuple_formatting();
     test_nested_pattern_formatting();
     test_keyword_and_parenthesis_spacing();

@@ -42,7 +42,7 @@ file(READ "${FIXTURE_DIR}/expected/package.txt" expected_package)
 string(LENGTH "${expected_package}" view_bytes)
 if(NOT stats_result EQUAL 0 OR NOT stats_output STREQUAL expected_package
     OR NOT stats_error MATCHES "^contracts: source [0-9]+ bytes, view ${view_bytes} bytes \\([0-9]+\\.[0-9]%\\)\n"
-    OR NOT stats_error MATCHES "\ncontracts: 4 public functions, 1 with requires, 2 with ensures\n$")
+    OR NOT stats_error MATCHES "\ncontracts: 4 public functions, 1 with requires, 2 with ensures, 0 with fails\n$")
     message(FATAL_ERROR "stats mismatch: ${stats_result}\n${stats_output}${stats_error}")
 endif()
 

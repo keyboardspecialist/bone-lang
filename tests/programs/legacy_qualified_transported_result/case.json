@@ -20,14 +20,14 @@
       "program": "success_clause_false.sol",
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] legacy_qualified_transported_result/success_clause_false.sol:7:16: ensures contract was not satisfied\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] legacy_qualified_transported_result/success_clause_false.sol:6:11: ensures contract was not satisfied\n"
     },
     {
       "name": "body_divides_by_zero",
       "program": "body_divides_by_zero.sol",
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] legacy_qualified_transported_result/body_divides_by_zero.sol:12:22: integer division by zero\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] legacy_qualified_transported_result/body_divides_by_zero.sol:10:24: integer division by zero\n"
     }
   ]
 }

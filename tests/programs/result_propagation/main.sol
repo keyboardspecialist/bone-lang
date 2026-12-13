@@ -5,34 +5,36 @@ enum Failure {
     negative,
 }
 
-function divide(left: Int64, right: Int64) -> Result<Int64, Failure> effects { pure } {
-    if right == 0 { return err(Failure.zero_divisor) }
-    return ok(left / right)
+function divide(left: Int64, right: Int64) -> Int64 effects { fails<Failure> } {
+    if right == 0 { fail Failure.zero_divisor }
+    return left / right
 }
 
-function root(value: Int64) -> Result<Int64, Failure> effects { pure } {
-    if value < 0 { return err(Failure.negative) }
+function root(value: Int64) -> Int64 effects { fails<Failure> } {
+    if value < 0 { fail Failure.negative }
     var guess = 0
     while (guess + 1) * (guess + 1) <= value decreases { value - guess } {
         guess += 1
     }
-    return ok(guess)
+    return guess
 }
 
-function compute(left: Int64, right: Int64) -> Result<Int64, Failure> effects { pure } {
-    let quotient = divide(left, right)?
-    let squared = root(quotient)?
-    return ok(squared + 1)
+function compute(left: Int64, right: Int64) -> Int64 effects { fails<Failure> } {
+    let quotient = try divide(left, right)
+    let squared = try root(quotient)
+    return squared + 1
 }
 
-function code(value: Result<Int64, Failure>) -> Int64 effects { pure } {
-    if value == err(Failure.zero_divisor) { return 0 - 1 }
-    if value == err(Failure.negative) { return 0 - 2 }
-    if value == ok(4) { return 4 }
+function code(left: Int64, right: Int64) -> Int64 effects { pure } {
+    let value = try compute(left, right) recover {
+        zero_divisor => { return 0 - 1 }
+        negative => { return 0 - 2 }
+    }
+    if value == 4 { return 4 }
     return 0
 }
 
 @entry
 public function launch(a: Int64, b: Int64) -> Int64 effects { pure } {
-    return code(compute(a, b))
+    return code(a, b)
 }

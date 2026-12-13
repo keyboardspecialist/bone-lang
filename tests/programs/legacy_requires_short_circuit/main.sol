@@ -5,6 +5,6 @@ public function launch() -> Int64 effects { pure } requires { true || (1 / 0 > 0
     return 42
 }
 
-public function fail() -> Int64 effects { pure } requires { false } {
+public function failing() -> Int64 effects { pure } requires { false } {
     return 42
 }

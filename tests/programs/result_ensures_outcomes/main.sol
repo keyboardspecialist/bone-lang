@@ -4,24 +4,25 @@ enum Failure {
     rejected,
 }
 
-function settle(amount: Int64, mode: Int64) -> Result<Int64, Failure> effects { pure }
-ensures {
-    success => result >= old(amount)
-    failure => old(amount) < 100
-}
+function settle(amount: Int64, mode: Int64) -> Int64 effects { fails<Failure> }
+ensures { result >= old(amount) }
+fails { rejected when mode >= 2 && amount < 100 }
 {
-    if mode == 0 { return ok(amount + 1) }
-    if mode == 1 { return ok(amount - 1) }
-    return err(Failure.rejected)
+    if mode == 0 { return amount + 1 }
+    if mode == 1 { return amount - 1 }
+    if mode == 3 { return amount }
+    fail Failure.rejected
 }
 
-function code(value: Result<Int64, Failure>) -> Int64 effects { pure } {
-    if value == err(Failure.rejected) { return 0 - 1 }
-    if value == ok(11) { return 11 }
+function code(amount: Int64, mode: Int64) -> Int64 effects { pure } {
+    let value = try settle(amount, mode) recover {
+        rejected => { return 0 - 1 }
+    }
+    if value == 11 { return 11 }
     return 0
 }
 
 @entry
 public function launch(a: Int64, b: Int64) -> Int64 effects { pure } {
-    return code(settle(a, b))
+    return code(a, b)
 }

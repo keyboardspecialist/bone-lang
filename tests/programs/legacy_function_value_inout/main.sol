@@ -12,7 +12,7 @@ public function launch() -> Int64 effects { pure } {
     return value
 }
 
-public function fail() -> Int64 effects { pure } {
+public function failing() -> Int64 effects { pure } {
     var value = 9223372036854775807
     let callback = increment
     callback(value)

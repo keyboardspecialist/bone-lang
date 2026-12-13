@@ -2,14 +2,14 @@ module programs.legacy_qualified_failure_clause_false
 
 enum Failure { failed }
 
-function checked() -> Result<Int64, Failure> effects { pure }
-ensures { failure => false }
+function checked() -> Int64 effects { fails<Failure> }
+fails { failed when false }
 {
-    return err(Failure.failed)
+    fail Failure.failed
 }
 
 @entry
 public function launch() -> Int64 effects { pure } {
-    let value = checked()
-    return if value == err(Failure.failed) { 42 } else { 0 }
+    let value = try checked() recover { failed => 42 }
+    return if value == 42 { 42 } else { 0 }
 }

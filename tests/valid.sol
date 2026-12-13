@@ -107,7 +107,7 @@ capability FixedRandom {
 public function greet(
     user: User,
     clock: capability Clock,
-) -> Result<Text, GreetError>
+) -> Either<Text, GreetError>
 effects {
     clock.read<clock>
 }
@@ -115,10 +115,10 @@ requires {
     user.name == user.name
 }
 ensures {
-    success => result == old(user.name)
-    failure => user.name == old(user.name)
+    result == Either<Text, GreetError>.left(value = old(user.name))
+    user.name == old(user.name)
 } {
-    return ok(user.name)
+    return Either<Text, GreetError>.left(value = user.name)
 }
 
 function timestamp(clock: capability Clock) -> Int64

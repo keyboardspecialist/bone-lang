@@ -25,6 +25,7 @@ struct SolContractView {
     size_t public_functions;
     size_t public_functions_with_requires;
     size_t public_functions_with_ensures;
+    size_t public_functions_with_fails;
 };
 
 typedef struct SolContractView SolContractView;

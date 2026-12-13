@@ -19,11 +19,16 @@ capability Configuration {
     effects { configuration.read<Self> }
 }
 
+enum Outcome<T, E> {
+    ok(value: T),
+    err(error: E),
+}
+
 capability Derived derives_from source: capability Console {}
 
 /* This declaration is deliberately not a host operation.  The P3.4 test hook
  * checks its P2 recipe directly, without granting or invoking anything. */
-function nested_shape(value: Option<Result<Text, Bool>>) -> () effects { pure } {
+function nested_shape(value: Option<Outcome<Text, Bool>>) -> () effects { pure } {
     let retained = value
 }
 
@@ -72,7 +77,7 @@ effects {
     arguments.count()
     arguments.get(0)
     configuration.read("p34")
-    nested_shape(Option.some(ok("shape")))
+    nested_shape(Option.some(Outcome.ok("shape")))
     let first = Derived { source = left }
     let second = Derived { source = right }
     let hidden = Derived { source = secret }

@@ -6,6 +6,10 @@ capability Read { function read() -> Int64 effects { service.read<Self> } }
 
 function identity<T>(value: T) -> T { return value }
 function tuple_type(value: (Int64, Bool,)) -> (Int64, Bool) { return value }
+function chosen(choice: Choice) -> Int64 effects { fails<Choice> }
+    fails { no when choice == Choice.no, yes(Pair { left = item }) } {
+    return match choice { yes(Pair { left = item }) => item no => { fail choice } }
+}
 function composite(value: Option<Int64>, choice: Choice, source: capability Read,
     provider: capability Read) -> Option<Int64>
     ensures { result == old(result) } {
@@ -15,13 +19,15 @@ function composite(value: Option<Int64>, choice: Choice, source: capability Read
         match choice { yes(Pair { left = item }) if item > 0 => item no => 0 }
     } else { 0 }
     let handled = handle service.read<source> with provider { source.read() }
-    let propagated = value?
+    let propagated = try chosen(choice) recover {
+        yes(Pair { left = item }) if item > 0 => item no => 0
+    }
     let tuple = (local, selected,)
     let projection = tuple.0
     panic "relocated panic"
     unreachable because { selected == local }
     require true else { panic "relocated fallback" }
-    return some(selected + local + handled + propagated + projection)
+    return Option.some(selected + local + handled + propagated + projection)
 }
 
 test "relocated test" match true { true => true false => false }

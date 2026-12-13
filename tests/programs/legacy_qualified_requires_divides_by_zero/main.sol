@@ -2,15 +2,15 @@ module programs.legacy_qualified_requires_divides_by_zero
 
 enum Failure { failed }
 
-function checked() -> Result<Int64, Failure> effects { pure }
+function checked() -> Int64 effects { fails<Failure> }
 requires { 1 / 0 > 0 }
-ensures { success => result / 0 > 0 }
+ensures { result / 0 > 0 }
 {
-    return ok(42)
+    return 42
 }
 
 @entry
 public function launch() -> Int64 effects { pure } {
-    let value = checked()
-    return if value == ok(42) { 42 } else { 0 }
+    let value = try checked() recover { failed => 0 }
+    return if value == 42 { 42 } else { 0 }
 }

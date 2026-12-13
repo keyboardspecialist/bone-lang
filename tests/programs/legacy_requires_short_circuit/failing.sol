@@ -1,4 +1,4 @@
-module programs.legacy_requires_short_circuit.fail
+module programs.legacy_requires_short_circuit.failing
 
 public function launch() -> Int64 effects { pure } requires { true || (1 / 0 > 0) } {
     return 42
@@ -6,6 +6,6 @@ public function launch() -> Int64 effects { pure } requires { true || (1 / 0 > 0
 
 @entry
 
-public function fail() -> Int64 effects { pure } requires { false } {
+public function failing() -> Int64 effects { pure } requires { false } {
     return 42
 }

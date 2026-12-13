@@ -2,9 +2,10 @@ module programs.legacy_enum_and_wrapper_equality
 
 record Pair { left: Int64, right: Bool }
 enum Problem { bad }
+enum Outcome<T, E> { ok(value: T), err(error: E) }
 enum Signal { payload(value: Int64), empty }
 enum Envelope { packed(value: Pair), vacant }
-enum Context { option(value: Option<Int64>), result(value: Result<Int64, Problem>) }
+enum Context { option(value: Option<Int64>), result(value: Outcome<Int64, Problem>) }
 
 type Count = distinct Int64
 type Label = distinct Text
@@ -16,9 +17,9 @@ public function first() -> Int64 effects { pure } {
     let present_copy = present
     let absent = Context.option(Option.none)
     let absent_copy = absent
-    let good = Context.result(ok(9))
+    let good = Context.result(Outcome.ok(9))
     let good_copy = good
-    let bad = Context.result(err(Problem.bad))
+    let bad = Context.result(Outcome.err(Problem.bad))
     let bad_copy = bad
     let live = Signal.payload(11)
     let empty_signal = Signal.empty

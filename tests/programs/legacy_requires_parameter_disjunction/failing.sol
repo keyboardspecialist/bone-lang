@@ -1,4 +1,4 @@
-module programs.legacy_requires_parameter_disjunction.fail
+module programs.legacy_requires_parameter_disjunction.failing
 
 function forward(value: Int64) -> Int64 effects { pure } requires {
     value > 0 || value < 0
@@ -12,6 +12,6 @@ public function launch() -> Int64 effects { pure } {
 
 @entry
 
-public function fail() -> Int64 effects { pure } {
+public function failing() -> Int64 effects { pure } {
     return forward(0)
 }

@@ -11,6 +11,7 @@ summary
   effects:         unchanged
   authority:       unchanged
   contracts:       unchanged
+  failure:         unchanged
   implementation:  1 declaration changed with no contract change
   documentation:   unchanged
   tests:           unchanged

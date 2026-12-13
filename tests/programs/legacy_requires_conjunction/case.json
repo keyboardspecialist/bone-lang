@@ -10,10 +10,10 @@
     },
     {
       "name": "fail",
-      "program": "fail.sol",
+      "program": "failing.sol",
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] legacy_requires_conjunction/fail.sol:9:61: requires contract was not satisfied\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] legacy_requires_conjunction/failing.sol:9:64: requires contract was not satisfied\n"
     }
   ]
 }

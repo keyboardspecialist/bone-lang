@@ -2,15 +2,15 @@ module programs.legacy_qualified_via_function_value
 
 enum Failure { failed }
 
-function checked(value: Int64) -> Result<Int64, Failure> effects { pure }
-ensures { success => result == value }
+function checked(value: Int64) -> Int64 effects { fails<Failure> }
+ensures { result == value }
 {
-    return ok(value)
+    return value
 }
 
 @entry
 public function launch() -> Int64 effects { pure } {
     let callback = checked
-    let value = callback(42)
-    return if value == ok(42) { 42 } else { 0 }
+    let value = try callback(42) recover { failed => 0 }
+    return if value == 42 { 42 } else { 0 }
 }

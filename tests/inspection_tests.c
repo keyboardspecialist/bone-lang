@@ -37,8 +37,9 @@ static bool compile_fixture(TestCompilation *compilation) {
         "capability Read { function read() -> Int64 effects { service.read<Self> } }\n"
         "capability Mock { function read() -> Int64 effects { pure } }\n"
         "function identity<T>(value: T) -> T { return value }\n"
-        "function propagated(value: Result<Int64, Bool>) -> Result<Int64, Bool> "
-        "{ let item = value? return ok(item) }\n"
+        "function propagated(value: Int64) -> Int64 effects { fails<Bool> } "
+        "{ if value < 0 { fail false } "
+        "let item = try propagated(value - 1) recover { false => 0, true => 1 } return item }\n"
         "function expressions(source: capability Read, mock: capability Mock) -> Int64 "
         "effects { pure } { let text = \"fixture\" let unit = () "
         "let tuple = (text, 7,) let projected = tuple.1 "
@@ -87,7 +88,7 @@ static void test_expression_kind_spellings(TestCompilation *compilation) {
     static const char *const spellings[] = {
         "error", "integer", "string", "bool", "unit", "path", "unary",
         "binary", "call", "field", "tuple", "record", "if", "match", "block",
-        "propagate", "handle", "result", "old", "type_application",
+        "try", "handle", "result", "old", "type_application",
     };
     size_t census[sizeof(spellings) / sizeof(spellings[0])] = {0};
     for (size_t index = 0; index < compilation->package.syntax.expression_count; ++index) {
@@ -209,10 +210,6 @@ static void test_contract_preflight(TestCompilation *compilation) {
     table->obligations[0] = obligation;
 
     table->obligations[0].kind = (SolContractClauseKind)99;
-    check_rejected(compilation);
-    table->obligations[0] = obligation;
-
-    table->obligations[0].outcome = (SolContractOutcomeKind)99;
     check_rejected(compilation);
     table->obligations[0] = obligation;
 

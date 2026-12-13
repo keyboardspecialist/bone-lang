@@ -8,18 +8,31 @@ function accepts(units: Int64) -> Bool effects { pure } {
 
 type PositiveUnits = refined Int64 where accepts(self)
 
-function validate_units(units: Int64) -> Result<PositiveUnits, QuantityError>
-effects { pure } {
-    require accepts(units) else { return err(QuantityError.nonpositive) }
-    return ok(PositiveUnits(units))
+function validate_units(units: Int64) -> PositiveUnits
+effects { fails<QuantityError> }
+fails { nonpositive when !accepts(units) }
+{
+    require accepts(units) else { fail QuantityError.nonpositive }
+    return PositiveUnits(units)
 }
 
 public function quote(total: Int64, units: Int64) -> Int64 effects { pure } {
-    let checked = validate_units(units)
-    let pack = if checked == err(QuantityError.nonpositive) { 10 } else { units }
-    return total / pack
+    try validate_units(units) recover {
+        nonpositive => { return total / 10 }
+    }
+    return total / units
 }
 
-test "positive units are accepted" validate_units(4) == ok(PositiveUnits(4))
-test "zero units are rejected" validate_units(0) == err(QuantityError.nonpositive)
-test "negative units are rejected" validate_units(-2) == err(QuantityError.nonpositive)
+test "positive units are accepted" try validate_units(4) == PositiveUnits(4)
+test "zero units are rejected" {
+    let units = try validate_units(0) recover {
+        nonpositive => PositiveUnits(10)
+    }
+    units == PositiveUnits(10)
+}
+test "negative units are rejected" {
+    let units = try validate_units(-2) recover {
+        nonpositive => PositiveUnits(10)
+    }
+    units == PositiveUnits(10)
+}

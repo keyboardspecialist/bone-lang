@@ -3,8 +3,7 @@ module conformance.main
 use conformance.core.compute
 use conformance.core.fail_runtime
 use conformance.core.increment_option
-use conformance.core.increment_result
-use conformance.domain.Failure
+use conformance.core.increment_checked
 
 capability Console {
     function write(value: Text) -> ()
@@ -24,18 +23,28 @@ capability Configuration {
     effects { configuration.read<Self> }
 }
 
-test "contracted ownership core" compute(4, false) == ok(9)
+test "contracted ownership core" try compute(4, false) == 9
 
-test "typed error path" compute(4, true) == err(Failure.invalid)
+test "typed error path" {
+    let code = try compute(4, true) recover {
+        invalid => 0 - 1
+    }
+    code == 0 - 1
+}
 
 test "option propagation" {
     increment_option(Option.some(4)) == Option.some(5)
     && increment_option(Option.none) == Option.none
 }
 
-test "result propagation" {
-    increment_result(ok(4)) == ok(5)
-    && increment_result(err(Failure.invalid)) == err(Failure.invalid)
+test "failure propagation" {
+    let kept = try increment_checked(4, false) recover {
+        invalid => 0
+    }
+    let stopped = try increment_checked(4, true) recover {
+        invalid => 0 - 1
+    }
+    kept == 10 && stopped == 0 - 1
 }
 
 @entry
@@ -59,11 +68,13 @@ effects {
     } else {
         let first = arguments.get(0)
         let count = arguments.count()
-        let result = compute(4, false)
+        let result = try compute(4, false) recover {
+            invalid => 0
+        }
         if mode == Option.some("e6")
         && first == Option.some("fixture")
         && count == 1
-        && result == ok(9)
+        && result == 9
         {
             console.write("E6 ok\n")
             return 0

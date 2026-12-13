@@ -8,9 +8,14 @@ function advance(value: Option<Int64>) -> Option<Int64> effects { pure } {
     return Option.some(item + 1)
 }
 
-function adapt(value: Result<Int64, Text>) -> Result<Bool, Text> effects { pure } {
-    let item = value?
-    return ok(item == 7)
+function parse(value: Int64) -> Int64 effects { fails<Text> } {
+    if value < 0 { fail "error" }
+    return value
+}
+
+function adapt(value: Int64) -> Bool effects { fails<Text> } {
+    let item = try parse(value)
+    return item == 7
 }
 
 function unit_success(value: Option<()>) -> Option<()> effects { pure } {
@@ -25,9 +30,10 @@ function unit_success(value: Option<()>) -> Option<()> effects { pure } {
 public function launch() -> Int64 effects { pure } {
     let advanced = advance(Option.some(41))
     let absent = advance(Option.none)
-    let adapted = adapt(ok(7))
-    let failed = adapt(err("error"))
+    let adapted = try adapt(7) recover { Text => false }
+    let other = try adapt(8) recover { Text => true }
+    let failed = try adapt(0 - 1) recover { Text => true }
     let unit = unit_success(Option.some(()))
-    return if advanced == Option.some(42) && absent == Option.none && adapted == ok(true)
-        && failed == err("error") && unit == Option.some(()) { 73 } else { 0 }
+    return if advanced == Option.some(42) && absent == Option.none && adapted && !other
+        && failed && unit == Option.some(()) { 73 } else { 0 }
 }
