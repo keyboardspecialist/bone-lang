@@ -130,6 +130,15 @@ typedef struct {
     SolContractCondition *contract_conditions;
     size_t contract_condition_count;
     size_t contract_condition_capacity;
+    /*
+     * Token indices of the closing delimiters of the comma-separated lists
+     * whose canonical form ends with a trailing comma when the list spans
+     * lines. They index the token sequence this tree was parsed from, so the
+     * package loader does not carry them into a merged tree.
+     */
+    size_t *list_ends;
+    size_t list_end_count;
+    size_t list_end_capacity;
 } SolSyntaxTree;
 
 void sol_syntax_tree_init(SolSyntaxTree *tree);
