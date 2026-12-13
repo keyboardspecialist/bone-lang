@@ -68,7 +68,6 @@ typedef struct {
     uint32_t memory_page_limit;
 } SolWasmEmitRequest;
 
-void sol_wasm_module_init(SolWasmModule *module);
 void sol_wasm_module_free(SolWasmModule *module);
 
 /*

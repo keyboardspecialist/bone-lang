@@ -17,7 +17,7 @@
 #define WASM_PAGE_BYTES 65536u
 #define DEFAULT_MEMORY_PAGE_LIMIT 16384u
 
-void sol_wasm_module_init(SolWasmModule *module) {
+static void sol_wasm_module_init(SolWasmModule *module) {
     if (module != NULL) memset(module, 0, sizeof(*module));
 }
 
