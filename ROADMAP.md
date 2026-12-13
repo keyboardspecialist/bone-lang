@@ -219,8 +219,8 @@ Known smaller issues, to fix alongside:
 - Rename the language. "Sol" is a working name, and `.sol` collides with
   Solidity's file extension. The rename covers the binary, the file extension
   and the `sol_` / `SOL_` prefixes, and is done after step 5 so it does not
-  touch code that is about to be deleted. The name is the owner's choice;
-  "Bone" is the current candidate.
+  touch code that is about to be deleted. The name is the owner's choice and
+  is not chosen yet.
 - Remove the previous team's linked worktrees and merged branches.
 - Move the handoff archive out of the repository's `.git` directory.
 
