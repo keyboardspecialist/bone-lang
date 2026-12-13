@@ -23,6 +23,19 @@ bool sol_contract_diff_render(
     const SolDeclarationIndex *new_index
 );
 
+/*
+ * Appends the facet lines `sol diff` prints under a "changed" entry for one
+ * declaration of old_index compared with one of new_index, without the entry
+ * header or the summary. Returns false only when memory runs out.
+ */
+bool sol_contract_diff_render_declaration(
+    SolText *out,
+    const SolDeclarationIndex *old_index,
+    const SolIndexDeclaration *old_declaration,
+    const SolDeclarationIndex *new_index,
+    const SolIndexDeclaration *new_declaration
+);
+
 /* Renders the delta of two successfully compiled sessions to stream. */
 bool sol_compilation_contract_diff_render(
     FILE *stream,

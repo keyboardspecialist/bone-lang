@@ -131,6 +131,7 @@ set(SOL_COMPILER_SOURCES
     src/mir_runtime_handler_abi_validate.c
     src/mir_runtime_lowered_program.c
     src/mir_runtime_lowered_program_validate.c
+    src/merge.c
     src/mir_render.c
     src/ownership.c
     src/package.c
@@ -416,6 +417,12 @@ if(BUILD_TESTING)
             -DFIXTURE_DIR=${SOL_TESTS_DIR}/patch_cli
             -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/patch_cli_work
             -P ${SOL_TESTS_DIR}/patch_cli/test_patch_cli.cmake)
+    sol_add_test(merge_cli LABELS cli
+        COMMAND ${CMAKE_COMMAND}
+            -DSOL_EXECUTABLE=$<TARGET_FILE:sol>
+            -DFIXTURE_DIR=${SOL_TESTS_DIR}/merge_cli
+            -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/merge_cli_work
+            -P ${SOL_TESTS_DIR}/merge_cli/test_merge_cli.cmake)
     sol_add_test(inspection_cli LABELS cli
         COMMAND ${CMAKE_COMMAND}
             -DSOL_EXECUTABLE=$<TARGET_FILE:sol>

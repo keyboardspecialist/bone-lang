@@ -1,0 +1,6 @@
+conflict  module line of extra.sol
+  ours declares:   module shop.catalog
+  theirs declares: module shop.extra
+
+1 conflict: 1 module line
+nothing was written

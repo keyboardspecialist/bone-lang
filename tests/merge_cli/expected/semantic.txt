@@ -1,0 +1,17 @@
+sol: semantic conflict: the merged declarations do not check together; nothing was written
+sol: positions below refer to the merged text, which exists only in memory
+<work>/semantic/merged/main.sol:13:12: error[SOL-TYPE-006]: function call has the wrong number of arguments
+
+where the errors are, and which side last changed each declaration:
+  SOL-TYPE-006 in function shop.main::price_twice: added by theirs
+
+what each side changed:
+  ours    changed  function shop.catalog::price_of
+        signature was:       (item: Item) -> Int64
+        signature now:       (item: Item, count: Int64) -> Int64
+        requires added:      count >= 0
+        contract:            guarantees less / demands more (may break callers)
+        implementation:      also changed
+  ours    changed  function shop.main::total
+        implementation:      changed (contract unchanged)
+  theirs  added    function shop.main::price_twice

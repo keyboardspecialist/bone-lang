@@ -6,6 +6,7 @@
 #include "sol/diagnostic.h"
 #include "sol/formatter.h"
 #include "sol/interpreter.h"
+#include "sol/merge.h"
 #include "sol/package.h"
 #include "sol/patch.h"
 #include "sol/source.h"
@@ -37,6 +38,8 @@ static void sol_print_usage(FILE *stream) {
         "       sol diff <old-file.sol|old-package> <new-file.sol|new-package>\n"
         "       sol show <file.sol|package-directory> <target>\n"
         "       sol patch [--dry-run] <file.sol|package-directory> <patch-file|->\n"
+        "       sol merge [--dry-run] <base> <ours> <theirs> -o <output-directory>\n"
+        "       sol merge-file <base.sol> <ours.sol> <theirs.sol> [<path-label>]\n"
         "       sol test [--wasm] [--diagnostic-format=human|json] [--max-steps=N] [--max-depth=N] <file.sol|package-directory>\n"
         "       sol run [--wasm] [--diagnostic-format=human|json] [--max-steps=N] [--max-depth=N] [--config=KEY=VALUE | --i64=VALUE ...] <file.sol|package-directory> [-- arguments...]\n"
         "       sol build <file.sol|package-directory> -o <out.wasm>\n"
@@ -1612,6 +1615,34 @@ done:
     return result;
 }
 
+/* sol merge [--dry-run] <base> <ours> <theirs> -o <output-directory> */
+static int sol_merge_command(int argc, char **argv) {
+    const char *operands[3];
+    size_t operand_count = 0;
+    const char *output = NULL;
+    bool dry_run = false;
+    for (int index = 2; index < argc; ++index) {
+        if (strcmp(argv[index], "--dry-run") == 0) {
+            dry_run = true;
+        } else if (strcmp(argv[index], "-o") == 0 && index + 1 < argc && output == NULL
+            && argv[index + 1][0] != '\0') {
+            output = argv[++index];
+        } else if (argv[index][0] == '-' || operand_count == 3) {
+            operand_count = 4;
+            break;
+        } else {
+            operands[operand_count++] = argv[index];
+        }
+    }
+    if (operand_count != 3 || (output == NULL && !dry_run)) {
+        fputs("sol: merge accepts [--dry-run], a base, an ours and a theirs source file or "
+            "package directory, and -o <output-directory>\n", stderr);
+        return 2;
+    }
+    return sol_merge_packages(operands[0], operands[1], operands[2], output, dry_run,
+        stdout, stderr);
+}
+
 static int sol_main(int argc, char **argv) {
     signal(SIGPIPE, SIG_IGN);
     if (argc == 2 && strcmp(argv[1], "--version") == 0) {
@@ -1851,6 +1882,17 @@ static int sol_main(int argc, char **argv) {
             return 2;
         }
         return sol_patch_command(argv[operand], argv[operand + 1], dry_run);
+    }
+
+    if (strcmp(argv[1], "merge") == 0) return sol_merge_command(argc, argv);
+    if (strcmp(argv[1], "merge-file") == 0) {
+        if ((argc != 5 && argc != 6) || argv[2][0] == '-' || argv[3][0] == '-'
+            || argv[4][0] == '-') {
+            fputs("sol: merge-file accepts a base, an ours and a theirs file and an optional "
+                "path label\n", stderr);
+            return 2;
+        }
+        return sol_merge_file(argv[2], argv[3], argv[4], argc == 6 ? argv[5] : NULL, stderr);
     }
 
     if (strcmp(argv[1], "diff") == 0 || strcmp(argv[1], "show") == 0) {
