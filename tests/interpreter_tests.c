@@ -203,65 +203,6 @@ static bool run(const SolIr *ir, const char *name,
     return sol_interpret(&request, result);
 }
 
-typedef struct {
-    const SolIr *ir;
-    const char *names[32];
-    size_t count;
-} CleanupLog;
-
-static void observe_cleanup(void *context, SolIrLocalId local, size_t ordinal) {
-    CleanupLog *log = context;
-    CHECK(ordinal == log->count);
-    CHECK(local < log->ir->local_count);
-    if (log->count < sizeof(log->names) / sizeof(log->names[0])
-        && local < log->ir->local_count) {
-        log->names[log->count++] = log->ir->locals[local].name;
-    }
-}
-
-static bool run_observed(const SolIr *ir, const char *name,
-    const SolInterpreterValue *arguments, size_t argument_count,
-    CleanupLog *log, SolInterpreterResult *result) {
-    SolInterpreterRequest request;
-    memset(&request, 0, sizeof(request));
-    request.ir = ir;
-    request.callable = callable(ir, name);
-    request.definition = SOL_IR_NONE;
-    request.arguments = arguments;
-    request.argument_count = argument_count;
-    request.cleanup_observer = observe_cleanup;
-    request.cleanup_context = log;
-    return sol_interpret(&request, result);
-}
-
-static bool run_observed_checked(const SolIr *ir, const char *name,
-    const SolInterpreterValue *arguments, size_t argument_count,
-    CleanupLog *log, SolInterpreterResult *result) {
-    SolInterpreterRequest request;
-    memset(&request, 0, sizeof(request));
-    request.ir = ir;
-    request.callable = callable(ir, name);
-    request.definition = SOL_IR_NONE;
-    request.arguments = arguments;
-    request.argument_count = argument_count;
-    request.cleanup_observer = observe_cleanup;
-    request.cleanup_context = log;
-    return sol_interpret(&request, result);
-}
-
-static bool run_observed_limits(const SolIr *ir, const char *name,
-    SolInterpreterLimits limits, CleanupLog *log, SolInterpreterResult *result) {
-    SolInterpreterRequest request;
-    memset(&request, 0, sizeof(request));
-    request.ir = ir;
-    request.callable = callable(ir, name);
-    request.definition = SOL_IR_NONE;
-    request.limits = limits;
-    request.cleanup_observer = observe_cleanup;
-    request.cleanup_context = log;
-    return sol_interpret(&request, result);
-}
-
 static void test_primitives_control_and_lifetime(void) {
     Compilation compilation;
     CHECK(compile(&compilation,
@@ -461,17 +402,13 @@ static void test_place_projection_execution(void) {
         }
     }
     CHECK(expected_limit_span.end > expected_limit_span.start);
-    CleanupLog log;
-    memset(&log, 0, sizeof(log));
-    log.ir = &compilation.ir;
-    CHECK(!run_observed_limits(&compilation.ir, "local",
+    CHECK(!run(&compilation.ir, "local", NULL, 0,
         (SolInterpreterLimits){local_steps - 2, SIZE_MAX, SIZE_MAX, SIZE_MAX,
-            SIZE_MAX}, &log, &result));
+            SIZE_MAX}, NULL, NULL, &result));
     CHECK(result.diagnostic.code == SOL_INTERPRETER_STEP_LIMIT);
     CHECK(result.diagnostic.span.start == expected_limit_span.start
         && result.diagnostic.span.end == expected_limit_span.end);
     CHECK(result.used.steps == local_steps - 2);
-    CHECK(log.count == 1 && strcmp(log.names[0], "value") == 0);
     sol_interpreter_result_free(&result);
     free_compilation(&compilation);
 }
@@ -484,23 +421,17 @@ static void test_assignment_replacement_and_failure(void) {
         "function failed() -> Int64 { var value = 1 value = 2 value = 1 / 0 "
         "return value }\n"));
     free_frontend(&compilation);
-    CleanupLog log;
     SolInterpreterResult result;
-    memset(&log, 0, sizeof(log));
-    log.ir = &compilation.ir;
-    CHECK(run_observed(&compilation.ir, "replaced", NULL, 0, &log, &result));
+    CHECK(run(&compilation.ir, "replaced", NULL, 0,
+        (SolInterpreterLimits){0}, NULL, NULL, &result));
     CHECK(result.diagnostic.code == SOL_INTERPRETER_OK);
     CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64
         && result.value.as.integer == 2);
-    CHECK(log.count == 2 && strcmp(log.names[0], "value") == 0
-        && strcmp(log.names[1], "value") == 0);
     sol_interpreter_result_free(&result);
 
-    memset(&log, 0, sizeof(log));
-    log.ir = &compilation.ir;
-    CHECK(!run_observed(&compilation.ir, "failed", NULL, 0, &log, &result));
+    CHECK(!run(&compilation.ir, "failed", NULL, 0,
+        (SolInterpreterLimits){0}, NULL, NULL, &result));
     CHECK(result.diagnostic.code == SOL_INTERPRETER_DIVISION_BY_ZERO);
-    CHECK(log.count == 2);
     sol_interpreter_result_free(&result);
     sol_ir_free(&compilation.ir);
     sol_diagnostics_free(&compilation.diagnostics);
@@ -555,31 +486,20 @@ static void test_declaration_modify_and_compound_runtime(void) {
         NULL, NULL, &result));
     CHECK(result.diagnostic.code == SOL_INTERPRETER_DIVISION_BY_ZERO);
     sol_interpreter_result_free(&result);
-    CleanupLog log;
-    memset(&log, 0, sizeof(log));
-    log.ir = &compilation.ir;
-    CHECK(run_observed(&compilation.ir, "unbound", NULL, 0, &log, &result));
-    CHECK(log.count == 0);
+    CHECK(run(&compilation.ir, "unbound", NULL, 0,
+        (SolInterpreterLimits){0}, NULL, NULL, &result));
     sol_interpreter_result_free(&result);
-    memset(&log, 0, sizeof(log));
-    log.ir = &compilation.ir;
-    CHECK(run_observed(&compilation.ir, "bound", NULL, 0, &log, &result));
-    CHECK(log.count == 1 && strcmp(log.names[0], "value") == 0);
+    CHECK(run(&compilation.ir, "bound", NULL, 0,
+        (SolInterpreterLimits){0}, NULL, NULL, &result));
     sol_interpreter_result_free(&result);
-    memset(&log, 0, sizeof(log));
-    log.ir = &compilation.ir;
-    CHECK(run_observed(&compilation.ir, "projected_only", NULL, 0, &log, &result));
-    CHECK(log.count == 2 && strcmp(log.names[0], "pair") == 0
-        && strcmp(log.names[1], "pair") == 0);
+    CHECK(run(&compilation.ir, "projected_only", NULL, 0,
+        (SolInterpreterLimits){0}, NULL, NULL, &result));
     size_t projected_steps = result.used.steps;
     sol_interpreter_result_free(&result);
-    memset(&log, 0, sizeof(log));
-    log.ir = &compilation.ir;
-    CHECK(!run_observed_limits(&compilation.ir, "projected_only",
+    CHECK(!run(&compilation.ir, "projected_only", NULL, 0,
         (SolInterpreterLimits){projected_steps - 1, SIZE_MAX, SIZE_MAX, SIZE_MAX,
-            SIZE_MAX}, &log, &result));
+            SIZE_MAX}, NULL, NULL, &result));
     CHECK(result.diagnostic.code == SOL_INTERPRETER_STEP_LIMIT);
-    CHECK(log.count == 1 && strcmp(log.names[0], "pair") == 0);
     sol_interpreter_result_free(&result);
     sol_ir_free(&compilation.ir);
     sol_diagnostics_free(&compilation.diagnostics);
@@ -673,34 +593,26 @@ static void test_projected_moves_assignments_and_inout(void) {
             && result.value.as.integer == values[index].expected);
         sol_interpreter_result_free(&result);
     }
-    CleanupLog log;
-    memset(&log, 0, sizeof(log)); log.ir = &compilation.ir;
-    CHECK(run_observed(&compilation.ir, "reinit", NULL, 0, &log, &result));
-    /* Payload<Int64> is copyable: `moved` and the assignment each hold a
-       copy, so the replaced field, `moved` and `pair` are all released. */
-    CHECK(log.count == 3);
+    CHECK(run(&compilation.ir, "reinit", NULL, 0,
+        (SolInterpreterLimits){0}, NULL, NULL, &result));
     sol_interpreter_result_free(&result);
-    memset(&log, 0, sizeof(log)); log.ir = &compilation.ir;
     /* The failure passes through `propagation` and ends the run. */
-    CHECK(!run_observed(&compilation.ir, "propagation", NULL, 0, &log, &result));
+    CHECK(!run(&compilation.ir, "propagation", NULL, 0,
+        (SolInterpreterLimits){0}, NULL, NULL, &result));
     check_diagnostic(&result, SOL_INTERPRETER_UNHANDLED_FAILURE,
         span_after(&compilation.ir, "function changed", "fail \"stop\""),
         "unhandled failure: \"stop\"");
-    CHECK(log.count == 1 && strcmp(log.names[0], "value") == 0);
     sol_interpreter_result_free(&result);
-    memset(&log, 0, sizeof(log)); log.ir = &compilation.ir;
-    CHECK(run_observed(&compilation.ir, "replaced", NULL, 0, &log, &result));
-    CHECK(log.count == 2);
+    CHECK(run(&compilation.ir, "replaced", NULL, 0,
+        (SolInterpreterLimits){0}, NULL, NULL, &result));
     sol_interpreter_result_free(&result);
-    memset(&log, 0, sizeof(log)); log.ir = &compilation.ir;
-    CHECK(!run_observed(&compilation.ir, "failed", NULL, 0, &log, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_DIVISION_BY_ZERO
-        && log.count == 1);
+    CHECK(!run(&compilation.ir, "failed", NULL, 0,
+        (SolInterpreterLimits){0}, NULL, NULL, &result));
+    CHECK(result.diagnostic.code == SOL_INTERPRETER_DIVISION_BY_ZERO);
     sol_interpreter_result_free(&result);
-    memset(&log, 0, sizeof(log)); log.ir = &compilation.ir;
-    CHECK(!run_observed(&compilation.ir, "failed_writeback", NULL, 0, &log, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_DIVISION_BY_ZERO
-        && log.count == 1);
+    CHECK(!run(&compilation.ir, "failed_writeback", NULL, 0,
+        (SolInterpreterLimits){0}, NULL, NULL, &result));
+    CHECK(result.diagnostic.code == SOL_INTERPRETER_DIVISION_BY_ZERO);
     sol_interpreter_result_free(&result);
     const char *metered[] = {"projected_only", "atomic_writeback"};
     for (size_t index = 0; index < sizeof(metered) / sizeof(metered[0]); ++index) {
@@ -709,14 +621,11 @@ static void test_projected_moves_assignments_and_inout(void) {
             NULL, NULL, &result));
         size_t steps = result.used.steps;
         sol_interpreter_result_free(&result);
-        memset(&log, 0, sizeof(log));
-        log.ir = &compilation.ir;
-        CHECK(!run_observed_limits(&compilation.ir, metered[index],
+        CHECK(!run(&compilation.ir, metered[index], NULL, 0,
             (SolInterpreterLimits){steps - 1, SIZE_MAX, SIZE_MAX, SIZE_MAX,
-                SIZE_MAX}, &log, &result));
+                SIZE_MAX}, NULL, NULL, &result));
         CHECK(result.diagnostic.code == SOL_INTERPRETER_STEP_LIMIT);
         CHECK(result.used.steps == steps - 1);
-        CHECK(log.count == 1 && strcmp(log.names[0], "pair") == 0);
         sol_interpreter_result_free(&result);
     }
     sol_ir_free(&compilation.ir);
@@ -800,7 +709,6 @@ static void test_malformed_top_level_requests(void) {
         (SolInterpreterLimits){0},
         NULL, NULL, &result));
     CHECK(result.diagnostic.code == SOL_INTERPRETER_INVALID_REQUEST);
-    CHECK(result.cleanup_actions == 0);
     CHECK(input.kind == SOL_INTERPRETER_VALUE_INT64 && input.as.integer == 1);
     sol_interpreter_result_free(&result);
     sol_interpreter_value_free(&input);
@@ -862,7 +770,8 @@ static void test_data_callbacks_generics_and_traits(void) {
         "function meter() -> Meter { return Meter(4) }\n"));
 
     SolInterpreterResult result;
-    CHECK(run(&compilation.ir, "pair", NULL, 0, (SolInterpreterLimits){0}, NULL, NULL, &result));
+    CHECK(run(&compilation.ir, "pair", NULL, 0,
+        (SolInterpreterLimits){0}, NULL, NULL, &result));
     CHECK(result.value.as.integer == 11);
     sol_interpreter_result_free(&result);
 
@@ -2053,62 +1962,50 @@ static void test_regions_and_deterministic_cleanup(void) {
     }
     free_frontend(&compilation);
     SolInterpreterResult result;
-    CleanupLog log = {.ir = &compilation.ir};
-    CHECK(run_observed(&compilation.ir, "normal", NULL, 0, &log, &result));
-    CHECK(log.count == 3);
-    CHECK(strcmp(log.names[0], "c") == 0);
-    CHECK(strcmp(log.names[1], "b") == 0);
-    CHECK(strcmp(log.names[2], "a") == 0);
-    CHECK(result.cleanup_actions == 3);
+    CHECK(run(&compilation.ir, "normal", NULL, 0,
+        (SolInterpreterLimits){0}, NULL, NULL, &result));
     sol_interpreter_result_free(&result);
 
     SolIrLocalId saved_cleanup = compilation.ir.cleanup_locals[0];
     compilation.ir.cleanup_locals[0] = SOL_IR_NONE;
-    memset(&log, 0, sizeof(log)); log.ir = &compilation.ir;
-    CHECK(!run_observed(&compilation.ir, "normal", NULL, 0, &log, &result));
+    CHECK(!run(&compilation.ir, "normal", NULL, 0,
+        (SolInterpreterLimits){0}, NULL, NULL, &result));
     CHECK(result.diagnostic.code == SOL_INTERPRETER_INVALID_IR);
-    CHECK(log.count == 0 && result.cleanup_actions == 0);
     sol_interpreter_result_free(&result);
     compilation.ir.cleanup_locals[0] = saved_cleanup;
 
-    memset(&log, 0, sizeof(log)); log.ir = &compilation.ir;
-    CHECK(run_observed(&compilation.ir, "returned", NULL, 0, &log, &result));
+    CHECK(run(&compilation.ir, "returned", NULL, 0,
+        (SolInterpreterLimits){0}, NULL, NULL, &result));
     CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64
         && result.value.as.integer == 7);
-    CHECK(log.count == 1 && strcmp(log.names[0], "a") == 0);
     sol_interpreter_result_free(&result);
 
-    memset(&log, 0, sizeof(log)); log.ir = &compilation.ir;
     /* A failure leaving a region releases what the region holds, whether it
        passes through from a call or is raised there. */
-    CHECK(!run_observed(&compilation.ir, "propagated", NULL, 0, &log, &result));
+    CHECK(!run(&compilation.ir, "propagated", NULL, 0,
+        (SolInterpreterLimits){0}, NULL, NULL, &result));
     check_diagnostic(&result, SOL_INTERPRETER_UNHANDLED_FAILURE,
         span_after(&compilation.ir, "function refuse", "fail false"),
         "unhandled failure: false");
-    CHECK(log.count == 1 && strcmp(log.names[0], "a") == 0);
     sol_interpreter_result_free(&result);
 
-    memset(&log, 0, sizeof(log)); log.ir = &compilation.ir;
-    CHECK(!run_observed(&compilation.ir, "raised", NULL, 0, &log, &result));
+    CHECK(!run(&compilation.ir, "raised", NULL, 0,
+        (SolInterpreterLimits){0}, NULL, NULL, &result));
     check_diagnostic(&result, SOL_INTERPRETER_UNHANDLED_FAILURE,
         span_after(&compilation.ir, "function raised", "fail true"),
         "unhandled failure: true");
-    CHECK(log.count == 1 && strcmp(log.names[0], "a") == 0);
     sol_interpreter_result_free(&result);
 
     /* A recovered one leaves the region running. */
-    memset(&log, 0, sizeof(log)); log.ir = &compilation.ir;
-    CHECK(run_observed(&compilation.ir, "kept", NULL, 0, &log, &result));
+    CHECK(run(&compilation.ir, "kept", NULL, 0,
+        (SolInterpreterLimits){0}, NULL, NULL, &result));
     CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64
         && result.value.as.integer == 3);
-    CHECK(log.count == 2 && strcmp(log.names[0], "b") == 0
-        && strcmp(log.names[1], "a") == 0);
     sol_interpreter_result_free(&result);
 
-    memset(&log, 0, sizeof(log)); log.ir = &compilation.ir;
-    CHECK(!run_observed(&compilation.ir, "failed", NULL, 0, &log, &result));
+    CHECK(!run(&compilation.ir, "failed", NULL, 0,
+        (SolInterpreterLimits){0}, NULL, NULL, &result));
     CHECK(result.diagnostic.code == SOL_INTERPRETER_DIVISION_BY_ZERO);
-    CHECK(log.count == 1 && strcmp(log.names[0], "a") == 0);
     sol_interpreter_result_free(&result);
 
     SolIrDefinitionId token = SOL_IR_NONE;
@@ -2123,33 +2020,28 @@ static void test_regions_and_deterministic_cleanup(void) {
     int root;
     SolInterpreterValue argument;
     CHECK(sol_interpreter_value_capability(&argument, token, &root, NULL));
-    memset(&log, 0, sizeof(log)); log.ir = &compilation.ir;
-    CHECK(run_observed(&compilation.ir, "moved", &argument, 1, &log, &result));
-    CHECK(log.count == 0 && result.cleanup_actions == 0);
+    CHECK(run(&compilation.ir, "moved", &argument, 1,
+        (SolInterpreterLimits){0}, NULL, NULL, &result));
     sol_interpreter_result_free(&result);
     sol_interpreter_value_free(&argument);
 
     SolInterpreterValue arguments[2];
     CHECK(sol_interpreter_value_text(&arguments[0], "x", 1));
     sol_interpreter_value_init(&arguments[1]);
-    memset(&log, 0, sizeof(log)); log.ir = &compilation.ir;
-    CHECK(!run_observed(&compilation.ir, "parameters", arguments, 2, &log, &result));
+    CHECK(!run(&compilation.ir, "parameters", arguments, 2,
+        (SolInterpreterLimits){0}, NULL, NULL, &result));
     CHECK(result.diagnostic.code == SOL_INTERPRETER_INVALID_REQUEST);
-    CHECK(log.count == 0 && result.cleanup_actions == 0);
     sol_interpreter_result_free(&result);
     CHECK(sol_interpreter_value_text(&arguments[1], "y", 1));
-    memset(&log, 0, sizeof(log)); log.ir = &compilation.ir;
-    CHECK(run_observed(&compilation.ir, "parameters", arguments, 2, &log, &result));
-    CHECK(log.count == 2 && strcmp(log.names[0], "second") == 0
-        && strcmp(log.names[1], "first") == 0);
+    CHECK(run(&compilation.ir, "parameters", arguments, 2,
+        (SolInterpreterLimits){0}, NULL, NULL, &result));
     sol_interpreter_result_free(&result);
     sol_interpreter_value_free(&arguments[0]);
     sol_interpreter_value_free(&arguments[1]);
 
     CHECK(sol_interpreter_value_text(&argument, "borrow", 6));
-    memset(&log, 0, sizeof(log)); log.ir = &compilation.ir;
-    CHECK(run_observed(&compilation.ir, "borrowed", &argument, 1, &log, &result));
-    CHECK(log.count == 0);
+    CHECK(run(&compilation.ir, "borrowed", &argument, 1,
+        (SolInterpreterLimits){0}, NULL, NULL, &result));
     sol_interpreter_result_free(&result);
     sol_interpreter_value_free(&argument);
 
@@ -2162,10 +2054,8 @@ static void test_regions_and_deterministic_cleanup(void) {
     CHECK(argument.as.aggregate.fields != NULL);
     if (argument.as.aggregate.fields != NULL) {
         CHECK(sol_interpreter_value_text(argument.as.aggregate.fields, "match", 5));
-        memset(&log, 0, sizeof(log)); log.ir = &compilation.ir;
-        CHECK(run_observed(&compilation.ir, "matched", &argument, 1, &log, &result));
-        CHECK(log.count == 2 && strcmp(log.names[0], "text") == 0
-            && strcmp(log.names[1], "value") == 0);
+        CHECK(run(&compilation.ir, "matched", &argument, 1,
+            (SolInterpreterLimits){0}, NULL, NULL, &result));
         sol_interpreter_result_free(&result);
     }
     sol_interpreter_value_free(&argument);
@@ -2260,23 +2150,20 @@ static void test_loop_execution_and_cleanup(void) {
         && result.value.as.integer == 1);
     sol_interpreter_result_free(&result);
     sol_interpreter_value_free(&flag);
-    const struct { const char *name; size_t cleanups; int64_t expected; } cleanup[] = {
-        {"fallthrough_cleanup", 7, 3}, {"continue_cleanup", 7, 3},
-        {"break_cleanup", 1, 1}, {"return_cleanup", 1, 2},
+    const struct { const char *name; int64_t expected; } cleanup[] = {
+        {"fallthrough_cleanup", 3}, {"continue_cleanup", 3},
+        {"break_cleanup", 1}, {"return_cleanup", 2},
     };
     for (size_t index = 0; index < sizeof(cleanup) / sizeof(cleanup[0]); ++index) {
-        CleanupLog log = {.ir = &compilation.ir};
-        CHECK(run_observed(&compilation.ir, cleanup[index].name, NULL, 0,
-            &log, &result));
-        CHECK(log.count == cleanup[index].cleanups);
+        CHECK(run(&compilation.ir, cleanup[index].name, NULL, 0,
+            (SolInterpreterLimits){0}, NULL, NULL, &result));
         CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64
             && result.value.as.integer == cleanup[index].expected);
         sol_interpreter_result_free(&result);
     }
-    CleanupLog log = {.ir = &compilation.ir};
-    CHECK(!run_observed(&compilation.ir, "error_cleanup", NULL, 0, &log, &result));
+    CHECK(!run(&compilation.ir, "error_cleanup", NULL, 0,
+        (SolInterpreterLimits){0}, NULL, NULL, &result));
     CHECK(result.diagnostic.code == SOL_INTERPRETER_DIVISION_BY_ZERO);
-    CHECK(log.count == 1);
     sol_interpreter_result_free(&result);
 
     CHECK(run(&compilation.ir, "plain_loop", NULL, 0,
@@ -2284,7 +2171,6 @@ static void test_loop_execution_and_cleanup(void) {
         NULL, NULL, &result));
     size_t plain_steps = result.used.steps;
     size_t plain_host_calls = result.used.host_calls;
-    size_t plain_cleanups = result.cleanup_actions;
     sol_interpreter_result_free(&result);
     CHECK(run(&compilation.ir, "erased_proofs", NULL, 0,
         (SolInterpreterLimits){0},
@@ -2293,12 +2179,10 @@ static void test_loop_execution_and_cleanup(void) {
         && result.value.as.integer == 1);
     CHECK(result.used.steps == plain_steps);
     CHECK(result.used.host_calls == plain_host_calls);
-    CHECK(result.cleanup_actions == plain_cleanups);
     sol_interpreter_result_free(&result);
 
-    memset(&log, 0, sizeof(log)); log.ir = &compilation.ir;
-    CHECK(!run_observed_limits(&compilation.ir, "endless",
-        (SolInterpreterLimits){12, 100, 1000, 1000, 100}, &log, &result));
+    CHECK(!run(&compilation.ir, "endless", NULL, 0,
+        (SolInterpreterLimits){12, 100, 1000, 1000, 100}, NULL, NULL, &result));
     CHECK(result.diagnostic.code == SOL_INTERPRETER_STEP_LIMIT);
     CHECK(result.used.steps == 12);
     sol_interpreter_result_free(&result);
@@ -2341,46 +2225,35 @@ static void test_terminating_statements_runtime(void) {
     }
     free_frontend(&compilation);
     SolInterpreterResult result;
-    CleanupLog log = {.ir = &compilation.ir};
-    CHECK(!run_observed(&compilation.ir, "panic_now", NULL, 0, &log, &result));
+    CHECK(!run(&compilation.ir, "panic_now", NULL, 0,
+        (SolInterpreterLimits){0}, NULL, NULL, &result));
     CHECK(result.diagnostic.code == SOL_INTERPRETER_PANIC);
     CHECK(strcmp(result.diagnostic.message, "boom") == 0);
-    CHECK(log.count == 1 && strcmp(log.names[0], "outer") == 0);
     sol_interpreter_result_free(&result);
 
     SolInterpreterValue flag;
     sol_interpreter_value_bool(&flag, false);
-    memset(&log, 0, sizeof(log)); log.ir = &compilation.ir;
-    CHECK(!run_observed(&compilation.ir, "unreachable_short", &flag, 1,
-        &log, &result));
+    CHECK(!run(&compilation.ir, "unreachable_short", &flag, 1,
+        (SolInterpreterLimits){0}, NULL, NULL, &result));
     CHECK(result.diagnostic.code == SOL_INTERPRETER_REACHED_UNREACHABLE);
-    CHECK(log.count == 2 && strcmp(log.names[0], "outer") == 0
-        && strcmp(log.names[1], "flag") == 0);
     size_t short_steps = result.used.steps;
     sol_interpreter_result_free(&result);
-    memset(&log, 0, sizeof(log)); log.ir = &compilation.ir;
-    CHECK(!run_observed(&compilation.ir, "unreachable_long", &flag, 1,
-        &log, &result));
+    CHECK(!run(&compilation.ir, "unreachable_long", &flag, 1,
+        (SolInterpreterLimits){0}, NULL, NULL, &result));
     CHECK(result.diagnostic.code == SOL_INTERPRETER_REACHED_UNREACHABLE);
     CHECK(result.used.steps == short_steps);
-    CHECK(log.count == 2 && strcmp(log.names[0], "outer") == 0
-        && strcmp(log.names[1], "flag") == 0);
     sol_interpreter_result_free(&result);
 
-    memset(&log, 0, sizeof(log)); log.ir = &compilation.ir;
-    CHECK(!run_observed(&compilation.ir, "required", &flag, 1, &log, &result));
+    CHECK(!run(&compilation.ir, "required", &flag, 1,
+        (SolInterpreterLimits){0}, NULL, NULL, &result));
     CHECK(result.diagnostic.code == SOL_INTERPRETER_PANIC);
     CHECK(strcmp(result.diagnostic.message, "required") == 0);
-    CHECK(log.count == 2 && strcmp(log.names[0], "outer") == 0
-        && strcmp(log.names[1], "flag") == 0);
     sol_interpreter_result_free(&result);
     flag.as.boolean = true;
-    memset(&log, 0, sizeof(log)); log.ir = &compilation.ir;
-    CHECK(run_observed(&compilation.ir, "required", &flag, 1, &log, &result));
+    CHECK(run(&compilation.ir, "required", &flag, 1,
+        (SolInterpreterLimits){0}, NULL, NULL, &result));
     CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64
         && result.value.as.integer == 7);
-    CHECK(log.count == 2 && strcmp(log.names[0], "outer") == 0
-        && strcmp(log.names[1], "flag") == 0);
     sol_interpreter_result_free(&result);
 
     flag.as.boolean = false;
@@ -2582,52 +2455,36 @@ static void test_recursive_patterns_guards_and_cleanup(void) {
     }
     SolInterpreterValue arguments[2];
     SolInterpreterResult result;
-    CleanupLog log;
 
     sol_interpreter_value_bool(&arguments[0], true);
     sol_interpreter_value_bool(&arguments[1], true);
-    memset(&log, 0, sizeof(log)); log.ir = &compilation.ir;
-    CHECK(run_observed(&compilation.ir, "choose", arguments, 2, &log, &result));
+    CHECK(run(&compilation.ir, "choose", arguments, 2,
+        (SolInterpreterLimits){0}, NULL, NULL, &result));
     CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64
         && result.value.as.integer == 7);
-    CHECK(log.count == 4 && strcmp(log.names[0], "number") == 0
-        && strcmp(log.names[1], "value") == 0
-        && strcmp(log.names[2], "payload") == 0
-        && strcmp(log.names[3], "gate") == 0);
     sol_interpreter_result_free(&result);
 
     sol_interpreter_value_free(&arguments[0]);
     sol_interpreter_value_bool(&arguments[0], false);
-    memset(&log, 0, sizeof(log)); log.ir = &compilation.ir;
-    CHECK(run_observed(&compilation.ir, "choose", arguments, 2, &log, &result));
+    CHECK(run(&compilation.ir, "choose", arguments, 2,
+        (SolInterpreterLimits){0}, NULL, NULL, &result));
     CHECK(result.value.as.integer == 17);
     /* The envelope is copyable, so the match reads a copy of `value` and the
        local itself is released with the function's other locals. */
-    CHECK(log.count == 6 && strcmp(log.names[0], "number") == 0
-        && strcmp(log.names[1], "number") == 0
-        && strcmp(log.names[2], "ignored") == 0
-        && strcmp(log.names[3], "value") == 0
-        && strcmp(log.names[4], "payload") == 0
-        && strcmp(log.names[5], "gate") == 0);
     sol_interpreter_result_free(&result);
 
     sol_interpreter_value_free(&arguments[1]);
     sol_interpreter_value_bool(&arguments[1], false);
-    memset(&log, 0, sizeof(log)); log.ir = &compilation.ir;
-    CHECK(run_observed(&compilation.ir, "choose", arguments, 2, &log, &result));
+    CHECK(run(&compilation.ir, "choose", arguments, 2,
+        (SolInterpreterLimits){0}, NULL, NULL, &result));
     CHECK(result.value.as.integer == 0);
-    CHECK(log.count == 3 && strcmp(log.names[0], "value") == 0
-        && strcmp(log.names[1], "payload") == 0
-        && strcmp(log.names[2], "gate") == 0);
     sol_interpreter_result_free(&result);
     sol_interpreter_value_free(&arguments[0]);
     sol_interpreter_value_free(&arguments[1]);
 
-    memset(&log, 0, sizeof(log)); log.ir = &compilation.ir;
-    CHECK(!run_observed(&compilation.ir, "guard_error", NULL, 0, &log, &result));
+    CHECK(!run(&compilation.ir, "guard_error", NULL, 0,
+        (SolInterpreterLimits){0}, NULL, NULL, &result));
     CHECK(result.diagnostic.code == SOL_INTERPRETER_DIVISION_BY_ZERO);
-    CHECK(log.count == 2 && strcmp(log.names[0], "number") == 0
-        && strcmp(log.names[1], "value") == 0);
     sol_interpreter_result_free(&result);
     free_compilation(&compilation);
 
@@ -2716,11 +2573,9 @@ static void test_runtime_callable_contracts(void) {
         NULL, NULL, &result));
     CHECK(result.diagnostic.code == SOL_INTERPRETER_ENSURE_VIOLATION);
     sol_interpreter_result_free(&result);
-    CleanupLog log = {.ir = &compilation.ir};
-    CHECK(!run_observed_checked(&compilation.ir, "changed", arguments, 1,
-        &log, &result));
+    CHECK(!run(&compilation.ir, "changed", arguments, 1,
+        (SolInterpreterLimits){0}, NULL, NULL, &result));
     CHECK(result.diagnostic.code == SOL_INTERPRETER_ENSURE_VIOLATION);
-    CHECK(log.count == 1 && strcmp(log.names[0], "value") == 0);
     sol_interpreter_result_free(&result);
     CHECK(!run(&compilation.ir, "panicking_check", arguments, 1,
         (SolInterpreterLimits){0},

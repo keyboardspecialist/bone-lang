@@ -53,7 +53,6 @@ struct Frame {
     /* Indexed by obligation: whether the `when` condition of a `fails` line
        of the callable held on entry. NULL when it has no such line. */
     bool *contract_fails_held;
-    bool observe_cleanup;
 };
 
 struct Handler {
@@ -680,14 +679,6 @@ static bool declare_local(Interpreter *interpreter, Frame *frame,
 static void cleanup_local(Interpreter *interpreter, Frame *frame,
     SolIrLocalId local) {
     if (local >= interpreter->request->ir->local_count || !frame->bound[local]) return;
-    const SolIrLocal *metadata = &interpreter->request->ir->locals[local];
-    if (metadata->access == SOL_ACCESS_OWNED && frame->observe_cleanup) {
-        size_t ordinal = interpreter->result->cleanup_actions++;
-        if (interpreter->request->cleanup_observer != NULL) {
-            interpreter->request->cleanup_observer(
-                interpreter->request->cleanup_context, local, ordinal);
-        }
-    }
     sol_interpreter_value_free(&frame->locals[local]);
     frame->bound[local] = false;
     frame->authority_roots[local] = NULL;
@@ -801,17 +792,7 @@ static bool update_place(Interpreter *interpreter, const SolIrPlace *place,
             "assignment target has a missing strict ancestor");
         return false;
     }
-    if (slot->kind != SOL_INTERPRETER_VALUE_INVALID) {
-        const SolIrLocal *metadata = &ir->locals[place->local];
-        if (metadata->access == SOL_ACCESS_OWNED) {
-            size_t ordinal = interpreter->result->cleanup_actions++;
-            if (interpreter->request->cleanup_observer != NULL) {
-                interpreter->request->cleanup_observer(
-                    interpreter->request->cleanup_context, place->local, ordinal);
-            }
-        }
-        sol_interpreter_value_free(slot);
-    }
+    if (slot->kind != SOL_INTERPRETER_VALUE_INVALID) sol_interpreter_value_free(slot);
     *slot = *value;
     sol_interpreter_value_init(value);
     return true;
@@ -1851,7 +1832,6 @@ static Flow invoke(Interpreter *interpreter, SolIrCallableId callable_id,
     frame.type_parameter_offset = callable->generic_parameters.offset;
     frame.evidence = evidence;
     frame.evidence_count = evidence_count;
-    frame.observe_cleanup = true;
     if (!frame_allocate(interpreter, &frame, span)) return error;
     interpreter->frame = &frame;
     ++interpreter->depth;

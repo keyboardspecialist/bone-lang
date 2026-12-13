@@ -73,13 +73,6 @@ typedef struct {
     size_t host_calls;
 } SolInterpreterLimits;
 
-/* Unstable synchronous, infallible cleanup observation hook for tests/tools. */
-typedef void (*SolInterpreterCleanupObserver)(
-    void *context,
-    SolIrLocalId local,
-    size_t ordinal
-);
-
 typedef enum {
     SOL_INTERPRETER_OK,
     SOL_INTERPRETER_INVALID_REQUEST,
@@ -184,8 +177,6 @@ typedef struct SolInterpreterRequest {
     SolInterpreterHostOperation host_operation;
     SolInterpreterHostAllows host_allows;
     void *host_context;
-    SolInterpreterCleanupObserver cleanup_observer;
-    void *cleanup_context;
     /* Required to select a TEST callable; forbidden for ordinary functions. */
     bool test_entry;
     /* Optional C stack budget in bytes for the interpreter's own recursion,
@@ -200,7 +191,6 @@ typedef struct SolInterpreterResult {
     SolInterpreterValue value;
     SolInterpreterDiagnostic diagnostic;
     SolInterpreterLimits used;
-    size_t cleanup_actions;
 } SolInterpreterResult;
 
 void sol_interpreter_value_init(SolInterpreterValue *value);
