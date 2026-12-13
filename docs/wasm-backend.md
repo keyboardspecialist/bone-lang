@@ -25,7 +25,7 @@ source → check → SolIr ──► interpreter            (sol run, sol test)
 
 ## Instances
 
-Generic callables are monomorphised. The unit of emission is an *instance*: a
+Generic callables are monomorphized. The unit of emission is an *instance*: a
 callable plus a concrete type-argument list. Emission starts from the entry
 point and follows calls with a worklist; each instance is emitted once. Trait
 method calls are resolved statically from the dispatch evidence recorded in the

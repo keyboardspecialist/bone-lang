@@ -2,7 +2,7 @@
 
 The Wasm backend is optional. It uses two libraries through their C APIs:
 
-- **Binaryen 129** builds, validates and serialises modules.
+- **Binaryen 129** builds, validates and serializes modules.
 - **Wasmtime 49.0.1** executes modules (`sol run --wasm`, tests).
 
 Both versions are checked exactly at configure time.

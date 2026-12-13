@@ -85,7 +85,7 @@ Programs to read:
 | Values | `Int64`, `Bool`, `Text` (literals and equality only), `()`, records, enums, tuples, distinct and refined types, `Option`, `Result` |
 | Control | `if`, `match` with exhaustive nested patterns and guards, `while`, `loop`, `?` propagation, `panic`, `require` |
 | Abstraction | first-order generics, traits with one bound per parameter, function values as callbacks |
-| Ownership | moves, `borrow` and `inout` parameters, partial moves, definite initialisation |
+| Ownership | moves, `borrow` and `inout` parameters, partial moves, definite initialization |
 | Effects | inferred and declared effect rows, capability provenance, lexical handlers |
 | Contracts | `requires`, `ensures`, `old`, refinement predicates, all checked at run time |
 | Hosting | console output, program arguments, explicit configuration values |
