@@ -15,7 +15,7 @@ describes the case format; `wasm-unsupported.txt` lists what is still missing).
 
 There is no intermediate IR between `SolIr` and Binaryen. Sol's control flow is
 structured (`if`, `match`, `while`, `loop`, `break`, `continue`, `return`,
-`?`), so it maps directly onto Wasm blocks and loops.
+`fail`, `try`), so it maps directly onto Wasm blocks and loops.
 
 ```text
 source → check → SolIr ──► interpreter            (sol run, sol test)
@@ -214,7 +214,8 @@ operation's body runs as an ordinary call, or the import is called. Installed
 handlers form a linked list of heap nodes `[outer][source operation][root]
 [provider][provider dispatch index]` headed by a global. A `handle` expression
 pushes a node for the dynamic extent of its body and pops it on every way out
-(`return`, `?`, `break` and `continue` restore the list before branching). When
+(`return`, `fail`, a failed call, `break` and `continue` restore the list
+before branching). When
 a handler or the host serves an operation, the dispatch function checks the
 operation's own `requires` and `ensures` around it.
 
