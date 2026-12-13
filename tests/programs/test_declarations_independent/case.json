@@ -1,0 +1,25 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "human",
+      "command": "test",
+      "status": 1,
+      "stderr": ""
+    },
+    {
+      "name": "json",
+      "command": "test",
+      "json": true,
+      "status": 1,
+      "stderr": ""
+    },
+    {
+      "name": "shallow",
+      "command": "test",
+      "max_depth": 5,
+      "status": 1,
+      "stderr": ""
+    }
+  ]
+}

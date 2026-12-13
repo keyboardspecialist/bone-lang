@@ -186,7 +186,9 @@ accept and reject the same entry points.
   support yet is a compile-time `SOL-WASM-001` diagnostic.
 - `sol test --wasm …` runs authored tests through the backend: one module
   exports every test (as `test:<callable id>`, since labels are free text),
-  and each is called in turn with the output `sol test` would print.
+  is compiled and instantiated once, and each test is called in turn on that
+  instance with the output `sol test` would print. Tests stay independent
+  because every exported call resets the module's state.
 
 The backend is available when the compiler is built with
 `SOL_ENABLE_WASM_BACKEND=ON` (Binaryen builds the module, Wasmtime executes it;
