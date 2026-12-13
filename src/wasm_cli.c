@@ -577,7 +577,7 @@ static bool execute(const SolWasmCliProgram *program, SolWasmHostInstance **inst
         result->diagnostic.code = SOL_INTERPRETER_INTERNAL_INVARIANT;
         sol_interpreter_diagnostic_locate(ir, entry_span, &result->diagnostic);
         (void)snprintf(result->diagnostic.message, sizeof(result->diagnostic.message),
-            "Wasm backend: %s", outcome.error);
+            "Wasm backend: %.177s", outcome.error);
     }
     sol_wasm_host_outcome_free(&outcome);
     free(imports);
