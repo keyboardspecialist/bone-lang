@@ -3,50 +3,35 @@
   "runs": [
     {
       "name": "none",
-      "i64": [
-        0,
-        0
-      ],
+      "i64": [0, 0],
       "status": 0,
       "stdout": "10001\n",
       "stderr": ""
     },
     {
       "name": "different_errors",
-      "i64": [
-        1,
-        2
-      ],
+      "i64": [1, 2],
       "status": 0,
       "stdout": "10\n",
       "stderr": ""
     },
     {
       "name": "same_error_payload",
-      "i64": [
-        2,
-        2
-      ],
+      "i64": [2, 2],
       "status": 0,
       "stdout": "10111\n",
       "stderr": ""
     },
     {
       "name": "ok_payload",
-      "i64": [
-        5,
-        5
-      ],
+      "i64": [5, 5],
       "status": 0,
       "stdout": "11011\n",
       "stderr": ""
     },
     {
       "name": "ok_payload_differs",
-      "i64": [
-        5,
-        6
-      ],
+      "i64": [5, 6],
       "status": 0,
       "stdout": "1010\n",
       "stderr": ""

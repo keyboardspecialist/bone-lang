@@ -3,50 +3,35 @@
   "runs": [
     {
       "name": "number",
-      "i64": [
-        0,
-        5
-      ],
+      "i64": [0, 5],
       "status": 0,
       "stdout": "1101\n",
       "stderr": ""
     },
     {
       "name": "word_ignores_value",
-      "i64": [
-        1,
-        5
-      ],
+      "i64": [1, 5],
       "status": 0,
       "stdout": "1111\n",
       "stderr": ""
     },
     {
       "name": "pair_bool_changes",
-      "i64": [
-        2,
-        0
-      ],
+      "i64": [2, 0],
       "status": 0,
       "stdout": "1101\n",
       "stderr": ""
     },
     {
       "name": "pair",
-      "i64": [
-        2,
-        5
-      ],
+      "i64": [2, 5],
       "status": 0,
       "stdout": "1101\n",
       "stderr": ""
     },
     {
       "name": "end",
-      "i64": [
-        3,
-        5
-      ],
+      "i64": [3, 5],
       "status": 0,
       "stdout": "1011\n",
       "stderr": ""

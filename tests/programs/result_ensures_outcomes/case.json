@@ -3,40 +3,28 @@
   "runs": [
     {
       "name": "success_clause_holds",
-      "i64": [
-        10,
-        0
-      ],
+      "i64": [10, 0],
       "status": 0,
       "stdout": "11\n",
       "stderr": ""
     },
     {
       "name": "success_clause_violated",
-      "i64": [
-        10,
-        1
-      ],
+      "i64": [10, 1],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] result_ensures_outcomes/main.sol:9:16: ensures contract was not satisfied\n"
     },
     {
       "name": "failure_clause_holds",
-      "i64": [
-        10,
-        2
-      ],
+      "i64": [10, 2],
       "status": 0,
       "stdout": "-1\n",
       "stderr": ""
     },
     {
       "name": "failure_clause_violated",
-      "i64": [
-        500,
-        2
-      ],
+      "i64": [500, 2],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] result_ensures_outcomes/main.sol:10:16: ensures contract was not satisfied\n"

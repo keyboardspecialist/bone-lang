@@ -3,30 +3,21 @@
   "runs": [
     {
       "name": "runs_to_stop",
-      "i64": [
-        10,
-        1000
-      ],
+      "i64": [10, 1000],
       "status": 0,
       "stdout": "27\n",
       "stderr": ""
     },
     {
       "name": "returns_from_loop",
-      "i64": [
-        10,
-        10
-      ],
+      "i64": [10, 10],
       "status": 0,
       "stdout": "-12\n",
       "stderr": ""
     },
     {
       "name": "stops_at_once",
-      "i64": [
-        0,
-        0
-      ],
+      "i64": [0, 0],
       "status": 0,
       "stdout": "0\n",
       "stderr": ""

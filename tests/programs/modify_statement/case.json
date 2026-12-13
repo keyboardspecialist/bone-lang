@@ -3,20 +3,14 @@
   "runs": [
     {
       "name": "modify_scopes",
-      "i64": [
-        3,
-        4
-      ],
+      "i64": [3, 4],
       "status": 0,
       "stdout": "703\n",
       "stderr": ""
     },
     {
       "name": "overflow_inside_modify",
-      "i64": [
-        9223372036854775807,
-        1
-      ],
+      "i64": [9223372036854775807, 1],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] modify_statement/main.sol:16:9: checked Int64 arithmetic overflow\n"

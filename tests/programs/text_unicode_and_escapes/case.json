@@ -3,10 +3,7 @@
   "runs": [
     {
       "name": "bytewise",
-      "i64": [
-        0,
-        0
-      ],
+      "i64": [0, 0],
       "status": 0,
       "stdout": "1010\n",
       "stderr": ""

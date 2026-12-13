@@ -3,20 +3,14 @@
   "runs": [
     {
       "name": "element_updates",
-      "i64": [
-        1,
-        2
-      ],
+      "i64": [1, 2],
       "status": 0,
       "stdout": "610219\n",
       "stderr": ""
     },
     {
       "name": "compound_overflow",
-      "i64": [
-        9223372036854775800,
-        2
-      ],
+      "i64": [9223372036854775800, 2],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] tuple_assignment/main.sol:7:5: checked Int64 arithmetic overflow\n"

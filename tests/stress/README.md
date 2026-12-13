@@ -16,17 +16,15 @@ python3 tests/stress/run_stress.py \
   --work-dir build-release/stress
 ```
 
-Generation (1000 declarations /250 tests /128 files), digest verification,
-compiler invocation and expected-summary verification report flushed phases on
-stderr. The shared supervisor streams both child streams immediately, keeps exact
-file-backed captures for bounded-memory substring checks, and emits honest 1s
-liveness when the compiler is opaque. Sanitizer environment is inherited; locale
-remains C. No generator, count, digest or expected summary is changed by logging.
+The runner generates 1000 declarations, 250 tests, and a 128-file package, checks
+each generated SHA-256 against the baseline, runs `sol` on each workload with the
+baseline ceiling as a timeout, and checks the expected summary line. Compiler
+stdout is spooled to a temporary file; stderr is passed through. The locale is
+forced to C; any sanitizer environment is inherited.
 
-`--print-hashes` still writes **only JSON to stdout**, with generation progress on
-stderr. For one bounded diagnostic case, add `--case generic_chain` (or
-`validated_tests` /`package`); this is explicitly PARTIAL, with other cases unrun.
-The default continues to generate and run all three unchanged workloads.
+`--print-hashes` writes only the generated hashes as JSON to stdout. To run one
+workload while diagnosing, add `--case generic_chain` (or `validated_tests` /
+`package`); the default runs all three.
 
 Baseline hash or threshold changes require review and an explanation of the changed
 generator, semantics, or expected host performance.

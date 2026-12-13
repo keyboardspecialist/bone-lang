@@ -4,19 +4,11 @@ import hashlib
 import json
 import os
 import shutil
+import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "support"))
-import run_with_progress as supervisor
-
-
-def phase(name, completed=0, total=None, unit="case", event="phase"):
-    print("SOL_TEST_PROGRESS\tevent=" + event + "\ttest=stress\tphase=" + name
-          + "\tcompleted=" + str(completed) + "\tunit=" + unit
-          + ("\ttotal=" + str(total) if total is not None else ""),
-          file=sys.stderr, flush=True)
 
 
 def contains(stream, expected):
@@ -79,15 +71,9 @@ def generate(root: Path, baseline: dict) -> dict[str, tuple[Path, str, list[str]
     generic = baseline["generic_chain"]
     tests = baseline["validated_tests"]
     package = baseline["package"]
-    phase("generate-generic-chain", total=generic["count"], unit="declaration")
     generic_path, generic_hash = write_generic_chain(root, generic["count"])
-    phase("generate-generic-chain", generic["count"], generic["count"], "declaration", "phase_done")
-    phase("generate-validated-tests", total=tests["count"], unit="test")
     tests_path, tests_hash = write_validated_tests(root, tests["count"])
-    phase("generate-validated-tests", tests["count"], tests["count"], "test", "phase_done")
-    phase("generate-package", total=package["count"], unit="file")
     package_path, package_hash = write_package(root, package["count"])
-    phase("generate-package", package["count"], package["count"], "file", "phase_done")
     return {
         "generic_chain": (
             generic_path,
@@ -133,23 +119,29 @@ def main() -> int:
     for name, (path, digest, command, expected) in cases.items():
         if arguments.case is not None and name != arguments.case:
             continue
-        phase(name + ":digest-verify")
         expected_digest = baseline[name]["sha256"]
         if digest != expected_digest:
             raise SystemExit(f"{name}: generated SHA-256 {digest} != {expected_digest}")
+        limit = baseline[name]["max_seconds"]
         started = time.monotonic()
-        phase(name + ":command")
-        with supervisor.run([str(arguments.sol), *command, str(path)], name="stress:" + name,
-                            timeout=baseline[name]["max_seconds"], env=environment,
-                            capture=True) as result:
+        # stdout is spooled to disk so a runaway compiler cannot exhaust memory;
+        # stderr goes straight to ours. The baseline ceiling is a hard deadline.
+        with tempfile.TemporaryFile() as captured:
+            try:
+                result = subprocess.run([str(arguments.sol), *command, str(path)],
+                                        stdin=subprocess.DEVNULL, stdout=captured,
+                                        env=environment, timeout=limit)
+            except subprocess.TimeoutExpired:
+                raise SystemExit(f"{name}: timed out after {limit}s")
             elapsed = time.monotonic() - started
-            phase(name + ":expected-summary-verify")
-            if result.returncode != 0 or not contains(result.stdout, expected):
-                raise SystemExit(f"{name}: failed ({result.returncode}, {result.outcome}); "
-                                 "exact output streamed above; expected " + repr(expected))
-        if arguments.enforce_time and elapsed > baseline[name]["max_seconds"]:
+            captured.seek(0)
+            if result.returncode != 0 or not contains(captured, expected):
+                captured.seek(0)
+                sys.stderr.buffer.write(captured.read(65536))
+                raise SystemExit(f"{name}: failed (exit {result.returncode}); "
+                                 "expected " + repr(expected))
+        if arguments.enforce_time and elapsed > limit:
             raise SystemExit(f"{name}: {elapsed:.3f}s exceeded baseline")
-        phase(name + ":done", 1, 1, event="phase_done")
         print(f"{name}: {elapsed:.3f}s sha256={digest}", flush=True)
     if arguments.case is not None:
         print("stress: PARTIAL diagnostic single case; other cases NOT_RUN_SELECTION", file=sys.stderr, flush=True)

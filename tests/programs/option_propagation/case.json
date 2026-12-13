@@ -3,40 +3,28 @@
   "runs": [
     {
       "name": "both_steps_succeed",
-      "i64": [
-        8,
-        2
-      ],
+      "i64": [8, 2],
       "status": 0,
       "stdout": "100\n",
       "stderr": ""
     },
     {
       "name": "second_step_is_none",
-      "i64": [
-        6,
-        0
-      ],
+      "i64": [6, 0],
       "status": 0,
       "stdout": "-1\n",
       "stderr": ""
     },
     {
       "name": "first_step_is_none",
-      "i64": [
-        3,
-        0
-      ],
+      "i64": [3, 0],
       "status": 0,
       "stdout": "-1\n",
       "stderr": ""
     },
     {
       "name": "zero",
-      "i64": [
-        0,
-        5
-      ],
+      "i64": [0, 5],
       "status": 0,
       "stdout": "0\n",
       "stderr": ""

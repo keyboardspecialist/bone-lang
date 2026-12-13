@@ -3,60 +3,42 @@
   "runs": [
     {
       "name": "both_hold",
-      "i64": [
-        50,
-        10
-      ],
+      "i64": [50, 10],
       "status": 0,
       "stdout": "1\n",
       "stderr": ""
     },
     {
       "name": "first_predicate_fails",
-      "i64": [
-        101,
-        10
-      ],
+      "i64": [101, 10],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-REFINEMENT-VIOLATION] refined_types/main.sol:3:36: refined type predicate was not satisfied\n"
     },
     {
       "name": "first_predicate_fails_low",
-      "i64": [
-        -1,
-        10
-      ],
+      "i64": [-1, 10],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-REFINEMENT-VIOLATION] refined_types/main.sol:3:36: refined type predicate was not satisfied\n"
     },
     {
       "name": "helper_predicate_fails",
-      "i64": [
-        50,
-        11
-      ],
+      "i64": [50, 11],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-REFINEMENT-VIOLATION] refined_types/main.sol:9:40: refined type predicate was not satisfied\n"
     },
     {
       "name": "second_conjunct_fails",
-      "i64": [
-        50,
-        102
-      ],
+      "i64": [50, 102],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-REFINEMENT-VIOLATION] refined_types/main.sol:9:40: refined type predicate was not satisfied\n"
     },
     {
       "name": "first_predicate_fails_json",
-      "i64": [
-        101,
-        10
-      ],
+      "i64": [101, 10],
       "json": true,
       "status": 1,
       "stdout": "{\"schema\":\"sol.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"SOL-RUNTIME-REFINEMENT-VIOLATION\",\"message\":\"refined type predicate was not satisfied\",\"path\":\"refined_types/main.sol\",\"offset\":66}}\n",

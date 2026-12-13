@@ -1,5 +1,6 @@
 /build/
 /build-*/
+/.deps/
 /Testing/
 /.DS_Store
 *.dSYM/

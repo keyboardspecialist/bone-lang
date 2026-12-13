@@ -3,40 +3,28 @@
   "runs": [
     {
       "name": "both",
-      "i64": [
-        1,
-        1
-      ],
+      "i64": [1, 1],
       "status": 0,
       "stdout": "23\n",
       "stderr": ""
     },
     {
       "name": "first",
-      "i64": [
-        1,
-        0
-      ],
+      "i64": [1, 0],
       "status": 0,
       "stdout": "12\n",
       "stderr": ""
     },
     {
       "name": "second",
-      "i64": [
-        0,
-        1
-      ],
+      "i64": [0, 1],
       "status": 0,
       "stdout": "21\n",
       "stderr": ""
     },
     {
       "name": "neither",
-      "i64": [
-        0,
-        0
-      ],
+      "i64": [0, 0],
       "status": 0,
       "stdout": "20\n",
       "stderr": ""
