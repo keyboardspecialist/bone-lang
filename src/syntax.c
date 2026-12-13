@@ -294,8 +294,7 @@ static bool sol_structure_statements(
                 || current->kind == SOL_STATEMENT_VAR)
             && (!sol_structure_name_valid(validator, current->as.let_statement.name)
                 || (current->kind == SOL_STATEMENT_LET
-                    && (current->as.let_statement.value == SOL_AST_NONE
-                        || current->as.let_statement.type_id != SOL_AST_NONE))
+                    && current->as.let_statement.value == SOL_AST_NONE)
                 || (current->kind == SOL_STATEMENT_VAR
                     && ((current->as.let_statement.value == SOL_AST_NONE)
                         == (current->as.let_statement.type_id == SOL_AST_NONE)))

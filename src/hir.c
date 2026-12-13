@@ -995,7 +995,9 @@ static bool sol_resolver_validate(SolResolver *resolver) {
                 && !sol_span_valid(resolver->source, statement->as.let_statement.name))
             || (binding && (uninitialized
                     ? statement->as.let_statement.type_id >= syntax->type_count
-                    : statement->as.let_statement.type_id != SOL_AST_NONE))
+                    : statement->as.let_statement.type_id != SOL_AST_NONE
+                        && (statement->kind != SOL_STATEMENT_LET
+                            || statement->as.let_statement.type_id >= syntax->type_count)))
             || (uninitialized && statement->kind != SOL_STATEMENT_VAR)
             || (statement->kind == SOL_STATEMENT_ASSIGNMENT
                 && (statement->as.assignment.target >= syntax->expression_count

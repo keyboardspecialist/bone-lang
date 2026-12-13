@@ -1,0 +1,9 @@
+generic_inference_rejected/main.sol:19:19: error[SOL-TYPE-016]: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
+generic_inference_rejected/main.sol:20:16: error[SOL-TYPE-016]: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
+generic_inference_rejected/main.sol:21:30: error[SOL-TYPE-016]: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
+generic_inference_rejected/main.sol:22:41: error[SOL-TYPE-016]: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
+generic_inference_rejected/main.sol:23:28: error[SOL-TYPE-016]: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
+generic_inference_rejected/main.sol:23:19: error[SOL-TYPE-018]: generic call has an uninferred type argument
+generic_inference_rejected/main.sol:24:48: error[SOL-TYPE-014]: enum constructor payload has the wrong type
+generic_inference_rejected/main.sol:25:8: error[SOL-TYPE-016]: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected
+generic_inference_rejected/main.sol:25:23: error[SOL-TYPE-016]: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected

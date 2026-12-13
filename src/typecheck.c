@@ -829,7 +829,9 @@ static bool sol_type_validate(SolTypeChecker *checker) {
             || (loop_exit && statement->as.expression != SOL_AST_NONE)
             || (binding && (uninitialized
                     ? statement->as.let_statement.type_id >= syntax->type_count
-                    : statement->as.let_statement.type_id != SOL_AST_NONE))
+                    : statement->as.let_statement.type_id != SOL_AST_NONE
+                        && (statement->kind != SOL_STATEMENT_LET
+                            || statement->as.let_statement.type_id >= syntax->type_count)))
             || (uninitialized && statement->kind != SOL_STATEMENT_VAR)
             || (statement->kind == SOL_STATEMENT_ASSIGNMENT
                 && (statement->as.assignment.target >= syntax->expression_count
@@ -3957,8 +3959,10 @@ static bool sol_type_mentions_parameter(
  * is a record literal or enum constructor of a generic type written without
  * type arguments whose fields or payload cannot fix every type parameter
  * (because a parameter does not occur in them, or an argument is itself such
- * an expression), a built-in constructor, or a tuple with such an element.
- * It decides which operand of a comparison is checked first.
+ * an expression), a built-in constructor, a tuple with such an element, or a
+ * block, `if` or `match` all of whose results are such expressions.
+ * It decides which operand of a comparison, and which branch of an `if` or
+ * arm of a `match`, is checked first.
  */
 static bool sol_type_expression_needs_context(
     SolTypeChecker *checker, SolExprId expression, size_t depth
@@ -3988,6 +3992,36 @@ static bool sol_type_expression_needs_context(
         variant_name = checker->syntax->expressions[callee].as.field.name;
         variant = true;
         first_argument = node->as.call.first_argument;
+    } else if (node->kind == SOL_EXPR_BLOCK) {
+        SolStatementId statement = node->as.block.first_statement;
+        size_t statements = 0;
+        while (statement < checker->syntax->statement_count
+            && checker->syntax->statements[statement].next != SOL_AST_NONE
+            && statements++ < checker->syntax->statement_count) {
+            statement = checker->syntax->statements[statement].next;
+        }
+        return statement < checker->syntax->statement_count
+            && checker->syntax->statements[statement].kind == SOL_STATEMENT_EXPRESSION
+            && sol_type_expression_needs_context(checker,
+                checker->syntax->statements[statement].as.expression, depth + 1);
+    } else if (node->kind == SOL_EXPR_IF) {
+        return sol_type_expression_needs_context(
+                checker, node->as.if_expr.then_branch, depth + 1)
+            && sol_type_expression_needs_context(
+                checker, node->as.if_expr.else_branch, depth + 1);
+    } else if (node->kind == SOL_EXPR_MATCH) {
+        SolMatchArmId arm = node->as.match_expr.first_arm;
+        size_t arms = 0;
+        if (arm == SOL_AST_NONE) return false;
+        while (arm < checker->syntax->match_arm_count
+            && arms++ < checker->syntax->match_arm_count) {
+            if (!sol_type_expression_needs_context(
+                    checker, checker->syntax->match_arms[arm].value, depth + 1)) {
+                return false;
+            }
+            arm = checker->syntax->match_arms[arm].next;
+        }
+        return arm == SOL_AST_NONE;
     } else {
         return false;
     }
@@ -5450,9 +5484,22 @@ static SolType sol_type_block(SolTypeChecker *checker, const SolExpr *block) {
         } else if (statement->kind == SOL_STATEMENT_LET
             || statement->kind == SOL_STATEMENT_VAR) {
             SolExprId initializer = statement->as.let_statement.value;
+            SolType declared = statement->as.let_statement.type_id == SOL_AST_NONE
+                ? (SolType){.kind = SOL_TYPE_UNKNOWN}
+                : sol_type_from_id(checker, statement->as.let_statement.type_id);
             SolType value = initializer == SOL_AST_NONE
-                ? sol_type_from_id(checker, statement->as.let_statement.type_id)
-                : sol_type_expression(checker, initializer);
+                ? declared
+                : sol_type_expression_expected(checker, initializer, declared);
+            if (initializer != SOL_AST_NONE && declared.kind != SOL_TYPE_UNKNOWN
+                && value.kind != SOL_TYPE_NEVER) {
+                /* `let name: Type = value`: the binding has the declared type. */
+                if (declared.kind != SOL_TYPE_ERROR
+                    && !sol_type_assignable(checker, declared, value, initializer)) {
+                    sol_type_error(checker, "SOL-TYPE-002", statement->span,
+                        "initializer does not have the binding's declared type");
+                }
+                value = declared;
+            }
             SolLocalId local = sol_type_find_local(
                 checker,
                 SOL_LOCAL_BINDING,
@@ -8051,11 +8098,17 @@ static SolType sol_type_match(SolTypeChecker *checker, const SolExpr *match_expr
     );
     SolPatternId *rows = checker->syntax->match_arm_count == 0 ? NULL
         : malloc(checker->syntax->match_arm_count * sizeof(*rows));
-    if (checker->syntax->match_arm_count != 0 && rows == NULL) {
+    /* Arms whose value is checked after the others; see below. */
+    SolMatchArmId *deferred = checker->syntax->match_arm_count == 0 ? NULL
+        : malloc(checker->syntax->match_arm_count * sizeof(*deferred));
+    if (checker->syntax->match_arm_count != 0 && (rows == NULL || deferred == NULL)) {
+        free(rows);
+        free(deferred);
         checker->allocation_failed = true;
         return (SolType){.kind = SOL_TYPE_ERROR};
     }
     size_t row_count = 0;
+    size_t deferred_count = 0;
     bool have_result = false;
     bool overflow_reported = false;
     SolType result = {.kind = SOL_TYPE_UNKNOWN};
@@ -8109,11 +8162,18 @@ static SolType sol_type_match(SolTypeChecker *checker, const SolExpr *match_expr
             }
         }
         /* An arm is expected to have the type the match is expected to
-           have, or else the type an earlier arm produced. */
+           have, or else the type another arm produced. An arm whose type
+           depends on context waits for one that does not. */
         SolType arm_expected = checker->contextual_expected;
         if (arm_expected.kind == SOL_TYPE_UNKNOWN && have_result
             && result.kind != SOL_TYPE_NEVER && result.kind != SOL_TYPE_ERROR) {
             arm_expected = result;
+        }
+        if (arm_expected.kind == SOL_TYPE_UNKNOWN
+            && sol_type_expression_needs_context(checker, arm->value, 0)) {
+            deferred[deferred_count++] = arm_id;
+            arm_id = arm->next;
+            continue;
         }
         SolType arm_type = sol_type_expression_expected(
             checker, arm->value, arm_expected);
@@ -8127,6 +8187,22 @@ static SolType sol_type_match(SolTypeChecker *checker, const SolExpr *match_expr
             result = (SolType){.kind = SOL_TYPE_ERROR};
         }
         arm_id = arm->next;
+    }
+    for (size_t index = 0; index < deferred_count; ++index) {
+        const SolMatchArm *arm = &checker->syntax->match_arms[deferred[index]];
+        SolType arm_expected = have_result && result.kind != SOL_TYPE_NEVER
+            && result.kind != SOL_TYPE_ERROR ? result : (SolType){.kind = SOL_TYPE_UNKNOWN};
+        SolType arm_type = sol_type_expression_expected(
+            checker, arm->value, arm_expected);
+        if (!have_result || result.kind == SOL_TYPE_NEVER) {
+            result = arm_type;
+            have_result = true;
+        } else if (arm_type.kind != SOL_TYPE_NEVER
+            && !sol_type_equal(result, arm_type)) {
+            sol_type_error(checker, "SOL-TYPE-008", arm->span,
+                "match arms must produce the same type");
+            result = (SolType){.kind = SOL_TYPE_ERROR};
+        }
     }
     bool uninhabited = !sol_type_maybe_finitely_inhabited(checker, scrutinee);
     if (!uninhabited) {
@@ -8155,6 +8231,7 @@ static SolType sol_type_match(SolTypeChecker *checker, const SolExpr *match_expr
         }
     }
     free(rows);
+    free(deferred);
     if (have_result) return result;
     return uninhabited ? (SolType){.kind = SOL_TYPE_NEVER}
         : (SolType){.kind = SOL_TYPE_ERROR};
@@ -8609,17 +8686,29 @@ static SolType sol_type_expression_contextual(
                     "if condition must have type Bool"
                 );
             }
+            /* When nothing is expected of the `if`, each branch is expected
+               to have the other's type; the one whose type does not depend on
+               context is checked first. */
             SolType branch_expected = checker->contextual_expected;
-            SolType then_type = sol_type_expression_expected(checker,
-                expression->as.if_expr.then_branch, branch_expected);
-            /* Like a later match arm, 'else' is expected to have the type
-               'then' produced when nothing else is expected. */
-            if (branch_expected.kind == SOL_TYPE_UNKNOWN
-                && then_type.kind != SOL_TYPE_NEVER && then_type.kind != SOL_TYPE_ERROR) {
-                branch_expected = then_type;
+            SolExprId first_branch = expression->as.if_expr.then_branch;
+            SolExprId second_branch = expression->as.if_expr.else_branch;
+            bool swapped = branch_expected.kind == SOL_TYPE_UNKNOWN
+                && sol_type_expression_needs_context(checker, first_branch, 0)
+                && !sol_type_expression_needs_context(checker, second_branch, 0);
+            if (swapped) {
+                first_branch = expression->as.if_expr.else_branch;
+                second_branch = expression->as.if_expr.then_branch;
             }
-            SolType else_type = sol_type_expression_expected(checker,
-                expression->as.if_expr.else_branch, branch_expected);
+            SolType first_type = sol_type_expression_expected(
+                checker, first_branch, branch_expected);
+            if (branch_expected.kind == SOL_TYPE_UNKNOWN
+                && first_type.kind != SOL_TYPE_NEVER && first_type.kind != SOL_TYPE_ERROR) {
+                branch_expected = first_type;
+            }
+            SolType second_type = sol_type_expression_expected(
+                checker, second_branch, branch_expected);
+            SolType then_type = swapped ? second_type : first_type;
+            SolType else_type = swapped ? first_type : second_type;
             if (then_type.kind == SOL_TYPE_NEVER) {
                 type = else_type;
             } else if (else_type.kind == SOL_TYPE_NEVER) {

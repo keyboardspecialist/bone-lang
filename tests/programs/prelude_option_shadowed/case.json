@@ -1,0 +1,12 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "module_declaration_wins",
+      "i64": [7, 5],
+      "status": 0,
+      "stdout": "35\n",
+      "stderr": ""
+    }
+  ]
+}

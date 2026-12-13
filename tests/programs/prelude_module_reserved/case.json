@@ -1,0 +1,12 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "default",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "prelude_module_reserved/main.sol:1:8: error[SOL-RESOLVE-013]: module name is reserved for the standard prelude\n"
+    }
+  ]
+}

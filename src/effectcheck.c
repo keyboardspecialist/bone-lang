@@ -1664,7 +1664,9 @@ static bool sol_effect_validate_expression_arena(SolEffectChecker *checker) {
             || (loop_exit && statement->as.expression != SOL_AST_NONE)
             || (binding && (uninitialized
                     ? statement->as.let_statement.type_id >= syntax->type_count
-                    : statement->as.let_statement.type_id != SOL_AST_NONE))
+                    : statement->as.let_statement.type_id != SOL_AST_NONE
+                        && (statement->kind != SOL_STATEMENT_LET
+                            || statement->as.let_statement.type_id >= syntax->type_count)))
             || (uninitialized && statement->kind != SOL_STATEMENT_VAR)
             || (statement->kind == SOL_STATEMENT_ASSIGNMENT
                 && (statement->as.assignment.target >= syntax->expression_count

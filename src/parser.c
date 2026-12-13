@@ -2174,7 +2174,14 @@ static SolStatementId sol_parser_statement(SolParser *parser) {
                 sol_parser_check_multiline_record(parser, rejected);
             }
         } else {
-            sol_parser_expect(parser, SOL_TOKEN_EQUAL, "expected '=' after binding name");
+            /* `let name: Type = value` states the type the value is expected
+               to have. */
+            if (!mutable && sol_parser_match(parser, SOL_TOKEN_COLON)) {
+                sol_parser_type(parser, &type_span, &type_id);
+            }
+            sol_parser_expect(parser, SOL_TOKEN_EQUAL,
+                type_id != SOL_AST_NONE ? "expected '=' after the binding's type"
+                    : "expected '=' after binding name");
             value = sol_parser_expression(parser, 1);
             sol_parser_check_multiline_record(parser, value);
         }
@@ -2184,9 +2191,9 @@ static SolStatementId sol_parser_statement(SolParser *parser) {
         statement.as.let_statement.type_id = type_id;
         statement.span = (SolSpan){
             .start = start.span.start,
-            .end = type_id != SOL_AST_NONE ? type_span.end
-                : value == SOL_AST_NONE ? name.span.end
-                : parser->tree->expressions[value].span.end,
+            .end = value != SOL_AST_NONE ? parser->tree->expressions[value].span.end
+                : type_id != SOL_AST_NONE ? type_span.end
+                : name.span.end,
         };
     } else if (sol_parser_match(parser, SOL_TOKEN_PANIC)) {
         SolExprId message = sol_parser_expression(parser, 1);
