@@ -1,8 +1,7 @@
 # Wasm backend
 
 This is the design of the Sol → WebAssembly backend behind `sol build` and
-`sol run --wasm`. It replaces the earlier MIR-based emitters (`sol emit-wasm`),
-which remain in the tree only until this backend covers everything they did.
+`sol run --wasm`.
 
 ## Principle
 

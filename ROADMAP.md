@@ -57,7 +57,7 @@ v0.1 is done when:
 | 2 | Simplify tests and build | done |
 | 3 | Fix front-end bugs and friction | done |
 | 4 | Wasm backend from the typed IR | done |
-| 5 | Retire the old pipeline | in progress |
+| 5 | Retire the old pipeline | done |
 | 6 | Turn on the Binaryen optimizer | next |
 | 7 | Data layer | after 3 and 4 |
 | 8 | Remaining language friction | after 7 |
@@ -87,14 +87,11 @@ README and this plan replace them. The GitHub remote is configured as `origin`.
 
 - The Python test supervisor, its self-tests and the audit runner are gone;
   tests are plain CTest tests with timeouts.
-- Tests are labeled `unit`, `cli`, `wasm`, and `slow` for the heavy legacy
-  suites. `ctest -LE slow` is the everyday command: about 7 s in the default
-  build and 13 s in the Wasm build.
-- The shipped `sol` is built without test hooks; tests link a hooks-enabled
-  variant of the library.
-- CI runs default and sanitizer jobs on Linux, a default job and a Wasm job on
-  macOS, and a nightly job for `slow`. The workflows have not run on GitHub
-  yet.
+- Tests are labeled `unit`, `cli`, `wasm`, and `slow` for anything over
+  about 10 s. `ctest -LE slow` is the everyday command.
+- CI runs default and sanitizer jobs on Linux, and a default job and a Wasm
+  job on macOS; the Wasm job runs every test in the Wasm build, `slow`
+  included. The workflows have not run on GitHub yet.
 
 Left over:
 
@@ -115,7 +112,6 @@ Left over:
 - `if` without `else` is allowed as a statement.
 - A loop that can repeat needs `decreases` unless its function declares the
   `diverge` effect (unchanged rule, clearer message).
-- `sol emit-wasm` no longer prints an internal trace.
 
 ### 4. Wasm backend from the typed IR — done
 
@@ -145,22 +141,21 @@ Left over:
   memory exhaustion is the Wasm equivalent.
 - `sol test --wasm` recompiles the module for every test.
 
-### 5. Retire the old pipeline
+### 5. Retire the old pipeline — done
 
-Precondition: step 4 is done, and every program the old `sol emit-wasm` tests
-compile is in the corpus and passes under the new backend.
-
-1. Delete `src/mir*.c`, `src/wasm_scalar.c`, `src/wasm_represented.c`,
-   `src/wasm_checked_i64.c`, `src/emit_wasm_cli.c`, their headers, the
-   `sol emit-wasm` command, and their tests (`tests/mir_*`, `tests/wasm_*`,
-   the emit CLI tests, and conformance fixtures used only by them; their
-   programs are already in the corpus as `legacy_*` cases).
-2. Update the documents and the Wasm example that still describe
-   `sol emit-wasm`.
-3. Remove the remaining test hooks from the front end and the public headers.
-
-This removes roughly 90,000 lines of compiler and a similar amount of tests.
-The `slow` label should have nothing left in it.
+The MIR middle end (`src/mir*`, `include/sol/mir*`), the scalar, represented
+and checked-`Int64` Wasm emitters, the probe backend and the `sol emit-wasm`
+command are deleted, with their unit tests, the two emit CLI tests, the
+conformance fixtures only they used (their programs are in the corpus as
+`legacy_*` cases), the progress shims under `tests/support/`, and the front-end
+entry points only they called. The IR allocation-capture hooks went with them,
+so there are no test hooks left: the tests link the same `sol_compiler` library
+as `sol`. C under `src/` and `include/` went from 153,988 to 58,138 lines, C
+under `tests/` from 112,722 to 20,400, and files under `tests/` from 1,668 to
+1,327. The only `slow` test left is `run_cli` in a Wasm build (it launches
+`sol` over a hundred times and each Wasm-enabled launch loads the Wasm
+libraries, see step 2), so the nightly workflow is gone and the Wasm CI job
+runs that build's whole suite.
 
 ### 6. Turn on the Binaryen optimizer
 
@@ -172,7 +167,7 @@ want what Binaryen cannot do on linear memory: keeping small aggregates out of
 the heap, freeing memory when a value dies, eliding copies, and removing
 redundant contract checks. When that time comes, build a lean IR for the
 language as it then exists. The old control-flow-graph construction is in the
-repository history (`src/mir.c`, last present at commit `242db4c`) if any of
+repository history (`src/mir.c`, last present at commit `6414061`) if any of
 it is worth lifting; the pipeline as a whole is not coming back.
 
 ### 7. Data layer

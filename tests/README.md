@@ -19,19 +19,18 @@ cmake --build build
 
 ```sh
 ctest --test-dir build -LE slow -j 8            # everyday run, a few seconds
-ctest --test-dir build -L slow -j 8             # heavy suites, several minutes
-ctest --test-dir build -R '^mir_plan$' --output-on-failure   # one test
-build/sol_mir_plan_tests                        # or run the executable directly
+ctest --test-dir build -R '^interpreter$' --output-on-failure   # one test
+build/sol_interpreter_tests                     # or run the executable directly
 ```
 
 Every test has labels:
 
 | Label  | Meaning |
 |--------|---------|
-| `unit` | C tests of the compiler library (front end, IR, MIR, interpreter, ...) |
+| `unit` | C tests of the compiler library (front end, IR, interpreter, ...) |
 | `cli`  | CMake scripts that run `sol` and check exit codes and output |
 | `wasm` | Needs the Wasm backend; only registered in a Wasm build |
-| `slow` | Added to tests that take more than about 10 s in a Debug build |
+| `slow` | Added to tests that take more than about 10 s in a Debug build; only `run_cli` in a Wasm build |
 
 Non-slow tests time out after 120 s (180 s with sanitizers), slow tests after
 1800 s. `ctest -N -L <label>` lists what a label selects.
@@ -52,10 +51,9 @@ cmake --build build-wasm
 ctest --test-dir build-wasm -L wasm -LE slow -j 8
 ```
 
-`emit_wasm_cli` and `represented_emit_cli` run in every build: without the
-backend they check that `sol emit-wasm` is rejected (label `cli`); with it they
-emit real modules (labels `cli` and `wasm`). In a Wasm build `emit_wasm_cli` and
-`run_cli` are also `slow`, because every `sol` launch loads the Wasm libraries.
+In a Wasm build `run_cli` is `slow`, because every `sol` launch loads the Wasm
+libraries. `wasm_backend_config_rejections` checks that configuring with a
+missing dependency root or a wrong Binaryen or Wasmtime version fails.
 
 ## Program corpus
 
@@ -98,11 +96,6 @@ All registration is in the top-level `CMakeLists.txt`.
   `tests/check_invalid.cmake` for a small example.
 - Add `slow` to `LABELS` if the test takes more than about 10 s.
 
-C tests link `sol_compiler_testhooks`, the compiler library built with
-`SOL_MIR_PLAN_TEST_HOOKS` (fault injection and observation hooks). The `sol`
-binary links `sol_compiler`, which has none of them, so CLI tests exercise
-what ships.
-
-The `tests/support/*_progress.h` headers are no-op shims that keep older test
-files compiling unchanged; new tests should not include them. Stress baselines
-live in `tests/stress/` (see its README) and libFuzzer targets in `fuzz/`.
+C tests link `sol_compiler`, the same library the `sol` binary links; it has
+no test hooks. Stress baselines live in `tests/stress/` (see its README) and
+libFuzzer targets in `fuzz/`.

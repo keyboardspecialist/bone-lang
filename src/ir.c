@@ -1020,8 +1020,8 @@ static bool sol_ir_lower_locals(SolIrLowerer *lowerer) {
 }
 
 /* Capability Self is an implicit receiver rather than a source parameter.
-   Reserve one canonical parameter local per member so its MIR/P2 signature can
-   carry the exact receiver before the declared private source and parameters. */
+   Reserve one canonical parameter local per member so its signature can carry
+   the exact receiver before the declared private source and parameters. */
 static SolIrLocalId sol_ir_add_capability_receiver(SolIrLowerer *lowerer,
     SolIrDefinitionId owner) {
     if (owner >= lowerer->ir->definition_count
@@ -1200,8 +1200,8 @@ static SolIrCallableId sol_ir_add_callable(
     entry->span = span;
     entry->receiver = SOL_IR_NONE;
     /* Capability members have an implicit Self receiver.  It is carried
-       receiver-first by MIR/P2 rather than duplicated in the ordinary
-       parameter slice. */
+       receiver-first rather than duplicated in the ordinary parameter
+       slice. */
     entry->receiver_access = kind == SOL_IR_CALLABLE_CAPABILITY
             && body != SOL_IR_NONE
         ? SOL_ACCESS_SHARED : SOL_ACCESS_OWNED;
@@ -7498,7 +7498,7 @@ bool sol_ir_lower_scoped(
     if (valid && !sol_ir_lower_contracts(&lowerer)) valid = sol_ir_error(diagnostics, "IR contract lowering failed");
     if (valid && !sol_ir_lower_files(&lowerer)) valid = sol_ir_error(diagnostics, "IR source-file lowering failed");
     if (valid && !lowerer.failed) {
-        /* Pattern tests are implicit MIR producers, so intern their type only
+        /* Pattern tests implicitly produce Bool, so intern that type only
            after all source types have received their stable IDs. */
         for (size_t i = 0; i < lowered.expression_count; ++i) {
             const SolIrExpression *expression = &lowered.expressions[i];

@@ -12,8 +12,8 @@ capabilities and contracts should say what the code means compactly enough that
 an agent or a reviewer can work from them instead of reading the implementation.
 
 Sol is not production-ready. The interpreter runs the whole implemented
-language; a WebAssembly backend that does the same is the current work. See
-[ROADMAP.md](ROADMAP.md).
+language, and the optional WebAssembly backend compiles all of it with the same
+behavior. See [ROADMAP.md](ROADMAP.md).
 
 ## A taste
 
@@ -74,6 +74,14 @@ The Wasm backend is optional and needs Binaryen and Wasmtime; see
 ./build/sol inspect tests/valid.sol              # JSON view of the checked program
 ```
 
+With the Wasm backend enabled (here in `build-wasm`):
+
+```sh
+./build-wasm/sol build examples/game_of_life -o life.wasm   # write a Wasm module
+./build-wasm/sol run --wasm examples/game_of_life           # compile and run it
+./build-wasm/sol test --wasm examples/expense_policy        # authored tests in Wasm
+```
+
 A directory is a package: all `.sol` files in it are compiled together.
 
 Programs to read:
@@ -94,7 +102,7 @@ Programs to read:
 | Effects | inferred and declared effect rows, capability provenance, lexical handlers |
 | Contracts | `requires`, `ensures`, `old`, refinement predicates, all checked at run time |
 | Hosting | console output, program arguments, explicit configuration values |
-| WebAssembly | `sol build` compiles a package to a module; `sol run --wasm` and `sol test --wasm` execute it with the same output as the interpreter (needs the optional Wasm backend) |
+| WebAssembly | the whole language above: `sol build` writes a module, `sol run --wasm` and `sol test --wasm` execute through it with the same output as the interpreter (optional backend; see [docs/feature-status.md](docs/feature-status.md) for the differences in limits) |
 
 Not implemented yet: collections, text operations, floating point, closures,
 package dependencies, static proof of contracts. Runtime checks establish a
@@ -110,7 +118,7 @@ property for the executions that ran, not for all executions.
 | [docs/failure.md](docs/failure.md) | Design for failure as an effect, replacing the built-in `Result` and `Option` (not implemented yet) |
 | [docs/wasm-backend.md](docs/wasm-backend.md) | Design and ABI of the Wasm backend |
 | [docs/wasm-toolchain.md](docs/wasm-toolchain.md) | Binaryen and Wasmtime setup |
-| [docs/feature-status.md](docs/feature-status.md) | Feature support by execution path |
+| [docs/feature-status.md](docs/feature-status.md) | Feature support in the interpreter and the Wasm backend |
 | [schemas/README.md](schemas/README.md) | `sol inspect` output format |
 | [tests/README.md](tests/README.md) | Running and writing tests |
 | [AGENTS.md](AGENTS.md) | How to work on this repository |
