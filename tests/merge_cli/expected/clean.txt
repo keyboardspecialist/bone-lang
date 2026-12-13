@@ -1,0 +1,31 @@
+theirs   function       shop.catalog::discount  (changed by theirs)
+added    function       shop.catalog::free_item  (by theirs, in catalog.sol)
+added    function       shop.main::bulk_total  (by theirs, in main.sol)
+added    function       shop.main::discounted_total  (by ours, in main.sol)
+added    test           shop.main::"bulk total multiplies"  (by theirs, in main.sol)
+wrote <work>/clean/merged/catalog.sol
+wrote <work>/clean/merged/extra.sol
+wrote <work>/clean/merged/main.sol
+
+changed  function       shop.catalog::discount  (public)
+    ensures added:       result >= 0
+    contract:            guarantees more / demands less (compatible for callers)
+    implementation:      also changed
+added    function       shop.catalog::free_item  (public)
+changed  function       shop.catalog::price_of  (public)
+    ensures added:       result <= item.price
+    contract:            guarantees more / demands less (compatible for callers)
+    documentation:       changed
+added    function       shop.main::bulk_total  (public)
+added    function       shop.main::discounted_total  (public)
+added    test           shop.main::"bulk total multiplies"
+
+summary
+  public API:      changed (3 added, 0 removed, 0 changed in signature or shape)
+  effects:         unchanged
+  authority:       unchanged
+  contracts:       2 compatible, 0 may break callers, 0 unknown
+  implementation:  unchanged
+  documentation:   changed in 1 declaration
+  tests:           1 added, 0 removed, 0 changed
+  behavior:        unknown (not analyzed)

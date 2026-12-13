@@ -993,6 +993,31 @@ bool sol_contract_diff_render(
     return !out->failed;
 }
 
+bool sol_contract_diff_render_declaration(
+    SolText *out,
+    const SolDeclarationIndex *old_index,
+    const SolIndexDeclaration *old_declaration,
+    const SolDeclarationIndex *new_index,
+    const SolIndexDeclaration *new_declaration
+) {
+    if (out == NULL || old_index == NULL || old_declaration == NULL || new_index == NULL
+        || new_declaration == NULL) return false;
+    SolDiffReport report = {
+        .old_index = old_index,
+        .new_index = new_index,
+        .out = out,
+    };
+    SolSurface was;
+    SolSurface now;
+    bool built = sol_surface_build(&was, old_index, old_declaration);
+    built = sol_surface_build(&now, new_index, new_declaration) && built;
+    if (built) sol_diff_changed(&report, old_declaration, new_declaration, &was, &now);
+    sol_surface_free(&was);
+    sol_surface_free(&now);
+    if (!built || report.failed) out->failed = true;
+    return !out->failed;
+}
+
 bool sol_compilation_contract_diff_render(
     FILE *stream,
     const SolCompilationSession *old_session,

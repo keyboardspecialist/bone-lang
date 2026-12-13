@@ -1,0 +1,22 @@
+added    function       shop.catalog::ours_helper  (by ours, in catalog.sol)
+added    function       shop.catalog::shared_helper  (by both sides, in catalog.sol)
+added    function       shop.catalog::theirs_helper  (by theirs, in catalog.sol)
+added    test           shop.main::"total of nothing"  (by theirs, in main.sol)
+wrote <work>/additions/merged/catalog.sol
+wrote <work>/additions/merged/extra.sol
+wrote <work>/additions/merged/main.sol
+
+added    function       shop.catalog::ours_helper  (private)
+added    function       shop.catalog::shared_helper  (private)
+added    function       shop.catalog::theirs_helper  (private)
+added    test           shop.main::"total of nothing"
+
+summary
+  public API:      unchanged
+  effects:         unchanged
+  authority:       unchanged
+  contracts:       unchanged
+  implementation:  unchanged
+  documentation:   unchanged
+  tests:           1 added, 0 removed, 0 changed
+  behavior:        unknown (not analyzed)

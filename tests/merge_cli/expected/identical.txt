@@ -1,0 +1,17 @@
+both     function       shop.catalog::price_of  (changed identically by both sides)
+wrote <work>/identical/merged/catalog.sol
+wrote <work>/identical/merged/extra.sol
+wrote <work>/identical/merged/main.sol
+
+changed  function       shop.catalog::price_of  (public)
+    implementation:      changed (contract unchanged)
+
+summary
+  public API:      unchanged
+  effects:         unchanged
+  authority:       unchanged
+  contracts:       unchanged
+  implementation:  1 declaration changed with no contract change
+  documentation:   unchanged
+  tests:           unchanged
+  behavior:        unknown (not analyzed)
