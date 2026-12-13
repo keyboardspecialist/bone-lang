@@ -1,0 +1,37 @@
+module programs.generic_functions
+
+record Point {
+    x: Int64,
+    y: Int64,
+}
+
+function identity<T>(value: T) -> T effects { pure } {
+    return value
+}
+
+function first<A, B>(left: A, right: B) -> A effects { pure } {
+    return left
+}
+
+function second<A, B>(left: A, right: B) -> B effects { pure } {
+    return right
+}
+
+function swap<A, B>(left: A, right: B) -> (B, A) effects { pure } {
+    return (identity(right), identity(left))
+}
+
+function nested<T>(value: T) -> T effects { pure } {
+    return first(identity(value), 0)
+}
+
+@entry
+public function launch(a: Int64, b: Int64) -> Int64 effects { pure } {
+    let point = identity(Point { x = a, y = b })
+    let swapped = swap(point.x, "label")
+    var result = swapped.1 * 1000 + second("ignored", b) + nested(a) * 10
+    if swapped.0 == identity("label") { result += 100000 }
+    if nested(point) == point { result += 1000000 }
+    if identity((a, some(b))) == (a, some(b)) { result += 10000000 }
+    return result
+}

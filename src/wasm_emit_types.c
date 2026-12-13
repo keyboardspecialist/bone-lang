@@ -60,7 +60,8 @@ SolWasmTypeId sol_wasm_type(SolWasmEmitter *emitter, const SolWasmTypeEnv *env,
             (void)sol_wasm_unsupported(emitter, span, "a generic type parameter");
             return intern(emitter, SOL_IR_TYPE_NEVER, SOL_IR_NONE, NULL, 0);
         case SOL_IR_TYPE_SELF:
-            (void)sol_wasm_unsupported(emitter, span, "the Self type");
+            if (env != NULL && env->has_self) return env->self;
+            (void)sol_wasm_unsupported(emitter, span, "Self outside a trait implementation");
             return intern(emitter, SOL_IR_TYPE_NEVER, SOL_IR_NONE, NULL, 0);
         case SOL_IR_TYPE_NOMINAL:
         case SOL_IR_TYPE_OPTION:

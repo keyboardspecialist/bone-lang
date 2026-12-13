@@ -456,13 +456,72 @@ static SolWasmExpr finish_call(SolWasmFunction *function, SolWasmExpr call,
     return sequence(function, &list, I64);
 }
 
+/*
+ * The implementation method a piece of call-site evidence selects. Evidence
+ * forwarded from one of the current function's own type parameters was
+ * resolved when this instance was requested.
+ */
+static SolIrCallableId resolve_evidence(const SolWasmFunction *function,
+    const SolIrDispatchEvidence *evidence) {
+    if (!evidence->forwarded) return evidence->method;
+    for (size_t index = 0; index < function->instance->evidence_count; ++index) {
+        const SolWasmEvidence *known = &function->instance->evidence[index];
+        if (known->binding == evidence->parameter
+            && known->requirement == evidence->requirement) return known->method;
+    }
+    return SOL_IR_NONE;
+}
+
+/*
+ * The body unit a call to a function names. A generic callee is instantiated
+ * for the call's type arguments, made concrete in the caller's environment,
+ * together with the trait methods its bounds resolve to.
+ */
+static const char *callee_unit(SolWasmFunction *function, const SolIrExpression *expression) {
+    const SolIr *ir = function->emitter->ir;
+    SolIrSlice type_arguments = expression->as.call.type_arguments;
+    SolIrSlice evidence = expression->as.call.evidence;
+    if (type_arguments.count == 0 && evidence.count == 0) {
+        return sol_wasm_unit(function->emitter, SOL_WASM_UNIT_BODY,
+            expression->as.call.callable);
+    }
+    SolWasmTypeId *types = malloc((type_arguments.count + 1) * sizeof(*types));
+    SolWasmEvidence *methods = malloc((evidence.count + 1) * sizeof(*methods));
+    const char *name = "sol:missing";
+    if (types == NULL || methods == NULL) {
+        (void)sol_wasm_internal_error(function->emitter, "out of memory");
+    } else {
+        for (size_t index = 0; index < type_arguments.count; ++index) {
+            types[index] = concrete(function, ir->type_ids[type_arguments.offset + index],
+                expression->span);
+        }
+        for (size_t index = 0; index < evidence.count; ++index) {
+            const SolIrDispatchEvidence *entry = &ir->evidence[evidence.offset + index];
+            methods[index] = (SolWasmEvidence){
+                .binding = entry->binding,
+                .requirement = entry->requirement,
+                .method = resolve_evidence(function, entry),
+            };
+            if (methods[index].method == SOL_IR_NONE) {
+                (void)sol_wasm_internal_error(function->emitter,
+                    "forwarded trait evidence has no binding in the calling instance");
+            }
+        }
+        name = sol_wasm_generic_unit(function->emitter, expression->as.call.callable,
+            types, type_arguments.count, methods, evidence.count);
+    }
+    free(types);
+    free(methods);
+    return name;
+}
+
 static SolWasmExpr lower_function_call(SolWasmFunction *function,
     const SolIrExpression *expression) {
     const SolIr *ir = function->emitter->ir;
     const SolIrCallable *callee = &ir->callables[expression->as.call.callable];
-    if (callee->generic_parameters.count != 0
-        || expression->as.call.type_arguments.count != 0) {
-        return unsupported(function, expression->span, "a call to a generic function");
+    if (callee->generic_parameters.count != expression->as.call.type_arguments.count) {
+        return sol_wasm_internal_error(function->emitter,
+            "a generic call does not supply every type argument");
     }
     if (callee->body == SOL_IR_NONE) {
         return unsupported(function, expression->span, "a call to a bodyless callable");
@@ -471,10 +530,65 @@ static SolWasmExpr lower_function_call(SolWasmFunction *function,
     if (!lower_arguments(function, expression->as.call.operands, 0, 0, &arguments)) {
         return BinaryenUnreachable(module_of(function));
     }
-    SolWasmExpr call = call_body(function,
-        sol_wasm_unit(function->emitter, SOL_WASM_UNIT_BODY, expression->as.call.callable),
+    SolWasmExpr call = call_body(function, callee_unit(function, expression),
         arguments.values, arguments.count, expression->span);
     return finish_call(function, call, &arguments, expression->span);
+}
+
+/*
+ * `receiver.method(operands)` on a trait: the implementation is chosen
+ * statically from the call's evidence. The receiver is the method's first
+ * parameter; an `inout` receiver is passed and written back like any other
+ * `inout` argument.
+ */
+static SolWasmExpr lower_method_call(SolWasmFunction *function,
+    const SolIrExpression *expression) {
+    const SolIr *ir = function->emitter->ir;
+    SolIrCallableId method = SOL_IR_NONE;
+    for (size_t index = 0; index < expression->as.call.evidence.count; ++index) {
+        const SolIrDispatchEvidence *candidate
+            = &ir->evidence[expression->as.call.evidence.offset + index];
+        if (candidate->requirement == expression->as.call.callable) {
+            method = resolve_evidence(function, candidate);
+            break;
+        }
+    }
+    if (method == SOL_IR_NONE || ir->callables[method].body == SOL_IR_NONE) {
+        return sol_wasm_internal_error(function->emitter,
+            "a trait method call has no implementation evidence");
+    }
+    SolWasmExpr receiver = lower_expression(function, expression->as.call.receiver);
+    size_t cell = SIZE_MAX;
+    if (expression->as.call.receiver_access == SOL_ACCESS_EXCLUSIVE) {
+        cell = reserve_cell(function);
+        SolWasmExpr children[2] = {
+            store(function, cell_address(function, cell), 0, receiver),
+            cell_address(function, cell),
+        };
+        receiver = BinaryenBlock(module_of(function), NULL, children, 2, I64);
+    }
+    CallArguments arguments;
+    if (!lower_arguments(function, expression->as.call.operands, 1, 0, &arguments)) {
+        return BinaryenUnreachable(module_of(function));
+    }
+    arguments.values[0] = receiver;
+    SolWasmExpr call = call_body(function,
+        sol_wasm_unit(function->emitter, SOL_WASM_UNIT_BODY, method),
+        arguments.values, arguments.count, expression->span);
+    if (cell == SIZE_MAX) return finish_call(function, call, &arguments, expression->span);
+
+    /* The receiver is written back before the other inout arguments. */
+    const SolIrExpression *place = &ir->expressions[expression->as.call.receiver];
+    SolWasmExprList list = {0};
+    BinaryenIndex result = new_local(function);
+    push(function, &list, set(function, result, call));
+    push(function, &list, place->kind != SOL_IR_EXPR_PLACE
+        ? sol_wasm_internal_error(function->emitter, "an inout receiver is not a place")
+        : assign_place(function, &ir->places[place->as.place],
+            load(function, cell_address(function, cell), 0), expression->span));
+    push(function, &list, get(function, result));
+    SolWasmExpr sequenced = sequence(function, &list, I64);
+    return finish_call(function, sequenced, &arguments, expression->span);
 }
 
 /* Capabilities and function values */
@@ -769,7 +883,7 @@ static SolWasmExpr lower_call(SolWasmFunction *function, const SolIrExpression *
             free(values);
             return result;
         case SOL_IR_CALL_METHOD:
-            return unsupported(function, expression->span, "trait method calls");
+            return lower_method_call(function, expression);
         case SOL_IR_CALL_CALLBACK:
             return lower_value_call(function, expression);
         case SOL_IR_CALL_CAPABILITY:
@@ -1234,12 +1348,27 @@ static void lower_postconditions(SolWasmFunction *function, SolWasmExprList *lis
     function->contract_result = SOL_WASM_NO_LOCAL;
 }
 
-static SolIrLocalId parameter_local(const SolWasmFunction *function, size_t index) {
-    return function->emitter->ir->roots[function->callable->parameters.offset + index];
+/*
+ * The values a callable receives, numbered as its Wasm parameters are: the
+ * receiver first when it has one, then its declared parameters.
+ */
+static size_t input_count(const SolWasmFunction *function) {
+    return function->first_parameter + function->callable->parameters.count;
 }
 
-static bool parameter_exclusive(const SolWasmFunction *function, size_t index) {
-    return function->emitter->ir->locals[parameter_local(function, index)].access
+static SolIrLocalId input_local(const SolWasmFunction *function, size_t index) {
+    if (index < function->first_parameter) return function->callable->receiver;
+    return function->emitter->ir->roots[function->callable->parameters.offset
+        + index - function->first_parameter];
+}
+
+/* Whether the input is `inout`: passed as a cell address, written back on return. */
+static bool input_exclusive(const SolWasmFunction *function, size_t index) {
+    if (index < function->first_parameter) {
+        return function->callable->receiver != SOL_IR_NONE
+            && function->callable->receiver_access == SOL_ACCESS_EXCLUSIVE;
+    }
+    return function->emitter->ir->locals[input_local(function, index)].access
         == SOL_ACCESS_EXCLUSIVE;
 }
 
@@ -1258,12 +1387,12 @@ static void bind_frame(SolWasmFunction *function, SolWasmExprList *list) {
         push(function, list, set(function, local_slot(function, callable->capability_source),
             load(function, get(function, 0), 1)));
     }
-    for (size_t index = 0; index < callable->parameters.count; ++index) {
-        if (!parameter_exclusive(function, index)) continue;
-        SolIrLocalId local = parameter_local(function, index);
+    for (size_t index = 0; index < input_count(function); ++index) {
+        if (!input_exclusive(function, index)) continue;
+        SolIrLocalId local = input_local(function, index);
         function->local_slots[local] = new_local(function);
         push(function, list, set(function, function->local_slots[local],
-            load(function, get(function, parameter_index(function, index)), 0)));
+            load(function, get(function, (BinaryenIndex)index), 0)));
     }
 }
 
@@ -1282,20 +1411,20 @@ SolWasmExpr sol_wasm_lower_function(SolWasmFunction *function) {
     const SolIrCallable *callable = function->callable;
     SolWasmExprList list = {0};
     bool ensures = owns_ensures(function);
-    size_t parameter_count = callable->parameters.count;
-    BinaryenIndex *entry_values = parameter_count == 0 ? NULL
-        : malloc(parameter_count * sizeof(*entry_values));
-    if (parameter_count != 0 && entry_values == NULL) {
+    size_t inputs = input_count(function);
+    BinaryenIndex *entry_values = inputs == 0 ? NULL : malloc(inputs * sizeof(*entry_values));
+    if (inputs != 0 && entry_values == NULL) {
         return sol_wasm_internal_error(function->emitter, "out of memory");
     }
 
     bind_frame(function, &list);
-    for (size_t index = 0; index < parameter_count; ++index) {
+    for (size_t index = 0; index < inputs; ++index) {
         entry_values[index] = SOL_WASM_NO_LOCAL;
-        if (!ensures || parameter_exclusive(function, index)) continue;
+        if (!ensures || input_exclusive(function, index)
+            || input_local(function, index) == SOL_IR_NONE) continue;
         entry_values[index] = new_local(function);
         push(function, &list, set(function, entry_values[index],
-            get(function, parameter_index(function, index))));
+            get(function, (BinaryenIndex)index)));
     }
     lower_preconditions(function, &list);
 
@@ -1304,17 +1433,16 @@ SolWasmExpr sol_wasm_lower_function(SolWasmFunction *function) {
     push(function, &list, set(function, result,
         BinaryenBlock(module, SOL_WASM_RETURN_LABEL, &body, 1, I64)));
 
-    for (size_t index = 0; index < parameter_count; ++index) {
+    for (size_t index = 0; index < inputs; ++index) {
         if (entry_values[index] == SOL_WASM_NO_LOCAL) continue;
-        function->local_slots[parameter_local(function, index)] = entry_values[index];
+        function->local_slots[input_local(function, index)] = entry_values[index];
     }
     lower_postconditions(function, &list, result);
 
-    for (size_t index = 0; index < parameter_count; ++index) {
-        if (!parameter_exclusive(function, index)) continue;
-        push(function, &list, store(function,
-            get(function, parameter_index(function, index)), 0,
-            get(function, function->local_slots[parameter_local(function, index)])));
+    for (size_t index = 0; index < inputs; ++index) {
+        if (!input_exclusive(function, index)) continue;
+        push(function, &list, store(function, get(function, (BinaryenIndex)index), 0,
+            get(function, function->local_slots[input_local(function, index)])));
     }
     /* Leave the call depth this function's caller entered. */
     push(function, &list, BinaryenGlobalSet(module, SOL_WASM_GLOBAL_DEPTH,
@@ -1412,8 +1540,8 @@ static SolWasmExpr lower_host_operation(SolWasmFunction *function, BinaryenIndex
     BinaryenModuleRef module = module_of(function);
     const SolIrCallable *callable = function->callable;
     SolWasmExprList list = {0};
-    for (size_t index = 0; index < callable->parameters.count; ++index) {
-        if (!parameter_exclusive(function, index)) continue;
+    for (size_t index = function->first_parameter; index < input_count(function); ++index) {
+        if (!input_exclusive(function, index)) continue;
         push(function, &list, sol_wasm_fail_at(function->emitter,
             SOL_INTERPRETER_UNBOUND_OPERATION, span_parameter(function, 0),
             span_parameter(function, 1),

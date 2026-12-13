@@ -59,7 +59,17 @@ typedef struct {
     SolIrGenericParameterId offset;
     const SolWasmTypeId *arguments;
     size_t count;
+    /* What `Self` is, inside a trait implementation. */
+    bool has_self;
+    SolWasmTypeId self;
 } SolWasmTypeEnv;
+
+/* A trait method a generic instance calls: resolved when the instance is requested. */
+typedef struct {
+    SolIrGenericParameterId binding;
+    SolIrCallableId requirement;
+    SolIrCallableId method;
+} SolWasmEvidence;
 
 /* The Wasm functions a callable can need. */
 typedef enum {
@@ -79,9 +89,11 @@ typedef enum {
 typedef struct {
     SolWasmUnitKind kind;
     SolIrCallableId callable;
-    /* Concrete type arguments; empty until generic callables are supported. */
+    /* Concrete type arguments and method evidence of a generic callable; owned. */
     SolWasmTypeId *type_arguments;
     size_t type_argument_count;
+    SolWasmEvidence *evidence;
+    size_t evidence_count;
     /* Wasm function name, unique per instance. */
     char name[48];
 } SolWasmInstance;
@@ -212,6 +224,10 @@ SolWasmExpr sol_wasm_internal_error(SolWasmEmitter *emitter, const char *message
 /* Returns the name of the callable's function of that kind, queueing it on first request. */
 const char *sol_wasm_unit(SolWasmEmitter *emitter, SolWasmUnitKind kind,
     SolIrCallableId callable);
+/* The body of a generic callable for one set of type arguments and evidence. */
+const char *sol_wasm_generic_unit(SolWasmEmitter *emitter, SolIrCallableId callable,
+    const SolWasmTypeId *type_arguments, size_t type_argument_count,
+    const SolWasmEvidence *evidence, size_t evidence_count);
 /* Function-table index of a function, entering it on first request. */
 size_t sol_wasm_table_index(SolWasmEmitter *emitter, const char *function);
 /* Address of the static function value `[index][0]` for a table entry. */

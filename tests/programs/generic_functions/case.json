@@ -1,0 +1,15 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "several_instantiations",
+      "i64": [
+        3,
+        4
+      ],
+      "status": 0,
+      "stdout": "11103034\n",
+      "stderr": ""
+    }
+  ]
+}

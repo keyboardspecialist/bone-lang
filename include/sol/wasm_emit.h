@@ -41,6 +41,9 @@ typedef struct {
 typedef struct {
     uint8_t *bytes;
     size_t length;
+    /* Export name of each requested entry, in request order; owned. */
+    char **exports;
+    size_t export_count;
     SolWasmImport *imports;
     size_t import_count;
     /*
@@ -53,7 +56,10 @@ typedef struct {
 
 typedef struct {
     const SolIr *ir;
-    /* Callables exported under their Sol names; each is an emission root. */
+    /*
+     * Emission roots. A function is exported under its Sol name; a test,
+     * whose label need not be unique, as "test:<callable id>".
+     */
     const SolIrCallableId *entries;
     size_t entry_count;
     /* Initial call-depth limit; same meaning as SolInterpreterLimits.call_depth. */
