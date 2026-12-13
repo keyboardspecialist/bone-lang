@@ -4,7 +4,6 @@
 #include "sol/contract_view.h"
 #include "sol/declaration_index.h"
 #include "sol/diagnostic.h"
-#include "sol/effects.h"
 #include "sol/hir.h"
 #include "sol/inspection.h"
 #include "sol/interpreter.h"

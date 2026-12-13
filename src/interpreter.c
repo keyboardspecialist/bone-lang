@@ -53,7 +53,6 @@ struct Frame {
     /* Indexed by obligation: whether the `when` condition of a `fails` line
        of the callable held on entry. NULL when it has no such line. */
     bool *contract_fails_held;
-    bool observe_cleanup;
 };
 
 struct Handler {
@@ -668,14 +667,6 @@ static int match_pattern(Interpreter *interpreter, SolIrPatternId id,
 static void cleanup_local(Interpreter *interpreter, Frame *frame,
     SolIrLocalId local) {
     if (local >= interpreter->request->ir->local_count || !frame->bound[local]) return;
-    const SolIrLocal *metadata = &interpreter->request->ir->locals[local];
-    if (metadata->access == SOL_ACCESS_OWNED && frame->observe_cleanup) {
-        size_t ordinal = interpreter->result->cleanup_actions++;
-        if (interpreter->request->cleanup_observer != NULL) {
-            interpreter->request->cleanup_observer(
-                interpreter->request->cleanup_context, local, ordinal);
-        }
-    }
     sol_interpreter_value_free(&frame->locals[local]);
     frame->bound[local] = false;
     frame->authority_roots[local] = NULL;
@@ -789,17 +780,7 @@ static bool update_place(Interpreter *interpreter, const SolIrPlace *place,
             "assignment target has a missing strict ancestor");
         return false;
     }
-    if (slot->kind != SOL_INTERPRETER_VALUE_INVALID) {
-        const SolIrLocal *metadata = &ir->locals[place->local];
-        if (metadata->access == SOL_ACCESS_OWNED) {
-            size_t ordinal = interpreter->result->cleanup_actions++;
-            if (interpreter->request->cleanup_observer != NULL) {
-                interpreter->request->cleanup_observer(
-                    interpreter->request->cleanup_context, place->local, ordinal);
-            }
-        }
-        sol_interpreter_value_free(slot);
-    }
+    if (slot->kind != SOL_INTERPRETER_VALUE_INVALID) sol_interpreter_value_free(slot);
     *slot = *value;
     sol_interpreter_value_init(value);
     return true;
@@ -1546,9 +1527,7 @@ static Flow invoke_operation(Interpreter *interpreter,
             && effect) {
             Frame source_frame;
             Frame source_contract;
-            bool check = interpreter->request->contracts
-                == SOL_INTERPRETER_CONTRACTS_CHECK;
-            if (check && !prepare_operation_contracts(interpreter, callable,
+            if (!prepare_operation_contracts(interpreter, callable,
                 receiver, arguments, argument_count, span,
                 &source_frame, &source_contract)) return error;
             Handler *saved = interpreter->handler;
@@ -1557,19 +1536,19 @@ static Flow invoke_operation(Interpreter *interpreter,
                 handler->provider_callable, arguments, argument_count,
                 argument_writebacks, span);
             interpreter->handler = saved;
-            if (check && result.kind == FLOW_FAIL) {
+            if (result.kind == FLOW_FAIL) {
                 if (!check_fails_failed(interpreter, &source_contract, callable, &result)) {
                     sol_interpreter_value_free(&result.value);
                     result.kind = FLOW_ERROR;
                 }
-            } else if (check && result.kind != FLOW_ERROR
+            } else if (result.kind != FLOW_ERROR
                 && (!check_postconditions(interpreter, &source_contract,
                         callable, &result.value)
                     || !check_fails_returned(interpreter, &source_contract, callable))) {
                 sol_interpreter_value_free(&result.value);
                 result.kind = FLOW_ERROR;
             }
-            if (check) release_operation_contracts(interpreter,
+            release_operation_contracts(interpreter,
                 &source_frame, &source_contract);
             return result;
         }
@@ -1588,14 +1567,8 @@ static Flow invoke_operation(Interpreter *interpreter,
     }
     Frame host_frame;
     Frame contract;
-    bool host_frame_ready = false;
-    bool contract_ready = false;
-    if (interpreter->request->contracts == SOL_INTERPRETER_CONTRACTS_CHECK) {
-        if (!prepare_operation_contracts(interpreter, callable, receiver,
-            arguments, argument_count, span, &host_frame, &contract)) return error;
-        host_frame_ready = true;
-        contract_ready = true;
-    }
+    if (!prepare_operation_contracts(interpreter, callable, receiver,
+        arguments, argument_count, span, &host_frame, &contract)) return error;
     if (interpreter->request->host_operation == NULL) {
         diagnostic(interpreter, SOL_INTERPRETER_UNBOUND_OPERATION, span,
             "capability operation '%s' is unbound", operation->name);
@@ -1636,17 +1609,14 @@ static Flow invoke_operation(Interpreter *interpreter,
         sol_interpreter_value_free(&flow.value);
         goto host_done;
     }
-    if (contract_ready
-        && (!check_postconditions(interpreter, &contract, callable, &flow.value)
-            || !check_fails_returned(interpreter, &contract, callable))) {
+    if (!check_postconditions(interpreter, &contract, callable, &flow.value)
+        || !check_fails_returned(interpreter, &contract, callable)) {
         sol_interpreter_value_free(&flow.value);
         goto host_done;
     }
     error = flow;
 host_done:
-    if (host_frame_ready && contract_ready) {
-        release_operation_contracts(interpreter, &host_frame, &contract);
-    }
+    release_operation_contracts(interpreter, &host_frame, &contract);
     return error;
 }
 
@@ -1850,7 +1820,6 @@ static Flow invoke(Interpreter *interpreter, SolIrCallableId callable_id,
     frame.type_parameter_offset = callable->generic_parameters.offset;
     frame.evidence = evidence;
     frame.evidence_count = evidence_count;
-    frame.observe_cleanup = true;
     if (!frame_allocate(interpreter, &frame, span)) return error;
     interpreter->frame = &frame;
     ++interpreter->depth;
@@ -1897,7 +1866,7 @@ static Flow invoke(Interpreter *interpreter, SolIrCallableId callable_id,
     }
     Frame contract;
     bool contract_ready = false;
-    if (bound && interpreter->request->contracts == SOL_INTERPRETER_CONTRACTS_CHECK) {
+    if (bound) {
         contract_ready = contract_frame_init(interpreter, &contract, &frame, span);
         bound = contract_ready;
         for (size_t index = 0; bound && index < ir->obligation_count; ++index) {
@@ -3185,12 +3154,6 @@ static bool sol_interpret_impl(
             return false;
         }
     }
-    if (request->contracts != SOL_INTERPRETER_CONTRACTS_IGNORE
-        && request->contracts != SOL_INTERPRETER_CONTRACTS_CHECK) {
-        diagnostic(&interpreter, SOL_INTERPRETER_UNSUPPORTED_CONTRACT_POLICY,
-            (SolSpan){0}, "unknown runtime contract policy");
-        return false;
-    }
     SolIrCallableId callable = request->callable;
     bool selected_definition = callable == SOL_IR_NONE;
     if (callable == SOL_IR_NONE) {
@@ -3692,7 +3655,6 @@ bool sol_validated_ir_interpret_run_i64_limited(const SolValidatedIr *validated,
         .definition = SOL_IR_NONE,
         .arguments = arguments,
         .argument_count = count,
-        .contracts = SOL_INTERPRETER_CONTRACTS_CHECK,
     };
     if (budget != NULL) {
         request.limits = budget->limits;
@@ -3777,7 +3739,6 @@ bool sol_validated_ir_interpret_entrypoint(
         .definition = SOL_IR_NONE,
         .arguments = arguments,
         .argument_count = entrypoint.parameter_count,
-        .contracts = request->contracts,
         .limits = request->limits,
         .stack_bytes = request->stack_bytes,
         .host_operation = host_registry_dispatch,

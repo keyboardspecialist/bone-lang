@@ -121,7 +121,6 @@ static void test_pipeline_and_entry(void) {
         .ir = &ir,
         .callable = ir.definitions[1].callable,
         .definition = SOL_IR_NONE,
-        .contracts = SOL_INTERPRETER_CONTRACTS_IGNORE,
         .test_entry = true,
     };
     SolInterpreterResult result;

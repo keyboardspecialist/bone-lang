@@ -270,7 +270,7 @@ if(NOT scalar_echo_unflagged_error STREQUAL "sol: entrypoint 'launch' takes 1 In
     OR NOT scalar_with_delimiter_error MATCHES "--config and '--' arguments apply only to capability entrypoints")
     message(FATAL_ERROR "scalar usage text mismatch: ${scalar_echo_unflagged_error}${scalar_unflagged_error}${scalar_with_config_error}${scalar_with_arguments_error}${scalar_with_delimiter_error}")
 endif()
-foreach(command IN ITEMS check test effects)
+foreach(command IN ITEMS check test)
     execute_process(COMMAND "${SOL_EXECUTABLE}" "${command}" "${FIXTURE_DIR}/scalar_invoice"
         RESULT_VARIABLE scalar_check_result OUTPUT_VARIABLE scalar_check_out ERROR_VARIABLE scalar_check_err)
     if(NOT scalar_check_result EQUAL 0 OR scalar_check_out STREQUAL ""
@@ -351,7 +351,7 @@ if(NOT test_depth_default_output MATCHES "1 test, 1 passed, 0 failed"
     OR NOT test_steps_limited_output MATCHES "deep_recursion.sol:4:[0-9]+: step limit exceeded")
     message(FATAL_ERROR "test limits mismatch: ${test_depth_default_output}${test_depth_limited_output}${test_steps_limited_output}")
 endif()
-foreach(command IN ITEMS check effects)
+foreach(command IN ITEMS check)
     execute_process(COMMAND "${SOL_EXECUTABLE}" "${command}" --max-steps=5 "${FIXTURE_DIR}/long_loop.sol"
         RESULT_VARIABLE limit_scope_result OUTPUT_VARIABLE limit_scope_out ERROR_VARIABLE limit_scope_err)
     if(NOT limit_scope_result EQUAL 2 OR NOT limit_scope_err MATCHES "unknown option")
@@ -412,7 +412,7 @@ file(MAKE_DIRECTORY "${deep_dir}")
 file(WRITE "${deep_dir}/main.sol" "module example.deep\n")
 string(REPEAT "@ " 300 many_errors)
 file(WRITE "${limit_dir}/errors.sol" "module example.errors\n${many_errors}\n")
-foreach(command IN ITEMS check run test effects)
+foreach(command IN ITEMS check run test)
     foreach(operand IN ITEMS "${limit_dir}/deep" "${limit_dir}/errors.sol")
         execute_process(COMMAND "${SOL_EXECUTABLE}" "${command}" "${operand}"
             RESULT_VARIABLE limit_result OUTPUT_VARIABLE limit_out ERROR_VARIABLE limit_err)
