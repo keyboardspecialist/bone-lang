@@ -1449,9 +1449,6 @@ static void test_general_function_types(void) {
         "function keep_pure(\n"
         "    callback: function() -> Int64 effects { pure },\n"
         ") -> function() -> Int64 effects {} { return callback }\n"
-        "function keep_optional(\n"
-        "    callback: Option<function(Int64) -> Bool effects { pure }>,\n"
-        ") -> Option<function(Int64) -> Bool effects {}> { return callback }\n"
         "function invoke(\n"
         "    callback: function(Int64) -> Bool effects { pure },\n"
         "    value: Int64,\n"
@@ -1540,25 +1537,24 @@ static void test_invalid_return_authority_contract(void) {
     free_compilation(&compilation);
 
     CHECK(compile_source(&compilation,
-        "module whole_generic_authority\n"
+        "module whole_generic_assignment\n"
         "function replace<T>(target: inout T, source: T) -> () { target = source }\n"));
-    CHECK(has_diagnostic(&compilation, "SOL-AUTHORITY-001"));
+    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
     free_compilation(&compilation);
 
     CHECK(compile_source(&compilation,
         "module var_inout_authority\ncapability Token {}\n"
-        "record Box<T> { value: T }\n"
-        "function replace(target: inout Box<capability Token>, "
-        "source: Box<capability Token>) -> () { target = source }\n"
-        "function swap(left: Box<capability Token>, right: Box<capability Token>) "
-        "-> Box<capability Token> { var slot = left replace(slot, right) return slot }\n"));
+        "record Holder { token: capability Token }\n"
+        "function replace(target: inout Holder, source: Holder) -> () { target = source }\n"
+        "function swap(left: Holder, right: Holder) -> Holder "
+        "{ var slot = left replace(slot, right) return slot }\n"));
     CHECK(has_diagnostic(&compilation, "SOL-AUTHORITY-001"));
     free_compilation(&compilation);
 
     CHECK(compile_source(&compilation,
-        "module var_authority\ncapability Token {}\nrecord Box<T> { value: T }\n"
-        "function swap(left: Box<capability Token>, right: Box<capability Token>) "
-        "-> Box<capability Token> { var slot = left slot = right return slot }\n"));
+        "module var_authority\ncapability Token {}\nrecord Holder { token: capability Token }\n"
+        "function swap(left: Holder, right: Holder) -> Holder "
+        "{ var slot = left slot = right return slot }\n"));
     CHECK(has_diagnostic(&compilation, "SOL-AUTHORITY-001"));
     free_compilation(&compilation);
 
@@ -1913,10 +1909,10 @@ static void test_mutable_local_types_and_targets(void) {
     }
 
     CHECK(compile_source(&compilation,
-        "module generic_projected_authority\nrecord Box<T> { value: T }\n"
+        "module generic_projected_assignment\nrecord Box<T> { value: T }\n"
         "function replace<T>(target: inout Box<T>, source: T) -> () { "
         "target.value = source }\n"));
-    CHECK(has_diagnostic(&compilation, "SOL-AUTHORITY-001"));
+    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
     free_compilation(&compilation);
 
     CHECK(compile_source(&compilation,
@@ -2174,7 +2170,8 @@ static void test_generic_representation_safety(void) {
         "}\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
-    CHECK(diagnostic_count(&compilation, "SOL-TYPE-024") >= 2);
+    CHECK(diagnostic_count(&compilation, "SOL-TYPE-024") == 1);
+    CHECK(diagnostic_count(&compilation, "SOL-TYPE-032") >= 6);
     CHECK(!has_diagnostic(&compilation, "SOL-INTERNAL-003"));
     free_compilation(&compilation);
 }
@@ -2242,10 +2239,12 @@ static void test_runtime_identity_equality_rejected(void) {
         "function aggregate_value(value: Outer) -> Bool effects { pure } "
         "{ return value == value }\n"
         "function generic_value<T>(left: T, right: T) -> Bool effects { pure } "
-        "{ return left == right }\n";
+        "{ return left == right }\n"
+        "function generic_call() -> Bool effects { pure } "
+        "{ return generic_value(1, 1) }\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
-    CHECK(diagnostic_count(&compilation, "SOL-TYPE-027") == 5);
+    CHECK(diagnostic_count(&compilation, "SOL-TYPE-027") == 4);
     CHECK(!has_diagnostic(&compilation, "SOL-TYPE-002"));
     free_compilation(&compilation);
 }
@@ -2572,41 +2571,66 @@ static void test_tuple_types_expressions_and_projections(void) {
     free_compilation(&compilation);
 }
 
-static void test_exact_callable_field_restore(void) {
+static void test_type_arguments_must_be_data(void) {
     static const char prefix[] =
-        "record Pair { left: function() -> Int64 effects { pure }, right: function() -> Int64 effects { pure } }\n"
-        "record Outer { inner: Pair }\n"
-        "function source() -> Int64 effects { pure } { return 1 }\n";
-    static const char valid[] =
-        "module callable_restore_valid\n"
-        "record Pair { left: function() -> Int64 effects { pure } }\n"
-        "record Outer { inner: Pair }\n"
-        "function exact(left: function() -> Int64 effects { pure }) -> () effects { pure } { var pair = Pair { left = left } let saved = pair.left pair.left = saved }\n"
-        "function nested(left: function() -> Int64 effects { pure }) -> () effects { pure } { var outer = Outer { inner = Pair { left = left } } let saved = outer.inner.left outer.inner.left = saved }\n";
-    TestCompilation compilation;
-    CHECK(compile_source(&compilation, valid));
-    if (sol_diagnostics_has_errors(&compilation.diagnostics))
-        sol_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
-    free_compilation(&compilation);
-    static const char *const invalid_bodies[] = {
-        "let saved = pair.left let other = source pair.left = other", /* unrelated */
-        "let moved = pair.left let saved = pair.right pair.left = saved", /* sibling */
-        "let saved = pair.left let forwarded = saved pair.left = forwarded", /* forwarded */
-        "let saved = pair.left let mark = false pair.left = saved", /* intervening */
-        "let saved = pair.left pair.left = saved pair.left = saved", /* double */
-        "let saved = pair.left pair.left += saved", /* compound */
+        "capability Token {}\n"
+        "record Box<T> { value: T }\n"
+        "record Phantom<T> {}\n"
+        "record Holder { token: capability Token }\n"
+        "function identity<T>(value: T) -> T { return value }\n";
+    static const char *const rejected[] = {
+        /* written capability argument */
+        "function bad(box: Box<capability Token>) -> Int64 { return 0 }\n",
+        /* written capability argument of a phantom parameter */
+        "function bad(value: Phantom<capability Token>) -> Int64 { return 0 }\n",
+        /* written function argument */
+        "function bad(f: function(Int64) -> Int64 effects { pure }) -> Int64 { "
+        "let g = identity<function(Int64) -> Int64 effects { pure }>(f) return 0 }\n",
+        /* inferred constructor argument */
+        "function bad(token: capability Token) -> Int64 { "
+        "let box = Box { value = token } return 0 }\n",
+        /* inferred generic-call argument */
+        "function bad(token: capability Token) -> Int64 { "
+        "let same = identity(token) return 0 }\n",
+        /* a record that holds a capability */
+        "function bad(holder: Box<Holder>) -> Int64 { return 0 }\n",
     };
-    for (size_t i = 0; i < sizeof(invalid_bodies) / sizeof(invalid_bodies[0]); ++i) {
-        char source[2048];
-        int written = snprintf(source, sizeof(source),
-            "module callable_restore_invalid%zu\n%sfunction bad(source: function() -> Int64 effects { pure }) -> () effects { pure } { var pair = Pair { left = source, right = source } %s }\n",
-            i, prefix, invalid_bodies[i]);
+    TestCompilation compilation;
+    for (size_t index = 0; index < sizeof(rejected) / sizeof(rejected[0]); ++index) {
+        char source[1024];
+        int written = snprintf(source, sizeof(source), "module type_argument_data%zu\n%s%s",
+            index, prefix, rejected[index]);
         CHECK(written > 0 && (size_t)written < sizeof(source));
         CHECK(compile_source(&compilation, source));
-        CHECK(sol_diagnostics_has_errors(&compilation.diagnostics));
+        CHECK(diagnostic_count(&compilation, "SOL-TYPE-032") == 1);
+        CHECK(compilation.diagnostics.count == 1);
         free_compilation(&compilation);
     }
+
+    char source[1024];
+    int written = snprintf(source, sizeof(source), "module type_argument_data_ok\n%s%s",
+        prefix,
+        "function good(box: Box<(Int64, Text)>) -> Int64 { return identity(box.value.0) }\n");
+    CHECK(written > 0 && (size_t)written < sizeof(source));
+    CHECK(compile_source(&compilation, source));
+    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
+    free_compilation(&compilation);
+}
+
+static void test_callable_field_restore_rejected(void) {
+    static const char text[] =
+        "module callable_restore\n"
+        "record Pair { left: function() -> Int64 effects { pure } }\n"
+        "record Outer { inner: Pair }\n"
+        "function exact(left: function() -> Int64 effects { pure }) -> () effects { pure } "
+        "{ var pair = Pair { left = left } let saved = pair.left pair.left = saved }\n"
+        "function nested(left: function() -> Int64 effects { pure }) -> () effects { pure } "
+        "{ var outer = Outer { inner = Pair { left = left } } "
+        "let saved = outer.inner.left outer.inner.left = saved }\n";
+    TestCompilation compilation;
+    CHECK(compile_source(&compilation, text));
+    CHECK(diagnostic_count(&compilation, "SOL-AUTHORITY-001") == 2);
+    free_compilation(&compilation);
 }
 
 static void test_open_enum_removed(void) {
@@ -2738,7 +2762,8 @@ static void test_named_argument_order(void) {
 
 int main(void) {
     test_tuple_types_expressions_and_projections();
-    test_exact_callable_field_restore();
+    test_callable_field_restore_rejected();
+    test_type_arguments_must_be_data();
     test_valid_types();
     test_invalid_operator();
     test_invalid_return_and_condition();

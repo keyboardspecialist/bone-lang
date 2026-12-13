@@ -2278,6 +2278,39 @@ static void test_terminating_statements_runtime(void) {
     sol_diagnostics_free(&compilation.diagnostics);
 }
 
+static void test_value_semantics_runtime(void) {
+    Compilation compilation;
+    CHECK(compile(&compilation,
+        "module value_semantics_runtime\n"
+        "record Point { x: Int64 }\n"
+        "function take(point: Point) -> Int64 { return point.x }\n"
+        "function reuse() -> Int64 { var point = Point { x = 1 } "
+        "let first = take(point) point.x = 5 return first * 100 + take(point) * 10 "
+        "+ point.x }\n"
+        "function same<T>(value: T) -> Bool { let copy = value return copy == value }\n"
+        "function generic() -> Bool { return same(3) && same((1, true)) }\n"
+        "function swap(left: inout Int64, right: inout Int64) -> () { "
+        "let saved = left left = right right = saved }\n"
+        "function swapped() -> Int64 { var pair = (1, 2) swap(pair.0, pair.1) "
+        "return pair.0 * 10 + pair.1 }\n"));
+    SolInterpreterResult result;
+    CHECK(run(&compilation.ir, "reuse", NULL, 0, (SolInterpreterLimits){0},
+        NULL, NULL, &result));
+    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64
+        && result.value.as.integer == 155);
+    sol_interpreter_result_free(&result);
+    CHECK(run(&compilation.ir, "generic", NULL, 0, (SolInterpreterLimits){0},
+        NULL, NULL, &result));
+    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_BOOL && result.value.as.boolean);
+    sol_interpreter_result_free(&result);
+    CHECK(run(&compilation.ir, "swapped", NULL, 0, (SolInterpreterLimits){0},
+        NULL, NULL, &result));
+    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64
+        && result.value.as.integer == 21);
+    sol_interpreter_result_free(&result);
+    free_compilation(&compilation);
+}
+
 static void test_tuple_runtime_and_host_values(void) {
     Compilation compilation;
     CHECK(compile(&compilation,
@@ -2293,7 +2326,7 @@ static void test_tuple_runtime_and_host_values(void) {
         "function identity(value: (Int64, Bool)) -> (Int64, Bool) "
         "{ return value }\n"
         "function partial(value: (capability Token, Int64)) -> Int64 "
-        "{ let moved = value.0 return value.1 }\n"));
+        "{ let data = value.1 let moved = value.0 return data }\n"));
 
     SolInterpreterValue inner_fields[2];
     SolInterpreterValue outer_fields[2];
@@ -2463,14 +2496,14 @@ static void test_recursive_patterns_guards_and_cleanup(void) {
 
     CHECK(!compile(&compilation,
         "module rejected_guard_moves\n"
-        /* A generic record is move-only while its type argument is unknown. */
-        "record Box<T> { value: T }\n"
+        "capability Token {}\n"
+        "record Box { value: capability Token }\n"
         "enum Hold { one }\n"
-        "function consume<T>(value: Box<T>, result: Bool) -> Bool { return result }\n"
-        "function true_path<T>(value: Hold, box: Box<T>) -> Bool { "
+        "function consume(value: Box, result: Bool) -> Bool { return result }\n"
+        "function true_path(value: Hold, box: Box) -> Bool { "
         "return match value { one if consume(box, true) => consume(box, true) "
         "one => false } }\n"
-        "function false_path<T>(value: Hold, box: Box<T>) -> Bool { "
+        "function false_path(value: Hold, box: Box) -> Bool { "
         "return match value { one if consume(box, false) => true "
         "one => consume(box, true) } }\n"));
     free_compilation(&compilation);
@@ -2685,6 +2718,7 @@ int main(void) {
     test_loop_execution_and_cleanup();
     test_terminating_statements_runtime();
     test_tuple_runtime_and_host_values();
+    test_value_semantics_runtime();
     test_recursive_patterns_guards_and_cleanup();
     test_runtime_callable_contracts();
     if (failures != 0) fprintf(stderr, "%d interpreter test failure(s)\n", failures);
