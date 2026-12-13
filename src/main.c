@@ -913,8 +913,6 @@ static const char *sol_run_runtime_code(SolInterpreterCode code) {
     switch (code) {
         case SOL_INTERPRETER_INVALID_REQUEST: return "SOL-RUNTIME-INVALID-REQUEST";
         case SOL_INTERPRETER_INVALID_IR: return "SOL-RUNTIME-INVALID-IR";
-        case SOL_INTERPRETER_UNSUPPORTED_CONTRACT_POLICY:
-            return "SOL-RUNTIME-UNSUPPORTED-CONTRACT-POLICY";
         case SOL_INTERPRETER_TYPE_INVARIANT: return "SOL-RUNTIME-TYPE-INVARIANT";
         case SOL_INTERPRETER_UNBOUND_OPERATION: return "SOL-RUNTIME-UNBOUND-OPERATION";
         case SOL_INTERPRETER_HOST_ERROR: return "SOL-RUNTIME-HOST-ERROR";
@@ -1173,9 +1171,7 @@ static int sol_run_path(const char *path, bool json, SolRunHost *host,
         sol_validated_ir_free(validated);
         return 1;
     }
-    SolInterpreterRequest request = {
-        .contracts = SOL_INTERPRETER_CONTRACTS_CHECK,
-    };
+    SolInterpreterRequest request = {0};
     sol_run_apply_limits(&request, limits);
     SolInterpreterResult result;
     bool executed = host->wasm
@@ -1267,7 +1263,7 @@ static int sol_test_path(const char *path, bool json, const SolRunLimits *limits
         if (test.kind != SOL_VALIDATED_DEFINITION_TEST) continue;
         SolInterpreterRequest request = {
             .ir = NULL, .callable = test.callable, .definition = SOL_IR_NONE,
-            .contracts = SOL_INTERPRETER_CONTRACTS_CHECK, .test_entry = true,
+            .test_entry = true,
         };
         sol_run_apply_limits(&request, limits);
         SolInterpreterResult result;

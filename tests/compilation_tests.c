@@ -215,7 +215,6 @@ static void test_text_success_and_transfer(void) {
         .ir = NULL,
         .callable = callable(validated, "answer"),
         .definition = SOL_IR_NONE,
-        .contracts = SOL_INTERPRETER_CONTRACTS_IGNORE,
     };
     SolInterpreterResult result;
     CHECK(sol_validated_ir_interpret(validated, &request, &result));
@@ -498,9 +497,7 @@ static void test_safe_host_registry(void) {
     CHECK(sol_host_registry_allow(registry, 2, "read", safe_configuration, &host));
     CHECK(!sol_host_registry_allow(registry, 2, "read", safe_configuration, &host));
     CHECK(sol_host_registry_error(registry) != NULL);
-    SolInterpreterRequest request = {
-        .contracts = SOL_INTERPRETER_CONTRACTS_IGNORE,
-    };
+    SolInterpreterRequest request = {0};
     SolInterpreterResult result;
     /* Admission alone executes nothing. */
     CHECK(sol_validated_ir_entrypoint_admit(validated, registry, &result));
@@ -602,9 +599,7 @@ static void test_root_specific_allowlist(void) {
     CHECK(sol_host_registry_bind_root(registry, 1));
     CHECK(sol_host_registry_allow(registry, 0, "write", safe_console, &left));
     CHECK(sol_host_registry_allow(registry, 1, "write", safe_console, &right));
-    SolInterpreterRequest request = {
-        .contracts = SOL_INTERPRETER_CONTRACTS_IGNORE,
-    };
+    SolInterpreterRequest request = {0};
     SolInterpreterResult result;
     CHECK(sol_validated_ir_interpret_entrypoint(validated, registry, &request, &result));
     CHECK(result.value.kind == SOL_INTERPRETER_VALUE_UNIT);
@@ -664,9 +659,7 @@ static void test_host_preflight_and_results(void) {
     CHECK(sol_host_registry_bind_root(registry, 1));
     CHECK(sol_host_registry_allow(registry, 0, "write", safe_console, &host));
     CHECK(!sol_host_registry_allow(registry, 1, "pair", safe_console, &host));
-    SolInterpreterRequest request = {
-        .contracts = SOL_INTERPRETER_CONTRACTS_IGNORE,
-    };
+    SolInterpreterRequest request = {0};
     SolInterpreterResult result;
     CHECK(!sol_validated_ir_interpret_entrypoint(validated, registry, &request, &result));
     CHECK(result.diagnostic.code == SOL_INTERPRETER_INVALID_REQUEST);
@@ -983,7 +976,7 @@ static void check_tests_pass(const char *source, size_t expected) {
             || test.kind != SOL_VALIDATED_DEFINITION_TEST) continue;
         SolInterpreterRequest request = {
             .callable = test.callable, .definition = SOL_IR_NONE,
-            .contracts = SOL_INTERPRETER_CONTRACTS_CHECK, .test_entry = true,
+            .test_entry = true,
         };
         SolInterpreterResult result;
         if (sol_validated_ir_interpret(validated, &request, &result)
