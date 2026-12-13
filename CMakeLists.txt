@@ -112,6 +112,7 @@ add_library(sol_compiler STATIC
     src/syntax.c
     src/typecheck.c
     $<$<BOOL:${SOL_ENABLE_WASM_BACKEND}>:src/wasm_backend.c>
+    $<$<BOOL:${SOL_ENABLE_WASM_BACKEND}>:src/wasm_checked_i64.c>
     $<$<BOOL:${SOL_ENABLE_WASM_BACKEND}>:src/wasm_scalar.c>
     $<$<BOOL:${SOL_ENABLE_WASM_BACKEND}>:src/wasm_represented.c>
 )

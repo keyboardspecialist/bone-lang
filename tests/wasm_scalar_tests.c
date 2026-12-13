@@ -3432,6 +3432,108 @@ static bool invoke_compound_matrix(const SolWasmBackendBytes *bytes, const char 
     return ok;
 }
 
+static void test_checked_i64_order(void) {
+    const char *directory = SOL_TEST_SOURCE_DIR "/tests/conformance/p4_wasm_checked_i64_order";
+    Fixture f; Pipeline p; SolWasmScalarOutput output;
+    fixture_init(&f); pipeline_init(&p); sol_wasm_scalar_output_init(&output);
+    bool ok = fixture_load(&f, directory)
+        && pipeline_build(&f, &p, "launch", SOL_MIR_PROGRAM_ROOT_ENTRY);
+    CHECK(ok);
+    if (!ok || p.n.entry_count != 1) goto done;
+    SolWasmScalarBuildRequest request = {&p.l, directory, NULL};
+    ok = sol_wasm_scalar_build_scalar(&request, &output, &f.d) == SOL_WASM_SCALAR_OK;
+    CHECK(ok);
+    if (!ok) goto done;
+    SolMirLinkageDigest digest;
+    CHECK(sol_mir_linkage_test_sha256(output.bytes.bytes, output.bytes.count, &digest));
+    printf("WCI scalar Wasm sha256=");
+    for (size_t i = 0; i < sizeof digest.bytes; ++i) printf("%02x", digest.bytes[i]);
+    printf("\n");
+    size_t add_instruction = 0, add_site = 0, div_instruction = 0, div_site = 0;
+    Provenance records[64]; size_t count = 0, add_record = 0, div_record = 0;
+    ok = failure_for(&p, SOL_MIR_OPERATION_I64_ADD, false, &add_instruction, &add_site)
+        && failure_for(&p, SOL_MIR_OPERATION_I64_DIV, false, &div_instruction, &div_site)
+        && provenance_decode(&output.bytes, records, 64, &count)
+        && failure_record_for_site(&p, records, count, add_site, &add_record)
+        && failure_record_for_site(&p, records, count, div_site, &div_record);
+    const SolMirOperationArithmeticPlan *add_plan = ok ? plan_at(&p, add_instruction) : NULL;
+    const SolMirOperationArithmeticPlan *div_plan = ok ? plan_at(&p, div_instruction) : NULL;
+    ok = ok && add_plan && div_plan
+        && add_plan->operand_recipe < p.c.representation.recipe_count
+        && div_plan->operand_recipe < p.c.representation.recipe_count
+        && p.c.representation.recipes[add_plan->operand_recipe].kind == SOL_MIR_RECIPE_INT64
+        && p.c.representation.recipes[div_plan->operand_recipe].kind == SOL_MIR_RECIPE_INT64
+        && add_plan->failures == SOL_MIR_OPERATION_FAILURE_OVERFLOW
+        && div_plan->failures == (SOL_MIR_OPERATION_FAILURE_OVERFLOW
+            | SOL_MIR_OPERATION_FAILURE_DIVISION_BY_ZERO);
+    const char *add = strstr(f.ir.source_bytes, "a + 1");
+    const char *div = strstr(f.ir.source_bytes, "(a + 1) / b");
+    if (ok && add && div)
+        printf("WCI scalar add span=%u:%u expected=%zu:%zu div span=%u:%u expected=%zu:%zu\n",
+            records[add_record].start, records[add_record].end,
+            (size_t)(add - f.ir.source_bytes), (size_t)(add - f.ir.source_bytes) + strlen("a + 1"),
+            records[div_record].start, records[div_record].end,
+            (size_t)(div - f.ir.source_bytes) + 1, (size_t)(div - f.ir.source_bytes) + strlen("(a + 1) / b"));
+    ok = ok && add && div && records[add_record].start == (size_t)(add - f.ir.source_bytes)
+        && records[add_record].end == (size_t)(add - f.ir.source_bytes) + strlen("a + 1")
+        && records[div_record].start == (size_t)(div - f.ir.source_bytes) + 1
+        && records[div_record].end == (size_t)(div - f.ir.source_bytes) + strlen("(a + 1) / b");
+    CHECK(ok);
+    wasm_engine_t *engine = wasm_engine_new();
+    wasm_store_t *store = engine ? wasm_store_new(engine) : NULL;
+    wasm_byte_vec_t input = {output.bytes.count, (wasm_byte_t *)output.bytes.bytes};
+    wasm_module_t *module = store ? wasm_module_new(store, &input) : NULL;
+    wasm_extern_vec_t exports = WASM_EMPTY_VEC, none = WASM_EMPTY_VEC;
+    wasm_instance_t *instance = NULL; wasm_trap_t *trap = NULL;
+    size_t fn = SIZE_MAX, code = SIZE_MAX, site = SIZE_MAX;
+    if (ok && module) {
+        wasm_exporttype_vec_t types;
+        wasm_module_exports(module, &types);
+        for (size_t i = 0; i < types.size; ++i) {
+            const wasm_name_t *name = wasm_exporttype_name(types.data[i]);
+            if (name_equal(name, p.n.entries[0].symbol.bytes)) fn = i;
+            if (name_equal(name, SOL_WASM_SCALAR_FAILURE_CODE_EXPORT)) code = i;
+            if (name_equal(name, SOL_WASM_SCALAR_FAILURE_SITE_EXPORT)) site = i;
+        }
+        wasm_exporttype_vec_delete(&types);
+        ok = fn != SIZE_MAX && code != SIZE_MAX && site != SIZE_MAX;
+    } else ok = false;
+    if (ok) instance = wasm_instance_new(store, module, &none, &trap);
+    if (trap) { wasm_trap_delete(trap); trap = NULL; ok = false; }
+    if (ok && instance) {
+        wasm_instance_exports(instance, &exports);
+        wasm_func_t *entry = wasm_extern_as_func(exports.data[fn]);
+        wasm_global_t *cg = wasm_extern_as_global(exports.data[code]);
+        wasm_global_t *sg = wasm_extern_as_global(exports.data[site]);
+        const int64_t args[][2] = {{9,2},{INT64_MAX,0},{4,0},{9,2}};
+        const int64_t values[] = {5,0,0,5};
+        const int32_t codes[] = {0,2,3,0};
+        const int32_t sites[] = {0,(int32_t)(add_record + 1),(int32_t)(div_record + 1),0};
+        ok = entry && cg && sg;
+        for (size_t i = 0; ok && i < 4; ++i) {
+            wasm_val_t avs[] = {{.kind=WASM_I64,.of.i64=args[i][0]},
+                {.kind=WASM_I64,.of.i64=args[i][1]}}, value[1], cv, sv;
+            wasm_val_vec_t av = WASM_ARRAY_VEC(avs), rv = WASM_ARRAY_VEC(value);
+            trap = wasm_func_call(entry, &av, &rv);
+            if (trap) { wasm_trap_delete(trap); trap = NULL; ok = false; break; }
+            wasm_global_get(cg, &cv); wasm_global_get(sg, &sv);
+            printf("WCI scalar case=%zu value=%" PRId64 " code=%d site=%d\n",
+                i, value[0].of.i64, cv.of.i32, sv.of.i32);
+            ok = value[0].kind == WASM_I64 && value[0].of.i64 == values[i]
+                && cv.kind == WASM_I32 && cv.of.i32 == codes[i]
+                && sv.kind == WASM_I32 && sv.of.i32 == sites[i];
+        }
+    } else ok = false;
+    CHECK(ok);
+    wasm_extern_vec_delete(&exports);
+    if (instance) wasm_instance_delete(instance);
+    if (module) wasm_module_delete(module);
+    if (store) wasm_store_delete(store);
+    if (engine) wasm_engine_delete(engine);
+done:
+    sol_wasm_scalar_output_free(&output); pipeline_free(&p); fixture_free(&f);
+}
+
 static void test_compound_rhs(bool call) {
     char directory[512];
     snprintf(directory, sizeof directory, "%s/tests/conformance/p42_scalar_compound_rhs_%s",
@@ -3600,7 +3702,7 @@ done:
 
 #define test_limits_and_usage(...) SOL_TEST_RUN(test_limits_and_usage(__VA_ARGS__))
 #define test_call_scratch_limit(...) SOL_TEST_RUN(test_call_scratch_limit(__VA_ARGS__))
-#define test_final_acceptance(...) do { SOL_TEST_RUN(test_compound_rhs(true)); \
+#define test_final_acceptance(...) do { SOL_TEST_RUN(test_checked_i64_order()); SOL_TEST_RUN(test_compound_rhs(true)); \
     SOL_TEST_RUN(test_compound_rhs(false)); SOL_TEST_RUN(test_final_acceptance(__VA_ARGS__)); \
     SOL_TEST_RUN(test_direct_recursion_mir("entry", false)); \
     SOL_TEST_RUN(test_direct_recursion_mir("mutual", true)); \

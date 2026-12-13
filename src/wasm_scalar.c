@@ -1,4 +1,5 @@
 #include "wasm_scalar_internal.h"
+#include "wasm_checked_i64_internal.h"
 #include "mir_runtime_conventions_internal.h"
 
 #include <binaryen-c.h>
@@ -2383,31 +2384,8 @@ static bool infallible_opcode(const SolMirOperationArithmeticPlan *plan) {
     }
 }
 
-static unsigned scalar_opcode_failures(SolMirOperationOpcode opcode) {
-    switch (opcode) {
-        case SOL_MIR_OPERATION_I64_NEG: case SOL_MIR_OPERATION_I64_ADD:
-        case SOL_MIR_OPERATION_I64_SUB: case SOL_MIR_OPERATION_I64_MUL:
-            return SOL_MIR_OPERATION_FAILURE_OVERFLOW;
-        case SOL_MIR_OPERATION_I64_DIV: case SOL_MIR_OPERATION_I64_REM:
-            return SOL_MIR_OPERATION_FAILURE_OVERFLOW
-                | SOL_MIR_OPERATION_FAILURE_DIVISION_BY_ZERO;
-        default: return SOL_MIR_OPERATION_FAILURE_NONE;
-    }
-}
-
-static uint32_t scalar_failure_mask(unsigned failures) {
-    uint32_t mask = 0;
-    if ((failures & SOL_MIR_OPERATION_FAILURE_OVERFLOW) != 0)
-        mask |= UINT32_C(1) << (SOL_MIR_RUNTIME_FAILURE_INTEGER_OVERFLOW - 1);
-    if ((failures & SOL_MIR_OPERATION_FAILURE_DIVISION_BY_ZERO) != 0)
-        mask |= UINT32_C(1) << (SOL_MIR_RUNTIME_FAILURE_DIVISION_BY_ZERO - 1);
-    return mask;
-}
-
-static bool scalar_checked_opcode(const SolMirOperationArithmeticPlan *plan) {
-    return scalar_opcode_failures(plan->opcode) != SOL_MIR_OPERATION_FAILURE_NONE
-        && plan->failures == scalar_opcode_failures(plan->opcode);
-}
+#define scalar_failure_mask sol_wasm_checked_i64_failure_mask
+#define scalar_checked_opcode sol_wasm_checked_i64_opcode
 
 static const SolMirOperationArithmeticPlan *arithmetic_for_instruction(
     const SolWasmScalarBuildRequest *request, size_t instruction) {
@@ -4214,100 +4192,6 @@ static BinaryenExpressionRef temporary_get(const ScalarFunction *function,
         (BinaryenIndex)index, BinaryenTypeInt64());
 }
 
-static BinaryenExpressionRef checked_value(const ScalarFunction *function,
-    const SolMirOperationArithmeticPlan *plan) {
-    BinaryenExpressionRef left = plan->compound ? temporary_get(function, plan->previous)
-        : get_value(function, plan->left);
-    BinaryenExpressionRef right = (plan->opcode == SOL_MIR_OPERATION_I64_NEG) ? NULL
-        : get_value(function, plan->right);
-    if (left == NULL || (right == NULL && plan->opcode != SOL_MIR_OPERATION_I64_NEG))
-        return NULL;
-    switch (plan->opcode) {
-        case SOL_MIR_OPERATION_I64_NEG: return BinaryenBinary(function->module,
-            BinaryenSubInt64(), i64(function, 0), left);
-        case SOL_MIR_OPERATION_I64_ADD: return BinaryenBinary(function->module,
-            BinaryenAddInt64(), left, right);
-        case SOL_MIR_OPERATION_I64_SUB: return BinaryenBinary(function->module,
-            BinaryenSubInt64(), left, right);
-        case SOL_MIR_OPERATION_I64_MUL: return BinaryenBinary(function->module,
-            BinaryenMulInt64(), left, right);
-        case SOL_MIR_OPERATION_I64_DIV: return BinaryenBinary(function->module,
-            BinaryenDivSInt64(), left, right);
-        case SOL_MIR_OPERATION_I64_REM: return BinaryenBinary(function->module,
-            BinaryenRemSInt64(), left, right);
-        default: return NULL;
-    }
-}
-
-static BinaryenExpressionRef mul_overflow(const ScalarFunction *function,
-    BinaryenExpressionRef left, BinaryenExpressionRef right) {
-    BinaryenModuleRef module = function->module;
-    BinaryenExpressionRef zero = i64(function, 0), minus_one = i64(function, -1);
-    BinaryenExpressionRef minimum = i64(function, INT64_MIN);
-    BinaryenExpressionRef maximum = i64(function, INT64_MAX);
-    BinaryenExpressionRef positive_left = BinaryenBinary(module, BinaryenGtSInt64(), left, zero);
-    BinaryenExpressionRef positive_right = BinaryenBinary(module, BinaryenGtSInt64(), right, zero);
-    BinaryenExpressionRef positive = BinaryenIf(module, positive_right,
-        BinaryenBinary(module, BinaryenGtSInt64(), left,
-            BinaryenBinary(module, BinaryenDivSInt64(), maximum, right)),
-        BinaryenBinary(module, BinaryenLtSInt64(), right,
-            BinaryenBinary(module, BinaryenDivSInt64(), minimum, left)));
-    BinaryenExpressionRef negative = BinaryenIf(module, positive_right,
-        BinaryenBinary(module, BinaryenLtSInt64(), left,
-            BinaryenBinary(module, BinaryenDivSInt64(), minimum, right)),
-        BinaryenBinary(module, BinaryenLtSInt64(), left,
-            BinaryenBinary(module, BinaryenDivSInt64(), maximum, right)));
-    BinaryenExpressionRef ordinary = BinaryenIf(module, positive_left, positive, negative);
-    return BinaryenIf(module, BinaryenBinary(module, BinaryenEqInt64(), left, zero),
-        BinaryenConst(module, BinaryenLiteralInt32(0)), BinaryenIf(module,
-            BinaryenBinary(module, BinaryenEqInt64(), right, zero),
-            BinaryenConst(module, BinaryenLiteralInt32(0)), BinaryenIf(module,
-                BinaryenBinary(module, BinaryenEqInt64(), left, minus_one),
-                BinaryenBinary(module, BinaryenEqInt64(), right, minimum), BinaryenIf(module,
-                    BinaryenBinary(module, BinaryenEqInt64(), right, minus_one),
-                    BinaryenBinary(module, BinaryenEqInt64(), left, minimum), ordinary))));
-}
-
-static BinaryenExpressionRef checked_overflow(const ScalarFunction *function,
-    const SolMirOperationArithmeticPlan *plan) {
-    BinaryenExpressionRef left = plan->compound ? temporary_get(function, plan->previous)
-        : get_value(function, plan->left);
-    BinaryenExpressionRef right = plan->opcode == SOL_MIR_OPERATION_I64_NEG ? NULL
-        : get_value(function, plan->right);
-    if (left == NULL || (right == NULL && plan->opcode != SOL_MIR_OPERATION_I64_NEG)) return NULL;
-    switch (plan->opcode) {
-        case SOL_MIR_OPERATION_I64_NEG:
-            return BinaryenBinary(function->module, BinaryenEqInt64(), left,
-                i64(function, INT64_MIN));
-        case SOL_MIR_OPERATION_I64_ADD:
-            return BinaryenBinary(function->module, BinaryenOrInt32(),
-                BinaryenBinary(function->module, BinaryenAndInt32(),
-                    BinaryenBinary(function->module, BinaryenGtSInt64(), right, i64(function, 0)),
-                    BinaryenBinary(function->module, BinaryenGtSInt64(), left,
-                        BinaryenBinary(function->module, BinaryenSubInt64(), i64(function, INT64_MAX), right))),
-                BinaryenBinary(function->module, BinaryenAndInt32(),
-                    BinaryenBinary(function->module, BinaryenLtSInt64(), right, i64(function, 0)),
-                    BinaryenBinary(function->module, BinaryenLtSInt64(), left,
-                        BinaryenBinary(function->module, BinaryenSubInt64(), i64(function, INT64_MIN), right))));
-        case SOL_MIR_OPERATION_I64_SUB:
-            return BinaryenBinary(function->module, BinaryenOrInt32(),
-                BinaryenBinary(function->module, BinaryenAndInt32(),
-                    BinaryenBinary(function->module, BinaryenLtSInt64(), right, i64(function, 0)),
-                    BinaryenBinary(function->module, BinaryenGtSInt64(), left,
-                        BinaryenBinary(function->module, BinaryenAddInt64(), i64(function, INT64_MAX), right))),
-                BinaryenBinary(function->module, BinaryenAndInt32(),
-                    BinaryenBinary(function->module, BinaryenGtSInt64(), right, i64(function, 0)),
-                    BinaryenBinary(function->module, BinaryenLtSInt64(), left,
-                        BinaryenBinary(function->module, BinaryenAddInt64(), i64(function, INT64_MIN), right))));
-        case SOL_MIR_OPERATION_I64_MUL: return mul_overflow(function, left, right);
-        case SOL_MIR_OPERATION_I64_DIV: case SOL_MIR_OPERATION_I64_REM:
-            return BinaryenBinary(function->module, BinaryenAndInt32(),
-                BinaryenBinary(function->module, BinaryenEqInt64(), left, i64(function, INT64_MIN)),
-                BinaryenBinary(function->module, BinaryenEqInt64(), right, i64(function, -1)));
-        default: return NULL;
-    }
-}
-
 static bool scalar_edge(const ScalarFunction *function, size_t edge,
     ScalarNodes *nodes) {
     const SolMirMaterialization *materialization = &function->request->program->conventions
@@ -4439,66 +4323,68 @@ static bool scalar_failure_record_index(const SolWasmScalarBuildRequest *request
         && *index <= UINT32_MAX;
 }
 
-static bool scalar_failure_emit(const ScalarFunction *function, size_t instruction,
-    SolMirRuntimeFailureCode code, ScalarNodes *nodes) {
-    const SolMirRuntimeLoweredProgram *owner = function->request->program;
-    const SolMirRuntimeCleanup *cleanup = owner->cleanup;
-    const SolMirRuntimeLoweredImageInstruction *row = &owner->image_instructions[instruction];
-    if (row->cleanup_event >= cleanup->event_count) return false;
-    const SolMirRuntimeCleanupEvent *event = &cleanup->events[row->cleanup_event];
-    const SolMirRuntimeCleanupTransition *failure = NULL;
-    for (size_t i = 0; i < event->transitions.count; ++i) {
-        const SolMirRuntimeCleanupTransition *candidate = &cleanup->transitions[
-            event->transitions.offset + i];
-        if (candidate->outcome == SOL_MIR_RUNTIME_CLEANUP_OUTCOME_FAILURE) {
-            if (failure != NULL) return false;
-            failure = candidate;
-        }
-    }
-    if (failure == NULL || failure->actions.offset > cleanup->action_count
-        || failure->actions.count > cleanup->action_count - failure->actions.offset) return false;
-    size_t record = 0;
-    if (!scalar_failure_record_index(function->request, function->requires, row->failure_site, &record)) return false;
-    if (!scalar_nodes_push(nodes, BinaryenGlobalSet(function->module, P42_CODE,
-            BinaryenConst(function->module, BinaryenLiteralInt32((int32_t)code))))
-        || !scalar_nodes_push(nodes, BinaryenGlobalSet(function->module, P42_SITE,
-            BinaryenConst(function->module, BinaryenLiteralInt32((int32_t)record)))))
-        return false;
-    for (size_t i = 0; i < failure->actions.count; ++i)
-        if (!scalar_cleanup_emit(function, &cleanup->actions[failure->actions.offset + i], nodes))
-            return false;
-    return scalar_nodes_push(nodes, BinaryenReturn(function->module, i64(function, 0)));
+typedef struct {
+    const ScalarFunction *function;
+    ScalarNodes *nodes;
+} ScalarCheckedContext;
+
+static BinaryenExpressionRef scalar_checked_read_value(void *opaque, SolMirMaterializedValueId id) {
+    return get_value(((ScalarCheckedContext *)opaque)->function, id);
 }
 
-static bool scalar_checked_emit(const ScalarFunction *function, size_t instruction,
+static BinaryenExpressionRef scalar_checked_read_temporary(void *opaque,
+    SolMirMaterializedTemporaryId id) {
+    return temporary_get(((ScalarCheckedContext *)opaque)->function, id);
+}
+
+static BinaryenExpressionRef scalar_checked_store(void *opaque, size_t destination,
+    BinaryenExpressionRef value) {
+    const ScalarFunction *function = ((ScalarCheckedContext *)opaque)->function;
+    return BinaryenLocalSet(function->module, (BinaryenIndex)destination, value);
+}
+
+static bool scalar_checked_failure(void *opaque,
+    const SolMirRuntimeCleanupEvent *event, const SolMirRuntimeCleanupTransition *failure,
+    size_t site, SolMirRuntimeFailureCode code, BinaryenExpressionRef *block) {
+    const ScalarFunction *function = ((ScalarCheckedContext *)opaque)->function;
+    const SolMirRuntimeCleanup *cleanup = function->request->program->cleanup;
+    ScalarNodes nodes = {0};
+    size_t record = 0;
+    (void)event;
+    bool ok = scalar_failure_record_index(function->request, function->requires, site, &record)
+        && scalar_nodes_push(&nodes, BinaryenGlobalSet(function->module, P42_CODE,
+            BinaryenConst(function->module, BinaryenLiteralInt32((int32_t)code))))
+        && scalar_nodes_push(&nodes, BinaryenGlobalSet(function->module, P42_SITE,
+            BinaryenConst(function->module, BinaryenLiteralInt32((int32_t)record))));
+    for (size_t i = 0; ok && i < failure->actions.count; ++i)
+        ok = scalar_cleanup_emit(function, &cleanup->actions[failure->actions.offset + i], &nodes);
+    if (ok) ok = scalar_nodes_push(&nodes, BinaryenReturn(function->module, i64(function, 0)));
+    *block = ok ? BinaryenBlock(function->module, NULL, nodes.items,
+        (BinaryenIndex)nodes.count, BinaryenTypeNone()) : NULL;
+    deallocate(nodes.items);
+    return ok;
+}
+
+static bool scalar_checked_append(void *opaque, BinaryenExpressionRef expression) {
+    return scalar_nodes_push(((ScalarCheckedContext *)opaque)->nodes, expression);
+}
+
+static bool scalar_checked_consume(void *opaque, SolMirMaterializedTemporaryId id) {
+    ScalarCheckedContext *context = opaque;
+    size_t init = temporary_init_index(context->function, id);
+    return init != SIZE_MAX && scalar_nodes_push(context->nodes,
+        BinaryenLocalSet(context->function->module, (BinaryenIndex)init,
+            BinaryenConst(context->function->module, BinaryenLiteralInt32(0))));
+}
+
+static bool scalar_checked_shared(const ScalarFunction *function, size_t instruction,
     const SolMirOperationArithmeticPlan *plan, size_t destination, ScalarNodes *nodes) {
-    BinaryenExpressionRef overflow = checked_overflow(function, plan);
-    BinaryenExpressionRef success = checked_value(function, plan);
-    if (overflow == NULL || success == NULL || destination == SIZE_MAX) return false;
-    ScalarNodes overflow_nodes = {0};
-    bool ok = scalar_failure_emit(function, instruction,
-        SOL_MIR_RUNTIME_FAILURE_INTEGER_OVERFLOW, &overflow_nodes);
-    BinaryenExpressionRef overflow_body = ok ? BinaryenBlock(function->module, NULL,
-        overflow_nodes.items, (BinaryenIndex)overflow_nodes.count, BinaryenTypeNone()) : NULL;
-    deallocate(overflow_nodes.items);
-    BinaryenExpressionRef success_set = ok ? BinaryenLocalSet(function->module,
-        (BinaryenIndex)destination, success) : NULL;
-    if (plan->opcode == SOL_MIR_OPERATION_I64_DIV || plan->opcode == SOL_MIR_OPERATION_I64_REM) {
-        BinaryenExpressionRef divisor = get_value(function, plan->right);
-        ScalarNodes zero_nodes = {0};
-        ok = ok && divisor != NULL && scalar_failure_emit(function, instruction,
-            SOL_MIR_RUNTIME_FAILURE_DIVISION_BY_ZERO, &zero_nodes);
-        BinaryenExpressionRef zero_body = ok ? BinaryenBlock(function->module, NULL,
-            zero_nodes.items, (BinaryenIndex)zero_nodes.count, BinaryenTypeNone()) : NULL;
-        deallocate(zero_nodes.items);
-        BinaryenExpressionRef otherwise = ok ? BinaryenIf(function->module, overflow,
-            overflow_body, success_set) : NULL;
-        return ok && scalar_nodes_push(nodes, BinaryenIf(function->module,
-            BinaryenBinary(function->module, BinaryenEqInt64(), divisor, i64(function, 0)),
-            zero_body, otherwise));
-    }
-    return ok && scalar_nodes_push(nodes, BinaryenIf(function->module, overflow,
-        overflow_body, success_set));
+    ScalarCheckedContext context = {function, nodes};
+    SolWasmCheckedI64Adapter adapter = {&context, function->module, scalar_const,
+        scalar_binary_node, scalar_if, scalar_checked_read_value, scalar_checked_read_temporary,
+        scalar_checked_store, scalar_checked_failure, scalar_checked_append, scalar_checked_consume};
+    return sol_wasm_checked_i64_emit(&adapter, function->request->program, instruction,
+        plan, destination);
 }
 
 static bool scalar_instruction_emit(const ScalarFunction *function, size_t instruction,
@@ -4586,21 +4472,12 @@ static bool scalar_instruction_emit(const ScalarFunction *function, size_t instr
         case SOL_MIR_INST_COMPOUND_UPDATE: {
             const SolMirOperationArithmeticPlan *plan = arithmetic_for_instruction(
                 function->request, instruction);
-            bool ok;
             if (plan == NULL || destination == SIZE_MAX) return false;
-            if (scalar_checked_opcode(plan)) ok = scalar_checked_emit(function, instruction,
+            if (scalar_checked_opcode(plan)) return scalar_checked_shared(function, instruction,
                 plan, destination, nodes);
-            else {
-                BinaryenExpressionRef value = scalar_binary(function, plan);
-                ok = value != NULL && scalar_nodes_push(nodes, BinaryenLocalSet(function->module,
-                    (BinaryenIndex)destination, value));
-            }
-            if (ok && plan->compound) {
-                init = temporary_init_index(function, plan->previous);
-                ok = init != SIZE_MAX && scalar_nodes_push(nodes, BinaryenLocalSet(function->module,
-                    (BinaryenIndex)init, BinaryenConst(function->module, BinaryenLiteralInt32(0))));
-            }
-            return ok;
+            BinaryenExpressionRef value = scalar_binary(function, plan);
+            return value != NULL && scalar_nodes_push(nodes, BinaryenLocalSet(function->module,
+                (BinaryenIndex)destination, value));
         }
         case SOL_MIR_INST_CAPTURE_SNAPSHOT: {
             const ScalarRequires *snapshot = scalar_snapshot_for_image(function->requires, function->image_id);

@@ -42652,6 +42652,132 @@ static bool numeric_product_cleanup(const PropagationPipeline *p, WasmInstance *
     return ok && pos==count && drops==1 && propagated==2;
 }
 
+static bool checked_i64_order_producer(void) {
+    const char *directory = SOL_TEST_SOURCE_DIR "/tests/conformance/p4_wasm_checked_i64_order";
+    PropagationPipeline p; propagation_pipeline_init(&p);
+    SolCompilationSession *session = sol_compilation_create();
+    SolValidatedIr *validated = NULL;
+    SolEntrypointView entry = {0};
+    SolWasmRepresentedOutput output; sol_wasm_represented_output_init(&output);
+    WasmInstance instance = {0};
+    bool ok = session != NULL
+        && sol_compilation_compile_wasm_path(session, directory) == SOL_COMPILATION_SUCCEEDED
+        && sol_compilation_take_ir(session, &validated) == SOL_COMPILATION_SUCCEEDED
+        && validated != NULL && sol_validated_ir_entrypoint(validated, &entry)
+        && entry.parameter_count == 2;
+    SolMirProgramRoot root = {ok ? entry.callable : SOL_IR_NONE, SOL_MIR_PROGRAM_ROOT_ENTRY};
+    SolMirTargetDescriptor target = sol_mir_target_wasm32();
+    if (ok) ok = sol_mir_concrete_program_build(
+            &(SolMirConcreteBuildRequest){&validated->ir, &root, 1, NULL, 0, &target, NULL},
+            &p.concrete, &p.diagnostics) == SOL_MIR_CONCRETE_BUILD_SUCCEEDED
+        && sol_mir_runtime_conventions_build(&(SolMirRuntimeConventionsBuildRequest){
+            &p.concrete, NULL}, &p.conventions, &p.diagnostics) == SOL_MIR_RUNTIME_CONVENTIONS_BUILD_SUCCEEDED
+        && sol_mir_runtime_values_build(&(SolMirRuntimeValuesBuildRequest){
+            &p.conventions, NULL}, &p.values, &p.diagnostics) == SOL_MIR_RUNTIME_VALUES_BUILD_SUCCEEDED
+        && sol_mir_runtime_cleanup_build(&(SolMirRuntimeCleanupBuildRequest){
+            &p.conventions, &p.values, NULL}, &p.cleanup, &p.diagnostics) == SOL_MIR_RUNTIME_CLEANUP_BUILD_SUCCEEDED
+        && sol_mir_runtime_host_abi_build(&(SolMirRuntimeHostAbiBuildRequest){
+            &p.conventions, &p.values, &p.cleanup, NULL}, &p.host, &p.diagnostics) == SOL_MIR_RUNTIME_HOST_ABI_BUILD_SUCCEEDED
+        && sol_mir_runtime_handler_abi_build(&(SolMirRuntimeHandlerAbiBuildRequest){
+            &p.conventions, &p.values, &p.cleanup, &p.host, NULL}, &p.handler, &p.diagnostics) == SOL_MIR_RUNTIME_HANDLER_ABI_BUILD_SUCCEEDED
+        && sol_mir_runtime_lowered_program_build(&(SolMirRuntimeLoweredProgramBuildRequest){
+            &p.conventions, &p.values, &p.cleanup, &p.host, &p.handler, NULL}, &p.lowered,
+            &p.diagnostics) == SOL_MIR_RUNTIME_LOWERED_PROGRAM_BUILD_SUCCEEDED;
+    if (ok) ok = sol_wasm_represented_build(
+            &(SolWasmRepresentedBuildRequest){&p.lowered, directory, NULL}, &output, &p.diagnostics)
+            == SOL_WASM_REPRESENTED_OK
+        && sol_wasm_represented_validate(&output.bytes) == SOL_WASM_REPRESENTED_OK
+        && sol_wasm_represented_test_expected_wire(&output.bytes, &p.conventions);
+    if (ok) {
+        SolMirLinkageDigest digest;
+        ok = sol_mir_linkage_test_sha256(output.bytes.bytes, output.bytes.count, &digest);
+        if (ok) {
+            fprintf(stderr, "WCI represented Wasm sha256=");
+            for (size_t i = 0; i < sizeof digest.bytes; ++i) fprintf(stderr, "%02x", digest.bytes[i]);
+            fprintf(stderr, "\n");
+        }
+    }
+    char symbol[256];
+    if (ok) ok = entry_symbol(&output.bytes, symbol, sizeof symbol)
+        && wasm_instance_open_arity(&output.bytes, symbol, &instance, 2);
+    const int64_t args[][2] = {{9,2},{INT64_MAX,0},{4,0},{9,2}};
+    const int64_t values[] = {5,0,0,5};
+    const int32_t codes[] = {0,2,3,0};
+    uint32_t seen[2] = {0,0};
+    for (size_t i = 0; ok && i < 4; ++i) {
+        wasm_val_t avs[] = {{.kind=WASM_I64,.of.i64=args[i][0]},
+            {.kind=WASM_I64,.of.i64=args[i][1]}}, value[1], code, site;
+        wasm_val_vec_t av = WASM_ARRAY_VEC(avs), rv = WASM_ARRAY_VEC(value);
+        wasm_trap_t *trap = wasm_func_call(instance.entry, &av, &rv);
+        if (trap) { wasm_trap_delete(trap); ok = false; break; }
+        wasm_global_get(instance.code, &code); wasm_global_get(instance.site, &site);
+        ok = value[0].kind == WASM_I64 && value[0].of.i64 == values[i]
+            && code.kind == WASM_I32 && code.of.i32 == codes[i]
+            && site.kind == WASM_I32 && (codes[i] ? site.of.i32 > 0 : site.of.i32 == 0);
+        if (ok && codes[i]) {
+            ProvenanceRecord record = {0};
+            ok = provenance_record(&output.bytes, (uint32_t)site.of.i32, &record)
+                && record.tag == 3 && record.kind == SOL_MIR_RUNTIME_FAILURE_ORIGIN_IMAGE_ARITHMETIC
+                && record.ordinal < p.conventions.failure_site_count;
+            if (ok) {
+                const SolMirRuntimeFailureSite *origin = &p.conventions.failure_sites[record.ordinal];
+                const SolMirMaterialization *m = &p.concrete.materialization;
+                const char *text = strstr(validated->ir.source_bytes, i == 1
+                    ? "a + 1" : "(a + 1) / b");
+                size_t start = text ? (size_t)(text - validated->ir.source_bytes) + (i == 1 ? 0u : 1u) : 0;
+                size_t end = text ? (size_t)(text - validated->ir.source_bytes)
+                    + strlen(i == 1 ? "a + 1" : "(a + 1) / b") : 0;
+                ok = origin->instruction < m->instruction_count
+                    && m->instructions[origin->instruction].kind == SOL_MIR_INST_BINARY
+                    && m->instructions[origin->instruction].operator_kind
+                        == (i == 1 ? SOL_TOKEN_PLUS : SOL_TOKEN_SLASH)
+                    && origin->instruction < p.lowered.image_instruction_count
+                    && p.lowered.image_instructions[origin->instruction].failure_site == record.ordinal
+                    && p.lowered.image_instructions[origin->instruction].cleanup_event < p.cleanup.event_count
+                    && text != NULL && origin->source.start == start && origin->source.end == end
+                    && record.start == origin->source.start && record.end == origin->source.end
+                    && bytes_equal(record.path, record.path_count, "main.sol");
+                if (ok) {
+                    const SolMirRuntimeLoweredImageInstruction *row =
+                        &p.lowered.image_instructions[origin->instruction];
+                    ok = row->plan < p.lowered.semantic_plan_count;
+                    if (ok) {
+                        const SolMirRuntimeLoweredSemanticPlan *semantic =
+                            &p.lowered.semantic_plans[row->plan];
+                        ok = semantic->state == SOL_MIR_RUNTIME_LOWERED_PRESENT
+                            && semantic->arena == SOL_MIR_RUNTIME_LOWERED_SEMANTIC_ARITHMETIC
+                            && semantic->plan < p.concrete.operations.arithmetic_count;
+                        if (ok) {
+                            const SolMirOperationArithmeticPlan *plan =
+                                &p.concrete.operations.arithmetic[semantic->plan];
+                            ok = plan->instruction == origin->instruction
+                                && plan->opcode == (i == 1 ? SOL_MIR_OPERATION_I64_ADD
+                                    : SOL_MIR_OPERATION_I64_DIV)
+                                && plan->operand_recipe < p.concrete.representation.recipe_count
+                                && p.concrete.representation.recipes[plan->operand_recipe].kind
+                                    == SOL_MIR_RECIPE_INT64
+                                && plan->failures == (i == 1 ? SOL_MIR_OPERATION_FAILURE_OVERFLOW
+                                    : (SOL_MIR_OPERATION_FAILURE_OVERFLOW
+                                        | SOL_MIR_OPERATION_FAILURE_DIVISION_BY_ZERO));
+                        }
+                    }
+                }
+                seen[i - 1] = (uint32_t)site.of.i32;
+                fprintf(stderr, "WCI represented site=%d instruction=%zu span=%zu..%zu\n",
+                    site.of.i32, origin->instruction, origin->source.start, origin->source.end);
+            }
+        }
+        fprintf(stderr, "WCI represented case=%zu value=%lld code=%d site=%d %s\n",
+            i, (long long)value[0].of.i64, code.of.i32, site.of.i32, ok ? "PASS" : "FAIL");
+    }
+    ok = ok && seen[0] != 0 && seen[1] != 0 && seen[0] != seen[1];
+    wasm_instance_close(&instance);
+    sol_wasm_represented_output_free(&output);
+    propagation_pipeline_free(&p);
+    sol_validated_ir_free(validated); sol_compilation_free(session);
+    return ok;
+}
+
 static bool numeric_entry_producer(bool product) {
     const char *directory = product
         ? SOL_TEST_SOURCE_DIR "/tests/represented_emit_cli/product_inputs"
@@ -45430,6 +45556,7 @@ static bool p44_handler_owner(void) {
 static void run_terminal_packets(size_t first, size_t last) {
     (void)first; (void)last;
     represented_control("terminal-packets.all-controls-mutations-quotas-sequences");
+    CHECK(checked_i64_order_producer());
     CHECK(numeric_entry_producer(false));
     CHECK(numeric_entry_producer(true));
     CHECK(p45_console_owner());
