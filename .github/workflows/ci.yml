@@ -11,8 +11,10 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-# Every job runs the fast suite (`ctest -LE slow`). The `slow` label runs in
-# nightly.yml.
+# The default, macOS and sanitizer jobs run the fast suite (`ctest -LE slow`).
+# The Wasm job runs every test in the Wasm build, including `run_cli`, which is
+# `slow` there only because each Wasm-enabled `sol` launch loads the Wasm
+# libraries.
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -64,7 +66,7 @@ jobs:
           "-DSOL_BINARYEN_ROOT=$RUNNER_TEMP/wasm-deps/binaryen-129"
           "-DSOL_WASMTIME_ROOT=$RUNNER_TEMP/wasm-deps/wasmtime-49.0.1"
       - run: cmake --build build-wasm --parallel 3
-      - run: ctest --test-dir build-wasm -L wasm -LE slow --output-on-failure -j 3
+      - run: ctest --test-dir build-wasm --output-on-failure -j 3
 
   fuzz-smoke:
     runs-on: ubuntu-latest
