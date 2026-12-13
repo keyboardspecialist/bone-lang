@@ -1652,77 +1652,28 @@ static int sol_ir_operand_compare(const void *left_pointer, const void *right_po
     return left->formal < right->formal ? -1 : left->formal > right->formal;
 }
 
-static SolIrSlice sol_ir_order_arguments(
+/* Argument i supplies parameter i: the type checker accepts named arguments
+   only in declaration order, after the positional ones. */
+static SolIrSlice sol_ir_parameter_arguments(
     SolIrLowerer *lowerer, SolArgumentId argument, SolParameterId parameter
 ) {
     SolIrSlice slice = {.offset = lowerer->ir->operand_count};
-    size_t formal_count = 0;
-    SolParameterId cursor = parameter;
-    while (cursor != SOL_AST_NONE) {
-        if (cursor >= lowerer->syntax->parameter_count
-            || formal_count++ >= lowerer->syntax->parameter_count) {
-            lowerer->failed = true;
-            return slice;
-        }
-        cursor = lowerer->syntax->parameters[cursor].next;
-    }
-    size_t positional = 0;
     size_t traversed = 0;
-    while (argument != SOL_AST_NONE) {
+    while (argument != SOL_AST_NONE || parameter != SOL_AST_NONE) {
         if (argument >= lowerer->syntax->argument_count
-            || traversed++ >= lowerer->syntax->argument_count) {
+            || parameter >= lowerer->syntax->parameter_count
+            || traversed >= lowerer->syntax->argument_count
+            || !sol_ir_append_operand(lowerer, traversed,
+                lowerer->syntax->arguments[argument].value)) {
             lowerer->failed = true;
             return slice;
-        }
-        const SolArgument *actual = &lowerer->syntax->arguments[argument];
-        size_t formal = SOL_IR_NONE;
-        if (!actual->is_named) {
-            formal = positional++;
-        } else {
-            if (!sol_ir_span_valid(lowerer->source, actual->name)) {
-                lowerer->failed = true;
-                return slice;
-            }
-            cursor = parameter;
-            for (size_t index = 0; index < formal_count; ++index) {
-                const SolParameter *candidate = &lowerer->syntax->parameters[cursor];
-                if (!sol_ir_span_valid(lowerer->source, candidate->name)) {
-                    lowerer->failed = true;
-                    return slice;
-                }
-                size_t left = candidate->name.end - candidate->name.start;
-                size_t right = actual->name.end - actual->name.start;
-                if (left == right && memcmp(lowerer->source->text + candidate->name.start,
-                    lowerer->source->text + actual->name.start, left) == 0) {
-                    formal = index;
-                    break;
-                }
-                cursor = candidate->next;
-            }
-        }
-        if (formal >= formal_count
-            || !sol_ir_append_operand(lowerer, formal, actual->value)) {
-            lowerer->failed = true;
-            return slice;
-        }
-        cursor = parameter;
-        for (size_t index = 0; index < formal; ++index) {
-            cursor = lowerer->syntax->parameters[cursor].next;
         }
         lowerer->ir->operands[lowerer->ir->operand_count - 1].access
-            = lowerer->syntax->parameters[cursor].access;
+            = lowerer->syntax->parameters[parameter].access;
+        ++traversed;
         ++slice.count;
-        argument = actual->next;
-    }
-    if (slice.count != formal_count) lowerer->failed = true;
-    if (slice.count != 0) {
-        qsort(lowerer->ir->operands + slice.offset, slice.count,
-            sizeof(*lowerer->ir->operands), sol_ir_operand_compare);
-        for (size_t index = 0; index < slice.count; ++index) {
-            if (lowerer->ir->operands[slice.offset + index].formal != index) {
-                lowerer->failed = true;
-            }
-        }
+        argument = lowerer->syntax->arguments[argument].next;
+        parameter = lowerer->syntax->parameters[parameter].next;
     }
     return slice;
 }
@@ -2003,7 +1954,7 @@ static bool sol_ir_lower_call(
         SolParameterId parameter
             = lowerer->syntax->trait_methods[method->requirement].first_parameter;
         if (parameter != SOL_AST_NONE) parameter = lowerer->syntax->parameters[parameter].next;
-        output->as.call.operands = sol_ir_order_arguments(
+        output->as.call.operands = sol_ir_parameter_arguments(
             lowerer, source->as.call.first_argument, parameter
         );
     } else if (construction->definition != SOL_AST_NONE) {
@@ -2046,7 +1997,7 @@ static bool sol_ir_lower_call(
         output->as.call.kind = SOL_IR_CALL_CAPABILITY;
         output->as.call.receiver_access = SOL_ACCESS_SHARED;
         output->as.call.callable = lowerer->member_callables[callee_type.definition];
-        output->as.call.operands = sol_ir_order_arguments(lowerer,
+        output->as.call.operands = sol_ir_parameter_arguments(lowerer,
             source->as.call.first_argument,
             lowerer->syntax->capability_members[callee_type.definition].first_parameter);
     } else {
@@ -2056,7 +2007,7 @@ static bool sol_ir_lower_call(
             || lowerer->syntax->items[function].kind != SOL_ITEM_FUNCTION) return false;
         output->as.call.kind = SOL_IR_CALL_FUNCTION;
         output->as.call.callable = lowerer->definition_callables[function];
-        output->as.call.operands = sol_ir_order_arguments(lowerer,
+        output->as.call.operands = sol_ir_parameter_arguments(lowerer,
             source->as.call.first_argument, lowerer->syntax->items[function].first_parameter);
     }
     const SolCallInstantiation *instantiation

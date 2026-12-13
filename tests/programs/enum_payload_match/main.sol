@@ -16,7 +16,7 @@ function area(shape: Shape) -> Int64 effects { pure } {
 
 function make(kind: Int64, size: Int64) -> Shape effects { pure } {
     if kind == 0 { return Shape.circle(size) }
-    if kind == 1 { return Shape.rectangle(height = size + 1, width = size) }
+    if kind == 1 { return Shape.rectangle(width = size, height = size + 1) }
     return Shape.empty
 }
 

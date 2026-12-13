@@ -157,7 +157,7 @@ static void test_valid_types(void) {
         "}\n"
         "function call() -> Int64 { return add(1, 2) }\n"
         "function labeled(left: Int64, right: Bool) -> Int64 { return left }\n"
-        "function named_call() -> Int64 { return labeled(right = true, left = 1) }\n"
+        "function named_call() -> Int64 { return labeled(left = 1, right = true) }\n"
         "function make() -> Pair { return Pair {} }\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
@@ -858,7 +858,7 @@ static void test_enum_constructors_and_match(void) {
         "module enum_match\n"
         "enum State { idle, running(speed: Int64), failed(message: Text), pair(left: Int64, ready: Bool), }\n"
         "function running() -> State { return State.running(speed = 10) }\n"
-        "function pair() -> State { return State.pair(ready = true, left = 10) }\n"
+        "function pair() -> State { return State.pair(left = 10, ready = true) }\n"
         "function idle() -> State { return State.idle }\n"
         "function code(state: State) -> Int64 {\n"
         "    return match state {\n"
@@ -1981,7 +1981,7 @@ static void test_method_named_arguments(void) {
         "module method_names\n"
         "trait Mix { function mix(self: Self, left: Int64, right: Bool) -> Int64 effects { pure } }\n"
         "implementation Mix for Int64 { function mix(self: Self, left: Int64, right: Bool) -> Int64 effects { pure } { return left } }\n"
-        "function call(value: Int64) -> Int64 effects { pure } { return value.mix(right = true, left = 2) }\n";
+        "function call(value: Int64) -> Int64 effects { pure } { return value.mix(left = 2, right = true) }\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, valid));
     CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
@@ -2637,6 +2637,69 @@ static void test_type_qualified_function_removed(void) {
     free_compilation(&compilation);
 }
 
+static void test_named_argument_order(void) {
+    static const char in_order[] =
+        "module named_in_order\n"
+        "record Point { x: Int64, y: Int64, }\n"
+        "enum Shape { rectangle(width: Int64, height: Int64), }\n"
+        "capability Store { function put(key: Int64, value: Int64) -> Int64 effects { pure } }\n"
+        "trait Mix { function mix(self: Self, left: Int64, right: Bool) -> Int64 effects { pure } }\n"
+        "implementation Mix for Int64 { function mix(self: Self, left: Int64, right: Bool) -> Int64 effects { pure } { return left } }\n"
+        "function target(left: Int64, middle: Int64, right: Bool) -> Int64 { return left }\n"
+        "function calls(store: capability Store, value: Int64) -> Int64 {\n"
+        "    let a = target(left = 1, middle = 2, right = true)\n"
+        "    let b = target(1, middle = 2, right = true)\n"
+        "    let c = value.mix(left = 1, right = true)\n"
+        "    let d = store.put(key = 1, value = 2)\n"
+        "    let shape = Shape.rectangle(width = 1, height = 2)\n"
+        "    let point = Point { y = 2, x = 1 }\n"
+        "    return a + b + c + d + point.x\n"
+        "}\n";
+    TestCompilation compilation;
+    CHECK(compile_source(&compilation, in_order));
+    if (sol_diagnostics_has_errors(&compilation.diagnostics)) {
+        sol_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
+    }
+    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
+    free_compilation(&compilation);
+
+    static const char *out_of_order[] = {
+        "module function_call\n"
+        "function target(left: Int64, middle: Int64, right: Bool) -> Int64 { return left }\n"
+        "function call() -> Int64 { return target(1, right = true, middle = 2) }\n",
+        "module method_call\n"
+        "trait Mix { function mix(self: Self, left: Int64, right: Bool) -> Int64 effects { pure } }\n"
+        "implementation Mix for Int64 { function mix(self: Self, left: Int64, right: Bool) -> Int64 effects { pure } { return left } }\n"
+        "function call(value: Int64) -> Int64 { return value.mix(right = true, left = 2) }\n",
+        "module operation_call\n"
+        "capability Store { function put(key: Int64, value: Int64) -> Int64 effects { pure } }\n"
+        "function call(store: capability Store) -> Int64 { return store.put(value = 2, key = 1) }\n",
+        "module payload\n"
+        "enum Shape { rectangle(width: Int64, height: Int64), }\n"
+        "function make() -> Shape { return Shape.rectangle(height = 2, width = 1) }\n",
+    };
+    static const char *reported_at[] = {"middle", "left", "key", "width"};
+    for (size_t index = 0; index < sizeof(out_of_order) / sizeof(out_of_order[0]); ++index) {
+        CHECK(compile_source(&compilation, out_of_order[index]));
+        CHECK(diagnostic_count(&compilation, "SOL-TYPE-030") == 1);
+        CHECK(compilation.diagnostics.count == 1);
+        if (compilation.diagnostics.count == 1) {
+            CHECK(span_text_equal(&compilation.source,
+                compilation.diagnostics.items[0].span, reported_at[index]));
+        }
+        free_compilation(&compilation);
+    }
+
+    static const char gap[] =
+        "module named_gap\n"
+        "function target(left: Int64, middle: Int64, right: Bool) -> Int64 { return left }\n"
+        "function call() -> Int64 { return target(left = 1, right = true) }\n";
+    CHECK(compile_source(&compilation, gap));
+    CHECK(has_diagnostic(&compilation, "SOL-TYPE-006"));
+    CHECK(!has_diagnostic(&compilation, "SOL-TYPE-030"));
+    free_compilation(&compilation);
+}
+
 int main(void) {
     test_tuple_types_expressions_and_projections();
     test_exact_callable_field_restore();
@@ -2711,6 +2774,7 @@ int main(void) {
     test_open_enum_removed();
     test_edition_removed();
     test_type_qualified_function_removed();
+    test_named_argument_order();
     if (failures != 0) {
         fprintf(stderr, "%d type-checking test failure(s)\n", failures);
         return 1;

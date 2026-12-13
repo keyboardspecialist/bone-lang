@@ -2,18 +2,18 @@
   "program": "main.sol",
   "runs": [
     {
-      "name": "declaration_order_wins",
+      "name": "written_first_fails_first",
       "i64": [0, 1],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] order_named_arguments/main.sol:9:43: checked Int64 arithmetic overflow\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] order_named_arguments/main.sol:9:25: checked Int64 arithmetic overflow\n"
     },
     {
-      "name": "written_first_fails",
+      "name": "second_fails_after_first",
       "i64": [0, 0],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] order_named_arguments/main.sol:9:26: integer division by zero\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] order_named_arguments/main.sol:9:59: integer division by zero\n"
     },
     {
       "name": "fine",
@@ -21,6 +21,13 @@
       "status": 0,
       "stdout": "100\n",
       "stderr": ""
+    },
+    {
+      "name": "out_of_declaration_order",
+      "program": "reordered.sol",
+      "status": 1,
+      "stdout": "",
+      "stderr": "order_named_arguments/reordered.sol:9:35: error[SOL-TYPE-030]: named arguments must be written in declaration order\n"
     }
   ]
 }
