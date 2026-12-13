@@ -764,6 +764,8 @@ typedef struct {
     char *console;
     size_t console_length;
     size_t console_capacity;
+    /* True when '--' was given, even with no arguments after it. */
+    bool arguments_supplied;
 } SolRunHost;
 
 static void sol_run_host_failure(
@@ -1045,9 +1047,7 @@ static int sol_run_path(const char *path, bool json, SolRunHost *host,
     SolCompilationSession *session = sol_compilation_create();
     if (session == NULL) return sol_cli_infrastructure_failure(path, json,
         "compilation stopped because the compiler ran out of memory");
-    SolCompilationOutcome outcome = scalar_count == 0
-        ? sol_compilation_compile_path(session, path)
-        : sol_compilation_compile_run_i64_path(session, path);
+    SolCompilationOutcome outcome = sol_compilation_compile_path(session, path);
     SolCompilationSummary summary;
     if (!sol_compilation_summary(session, &summary)) {
         sol_compilation_free(session);
@@ -1087,6 +1087,19 @@ static int sol_run_path(const char *path, bool json, SolRunHost *host,
             "package declares no @entry function", path, host);
         sol_validated_ir_free(validated);
         return 1;
+    }
+    if (scalar_count == 0
+        && sol_ir_entry_is_owned_i64_scalars(&validated->ir, entrypoint.callable)) {
+        /* A usage error: how the entry is launched does not affect its typing. */
+        fprintf(stderr,
+            "sol: entrypoint '%s' takes %zu Int64 argument%s; pass each as --i64=VALUE%s\n",
+            entrypoint.name, entrypoint.parameter_count,
+            entrypoint.parameter_count == 1 ? "" : "s",
+            host->configuration_count != 0 || host->arguments_supplied
+                ? " (--config and '--' arguments apply only to capability entrypoints)"
+                : "");
+        sol_validated_ir_free(validated);
+        return 2;
     }
     if (scalar_count != 0) {
         SolInterpreterRequest budget = {0};
@@ -1533,6 +1546,7 @@ static int sol_main(int argc, char **argv) {
             .argument_count = argument_count,
             .configuration = configuration,
             .configuration_count = configuration_count,
+            .arguments_supplied = arguments_started,
         };
         if (argument_count != 0) {
             host.argument_values = calloc(argument_count, sizeof(*host.argument_values));

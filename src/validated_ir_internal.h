@@ -17,8 +17,6 @@ SolCompilationOutcome sol_compilation_take_ir_with_declarations(
     SolCompilationSession *session, SolValidatedIr **validated);
 SolCompilationOutcome sol_compilation_compile_wasm_path(
     SolCompilationSession *session, const char *path);
-SolCompilationOutcome sol_compilation_compile_run_i64_path(
-    SolCompilationSession *session, const char *path);
 bool sol_validated_ir_interpret_run_i64(const SolValidatedIr *validated,
     const int64_t *values, size_t count, SolInterpreterResult *result);
 /* As above, taking only limits and stack_bytes from budget when it is not NULL. */

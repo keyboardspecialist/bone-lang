@@ -8281,11 +8281,16 @@ static SolType sol_type_expression(SolTypeChecker *checker, SolExprId expression
             } else if (else_type.kind == SOL_TYPE_NEVER) {
                 type = then_type;
             } else if (!sol_type_equal(then_type, else_type)) {
+                SolSpan else_span
+                    = checker->syntax->expressions[expression->as.if_expr.else_branch].span;
                 sol_type_error(
                     checker,
                     "SOL-TYPE-008",
                     expression->span,
-                    "if branches must produce the same type"
+                    else_span.start == else_span.end
+                        ? "an 'if' without 'else' cannot produce a value; "
+                            "add an 'else' branch or end its block with ()"
+                        : "if branches must produce the same type"
                 );
                 type = (SolType){.kind = SOL_TYPE_ERROR};
             } else {
@@ -8610,13 +8615,12 @@ static void sol_type_validate_traits(SolTypeChecker *checker) {
     }
 }
 
-bool sol_type_check_internal(
+bool sol_type_check(
     const SolSource *source,
     const SolSyntaxTree *syntax,
     const SolHirModule *hir,
     SolTypeTable *types,
-    SolDiagnostics *diagnostics,
-    bool allow_wasm_i64_entry
+    SolDiagnostics *diagnostics
 ) {
     if (diagnostics == NULL) {
         return false;
@@ -9217,8 +9221,9 @@ bool sol_type_check_internal(
             || types->definitions[index].kind == SOL_TYPE_INT64;
         SolParameterId parameter = item->first_parameter;
         size_t traversed = 0;
-        bool scalar_entry = allow_wasm_i64_entry
-            && types->definitions[index].kind == SOL_TYPE_INT64;
+        /* One or two owned Int64 parameters returning Int64 form the scalar
+           entry ABI; how such an entry is launched is the caller's concern. */
+        bool scalar_entry = types->definitions[index].kind == SOL_TYPE_INT64;
         while (parameter != SOL_AST_NONE) {
             if (parameter >= syntax->parameter_count
                 || traversed++ >= syntax->parameter_count) {
@@ -9257,7 +9262,8 @@ bool sol_type_check_internal(
                 &checker,
                 "SOL-ENTRY-003",
                 item->span,
-                "entrypoint parameters must be owned root capabilities and its result must be () or Int64"
+                "entrypoint must take owned root capabilities and return () or Int64, "
+                "or take one or two owned Int64 values and return Int64"
             );
         }
     }
@@ -9267,9 +9273,4 @@ bool sol_type_check_internal(
     return !checker.allocation_failed
         && !checker.malformed
         && !diagnostics->allocation_failed;
-}
-
-bool sol_type_check(const SolSource *source, const SolSyntaxTree *syntax,
-    const SolHirModule *hir, SolTypeTable *types, SolDiagnostics *diagnostics) {
-    return sol_type_check_internal(source, syntax, hir, types, diagnostics, false);
 }

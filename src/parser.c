@@ -20,6 +20,9 @@ typedef struct {
     size_t type_depth;
     size_t expression_depth;
     size_t loop_depth;
+    /* One past the index of an 'if' token that begins an expression statement
+       and may therefore omit 'else'; zero when there is none. */
+    size_t statement_if;
     SolParserContractContext contract_context;
     bool suppress_record_literal;
     bool allocation_failed;
@@ -1734,6 +1737,8 @@ static SolExprId sol_parser_primary_expression(SolParser *parser) {
         return sol_parser_parenthesized_expression(parser);
     }
     if (token.kind == SOL_TOKEN_IF) {
+        bool statement_if = parser->statement_if == sol_parser_significant_index(parser) + 1;
+        parser->statement_if = 0;
         SolToken if_token = sol_parser_advance(parser);
         bool previous_suppression = parser->suppress_record_literal;
         parser->suppress_record_literal = true;
@@ -1742,17 +1747,42 @@ static SolExprId sol_parser_primary_expression(SolParser *parser) {
         SolExprId then_branch = sol_parser_block_expression(parser);
         SolExprId else_branch = SOL_AST_NONE;
         if (!sol_parser_match(parser, SOL_TOKEN_ELSE)) {
-            sol_parser_error(
-                parser,
-                "SOL-PARSE-012",
-                sol_parser_current(parser),
-                "an expression-valued 'if' requires an 'else' branch"
-            );
-            else_branch = sol_parser_add_expression(parser, (SolExpr){
-                .kind = SOL_EXPR_ERROR,
-                .span = sol_parser_current(parser).span,
-            });
+            if (statement_if && then_branch != SOL_AST_NONE) {
+                /* Statement 'if' without 'else' means 'else { () }': the same
+                   tree an explicit unit block yields, with empty spans. */
+                size_t offset = parser->tree->expressions[then_branch].span.end;
+                SolSpan span = {.start = offset, .end = offset};
+                SolExprId unit = sol_parser_add_expression(parser, (SolExpr){
+                    .kind = SOL_EXPR_UNIT,
+                    .span = span,
+                });
+                SolStatementId statement = sol_parser_add_statement(parser, (SolStatement){
+                    .kind = SOL_STATEMENT_EXPRESSION,
+                    .span = span,
+                    .next = SOL_AST_NONE,
+                    .as.expression = unit,
+                });
+                else_branch = sol_parser_add_expression(parser, (SolExpr){
+                    .kind = SOL_EXPR_BLOCK,
+                    .span = span,
+                    .as.block.first_statement = statement,
+                });
+            } else {
+                sol_parser_error(
+                    parser,
+                    "SOL-PARSE-012",
+                    sol_parser_current(parser),
+                    "an expression-valued 'if' requires an 'else' branch"
+                );
+                else_branch = sol_parser_add_expression(parser, (SolExpr){
+                    .kind = SOL_EXPR_ERROR,
+                    .span = sol_parser_current(parser).span,
+                });
+            }
         } else if (sol_parser_kind(parser) == SOL_TOKEN_IF) {
+            if (statement_if) {
+                parser->statement_if = sol_parser_significant_index(parser) + 1;
+            }
             else_branch = sol_parser_nested_expression(parser, 1);
         } else {
             else_branch = sol_parser_block_expression(parser);
@@ -2358,6 +2388,8 @@ static SolStatementId sol_parser_statement(SolParser *parser) {
             );
         }
     } else {
+        parser->statement_if = sol_parser_kind(parser) == SOL_TOKEN_IF
+            ? sol_parser_significant_index(parser) + 1 : 0;
         SolExprId value = sol_parser_expression(parser, 1);
         sol_parser_check_multiline_record(parser, value);
         SolTokenKind operator_kind = sol_parser_kind(parser);

@@ -18,7 +18,6 @@
 
 #include "validated_ir_internal.h"
 #include "host_internal.h"
-#include "typecheck_internal.h"
 
 typedef enum {
     SOL_SESSION_EMPTY,
@@ -117,8 +116,7 @@ static SolCompilationOutcome sol_compilation_phase_outcome(
     return completed ? SOL_COMPILATION_SUCCEEDED : SOL_COMPILATION_RESOURCE_FAILED;
 }
 
-static SolCompilationOutcome sol_compilation_run(SolCompilationSession *session,
-    bool allow_wasm_i64_entry) {
+static SolCompilationOutcome sol_compilation_run(SolCompilationSession *session) {
     SolPackage *package = &session->package;
     SolDiagnostics *diagnostics = &session->diagnostics;
     bool completed = !sol_diagnostics_has_errors(diagnostics);
@@ -151,9 +149,9 @@ static SolCompilationOutcome sol_compilation_run(SolCompilationSession *session,
     }
     SolCompilationOutcome outcome = sol_compilation_phase_outcome(session, completed);
     if (outcome != SOL_COMPILATION_SUCCEEDED) return outcome;
-    completed = sol_type_check_internal(
+    completed = sol_type_check(
         &package->source, &package->syntax, &session->hir, &session->types,
-        diagnostics, allow_wasm_i64_entry);
+        diagnostics);
     outcome = sol_compilation_phase_outcome(session, completed);
     if (outcome != SOL_COMPILATION_SUCCEEDED) return outcome;
     completed = sol_effect_check(
@@ -221,10 +219,9 @@ static bool sol_compilation_begin(SolCompilationSession *session) {
     return true;
 }
 
-static SolCompilationOutcome sol_compilation_compile_path_internal(
+SolCompilationOutcome sol_compilation_compile_path(
     SolCompilationSession *session,
-    const char *path,
-    bool allow_wasm_i64_entry
+    const char *path
 ) {
     if (session == NULL || path == NULL) {
         if (session != NULL) snprintf(session->error, sizeof(session->error),
@@ -252,26 +249,17 @@ static SolCompilationOutcome sol_compilation_compile_path_internal(
         }
         return sol_compilation_finish(session, outcome);
     }
-    SolCompilationOutcome outcome = sol_compilation_run(session, allow_wasm_i64_entry);
+    SolCompilationOutcome outcome = sol_compilation_run(session);
     if (outcome == SOL_COMPILATION_RESOURCE_FAILED) {
         sol_compilation_set_resource_error(session);
     }
     return sol_compilation_finish(session, outcome);
 }
 
-SolCompilationOutcome sol_compilation_compile_path(SolCompilationSession *session,
-    const char *path) {
-    return sol_compilation_compile_path_internal(session, path, false);
-}
-
+/* Entry typing no longer depends on the consumer; kept for the Wasm callers. */
 SolCompilationOutcome sol_compilation_compile_wasm_path(SolCompilationSession *session,
     const char *path) {
-    return sol_compilation_compile_path_internal(session, path, true);
-}
-
-SolCompilationOutcome sol_compilation_compile_run_i64_path(SolCompilationSession *session,
-    const char *path) {
-    return sol_compilation_compile_path_internal(session, path, true);
+    return sol_compilation_compile_path(session, path);
 }
 
 static bool sol_compilation_make_text_package(
@@ -356,7 +344,7 @@ SolCompilationOutcome sol_compilation_compile_source(
         && sol_compilation_make_text_package(session, path, text);
     free(text);
     SolCompilationOutcome outcome = sol_compilation_phase_outcome(session, completed);
-    if (outcome == SOL_COMPILATION_SUCCEEDED) outcome = sol_compilation_run(session, false);
+    if (outcome == SOL_COMPILATION_SUCCEEDED) outcome = sol_compilation_run(session);
     if (outcome == SOL_COMPILATION_RESOURCE_FAILED) {
         sol_compilation_set_resource_error(session);
     }
