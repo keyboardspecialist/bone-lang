@@ -42860,6 +42860,306 @@ static bool p44_guard_call_legacy_compound(void) {
 }
 
 typedef struct {
+    int64_t input, value;
+    int32_t code;
+    bool update_failure;
+} P44CompoundCase;
+
+static SolMirCalleeStatus p44_compound_mir_provider(void *context, SolIrCallableId callable,
+    const SolMir **mir) {
+    const SolMirProgram *program = context;
+    *mir = NULL;
+    for (size_t i = 0; i < program->template_count; ++i) {
+        if (program->templates[i].callable != callable) continue;
+        if (*mir != NULL) { *mir = NULL; return SOL_MIR_CALLEE_UNAVAILABLE; }
+        *mir = &program->templates[i].mir;
+    }
+    return *mir != NULL ? SOL_MIR_CALLEE_FOUND : SOL_MIR_CALLEE_UNAVAILABLE;
+}
+
+static bool p44_compound_oracles(PropagationPipeline *p, SolIrCallableId entry,
+    const P44CompoundCase *test, const SolMirMaterializedInstruction *origin) {
+    SolInterpreterValue argument = {.kind = SOL_INTERPRETER_VALUE_INT64, .as.integer = test->input};
+    SolInterpreterCode code = test->code == 0 ? SOL_INTERPRETER_OK : test->code == 2
+        ? SOL_INTERPRETER_INTEGER_OVERFLOW : SOL_INTERPRETER_DIVISION_BY_ZERO;
+    SolInterpreterResult native; sol_interpreter_result_init(&native);
+    SolMirEvaluateResult mir; sol_mir_evaluate_result_init(&mir);
+    SolMirProgram *program = &p->concrete.program;
+    const SolMir *launch = NULL;
+    bool native_returned = sol_interpret(&(SolInterpreterRequest){
+        .ir = program->ir, .callable = entry, .arguments = &argument, .argument_count = 1}, &native);
+    bool mir_returned = p44_compound_mir_provider(program, entry, &launch) == SOL_MIR_CALLEE_FOUND
+        && sol_mir_evaluate(&(SolMirEvaluateRequest){.ir = program->ir, .entry = launch,
+            .arguments = &argument, .argument_count = 1,
+            .callee_provider = p44_compound_mir_provider, .callee_context = program}, &mir);
+    fprintf(stderr, "compound input=%" PRId64 " native=%d/%d/%" PRId64 " span=%zu..%zu"
+        " MIR=%d/%d/%" PRId64 " span=%zu..%zu\n", test->input, native_returned,
+        (int)native.diagnostic.code, native.value.as.integer, native.diagnostic.span.start,
+        native.diagnostic.span.end, mir_returned, (int)mir.diagnostic.code, mir.value.as.integer,
+        mir.diagnostic.span.start, mir.diagnostic.span.end);
+    /* The public native interpreter still enforces the capability-only
+     * entrypoint contract. Preserve that refusal; MIR admits this exact root. */
+    bool ok = !native_returned && native.diagnostic.code == SOL_INTERPRETER_INVALID_REQUEST
+        && mir_returned == (code == SOL_INTERPRETER_OK) && mir.diagnostic.code == code
+        && (code == SOL_INTERPRETER_OK
+            ? mir.value.kind == SOL_INTERPRETER_VALUE_INT64 && mir.value.as.integer == test->value
+            : origin != NULL && mir.diagnostic.span.start == origin->span.start
+                && mir.diagnostic.span.end == origin->span.end);
+    sol_mir_evaluate_result_free(&mir); sol_interpreter_result_free(&native);
+    return ok;
+}
+
+static bool p44_compound_trace(const PropagationPipeline *p, WasmInstance *instance,
+    size_t instruction, size_t helper_resume, int32_t packet, bool update_failure) {
+    const SolMirMaterialization *m = &p->concrete.materialization;
+    const SolMirMaterializedInstruction *update = &m->instructions[instruction];
+    size_t replacement = p->lowered.image_instructions[instruction + 1].cleanup_event;
+    size_t arithmetic = p->lowered.image_instructions[instruction].cleanup_event;
+    P44TraceSlot slots[64]; size_t count = 0; bool overflow = false;
+    if (replacement >= p->cleanup.event_count || arithmetic >= p->cleanup.event_count
+        || !wasm_instance_trace(instance, slots, 64, &count, &overflow) || overflow
+        || !p44_trace_slots_authentic(p, slots, count, packet, NULL)
+        || !p44_trace_expected_from_selected(p, slots, count, packet)) return false;
+    size_t drops = 0, replacements = 0, drop_position = SIZE_MAX, propagated = SIZE_MAX;
+    for (size_t i = 0; i < count; ++i) {
+        const SolMirRuntimeCleanupAction *action = &p->cleanup.actions[slots[i].action];
+        const SolMirRuntimeCleanupEvent *event = NULL;
+        for (size_t e = 0; e < p->cleanup.event_count; ++e) {
+            const SolMirRuntimeCleanupEvent *candidate = &p->cleanup.events[e];
+            if (slots[i].action - candidate->actions.offset >= candidate->actions.count) continue;
+            if (event != NULL) return false;
+            event = candidate;
+        }
+        if (event == NULL) return false;
+        fprintf(stderr, "compound cleanup[%zu] event=%zu block=%zu operation=%zu action=%u"
+            " kind=%d target=%zu disposition=%u record=%u\n", i, (size_t)(event - p->cleanup.events),
+            event->block, event->operation, slots[i].action, (int)action->kind, action->target,
+            slots[i].disposition, slots[i].record);
+        if (event == &p->cleanup.events[replacement]) {
+            if (action->kind != SOL_MIR_RUNTIME_CLEANUP_ACTION_DROP_PLACE
+                || action->target != update->place
+                || (slots[i].disposition & SOL_WASM_REPRESENTED_TEST_P44_TRACE_EXECUTED) == 0) return false;
+            ++replacements;
+        }
+        if (action->kind == SOL_MIR_RUNTIME_CLEANUP_ACTION_DROP_TEMPORARY
+            && action->target == update->previous) {
+            if ((slots[i].disposition & SOL_WASM_REPRESENTED_TEST_P44_TRACE_EXECUTED) == 0
+                || (event == &p->cleanup.events[arithmetic]) != update_failure) return false;
+            if (!update_failure && (event->operation >= m->instruction_count
+                    || m->instructions[event->operation].kind != SOL_MIR_INST_TEMPORARY_DROP
+                    || event->block != helper_resume)) return false;
+            ++drops; drop_position = i;
+        }
+        if (event->owner == p->lowered.image_instructions[instruction].image
+            && action->kind == SOL_MIR_RUNTIME_CLEANUP_ACTION_PROPAGATE_FAILURE) {
+            if (propagated != SIZE_MAX || slots[i].record != (uint32_t)packet
+                || (!update_failure && (slots[i].disposition
+                        & SOL_WASM_REPRESENTED_TEST_P44_TRACE_PENDING) == 0)) return false;
+            propagated = i;
+        }
+    }
+    return packet == 0 ? drops == 0 && replacements == 1 && propagated == SIZE_MAX
+        : drops == 1 && replacements == 0 && propagated != SIZE_MAX && drop_position < propagated;
+}
+
+static bool p44_compound_live_calls(const PropagationPipeline *p, size_t instruction,
+    size_t quotient, size_t expected_calls, size_t *helper_resume) {
+    const SolMirMaterialization *m = &p->concrete.materialization;
+    size_t image = p->lowered.image_instructions[instruction].image;
+    size_t previous = m->instructions[instruction].previous;
+    size_t helper_image = p->lowered.image_instructions[quotient].image, live_calls = 0;
+    for (size_t id = 0; id < p->conventions.call_count; ++id) {
+        const SolMirRuntimeCall *call = &p->conventions.calls[id];
+        if (call->owner_kind != SOL_MIR_RUNTIME_CALL_OWNER_IMAGE || call->image != image) continue;
+        const SolMirRuntimeLoweredImageTerminator *row = &p->lowered.image_terminators[call->block];
+        const SolMirRuntimeCleanupEvent *event = &p->cleanup.events[row->step_cleanup_event];
+        size_t drops = 0;
+        for (size_t i = 0; i < event->actions.count; ++i) {
+            const SolMirRuntimeCleanupAction *action = &p->cleanup.actions[event->actions.offset + i];
+            if (action->kind == SOL_MIR_RUNTIME_CLEANUP_ACTION_DROP_TEMPORARY
+                && action->target == previous) ++drops;
+        }
+        const SolMirRuntimeLoweredImageEdge *normal = &p->lowered.image_edges[call->normal_edge];
+        const SolMirRuntimeLoweredImageEdge *failure = &p->lowered.image_edges[call->failure_edge];
+        if (drops != 1 || row->call != id || call->call_kind != SOL_IR_CALL_FUNCTION
+            || call->target_kind != SOL_MIR_RUNTIME_TARGET_DIRECT_INTERNAL || call->writebacks.count != 0
+            || normal->source != call->block || failure->source != call->block
+            || m->blocks[failure->target].terminator.kind != SOL_MIR_TERM_RESUME_FAILURE) return false;
+        for (size_t i = 0; i < 2; ++i) {
+            const SolMirRuntimeLoweredImageEdge *edge = i == 0 ? normal : failure;
+            SolMirRuntimeSlice incoming = p->lowered.image_blocks[edge->target].incoming_edges;
+            size_t matches = 0;
+            for (size_t n = 0; n < incoming.count; ++n) {
+                const SolMirRuntimeLoweredImageBlockEdge *incidence =
+                    &p->lowered.image_incoming_edges[incoming.offset + n];
+                if (incidence->edge == edge->edge && incidence->block == edge->target
+                    && incidence->image == image && incidence->ordinal == edge->ordinal) ++matches;
+            }
+            if (matches != 1) return false;
+        }
+        if (p->concrete.linkage.callables[call->internal].instance == helper_image) {
+            if (*helper_resume != SIZE_MAX) return false;
+            *helper_resume = failure->target;
+        }
+        ++live_calls;
+        fprintf(stderr, "compound live call=%zu image=%zu block=%zu prev=%zu pre-step=%zu"
+            " normal-edge=%zu/b%zu failure-edge=%zu/b%zu\n", id, image, call->block, previous,
+            row->step_cleanup_event, normal->edge, normal->target, failure->edge, failure->target);
+    }
+    return live_calls == expected_calls && *helper_resume != SIZE_MAX;
+}
+
+static bool p44_compound_calls(const char *directory, bool branch) {
+    const P44CompoundCase direct[] = {{4, INT64_MAX, 0, false}, {0, 0, 3, false},
+        {2, 0, 2, true}, {4, INT64_MAX, 0, false}};
+    const P44CompoundCase branched[] = {{-1, 42, 0, false}, {2, 84, 0, false},
+        {0, 0, 3, false}, {4, 0, 3, true}, {2, 84, 0, false}};
+    const P44CompoundCase *cases = branch ? branched : direct;
+    size_t case_count = branch ? sizeof branched / sizeof *branched : sizeof direct / sizeof *direct;
+    PropagationPipeline p; propagation_pipeline_init(&p);
+    SolWasmRepresentedOutput plain, output, failed;
+    sol_wasm_represented_output_init(&plain); sol_wasm_represented_output_init(&output);
+    sol_wasm_represented_output_init(&failed);
+    WasmInstance production = {0}, instance = {0}; char entry[256];
+    bool owner = propagation_pipeline_build(&p, directory)
+        && sol_mir_runtime_lowered_program_validate(&p.lowered, NULL);
+    const SolMirMaterialization *m = &p.concrete.materialization;
+    size_t instruction = SIZE_MAX, quotient = SIZE_MAX, initializer = SIZE_MAX, load = SIZE_MAX;
+    size_t helper_resume = SIZE_MAX;
+    bool rows = owner;
+    for (size_t i = 0; rows && i < p.concrete.operations.arithmetic_count; ++i) {
+        const SolMirOperationArithmeticPlan *plan = &p.concrete.operations.arithmetic[i];
+        const char *name = p.ir.callables[m->images[plan->image].source_callable].name;
+        if (plan->compound) {
+            rows = instruction == SIZE_MAX && !strcmp(name, "calculate");
+            instruction = plan->instruction;
+        } else if (!strcmp(name, "quotient")) {
+            rows = quotient == SIZE_MAX;
+            quotient = plan->instruction;
+        }
+    }
+    rows = rows && instruction < m->instruction_count && quotient < m->instruction_count;
+    rows = rows && p44_compound_live_calls(&p, instruction, quotient, branch ? 2 : 1, &helper_resume);
+    if (rows) {
+        const SolMirMaterializedInstruction *update = &m->instructions[instruction];
+        for (size_t i = 0; rows && i < m->instruction_count; ++i) {
+            const SolMirMaterializedInstruction *in = &m->instructions[i];
+            if (in->kind != SOL_MIR_INST_TEMPORARY_INIT || in->temporary != update->previous) continue;
+            rows = initializer == SIZE_MAX && in->left < m->value_count;
+            initializer = i;
+            if (rows) load = m->values[in->left].instruction;
+        }
+        rows = rows && load < m->instruction_count && initializer < m->instruction_count
+            && m->instructions[load].kind == SOL_MIR_INST_LOAD_UPDATE
+            && m->instructions[load].place == update->place
+            && m->instructions[load].source_statement == update->source_statement
+            && m->instructions[initializer].block != update->block
+            && instruction + 2 < m->instruction_count
+            && m->instructions[instruction + 1].kind == SOL_MIR_INST_DROP_PLACE_IF_INITIALIZED
+            && m->instructions[instruction + 1].place == update->place
+            && m->instructions[instruction + 2].kind == SOL_MIR_INST_STORE
+            && m->instructions[instruction + 2].place == update->place
+            && m->instructions[instruction + 2].left == update->result;
+        if (rows) fprintf(stderr, "compound %s load=%zu/b%zu init=%zu/b%zu temporary=%zu"
+            " ssa=%zu update=%zu/b%zu rhs=%zu result=%zu place=%zu drop=%zu store=%zu\n",
+            branch ? "branch" : "direct", load, m->instructions[load].block, initializer,
+            m->instructions[initializer].block, update->previous, m->instructions[initializer].left,
+            instruction, update->block, update->right, update->result, update->place,
+            instruction + 1, instruction + 2);
+    }
+    SolWasmRepresentedBuildRequest request = {&p.lowered, directory, NULL};
+    bool recording = sol_wasm_represented_test_allocation_record_begin(4096);
+    SolWasmRepresentedResult plain_result = owner
+        ? sol_wasm_represented_build(&request, &plain, &p.diagnostics)
+        : SOL_WASM_REPRESENTED_INVALID_INPUT;
+    sol_wasm_represented_test_allocation_record_end();
+    SolWasmRepresentedTestAllocationRecordStatus allocation =
+        sol_wasm_represented_test_allocation_record_status();
+    size_t ordinal = 0;
+    bool accounted = recording && rows && !allocation.invalid && !allocation.overflow
+        && allocation.captured_builds == 1;
+    for (size_t i = 0; accounted && i < allocation.record_count; ++i) {
+        SolWasmRepresentedTestAllocationRecord record;
+        accounted = sol_wasm_represented_test_allocation_record_copy(i, &record);
+        if (!accounted || record.site != SOL_WASM_REPRESENTED_TEST_ALLOC_COMPOUND_INITIALIZERS) continue;
+        accounted = ordinal == 0 && !record.is_grow && record.count
+            == m->images[p.lowered.image_instructions[instruction].image].temporaries.count;
+        ordinal = record.ordinal;
+    }
+    if (accounted && ordinal != 0) {
+        sol_wasm_represented_test_fail_allocation_after(ordinal);
+        accounted = sol_wasm_represented_build(&request, &failed, &p.diagnostics)
+            == SOL_WASM_REPRESENTED_ALLOCATION_FAILED && failed.bytes.bytes == NULL
+            && failed.bytes.count == 0 && usage_zero(&failed.usage);
+        sol_wasm_represented_test_fail_allocation_after(0);
+    } else accounted = false;
+    fprintf(stderr, "compound %s plain=%d bytes=%zu index-allocation=%zu transactional=%d\n",
+        branch ? "branch" : "direct", (int)plain_result, plain.bytes.count, ordinal, accounted);
+    bool plain_opened = plain_result == SOL_WASM_REPRESENTED_OK
+        && sol_wasm_represented_validate(&plain.bytes) == SOL_WASM_REPRESENTED_OK
+        && entry_symbol(&plain.bytes, entry, sizeof entry)
+        && wasm_instance_open_arity(&plain.bytes, entry, &production, 1);
+    sol_wasm_represented_test_p44_cleanup_trace_probe(true);
+    SolWasmRepresentedResult outcome = owner
+        ? sol_wasm_represented_build(&(SolWasmRepresentedBuildRequest){&p.lowered, directory, NULL},
+            &output, &p.diagnostics) : SOL_WASM_REPRESENTED_INVALID_INPUT;
+    bool opened = outcome == SOL_WASM_REPRESENTED_OK
+        && entry_symbol(&output.bytes, entry, sizeof entry)
+        && wasm_instance_open_arity(&output.bytes, entry, &instance, 1);
+    bool ok = rows && accounted && plain_opened && opened;
+    int32_t helper_site = 0, update_site = 0;
+    for (size_t i = 0; rows && i < case_count; ++i) {
+        const P44CompoundCase *test = &cases[i];
+        size_t origin = test->update_failure ? instruction : quotient;
+        bool oracles = p44_compound_oracles(&p, p.concrete.program.roots[0].callable, test,
+            &m->instructions[origin]);
+        int32_t site = -1, plain_site = -1;
+        bool plain_packet = plain_opened
+            && wasm_instance_call_i64(&production, test->input, test->value, test->code, &plain_site)
+            && production.panic_detail_offset == NULL && production.panic_detail_length == NULL;
+        bool packet = opened && wasm_instance_call_i64(&instance, test->input, test->value, test->code, &site);
+        if (packet && test->code != 0) {
+            ProvenanceRecord record = {0};
+            size_t expected = p.lowered.image_instructions[origin].failure_site;
+            packet = expected < p.conventions.failure_site_count
+                && provenance_record(&output.bytes, (uint32_t)site, &record)
+                && record.tag == 3 && record.kind == SOL_MIR_RUNTIME_FAILURE_ORIGIN_IMAGE_ARITHMETIC
+                && record.ordinal == expected && record.start == p.conventions.failure_sites[expected].source.start
+                && record.end == p.conventions.failure_sites[expected].source.end;
+            ProvenanceRecord plain_record = {0};
+            plain_packet = plain_packet && provenance_record(&plain.bytes, (uint32_t)plain_site, &plain_record)
+                && plain_record.tag == 3 && plain_record.kind == SOL_MIR_RUNTIME_FAILURE_ORIGIN_IMAGE_ARITHMETIC
+                && plain_record.ordinal == expected && plain_record.start == record.start
+                && plain_record.end == record.end;
+            if (packet) {
+                if (test->update_failure) update_site = site;
+                else helper_site = site;
+                fprintf(stderr, "compound provenance site=%d ordinal=%zu operation=%zu span=%u..%u\n",
+                    site, expected, origin, record.start, record.end);
+            }
+        }
+        bool trace = packet && instance.panic_detail_offset == NULL && instance.panic_detail_length == NULL
+            && p44_compound_trace(&p, &instance, instruction, helper_resume, site, test->update_failure);
+        fprintf(stderr, "compound %s input=%" PRId64 " expected=%" PRId64 "/%d site=%d plain_site=%d"
+            " plain_packet=%d traced_packet=%d trace=%d oracles=%d\n", branch ? "branch" : "direct",
+            test->input, test->value, test->code, site, plain_site, plain_packet, packet, trace, oracles);
+        ok = ok && plain_packet && packet && trace && oracles;
+    }
+    ok = ok && helper_site > 0 && update_site > 0 && helper_site != update_site;
+    fprintf(stderr, "compound %s owner=%d rows=%d represented=%d bytes=%zu helper=%d update=%d %s\n",
+        branch ? "branch" : "direct", owner, rows, (int)outcome, output.bytes.count,
+        helper_site, update_site, ok ? "PASS" : "FAIL");
+    if (!ok) for (size_t i = 0; i < p.diagnostics.count; ++i)
+        fprintf(stderr, "compound diagnostic %s: %s\n", p.diagnostics.items[i].code,
+            p.diagnostics.items[i].message);
+    wasm_instance_close(&instance); sol_wasm_represented_output_free(&output);
+    wasm_instance_close(&production); sol_wasm_represented_output_free(&plain);
+    sol_wasm_represented_output_free(&failed);
+    sol_wasm_represented_test_p44_cleanup_trace_probe(false); propagation_pipeline_free(&p);
+    return ok;
+}
+
+typedef struct {
     size_t calls, length;
     char bytes[6];
     bool refuse;
@@ -44796,6 +45096,8 @@ static void run_terminal_packets(size_t first, size_t last) {
     CHECK(p44_guard_call_packet(SOL_TEST_SOURCE_DIR "/tests/conformance/p44_guard_call/ordinary", 42, 0));
     CHECK(p44_guard_call_mixed_rejected());
     CHECK(p44_guard_call_legacy_compound());
+    CHECK(p44_compound_calls(SOL_TEST_SOURCE_DIR "/tests/conformance/p44_compound_direct", false));
+    CHECK(p44_compound_calls(SOL_TEST_SOURCE_DIR "/tests/conformance/p44_compound_branch", true));
     /* P4.4a terminal packets and guarded decisions are source-backed. Every
      * packet site below is the exact canonical one-based provenance record. */
     const struct {
