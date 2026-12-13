@@ -1,0 +1,28 @@
+# Unit-price recovery
+
+This example validates a requested quantity before quoting a unit price.
+From the repository root, using an existing `sol` executable:
+
+```sh
+sol run --i64=1000 --i64=4 examples/unit_price_recovery
+sol run --i64=1000 --i64=0 examples/unit_price_recovery
+sol run --i64=1000 --i64=-2 examples/unit_price_recovery
+sol test examples/unit_price_recovery/quantity.sol
+```
+
+The runs print `250`, `100`, and `100`, respectively. A positive requested
+quantity is used for the quote. Zero and negative requests are rejected with
+`QuantityError.nonpositive`; instead of treating them as valid, the quote uses
+a **separate standard ten-unit pack**.
+
+`validate_units` returns a typed `Result`: its authored tests check a
+`PositiveUnits(4)` success and the error for zero and negative quantities.
+On success the predicate is evaluated twice: once by the explicit `require`
+and again by the refined-type constructor. The quote retains the original
+copied input for division; it does not extract a backing value from the
+refinement. Only a false predicate produces the typed error: this does not
+catch panics, arithmetic faults, or refinement-constructor failures.
+
+The package's `main.sol` supplies the scalar entrypoint and forwards to
+`quote` in `quantity.sol`. Test the entry-free file as shown above; testing
+the whole package does not admit this scalar entrypoint.

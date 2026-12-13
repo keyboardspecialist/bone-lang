@@ -177,6 +177,20 @@ if(NOT scalar_panic_failure_output STREQUAL ""
     message(FATAL_ERROR "scalar panic failure mismatch: ${scalar_panic_failure_output}${scalar_panic_failure_error} ${scalar_panic_failure_json_output}${scalar_panic_failure_json_error}")
 endif()
 
+get_filename_component(recovery_example "${CMAKE_CURRENT_LIST_DIR}/../../examples/unit_price_recovery" ABSOLUTE)
+function(check_recovery_quote name units value)
+    run_case(recovery_human 0 --i64=1000 "--i64=${units}" "${recovery_example}")
+    run_case(recovery_json 0 --diagnostic-format=json --i64=1000 "--i64=${units}" "${recovery_example}")
+    if(NOT recovery_human_output STREQUAL "${value}\n" OR NOT recovery_human_error STREQUAL ""
+        OR NOT recovery_json_error STREQUAL ""
+        OR NOT recovery_json_output STREQUAL "{\"schema\":\"sol.run-result\",\"version\":1,\"outcome\":\"returned\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":0,\"value\":\"${value}\",\"diagnostic\":null}\n")
+        message(FATAL_ERROR "${name} recovery mismatch: ${recovery_human_output}${recovery_human_error} ${recovery_json_output}${recovery_json_error}")
+    endif()
+endfunction()
+check_recovery_quote(recovery_positive 4 250)
+check_recovery_quote(recovery_zero 0 100)
+check_recovery_quote(recovery_negative -2 100)
+
 set(scalar_admission_dir "${CMAKE_CURRENT_BINARY_DIR}/run_cli-scalar-admission")
 file(MAKE_DIRECTORY "${scalar_admission_dir}")
 file(WRITE "${scalar_admission_dir}/scalar_diverge.sol"
