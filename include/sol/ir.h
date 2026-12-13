@@ -66,9 +66,12 @@ typedef enum {
 } SolIrAuthorityKind;
 
 typedef struct {
+    /* "fails" for `fails<E>`, whose error type E is error_type. */
     char *name;
     SolIrAuthorityKind authority_kind;
     SolIrLocalId authority;
+    /* SOL_IR_NONE for every effect other than `fails<E>`. */
+    SolIrTypeId error_type;
 } SolIrEffect;
 
 typedef struct {
@@ -237,6 +240,7 @@ typedef enum {
     SOL_IR_EXPR_MATCH,
     SOL_IR_EXPR_BLOCK,
     SOL_IR_EXPR_PROPAGATE,
+    SOL_IR_EXPR_TRY,
     SOL_IR_EXPR_HANDLE,
     SOL_IR_EXPR_RESULT,
     SOL_IR_EXPR_SNAPSHOT_READ,
@@ -323,6 +327,10 @@ typedef struct {
             SolIrExpressionId operand;
             SolIrTypeId residual;
         } propagate;
+        /* `try call [recover { arms }]`. An arm applies to a failure whose
+           error has exactly the type of the arm's pattern and matches it; a
+           failure no arm applies to propagates. */
+        struct { SolIrExpressionId call; SolIrSlice arms; } try_expr;
         struct {
             char *effect_name;
             SolIrExpressionId authority;
@@ -351,6 +359,8 @@ typedef enum {
     SOL_IR_STATEMENT_PANIC,
     SOL_IR_STATEMENT_UNREACHABLE,
     SOL_IR_STATEMENT_REQUIRE,
+    /* `fail expression`: the function ends with that error. */
+    SOL_IR_STATEMENT_FAIL,
 } SolIrStatementKind;
 
 typedef struct {
@@ -408,7 +418,11 @@ typedef struct {
     size_t owner;
     SolContractClauseKind kind;
     SolContractOutcomeKind outcome;
+    /* SOL_IR_NONE for a `fails` line without `when`. */
     SolIrExpressionId predicate;
+    /* The error pattern of a `fails` line (its type is the error type the
+       line is about); SOL_IR_NONE for requires and ensures. */
+    SolIrPatternId pattern;
     bool result_available;
     SolIrTypeId result_type;
     SolIrSlice snapshots;

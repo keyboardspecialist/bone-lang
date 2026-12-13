@@ -869,9 +869,15 @@ static bool analyze_branches(Ownership *analysis, SolIrExpressionId left_id,
     return valid;
 }
 
-static bool analyze_match(Ownership *analysis, const SolIrExpression *expression,
+/*
+ * A subject followed by arms of which at most one runs: a `match` on its
+ * scrutinee, or a `try` on its call. For a `try` the subject completing
+ * without failure is itself a way through, with no arm run.
+ */
+static bool analyze_arms(Ownership *analysis, const SolIrExpression *expression,
+    SolIrExpressionId subject, SolIrSlice arms, bool subject_falls_through,
     bool *available, bool *reachable) {
-    if (!analyze_expression(analysis, expression->as.match_expr.scrutinee,
+    if (!analyze_expression(analysis, subject,
         available, SOL_ACCESS_OWNED, reachable) || !*reachable) return *reachable == false;
     size_t count = analysis->ir->place_count;
     size_t local_count = analysis->ir->local_count;
@@ -893,12 +899,14 @@ static bool analyze_match(Ownership *analysis, const SolIrExpression *expression
     if (count != 0) memcpy(baseline, available, count * sizeof(*baseline));
     if (local_count != 0) memcpy(baseline_initialized, analysis->initialized,
         local_count * sizeof(*baseline_initialized));
-    bool has_join = false;
+    bool has_join = subject_falls_through;
+    if (has_join && count != 0) memcpy(joined, baseline, count * sizeof(*joined));
+    if (has_join && local_count != 0) memcpy(joined_initialized, baseline_initialized,
+        local_count * sizeof(*joined_initialized));
     bool valid = true;
-    for (size_t index = 0; valid && index < expression->as.match_expr.arms.count;
-        ++index) {
+    for (size_t index = 0; valid && index < arms.count; ++index) {
         const SolIrArm *arm = &analysis->ir->arms[analysis->ir->arm_ids[
-            expression->as.match_expr.arms.offset + index]];
+            arms.offset + index]];
         if (count != 0) memcpy(branch, baseline, count * sizeof(*branch));
         if (local_count != 0) memcpy(analysis->initialized, baseline_initialized,
             local_count * sizeof(*baseline_initialized));
@@ -1156,7 +1164,13 @@ call_complete:
             return analyze_branches(analysis, expression->as.if_expr.then_branch,
                 expression->as.if_expr.else_branch, unavailable, reachable);
         case SOL_IR_EXPR_MATCH:
-            return analyze_match(analysis, expression, unavailable, reachable);
+            return analyze_arms(analysis, expression,
+                expression->as.match_expr.scrutinee, expression->as.match_expr.arms,
+                false, unavailable, reachable);
+        case SOL_IR_EXPR_TRY:
+            return analyze_arms(analysis, expression,
+                expression->as.try_expr.call, expression->as.try_expr.arms,
+                true, unavailable, reachable);
         case SOL_IR_EXPR_BLOCK:
             for (size_t index = 0; *reachable
                 && index < expression->as.block.statements.count;
@@ -1185,7 +1199,8 @@ call_complete:
                 } else if (statement->kind == SOL_IR_STATEMENT_UNREACHABLE) {
                     *reachable = false;
                     valid_statement = true;
-                } else if (statement->kind == SOL_IR_STATEMENT_PANIC) {
+                } else if (statement->kind == SOL_IR_STATEMENT_PANIC
+                    || statement->kind == SOL_IR_STATEMENT_FAIL) {
                     valid_statement = analyze_expression(analysis,
                         statement->expression, unavailable, SOL_ACCESS_OWNED,
                         reachable);

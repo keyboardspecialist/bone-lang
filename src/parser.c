@@ -9,6 +9,7 @@ typedef enum {
     SOL_PARSER_CONTRACT_NONE,
     SOL_PARSER_CONTRACT_REQUIRES,
     SOL_PARSER_CONTRACT_ENSURES,
+    SOL_PARSER_CONTRACT_FAILS,
 } SolParserContractContext;
 
 typedef struct {
@@ -1484,6 +1485,8 @@ static void sol_parser_synchronize_match_arm(SolParser *parser) {
     }
 }
 
+static SolMatchArmId sol_parser_arms(SolParser *parser);
+
 static SolExprId sol_parser_match_expression(SolParser *parser) {
     SolToken match_token = sol_parser_advance(parser);
     bool previous_suppression = parser->suppress_record_literal;
@@ -1497,6 +1500,19 @@ static SolExprId sol_parser_match_expression(SolParser *parser) {
         });
     }
 
+    SolMatchArmId first_arm = sol_parser_arms(parser);
+    SolToken closing = sol_parser_current(parser);
+    sol_parser_expect(parser, SOL_TOKEN_RIGHT_BRACE, "expected '}' after match arms");
+    return sol_parser_add_expression(parser, (SolExpr){
+        .kind = SOL_EXPR_MATCH,
+        .span = {.start = match_token.span.start, .end = closing.span.end},
+        .as.match_expr = {.scrutinee = scrutinee, .first_arm = first_arm},
+    });
+}
+
+/* The arms of a `match` or `recover` block up to its closing brace: the
+   first arm, or SOL_AST_NONE when there is none. */
+static SolMatchArmId sol_parser_arms(SolParser *parser) {
     SolMatchArmId first_arm = SOL_AST_NONE;
     SolMatchArmId last_arm = SOL_AST_NONE;
     while (sol_parser_kind(parser) != SOL_TOKEN_RIGHT_BRACE
@@ -1544,13 +1560,7 @@ static SolExprId sol_parser_match_expression(SolParser *parser) {
         last_arm = arm;
         sol_parser_match(parser, SOL_TOKEN_COMMA);
     }
-    SolToken closing = sol_parser_current(parser);
-    sol_parser_expect(parser, SOL_TOKEN_RIGHT_BRACE, "expected '}' after match arms");
-    return sol_parser_add_expression(parser, (SolExpr){
-        .kind = SOL_EXPR_MATCH,
-        .span = {.start = match_token.span.start, .end = closing.span.end},
-        .as.match_expr = {.scrutinee = scrutinee, .first_arm = first_arm},
-    });
+    return first_arm;
 }
 
 static SolExprId sol_parser_parenthesized_expression(SolParser *parser) {
@@ -1948,8 +1958,54 @@ static SolExprId sol_parser_postfix_expression(SolParser *parser) {
     return expression;
 }
 
+/* `try call` and `try call recover { arms }`. `try` covers exactly the one
+   call it is written before. */
+static SolExprId sol_parser_try_expression(SolParser *parser) {
+    SolToken try_token = sol_parser_advance(parser);
+    SolExprId call = sol_parser_postfix_expression(parser);
+    if (call == SOL_AST_NONE || parser->tree->expressions[call].kind != SOL_EXPR_CALL) {
+        if (call == SOL_AST_NONE
+            || parser->tree->expressions[call].kind != SOL_EXPR_ERROR) {
+            sol_parser_error(parser, "SOL-PARSE-027", try_token,
+                "'try' must be written directly before a call");
+        }
+        return sol_parser_add_expression(parser, (SolExpr){
+            .kind = SOL_EXPR_ERROR,
+            .span = {
+                .start = try_token.span.start,
+                .end = call == SOL_AST_NONE ? try_token.span.end
+                    : parser->tree->expressions[call].span.end,
+            },
+        });
+    }
+    size_t end = parser->tree->expressions[call].span.end;
+    SolMatchArmId first_arm = SOL_AST_NONE;
+    bool has_recover = sol_parser_match(parser, SOL_TOKEN_RECOVER);
+    if (has_recover) {
+        SolToken recover_token = parser->tokens->items[parser->cursor - 1];
+        end = recover_token.span.end;
+        if (sol_parser_expect(parser, SOL_TOKEN_LEFT_BRACE, "expected '{' after 'recover'")) {
+            first_arm = sol_parser_arms(parser);
+            SolToken closing = sol_parser_current(parser);
+            sol_parser_expect(parser, SOL_TOKEN_RIGHT_BRACE,
+                "expected '}' after recover arms");
+            end = closing.span.end;
+            if (first_arm == SOL_AST_NONE) {
+                sol_parser_error(parser, "SOL-PARSE-027", recover_token,
+                    "a recover block needs at least one arm");
+            }
+        }
+    }
+    return sol_parser_add_expression(parser, (SolExpr){
+        .kind = SOL_EXPR_TRY,
+        .span = {.start = try_token.span.start, .end = end},
+        .as.try_expr = {.call = call, .first_arm = first_arm, .has_recover = has_recover},
+    });
+}
+
 static SolExprId sol_parser_unary_expression(SolParser *parser) {
     SolToken operator_token = sol_parser_current(parser);
+    if (operator_token.kind == SOL_TOKEN_TRY) return sol_parser_try_expression(parser);
     if (operator_token.kind != SOL_TOKEN_BANG && operator_token.kind != SOL_TOKEN_MINUS) {
         return sol_parser_postfix_expression(parser);
     }
@@ -2150,6 +2206,15 @@ static SolSpan sol_parser_loop_decreases_clause(
 
 static SolStatementId sol_parser_statement(SolParser *parser) {
     SolToken start = sol_parser_current(parser);
+    if (parser->contract_context != SOL_PARSER_CONTRACT_NONE
+        && (start.kind == SOL_TOKEN_FAIL || start.kind == SOL_TOKEN_PANIC
+            || start.kind == SOL_TOKEN_UNREACHABLE || start.kind == SOL_TOKEN_REQUIRE
+            || start.kind == SOL_TOKEN_LOOP || start.kind == SOL_TOKEN_WHILE
+            || start.kind == SOL_TOKEN_BREAK || start.kind == SOL_TOKEN_CONTINUE
+            || start.kind == SOL_TOKEN_MODIFY)) {
+        sol_parser_error(parser, "SOL-PARSE-022", start,
+            "this statement is not allowed in contract or refinement predicates");
+    }
     SolStatement statement = {
         .next = SOL_AST_NONE,
         .as.expression = SOL_AST_NONE,
@@ -2204,6 +2269,16 @@ static SolStatementId sol_parser_statement(SolParser *parser) {
             .start = start.span.start,
             .end = message == SOL_AST_NONE ? start.span.end
                 : parser->tree->expressions[message].span.end,
+        };
+    } else if (sol_parser_match(parser, SOL_TOKEN_FAIL)) {
+        SolExprId error = sol_parser_expression(parser, 1);
+        sol_parser_check_multiline_record(parser, error);
+        statement.kind = SOL_STATEMENT_FAIL;
+        statement.as.fail_statement.error = error;
+        statement.span = (SolSpan){
+            .start = start.span.start,
+            .end = error == SOL_AST_NONE ? start.span.end
+                : parser->tree->expressions[error].span.end,
         };
     } else if (sol_parser_match(parser, SOL_TOKEN_UNREACHABLE)) {
         SolToken because = sol_parser_current(parser);
@@ -2523,6 +2598,7 @@ static bool sol_parser_contract_clause(
     SolParserContractContext previous_context = parser->contract_context;
     parser->contract_context = kind == SOL_CONTRACT_REQUIRES
         ? SOL_PARSER_CONTRACT_REQUIRES
+        : kind == SOL_CONTRACT_FAILS ? SOL_PARSER_CONTRACT_FAILS
         : SOL_PARSER_CONTRACT_ENSURES;
     SolContractConditionId last_condition = SOL_AST_NONE;
     while (sol_parser_kind(parser) != SOL_TOKEN_RIGHT_BRACE
@@ -2557,18 +2633,32 @@ static bool sol_parser_contract_clause(
             }
         }
         size_t before = sol_parser_significant_index(parser);
-        SolExprId expression = sol_parser_expression(parser, 1);
-        if (expression == SOL_AST_NONE) {
+        /* A `fails` line is an error pattern, optionally `when <condition>`. */
+        SolPatternId pattern = SOL_AST_NONE;
+        bool conditioned = kind != SOL_CONTRACT_FAILS;
+        size_t line_end = first.span.end;
+        if (kind == SOL_CONTRACT_FAILS) {
+            pattern = sol_parser_pattern(parser);
+            if (pattern == SOL_AST_NONE) {
+                parser->contract_context = previous_context;
+                return false;
+            }
+            line_end = parser->tree->patterns[pattern].span.end;
+            conditioned = sol_parser_match(parser, SOL_TOKEN_WHEN);
+        }
+        SolExprId expression = conditioned ? sol_parser_expression(parser, 1) : SOL_AST_NONE;
+        if (conditioned && expression == SOL_AST_NONE) {
             parser->contract_context = previous_context;
             return false;
         }
-        const SolExpr *root = &parser->tree->expressions[expression];
+        if (conditioned) line_end = parser->tree->expressions[expression].span.end;
         SolContractConditionId condition = sol_parser_add_contract_condition(
             parser,
             (SolContractCondition){
                 .outcome = outcome,
-                .span = {.start = first.span.start, .end = root->span.end},
+                .span = {.start = first.span.start, .end = line_end},
                 .expression = expression,
+                .pattern = pattern,
                 .next = SOL_AST_NONE,
                 .owner_clause = clause,
             }
@@ -2587,7 +2677,7 @@ static bool sol_parser_contract_clause(
         SolToken next = sol_parser_current(parser);
         if (next.kind == SOL_TOKEN_RIGHT_BRACE || next.kind == SOL_TOKEN_EOF) continue;
         if (sol_parser_match(parser, SOL_TOKEN_COMMA)) continue;
-        if (!sol_parser_has_line_break(parser, root->span.end, next.span.start)) {
+        if (!sol_parser_has_line_break(parser, line_end, next.span.start)) {
             sol_parser_error(
                 parser,
                 "SOL-PARSE-017",
@@ -2628,14 +2718,27 @@ static bool sol_parser_effect_clause(
         bool is_pure = sol_parser_match(parser, SOL_TOKEN_PURE);
         SolSpan name = first.span;
         bool panic_effect = !is_pure && sol_parser_match(parser, SOL_TOKEN_PANIC);
-        if (!is_pure && !panic_effect
+        bool fails_effect = !is_pure && !panic_effect
+            && sol_parser_match(parser, SOL_TOKEN_FAILS);
+        if (!is_pure && !panic_effect && !fails_effect
             && !sol_parser_path(parser, &name, "expected an effect name")) {
             return false;
         }
         SolSpan argument = {0};
         bool has_argument = false;
+        SolTypeId error_type = SOL_AST_NONE;
         size_t end = name.end;
-        if (sol_parser_match(parser, SOL_TOKEN_LESS)) {
+        if (fails_effect) {
+            /* `fails<E>`: the argument is a type, not an authority. */
+            has_argument = true;
+            if (!sol_parser_expect(parser, SOL_TOKEN_LESS,
+                    "expected '<' and an error type after 'fails'")
+                || !sol_parser_type(parser, &argument, &error_type)) return false;
+            SolToken closing = sol_parser_current(parser);
+            if (!sol_parser_expect(parser, SOL_TOKEN_GREATER,
+                    "expected '>' after the error type")) return false;
+            end = closing.span.end;
+        } else if (sol_parser_match(parser, SOL_TOKEN_LESS)) {
             has_argument = true;
             if (!sol_parser_path(parser, &argument, "expected an effect argument")) {
                 return false;
@@ -2659,6 +2762,8 @@ static bool sol_parser_effect_clause(
             .owner = owner,
             .is_pure = is_pure,
             .has_argument = has_argument,
+            .is_fails = fails_effect,
+            .error_type = error_type,
         });
         if (effect == SOL_AST_NONE) return false;
         if (*first_effect == SOL_AST_NONE) *first_effect = effect;
@@ -2985,7 +3090,7 @@ static bool sol_parser_function(
     }
 
     unsigned int last_clause = 0;
-    bool seen[4] = {false, false, false, false};
+    bool seen[5] = {false, false, false, false, false};
     SolContractClauseId last_contract = SOL_AST_NONE;
     for (;;) {
         SolTokenKind kind = sol_parser_kind(parser);
@@ -3130,6 +3235,7 @@ static bool sol_parser_function(
         if (kind == SOL_TOKEN_EFFECTS) clause = 1;
         if (kind == SOL_TOKEN_REQUIRES) clause = 2;
         if (kind == SOL_TOKEN_ENSURES) clause = 3;
+        if (kind == SOL_TOKEN_FAILS) clause = 4;
         if (clause == 0) break;
 
         SolToken clause_token = sol_parser_advance(parser);
@@ -3148,7 +3254,7 @@ static bool sol_parser_function(
                 "SOL-PARSE-009",
                 SOL_SEVERITY_ERROR,
                 clause_token.span,
-                "function clauses must be ordered as effects, requires, ensures"
+                "function clauses must be ordered as effects, requires, ensures, fails"
             );
         }
         seen[clause] = true;
@@ -3177,7 +3283,8 @@ static bool sol_parser_function(
             SolContractClauseId contract;
             if (!sol_parser_contract_clause(
                 parser,
-                clause == 2 ? SOL_CONTRACT_REQUIRES : SOL_CONTRACT_ENSURES,
+                clause == 2 ? SOL_CONTRACT_REQUIRES
+                    : clause == 3 ? SOL_CONTRACT_ENSURES : SOL_CONTRACT_FAILS,
                 member ? SOL_CONTRACT_OWNER_CAPABILITY_MEMBER : SOL_CONTRACT_OWNER_ITEM,
                 effect_owner,
                 clause_token,
@@ -3287,6 +3394,7 @@ static bool sol_parser_type_declaration(
             parser,
             (SolContractCondition){
                 .outcome = SOL_CONTRACT_OUTCOME_ALWAYS,
+                .pattern = SOL_AST_NONE,
                 .span = parser->tree->expressions[predicate].span,
                 .expression = predicate,
                 .next = SOL_AST_NONE,

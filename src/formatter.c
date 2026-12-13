@@ -94,11 +94,11 @@ static bool sol_format_break(SolFormatWriter *writer, size_t count) {
 }
 
 static bool sol_format_is_word(SolTokenKind kind) {
-    return (kind >= SOL_TOKEN_IDENTIFIER && kind <= SOL_TOKEN_CONTINUE);
+    return (kind >= SOL_TOKEN_IDENTIFIER && kind <= SOL_TOKEN_WHEN);
 }
 
 static bool sol_format_is_keyword(SolTokenKind kind) {
-    return kind > SOL_TOKEN_STRING && kind <= SOL_TOKEN_CONTINUE;
+    return kind > SOL_TOKEN_STRING && kind <= SOL_TOKEN_WHEN;
 }
 
 static bool sol_format_is_binary(SolTokenKind kind) {

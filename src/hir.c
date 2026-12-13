@@ -941,7 +941,7 @@ static bool sol_resolver_validate(SolResolver *resolver) {
     }
     for (size_t index = 0; index < syntax->statement_count; ++index) {
         const SolStatement *statement = &syntax->statements[index];
-        if ((int)statement->kind < 0 || statement->kind > SOL_STATEMENT_REQUIRE) {
+        if ((int)statement->kind < 0 || statement->kind > SOL_STATEMENT_FAIL) {
             sol_resolver_malformed(resolver);
             return false;
         }
@@ -970,6 +970,9 @@ static bool sol_resolver_validate(SolResolver *resolver) {
                 break;
             case SOL_STATEMENT_PANIC:
                 value = statement->as.panic_statement.message;
+                break;
+            case SOL_STATEMENT_FAIL:
+                value = statement->as.fail_statement.error;
                 break;
             case SOL_STATEMENT_UNREACHABLE:
                 value = statement->as.unreachable_statement.proof;
@@ -1131,6 +1134,12 @@ static bool sol_resolver_validate(SolResolver *resolver) {
                 break;
             case SOL_EXPR_PROPAGATE:
                 valid = valid && expression->as.propagated < syntax->expression_count;
+                break;
+            case SOL_EXPR_TRY:
+                valid = valid
+                    && expression->as.try_expr.call < syntax->expression_count
+                    && (expression->as.try_expr.first_arm == SOL_AST_NONE
+                        || expression->as.try_expr.first_arm < syntax->match_arm_count);
                 break;
             case SOL_EXPR_HANDLE:
                 valid = valid
@@ -1611,9 +1620,8 @@ static bool sol_resolver_pattern_bindings(
     return true;
 }
 
-static void sol_resolver_match(SolResolver *resolver, const SolExpr *expression) {
-    sol_resolver_expression(resolver, expression->as.match_expr.scrutinee);
-    SolMatchArmId arm_id = expression->as.match_expr.first_arm;
+/* Resolves the arms of a `match` or of a `recover` block. */
+static void sol_resolver_arms(SolResolver *resolver, SolMatchArmId arm_id) {
     size_t arm_count = 0;
     while (arm_id != SOL_AST_NONE) {
         if (arm_count++ >= resolver->syntax->match_arm_count) {
@@ -1630,6 +1638,11 @@ static void sol_resolver_match(SolResolver *resolver, const SolExpr *expression)
         --resolver->scope_depth;
         arm_id = arm->next;
     }
+}
+
+static void sol_resolver_match(SolResolver *resolver, const SolExpr *expression) {
+    sol_resolver_expression(resolver, expression->as.match_expr.scrutinee);
+    sol_resolver_arms(resolver, expression->as.match_expr.first_arm);
 }
 
 static void sol_resolver_arguments(SolResolver *resolver, SolArgumentId argument_id) {
@@ -1720,6 +1733,8 @@ static void sol_resolver_block(SolResolver *resolver, const SolExpr *block) {
             sol_resolver_expression(resolver, statement->as.modify.body);
         } else if (statement->kind == SOL_STATEMENT_PANIC) {
             sol_resolver_expression(resolver, statement->as.panic_statement.message);
+        } else if (statement->kind == SOL_STATEMENT_FAIL) {
+            sol_resolver_expression(resolver, statement->as.fail_statement.error);
         } else if (statement->kind == SOL_STATEMENT_UNREACHABLE) {
             sol_resolver_expression(resolver, statement->as.unreachable_statement.proof);
         } else if (statement->kind == SOL_STATEMENT_REQUIRE) {
@@ -1852,6 +1867,10 @@ static void sol_resolver_expression(SolResolver *resolver, SolExprId expression_
             break;
         case SOL_EXPR_PROPAGATE:
             sol_resolver_expression(resolver, expression->as.propagated);
+            break;
+        case SOL_EXPR_TRY:
+            sol_resolver_expression(resolver, expression->as.try_expr.call);
+            sol_resolver_arms(resolver, expression->as.try_expr.first_arm);
             break;
         case SOL_EXPR_HANDLE:
             sol_resolver_expression(resolver, expression->as.handle.authority);
@@ -2417,11 +2436,22 @@ static void sol_resolver_contracts(
             resolver->binding_count = 0;
             resolver->scope_depth = 0;
             sol_resolver_bind_parameters(resolver, first_parameter);
-            sol_resolver_expression(
-                resolver,
-                resolver->syntax->contract_conditions[condition_id].expression
-            );
-            condition_id = resolver->syntax->contract_conditions[condition_id].next;
+            const SolContractCondition *condition
+                = &resolver->syntax->contract_conditions[condition_id];
+            if (clause->kind == SOL_CONTRACT_FAILS) {
+                /* The names a `fails` pattern binds describe the error; its
+                   condition is evaluated on entry, before any error exists,
+                   so they are not in scope there. */
+                size_t binding_mark = resolver->binding_count;
+                ++resolver->scope_depth;
+                sol_resolver_pattern_bindings(resolver, condition->pattern, 0);
+                resolver->binding_count = binding_mark;
+                --resolver->scope_depth;
+            }
+            if (condition->expression != SOL_AST_NONE) {
+                sol_resolver_expression(resolver, condition->expression);
+            }
+            condition_id = condition->next;
         }
         clause_id = clause->next;
     }

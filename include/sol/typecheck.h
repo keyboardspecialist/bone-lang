@@ -5,33 +5,10 @@
 #include "sol/effect.h"
 #include "sol/hir.h"
 #include "sol/parser.h"
+#include "sol/type.h"
 
 #include <stdbool.h>
 #include <stddef.h>
-
-typedef enum {
-    SOL_TYPE_UNKNOWN,
-    SOL_TYPE_ERROR,
-    SOL_TYPE_INT64,
-    SOL_TYPE_BOOL,
-    SOL_TYPE_TEXT,
-    SOL_TYPE_UNIT,
-    SOL_TYPE_NOMINAL,
-    SOL_TYPE_APPLICATION,
-    SOL_TYPE_FUNCTION,
-    SOL_TYPE_FUNCTION_SIGNATURE,
-    SOL_TYPE_CAPABILITY_OPERATION,
-    SOL_TYPE_VARIANT,
-    SOL_TYPE_NEVER,
-    SOL_TYPE_PARAMETER,
-    SOL_TYPE_SELF,
-    SOL_TYPE_TRAIT_METHOD,
-} SolTypeKind;
-
-typedef struct {
-    SolTypeKind kind;
-    SolDefId definition;
-} SolType;
 
 typedef struct {
     bool is_loop;
@@ -135,6 +112,12 @@ typedef struct {
     SolTraitMethodId method;
 } SolMethodResolution;
 
+/* A set of error types (the E of `fails<E>`): a slice of error_types. */
+typedef struct {
+    size_t offset;
+    size_t count;
+} SolErrorSet;
+
 typedef struct {
     SolType *expressions;
     size_t expression_count;
@@ -218,7 +201,36 @@ typedef struct {
     /* Indexed by SolStatementId; non-unreachable entries are zeroed. */
     SolUnreachableFact *unreachable_facts;
     size_t unreachable_fact_count;
+    /* The error types every SolErrorSet below is a slice of. */
+    SolType *error_types;
+    size_t error_type_count;
+    size_t error_type_capacity;
+    /* Indexed by SolDefId: the errors a function can fail with, as declared
+       in its effects clause or, without one, as inferred from its body. */
+    SolErrorSet *function_errors;
+    size_t function_error_count;
+    /* Indexed by SolCapabilityMemberId and SolTraitMethodId: as declared. */
+    SolErrorSet *member_errors;
+    size_t member_error_count;
+    SolErrorSet *trait_method_errors;
+    size_t trait_method_error_count;
+    /* Indexed by SolExprId. For a call: the errors that call can fail with.
+       For a `try`: those of its call's errors that it lets propagate. */
+    SolErrorSet *expression_errors;
+    size_t expression_error_count;
+    /* Indexed by SolPatternId: the top-level pattern of a recover arm or
+       `fails` line that names a whole error type rather than a variant. */
+    bool *pattern_type_tests;
+    size_t pattern_type_test_count;
 } SolTypeTable;
+
+/* The error types in a set; false when the set is out of range. */
+bool sol_type_error_set(
+    const SolTypeTable *table,
+    SolErrorSet set,
+    const SolType **types,
+    size_t *count
+);
 
 const SolMethodResolution *sol_type_method_resolution(
     const SolTypeTable *table,

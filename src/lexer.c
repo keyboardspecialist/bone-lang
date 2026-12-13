@@ -58,6 +58,11 @@ static const SolKeyword SOL_KEYWORDS[] = {
     {"decreases", SOL_TOKEN_DECREASES},
     {"break", SOL_TOKEN_BREAK},
     {"continue", SOL_TOKEN_CONTINUE},
+    {"fail", SOL_TOKEN_FAIL},
+    {"try", SOL_TOKEN_TRY},
+    {"recover", SOL_TOKEN_RECOVER},
+    {"fails", SOL_TOKEN_FAILS},
+    {"when", SOL_TOKEN_WHEN},
 };
 
 void sol_tokens_init(SolTokens *tokens) {
@@ -466,7 +471,8 @@ const char *sol_token_kind_name(SolTokenKind kind) {
         "block comment", "identifier", "integer", "string", "module", "edition",
         "use", "public", "private", "record", "enum", "type", "distinct", "refined", "where", "open", "capability",
         "trait", "implementation", "for", "function", "borrow", "inout", "test", "effects", "requires", "ensures", "pure", "require", "panic", "unreachable", "because", "let", "var", "return", "region", "modify",
-        "if", "else", "match", "handle", "with", "true", "false", "loop", "while", "invariant", "decreases", "break", "continue", "(", ")", "{", "}", "[",
+        "if", "else", "match", "handle", "with", "true", "false", "loop", "while", "invariant", "decreases", "break", "continue",
+        "fail", "try", "recover", "fails", "when", "(", ")", "{", "}", "[",
         "]", "<", ">", "<=", ">=", "=", "==", "!", "!=", "+", "-", "*",
         "/", "%", "+=", "-=", "*=", "/=", "%=", "&&", "||", ".", ",", ":", "@", "?", "->", "=>",
     };

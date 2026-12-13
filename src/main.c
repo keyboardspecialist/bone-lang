@@ -940,6 +940,8 @@ static const char *sol_run_runtime_code(SolInterpreterCode code) {
         case SOL_INTERPRETER_REFINEMENT_VIOLATION:
             return "SOL-RUNTIME-REFINEMENT-VIOLATION";
         case SOL_INTERPRETER_INTERNAL_INVARIANT: return "SOL-RUNTIME-INTERNAL";
+        case SOL_INTERPRETER_FAILS_VIOLATION: return "SOL-RUNTIME-FAILS-VIOLATION";
+        case SOL_INTERPRETER_UNHANDLED_FAILURE: return "SOL-RUNTIME-UNHANDLED-FAILURE";
         case SOL_INTERPRETER_OK: return "SOL-RUNTIME-OK";
     }
     return "SOL-RUNTIME-UNKNOWN";

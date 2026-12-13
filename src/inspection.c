@@ -360,7 +360,7 @@ static void sol_inspection_base64(
 
 static void sol_inspection_syntax(SolInspector *inspector) {
     SolInspectionBuffer *out = inspector->output;
-    sol_inspection_text(out, "\"syntax\":{\"schema\":\"sol.inspection.syntax\",\"version\":4,\"edition\":");
+    sol_inspection_text(out, "\"syntax\":{\"schema\":\"sol.inspection.syntax\",\"version\":3,\"edition\":");
     sol_inspection_format(out, "%u,\"files\":[", inspector->syntax->edition);
     /* The package's own files, then the standard prelude compiled with them. */
     size_t file_count = inspector->package->is_directory ? inspector->package->file_count : 1;
@@ -669,7 +669,7 @@ static bool sol_inspection_field_parent(
 
 static void sol_inspection_types(SolInspector *inspector) {
     SolInspectionBuffer *out = inspector->output;
-    sol_inspection_text(out, "\"types\":{\"schema\":\"sol.inspection.types\",\"version\":4,");
+    sol_inspection_text(out, "\"types\":{\"schema\":\"sol.inspection.types\",\"version\":3,");
     sol_inspection_type_facts(inspector, "expressions", "expr", inspector->types->expressions,
         inspector->types->expression_count, false); sol_inspection_text(out, ",");
     sol_inspection_type_facts(inspector, "locals", "local", inspector->types->locals,
@@ -1958,7 +1958,7 @@ bool sol_inspection_render(
         .contracts = contracts, .diagnostics = diagnostics,
     };
     if (!sol_inspection_preflight(&inspector)) return false;
-    sol_inspection_text(&output, "{\"schema\":\"sol.inspection\",\"version\":4,"
+    sol_inspection_text(&output, "{\"schema\":\"sol.inspection\",\"version\":3,"
         "\"producer\":{\"name\":\"sol\",\"version\":\"0.1.0-dev\"},\"package\":{\"kind\":");
     sol_inspection_string(&output, package->is_directory ? "directory" : "file");
     sol_inspection_format(&output, ",\"edition\":%u,\"fileCount\":%zu},\"artifacts\":{",

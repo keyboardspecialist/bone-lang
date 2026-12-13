@@ -330,6 +330,14 @@ static bool sol_effect_atom_equal(
     const SolEffectAtom *left,
     const SolEffectAtom *right
 ) {
+    /* Two `fails<E>` atoms are the same effect when their error types are,
+       wherever each was declared or inferred. */
+    if (left->argument_kind == SOL_EFFECT_ATOM_ERROR
+        || right->argument_kind == SOL_EFFECT_ATOM_ERROR) {
+        return left->argument_kind == right->argument_kind
+            && left->error.kind == right->error.kind
+            && left->error.definition == right->error.definition;
+    }
     if (left->argument_kind != right->argument_kind
         || !sol_effect_span_equal(checker->source, left->name, right->name)) {
         return false;
@@ -342,6 +350,8 @@ static bool sol_effect_atom_equal(
         case SOL_EFFECT_ATOM_NO_ARGUMENT:
         case SOL_EFFECT_ATOM_SELF:
             return true;
+        case SOL_EFFECT_ATOM_ERROR:
+            break;
     }
     return false;
 }
@@ -548,6 +558,24 @@ static void sol_effect_validate_and_normalize_row(
                     return;
                 }
                 row->effect_parameter = resolution.target;
+                effect_id = effect->next;
+                continue;
+            }
+            if (effect->is_fails) {
+                /* `fails<E>` needs no authority; the type checker has
+                   resolved and validated E. */
+                if (effect->error_type >= checker->types->declared_type_count) {
+                    checker->malformed = true;
+                    return;
+                }
+                sol_effect_row_append(checker, row, (SolEffectAtom){
+                    .name = effect->name,
+                    .argument = effect->argument,
+                    .span = effect->span,
+                    .argument_kind = SOL_EFFECT_ATOM_ERROR,
+                    .parameter = SOL_AST_NONE,
+                    .error = checker->types->declared_types[effect->error_type],
+                });
                 effect_id = effect->next;
                 continue;
             }
@@ -1281,6 +1309,10 @@ static void sol_effect_process_call(SolEffectChecker *checker, const SolExpr *ca
     for (size_t index = 0; index < required_count; ++index) {
         SolEffectAtom instantiated;
         SolProvenance roots;
+        /* Whether a caller may let a callee's failure through is the type
+           checker's rule (a `try`, and fails<E> where it propagates): a
+           recovered failure is not an effect of the caller. */
+        if (required_atoms[index].argument_kind == SOL_EFFECT_ATOM_ERROR) continue;
         if (!sol_effect_instantiate_atom(
             checker,
             call,
@@ -1478,6 +1510,8 @@ static void sol_effect_expression(SolEffectChecker *checker, SolExprId expressio
                         ? statement->as.region_statement.body
                     : statement->kind == SOL_STATEMENT_MODIFY
                         ? statement->as.modify.body
+                    : statement->kind == SOL_STATEMENT_FAIL
+                        ? statement->as.fail_statement.error
                     : statement->kind == SOL_STATEMENT_PANIC
                         ? statement->as.panic_statement.message
                     : statement->kind == SOL_STATEMENT_UNREACHABLE
@@ -1509,6 +1543,29 @@ static void sol_effect_expression(SolEffectChecker *checker, SolExprId expressio
         case SOL_EXPR_PROPAGATE:
             sol_effect_expression(checker, expression->as.propagated);
             break;
+        case SOL_EXPR_TRY: {
+            sol_effect_expression(checker, expression->as.try_expr.call);
+            SolMatchArmId arm_id = expression->as.try_expr.first_arm;
+            size_t traversed = 0;
+            while (arm_id != SOL_AST_NONE) {
+                if (arm_id >= checker->syntax->match_arm_count
+                    || traversed++ >= checker->syntax->match_arm_count) {
+                    checker->malformed = true;
+                    break;
+                }
+                const SolMatchArm *arm = &checker->syntax->match_arms[arm_id];
+                if (arm->guard != SOL_AST_NONE
+                    && checker->mode == SOL_EFFECT_WALK_VALIDATE) {
+                    SolEffectWalkMode saved_mode = checker->mode;
+                    checker->mode = SOL_EFFECT_WALK_RECORD;
+                    sol_effect_expression(checker, arm->guard);
+                    checker->mode = saved_mode;
+                }
+                sol_effect_expression(checker, arm->value);
+                arm_id = arm->next;
+            }
+            break;
+        }
         case SOL_EXPR_HANDLE: {
             sol_effect_expression(checker, expression->as.handle.authority);
             sol_effect_expression(checker, expression->as.handle.provider);
@@ -1613,7 +1670,7 @@ static bool sol_effect_validate_expression_arena(SolEffectChecker *checker) {
     }
     for (size_t index = 0; index < syntax->statement_count; ++index) {
         const SolStatement *statement = &syntax->statements[index];
-        if ((int)statement->kind < 0 || statement->kind > SOL_STATEMENT_REQUIRE
+        if ((int)statement->kind < 0 || statement->kind > SOL_STATEMENT_FAIL
             || !sol_effect_span_valid(source, statement->span)
             || ((statement->kind == SOL_STATEMENT_LET
                     || statement->kind == SOL_STATEMENT_VAR)
@@ -1647,6 +1704,8 @@ static bool sol_effect_validate_expression_arena(SolEffectChecker *checker) {
                 ? statement->as.region_statement.body
             : statement->kind == SOL_STATEMENT_MODIFY
                 ? statement->as.modify.body
+            : statement->kind == SOL_STATEMENT_FAIL
+                ? statement->as.fail_statement.error
             : statement->kind == SOL_STATEMENT_PANIC
                 ? statement->as.panic_statement.message
             : statement->kind == SOL_STATEMENT_UNREACHABLE
@@ -1787,6 +1846,12 @@ static bool sol_effect_validate_expression_arena(SolEffectChecker *checker) {
                 break;
             case SOL_EXPR_PROPAGATE:
                 valid = valid && expression->as.propagated < syntax->expression_count;
+                break;
+            case SOL_EXPR_TRY:
+                valid = valid
+                    && expression->as.try_expr.call < syntax->expression_count
+                    && (expression->as.try_expr.first_arm == SOL_AST_NONE
+                        || expression->as.try_expr.first_arm < syntax->match_arm_count);
                 break;
             case SOL_EXPR_HANDLE:
                 valid = valid
@@ -2104,6 +2169,8 @@ static bool sol_effect_build_expression_owners(SolEffectChecker *checker) {
             owner = clause->owner_kind == SOL_CONTRACT_OWNER_CAPABILITY_MEMBER
                 ? checker->syntax->capability_members[clause->owner].owner_item
                 : clause->owner;
+            /* A `fails` line without `when` has no predicate. */
+            if (condition->expression == SOL_AST_NONE) continue;
             root_expression = condition->expression;
         } else {
             root_expression = root - declared_roots;
@@ -2319,6 +2386,8 @@ static bool sol_effect_build_expression_owners(SolEffectChecker *checker) {
                                 ? current->as.region_statement.body
                             : current->kind == SOL_STATEMENT_MODIFY
                                 ? current->as.modify.body
+                            : current->kind == SOL_STATEMENT_FAIL
+                                ? current->as.fail_statement.error
                             : current->kind == SOL_STATEMENT_PANIC
                                 ? current->as.panic_statement.message
                             : current->kind == SOL_STATEMENT_UNREACHABLE
@@ -2395,6 +2464,46 @@ static bool sol_effect_build_expression_owners(SolEffectChecker *checker) {
                         &stack_count
                     );
                     break;
+                case SOL_EXPR_TRY: {
+                    valid = sol_effect_schedule_owned_expression(
+                        checker,
+                        owner,
+                        expression->as.try_expr.call,
+                        states,
+                        stack,
+                        &stack_count
+                    );
+                    SolMatchArmId arm = expression->as.try_expr.first_arm;
+                    while (valid && arm != SOL_AST_NONE) {
+                        if (arm_owners[arm] != SOL_AST_NONE) {
+                            valid = false;
+                            break;
+                        }
+                        arm_owners[arm] = expression_id;
+                        const SolMatchArm *recover_arm
+                            = &checker->syntax->match_arms[arm];
+                        if (recover_arm->guard != SOL_AST_NONE) {
+                            valid = sol_effect_schedule_owned_expression(
+                                checker,
+                                owner,
+                                recover_arm->guard,
+                                states,
+                                stack,
+                                &stack_count
+                            );
+                        }
+                        valid = valid && sol_effect_schedule_owned_expression(
+                            checker,
+                            owner,
+                            recover_arm->value,
+                            states,
+                            stack,
+                            &stack_count
+                        );
+                        arm = recover_arm->next;
+                    }
+                    break;
+                }
                 case SOL_EXPR_HANDLE:
                     valid = sol_effect_schedule_owned_expression(
                         checker,
@@ -2495,6 +2604,8 @@ static SolProvenanceId sol_effect_block_origin(
                 ? current->as.region_statement.body
             : current->kind == SOL_STATEMENT_MODIFY
                 ? current->as.modify.body
+            : current->kind == SOL_STATEMENT_FAIL
+                ? current->as.fail_statement.error
             : current->kind == SOL_STATEMENT_PANIC
                 ? current->as.panic_statement.message
             : current->kind == SOL_STATEMENT_UNREACHABLE
@@ -2521,6 +2632,7 @@ static SolProvenanceId sol_effect_block_origin(
                 : SOL_PROVENANCE_NONE;
             terminated = current->kind == SOL_STATEMENT_RETURN
                 || current->kind == SOL_STATEMENT_PANIC
+                || current->kind == SOL_STATEMENT_FAIL
                 || current->kind == SOL_STATEMENT_UNREACHABLE
                 || (current->kind != SOL_STATEMENT_REQUIRE
                     && value.kind == SOL_TYPE_NEVER);
@@ -2663,6 +2775,7 @@ static SolParameterId sol_effect_contract_result_root(
     for (size_t index = 0; index < checker->syntax->contract_condition_count; ++index) {
         const SolContractCondition *condition
             = &checker->syntax->contract_conditions[index];
+        if (condition->expression == SOL_AST_NONE) continue;
         SolSpan condition_span = checker->syntax->expressions[
             condition->expression
         ].span;
@@ -2955,6 +3068,8 @@ static void sol_effect_push_expression_provenance_dependencies(
                     ? current->as.region_statement.body
                 : current->kind == SOL_STATEMENT_MODIFY
                     ? current->as.modify.body
+                : current->kind == SOL_STATEMENT_FAIL
+                    ? current->as.fail_statement.error
                 : current->kind == SOL_STATEMENT_PANIC
                     ? current->as.panic_statement.message
                 : current->kind == SOL_STATEMENT_UNREACHABLE
@@ -4504,6 +4619,26 @@ static void sol_effect_infer_functions(
             && !item->has_effect_clause
             && !item->is_public) {
             checker->effects->functions[index].inferred = true;
+            /* The errors an inferred function can fail with were inferred
+               from its body by the type checker. */
+            const SolType *errors = NULL;
+            size_t error_count = 0;
+            if (index >= checker->types->function_error_count
+                || !sol_type_error_set(checker->types,
+                    checker->types->function_errors[index], &errors, &error_count)) {
+                checker->malformed = true;
+                break;
+            }
+            for (size_t error = 0; error < error_count; ++error) {
+                sol_effect_row_append(checker, &checker->effects->functions[index],
+                    (SolEffectAtom){
+                        .name = item->name,
+                        .span = item->name,
+                        .argument_kind = SOL_EFFECT_ATOM_ERROR,
+                        .parameter = SOL_AST_NONE,
+                        .error = errors[error],
+                    });
+            }
         }
     }
 
@@ -4804,11 +4939,12 @@ bool sol_effect_check(
             SolEffectId syntax_effect = method->first_effect;
             while (syntax_effect != SOL_AST_NONE) {
                 const SolEffect *entry = &syntax->effects[syntax_effect];
-                bool dependent = entry->has_argument
+                bool dependent = entry->has_argument && !entry->is_fails
                     && sol_effect_span_text_equal(source, entry->argument, "Self");
                 SolParameterId parameter = method->first_parameter;
                 while (!dependent && parameter != SOL_AST_NONE) {
-                    dependent = entry->has_argument && sol_effect_span_equal(
+                    dependent = entry->has_argument && !entry->is_fails
+                        && sol_effect_span_equal(
                         source, entry->argument, syntax->parameters[parameter].name
                     );
                     parameter = syntax->parameters[parameter].next;

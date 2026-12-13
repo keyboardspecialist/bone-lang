@@ -53,6 +53,7 @@ typedef enum {
     SOL_EXPR_MATCH,
     SOL_EXPR_BLOCK,
     SOL_EXPR_PROPAGATE,
+    SOL_EXPR_TRY,
     SOL_EXPR_HANDLE,
     SOL_EXPR_RESULT,
     SOL_EXPR_OLD,
@@ -106,6 +107,13 @@ typedef struct {
             SolStatementId first_statement;
         } block;
         SolExprId propagated;
+        /* `try call` or `try call recover { arms }`; the arms use the match
+           arm arena and first_arm is SOL_AST_NONE without a recover block. */
+        struct {
+            SolExprId call;
+            SolMatchArmId first_arm;
+            bool has_recover;
+        } try_expr;
         SolExprId old_expression;
         struct {
             SolSpan effect_name;
@@ -138,6 +146,7 @@ typedef enum {
     SOL_STATEMENT_PANIC,
     SOL_STATEMENT_UNREACHABLE,
     SOL_STATEMENT_REQUIRE,
+    SOL_STATEMENT_FAIL,
 } SolStatementKind;
 
 typedef struct {
@@ -176,6 +185,9 @@ typedef struct {
         struct {
             SolExprId message;
         } panic_statement;
+        struct {
+            SolExprId error;
+        } fail_statement;
         struct {
             SolExprId proof;
             SolSpan because_span;
@@ -305,6 +317,10 @@ typedef struct {
     size_t owner;
     bool is_pure;
     bool has_argument;
+    /* `fails<E>`: name is the keyword, argument the type's spelling and
+       error_type the type E, which is meaningful only when is_fails. */
+    bool is_fails;
+    SolTypeId error_type;
 } SolEffect;
 
 typedef enum {
@@ -316,6 +332,7 @@ typedef enum {
 typedef enum {
     SOL_CONTRACT_REQUIRES,
     SOL_CONTRACT_ENSURES,
+    SOL_CONTRACT_FAILS,
 } SolContractClauseKind;
 
 typedef enum {
@@ -336,7 +353,11 @@ typedef struct {
 typedef struct {
     SolContractOutcomeKind outcome;
     SolSpan span;
+    /* The predicate; for a `fails` line the `when` condition, or SOL_AST_NONE
+       when the line has none. */
     SolExprId expression;
+    /* The error pattern of a `fails` line; SOL_AST_NONE in other clauses. */
+    SolPatternId pattern;
     SolContractConditionId next;
     SolContractClauseId owner_clause;
 } SolContractCondition;

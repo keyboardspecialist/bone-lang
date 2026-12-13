@@ -1115,7 +1115,7 @@ static void sol_contract_statements(
             return;
         }
         const SolStatement *entry = &lowerer->syntax->statements[statement];
-        if ((int)entry->kind < 0 || entry->kind > SOL_STATEMENT_REQUIRE) {
+        if ((int)entry->kind < 0 || entry->kind > SOL_STATEMENT_FAIL) {
             lowerer->malformed = true;
             return;
         }
@@ -1187,6 +1187,7 @@ static void sol_contract_statements(
             );
         }
         if (entry->kind == SOL_STATEMENT_PANIC
+            || entry->kind == SOL_STATEMENT_FAIL
             || entry->kind == SOL_STATEMENT_UNREACHABLE
             || entry->kind == SOL_STATEMENT_REQUIRE) {
             sol_contract_error(lowerer, "SOL-CONTRACT-002", entry->span,
@@ -1207,6 +1208,8 @@ static void sol_contract_statements(
                 ? entry->as.region_statement.body
             : entry->kind == SOL_STATEMENT_MODIFY
                 ? entry->as.modify.body
+            : entry->kind == SOL_STATEMENT_FAIL
+                ? entry->as.fail_statement.error
             : entry->kind == SOL_STATEMENT_PANIC
                 ? entry->as.panic_statement.message
             : entry->kind == SOL_STATEMENT_UNREACHABLE
@@ -1328,6 +1331,32 @@ static void sol_contract_expression(
             );
             sol_contract_expression(lowerer, expression->as.propagated, in_old);
             break;
+        case SOL_EXPR_TRY: {
+            /* A predicate cannot fail, so there is nothing to try. */
+            sol_contract_error(
+                lowerer,
+                "SOL-CONTRACT-002",
+                expression->span,
+                "'try' is not allowed in a contract predicate"
+            );
+            sol_contract_expression(lowerer, expression->as.try_expr.call, in_old);
+            SolMatchArmId arm = expression->as.try_expr.first_arm;
+            size_t traversed = 0;
+            while (arm != SOL_AST_NONE) {
+                if (arm >= lowerer->syntax->match_arm_count
+                    || traversed++ >= lowerer->syntax->match_arm_count) {
+                    lowerer->malformed = true;
+                    break;
+                }
+                const SolMatchArm *entry = &lowerer->syntax->match_arms[arm];
+                if (entry->guard != SOL_AST_NONE) {
+                    sol_contract_expression(lowerer, entry->guard, in_old);
+                }
+                sol_contract_expression(lowerer, entry->value, in_old);
+                arm = entry->next;
+            }
+            break;
+        }
         case SOL_EXPR_HANDLE:
             sol_contract_error(
                 lowerer,
@@ -1776,13 +1805,18 @@ bool sol_contract_lower(
                 .kind = clause->kind,
                 .outcome = condition->outcome,
                 .predicate = condition->expression,
-                .predicate_type = types->expressions[condition->expression],
+                .predicate_type = condition->expression == SOL_AST_NONE
+                    ? (SolType){.kind = SOL_TYPE_BOOL}
+                    : types->expressions[condition->expression],
+                .pattern = condition->pattern,
                 .result = sol_contract_result_binding(&lowerer, clause, condition),
                 .first_snapshot = contracts->snapshot_count,
             };
             lowerer.obligation = obligation;
             lowerer.depth = 0;
             lowerer.depth_reported = false;
+            /* A `fails` line without `when` states no condition. */
+            if (obligation->predicate == SOL_AST_NONE) continue;
             if (obligation->predicate_type.kind != SOL_TYPE_BOOL
                 && obligation->predicate_type.kind != SOL_TYPE_ERROR) {
                 sol_contract_error(

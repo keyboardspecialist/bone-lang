@@ -20,6 +20,57 @@ typedef struct {
 } SolTypeCallEdge;
 
 typedef struct {
+    SolType *items;
+    size_t count;
+    size_t capacity;
+} SolTypeList;
+
+/* Functions whose errors are still being inferred when a call is checked. */
+typedef struct {
+    SolDefId items[8];
+    size_t count;
+    bool overflow;
+} SolDefList;
+
+typedef enum {
+    /* A function without an effects clause whose body is not yet checked. */
+    SOL_FUNCTION_ERRORS_UNCHECKED,
+    SOL_FUNCTION_ERRORS_INFERRING,
+    /* Declared, or inferred from a body that has been checked. */
+    SOL_FUNCTION_ERRORS_KNOWN,
+} SolFunctionErrorState;
+
+typedef enum {
+    SOL_FAILURE_OWNER_FUNCTION,
+    SOL_FAILURE_OWNER_MEMBER,
+    SOL_FAILURE_OWNER_TRAIT_METHOD,
+    /* A test may fail with anything: a failed expression is a failed test. */
+    SOL_FAILURE_OWNER_TEST,
+    /* A predicate or guard, which cannot fail at all. */
+    SOL_FAILURE_OWNER_PURE,
+} SolFailureOwnerKind;
+
+/* The code an error leaves when it propagates. */
+typedef struct {
+    SolFailureOwnerKind kind;
+    size_t index;
+} SolFailureOwner;
+
+/* errors(from) includes errors(to): `from` lets a failure of `to` propagate. */
+typedef struct {
+    SolDefId from;
+    SolDefId to;
+} SolFailureEdge;
+
+typedef struct {
+    SolExprId call;
+    /* The `try` the call is written under, or SOL_AST_NONE. */
+    SolExprId try_expression;
+    SolFailureOwner owner;
+    const char *pure_context;
+} SolFailureSite;
+
+typedef struct {
     const SolSource *source;
     const SolSyntaxTree *syntax;
     const SolHirModule *hir;
@@ -27,6 +78,22 @@ typedef struct {
     SolDiagnostics *diagnostics;
     unsigned char *states;
     unsigned char *declared_states;
+    /* Failure analysis; see the block of functions that begins with
+       sol_type_list_free. Indexed by SolDefId: */
+    SolTypeList *function_error_lists;
+    unsigned char *function_error_states;
+    SolFailureEdge *failure_edges;
+    size_t failure_edge_count;
+    size_t failure_edge_capacity;
+    SolFailureSite *failure_sites;
+    size_t failure_site_count;
+    size_t failure_site_capacity;
+    /* The call a `try` is being checked for, and that `try`. */
+    SolExprId try_call;
+    SolExprId try_expression;
+    /* What the code being checked is when it must be pure ("a contract
+       predicate", "a guard", ...); NULL in ordinary code. */
+    const char *pure_context;
     size_t depth;
     SolDefId current_definition;
     SolCapabilityMemberId current_member;
@@ -813,7 +880,7 @@ static bool sol_type_validate(SolTypeChecker *checker) {
     }
     for (size_t index = 0; index < syntax->statement_count; ++index) {
         const SolStatement *statement = &syntax->statements[index];
-        if ((int)statement->kind < 0 || statement->kind > SOL_STATEMENT_REQUIRE
+        if ((int)statement->kind < 0 || statement->kind > SOL_STATEMENT_FAIL
             || !sol_type_span_valid(checker->source, statement->span)) {
             sol_type_malformed(checker);
             return false;
@@ -833,6 +900,8 @@ static bool sol_type_validate(SolTypeChecker *checker) {
                 ? statement->as.region_statement.body
             : statement->kind == SOL_STATEMENT_MODIFY
                 ? statement->as.modify.body
+            : statement->kind == SOL_STATEMENT_FAIL
+                ? statement->as.fail_statement.error
             : statement->kind == SOL_STATEMENT_PANIC
                 ? statement->as.panic_statement.message
             : statement->kind == SOL_STATEMENT_UNREACHABLE
@@ -982,6 +1051,12 @@ static bool sol_type_validate(SolTypeChecker *checker) {
                 break;
             case SOL_EXPR_PROPAGATE:
                 valid = valid && expression->as.propagated < syntax->expression_count;
+                break;
+            case SOL_EXPR_TRY:
+                valid = valid
+                    && expression->as.try_expr.call < syntax->expression_count
+                    && (expression->as.try_expr.first_arm == SOL_AST_NONE
+                        || expression->as.try_expr.first_arm < syntax->match_arm_count);
                 break;
             case SOL_EXPR_HANDLE:
                 valid = valid
@@ -1283,6 +1358,12 @@ void sol_type_table_free(SolTypeTable *table) {
     free(table->constructions);
     free(table->loop_facts);
     free(table->unreachable_facts);
+    free(table->error_types);
+    free(table->function_errors);
+    free(table->member_errors);
+    free(table->trait_method_errors);
+    free(table->expression_errors);
+    free(table->pattern_type_tests);
     memset(table, 0, sizeof(*table));
 }
 
@@ -2078,7 +2159,10 @@ static bool sol_type_effect_set_identity_equal(
                 && left_atom->span.start == right_atom->span.start
                 && left_atom->span.end == right_atom->span.end
                 && left_atom->argument_kind == right_atom->argument_kind
-                && left_atom->parameter == right_atom->parameter) {
+                && left_atom->parameter == right_atom->parameter
+                && (left_atom->argument_kind != SOL_EFFECT_ATOM_ERROR
+                    || (left_atom->error.kind == right_atom->error.kind
+                        && left_atom->error.definition == right_atom->error.definition))) {
                 found = true;
                 break;
             }
@@ -2461,6 +2545,11 @@ static bool sol_type_effect_atom_equal(
     const SolEffectAtom *left,
     const SolEffectAtom *right
 ) {
+    if (left->argument_kind == SOL_EFFECT_ATOM_ERROR
+        || right->argument_kind == SOL_EFFECT_ATOM_ERROR) {
+        return left->argument_kind == right->argument_kind
+            && sol_type_exact_equal(left->error, right->error);
+    }
     return left->argument_kind == right->argument_kind
         && sol_type_effect_span_equal(checker->source, left->name, right->name)
         && (left->argument_kind != SOL_EFFECT_ATOM_STATIC_PATH
@@ -2493,6 +2582,9 @@ static bool sol_type_effect_set_equal(
     }
     return true;
 }
+
+static SolType sol_type_from_id(SolTypeChecker *checker, SolTypeId type_id);
+static bool sol_type_valid_error_type(SolTypeChecker *checker, SolType type);
 
 static bool sol_type_normalize_effects(
     SolTypeChecker *checker,
@@ -2529,12 +2621,27 @@ static bool sol_type_normalize_effects(
                 .name = effect->name,
                 .argument = effect->argument,
                 .span = effect->span,
-                .argument_kind = effect->has_argument
+                .argument_kind = effect->is_fails ? SOL_EFFECT_ATOM_ERROR
+                    : effect->has_argument
                     ? SOL_EFFECT_ATOM_STATIC_PATH
                     : SOL_EFFECT_ATOM_NO_ARGUMENT,
                 .parameter = SOL_AST_NONE,
             };
-            if (effect->has_argument) {
+            if (effect->is_fails) {
+                /* `fails<E>` needs no authority; E must be a valid error type. */
+                atom.error = sol_type_from_id(checker, effect->error_type);
+                if (atom.error.kind == SOL_TYPE_ERROR) {
+                    effect_id = effect->next;
+                    continue;
+                }
+                if (!sol_type_valid_error_type(checker, atom.error)) {
+                    sol_type_error(checker, "SOL-FAIL-009", effect->argument,
+                        "an error type must be a concrete data type that can be copied: "
+                        "it cannot hold a function, a capability or a type parameter");
+                    effect_id = effect->next;
+                    continue;
+                }
+            } else if (effect->has_argument) {
                 sol_type_error(
                     checker,
                     "SOL-EFFECT-010",
@@ -4844,6 +4951,8 @@ static SolProvenanceId sol_type_block_origin(
                 ? statement->as.region_statement.body
             : statement->kind == SOL_STATEMENT_MODIFY
                 ? statement->as.modify.body
+            : statement->kind == SOL_STATEMENT_FAIL
+                ? statement->as.fail_statement.error
             : statement->kind == SOL_STATEMENT_PANIC
                 ? statement->as.panic_statement.message
             : statement->kind == SOL_STATEMENT_UNREACHABLE
@@ -4870,6 +4979,7 @@ static SolProvenanceId sol_type_block_origin(
                 || statement->kind == SOL_STATEMENT_BREAK
                 || statement->kind == SOL_STATEMENT_CONTINUE
                 || statement->kind == SOL_STATEMENT_PANIC
+                || statement->kind == SOL_STATEMENT_FAIL
                 || statement->kind == SOL_STATEMENT_UNREACHABLE
                 || (statement->kind != SOL_STATEMENT_REQUIRE
                     && value.kind == SOL_TYPE_NEVER);
@@ -5319,6 +5429,507 @@ static bool sol_type_local_needs_callback_signature(const SolTypeChecker *checke
     return callback_use;
 }
 
+/*
+ * Failure analysis.
+ *
+ * A function, capability operation or trait method that can fail lists the
+ * error types in its effect row (`fails<E>`). A function without an effects
+ * clause has its error types inferred from its body: the types of its `fail`
+ * statements and the errors its `try` calls let propagate. Function bodies
+ * are checked callee first, so the errors of a callee are known where it is
+ * called, except between functions of a recursive group that have no effects
+ * clause; there a `try` records a dependency that is resolved once every
+ * body has been checked.
+ */
+
+static void sol_type_list_free(SolTypeList *list) {
+    free(list->items);
+    *list = (SolTypeList){0};
+}
+
+static bool sol_type_list_contains(const SolTypeList *list, SolType type) {
+    for (size_t index = 0; index < list->count; ++index) {
+        if (sol_type_exact_equal(list->items[index], type)) return true;
+    }
+    return false;
+}
+
+/* Adds a type the list lacks; *added tells whether it did. */
+static bool sol_type_list_add(
+    SolTypeChecker *checker, SolTypeList *list, SolType type, bool *added
+) {
+    if (added != NULL) *added = false;
+    if (sol_type_list_contains(list, type)) return true;
+    if (list->count == list->capacity) {
+        size_t capacity = list->capacity == 0 ? 4 : list->capacity * 2;
+        SolType *grown = capacity < list->capacity
+            || capacity > SIZE_MAX / sizeof(*list->items)
+            || !sol_resource_charge_arena(capacity - list->capacity)
+            ? NULL : realloc(list->items, capacity * sizeof(*list->items));
+        if (grown == NULL) {
+            checker->allocation_failed = true;
+            return false;
+        }
+        list->items = grown;
+        list->capacity = capacity;
+    }
+    list->items[list->count++] = type;
+    if (added != NULL) *added = true;
+    return true;
+}
+
+static bool sol_type_list_add_all(
+    SolTypeChecker *checker, SolTypeList *list, const SolType *types, size_t count
+) {
+    for (size_t index = 0; index < count; ++index) {
+        if (!sol_type_list_add(checker, list, types[index], NULL)) return false;
+    }
+    return true;
+}
+
+bool sol_type_error_set(
+    const SolTypeTable *table,
+    SolErrorSet set,
+    const SolType **types,
+    size_t *count
+) {
+    if (types != NULL) *types = NULL;
+    if (count != NULL) *count = 0;
+    if (table == NULL || set.offset > table->error_type_count
+        || set.count > table->error_type_count - set.offset
+        || (table->error_type_count != 0 && table->error_types == NULL)) return false;
+    if (types != NULL && set.count != 0) *types = table->error_types + set.offset;
+    if (count != NULL) *count = set.count;
+    return true;
+}
+
+/* Stores a set in the table's error type arena. */
+static SolErrorSet sol_type_store_errors(
+    SolTypeChecker *checker, const SolType *types, size_t count
+) {
+    SolTypeTable *table = checker->types;
+    if (count == 0) return (SolErrorSet){table->error_type_count, 0};
+    if (count > table->error_type_capacity - table->error_type_count) {
+        size_t capacity = table->error_type_capacity == 0 ? 16 : table->error_type_capacity;
+        while (capacity - table->error_type_count < count) {
+            if (capacity > SIZE_MAX / 2) {
+                checker->allocation_failed = true;
+                return (SolErrorSet){0, 0};
+            }
+            capacity *= 2;
+        }
+        SolType *grown = capacity > SIZE_MAX / sizeof(*table->error_types)
+            || !sol_resource_charge_arena(capacity - table->error_type_capacity)
+            ? NULL : realloc(table->error_types, capacity * sizeof(*table->error_types));
+        if (grown == NULL) {
+            checker->allocation_failed = true;
+            return (SolErrorSet){0, 0};
+        }
+        table->error_types = grown;
+        table->error_type_capacity = capacity;
+    }
+    SolErrorSet set = {table->error_type_count, count};
+    memcpy(table->error_types + set.offset, types, count * sizeof(*types));
+    table->error_type_count += count;
+    return set;
+}
+
+/* Writes the source spelling of a type, for diagnostics. */
+static void sol_type_spell(
+    const SolTypeChecker *checker, SolType type, char *buffer, size_t size, size_t depth
+) {
+    if (size == 0) return;
+    buffer[0] = '\0';
+    const char *fixed = NULL;
+    switch (type.kind) {
+        case SOL_TYPE_INT64: fixed = "Int64"; break;
+        case SOL_TYPE_BOOL: fixed = "Bool"; break;
+        case SOL_TYPE_TEXT: fixed = "Text"; break;
+        case SOL_TYPE_UNIT: fixed = "()"; break;
+        case SOL_TYPE_NEVER: fixed = "Never"; break;
+        default: break;
+    }
+    if (fixed != NULL) {
+        snprintf(buffer, size, "%s", fixed);
+        return;
+    }
+    const SolTypeApplication *application = sol_type_application(checker->types, type);
+    SolDefId definition = type.kind == SOL_TYPE_NOMINAL ? type.definition
+        : application != NULL && application->constructor == SOL_TYPE_CONSTRUCTOR_USER
+            ? application->definition : SOL_AST_NONE;
+    size_t length = 0;
+    if (definition < checker->syntax->item_count) {
+        SolSpan name = checker->syntax->items[definition].name;
+        length = (size_t)snprintf(buffer, size, "%.*s",
+            (int)(name.end - name.start), checker->source->text + name.start);
+    } else if (type.kind == SOL_TYPE_PARAMETER
+        && type.definition < checker->syntax->type_parameter_count) {
+        SolSpan name = checker->syntax->type_parameters[type.definition].name;
+        snprintf(buffer, size, "%.*s",
+            (int)(name.end - name.start), checker->source->text + name.start);
+        return;
+    } else if (application == NULL) {
+        snprintf(buffer, size, "%s", sol_type_name(type));
+        return;
+    }
+    const SolType *arguments = NULL;
+    size_t count = 0;
+    if (application == NULL || depth >= 8 || !sol_type_application_arguments(
+            checker->types, type, &arguments, &count)) return;
+    bool tuple = application->constructor == SOL_TYPE_CONSTRUCTOR_TUPLE;
+    for (size_t index = 0; index < count && length < size; ++index) {
+        length += (size_t)snprintf(buffer + length, size - length, "%s",
+            index != 0 ? ", " : tuple ? "(" : "<");
+        if (length >= size) break;
+        sol_type_spell(checker, arguments[index], buffer + length, size - length, depth + 1);
+        length += strlen(buffer + length);
+    }
+    if (length < size) snprintf(buffer + length, size - length, "%s", tuple ? ")" : ">");
+}
+
+static void sol_type_error_named(
+    SolTypeChecker *checker,
+    const char *code,
+    SolSpan span,
+    const char *before,
+    SolType type,
+    const char *after
+) {
+    char spelling[96];
+    char message[320];
+    sol_type_spell(checker, type, spelling, sizeof(spelling), 0);
+    snprintf(message, sizeof(message), "%s%s%s", before, spelling, after);
+    sol_type_error(checker, code, span, message);
+}
+
+/* An error is a concrete data value that can be copied: no function, no
+   capability and no type that is still a parameter. */
+static bool sol_type_valid_error_type(SolTypeChecker *checker, SolType type) {
+    if (type.kind != SOL_TYPE_INT64 && type.kind != SOL_TYPE_BOOL
+        && type.kind != SOL_TYPE_TEXT && type.kind != SOL_TYPE_UNIT
+        && type.kind != SOL_TYPE_NOMINAL && type.kind != SOL_TYPE_APPLICATION) return false;
+    SolType expanded[256] = {0};
+    return !sol_type_representation_has_capability(
+        checker, type, 0, expanded, true, false);
+}
+
+/* The error types a row of effects declares, added to `list`. */
+static void sol_type_declared_errors(
+    SolTypeChecker *checker, SolEffectId effect_id, SolTypeList *list
+) {
+    size_t traversed = 0;
+    while (effect_id != SOL_AST_NONE) {
+        if (effect_id >= checker->syntax->effect_count
+            || traversed++ >= checker->syntax->effect_count) {
+            sol_type_malformed(checker);
+            return;
+        }
+        const SolEffect *effect = &checker->syntax->effects[effect_id];
+        if (effect->is_fails) {
+            SolType type = sol_type_from_id(checker, effect->error_type);
+            if (type.kind == SOL_TYPE_ERROR) {
+                /* Reported where the type was resolved. */
+            } else if (!sol_type_valid_error_type(checker, type)) {
+                sol_type_error(checker, "SOL-FAIL-009", effect->argument,
+                    "an error type must be a concrete data type that can be copied: "
+                    "it cannot hold a function, a capability or a type parameter");
+            } else {
+                sol_type_list_add(checker, list, type, NULL);
+            }
+        }
+        effect_id = effect->next;
+    }
+}
+
+/* Whether the errors of a function are known: it declares its effects, or
+   its body has been checked. */
+static bool sol_type_function_errors_known(const SolTypeChecker *checker, SolDefId function) {
+    return function < checker->syntax->item_count
+        && checker->function_error_states[function] == SOL_FUNCTION_ERRORS_KNOWN;
+}
+
+/* What can fail when the current code lets an error propagate. */
+static SolFailureOwner sol_type_failure_owner(const SolTypeChecker *checker) {
+    SolFailureOwner owner = {
+        .kind = SOL_FAILURE_OWNER_FUNCTION,
+        .index = checker->current_definition,
+    };
+    if (checker->pure_context != NULL) {
+        owner.kind = SOL_FAILURE_OWNER_PURE;
+    } else if (checker->current_member != SOL_AST_NONE) {
+        owner.kind = SOL_FAILURE_OWNER_MEMBER;
+        owner.index = checker->current_member;
+    } else if (checker->current_trait_method != SOL_AST_NONE) {
+        owner.kind = SOL_FAILURE_OWNER_TRAIT_METHOD;
+        owner.index = checker->current_trait_method;
+    } else if (checker->current_definition < checker->syntax->item_count
+        && checker->syntax->items[checker->current_definition].kind == SOL_ITEM_TEST) {
+        owner.kind = SOL_FAILURE_OWNER_TEST;
+    }
+    return owner;
+}
+
+/* Whether the owner's errors are inferred from its body rather than declared. */
+static bool sol_type_failure_owner_inferred(
+    const SolTypeChecker *checker, SolFailureOwner owner
+) {
+    return owner.kind == SOL_FAILURE_OWNER_FUNCTION
+        && owner.index < checker->syntax->item_count
+        && !checker->syntax->items[owner.index].has_effect_clause;
+}
+
+/* The declared error types of a declared owner. */
+static bool sol_type_failure_owner_declares(
+    const SolTypeChecker *checker, SolFailureOwner owner, SolType type
+) {
+    const SolTypeList *list = NULL;
+    SolErrorSet set = {0, 0};
+    if (owner.kind == SOL_FAILURE_OWNER_FUNCTION
+        && owner.index < checker->syntax->item_count) {
+        list = &checker->function_error_lists[owner.index];
+    } else if (owner.kind == SOL_FAILURE_OWNER_MEMBER
+        && owner.index < checker->types->member_error_count) {
+        set = checker->types->member_errors[owner.index];
+    } else if (owner.kind == SOL_FAILURE_OWNER_TRAIT_METHOD
+        && owner.index < checker->types->trait_method_error_count) {
+        set = checker->types->trait_method_errors[owner.index];
+    }
+    if (list != NULL) return sol_type_list_contains(list, type);
+    for (size_t index = 0; index < set.count; ++index) {
+        if (sol_type_exact_equal(checker->types->error_types[set.offset + index], type)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool sol_type_failure_add_edge(
+    SolTypeChecker *checker, SolDefId from, SolDefId to
+) {
+    for (size_t index = 0; index < checker->failure_edge_count; ++index) {
+        if (checker->failure_edges[index].from == from
+            && checker->failure_edges[index].to == to) return true;
+    }
+    if (checker->failure_edge_count == checker->failure_edge_capacity) {
+        size_t capacity = checker->failure_edge_capacity == 0
+            ? 8 : checker->failure_edge_capacity * 2;
+        SolFailureEdge *grown = capacity < checker->failure_edge_capacity
+            || capacity > SIZE_MAX / sizeof(*checker->failure_edges)
+            || !sol_resource_charge_arena(capacity - checker->failure_edge_capacity)
+            ? NULL : realloc(checker->failure_edges, capacity * sizeof(*grown));
+        if (grown == NULL) {
+            checker->allocation_failed = true;
+            return false;
+        }
+        checker->failure_edges = grown;
+        checker->failure_edge_capacity = capacity;
+    }
+    checker->failure_edges[checker->failure_edge_count++] = (SolFailureEdge){from, to};
+    return true;
+}
+
+/* The errors of a function used as a callee or passed as a value: added to
+   `known`, or, while they are still being inferred, the function to `pending`. */
+static void sol_type_function_failure(
+    SolTypeChecker *checker, SolDefId function, SolTypeList *known, SolDefList *pending
+) {
+    if (function >= checker->syntax->item_count
+        || checker->syntax->items[function].kind != SOL_ITEM_FUNCTION) return;
+    if (sol_type_function_errors_known(checker, function)) {
+        const SolTypeList *errors = &checker->function_error_lists[function];
+        sol_type_list_add_all(checker, known, errors->items, errors->count);
+        return;
+    }
+    for (size_t index = 0; index < pending->count; ++index) {
+        if (pending->items[index] == function) return;
+    }
+    if (pending->count < sizeof(pending->items) / sizeof(pending->items[0])) {
+        pending->items[pending->count++] = function;
+    } else {
+        pending->overflow = true;
+    }
+}
+
+/* The errors a value of a function type brings to a call it is passed to. */
+static void sol_type_value_failure(
+    SolTypeChecker *checker, SolType type, SolTypeList *known, SolDefList *pending
+) {
+    if (type.kind == SOL_TYPE_FUNCTION) {
+        sol_type_function_failure(checker, type.definition, known, pending);
+    } else if (type.kind == SOL_TYPE_FUNCTION_SIGNATURE
+        && type.definition < checker->types->function_type_count) {
+        const SolEffectSet *effects
+            = &checker->types->function_types[type.definition].effects;
+        for (size_t index = 0; index < effects->count; ++index) {
+            if (effects->atoms[index].argument_kind == SOL_EFFECT_ATOM_ERROR) {
+                sol_type_list_add(checker, known, effects->atoms[index].error, NULL);
+            }
+        }
+    } else if (type.kind == SOL_TYPE_CAPABILITY_OPERATION
+        && type.definition < checker->types->member_error_count) {
+        SolErrorSet set = checker->types->member_errors[type.definition];
+        sol_type_list_add_all(checker, known,
+            checker->types->error_types + set.offset, set.count);
+    }
+}
+
+/*
+ * The errors a checked call can fail with: those of what it calls and, when
+ * the callee is generic in an effect row, those of each function value passed
+ * for a callback parameter whose row is that parameter.
+ */
+static void sol_type_call_failure(
+    SolTypeChecker *checker, SolExprId call_id, SolTypeList *known, SolDefList *pending
+) {
+    const SolExpr *call = &checker->syntax->expressions[call_id];
+    SolExprId callee = call->as.call.callee;
+    if (callee >= checker->syntax->expression_count) return;
+    SolType callee_type = checker->types->expressions[callee];
+    const SolMethodResolution *method = &checker->types->method_resolutions[call_id];
+    if (method->kind != SOL_METHOD_RESOLUTION_NONE) {
+        if (method->requirement < checker->types->trait_method_error_count) {
+            SolErrorSet set = checker->types->trait_method_errors[method->requirement];
+            sol_type_list_add_all(checker, known,
+                checker->types->error_types + set.offset, set.count);
+        }
+        return;
+    }
+    if (callee_type.kind != SOL_TYPE_FUNCTION) {
+        if (callee_type.kind == SOL_TYPE_FUNCTION_SIGNATURE
+            || callee_type.kind == SOL_TYPE_CAPABILITY_OPERATION) {
+            sol_type_value_failure(checker, callee_type, known, pending);
+        }
+        return;
+    }
+    SolDefId target = callee_type.definition;
+    if (target >= checker->syntax->item_count
+        || checker->syntax->items[target].kind != SOL_ITEM_FUNCTION) return;
+    sol_type_function_failure(checker, target, known, pending);
+    const SolSyntaxItem *item = &checker->syntax->items[target];
+    if (item->first_effect_parameter == SOL_AST_NONE) return;
+    /* Arguments are matched to parameters as the call itself matched them:
+       by name, or else by position. */
+    size_t position = 0;
+    size_t traversed = 0;
+    for (SolArgumentId argument_id = call->as.call.first_argument;
+        argument_id != SOL_AST_NONE && argument_id < checker->syntax->argument_count
+            && traversed++ < checker->syntax->argument_count;
+        argument_id = checker->syntax->arguments[argument_id].next) {
+        const SolArgument *argument = &checker->syntax->arguments[argument_id];
+        SolParameterId parameter_id = item->first_parameter;
+        size_t ordinal = 0;
+        size_t parameters = 0;
+        while (parameter_id != SOL_AST_NONE
+            && parameter_id < checker->syntax->parameter_count
+            && parameters++ < checker->syntax->parameter_count) {
+            const SolParameter *parameter = &checker->syntax->parameters[parameter_id];
+            if (argument->is_named
+                ? sol_type_name_equal(checker->source, parameter->name, argument->name)
+                : ordinal == position) break;
+            ++ordinal;
+            parameter_id = parameter->next;
+        }
+        if (!argument->is_named) ++position;
+        if (parameter_id == SOL_AST_NONE
+            || parameter_id >= checker->syntax->parameter_count) continue;
+        SolType declared = sol_type_from_id(
+            checker, checker->syntax->parameters[parameter_id].type_id);
+        if (declared.kind != SOL_TYPE_FUNCTION_SIGNATURE
+            || declared.definition >= checker->types->function_type_count
+            || checker->types->function_types[declared.definition].effect_parameter
+                != item->first_effect_parameter
+            || argument->value >= checker->syntax->expression_count) continue;
+        sol_type_value_failure(checker,
+            checker->types->expressions[argument->value], known, pending);
+    }
+}
+
+/* Remembers a checked call so that the rules for `try` are applied to it
+   once the errors of every function are known. */
+static void sol_type_record_failure_site(
+    SolTypeChecker *checker, SolExprId call_id, SolExprId try_id
+) {
+    if (checker->failure_site_count == checker->failure_site_capacity) {
+        size_t capacity = checker->failure_site_capacity == 0
+            ? 32 : checker->failure_site_capacity * 2;
+        SolFailureSite *grown = capacity < checker->failure_site_capacity
+            || capacity > SIZE_MAX / sizeof(*checker->failure_sites)
+            || !sol_resource_charge_arena(capacity - checker->failure_site_capacity)
+            ? NULL : realloc(checker->failure_sites, capacity * sizeof(*grown));
+        if (grown == NULL) {
+            checker->allocation_failed = true;
+            return;
+        }
+        checker->failure_sites = grown;
+        checker->failure_site_capacity = capacity;
+    }
+    checker->failure_sites[checker->failure_site_count++] = (SolFailureSite){
+        .call = call_id,
+        .try_expression = try_id,
+        .owner = sol_type_failure_owner(checker),
+        .pure_context = checker->pure_context,
+    };
+}
+
+/* An error leaves the current function: one that infers its errors gains
+   it; a declared one is checked against it when every site is settled. */
+static void sol_type_failure_propagates(
+    SolTypeChecker *checker, const SolTypeList *known, const SolDefList *pending
+) {
+    SolFailureOwner owner = sol_type_failure_owner(checker);
+    if (!sol_type_failure_owner_inferred(checker, owner)) return;
+    SolTypeList *errors = &checker->function_error_lists[owner.index];
+    sol_type_list_add_all(checker, errors, known->items, known->count);
+    for (size_t index = 0; pending != NULL && index < pending->count; ++index) {
+        sol_type_failure_add_edge(checker, owner.index, pending->items[index]);
+    }
+}
+
+/* `fail <expression>`. */
+static void sol_type_fail_statement(
+    SolTypeChecker *checker, const SolStatement *statement
+) {
+    SolExprId error_id = statement->as.fail_statement.error;
+    SolFailureOwner owner = sol_type_failure_owner(checker);
+    /* With one declared error type that type is what the value is expected
+       to be, so the type arguments of a generic error can be left out. */
+    SolType expected = {.kind = SOL_TYPE_UNKNOWN};
+    if (owner.kind == SOL_FAILURE_OWNER_FUNCTION
+        && !sol_type_failure_owner_inferred(checker, owner)
+        && checker->function_error_lists[owner.index].count == 1) {
+        expected = checker->function_error_lists[owner.index].items[0];
+    } else if (owner.kind == SOL_FAILURE_OWNER_MEMBER
+        && checker->types->member_errors[owner.index].count == 1) {
+        expected = checker->types->error_types[
+            checker->types->member_errors[owner.index].offset];
+    } else if (owner.kind == SOL_FAILURE_OWNER_TRAIT_METHOD
+        && checker->types->trait_method_errors[owner.index].count == 1) {
+        expected = checker->types->error_types[
+            checker->types->trait_method_errors[owner.index].offset];
+    }
+    SolType error = sol_type_expression_expected(checker, error_id, expected);
+    if (error.kind == SOL_TYPE_ERROR || error.kind == SOL_TYPE_UNKNOWN
+        || error.kind == SOL_TYPE_NEVER) return;
+    SolSpan span = checker->syntax->expressions[error_id].span;
+    if (owner.kind == SOL_FAILURE_OWNER_PURE) {
+        char message[160];
+        snprintf(message, sizeof(message), "%s cannot fail", checker->pure_context);
+        sol_type_error(checker, "SOL-FAIL-008", statement->span, message);
+    } else if (!sol_type_valid_error_type(checker, error)) {
+        sol_type_error(checker, "SOL-FAIL-009", span,
+            "an error must be a concrete data value that can be copied: "
+            "it cannot hold a function, a capability or a type parameter");
+    } else if (owner.kind == SOL_FAILURE_OWNER_TEST) {
+        /* A test whose expression fails is a failed test. */
+    } else if (sol_type_failure_owner_inferred(checker, owner)) {
+        sol_type_list_add(checker, &checker->function_error_lists[owner.index], error, NULL);
+    } else if (!sol_type_failure_owner_declares(checker, owner, error)) {
+        sol_type_error_named(checker, "SOL-FAIL-004", span,
+            "the enclosing function does not declare this error: add fails<",
+            error, "> to its effects");
+    }
+}
+
 static SolType sol_type_block(SolTypeChecker *checker, const SolExpr *block) {
     SolType result = {.kind = SOL_TYPE_UNIT};
     bool terminated = false;
@@ -5375,7 +5986,10 @@ static SolType sol_type_block(SolTypeChecker *checker, const SolExpr *block) {
                 }
                 const SolLoopInvariant *entry
                     = &checker->syntax->loop_invariants[invariant];
+                const char *enclosing_context = checker->pure_context;
+                checker->pure_context = "a loop invariant";
                 SolType predicate = sol_type_expression(checker, entry->expression);
+                checker->pure_context = enclosing_context;
                 if (predicate.kind != SOL_TYPE_BOOL
                     && predicate.kind != SOL_TYPE_ERROR) {
                     sol_type_error(checker, "SOL-CONTRACT-001", entry->span,
@@ -5385,7 +5999,10 @@ static SolType sol_type_block(SolTypeChecker *checker, const SolExpr *block) {
             }
             if (statement->as.loop_statement.decreases != SOL_AST_NONE) {
                 SolExprId decreases = statement->as.loop_statement.decreases;
+                const char *enclosing_context = checker->pure_context;
+                checker->pure_context = "a loop measure";
                 SolType measure = sol_type_expression(checker, decreases);
+                checker->pure_context = enclosing_context;
                 if (measure.kind != SOL_TYPE_INT64 && measure.kind != SOL_TYPE_ERROR) {
                     sol_type_error(checker, "SOL-CONTRACT-001",
                         checker->syntax->expressions[decreases].span,
@@ -5470,9 +6087,18 @@ static SolType sol_type_block(SolTypeChecker *checker, const SolExpr *block) {
                 result = (SolType){.kind = SOL_TYPE_NEVER};
                 terminated = true;
             }
+        } else if (statement->kind == SOL_STATEMENT_FAIL) {
+            sol_type_fail_statement(checker, statement);
+            if (!terminated) {
+                result = (SolType){.kind = SOL_TYPE_NEVER};
+                terminated = true;
+            }
         } else if (statement->kind == SOL_STATEMENT_UNREACHABLE) {
             SolExprId proof_id = statement->as.unreachable_statement.proof;
+            const char *enclosing_context = checker->pure_context;
+            checker->pure_context = "an unreachable proof";
             SolType proof = sol_type_expression(checker, proof_id);
+            checker->pure_context = enclosing_context;
             if (proof.kind != SOL_TYPE_BOOL && proof.kind != SOL_TYPE_ERROR) {
                 sol_type_error(checker, "SOL-CONTRACT-001",
                     checker->syntax->expressions[proof_id].span,
@@ -8179,8 +8805,11 @@ static SolType sol_type_match(SolTypeChecker *checker, const SolExpr *match_expr
             if (arm->guard == SOL_AST_NONE) rows[row_count++] = arm->pattern;
         }
         if (arm->guard != SOL_AST_NONE) {
+            const char *enclosing_context = checker->pure_context;
+            checker->pure_context = "a guard";
             SolType guard = sol_type_expression_expected(checker, arm->guard,
                 (SolType){.kind = SOL_TYPE_BOOL});
+            checker->pure_context = enclosing_context;
             if (guard.kind != SOL_TYPE_BOOL && guard.kind != SOL_TYPE_ERROR) {
                 sol_type_error(checker, "SOL-TYPE-003",
                     checker->syntax->expressions[arm->guard].span,
@@ -8261,6 +8890,310 @@ static SolType sol_type_match(SolTypeChecker *checker, const SolExpr *match_expr
     if (have_result) return result;
     return uninhabited ? (SolType){.kind = SOL_TYPE_NEVER}
         : (SolType){.kind = SOL_TYPE_ERROR};
+}
+
+/* Gives a pattern that could not be typed, and the names it binds, the
+   error type so that later uses do not report again. */
+static void sol_type_pattern_poison(
+    SolTypeChecker *checker, SolPatternId pattern_id, size_t depth
+) {
+    if (pattern_id >= checker->syntax->pattern_count || depth >= 64) return;
+    const SolPattern *pattern = &checker->syntax->patterns[pattern_id];
+    checker->types->pattern_types[pattern_id] = (SolType){.kind = SOL_TYPE_ERROR};
+    if (pattern->kind == SOL_PATTERN_BINDING) {
+        SolLocalId local = sol_type_find_local(checker, SOL_LOCAL_PATTERN, pattern_id);
+        if (local != SOL_AST_NONE) {
+            checker->types->locals[local] = (SolType){.kind = SOL_TYPE_ERROR};
+        }
+    }
+    size_t traversed = 0;
+    for (SolPatternBindingId child = pattern->first_binding;
+        child != SOL_AST_NONE && child < checker->syntax->pattern_binding_count
+            && traversed++ < checker->syntax->pattern_binding_count;
+        child = checker->syntax->pattern_bindings[child].next) {
+        sol_type_pattern_poison(
+            checker, checker->syntax->pattern_bindings[child].pattern, depth + 1);
+    }
+}
+
+/* Whether a top-level pattern spelled as a bare name names this type. */
+static bool sol_type_error_type_named(
+    const SolTypeChecker *checker, SolType type, SolSpan name
+) {
+    if (type.kind == SOL_TYPE_INT64) return sol_type_span_equal(checker->source, name, "Int64");
+    if (type.kind == SOL_TYPE_BOOL) return sol_type_span_equal(checker->source, name, "Bool");
+    if (type.kind == SOL_TYPE_TEXT) return sol_type_span_equal(checker->source, name, "Text");
+    const SolTypeApplication *application = sol_type_application(checker->types, type);
+    SolDefId definition = type.kind == SOL_TYPE_NOMINAL ? type.definition
+        : application != NULL && application->constructor == SOL_TYPE_CONSTRUCTOR_USER
+            ? application->definition : SOL_AST_NONE;
+    return definition < checker->syntax->item_count
+        && sol_type_name_equal(checker->source,
+            checker->syntax->items[definition].name, name);
+}
+
+/*
+ * Finds the one error type a top-level error pattern is about and checks the
+ * pattern against it. A pattern is about the error type it can match: a
+ * variant pattern the enum with that variant, a record pattern the record it
+ * names, a Bool or tuple pattern that type, a bare name the error type so
+ * named (it then matches every error of the type), and `_` the only error
+ * type there is. Returns the index of the type, or SIZE_MAX after a report.
+ */
+static size_t sol_type_error_pattern(
+    SolTypeChecker *checker,
+    SolPatternId pattern_id,
+    const SolType *errors,
+    size_t error_count,
+    bool of_call
+) {
+    const SolPattern *pattern = &checker->syntax->patterns[pattern_id];
+    size_t found = SIZE_MAX;
+    size_t candidates = 0;
+    bool type_test = false;
+    bool bare_name = pattern->kind == SOL_PATTERN_VARIANT
+        && pattern->first_binding == SOL_AST_NONE
+        && pattern->span.end == pattern->name.end;
+    for (size_t index = 0; index < error_count; ++index) {
+        SolType type = errors[index];
+        const SolTypeApplication *application = sol_type_application(checker->types, type);
+        SolDefId definition = sol_type_nominal_definition(checker, type);
+        bool matches = false;
+        bool names_type = false;
+        switch (pattern->kind) {
+            case SOL_PATTERN_WILDCARD:
+                matches = true;
+                break;
+            case SOL_PATTERN_BOOL:
+                matches = type.kind == SOL_TYPE_BOOL;
+                break;
+            case SOL_PATTERN_TUPLE:
+                matches = application != NULL
+                    && application->constructor == SOL_TYPE_CONSTRUCTOR_TUPLE;
+                break;
+            case SOL_PATTERN_RECORD:
+                matches = definition < checker->syntax->item_count
+                    && checker->syntax->items[definition].kind == SOL_ITEM_RECORD
+                    && sol_type_name_equal(checker->source,
+                        checker->syntax->items[definition].name, pattern->name);
+                break;
+            case SOL_PATTERN_VARIANT:
+                matches = definition < checker->syntax->item_count
+                    && checker->syntax->items[definition].kind == SOL_ITEM_ENUM
+                    && sol_type_find_variant(checker, definition, pattern->name)
+                        != SOL_AST_NONE;
+                names_type = bare_name
+                    && sol_type_error_type_named(checker, type, pattern->name);
+                break;
+            case SOL_PATTERN_BINDING:
+                break;
+        }
+        if (matches || names_type) {
+            /* A name that is both a variant of the type and the type's own
+               name still selects that one type; the variant wins. */
+            ++candidates;
+            found = index;
+            type_test = !matches;
+        }
+    }
+    char message[256];
+    const char *source = of_call ? "this call" : "this function";
+    if (candidates == 1) {
+        if (type_test) {
+            checker->types->pattern_types[pattern_id] = errors[found];
+            checker->types->pattern_type_tests[pattern_id] = true;
+            return found;
+        }
+        if (sol_type_pattern(checker, pattern_id, errors[found], 0)) return found;
+        sol_type_pattern_poison(checker, pattern_id, 0);
+        return SIZE_MAX;
+    }
+    if (candidates == 0) {
+        snprintf(message, sizeof(message),
+            "this pattern matches none of the error types %s can fail with", source);
+    } else if (pattern->kind == SOL_PATTERN_WILDCARD) {
+        snprintf(message, sizeof(message),
+            "'_' is ambiguous because %s can fail with several error types; "
+            "name each error type instead", source);
+    } else {
+        snprintf(message, sizeof(message),
+            "this pattern could match more than one of the error types %s can fail "
+            "with; name the error type to handle all of its errors", source);
+    }
+    sol_type_error(checker, "SOL-FAIL-007", pattern->span, message);
+    sol_type_pattern_poison(checker, pattern_id, 0);
+    return SIZE_MAX;
+}
+
+/* `try call` and `try call recover { arms }`. */
+static SolType sol_type_try(
+    SolTypeChecker *checker, SolExprId try_id, const SolExpr *expression
+) {
+    SolExprId call_id = expression->as.try_expr.call;
+    checker->try_call = call_id;
+    checker->try_expression = try_id;
+    SolType call_type = sol_type_expression_expected(
+        checker, call_id, checker->contextual_expected);
+    checker->try_call = SOL_AST_NONE;
+    if (call_id >= checker->syntax->expression_count
+        || checker->syntax->expressions[call_id].kind != SOL_EXPR_CALL) {
+        sol_type_malformed(checker);
+        return (SolType){.kind = SOL_TYPE_ERROR};
+    }
+    SolTypeList known = {0};
+    SolDefList pending = {0};
+    sol_type_call_failure(checker, call_id, &known, &pending);
+    if (!expression->as.try_expr.has_recover) {
+        sol_type_failure_propagates(checker, &known, &pending);
+        sol_type_list_free(&known);
+        return call_type;
+    }
+
+    size_t arm_total = checker->syntax->match_arm_count;
+    /* For each arm the index of its error type, and whether it is a row of
+       the exhaustiveness analysis (a guarded arm is not). */
+    size_t *arm_types = arm_total == 0 ? NULL : malloc(arm_total * sizeof(*arm_types));
+    SolMatchArmId *arms = arm_total == 0 ? NULL : malloc(arm_total * sizeof(*arms));
+    SolMatchCell *cells = arm_total == 0 ? NULL : malloc(arm_total * sizeof(*cells));
+    bool *mentioned = known.count == 0 ? NULL : calloc(known.count, sizeof(*mentioned));
+    if ((arm_total != 0 && (arm_types == NULL || arms == NULL || cells == NULL))
+        || (known.count != 0 && mentioned == NULL)) {
+        checker->allocation_failed = true;
+        free(arm_types);
+        free(arms);
+        free(cells);
+        free(mentioned);
+        sol_type_list_free(&known);
+        return (SolType){.kind = SOL_TYPE_ERROR};
+    }
+    bool resolvable = pending.count == 0 && !pending.overflow && known.count != 0;
+    if (pending.count != 0 || pending.overflow) {
+        sol_type_error(checker, "SOL-FAIL-010", expression->span,
+            "the errors of this call are still being inferred, because the function "
+            "it calls is in a recursive group without effects clauses; declare that "
+            "function's effects to recover from it");
+    }
+    bool overflow_reported = false;
+    size_t arm_count = 0;
+    SolMatchArmId arm_id = expression->as.try_expr.first_arm;
+    while (arm_id != SOL_AST_NONE) {
+        if (arm_id >= arm_total || arm_count >= arm_total) {
+            sol_type_malformed(checker);
+            break;
+        }
+        const SolMatchArm *arm = &checker->syntax->match_arms[arm_id];
+        size_t error_index = SIZE_MAX;
+        if (!resolvable) {
+            sol_type_pattern_poison(checker, arm->pattern, 0);
+        } else {
+            error_index = sol_type_error_pattern(checker, arm->pattern,
+                known.items, known.count, true);
+        }
+        arms[arm_count] = arm_id;
+        arm_types[arm_count] = error_index;
+        if (error_index != SIZE_MAX) {
+            /* The arm is reachable when it adds to the earlier unguarded
+               arms for the same error type. */
+            size_t row_count = 0;
+            for (size_t previous = 0; previous < arm_count; ++previous) {
+                const SolMatchArm *earlier = &checker->syntax->match_arms[arms[previous]];
+                if (arm_types[previous] != error_index || earlier->guard != SOL_AST_NONE) {
+                    continue;
+                }
+                cells[row_count++].pattern
+                    = checker->types->pattern_type_tests[earlier->pattern]
+                    ? SOL_AST_NONE : earlier->pattern;
+            }
+            SolMatchMatrix matrix = {cells, row_count, 1};
+            SolMatchCell candidate = {
+                checker->types->pattern_type_tests[arm->pattern]
+                    ? SOL_AST_NONE : arm->pattern
+            };
+            size_t steps = 0;
+            bool overflow = false;
+            bool useful = sol_type_match_useful(checker, &matrix, &candidate,
+                &known.items[error_index], 0, &steps, &overflow);
+            if (overflow && !overflow_reported) {
+                sol_type_error(checker, "SOL-MATCH-002",
+                    checker->syntax->patterns[arm->pattern].span,
+                    "nested match analysis exceeds the deterministic complexity limit");
+                overflow_reported = true;
+            } else if (!overflow && !useful) {
+                sol_type_error(checker, "SOL-MATCH-001",
+                    checker->syntax->patterns[arm->pattern].span,
+                    "recover arm is structurally unreachable");
+            }
+            mentioned[error_index] = true;
+        }
+        if (arm->guard != SOL_AST_NONE) {
+            const char *enclosing = checker->pure_context;
+            checker->pure_context = "a guard";
+            SolType guard = sol_type_expression_expected(checker, arm->guard,
+                (SolType){.kind = SOL_TYPE_BOOL});
+            checker->pure_context = enclosing;
+            if (guard.kind != SOL_TYPE_BOOL && guard.kind != SOL_TYPE_ERROR) {
+                sol_type_error(checker, "SOL-TYPE-003",
+                    checker->syntax->expressions[arm->guard].span,
+                    "recover guard must have exact type Bool");
+            }
+        }
+        /* An arm yields the call's result, or leaves the function. */
+        SolType arm_type = sol_type_expression_expected(checker, arm->value, call_type);
+        if (arm_type.kind != SOL_TYPE_NEVER && arm_type.kind != SOL_TYPE_ERROR
+            && call_type.kind != SOL_TYPE_ERROR && call_type.kind != SOL_TYPE_UNKNOWN
+            && !sol_type_assignable(checker, call_type, arm_type, arm->value)) {
+            sol_type_error(checker, "SOL-FAIL-006", arm->span,
+                "a recover arm must produce a value of the call's result type "
+                "or leave the function");
+        }
+        ++arm_count;
+        arm_id = arm->next;
+    }
+    /* The arms are exhaustive for every error type they mention. */
+    for (size_t error_index = 0; error_index < known.count; ++error_index) {
+        if (!mentioned[error_index]) continue;
+        size_t row_count = 0;
+        for (size_t index = 0; index < arm_count; ++index) {
+            const SolMatchArm *arm = &checker->syntax->match_arms[arms[index]];
+            if (arm_types[index] != error_index || arm->guard != SOL_AST_NONE) continue;
+            cells[row_count++].pattern
+                = checker->types->pattern_type_tests[arm->pattern]
+                ? SOL_AST_NONE : arm->pattern;
+        }
+        if (!sol_type_maybe_finitely_inhabited(checker, known.items[error_index])) continue;
+        SolMatchMatrix matrix = {cells, row_count, 1};
+        SolMatchCell wildcard = {SOL_AST_NONE};
+        size_t steps = 0;
+        bool overflow = false;
+        bool missing = sol_type_match_useful(checker, &matrix, &wildcard,
+            &known.items[error_index], 0, &steps, &overflow);
+        if (overflow && !overflow_reported) {
+            sol_type_error(checker, "SOL-MATCH-002", expression->span,
+                "nested match analysis exceeds the deterministic complexity limit");
+            overflow_reported = true;
+        } else if (!overflow && missing) {
+            sol_type_error_named(checker, "SOL-FAIL-005", expression->span,
+                "recover arms are not exhaustive for the error type ",
+                known.items[error_index], "");
+        }
+    }
+    /* What no arm mentions propagates. */
+    SolTypeList propagated = {0};
+    for (size_t error_index = 0; error_index < known.count; ++error_index) {
+        if (!mentioned[error_index]) {
+            sol_type_list_add(checker, &propagated, known.items[error_index], NULL);
+        }
+    }
+    sol_type_failure_propagates(checker, &propagated, NULL);
+    checker->types->expression_errors[try_id]
+        = sol_type_store_errors(checker, propagated.items, propagated.count);
+    sol_type_list_free(&propagated);
+    free(arm_types);
+    free(arms);
+    free(cells);
+    free(mentioned);
+    sol_type_list_free(&known);
+    return call_type;
 }
 
 static bool sol_type_expression_is_definition_head(
@@ -8528,8 +9461,17 @@ static SolType sol_type_expression_contextual(
                 : (SolType){.kind = SOL_TYPE_INT64};
             break;
         }
-        case SOL_EXPR_CALL:
+        case SOL_EXPR_CALL: {
+            /* Only the call a `try` is written before is covered by it. */
+            SolExprId covering_try = checker->try_call == expression_id
+                ? checker->try_expression : SOL_AST_NONE;
+            checker->try_call = SOL_AST_NONE;
             type = sol_type_call(checker, expression_id, expression);
+            sol_type_record_failure_site(checker, expression_id, covering_try);
+            break;
+        }
+        case SOL_EXPR_TRY:
+            type = sol_type_try(checker, expression_id, expression);
             break;
         case SOL_EXPR_TUPLE:
             type = sol_type_tuple_expression(checker, expression);
@@ -8899,6 +9841,7 @@ static void sol_type_contracts(
         }
         const SolContractClause *clause
             = &checker->syntax->contract_clauses[clause_id];
+        bool owner_is_type = clause->owner_kind == SOL_CONTRACT_OWNER_TYPE;
         SolContractConditionId condition_id = clause->first_condition;
         size_t condition_count = 0;
         while (condition_id != SOL_AST_NONE) {
@@ -8930,7 +9873,13 @@ static void sol_type_contracts(
                 0,
                 checker->syntax->expression_count * sizeof(*checker->states)
             );
-            SolType predicate = sol_type_expression(checker, condition->expression);
+            /* A `fails` line without `when` has no predicate. */
+            checker->pure_context = owner_is_type
+                ? "a refinement predicate" : "a contract predicate";
+            SolType predicate = condition->expression == SOL_AST_NONE
+                ? (SolType){.kind = SOL_TYPE_BOOL}
+                : sol_type_expression(checker, condition->expression);
+            checker->pure_context = NULL;
             if (predicate.kind != SOL_TYPE_BOOL && predicate.kind != SOL_TYPE_ERROR) {
                 sol_type_error(
                     checker,
@@ -9072,6 +10021,433 @@ static void sol_type_validate_traits(SolTypeChecker *checker) {
     }
 }
 
+/* Allocates the failure tables and records every declared error set. */
+static bool sol_type_failure_prepare(SolTypeChecker *checker) {
+    const SolSyntaxTree *syntax = checker->syntax;
+    SolTypeTable *types = checker->types;
+    size_t item_count = syntax->item_count;
+    if (!sol_resource_charge_arena(item_count) || !sol_resource_charge_arena(item_count)
+        || !sol_resource_charge_arena(syntax->capability_member_count)
+        || !sol_resource_charge_arena(syntax->trait_method_count)
+        || !sol_resource_charge_arena(syntax->expression_count)
+        || !sol_resource_charge_arena(syntax->pattern_count)) return false;
+    checker->function_error_lists = calloc(item_count, sizeof(*checker->function_error_lists));
+    checker->function_error_states = calloc(item_count, 1);
+    types->function_errors = calloc(item_count, sizeof(*types->function_errors));
+    types->member_errors = calloc(
+        syntax->capability_member_count, sizeof(*types->member_errors));
+    types->trait_method_errors = calloc(
+        syntax->trait_method_count, sizeof(*types->trait_method_errors));
+    types->expression_errors = calloc(
+        syntax->expression_count, sizeof(*types->expression_errors));
+    types->pattern_type_tests = calloc(
+        syntax->pattern_count, sizeof(*types->pattern_type_tests));
+    if ((item_count != 0 && (checker->function_error_lists == NULL
+                || checker->function_error_states == NULL
+                || types->function_errors == NULL))
+        || (syntax->capability_member_count != 0 && types->member_errors == NULL)
+        || (syntax->trait_method_count != 0 && types->trait_method_errors == NULL)
+        || (syntax->expression_count != 0 && types->expression_errors == NULL)
+        || (syntax->pattern_count != 0 && types->pattern_type_tests == NULL)) return false;
+    types->function_error_count = item_count;
+    types->member_error_count = syntax->capability_member_count;
+    types->trait_method_error_count = syntax->trait_method_count;
+    types->expression_error_count = syntax->expression_count;
+    types->pattern_type_test_count = syntax->pattern_count;
+    return true;
+}
+
+static void sol_type_declared_failures(SolTypeChecker *checker) {
+    const SolSyntaxTree *syntax = checker->syntax;
+    SolTypeTable *types = checker->types;
+    for (size_t index = 0; index < syntax->item_count; ++index) {
+        const SolSyntaxItem *item = &syntax->items[index];
+        if (item->kind != SOL_ITEM_FUNCTION) {
+            checker->function_error_states[index] = SOL_FUNCTION_ERRORS_KNOWN;
+            continue;
+        }
+        checker->current_definition = index;
+        sol_type_declared_errors(
+            checker, item->first_effect, &checker->function_error_lists[index]);
+        if (item->has_effect_clause) {
+            checker->function_error_states[index] = SOL_FUNCTION_ERRORS_KNOWN;
+        }
+    }
+    SolTypeList declared = {0};
+    for (size_t member_id = 0; member_id < syntax->capability_member_count; ++member_id) {
+        declared.count = 0;
+        checker->current_definition = syntax->capability_members[member_id].owner_item;
+        sol_type_declared_errors(
+            checker, syntax->capability_members[member_id].first_effect, &declared);
+        types->member_errors[member_id]
+            = sol_type_store_errors(checker, declared.items, declared.count);
+    }
+    for (size_t method_id = 0; method_id < syntax->trait_method_count; ++method_id) {
+        declared.count = 0;
+        checker->current_definition = syntax->trait_methods[method_id].owner_item;
+        sol_type_declared_errors(
+            checker, syntax->trait_methods[method_id].first_effect, &declared);
+        types->trait_method_errors[method_id]
+            = sol_type_store_errors(checker, declared.items, declared.count);
+    }
+    sol_type_list_free(&declared);
+}
+
+static void sol_type_failure_release(SolTypeChecker *checker) {
+    for (size_t index = 0;
+        checker->function_error_lists != NULL && index < checker->syntax->item_count;
+        ++index) {
+        sol_type_list_free(&checker->function_error_lists[index]);
+    }
+    free(checker->function_error_lists);
+    free(checker->function_error_states);
+    free(checker->failure_edges);
+    free(checker->failure_sites);
+}
+
+/* Resolves and checks the error patterns of a callable's `fails` clauses
+   against the errors it can fail with. */
+static void sol_type_fails_clauses(
+    SolTypeChecker *checker,
+    SolContractClauseId clause_id,
+    const SolType *errors,
+    size_t error_count
+) {
+    size_t clauses = 0;
+    while (clause_id != SOL_AST_NONE && clause_id < checker->syntax->contract_clause_count
+        && clauses++ < checker->syntax->contract_clause_count) {
+        const SolContractClause *clause = &checker->syntax->contract_clauses[clause_id];
+        size_t conditions = 0;
+        for (SolContractConditionId condition_id = clause->first_condition;
+            clause->kind == SOL_CONTRACT_FAILS && condition_id != SOL_AST_NONE
+                && condition_id < checker->syntax->contract_condition_count
+                && conditions++ < checker->syntax->contract_condition_count;
+            condition_id = checker->syntax->contract_conditions[condition_id].next) {
+            SolPatternId pattern
+                = checker->syntax->contract_conditions[condition_id].pattern;
+            if (pattern >= checker->syntax->pattern_count) {
+                sol_type_malformed(checker);
+                return;
+            }
+            if (error_count == 0) {
+                sol_type_error(checker, "SOL-FAIL-007",
+                    checker->syntax->patterns[pattern].span,
+                    "this function cannot fail: its effects declare no fails<...>");
+                sol_type_pattern_poison(checker, pattern, 0);
+            } else {
+                sol_type_error_pattern(checker, pattern, errors, error_count, false);
+            }
+        }
+        clause_id = clause->next;
+    }
+}
+
+/* Appends the spellings of a set of error types to a message. */
+static void sol_type_spell_errors(
+    const SolTypeChecker *checker, const SolTypeList *errors, char *buffer, size_t size
+) {
+    size_t length = 0;
+    buffer[0] = '\0';
+    for (size_t index = 0; index < errors->count && length + 1 < size; ++index) {
+        if (index != 0) {
+            length += (size_t)snprintf(buffer + length, size - length, ", ");
+            if (length + 1 >= size) break;
+        }
+        sol_type_spell(checker, errors->items[index], buffer + length, size - length, 0);
+        length += strlen(buffer + length);
+    }
+}
+
+/*
+ * Runs once every body has been checked: completes the inferred errors of
+ * recursive functions, stores every function's errors, and applies the rules
+ * for `try` to each call.
+ */
+static void sol_type_settle_failures(SolTypeChecker *checker) {
+    const SolSyntaxTree *syntax = checker->syntax;
+    SolTypeTable *types = checker->types;
+    /* errors(from) includes errors(to) for every recorded dependency. */
+    bool changed = checker->failure_edge_count != 0;
+    while (changed && !checker->allocation_failed) {
+        changed = false;
+        for (size_t index = 0; index < checker->failure_edge_count; ++index) {
+            SolFailureEdge edge = checker->failure_edges[index];
+            const SolTypeList *source = &checker->function_error_lists[edge.to];
+            for (size_t error = 0; error < source->count; ++error) {
+                bool added = false;
+                if (!sol_type_list_add(checker, &checker->function_error_lists[edge.from],
+                        source->items[error], &added)) break;
+                changed = changed || added;
+            }
+        }
+    }
+    for (size_t index = 0; index < syntax->item_count; ++index) {
+        checker->function_error_states[index] = SOL_FUNCTION_ERRORS_KNOWN;
+        const SolTypeList *errors = &checker->function_error_lists[index];
+        types->function_errors[index]
+            = sol_type_store_errors(checker, errors->items, errors->count);
+    }
+    for (size_t index = 0; index < checker->failure_site_count; ++index) {
+        const SolFailureSite *site = &checker->failure_sites[index];
+        const SolExpr *call = &syntax->expressions[site->call];
+        SolTypeList known = {0};
+        SolDefList pending = {0};
+        sol_type_call_failure(checker, site->call, &known, &pending);
+        types->expression_errors[site->call]
+            = sol_type_store_errors(checker, known.items, known.count);
+        const SolExpr *try_expression = site->try_expression == SOL_AST_NONE
+            ? NULL : &syntax->expressions[site->try_expression];
+        char spelled[160];
+        char message[400];
+        sol_type_spell_errors(checker, &known, spelled, sizeof(spelled));
+        if (known.count == 0) {
+            if (try_expression != NULL) {
+                sol_type_error(checker, "SOL-FAIL-002",
+                    (SolSpan){try_expression->span.start, try_expression->span.start + 3},
+                    "this call cannot fail, so it must not be marked with 'try'");
+            }
+        } else if (site->owner.kind == SOL_FAILURE_OWNER_PURE) {
+            snprintf(message, sizeof(message),
+                "%s cannot fail, but this call can fail with %s",
+                site->pure_context, spelled);
+            sol_type_error(checker, "SOL-FAIL-008", call->span, message);
+        } else if (try_expression == NULL) {
+            snprintf(message, sizeof(message),
+                "this call can fail with %s: mark it with 'try'", spelled);
+            sol_type_error(checker, "SOL-FAIL-001", call->span, message);
+        } else {
+            if (!try_expression->as.try_expr.has_recover) {
+                types->expression_errors[site->try_expression]
+                    = types->expression_errors[site->call];
+            }
+            SolErrorSet propagated = types->expression_errors[site->try_expression];
+            bool declared = site->owner.kind == SOL_FAILURE_OWNER_MEMBER
+                || site->owner.kind == SOL_FAILURE_OWNER_TRAIT_METHOD
+                || (site->owner.kind == SOL_FAILURE_OWNER_FUNCTION
+                    && !sol_type_failure_owner_inferred(checker, site->owner));
+            for (size_t error = 0; declared && error < propagated.count; ++error) {
+                SolType type = types->error_types[propagated.offset + error];
+                if (!sol_type_failure_owner_declares(checker, site->owner, type)) {
+                    sol_type_error_named(checker, "SOL-FAIL-003", try_expression->span,
+                        "this call's error propagates, but the enclosing function does "
+                        "not declare it: add fails<", type,
+                        "> to its effects, or recover from it");
+                }
+            }
+        }
+        sol_type_list_free(&known);
+    }
+    /* A `fails` clause describes the errors its function can fail with. */
+    for (size_t index = 0; index < syntax->item_count; ++index) {
+        if (syntax->items[index].kind != SOL_ITEM_FUNCTION) continue;
+        const SolTypeList *errors = &checker->function_error_lists[index];
+        checker->current_definition = index;
+        checker->current_member = SOL_AST_NONE;
+        checker->current_trait_method = SOL_AST_NONE;
+        sol_type_fails_clauses(checker, syntax->items[index].first_contract,
+            errors->items, errors->count);
+    }
+    for (size_t member_id = 0; member_id < syntax->capability_member_count; ++member_id) {
+        SolErrorSet errors = types->member_errors[member_id];
+        checker->current_definition = syntax->capability_members[member_id].owner_item;
+        checker->current_member = member_id;
+        checker->current_trait_method = SOL_AST_NONE;
+        sol_type_fails_clauses(checker, syntax->capability_members[member_id].first_contract,
+            types->error_types + errors.offset, errors.count);
+    }
+}
+
+/*
+ * The order in which function and test bodies are checked: a function whose
+ * errors are inferred comes before the functions that mention it, so its
+ * errors are known where it is called. Functions of a recursive group keep
+ * their source order. Returns item indices, `*count` of them, or NULL.
+ */
+static SolDefId *sol_type_function_order(SolTypeChecker *checker, size_t *count) {
+    const SolSyntaxTree *syntax = checker->syntax;
+    const SolHirModule *hir = checker->hir;
+    size_t item_count = syntax->item_count;
+    *count = 0;
+    SolDefId *order = item_count == 0 ? NULL : malloc(item_count * sizeof(*order));
+    size_t *first = calloc(item_count + 1, sizeof(*first));
+    unsigned char *state = item_count == 0 ? NULL : calloc(item_count, 1);
+    SolDefId *stack = item_count == 0 ? NULL : malloc(item_count * sizeof(*stack));
+    size_t *cursor = item_count == 0 ? NULL : malloc(item_count * sizeof(*cursor));
+    SolDefId *targets = NULL;
+    bool ready = first != NULL
+        && (item_count == 0 || (order != NULL && state != NULL && stack != NULL
+            && cursor != NULL));
+    /* An edge runs from the owner of an expression to the function without
+       an effects clause that the expression names. */
+#define SOL_TYPE_ORDER_EDGE(expression, from, to) \
+    (hir->resolutions[expression].kind == SOL_RESOLUTION_DEFINITION \
+        && ((to) = hir->resolutions[expression].target) < item_count \
+        && syntax->items[to].kind == SOL_ITEM_FUNCTION \
+        && !syntax->items[to].has_effect_clause \
+        && ((from) = hir->expression_owners[expression]) < item_count \
+        && (from) != (to))
+    size_t edge_count = 0;
+    for (size_t index = 0; ready && index < syntax->expression_count; ++index) {
+        SolDefId from;
+        SolDefId to;
+        if (SOL_TYPE_ORDER_EDGE(index, from, to)) {
+            ++first[from + 1];
+            ++edge_count;
+        }
+    }
+    for (size_t index = 0; ready && index < item_count; ++index) {
+        first[index + 1] += first[index];
+    }
+    if (ready && edge_count != 0) {
+        targets = malloc(edge_count * sizeof(*targets));
+        ready = targets != NULL;
+    }
+    for (size_t index = 0; ready && index < item_count; ++index) cursor[index] = first[index];
+    for (size_t index = 0; ready && index < syntax->expression_count; ++index) {
+        SolDefId from;
+        SolDefId to;
+        if (SOL_TYPE_ORDER_EDGE(index, from, to)) targets[cursor[from]++] = to;
+    }
+#undef SOL_TYPE_ORDER_EDGE
+    for (size_t root = 0; ready && root < item_count; ++root) {
+        if (state[root] != 0) continue;
+        size_t depth = 0;
+        stack[depth] = root;
+        cursor[root] = first[root];
+        state[root] = 1;
+        for (;;) {
+            SolDefId node = stack[depth];
+            if (cursor[node] < first[node + 1]) {
+                SolDefId next = targets[cursor[node]++];
+                if (state[next] == 0) {
+                    state[next] = 1;
+                    cursor[next] = first[next];
+                    stack[++depth] = next;
+                }
+                continue;
+            }
+            state[node] = 2;
+            const SolSyntaxItem *item = &syntax->items[node];
+            if ((item->kind == SOL_ITEM_FUNCTION || item->kind == SOL_ITEM_TEST)
+                && item->body != SOL_AST_NONE) order[(*count)++] = node;
+            if (depth == 0) break;
+            --depth;
+        }
+    }
+    free(first);
+    free(state);
+    free(stack);
+    free(cursor);
+    free(targets);
+    if (!ready) {
+        checker->allocation_failed = true;
+        free(order);
+        *count = 0;
+        return NULL;
+    }
+    return order;
+}
+
+/* Checks the body of one function or test. */
+static void sol_type_function_body(SolTypeChecker *checker, SolDefId index) {
+    const SolSyntaxItem *item = &checker->syntax->items[index];
+    checker->current_definition = index;
+    checker->current_member = SOL_AST_NONE;
+    checker->current_trait_method = SOL_AST_NONE;
+    checker->expected_return = checker->types->definitions[index];
+    memset(checker->states, 0,
+        checker->syntax->expression_count * sizeof(*checker->states));
+    SolType body_type = sol_type_expression_expected(
+        checker, item->body, checker->expected_return
+    );
+    if (item->result_authority_parameter != SOL_AST_NONE
+        && body_type.kind != SOL_TYPE_NEVER
+        && !sol_type_provenance_is_singleton(
+            checker->types,
+            checker->types->expression_capability_origins[item->body],
+            item->result_authority_parameter
+        )) {
+        sol_type_error(
+            checker,
+            "SOL-AUTHORITY-001",
+            item->span,
+            "function result does not derive from the declared authority parameter"
+        );
+    }
+    if (body_type.kind != SOL_TYPE_NEVER
+        && !sol_type_assignable(
+            checker,
+            checker->expected_return,
+            body_type,
+            item->body
+        )) {
+        char message[160];
+        snprintf(
+            message,
+            sizeof(message),
+            item->kind == SOL_ITEM_TEST
+                ? "test body type mismatch: expected %s, found %s"
+                : "function body type mismatch: expected %s, found %s",
+            sol_type_name(checker->expected_return),
+            sol_type_name(body_type)
+        );
+        sol_type_error(checker, "SOL-TYPE-004", item->span, message);
+    }
+}
+
+/*
+ * Checks every function and test body, callee first, and leaves their
+ * diagnostics in source order after those reported since `phase_start`
+ * (the implementation method bodies, which are checked afterwards but
+ * reported first).
+ */
+static void sol_type_function_bodies(SolTypeChecker *checker) {
+    size_t item_count = checker->syntax->item_count;
+    size_t order_count = 0;
+    SolDefId *order = sol_type_function_order(checker, &order_count);
+    size_t *starts = item_count == 0 ? NULL : calloc(item_count, sizeof(*starts));
+    size_t *ends = item_count == 0 ? NULL : calloc(item_count, sizeof(*ends));
+    if (item_count != 0 && (starts == NULL || ends == NULL)) {
+        checker->allocation_failed = true;
+        order_count = 0;
+    }
+    size_t phase_start = checker->diagnostics->count;
+    for (size_t position = 0; position < order_count; ++position) {
+        SolDefId index = order[position];
+        if (!checker->syntax->items[index].has_effect_clause) {
+            checker->function_error_states[index] = SOL_FUNCTION_ERRORS_INFERRING;
+        }
+        starts[index] = checker->diagnostics->count;
+        sol_type_function_body(checker, index);
+        ends[index] = checker->diagnostics->count;
+        checker->function_error_states[index] = SOL_FUNCTION_ERRORS_KNOWN;
+    }
+    size_t phase_end = checker->diagnostics->count;
+    if (phase_end > phase_start && order_count != 0) {
+        SolDiagnostic *sorted = malloc((phase_end - phase_start) * sizeof(*sorted));
+        if (sorted == NULL) {
+            checker->allocation_failed = true;
+        } else {
+            size_t written = 0;
+            for (size_t index = 0; index < item_count; ++index) {
+                size_t length = ends[index] - starts[index];
+                if (length == 0) continue;
+                memcpy(sorted + written, checker->diagnostics->items + starts[index],
+                    length * sizeof(*sorted));
+                written += length;
+            }
+            if (written == phase_end - phase_start) {
+                memcpy(checker->diagnostics->items + phase_start, sorted,
+                    written * sizeof(*sorted));
+            }
+            free(sorted);
+        }
+    }
+    free(order);
+    free(starts);
+    free(ends);
+}
+
 bool sol_type_check(
     const SolSource *source,
     const SolSyntaxTree *syntax,
@@ -9101,8 +10477,13 @@ bool sol_type_check(
         .current_member = SOL_AST_NONE,
         .current_trait_method = SOL_AST_NONE,
         .negation = SOL_AST_NONE,
+        .try_call = SOL_AST_NONE,
+        .try_expression = SOL_AST_NONE,
     };
-    if (types->expressions != NULL || types->expression_capability_origins != NULL
+    if (types->expressions != NULL || types->error_types != NULL
+        || types->function_errors != NULL || types->member_errors != NULL
+        || types->trait_method_errors != NULL || types->expression_errors != NULL
+        || types->pattern_type_tests != NULL || types->expression_capability_origins != NULL
         || types->expression_operation_origins != NULL
         || types->locals != NULL || types->local_capability_origins != NULL
         || types->local_operation_origins != NULL || types->definitions != NULL
@@ -9152,12 +10533,14 @@ bool sol_type_check(
         sol_type_malformed(&checker);
         return false;
     }
-    if (!sol_type_validate(&checker) || !sol_type_allocate(&checker)) {
+    if (!sol_type_validate(&checker) || !sol_type_allocate(&checker)
+        || !sol_type_failure_prepare(&checker)) {
         if (!checker.malformed) {
             sol_type_malformed(&checker);
         }
         free(checker.states);
         free(checker.declared_states);
+        sol_type_failure_release(&checker);
         return false;
     }
 
@@ -9455,6 +10838,7 @@ bool sol_type_check(
             }
         }
     }
+    sol_type_declared_failures(&checker);
     for (size_t index = 0; index < syntax->item_count; ++index) {
         const SolSyntaxItem *item = &syntax->items[index];
         if (item->kind == SOL_ITEM_FUNCTION) {
@@ -9493,6 +10877,13 @@ bool sol_type_check(
             sol_type_from_id(&checker, member->return_type_id)
         );
     }
+    /* Function bodies are checked first, so that the errors a function
+       without an effects clause can fail with are known to the method bodies
+       that call it; their diagnostics are still reported after the methods'. */
+    size_t function_diagnostics = diagnostics->count;
+    sol_type_function_bodies(&checker);
+    size_t method_diagnostics = diagnostics->count;
+    checker.current_member = SOL_AST_NONE;
     for (size_t method_id = 0; method_id < syntax->trait_method_count; ++method_id) {
         const SolTraitMethod *method = &syntax->trait_methods[method_id];
         if (method->body == SOL_AST_NONE) continue;
@@ -9515,52 +10906,20 @@ bool sol_type_check(
                 "implementation method body type does not match its result type");
         }
     }
-    for (size_t index = 0; index < syntax->item_count; ++index) {
-        const SolSyntaxItem *item = &syntax->items[index];
-        if ((item->kind != SOL_ITEM_FUNCTION && item->kind != SOL_ITEM_TEST)
-            || item->body == SOL_AST_NONE) {
-            continue;
-        }
-        checker.current_definition = index;
-        checker.current_member = SOL_AST_NONE;
-        checker.current_trait_method = SOL_AST_NONE;
-        checker.expected_return = checker.types->definitions[index];
-        memset(checker.states, 0, syntax->expression_count * sizeof(*checker.states));
-        SolType body_type = sol_type_expression_expected(
-            &checker, item->body, checker.expected_return
-        );
-        if (item->result_authority_parameter != SOL_AST_NONE
-            && body_type.kind != SOL_TYPE_NEVER
-            && !sol_type_provenance_is_singleton(
-                checker.types,
-                checker.types->expression_capability_origins[item->body],
-                item->result_authority_parameter
-            )) {
-            sol_type_error(
-                &checker,
-                "SOL-AUTHORITY-001",
-                item->span,
-                "function result does not derive from the declared authority parameter"
-            );
-        }
-        if (body_type.kind != SOL_TYPE_NEVER
-            && !sol_type_assignable(
-                &checker,
-                checker.expected_return,
-                body_type,
-                item->body
-            )) {
-            char message[160];
-            snprintf(
-                message,
-                sizeof(message),
-                item->kind == SOL_ITEM_TEST
-                    ? "test body type mismatch: expected %s, found %s"
-                    : "function body type mismatch: expected %s, found %s",
-                sol_type_name(checker.expected_return),
-                sol_type_name(body_type)
-            );
-            sol_type_error(&checker, "SOL-TYPE-004", item->span, message);
+    if (diagnostics->count > method_diagnostics && method_diagnostics > function_diagnostics) {
+        size_t moved = diagnostics->count - method_diagnostics;
+        size_t kept = method_diagnostics - function_diagnostics;
+        SolDiagnostic *functions = malloc(kept * sizeof(*functions));
+        if (functions == NULL) {
+            checker.allocation_failed = true;
+        } else {
+            memcpy(functions, diagnostics->items + function_diagnostics,
+                kept * sizeof(*functions));
+            memmove(diagnostics->items + function_diagnostics,
+                diagnostics->items + method_diagnostics, moved * sizeof(*functions));
+            memcpy(diagnostics->items + function_diagnostics + moved, functions,
+                kept * sizeof(*functions));
+            free(functions);
         }
     }
     for (size_t member_id = 0; member_id < syntax->capability_member_count; ++member_id) {
@@ -9605,6 +10964,7 @@ bool sol_type_check(
             );
         }
     }
+    sol_type_settle_failures(&checker);
     sol_type_reject_recursive_generics(&checker);
     unsigned char *call_callees = calloc(syntax->expression_count, sizeof(*call_callees));
     if (syntax->expression_count != 0 && call_callees == NULL) {
@@ -9728,6 +11088,7 @@ bool sol_type_check(
 
     free(checker.states);
     free(checker.declared_states);
+    sol_type_failure_release(&checker);
     return !checker.allocation_failed
         && !checker.malformed
         && !diagnostics->allocation_failed;

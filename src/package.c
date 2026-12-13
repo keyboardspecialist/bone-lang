@@ -500,6 +500,14 @@ static void sol_package_relocate_expressions(
                     expression->as.propagated, offsets.expressions
                 );
                 break;
+            case SOL_EXPR_TRY:
+                expression->as.try_expr.call = sol_relocate_id(
+                    expression->as.try_expr.call, offsets.expressions
+                );
+                expression->as.try_expr.first_arm = sol_relocate_id(
+                    expression->as.try_expr.first_arm, offsets.match_arms
+                );
+                break;
             case SOL_EXPR_HANDLE:
                 expression->as.handle.effect_name = sol_relocate_span(
                     expression->as.handle.effect_name, base
@@ -601,6 +609,9 @@ static void sol_package_relocate_arenas(SolSyntaxTree *tree, SolArenaOffsets o, 
         } else if (entry->kind == SOL_STATEMENT_PANIC) {
             entry->as.panic_statement.message = sol_relocate_id(
                 entry->as.panic_statement.message, o.expressions);
+        } else if (entry->kind == SOL_STATEMENT_FAIL) {
+            entry->as.fail_statement.error = sol_relocate_id(
+                entry->as.fail_statement.error, o.expressions);
         } else if (entry->kind == SOL_STATEMENT_UNREACHABLE) {
             entry->as.unreachable_statement.proof = sol_relocate_id(
                 entry->as.unreachable_statement.proof, o.expressions);
@@ -714,6 +725,10 @@ static void sol_package_relocate_arenas(SolSyntaxTree *tree, SolArenaOffsets o, 
         );
         tree->effects[i].span = sol_relocate_span(tree->effects[i].span, base);
         tree->effects[i].next = sol_relocate_id(tree->effects[i].next, o.effects);
+        if (tree->effects[i].is_fails) {
+            tree->effects[i].error_type = sol_relocate_id(
+                tree->effects[i].error_type, o.types);
+        }
         tree->effects[i].owner += sol_package_effect_owner_offset(tree->effects[i].owner_kind, o);
     }
     for (size_t i = o.contract_clauses; i < tree->contract_clause_count; ++i) {
@@ -734,6 +749,9 @@ static void sol_package_relocate_arenas(SolSyntaxTree *tree, SolArenaOffsets o, 
         );
         tree->contract_conditions[i].expression = sol_relocate_id(
             tree->contract_conditions[i].expression, o.expressions
+        );
+        tree->contract_conditions[i].pattern = sol_relocate_id(
+            tree->contract_conditions[i].pattern, o.patterns
         );
         tree->contract_conditions[i].next = sol_relocate_id(
             tree->contract_conditions[i].next, o.contract_conditions

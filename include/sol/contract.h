@@ -26,8 +26,11 @@ typedef struct {
     size_t owner;
     SolContractClauseKind kind;
     SolContractOutcomeKind outcome;
+    /* The condition; SOL_AST_NONE for a `fails` line without `when`. */
     SolExprId predicate;
     SolType predicate_type;
+    /* The error pattern of a `fails` line; SOL_AST_NONE for other clauses. */
+    SolPatternId pattern;
     SolResultBinding result;
     SolSnapshotId first_snapshot;
     size_t snapshot_count;

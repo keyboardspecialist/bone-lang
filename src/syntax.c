@@ -194,7 +194,10 @@ static bool sol_structure_effects(
             || !sol_structure_span_valid(validator, current->span)
             || (current->has_argument
                 ? !sol_structure_name_valid(validator, current->argument)
-                : current->argument.start != current->argument.end)) return false;
+                : current->argument.start != current->argument.end)
+            || (current->is_fails
+                && (current->is_pure || !current->has_argument
+                    || current->error_type >= validator->tree->type_count))) return false;
         effect = current->next;
     }
     return true;
@@ -278,7 +281,7 @@ static bool sol_structure_statements(
         }
         validator->statements[statement] = 1;
         const SolStatement *current = &validator->tree->statements[statement];
-        if ((int)current->kind < 0 || current->kind > SOL_STATEMENT_REQUIRE
+        if ((int)current->kind < 0 || current->kind > SOL_STATEMENT_FAIL
             || !sol_structure_span_valid(validator, current->span)
             || ((current->kind == SOL_STATEMENT_REGION
                     || current->kind == SOL_STATEMENT_MODIFY
@@ -288,7 +291,8 @@ static bool sol_structure_statements(
                     || current->kind == SOL_STATEMENT_CONTINUE
                     || current->kind == SOL_STATEMENT_PANIC
                     || current->kind == SOL_STATEMENT_UNREACHABLE
-                    || current->kind == SOL_STATEMENT_REQUIRE)
+                    || current->kind == SOL_STATEMENT_REQUIRE
+                    || current->kind == SOL_STATEMENT_FAIL)
                 && context != SOL_EXPRESSION_CONTEXT_BODY)) return false;
         if ((current->kind == SOL_STATEMENT_LET
                 || current->kind == SOL_STATEMENT_VAR)
@@ -323,6 +327,9 @@ static bool sol_structure_statements(
                 break;
             case SOL_STATEMENT_PANIC:
                 value = current->as.panic_statement.message;
+                break;
+            case SOL_STATEMENT_FAIL:
+                value = current->as.fail_statement.error;
                 break;
             case SOL_STATEMENT_UNREACHABLE:
                 value = current->as.unreachable_statement.proof;
@@ -722,6 +729,27 @@ static bool sol_structure_expression(
                 depth + 1
             );
             break;
+        case SOL_EXPR_TRY:
+            valid = valid
+                && expression->as.try_expr.call < validator->tree->expression_count
+                && validator->tree->expressions[expression->as.try_expr.call].kind
+                    == SOL_EXPR_CALL
+                && (expression->as.try_expr.has_recover
+                    ? expression->as.try_expr.first_arm != SOL_AST_NONE
+                    : expression->as.try_expr.first_arm == SOL_AST_NONE)
+                && sol_structure_expression(
+                    validator,
+                    expression->as.try_expr.call,
+                    context,
+                    depth + 1
+                )
+                && sol_structure_arms(
+                    validator,
+                    expression->as.try_expr.first_arm,
+                    context,
+                    depth + 1
+                );
+            break;
         case SOL_EXPR_HANDLE:
             valid = valid
                 && sol_structure_name_valid(validator, expression->as.handle.effect_name)
@@ -779,14 +807,17 @@ static bool sol_structure_clause_list(
         }
         validator->clauses[clause] = 1;
         const SolContractClause *current = &validator->tree->contract_clauses[clause];
-        if ((int)current->kind < 0 || current->kind > SOL_CONTRACT_ENSURES
+        if ((int)current->kind < 0 || current->kind > SOL_CONTRACT_FAILS
             || current->owner_kind != owner_kind || current->owner != owner
+            || (current->kind == SOL_CONTRACT_FAILS
+                && owner_kind == SOL_CONTRACT_OWNER_TYPE)
             || !sol_structure_span_valid(validator, current->span)) {
             return false;
         }
-        SolExpressionContext context = current->kind == SOL_CONTRACT_REQUIRES
-            ? SOL_EXPRESSION_CONTEXT_REQUIRES
-            : SOL_EXPRESSION_CONTEXT_ENSURES;
+        /* A `fails` condition is evaluated on entry, like a precondition. */
+        SolExpressionContext context = current->kind == SOL_CONTRACT_ENSURES
+            ? SOL_EXPRESSION_CONTEXT_ENSURES
+            : SOL_EXPRESSION_CONTEXT_REQUIRES;
         SolContractConditionId condition = current->first_condition;
         while (condition != SOL_AST_NONE) {
             if (condition >= validator->tree->contract_condition_count
@@ -798,9 +829,22 @@ static bool sol_structure_clause_list(
                 = &validator->tree->contract_conditions[condition];
             if ((int)entry->outcome < 0 || entry->outcome > SOL_CONTRACT_OUTCOME_FAILURE
                 || entry->owner_clause != clause
-                || (current->kind == SOL_CONTRACT_REQUIRES
+                || (current->kind != SOL_CONTRACT_ENSURES
                     && entry->outcome != SOL_CONTRACT_OUTCOME_ALWAYS)
-                || !sol_structure_span_valid(validator, entry->span)
+                || !sol_structure_span_valid(validator, entry->span)) {
+                return false;
+            }
+            if (current->kind == SOL_CONTRACT_FAILS) {
+                /* An error pattern, then an optional `when` condition. */
+                if (!sol_structure_pattern(validator, entry->pattern, 0)
+                    || validator->tree->patterns[entry->pattern].span.start
+                        != entry->span.start
+                    || (entry->expression != SOL_AST_NONE
+                        && !sol_structure_expression(
+                            validator, entry->expression, context, 0))) {
+                    return false;
+                }
+            } else if (entry->pattern != SOL_AST_NONE
                 || !sol_structure_expression(
                     validator,
                     entry->expression,
