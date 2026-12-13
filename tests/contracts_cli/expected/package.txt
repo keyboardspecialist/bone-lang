@@ -1,0 +1,68 @@
+module contracts.layout
+
+public record Point {
+    x: Int64,
+    y: Int64,
+}
+
+public function shift(point: Point, dx: Int64) -> Point
+effects { pure }
+ensures { result.x == point.x + dx }
+
+module contracts.main
+
+capability Console {
+    function write(value: Text) -> ()
+    effects { console.write<Self> }
+}
+
+@entry
+public function launch(console: capability Console) -> Int64
+effects { console.write<console> }
+
+module contracts.orders
+
+/// A positive count of items, at most one thousand.
+public type Count = refined Int64 where self > 0 && self <= 1000
+
+/// Identifies an order; reached only through Line.
+type OrderId = distinct Int64
+
+record Line {
+    /// The order this line belongs to.
+    order: OrderId,
+    quantity: Int64,
+    price_cents: Int64,
+}
+
+public open enum Status {
+    pending,
+    settled,
+}
+
+public trait Priced {
+    function price(self: Self) -> Int64 effects { pure }
+}
+
+implementation Priced for Line {
+    function price(self: Self) -> Int64 effects { pure }
+}
+
+public function total<T: Priced>(item: T) -> Int64 effects { pure }
+
+/// Price of one line after a discount.
+@stable("contracts.line_total.v1")
+public function line_total(
+    line: Line,
+    discount_cents: Int64,
+) -> Int64
+effects { pure }
+requires {
+    line.quantity > 0
+    line.price_cents >= 0
+    discount_cents >= 0
+}
+ensures {
+    result >= 0
+    result <= line.quantity * line.price_cents
+}

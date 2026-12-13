@@ -70,6 +70,7 @@ The Wasm backend is optional and needs Binaryen and Wasmtime; see
 ./build/sol test examples/expense_policy         # run authored tests
 ./build/sol fmt --check tests/valid.sol          # canonical formatting
 ./build/sol effects tests/valid.sol              # effect summary
+./build/sol contracts examples/expense_policy    # declarations without bodies
 ./build/sol inspect tests/valid.sol              # JSON view of the checked program
 ```
 

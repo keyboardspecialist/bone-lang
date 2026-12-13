@@ -12,6 +12,7 @@ typedef struct SolInterpreterRequest SolInterpreterRequest;
 typedef struct SolInterpreterResult SolInterpreterResult;
 typedef struct SolInterpreterHostFailure SolInterpreterHostFailure;
 typedef struct SolHostRegistry SolHostRegistry;
+typedef struct SolContractView SolContractView;
 
 #define SOL_HOST_ROOT_LIMIT 64
 #define SOL_HOST_OPERATION_LIMIT 256
@@ -211,6 +212,16 @@ bool sol_compilation_diagnostics_render_json(
 bool sol_compilation_inspection_render(
     FILE *stream,
     const SolCompilationSession *session
+);
+/*
+ * Renders the compact contract view (see sol/contract_view.h) into an
+ * initialized view. Available only after a successful compile and before
+ * take_ir.
+ */
+bool sol_compilation_contract_view_render(
+    const SolCompilationSession *session,
+    bool all,
+    SolContractView *view
 );
 /* Borrowed from the session and valid until sol_compilation_free. */
 const char *sol_compilation_error(const SolCompilationSession *session);
