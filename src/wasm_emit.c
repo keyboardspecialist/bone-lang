@@ -607,6 +607,49 @@ static void emitter_free(SolWasmEmitter *emitter) {
     if (emitter->module != NULL) BinaryenModuleDispose(emitter->module);
 }
 
+/*
+ * Largest function, in Binaryen expressions, that -O3 inlines when it makes no
+ * calls. Binaryen's default (20) is just below the size of a checked
+ * arithmetic routine once its failure path is inlined into it, and inlining
+ * those routines is most of what optimizing buys.
+ */
+#define OPTIMIZE_INLINE_MAX_SIZE 40u
+
+/*
+ * Runs Binaryen's standard pipeline at -O3 without shrinking: -O3 is the level
+ * at which Binaryen inlines small call-free functions, and any shrink level
+ * turns that inlining off again. Binaryen's options are process-wide, so the
+ * ones that could change behavior are set explicitly. Traps stay observable
+ * (trapsNeverHappen off), so the stores of a failure to the exported globals
+ * are neither removed nor moved past its `unreachable`.
+ */
+static void optimize_module(SolWasmEmitter *emitter) {
+    BinaryenModuleRef module = emitter->module;
+    BinaryenSetOptimizeLevel(3);
+    BinaryenSetShrinkLevel(0);
+    BinaryenSetFlexibleInlineMaxSize(OPTIMIZE_INLINE_MAX_SIZE);
+    BinaryenSetTrapsNeverHappen(false);
+    BinaryenSetDebugInfo(false);
+    BinaryenModuleOptimize(module);
+    if (!BinaryenModuleValidate(module)) {
+        (void)sol_wasm_internal_error(emitter, "the optimized module failed validation");
+        return;
+    }
+    /*
+     * Inlining merges frames, so one function may now have more locals than
+     * any function had before. Budget each frame for the largest optimized
+     * function's locals on top of the largest unoptimized frame, which covers
+     * the operand stack of whatever was inlined.
+     */
+    size_t largest = 0;
+    BinaryenIndex count = BinaryenGetNumFunctions(module);
+    for (BinaryenIndex index = 0; index < count; ++index) {
+        size_t locals = BinaryenFunctionGetNumLocals(BinaryenGetFunctionByIndex(module, index));
+        if (locals > largest) largest = locals;
+    }
+    emitter->frame_slots += largest;
+}
+
 bool sol_wasm_emit(
     const SolWasmEmitRequest *request,
     SolWasmModule *output,
@@ -657,6 +700,7 @@ bool sol_wasm_emit(
     if (!emitter.failed && !BinaryenModuleValidate(emitter.module)) {
         (void)sol_wasm_internal_error(&emitter, "the generated module failed validation");
     }
+    if (!emitter.failed && request->optimize) optimize_module(&emitter);
     if (!emitter.failed) {
         BinaryenModuleAllocateAndWriteResult written
             = BinaryenModuleAllocateAndWrite(emitter.module, NULL);

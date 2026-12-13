@@ -7,6 +7,9 @@ Sol package plus the runs to make of it and what each run must print.
     run.py --sol build/sol            check `sol run` against the expectations
     run.py --sol build/sol --wasm     also require `sol run --wasm` to produce
                                       the same stdout, stderr and exit status
+    run.py --sol build/sol --wasm-optimized
+                                      the same for `sol run --wasm -O` (both
+                                      flags together check both modules)
     run.py --sol build/sol --update   rewrite the expectations from `sol run`
 
 case.json:
@@ -82,12 +85,15 @@ def load_unsupported():
         return {line for line in lines if line}
 
 
-def command(sol, case, run, wasm):
+# Back ends a run can be compared on: the flags they add after the command.
+WASM_MODES = {"wasm": ["--wasm"], "wasm -O": ["--wasm", "-O"]}
+
+
+def command(sol, case, run, mode):
     program = run.get("program", case.get("program", "."))
     path = case["name"] if program == "." else f"{case['name']}/{program}"
     argv = [sol, run.get("command", "run")]
-    if wasm:
-        argv.append("--wasm")
+    argv += WASM_MODES.get(mode, [])
     if run.get("json"):
         argv.append("--diagnostic-format=json")
     if "max_depth" in run:
@@ -102,9 +108,9 @@ def command(sol, case, run, wasm):
     return argv
 
 
-def execute(sol, case, run, wasm):
+def execute(sol, case, run, mode=None):
     try:
-        done = subprocess.run(command(sol, case, run, wasm), cwd=ROOT,
+        done = subprocess.run(command(sol, case, run, mode), cwd=ROOT,
                               stdin=subprocess.DEVNULL, capture_output=True,
                               timeout=TIMEOUT_SECONDS)
     except subprocess.TimeoutExpired:
@@ -182,29 +188,30 @@ def rejected_as_unsupported(outcome):
         UNSUPPORTED_CODE in outcome["stderr"] or UNSUPPORTED_CODE in outcome["stdout"])
 
 
-def check_case(sol, case, wasm, unsupported, update):
+def check_case(sol, case, modes, unsupported, update):
     """Returns a list of failure descriptions for one case."""
     failures = []
     rejected = 0
     for run in case["runs"]:
-        interpreted = execute(sol, case, run, wasm=False)
+        interpreted = execute(sol, case, run)
         if update:
             record(case, run, interpreted)
         else:
             want = expected(case, run)
             if want != interpreted:
                 failures.append(describe(f"{run['name']} (interpreter)", want, interpreted))
-        if not wasm or run.get("interpreter_only"):
+        if run.get("interpreter_only"):
             continue
-        compiled = execute(sol, case, run, wasm=True)
-        if compiled == interpreted:
-            continue
-        if unsupported and rejected_as_unsupported(compiled):
-            rejected += 1
-        else:
-            failures.append(describe(f"{run['name']} (wasm vs interpreter)",
-                                     interpreted, compiled))
-    if wasm and unsupported and rejected == 0 and not failures:
+        for mode in modes:
+            compiled = execute(sol, case, run, mode)
+            if compiled == interpreted:
+                continue
+            if unsupported and rejected_as_unsupported(compiled):
+                rejected += 1
+            else:
+                failures.append(describe(f"{run['name']} ({mode} vs interpreter)",
+                                         interpreted, compiled))
+    if modes and unsupported and rejected == 0 and not failures:
         failures.append("  listed in wasm-unsupported.txt but every run now matches the "
                         "interpreter; remove it from the list")
     if update:
@@ -217,6 +224,8 @@ def main():
     parser.add_argument("--sol", required=True, help="path to the sol executable")
     parser.add_argument("--wasm", action="store_true",
                         help="also compare `sol run --wasm` with the interpreter")
+    parser.add_argument("--wasm-optimized", action="store_true",
+                        help="also compare `sol run --wasm -O` with the interpreter")
     parser.add_argument("--update", action="store_true",
                         help="rewrite expectations from the interpreter's output")
     parser.add_argument("--jobs", type=int, default=os.cpu_count() or 1)
@@ -224,6 +233,8 @@ def main():
     options = parser.parse_args()
 
     sol = os.path.abspath(options.sol)
+    modes = [mode for mode, wanted in (("wasm", options.wasm),
+                                       ("wasm -O", options.wasm_optimized)) if wanted]
     cases = load_cases(options.cases)
     unsupported = load_unsupported()
     stale = unsupported - {case["name"] for case in load_cases([])}
@@ -233,7 +244,7 @@ def main():
 
     failed = 0
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, options.jobs)) as pool:
-        futures = [pool.submit(check_case, sol, case, options.wasm,
+        futures = [pool.submit(check_case, sol, case, modes,
                                case["name"] in unsupported, options.update)
                    for case in cases]
         for case, future in zip(cases, futures):
@@ -244,10 +255,10 @@ def main():
                 print("\n".join(failures))
 
     runs = sum(len(case["runs"]) for case in cases)
-    mode = "interpreter and wasm" if options.wasm else "interpreter"
+    mode = " and ".join(["interpreter", *modes])
     listed = sum(1 for case in cases if case["name"] in unsupported)
     summary = f"{len(cases) - failed}/{len(cases)} cases passed ({runs} runs, {mode})"
-    if options.wasm:
+    if modes:
         summary += f"; {listed} listed as unsupported by the Wasm backend"
     print(summary)
     return 1 if failed or not cases else 0

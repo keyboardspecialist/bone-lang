@@ -36,9 +36,9 @@ static void sol_print_usage(FILE *stream) {
         "       sol patch [--dry-run] <file.sol|package-directory> <patch-file|->\n"
         "       sol merge [--dry-run] <base> <ours> <theirs> -o <output-directory>\n"
         "       sol merge-file <base.sol> <ours.sol> <theirs.sol> [<path-label>]\n"
-        "       sol test [--wasm] [--diagnostic-format=human|json] [--max-steps=N] [--max-depth=N] <file.sol|package-directory>\n"
-        "       sol run [--wasm] [--diagnostic-format=human|json] [--max-steps=N] [--max-depth=N] [--config=KEY=VALUE | --i64=VALUE ...] <file.sol|package-directory> [-- arguments...]\n"
-        "       sol build <file.sol|package-directory> -o <out.wasm>\n"
+        "       sol test [--wasm [-O]] [--diagnostic-format=human|json] [--max-steps=N] [--max-depth=N] <file.sol|package-directory>\n"
+        "       sol run [--wasm [-O]] [--diagnostic-format=human|json] [--max-steps=N] [--max-depth=N] [--config=KEY=VALUE | --i64=VALUE ...] <file.sol|package-directory> [-- arguments...]\n"
+        "       sol build [-O] <file.sol|package-directory> -o <out.wasm>\n"
         "       sol fmt [--check|--stdout] <file.sol|package-directory>\n"
         "       sol --version\n",
         stream
@@ -774,6 +774,8 @@ typedef struct {
     bool json;
     /* Execute through the Wasm backend instead of the interpreter. */
     bool wasm;
+    /* With wasm: optimize the module (`-O`). */
+    bool optimize;
     const char **arguments;
     size_t argument_count;
     SolHostValue *argument_values;
@@ -1122,7 +1124,7 @@ static int sol_run_path(const char *path, bool json, SolRunHost *host,
     }
     SolWasmCliProgram *wasm_program = NULL;
     if (host->wasm && !sol_wasm_cli_compile(validated, json, limits->max_depth,
-            &wasm_program)) {
+            host->optimize, &wasm_program)) {
         sol_validated_ir_free(validated);
         return 1;
     }
@@ -1201,7 +1203,7 @@ static int sol_run_path(const char *path, bool json, SolRunHost *host,
 }
 
 static int sol_test_path(const char *path, bool json, const SolRunLimits *limits,
-    bool wasm) {
+    bool wasm, bool optimize) {
     SolCompilationSession *session = sol_compilation_create();
     if (session == NULL) {
         if (json) sol_render_cli_error(stdout, "infrastructure",
@@ -1244,7 +1246,7 @@ static int sol_test_path(const char *path, bool json, const SolRunLimits *limits
             "validated compilation result is unavailable");
     }
     SolWasmCliProgram *wasm_program = NULL;
-    if (wasm && !sol_wasm_cli_compile_tests(validated, json, limits->max_depth,
+    if (wasm && !sol_wasm_cli_compile_tests(validated, json, limits->max_depth, optimize,
             &wasm_program)) {
         sol_validated_ir_free(validated);
         return 1;
@@ -1324,8 +1326,9 @@ static int sol_test_path(const char *path, bool json, const SolRunLimits *limits
 
 typedef struct {
     bool testing;
-    /* For `sol test`: execute through the Wasm backend. */
+    /* For `sol test`: execute through the Wasm backend, optimized with `-O`. */
     bool wasm;
+    bool optimize;
     const char *path;
     bool json;
     SolRunHost *host;
@@ -1338,7 +1341,7 @@ typedef struct {
 static void *sol_run_task_main(void *opaque) {
     SolRunTask *task = opaque;
     task->result = task->testing
-        ? sol_test_path(task->path, task->json, task->limits, task->wasm)
+        ? sol_test_path(task->path, task->json, task->limits, task->wasm, task->optimize)
         : sol_run_path(task->path, task->json, task->host,
             task->scalars, task->scalar_count, task->limits);
     return NULL;
@@ -1692,6 +1695,7 @@ static int sol_main(int argc, char **argv) {
     if (strcmp(argv[1], "run") == 0) {
         bool json = false;
         bool wasm = false;
+        bool optimize = false;
         bool arguments_started = false;
         const char *path = NULL;
         const char *arguments[SOL_RUN_INPUT_LIMIT];
@@ -1734,6 +1738,8 @@ static int sol_main(int argc, char **argv) {
                 json = false;
             } else if (strcmp(current, "--wasm") == 0) {
                 wasm = true;
+            } else if (strcmp(current, "-O") == 0) {
+                optimize = true;
             } else if (strncmp(current, "--config=", 9) == 0) {
                 if (scalar_count != 0) {
                     fputs("sol: --i64 cannot be combined with --config\n", stderr);
@@ -1794,10 +1800,15 @@ static int sol_main(int argc, char **argv) {
             sol_print_usage(stderr);
             return 2;
         }
+        if (optimize && !wasm) {
+            fputs("sol: -O requires --wasm\n", stderr);
+            return 2;
+        }
         if (wasm && !sol_wasm_cli_enabled("run --wasm")) return 1;
         SolRunHost host = {
             .json = json,
             .wasm = wasm,
+            .optimize = optimize,
             .arguments = arguments,
             .argument_count = argument_count,
             .configuration = configuration,
@@ -1928,6 +1939,7 @@ static int sol_main(int argc, char **argv) {
 
     bool json = false;
     bool wasm = false;
+    bool optimize = false;
     const char *path = NULL;
     SolRunLimits limits = sol_run_default_limits();
     for (int index = 2; index < argc; ++index) {
@@ -1936,6 +1948,8 @@ static int sol_main(int argc, char **argv) {
         if (limit_option > 0) continue;
         if (testing && strcmp(argv[index], "--wasm") == 0) {
             wasm = true;
+        } else if (testing && strcmp(argv[index], "-O") == 0) {
+            optimize = true;
         } else if (strcmp(argv[index], "--diagnostic-format=json") == 0) {
             json = true;
         } else if (strcmp(argv[index], "--diagnostic-format=human") == 0) {
@@ -1956,9 +1970,14 @@ static int sol_main(int argc, char **argv) {
         return 2;
     }
     if (testing) {
+        if (optimize && !wasm) {
+            fputs("sol: -O requires --wasm\n", stderr);
+            return 2;
+        }
         if (wasm && !sol_wasm_cli_enabled("test --wasm")) return 1;
         SolRunTask task = {
-            .testing = true, .wasm = wasm, .path = path, .json = json, .limits = &limits,
+            .testing = true, .wasm = wasm, .optimize = optimize, .path = path, .json = json,
+            .limits = &limits,
         };
         return sol_run_task_execute(&task);
     }
