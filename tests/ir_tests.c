@@ -3553,7 +3553,8 @@ static void test_entrypoint_metadata_validation(void) {
         "capability Console {}\n"
         "@entry public function launch() -> Int64 effects { pure } { return 0 }\n"
         "public function other() -> Int64 effects { pure } { return 1 }\n"
-        "function value(input: Int64) -> Int64 { return input }\n"
+        "function value(input: Bool) -> Int64 { return match input { "
+        "true => 1 false => 0 } }\n"
         "function truth() -> Bool { return true }\n"));
     CHECK(sol_ir_validate(&compilation.ir, NULL));
 
