@@ -26,4 +26,4 @@ and [Wasm toolchain setup](wasm-toolchain.md).
 P4.4 still has runtime-check, cleanup and handler work. P4.5's host adapter and
 P5's reproducible `sol build` and differential conformance remain open.
 Formal BR1 validation and R06 are paused, not failed features.
-See [TODO](../TODO.md) for roadmap context.
+See the [roadmap](../ROADMAP.md).

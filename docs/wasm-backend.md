@@ -1,0 +1,141 @@
+# Wasm backend
+
+This is the design of the Sol → WebAssembly backend behind `sol build` and
+`sol run --wasm`. It replaces the earlier MIR-based emitters (`sol emit-wasm`),
+which remain in the tree only until this backend covers everything they did.
+
+## Principle
+
+The backend compiles the same typed IR (`SolIr`, `include/sol/ir.h`) that the
+reference interpreter (`src/interpreter.c`) executes, and mirrors the
+interpreter's structure construct by construct. The interpreter defines the
+semantics; the backend is correct when `sol run --wasm` and `sol run` produce
+the same stdout, stderr and exit status for every program. That equivalence is
+checked by the program corpus in `tests/programs/` (see `tests/README.md`).
+
+There is no intermediate IR between `SolIr` and Binaryen. Sol's control flow is
+structured (`if`, `match`, `while`, `loop`, `break`, `continue`, `return`,
+`?`), so it maps directly onto Wasm blocks and loops.
+
+```text
+source → check → SolIr ──► interpreter            (sol run, sol test)
+                    └────► src/wasm_emit*.c → Binaryen → module bytes
+                                               (sol build, sol run --wasm)
+```
+
+## Instances
+
+Generic callables are monomorphised. The unit of emission is an *instance*: a
+callable plus a concrete type-argument list. Emission starts from the entry
+point and follows calls with a worklist; each instance is emitted once. Trait
+method calls are resolved statically from the dispatch evidence recorded in the
+IR once type arguments are concrete. Unreachable callables are not emitted.
+
+## Values
+
+Every Sol value is one Wasm `i64`.
+
+| Sol type | Representation |
+| --- | --- |
+| `Int64` | the integer |
+| `Bool` | `0` or `1` |
+| `()` | `0` |
+| `Text` | pointer to `[length: i64][bytes…]` |
+| record, tuple | pointer to one 8-byte slot per field, in declaration order |
+| enum, `Option`, `Result` | pointer to `[tag: i64][payload slots…]`; the tag is the variant's ordinal in its declaration (`none`=0, `some`=1; `ok`=0, `err`=1) |
+| distinct, refined | the representation of the underlying type |
+| capability | opaque handle; entry capability parameters are numbered from 1 in parameter order |
+| function value | pointer to `[function-table index][bound receiver, if any]` |
+
+Heap objects are immutable once constructed, so copies, moves and shared
+borrows all pass the same `i64`. Mutation is expressed on locals:
+
+- `var` locals are Wasm locals.
+- Assigning through a place (`p.x = v`, `t.0 += 1`) rebuilds the objects along
+  the path and stores the new root in the local.
+- An `inout` argument is passed as a pointer to an 8-byte cell. The caller
+  stores the current value of the argument place in the cell, calls, then
+  assigns the cell's value back to the place. If the call fails, nothing is
+  written back because the whole entry call is abandoned.
+
+Equality is structural and type-directed: the backend emits one comparison
+helper per concrete type on demand.
+
+## Memory
+
+The module defines and exports one linear memory, `memory`. Allocation is a
+bump pointer; nothing is freed during an entry call, and the heap is reset at
+the start of each exported entry call. Static data (text literals) lives below
+the heap base. `sol_alloc(size: i64) -> i64` is exported so a host can build
+values (for example a `Text` result) in guest memory. Exhausting the configured
+maximum memory is a runtime failure, not a trap without a code.
+
+This is deliberately simple. Reclaiming memory inside a long-running entry call
+is future work; ownership information in the IR makes that possible without a
+tracing collector.
+
+## Functions and calls
+
+Each instance becomes one Wasm function taking and returning `i64` values
+(result `i64` even for `()`), with parameters in declaration order (receiver
+first for methods). The body is compiled inside a result block so `return` and
+`?` branch to a single epilogue where postconditions are checked.
+
+Contracts follow the interpreter: `requires` is checked on entry, `old(...)`
+snapshots are captured after preconditions pass, `ensures` is checked on every
+normal exit, and a refined type's predicate is checked at construction.
+`invariant` and `decreases` are not executed.
+
+Function values and callbacks are called through the function table with
+`call_indirect`.
+
+## Failures
+
+A runtime failure (integer overflow, division by zero, `panic`, a failed
+`require`/`ensures`/refinement, an unmatched `match`, reaching `unreachable`,
+call depth or memory limit) abandons the entry call:
+
+1. the module stores the failure in exported mutable globals —
+   `sol_failure_code` (`i32`, the numeric value of the corresponding
+   `SolInterpreterCode`), `sol_failure_span_start` and `sol_failure_span_end`
+   (`i32`, byte offsets in the aggregated package source) and
+   `sol_failure_message` (`i64`, a `Text` pointer or `0`);
+2. it executes `unreachable`.
+
+The host sees a trap, reads the globals, and reports the failure. The instance
+stays usable: the next entry call resets the heap and the failure globals.
+`sol run --wasm` renders the failure through the same code as `sol run`, so the
+message, location and exit status are identical.
+
+A call-depth counter in a global gives a deterministic `CALL_DEPTH_LIMIT`
+failure before the engine's own stack overflows. Step limits are enforced by
+the host with engine fuel when `--max-steps` is given; they are not compiled
+into the module.
+
+## Host interface
+
+A capability operation invoked on a host-provided capability becomes an import
+in module `sol`, named `<Capability>.<operation>`, taking the capability handle
+followed by the operation's arguments and returning its result, all as `i64`
+in the representation above. Only operations that are actually reachable are
+imported, so a pure program has no imports.
+
+The entry point is exported under its Sol name (for example `launch`). Scalar
+parameters are passed directly; capability parameters receive their handles.
+A lexical handler installs a provider for one operation and root for the
+dynamic extent of its body; operation calls consult installed handlers before
+falling back to the import.
+
+`sol run --wasm` supplies the same host profile as the interpreter: `Console.write`,
+`Arguments.count`, `Arguments.get` and `Configuration.read`.
+
+## Commands
+
+- `sol build <file.sol|package-directory> -o <out.wasm>` writes the module.
+- `sol run --wasm …` compiles in memory and executes with the built-in host;
+  it accepts the same arguments as `sol run`.
+- `sol test --wasm …` runs authored tests through the backend.
+
+The backend is available when the compiler is built with
+`SOL_ENABLE_WASM_BACKEND=ON` (Binaryen builds the module, Wasmtime executes it;
+see [wasm-toolchain.md](wasm-toolchain.md)).
