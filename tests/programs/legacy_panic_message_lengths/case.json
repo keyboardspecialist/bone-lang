@@ -1,0 +1,40 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "short",
+      "program": "short.sol",
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] legacy_panic_message_lengths/short.sol:5:5: represented terminal panic\n"
+    },
+    {
+      "name": "empty",
+      "program": "empty.sol",
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] legacy_panic_message_lengths/empty.sol:5:5: \n"
+    },
+    {
+      "name": "length_191",
+      "program": "length_191.sol",
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] legacy_panic_message_lengths/length_191.sol:5:5: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+    },
+    {
+      "name": "length_192",
+      "program": "length_192.sol",
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] legacy_panic_message_lengths/length_192.sol:5:5: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n"
+    },
+    {
+      "name": "multibyte_192",
+      "program": "multibyte_192.sol",
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] legacy_panic_message_lengths/multibyte_192.sol:5:5: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\\xc3\n"
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "default",
+      "status": 1,
+      "stdout": "",
+      "stderr": "legacy_entry_bool_parameter_rejected/main.sol:2:1: error[SOL-ENTRY-003]: entrypoint must take owned root capabilities and return () or Int64, or take one or two owned Int64 values and return Int64\n"
+    }
+  ]
+}

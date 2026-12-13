@@ -1,0 +1,26 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "negative_branch",
+      "i64": [-1],
+      "status": 0,
+      "stdout": "42\n",
+      "stderr": ""
+    },
+    {
+      "name": "reassigning_branch",
+      "i64": [2],
+      "status": 0,
+      "stdout": "84\n",
+      "stderr": ""
+    },
+    {
+      "name": "zero_divisor",
+      "i64": [4],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] legacy_compound_divide_branch_rhs/main.sol:6:5: integer division by zero\n"
+    }
+  ]
+}

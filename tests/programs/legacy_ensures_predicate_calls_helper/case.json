@@ -1,0 +1,61 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "main",
+      "program": "main.sol",
+      "status": 5,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "caller_requires",
+      "program": "caller_requires.sol",
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] legacy_ensures_predicate_calls_helper/caller_requires.sol:21:12: requires contract was not satisfied\n"
+    },
+    {
+      "name": "caller_false",
+      "program": "caller_false.sol",
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] legacy_ensures_predicate_calls_helper/caller_false.sol:23:5: ensures contract was not satisfied\n"
+    },
+    {
+      "name": "callee_requires",
+      "program": "callee_requires.sol",
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] legacy_ensures_predicate_calls_helper/callee_requires.sol:10:12: requires contract was not satisfied\n"
+    },
+    {
+      "name": "callee_arithmetic",
+      "program": "callee_arithmetic.sol",
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] legacy_ensures_predicate_calls_helper/callee_arithmetic.sol:6:12: integer division by zero\n"
+    },
+    {
+      "name": "callee_ensures",
+      "program": "callee_ensures.sol",
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] legacy_ensures_predicate_calls_helper/callee_ensures.sol:11:11: ensures contract was not satisfied\n"
+    },
+    {
+      "name": "old_false",
+      "program": "old_false.sol",
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] legacy_ensures_predicate_calls_helper/old_false.sol:32:11: ensures contract was not satisfied\n"
+    },
+    {
+      "name": "old_callee_arithmetic",
+      "program": "old_callee_arithmetic.sol",
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] legacy_ensures_predicate_calls_helper/old_callee_arithmetic.sol:6:12: integer division by zero\n"
+    }
+  ]
+}

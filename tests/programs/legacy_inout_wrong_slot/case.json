@@ -1,0 +1,26 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "nine",
+      "i64": [9],
+      "status": 0,
+      "stdout": "10\n",
+      "stderr": ""
+    },
+    {
+      "name": "zero",
+      "i64": [0],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] legacy_inout_wrong_slot/main.sol:2:83: requires contract was not satisfied\n"
+    },
+    {
+      "name": "one",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] legacy_inout_wrong_slot/main.sol:2:105: ensures contract was not satisfied\n"
+    }
+  ]
+}

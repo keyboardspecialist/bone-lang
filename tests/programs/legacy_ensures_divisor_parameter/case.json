@@ -1,0 +1,47 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "holds",
+      "program": "holds.sol",
+      "status": 4,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "divides_by_zero_false",
+      "program": "divides_by_zero_false.sol",
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] legacy_ensures_divisor_parameter/divides_by_zero_false.sol:3:11: integer division by zero\n"
+    },
+    {
+      "name": "divides_by_zero_true",
+      "program": "divides_by_zero_true.sol",
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] legacy_ensures_divisor_parameter/divides_by_zero_true.sol:3:11: integer division by zero\n"
+    },
+    {
+      "name": "false_positive_divisor",
+      "program": "false_positive_divisor.sol",
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] legacy_ensures_divisor_parameter/false_positive_divisor.sol:3:11: ensures contract was not satisfied\n"
+    },
+    {
+      "name": "false_negative_divisor",
+      "program": "false_negative_divisor.sol",
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] legacy_ensures_divisor_parameter/false_negative_divisor.sol:3:11: ensures contract was not satisfied\n"
+    },
+    {
+      "name": "negative_over_negative",
+      "program": "negative_over_negative.sol",
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: application error [SOL-RUN-002] legacy_ensures_divisor_parameter/negative_over_negative.sol: entrypoint Int64 result is outside 0 through 255\n"
+    }
+  ]
+}

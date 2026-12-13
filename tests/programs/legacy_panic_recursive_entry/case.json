@@ -1,0 +1,12 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "three",
+      "i64": [3],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] legacy_panic_recursive_entry/main.sol:5:17: bottom\n"
+    }
+  ]
+}

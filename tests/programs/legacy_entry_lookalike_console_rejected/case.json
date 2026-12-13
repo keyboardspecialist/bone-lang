@@ -1,0 +1,11 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "default",
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: application error [SOL-RUN-003] legacy_entry_lookalike_console_rejected/main.sol: entrypoint host operation 'write' is not allowed\n"
+    }
+  ]
+}

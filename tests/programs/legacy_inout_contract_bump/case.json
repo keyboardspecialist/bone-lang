@@ -1,0 +1,40 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "nine",
+      "i64": [9],
+      "status": 0,
+      "stdout": "10\n",
+      "stderr": ""
+    },
+    {
+      "name": "ten",
+      "i64": [10],
+      "status": 0,
+      "stdout": "11\n",
+      "stderr": ""
+    },
+    {
+      "name": "requires_violated",
+      "i64": [0],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] legacy_inout_contract_bump/main.sol:4:16: requires contract was not satisfied\n"
+    },
+    {
+      "name": "ensures_violated",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] legacy_inout_contract_bump/main.sol:5:15: ensures contract was not satisfied\n"
+    },
+    {
+      "name": "overflow",
+      "i64": [9223372036854775807],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] legacy_inout_contract_bump/main.sol:6:13: checked Int64 arithmetic overflow\n"
+    }
+  ]
+}

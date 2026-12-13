@@ -1,0 +1,19 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "negative",
+      "program": "negative.sol",
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: application error [SOL-RUN-002] legacy_constant_multiply_signed/negative.sol: entrypoint Int64 result is outside 0 through 255\n"
+    },
+    {
+      "name": "zero",
+      "program": "zero.sol",
+      "status": 0,
+      "stdout": "",
+      "stderr": ""
+    }
+  ]
+}

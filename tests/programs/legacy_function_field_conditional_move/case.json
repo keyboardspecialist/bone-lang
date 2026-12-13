@@ -1,0 +1,19 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "moved",
+      "program": "moved.sol",
+      "status": 42,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "kept",
+      "program": "kept.sol",
+      "status": 42,
+      "stdout": "",
+      "stderr": ""
+    }
+  ]
+}

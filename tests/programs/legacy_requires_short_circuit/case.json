@@ -1,0 +1,19 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "main",
+      "program": "main.sol",
+      "status": 42,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "fail",
+      "program": "fail.sol",
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] legacy_requires_short_circuit/fail.sol:9:61: requires contract was not satisfied\n"
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "satisfied",
+      "program": "satisfied.sol",
+      "status": 42,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "violated",
+      "program": "violated.sol",
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] legacy_ensures_result_equality/violated.sol:4:62: ensures contract was not satisfied\n"
+    }
+  ]
+}

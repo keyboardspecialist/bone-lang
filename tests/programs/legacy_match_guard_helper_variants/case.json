@@ -1,0 +1,19 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "identity_input",
+      "program": "identity_input.sol",
+      "status": 42,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "compound_guard_input",
+      "program": "compound_guard_input.sol",
+      "status": 42,
+      "stdout": "",
+      "stderr": ""
+    }
+  ]
+}

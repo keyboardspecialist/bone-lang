@@ -1,0 +1,26 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "divides",
+      "i64": [100, 4],
+      "status": 0,
+      "stdout": "25\n",
+      "stderr": ""
+    },
+    {
+      "name": "zero_units",
+      "i64": [100, 0],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-REACHED-UNREACHABLE] legacy_guard_if_lookalike/main.sol:3:125: execution reached an unreachable statement\n"
+    },
+    {
+      "name": "zero_total",
+      "i64": [0, 4],
+      "status": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    }
+  ]
+}

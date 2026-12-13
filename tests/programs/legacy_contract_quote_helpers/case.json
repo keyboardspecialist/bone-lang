@@ -1,0 +1,33 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "quoted",
+      "i64": [100, 4],
+      "status": 0,
+      "stdout": "30\n",
+      "stderr": ""
+    },
+    {
+      "name": "one_hour_violates_ensures",
+      "i64": [100, 1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] legacy_contract_quote_helpers/main.sol:15:11: ensures contract was not satisfied\n"
+    },
+    {
+      "name": "zero_hours",
+      "i64": [100, 0],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] legacy_contract_quote_helpers/main.sol:4:12: integer division by zero\n"
+    },
+    {
+      "name": "requires_violated",
+      "i64": [5, 10],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] legacy_contract_quote_helpers/main.sol:14:12: requires contract was not satisfied\n"
+    }
+  ]
+}

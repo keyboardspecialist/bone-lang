@@ -1,0 +1,11 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "default",
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-CALL-DEPTH-LIMIT] legacy_call_self_recursion_depth_limit/main.sol:4:12: call depth limit exceeded\n"
+    }
+  ]
+}
