@@ -247,6 +247,15 @@ Left over:
   checker marked the use as a move, and the IR records that per use
   (`local_use`), with a validator that re-runs the analysis. Under value
   semantics the interpreter could always copy and the field could go.
+- `sol contracts --all` does not show the inferred effect row of a private
+  function, which `sol effects` did; the row of every declared signature is
+  shown.
+- Capability provenance that remains, because declared capabilities still
+  need it: the origin of each capability and bound operation (sets of entry
+  parameters, joined across `if`/`match` and tuples), wrapper sources,
+  `authority { result derives_from p }`, and the copies of these checks in
+  the effect checker and the IR validator. A capability read back out of a
+  record field has no known origin, so its operations cannot be called.
 
 ### 8. Remaining language friction
 

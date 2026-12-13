@@ -7727,9 +7727,7 @@ static SolType sol_type_record(SolTypeChecker *checker, const SolExpr *record) {
 }
 
 /* A pattern binding carries no authority provenance, so it may not hold a
-   function or capability. A type parameter (or Self) is taken to stand for
-   neither: a value of such a type is tracked no further in a `let`, and a
-   capability reached through one has no known authority to use. */
+   function or capability. A type parameter (or Self) stands for data. */
 static bool sol_type_pattern_binding_safe(SolTypeChecker *checker, SolType type) {
     if (type.kind == SOL_TYPE_FUNCTION || type.kind == SOL_TYPE_FUNCTION_SIGNATURE
         || type.kind == SOL_TYPE_CAPABILITY_OPERATION) return false;
