@@ -1,5 +1,4 @@
 module demo.main
-edition 2027
 
 use core.Text
 

@@ -812,9 +812,6 @@ static bool sol_package_parse_file(
     file->import_count = local.import_count;
     file->item_start = offsets.items;
     file->item_count = local.item_count;
-    if (file == package->files) {
-        package->syntax.edition = local.edition;
-    }
     if (complete) complete = sol_package_append_tree(&package->syntax, &local);
     if (complete) {
         sol_package_relocate_items(&package->syntax, &local, offsets, file->aggregate_start);

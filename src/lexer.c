@@ -13,7 +13,6 @@ typedef struct {
 
 static const SolKeyword SOL_KEYWORDS[] = {
     {"module", SOL_TOKEN_MODULE},
-    {"edition", SOL_TOKEN_EDITION},
     {"use", SOL_TOKEN_USE},
     {"public", SOL_TOKEN_PUBLIC},
     {"private", SOL_TOKEN_PRIVATE},
@@ -466,7 +465,7 @@ bool sol_negated_integer_literal_value(
 const char *sol_token_kind_name(SolTokenKind kind) {
     static const char *names[] = {
         "end of file", "invalid token", "whitespace", "newline", "line comment",
-        "block comment", "identifier", "integer", "string", "module", "edition",
+        "block comment", "identifier", "integer", "string", "module",
         "use", "public", "private", "record", "enum", "type", "distinct", "refined", "where", "capability",
         "trait", "implementation", "for", "function", "borrow", "inout", "test", "effects", "requires", "ensures", "pure", "require", "panic", "unreachable", "because", "let", "var", "return", "region", "modify",
         "if", "else", "match", "handle", "with", "true", "false", "loop", "while", "invariant", "decreases", "break", "continue",

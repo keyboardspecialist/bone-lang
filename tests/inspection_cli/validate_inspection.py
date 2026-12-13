@@ -368,9 +368,8 @@ def validate(path, schema_path, require_generic, require_tuple, require_patterns
     assert data["schema"] == "sol.inspection" and data["version"] == 3
     require_object(data["producer"], ["name", "version"], "producer")
     assert data["producer"]["name"] == "sol"
-    require_object(data["package"], ["kind", "edition", "fileCount"], "package")
+    require_object(data["package"], ["kind", "fileCount"], "package")
     assert data["package"]["kind"] in ("file", "directory")
-    assert isinstance(data["package"]["edition"], int) and data["package"]["edition"] >= 0
 
     artifacts = data["artifacts"]
     require_object(artifacts, ARTIFACT_TAGS, "artifacts")

@@ -2594,6 +2594,26 @@ static void test_open_enum_removed(void) {
     free_compilation(&compilation);
 }
 
+static void test_edition_removed(void) {
+    static const char edition_line[] =
+        "module edition_line\n"
+        "edition 2027\n"
+        "function zero() -> Int64 { return 0 }\n";
+    TestCompilation compilation;
+    CHECK(compile_source(&compilation, edition_line));
+    CHECK(has_diagnostic(&compilation, "SOL-PARSE-003"));
+    CHECK(!has_diagnostic(&compilation, "SOL-INTERNAL-003"));
+    free_compilation(&compilation);
+
+    static const char identifier[] =
+        "module edition_identifier\n"
+        "function edition(edition: Int64) -> Int64 { let next = edition + 1 return next }\n"
+        "function use_it() -> Int64 { return edition(2027) }\n";
+    CHECK(compile_source(&compilation, identifier));
+    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
+    free_compilation(&compilation);
+}
+
 int main(void) {
     test_tuple_types_expressions_and_projections();
     test_exact_callable_field_restore();
@@ -2666,6 +2686,7 @@ int main(void) {
     test_bounded_mutation_types();
     test_mutable_local_types_and_targets();
     test_open_enum_removed();
+    test_edition_removed();
     if (failures != 0) {
         fprintf(stderr, "%d type-checking test failure(s)\n", failures);
         return 1;

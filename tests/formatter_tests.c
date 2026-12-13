@@ -66,7 +66,6 @@ static void check_second_pass(const SolFormatted *first) {
 static void test_golden_formatting(void) {
     static const char source_text[] =
         "\tmodule\t demo.main  \r\n"
-        "edition\t2027\t \r\n"
         "\r\n\r\n"
         "use\tcore.Text \r\n"
         "\r\n\r\n\r\n"
@@ -85,7 +84,6 @@ static void test_golden_formatting(void) {
         "}\t  ";
     static const char expected[] =
         "module demo.main\n"
-        "edition 2027\n"
         "\n"
         "use core.Text\n"
         "\n"

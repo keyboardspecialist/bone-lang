@@ -4176,22 +4176,6 @@ static void sol_parser_header(SolParser *parser) {
         sol_parser_path(parser, &parser->tree->module_name, "expected a module path");
     }
 
-    parser->tree->edition = 2027;
-    if (sol_parser_match(parser, SOL_TOKEN_EDITION)) {
-        SolToken edition = sol_parser_current(parser);
-        if (sol_parser_expect(parser, SOL_TOKEN_INTEGER, "expected an edition number")) {
-            if (!sol_token_text_equal(parser->source, edition, "2027")) {
-                sol_diagnostics_add(
-                    parser->diagnostics,
-                    "SOL-PARSE-005",
-                    SOL_SEVERITY_ERROR,
-                    edition.span,
-                    "unsupported edition; this compiler supports edition 2027"
-                );
-            }
-        }
-    }
-
     while (sol_parser_match(parser, SOL_TOKEN_USE)) {
         SolToken first = sol_parser_current(parser);
         SolSpan path;

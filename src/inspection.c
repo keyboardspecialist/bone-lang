@@ -369,8 +369,7 @@ static void sol_inspection_base64(
 
 static void sol_inspection_syntax(SolInspector *inspector) {
     SolInspectionBuffer *out = inspector->output;
-    sol_inspection_text(out, "\"syntax\":{\"schema\":\"sol.inspection.syntax\",\"version\":3,\"edition\":");
-    sol_inspection_format(out, "%u,\"files\":[", inspector->syntax->edition);
+    sol_inspection_text(out, "\"syntax\":{\"schema\":\"sol.inspection.syntax\",\"version\":3,\"files\":[");
     /* The package's own files, then the standard prelude compiled with them. */
     size_t file_count = inspector->package->is_directory ? inspector->package->file_count : 1;
     size_t listed = file_count + (inspector->package->has_prelude ? 1u : 0u);
@@ -1967,8 +1966,8 @@ bool sol_inspection_render(
     sol_inspection_text(&output, "{\"schema\":\"sol.inspection\",\"version\":3,"
         "\"producer\":{\"name\":\"sol\",\"version\":\"0.1.0-dev\"},\"package\":{\"kind\":");
     sol_inspection_string(&output, package->is_directory ? "directory" : "file");
-    sol_inspection_format(&output, ",\"edition\":%u,\"fileCount\":%zu},\"artifacts\":{",
-        package->syntax.edition, package->is_directory ? package->file_count : (size_t)1);
+    sol_inspection_format(&output, ",\"fileCount\":%zu},\"artifacts\":{",
+        package->is_directory ? package->file_count : (size_t)1);
     sol_inspection_syntax(&inspector); sol_inspection_text(&output, ",");
     sol_inspection_hir(&inspector); sol_inspection_text(&output, ",");
     sol_inspection_types(&inspector); sol_inspection_text(&output, ",");
