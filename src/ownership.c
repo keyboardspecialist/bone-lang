@@ -156,7 +156,8 @@ static bool type_copyable(
     nested[depth] = type->definition;
     CopyEnvironment inner = {
         .owner = type->definition,
-        .arguments = ir->type_ids + type->argument_offset,
+        .arguments = type->argument_count == 0 ? NULL
+            : ir->type_ids + type->argument_offset,
         .count = type->argument_count,
         .outer = environment,
     };
