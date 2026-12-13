@@ -27,7 +27,7 @@ v0.1 is done when:
 | # | Step | Status |
 | --- | --- | --- |
 | 1 | Reset the repository | done |
-| 2 | Simplify tests and build | in progress |
+| 2 | Simplify tests and build | done |
 | 3 | Fix front-end bugs and friction | done |
 | 4 | Wasm backend from the typed IR | in progress |
 | 5 | Retire the old pipeline | after 4 |
@@ -43,16 +43,25 @@ Work happens on `v0.1-dev`, branched from `master`. The handoff notes, status
 snapshots, execution ledger and historical PDFs are gone; `AGENTS.md`, the
 README and this plan replace them. The GitHub remote is configured as `origin`.
 
-### 2. Simplify tests and build
+### 2. Simplify tests and build — done
 
-- Remove the Python test supervisor, its self-tests and the audit runner; tests
-  are plain CTest tests with timeouts.
-- Label tests `unit`, `cli`, `wasm`, and `slow` for the heavy legacy suites.
-  `ctest -LE slow` is the everyday command and must be green.
-- Build the shipped `sol` without test hooks; tests link a hooks-enabled
+- The Python test supervisor, its self-tests and the audit runner are gone;
+  tests are plain CTest tests with timeouts.
+- Tests are labeled `unit`, `cli`, `wasm`, and `slow` for the heavy legacy
+  suites. `ctest -LE slow` is the everyday command: about 7 s in the default
+  build and 13 s in the Wasm build.
+- The shipped `sol` is built without test hooks; tests link a hooks-enabled
   variant of the library.
-- CI: default and sanitizer jobs on Linux, a default job on macOS, a
-  Wasm-enabled job, and a nightly job for `slow`.
+- CI runs default and sanitizer jobs on Linux, a default job and a Wasm job on
+  macOS, and a nightly job for `slow`. The workflows have not run on GitHub
+  yet.
+
+Left over:
+
+- A Linux Wasm CI job. The Linux Binaryen release ships only a static C++
+  library, which the C-only link cannot use yet.
+- A Wasm-enabled `sol` spends about 0.13 s per launch loading Binaryen and
+  Wasmtime, even for commands that do not use them. Load them on demand.
 
 ### 3. Fix front-end bugs and friction — done
 
