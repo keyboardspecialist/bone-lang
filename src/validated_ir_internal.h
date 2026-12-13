@@ -21,6 +21,10 @@ SolCompilationOutcome sol_compilation_compile_run_i64_path(
     SolCompilationSession *session, const char *path);
 bool sol_validated_ir_interpret_run_i64(const SolValidatedIr *validated,
     const int64_t *values, size_t count, SolInterpreterResult *result);
+/* As above, taking only limits and stack_bytes from budget when it is not NULL. */
+bool sol_validated_ir_interpret_run_i64_limited(const SolValidatedIr *validated,
+    const int64_t *values, size_t count, const SolInterpreterRequest *budget,
+    SolInterpreterResult *result);
 bool sol_ir_entry_is_owned_i64_scalars(const SolIr *ir, SolIrCallableId callable);
 
 #endif

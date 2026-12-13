@@ -171,7 +171,7 @@ set(scalar_panic_path "${FIXTURE_DIR}/scalar_panic.sol")
 string(REPLACE "\\" "\\\\" scalar_panic_json_path "${scalar_panic_path}")
 string(REPLACE "\"" "\\\"" scalar_panic_json_path "${scalar_panic_json_path}")
 if(NOT scalar_panic_failure_output STREQUAL ""
-    OR NOT scalar_panic_failure_error STREQUAL "sol: runtime error [SOL-RUNTIME-PANIC] ${scalar_panic_path}:149: units must be positive\n"
+    OR NOT scalar_panic_failure_error STREQUAL "sol: runtime error [SOL-RUNTIME-PANIC] ${scalar_panic_path}:5:30: units must be positive\n"
     OR NOT scalar_panic_failure_json_error STREQUAL ""
     OR NOT scalar_panic_failure_json_output STREQUAL "{\"schema\":\"sol.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"SOL-RUNTIME-PANIC\",\"message\":\"units must be positive\",\"path\":\"${scalar_panic_json_path}\",\"offset\":149}}\n")
     message(FATAL_ERROR "scalar panic failure mismatch: ${scalar_panic_failure_output}${scalar_panic_failure_error} ${scalar_panic_failure_json_output}${scalar_panic_failure_json_error}")

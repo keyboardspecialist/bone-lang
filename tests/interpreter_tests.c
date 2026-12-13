@@ -243,7 +243,37 @@ static void test_primitives_control_and_lifetime(void) {
         SOL_INTERPRETER_CONTRACTS_IGNORE, (SolInterpreterLimits){0},
         NULL, NULL, &result));
     CHECK(result.diagnostic.code == SOL_INTERPRETER_DIVISION_BY_ZERO);
+    CHECK(result.diagnostic.line == 14 && result.diagnostic.column == 35);
+    CHECK(result.diagnostic.file_offset
+        == (size_t)(strstr(compilation.ir.source_bytes, "1 / 0 }")
+            - compilation.ir.source_bytes));
     sol_interpreter_result_free(&result);
+
+    /* A native stack budget ends runaway recursion with a diagnostic even when
+       the nominal call depth limit is far beyond what the C stack can hold. */
+    sol_interpreter_value_int64(&argument, 100000000);
+    SolInterpreterRequest budgeted;
+    memset(&budgeted, 0, sizeof(budgeted));
+    budgeted.ir = &compilation.ir;
+    budgeted.callable = callable(&compilation.ir, "recurse");
+    budgeted.definition = SOL_IR_NONE;
+    budgeted.arguments = &argument;
+    budgeted.argument_count = 1;
+    budgeted.limits = (SolInterpreterLimits){
+        1000000000, 100000000, 1000000000, 1000, 10};
+    budgeted.stack_bytes = 256 * 1024;
+    CHECK(!sol_interpret(&budgeted, &result));
+    CHECK(result.diagnostic.code == SOL_INTERPRETER_CALL_DEPTH_LIMIT);
+    CHECK(strcmp(result.diagnostic.message, "call stack budget exceeded") == 0);
+    CHECK(result.used.call_depth > 1 && result.used.call_depth < 100000000);
+    sol_interpreter_result_free(&result);
+    budgeted.limits.call_depth = 8;
+    CHECK(!sol_interpret(&budgeted, &result));
+    CHECK(result.diagnostic.code == SOL_INTERPRETER_CALL_DEPTH_LIMIT);
+    CHECK(strcmp(result.diagnostic.message, "call depth limit exceeded") == 0);
+    CHECK(result.used.call_depth == 8);
+    sol_interpreter_result_free(&result);
+    sol_interpreter_value_free(&argument);
 
     sol_interpreter_value_int64(&argument, 20);
     CHECK(!run(&compilation.ir, "recurse", &argument, 1,

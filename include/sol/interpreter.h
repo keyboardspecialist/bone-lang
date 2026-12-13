@@ -128,6 +128,10 @@ typedef struct {
     char file[SOL_INTERPRETER_DIAGNOSTIC_FILE_CAPACITY];
     size_t file_offset;
     char message[192];
+    /* One-based position of file_offset in that file; zero when the owning IR
+       carries no source text. */
+    size_t line;
+    size_t column;
 } SolInterpreterDiagnostic;
 
 typedef struct {
@@ -193,6 +197,12 @@ typedef struct SolInterpreterRequest {
     void *cleanup_context;
     /* Required to select a TEST callable; forbidden for ordinary functions. */
     bool test_entry;
+    /* Optional C stack budget in bytes for the interpreter's own recursion,
+       measured from the interpret call. Exceeding it reports
+       SOL_INTERPRETER_CALL_DEPTH_LIMIT instead of overflowing the native stack.
+       Zero disables the check; callers then keep limits.call_depth small enough
+       for the calling thread's stack. */
+    size_t stack_bytes;
 } SolInterpreterRequest;
 
 typedef struct SolInterpreterResult {

@@ -1,4 +1,5 @@
 #include "sol/typecheck.h"
+#include "sol/lexer.h"
 
 #include <stdint.h>
 #include <stdio.h>
@@ -7967,9 +7968,15 @@ static SolType sol_type_expression(SolTypeChecker *checker, SolExprId expression
         case SOL_EXPR_ERROR:
             type = (SolType){.kind = SOL_TYPE_ERROR};
             break;
-        case SOL_EXPR_INTEGER:
+        case SOL_EXPR_INTEGER: {
+            int64_t value;
+            if (!sol_integer_literal_value(checker->source, expression->span, &value)) {
+                sol_type_error(checker, "SOL-TYPE-029", expression->span,
+                    "integer literal is out of range for Int64");
+            }
             type = (SolType){.kind = SOL_TYPE_INT64};
             break;
+        }
         case SOL_EXPR_STRING:
             type = (SolType){.kind = SOL_TYPE_TEXT};
             break;
@@ -8585,6 +8592,19 @@ static void sol_type_validate_traits(SolTypeChecker *checker) {
                     checker->syntax->trait_methods[method].name,
                     "implementation declares a method not present in the trait");
             }
+            method = checker->syntax->trait_methods[method].next;
+        }
+    }
+    /* Signature comparison above resolves result types only for methods that
+       take part in an implementation.  Resolve the rest so a trait without an
+       implementation still reaches IR lowering with declared result types. */
+    for (SolDefId item = 0; item < checker->syntax->item_count; ++item) {
+        const SolSyntaxItem *entry = &checker->syntax->items[item];
+        if (entry->kind != SOL_ITEM_TRAIT && entry->kind != SOL_ITEM_IMPLEMENTATION) continue;
+        SolTraitMethodId method = entry->first_trait_method;
+        while (method != SOL_AST_NONE) {
+            (void)sol_type_from_id(
+                checker, checker->syntax->trait_methods[method].return_type_id);
             method = checker->syntax->trait_methods[method].next;
         }
     }

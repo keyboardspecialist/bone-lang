@@ -76,6 +76,15 @@ static void sol_compilation_set_resource_error(SolCompilationSession *session) {
     const char *failure = sol_resource_failure(&session->resources);
     if (failure != NULL) {
         snprintf(session->error, sizeof(session->error), "%s", failure);
+        /* Internal diagnostics raised once a budget is exhausted are symptoms of
+           that limit, which the session error reports; keep source diagnostics. */
+        SolDiagnostics *diagnostics = &session->diagnostics;
+        size_t kept = 0;
+        for (size_t index = 0; index < diagnostics->count; ++index) {
+            if (strncmp(diagnostics->items[index].code, "SOL-INTERNAL-", 13) == 0) continue;
+            diagnostics->items[kept++] = diagnostics->items[index];
+        }
+        diagnostics->count = kept;
     } else if (session->error[0] == '\0') {
         snprintf(session->error, sizeof(session->error),
             "compilation stopped because the compiler ran out of memory");
@@ -436,6 +445,10 @@ bool sol_compilation_inspection_render(
 
 const char *sol_compilation_error(const SolCompilationSession *session) {
     return session == NULL || session->error[0] == '\0' ? NULL : session->error;
+}
+
+const char *sol_compilation_resource_limit(const SolCompilationSession *session) {
+    return session == NULL ? NULL : sol_resource_failure(&session->resources);
 }
 
 static SolCompilationOutcome sol_compilation_take_ir_internal(

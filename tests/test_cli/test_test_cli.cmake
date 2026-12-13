@@ -47,7 +47,7 @@ if(NOT false_output MATCHES "evaluated to false")
 endif()
 
 run_test(runtime 1 "${FIXTURE_DIR}/runtime.sol" human)
-if(NOT runtime_output MATCHES "integer division by zero")
+if(NOT runtime_output MATCHES "runtime.sol:3:25: integer division by zero")
     message(FATAL_ERROR "runtime output mismatch: ${runtime_output}")
 endif()
 
@@ -58,7 +58,7 @@ endif()
 
 run_test(cross_file_runtime 1 "${FIXTURE_DIR}/cross_file_runtime" human)
 if(NOT cross_file_runtime_output MATCHES "cross-file runtime"
-    OR NOT cross_file_runtime_output MATCHES "helper.sol:[0-9]+: integer division by zero")
+    OR NOT cross_file_runtime_output MATCHES "helper.sol:3:35: integer division by zero")
     message(FATAL_ERROR "cross-file runtime output mismatch: ${cross_file_runtime_output}")
 endif()
 
