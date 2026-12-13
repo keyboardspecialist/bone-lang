@@ -178,15 +178,51 @@ served by the very callbacks and grants `sol run` registers for the
 interpreter, after the interpreter's own admission check, so both back ends
 accept and reject the same entry points.
 
+## Optimization
+
+The emitted code is deliberately naive: every checked operation calls a small
+runtime routine, every value is an `i64`, locals are never reused. With `-O`
+the validated module goes through Binaryen's standard pipeline, is validated
+again, and is then serialized; without it the module is written as emitted.
+
+- The level is `-O3` with shrink level 0. `-O3` is the level at which Binaryen
+  inlines small call-free functions, which is what removes the runtime calls;
+  any shrink level turns that inlining off. The size limit for that inlining is
+  raised from Binaryen's 20 expressions to 40, since a checked arithmetic
+  routine with its failure path inlined is about 30.
+- `trapsNeverHappen` stays off. A failure's stores to the exported failure
+  globals are therefore kept and stay ordered before its `unreachable`, as do
+  the call-depth accounting and the heap reset at entry. The corpus checks
+  this: `programs_wasm_optimized` (`run.py --wasm-optimized`, labels `cli wasm
+  slow`) compares `sol run --wasm -O` and `sol test --wasm -O` with the
+  interpreter for every case.
+- Inlining merges frames, so the stack bound the emitter reports grows by the
+  largest optimized function's locals.
+- The output is deterministic: the same request always produces the same
+  bytes.
+
+Modules get smaller when inlining has little to do (`tests/conformance/e6`:
+3,060 → 2,651 bytes) and somewhat larger when checked arithmetic dominates
+(`examples/game_of_life`: 2,187 → 2,468 bytes). A loop of 300 million checked
+additions takes 0.31 s instead of 1.08 s, a recursive Fibonacci of 35 takes
+0.25 s instead of 0.45 s, both including about 0.13 s of startup (see
+[ROADMAP.md](../ROADMAP.md), step 6).
+
 ## Commands
 
-- `sol build <file.sol|package-directory> -o <out.wasm>` writes the module.
-- `sol run --wasm …` compiles in memory and executes with the built-in host;
-  it accepts the same arguments as `sol run`. A construct the backend does not
-  support yet is a compile-time `SOL-WASM-001` diagnostic.
-- `sol test --wasm …` runs authored tests through the backend: one module
+- `sol build [-O] <file.sol|package-directory> -o <out.wasm>` writes the
+  module.
+- `sol run --wasm [-O] …` compiles in memory and executes with the built-in
+  host; it accepts the same arguments as `sol run`. A construct the backend
+  does not support yet is a compile-time `SOL-WASM-001` diagnostic.
+- `sol test --wasm [-O] …` runs authored tests through the backend: one module
   exports every test (as `test:<callable id>`, since labels are free text),
-  and each is called in turn with the output `sol test` would print.
+  is compiled and instantiated once, and each test is called in turn on that
+  instance with the output `sol test` would print. Tests stay independent
+  because every exported call resets the module's state.
+
+`-O` optimizes the module (see Optimization). With `sol run` or `sol test` it
+requires `--wasm`; elsewhere it is an unknown option.
 
 The backend is available when the compiler is built with
 `SOL_ENABLE_WASM_BACKEND=ON` (Binaryen builds the module, Wasmtime executes it;

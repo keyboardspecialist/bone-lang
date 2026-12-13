@@ -22,7 +22,6 @@ typedef struct {
     size_t column;
 } SolPosition;
 
-bool sol_source_load(SolSource *source, const char *path, char *error, size_t error_size);
 bool sol_source_from_text(SolSource *source, const char *path, const char *text);
 void sol_source_free(SolSource *source);
 SolPosition sol_source_position(const SolSource *source, size_t offset);

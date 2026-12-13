@@ -22,19 +22,21 @@ int sol_wasm_cli_build(int argc, char **argv, size_t call_depth_limit) {
 }
 
 bool sol_wasm_cli_compile(const SolValidatedIr *validated, bool json,
-    size_t call_depth_limit, SolWasmCliProgram **program) {
+    size_t call_depth_limit, bool optimize, SolWasmCliProgram **program) {
     (void)validated;
     (void)json;
     (void)call_depth_limit;
+    (void)optimize;
     (void)program;
     return false;
 }
 
 bool sol_wasm_cli_compile_tests(const SolValidatedIr *validated, bool json,
-    size_t call_depth_limit, SolWasmCliProgram **program) {
+    size_t call_depth_limit, bool optimize, SolWasmCliProgram **program) {
     (void)validated;
     (void)json;
     (void)call_depth_limit;
+    (void)optimize;
     (void)program;
     return false;
 }
@@ -43,7 +45,7 @@ void sol_wasm_cli_program_free(SolWasmCliProgram *program) {
     (void)program;
 }
 
-bool sol_wasm_cli_run_test(const SolWasmCliProgram *program,
+bool sol_wasm_cli_run_test(SolWasmCliProgram *program,
     const SolValidatedIr *validated, size_t callable,
     const SolInterpreterRequest *request, SolInterpreterResult *result) {
     (void)program;
@@ -98,6 +100,8 @@ struct SolWasmCliProgram {
     SolEntrypointView entry;
     /* The limit compiled into the module, used when a request sets none. */
     size_t call_depth_limit;
+    /* Opened by the first test run and reused by the others. */
+    SolWasmHostInstance *instance;
 };
 
 bool sol_wasm_cli_enabled(const char *command) {
@@ -154,7 +158,7 @@ static void render_diagnostics(const SolIr *ir, const SolDiagnostics *diagnostic
 
 /* Takes ownership of entries; reports failures itself and returns NULL. */
 static SolWasmCliProgram *compile_program(const SolValidatedIr *validated, bool json,
-    size_t call_depth_limit, SolIrCallableId *entries, size_t entry_count) {
+    size_t call_depth_limit, bool optimize, SolIrCallableId *entries, size_t entry_count) {
     SolWasmCliProgram *program = calloc(1, sizeof(*program));
     if (program == NULL || (entry_count != 0 && entries == NULL)) {
         fputs("sol: cannot prepare the Wasm backend\n", stderr);
@@ -171,6 +175,7 @@ static SolWasmCliProgram *compile_program(const SolValidatedIr *validated, bool 
         .entries = entries,
         .entry_count = entry_count,
         .call_depth_limit = call_depth_limit,
+        .optimize = optimize,
     };
     SolDiagnostics diagnostics;
     sol_diagnostics_init(&diagnostics);
@@ -186,18 +191,18 @@ static SolWasmCliProgram *compile_program(const SolValidatedIr *validated, bool 
 }
 
 bool sol_wasm_cli_compile(const SolValidatedIr *validated, bool json,
-    size_t call_depth_limit, SolWasmCliProgram **program) {
+    size_t call_depth_limit, bool optimize, SolWasmCliProgram **program) {
     SolEntrypointView entry;
     if (validated == NULL || program == NULL
         || !sol_validated_ir_entrypoint(validated, &entry)) return false;
     SolIrCallableId *entries = malloc(sizeof(*entries));
     if (entries != NULL) entries[0] = entry.callable;
-    *program = compile_program(validated, json, call_depth_limit, entries, 1);
+    *program = compile_program(validated, json, call_depth_limit, optimize, entries, 1);
     return *program != NULL;
 }
 
 bool sol_wasm_cli_compile_tests(const SolValidatedIr *validated, bool json,
-    size_t call_depth_limit, SolWasmCliProgram **program) {
+    size_t call_depth_limit, bool optimize, SolWasmCliProgram **program) {
     if (validated == NULL || program == NULL) return false;
     const SolIr *ir = &validated->ir;
     size_t count = 0;
@@ -212,12 +217,13 @@ bool sol_wasm_cli_compile_tests(const SolValidatedIr *validated, bool json,
             entries[used++] = ir->definitions[index].callable;
         }
     }
-    *program = compile_program(validated, json, call_depth_limit, entries, count);
+    *program = compile_program(validated, json, call_depth_limit, optimize, entries, count);
     return *program != NULL;
 }
 
 void sol_wasm_cli_program_free(SolWasmCliProgram *program) {
     if (program == NULL) return;
+    sol_wasm_host_close(program->instance);
     sol_wasm_module_free(&program->module);
     free(program->entries);
     free(program);
@@ -508,8 +514,11 @@ static bool reject(SolInterpreterResult *result, const char *message) {
  * result shape: a value, or a diagnostic with the failure's code, location
  * and message. Of the limits, the call depth is enforced by the module and
  * the step count by engine fuel; all-zero limits leave both to the module.
+ * With a non-null instance, the module is instantiated on the first call and
+ * the instance is kept there for the next ones.
  */
-static bool execute(const SolWasmCliProgram *program, const SolValidatedIr *validated,
+static bool execute(const SolWasmCliProgram *program, SolWasmHostInstance **instance,
+    const SolValidatedIr *validated,
     const SolHostRegistry *registry, size_t entry, const int64_t *arguments,
     size_t argument_count, const SolInterpreterLimits *limits,
     SolInterpreterResult *result) {
@@ -563,7 +572,11 @@ static bool execute(const SolWasmCliProgram *program, const SolValidatedIr *vali
             ? SIZE_MAX : frames * program->module.frame_bytes + 65536,
     };
     SolWasmHostOutcome outcome;
-    (void)sol_wasm_host_run(&request, &outcome);
+    if (instance == NULL) {
+        (void)sol_wasm_host_run(&request, &outcome);
+    } else if (*instance != NULL || sol_wasm_host_open(&request, instance, &outcome)) {
+        (void)sol_wasm_host_call(*instance, &request, &outcome);
+    }
     bool returned = outcome.status == SOL_WASM_HOST_RETURNED;
     if (returned && result_kind == SOL_IR_TYPE_UNIT) {
         (void)sol_interpreter_value_unit(&result->value);
@@ -590,8 +603,11 @@ static bool execute(const SolWasmCliProgram *program, const SolValidatedIr *vali
     } else {
         result->diagnostic.code = SOL_INTERPRETER_INTERNAL_INVARIANT;
         sol_interpreter_diagnostic_locate(ir, entry_span, &result->diagnostic);
+        /* The host's message can be longer than a diagnostic; cut it to fit. */
+        static const char prefix[] = "Wasm backend: ";
         (void)snprintf(result->diagnostic.message, sizeof(result->diagnostic.message),
-            "Wasm backend: %s", outcome.error);
+            "%s%.*s", prefix,
+            (int)(sizeof(result->diagnostic.message) - sizeof(prefix)), outcome.error);
     }
     sol_wasm_host_outcome_free(&outcome);
     free(imports);
@@ -606,7 +622,7 @@ bool sol_wasm_cli_run_i64(const SolWasmCliProgram *program,
     sol_interpreter_result_init(result);
     if (program == NULL) return reject(result, "the Wasm program is unavailable");
     if (!sol_validated_ir_scalar_entry_admit(validated, values, count, result)) return false;
-    return execute(program, validated, NULL, 0, values, count,
+    return execute(program, NULL, validated, NULL, 0, values, count,
         budget == NULL ? NULL : &budget->limits, result);
 }
 
@@ -628,11 +644,11 @@ bool sol_wasm_cli_run_entrypoint(const SolWasmCliProgram *program,
         return reject(result, "entrypoint host registry root count mismatch");
     }
     for (size_t index = 0; index < count; ++index) handles[index] = (int64_t)index + 1;
-    return execute(program, validated, registry, 0, handles, count, &request->limits,
+    return execute(program, NULL, validated, registry, 0, handles, count, &request->limits,
         result);
 }
 
-bool sol_wasm_cli_run_test(const SolWasmCliProgram *program,
+bool sol_wasm_cli_run_test(SolWasmCliProgram *program,
     const SolValidatedIr *validated, size_t callable,
     const SolInterpreterRequest *request, SolInterpreterResult *result) {
     if (result == NULL) return false;
@@ -640,7 +656,8 @@ bool sol_wasm_cli_run_test(const SolWasmCliProgram *program,
     for (size_t index = 0; program != NULL && validated != NULL && request != NULL
         && index < program->entry_count; ++index) {
         if (program->entries[index] != callable) continue;
-        return execute(program, validated, NULL, index, NULL, 0, &request->limits, result);
+        return execute(program, &program->instance, validated, NULL, index, NULL, 0,
+            &request->limits, result);
     }
     return reject(result, "test request must select a test callable");
 }
@@ -662,13 +679,23 @@ static bool write_file(const char *path, const uint8_t *bytes, size_t length) {
 }
 
 int sol_wasm_cli_build(int argc, char **argv, size_t call_depth_limit) {
-    if (argc != 5 || argv[2][0] == '\0' || argv[2][0] == '-'
-        || strcmp(argv[3], "-o") != 0 || argv[4][0] == '\0') {
-        fputs("usage: sol build <file.sol|package-directory> -o <out.wasm>\n", stderr);
+    /* `-O` may appear anywhere; the rest is `<path> -o <out.wasm>`. */
+    bool optimize = false;
+    const char *operands[3] = {NULL, NULL, NULL};
+    int operand_count = 0;
+    bool usable = true;
+    for (int index = 2; index < argc && usable; ++index) {
+        if (strcmp(argv[index], "-O") == 0 && !optimize) optimize = true;
+        else if (operand_count < 3) operands[operand_count++] = argv[index];
+        else usable = false;
+    }
+    if (!usable || operand_count != 3 || operands[0][0] == '\0' || operands[0][0] == '-'
+        || strcmp(operands[1], "-o") != 0 || operands[2][0] == '\0') {
+        fputs("usage: sol build [-O] <file.sol|package-directory> -o <out.wasm>\n", stderr);
         return 2;
     }
-    const char *path = argv[2];
-    const char *output = argv[4];
+    const char *path = operands[0];
+    const char *output = operands[2];
     SolCompilationSession *session = sol_compilation_create();
     if (session == NULL) {
         fputs("sol: compilation stopped because the compiler ran out of memory\n", stderr);
@@ -700,7 +727,7 @@ int sol_wasm_cli_build(int argc, char **argv, size_t call_depth_limit) {
         fputs("sol: validated compilation result is unavailable\n", stderr);
     } else if (!sol_validated_ir_entrypoint(validated, &entry)) {
         fprintf(stderr, "sol: build: %s: package declares no @entry function\n", path);
-    } else if (!sol_wasm_cli_compile(validated, false, call_depth_limit, &program)) {
+    } else if (!sol_wasm_cli_compile(validated, false, call_depth_limit, optimize, &program)) {
         /* Reported by the compile step. */
     } else if (!write_file(output, program->module.bytes, program->module.length)) {
         fprintf(stderr, "sol: build: cannot write '%s': %s\n", output, strerror(errno));

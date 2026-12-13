@@ -42,10 +42,5 @@ void sol_diagnostics_render_human(
     const SolSource *source,
     const SolDiagnostics *diagnostics
 );
-void sol_diagnostics_render_json(
-    FILE *stream,
-    const SolSource *source,
-    const SolDiagnostics *diagnostics
-);
 
 #endif

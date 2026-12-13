@@ -18,16 +18,27 @@
 #define HOST_STACK_HEADROOM ((size_t)4 * 1024 * 1024)
 #define STACK_GRANULARITY ((size_t)1024 * 1024)
 
-typedef struct Run Run;
+typedef struct SolWasmHostInstance Run;
 
 typedef struct {
     Run *run;
     const SolWasmHostImport *import;
 } ImportBinding;
 
-struct Run {
+/* A compiled, instantiated module; request and outcome belong to the current call. */
+struct SolWasmHostInstance {
     const SolWasmHostRequest *request;
     SolWasmHostOutcome *outcome;
+    wasm_engine_t *engine;
+    wasmtime_store_t *store;
+    wasmtime_linker_t *linker;
+    wasmtime_module_t *module;
+    wasmtime_instance_t instance;
+    bool instantiated;
+    /* Fixed by the engine configuration and the linker. */
+    size_t stack_bytes;
+    bool metered;
+    size_t import_count;
     wasmtime_context_t *context;
     wasmtime_memory_t memory;
     wasmtime_func_t alloc;
@@ -239,15 +250,14 @@ static void read_failure(Run *run, const wasmtime_instance_t *instance,
     }
 }
 
-static void run_module(Run *run) {
+/*
+ * Compiles and instantiates the module once. The engine settings (stack size,
+ * fuel metering) and the imports' shape are fixed here; the import functions
+ * and contexts are taken from each call's request.
+ */
+static void instantiate(Run *run) {
     const SolWasmHostRequest *request = run->request;
     SolWasmHostOutcome *outcome = run->outcome;
-    wasm_engine_t *engine = NULL;
-    wasmtime_store_t *store = NULL;
-    wasmtime_module_t *module = NULL;
-    wasmtime_linker_t *linker = NULL;
-    wasmtime_val_t *arguments = NULL;
-
     wasm_config_t *config = wasm_config_new();
     if (config == NULL) {
         set_error(outcome, "cannot configure the Wasm engine");
@@ -257,55 +267,75 @@ static void run_module(Run *run) {
     wasmtime_config_async_stack_size_set(config, request->stack_bytes + STACK_GRANULARITY);
     wasmtime_config_max_wasm_stack_set(config, request->stack_bytes);
     wasmtime_config_consume_fuel_set(config, request->fuel != 0);
-    engine = wasm_engine_new_with_config(config);
-    store = engine == NULL ? NULL : wasmtime_store_new(engine, NULL, NULL);
-    linker = engine == NULL ? NULL : wasmtime_linker_new(engine);
-    if (store == NULL || linker == NULL) {
+    run->stack_bytes = request->stack_bytes;
+    run->metered = request->fuel != 0;
+    run->import_count = request->import_count;
+    run->engine = wasm_engine_new_with_config(config);
+    run->store = run->engine == NULL ? NULL : wasmtime_store_new(run->engine, NULL, NULL);
+    run->linker = run->engine == NULL ? NULL : wasmtime_linker_new(run->engine);
+    if (run->store == NULL || run->linker == NULL) {
         set_error(outcome, "cannot create the Wasm engine");
-        goto done;
+        return;
     }
-    run->context = wasmtime_store_context(store);
-    wasmtime_error_t *error = wasmtime_module_new(engine, request->bytes,
-        request->length, &module);
+    run->context = wasmtime_store_context(run->store);
+    wasmtime_error_t *error = wasmtime_module_new(run->engine, request->bytes,
+        request->length, &run->module);
     if (error != NULL) {
         set_engine_error(outcome, "cannot compile module", error, NULL);
-        goto done;
+        return;
     }
-    if (!define_imports(run, linker)) goto done;
+    if (!define_imports(run, run->linker)) return;
     /* The budget is for the entry call; instantiation is not charged to it. */
     if (request->fuel != 0) {
         error = wasmtime_context_set_fuel(run->context, UINT64_MAX);
         if (error != NULL) {
             set_engine_error(outcome, "cannot set the fuel budget", error, NULL);
-            goto done;
+            return;
         }
     }
 
-    wasmtime_instance_t instance;
     wasm_trap_t *trap = NULL;
-    error = wasmtime_linker_instantiate(linker, run->context, module, &instance, &trap);
+    error = wasmtime_linker_instantiate(run->linker, run->context, run->module,
+        &run->instance, &trap);
     if (error != NULL || trap != NULL) {
         set_engine_error(outcome, "cannot instantiate module", error, trap);
-        goto done;
+        return;
     }
     wasmtime_extern_t memory;
     wasmtime_extern_t alloc;
-    wasmtime_extern_t entry;
-    if (!wasmtime_instance_export_get(run->context, &instance, SOL_WASM_EXPORT_MEMORY,
+    if (!wasmtime_instance_export_get(run->context, &run->instance, SOL_WASM_EXPORT_MEMORY,
             strlen(SOL_WASM_EXPORT_MEMORY), &memory)
         || memory.kind != WASMTIME_EXTERN_MEMORY
-        || !wasmtime_instance_export_get(run->context, &instance, SOL_WASM_EXPORT_ALLOC,
+        || !wasmtime_instance_export_get(run->context, &run->instance, SOL_WASM_EXPORT_ALLOC,
             strlen(SOL_WASM_EXPORT_ALLOC), &alloc)
         || alloc.kind != WASMTIME_EXTERN_FUNC) {
         set_error(outcome, "module does not export its memory and allocator");
-        goto done;
+        return;
     }
     run->memory = memory.of.memory;
     run->alloc = alloc.of.func;
-    if (!wasmtime_instance_export_get(run->context, &instance, request->entry,
+    run->instantiated = true;
+}
+
+/*
+ * Calls one export of the instance. The module resets its heap, call depth,
+ * handlers and failure globals at every exported call, so calls do not see
+ * one another's state; the host resets its own and the call's limits here.
+ */
+static void call_entry(Run *run) {
+    const SolWasmHostRequest *request = run->request;
+    SolWasmHostOutcome *outcome = run->outcome;
+    wasmtime_val_t *arguments = NULL;
+    wasm_trap_t *trap = NULL;
+    run->host_failed = false;
+    for (size_t index = 0; index < request->import_count; ++index) {
+        run->bindings[index].import = &request->imports[index];
+    }
+    wasmtime_extern_t entry;
+    if (!wasmtime_instance_export_get(run->context, &run->instance, request->entry,
             strlen(request->entry), &entry) || entry.kind != WASMTIME_EXTERN_FUNC) {
         set_error(outcome, "module does not export '%s'", request->entry);
-        goto done;
+        return;
     }
 
     wasmtime_extern_t depth_limit;
@@ -314,30 +344,31 @@ static void run_module(Run *run) {
         .of.i64 = request->call_depth_limit > (size_t)INT64_MAX
             ? INT64_MAX : (int64_t)request->call_depth_limit,
     };
-    if (!wasmtime_instance_export_get(run->context, &instance,
+    if (!wasmtime_instance_export_get(run->context, &run->instance,
             SOL_WASM_EXPORT_CALL_DEPTH_LIMIT, strlen(SOL_WASM_EXPORT_CALL_DEPTH_LIMIT),
             &depth_limit) || depth_limit.kind != WASMTIME_EXTERN_GLOBAL) {
         set_error(outcome, "module does not export its call-depth limit");
-        goto done;
+        return;
     }
-    error = wasmtime_global_set(run->context, &depth_limit.of.global, &depth_value);
+    wasmtime_error_t *error = wasmtime_global_set(run->context, &depth_limit.of.global,
+        &depth_value);
     if (error != NULL) {
         set_engine_error(outcome, "cannot set the call-depth limit", error, NULL);
-        goto done;
+        return;
     }
 
     if (request->fuel != 0) {
         error = wasmtime_context_set_fuel(run->context, request->fuel);
         if (error != NULL) {
             set_engine_error(outcome, "cannot set the fuel budget", error, NULL);
-            goto done;
+            return;
         }
     }
     if (request->argument_count != 0) {
         arguments = malloc(request->argument_count * sizeof(*arguments));
         if (arguments == NULL) {
             set_error(outcome, "out of memory");
-            goto done;
+            return;
         }
         for (size_t index = 0; index < request->argument_count; ++index) {
             arguments[index].kind = WASMTIME_I64;
@@ -348,25 +379,25 @@ static void run_module(Run *run) {
     error = wasmtime_func_call(run->context, &entry.of.func, arguments,
         request->argument_count, &result, 1, &trap);
     if (error != NULL || trap != NULL) {
-        read_failure(run, &instance, error, trap);
+        read_failure(run, &run->instance, error, trap);
     } else {
         outcome->status = SOL_WASM_HOST_RETURNED;
         outcome->value = result.of.i64;
     }
-done:
     free(arguments);
-    if (linker != NULL) wasmtime_linker_delete(linker);
-    if (module != NULL) wasmtime_module_delete(module);
-    if (store != NULL) wasmtime_store_delete(store);
-    if (engine != NULL) wasm_engine_delete(engine);
 }
 
-static void *run_thread(void *context) {
-    run_module(context);
+static void *instantiate_thread(void *context) {
+    instantiate(context);
     return NULL;
 }
 
-bool sol_wasm_host_run(const SolWasmHostRequest *request, SolWasmHostOutcome *outcome) {
+static void *call_thread(void *context) {
+    call_entry(context);
+    return NULL;
+}
+
+static bool request_valid(const SolWasmHostRequest *request, SolWasmHostOutcome *outcome) {
     if (outcome == NULL) return false;
     memset(outcome, 0, sizeof(*outcome));
     if (request == NULL || request->bytes == NULL || request->entry == NULL
@@ -375,23 +406,19 @@ bool sol_wasm_host_run(const SolWasmHostRequest *request, SolWasmHostOutcome *ou
         set_error(outcome, "invalid Wasm host request");
         return false;
     }
-    Run run = {.request = request, .outcome = outcome};
-    run.bindings = request->import_count == 0 ? NULL
-        : calloc(request->import_count, sizeof(*run.bindings));
-    if (request->import_count != 0 && run.bindings == NULL) {
-        set_error(outcome, "out of memory");
-        return false;
-    }
-    /*
-     * The engine runs Wasm on the calling thread's stack, so the thread must
-     * really have the stack the engine is told it may use. A dedicated thread
-     * makes that independent of how the process was started.
-     */
-    size_t stack = request->stack_bytes;
+    return true;
+}
+
+/*
+ * The engine runs Wasm on the calling thread's stack, so the thread must
+ * really have the stack the engine is told it may use. A dedicated thread
+ * makes that independent of how the process was started.
+ */
+static void run_on_thread(Run *run, void *(*function)(void *)) {
+    size_t stack = run->request->stack_bytes;
     if (stack > SIZE_MAX - HOST_STACK_HEADROOM - STACK_GRANULARITY) {
-        set_error(outcome, "requested Wasm stack is too large");
-        free(run.bindings);
-        return false;
+        set_error(run->outcome, "requested Wasm stack is too large");
+        return;
     }
     stack = (stack + HOST_STACK_HEADROOM + STACK_GRANULARITY - 1)
         / STACK_GRANULARITY * STACK_GRANULARITY;
@@ -400,16 +427,80 @@ bool sol_wasm_host_run(const SolWasmHostRequest *request, SolWasmHostOutcome *ou
     bool started = pthread_attr_init(&attributes) == 0;
     if (started) {
         started = pthread_attr_setstacksize(&attributes, stack) == 0
-            && pthread_create(&thread, &attributes, run_thread, &run) == 0;
+            && pthread_create(&thread, &attributes, function, run) == 0;
         (void)pthread_attr_destroy(&attributes);
     }
     if (!started) {
-        set_error(outcome, "cannot start a thread with a %zu-byte stack", stack);
+        set_error(run->outcome, "cannot start a thread with a %zu-byte stack", stack);
     } else if (pthread_join(thread, NULL) != 0) {
-        set_error(outcome, "cannot join the Wasm thread");
+        set_error(run->outcome, "cannot join the Wasm thread");
     }
-    free(run.bindings);
+}
+
+bool sol_wasm_host_open(const SolWasmHostRequest *request,
+    SolWasmHostInstance **instance, SolWasmHostOutcome *outcome) {
+    if (instance == NULL) return false;
+    *instance = NULL;
+    if (!request_valid(request, outcome)) return false;
+    Run *run = calloc(1, sizeof(*run));
+    if (run != NULL) {
+        run->bindings = request->import_count == 0 ? NULL
+            : calloc(request->import_count, sizeof(*run->bindings));
+    }
+    if (run == NULL || (request->import_count != 0 && run->bindings == NULL)) {
+        free(run);
+        set_error(outcome, "out of memory");
+        return false;
+    }
+    run->request = request;
+    run->outcome = outcome;
+    run_on_thread(run, instantiate_thread);
+    run->request = NULL;
+    run->outcome = NULL;
+    if (!run->instantiated) {
+        if (outcome->status != SOL_WASM_HOST_ERROR) {
+            set_error(outcome, "cannot instantiate module");
+        }
+        sol_wasm_host_close(run);
+        return false;
+    }
+    *instance = run;
+    return true;
+}
+
+bool sol_wasm_host_call(SolWasmHostInstance *instance,
+    const SolWasmHostRequest *request, SolWasmHostOutcome *outcome) {
+    if (!request_valid(request, outcome)) return false;
+    if (instance == NULL || request->stack_bytes != instance->stack_bytes
+        || (request->fuel != 0) != instance->metered
+        || request->import_count != instance->import_count) {
+        set_error(outcome, "Wasm host request does not match the instance");
+        return false;
+    }
+    instance->request = request;
+    instance->outcome = outcome;
+    run_on_thread(instance, call_thread);
+    instance->request = NULL;
+    instance->outcome = NULL;
     return outcome->status != SOL_WASM_HOST_ERROR;
+}
+
+void sol_wasm_host_close(SolWasmHostInstance *instance) {
+    if (instance == NULL) return;
+    if (instance->linker != NULL) wasmtime_linker_delete(instance->linker);
+    if (instance->module != NULL) wasmtime_module_delete(instance->module);
+    if (instance->store != NULL) wasmtime_store_delete(instance->store);
+    if (instance->engine != NULL) wasm_engine_delete(instance->engine);
+    free(instance->bindings);
+    free(instance);
+}
+
+bool sol_wasm_host_run(const SolWasmHostRequest *request, SolWasmHostOutcome *outcome) {
+    SolWasmHostInstance *instance = NULL;
+    if (!sol_wasm_host_open(request, &instance, outcome)) return false;
+    bool called = sol_wasm_host_call(instance, request, outcome);
+    sol_wasm_host_close(instance);
+    return called;
 }
 
 void sol_wasm_host_outcome_free(SolWasmHostOutcome *outcome) {

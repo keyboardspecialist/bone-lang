@@ -139,7 +139,8 @@ Left over:
   step, so step-limit failures are not comparable between back ends.
 - The interpreter's value-count and text-size budgets have no Wasm counterpart;
   memory exhaustion is the Wasm equivalent.
-- `sol test --wasm` recompiles the module for every test.
+- `sol test --wasm` recompiled the module for every test; it now compiles and
+  instantiates it once per run.
 
 ### 5. Retire the old pipeline — done
 
@@ -157,10 +158,16 @@ under `tests/` from 112,722 to 20,400, and files under `tests/` from 1,668 to
 libraries, see step 2), so the nightly workflow is gone and the Wasm CI job
 runs that build's whole suite.
 
-### 6. Turn on the Binaryen optimizer
+### 6. Turn on the Binaryen optimizer — done
 
-Add `-O` to `sol build` and `sol run --wasm` (Binaryen's standard pipeline).
-The corpus runs in both modes.
+`-O` on `sol build`, `sol run --wasm` and `sol test --wasm` runs Binaryen's
+`-O3` pipeline (shrink level 0, call-free functions up to 40 expressions
+inlined); the corpus runs in both modes (`programs_wasm_optimized`, `slow`).
+Module bytes without and with `-O`: `game_of_life` 2,187 → 2,468,
+`expense_policy` 3,301 → 3,184, conformance `e6` 3,060 → 2,651,
+`control_nested_loops` 777 → 690. RelWithDebInfo, 300 million checked
+additions: interpreter 90.0 s, Wasm 1.08 s, Wasm `-O` 0.31 s; Fibonacci(30):
+6.64 s, 0.16 s, 0.15 s; Fibonacci(35) in Wasm: 0.45 s → 0.25 s.
 
 A mid-level IR of our own is not part of v0.1. It becomes worthwhile when we
 want what Binaryen cannot do on linear memory: keeping small aggregates out of

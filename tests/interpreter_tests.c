@@ -312,7 +312,13 @@ static void test_primitives_control_and_lifetime(void) {
     CHECK(result.diagnostic.code == SOL_INTERPRETER_CALL_DEPTH_LIMIT);
     CHECK(strcmp(result.diagnostic.message, "call stack budget exceeded") == 0);
     CHECK(result.used.call_depth > 1 && result.used.call_depth < 100000000);
+    /* Frame sizes depend on the build (sanitizers make them several times
+       larger), so size the sufficient budget from the depth the first budget
+       reached: room for twice the eight levels needed, on top of it. */
+    size_t level_bytes = budgeted.stack_bytes
+        / (result.used.call_depth > 1 ? result.used.call_depth : 1);
     sol_interpreter_result_free(&result);
+    budgeted.stack_bytes += 16 * level_bytes;
     budgeted.limits.call_depth = 8;
     CHECK(!sol_interpret(&budgeted, &result));
     CHECK(result.diagnostic.code == SOL_INTERPRETER_CALL_DEPTH_LIMIT);

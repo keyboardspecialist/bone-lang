@@ -171,17 +171,6 @@ SolSourceLoadOutcome sol_source_load_expected(
     return SOL_SOURCE_LOAD_SUCCEEDED;
 }
 
-SolSourceLoadOutcome sol_source_load_outcome(
-    SolSource *source, const char *path, char *error, size_t error_size
-) {
-    return sol_source_load_expected(source, path, NULL, error, error_size);
-}
-
-bool sol_source_load(SolSource *source, const char *path, char *error, size_t error_size) {
-    return sol_source_load_outcome(source, path, error, error_size)
-        == SOL_SOURCE_LOAD_SUCCEEDED;
-}
-
 void sol_source_free(SolSource *source) {
     free(source->text);
     free(source->line_starts);

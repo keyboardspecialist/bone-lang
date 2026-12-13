@@ -101,8 +101,6 @@ bool sol_declaration_index_build(
 );
 
 const char *sol_declaration_kind_word(SolItemKind kind);
-/* Parses a kind word; false when word (of length length) names no kind. */
-bool sol_declaration_kind_parse(const char *word, size_t length, SolItemKind *kind);
 
 /* Owned name of a parsed item as the index spells it (tests keep quotes). */
 char *sol_declaration_item_name(const SolSource *source, const SolSyntaxItem *item);

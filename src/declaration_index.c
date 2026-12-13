@@ -460,7 +460,8 @@ const char *sol_declaration_kind_word(SolItemKind kind) {
     return "declaration";
 }
 
-bool sol_declaration_kind_parse(const char *word, size_t length, SolItemKind *kind) {
+/* Parses a kind word; false when word (of length length) names no kind. */
+static bool sol_declaration_kind_parse(const char *word, size_t length, SolItemKind *kind) {
     static const SolItemKind kinds[] = {
         SOL_ITEM_RECORD, SOL_ITEM_ENUM, SOL_ITEM_TYPE, SOL_ITEM_CAPABILITY,
         SOL_ITEM_FUNCTION, SOL_ITEM_TRAIT, SOL_ITEM_IMPLEMENTATION, SOL_ITEM_TEST,
