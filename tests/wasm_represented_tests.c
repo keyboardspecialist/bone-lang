@@ -210,9 +210,10 @@ static bool wasm_instance_open_arity(const SolWasmBackendBytes *bytes, const cha
         const wasm_valtype_vec_t *results = type == NULL ? NULL : wasm_functype_results(type);
         ok = instance->entry != NULL && instance->code != NULL && instance->site != NULL
             && instance->memory != NULL
-            && parameters->size == arity && (arity == 0 || (arity == 1
-                && wasm_valtype_kind(parameters->data[0]) == WASM_I64)) && results->size == 1
+            && parameters->size == arity && results->size == 1
             && wasm_valtype_kind(results->data[0]) == WASM_I64;
+        for (size_t i = 0; ok && i < arity; ++i)
+            ok = wasm_valtype_kind(parameters->data[i]) == WASM_I64;
         if (type != NULL) wasm_functype_delete(type);
     } else ok = false;
     if (!ok) wasm_instance_close(instance);
@@ -3155,7 +3156,8 @@ typedef enum {
     SHAPE_ELEMENT_EXTRA,
     SHAPE_ELEMENT_OFFSET, SHAPE_ELEMENT_DUPLICATE, SHAPE_ELEMENT_FUNCTION,
     SHAPE_ELEMENT_MANY_LATE_TYPE, SHAPE_FUNCTION_OVERLIMIT,
-    SHAPE_ENTRY_UNARY, SHAPE_ENTRY_TWO, SHAPE_ENTRY_I32, SHAPE_ENTRY_RESULT_I32,
+    SHAPE_ENTRY_UNARY, SHAPE_ENTRY_TWO, SHAPE_ENTRY_I32, SHAPE_ENTRY_SECOND_I32,
+    SHAPE_ENTRY_RESULT_I32,
 } ShapeVariant;
 
 static bool make_shape_variant(const SolWasmBackendBytes *reference, const ProvenanceLayout *layout,
@@ -3197,10 +3199,12 @@ static bool make_shape_variant(const SolWasmBackendBytes *reference, const Prove
                 : BinaryenConst(module, BinaryenLiteralInt64(i == 5 ? 100000 : 0))) != NULL;
     }
     BinaryenType entry_parameter[] = {variant == SHAPE_ENTRY_I32 ? BinaryenTypeInt32()
-        : BinaryenTypeInt64(), BinaryenTypeInt64()};
+        : BinaryenTypeInt64(), variant == SHAPE_ENTRY_SECOND_I32 ? BinaryenTypeInt32()
+        : BinaryenTypeInt64()};
     BinaryenType entry_parameters = variant == SHAPE_IMPORT || variant == SHAPE_ENTRY_UNARY
         || variant == SHAPE_ENTRY_I32 ? BinaryenTypeCreate(entry_parameter, 1)
-        : variant == SHAPE_ENTRY_TWO ? BinaryenTypeCreate(entry_parameter, 2) : BinaryenTypeNone();
+        : variant == SHAPE_ENTRY_TWO || variant == SHAPE_ENTRY_SECOND_I32
+            ? BinaryenTypeCreate(entry_parameter, 2) : BinaryenTypeNone();
     BinaryenType entry_result = variant == SHAPE_ENTRY_RESULT_I32 ? BinaryenTypeInt32()
         : BinaryenTypeInt64();
     BinaryenFunctionRef entry_function = ok ? BinaryenAddFunction(module, name, entry_parameters,
@@ -42352,6 +42356,219 @@ static bool runtime_input_launch_mir(PropagationPipeline *p, const SolValidatedI
     return ok;
 }
 
+static bool threshold_value_is_load(const SolMirMaterialization *m, size_t value, size_t local) {
+    if (value >= m->value_count || m->values[value].instruction >= m->instruction_count) return false;
+    const SolMirMaterializedInstruction *load = &m->instructions[m->values[value].instruction];
+    return load->kind == SOL_MIR_INST_LOAD_COPY && load->result == value
+        && load->place < m->place_count && m->places[load->place].local == local;
+}
+
+static bool threshold_route(const PropagationPipeline *p, size_t image_id) {
+    const SolMirMaterialization *m = &p->concrete.materialization;
+    if (image_id >= m->image_count) return false;
+    const SolMirMaterializedImage *image = &m->images[image_id];
+    size_t input = SIZE_MAX, threshold = SIZE_MAX, construct = SIZE_MAX;
+    size_t scrutinee = SIZE_MAX, extracted = SIZE_MAX, binding = SIZE_MAX, comparison = 0, division = 0;
+    for (size_t i = 0; i < image->locals.count; ++i) {
+        size_t id = image->locals.offset + i;
+        if (id >= m->local_count) return false;
+        if (m->locals[id].kind != SOL_MIR_MATERIALIZED_LOCAL_PARAMETER) continue;
+        size_t *local = m->locals[id].ordinal == 0 ? &input
+            : m->locals[id].ordinal == 1 ? &threshold : NULL;
+        if (local == NULL || *local != SIZE_MAX) return false;
+        *local = id;
+    }
+    if (input == SIZE_MAX || threshold == SIZE_MAX) return false;
+    for (size_t i = 0; i < image->instructions.count; ++i) {
+        size_t id = image->instructions.offset + i;
+        if (id >= m->instruction_count || id >= p->lowered.image_instruction_count
+            || p->lowered.image_instructions[id].state != SOL_MIR_RUNTIME_LOWERED_PRESENT
+            || p->lowered.image_instructions[id].instruction != id) return false;
+        const SolMirMaterializedInstruction *in = &m->instructions[id];
+        if (in->kind != SOL_MIR_INST_CONSTRUCT || in->construct_kind != SOL_MIR_CONSTRUCT_ENUM
+            || in->construct_operands.count != 1 || in->construct_operands.offset >= m->construct_operand_count)
+            continue;
+        size_t temp = m->construct_operands[in->construct_operands.offset].temporary, matches = 0;
+        for (size_t j = 0; j < image->instructions.count; ++j) {
+            const SolMirMaterializedInstruction *init = &m->instructions[image->instructions.offset+j];
+            if (init->kind == SOL_MIR_INST_TEMPORARY_INIT && init->temporary == temp
+                && threshold_value_is_load(m, init->left, input)) ++matches;
+        }
+        if (matches != 1 || construct != SIZE_MAX) return false;
+        construct = in->result;
+    }
+    if (construct == SIZE_MAX) return false;
+    for (size_t i = 0; i < image->instructions.count; ++i) {
+        const SolMirMaterializedInstruction *in = &m->instructions[image->instructions.offset+i];
+        if (in->kind == SOL_MIR_INST_TEMPORARY_INIT && in->left == construct) {
+            if (scrutinee != SIZE_MAX) return false;
+            scrutinee = in->temporary;
+        }
+    }
+    if (scrutinee == SIZE_MAX) return false;
+    for (size_t i = 0; i < image->instructions.count; ++i) {
+        const SolMirMaterializedInstruction *in = &m->instructions[image->instructions.offset+i];
+        if (in->kind == SOL_MIR_INST_PATTERN_VALUE && in->pattern_scrutinee == scrutinee) {
+            if (extracted != SIZE_MAX) return false;
+            extracted = in->result;
+        }
+    }
+    if (extracted == SIZE_MAX) return false;
+    for (size_t i = 0; i < image->instructions.count; ++i) {
+        const SolMirMaterializedInstruction *in = &m->instructions[image->instructions.offset+i];
+        if (in->kind == SOL_MIR_INST_STORE && in->left == extracted && in->place < m->place_count) {
+            if (binding != SIZE_MAX) return false;
+            binding = m->places[in->place].local;
+        }
+    }
+    if (binding == SIZE_MAX) return false;
+    for (size_t i = 0; i < image->instructions.count; ++i) {
+        const SolMirMaterializedInstruction *in = &m->instructions[image->instructions.offset+i];
+        if (in->kind != SOL_MIR_INST_BINARY || !threshold_value_is_load(m, in->left, binding)
+            || !threshold_value_is_load(m, in->right, threshold)) continue;
+        if (in->operator_kind == SOL_TOKEN_GREATER) ++comparison;
+        if (in->operator_kind == SOL_TOKEN_SLASH) ++division;
+    }
+    fprintf(stderr, "threshold route input=%zu threshold=%zu enum=%zu scrutinee=%zu extraction=%zu binding=%zu guard=%zu division=%zu\n",
+        input, threshold, construct, scrutinee, extracted, binding, comparison, division);
+    return comparison == 1 && division == 1;
+}
+
+static bool runtime_threshold_producer(void) {
+    const char *directory = SOL_TEST_SOURCE_DIR "/tests/represented_emit_cli/runtime_threshold";
+    PropagationPipeline p; propagation_pipeline_init(&p);
+    SolCompilationSession *session = sol_compilation_create();
+    SolValidatedIr *validated = NULL;
+    SolEntrypointView entry = {0};
+    SolWasmRepresentedOutput baseline, output;
+    sol_wasm_represented_output_init(&baseline); sol_wasm_represented_output_init(&output);
+    bool ok = session != NULL
+        && sol_compilation_compile_wasm_path(session, directory) == SOL_COMPILATION_SUCCEEDED
+        && sol_compilation_take_ir(session, &validated) == SOL_COMPILATION_SUCCEEDED
+        && validated != NULL && sol_validated_ir_entrypoint(validated, &entry)
+        && entry.parameter_count == 2;
+    SolMirProgramRoot root = {ok ? entry.callable : SOL_IR_NONE, SOL_MIR_PROGRAM_ROOT_ENTRY};
+    SolMirTargetDescriptor target = sol_mir_target_wasm32();
+    if (ok) ok = sol_mir_concrete_program_build(
+            &(SolMirConcreteBuildRequest){&validated->ir, &root, 1, NULL, 0, &target, NULL},
+            &p.concrete, &p.diagnostics) == SOL_MIR_CONCRETE_BUILD_SUCCEEDED
+        && sol_mir_runtime_conventions_build(&(SolMirRuntimeConventionsBuildRequest){
+            &p.concrete, NULL}, &p.conventions, &p.diagnostics) == SOL_MIR_RUNTIME_CONVENTIONS_BUILD_SUCCEEDED
+        && sol_mir_runtime_values_build(&(SolMirRuntimeValuesBuildRequest){
+            &p.conventions, NULL}, &p.values, &p.diagnostics) == SOL_MIR_RUNTIME_VALUES_BUILD_SUCCEEDED
+        && sol_mir_runtime_cleanup_build(&(SolMirRuntimeCleanupBuildRequest){
+            &p.conventions, &p.values, NULL}, &p.cleanup, &p.diagnostics) == SOL_MIR_RUNTIME_CLEANUP_BUILD_SUCCEEDED
+        && sol_mir_runtime_host_abi_build(&(SolMirRuntimeHostAbiBuildRequest){
+            &p.conventions, &p.values, &p.cleanup, NULL}, &p.host, &p.diagnostics) == SOL_MIR_RUNTIME_HOST_ABI_BUILD_SUCCEEDED
+        && sol_mir_runtime_handler_abi_build(&(SolMirRuntimeHandlerAbiBuildRequest){
+            &p.conventions, &p.values, &p.cleanup, &p.host, NULL}, &p.handler, &p.diagnostics) == SOL_MIR_RUNTIME_HANDLER_ABI_BUILD_SUCCEEDED
+        && sol_mir_runtime_lowered_program_build(&(SolMirRuntimeLoweredProgramBuildRequest){
+            &p.conventions, &p.values, &p.cleanup, &p.host, &p.handler, NULL}, &p.lowered,
+            &p.diagnostics) == SOL_MIR_RUNTIME_LOWERED_PROGRAM_BUILD_SUCCEEDED;
+    const SolMir *mir = NULL;
+    for (size_t i = 0; ok && i < p.concrete.program.template_count; ++i)
+        if (p.concrete.program.templates[i].callable == entry.callable) {
+            if (mir != NULL) ok = false;
+            mir = &p.concrete.program.templates[i].mir;
+        }
+    if (ok) ok = mir != NULL && sol_mir_validate(&validated->ir, mir, NULL);
+    if (ok) ok = p.conventions.entry_count == 1
+        && p.conventions.entries[0].callable < p.concrete.linkage.callable_count
+        && threshold_route(&p, p.concrete.linkage.callables[p.conventions.entries[0].callable].instance);
+    const int64_t inputs[][2] = {{8,2},{8,8},{2,2},{8,0},{8,2}};
+    const int64_t results[] = {4,7,7,0,4};
+    for (size_t i = 0; ok && i < 5; ++i) {
+        SolInterpreterValue arguments[] = {
+            {.kind = SOL_INTERPRETER_VALUE_INT64, .as.integer = inputs[i][0]},
+            {.kind = SOL_INTERPRETER_VALUE_INT64, .as.integer = inputs[i][1]},
+        };
+        SolMirEvaluateRequest request = {0};
+        request.ir = &validated->ir; request.entry = mir;
+        request.arguments = arguments; request.argument_count = 2;
+        SolMirEvaluateResult result; sol_mir_evaluate_result_init(&result);
+        bool succeeded = sol_mir_evaluate(&request, &result);
+        fprintf(stderr, "threshold MIR %lld,%lld success=%d value=%lld code=%d span=%zu..%zu\n",
+            (long long)inputs[i][0], (long long)inputs[i][1], succeeded,
+            (long long)result.value.as.integer, (int)result.diagnostic.code,
+            result.diagnostic.span.start, result.diagnostic.span.end);
+        ok = i == 3 ? !succeeded && result.diagnostic.code == SOL_INTERPRETER_DIVISION_BY_ZERO
+                && result.diagnostic.span.start == 247 && result.diagnostic.span.end == 260
+            : succeeded && result.value.kind == SOL_INTERPRETER_VALUE_INT64
+                && result.value.as.integer == results[i];
+        sol_mir_evaluate_result_free(&result);
+    }
+    SolWasmRepresentedBuildRequest request = {&p.lowered, directory, NULL};
+    if (ok) ok = sol_wasm_represented_build(&request, &baseline, &p.diagnostics) == SOL_WASM_REPRESENTED_OK
+        && sol_wasm_represented_validate(&baseline.bytes) == SOL_WASM_REPRESENTED_OK
+        && sol_wasm_represented_test_expected_wire(&baseline.bytes, &p.conventions);
+    if (ok) {
+        SolMirRuntimeConventions expected = p.conventions;
+        SolMirRuntimeSignature *signatures = malloc(expected.signature_count * sizeof *signatures);
+        if (signatures == NULL) ok = false;
+        else {
+            memcpy(signatures, expected.signatures, expected.signature_count * sizeof *signatures);
+            expected.signatures = signatures;
+            signatures[expected.entries[0].signature].slots.count = 1;
+            ok = !sol_wasm_represented_test_expected_wire(&baseline.bytes, &expected);
+            free(signatures);
+        }
+    }
+    if (ok) {
+        SolWasmRepresentedLimits limits = sol_wasm_represented_default_limits();
+        limits.max_locals = baseline.usage.locals; request.limits = &limits;
+        size_t locals = limits.max_locals;
+        ok = locals > 1 && sol_wasm_represented_build(&request, &output, &p.diagnostics) == SOL_WASM_REPRESENTED_OK
+            && output.bytes.count == baseline.bytes.count
+            && memcmp(output.bytes.bytes, baseline.bytes.bytes, baseline.bytes.count) == 0;
+        sol_wasm_represented_output_free(&output);
+        limits.max_locals = locals - 1;
+        ok = ok && sol_wasm_represented_build(&request, &output, &p.diagnostics)
+                == SOL_WASM_REPRESENTED_RESOURCE_EXHAUSTED
+            && output.bytes.bytes == NULL && output.bytes.count == 0 && usage_zero(&output.usage);
+        fprintf(stderr, "threshold local cap=%zu exact/rollback %s\n", locals, ok ? "PASS" : "FAIL");
+        sol_wasm_represented_output_free(&output);
+    }
+    WasmInstance instance = {0};
+    char symbol[256];
+    if (ok) ok = entry_symbol(&baseline.bytes, symbol, sizeof symbol)
+        && wasm_instance_open_arity(&baseline.bytes, symbol, &instance, 2);
+    for (size_t i = 0; ok && i < 5; ++i) {
+        wasm_val_t args[] = {{.kind = WASM_I64, .of.i64 = inputs[i][0]},
+            {.kind = WASM_I64, .of.i64 = inputs[i][1]}}, result[1], code, site;
+        wasm_val_vec_t av = WASM_ARRAY_VEC(args), rv = WASM_ARRAY_VEC(result);
+        wasm_trap_t *trap = wasm_func_call(instance.entry, &av, &rv);
+        if (trap != NULL) { wasm_trap_delete(trap); ok = false; break; }
+        wasm_global_get(instance.code, &code); wasm_global_get(instance.site, &site);
+        ok = result[0].kind == WASM_I64 && result[0].of.i64 == results[i]
+            && code.kind == WASM_I32 && code.of.i32 == (i == 3 ? 3 : 0)
+            && site.kind == WASM_I32 && (i == 3 ? site.of.i32 > 0 : site.of.i32 == 0);
+        if (ok && i == 3) {
+            ProvenanceRecord record = {0};
+            ok = provenance_record(&baseline.bytes, (uint32_t)site.of.i32, &record)
+                && record.tag == 3 && record.kind == SOL_MIR_RUNTIME_FAILURE_ORIGIN_IMAGE_ARITHMETIC
+                && record.ordinal < p.conventions.failure_site_count;
+            if (ok) {
+                const SolMirRuntimeFailureSite *origin = &p.conventions.failure_sites[record.ordinal];
+                ok = origin->origin_kind == SOL_MIR_RUNTIME_FAILURE_ORIGIN_IMAGE_ARITHMETIC
+                    && origin->instruction < p.lowered.image_instruction_count
+                    && p.lowered.image_instructions[origin->instruction].failure_site == record.ordinal
+                    && p.lowered.image_instructions[origin->instruction].cleanup_event < p.cleanup.event_count
+                    && p.cleanup.events[p.lowered.image_instructions[origin->instruction].cleanup_event].operation
+                        == origin->instruction
+                    && origin->source.start == 247 && origin->source.end == 260;
+            }
+            fprintf(stderr, "threshold guest site=%d ordinal=%u %s\n", site.of.i32, record.ordinal,
+                ok ? "PASS" : "FAIL");
+        }
+    }
+    wasm_instance_close(&instance);
+    sol_wasm_represented_output_free(&baseline);
+    sol_wasm_represented_output_free(&output);
+    propagation_pipeline_free(&p);
+    sol_validated_ir_free(validated); sol_compilation_free(session);
+    return ok;
+}
+
 static bool p44_guard_call_producer(const char *directory, bool real_entry) {
     PropagationPipeline p; propagation_pipeline_init(&p);
     SolCompilationSession *session = NULL;
@@ -43455,6 +43672,7 @@ static void run_terminal_packets(size_t first, size_t last) {
     represented_control("terminal-packets.all-controls-mutations-quotas-sequences");
     CHECK(p44_handler_owner());
     CHECK(p45_root_bind_producer());
+    CHECK(runtime_threshold_producer());
     CHECK(p44_guard_call_producer(SOL_TEST_SOURCE_DIR "/tests/represented_emit_cli/runtime_input", true));
     CHECK(p44_guard_call_producer(SOL_TEST_SOURCE_DIR "/tests/conformance/p44_guard_call/accept", false));
     CHECK(p44_guard_call_producer(SOL_TEST_SOURCE_DIR "/tests/conformance/p44_guard_call/decline", false));
@@ -45227,12 +45445,12 @@ static void run_callback_shape_controls(const char *callback_directory) {
         && wasmtime_module_valid(&matrix_control)
         && sol_wasm_represented_validate(&matrix_control) == SOL_WASM_REPRESENTED_OK);
     const ShapeVariant entry_shapes[] = {SHAPE_ENTRY_UNARY, SHAPE_ENTRY_TWO,
-        SHAPE_ENTRY_I32, SHAPE_ENTRY_RESULT_I32};
+        SHAPE_ENTRY_I32, SHAPE_ENTRY_SECOND_I32, SHAPE_ENTRY_RESULT_I32};
     for (size_t i = 0; i < sizeof entry_shapes / sizeof *entry_shapes; ++i) {
         SolWasmBackendBytes shaped = {0};
         CHECK(make_shape_variant(&callback_shape.bytes, &callback_shape_layout, entry_shapes[i], &shaped)
             && wasmtime_module_valid(&shaped)
-            && sol_wasm_represented_validate(&shaped) == (i == 0
+            && sol_wasm_represented_validate(&shaped) == (i < 2
                 ? SOL_WASM_REPRESENTED_OK : SOL_WASM_REPRESENTED_INVALID_INPUT));
         free(shaped.bytes);
     }

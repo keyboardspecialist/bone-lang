@@ -22,6 +22,7 @@ endfunction()
 
 set(accept "${FIXTURE_DIR}/p44_guard_call/accept")
 set(runtime_input "${CMAKE_CURRENT_LIST_DIR}/runtime_input")
+set(runtime_threshold "${CMAKE_CURRENT_LIST_DIR}/runtime_threshold")
 set(output "${TEST_DIR}/missing.wasm")
 run_case(missing 2 --represented)
 run_case(missing_output 2 --represented "${accept}" -o)
@@ -76,18 +77,51 @@ if(NOT runtime_unflagged_error MATCHES "unsupported scalar Wasm closure"
     OR EXISTS "${TEST_DIR}/runtime_unflagged.wasm")
     message(FATAL_ERROR "unflagged runtime input mismatch: ${runtime_unflagged_error}")
 endif()
-file(MAKE_DIRECTORY "${TEST_DIR}/two_args" "${TEST_DIR}/unit" "${TEST_DIR}/hosted")
+file(MAKE_DIRECTORY "${TEST_DIR}/two_args" "${TEST_DIR}/three_args" "${TEST_DIR}/unit" "${TEST_DIR}/hosted")
 file(WRITE "${TEST_DIR}/two_args/main.sol"
     "module example.two_args\n@entry\npublic function launch(a: Int64, b: Int64) -> Int64 effects { pure } { return a + b }\n")
+file(WRITE "${TEST_DIR}/three_args/main.sol"
+    "module example.three_args\n@entry\npublic function launch(a: Int64, b: Int64, c: Int64) -> Int64 effects { pure } { return a + b + c }\n")
 file(WRITE "${TEST_DIR}/unit/main.sol"
     "module example.unit\n@entry\npublic function launch() -> () effects { pure } { return () }\n")
 file(WRITE "${TEST_DIR}/hosted/main.sol"
     "module example.hosted\ncapability Arguments { function count() -> Int64 effects { process.arguments.count<Self> } }\n@entry\npublic function launch(arguments: capability Arguments) -> Int64 effects { process.arguments.count<arguments> } { return arguments.count() }\n")
-foreach(case IN ITEMS two_args unit hosted)
+run_case(two_args 1 --represented "${TEST_DIR}/two_args" -o "${TEST_DIR}/two_args.wasm")
+if(NOT two_args_error MATCHES "unsupported represented Wasm closure" OR EXISTS "${TEST_DIR}/two_args.wasm")
+    message(FATAL_ERROR "two_args: represented closure mismatch: ${two_args_error}")
+endif()
+run_case(two_args_scalar 0 "${TEST_DIR}/two_args" -o "${TEST_DIR}/two_args_scalar.wasm")
+run_case(three_args 1 --represented "${TEST_DIR}/three_args" -o "${TEST_DIR}/three_args.wasm")
+if(NOT three_args_error MATCHES "SOL-ENTRY-003" OR EXISTS "${TEST_DIR}/three_args.wasm")
+    message(FATAL_ERROR "three_args: entry arity mismatch: ${three_args_error}")
+endif()
+foreach(case IN ITEMS unit hosted)
     run_case(${case} 1 --represented "${TEST_DIR}/${case}" -o "${TEST_DIR}/${case}.wasm")
-    if(NOT ${case}_error MATCHES "--represented requires @entry returning Int64 with zero parameters or one owned Int64 parameter"
+    if(NOT ${case}_error MATCHES "--represented requires @entry returning Int64 with zero parameters or one or two owned Int64 parameters"
         OR EXISTS "${TEST_DIR}/${case}.wasm")
         message(FATAL_ERROR "${case}: shape mismatch: ${${case}_error}")
+    endif()
+endforeach()
+run_case(threshold_unflagged 1 "${runtime_threshold}" -o "${TEST_DIR}/threshold_unflagged.wasm")
+if(NOT threshold_unflagged_error MATCHES "unsupported scalar Wasm closure"
+    OR EXISTS "${TEST_DIR}/threshold_unflagged.wasm")
+    message(FATAL_ERROR "unflagged threshold mismatch: ${threshold_unflagged_error}")
+endif()
+run_case(runtime_threshold 0 --represented "${runtime_threshold}" -o "${TEST_DIR}/runtime_threshold.wasm")
+foreach(pair IN ITEMS "8,2,4" "8,8,7" "2,2,7" "8,0,fail" "8,2,4")
+    string(REPLACE "," ";" values "${pair}")
+    list(GET values 0 input)
+    list(GET values 1 threshold)
+    list(GET values 2 expected)
+    execute_process(COMMAND "${SOL_EXECUTABLE}" run "--i64=${input}" "--i64=${threshold}" "${runtime_threshold}"
+        RESULT_VARIABLE result OUTPUT_VARIABLE out ERROR_VARIABLE err)
+    message(STATUS "threshold native ${input},${threshold}: exit=${result} stdout=[${out}] stderr=[${err}]")
+    if(expected STREQUAL "fail")
+        if(NOT result EQUAL 1 OR NOT out STREQUAL "" OR NOT err MATCHES "SOL-RUNTIME-DIVISION-BY-ZERO")
+            message(FATAL_ERROR "threshold native failure mismatch")
+        endif()
+    elseif(NOT result EQUAL 0 OR NOT out STREQUAL "${expected}\n")
+        message(FATAL_ERROR "threshold native result mismatch")
     endif()
 endforeach()
 execute_process(COMMAND "${SOL_EXECUTABLE}" run --i64=invalid "${runtime_input}"
@@ -270,12 +304,66 @@ for (const [input, expected, expectedCode] of [[2n,42n,0],[4n,7n,0],[0n,0n,3],[2
     }
     console.log(`runtime input ${input}: ${expected}/${inputCode.value}/${inputSite.value}`);
 }
+const thresholdModule = new WebAssembly.Module(fs.readFileSync(process.argv[8]));
+assert.deepStrictEqual(WebAssembly.Module.imports(thresholdModule), []);
+const thresholdExports = WebAssembly.Module.exports(thresholdModule);
+const thresholdFunctions = thresholdExports.filter(e => e.kind === 'function');
+assert.strictEqual(thresholdFunctions.length, 1);
+assert.match(thresholdFunctions[0].name, /^sol\.e1\./);
+assert.deepStrictEqual(thresholdExports.map(e => [e.name,e.kind]).sort(), [
+    [thresholdFunctions[0].name,'function'], ['sol.memory.v1','memory'],
+    ['sol.p43.failure_code.unstable','global'], ['sol.p43.failure_site.unstable','global'],
+].sort());
+const thresholdInstance = new WebAssembly.Instance(thresholdModule);
+const thresholdRun = thresholdInstance.exports[thresholdFunctions[0].name];
+const thresholdCode = thresholdInstance.exports['sol.p43.failure_code.unstable'];
+const thresholdSite = thresholdInstance.exports['sol.p43.failure_site.unstable'];
+assert.strictEqual(thresholdRun.length, 2);
+const thresholdSections = WebAssembly.Module.customSections(thresholdModule, 'sol.p43.provenance.v1');
+assert.strictEqual(thresholdSections.length, 1);
+const data = Buffer.from(thresholdSections[0]); let cursor = 0;
+const take = n => { assert.ok(cursor+n <= data.length); const v = data.subarray(cursor,cursor+n); cursor += n; return v; };
+const u = () => take(4).readUInt32LE(), txt = () => take(u()).toString('utf8');
+assert.strictEqual(take(4).toString('ascii'), 'P43P'); assert.strictEqual(u(), 1);
+const rows = [];
+for (let i = 0, n = u(); i < n; ++i) {
+    const h = take(4); assert.strictEqual(h.readUInt16LE(2), 0);
+    rows.push({tag:h[0], kind:h[1], path:txt(), start:u(), end:u(), symbol:txt(), ordinal:u()});
+}
+assert.strictEqual(cursor, data.length);
+for (const [a,b,expected,code] of [[8n,2n,4n,0],[8n,8n,7n,0],[2n,2n,7n,0],[8n,0n,0n,3],[8n,2n,4n,0]]) {
+    assert.strictEqual(thresholdRun(a,b), expected);
+    assert.strictEqual(thresholdCode.value, code);
+    if (code === 0) assert.strictEqual(thresholdSite.value, 0);
+    else {
+        const row = rows[thresholdSite.value-1], source = fs.readFileSync(process.argv[9]);
+        assert.ok(row); assert.strictEqual(row.tag,3); assert.strictEqual(row.kind,0);
+        assert.strictEqual(row.path,'main.sol');
+        assert.strictEqual(source.subarray(row.start,row.end).toString(), 'n / threshold');
+        const entries = rows.filter(r => r.tag === 2 && r.path === 'main.sol'
+            && source.subarray(r.start,r.end).toString().includes('function launch('));
+        assert.strictEqual(entries.length,1); assert.strictEqual(row.symbol,entries[0].symbol);
+    }
+    console.log(`runtime threshold ${a},${b}: ${expected}/${thresholdCode.value}/${thresholdSite.value}`);
+}
+for (const [path,args,expected] of [[process.argv[10],[5n],5n],[process.argv[11],[5n,6n],11n]]) {
+    const scalar = new WebAssembly.Module(fs.readFileSync(path));
+    const functions = WebAssembly.Module.exports(scalar).filter(e => e.kind === 'function');
+    assert.strictEqual(functions.length, 1);
+    const exports = new WebAssembly.Instance(scalar).exports;
+    assert.strictEqual(exports[functions[0].name](...args), expected);
+    assert.strictEqual(exports['sol.p42.failure_code.unstable'].value, 0);
+    assert.strictEqual(exports['sol.p42.failure_site.unstable'].value, 0);
+    console.log(`scalar ${args.join(',')}: ${expected}/0/0`);
+}
 ]=])
     set(node_command "$ENV{SOL_TEST_NODE_COMMAND}")
     execute_process(COMMAND ${node_command} "${TEST_DIR}/represented.js"
         "${TEST_DIR}/accept.wasm" "${TEST_DIR}/decline.wasm" "${TEST_DIR}/divide_zero.wasm"
         "${FIXTURE_DIR}/p44_guard_call/divide_zero/main.sol"
         "${TEST_DIR}/runtime_input.wasm" "${runtime_input}/main.sol"
+        "${TEST_DIR}/runtime_threshold.wasm" "${runtime_threshold}/main.sol"
+        "${TEST_DIR}/scalar_arg.wasm" "${TEST_DIR}/two_args_scalar.wasm"
         RESULT_VARIABLE node_result OUTPUT_VARIABLE node_out ERROR_VARIABLE node_err)
     file(WRITE "${TEST_DIR}/node.stdout" "${node_out}")
     file(WRITE "${TEST_DIR}/node.stderr" "${node_err}")
