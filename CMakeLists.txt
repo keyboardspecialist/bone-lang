@@ -401,6 +401,12 @@ if(BUILD_TESTING)
             -DREPO_DIR=${CMAKE_CURRENT_SOURCE_DIR}
             -DFIXTURE_DIR=${SOL_TESTS_DIR}/diff_cli
             -P ${SOL_TESTS_DIR}/diff_cli/test_diff_cli.cmake)
+    sol_add_test(patch_cli LABELS cli
+        COMMAND ${CMAKE_COMMAND}
+            -DSOL_EXECUTABLE=$<TARGET_FILE:sol>
+            -DFIXTURE_DIR=${SOL_TESTS_DIR}/patch_cli
+            -DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/patch_cli_work
+            -P ${SOL_TESTS_DIR}/patch_cli/test_patch_cli.cmake)
     sol_add_test(inspection_cli LABELS cli
         COMMAND ${CMAKE_COMMAND}
             -DSOL_EXECUTABLE=$<TARGET_FILE:sol>

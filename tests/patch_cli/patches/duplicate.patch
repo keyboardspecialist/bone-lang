@@ -1,0 +1,7 @@
+sol-patch 1
+
+remove shop.catalog::unused_helper
+base fp:@UNUSED_FP@
+
+remove sem:1:@UNUSED_ID@
+base fp:@UNUSED_FP@
