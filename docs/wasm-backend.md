@@ -46,7 +46,7 @@ Every Sol value is one Wasm `i64`.
 | `()` | `0` |
 | `Text` | pointer to `[length: i64][bytes…]` |
 | record, tuple | pointer to one 8-byte slot per field, in declaration order |
-| enum, `Option`, `Result` | pointer to `[tag: i64][payload slots…]`; the tag is the variant's ordinal in its declaration (`none`=0, `some`=1; `ok`=0, `err`=1) |
+| enum (`Option` is an ordinary one) | pointer to `[tag: i64][payload slots…]`; the tag is the variant's ordinal in its declaration (`none`=0, `some`=1) |
 | distinct, refined | the representation of the underlying type |
 | capability | a root capability is an opaque handle (entry capability parameters are numbered from 1 in parameter order); a derived capability is a pointer to `[root handle][source capability]` |
 | function value | pointer to `[function-table index][bound receiver, or 0]`; a plain function's value is one shared static object |
@@ -89,12 +89,13 @@ tracing collector.
 
 Each instance becomes one Wasm function taking and returning `i64` values
 (result `i64` even for `()`), with parameters in declaration order (receiver
-first for methods). The body is compiled inside a result block so `return` and
-`?` branch to a single epilogue where postconditions are checked.
+first for methods). The body is compiled inside a result block so `return`
+branches to a single epilogue where postconditions are checked.
 
-Contracts follow the interpreter: `requires` is checked on entry, `old(...)`
-snapshots are captured after preconditions pass, `ensures` is checked on every
-normal exit, and a refined type's predicate is checked at construction.
+Contracts follow the interpreter: `requires` is checked on entry, then each
+`fails` condition is evaluated into a local, `old(...)` snapshots are captured
+after that, `ensures` is checked on every normal exit, and a refined type's
+predicate is checked at construction.
 `invariant` and `decreases` are not executed. The interpreter evaluates
 contracts against a copy of the arguments taken on entry (refreshed for `inout`
 parameters after the body); the function keeps entry copies of its other
@@ -107,11 +108,60 @@ that makes the depth check and calls the body; for a bound operation it is the
 operation's dispatch function. The call span travels with the call because
 the callee, not the caller, knows whether the call counts toward the depth.
 
+## `fail`, `try` and `recover`
+
+Failure as an effect (`docs/failure.md`) is compiled without Wasm exception
+handling, as a *pending failure* that a failed call leaves behind:
+
+| Global | Holds |
+|---|---|
+| `sol.pending` (`i64`) | `0`, or one more than the id of the error's concrete type |
+| `sol.pending.value` (`i64`) | the error value |
+| `sol.pending.start`, `sol.pending.end` (`i32`) | the span of the `fail` statement |
+
+- `fail e` evaluates `e`, sets the four globals and branches to the function's
+  failure exit. That exit checks the function's `fails` lines against the
+  pending error (the tag selects the lines about its type, the patterns are
+  matched like `match` patterns, and each matched line's entry-time condition
+  local must be set), leaves the call depth, and returns `0` with the failure
+  still pending. The normal epilogue is skipped: no `ensures` check and no
+  write to an `inout` cell.
+- After every call that can fail the caller tests `sol.pending` before it
+  reads the result or copies any `inout` cell back to its argument place,
+  which is what leaves the arguments of a failed call unchanged. A call can
+  fail when a `try` marks it, when its effect row has a `fails<E>`, or when
+  that row is open (a callback of a function with an effect-row parameter).
+  A pending failure branches to the `recover` arms of the `try` covering the
+  call, or else to the caller's own failure exit, first restoring the handler
+  list of any `handle` body it leaves.
+- `try call recover { arms }` takes the failure off (`sol.pending` is cleared,
+  tag and value are kept in locals) and tries the arms in order: an arm
+  applies when the tag is that of its pattern's error type, its pattern
+  matches the value and its guard holds. If no arm is for the error's type,
+  the failure is made pending again and propagates.
+- A normal return checks, after `ensures`, that no `fails` condition local is
+  set.
+- The exported entry clears `sol.pending` before the call. If a failure is
+  still pending afterwards it calls `sol:unhandled`, which builds the text
+  `unhandled failure: …` and reports a runtime failure with code
+  `UNHANDLED_FAILURE` at the pending span. Values carry no type at run time,
+  so the text is compiled from the static error types: one `sol:render:<type>`
+  helper per error type and each type nested in one, chosen by the pending
+  tag, over a few shared routines that append bytes, text, quoted text and
+  decimal integers to a `Text` of the diagnostic buffer's size. The format is
+  the one in `docs/failure.md`, byte for byte the interpreter's.
+
+The globals are ordinary internal mutable globals, written and read only by
+the module's own code, so the optimizer sees every use; nothing about a
+pending failure depends on a trap. They exist, with the render routines,
+only in modules whose program can fail.
+
 ## Failures
 
 A runtime failure (integer overflow, division by zero, `panic`, a failed
-`require`/`ensures`/refinement, an unmatched `match`, reaching `unreachable`,
-call depth or memory limit) abandons the entry call:
+`require`/`ensures`/`fails` clause/refinement, an unmatched `match`, reaching
+`unreachable`, an unhandled `fail`, call depth or memory limit) abandons the
+entry call:
 
 1. the module stores the failure in exported mutable globals —
    `sol_failure_code` (`i32`, the numeric value of the corresponding

@@ -71,10 +71,13 @@ fails {
   `recover` block on a call into such a cycle cannot be checked until the cycle
   is settled and is rejected with `SOL-FAIL-010`, which asks for an `effects`
   clause on the callee.
-- A handler's provider operation must have a pure effect row, as before, so a
-  handled operation cannot fail through its handler. The host interface has no
-  way to raise an error either: a host operation may declare `fails<E>`, but in
-  this version it never fails.
+- A capability operation with a body may declare `fails<E>` like a function.
+  An operation the host provides, or one that is the source of a `handle`,
+  is still recognized by having exactly its one own effect, so in this
+  version it cannot also declare `fails<E>`: `sol run` does not accept it as
+  a host operation (`SOL-RUN-003`) and `handle` does not accept it as a
+  source (`SOL-HANDLER-001`). A handler's provider operation must be pure,
+  as before. Neither a handler nor the host can therefore raise an error.
 - A scalar (`--i64`) entry may have `panic` and `fails<E>` effects and no
   others.
 
@@ -110,8 +113,8 @@ let balance = try withdraw(account, 50)
 *Settled.*
 
 - `try` is written directly before the call and binds to it alone:
-  `try f(x) == 5` compares the result of `try f(x)`. Anything else after `try`
-  is a parse error (`SOL-PARSE-027`). The operands of the call are evaluated
+  `try f(x) == 5` compares the result of `try f(x)`. The call may be in
+  parentheses; anything else after `try` is a parse error (`SOL-PARSE-027`). The operands of the call are evaluated
   first and are not covered: a failing call among them needs its own `try`,
   and its failure is never taken by the outer `recover` block.
 - A call in a context that must be pure (a contract or refinement predicate,
@@ -157,13 +160,25 @@ each arm's pattern is about exactly one of them, chosen by its shape:
 | `_` | the call's only error type; rejected when there are several |
 
 A pattern that fits none of the call's error types, or more than one, is
-`SOL-FAIL-007`. A name that is both a variant of an error enum and the name of
-an error type is the variant. As in `match`, a bare name never binds the whole
+`SOL-FAIL-007`: a variant name two of the error enums share, or a name that
+is a variant of one error type and the name of another. A name that is both
+a variant of an enum and that enum's own name is the variant. A type test
+names the type without arguments, so two instances of one generic type
+(`fails<Option<Int64>>, fails<Option<Text>>`) cannot be told apart in a
+`recover` block and can only propagate together; give such errors distinct
+types. As in `match`, a bare name never binds the whole
 value, so an `Int64` or `Text` error can be recognized but its value cannot be
 read in the arm; give errors whose value matters an enum or record type. Arms
 may have guards, tried in order as in `match`; a guarded arm does not count
 toward exhaustiveness, and an arm no error can reach is `SOL-MATCH-001`. The
-block needs at least one arm (`SOL-PARSE-027`).
+block needs at least one arm (`SOL-PARSE-027`). Exhaustiveness is per error
+type: to recover from one variant of an enum and pass the others on, the
+other arms re-raise (`unknown(sku) => { fail InventoryError.unknown(sku) }`).
+
+Arms, and the lines of a `fails` clause, are separated by a new line or a
+comma. As in `match`, a line that begins with `(` continues the expression
+before it, so a tuple pattern after an arm value or a `when` condition needs
+the comma.
 
 ## Arguments on failure
 
@@ -235,8 +250,8 @@ undone.
     although its condition did not hold on entry`, at the condition;
   - `fails contract was not satisfied: the function failed with an error that
     no line of its fails clause allows`, at the `fail` statement.
-- A capability operation's `fails` clause is checked around whatever serves
-  the call: its body, a handler, or the host.
+- A violated clause is a runtime error like any other contract violation: it
+  is not an error value and cannot be recovered.
 
 ## Unhandled failure
 
@@ -261,7 +276,8 @@ both back ends:
 
 Type arguments are not shown (`Option.some(3)`). The whole message is cut off
 at 191 bytes. In `sol test` the failed test is reported with the same
-location and message.
+location and message. The cut is made at a byte, as for a `panic` message,
+so it can split a multi-byte character or an escape.
 - `panic`, contract violations, overflow and the other runtime errors are not
   failures in this sense: they cannot be recovered and are not declared with
   `fails`.
@@ -332,6 +348,12 @@ The diagnostics that only these constructs could raise are retired with them:
 | `SOL-RESOLVE-013` | a module named `sol.prelude` |
 | `SOL-RUNTIME-FAILS-VIOLATION` | a `fails` clause was violated |
 | `SOL-RUNTIME-UNHANDLED-FAILURE` | a failure reached the host |
+
+A mistake is reported once: a function whose body misuses failure (an
+unmarked call, a rejected `recover` block) is not also reported at its
+callers. `SOL-FAIL-001`, `-002`, `-003` and `-008` are decided when every
+function's errors are known, so they follow the other type errors of a file,
+in source order among themselves.
 
 ## Tools
 
