@@ -182,11 +182,17 @@ size_t sol_wasm_static_tag(SolWasmEmitter *emitter, size_t tag) {
     return emitter->tag_objects[tag];
 }
 
-/* Instances */
+/* Units */
 
-const char *sol_wasm_instance(SolWasmEmitter *emitter, SolIrCallableId callable) {
+const char *sol_wasm_unit(SolWasmEmitter *emitter, SolWasmUnitKind kind,
+    SolIrCallableId callable) {
+    static const char *const prefixes[] = {
+        [SOL_WASM_UNIT_BODY] = "", [SOL_WASM_UNIT_OPERATION] = "op.",
+        [SOL_WASM_UNIT_VALUE] = "fn.",
+    };
     for (size_t index = 0; index < emitter->instance_count; ++index) {
-        if (emitter->instances[index].callable == callable
+        if (emitter->instances[index].kind == kind
+            && emitter->instances[index].callable == callable
             && emitter->instances[index].type_argument_count == 0) {
             return emitter->instances[index].name;
         }
@@ -198,31 +204,124 @@ const char *sol_wasm_instance(SolWasmEmitter *emitter, SolIrCallableId callable)
             : realloc(emitter->instances, capacity * sizeof(*instances));
         if (instances == NULL) {
             (void)sol_wasm_internal_error(emitter, "out of memory");
-            return "sol.missing";
+            return "sol:missing";
         }
         emitter->instances = instances;
         emitter->instance_capacity = capacity;
     }
     SolWasmInstance *instance = &emitter->instances[emitter->instance_count];
     memset(instance, 0, sizeof(*instance));
+    instance->kind = kind;
     instance->callable = callable;
-    (void)snprintf(instance->name, sizeof(instance->name), "%.30s#%zu",
+    (void)snprintf(instance->name, sizeof(instance->name), "%s%.26s#%zu", prefixes[kind],
         emitter->ir->callables[callable].name, emitter->instance_count);
     ++emitter->instance_count;
     /* Binaryen interns names, so the caller may use this before any regrowth. */
     return instance->name;
 }
 
-static void emit_instance(SolWasmEmitter *emitter, size_t index) {
-    /* The instance array may move while this function's callees are queued. */
+size_t sol_wasm_table_index(SolWasmEmitter *emitter, const char *function) {
+    for (size_t index = 0; index < emitter->table_count; ++index) {
+        if (strcmp(emitter->table[index], function) == 0) return index;
+    }
+    if (emitter->table_count == emitter->table_capacity) {
+        size_t capacity = emitter->table_capacity == 0 ? 8 : emitter->table_capacity * 2;
+        char (*table)[48] = capacity > SIZE_MAX / sizeof(*table) ? NULL
+            : realloc(emitter->table, capacity * sizeof(*table));
+        size_t *values = table == NULL || capacity > SIZE_MAX / sizeof(*values) ? NULL
+            : realloc(emitter->table_values, capacity * sizeof(*values));
+        if (table != NULL) emitter->table = table;
+        if (values != NULL) emitter->table_values = values;
+        if (table == NULL || values == NULL) {
+            (void)sol_wasm_internal_error(emitter, "out of memory");
+            return 0;
+        }
+        emitter->table_capacity = capacity;
+    }
+    (void)snprintf(emitter->table[emitter->table_count], sizeof(*emitter->table),
+        "%s", function);
+    emitter->table_values[emitter->table_count] = 0;
+    return emitter->table_count++;
+}
+
+size_t sol_wasm_static_function(SolWasmEmitter *emitter, size_t table_index) {
+    if (table_index >= emitter->table_count) return 0;
+    if (emitter->table_values[table_index] == 0 && data_reserve(emitter, 16)) {
+        emitter->table_values[table_index] = SOL_WASM_STATIC_BASE + emitter->data_length;
+        data_put_i64(emitter, (uint64_t)table_index);
+        data_put_i64(emitter, 0);
+    }
+    return emitter->table_values[table_index];
+}
+
+const char *sol_wasm_import(SolWasmEmitter *emitter, SolIrCallableId operation,
+    SolSpan span) {
+    const SolIr *ir = emitter->ir;
+    const SolIrCallable *callable = &ir->callables[operation];
+    for (size_t index = 0; index < emitter->import_count; ++index) {
+        if (emitter->imports[index].operation == operation) {
+            return emitter->imports[index].name;
+        }
+    }
+    const char *capability = ir->definitions[callable->owner].name;
+    size_t length = strlen(capability) + strlen(callable->name) + 2;
+    char *name = malloc(length);
+    if (emitter->import_count == emitter->import_capacity && name != NULL) {
+        size_t capacity = emitter->import_capacity == 0 ? 8 : emitter->import_capacity * 2;
+        SolWasmImport *imports = capacity > SIZE_MAX / sizeof(*imports) ? NULL
+            : realloc(emitter->imports, capacity * sizeof(*imports));
+        if (imports != NULL) {
+            emitter->imports = imports;
+            emitter->import_capacity = capacity;
+        }
+    }
+    if (name == NULL || emitter->import_count == emitter->import_capacity) {
+        free(name);
+        (void)sol_wasm_internal_error(emitter, "out of memory");
+        return "sol:missing";
+    }
+    (void)snprintf(name, length, "%s.%s", capability, callable->name);
+    for (size_t index = 0; index < emitter->import_count; ++index) {
+        if (strcmp(emitter->imports[index].name, name) == 0) {
+            /* Imports are named <Capability>.<operation>, which must be unique. */
+            (void)sol_wasm_unsupported(emitter, span,
+                "two host capabilities with the same name and operation");
+        }
+    }
+    size_t parameter_count = callable->parameters.count + 1;
+    BinaryenType *types = malloc(parameter_count * sizeof(*types));
+    if (types == NULL) {
+        free(name);
+        (void)sol_wasm_internal_error(emitter, "out of memory");
+        return "sol:missing";
+    }
+    for (size_t index = 0; index < parameter_count; ++index) types[index] = BinaryenTypeInt64();
+    /* The import's internal name is its external one. */
+    BinaryenAddFunctionImport(emitter->module, name, SOL_WASM_IMPORT_MODULE, name,
+        BinaryenTypeCreate(types, (BinaryenIndex)parameter_count), BinaryenTypeInt64());
+    free(types);
+    emitter->imports[emitter->import_count] = (SolWasmImport){
+        .operation = operation, .name = name, .parameter_count = parameter_count,
+    };
+    return emitter->imports[emitter->import_count++].name;
+}
+
+static void emit_unit(SolWasmEmitter *emitter, size_t index) {
+    /* The unit array may move while this function's callees are queued. */
     SolWasmInstance instance = emitter->instances[index];
     const SolIr *ir = emitter->ir;
     const SolIrCallable *callable = &ir->callables[instance.callable];
+    bool dispatch = instance.kind != SOL_WASM_UNIT_BODY;
+    /* Dispatch units always have a leading receiver slot and a trailing span. */
+    BinaryenIndex first = dispatch || callable->receiver != SOL_IR_NONE ? 1 : 0;
+    BinaryenIndex values = first + (BinaryenIndex)callable->parameters.count;
     SolWasmFunction function = {
         .emitter = emitter,
         .instance = &instance,
         .callable = callable,
-        .parameter_count = (BinaryenIndex)callable->parameters.count,
+        .parameter_count = values + (dispatch ? 2 : 0),
+        .first_parameter = first,
+        .span_parameter = dispatch ? values : SOL_WASM_NO_LOCAL,
         .contract_result = SOL_WASM_NO_LOCAL,
         .refinement_self = SOL_WASM_NO_LOCAL,
         .cells = SOL_WASM_NO_LOCAL,
@@ -231,11 +330,11 @@ static void emit_instance(SolWasmEmitter *emitter, size_t index) {
         : malloc(ir->local_count * sizeof(*function.local_slots));
     function.snapshot_slots = ir->snapshot_count == 0 ? NULL
         : malloc(ir->snapshot_count * sizeof(*function.snapshot_slots));
-    BinaryenType *parameter_types = callable->parameters.count == 0 ? NULL
-        : malloc(callable->parameters.count * sizeof(*parameter_types));
+    BinaryenType *parameter_types = malloc((function.parameter_count + 1)
+        * sizeof(*parameter_types));
     if ((ir->local_count != 0 && function.local_slots == NULL)
         || (ir->snapshot_count != 0 && function.snapshot_slots == NULL)
-        || (callable->parameters.count != 0 && parameter_types == NULL)) {
+        || parameter_types == NULL) {
         (void)sol_wasm_internal_error(emitter, "out of memory");
         goto done;
     }
@@ -245,13 +344,21 @@ static void emit_instance(SolWasmEmitter *emitter, size_t index) {
     for (size_t snapshot = 0; snapshot < ir->snapshot_count; ++snapshot) {
         function.snapshot_slots[snapshot] = SOL_WASM_NO_LOCAL;
     }
+    for (BinaryenIndex parameter = 0; parameter < function.parameter_count; ++parameter) {
+        parameter_types[parameter] = parameter < values
+            ? BinaryenTypeInt64() : BinaryenTypeInt32();
+    }
+    if (callable->receiver != SOL_IR_NONE) function.local_slots[callable->receiver] = 0;
     for (size_t parameter = 0; parameter < callable->parameters.count; ++parameter) {
         function.local_slots[ir->roots[callable->parameters.offset + parameter]]
-            = (BinaryenIndex)parameter;
-        parameter_types[parameter] = BinaryenTypeInt64();
+            = first + (BinaryenIndex)parameter;
     }
 
-    SolWasmExpr body = sol_wasm_lower_function(&function);
+    SolWasmExpr body = instance.kind == SOL_WASM_UNIT_BODY
+        ? sol_wasm_lower_function(&function)
+        : instance.kind == SOL_WASM_UNIT_OPERATION
+            ? sol_wasm_lower_operation(&function)
+            : sol_wasm_lower_function_value(&function);
 
     BinaryenType *local_types = function.local_count == 0 ? NULL
         : malloc(function.local_count * sizeof(*local_types));
@@ -263,7 +370,7 @@ static void emit_instance(SolWasmEmitter *emitter, size_t index) {
         local_types[local] = BinaryenTypeInt64();
     }
     (void)BinaryenAddFunction(emitter->module, instance.name,
-        BinaryenTypeCreate(parameter_types, (BinaryenIndex)callable->parameters.count),
+        BinaryenTypeCreate(parameter_types, function.parameter_count),
         BinaryenTypeInt64(), local_types, function.local_count, body);
     free(local_types);
 
@@ -272,7 +379,7 @@ static void emit_instance(SolWasmEmitter *emitter, size_t index) {
      * temporary of the expression being evaluated; lowering one Sol expression
      * never keeps more than four temporaries of its own alive.
      */
-    size_t slots = callable->parameters.count + function.local_count
+    size_t slots = function.parameter_count + function.local_count
         + 4 * function.max_expression_depth + function.max_call_operands;
     if (slots > emitter->frame_slots) emitter->frame_slots = slots;
 done:
@@ -284,19 +391,10 @@ done:
 /* Entry points */
 
 static bool entry_supported(SolWasmEmitter *emitter, const SolIrCallable *callable) {
-    const SolIr *ir = emitter->ir;
     if (callable->kind != SOL_IR_CALLABLE_FUNCTION || callable->body == SOL_IR_NONE
         || callable->generic_parameters.count != 0) {
         (void)sol_wasm_unsupported(emitter, callable->span, "this kind of entry point");
         return false;
-    }
-    for (size_t index = 0; index < callable->parameters.count; ++index) {
-        const SolIrLocal *local = &ir->locals[ir->roots[callable->parameters.offset + index]];
-        if (ir->types[local->type].kind != SOL_IR_TYPE_INT64) {
-            (void)sol_wasm_unsupported(emitter, callable->span,
-                "an entry point with capability parameters");
-            return false;
-        }
     }
     return true;
 }
@@ -326,22 +424,23 @@ static void define_entry(SolWasmEmitter *emitter, SolIrCallableId callable_id,
     SolWasmExpr span[2] = {
         sol_wasm_offset(emitter, callable->span.start), sol_wasm_offset(emitter, callable->span.end),
     };
-    SolWasmExpr body[8] = {
+    SolWasmExpr body[9] = {
         BinaryenGlobalSet(module, GLOBAL_HEAP, sol_wasm_i64(emitter, (int64_t)heap_base)),
         BinaryenGlobalSet(module, GLOBAL_DEPTH, sol_wasm_i64(emitter, 0)),
+        BinaryenGlobalSet(module, SOL_WASM_GLOBAL_HANDLER, sol_wasm_i64(emitter, 0)),
         BinaryenGlobalSet(module, SOL_WASM_EXPORT_FAILURE_CODE, sol_wasm_i32(emitter, 0)),
         BinaryenGlobalSet(module, SOL_WASM_EXPORT_FAILURE_SPAN_START, sol_wasm_i32(emitter, 0)),
         BinaryenGlobalSet(module, SOL_WASM_EXPORT_FAILURE_SPAN_END, sol_wasm_i32(emitter, 0)),
         BinaryenGlobalSet(module, SOL_WASM_EXPORT_FAILURE_MESSAGE, sol_wasm_i64(emitter, 0)),
         BinaryenCall(module, sol_wasm_runtime(emitter, SOL_WASM_RUNTIME_ENTER), span, 2,
             BinaryenTypeNone()),
-        BinaryenCall(module, sol_wasm_instance(emitter, callable_id), arguments,
-            (BinaryenIndex)count, i64),
+        BinaryenCall(module, sol_wasm_unit(emitter, SOL_WASM_UNIT_BODY, callable_id),
+            arguments, (BinaryenIndex)count, i64),
     };
     char name[48];
-    (void)snprintf(name, sizeof(name), "entry.%.30s", callable->name);
+    (void)snprintf(name, sizeof(name), "entry:%.30s", callable->name);
     (void)BinaryenAddFunction(module, name, BinaryenTypeCreate(types, (BinaryenIndex)count),
-        i64, NULL, 0, BinaryenBlock(module, NULL, body, 8, i64));
+        i64, NULL, 0, BinaryenBlock(module, NULL, body, 9, i64));
     (void)BinaryenAddFunctionExport(module, name, callable->name);
     free(types);
     free(arguments);
@@ -371,6 +470,8 @@ static void define_globals(SolWasmEmitter *emitter, size_t heap_base) {
         SOL_WASM_EXPORT_CALL_DEPTH_LIMIT);
     (void)BinaryenAddGlobal(module, GLOBAL_DEPTH, BinaryenTypeInt64(), true,
         sol_wasm_i64(emitter, 0));
+    (void)BinaryenAddGlobal(module, SOL_WASM_GLOBAL_HANDLER, BinaryenTypeInt64(), true,
+        sol_wasm_i64(emitter, 0));
     (void)BinaryenAddGlobal(module, GLOBAL_HEAP, BinaryenTypeInt64(), true,
         sol_wasm_i64(emitter, (int64_t)heap_base));
 }
@@ -395,11 +496,46 @@ static void define_memory(SolWasmEmitter *emitter, size_t heap_base) {
         false, false, SOL_WASM_MEMORY);
 }
 
+/* Whether any unit is reached through dispatch rather than a direct call. */
+static bool has_dispatch_units(const SolWasmEmitter *emitter) {
+    for (size_t index = 0; index < emitter->instance_count; ++index) {
+        if (emitter->instances[index].kind != SOL_WASM_UNIT_BODY) return true;
+    }
+    return false;
+}
+
+/*
+ * The function table, holding every function reachable through a value. It
+ * exists (possibly empty) whenever a dispatch unit could call through it.
+ */
+static void define_table(SolWasmEmitter *emitter) {
+    size_t count = emitter->table_count;
+    if (!has_dispatch_units(emitter)) return;
+    (void)BinaryenAddTable(emitter->module, SOL_WASM_TABLE, (BinaryenIndex)count,
+        (BinaryenIndex)count, BinaryenTypeFuncref(), NULL);
+    if (count == 0) return;
+    const char **names = malloc(count * sizeof(*names));
+    if (names == NULL) {
+        (void)sol_wasm_internal_error(emitter, "out of memory");
+        return;
+    }
+    for (size_t index = 0; index < count; ++index) names[index] = emitter->table[index];
+    (void)BinaryenAddActiveElementSegment(emitter->module, SOL_WASM_TABLE, "functions",
+        names, (BinaryenIndex)count, sol_wasm_i32(emitter, 0));
+    free(names);
+}
+
 static void emitter_free(SolWasmEmitter *emitter) {
     for (size_t index = 0; index < emitter->instance_count; ++index) {
         free(emitter->instances[index].type_arguments);
     }
     free(emitter->instances);
+    for (size_t index = 0; index < emitter->import_count; ++index) {
+        free(emitter->imports[index].name);
+    }
+    free(emitter->imports);
+    free(emitter->table);
+    free(emitter->table_values);
     sol_wasm_types_free(emitter);
     free(emitter->tag_objects);
     free(emitter->texts);
@@ -429,12 +565,12 @@ bool sol_wasm_emit(
             (void)sol_wasm_internal_error(&emitter, "entry callable is out of range");
         } else if (entry_supported(&emitter,
                 &request->ir->callables[request->entries[index]])) {
-            (void)sol_wasm_instance(&emitter, request->entries[index]);
+            (void)sol_wasm_unit(&emitter, SOL_WASM_UNIT_BODY, request->entries[index]);
         }
     }
     do {
         while (emitter.next_instance < emitter.instance_count) {
-            emit_instance(&emitter, emitter.next_instance++);
+            emit_unit(&emitter, emitter.next_instance++);
         }
     } while (sol_wasm_define_equalities(&emitter));
     sol_wasm_define_runtime(&emitter);
@@ -443,6 +579,7 @@ bool sol_wasm_emit(
     size_t heap_base = (SOL_WASM_STATIC_BASE + emitter.data_length + 7) & ~(size_t)7;
     define_globals(&emitter, heap_base);
     define_memory(&emitter, heap_base);
+    define_table(&emitter);
     for (size_t index = 0; !emitter.failed && index < request->entry_count; ++index) {
         define_entry(&emitter, request->entries[index], heap_base);
     }
@@ -459,9 +596,20 @@ bool sol_wasm_emit(
             (void)sol_wasm_internal_error(&emitter,
                 "the generated module could not be serialized");
         } else {
+            /*
+             * One level of Sol call depth is one body frame, plus, where the
+             * program uses capabilities or function values, the dispatch
+             * frames a call passes through: one of its own and one per handler
+             * that could redirect it.
+             */
+            size_t frames = has_dispatch_units(&emitter) ? 2 + emitter.handler_nesting : 1;
             output->bytes = written.binary;
             output->length = written.binaryBytes;
-            output->frame_bytes = 128 + 16 * emitter.frame_slots;
+            output->frame_bytes = frames * (128 + 16 * emitter.frame_slots);
+            output->imports = emitter.imports;
+            output->import_count = emitter.import_count;
+            emitter.imports = NULL;
+            emitter.import_count = 0;
         }
     }
     bool succeeded = !emitter.failed;

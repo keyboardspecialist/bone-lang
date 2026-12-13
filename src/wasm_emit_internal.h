@@ -61,8 +61,23 @@ typedef struct {
     size_t count;
 } SolWasmTypeEnv;
 
+/* The Wasm functions a callable can need. */
+typedef enum {
+    /* Its body: (receiver?, parameters...) -> result. */
+    SOL_WASM_UNIT_BODY,
+    /*
+     * Dispatch of a capability operation: (receiver, parameters..., call span)
+     * -> result. Consults the installed handlers, then runs the operation's
+     * body or calls the host import.
+     */
+    SOL_WASM_UNIT_OPERATION,
+    /* A function used as a value: (unused, parameters..., call span) -> result. */
+    SOL_WASM_UNIT_VALUE,
+} SolWasmUnitKind;
+
 /* The unit of emission: one callable with a concrete type-argument list. */
 typedef struct {
+    SolWasmUnitKind kind;
     SolIrCallableId callable;
     /* Concrete type arguments; empty until generic callables are supported. */
     SolWasmTypeId *type_arguments;
@@ -104,6 +119,21 @@ typedef struct {
     size_t type_count;
     size_t type_capacity;
 
+    /* Function table: names of the functions callable through a value. */
+    char (*table)[48];
+    /* Address of the static function value `[index][0]` per entry, or 0. */
+    size_t *table_values;
+    size_t table_count;
+    size_t table_capacity;
+
+    /* Host operations imported so far. */
+    SolWasmImport *imports;
+    size_t import_count;
+    size_t import_capacity;
+
+    /* Deepest lexical nesting of handlers in any one function. */
+    size_t handler_nesting;
+
     bool runtime_used[SOL_WASM_RUNTIME_COUNT];
     /* Largest frame, in i64 slots, of any function emitted so far. */
     size_t frame_slots;
@@ -116,10 +146,18 @@ typedef struct {
     size_t capacity;
 } SolWasmExprList;
 
+/* A `handle` expression being lowered; `saved` holds the handler list to restore. */
+typedef struct SolWasmHandler {
+    struct SolWasmHandler *outer;
+    BinaryenIndex saved;
+} SolWasmHandler;
+
 typedef struct SolWasmLoop {
     struct SolWasmLoop *outer;
     char break_label[24];
     char continue_label[24];
+    /* The innermost handler enclosing the loop; inner ones end at break/continue. */
+    SolWasmHandler *handler;
 } SolWasmLoop;
 
 /* State for lowering one instance into one Wasm function. */
@@ -128,7 +166,11 @@ typedef struct {
     const SolWasmInstance *instance;
     const SolIrCallable *callable;
     SolWasmTypeEnv env;
+    /* All Wasm parameters, then the index of the first Sol parameter among them. */
     BinaryenIndex parameter_count;
+    BinaryenIndex first_parameter;
+    /* The two i32 call-span parameters of a dispatch unit, or SOL_WASM_NO_LOCAL. */
+    BinaryenIndex span_parameter;
     /* Every Wasm local is an i64; indices continue after the parameters. */
     BinaryenIndex local_count;
     /* Wasm local of each Sol local, or SOL_WASM_NO_LOCAL; indexed by SolIrLocalId. */
@@ -143,6 +185,8 @@ typedef struct {
     BinaryenIndex cells;
     size_t cell_count;
     SolWasmLoop *loop;
+    SolWasmHandler *handler;
+    size_t handler_depth;
     size_t label_count;
     /* Inputs to the frame-size bound. */
     size_t expression_depth;
@@ -157,13 +201,23 @@ typedef struct {
 #define SOL_WASM_GLOBAL_DEPTH "sol.depth"
 /* Next free heap address; see sol.alloc. */
 #define SOL_WASM_GLOBAL_HEAP "sol.heap"
+/* Innermost installed handler node, or 0; see lower_handle. */
+#define SOL_WASM_GLOBAL_HANDLER "sol.handler"
 #define SOL_WASM_MEMORY "memory"
+#define SOL_WASM_TABLE "table"
 
 /* wasm_emit.c */
 SolWasmExpr sol_wasm_unsupported(SolWasmEmitter *emitter, SolSpan span, const char *what);
 SolWasmExpr sol_wasm_internal_error(SolWasmEmitter *emitter, const char *message);
-/* Returns the function name of the instance, queueing it on first request. */
-const char *sol_wasm_instance(SolWasmEmitter *emitter, SolIrCallableId callable);
+/* Returns the name of the callable's function of that kind, queueing it on first request. */
+const char *sol_wasm_unit(SolWasmEmitter *emitter, SolWasmUnitKind kind,
+    SolIrCallableId callable);
+/* Function-table index of a function, entering it on first request. */
+size_t sol_wasm_table_index(SolWasmEmitter *emitter, const char *function);
+/* Address of the static function value `[index][0]` for a table entry. */
+size_t sol_wasm_static_function(SolWasmEmitter *emitter, size_t table_index);
+/* Name of the import for a bodyless capability operation. */
+const char *sol_wasm_import(SolWasmEmitter *emitter, SolIrCallableId operation, SolSpan span);
 /* Address of an immutable Text object holding these bytes. */
 size_t sol_wasm_static_text(SolWasmEmitter *emitter, const char *bytes, size_t length);
 bool sol_wasm_list_push(SolWasmEmitter *emitter, SolWasmExprList *list, SolWasmExpr item);
@@ -191,6 +245,9 @@ SolWasmExpr sol_wasm_fail(SolWasmEmitter *emitter, SolInterpreterCode code,
     SolSpan span, const char *message);
 SolWasmExpr sol_wasm_fail_text(SolWasmEmitter *emitter, SolInterpreterCode code,
     SolSpan span, SolWasmExpr message);
+/* As sol_wasm_fail, with the span computed at run time (two i32 offsets). */
+SolWasmExpr sol_wasm_fail_at(SolWasmEmitter *emitter, SolInterpreterCode code,
+    SolWasmExpr start, SolWasmExpr end, const char *message);
 
 /* wasm_emit_types.c */
 /* The concrete type an IR type denotes under env (NULL: no parameters in scope). */
@@ -206,7 +263,9 @@ bool sol_wasm_define_equalities(SolWasmEmitter *emitter);
 void sol_wasm_types_free(SolWasmEmitter *emitter);
 
 /* wasm_emit_body.c */
-/* Builds the complete body of the instance's function, contracts included. */
+/* Each builds the complete body of one unit's function. */
 SolWasmExpr sol_wasm_lower_function(SolWasmFunction *function);
+SolWasmExpr sol_wasm_lower_operation(SolWasmFunction *function);
+SolWasmExpr sol_wasm_lower_function_value(SolWasmFunction *function);
 
 #endif

@@ -45,8 +45,8 @@ Every Sol value is one Wasm `i64`.
 | record, tuple | pointer to one 8-byte slot per field, in declaration order |
 | enum, `Option`, `Result` | pointer to `[tag: i64][payload slots…]`; the tag is the variant's ordinal in its declaration (`none`=0, `some`=1; `ok`=0, `err`=1) |
 | distinct, refined | the representation of the underlying type |
-| capability | opaque handle; entry capability parameters are numbered from 1 in parameter order |
-| function value | pointer to `[function-table index][bound receiver, if any]` |
+| capability | a root capability is an opaque handle (entry capability parameters are numbered from 1 in parameter order); a derived capability is a pointer to `[root handle][source capability]` |
+| function value | pointer to `[function-table index][bound receiver, or 0]`; a plain function's value is one shared static object |
 
 Heap objects are immutable once constructed, so copies, moves and shared
 borrows all pass the same `i64`. A value without a payload (`none`, a
@@ -98,7 +98,11 @@ parameters after the body); the function keeps entry copies of its other
 parameters for its `ensures` clauses to the same effect.
 
 Function values and callbacks are called through the function table with
-`call_indirect`.
+`call_indirect`. Every table entry has the shape `(receiver, parameters...,
+call span) -> result`: for a function used as a value it is a small wrapper
+that makes the depth check and calls the body; for a bound operation it is the
+operation's dispatch function. The call span travels with the call because
+the callee, not the caller, knows whether the call counts toward the depth.
 
 ## Failures
 
@@ -146,12 +150,27 @@ imported, so a pure program has no imports.
 
 The entry point is exported under its Sol name (for example `launch`). Scalar
 parameters are passed directly; capability parameters receive their handles.
-A lexical handler installs a provider for one operation and root for the
-dynamic extent of its body; operation calls consult installed handlers before
-falling back to the import.
+
+Each capability operation that is called gets one dispatch function, which
+does what the interpreter's `invoke_operation` does: the innermost installed
+handler for this operation and this receiver's root wins; otherwise the
+operation's body runs as an ordinary call, or the import is called. Installed
+handlers form a linked list of heap nodes `[outer][source operation][root]
+[provider][provider dispatch index]` headed by a global. A `handle` expression
+pushes a node for the dynamic extent of its body and pops it on every way out
+(`return`, `?`, `break` and `continue` restore the list before branching). When
+a handler or the host serves an operation, the dispatch function checks the
+operation's own `requires` and `ensures` around it.
+
+A host function reports failure by trapping. Before calling an import the
+dispatch function stores the call's span in the failure span globals, so the
+host only supplies the code and message.
 
 `sol run --wasm` supplies the same host profile as the interpreter: `Console.write`,
-`Arguments.count`, `Arguments.get` and `Configuration.read`.
+`Arguments.count`, `Arguments.get` and `Configuration.read`. The imports are
+served by the very callbacks and grants `sol run` registers for the
+interpreter, after the interpreter's own admission check, so both back ends
+accept and reject the same entry points.
 
 ## Commands
 

@@ -1,0 +1,10 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "handled_in_callees_by_root",
+      "status": 0,
+      "stderr": ""
+    }
+  ]
+}

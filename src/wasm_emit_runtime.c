@@ -13,17 +13,17 @@
 #define WASM_PAGE_BYTES 65536u
 
 static const char *const runtime_names[SOL_WASM_RUNTIME_COUNT] = {
-    [SOL_WASM_RUNTIME_FAIL] = "sol.fail",
-    [SOL_WASM_RUNTIME_ENTER] = "sol.enter",
-    [SOL_WASM_RUNTIME_ALLOC] = "sol.alloc",
-    [SOL_WASM_RUNTIME_ADD] = "sol.add",
-    [SOL_WASM_RUNTIME_SUB] = "sol.sub",
-    [SOL_WASM_RUNTIME_MUL] = "sol.mul",
-    [SOL_WASM_RUNTIME_DIV] = "sol.div",
-    [SOL_WASM_RUNTIME_REM] = "sol.rem",
-    [SOL_WASM_RUNTIME_NEG] = "sol.neg",
-    [SOL_WASM_RUNTIME_TEXT_EQUAL] = "sol.text_equal",
-    [SOL_WASM_RUNTIME_WITH_SLOT] = "sol.with_slot",
+    [SOL_WASM_RUNTIME_FAIL] = "sol:fail",
+    [SOL_WASM_RUNTIME_ENTER] = "sol:enter",
+    [SOL_WASM_RUNTIME_ALLOC] = "sol:alloc",
+    [SOL_WASM_RUNTIME_ADD] = "sol:add",
+    [SOL_WASM_RUNTIME_SUB] = "sol:sub",
+    [SOL_WASM_RUNTIME_MUL] = "sol:mul",
+    [SOL_WASM_RUNTIME_DIV] = "sol:div",
+    [SOL_WASM_RUNTIME_REM] = "sol:rem",
+    [SOL_WASM_RUNTIME_NEG] = "sol:neg",
+    [SOL_WASM_RUNTIME_TEXT_EQUAL] = "sol:text_equal",
+    [SOL_WASM_RUNTIME_WITH_SLOT] = "sol:with_slot",
 };
 
 /* Failure protocol */
@@ -42,6 +42,12 @@ static SolWasmExpr fail_call(SolWasmEmitter *emitter, SolInterpreterCode code,
         BinaryenUnreachable(emitter->module),
     };
     return BinaryenBlock(emitter->module, NULL, children, 2, BinaryenTypeUnreachable());
+}
+
+SolWasmExpr sol_wasm_fail_at(SolWasmEmitter *emitter, SolInterpreterCode code,
+    SolWasmExpr start, SolWasmExpr end, const char *message) {
+    return fail_call(emitter, code, start, end, sol_wasm_i64(emitter,
+        (int64_t)sol_wasm_static_text(emitter, message, strlen(message))));
 }
 
 SolWasmExpr sol_wasm_fail_text(SolWasmEmitter *emitter, SolInterpreterCode code,

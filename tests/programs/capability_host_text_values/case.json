@@ -1,0 +1,18 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "compare_host_texts",
+      "args": ["one", "two", "skip", "two"],
+      "config": {"match": "two"},
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "nothing",
+      "status": 0,
+      "stdout": "",
+      "stderr": ""
+    }
+  ]
+}

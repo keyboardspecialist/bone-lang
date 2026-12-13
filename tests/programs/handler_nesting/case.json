@@ -1,0 +1,10 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "innermost_wins_and_roots_differ",
+      "status": 0,
+      "stderr": ""
+    }
+  ]
+}

@@ -179,10 +179,13 @@ static bool read_global(Run *run, const wasmtime_instance_t *instance,
 }
 
 /*
- * After a trap: a failure published by the module or by a host function
- * becomes SOL_WASM_HOST_FAILED; a trap with neither is an engine error.
+ * After the entry call was cut short: a failure published by the module or by
+ * a host function becomes SOL_WASM_HOST_FAILED, running out of fuel is its own
+ * status, and anything else is an engine error. The engine reports a failing
+ * host function as an error and a Wasm trap as a trap; exactly one is set.
  */
-static void read_failure(Run *run, const wasmtime_instance_t *instance, wasm_trap_t *trap) {
+static void read_failure(Run *run, const wasmtime_instance_t *instance,
+    wasmtime_error_t *error, wasm_trap_t *trap) {
     SolWasmHostOutcome *outcome = run->outcome;
     wasmtime_val_t code;
     wasmtime_val_t start;
@@ -192,22 +195,24 @@ static void read_failure(Run *run, const wasmtime_instance_t *instance, wasm_tra
         || !read_global(run, instance, SOL_WASM_EXPORT_FAILURE_SPAN_START, &start)
         || !read_global(run, instance, SOL_WASM_EXPORT_FAILURE_SPAN_END, &end)
         || !read_global(run, instance, SOL_WASM_EXPORT_FAILURE_MESSAGE, &message)) {
-        wasm_trap_delete(trap);
-        set_error(outcome, "module does not export the Sol failure globals");
+        set_engine_error(outcome, "module does not export the Sol failure globals",
+            error, trap);
         return;
     }
     if (code.of.i32 == 0 && !run->host_failed) {
         wasmtime_trap_code_t trap_code;
-        if (wasmtime_trap_code(trap, &trap_code)
+        if (trap != NULL && wasmtime_trap_code(trap, &trap_code)
             && trap_code == WASMTIME_TRAP_CODE_OUT_OF_FUEL) {
             wasm_trap_delete(trap);
             outcome->status = SOL_WASM_HOST_OUT_OF_FUEL;
         } else {
-            set_engine_error(outcome, "Wasm trap without a Sol failure", NULL, trap);
+            set_engine_error(outcome, "the entry stopped without a Sol failure",
+                error, trap);
         }
         return;
     }
-    wasm_trap_delete(trap);
+    if (error != NULL) wasmtime_error_delete(error);
+    if (trap != NULL) wasm_trap_delete(trap);
     outcome->status = SOL_WASM_HOST_FAILED;
     outcome->failure_span_start = (size_t)(uint32_t)start.of.i32;
     outcome->failure_span_end = (size_t)(uint32_t)end.of.i32;
@@ -342,10 +347,8 @@ static void run_module(Run *run) {
     wasmtime_val_t result;
     error = wasmtime_func_call(run->context, &entry.of.func, arguments,
         request->argument_count, &result, 1, &trap);
-    if (error != NULL) {
-        set_engine_error(outcome, "cannot call entry", error, NULL);
-    } else if (trap != NULL) {
-        read_failure(run, &instance, trap);
+    if (error != NULL || trap != NULL) {
+        read_failure(run, &instance, error, trap);
     } else {
         outcome->status = SOL_WASM_HOST_RETURNED;
         outcome->value = result.of.i64;

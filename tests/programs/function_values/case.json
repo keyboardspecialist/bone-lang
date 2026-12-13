@@ -1,0 +1,40 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "increment",
+      "i64": [0, 5],
+      "status": 0,
+      "stdout": "7006\n",
+      "stderr": ""
+    },
+    {
+      "name": "double",
+      "i64": [1, 5],
+      "status": 0,
+      "stdout": "20010\n",
+      "stderr": ""
+    },
+    {
+      "name": "square",
+      "i64": [2, 5],
+      "status": 0,
+      "stdout": "625025\n",
+      "stderr": ""
+    },
+    {
+      "name": "contract_through_value",
+      "i64": [2, 40],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] function_values/main.sol:6:12: requires contract was not satisfied\n"
+    },
+    {
+      "name": "overflow_through_value",
+      "i64": [1, 4611686018427387904],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] function_values/main.sol:4:66: checked Int64 arithmetic overflow\n"
+    }
+  ]
+}

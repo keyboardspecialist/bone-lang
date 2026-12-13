@@ -329,29 +329,31 @@ static SolWasmExpr lower_binary(SolWasmFunction *function, const SolIrExpression
     return unsupported(function, expression->span, "this binary operator");
 }
 
+/* The interpreter's call-depth check for a call at `span`; see sol:enter. */
+static SolWasmExpr enter(SolWasmFunction *function, SolWasmExpr start, SolWasmExpr end) {
+    SolWasmExpr operands[2] = {start, end};
+    return BinaryenCall(module_of(function),
+        sol_wasm_runtime(function->emitter, SOL_WASM_RUNTIME_ENTER), operands, 2,
+        BinaryenTypeNone());
+}
+
 /*
- * Calls an instance the way invoke() does: arguments first, then the depth
+ * Calls a body unit the way invoke() does: arguments first, then the depth
  * check at the call's span, then the body. The check is spliced in after the
  * last argument so no argument has to be spilled to make room for it.
  */
-static SolWasmExpr call_instance(SolWasmFunction *function, const char *name,
+static SolWasmExpr call_body(SolWasmFunction *function, const char *name,
     SolWasmExpr *arguments, size_t count, SolSpan span) {
     BinaryenModuleRef module = module_of(function);
-    SolWasmExpr span_operands[2] = {
-        sol_wasm_offset(function->emitter, span.start),
-        sol_wasm_offset(function->emitter, span.end),
-    };
-    SolWasmExpr enter = BinaryenCall(module,
-        sol_wasm_runtime(function->emitter, SOL_WASM_RUNTIME_ENTER), span_operands, 2,
-        BinaryenTypeNone());
-    if (count > function->max_call_operands) function->max_call_operands = count;
+    SolWasmExpr check = enter(function, sol_wasm_offset(function->emitter, span.start),
+        sol_wasm_offset(function->emitter, span.end));
     if (count == 0) {
-        SolWasmExpr children[2] = {enter, BinaryenCall(module, name, NULL, 0, I64)};
+        SolWasmExpr children[2] = {check, BinaryenCall(module, name, NULL, 0, I64)};
         return BinaryenBlock(module, NULL, children, 2, I64);
     }
     BinaryenIndex last = new_local(function);
     SolWasmExpr children[3] = {
-        set(function, last, arguments[count - 1]), enter, get(function, last),
+        set(function, last, arguments[count - 1]), check, get(function, last),
     };
     arguments[count - 1] = BinaryenBlock(module, NULL, children, 3, I64);
     return BinaryenCall(module, name, arguments, (BinaryenIndex)count, I64);
@@ -369,10 +371,91 @@ static SolWasmExpr cell_address(SolWasmFunction *function, size_t cell) {
 }
 
 /*
- * A call to a Sol function. An `inout` argument is passed as the address of a
- * cell holding the argument place's current value; once the call returns, the
- * cell's value is assigned back to the place, in parameter order.
+ * The operands of a call, lowered in order into `values[leading...]`. An
+ * `inout` argument is passed as the address of a cell holding the argument
+ * place's current value; `cells` records which operands have one.
  */
+typedef struct {
+    SolIrSlice operands;
+    SolWasmExpr *values;
+    size_t *cells;
+    /* Total entries in values: leading slots, operands, trailing slots. */
+    size_t count;
+} CallArguments;
+
+static bool lower_arguments(SolWasmFunction *function, SolIrSlice operands,
+    size_t leading, size_t trailing, CallArguments *arguments) {
+    const SolIr *ir = function->emitter->ir;
+    arguments->operands = operands;
+    arguments->count = leading + operands.count + trailing;
+    arguments->values = malloc((arguments->count + 1) * sizeof(*arguments->values));
+    arguments->cells = malloc((operands.count + 1) * sizeof(*arguments->cells));
+    if (arguments->values == NULL || arguments->cells == NULL) {
+        free(arguments->values);
+        free(arguments->cells);
+        (void)sol_wasm_internal_error(function->emitter, "out of memory");
+        return false;
+    }
+    if (arguments->count > function->max_call_operands) {
+        function->max_call_operands = arguments->count;
+    }
+    for (size_t index = 0; index < operands.count; ++index) {
+        const SolIrOperand *operand = &ir->operands[operands.offset + index];
+        SolWasmExpr value = lower_expression(function, operand->value);
+        arguments->cells[index] = SIZE_MAX;
+        if (operand->access == SOL_ACCESS_EXCLUSIVE) {
+            size_t cell = reserve_cell(function);
+            SolWasmExpr children[2] = {
+                store(function, cell_address(function, cell), 0, value),
+                cell_address(function, cell),
+            };
+            value = BinaryenBlock(module_of(function), NULL, children, 2, I64);
+            arguments->cells[index] = cell;
+        }
+        arguments->values[leading + index] = value;
+    }
+    return true;
+}
+
+/* The call's two trailing span arguments, for callees that check depth themselves. */
+static void span_arguments(SolWasmFunction *function, CallArguments *arguments,
+    SolSpan span) {
+    arguments->values[arguments->count - 2] = sol_wasm_offset(function->emitter, span.start);
+    arguments->values[arguments->count - 1] = sol_wasm_offset(function->emitter, span.end);
+}
+
+/*
+ * After the call returns, each cell's value is assigned back to its argument
+ * place, in parameter order. Releases the argument arrays.
+ */
+static SolWasmExpr finish_call(SolWasmFunction *function, SolWasmExpr call,
+    CallArguments *arguments, SolSpan span) {
+    const SolIr *ir = function->emitter->ir;
+    SolWasmExprList list = {0};
+    BinaryenIndex result = SOL_WASM_NO_LOCAL;
+    for (size_t index = 0; index < arguments->operands.count; ++index) {
+        if (arguments->cells[index] == SIZE_MAX) continue;
+        if (result == SOL_WASM_NO_LOCAL) {
+            result = new_local(function);
+            push(function, &list, set(function, result, call));
+        }
+        const SolIrExpression *actual = &ir->expressions[
+            ir->operands[arguments->operands.offset + index].value];
+        if (actual->kind != SOL_IR_EXPR_PLACE) {
+            push(function, &list, sol_wasm_internal_error(function->emitter,
+                "an inout argument is not a place"));
+            continue;
+        }
+        push(function, &list, assign_place(function, &ir->places[actual->as.place],
+            load(function, cell_address(function, arguments->cells[index]), 0), span));
+    }
+    free(arguments->values);
+    free(arguments->cells);
+    if (result == SOL_WASM_NO_LOCAL) return call;
+    push(function, &list, get(function, result));
+    return sequence(function, &list, I64);
+}
+
 static SolWasmExpr lower_function_call(SolWasmFunction *function,
     const SolIrExpression *expression) {
     const SolIr *ir = function->emitter->ir;
@@ -384,55 +467,223 @@ static SolWasmExpr lower_function_call(SolWasmFunction *function,
     if (callee->body == SOL_IR_NONE) {
         return unsupported(function, expression->span, "a call to a bodyless callable");
     }
-    SolIrSlice operands = expression->as.call.operands;
-    SolWasmExpr *arguments = malloc((operands.count + 1) * sizeof(*arguments));
-    size_t *cells = malloc((operands.count + 1) * sizeof(*cells));
-    if (arguments == NULL || cells == NULL) {
-        free(arguments);
-        free(cells);
-        return sol_wasm_internal_error(function->emitter, "out of memory");
+    CallArguments arguments;
+    if (!lower_arguments(function, expression->as.call.operands, 0, 0, &arguments)) {
+        return BinaryenUnreachable(module_of(function));
     }
-    bool writes_back = false;
-    for (size_t index = 0; index < operands.count; ++index) {
-        const SolIrOperand *operand = &ir->operands[operands.offset + index];
-        SolWasmExpr value = lower_expression(function, operand->value);
-        cells[index] = SIZE_MAX;
-        if (operand->access == SOL_ACCESS_EXCLUSIVE) {
-            cells[index] = reserve_cell(function);
-            SolWasmExpr children[2] = {
-                store(function, cell_address(function, cells[index]), 0, value),
-                cell_address(function, cells[index]),
-            };
-            value = BinaryenBlock(module_of(function), NULL, children, 2, I64);
-            writes_back = true;
-        }
-        arguments[index] = value;
+    SolWasmExpr call = call_body(function,
+        sol_wasm_unit(function->emitter, SOL_WASM_UNIT_BODY, expression->as.call.callable),
+        arguments.values, arguments.count, expression->span);
+    return finish_call(function, call, &arguments, expression->span);
+}
+
+/* Capabilities and function values */
+
+/*
+ * A root capability is the handle the host passed to the entry point. A
+ * derived one wraps another capability as `[root handle][source capability]`.
+ */
+static SolWasmExpr capability_root(SolWasmFunction *function, SolWasmExpr capability,
+    SolIrDefinitionId definition) {
+    return function->emitter->ir->definitions[definition].capability_source == SOL_IR_NONE
+        ? capability : load(function, capability, 0);
+}
+
+/* Calls a function value `[table index][receiver or 0]` held in a local. */
+static SolWasmExpr call_function_value(SolWasmFunction *function, BinaryenIndex value,
+    CallArguments *arguments) {
+    BinaryenModuleRef module = module_of(function);
+    BinaryenType *types = malloc(arguments->count * sizeof(*types));
+    if (types == NULL) return sol_wasm_internal_error(function->emitter, "out of memory");
+    for (size_t index = 0; index < arguments->count; ++index) {
+        types[index] = index + 2 < arguments->count ? I64 : BinaryenTypeInt32();
     }
-    SolWasmExpr call = call_instance(function,
-        sol_wasm_instance(function->emitter, expression->as.call.callable),
-        arguments, operands.count, expression->span);
-    if (writes_back) {
-        SolWasmExprList list = {0};
-        BinaryenIndex result = new_local(function);
-        push(function, &list, set(function, result, call));
-        for (size_t index = 0; index < operands.count; ++index) {
-            if (cells[index] == SIZE_MAX) continue;
-            const SolIrExpression *actual
-                = &ir->expressions[ir->operands[operands.offset + index].value];
-            if (actual->kind != SOL_IR_EXPR_PLACE) {
-                push(function, &list, sol_wasm_internal_error(function->emitter,
-                    "an inout argument is not a place"));
-                continue;
-            }
-            push(function, &list, assign_place(function, &ir->places[actual->as.place],
-                load(function, cell_address(function, cells[index]), 0), expression->span));
-        }
-        push(function, &list, get(function, result));
-        call = sequence(function, &list, I64);
-    }
-    free(arguments);
-    free(cells);
+    SolWasmExpr call = BinaryenCallIndirect(module, SOL_WASM_TABLE,
+        BinaryenUnary(module, BinaryenWrapInt64(), load(function, get(function, value), 0)),
+        arguments->values, (BinaryenIndex)arguments->count,
+        BinaryenTypeCreate(types, (BinaryenIndex)arguments->count), I64);
+    free(types);
     return call;
+}
+
+/*
+ * `callee(operands)` where the callee is a function value. The callee is
+ * evaluated before the operands; the function it names does its own depth
+ * check with the span passed along.
+ */
+static SolWasmExpr lower_value_call(SolWasmFunction *function,
+    const SolIrExpression *expression) {
+    CallArguments arguments;
+    BinaryenIndex callee = new_local(function);
+    SolWasmExpr evaluate = set(function, callee,
+        lower_expression(function, expression->as.call.callee));
+    if (!lower_arguments(function, expression->as.call.operands, 1, 2, &arguments)) {
+        return BinaryenUnreachable(module_of(function));
+    }
+    SolWasmExpr children[2] = {evaluate, load(function, get(function, callee), 1)};
+    arguments.values[0] = BinaryenBlock(module_of(function), NULL, children, 2, I64);
+    span_arguments(function, &arguments, expression->span);
+    return finish_call(function, call_function_value(function, callee, &arguments),
+        &arguments, expression->span);
+}
+
+/* `receiver.operation(operands)`: straight to the operation's dispatch unit. */
+static SolWasmExpr lower_operation_call(SolWasmFunction *function,
+    const SolIrExpression *expression) {
+    const SolIr *ir = function->emitter->ir;
+    const SolIrExpression *callee = &ir->expressions[expression->as.call.callee];
+    if (callee->kind != SOL_IR_EXPR_BOUND_OPERATION
+        || callee->as.operation.callable != expression->as.call.callable) {
+        return lower_value_call(function, expression);
+    }
+    CallArguments arguments;
+    SolWasmExpr receiver = lower_expression(function, callee->as.operation.receiver);
+    if (!lower_arguments(function, expression->as.call.operands, 1, 2, &arguments)) {
+        return BinaryenUnreachable(module_of(function));
+    }
+    arguments.values[0] = receiver;
+    span_arguments(function, &arguments, expression->span);
+    SolWasmExpr call = BinaryenCall(module_of(function),
+        sol_wasm_unit(function->emitter, SOL_WASM_UNIT_OPERATION,
+            expression->as.call.callable),
+        arguments.values, (BinaryenIndex)arguments.count, I64);
+    return finish_call(function, call, &arguments, expression->span);
+}
+
+/* A function used as a value: one shared static object per function. */
+static SolWasmExpr lower_definition(SolWasmFunction *function,
+    const SolIrExpression *expression) {
+    const SolIr *ir = function->emitter->ir;
+    SolIrCallableId callable = ir->definitions[expression->as.definition].callable;
+    if (ir->definitions[expression->as.definition].kind != SOL_IR_DEFINITION_FUNCTION
+        || ir->callables[callable].generic_parameters.count != 0) {
+        return unsupported(function, expression->span, "a generic function used as a value");
+    }
+    size_t index = sol_wasm_table_index(function->emitter,
+        sol_wasm_unit(function->emitter, SOL_WASM_UNIT_VALUE, callable));
+    return constant(function,
+        (int64_t)sol_wasm_static_function(function->emitter, index));
+}
+
+/* `receiver.operation` as a value: the operation's dispatch unit plus its receiver. */
+static SolWasmExpr lower_bound_operation(SolWasmFunction *function,
+    const SolIrExpression *expression) {
+    size_t index = sol_wasm_table_index(function->emitter,
+        sol_wasm_unit(function->emitter, SOL_WASM_UNIT_OPERATION,
+            expression->as.operation.callable));
+    SolWasmExpr slots[2] = {
+        constant(function, (int64_t)index),
+        lower_expression(function, expression->as.operation.receiver),
+    };
+    return allocate(function, slots, 2);
+}
+
+/* `Wrapper { source }` for a capability that derives from another one. */
+static SolWasmExpr lower_capability_wrapper(SolWasmFunction *function,
+    const SolIrExpression *expression) {
+    const SolIr *ir = function->emitter->ir;
+    const SolIrDefinition *definition = &ir->definitions[expression->as.record.definition];
+    if (expression->as.record.fields.count != 1
+        || definition->capability_source == SOL_IR_NONE) {
+        return sol_wasm_internal_error(function->emitter,
+            "a capability wrapper does not wrap exactly one capability");
+    }
+    SolIrDefinitionId source_definition
+        = ir->types[ir->locals[definition->capability_source].type].definition;
+    BinaryenIndex source = new_local(function);
+    SolWasmExpr slots[2] = {
+        capability_root(function, get(function, source), source_definition),
+        get(function, source),
+    };
+    SolWasmExpr children[2] = {
+        set(function, source, lower_expression(function,
+            ir->operands[expression->as.record.fields.offset].value)),
+        allocate(function, slots, 2),
+    };
+    return BinaryenBlock(module_of(function), NULL, children, 2, I64);
+}
+
+static SolWasmExpr handler_list(SolWasmFunction *function) {
+    return BinaryenGlobalGet(module_of(function), SOL_WASM_GLOBAL_HANDLER, I64);
+}
+
+static SolWasmExpr set_handler_list(SolWasmFunction *function, SolWasmExpr list) {
+    return BinaryenGlobalSet(module_of(function), SOL_WASM_GLOBAL_HANDLER, list);
+}
+
+/* Slots of a handler node on the installed-handler list. */
+enum { HANDLER_OUTER, HANDLER_SOURCE, HANDLER_ROOT, HANDLER_PROVIDER, HANDLER_DISPATCH };
+
+/*
+ * `handle effect<authority> with provider { body }`: for the dynamic extent
+ * of the body, calls of the source operation on the authority's root go to
+ * the provider's operation instead. The node is pushed on the handler list
+ * and popped however the body is left.
+ */
+static SolWasmExpr lower_handle(SolWasmFunction *function, const SolIrExpression *expression) {
+    const SolIr *ir = function->emitter->ir;
+    const SolIrCallable *source = &ir->callables[expression->as.handler.source];
+    const SolIrCallable *provider = &ir->callables[expression->as.handler.provider_callable];
+    if (source->parameters.count != provider->parameters.count) {
+        return unsupported(function, expression->span,
+            "a handler whose provider takes different parameters");
+    }
+    /* A node only ever matches calls of an operation that has its effect. */
+    bool effective = false;
+    for (size_t index = 0; index < source->effects.count; ++index) {
+        effective = effective || strcmp(ir->effects[source->effects.offset + index].name,
+            expression->as.handler.effect_name) == 0;
+    }
+    SolWasmHandler handler = {.outer = function->handler, .saved = new_local(function)};
+    SolWasmExpr node[5];
+    node[HANDLER_OUTER] = get(function, handler.saved);
+    node[HANDLER_SOURCE] = constant(function,
+        effective ? (int64_t)expression->as.handler.source : -1);
+    node[HANDLER_ROOT] = capability_root(function,
+        lower_expression(function, expression->as.handler.authority), source->owner);
+    node[HANDLER_PROVIDER] = lower_expression(function, expression->as.handler.provider);
+    node[HANDLER_DISPATCH] = constant(function, (int64_t)sol_wasm_table_index(
+        function->emitter, sol_wasm_unit(function->emitter, SOL_WASM_UNIT_OPERATION,
+            expression->as.handler.provider_callable)));
+    SolWasmExprList list = {0};
+    BinaryenIndex result = new_local(function);
+    push(function, &list, set(function, handler.saved, handler_list(function)));
+    push(function, &list, set_handler_list(function, allocate(function, node, 5)));
+    function->handler = &handler;
+    if (++function->handler_depth > function->emitter->handler_nesting) {
+        function->emitter->handler_nesting = function->handler_depth;
+    }
+    push(function, &list, set(function, result,
+        lower_expression(function, expression->as.handler.body)));
+    --function->handler_depth;
+    function->handler = handler.outer;
+    push(function, &list, set_handler_list(function, get(function, handler.saved)));
+    push(function, &list, get(function, result));
+    return sequence(function, &list, I64);
+}
+
+/*
+ * A branch that leaves every handler opened inside `boundary` (NULL: the whole
+ * function) first restores the handler list those handlers found.
+ */
+static SolWasmExpr leave(SolWasmFunction *function, const SolWasmHandler *boundary,
+    const char *target, SolWasmExpr value) {
+    BinaryenModuleRef module = module_of(function);
+    const SolWasmHandler *outermost = NULL;
+    for (const SolWasmHandler *handler = function->handler; handler != boundary;
+        handler = handler->outer) outermost = handler;
+    if (outermost == NULL) return BinaryenBreak(module, target, NULL, value);
+    SolWasmExprList list = {0};
+    BinaryenIndex carried = SOL_WASM_NO_LOCAL;
+    if (value != NULL) {
+        /* The value is computed while the handlers are still installed. */
+        carried = new_local(function);
+        push(function, &list, set(function, carried, value));
+    }
+    push(function, &list, set_handler_list(function, get(function, outermost->saved)));
+    push(function, &list, BinaryenBreak(module, target, NULL,
+        value == NULL ? NULL : get(function, carried)));
+    return sequence(function, &list, BinaryenTypeUnreachable());
 }
 
 static bool refinement_owned(const SolIrObligation *obligation,
@@ -520,9 +771,9 @@ static SolWasmExpr lower_call(SolWasmFunction *function, const SolIrExpression *
         case SOL_IR_CALL_METHOD:
             return unsupported(function, expression->span, "trait method calls");
         case SOL_IR_CALL_CALLBACK:
-            return unsupported(function, expression->span, "calls through function values");
+            return lower_value_call(function, expression);
         case SOL_IR_CALL_CAPABILITY:
-            return unsupported(function, expression->span, "capability operations");
+            return lower_operation_call(function, expression);
     }
     return BinaryenUnreachable(module_of(function));
 }
@@ -531,7 +782,7 @@ static SolWasmExpr lower_record(SolWasmFunction *function, const SolIrExpression
     const SolIr *ir = function->emitter->ir;
     if (ir->definitions[expression->as.record.definition].kind
         == SOL_IR_DEFINITION_CAPABILITY) {
-        return unsupported(function, expression->span, "capability wrappers");
+        return lower_capability_wrapper(function, expression);
     }
     /* Field operands are already in declaration order. */
     SolWasmExpr *values = lower_operands(function, expression->as.record.fields);
@@ -670,7 +921,7 @@ static SolWasmExpr lower_propagate(SolWasmFunction *function,
     SolWasmExpr children[3] = {
         set(function, operand, lower_expression(function, expression->as.propagate.operand)),
         BinaryenIf(module, residual,
-            BinaryenBreak(module, SOL_WASM_RETURN_LABEL, NULL, get(function, operand)), NULL),
+            leave(function, NULL, SOL_WASM_RETURN_LABEL, get(function, operand)), NULL),
         load(function, get(function, operand), 1),
     };
     return BinaryenBlock(module, NULL, children, 3, I64);
@@ -680,7 +931,7 @@ static SolWasmExpr lower_propagate(SolWasmFunction *function,
 
 static SolWasmExpr lower_loop(SolWasmFunction *function, const SolIrStatement *statement) {
     BinaryenModuleRef module = module_of(function);
-    SolWasmLoop loop = {.outer = function->loop};
+    SolWasmLoop loop = {.outer = function->loop, .handler = function->handler};
     label(function, "break", loop.break_label, sizeof(loop.break_label));
     label(function, "continue", loop.continue_label, sizeof(loop.continue_label));
     function->loop = &loop;
@@ -733,7 +984,7 @@ static SolWasmExpr lower_statement(SolWasmFunction *function,
         case SOL_IR_STATEMENT_ASSIGNMENT:
             return lower_assignment(function, statement);
         case SOL_IR_STATEMENT_RETURN:
-            return BinaryenBreak(module, SOL_WASM_RETURN_LABEL, NULL,
+            return leave(function, NULL, SOL_WASM_RETURN_LABEL,
                 statement->expression == SOL_IR_NONE ? constant(function, 0)
                     : lower_expression(function, statement->expression));
         case SOL_IR_STATEMENT_EXPRESSION:
@@ -749,8 +1000,9 @@ static SolWasmExpr lower_statement(SolWasmFunction *function,
                 return sol_wasm_internal_error(function->emitter,
                     "break or continue outside a loop");
             }
-            return BinaryenBreak(module, statement->kind == SOL_IR_STATEMENT_BREAK
-                ? function->loop->break_label : function->loop->continue_label, NULL, NULL);
+            return leave(function, function->loop->handler,
+                statement->kind == SOL_IR_STATEMENT_BREAK
+                    ? function->loop->break_label : function->loop->continue_label, NULL);
         case SOL_IR_STATEMENT_PANIC:
             return sol_wasm_fail_text(function->emitter, SOL_INTERPRETER_PANIC,
                 statement->span, lower_expression(function, statement->expression));
@@ -879,14 +1131,10 @@ static SolWasmExpr lower_expression(SolWasmFunction *function, SolIrExpressionId
                     "`self` used outside a refinement predicate")
                 : get(function, function->refinement_self);
             break;
-        case SOL_IR_EXPR_HANDLE:
-            result = unsupported(function, expression->span, "effect handlers");
-            break;
-        case SOL_IR_EXPR_DEFINITION:
-            result = unsupported(function, expression->span, "function values");
-            break;
+        case SOL_IR_EXPR_HANDLE: result = lower_handle(function, expression); break;
+        case SOL_IR_EXPR_DEFINITION: result = lower_definition(function, expression); break;
         case SOL_IR_EXPR_BOUND_OPERATION:
-            result = unsupported(function, expression->span, "bound capability operations");
+            result = lower_bound_operation(function, expression);
             break;
         case SOL_IR_EXPR_COMPILE_TIME_HEAD:
         default:
@@ -953,6 +1201,72 @@ static SolWasmExpr check_ensures(SolWasmFunction *function,
         sequence(function, &list, BinaryenTypeNone()), NULL);
 }
 
+/* requires, then the old(...) snapshots the ensures clauses read. */
+static void lower_preconditions(SolWasmFunction *function, SolWasmExprList *list) {
+    const SolIr *ir = function->emitter->ir;
+    for (size_t index = 0; index < ir->obligation_count; ++index) {
+        const SolIrObligation *obligation = &ir->obligations[index];
+        if (obligation->kind == SOL_CONTRACT_REQUIRES && contract_owned(function, obligation)) {
+            push(function, list, check_predicate(function, obligation,
+                SOL_INTERPRETER_REQUIRE_VIOLATION, "requires contract was not satisfied"));
+        }
+    }
+    for (size_t index = 0; index < ir->snapshot_count; ++index) {
+        const SolIrSnapshot *snapshot = &ir->snapshots[index];
+        const SolIrObligation *obligation = &ir->obligations[snapshot->obligation];
+        if (obligation->kind != SOL_CONTRACT_ENSURES
+            || !contract_owned(function, obligation)) continue;
+        SolWasmExpr value = lower_expression(function, snapshot->operand);
+        function->snapshot_slots[index] = new_local(function);
+        push(function, list, set(function, function->snapshot_slots[index], value));
+    }
+}
+
+static void lower_postconditions(SolWasmFunction *function, SolWasmExprList *list,
+    BinaryenIndex result) {
+    const SolIr *ir = function->emitter->ir;
+    for (size_t index = 0; index < ir->obligation_count; ++index) {
+        const SolIrObligation *obligation = &ir->obligations[index];
+        if (obligation->kind == SOL_CONTRACT_ENSURES && contract_owned(function, obligation)) {
+            push(function, list, check_ensures(function, obligation, result));
+        }
+    }
+    function->contract_result = SOL_WASM_NO_LOCAL;
+}
+
+static SolIrLocalId parameter_local(const SolWasmFunction *function, size_t index) {
+    return function->emitter->ir->roots[function->callable->parameters.offset + index];
+}
+
+static bool parameter_exclusive(const SolWasmFunction *function, size_t index) {
+    return function->emitter->ir->locals[parameter_local(function, index)].access
+        == SOL_ACCESS_EXCLUSIVE;
+}
+
+static BinaryenIndex parameter_index(const SolWasmFunction *function, size_t index) {
+    return function->first_parameter + (BinaryenIndex)index;
+}
+
+/*
+ * Binds what a callable's contracts and body read besides its plain
+ * parameters: the capability a derived capability's operation wraps, and a
+ * local copy of each `inout` parameter (which arrives as a cell address).
+ */
+static void bind_frame(SolWasmFunction *function, SolWasmExprList *list) {
+    const SolIrCallable *callable = function->callable;
+    if (callable->capability_source != SOL_IR_NONE) {
+        push(function, list, set(function, local_slot(function, callable->capability_source),
+            load(function, get(function, 0), 1)));
+    }
+    for (size_t index = 0; index < callable->parameters.count; ++index) {
+        if (!parameter_exclusive(function, index)) continue;
+        SolIrLocalId local = parameter_local(function, index);
+        function->local_slots[local] = new_local(function);
+        push(function, list, set(function, function->local_slots[local],
+            load(function, get(function, parameter_index(function, index)), 0)));
+    }
+}
+
 /*
  * requires -> old(...) snapshots -> body -> ensures -> inout write-back ->
  * result, as invoke() orders them. `return` and `?` leave the body by
@@ -964,7 +1278,6 @@ static SolWasmExpr check_ensures(SolWasmFunction *function,
  * assigned to it inside `modify`, and an `inout` parameter as the body left it.
  */
 SolWasmExpr sol_wasm_lower_function(SolWasmFunction *function) {
-    const SolIr *ir = function->emitter->ir;
     BinaryenModuleRef module = module_of(function);
     const SolIrCallable *callable = function->callable;
     SolWasmExprList list = {0};
@@ -976,38 +1289,15 @@ SolWasmExpr sol_wasm_lower_function(SolWasmFunction *function) {
         return sol_wasm_internal_error(function->emitter, "out of memory");
     }
 
+    bind_frame(function, &list);
     for (size_t index = 0; index < parameter_count; ++index) {
-        SolIrLocalId local = ir->roots[callable->parameters.offset + index];
-        BinaryenIndex parameter = (BinaryenIndex)index;
         entry_values[index] = SOL_WASM_NO_LOCAL;
-        if (ir->locals[local].access == SOL_ACCESS_EXCLUSIVE) {
-            /* The parameter is a cell address; the body works on a local copy. */
-            function->local_slots[local] = new_local(function);
-            push(function, &list, set(function, function->local_slots[local],
-                load(function, get(function, parameter), 0)));
-        } else if (ensures) {
-            entry_values[index] = new_local(function);
-            push(function, &list, set(function, entry_values[index],
-                get(function, parameter)));
-        }
+        if (!ensures || parameter_exclusive(function, index)) continue;
+        entry_values[index] = new_local(function);
+        push(function, &list, set(function, entry_values[index],
+            get(function, parameter_index(function, index))));
     }
-
-    for (size_t index = 0; index < ir->obligation_count; ++index) {
-        const SolIrObligation *obligation = &ir->obligations[index];
-        if (obligation->kind == SOL_CONTRACT_REQUIRES && contract_owned(function, obligation)) {
-            push(function, &list, check_predicate(function, obligation,
-                SOL_INTERPRETER_REQUIRE_VIOLATION, "requires contract was not satisfied"));
-        }
-    }
-    for (size_t index = 0; index < ir->snapshot_count; ++index) {
-        const SolIrSnapshot *snapshot = &ir->snapshots[index];
-        const SolIrObligation *obligation = &ir->obligations[snapshot->obligation];
-        if (obligation->kind != SOL_CONTRACT_ENSURES
-            || !contract_owned(function, obligation)) continue;
-        SolWasmExpr value = lower_expression(function, snapshot->operand);
-        function->snapshot_slots[index] = new_local(function);
-        push(function, &list, set(function, function->snapshot_slots[index], value));
-    }
+    lower_preconditions(function, &list);
 
     BinaryenIndex result = new_local(function);
     SolWasmExpr body = lower_expression(function, callable->body);
@@ -1016,22 +1306,15 @@ SolWasmExpr sol_wasm_lower_function(SolWasmFunction *function) {
 
     for (size_t index = 0; index < parameter_count; ++index) {
         if (entry_values[index] == SOL_WASM_NO_LOCAL) continue;
-        function->local_slots[ir->roots[callable->parameters.offset + index]]
-            = entry_values[index];
+        function->local_slots[parameter_local(function, index)] = entry_values[index];
     }
-    for (size_t index = 0; index < ir->obligation_count; ++index) {
-        const SolIrObligation *obligation = &ir->obligations[index];
-        if (obligation->kind == SOL_CONTRACT_ENSURES && contract_owned(function, obligation)) {
-            push(function, &list, check_ensures(function, obligation, result));
-        }
-    }
-    function->contract_result = SOL_WASM_NO_LOCAL;
+    lower_postconditions(function, &list, result);
 
     for (size_t index = 0; index < parameter_count; ++index) {
-        SolIrLocalId local = ir->roots[callable->parameters.offset + index];
-        if (ir->locals[local].access != SOL_ACCESS_EXCLUSIVE) continue;
-        push(function, &list, store(function, get(function, (BinaryenIndex)index), 0,
-            get(function, function->local_slots[local])));
+        if (!parameter_exclusive(function, index)) continue;
+        push(function, &list, store(function,
+            get(function, parameter_index(function, index)), 0,
+            get(function, function->local_slots[parameter_local(function, index)])));
     }
     /* Leave the call depth this function's caller entered. */
     push(function, &list, BinaryenGlobalSet(module, SOL_WASM_GLOBAL_DEPTH,
@@ -1049,5 +1332,177 @@ SolWasmExpr sol_wasm_lower_function(SolWasmFunction *function) {
             sol_wasm_runtime(function->emitter, SOL_WASM_RUNTIME_ALLOC), &size, 1, I64)),
         frame,
     };
+    return BinaryenBlock(module, NULL, children, 2, I64);
+}
+
+/* Dispatch units */
+
+static SolWasmExpr span_parameter(SolWasmFunction *function, BinaryenIndex which) {
+    return BinaryenLocalGet(module_of(function), function->span_parameter + which,
+        BinaryenTypeInt32());
+}
+
+/* The unit's own value parameters, forwarded unchanged after `first`. */
+static SolWasmExpr *forward_parameters(SolWasmFunction *function, SolWasmExpr first,
+    size_t trailing, size_t *count) {
+    size_t parameters = function->callable->parameters.count;
+    SolWasmExpr *values = malloc((parameters + trailing + 2) * sizeof(*values));
+    if (values == NULL) {
+        (void)sol_wasm_internal_error(function->emitter, "out of memory");
+        return NULL;
+    }
+    size_t used = 0;
+    if (first != NULL) values[used++] = first;
+    for (size_t index = 0; index < parameters; ++index) {
+        values[used++] = get(function, parameter_index(function, index));
+    }
+    for (size_t index = 0; index < trailing; ++index) {
+        values[used++] = span_parameter(function, (BinaryenIndex)index);
+    }
+    *count = used;
+    return values;
+}
+
+/* The call a handler redirects this operation to; see lower_handle. */
+static SolWasmExpr call_provider(SolWasmFunction *function, BinaryenIndex node) {
+    BinaryenModuleRef module = module_of(function);
+    size_t count;
+    SolWasmExpr *values = forward_parameters(function,
+        load(function, get(function, node), HANDLER_PROVIDER), 2, &count);
+    BinaryenType *types = values == NULL ? NULL : malloc(count * sizeof(*types));
+    if (types == NULL) {
+        free(values);
+        return sol_wasm_internal_error(function->emitter, "out of memory");
+    }
+    for (size_t index = 0; index < count; ++index) {
+        types[index] = index + 2 < count ? I64 : BinaryenTypeInt32();
+    }
+    SolWasmExpr call = BinaryenCallIndirect(module, SOL_WASM_TABLE,
+        BinaryenUnary(module, BinaryenWrapInt64(),
+            load(function, get(function, node), HANDLER_DISPATCH)),
+        values, (BinaryenIndex)count, BinaryenTypeCreate(types, (BinaryenIndex)count), I64);
+    free(types);
+    free(values);
+    return call;
+}
+
+/*
+ * The operation was called while a handler for it is installed: check the
+ * operation's own contracts around the provider's operation, which runs with
+ * only the handlers outside the matching one installed.
+ */
+static SolWasmExpr lower_handled(SolWasmFunction *function, BinaryenIndex node) {
+    BinaryenModuleRef module = module_of(function);
+    SolWasmExprList list = {0};
+    BinaryenIndex installed = new_local(function);
+    BinaryenIndex result = new_local(function);
+    lower_preconditions(function, &list);
+    push(function, &list, set(function, installed, handler_list(function)));
+    push(function, &list, set_handler_list(function,
+        load(function, get(function, node), HANDLER_OUTER)));
+    push(function, &list, set(function, result, call_provider(function, node)));
+    push(function, &list, set_handler_list(function, get(function, installed)));
+    lower_postconditions(function, &list, result);
+    push(function, &list, BinaryenReturn(module, get(function, result)));
+    return sequence(function, &list, BinaryenTypeUnreachable());
+}
+
+/* No handler applies and the operation has no body: the host provides it. */
+static SolWasmExpr lower_host_operation(SolWasmFunction *function, BinaryenIndex root) {
+    BinaryenModuleRef module = module_of(function);
+    const SolIrCallable *callable = function->callable;
+    SolWasmExprList list = {0};
+    for (size_t index = 0; index < callable->parameters.count; ++index) {
+        if (!parameter_exclusive(function, index)) continue;
+        push(function, &list, sol_wasm_fail_at(function->emitter,
+            SOL_INTERPRETER_UNBOUND_OPERATION, span_parameter(function, 0),
+            span_parameter(function, 1),
+            "bodyless capability operations do not support inout writeback"));
+        return sequence(function, &list, BinaryenTypeUnreachable());
+    }
+    lower_preconditions(function, &list);
+    /* A failing host call has no code of its own to say where it was made. */
+    push(function, &list, BinaryenGlobalSet(module, SOL_WASM_EXPORT_FAILURE_SPAN_START,
+        span_parameter(function, 0)));
+    push(function, &list, BinaryenGlobalSet(module, SOL_WASM_EXPORT_FAILURE_SPAN_END,
+        span_parameter(function, 1)));
+    size_t count;
+    SolWasmExpr *values = forward_parameters(function, get(function, root), 0, &count);
+    if (values == NULL) return sequence(function, &list, BinaryenTypeUnreachable());
+    BinaryenIndex result = new_local(function);
+    push(function, &list, set(function, result, BinaryenCall(module,
+        sol_wasm_import(function->emitter, function->instance->callable, callable->span),
+        values, (BinaryenIndex)count, I64)));
+    free(values);
+    lower_postconditions(function, &list, result);
+    push(function, &list, get(function, result));
+    return sequence(function, &list, I64);
+}
+
+/*
+ * Dispatch of a capability operation, as invoke_operation() does it: the
+ * innermost installed handler for this operation and this receiver's root
+ * wins; otherwise the operation's body runs as an ordinary call, or the host
+ * import is called.
+ */
+SolWasmExpr sol_wasm_lower_operation(SolWasmFunction *function) {
+    BinaryenModuleRef module = module_of(function);
+    const SolIrCallable *callable = function->callable;
+    SolWasmExprList list = {0};
+    BinaryenIndex root = new_local(function);
+    BinaryenIndex node = new_local(function);
+    bind_frame(function, &list);
+    push(function, &list, set(function, root,
+        capability_root(function, get(function, 0), callable->owner)));
+    push(function, &list, set(function, node, handler_list(function)));
+
+    SolWasmExpr matches = BinaryenIf(module,
+        BinaryenBinary(module, BinaryenEqInt64(),
+            load(function, get(function, node), HANDLER_SOURCE),
+            constant(function, (int64_t)function->instance->callable)),
+        BinaryenBinary(module, BinaryenEqInt64(),
+            load(function, get(function, node), HANDLER_ROOT), get(function, root)),
+        sol_wasm_i32(function->emitter, 0));
+    SolWasmExpr step[3] = {
+        BinaryenIf(module, matches, lower_handled(function, node), NULL),
+        set(function, node, load(function, get(function, node), HANDLER_OUTER)),
+        BinaryenBreak(module, "handlers", NULL, NULL),
+    };
+    push(function, &list, BinaryenLoop(module, "handlers",
+        BinaryenIf(module,
+            BinaryenBinary(module, BinaryenNeInt64(), get(function, node),
+                constant(function, 0)),
+            BinaryenBlock(module, NULL, step, 3, BinaryenTypeUnreachable()), NULL)));
+
+    if (callable->body == SOL_IR_NONE) {
+        push(function, &list, lower_host_operation(function, root));
+    } else {
+        size_t count;
+        SolWasmExpr *values = forward_parameters(function, get(function, 0), 0, &count);
+        push(function, &list, enter(function, span_parameter(function, 0),
+            span_parameter(function, 1)));
+        push(function, &list, values == NULL ? BinaryenUnreachable(module)
+            : BinaryenCall(module, sol_wasm_unit(function->emitter, SOL_WASM_UNIT_BODY,
+                function->instance->callable), values, (BinaryenIndex)count, I64));
+        free(values);
+    }
+    return sequence(function, &list, I64);
+}
+
+/*
+ * A function reached through a value: the depth check the direct caller
+ * would have made, with the span it passed, then the body.
+ */
+SolWasmExpr sol_wasm_lower_function_value(SolWasmFunction *function) {
+    BinaryenModuleRef module = module_of(function);
+    size_t count;
+    SolWasmExpr *values = forward_parameters(function, NULL, 0, &count);
+    if (values == NULL) return BinaryenUnreachable(module);
+    SolWasmExpr children[2] = {
+        enter(function, span_parameter(function, 0), span_parameter(function, 1)),
+        BinaryenCall(module, sol_wasm_unit(function->emitter, SOL_WASM_UNIT_BODY,
+            function->instance->callable), values, (BinaryenIndex)count, I64),
+    };
+    free(values);
     return BinaryenBlock(module, NULL, children, 2, I64);
 }

@@ -109,7 +109,7 @@ void sol_wasm_types_free(SolWasmEmitter *emitter) {
 /* Equality */
 
 static void equality_name(SolWasmTypeId type, char *name, size_t capacity) {
-    (void)snprintf(name, capacity, "sol.equal.%zu", type);
+    (void)snprintf(name, capacity, "sol:equal:%zu", type);
 }
 
 SolWasmExpr sol_wasm_equal(SolWasmEmitter *emitter, SolWasmTypeId id,

@@ -1,0 +1,38 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "all_hold",
+      "status": 5,
+      "stdout": "level\n",
+      "stderr": ""
+    },
+    {
+      "name": "operation_requires",
+      "args": ["1"],
+      "status": 1,
+      "stdout": "level\n",
+      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] capability_operation_contracts/main.sol:9:16: requires contract was not satisfied\n"
+    },
+    {
+      "name": "operation_ensures",
+      "args": ["1", "2"],
+      "status": 1,
+      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] capability_operation_contracts/main.sol:10:15: ensures contract was not satisfied\n"
+    },
+    {
+      "name": "pure_operation_requires",
+      "args": ["1", "2", "3"],
+      "status": 1,
+      "stdout": "level\n",
+      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] capability_operation_contracts/main.sol:25:16: requires contract was not satisfied\n"
+    },
+    {
+      "name": "pure_operation_ensures",
+      "args": ["1", "2", "3", "4"],
+      "status": 1,
+      "stdout": "level\n",
+      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] capability_operation_contracts/main.sol:26:15: ensures contract was not satisfied\n"
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "operations_as_values",
+      "status": 42,
+      "stdout": "bound operation\n",
+      "stderr": ""
+    }
+  ]
+}

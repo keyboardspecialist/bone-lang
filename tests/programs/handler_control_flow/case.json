@@ -1,0 +1,10 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "handlers_are_popped_on_every_exit",
+      "status": 0,
+      "stderr": ""
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "derived_capabilities",
+      "status": 3,
+      "stderr": ""
+    },
+    {
+      "name": "json",
+      "json": true,
+      "status": 3,
+      "stdout": "{\"schema\":\"sol.run-result\",\"version\":1,\"outcome\":\"returned\",\"console\":{\"encoding\":\"base64\",\"data\":\"ZGlyZWN0CltpbmZvXSBzdGFydGluZwpbaW5mb10gZnJvbSBoZWxwZXIKLi4uCltpbmZvXSBhdWRpdApbaW5mb10gbmVzdGVkIHdyYXBwZXIK\"},\"exit_status\":3,\"diagnostic\":null}\n",
+      "stderr": ""
+    }
+  ]
+}

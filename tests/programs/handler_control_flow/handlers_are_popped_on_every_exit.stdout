@@ -1,0 +1,7 @@
+return leaves the handler
+handler ends with its body
+restored after return
+propagation success
+propagation leaves the handler
+restored after propagation
+break and continue leave the handler

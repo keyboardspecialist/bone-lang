@@ -1,0 +1,51 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "no_inputs",
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "arguments",
+      "args": ["alpha", "beta", "gamma"],
+      "status": 3,
+      "stderr": ""
+    },
+    {
+      "name": "other_argument",
+      "args": ["zeta"],
+      "status": 1,
+      "stderr": ""
+    },
+    {
+      "name": "configuration",
+      "config": {"mode": "loud", "empty": ""},
+      "args": ["alpha"],
+      "status": 1,
+      "stderr": ""
+    },
+    {
+      "name": "quiet_mode",
+      "config": {"mode": "quiet"},
+      "status": 0,
+      "stdout": "none\n",
+      "stderr": ""
+    },
+    {
+      "name": "unicode_argument",
+      "args": ["café", "beta"],
+      "status": 2,
+      "stderr": ""
+    },
+    {
+      "name": "json",
+      "json": true,
+      "args": ["alpha", "beta"],
+      "config": {"mode": "loud"},
+      "status": 2,
+      "stdout": "{\"schema\":\"sol.run-result\",\"version\":1,\"outcome\":\"returned\",\"console\":{\"encoding\":\"base64\",\"data\":\"QUxQSEEKc2Vjb25kIGlzIGJldGEKTE9VRAo=\"},\"exit_status\":2,\"diagnostic\":null}\n",
+      "stderr": ""
+    }
+  ]
+}
