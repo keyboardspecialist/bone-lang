@@ -7,6 +7,7 @@
 #include "sol/formatter.h"
 #include "sol/interpreter.h"
 #include "sol/package.h"
+#include "sol/patch.h"
 #include "sol/source.h"
 #include "validated_ir_internal.h"
 
@@ -1508,6 +1509,78 @@ static int sol_show_command(const char *path, const char *target) {
     return outcome == SOL_SHOW_PRINTED ? 0 : 1;
 }
 
+static int sol_patch_command(const char *path, const char *patch_path, bool dry_run) {
+    struct stat operand_status;
+    if (lstat(path, &operand_status) == 0 && S_ISLNK(operand_status.st_mode)) {
+        fprintf(stderr, "sol: refusing to patch symbolic link '%s'\n", path);
+        return 1;
+    }
+    bool from_stdin = strcmp(patch_path, "-") == 0;
+    FILE *stream = from_stdin ? stdin : fopen(patch_path, "rb");
+    if (stream == NULL) {
+        fprintf(stderr, "sol: cannot open patch '%s': %s\n", patch_path, strerror(errno));
+        return 1;
+    }
+    char *patch = NULL;
+    size_t patch_length = 0;
+    bool read = sol_patch_read_stream(stream, &patch, &patch_length);
+    if (!from_stdin) (void)fclose(stream);
+    if (!read) {
+        fprintf(stderr, "sol: cannot read patch '%s'\n", patch_path);
+        return 1;
+    }
+    SolPackage package;
+    SolDiagnostics diagnostics;
+    char load_error[512];
+    sol_package_init(&package);
+    sol_diagnostics_init(&diagnostics);
+    int result = 1;
+    struct stat *statuses = NULL;
+    SolPatchResult patched;
+    sol_patch_result_init(&patched);
+    SolFormatted *outputs = NULL;
+    if (!sol_package_load(&package, path, &diagnostics, load_error, sizeof(load_error))) {
+        fprintf(stderr, "sol: %s\n", load_error);
+        goto done;
+    }
+    SolPatchStatus status = sol_patch_apply(&package, patch, patch_length,
+        from_stdin ? "<stdin>" : patch_path, dry_run, &patched, stderr);
+    if (status != SOL_PATCH_APPLIED) {
+        result = status == SOL_PATCH_SYNTAX_ERROR ? 2 : 1;
+        goto done;
+    }
+    if (!dry_run) {
+        statuses = calloc(package.file_count, sizeof(*statuses));
+        outputs = calloc(package.file_count, sizeof(*outputs));
+        if (statuses == NULL || outputs == NULL) {
+            fputs("sol: out of memory while preparing patch writes\n", stderr);
+            goto done;
+        }
+        for (size_t index = 0; index < package.file_count; ++index) {
+            const char *file_path = package.files[index].path;
+            if (lstat(file_path, &statuses[index]) != 0 || !S_ISREG(statuses[index].st_mode)) {
+                fprintf(stderr, "sol: cannot rewrite '%s'; nothing was written\n", file_path);
+                goto done;
+            }
+            const char *text = patched.texts[index] != NULL
+                ? patched.texts[index] : package.files[index].source.text;
+            outputs[index].text = (char *)text;
+            outputs[index].length = strlen(text);
+        }
+        if (!sol_format_write_transaction(&package, outputs, statuses)) goto done;
+    }
+    (void)fwrite(patched.output, 1, patched.output_length, stdout);
+    result = 0;
+done:
+    free(outputs);
+    free(statuses);
+    sol_patch_result_free(&patched);
+    sol_diagnostics_free(&diagnostics);
+    sol_package_free(&package);
+    free(patch);
+    return result;
+}
+
 static int sol_main(int argc, char **argv) {
     signal(SIGPIPE, SIG_IGN);
     if (argc == 2 && strcmp(argv[1], "--version") == 0) {
@@ -1730,6 +1803,18 @@ static int sol_main(int argc, char **argv) {
             return 2;
         }
         return sol_contracts_path(path, json, all, stats, targets);
+    }
+
+    if (strcmp(argv[1], "patch") == 0) {
+        bool dry_run = argc > 2 && strcmp(argv[2], "--dry-run") == 0;
+        int operand = dry_run ? 3 : 2;
+        if (argc != operand + 2 || argv[operand][0] == '-'
+            || (argv[operand + 1][0] == '-' && argv[operand + 1][1] != '\0')) {
+            fputs("sol: patch accepts [--dry-run], one source file or package directory, "
+                "and one patch file or '-'\n", stderr);
+            return 2;
+        }
+        return sol_patch_command(argv[operand], argv[operand + 1], dry_run);
     }
 
     if (strcmp(argv[1], "diff") == 0 || strcmp(argv[1], "show") == 0) {

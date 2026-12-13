@@ -1036,6 +1036,11 @@ SolShowOutcome sol_compilation_show_render(
         outcome = SOL_SHOW_NOT_FOUND;
         if (count == 0) {
             sol_text_appendf(&out, "sol: no declaration matches target '%s'\n", target);
+            if (strstr(target, "::") == NULL && strncmp(target, "stable:", 7) != 0
+                && strncmp(target, "sem:1:", 6) != 0) {
+                sol_text_append_string(&out, "sol: a target is [kind] module.path::name, "
+                    "stable:<token> or sem:1:<32 hex digits>\n");
+            }
             SolText candidates = {0};
             sol_declaration_append_candidates(&candidates, &index, target);
             if (sol_text_finish(&candidates) && candidates.length != 0) {

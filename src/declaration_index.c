@@ -297,7 +297,16 @@ char *sol_declaration_item_name(const SolSource *source, const SolSyntaxItem *it
         return sol_index_copy_bytes(source->text + item->name.start,
             item->name.end - item->name.start);
     }
-    return sol_index_copy_collapsed(source, item->name, true);
+    SolSpan name = item->name;
+    /* An implementation is named from its keyword: drop it. */
+    static const char keyword[] = "implementation";
+    size_t keyword_length = sizeof(keyword) - 1;
+    if (item->kind == SOL_ITEM_IMPLEMENTATION && name.end - name.start > keyword_length
+        && memcmp(source->text + name.start, keyword, keyword_length) == 0
+        && sol_index_space(source->text[name.start + keyword_length])) {
+        name.start += keyword_length;
+    }
+    return sol_index_copy_collapsed(source, name, true);
 }
 
 char *sol_declaration_item_stable(const SolSource *source, const SolSyntaxItem *item) {

@@ -135,6 +135,7 @@ set(SOL_COMPILER_SOURCES
     src/ownership.c
     src/package.c
     src/parser.c
+    src/patch.c
     src/resource.c
     src/sha256.c
     src/source.c
