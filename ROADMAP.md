@@ -4,11 +4,34 @@ This is the one plan for the project. It says what v0.1 is, the order of work,
 and the decisions already taken. Update it in the same change that completes or
 re-scopes a step; do not keep status anywhere else.
 
+## What Sol is for
+
+Sol (a working name) is a language for contract-based programs. A declaration's
+contract — its types, effects, capabilities, `requires`, `ensures` and refinement
+predicates — should say what the code means compactly enough that an agent or a
+reviewer can work from the contract instead of reading the implementation. That
+uses far less of an agent's context window than source text, and it makes the
+consequences of a change reviewable as a contract delta rather than a diff.
+[docs/ai-native-workflow-notes.pdf](docs/ai-native-workflow-notes.pdf) describes
+the workflow this is aiming at.
+
+For that to work, three things have to be true, and they are how every step
+below should be judged:
+
+1. **Contracts are compact.** Tooling can show the contract surface of a
+   package in a fraction of the size of its source.
+2. **Contracts are trustworthy.** Each one carries an honest evidence status
+   (declared, runtime-checked, tested, proved, unknown), and unchecked claims
+   are not presented as checked.
+3. **Contracts are strong enough to carry meaning.** The language can express
+   real postconditions over real data, not only sign checks on integers.
+
 ## Goal: v0.1
 
 Every program the interpreter runs also compiles to WebAssembly and behaves
-identically, and the language has enough of a data layer to write small real
-programs.
+identically, the language has enough of a data layer to write small real
+programs, and the contract surface of a program can be extracted, trusted and
+compared.
 
 v0.1 is done when:
 
@@ -19,6 +42,10 @@ v0.1 is done when:
   output under both back ends;
 - text can be built and inspected (concatenation, length, integer formatting
   and parsing), and there are list and map types with iteration;
+- `sol contracts` prints a package's contract surface, and it is measurably
+  smaller than the source;
+- every contract clause that is accepted is also checked at run time, in both
+  back ends, or is reported as unchecked;
 - the fast test suite passes in the default and the Wasm-enabled build, locally
   and in CI.
 
@@ -36,6 +63,17 @@ v0.1 is done when:
 | 8 | Remaining language friction | after 7 |
 | 9 | Packaging | after 7 |
 | 10 | Workspace cleanup and merge to `master` | last |
+
+The contract track runs alongside the steps above; it touches the front end and
+tooling, not the back end.
+
+| # | Contract track | Status |
+| --- | --- | --- |
+| C1 | Compact contract view: `sol contracts` | next |
+| C2 | Trustworthy contracts | after C1 |
+| C3 | Contract delta between two versions | after C1 |
+| C4 | Stronger contracts over data | with step 7 |
+| C5 | Measure the thesis | after C1 and step 7 |
 
 ### 1. Reset the repository — done
 
@@ -180,6 +218,49 @@ Known smaller issues, to fix alongside:
 - Remove the previous team's linked worktrees and merged branches.
 - Move the handoff archive out of the repository's `.git` directory.
 
+### C1. Compact contract view
+
+`sol contracts <file|package>` prints the checked program with implementations
+removed: type declarations in full, and for every function, capability
+operation and trait method its signature, effects, `requires`, `ensures`, and
+stable identity; refined types keep their predicates; tests appear by name.
+Public declarations by default, everything on request, or one declaration and
+what it depends on. The output is readable Sol-like text, not JSON
+(`sol inspect` output is about twenty times larger than the source it
+describes). A summary reports the size of the view against the source and how
+many public functions state a postcondition.
+
+### C2. Trustworthy contracts
+
+- Check `decreases` and `invariant` at run time, in both back ends, so no
+  accepted clause is silently ignored; require a measure for recursion in
+  functions that do not declare `diverge`.
+- Show the evidence status of each clause in the contract view.
+- Contract-driven testing: generate inputs that satisfy `requires` and check
+  `ensures`, as an evidence tier between hand-written tests and proof.
+- Report contracts that say nothing (for example a postcondition that follows
+  from the result type alone) and public functions with no postcondition.
+
+### C3. Contract delta
+
+`sol diff <old> <new>` compares two checked packages and reports, per stable
+identity: declarations added, removed or changed; signature, effect and
+capability changes; contracts strengthened, weakened or changed in a way the
+tool cannot classify. Anything it cannot decide is reported as unknown.
+
+### C4. Stronger contracts over data
+
+Alongside the data layer (step 7): quantifiers and aggregates over lists and
+maps in contract expressions, pure helper functions usable in contracts, and
+reading the underlying value of refined types.
+
+### C5. Measure the thesis
+
+Run maintenance tasks and review decisions with agents given only the contract
+view against agents given the full source, on the example programs and on
+purpose-built tasks. Record correctness, tokens consumed, and how often the
+implementation had to be opened. Negative results count.
+
 ## Decisions taken
 
 - **No formal validation regime.** A change is done when it works, has a test
@@ -197,6 +278,7 @@ Known smaller issues, to fix alongside:
 
 Solver-backed proofs, ghost state, units, concurrency, protocols, transactions,
 durable workflows, unsafe/FFI, a native backend, memory reclamation within an
-entry call, and the intent/patch tooling described in the specification. The
+entry call, and the later stages of the workflow in the notes: change
+contracts, evidence bundles, architecture policy and runtime effect tracing. The
 specification (`docs/specification.typ`) describes the long-term language; the
 README lists what is implemented.
