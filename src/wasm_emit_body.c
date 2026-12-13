@@ -101,7 +101,9 @@ static SolWasmTypeId concrete(SolWasmFunction *function, SolIrTypeId type, SolSp
 
 static SolIrTypeKind concrete_kind(SolWasmFunction *function, SolIrTypeId type,
     SolSpan span) {
-    return function->emitter->types[concrete(function, type, span)].kind;
+    /* Interning may grow the type table, so resolve the id before indexing. */
+    SolWasmTypeId id = concrete(function, type, span);
+    return function->emitter->types[id].kind;
 }
 
 /* Heap values */
