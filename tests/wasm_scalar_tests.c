@@ -2873,14 +2873,11 @@ static void test_scalar_entry_input(size_t arity) {
     limits.max_generated_nodes = nodes - 1;
     CHECK(sol_wasm_scalar_build_scalar(&request_wasm, &output, &d)
         == SOL_WASM_SCALAR_RESOURCE_EXHAUSTED && output_zero(&output));
-    size_t attempts = sol_wasm_represented_test_allocation_attempts();
     SolWasmRepresentedBuildRequest rr = {&p.l, directory, NULL};
-    SolWasmRepresentedUsage empty_usage = {0};
     CHECK(sol_wasm_represented_build(&rr, &represented, &d)
-        == SOL_WASM_REPRESENTED_UNSUPPORTED_CLOSURE
-        && represented.bytes.bytes == NULL && represented.bytes.count == 0
-        && memcmp(&represented.usage, &empty_usage, sizeof empty_usage) == 0
-        && sol_wasm_represented_test_allocation_attempts() == attempts);
+        == SOL_WASM_REPRESENTED_OK
+        && represented.bytes.bytes != NULL && represented.bytes.count > 0
+        && sol_wasm_represented_validate(&represented.bytes) == SOL_WASM_REPRESENTED_OK);
 done:
     sol_wasm_represented_output_free(&represented);
     sol_wasm_scalar_output_free(&output);

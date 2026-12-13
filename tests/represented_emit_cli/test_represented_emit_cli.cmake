@@ -23,6 +23,8 @@ endfunction()
 set(accept "${FIXTURE_DIR}/p44_guard_call/accept")
 set(runtime_input "${CMAKE_CURRENT_LIST_DIR}/runtime_input")
 set(runtime_threshold "${CMAKE_CURRENT_LIST_DIR}/runtime_threshold")
+set(plain_branch "${CMAKE_CURRENT_LIST_DIR}/plain_branch")
+set(product_inputs "${CMAKE_CURRENT_LIST_DIR}/product_inputs")
 set(output "${TEST_DIR}/missing.wasm")
 run_case(missing 2 --represented)
 run_case(missing_output 2 --represented "${accept}" -o)
@@ -58,10 +60,9 @@ endif()
 file(MAKE_DIRECTORY "${TEST_DIR}/one_arg")
 file(WRITE "${TEST_DIR}/one_arg/main.sol"
     "module example.one_arg\n@entry\npublic function launch(n: Int64) -> Int64 effects { pure } { return n }\n")
-run_case(shape 1 --represented "${TEST_DIR}/one_arg" -o "${TEST_DIR}/shape.wasm")
-if(NOT shape_error MATCHES "unsupported represented Wasm closure"
-    OR EXISTS "${TEST_DIR}/shape.wasm")
-    message(FATAL_ERROR "represented shape mismatch: ${shape_error}")
+run_case(shape 0 --represented "${TEST_DIR}/one_arg" -o "${TEST_DIR}/shape.wasm")
+if(NOT EXISTS "${TEST_DIR}/shape.wasm")
+    message(FATAL_ERROR "represented one-argument artifact missing")
 endif()
 run_case(scalar_arg 0 "${TEST_DIR}/one_arg" -o "${TEST_DIR}/scalar_arg.wasm")
 if(NOT EXISTS "${TEST_DIR}/scalar_arg.wasm")
@@ -86,11 +87,18 @@ file(WRITE "${TEST_DIR}/unit/main.sol"
     "module example.unit\n@entry\npublic function launch() -> () effects { pure } { return () }\n")
 file(WRITE "${TEST_DIR}/hosted/main.sol"
     "module example.hosted\ncapability Arguments { function count() -> Int64 effects { process.arguments.count<Self> } }\n@entry\npublic function launch(arguments: capability Arguments) -> Int64 effects { process.arguments.count<arguments> } { return arguments.count() }\n")
-run_case(two_args 1 --represented "${TEST_DIR}/two_args" -o "${TEST_DIR}/two_args.wasm")
-if(NOT two_args_error MATCHES "unsupported represented Wasm closure" OR EXISTS "${TEST_DIR}/two_args.wasm")
-    message(FATAL_ERROR "two_args: represented closure mismatch: ${two_args_error}")
+run_case(two_args 0 --represented "${TEST_DIR}/two_args" -o "${TEST_DIR}/two_args.wasm")
+if(NOT EXISTS "${TEST_DIR}/two_args.wasm")
+    message(FATAL_ERROR "two_args: represented artifact missing")
 endif()
 run_case(two_args_scalar 0 "${TEST_DIR}/two_args" -o "${TEST_DIR}/two_args_scalar.wasm")
+run_case(plain_branch 0 --represented "${plain_branch}" -o "${TEST_DIR}/plain_branch.wasm")
+run_case(product_inputs 0 --represented "${product_inputs}" -o "${TEST_DIR}/product_inputs.wasm")
+run_case(product_unflagged 1 "${product_inputs}" -o "${TEST_DIR}/product_unflagged.wasm")
+if(NOT product_unflagged_error MATCHES "unsupported scalar Wasm closure"
+    OR EXISTS "${TEST_DIR}/product_unflagged.wasm")
+    message(FATAL_ERROR "unflagged product mismatch: ${product_unflagged_error}")
+endif()
 run_case(three_args 1 --represented "${TEST_DIR}/three_args" -o "${TEST_DIR}/three_args.wasm")
 if(NOT three_args_error MATCHES "SOL-ENTRY-003" OR EXISTS "${TEST_DIR}/three_args.wasm")
     message(FATAL_ERROR "three_args: entry arity mismatch: ${three_args_error}")
@@ -356,6 +364,48 @@ for (const [path,args,expected] of [[process.argv[10],[5n],5n],[process.argv[11]
     assert.strictEqual(exports['sol.p42.failure_site.unstable'].value, 0);
     console.log(`scalar ${args.join(',')}: ${expected}/0/0`);
 }
+for (const [path,sourcePath,arity,cases,division,owner] of [
+    [process.argv[12],process.argv[13],1,[[[-1n],7n,0],[[2n],42n,0],[[0n],0n,3],[[2n],42n,0]],'84 / n','launch'],
+    [process.argv[14],process.argv[15],2,[[[84n,2n],42n,0],[[2n,84n],0n,0],[[84n,0n],0n,3],[[84n,2n],42n,0]],'pair.left / pair.right','divide'],
+]) {
+    const mod = new WebAssembly.Module(fs.readFileSync(path));
+    assert.deepStrictEqual(WebAssembly.Module.imports(mod), []);
+    const exp = WebAssembly.Module.exports(mod), funcs = exp.filter(e => e.kind === 'function');
+    assert.strictEqual(funcs.length, 1); assert.match(funcs[0].name, /^sol\.e1\./);
+    assert.deepStrictEqual(exp.map(e => [e.name,e.kind]).sort(), [
+        [funcs[0].name,'function'], ['sol.memory.v1','memory'],
+        ['sol.p43.failure_code.unstable','global'], ['sol.p43.failure_site.unstable','global'],
+    ].sort());
+    const e = new WebAssembly.Instance(mod).exports, run = e[funcs[0].name];
+    const code = e['sol.p43.failure_code.unstable'], site = e['sol.p43.failure_site.unstable'];
+    assert.strictEqual(run.length, arity);
+    const sections = WebAssembly.Module.customSections(mod,'sol.p43.provenance.v1');
+    assert.strictEqual(sections.length,1);
+    const bytes = Buffer.from(sections[0]); let pos = 0;
+    const read = n => { assert.ok(pos+n <= bytes.length); const v=bytes.subarray(pos,pos+n); pos+=n; return v; };
+    const number = () => read(4).readUInt32LE(), text = () => read(number()).toString('utf8');
+    assert.strictEqual(read(4).toString('ascii'),'P43P'); assert.strictEqual(number(),1);
+    const records=[];
+    for (let i=0,n=number(); i<n; ++i) {
+        const h=read(4); assert.strictEqual(h.readUInt16LE(2),0);
+        records.push({tag:h[0],kind:h[1],path:text(),start:number(),end:number(),symbol:text(),ordinal:number()});
+    }
+    assert.strictEqual(pos,bytes.length);
+    const source=fs.readFileSync(sourcePath);
+    for (const [args,value,expectedCode] of cases) {
+        assert.strictEqual(run(...args),value); assert.strictEqual(code.value,expectedCode);
+        if (!expectedCode) assert.strictEqual(site.value,0);
+        else {
+            const row=records[site.value-1]; assert.ok(row);
+            assert.strictEqual(row.tag,3); assert.strictEqual(row.kind,0); assert.strictEqual(row.path,'main.sol');
+            assert.strictEqual(source.subarray(row.start,row.end).toString(),division);
+            const owners=records.filter(r => r.tag===2 && r.path==='main.sol'
+                && source.subarray(r.start,r.end).toString().includes(`function ${owner}(`));
+            assert.strictEqual(owners.length,1); assert.strictEqual(row.symbol,owners[0].symbol);
+        }
+        console.log(`${path} ${args.join(',')}: ${value}/${code.value}/${site.value}`);
+    }
+}
 ]=])
     set(node_command "$ENV{SOL_TEST_NODE_COMMAND}")
     execute_process(COMMAND ${node_command} "${TEST_DIR}/represented.js"
@@ -364,6 +414,8 @@ for (const [path,args,expected] of [[process.argv[10],[5n],5n],[process.argv[11]
         "${TEST_DIR}/runtime_input.wasm" "${runtime_input}/main.sol"
         "${TEST_DIR}/runtime_threshold.wasm" "${runtime_threshold}/main.sol"
         "${TEST_DIR}/scalar_arg.wasm" "${TEST_DIR}/two_args_scalar.wasm"
+        "${TEST_DIR}/plain_branch.wasm" "${plain_branch}/main.sol"
+        "${TEST_DIR}/product_inputs.wasm" "${product_inputs}/main.sol"
         RESULT_VARIABLE node_result OUTPUT_VARIABLE node_out ERROR_VARIABLE node_err)
     file(WRITE "${TEST_DIR}/node.stdout" "${node_out}")
     file(WRITE "${TEST_DIR}/node.stderr" "${node_err}")

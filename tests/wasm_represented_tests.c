@@ -42434,6 +42434,354 @@ static bool threshold_route(const PropagationPipeline *p, size_t image_id) {
     return comparison == 1 && division == 1;
 }
 
+/* Join the executable caller, constructor, typed field accesses and division. */
+static bool numeric_product_route(const PropagationPipeline *p, size_t instruction,
+    size_t *product_place, size_t *resume) {
+    const SolMirMaterialization *m = &p->concrete.materialization;
+    const SolMirOperations *o = &p->concrete.operations;
+    const SolMirRepresentation *r = &p->concrete.representation;
+    if (instruction >= m->instruction_count || instruction >= p->lowered.image_instruction_count) return false;
+    size_t helper = p->lowered.image_instructions[instruction].image;
+    if (helper >= m->image_count) return false;
+    const SolMirMaterializedImage *image = &m->images[helper];
+    size_t formals[2] = {SIZE_MAX, SIZE_MAX}, caller_formals[2] = {SIZE_MAX, SIZE_MAX};
+    for (size_t i=0;i<image->locals.count;++i) {
+        size_t id=image->locals.offset+i;
+        if (id>=m->local_count) return false;
+        const SolMirMaterializedLocal *l=&m->locals[id];
+        if (l->kind!=SOL_MIR_MATERIALIZED_LOCAL_PARAMETER) continue;
+        if (l->ordinal>=2 || formals[l->ordinal]!=SIZE_MAX || l->access!=SOL_ACCESS_OWNED) return false;
+        formals[l->ordinal]=id;
+    }
+    const SolMirRuntimeCall *call=NULL;
+    for(size_t i=0;i<p->conventions.call_count;++i) {
+        const SolMirRuntimeCall *c=&p->conventions.calls[i];
+        if(c->target_kind!=SOL_MIR_RUNTIME_TARGET_DIRECT_INTERNAL
+            || c->internal>=p->concrete.linkage.callable_count
+            || p->concrete.linkage.callables[c->internal].instance!=helper) continue;
+        if(call!=NULL) return false;
+        call=c;
+    }
+    if(!call || call->image>=m->image_count || call->block>=m->block_count
+        || call->failure_edge>=m->edge_count || call->operands.count!=2
+        || call->signature>=p->conventions.signature_count) return false;
+    const SolMirMaterializedImage *caller=&m->images[call->image];
+    for(size_t i=0;i<caller->locals.count;++i) {
+        size_t id=caller->locals.offset+i;
+        if(id>=m->local_count) return false;
+        const SolMirMaterializedLocal *l=&m->locals[id];
+        if(l->kind!=SOL_MIR_MATERIALIZED_LOCAL_PARAMETER) continue;
+        if(l->ordinal>=2 || caller_formals[l->ordinal]!=SIZE_MAX || l->access!=SOL_ACCESS_OWNED) return false;
+        caller_formals[l->ordinal]=id;
+    }
+    const SolMirRuntimeSignature *sig=&p->conventions.signatures[call->signature];
+    if(sig->slots.count!=2 || call->block>=p->lowered.image_terminator_count
+        || p->lowered.image_terminators[call->block].call>=p->conventions.call_count
+        || &p->conventions.calls[p->lowered.image_terminators[call->block].call]!=call) return false;
+    for(size_t i=0;i<2;++i) {
+        if(formals[i]>=m->local_count || caller_formals[i]>=m->local_count
+            || call->operands.offset+i>=p->conventions.operand_count
+            || sig->slots.offset+i>=p->conventions.signature_slot_count) return false;
+        const SolMirRuntimeOperand *arg=&p->conventions.operands[call->operands.offset+i];
+        const SolMirRuntimeSignatureSlot *slot=&p->conventions.signature_slots[sig->slots.offset+i];
+        if(arg->signature_slot!=sig->slots.offset+i || slot->formal!=i || slot->access!=SOL_ACCESS_OWNED
+            || slot->recipe>=r->recipe_count || r->recipes[slot->recipe].kind!=SOL_MIR_RECIPE_INT64
+            || arg->value.kind!=SOL_MIR_RUNTIME_VALUE_MATERIALIZED_TEMPORARY) return false;
+        size_t found=0;
+        for(size_t j=0;j<caller->instructions.count;++j) {
+            size_t id=caller->instructions.offset+j;
+            if(id>=m->instruction_count) return false;
+            const SolMirMaterializedInstruction *in=&m->instructions[id];
+            if(in->kind==SOL_MIR_INST_TEMPORARY_INIT && in->temporary==arg->value.id
+                && threshold_value_is_load(m,in->left,caller_formals[i])) ++found;
+        }
+        if(found!=1) return false;
+    }
+    const SolMirOperationConstructPlan *ctor=NULL;
+    for(size_t i=0;i<o->constructor_count;++i)
+        if(o->constructors[i].image==helper && o->constructors[i].kind==SOL_MIR_OPERATION_CONSTRUCT_RECORD) {
+            if(ctor) return false;
+            ctor=&o->constructors[i];
+        }
+    if(!ctor || ctor->instruction>=m->instruction_count || ctor->instruction>=p->lowered.image_instruction_count
+        || p->lowered.image_instructions[ctor->instruction].state!=SOL_MIR_RUNTIME_LOWERED_PRESENT
+        || ctor->result_recipe>=r->recipe_count || r->recipes[ctor->result_recipe].kind!=SOL_MIR_RECIPE_RECORD
+        || r->recipes[ctor->result_recipe].fields.count!=2 || ctor->operands.count!=2) return false;
+    const SolMirOperationArithmeticPlan *arith=NULL;
+    for(size_t i=0;i<o->arithmetic_count;++i)
+        if(o->arithmetic[i].instruction==instruction && o->arithmetic[i].image==helper) {
+            if(arith) return false;
+            arith=&o->arithmetic[i];
+        }
+    if(!arith || arith->opcode!=SOL_MIR_OPERATION_I64_DIV || arith->operand_recipe>=r->recipe_count
+        || r->recipes[arith->operand_recipe].kind!=SOL_MIR_RECIPE_INT64
+        || arith->left!=m->instructions[instruction].left || arith->right!=m->instructions[instruction].right)
+        return false;
+    size_t root=SIZE_MAX;
+    for(size_t j=0;j<image->instructions.count;++j) {
+        size_t id=image->instructions.offset+j;
+        if(id>=m->instruction_count) return false;
+        const SolMirMaterializedInstruction *in=&m->instructions[id];
+        if(in->kind==SOL_MIR_INST_STORE && in->left==ctor->result) {
+            if(root!=SIZE_MAX || in->place>=m->place_count) return false;
+            root=in->place;
+        }
+    }
+    if(root>=m->place_count || m->places[root].projections.count!=0) return false;
+    size_t product_local=m->places[root].local;
+    for(size_t i=0;i<2;++i) {
+        if(ctor->operands.offset+i>=o->construct_operand_count
+            || r->recipes[ctor->result_recipe].fields.offset+i>=r->field_count) return false;
+        const SolMirOperationConstructOperand *operand=&o->construct_operands[ctor->operands.offset+i];
+        const SolMirRecipeField *field=&r->fields[r->recipes[ctor->result_recipe].fields.offset+i];
+        if(operand->formal_ordinal!=i || operand->source_operand_ordinal!=i
+            || operand->recipe!=arith->operand_recipe || field->ordinal!=i
+            || field->type!=operand->recipe) return false;
+        size_t init=0;
+        for(size_t j=0;j<image->instructions.count;++j) {
+            const SolMirMaterializedInstruction *in=&m->instructions[image->instructions.offset+j];
+            if(in->kind==SOL_MIR_INST_TEMPORARY_INIT && in->temporary==operand->temporary
+                && threshold_value_is_load(m,in->left,formals[i])) ++init;
+        }
+        size_t value=i==0?arith->left:arith->right;
+        if(init!=1 || value>=m->value_count || m->values[value].instruction>=m->instruction_count) return false;
+        const SolMirMaterializedInstruction *load=&m->instructions[m->values[value].instruction];
+        if(load->kind!=SOL_MIR_INST_LOAD_COPY || load->result!=value || load->place>=m->place_count) return false;
+        const SolMirMaterializedPlace *place=&m->places[load->place];
+        if(place->local!=product_local || place->projections.count!=1
+            || place->projections.offset>=m->projection_count) return false;
+        const SolMirMaterializedProjection *projection=&m->projections[place->projections.offset];
+        if(projection->kind!=SOL_IR_PROJECTION_FIELD || projection->source_field!=field->source_field) return false;
+        size_t accesses=0;
+        for(size_t j=0;j<o->access_plan_count;++j) {
+            const SolMirOperationAccessPlan *access=&o->access_plans[j];
+            if(access->image!=helper || access->place!=load->place) continue;
+            if(access->root_recipe!=ctor->result_recipe || access->final_recipe!=arith->operand_recipe
+                || access->steps.count!=1 || access->steps.offset>=o->access_step_count) return false;
+            const SolMirOperationAccessStep *step=&o->access_steps[access->steps.offset];
+            if(step->base_recipe!=ctor->result_recipe || step->result_recipe!=arith->operand_recipe
+                || step->field_layout!=operand->layout_field || step->object_offset!=operand->absolute_offset)
+                return false;
+            ++accesses;
+        }
+        if(accesses!=1) return false;
+        fprintf(stderr,"IA route ordinal=%zu caller-local=%zu helper-local=%zu constructor=%zu temp=%zu field=%zu projection=%zu division-value=%zu\n",
+            i,caller_formals[i],formals[i],ctor->instruction,operand->temporary,field->source_field,load->place,value);
+    }
+    *product_place=root; *resume=m->edges[call->failure_edge].block;
+    if(*resume>=m->block_count || m->blocks[*resume].terminator.kind!=SOL_MIR_TERM_RESUME_FAILURE)
+        return false;
+    size_t call_event=p->lowered.image_terminators[call->block].cleanup_event, matches=0;
+    if(call_event>=p->cleanup.event_count) return false;
+    const SolMirRuntimeCleanupEvent *event=&p->cleanup.events[call_event];
+    for(size_t i=0;i<event->transitions.count;++i) {
+        size_t id=event->transitions.offset+i;
+        if(id>=p->cleanup.transition_count) return false;
+        const SolMirRuntimeCleanupTransition *t=&p->cleanup.transitions[id];
+        if(t->event==call_event && t->edge_role==SOL_MIR_RUNTIME_CLEANUP_EDGE_CALL_FAILURE
+            && t->failure_source==SOL_MIR_RUNTIME_CLEANUP_FAILURE_SOURCE_LOCAL_OR_PENDING
+            && t->source_edge==call->failure_edge && t->destination==*resume) ++matches;
+    }
+    fprintf(stderr,"IA call failure block=%zu edge=%zu resume=%zu transitions=%zu\n",
+        call->block,call->failure_edge,*resume,matches);
+    return matches==1;
+}
+
+static bool numeric_product_cleanup(const PropagationPipeline *p, WasmInstance *instance,
+    size_t instruction, size_t product_place, size_t resume, int32_t packet) {
+    const SolMirMaterialization *m=&p->concrete.materialization;
+    const SolMirRuntimeCleanup *cleanup=&p->cleanup;
+    if(instruction>=p->lowered.image_instruction_count || resume>=m->block_count
+        || resume>=p->lowered.image_terminator_count) return false;
+    const SolMirMaterializedBlock *block=&m->blocks[resume];
+    size_t events_count=block->instructions.count+2;
+    size_t *events=calloc(events_count,sizeof *events);
+    if(!events) return false;
+    events[0]=p->lowered.image_instructions[instruction].cleanup_event;
+    bool ok=true;
+    for(size_t i=0;i<block->instructions.count;++i) {
+        size_t id=block->instructions.offset+i;
+        if(id>=p->lowered.image_instruction_count) { ok=false; break; }
+        events[i+1]=p->lowered.image_instructions[id].cleanup_event;
+    }
+    events[events_count-1]=p->lowered.image_terminators[resume].cleanup_event;
+    P44TraceSlot slots[64]; size_t count=0, pos=0, drops=0, propagated=0; bool overflow=false;
+    ok=ok && wasm_instance_trace(instance,slots,64,&count,&overflow) && !overflow
+        && p44_trace_slots_authentic(p,slots,count,packet,NULL)
+        && p44_trace_expected_from_selected(p,slots,count,packet);
+    for(size_t i=0;ok && i<events_count;++i) {
+        if(events[i]==SOL_MIR_RUNTIME_NONE) continue;
+        if(events[i]>=cleanup->event_count) { ok=false; break; }
+        const SolMirRuntimeCleanupEvent *event=&cleanup->events[events[i]];
+        SolMirRuntimeCleanupEdgeRole role=i==0 || i==events_count-1
+            ? SOL_MIR_RUNTIME_CLEANUP_EDGE_TERMINAL_FAILURE : SOL_MIR_RUNTIME_CLEANUP_EDGE_GOTO;
+        const SolMirRuntimeCleanupTransition *chosen=NULL;
+        for(size_t j=0;j<event->transitions.count;++j) {
+            size_t id=event->transitions.offset+j;
+            if(id>=cleanup->transition_count) { ok=false; break; }
+            const SolMirRuntimeCleanupTransition *t=&cleanup->transitions[id];
+            if(t->edge_role==role) { if(chosen) { ok=false; break; } chosen=t; }
+        }
+        if(!ok || !chosen || chosen->event!=events[i]
+            || (i==0 && (event->operation!=instruction
+                || chosen->failure_source!=SOL_MIR_RUNTIME_CLEANUP_FAILURE_SOURCE_INHERITED_P31))
+            || (i==events_count-1 && (event->block!=resume
+                || chosen->failure_source!=SOL_MIR_RUNTIME_CLEANUP_FAILURE_SOURCE_PENDING))) {
+            ok=false; break;
+        }
+        for(size_t j=0;ok && j<chosen->actions.count;++j) {
+            size_t id=chosen->actions.offset+j;
+            if(id>=cleanup->action_count || pos>=count || slots[pos].action!=id) { ok=false; break; }
+            const SolMirRuntimeCleanupAction *action=&cleanup->actions[id];
+            if(i==0 && action->kind==SOL_MIR_RUNTIME_CLEANUP_ACTION_DROP_PLACE
+                && action->target==product_place) {
+                if(!(slots[pos].disposition & SOL_WASM_REPRESENTED_TEST_P44_TRACE_EXECUTED)) ok=false;
+                ++drops;
+            }
+            if(action->kind==SOL_MIR_RUNTIME_CLEANUP_ACTION_PROPAGATE_FAILURE) {
+                if(i==events_count-1 && !(slots[pos].disposition & SOL_WASM_REPRESENTED_TEST_P44_TRACE_PENDING))
+                    ok=false;
+                ++propagated;
+            }
+            fprintf(stderr,"IA selected cleanup[%zu] event=%zu action=%zu kind=%d target=%zu disposition=%u record=%u\n",
+                pos,events[i],id,(int)action->kind,action->target,slots[pos].disposition,slots[pos].record);
+            ++pos;
+        }
+    }
+    free(events);
+    return ok && pos==count && drops==1 && propagated==2;
+}
+
+static bool numeric_entry_producer(bool product) {
+    const char *directory = product
+        ? SOL_TEST_SOURCE_DIR "/tests/represented_emit_cli/product_inputs"
+        : SOL_TEST_SOURCE_DIR "/tests/represented_emit_cli/plain_branch";
+    PropagationPipeline p; propagation_pipeline_init(&p);
+    SolCompilationSession *session = sol_compilation_create();
+    SolValidatedIr *validated = NULL;
+    SolEntrypointView entry = {0};
+    SolWasmRepresentedOutput output; sol_wasm_represented_output_init(&output);
+    WasmInstance instance = {0};
+    size_t arity = product ? 2 : 1;
+    bool ok = session != NULL
+        && sol_compilation_compile_wasm_path(session, directory) == SOL_COMPILATION_SUCCEEDED
+        && sol_compilation_take_ir(session, &validated) == SOL_COMPILATION_SUCCEEDED
+        && validated != NULL && sol_validated_ir_entrypoint(validated, &entry)
+        && entry.parameter_count == arity;
+    SolMirProgramRoot root = {ok ? entry.callable : SOL_IR_NONE, SOL_MIR_PROGRAM_ROOT_ENTRY};
+    SolMirTargetDescriptor target = sol_mir_target_wasm32();
+    if (ok) ok = sol_mir_concrete_program_build(
+            &(SolMirConcreteBuildRequest){&validated->ir, &root, 1, NULL, 0, &target, NULL},
+            &p.concrete, &p.diagnostics) == SOL_MIR_CONCRETE_BUILD_SUCCEEDED
+        && sol_mir_runtime_conventions_build(&(SolMirRuntimeConventionsBuildRequest){
+            &p.concrete, NULL}, &p.conventions, &p.diagnostics) == SOL_MIR_RUNTIME_CONVENTIONS_BUILD_SUCCEEDED
+        && sol_mir_runtime_values_build(&(SolMirRuntimeValuesBuildRequest){
+            &p.conventions, NULL}, &p.values, &p.diagnostics) == SOL_MIR_RUNTIME_VALUES_BUILD_SUCCEEDED
+        && sol_mir_runtime_cleanup_build(&(SolMirRuntimeCleanupBuildRequest){
+            &p.conventions, &p.values, NULL}, &p.cleanup, &p.diagnostics) == SOL_MIR_RUNTIME_CLEANUP_BUILD_SUCCEEDED
+        && sol_mir_runtime_host_abi_build(&(SolMirRuntimeHostAbiBuildRequest){
+            &p.conventions, &p.values, &p.cleanup, NULL}, &p.host, &p.diagnostics) == SOL_MIR_RUNTIME_HOST_ABI_BUILD_SUCCEEDED
+        && sol_mir_runtime_handler_abi_build(&(SolMirRuntimeHandlerAbiBuildRequest){
+            &p.conventions, &p.values, &p.cleanup, &p.host, NULL}, &p.handler, &p.diagnostics) == SOL_MIR_RUNTIME_HANDLER_ABI_BUILD_SUCCEEDED
+        && sol_mir_runtime_lowered_program_build(&(SolMirRuntimeLoweredProgramBuildRequest){
+            &p.conventions, &p.values, &p.cleanup, &p.host, &p.handler, NULL}, &p.lowered,
+            &p.diagnostics) == SOL_MIR_RUNTIME_LOWERED_PROGRAM_BUILD_SUCCEEDED;
+    if (product) sol_wasm_represented_test_p44_cleanup_trace_probe(true);
+    if (ok) ok = sol_wasm_represented_build(
+            &(SolWasmRepresentedBuildRequest){&p.lowered, directory, NULL}, &output, &p.diagnostics)
+            == SOL_WASM_REPRESENTED_OK
+        && sol_wasm_represented_validate(&output.bytes) == SOL_WASM_REPRESENTED_OK
+        && sol_wasm_represented_test_expected_wire(&output.bytes, &p.conventions);
+    char symbol[256];
+    if (ok) ok = entry_symbol(&output.bytes, symbol, sizeof symbol)
+        && wasm_instance_open_arity(&output.bytes, symbol, &instance, arity);
+    const int64_t args[2][4][2] = {
+        {{-1,0},{2,0},{0,0},{2,0}}, {{84,2},{2,84},{84,0},{84,2}}
+    };
+    const int64_t results[2][4] = {{7,42,0,42},{42,0,0,42}};
+    P44TraceSlot success_trace[64]; size_t success_count=0;
+    for (size_t i = 0; ok && i < 4; ++i) {
+        wasm_val_t avs[] = {{.kind=WASM_I64,.of.i64=args[product][i][0]},
+            {.kind=WASM_I64,.of.i64=args[product][i][1]}}, result[1], code, site;
+        wasm_val_vec_t av = WASM_ARRAY_VEC(avs), rv = WASM_ARRAY_VEC(result);
+        av.size = arity;
+        wasm_trap_t *trap = wasm_func_call(instance.entry, &av, &rv);
+        if (trap != NULL) { wasm_trap_delete(trap); ok = false; break; }
+        wasm_global_get(instance.code, &code); wasm_global_get(instance.site, &site);
+        ok = result[0].kind == WASM_I64 && result[0].of.i64 == results[product][i]
+            && code.kind == WASM_I32 && code.of.i32 == (i == 2 ? 3 : 0)
+            && site.kind == WASM_I32 && (i == 2 ? site.of.i32 > 0 : site.of.i32 == 0);
+        if (ok && product) {
+            P44TraceSlot slots[64]; size_t count=0; bool overflow=false;
+            ok=wasm_instance_trace(&instance,slots,64,&count,&overflow) && !overflow
+                && p44_trace_slots_authentic(&p,slots,count,site.of.i32,NULL)
+                && p44_trace_expected_from_selected(&p,slots,count,site.of.i32);
+            if(ok && i==0) { memcpy(success_trace,slots,count*sizeof *slots); success_count=count; }
+            if(ok && (i==1 || i==3)) ok=p44f1b_trace_equal(success_trace,success_count,slots,count);
+            for(size_t j=0;ok && j<count;++j) {
+                const SolMirRuntimeCleanupAction *a=&p.cleanup.actions[slots[j].action];
+                fprintf(stderr,"IA case=%zu trace[%zu] action=%u kind=%d target=%zu recipe=%zu disposition=%u record=%u\n",
+                    i,j,slots[j].action,(int)a->kind,a->target,a->recipe,slots[j].disposition,slots[j].record);
+            }
+        }
+        if (ok && i == 2) {
+            ProvenanceRecord record = {0};
+            ok = provenance_record(&output.bytes, (uint32_t)site.of.i32, &record)
+                && record.tag == 3 && record.kind == SOL_MIR_RUNTIME_FAILURE_ORIGIN_IMAGE_ARITHMETIC
+                && record.ordinal < p.conventions.failure_site_count;
+            if (ok) {
+                const SolMirRuntimeFailureSite *origin = &p.conventions.failure_sites[record.ordinal];
+                const SolMirMaterialization *m = &p.concrete.materialization;
+                const char *owner = product ? "divide" : "launch";
+                ok = origin->owner < m->image_count
+                    && m->images[origin->owner].source_callable < validated->ir.callable_count
+                    && !strcmp(validated->ir.callables[m->images[origin->owner].source_callable].name, owner)
+                    && origin->instruction < m->instruction_count
+                    && m->instructions[origin->instruction].kind == SOL_MIR_INST_BINARY
+                    && m->instructions[origin->instruction].operator_kind == SOL_TOKEN_SLASH
+                    && origin->instruction < p.lowered.image_instruction_count
+                    && p.lowered.image_instructions[origin->instruction].failure_site == record.ordinal
+                    && p.lowered.image_instructions[origin->instruction].cleanup_event < p.cleanup.event_count
+                    && p.cleanup.events[p.lowered.image_instructions[origin->instruction].cleanup_event].operation
+                        == origin->instruction
+                    && origin->source.start == (product ? 193u : 137u)
+                    && origin->source.end == (product ? 215u : 143u)
+                    && record.start == origin->source.start && record.end == origin->source.end
+                    && bytes_equal(record.path, record.path_count, "main.sol");
+                if (ok && product) {
+                    const SolMirMaterializedImage *image = &m->images[origin->owner];
+                    size_t constructs = 0;
+                    for (size_t j = 0; j < image->instructions.count; ++j) {
+                        size_t id = image->instructions.offset + j;
+                        if (id < m->instruction_count && id < p.lowered.image_instruction_count
+                            && m->instructions[id].kind == SOL_MIR_INST_CONSTRUCT
+                            && m->instructions[id].construct_kind == SOL_MIR_CONSTRUCT_RECORD
+                            && m->instructions[id].construct_operands.count == 2
+                            && p.lowered.image_instructions[id].state == SOL_MIR_RUNTIME_LOWERED_PRESENT)
+                            ++constructs;
+                    }
+                    ok = constructs == 1;
+                    size_t product_place=SIZE_MAX, resume=SIZE_MAX;
+                    if(ok) ok=numeric_product_route(&p,origin->instruction,&product_place,&resume)
+                        && numeric_product_cleanup(&p,&instance,origin->instruction,product_place,resume,site.of.i32);
+                }
+                if (ok) fprintf(stderr, "numeric %s site=%d owner=%s image=%zu instruction=%zu cleanup=%zu span=%zu..%zu PASS\n",
+                    directory, site.of.i32, owner, origin->owner, origin->instruction,
+                    p.lowered.image_instructions[origin->instruction].cleanup_event,
+                    origin->source.start, origin->source.end);
+            }
+        }
+        fprintf(stderr, "numeric %s case=%zu result=%lld code=%d site=%d %s\n",
+            directory, i, (long long)result[0].of.i64, code.of.i32, site.of.i32, ok ? "PASS" : "FAIL");
+    }
+    wasm_instance_close(&instance);
+    if (product) sol_wasm_represented_test_p44_cleanup_trace_probe(false);
+    sol_wasm_represented_output_free(&output);
+    propagation_pipeline_free(&p);
+    sol_validated_ir_free(validated); sol_compilation_free(session);
+    return ok;
+}
+
 static bool runtime_threshold_producer(void) {
     const char *directory = SOL_TEST_SOURCE_DIR "/tests/represented_emit_cli/runtime_threshold";
     PropagationPipeline p; propagation_pipeline_init(&p);
@@ -45082,6 +45430,8 @@ static bool p44_handler_owner(void) {
 static void run_terminal_packets(size_t first, size_t last) {
     (void)first; (void)last;
     represented_control("terminal-packets.all-controls-mutations-quotas-sequences");
+    CHECK(numeric_entry_producer(false));
+    CHECK(numeric_entry_producer(true));
     CHECK(p45_console_owner());
     CHECK(p44_handler_owner());
     CHECK(p45_root_bind_producer());

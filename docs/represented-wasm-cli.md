@@ -13,8 +13,8 @@ sol emit-wasm --represented tests/represented_emit_cli/runtime_threshold -o thre
 The flag must immediately follow `emit-wasm`. Without it, emission remains
 scalar; there is no automatic fallback. The represented backend accepts only
 its supported, validated closures and uses finite default resource limits.
-The nonnullary forms additionally require an authenticated enum-variant match in
-the entry image; scalar-only programs remain scalar-backend cases.
+Nonnullary entries do not require an enum match; their complete closures must
+still satisfy the represented backend's validation and supported operations.
 An unsupported package produces a diagnostic rather than an artifact. The
 output must not already exist, including as a dangling symlink. A build with
 the Wasm backend disabled reports that fact for all valid forms.

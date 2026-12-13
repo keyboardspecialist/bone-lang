@@ -1240,12 +1240,6 @@ static bool represented_owner_terminator(const SolMirMaterializedTerminator *ter
         || terminator->kind == SOL_MIR_TERM_RESUME_FAILURE;
 }
 
-/* Owner validation is deliberately the first dereference after request shape
- * checks.  It authenticates the exact P3.6 chain; the backend never accepts a
- * materialization or any predecessor as a substitute input. */
-static const SolMirOperationPatternTest *represented_pattern_test_for_instruction(
-    const SolWasmRepresentedBuildRequest *request, size_t instruction);
-
 /* The enclosing lowered owner has already been validated.  Join the root,
  * entry export and physical activation rather than inferring identity from a
  * parameter slot or a symbol spelling. */
@@ -1337,29 +1331,12 @@ static bool represented_scalar_entry(const SolWasmRepresentedBuildRequest *reque
         }
         if (activation == SIZE_MAX) return false;
     }
-    bool enum_test = false;
-    for (size_t i = 0; i < image->instructions.count; ++i) {
-        size_t id = image->instructions.offset + i;
-        if (id >= m->instruction_count) return false;
-        const SolMirMaterializedInstruction *item = &m->instructions[id];
-        if (item->kind != SOL_MIR_INST_PATTERN_TEST || item->source_pattern >= ir->pattern_count
-            || ir->patterns[item->source_pattern].kind != SOL_IR_PATTERN_VARIANT) continue;
-        const SolMirOperationPatternTest *test = represented_pattern_test_for_instruction(request, id);
-        if (!test || test->image != image_id || test->scrutinee >= m->temporary_count
-            || m->temporaries[test->scrutinee].type >= p->layout.type_count
-            || p->layout.types[m->temporaries[test->scrutinee].type].recipe != test->scrutinee_recipe
-            || test->scrutinee_recipe >= p->representation.recipe_count
-            || p->representation.recipes[test->scrutinee_recipe].kind != SOL_MIR_RECIPE_ENUM
-            || test->nodes.count == 0 || test->nodes.offset >= p->operations.pattern_node_count)
-            return false;
-        const SolMirOperationPatternNode *node = &p->operations.pattern_nodes[test->nodes.offset];
-        if (node->kind == SOL_MIR_OPERATION_PATTERN_SUM_TAG && node->path.count == 0
-            && node->recipe == test->scrutinee_recipe) enum_test = true;
-    }
-    if (!enum_test) return false;
     return true;
 }
 
+/* Owner validation is deliberately the first dereference after request shape
+ * checks.  It authenticates the exact P3.6 chain; the backend never accepts a
+ * materialization or any predecessor as a substitute input. */
 static bool represented_owner(const SolWasmRepresentedBuildRequest *request,
     SolWasmRepresentedUsage *usage, const RepresentedBoundRoots *bound) {
     const SolMirRuntimeLoweredProgram *owner = request->program;
