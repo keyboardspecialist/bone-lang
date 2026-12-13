@@ -251,11 +251,17 @@ Remove:
 Simplify:
 
 - [ ] The ownership checker to value semantics (OWN-1, OWN-2, OWN-4, OWN-10):
-  track only capabilities and function values (and values that may contain
-  them) and the overlap of `inout` arguments; drop move tracking for data and
-  partial moves. How values of a generic parameter type are treated (today
-  move-only, since they may be instantiated with a capability) is decided as
-  part of this item.
+  track only capabilities and function values (and records that hold them in
+  declared fields) and the overlap of `inout` arguments; drop move tracking
+  for data and partial moves.
+- [ ] Generics over data only: reject a capability type, or a type containing
+  one, as a type argument; treat values of a type parameter as ordinary
+  copyable, comparable data. Today a capability passed through generic code
+  comes out unusable (its authority can no longer be named), and every generic
+  value is move-only in case it is one.
+- [ ] With capabilities no longer able to hide inside generic types, reduce
+  the checker's tracking of where a capability may have come from to what
+  declared capability fields, wrappers and returns need.
 - [ ] The formatter: add and remove trailing commas by the canonical rule
   (multiline lists end with one, single-line lists do not) (SYN-1).
 
@@ -471,6 +477,10 @@ source files as a rendering of that history rather than the thing being merged.
   capabilities and, until function values become copyable, function values
   are move-only. There are no reference values, lifetimes, destructors or
   user-visible memory management.
+- **Type parameters range over data only.** A capability is never a type
+  argument: data and capabilities obey different laws, and authority inside a
+  `T` is authority the signature does not show. Abstraction over capabilities
+  is done with capability interfaces and the effect-row parameter.
 
 ## Not in v0.1
 

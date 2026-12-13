@@ -534,6 +534,12 @@ Planned with the data layer: reading the underlying value of a distinct or refin
 
 Records, enums, distinct and refined types, and functions may have type parameters. In a type position every parameter is given explicitly (`Box<Int64>`). At a call, type arguments are inferred from the arguments, or all are given explicitly.
 
+*Type parameters range over data.* A type argument is a data type: a primitive, a record, an enum, a tuple, a distinct or refined type, or another type parameter. A capability type, or a type that contains a capability, is not a type argument. Generic code may therefore copy, compare and discard a value of type `T` like any other data.
+
+Capabilities obey different laws --- each is a unique token of authority, tracked by the name that holds it --- so code that is generic over both could only carry a capability around, and doing so would hide the authority from the signature. A capability is held where its type says so: in a parameter, or in a field declared with a capability type. Abstraction over _which_ capability is the job of capability interfaces (@capabilities), and abstraction over what a callback may do is the job of the effect-row parameter.
+
+#status("SCHEDULED FOR REMOVAL", [The current compiler accepts a capability as a type argument, but an operation called through it is rejected because its authority can no longer be named, and it treats every value of a type parameter as move-only in case it is a capability. Both go when the ownership checker is reduced to value semantics.])
+
 #listing([A generic record and function.], ```sol
 module boxes
 
@@ -727,7 +733,7 @@ A marker at the call site that shows an argument is `inout` is planned; its synt
   ([Call-site marker for `inout`], [Planned]),
 ))
 
-The current ownership checker also treats a value of a generic parameter type as move-only, since it may be instantiated with a capability, and still performs analyses (partial moves, definite initialization) that value semantics makes unnecessary. Reducing it to what `inout` overlap and move-only values need is scheduled with the removals.
+The current ownership checker still performs analyses (partial moves, definite initialization, move-only treatment of generic values) that value semantics makes unnecessary. Reducing it to what `inout` overlap and capabilities need is scheduled with the removals.
 
 = Effects and capabilities
 
