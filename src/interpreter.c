@@ -2252,6 +2252,10 @@ static Flow evaluate_call(Interpreter *interpreter,
     return output;
 }
 
+/*
+ * A block's value is that of its final statement when that statement is an
+ * expression statement, else unit: every other statement resets it.
+ */
 static Flow evaluate_block(Interpreter *interpreter,
     const SolIrExpression *expression) {
     Flow last = flow_new(FLOW_VALUE);
@@ -2330,6 +2334,9 @@ static Flow evaluate_block(Interpreter *interpreter,
                 cleanup_slice(interpreter, expression->as.block.cleanup);
                 return flow_new(FLOW_ERROR);
             }
+            sol_interpreter_value_free(&last.value);
+            last = flow_new(FLOW_VALUE);
+            sol_interpreter_value_unit(&last.value);
             continue;
         }
         if (statement->kind == SOL_IR_STATEMENT_MODIFY) {
@@ -2476,6 +2483,9 @@ static Flow evaluate_block(Interpreter *interpreter,
                 return flow_new(FLOW_ERROR);
             }
             sol_interpreter_value_free(&value.value);
+            sol_interpreter_value_free(&last.value);
+            last = flow_new(FLOW_VALUE);
+            sol_interpreter_value_unit(&last.value);
         } else if (statement->kind == SOL_IR_STATEMENT_ASSIGNMENT) {
             const SolIrExpression *target = &ir->expressions[statement->target];
             const SolIrPlace *place = &ir->places[target->as.place];

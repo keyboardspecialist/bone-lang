@@ -1144,38 +1144,12 @@ static bool statement_yields_value(const SolIrStatement *statement) {
         || statement->kind == SOL_IR_STATEMENT_REGION;
 }
 
-/*
- * A block's value is that of its final expression statement, else unit.
- *
- * The interpreter additionally lets an earlier expression statement's value
- * survive trailing `let`s; when that value is not unit the block's runtime
- * value disagrees with its static type, which the interpreter only notices
- * later as a type-invariant failure. That shape is rejected here rather than
- * given a meaning of its own.
- */
+/* A block's value is that of its final expression statement, else unit. */
 static SolWasmExpr lower_block(SolWasmFunction *function, const SolIrExpression *expression) {
     const SolIr *ir = function->emitter->ir;
     SolIrSlice statements = expression->as.block.statements;
     SolWasmExprList list = {0};
     SolWasmExpr value = NULL;
-    size_t trailing_bindings = 0;
-    for (size_t index = statements.count; index != 0; --index) {
-        const SolIrStatement *statement
-            = &ir->statements[ir->statement_ids[statements.offset + index - 1]];
-        if (statement->kind != SOL_IR_STATEMENT_LET
-            && statement->kind != SOL_IR_STATEMENT_DECLARE) {
-            SolIrTypeKind kind = statement_yields_value(statement)
-                ? ir->types[ir->expressions[statement->expression].type].kind
-                : SOL_IR_TYPE_UNIT;
-            if (trailing_bindings != 0 && kind != SOL_IR_TYPE_UNIT
-                && kind != SOL_IR_TYPE_NEVER) {
-                push(function, &list, unsupported(function, statement->span,
-                    "a block whose value is an expression statement followed by `let`"));
-            }
-            break;
-        }
-        ++trailing_bindings;
-    }
     for (size_t index = 0; index < statements.count; ++index) {
         const SolIrStatement *statement
             = &ir->statements[ir->statement_ids[statements.offset + index]];
