@@ -58,14 +58,12 @@ Python 3. Run these commands from the repository root:
 ```sh
 cmake -S . -B build -G Ninja -DSOL_ENABLE_SANITIZERS=ON
 cmake --build build
-ctest --test-dir build --verbose --output-on-failure
+ctest --test-dir build -LE slow --output-on-failure
 ./build/sol run tests/run_cli/console.sol
 ```
 
-Use verbose CTest for live test output, including when redirecting CI logs.
-Bare `ctest` and the build's `test` target buffer successful test output; flushing
-inside a child does not change that. See [test instructions](tests/README.md)
-for progress records, supervision, and focused harness validation.
+`-LE slow` skips the heavy suites. See [test instructions](tests/README.md) for
+the slow and Wasm test runs and for adding tests.
 
 The final command runs this complete existing
 [console fixture](tests/run_cli/console.sol), not a target-language sketch:
