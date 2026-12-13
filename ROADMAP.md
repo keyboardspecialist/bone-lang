@@ -139,7 +139,8 @@ Left over:
   step, so step-limit failures are not comparable between back ends.
 - The interpreter's value-count and text-size budgets have no Wasm counterpart;
   memory exhaustion is the Wasm equivalent.
-- `sol test --wasm` recompiles the module for every test.
+- `sol test --wasm` recompiled the module for every test; it now compiles and
+  instantiates it once per run.
 
 ### 5. Retire the old pipeline — done
 

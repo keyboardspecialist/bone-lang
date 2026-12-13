@@ -75,10 +75,11 @@ bool sol_wasm_cli_run_entrypoint(
 
 /*
  * Counterpart of sol_validated_ir_interpret for one test callable; only the
- * request's limits are read.
+ * request's limits are read. The module is instantiated by the first test run
+ * and reused, so every run of a program must have the same limits.
  */
 bool sol_wasm_cli_run_test(
-    const SolWasmCliProgram *program,
+    SolWasmCliProgram *program,
     const SolValidatedIr *validated,
     size_t callable,
     const SolInterpreterRequest *request,

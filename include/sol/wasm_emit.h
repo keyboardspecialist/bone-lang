@@ -73,7 +73,6 @@ typedef struct {
     bool optimize;
 } SolWasmEmitRequest;
 
-void sol_wasm_module_init(SolWasmModule *module);
 void sol_wasm_module_free(SolWasmModule *module);
 
 /*

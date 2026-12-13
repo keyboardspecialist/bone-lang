@@ -45,7 +45,7 @@ void sol_wasm_cli_program_free(SolWasmCliProgram *program) {
     (void)program;
 }
 
-bool sol_wasm_cli_run_test(const SolWasmCliProgram *program,
+bool sol_wasm_cli_run_test(SolWasmCliProgram *program,
     const SolValidatedIr *validated, size_t callable,
     const SolInterpreterRequest *request, SolInterpreterResult *result) {
     (void)program;
@@ -100,6 +100,8 @@ struct SolWasmCliProgram {
     SolEntrypointView entry;
     /* The limit compiled into the module, used when a request sets none. */
     size_t call_depth_limit;
+    /* Opened by the first test run and reused by the others. */
+    SolWasmHostInstance *instance;
 };
 
 bool sol_wasm_cli_enabled(const char *command) {
@@ -221,6 +223,7 @@ bool sol_wasm_cli_compile_tests(const SolValidatedIr *validated, bool json,
 
 void sol_wasm_cli_program_free(SolWasmCliProgram *program) {
     if (program == NULL) return;
+    sol_wasm_host_close(program->instance);
     sol_wasm_module_free(&program->module);
     free(program->entries);
     free(program);
@@ -487,8 +490,11 @@ static bool reject(SolInterpreterResult *result, const char *message) {
  * result shape: a value, or a diagnostic with the failure's code, location
  * and message. Of the limits, the call depth is enforced by the module and
  * the step count by engine fuel; all-zero limits leave both to the module.
+ * With a non-null instance, the module is instantiated on the first call and
+ * the instance is kept there for the next ones.
  */
-static bool execute(const SolWasmCliProgram *program, const SolValidatedIr *validated,
+static bool execute(const SolWasmCliProgram *program, SolWasmHostInstance **instance,
+    const SolValidatedIr *validated,
     const SolHostRegistry *registry, size_t entry, const int64_t *arguments,
     size_t argument_count, const SolInterpreterLimits *limits,
     SolInterpreterResult *result) {
@@ -542,7 +548,11 @@ static bool execute(const SolWasmCliProgram *program, const SolValidatedIr *vali
             ? SIZE_MAX : frames * program->module.frame_bytes + 65536,
     };
     SolWasmHostOutcome outcome;
-    (void)sol_wasm_host_run(&request, &outcome);
+    if (instance == NULL) {
+        (void)sol_wasm_host_run(&request, &outcome);
+    } else if (*instance != NULL || sol_wasm_host_open(&request, instance, &outcome)) {
+        (void)sol_wasm_host_call(*instance, &request, &outcome);
+    }
     bool returned = outcome.status == SOL_WASM_HOST_RETURNED;
     if (returned && result_kind == SOL_IR_TYPE_UNIT) {
         (void)sol_interpreter_value_unit(&result->value);
@@ -588,7 +598,7 @@ bool sol_wasm_cli_run_i64(const SolWasmCliProgram *program,
     sol_interpreter_result_init(result);
     if (program == NULL) return reject(result, "the Wasm program is unavailable");
     if (!sol_validated_ir_scalar_entry_admit(validated, values, count, result)) return false;
-    return execute(program, validated, NULL, 0, values, count,
+    return execute(program, NULL, validated, NULL, 0, values, count,
         budget == NULL ? NULL : &budget->limits, result);
 }
 
@@ -610,11 +620,11 @@ bool sol_wasm_cli_run_entrypoint(const SolWasmCliProgram *program,
         return reject(result, "entrypoint host registry root count mismatch");
     }
     for (size_t index = 0; index < count; ++index) handles[index] = (int64_t)index + 1;
-    return execute(program, validated, registry, 0, handles, count, &request->limits,
+    return execute(program, NULL, validated, registry, 0, handles, count, &request->limits,
         result);
 }
 
-bool sol_wasm_cli_run_test(const SolWasmCliProgram *program,
+bool sol_wasm_cli_run_test(SolWasmCliProgram *program,
     const SolValidatedIr *validated, size_t callable,
     const SolInterpreterRequest *request, SolInterpreterResult *result) {
     if (result == NULL) return false;
@@ -622,7 +632,8 @@ bool sol_wasm_cli_run_test(const SolWasmCliProgram *program,
     for (size_t index = 0; program != NULL && validated != NULL && request != NULL
         && index < program->entry_count; ++index) {
         if (program->entries[index] != callable) continue;
-        return execute(program, validated, NULL, index, NULL, 0, &request->limits, result);
+        return execute(program, &program->instance, validated, NULL, index, NULL, 0,
+            &request->limits, result);
     }
     return reject(result, "test request must select a test callable");
 }

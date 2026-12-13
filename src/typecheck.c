@@ -339,6 +339,27 @@ static bool sol_type_path_equal(const SolSource *source, SolSpan left, SolSpan r
     }
 }
 
+static bool sol_type_same_module(
+    const SolTypeChecker *checker,
+    size_t left_item,
+    size_t right_item
+) {
+    const SolHirModule *hir = checker->hir;
+    if (hir->item_files == NULL) return true;
+    if (left_item >= checker->syntax->item_count
+        || right_item >= checker->syntax->item_count) {
+        return false;
+    }
+    size_t left = hir->item_files[left_item];
+    size_t right = hir->item_files[right_item];
+    return left < hir->file_scope_count && right < hir->file_scope_count
+        && sol_type_path_equal(
+            checker->source,
+            hir->file_scopes[left].module_name,
+            hir->file_scopes[right].module_name
+        );
+}
+
 static SolEffectId sol_type_effect_root(
     const SolSyntaxTree *syntax,
     const SolEffect *effect
@@ -1087,7 +1108,12 @@ static bool sol_type_validate(SolTypeChecker *checker) {
                 !resolvable && definition < hir->definition_count;
                 ++definition) {
                 SolItemKind kind = hir->definitions[definition].kind;
-                resolvable = (kind == SOL_ITEM_RECORD || kind == SOL_ITEM_ENUM
+                /* A type declared in another module is visible only through
+                   a `use`, so failing to resolve it is an ordinary error. */
+                resolvable = sol_type_same_module(
+                        checker, type->owner_item, definition
+                    )
+                    && (kind == SOL_ITEM_RECORD || kind == SOL_ITEM_ENUM
                         || kind == SOL_ITEM_TYPE
                         || kind == SOL_ITEM_CAPABILITY)
                     && sol_type_path_equal(

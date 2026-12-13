@@ -85,6 +85,25 @@ typedef struct {
 bool sol_wasm_host_run(const SolWasmHostRequest *request, SolWasmHostOutcome *outcome);
 void sol_wasm_host_outcome_free(SolWasmHostOutcome *outcome);
 
+/*
+ * A module compiled and instantiated once and then called repeatedly, as
+ * sol_wasm_host_run would call it each time. Every exported call starts from
+ * a reset heap and reset failure state, so calls are independent. Each call's
+ * request must have the bytes, import names and parameter counts, stack_bytes
+ * and fuel metering (zero or not) of the request the instance was opened
+ * with; its entry, arguments, import functions and contexts, call-depth limit
+ * and fuel may differ.
+ */
+typedef struct SolWasmHostInstance SolWasmHostInstance;
+
+/* On failure fills outcome with SOL_WASM_HOST_ERROR and returns false. */
+bool sol_wasm_host_open(const SolWasmHostRequest *request,
+    SolWasmHostInstance **instance, SolWasmHostOutcome *outcome);
+/* As sol_wasm_host_run, on an open instance. */
+bool sol_wasm_host_call(SolWasmHostInstance *instance,
+    const SolWasmHostRequest *request, SolWasmHostOutcome *outcome);
+void sol_wasm_host_close(SolWasmHostInstance *instance);
+
 /* Guest linear memory; the view is invalidated by sol_wasm_host_alloc. */
 bool sol_wasm_host_memory(SolWasmHostCall *call, uint8_t **data, size_t *size);
 /* Allocates guest storage through the module's sol_alloc export. */
