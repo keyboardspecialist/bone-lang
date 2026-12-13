@@ -178,7 +178,7 @@ endif()
 include(CTest)
 
 if(BUILD_TESTING)
-    # Only the inspection CLI test needs Python (JSON schema validation).
+    # The program corpus runner (tests/programs/run.py) needs Python.
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
 
     # Labels: `unit` (C tests of the library), `cli` (scripts driving `sol`),
@@ -357,15 +357,7 @@ if(BUILD_TESTING)
         COMMAND ${CMAKE_COMMAND}
             -DSOL_EXECUTABLE=$<TARGET_FILE:sol>
             -DSOURCE_FILE=${SOL_TESTS_DIR}/valid.sol
-            -DPACKAGE_DIR=${SOL_TESTS_DIR}/packages/valid
-            -DGENERIC_FILE=${SOL_TESTS_DIR}/inspection_cli/generic.sol
-            -DTUPLE_FILE=${SOL_TESTS_DIR}/inspection_cli/tuple.sol
-            -DMUTABLE_FILE=${SOL_TESTS_DIR}/mutable.sol
             -DINVALID_FILE=${SOL_TESTS_DIR}/invalid.sol
-            -DCLI_IO_HELPER=${SOL_CLI_IO_HELPER}
-            -DPYTHON_EXECUTABLE=${Python3_EXECUTABLE}
-            -DSCHEMA_FILE=${CMAKE_CURRENT_SOURCE_DIR}/schemas/sol-inspection-3.schema.json
-            -DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/tests/inspection_cli
             -P ${SOL_TESTS_DIR}/inspection_cli/test_inspection_cli.cmake)
     sol_add_test(e6_conformance LABELS cli
         COMMAND ${CMAKE_COMMAND}

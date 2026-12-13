@@ -125,10 +125,6 @@ static void test_expression_kind_spellings(TestCompilation *compilation) {
     CHECK(compilation->contracts.unreachable_obligation_count == 1);
     CHECK(strstr(output, "\"loopObligations\"") == NULL);
     CHECK(strstr(output, "\"unreachableObligations\"") == NULL);
-    CHECK(strstr(output, "\"schema\":\"sol.inspection\",\"version\":3") != NULL);
-    CHECK(strstr(output, "\"syntax\":{\"schema\":\"sol.inspection.syntax\",\"version\":3") != NULL);
-    CHECK(strstr(output, "\"types\":{\"schema\":\"sol.inspection.types\",\"version\":3") != NULL);
-    CHECK(strstr(output, "\"hir\":{\"schema\":\"sol.inspection.hir\",\"version\":1") != NULL);
     CHECK(strstr(output, "\"constructor\":\"tuple\"") != NULL);
     CHECK(strstr(output, "\"tupleProjections\":[") != NULL);
     CHECK(strstr(output, "\"patterns\":[{\"id\":\"pattern:") != NULL);

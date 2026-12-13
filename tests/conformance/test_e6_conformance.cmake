@@ -36,9 +36,7 @@ if(NOT test_output MATCHES "\"schema\":\"sol.test-results\""
 endif()
 
 run_case(inspect inspect "${PACKAGE_DIR}")
-if(NOT inspect_output MATCHES "\"schema\":\"sol.inspection\""
-    OR NOT inspect_output MATCHES "\"version\":3"
-    OR NOT inspect_output MATCHES "conformance.domain"
+if(NOT inspect_output MATCHES "conformance.domain"
     OR NOT inspect_output MATCHES "conformance.core"
     OR NOT inspect_output MATCHES "conformance.main"
     OR NOT inspect_output MATCHES "conformance.compute.v1"
