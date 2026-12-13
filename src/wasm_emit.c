@@ -8,7 +8,7 @@
 /*
  * Module-level half of the Sol -> Wasm emitter: the instance worklist, static
  * data, the runtime routines every module carries (failure protocol, call
- * depth, allocation, checked arithmetic), entry wrappers, and serialisation.
+ * depth, allocation, checked arithmetic), entry wrappers, and serialization.
  * The lowering of Sol constructs lives in wasm_emit_body.c.
  */
 
@@ -715,7 +715,8 @@ bool sol_wasm_emit(
         free(written.sourceMap);
         if (written.binary == NULL || written.binaryBytes == 0) {
             free(written.binary);
-            (void)sol_wasm_internal_error(&emitter, "the generated module could not be serialised");
+            (void)sol_wasm_internal_error(&emitter,
+                "the generated module could not be serialized");
         } else {
             output->bytes = written.binary;
             output->length = written.binaryBytes;

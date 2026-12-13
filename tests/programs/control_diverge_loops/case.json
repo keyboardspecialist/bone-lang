@@ -1,0 +1,11 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "measure_free_loops_need_diverge",
+      "status": 23,
+      "stdout": "",
+      "stderr": ""
+    }
+  ]
+}

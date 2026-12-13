@@ -14,7 +14,7 @@
  * compiled records a diagnostic, marks the emitter failed, and yields an
  * `unreachable` placeholder so the surrounding lowering can carry on and
  * report every unsupported construct in one run. A failed emitter never
- * serialises its module.
+ * serializes its module.
  */
 
 typedef BinaryenExpressionRef SolWasmExpr;
