@@ -190,9 +190,16 @@ handful of primitives.
   `empty`, `insert`, `get`, `remove`, `length`.
 - **Distinct and refined values:** read the underlying value; a validating
   constructor that returns `Result` instead of failing.
-- **`Option` and `Result`:** pattern matching (`some(x)`, `none`, `ok(x)`,
-  `err(e)`). Today they can only be propagated with `?` or compared with `==`,
-  so a function that does not itself return one cannot read the payload.
+- **`Option` and `Result` stop being compiler built-ins.** Today they are
+  special-cased throughout the compiler (dedicated type kinds, the
+  `ok`/`err`/`some`/`none` built-ins, `?`, the `success =>` / `failure =>`
+  contract qualifiers) and, unlike every other enum, cannot be pattern-matched.
+  `Option` becomes an ordinary generic enum in the standard prelude. For
+  failure the direction under discussion is errors as effects: a function
+  declares the errors it can fail with in its effect row, callers propagate or
+  handle them, and contracts can state when a function fails. The design is
+  agreed with the owner before any of it is built, and it lands after step 5 so
+  the old pipeline does not have to be taught about it.
 - **Function values:** allow a function value to be called more than once.
   Today they are move-only, so `f(f(x))` is an ownership error.
 
