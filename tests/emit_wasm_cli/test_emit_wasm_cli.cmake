@@ -14,7 +14,7 @@ message(STATUS "emit_wasm_cli scratch: ${TEST_DIR}")
 function(run_case name expected)
     execute_process(COMMAND "${SOL_EXECUTABLE}" emit-wasm ${ARGN}
         RESULT_VARIABLE result OUTPUT_VARIABLE out ERROR_VARIABLE err)
-    if(name MATCHES "^panic_" OR name MATCHES "^scalar_loop_" OR name MATCHES "^scalar_factorial" OR name MATCHES "^scalar_two_loops"
+    if(name MATCHES "^panic_" OR name MATCHES "^scalar_loop_" OR name MATCHES "^scalar_factorial" OR name MATCHES "^scalar_recursive_" OR name MATCHES "^scalar_two_loops"
         OR name STREQUAL "unit_price_panic"
         OR name STREQUAL "unit_price_helper_panic")
         file(WRITE "${TEST_DIR}/${name}_cli.stdout" "${out}")
@@ -64,6 +64,126 @@ if(NOT WASM_ENABLED)
     return()
 endif()
 
+foreach(recursion IN ITEMS entry mutual)
+    run_case(scalar_recursive_${recursion} 0
+        "${FIXTURE_DIR}/../emit_wasm_cli/scalar_recursive_${recursion}"
+        -o "${TEST_DIR}/scalar_recursive_${recursion}.wasm")
+    run_case(scalar_recursive_${recursion}_repeat 0
+        "${FIXTURE_DIR}/../emit_wasm_cli/scalar_recursive_${recursion}"
+        -o "${TEST_DIR}/scalar_recursive_${recursion}_repeat.wasm")
+    file(SHA256 "${TEST_DIR}/scalar_recursive_${recursion}.wasm" hash)
+    file(SHA256 "${TEST_DIR}/scalar_recursive_${recursion}_repeat.wasm" repeat_hash)
+    if(NOT hash STREQUAL repeat_hash)
+        message(FATAL_ERROR "recursive ${recursion} output is not deterministic")
+    endif()
+endforeach()
+
+if(DEFINED ENV{SOL_TEST_NODE_COMMAND} AND NOT "$ENV{SOL_TEST_NODE_COMMAND}" STREQUAL "")
+    file(WRITE "${TEST_DIR}/scalar_recursive.js" [=[
+const fs = require('fs');
+const [wasm, path, mode] = process.argv.slice(2);
+const source = fs.readFileSync(path, 'utf8');
+const mod = new WebAssembly.Module(fs.readFileSync(wasm));
+const exported = WebAssembly.Module.exports(mod);
+if (WebAssembly.Module.imports(mod).length || exported.filter(x => x.kind === 'function').length !== 1
+    || exported.filter(x => x.kind === 'global').length !== 2 || exported.length !== 3) throw Error('ABI');
+const sections = WebAssembly.Module.customSections(mod, 'sol.p42.provenance.v1');
+if (sections.length !== 1) throw Error('section count');
+const b = Buffer.from(sections[0]); let p = 0;
+const text = n => { const v = b.subarray(p, p+n).toString('utf8'); p += n; return v; };
+const u32 = () => { const v = b.readUInt32LE(p); p += 4; return v; };
+if (text(4) !== 'P42P' || u32() !== 1) throw Error('header');
+const count = u32(), records = [];
+for (let i = 0; i < count; i++) {
+  const tag = b[p++], kind = b[p++]; if (b[p++] || b[p++]) throw Error('reserved');
+  records.push({tag,kind,path:text(u32()),start:u32(),end:u32(),symbol:text(u32()),ordinal:u32(),rank:i+1});
+}
+if (p !== b.length) throw Error('trailing provenance');
+function site(needle, kind, after = 0) {
+  const start = source.indexOf(needle, after);
+  const found = records.filter(r => r.tag === 3 && r.kind === kind && r.path === 'main.sol'
+    && r.start === start && r.end === start + needle.length);
+  if (start < 0 || found.length !== 1) throw Error('site ' + needle + ' ' + start);
+  return found[0];
+}
+const e = new WebAssembly.Instance(mod, {}).exports;
+const f = e[exported.find(x => x.kind === 'function').name];
+const code = e['sol.p42.failure_code.unstable'], rank = e['sol.p42.failure_site.unstable'];
+let cases;
+if (mode === 'entry') {
+  const depth = site('launch(n - 1)', 1), sub = site('n - 1', 0);
+  cases = [[7n,128n,0,0],[8n,0n,7,depth.rank],[-9223372036854775801n,0n,2,sub.rank],[3n,8n,0,0]];
+  console.log(`entry depth=${depth.rank} arithmetic=${sub.rank}`);
+} else {
+  const leaf = site('leaf()', 1, source.indexOf('public function odd'));
+  const mutual = site('even(n - 1, !value)', 1);
+  cases = [[4n,40n,0,0],[5n,0n,7,leaf.rank],[6n,0n,7,mutual.rank],[3n,41n,0,0]];
+  console.log(`mutual leaf=${leaf.rank} mutual=${mutual.rank}`);
+}
+for (const [input, value, c, s] of cases) {
+  const result = f(input);
+  console.log(`${input} ${result}/${code.value}/${rank.value}`);
+  if (result !== value || code.value !== c || rank.value !== s) throw Error('packet');
+}
+if (process.argv[5] !== '-') {
+  const wat = fs.readFileSync(process.argv[5], 'utf8');
+  const matches = [...wat.matchAll(/^ \(func \$(\d+) /gm)];
+  const funcs = new Map(matches.map((m, i) => [m[1], wat.slice(m.index,
+    i + 1 < matches.length ? matches[i + 1].index : wat.length).replace(/\s+/g, '')]));
+  const wrapperId = wat.match(/\(export "sol\.e1\.[^"]+" \(func \$(\d+)\)\)/)[1];
+  const wrapper = funcs.get(wrapperId);
+  if (!wrapper.includes('(global.set$global$0(i32.const0))')
+      || !wrapper.includes('(global.set$global$1(i32.const0))')
+      || !wrapper.includes('(i32.const1)')) throw Error('wrapper reset/depth');
+  let guards = 0, calls = 0;
+  for (const [id, body] of funcs) {
+    if (id === wrapperId) continue;
+    const gs = [...body.matchAll(/\(i32\.ge_u/g)];
+    const cs = [...body.matchAll(/\(call\$\d+/g)];
+    if (gs.length !== cs.length) throw Error('unguarded call in ' + id);
+    for (let i = 0; i < gs.length; i++) {
+      const before = body.slice(gs[i].index, cs[i].index);
+      const after = body.slice(cs[i].index, i + 1 < gs.length ? gs[i+1].index : body.length);
+      if (cs[i].index <= gs[i].index || !before.includes('(i32.const8)')
+          || !before.includes('(global.set$global$0(i32.const7))')
+          || !after.includes('(i32.add') || !after.includes('(global.get$global$0)'))
+        throw Error('guard/call/pending route in ' + id);
+    }
+    guards += gs.length; calls += cs.length;
+  }
+  if (guards !== (mode === 'entry' ? 2 : 6)) throw Error('guard census ' + guards);
+  console.log(`WAT ${mode} wrapper reset depth=1 bodies=${funcs.size-1} guarded calls=${calls}`);
+}
+]=])
+    set(node_command $ENV{SOL_TEST_NODE_COMMAND})
+    foreach(recursion IN ITEMS entry mutual)
+        set(wat "-")
+        if(DEFINED ENV{SOL_TEST_WASM_DIS} AND NOT "$ENV{SOL_TEST_WASM_DIS}" STREQUAL "")
+            set(wat "${TEST_DIR}/scalar_recursive_${recursion}.wat")
+            execute_process(COMMAND "$ENV{SOL_TEST_WASM_DIS}"
+                "${TEST_DIR}/scalar_recursive_${recursion}.wasm" -o "${wat}"
+                RESULT_VARIABLE dis_result OUTPUT_VARIABLE dis_out ERROR_VARIABLE dis_err)
+            file(WRITE "${TEST_DIR}/scalar_recursive_${recursion}_dis.stdout" "${dis_out}")
+            file(WRITE "${TEST_DIR}/scalar_recursive_${recursion}_dis.stderr" "${dis_err}")
+            file(WRITE "${TEST_DIR}/scalar_recursive_${recursion}_dis.exit" "${dis_result}\n")
+            if(NOT "${dis_result}" STREQUAL "0")
+                message(FATAL_ERROR "recursive ${recursion} disassembly: ${dis_result} ${dis_err}")
+            endif()
+        endif()
+        execute_process(COMMAND ${node_command} "${TEST_DIR}/scalar_recursive.js"
+            "${TEST_DIR}/scalar_recursive_${recursion}.wasm"
+            "${FIXTURE_DIR}/../emit_wasm_cli/scalar_recursive_${recursion}/main.sol" "${recursion}" "${wat}"
+            RESULT_VARIABLE result OUTPUT_VARIABLE out ERROR_VARIABLE err)
+        file(WRITE "${TEST_DIR}/scalar_recursive_${recursion}_node.stdout" "${out}")
+        file(WRITE "${TEST_DIR}/scalar_recursive_${recursion}_node.stderr" "${err}")
+        file(WRITE "${TEST_DIR}/scalar_recursive_${recursion}_node.exit" "${result}\n")
+        if(NOT "${result}" STREQUAL "0")
+            message(FATAL_ERROR "recursive ${recursion} Node: ${result} ${out} ${err}")
+        endif()
+        message(STATUS "recursive ${recursion} Node:\n${out}")
+    endforeach()
+endif()
+
 set(factorial "${FIXTURE_DIR}/../emit_wasm_cli/scalar_factorial")
 file(READ "${factorial}/main.sol" factorial_source)
 string(REGEX MATCHALL "function fact\\(" factorial_helper_matches "${factorial_source}")
@@ -78,22 +198,15 @@ if(NOT factorial_restored_source STREQUAL factorial_source)
 endif()
 file(MAKE_DIRECTORY "${TEST_DIR}/scalar_factorial_public")
 file(WRITE "${TEST_DIR}/scalar_factorial_public/main.sol" "${factorial_public_source}")
-run_case(scalar_factorial_public 1 "${TEST_DIR}/scalar_factorial_public"
+run_case(scalar_factorial_public 0 "${TEST_DIR}/scalar_factorial_public"
     -o "${TEST_DIR}/scalar_factorial_public.wasm")
-if(EXISTS "${TEST_DIR}/scalar_factorial_public.wasm"
-    OR NOT scalar_factorial_public_error MATCHES "wasm-p42: P4.2 deferred an unsupported, cyclic, or deep call closure")
-    message(FATAL_ERROR "public helper must reach scalar rejection without output: ${scalar_factorial_public_error}")
-endif()
 run_case(scalar_factorial 0 "${factorial}" -o "${TEST_DIR}/scalar_factorial.wasm")
 run_case(scalar_factorial_repeat 0 "${factorial}" -o "${TEST_DIR}/scalar_factorial_repeat.wasm")
 run_case(scalar_factorial_metered 1 --max-steps=60 "${factorial}" -o "${TEST_DIR}/scalar_factorial_metered.wasm")
-run_case(scalar_factorial_mutual 1 "${FIXTURE_DIR}/p44e_depth_mutual"
+run_case(scalar_factorial_mutual 0 "${FIXTURE_DIR}/p44e_depth_mutual"
     -o "${TEST_DIR}/scalar_factorial_mutual.wasm")
 if(EXISTS "${TEST_DIR}/scalar_factorial_metered.wasm")
     message(FATAL_ERROR "metered factorial unexpectedly published")
-endif()
-if(EXISTS "${TEST_DIR}/scalar_factorial_mutual.wasm")
-    message(FATAL_ERROR "mutual recursion unexpectedly published")
 endif()
 file(SHA256 "${TEST_DIR}/scalar_factorial.wasm" factorial_hash)
 file(SHA256 "${TEST_DIR}/scalar_factorial_repeat.wasm" factorial_repeat_hash)
@@ -179,7 +292,7 @@ if (process.argv[4] !== '-') {
       || !helper.slice(guardAt, selfAt).includes('(i32.const7)')
       || !helper.slice(guardAt, selfAt).includes(`(i32.const${depth.rank})`)
       || !helper.slice(pendingAt, mulAt).includes('(return(i64.const0))')
-      || !caller.includes('(i32.const2)')) throw Error('WAT recursion/failure route');
+      || !caller.includes('(i32.add')) throw Error('WAT recursion/failure route');
   console.log(`WAT caller=${callerId} helper=${helperId} checked-sub -> staged -> guard -> call -> pending -> multiply`);
 }
 ]=])
@@ -1783,11 +1896,7 @@ file(READ "${output}" magic OFFSET 0 LIMIT 8 HEX)
 if(NOT magic STREQUAL "0061736d01000000")
     message(FATAL_ERROR "invalid Wasm header: ${magic}")
 endif()
-run_case(cyclic 1 "${cycle}" -o "${TEST_DIR}/cyclic.wasm")
-if(NOT cyclic_error MATCHES "unsupported scalar Wasm closure"
-    OR EXISTS "${TEST_DIR}/cyclic.wasm")
-    message(FATAL_ERROR "cycle rejection mismatch: ${cyclic_error}")
-endif()
+run_case(cyclic 0 "${cycle}" -o "${TEST_DIR}/cyclic.wasm")
 run_case(missing_entry 1 "${no_entry}" -o "${TEST_DIR}/missing.wasm")
 if(NOT missing_entry_error MATCHES "requires @entry returning Int64 with zero parameters or one or two owned Int64 parameters"
     OR EXISTS "${TEST_DIR}/missing.wasm")
@@ -1846,7 +1955,11 @@ run_case(existing 1 "${valid}" -o "${sentinel}")
 if(NOT existing_error MATCHES "output already exists")
     message(FATAL_ERROR "existing output diagnostic mismatch: ${existing_error}")
 endif()
-run_case(existing_rejected 1 "${cycle}" -o "${sentinel}")
+run_case(existing_cyclic 1 "${cycle}" -o "${sentinel}")
+if(NOT existing_cyclic_error MATCHES "output already exists")
+    message(FATAL_ERROR "cyclic no-clobber diagnostic missing")
+endif()
+run_case(existing_rejected 1 --max-steps=60 "${factorial}" -o "${sentinel}")
 file(SHA256 "${sentinel}" after)
 if(NOT before STREQUAL after OR NOT existing_rejected_error MATCHES "unsupported scalar Wasm closure")
     message(FATAL_ERROR "existing sentinel changed or rejection missing")

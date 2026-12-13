@@ -7,7 +7,6 @@
 
 #include "sol/diagnostic.h"
 #include "sol/mir_runtime_lowered_program.h"
-#include "sol/compilation.h"
 
 typedef enum {
     SOL_WASM_SCALAR_OK,
@@ -80,11 +79,6 @@ SolWasmScalarLimits sol_wasm_scalar_default_limits(void);
 SolWasmScalarResult sol_wasm_scalar_build_scalar(
     const SolWasmScalarBuildRequest *request, SolWasmScalarOutput *output,
     SolDiagnostics *diagnostics);
-/* Only this private entry may admit the bounded recursive profile.  The owner
- * must outlive the build and must be the owner of the request's IR. */
-SolWasmScalarResult sol_wasm_scalar_build_with_declarations(
-    const SolWasmScalarBuildRequest *request, const SolValidatedIr *owner,
-    SolWasmScalarOutput *output, SolDiagnostics *diagnostics);
 /* Opt-in, per-entry step budget. The legacy request and builder remain unchanged. */
 SolWasmScalarResult sol_wasm_scalar_build_metered(
     const SolWasmScalarBuildRequest *request, int64_t max_steps,

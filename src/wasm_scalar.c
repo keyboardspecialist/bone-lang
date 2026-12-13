@@ -1,6 +1,5 @@
 #include "wasm_scalar_internal.h"
 #include "mir_runtime_conventions_internal.h"
-#include "validated_ir_internal.h"
 
 #include <binaryen-c.h>
 #include <wasm.h>
@@ -472,11 +471,9 @@ typedef struct {
     size_t normal_edge, failure_edge, event, writeback_action;
 } ScalarInout;
 
-/* Private identity of the only admitted recursive closure.  The helper's
- * second physical parameter is an emitter-only live-frame counter. */
+/* Cyclic closures pass the live Sol-frame depth by value to every body. */
 typedef struct {
     bool present;
-    size_t entry, helper, self_call;
 } ScalarRecursion;
 
 typedef struct {
@@ -2517,8 +2514,7 @@ static bool scalar_function_local_count(const SolWasmScalarBuildRequest *request
         if (m->blocks[block].parameters.count > scratch) scratch = m->blocks[block].parameters.count;
     }
     size_t total = signature->slots.count;
-    if (requires->recursion.present && callable == requires->recursion.helper
-        && !scalar_add(total, 1, &total)) return false;
+    if (requires->recursion.present && !scalar_add(total, 1, &total)) return false;
     return scalar_add(total, image->values.count, &total)
         && scalar_add(total, image->temporaries.count, &total)
         && scalar_add(total, image->locals.count, &total)
@@ -3294,7 +3290,16 @@ static bool scalar_runtime_ref_equal(SolMirRuntimeValueRef a, SolMirRuntimeValue
 }
 
 static bool scalar_lowered_call_exact(const SolMirRuntimeLoweredCall *lowered,
-    const SolMirRuntimeCall *call, size_t id) {
+    const SolMirRuntimeCall *call, size_t id, const SolMirRuntimeConventions *conventions) {
+    size_t entry = SOL_MIR_RUNTIME_NONE;
+    if (call->target_kind == SOL_MIR_RUNTIME_TARGET_DIRECT_INTERNAL) {
+        for (size_t i = 0; i < conventions->entry_count; ++i) {
+            if (conventions->entries[i].callable == call->internal) {
+                if (entry != SOL_MIR_RUNTIME_NONE) return false;
+                entry = i;
+            }
+        }
+    }
     return lowered->state == SOL_MIR_RUNTIME_LOWERED_PRESENT && lowered->call == id
         && lowered->signature == call->signature && lowered->owner_kind == call->owner_kind
         && lowered->image == call->image && lowered->body == call->predicate
@@ -3310,12 +3315,13 @@ static bool scalar_lowered_call_exact(const SolMirRuntimeLoweredCall *lowered,
         && lowered->writebacks.count == call->writebacks.count
         && lowered->import_id == SOL_MIR_RUNTIME_NONE
         && lowered->bound_environment_import == SOL_MIR_RUNTIME_NONE
-        && lowered->entry == SOL_MIR_RUNTIME_NONE && lowered->failure_site == call->failure_site;
+        && lowered->entry == entry && lowered->failure_site == call->failure_site;
 }
 
 static bool scalar_call_cleanup(const SolWasmScalarBuildRequest *request,
     const SolMirRuntimeCall *call, const SolMirMaterializedTerminator *term,
-    size_t caller_image, size_t caller_block, unsigned char *resume_blocks, bool panic_pair) {
+    size_t caller_image, size_t caller_block, unsigned char *resume_blocks, bool exact,
+    bool allow_actions) {
     const SolMirRuntimeCleanup *cleanup = request->program->cleanup;
     const SolMirMaterialization *m = &request->program->conventions->concrete->materialization;
     const SolMirRuntimeConventions *conventions = request->program->conventions;
@@ -3360,14 +3366,21 @@ static bool scalar_call_cleanup(const SolWasmScalarBuildRequest *request,
         } else return false;
     }
     if (normal == NULL || failure == NULL) return false;
-    if (panic_pair && (event->phase != SOL_MIR_RUNTIME_CLEANUP_PHASE_AT_OPERATION
+    if (exact && (event->phase != SOL_MIR_RUNTIME_CLEANUP_PHASE_AT_OPERATION
         || event->origin != SOL_MIR_RUNTIME_CLEANUP_ORIGIN_EXPLICIT
         || event->transitions.count != 2 || !scalar_panic_cleanup_rows(request, row->cleanup_event)
         || normal->event != row->cleanup_event || failure->event != row->cleanup_event
         || !normal->primary_failure_wins || !failure->primary_failure_wins
         || normal->failure_source != SOL_MIR_RUNTIME_CLEANUP_FAILURE_SOURCE_NONE
         || normal->failure_site != SOL_MIR_RUNTIME_NONE || normal->failure_mask != 0
-        || normal->actions.count != 0 || failure->actions.count != 0)) return false;
+        || (!allow_actions && (normal->actions.count != 0 || failure->actions.count != 0)))) return false;
+    if (exact && allow_actions) {
+        const SolMirRuntimeCleanupTransition *routes[] = {normal, failure};
+        for (size_t i = 0; i < 2; ++i)
+            for (size_t j = 0; j < routes[i]->actions.count; ++j)
+                if (!scalar_cleanup_action(request,
+                    &cleanup->actions[routes[i]->actions.offset + j])) return false;
+    }
     size_t successor = m->edges[term->failure_edge].block;
     if (successor >= m->block_count
         || m->blocks[successor].terminator.kind != SOL_MIR_TERM_RESUME_FAILURE) return false;
@@ -3385,7 +3398,7 @@ static bool scalar_call_cleanup(const SolWasmScalarBuildRequest *request,
         || resume->transitions.count > cleanup->transition_count - resume->transitions.offset)
         return false;
     size_t resume_id = (size_t)(resume - cleanup->events);
-    if (panic_pair && (successor >= request->program->image_terminator_count
+    if (exact && (successor >= request->program->image_terminator_count
         || request->program->image_terminators[successor].cleanup_event != resume_id
         || request->program->image_terminators[successor].state != SOL_MIR_RUNTIME_LOWERED_PRESENT
         || request->program->image_terminators[successor].image != caller_image
@@ -3404,7 +3417,7 @@ static bool scalar_call_cleanup(const SolWasmScalarBuildRequest *request,
             || transition->failure_source != SOL_MIR_RUNTIME_CLEANUP_FAILURE_SOURCE_PENDING
             || transition->failure_site != SOL_MIR_RUNTIME_NONE || transition->failure_mask != 0)
             return false;
-        if (panic_pair) {
+        if (exact) {
             if (transition->event != resume_id || !transition->primary_failure_wins
                 || transition->source_edge != SOL_MIR_RUNTIME_NONE
                 || transition->destination != SOL_MIR_RUNTIME_NONE
@@ -3460,7 +3473,7 @@ static ScalarCatalogResult scalar_call_catalog(const SolWasmScalarBuildRequest *
     }
     for (size_t id = 0; id < conventions->call_count; ++id) {
         const SolMirRuntimeCall *call = &conventions->calls[id];
-        if (id >= owner->call_count || !scalar_lowered_call_exact(&owner->calls[id], call, id)
+        if (id >= owner->call_count || !scalar_lowered_call_exact(&owner->calls[id], call, id, conventions)
             || call->owner_kind != SOL_MIR_RUNTIME_CALL_OWNER_IMAGE
             || call->image >= m->image_count || call->block >= m->block_count
             || call->block < m->images[call->image].blocks.offset
@@ -3566,7 +3579,7 @@ static ScalarCatalogResult scalar_call_catalog(const SolWasmScalarBuildRequest *
             || site->instruction != SOL_MIR_RUNTIME_NONE
             || site->allowed_codes != (UINT32_C(1) << (SOL_MIR_RUNTIME_FAILURE_CALL_DEPTH_LIMIT - 1))
             || !scalar_call_cleanup(request, call, term, call->image, call->block,
-                graph->resume_blocks, contracts->panic.present)) goto invalid;
+                graph->resume_blocks, contracts->panic.present, false)) goto invalid;
         graph->calls[id] = (ScalarCallCatalog){call->image, call->block, caller_callable, id, call->internal,
             call->signature, call->operands, signature->result_class == SOL_MIR_RUNTIME_RESULT_VALUE
                 ? term->result : SOL_MIR_MATERIALIZED_NONE, signature->result_class,
@@ -3669,198 +3682,6 @@ static const ScalarCallCatalog *scalar_catalog_for(const ScalarCallCatalogGraph 
         }
     }
     return found;
-}
-
-static const SolIrExpression *scalar_single_statement_expression(const SolIr *ir,
-    size_t block_id, SolIrStatementKind kind) {
-    if (block_id >= ir->expression_count) return NULL;
-    const SolIrExpression *block = &ir->expressions[block_id];
-    if (block->kind != SOL_IR_EXPR_BLOCK || block->as.block.statements.count != 1
-        || block->as.block.statements.offset >= ir->statement_id_count) return NULL;
-    size_t statement = ir->statement_ids[block->as.block.statements.offset];
-    if (statement >= ir->statement_count || ir->statements[statement].kind != kind
-        || ir->statements[statement].expression >= ir->expression_count) return NULL;
-    return &ir->expressions[ir->statements[statement].expression];
-}
-
-/* The separately retained original parser item authenticates the full span
- * before the bounded prefix filter reads it. */
-static bool scalar_recursion_private_source(const SolIr *ir, const SolValidatedIr *owner,
-    size_t callable_id, SolDiagnostics *diagnostics) {
-    if (!owner || &owner->ir != ir || !owner->declaration_items
-        || callable_id >= ir->callable_count || ir->source_bytes == NULL) return false;
-    const SolIrCallable *callable = &ir->callables[callable_id];
-    if (callable->owner >= ir->definition_count
-        || callable->owner >= owner->declaration_item_count) return false;
-    const SolIrDefinition *definition = &ir->definitions[callable->owner];
-    const SolSyntaxItem *item = &owner->declaration_items[callable->owner];
-    SolSpan span = callable->span;
-    if (definition->kind != SOL_IR_DEFINITION_FUNCTION || definition->callable != callable_id
-        || callable->kind != SOL_IR_CALLABLE_FUNCTION || definition->is_entrypoint
-        || item->kind != SOL_ITEM_FUNCTION || item->is_entrypoint
-        || item->body == SOL_AST_NONE || item->body != callable->body) return false;
-    if (definition->span.start != item->span.start || definition->span.end != item->span.end
-        || span.start != item->span.start || span.end != item->span.end) {
-        diagnostic(diagnostics, "P4.2 recursive declaration span mismatch");
-        return false;
-    }
-    if (item->is_public || span.start >= span.end
-        || span.end > ir->source_length) return false;
-    size_t files = 0;
-    for (size_t i = 0; i < ir->file_count; ++i)
-        if (span.start >= ir->files[i].aggregate_start && span.end <= ir->files[i].aggregate_end)
-            ++files;
-    if (files != 1) return false;
-    size_t at = span.start;
-    const char *source = ir->source_bytes;
-    if (span.end - at >= 7 && memcmp(source + at, "private", 7) == 0) {
-        at += 7;
-        size_t whitespace = 0;
-        while (at < span.end && whitespace < 128
-            && (source[at] == ' ' || source[at] == '\t' || source[at] == '\r'
-                || source[at] == '\n')) {
-            ++at;
-            ++whitespace;
-        }
-        if (!whitespace) return false;
-    }
-    return span.end - at > 8 && memcmp(source + at, "function", 8) == 0
-        && (source[at + 8] == ' ' || source[at + 8] == '\t'
-            || source[at + 8] == '\r' || source[at + 8] == '\n');
-}
-
-static bool scalar_recursion_profile(const SolWasmScalarBuildRequest *request,
-    const ScalarCallCatalogGraph *graph, const ScalarContracts *contracts,
-    const SolValidatedIr *owner_proof, SolDiagnostics *diagnostics, ScalarRecursion *out) {
-    const SolMirRuntimeLoweredProgram *owner = request->program;
-    const SolMirRuntimeConventions *c = owner->conventions;
-    const SolMirConcreteProgram *p = c->concrete;
-    const SolMirMaterialization *m = &p->materialization;
-    const SolIr *ir = p->program.ir;
-    if (!graph->has_cycle || graph->count != 2 || graph->edge_count != 2
-        || contracts->count || contracts->guard.present || contracts->panic.present
-        || contracts->inout.present || contracts->max_steps
-        || c->entry_count != 1 || p->linkage.callable_count != 2 || m->image_count != 2
-        || p->operations.predicate_count || owner->import_count || owner->host_requirement_count
-        || owner->handler_frame_count) return false;
-    size_t entry = c->entries[0].callable;
-    if (entry >= p->linkage.callable_count) return false;
-    const ScalarCallCatalog *from_entry = NULL, *self = NULL;
-    for (size_t i = 0; i < graph->count; ++i) {
-        const ScalarCallCatalog *call = &graph->calls[i];
-        if (call->caller_callable == entry && !call->cyclic && !from_entry) from_entry = call;
-        else if (call->caller_callable == call->callee_callable && call->cyclic && !self) self = call;
-        else return false;
-    }
-    if (!from_entry || !self || self->caller_callable == entry
-        || from_entry->callee_callable != self->caller_callable) return false;
-    size_t helper = self->caller_callable;
-    const SolIrCallable *fn[2];
-    size_t images[] = {p->linkage.callables[entry].instance, p->linkage.callables[helper].instance};
-    for (size_t i = 0; i < 2; ++i) {
-        size_t callable = i ? helper : entry;
-        const SolMirRuntimeSignature *signature = signature_for(c, callable);
-        if (images[i] >= m->image_count || m->images[images[i]].source_callable >= ir->callable_count
-            || !signature || signature->slots.count != 1
-            || !sol_mir_runtime_signature_is_owned_i64_scalars(c, signature)) return false;
-        fn[i] = &ir->callables[m->images[images[i]].source_callable];
-        if (fn[i]->kind != SOL_IR_CALLABLE_FUNCTION || fn[i]->receiver != SOL_IR_NONE
-            || fn[i]->effects.count || fn[i]->effect_parameter != SOL_IR_NONE
-            || fn[i]->parameters.count != 1 || fn[i]->parameters.offset >= ir->root_count
-            || fn[i]->result >= ir->type_count || ir->types[fn[i]->result].kind != SOL_IR_TYPE_INT64)
-            return false;
-        size_t formal = ir->roots[fn[i]->parameters.offset];
-        if (formal >= ir->local_count || ir->locals[formal].kind != SOL_IR_LOCAL_PARAMETER
-            || ir->locals[formal].access != SOL_ACCESS_OWNED
-            || ir->locals[formal].type >= ir->type_count
-            || ir->types[ir->locals[formal].type].kind != SOL_IR_TYPE_INT64) return false;
-    }
-    if (!scalar_recursion_private_source(ir, owner_proof,
-            m->images[images[1]].source_callable, diagnostics)) return false;
-    const SolIrExpression *entry_call = scalar_single_statement_expression(ir, fn[0]->body,
-        SOL_IR_STATEMENT_RETURN);
-    const SolIrExpression *choice = scalar_single_statement_expression(ir, fn[1]->body,
-        SOL_IR_STATEMENT_EXPRESSION);
-    if (!entry_call || !choice || choice->kind != SOL_IR_EXPR_IF
-        || choice->as.if_expr.condition >= ir->expression_count) return false;
-    const SolIrExpression *condition = &ir->expressions[choice->as.if_expr.condition];
-    const SolIrExpression *base = scalar_single_statement_expression(ir,
-        choice->as.if_expr.then_branch, SOL_IR_STATEMENT_RETURN);
-    const SolIrExpression *multiply = scalar_single_statement_expression(ir,
-        choice->as.if_expr.else_branch, SOL_IR_STATEMENT_RETURN);
-    size_t formal = ir->roots[fn[1]->parameters.offset];
-    if (condition->kind != SOL_IR_EXPR_BINARY || condition->as.binary.operator_kind != SOL_TOKEN_EQUAL_EQUAL
-        || !scalar_inout_source_place(ir, condition->as.binary.left, formal)
-        || condition->as.binary.right >= ir->expression_count
-        || ir->expressions[condition->as.binary.right].kind != SOL_IR_EXPR_INTEGER
-        || ir->expressions[condition->as.binary.right].as.integer != 0
-        || !base || base->kind != SOL_IR_EXPR_INTEGER || base->as.integer != 1
-        || !multiply || multiply->kind != SOL_IR_EXPR_BINARY
-        || multiply->as.binary.operator_kind != SOL_TOKEN_STAR
-        || !scalar_inout_source_place(ir, multiply->as.binary.left, formal)
-        || multiply->as.binary.right >= ir->expression_count) return false;
-    const SolIrExpression *recursive = &ir->expressions[multiply->as.binary.right];
-    const SolIrExpression *calls[] = {entry_call, recursive};
-    const ScalarCallCatalog *edges[] = {from_entry, self};
-    for (size_t i = 0; i < 2; ++i) {
-        const SolIrExpression *call = calls[i];
-        if (call->kind != SOL_IR_EXPR_CALL || call->as.call.kind != SOL_IR_CALL_FUNCTION
-            || call->as.call.callable != m->images[images[1]].source_callable
-            || call->as.call.operands.count != 1 || call->as.call.operands.offset >= ir->operand_count
-            || edges[i]->caller_image != images[i] || edges[i]->operands.count != 1
-            || m->blocks[edges[i]->caller_block].terminator.source_expression != (size_t)(call - ir->expressions))
-            return false;
-        const SolIrOperand *operand = &ir->operands[call->as.call.operands.offset];
-        if (operand->formal != 0 || operand->access != SOL_ACCESS_OWNED
-            || operand->value >= ir->expression_count) return false;
-        const SolMirMaterializedTerminator *term = &m->blocks[edges[i]->caller_block].terminator;
-        if (term->arguments.count != 1 || term->arguments.offset >= m->call_argument_count
-            || m->call_arguments[term->arguments.offset].source_expression != operand->value) return false;
-        if (!i) {
-            if (!scalar_inout_source_place(ir, operand->value, ir->roots[fn[0]->parameters.offset]))
-                return false;
-        } else {
-            const SolIrExpression *sub = &ir->expressions[operand->value];
-            if (sub->kind != SOL_IR_EXPR_BINARY || sub->as.binary.operator_kind != SOL_TOKEN_MINUS
-                || !scalar_inout_source_place(ir, sub->as.binary.left, formal)
-                || sub->as.binary.right >= ir->expression_count
-                || ir->expressions[sub->as.binary.right].kind != SOL_IR_EXPR_INTEGER
-                || ir->expressions[sub->as.binary.right].as.integer != 1) return false;
-        }
-    }
-    const SolMirMaterializedTerminator *self_term = &m->blocks[self->caller_block].terminator;
-    const SolMirMaterializedCallArgument *self_arg = &m->call_arguments[self_term->arguments.offset];
-    size_t sub_expression = ir->operands[recursive->as.call.operands.offset].value;
-    size_t sub_instruction = SIZE_MAX, mul_instruction = SIZE_MAX, staged = SIZE_MAX;
-    for (size_t i = 0; i < m->instruction_count; ++i) {
-        const SolMirMaterializedInstruction *instruction = &m->instructions[i];
-        const SolMirOperationArithmeticPlan *plan = arithmetic_for_instruction(request, i);
-        if (instruction->source_expression == sub_expression && plan) {
-            if (sub_instruction != SIZE_MAX || plan->image != images[1]
-                || plan->opcode != SOL_MIR_OPERATION_I64_SUB || !scalar_checked_opcode(plan)
-                || instruction->block != self->caller_block) return false;
-            sub_instruction = i;
-        }
-        if (instruction->source_expression == (size_t)(multiply - ir->expressions) && plan) {
-            if (mul_instruction != SIZE_MAX || plan->image != images[1]
-                || plan->opcode != SOL_MIR_OPERATION_I64_MUL || !scalar_checked_opcode(plan)
-                || self->normal_edge >= m->edge_count
-                || instruction->block != m->edges[self->normal_edge].block) return false;
-            mul_instruction = i;
-        }
-        if (instruction->kind == SOL_MIR_INST_TEMPORARY_INIT
-            && instruction->temporary == self_arg->temporary) {
-            if (staged != SIZE_MAX || instruction->block != self->caller_block
-                || instruction->source_expression != sub_expression) return false;
-            staged = i;
-        }
-    }
-    if (sub_instruction == SIZE_MAX || mul_instruction == SIZE_MAX || staged == SIZE_MAX
-        || sub_instruction >= staged || self_arg->temporary >= m->temporary_count
-        || m->temporaries[self_arg->temporary].source_expression != sub_expression
-        || m->instructions[staged].left != m->instructions[sub_instruction].result) return false;
-    *out = (ScalarRecursion){true, entry, helper, self->call};
-    return true;
 }
 
 /* The compound pair is intentionally limited to a direct two-formal
@@ -4972,10 +4793,8 @@ static bool scalar_call_emit(const ScalarFunction *function, size_t block,
     if (call == NULL || call->callee_callable >= conventions->concrete->linkage.callable_count)
         return false;
     const SolMirMaterializedTerminator *term = &m->blocks[block].terminator;
-    bool recursive_target = function->requires->recursion.present
-        && call->callee_callable == function->requires->recursion.helper;
-    bool self_call = recursive_target && call->call == function->requires->recursion.self_call;
-    size_t argument_count = call->operands.count + (recursive_target ? 1 : 0);
+    bool bounded = function->requires->recursion.present;
+    size_t argument_count = call->operands.count + (bounded ? 1 : 0);
     BinaryenExpressionRef *arguments = argument_count == 0 ? NULL
         : allocate(argument_count, sizeof *arguments);
     if (argument_count != 0 && arguments == NULL) return false;
@@ -4990,13 +4809,11 @@ static bool scalar_call_emit(const ScalarFunction *function, size_t block,
         } else arguments[i] = temporary_get(function, operand->value.id);
         if (arguments[i] == NULL) { deallocate(arguments); return false; }
     }
-    if (recursive_target) {
-        arguments[call->operands.count] = self_call
-            ? BinaryenBinary(function->module, BinaryenAddInt32(),
-                BinaryenLocalGet(function->module, (BinaryenIndex)function->signature->slots.count,
-                    BinaryenTypeInt32()),
-                BinaryenConst(function->module, BinaryenLiteralInt32(1)))
-            : BinaryenConst(function->module, BinaryenLiteralInt32(2));
+    if (bounded) {
+        arguments[call->operands.count] = BinaryenBinary(function->module, BinaryenAddInt32(),
+            BinaryenLocalGet(function->module, (BinaryenIndex)function->signature->slots.count,
+                BinaryenTypeInt32()),
+            BinaryenConst(function->module, BinaryenLiteralInt32(1)));
         if (arguments[call->operands.count] == NULL) { deallocate(arguments); return false; }
     }
     const char *symbol = conventions->concrete->linkage.callables[call->callee_callable].symbol.bytes;
@@ -5010,15 +4827,17 @@ static bool scalar_call_emit(const ScalarFunction *function, size_t block,
     BinaryenExpressionRef invoke_statement = call->result_class == SOL_MIR_RUNTIME_RESULT_VALUE || inout
         ? BinaryenLocalSet(function->module, (BinaryenIndex)function->scratch_base, invoke)
         : BinaryenDrop(function->module, invoke);
-    if (self_call) {
-        if (call->operands.count != 1) return false;
-        size_t record, init = temporary_init_index(function,
-            conventions->operands[call->operands.offset].value.id);
-        if (init == SIZE_MAX
-            || !scalar_failure_record_index(function->request, function->requires,
-                call->failure_site, &record)
-            || !scalar_nodes_push(nodes, BinaryenLocalSet(function->module, (BinaryenIndex)init,
-                BinaryenConst(function->module, BinaryenLiteralInt32(0))))) return false;
+    if (bounded) {
+        size_t record;
+        for (size_t i = 0; i < call->operands.count; ++i) {
+            size_t init = temporary_init_index(function,
+                conventions->operands[call->operands.offset + i].value.id);
+            if (init == SIZE_MAX || !scalar_nodes_push(nodes,
+                BinaryenLocalSet(function->module, (BinaryenIndex)init,
+                    BinaryenConst(function->module, BinaryenLiteralInt32(0))))) return false;
+        }
+        if (!scalar_failure_record_index(function->request, function->requires,
+                call->failure_site, &record)) return false;
         BinaryenExpressionRef denied[] = {
             BinaryenGlobalSet(function->module, P42_CODE, BinaryenConst(function->module,
                 BinaryenLiteralInt32(SOL_MIR_RUNTIME_FAILURE_CALL_DEPTH_LIMIT))),
@@ -5371,7 +5190,7 @@ static bool scalar_function_emit(const SolWasmScalarBuildRequest *request,
     const SolMirMaterialization *materialization = &concrete->materialization;
     const SolMirMaterializedImage *image = &materialization->images[
         concrete->linkage.callables[callable].instance];
-    bool recursive = requires->recursion.present && callable == requires->recursion.helper;
+    bool recursive = requires->recursion.present;
     size_t parameter_count = signature->slots.count + (recursive ? 1 : 0);
     size_t scratch_count = catalog == NULL ? 0 : 1;
     for (size_t i = 0; i < image->blocks.count; ++i) {
@@ -5487,7 +5306,7 @@ static int entry_order_compare(const void *left, const void *right) {
 
 static bool scalar_entry_wrapper_emit(BinaryenModuleRef module,
     const SolMirRuntimeEntry *entry, const SolMirLinkage *linkage,
-    const SolMirRuntimeConventions *conventions, const ScalarPanicLiteral *panic) {
+    const SolMirRuntimeConventions *conventions, const ScalarPanicLiteral *panic, bool bounded) {
     if (entry->callable >= linkage->callable_count) return false;
     const SolMirRuntimeSignature *signature = signature_for(conventions, entry->callable);
     if (signature == NULL) return false;
@@ -5500,15 +5319,17 @@ static bool scalar_entry_wrapper_emit(BinaryenModuleRef module,
         if (!zero_site) return false;
         BinaryenExpressionRef set_site = BinaryenGlobalSet(module, P42_SITE, zero_site);
         if (!set_site) return false;
-        BinaryenExpressionRef arguments[2];
+        BinaryenExpressionRef arguments[3];
         BinaryenType parameters[2] = {BinaryenTypeInt64(), BinaryenTypeInt64()};
         for (size_t i = 0; i < signature->slots.count; ++i) {
             arguments[i] = BinaryenLocalGet(module, (BinaryenIndex)i, BinaryenTypeInt64());
             if (!arguments[i]) return false;
         }
+        if (bounded) arguments[signature->slots.count] =
+            BinaryenConst(module, BinaryenLiteralInt32(1));
         BinaryenExpressionRef call = BinaryenCall(module,
             linkage->callables[entry->callable].symbol.bytes, arguments,
-            (BinaryenIndex)signature->slots.count, BinaryenTypeInt64());
+            (BinaryenIndex)(signature->slots.count + (bounded ? 1 : 0)), BinaryenTypeInt64());
         if (!call) return false;
         BinaryenExpressionRef result = BinaryenReturn(module, call);
         if (!result) return false;
@@ -5540,11 +5361,12 @@ static bool scalar_entry_wrapper_emit(BinaryenModuleRef module,
         return true;
     }
     if (signature->slots.count != 0) return false;
+    BinaryenExpressionRef depth = bounded ? BinaryenConst(module, BinaryenLiteralInt32(1)) : NULL;
     BinaryenExpressionRef body_items[] = {
         BinaryenGlobalSet(module, P42_CODE, BinaryenConst(module, BinaryenLiteralInt32(0))),
         BinaryenGlobalSet(module, P42_SITE, BinaryenConst(module, BinaryenLiteralInt32(0))),
         BinaryenReturn(module, BinaryenCall(module, linkage->callables[entry->callable].symbol.bytes,
-            NULL, 0, BinaryenTypeInt64())),
+            bounded ? &depth : NULL, bounded ? 1 : 0, BinaryenTypeInt64())),
     };
     if (body_items[0] == NULL || body_items[1] == NULL || body_items[2] == NULL
         || BinaryenAddFunction(module, entry->symbol.bytes, BinaryenTypeNone(), BinaryenTypeInt64(),
@@ -5573,7 +5395,7 @@ SolWasmScalarResult sol_wasm_scalar_validate_scalar(const SolWasmBackendBytes *b
 
 static SolWasmScalarResult scalar_build(
     const SolWasmScalarBuildRequest *request, int64_t max_steps, SolWasmScalarOutput *output,
-    SolDiagnostics *diagnostics, const SolValidatedIr *owner_proof) {
+    SolDiagnostics *diagnostics) {
     if (output == NULL) return SOL_WASM_SCALAR_INVALID_ARGUMENT;
     sol_wasm_scalar_output_free(output);
     if (request == NULL || request->program == NULL || request->package_directory == NULL
@@ -5657,8 +5479,10 @@ static SolWasmScalarResult scalar_build(
                 ? SOL_WASM_SCALAR_UNSUPPORTED_CLOSURE : scalar_backend_result();
             scalar_accounting = NULL; return result;
         }
-        if (catalog.has_cycle && scalar_recursion_profile(request, &catalog, &requires,
-                owner_proof, diagnostics, &requires.recursion)) {
+        if (catalog.has_cycle && !requires.count && !requires.guard.present
+            && !requires.panic.present && !requires.inout.present && !requires.max_steps
+            && !conventions->concrete->operations.predicate_count) {
+            requires.recursion.present = true;
             const SolMirMaterialization *m = &conventions->concrete->materialization;
             unsigned char *resumes = m->block_count ? allocate(m->block_count, 1) : NULL;
             bool exact = resumes != NULL;
@@ -5666,7 +5490,7 @@ static SolWasmScalarResult scalar_build(
                 const ScalarCallCatalog *call = &catalog.calls[i];
                 exact = scalar_call_cleanup(request, &conventions->calls[call->call],
                     &m->blocks[call->caller_block].terminator, call->caller_image,
-                    call->caller_block, resumes, true);
+                    call->caller_block, resumes, true, true);
             }
             deallocate(resumes);
             if (!exact) {
@@ -5676,7 +5500,8 @@ static SolWasmScalarResult scalar_build(
                     ? SOL_WASM_SCALAR_UNSUPPORTED_CLOSURE : scalar_backend_result();
                 scalar_accounting = NULL; return result;
             }
-            if (!scalar_add(usage.locals, 1, &usage.locals) || usage.locals > limits.max_locals) {
+            if (!scalar_add(usage.locals, linkage->callable_count, &usage.locals)
+                || usage.locals > limits.max_locals) {
                 scalar_call_catalog_free(&catalog);
                 diagnostic(diagnostics, "P4.2 scalar Wasm resource limit exceeded");
                 scalar_accounting = NULL; return SOL_WASM_SCALAR_RESOURCE_EXHAUSTED;
@@ -5797,7 +5622,8 @@ static SolWasmScalarResult scalar_build(
     for (size_t i = 0; ok && i < conventions->entry_count; ++i) {
         const SolMirRuntimeEntry *entry = &conventions->entries[entries[i].entry];
         if (entry->callable >= linkage->callable_count) { ok = false; break; }
-        ok = scalar_entry_wrapper_emit(module, entry, linkage, conventions, &requires.panic);
+        ok = scalar_entry_wrapper_emit(module, entry, linkage, conventions, &requires.panic,
+            requires.recursion.present);
     }
     if (ok) BinaryenAddCustomSection(module, SOL_WASM_SCALAR_PROVENANCE_SECTION,
         (const char *)section, (BinaryenIndex)provenance_size);
@@ -5842,13 +5668,7 @@ static SolWasmScalarResult scalar_build(
 SolWasmScalarResult sol_wasm_scalar_build_scalar(
     const SolWasmScalarBuildRequest *request, SolWasmScalarOutput *output,
     SolDiagnostics *diagnostics) {
-    return scalar_build(request, 0, output, diagnostics, NULL);
-}
-
-SolWasmScalarResult sol_wasm_scalar_build_with_declarations(
-    const SolWasmScalarBuildRequest *request, const SolValidatedIr *owner,
-    SolWasmScalarOutput *output, SolDiagnostics *diagnostics) {
-    return scalar_build(request, 0, output, diagnostics, owner);
+    return scalar_build(request, 0, output, diagnostics);
 }
 
 SolWasmScalarResult sol_wasm_scalar_build_metered(
@@ -5858,7 +5678,7 @@ SolWasmScalarResult sol_wasm_scalar_build_metered(
         if (output) sol_wasm_scalar_output_free(output);
         return SOL_WASM_SCALAR_INVALID_ARGUMENT;
     }
-    return scalar_build(request, max_steps, output, diagnostics, NULL);
+    return scalar_build(request, max_steps, output, diagnostics);
 }
 
 #ifdef SOL_MIR_PLAN_TEST_HOOKS

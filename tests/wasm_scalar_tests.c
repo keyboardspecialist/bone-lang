@@ -229,6 +229,7 @@ static char*joined_path(const char*directory,const char*name){size_t size=strlen
 static void test_relocated_canonicality(void){Fixture fa,fb;Pipeline pa,pb;SolWasmScalarOutput oa,ob;char*left=NULL,*right=NULL,*from=NULL,*a=NULL,*b=NULL;bool copied_a=false,copied_b=false;fixture_init(&fa);fixture_init(&fb);pipeline_init(&pa);pipeline_init(&pb);sol_wasm_scalar_output_init(&oa);sol_wasm_scalar_output_init(&ob);CHECK(test_artifact_parent());if(test_artifact_parent()){left=test_artifact_root("left");right=test_artifact_root("right");}CHECK(left!=NULL&&right!=NULL&&strcmp(left,right));if(left!=NULL&&right!=NULL){from=joined_path(SOL_TEST_SOURCE_DIR,"tests/conformance/p42_scalar_call_nested_overflow/main.sol");a=joined_path(left,"main.sol");b=joined_path(right,"main.sol");CHECK(from!=NULL&&a!=NULL&&b!=NULL);if(from&&a)copied_a=copy_file(from,a);if(from&&b)copied_b=copy_file(from,b);CHECK(copied_a);CHECK(copied_b);bool built_a=false,built_b=false;if(copied_a)built_a=build_entry_bytes(left,&oa,&fa,&pa);if(copied_b)built_b=build_entry_bytes(right,&ob,&fb,&pb);CHECK(built_a);CHECK(built_b);if(built_a&&built_b){CHECK(!strcmp(pa.n.entries[0].symbol.bytes,pb.n.entries[0].symbol.bytes));CHECK(oa.bytes.count==ob.bytes.count&&!memcmp(oa.bytes.bytes,ob.bytes.bytes,oa.bytes.count)&&usage_equal(&oa.usage,&ob.usage));Provenance ra[16],rb[16];size_t na=0,nb=0;CHECK(provenance_decode(&oa.bytes,ra,16,&na)&&provenance_decode(&ob.bytes,rb,16,&nb)&&na==nb&&records_equal(ra,rb,na));}}sol_wasm_scalar_output_free(&oa);sol_wasm_scalar_output_free(&ob);pipeline_free(&pa);pipeline_free(&pb);fixture_free(&fa);fixture_free(&fb);if(copied_a)(void)unlink(a);if(copied_b)(void)unlink(b);if(left)(void)rmdir(left);if(right)(void)rmdir(right);free(from);free(a);free(b);free(left);free(right);}
 static void test_internal_root_order(void){char directory[512];snprintf(directory,sizeof directory,"%s/tests/conformance/p42_scalar_internal",SOL_TEST_SOURCE_DIR);Fixture f;Pipeline a,b;fixture_init(&f);pipeline_init(&a);pipeline_init(&b);CHECK(fixture_load(&f,directory));SolMirProgramRoot ab[]={{named(&f.ir,"scalar"),SOL_MIR_PROGRAM_ROOT_INTERNAL_FIXTURE},{named(&f.ir,"compound"),SOL_MIR_PROGRAM_ROOT_INTERNAL_FIXTURE}},ba[]={{named(&f.ir,"compound"),SOL_MIR_PROGRAM_ROOT_INTERNAL_FIXTURE},{named(&f.ir,"scalar"),SOL_MIR_PROGRAM_ROOT_INTERNAL_FIXTURE}};CHECK(pipeline_build_roots(&f,&a,ab,2)&&pipeline_build_roots(&f,&b,ba,2));SolWasmScalarOutput oa,ob;sol_wasm_scalar_output_init(&oa);sol_wasm_scalar_output_init(&ob);SolWasmScalarBuildRequest ra={&a.l,directory,NULL},rb={&b.l,directory,NULL};CHECK(sol_wasm_scalar_build_scalar(&ra,&oa,&f.d)==SOL_WASM_SCALAR_OK&&sol_wasm_scalar_build_scalar(&rb,&ob,&f.d)==SOL_WASM_SCALAR_OK);CHECK(export_shape(&oa.bytes,NULL)&&export_shape(&ob.bytes,NULL));CHECK(oa.bytes.count==ob.bytes.count&&!memcmp(oa.bytes.bytes,ob.bytes.bytes,oa.bytes.count));sol_wasm_scalar_output_free(&oa);sol_wasm_scalar_output_free(&ob);pipeline_free(&a);pipeline_free(&b);fixture_free(&f);}
 static void test_provenance_limit(void){char directory[512];snprintf(directory,sizeof directory,"%s/tests/conformance/p42_scalar_add_overflow",SOL_TEST_SOURCE_DIR);Fixture f;Pipeline p;fixture_init(&f);pipeline_init(&p);CHECK(fixture_load(&f,directory)&&pipeline_build(&f,&p,"launch",SOL_MIR_PROGRAM_ROOT_ENTRY));SolWasmScalarLimits limits=sol_wasm_scalar_default_limits();limits.max_provenance_records=2;SolWasmScalarOutput o;sol_wasm_scalar_output_init(&o);SolWasmScalarBuildRequest r={&p.l,directory,&limits};CHECK(sol_wasm_scalar_build_scalar(&r,&o,&f.d)==SOL_WASM_SCALAR_RESOURCE_EXHAUSTED&&o.bytes.bytes==NULL&&o.bytes.count==0);sol_wasm_scalar_output_free(&o);pipeline_free(&p);fixture_free(&f);}
+static bool failure_record_for_site(const Pipeline*,const Provenance*,size_t,size_t,size_t*);
 static void test_call_catalog(const char*leaf,bool cycle,size_t depth,int64_t expected){
     char directory[512]; snprintf(directory,sizeof directory,"%s/tests/conformance/%s",SOL_TEST_SOURCE_DIR,leaf);
     Fixture f; Pipeline p; fixture_init(&f); pipeline_init(&p);
@@ -248,11 +249,18 @@ static void test_call_catalog(const char*leaf,bool cycle,size_t depth,int64_t ex
             CHECK(sol_wasm_scalar_build_scalar(&r,&o,&f.d)==SOL_WASM_SCALAR_OK);
             if(p.n.entry_count==1) CHECK(export_shape(&o.bytes,p.n.entries[0].symbol.bytes));
             if(p.n.entry_count==1) CHECK(invoke_named(&o.bytes,p.n.entries[0].symbol.bytes,expected,0,0));
-        }else CHECK(sol_wasm_scalar_build_scalar(&r,&o,&f.d)==SOL_WASM_SCALAR_UNSUPPORTED_CLOSURE&&o.bytes.bytes==NULL&&o.bytes.count==0);
+        }else {
+            CHECK(sol_wasm_scalar_build_scalar(&r,&o,&f.d)==SOL_WASM_SCALAR_OK);
+            Provenance records[32]; size_t count=0,rank=0,site=SIZE_MAX;
+            for(size_t i=0;i<summary.calls;i++) if(rows[i].cyclic) site=rows[i].failure_site;
+            CHECK(provenance_decode(&o.bytes,records,32,&count)
+                && failure_record_for_site(&p,records,count,site,&rank));
+            CHECK(invoke_named(&o.bytes,p.n.entries[0].symbol.bytes,0,7,(int32_t)(rank+1)));
+        }
         sol_wasm_scalar_output_free(&o);
         SolWasmScalarLimits limits=sol_wasm_scalar_default_limits(); limits.max_work_bytes=summary.work_bytes; r.limits=&limits;
         sol_wasm_scalar_output_init(&o);
-        CHECK(sol_wasm_scalar_build_scalar(&r,&o,&f.d)==(cycle?SOL_WASM_SCALAR_UNSUPPORTED_CLOSURE:SOL_WASM_SCALAR_RESOURCE_EXHAUSTED));
+        CHECK(sol_wasm_scalar_build_scalar(&r,&o,&f.d)==SOL_WASM_SCALAR_RESOURCE_EXHAUSTED);
         sol_wasm_scalar_output_free(&o);
         if(summary.work_bytes>0){limits.max_work_bytes=summary.work_bytes-1;sol_wasm_scalar_output_init(&o);CHECK(sol_wasm_scalar_build_scalar(&r,&o,&f.d)==SOL_WASM_SCALAR_RESOURCE_EXHAUSTED&&o.bytes.count==0);sol_wasm_scalar_output_free(&o);}
         size_t attempt=sol_wasm_scalar_test_allocation_attempts(); sol_wasm_scalar_test_fail_allocation_after(attempt+1); r.limits=NULL; sol_wasm_scalar_output_init(&o);
@@ -2729,6 +2737,62 @@ static void scalar_recursion_trace(void *context, const SolMirTraceEvent *event)
     if (event->call_depth > trace->peak) trace->peak = event->call_depth;
 }
 
+static void test_direct_recursion_mir(const char *name, bool mutual) {
+    char directory[512];
+    snprintf(directory, sizeof directory, "%s/tests/emit_wasm_cli/scalar_recursive_%s",
+        SOL_TEST_SOURCE_DIR, name);
+    Fixture f; Pipeline p; fixture_init(&f); pipeline_init(&p);
+    bool ready = fixture_load(&f, directory) && pipeline_build(&f, &p, "launch", SOL_MIR_PROGRAM_ROOT_ENTRY);
+    CHECK(ready);
+    if (!ready) goto done_direct_mir;
+    const SolMir *mir = NULL;
+    CHECK(helper_panic_provider(&p, named(&f.ir, "launch"), &mir) == SOL_MIR_CALLEE_FOUND && mir);
+    const int64_t entry_inputs[] = {7, 8, INT64_MIN + 7, 3};
+    const int64_t mutual_inputs[] = {4, 5, 6, 3};
+    const int64_t entry_values[] = {128, 0, 0, 8};
+    const int64_t mutual_values[] = {40, 0, 0, 41};
+    const char *needles[] = {mutual ? "leaf()" : "launch(n - 1)",
+        mutual ? "even(n - 1, !value)" : "n - 1"};
+    const char *base = f.ir.source_bytes;
+    const char *start = mutual ? strstr(base, "public function odd") : base;
+    const char *locations[] = {start ? strstr(start, needles[0]) : NULL, strstr(base, needles[1])};
+    CHECK(locations[0] && locations[1]);
+    for (size_t i = 0; mir && locations[0] && locations[1] && i < 4; ++i) {
+        int64_t input = mutual ? mutual_inputs[i] : entry_inputs[i];
+        SolInterpreterValue argument = {.kind = SOL_INTERPRETER_VALUE_INT64, .as.integer = input};
+        ScalarRecursionTrace trace = {0};
+        SolMirEvaluateRequest request = {.ir = &f.ir, .entry = mir, .arguments = &argument,
+            .argument_count = 1, .callee_provider = helper_panic_provider, .callee_context = &p,
+            .limits = {.steps = 100000, .call_depth = 8, .value_nodes = 100000,
+                .text_bytes = 100000, .host_calls = 1000}, .trace_events = 100000,
+            .trace_observer = scalar_recursion_trace, .trace_context = &trace};
+        SolMirEvaluateResult result; sol_mir_evaluate_result_init(&result);
+        bool ok = sol_mir_evaluate(&request, &result);
+        printf("SR MIR %s input=%" PRId64 " ok=%d code=%d peak=%zu calls=%zu resumes=%zu returns=%zu span=%zu:%zu\n",
+            name, input, ok, (int)result.diagnostic.code, result.used.call_depth, trace.calls,
+            trace.resumes, trace.returns, result.diagnostic.span.start, result.diagnostic.span.end);
+        CHECK(!result.trace_truncated);
+        if (i == 0 || i == 3) {
+            CHECK(ok && result.value.kind == SOL_INTERPRETER_VALUE_INT64
+                && result.value.as.integer == (mutual ? mutual_values[i] : entry_values[i])
+                && trace.resumes == 0 && trace.calls == trace.returns
+                && result.used.call_depth == (i == 0 ? 8u : (mutual ? 7u : 4u)));
+        } else {
+            size_t which = i - 1;
+            CHECK(!ok && result.used.call_depth == 8
+                && trace.calls == 8 && trace.returns == 0
+                && trace.resumes == (mutual || i == 1 ? 8u : 7u)
+                && result.diagnostic.code == (mutual || i == 1
+                    ? SOL_INTERPRETER_CALL_DEPTH_LIMIT : SOL_INTERPRETER_INTEGER_OVERFLOW)
+                && result.diagnostic.span.start == (size_t)(locations[which] - base)
+                && result.diagnostic.span.end == (size_t)(locations[which] - base) + strlen(needles[which]));
+        }
+        sol_mir_evaluate_result_free(&result);
+    }
+done_direct_mir:
+    pipeline_free(&p); fixture_free(&f);
+}
+
 static void test_scalar_recursion(void) {
     char directory[512];
     snprintf(directory, sizeof directory, "%s/tests/emit_wasm_cli/scalar_factorial", SOL_TEST_SOURCE_DIR);
@@ -2740,8 +2804,8 @@ static void test_scalar_recursion(void) {
     session = sol_compilation_create();
     bool ready = session
         && sol_compilation_compile_wasm_path(session, directory) == SOL_COMPILATION_SUCCEEDED
-        && sol_compilation_take_ir_with_declarations(session, &validated) == SOL_COMPILATION_SUCCEEDED
-        && validated && validated->declaration_items
+        && sol_compilation_take_ir(session, &validated) == SOL_COMPILATION_SUCCEEDED
+        && validated
         && pipeline_build_ir(&validated->ir, &f.d, &p, named(&validated->ir, "launch"),
             SOL_MIR_PROGRAM_ROOT_ENTRY);
     CHECK(ready);
@@ -2759,9 +2823,9 @@ static void test_scalar_recursion(void) {
     if (normal_ready) {
         sol_compilation_free(normal_session); normal_session = NULL;
         CHECK(sol_ir_validate(&normal->ir, &f.d));
-        CHECK(sol_wasm_scalar_build_with_declarations(&request, normal, &out, &f.d)
-            == SOL_WASM_SCALAR_UNSUPPORTED_CLOSURE && output_zero(&out));
-        printf("RD ordinary take retained no items; foreign owner rejected after session release\n");
+        CHECK(sol_wasm_scalar_build_scalar(&request, &out, &f.d) == SOL_WASM_SCALAR_OK);
+        sol_wasm_scalar_output_free(&out);
+        printf("SR ordinary take retained no declaration items\n");
     }
     SolWasmScalarTestCallCatalogEntry rows[2]; SolWasmScalarTestCallCatalog graph;
     CHECK(sol_mir_runtime_lowered_program_validate(&p.l, NULL));
@@ -2799,11 +2863,11 @@ static void test_scalar_recursion(void) {
         }
     }
     CHECK(self != SIZE_MAX && caller != SIZE_MAX && rows[self].callee_callable == rows[caller].callee_callable);
-    CHECK(sol_wasm_scalar_build_scalar(&request, &out, &f.d)
-        == SOL_WASM_SCALAR_UNSUPPORTED_CLOSURE && output_zero(&out));
-    CHECK(sol_wasm_scalar_build_with_declarations(&request, validated, &first, &f.d) == SOL_WASM_SCALAR_OK);
+    CHECK(sol_wasm_scalar_build_scalar(&request, &out, &f.d) == SOL_WASM_SCALAR_OK);
+    sol_wasm_scalar_output_free(&out);
+    CHECK(sol_wasm_scalar_build_scalar(&request, &first, &f.d) == SOL_WASM_SCALAR_OK);
     CHECK(sol_wasm_scalar_validate_scalar(&first.bytes) == SOL_WASM_SCALAR_OK);
-    CHECK(sol_wasm_scalar_build_with_declarations(&request, validated, &out, &f.d) == SOL_WASM_SCALAR_OK
+    CHECK(sol_wasm_scalar_build_scalar(&request, &out, &f.d) == SOL_WASM_SCALAR_OK
         && out.bytes.count == first.bytes.count
         && !memcmp(out.bytes.bytes, first.bytes.bytes, first.bytes.count));
     sol_wasm_scalar_output_free(&out);
@@ -2855,12 +2919,12 @@ static void test_scalar_recursion(void) {
 #define RD_LIMIT(field, value) do { \
     SolWasmScalarLimits limits = sol_wasm_scalar_default_limits(); limits.field = (value); \
     request.limits = &limits; \
-    CHECK((value) > 1 && sol_wasm_scalar_build_with_declarations(&request, validated, &out, &f.d) == SOL_WASM_SCALAR_OK \
+    CHECK((value) > 1 && sol_wasm_scalar_build_scalar(&request, &out, &f.d) == SOL_WASM_SCALAR_OK \
         && usage_equal(&out.usage, &usage)); \
     sol_wasm_scalar_output_free(&out); --limits.field; \
-    CHECK(sol_wasm_scalar_build_with_declarations(&request, validated, &out, &f.d) == SOL_WASM_SCALAR_RESOURCE_EXHAUSTED \
+    CHECK(sol_wasm_scalar_build_scalar(&request, &out, &f.d) == SOL_WASM_SCALAR_RESOURCE_EXHAUSTED \
         && output_zero(&out)); sol_wasm_scalar_output_free(&out); \
-    ++limits.field; CHECK(sol_wasm_scalar_build_with_declarations(&request, validated, &out, &f.d) == SOL_WASM_SCALAR_OK \
+    ++limits.field; CHECK(sol_wasm_scalar_build_scalar(&request, &out, &f.d) == SOL_WASM_SCALAR_OK \
         && usage_equal(&out.usage, &usage)); sol_wasm_scalar_output_free(&out); \
     printf("RD quota " #field " exact=%zu below=%zu recovered\n", (size_t)(value), (size_t)(value)-1); \
 } while (0)
@@ -2880,10 +2944,10 @@ static void test_scalar_recursion(void) {
     CHECK(sol_wasm_scalar_build_metered(&request, 60, &out, &f.d)
         == SOL_WASM_SCALAR_UNSUPPORTED_CLOSURE && output_zero(&out));
     p.l.authentication ^= 1;
-    CHECK(sol_wasm_scalar_build_with_declarations(&request, validated, &out, &f.d)
+    CHECK(sol_wasm_scalar_build_scalar(&request, &out, &f.d)
         == SOL_WASM_SCALAR_UNSUPPORTED_CLOSURE && output_zero(&out));
     p.l.authentication ^= 1;
-    CHECK(sol_wasm_scalar_build_with_declarations(&request, validated, &out, &f.d) == SOL_WASM_SCALAR_OK
+    CHECK(sol_wasm_scalar_build_scalar(&request, &out, &f.d) == SOL_WASM_SCALAR_OK
         && usage_equal(&out.usage, &usage) && out.bytes.count == first.bytes.count
         && !memcmp(out.bytes.bytes, first.bytes.bytes, first.bytes.count));
     printf("RD rejected metered and unauthenticated owner; valid owner recovered\n");
@@ -2922,7 +2986,7 @@ static void test_scalar_recursion_shifted_public(void) {
     CHECK(session != NULL);
     if (!session) goto done;
     bool ready = sol_compilation_compile_wasm_path(session, directory) == SOL_COMPILATION_SUCCEEDED
-        && sol_compilation_take_ir_with_declarations(session, &validated) == SOL_COMPILATION_SUCCEEDED
+        && sol_compilation_take_ir(session, &validated) == SOL_COMPILATION_SUCCEEDED
         && validated;
     CHECK(ready);
     if (!ready) goto done;
@@ -2931,18 +2995,6 @@ static void test_scalar_recursion_shifted_public(void) {
     size_t helper = named(ir, "fact");
     CHECK(helper < ir->callable_count);
     if (helper >= ir->callable_count) goto done;
-    SolIrCallable *callable = &ir->callables[helper];
-    CHECK(callable->owner < ir->definition_count
-        && callable->owner < validated->declaration_item_count);
-    if (callable->owner >= ir->definition_count
-        || callable->owner >= validated->declaration_item_count) goto done;
-    SolIrDefinition *definition = &ir->definitions[callable->owner];
-    const SolSyntaxItem *item = &validated->declaration_items[callable->owner];
-    CHECK(item->is_public && item->span.start == callable->span.start
-        && item->span.start == definition->span.start
-        && !memcmp(ir->source_bytes + item->span.start, "public function", 15));
-    callable->span.start += 7;
-    definition->span.start += 7;
     ready = pipeline_build_ir(ir, &d, &p, named(ir, "launch"), SOL_MIR_PROGRAM_ROOT_ENTRY);
     CHECK(ready);
     if (!ready) goto done;
@@ -2951,15 +3003,9 @@ static void test_scalar_recursion_shifted_public(void) {
     CHECK(sol_mir_runtime_lowered_program_validate(&p.l, NULL));
     CHECK(sol_wasm_scalar_test_call_catalog(&request, rows, 2, &graph) == SOL_WASM_SCALAR_OK
         && graph.calls == 2 && graph.edges == 2 && graph.has_cycle);
-    size_t before = d.count;
-    CHECK(sol_wasm_scalar_build_with_declarations(&request, validated, &out, &d)
-        == SOL_WASM_SCALAR_UNSUPPORTED_CLOSURE && output_zero(&out));
-    bool mismatch = false;
-    for (size_t i = before; i < d.count; ++i)
-        if (!strcmp(d.items[i].message, "P4.2 recursive declaration span mismatch")) mismatch = true;
-    CHECK(mismatch);
-    printf("RD shifted public original=%zu borrowed=%zu owner=valid catalog=2 mismatch=%d empty=%d\n",
-        item->span.start, callable->span.start, mismatch, output_zero(&out));
+    CHECK(sol_wasm_scalar_build_scalar(&request, &out, &d)
+        == SOL_WASM_SCALAR_OK);
+    printf("SR public helper owner=valid catalog=2 emitted=%d\n", out.bytes.count != 0);
 done:
     sol_wasm_scalar_output_free(&out); pipeline_free(&p); sol_diagnostics_free(&d);
     sol_validated_ir_free(validated); sol_compilation_free(session);
@@ -2971,6 +3017,8 @@ done:
 #define test_limits_and_usage(...) SOL_TEST_RUN(test_limits_and_usage(__VA_ARGS__))
 #define test_call_scratch_limit(...) SOL_TEST_RUN(test_call_scratch_limit(__VA_ARGS__))
 #define test_final_acceptance(...) do { SOL_TEST_RUN(test_final_acceptance(__VA_ARGS__)); \
+    SOL_TEST_RUN(test_direct_recursion_mir("entry", false)); \
+    SOL_TEST_RUN(test_direct_recursion_mir("mutual", true)); \
     SOL_TEST_RUN(test_scalar_recursion()); \
     SOL_TEST_RUN(test_scalar_recursion_shifted_public()); \
     SOL_TEST_RUN(test_scalar_metered_loop()); \
