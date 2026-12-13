@@ -43,6 +43,28 @@ programs), not against the specification's own status notes.
 11. **TYP-20, TYP-19, TYP-21** Trait objects with `dynamic`, associated items, const/higher-kinded generics.
 12. **AI-1, AI-6, AI-8** Intent blocks, change-evidence envelopes, a full public semantic IR: unchecked prose and infrastructure that `sol contracts` already replaces.
 
+### Where the second reviewer disagrees
+
+The inventory was written by one reviewer and checked by a second. The second
+agrees with the recommendations except these, where the row's recommendation
+should not be taken at face value:
+
+- **RT-3 (drop `--i64` scalar entries): keep.** A pure function called with
+  integers is the simplest thing a host can do with a built module, the Wasm
+  example depends on it, and most of the program corpus is written that way.
+- **TYP-4 (no tuples in public signatures): keep tuples as they are.** The
+  rule would be new language surface to police a style choice; the contract
+  view already makes a signature full of `.0` look bad.
+- **TYP-12 (merge distinct types into refined types): cosmetic, low value.**
+  Both exist and work. Merge only if the spelling bothers you.
+- **EFF-7 (`authority { result derives_from p }`): decide together with
+  capability interfaces, not before.** It is implemented, and it is what lets a
+  function return a capability at all; "defer" here would mean removing
+  working code that the replacement design may still need.
+- **AI-9 (stop versioning `sol inspect`): agree, and it is worth deciding
+  soon,** because every change to the checked program's shape currently costs
+  a new schema version.
+
 ## How to read the tables
 
 - **Status:** *implemented*, *partly* (what part), or *spec only*.
