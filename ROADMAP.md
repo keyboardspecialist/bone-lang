@@ -69,13 +69,13 @@ tooling, not the back end.
 
 | # | Contract track | Status |
 | --- | --- | --- |
-| C1 | Compact contract view: `sol contracts` | next |
-| C2 | Trustworthy contracts | after C1 |
-| C3 | Contract delta between two versions | after C1 |
+| C1 | Compact contract view: `sol contracts` | done |
+| C2 | Trustworthy contracts | next |
+| C3 | Contract delta between two versions | done |
 | C4 | Stronger contracts over data | with step 7 |
 | C5 | Measure the thesis | after C1 and step 7 |
-| C6 | Semantic patches | after C3 |
-| C7 | Declaration-level merge | after C6 |
+| C6 | Semantic patches | first version done |
+| C7 | Declaration-level merge | next |
 
 ### 1. Reset the repository — done
 
@@ -306,6 +306,18 @@ and are rejected when the code they were written against has changed.
   without writing.
 - Two patches that touch different declarations do not conflict; a real
   conflict surfaces as a stale fingerprint or a failed check.
+
+The first version is in: `sol show`, `sol patch`, and `sol contracts --targets`
+for obtaining targets and fingerprints without opening bodies. Known limits:
+
+- `sol patch` checks the patched package but does not run its tests, so a
+  strengthened contract that the body does not satisfy is accepted and only
+  fails at run time. Run the tests as part of applying (C2).
+- Contract clauses are compared as text, so an equivalent rewording is reported
+  as changed (unknown).
+- Private declarations cannot carry `@stable`, so renaming one is a removal
+  plus an addition. Members, methods and locals have no identity and are
+  matched by name.
 
 Later, once the above is in use: structured operations that need no new body
 (rename, add or remove a contract clause, change an effect row), and evidence
