@@ -406,24 +406,57 @@ invalid_character:
 #undef SOL_ADD_SINGLE
 #undef SOL_ADD_DOUBLE
 
-bool sol_integer_literal_value(
+static bool sol_integer_literal_magnitude(
     const SolSource *source,
     SolSpan span,
-    int64_t *value
+    uint64_t limit,
+    uint64_t *magnitude
 ) {
-    if (source == NULL || source->text == NULL || value == NULL
+    if (source == NULL || source->text == NULL || magnitude == NULL
         || span.start >= span.end || span.end > source->length
         || isdigit((unsigned char)source->text[span.start]) == 0) return false;
-    uint64_t magnitude = 0;
+    uint64_t total = 0;
     for (size_t index = span.start; index < span.end; ++index) {
         unsigned char byte = (unsigned char)source->text[index];
         if (byte == '_') continue;
         if (isdigit(byte) == 0) return false;
         uint64_t digit = (uint64_t)(byte - '0');
-        if (magnitude > ((uint64_t)INT64_MAX - digit) / 10) return false;
-        magnitude = magnitude * 10 + digit;
+        if (total > (limit - digit) / 10) return false;
+        total = total * 10 + digit;
     }
+    *magnitude = total;
+    return true;
+}
+
+bool sol_integer_literal_value(
+    const SolSource *source,
+    SolSpan span,
+    int64_t *value
+) {
+    uint64_t magnitude = 0;
+    if (value == NULL || !sol_integer_literal_magnitude(source, span,
+            (uint64_t)INT64_MAX, &magnitude)) return false;
     *value = (int64_t)magnitude;
+    return true;
+}
+
+bool sol_negated_integer_literal_value(
+    const SolSource *source,
+    SolSpan negation,
+    SolSpan literal,
+    int64_t *value
+) {
+    if (source == NULL || source->text == NULL || value == NULL
+        || negation.start >= literal.start || negation.end != literal.end
+        || literal.end > source->length || source->text[negation.start] != '-') return false;
+    for (size_t index = negation.start + 1; index < literal.start; ++index) {
+        char byte = source->text[index];
+        if (byte != ' ' && byte != '\t' && byte != '\r' && byte != '\n') return false;
+    }
+    uint64_t magnitude = 0;
+    if (!sol_integer_literal_magnitude(source, literal, (uint64_t)INT64_MAX + 1u,
+            &magnitude)) return false;
+    *value = magnitude == (uint64_t)INT64_MAX + 1u ? INT64_MIN : -(int64_t)magnitude;
     return true;
 }
 

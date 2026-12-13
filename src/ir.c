@@ -2222,9 +2222,13 @@ static bool sol_ir_lower_expressions(SolIrLowerer *lowerer) {
         switch (source->kind) {
             case SOL_EXPR_INTEGER: {
                 output->kind = SOL_IR_EXPR_INTEGER;
-                /* Type checking already rejected out-of-range literals. */
+                /* Type checking rejected every out-of-range literal except
+                   9223372036854775808 negated directly; that negation is
+                   lowered to its value below, leaving this operand unused. */
                 if (!sol_integer_literal_value(
-                    lowerer->source, source->span, &output->as.integer)) return false;
+                    lowerer->source, source->span, &output->as.integer)) {
+                    output->as.integer = INT64_MIN;
+                }
                 break;
             }
             case SOL_EXPR_STRING:
@@ -2273,11 +2277,26 @@ static bool sol_ir_lower_expressions(SolIrLowerer *lowerer) {
                 }
                 break;
             }
-            case SOL_EXPR_UNARY:
+            case SOL_EXPR_UNARY: {
+                SolExprId operand = source->as.unary.operand;
+                int64_t value = 0;
+                if (source->as.unary.operator_kind == SOL_TOKEN_MINUS
+                    && operand < lowerer->syntax->expression_count
+                    && lowerer->syntax->expressions[operand].kind == SOL_EXPR_INTEGER
+                    && !sol_integer_literal_value(lowerer->source,
+                        lowerer->syntax->expressions[operand].span, &value)
+                    && sol_negated_integer_literal_value(lowerer->source, source->span,
+                        lowerer->syntax->expressions[operand].span, &value)) {
+                    /* -9223372036854775808: its operand is not an Int64. */
+                    output->kind = SOL_IR_EXPR_INTEGER;
+                    output->as.integer = value;
+                    break;
+                }
                 output->kind = SOL_IR_EXPR_UNARY;
                 output->as.unary.operator_kind = source->as.unary.operator_kind;
-                output->as.unary.operand = source->as.unary.operand;
+                output->as.unary.operand = operand;
                 break;
+            }
             case SOL_EXPR_BINARY:
                 output->kind = SOL_IR_EXPR_BINARY;
                 output->as.binary.left = source->as.binary.left;

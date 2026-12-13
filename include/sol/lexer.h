@@ -21,5 +21,15 @@ bool sol_integer_literal_value(
     SolSpan span,
     int64_t *value
 );
+/* Decodes a negated integer literal: `negation` is a unary minus expression
+   whose operand is the literal at `literal`, written directly after the `-`
+   (whitespace aside, no parentheses). Yields the negated value, so the
+   magnitude 9223372036854775808 is admitted here and only here. */
+bool sol_negated_integer_literal_value(
+    const SolSource *source,
+    SolSpan negation,
+    SolSpan literal,
+    int64_t *value
+);
 
 #endif

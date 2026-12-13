@@ -31,6 +31,8 @@ typedef struct {
     SolDefId current_definition;
     SolCapabilityMemberId current_member;
     SolTraitMethodId current_trait_method;
+    /* The unary minus whose operand is being checked, if any. */
+    SolExprId negation;
     SolType contextual_self;
     SolType expected_return;
     SolType contextual_expected;
@@ -7970,7 +7972,12 @@ static SolType sol_type_expression(SolTypeChecker *checker, SolExprId expression
             break;
         case SOL_EXPR_INTEGER: {
             int64_t value;
-            if (!sol_integer_literal_value(checker->source, expression->span, &value)) {
+            const SolExpr *negation = checker->negation == SOL_AST_NONE ? NULL
+                : &checker->syntax->expressions[checker->negation];
+            if (!sol_integer_literal_value(checker->source, expression->span, &value)
+                && (negation == NULL || negation->as.unary.operand != expression_id
+                    || !sol_negated_integer_literal_value(checker->source,
+                        negation->span, expression->span, &value))) {
                 sol_type_error(checker, "SOL-TYPE-029", expression->span,
                     "integer literal is out of range for Int64");
             }
@@ -8019,7 +8026,11 @@ static SolType sol_type_expression(SolTypeChecker *checker, SolExprId expression
             break;
         }
         case SOL_EXPR_UNARY: {
+            SolExprId enclosing_negation = checker->negation;
+            checker->negation = expression->as.unary.operator_kind == SOL_TOKEN_MINUS
+                ? expression_id : SOL_AST_NONE;
             SolType operand = sol_type_expression(checker, expression->as.unary.operand);
+            checker->negation = enclosing_negation;
             SolType expected = expression->as.unary.operator_kind == SOL_TOKEN_BANG
                 ? (SolType){.kind = SOL_TYPE_BOOL}
                 : (SolType){.kind = SOL_TYPE_INT64};
@@ -8643,6 +8654,7 @@ bool sol_type_check(
         .diagnostics = diagnostics,
         .current_member = SOL_AST_NONE,
         .current_trait_method = SOL_AST_NONE,
+        .negation = SOL_AST_NONE,
     };
     if (types->expressions != NULL || types->expression_capability_origins != NULL
         || types->expression_operation_origins != NULL
