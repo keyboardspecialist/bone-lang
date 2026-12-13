@@ -3,60 +3,75 @@ import fs from 'fs';
 
 assert.strictEqual(process.argv.length, 3, 'usage: node run.mjs <account.wasm>');
 
+// Failure codes are the numeric values of SolInterpreterCode
+// (include/sol/interpreter.h).
+const INTEGER_OVERFLOW = 7;
+const ENSURE_VIOLATION = 19;
+
 const module_ = new WebAssembly.Module(fs.readFileSync(process.argv[2]));
 assert.strictEqual(WebAssembly.Module.imports(module_).length, 0);
 const instance = new WebAssembly.Instance(module_);
-const functions = WebAssembly.Module.exports(module_).filter((entry) => entry.kind === 'function');
-assert.strictEqual(functions.length, 1);
-const run = instance.exports[functions[0].name];
-assert.strictEqual(run.length, 2);
-const code = instance.exports['sol.p42.failure_code.unstable'];
-const site = instance.exports['sol.p42.failure_site.unstable'];
-assert.ok(code instanceof WebAssembly.Global);
-assert.ok(site instanceof WebAssembly.Global);
+const { launch, memory } = instance.exports;
+assert.strictEqual(typeof launch, 'function');
+assert.strictEqual(launch.length, 2);
 
-// The host owns each balance. A failed Wasm result is never committed.
+// Spans are byte offsets into the package source; this package is one file.
+const source = fs.readFileSync(new URL('main.sol', import.meta.url));
+
+// A failed call traps; the module has stored the failure in exported globals.
+function failure() {
+    const exports = instance.exports;
+    const start = exports.sol_failure_span_start.value;
+    const end = exports.sol_failure_span_end.value;
+    const pointer = Number(exports.sol_failure_message.value);
+    let message = '';
+    if (pointer !== 0) {
+        const view = new DataView(memory.buffer);
+        const length = Number(view.getBigInt64(pointer, true));
+        message = Buffer.from(memory.buffer, pointer + 8, length).toString('utf8');
+    }
+    return {
+        code: exports.sol_failure_code.value,
+        message,
+        source: source.subarray(start, end).toString('utf8'),
+    };
+}
+
+// The host owns each balance and commits a result only when the call succeeds.
 function apply(account, credit) {
-    const result = run(account.balance, credit);
-    const failureCode = code.value;
-    const failureSite = site.value;
-    if (failureCode === 0) account.balance = result;
-    return { result, failureCode, failureSite };
+    try {
+        account.balance = launch(account.balance, credit);
+        return null;
+    } catch (error) {
+        assert.ok(error instanceof WebAssembly.RuntimeError);
+        return failure();
+    }
 }
 
 const account = { balance: 500n };
 const debit = apply(account, -25n);
-assert.strictEqual(debit.failureCode, 14);
-assert.ok(debit.failureSite > 0);
+assert.ok(debit !== null);
+assert.strictEqual(debit.code, ENSURE_VIOLATION);
 assert.strictEqual(account.balance, 500n);
-console.log(`debit rejected: code=${debit.failureCode} site=${debit.failureSite} balance=${account.balance}`);
+console.log(`debit rejected: code=${debit.code} at \`${debit.source}\`: ${debit.message}; balance=${account.balance}`);
 
-const zero = apply(account, 0n);
-assert.strictEqual(zero.result, 500n);
-assert.strictEqual(zero.failureCode, 0);
-assert.strictEqual(zero.failureSite, 0);
+assert.strictEqual(apply(account, 0n), null);
 assert.strictEqual(account.balance, 500n);
-console.log(`zero credit: balance=${account.balance} code=${zero.failureCode} site=${zero.failureSite}`);
+console.log(`zero credit: balance=${account.balance}`);
 
-const credit = apply(account, 125n);
-assert.strictEqual(credit.result, 625n);
-assert.strictEqual(credit.failureCode, 0);
-assert.strictEqual(credit.failureSite, 0);
+assert.strictEqual(apply(account, 125n), null);
 assert.strictEqual(account.balance, 625n);
-console.log(`credit: balance=${account.balance} code=${credit.failureCode} site=${credit.failureSite}`);
+console.log(`credit: balance=${account.balance}`);
 
 const maxAccount = { balance: 9223372036854775807n };
 const overflow = apply(maxAccount, 1n);
-assert.strictEqual(overflow.failureCode, 2);
-assert.ok(overflow.failureSite > 0);
-assert.notStrictEqual(overflow.failureSite, debit.failureSite);
+assert.ok(overflow !== null);
+assert.strictEqual(overflow.code, INTEGER_OVERFLOW);
 assert.strictEqual(maxAccount.balance, 9223372036854775807n);
-console.log(`overflow rejected: code=${overflow.failureCode} site=${overflow.failureSite} balance=${maxAccount.balance}`);
+console.log(`overflow rejected: code=${overflow.code} at \`${overflow.source}\`: ${overflow.message}; balance=${maxAccount.balance}`);
 
-const recovery = apply(maxAccount, 0n);
-assert.strictEqual(recovery.result, 9223372036854775807n);
-assert.strictEqual(recovery.failureCode, 0);
-assert.strictEqual(recovery.failureSite, 0);
+// The same instance keeps working after a failure.
+assert.strictEqual(apply(maxAccount, 0n), null);
 assert.strictEqual(maxAccount.balance, 9223372036854775807n);
 assert.strictEqual(account.balance, 625n);
-console.log(`recovery: balance=${maxAccount.balance} code=${recovery.failureCode} site=${recovery.failureSite}`);
+console.log(`recovery: balance=${maxAccount.balance}`);
