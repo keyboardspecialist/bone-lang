@@ -24,7 +24,7 @@ enum Unused {
     second,
 }
 
-public open enum Status {
+public enum Status {
     pending,
     settled,
 }

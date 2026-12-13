@@ -40,7 +40,6 @@ typedef struct {
     SolTypeId return_type_id;
     SolFieldId first_field;
     SolVariantId first_variant;
-    bool is_open;
     SolEffectId first_effect;
     bool has_effect_clause;
     SolContractClauseId first_contract;

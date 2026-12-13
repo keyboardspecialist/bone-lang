@@ -406,9 +406,6 @@ static void sol_diff_type_shape(SolSurfaceBuilder *builder) {
             sol_strings_add(surface, &surface->shape_names,
                 sol_diff_span_name(builder, tree->variants[variant].name));
         }
-        surface->representation = sol_diff_copy(item->is_open ? "open enum" : "closed enum",
-            item->is_open ? 9 : 11);
-        if (surface->representation == NULL) surface->failed = true;
     } else if (item->kind == SOL_ITEM_TYPE) {
         SolToken equal;
         SolToken where;

@@ -857,7 +857,7 @@ static bool sol_structure_type_declaration(
     if (item->representation_type >= validator->tree->type_count
         || item->body != SOL_AST_NONE || item->first_parameter != SOL_AST_NONE
         || item->return_type_id != SOL_AST_NONE || item->first_field != SOL_AST_NONE
-        || item->first_variant != SOL_AST_NONE || item->is_open
+        || item->first_variant != SOL_AST_NONE
         || item->first_effect != SOL_AST_NONE || item->has_effect_clause
         || item->first_member != SOL_AST_NONE
         || item->result_authority_parameter != SOL_AST_NONE
@@ -1137,7 +1137,7 @@ bool sol_syntax_contracts_validate(const SolSource *source, const SolSyntaxTree 
                     || item->return_type.start != 0 || item->return_type.end != 0
                     || item->return_type_id != SOL_AST_NONE
                     || item->first_field != SOL_AST_NONE
-                    || item->first_variant != SOL_AST_NONE || item->is_open
+                    || item->first_variant != SOL_AST_NONE
                     || item->first_effect != SOL_AST_NONE || item->has_effect_clause
                     || item->first_contract != SOL_AST_NONE
                     || item->first_member != SOL_AST_NONE

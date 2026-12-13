@@ -8401,7 +8401,7 @@ static SolInhabitation sol_type_finite_inhabitation(
         return sol_type_fields_inhabitation(checker, type, item->first_field,
             stack, depth + 1, steps);
     }
-    if (item->kind != SOL_ITEM_ENUM || item->is_open) {
+    if (item->kind != SOL_ITEM_ENUM) {
         return SOL_INHABITATION_INHABITED;
     }
     SolInhabitation result = SOL_INHABITATION_EMPTY;
@@ -8567,8 +8567,7 @@ static bool sol_type_match_useful(
     product = product || (definition < checker->syntax->item_count
         && checker->syntax->items[definition].kind == SOL_ITEM_RECORD);
     bool closed_enum = definition < checker->syntax->item_count
-        && checker->syntax->items[definition].kind == SOL_ITEM_ENUM
-        && !checker->syntax->items[definition].is_open;
+        && checker->syntax->items[definition].kind == SOL_ITEM_ENUM;
     bool complete = types[0].kind == SOL_TYPE_BOOL || product || closed_enum;
 
     SolMatchConstructor constructors[2] = {{0}};

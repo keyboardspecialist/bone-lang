@@ -16,11 +16,6 @@ public enum Color {
     blue,
 }
 
-public open enum Mode {
-    fast,
-    slow,
-}
-
 public type Small = refined Int64 where self > 0 && self < 100
 
 public type Identifier = distinct Text

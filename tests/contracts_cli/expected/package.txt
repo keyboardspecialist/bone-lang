@@ -35,7 +35,7 @@ record Line {
     price_cents: Int64,
 }
 
-public open enum Status {
+public enum Status {
     pending,
     settled,
 }

@@ -871,8 +871,6 @@ static void test_enum_constructors_and_match(void) {
         "function bool_code(value: Bool) -> Int64 {\n"
         "    return match value { true => 1 false => 0 }\n"
         "}\n"
-        "open enum Wire { known, }\n"
-        "function wire(value: Wire) -> Int64 { return match value { known => 1 _ => 0 } }\n"
         "enum Empty {}\n"
         "function absurd(value: Empty) -> Int64 { return match value {} }\n";
     TestCompilation compilation;
@@ -908,9 +906,7 @@ static void test_invalid_match(void) {
         "}\n"
         "function complete_then_wildcard(state: State) -> Int64 {\n"
         "    return match state { idle => 0 running(speed) => speed _ => 1 }\n"
-        "}\n"
-        "open enum Wire { known, }\n"
-        "function open_incomplete(value: Wire) -> Int64 { return match value { known => 1 } }\n";
+        "}\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
     CHECK(has_diagnostic(&compilation, "SOL-MATCH-001"));
@@ -2577,6 +2573,27 @@ static void test_exact_callable_field_restore(void) {
     }
 }
 
+static void test_open_enum_removed(void) {
+    static const char open_enum[] =
+        "module open_enum\n"
+        "open enum Wire { known, }\n";
+    TestCompilation compilation;
+    CHECK(compile_source(&compilation, open_enum));
+    CHECK(has_diagnostic(&compilation, "SOL-PARSE-003"));
+    CHECK(!has_diagnostic(&compilation, "SOL-INTERNAL-003"));
+    free_compilation(&compilation);
+
+    static const char identifier[] =
+        "module open_identifier\n"
+        "enum Wire { known, other, }\n"
+        "function open(open: Wire) -> Int64 { return match open { known => 1 other => 0 } }\n"
+        "function incomplete(value: Wire) -> Int64 { return match value { known => 1 } }\n";
+    CHECK(compile_source(&compilation, identifier));
+    CHECK(diagnostic_count(&compilation, "SOL-MATCH-001") == 1);
+    CHECK(compilation.diagnostics.count == 1);
+    free_compilation(&compilation);
+}
+
 int main(void) {
     test_tuple_types_expressions_and_projections();
     test_exact_callable_field_restore();
@@ -2648,6 +2665,7 @@ int main(void) {
     test_termination_statement_types_and_facts();
     test_bounded_mutation_types();
     test_mutable_local_types_and_targets();
+    test_open_enum_removed();
     if (failures != 0) {
         fprintf(stderr, "%d type-checking test failure(s)\n", failures);
         return 1;

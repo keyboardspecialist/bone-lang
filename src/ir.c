@@ -1341,7 +1341,6 @@ static bool sol_ir_lower_declarations(SolIrLowerer *lowerer) {
         SolIrDefinition *definition = &lowerer->ir->definitions[index];
         definition->kind = sol_ir_definition_kind(source);
         definition->semantic_id = lowerer->hir->definitions[index].semantic_id;
-        definition->open = source->is_open;
         definition->is_entrypoint = source->is_entrypoint;
         definition->name = sol_ir_copy_span(lowerer->source, source->name);
         definition->span = source->span;
@@ -5151,7 +5150,7 @@ static SolIrInhabitation sol_ir_finite_inhabitation(const SolIr *ir,
         return sol_ir_constructor_inhabitation(ir, type_id,
             (SolIrMatchConstructor){3, 0}, stack, depth + 1, steps);
     }
-    if (definition->kind != SOL_IR_DEFINITION_ENUM || definition->open) {
+    if (definition->kind != SOL_IR_DEFINITION_ENUM) {
         return SOL_IR_INHABITATION_INHABITED;
     }
     if (!sol_ir_slice_valid(definition->variants, ir->variant_count)) {
@@ -5266,8 +5265,7 @@ static bool sol_ir_match_useful(const SolIr *ir, const SolIrMatchMatrix *matrix,
             && ir->definitions[type->definition].kind == SOL_IR_DEFINITION_RECORD);
     bool closed_enum = type->kind == SOL_IR_TYPE_NOMINAL
         && type->definition < ir->definition_count
-        && ir->definitions[type->definition].kind == SOL_IR_DEFINITION_ENUM
-        && !ir->definitions[type->definition].open;
+        && ir->definitions[type->definition].kind == SOL_IR_DEFINITION_ENUM;
     bool complete = type->kind == SOL_IR_TYPE_BOOL || product || closed_enum;
     SolIrMatchConstructor constructors[2] = {{0}};
     size_t constructor_count = 0;
@@ -5478,7 +5476,6 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
             || (definition->kind == SOL_IR_DEFINITION_IMPLEMENTATION
                 && (definition->implementation_trait >= ir->definition_count
                     || definition->implementation_target >= ir->type_count))
-            || (definition->kind != SOL_IR_DEFINITION_ENUM && definition->open)
             || (definition->kind != SOL_IR_DEFINITION_IMPLEMENTATION
                 && (definition->implementation_trait != SOL_IR_NONE
                     || definition->implementation_target != SOL_IR_NONE))
