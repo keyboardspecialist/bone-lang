@@ -14,6 +14,13 @@ typedef struct {
     bool allocation_failed;
 } SolFormatWriter;
 
+/* Trailing-comma edits, per token: an existing trailing comma of a list is
+   dropped, and a multi-line list gets its comma directly after its last item. */
+enum {
+    SOL_FORMAT_TRAILING_COMMA = 1,
+    SOL_FORMAT_COMMA_AFTER = 2,
+};
+
 typedef enum {
     SOL_FORMAT_ANGLE_NONE,
     SOL_FORMAT_ANGLE_DELIMITER,
@@ -268,10 +275,48 @@ static bool sol_format_classify_angles(
     return true;
 }
 
+/* The index of the last token before index that is neither layout nor a
+   comment. */
+static size_t sol_format_previous_significant(const SolTokens *tokens, size_t index) {
+    while (index != 0 && sol_token_is_trivia(tokens->items[index - 1].kind)) {
+        --index;
+    }
+    return index - 1;
+}
+
+/*
+ * A list whose closing delimiter is on a later line than its last item ends
+ * with a comma directly after that item; any other list has no trailing comma.
+ * The parser records the closing delimiter of every list that admits one.
+ */
+static unsigned char *sol_format_plan_commas(
+    const SolSource *source,
+    const SolTokens *tokens,
+    const SolSyntaxTree *tree
+) {
+    unsigned char *edits = calloc(tokens->count == 0 ? 1 : tokens->count, sizeof(*edits));
+    if (edits == NULL) return NULL;
+    for (size_t index = 0; index < tree->list_end_count; ++index) {
+        size_t closing = tree->list_ends[index];
+        size_t last = sol_format_previous_significant(tokens, closing);
+        if (tokens->items[last].kind == SOL_TOKEN_COMMA) {
+            edits[last] |= SOL_FORMAT_TRAILING_COMMA;
+            last = sol_format_previous_significant(tokens, last);
+        }
+        size_t end = tokens->items[last].span.end;
+        size_t start = tokens->items[closing].span.start;
+        if (memchr(source->text + end, '\n', start - end) != NULL) {
+            edits[last] |= SOL_FORMAT_COMMA_AFTER;
+        }
+    }
+    return edits;
+}
+
 static bool sol_format_render_raw(
     const SolSource *source,
     const SolTokens *tokens,
     const SolSyntaxTree *tree,
+    const unsigned char *edits,
     SolFormatted *output
 ) {
     SolFormatWriter writer = {.output = output};
@@ -302,6 +347,7 @@ static bool sol_format_render_raw(
             ++pending_newlines;
             continue;
         }
+        if (edits[index] & SOL_FORMAT_TRAILING_COMMA) continue;
 
         bool current_unary = sol_format_is_unary(tree, token);
         SolFormatAngleRole current_angle = angle_roles[index];
@@ -346,6 +392,12 @@ static bool sol_format_render_raw(
         previous = token.kind;
         previous_angle = current_angle;
         previous_unary = current_unary;
+        if (edits[index] & SOL_FORMAT_COMMA_AFTER) {
+            if (!sol_format_append_byte(&writer, ',')) goto failure;
+            previous = SOL_TOKEN_COMMA;
+            previous_angle = SOL_FORMAT_ANGLE_NONE;
+            previous_unary = false;
+        }
         have_previous = true;
         pending_newlines = 0;
     }
@@ -359,23 +411,29 @@ failure:
     return false;
 }
 
+/* Whether two token sequences are equal apart from layout and the trailing
+   commas of lists. */
 static bool sol_format_tokens_equal(
     const SolSource *left_source,
     const SolTokens *left,
+    const unsigned char *left_edits,
     const SolSource *right_source,
-    const SolTokens *right
+    const SolTokens *right,
+    const unsigned char *right_edits
 ) {
     size_t left_index = 0;
     size_t right_index = 0;
     for (;;) {
         while (left_index < left->count
             && (left->items[left_index].kind == SOL_TOKEN_WHITESPACE
-                || left->items[left_index].kind == SOL_TOKEN_NEWLINE)) {
+                || left->items[left_index].kind == SOL_TOKEN_NEWLINE
+                || (left_edits[left_index] & SOL_FORMAT_TRAILING_COMMA))) {
             ++left_index;
         }
         while (right_index < right->count
             && (right->items[right_index].kind == SOL_TOKEN_WHITESPACE
-                || right->items[right_index].kind == SOL_TOKEN_NEWLINE)) {
+                || right->items[right_index].kind == SOL_TOKEN_NEWLINE
+                || (right_edits[right_index] & SOL_FORMAT_TRAILING_COMMA))) {
             ++right_index;
         }
         if (left_index == left->count || right_index == right->count) {
@@ -443,6 +501,8 @@ bool sol_format_source(
     SolSyntaxTree first_tree;
     SolDiagnostics validation_diagnostics;
     SolFormatted second;
+    unsigned char *original_edits = NULL;
+    unsigned char *first_edits = NULL;
     bool first_source_initialized = false;
     bool success = false;
 
@@ -472,7 +532,15 @@ bool sol_format_source(
     if (!sol_parse(source, &original_tokens, &original_tree, diagnostics)) goto cleanup;
     if (sol_diagnostics_has_errors(diagnostics)) goto cleanup;
 
-    if (!sol_format_render_raw(source, &original_tokens, &original_tree, &first)) {
+    original_edits = sol_format_plan_commas(source, &original_tokens, &original_tree);
+    if (original_edits == NULL
+        || !sol_format_render_raw(
+            source,
+            &original_tokens,
+            &original_tree,
+            original_edits,
+            &first
+        )) {
         sol_format_report_oom(diagnostics);
         goto cleanup;
     }
@@ -511,7 +579,19 @@ bool sol_format_source(
         );
         goto cleanup;
     }
-    if (!sol_format_tokens_equal(source, &original_tokens, &first_source, &first_tokens)) {
+    first_edits = sol_format_plan_commas(&first_source, &first_tokens, &first_tree);
+    if (first_edits == NULL) {
+        sol_format_report_oom(diagnostics);
+        goto cleanup;
+    }
+    if (!sol_format_tokens_equal(
+        source,
+        &original_tokens,
+        original_edits,
+        &first_source,
+        &first_tokens,
+        first_edits
+    )) {
         sol_format_add_error(
             diagnostics,
             "SOL-FMT-001",
@@ -519,7 +599,13 @@ bool sol_format_source(
         );
         goto cleanup;
     }
-    if (!sol_format_render_raw(&first_source, &first_tokens, &first_tree, &second)) {
+    if (!sol_format_render_raw(
+        &first_source,
+        &first_tokens,
+        &first_tree,
+        first_edits,
+        &second
+    )) {
         sol_format_report_oom(diagnostics);
         goto cleanup;
     }
@@ -547,5 +633,7 @@ cleanup:
     sol_syntax_tree_free(&first_tree);
     sol_diagnostics_free(&validation_diagnostics);
     sol_formatted_free(&second);
+    free(original_edits);
+    free(first_edits);
     return success && !diagnostics->allocation_failed;
 }

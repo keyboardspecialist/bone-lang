@@ -300,7 +300,7 @@ if(BUILD_TESTING)
             -DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/tests/diagnostic_limit_cli
             -P ${SOL_TESTS_DIR}/diagnostic_limit_cli.cmake)
 
-    foreach(formatter_cli_case stdout check rewrite malformed_directory symlink exclusive_options)
+    foreach(formatter_cli_case stdout check commas rewrite malformed_directory symlink exclusive_options)
         sol_add_test(formatter_cli_${formatter_cli_case} LABELS cli
             COMMAND ${CMAKE_COMMAND}
                 -DCASE=${formatter_cli_case}
