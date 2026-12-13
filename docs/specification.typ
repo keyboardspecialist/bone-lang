@@ -12,7 +12,7 @@
   title: "Sol Programming Language - Language and Toolchain Design Specification v0.2",
   author: "The Sol Project",
   date: datetime(year: 2026, month: 12, day: 12, hour: 12, minute: 0, second: 0),
-  keywords: ("Sol", "programming language", "design specification", "effects", "contracts", "6ec4ba9", "fbcc776", "December 12, 2026 documentation revision"),
+  keywords: ("Sol", "programming language", "design specification", "effects", "contracts", "December 12, 2026 documentation revision"),
 )
 #set page(
   paper: "us-letter",
@@ -36,7 +36,7 @@
       set text(size: 7.5pt, fill: blue)
       grid(
         columns: (1fr, auto),
-        [v0.2 / Doc revision: December 12, 2026 / Snapshot: fbcc776],
+        [v0.2 / Doc revision: December 12, 2026],
         [#counter(page).display("1")],
       )
     }
@@ -125,10 +125,6 @@
   ]
   #v(0.25in)
   #text(size: 12pt)[Documentation revision: December 12, 2026]
-  #linebreak()
-  #text(size: 9pt, fill: blue)[Implementation snapshot: December 12, 2026 / fbcc776]
-  #linebreak()
-  #text(size: 9pt, fill: blue)[Historical baseline: September 9, 2026 / 6ec4ba9 / through P2.6]
   #v(0.6in)
   #text(size: 10pt, weight: "bold", fill: blue)[A LANGUAGE OPTIMIZED FOR HUMAN-AI CO-DEVELOPMENT]
   #v(1fr)
@@ -137,7 +133,7 @@
     #linebreak()
     #text(size: 9.5pt, weight: "semibold")[Concept Draft with Executable-Core Decisions]
     #linebreak()
-    #text(size: 8pt)[Target design with an executable reference interpreter, bounded P2/P3 owners, and provisional public Wasm emission. Not production-ready.]
+    #text(size: 8pt)[Target design with an executable reference interpreter and a WebAssembly backend over the same typed IR. Not production-ready.]
   ]
 ]
 
@@ -152,26 +148,25 @@
     ([Version], [0.2 Concept Draft; December 12, 2026 documentation revision]),
     ([Date], [Documentation revision: December 12, 2026]),
     ([Status], [Concept Draft with Executable-Core Decisions]),
-    ([Baseline], [Historical September 9, 2026 `6ec4ba9`: E1-E6, P1, P2.1-P2.6 complete; P2 then remained open. Implementation snapshot: December 12, 2026 at `fbcc776`.]),
+    ([Implementation], [Reference interpreter, WebAssembly backend, and contract tools; Section 12.2 summarizes what is implemented.]),
     ([Primary objective], [Define a language whose semantics, tooling, and source representation optimize safe maintenance by humans and AI systems.]),
     ([Normative vocabulary], [MUST, MUST NOT, SHOULD, SHOULD NOT, and MAY distinguish required, recommended, and optional behavior.]),
-    ([Authority], [`docs/specification.typ` is the editable manual source. The checked-in v0.2 PDF is a historical render until separately reviewed and published. `TODO.md` is a roadmap and navigates to the external execution cursor.]),
+    ([Authority], [`docs/specification.typ` is the editable manual source. The checked-in v0.2 PDF is a historical render until separately reviewed and published. `ROADMAP.md` is the project plan.]),
   ),
 )
 
-#callout([SCOPE], [This document records the target design and bounded implemented decisions. Unless explicitly marked *IMPLEMENTED* or described as bootstrap behavior, passages and examples are proposals, not delivered guarantees. The historical September 9 baseline is `6ec4ba9` through P2.6; the distinct December 12 implementation snapshot is `fbcc776`. The feature matrix below is an older snapshot at `51f9580`. Historical checkpoint evidence is not a fresh validation report. No M-track feature is implemented.])
+#callout([SCOPE], [This document records the target design and bounded implemented decisions. Unless explicitly marked *IMPLEMENTED* or described as bootstrap behavior, passages and examples are proposals, not delivered guarantees. Implementation-status notes describe the compiler as it is now; the feature table below lists support in the interpreter and the Wasm backend. No feature of the proposed maintenance experiment is implemented.])
 
 Current references, linked relative to the root PDF:
 
-- #link("TODO.md")[TODO.md: roadmap, history, and navigation to the external execution cursor]
+- #link("ROADMAP.md")[ROADMAP.md: the project plan and its status]
 - #link("README.md")[README.md: project orientation]
 - #link("docs/feature-status.md")[docs/feature-status.md: feature support in the interpreter and the Wasm backend]
-- #link("docs/wasm-toolchain.md")[docs/wasm-toolchain.md: toolchain and bounded scalar emission]
-- #link("docs/compiler-status.md")[docs/compiler-status.md: detailed implementation snapshot]
-- #link("docs/project-analysis.md")[docs/project-analysis.md: dated findings and experiment rationale]
-- #link("sol_ai_native_workflow_notes.pdf")[sol_ai_native_workflow_notes.pdf: advisory review input incorporated into the September 25, 2026 documentation revision; not status, implementation-baseline, or design authority]
+- #link("docs/wasm-backend.md")[docs/wasm-backend.md: design and module interface of the Wasm backend]
+- #link("docs/wasm-toolchain.md")[docs/wasm-toolchain.md: the Binaryen and Wasmtime toolchain]
+- #link("docs/ai-native-workflow-notes.pdf")[docs/ai-native-workflow-notes.pdf: advisory review input incorporated into the September 25, 2026 documentation revision; not status, implementation-baseline, or design authority]
 
-The current #link("Sol_Current_State_Audit.pdf")[Current-State Audit] is a September 9, 2026 dated assessment of the same `6ec4ba9` baseline, not a live status authority. Its August 25 version is retained in git history; the v0.1 manual remains a historical artifact.
+The v0.1 manual remains a historical artifact.
 
 #heading(level: 1, numbering: none)[Executive Summary]
 
@@ -183,11 +178,11 @@ Sol targets progressive assurance. The implemented base combines nominal types, 
 
 The compiler is intended to expose a canonical typed semantic graph, stable declaration identities, machine-readable diagnostics, constrained repair actions, proof caches, and behavior-change reports. These interfaces let tools patch declarations and obligations rather than brittle line numbers. Humans retain authority over intent, architecture, accepted effects, and proof policy.
 
-#status("IMPLEMENTED", [At `6ec4ba9`, the C17 edition-2027 bootstrap has bounded reference execution over owning typed IR, explicit trusted hosting, `sol run` and authored Boolean `sol test`, runtime callable CHECK policy, direct checked refined construction, deterministic cleanup, package-local stable top-level IDs, structured diagnostics, and selected versioned inspection projections. E1-E6 and P1 are complete. Separate experimental owners provide frozen-E6 callable CFG MIR, monomorphic planning and concrete materialization, representation recipes, target layout, and source-independent semantic operations/predicate bodies through P2.6. These owners are not the CLI execution pipeline and impose finite callable-closure restrictions beyond interpreter support.])
+#status("IMPLEMENTED", [The C17 edition-2027 bootstrap checks packages and lowers them to an owning typed IR. A reference interpreter executes that IR with explicit trusted hosting through `sol run` and authored Boolean `sol test`, with runtime callable CHECK policy, direct checked refined construction, deterministic cleanup, package-local stable top-level IDs, structured diagnostics, and selected versioned inspection projections. A WebAssembly backend compiles the same typed IR through Binaryen: `sol build` writes a module, and `sol run --wasm` and `sol test --wasm` execute it in Wasmtime with the same host profile. The program corpus checks that both back ends produce identical output and exit status. The contract tools work on checked packages: `sol contracts` prints the contract surface, `sol diff` compares two versions by stable identity, `sol show` prints one declaration with its fingerprint, `sol patch` applies patches addressed to declarations, and `sol merge` and `sol merge-file` merge by declaration.])
 
-At the December 12 snapshot `fbcc776`, P2 and P3 are complete for the frozen E6 profile. `SolMirRuntimeLoweredProgram` joins authenticated target-independent P2/P3 policy and CFG owners; it does not itself provide an executor, physical ABI, adapter, or build artifact. With the optional P4 toolchain enabled, public `sol emit-wasm` writes provisional import-free scalar modules for supported entries with zero to two owned `Int64` inputs; explicit `--represented` supports bounded programs returning `Int64`, either nullary or with one owned `Int64` input when the entry image has an authenticated enum-variant match. P4.4 includes bounded slices but remains open. Diagnostic globals are unstable: there is no stable ABI, trusted Wasm host adapter, Component Model integration, full E6 Wasm execution, or reproducible `sol build`. See #link("docs/feature-status.md")[the older feature matrix], #link("docs/represented-wasm-cli.md")[represented CLI guide], and #link("docs/wasm-toolchain.md")[Wasm toolchain] for the boundaries. Full public IR, SMT discharge, and semantic patch tooling remain absent; loop/decreases templates are runtime-erased and unresolved, and unreachable obligations are not proved. M1 completed as infeasible; M2-M5 remain gated unless it is reopened feasibly.
+The Wasm backend is available in builds configured with `SOL_ENABLE_WASM_BACKEND=ON`; its design and module interface are in #link("docs/wasm-backend.md")[docs/wasm-backend.md]. The module interface is not yet a stable ABI, and there is no Component Model integration. See #link("docs/feature-status.md")[the feature table] for support in each back end. Full public IR and SMT discharge remain absent; `invariant` and `decreases` are typed and retained but not checked at run time, and unreachable obligations are not proved.
 
-M1 evaluated an unvalidated capability-restricted hosted expense-policy candidate but could not establish an actual user, policy owner, protected held-out material, externally controlled verifier, or independent adjudicator. Existing projections and interpreter checks could support a feasibly reopened maintenance experiment without full IR or SMT. Safer or cheaper human/AI maintenance remains an unmeasured hypothesis, not a delivered benefit.
+An earlier plan for a maintenance experiment evaluated an unvalidated capability-restricted hosted expense-policy candidate but could not establish an actual user, policy owner, protected held-out material, externally controlled verifier, or independent adjudicator. Existing projections, interpreter checks, and contract tools could support a feasibly reopened experiment without full IR or SMT. Safer or cheaper human/AI maintenance remains an unmeasured hypothesis, not a delivered benefit.
 
 #pagebreak()
 #heading(level: 2, numbering: none)[Key Decisions]
@@ -198,7 +193,7 @@ Implemented decisions and longer-term proposals are distinguished below; the lat
   (1fr, 2.25fr),
   ([Area], [Decision]),
   (
-    ([Execution], [Reference interpreter and bounded provisional Wasm emission delivered; full hosted WebAssembly over frozen E6 remains the first production target. No Wasm host adapter or Component Model integration yet. Native output and a possible VM/REPL are deferred.]),
+    ([Execution], [Reference interpreter and a WebAssembly backend over the same typed IR delivered (`sol build`, `sol run --wasm`, `sol test --wasm`). No stable Wasm ABI or Component Model integration yet. Native output and a possible VM/REPL are deferred.]),
     ([Memory], [Affine ownership with inferred borrowing and lexical/explicit regions; ordinary code requires no tracing garbage collector.]),
     ([Types], [Nominal algebraic types, distinct/refined types, bounded generics and traits are implemented. Broader numerics/units and dependent relationships remain target design.]),
     ([Effects], [The target is general row polymorphism; the bootstrap implements closed normalized finite rows, one callback-inferred free-function row parameter, and exact capability-sensitive effects.]),
@@ -206,7 +201,7 @@ Implemented decisions and longer-term proposals are distinguished below; the lat
     ([Verification], [Typed templates, callable runtime CHECK, and direct refined construction are implemented. Loop/decreases/unreachable obligations remain unresolved; logical normalization, SMT, and proof discharge are future work. Pure does not mean total or proof-eligible.]),
     ([Concurrency], [Proposed structured tasks, cancellation, race-safe sharing, actors/channels, protocols, transactions, and workflows remain deferred.]),
     ([Metaprogramming], [Typed derives and semantic transforms remain proposed; unrestricted token macros are a non-goal.]),
-    ([AI interface], [Package-local top-level semantic IDs, diagnostics, and selected inspection projections are implemented. Full public IR, semantic patches, change reports, and the bounded M experiment remain proposals.]),
+    ([AI interface], [Package-local top-level semantic IDs, diagnostics, selected inspection projections, and the contract tools (`sol contracts`, `sol diff`, `sol show`, `sol patch`, `sol merge`, `sol merge-file`) are implemented. Full public IR, change reports, and the bounded maintenance experiment remain proposals.]),
     ([Compatibility], [Selected inspection schemas are versioned today. Schema evolution, API fingerprints/migrations, dependency-qualified identity, and FFI remain proposed.]),
   ),
 )
@@ -229,7 +224,7 @@ Sol treats these facts as language semantics. Inputs and outputs alone do not de
 
 == Product Vision
 
-The long-term vision spans ordinary services, systems tools, embedded control, libraries, and WebAssembly components without requiring formal-methods expertise. This is not the initial delivery scope. The evaluated hosted expense-policy candidate remains unvalidated, so no initial domain has been selected. A feasibly reopened M1 would select one capability-restricted hosted business-logic or validation component with an actual user and protected evaluation boundary. The same codebase should eventually permit stronger contracts and proofs incrementally; testing the maintenance thesis does not require implementing that whole vision.
+The long-term vision spans ordinary services, systems tools, embedded control, libraries, and WebAssembly components without requiring formal-methods expertise. This is not the initial delivery scope. The evaluated hosted expense-policy candidate remains unvalidated, so no initial domain has been selected. A feasibly reopened maintenance experiment would select one capability-restricted hosted business-logic or validation component with an actual user and protected evaluation boundary. The same codebase should eventually permit stronger contracts and proofs incrementally; testing the maintenance thesis does not require implementing that whole vision.
 
 The intended loop is: state intent and constraints; implement inside a narrow semantic envelope; compile to receive structured obligations; apply a semantic change; inspect a behavior-change report. The safe, reviewable path should be easier than the clever path.
 
@@ -304,7 +299,7 @@ The intended loop is: state intent and constraints; implement inside a narrow se
 
 == Target Users and Domains
 
-Long-term candidate domains include backend services, command-line tools, systems components, embedded and real-time control, security-sensitive libraries, data pipelines, and WebAssembly components. They impose different ecosystem and assurance requirements, so they are not simultaneous first-user commitments. If M1 is reopened feasibly, it must choose one hosted component and protected maintenance tasks rather than treating the current unvalidated candidate as selected or every missing language family as foundational.
+Long-term candidate domains include backend services, command-line tools, systems components, embedded and real-time control, security-sensitive libraries, data pipelines, and WebAssembly components. They impose different ecosystem and assurance requirements, so they are not simultaneous first-user commitments. If the maintenance experiment is reopened feasibly, it must choose one hosted component and protected maintenance tasks rather than treating the current unvalidated candidate as selected or every missing language family as foundational.
 
 The initial language is not optimized for browser UI frameworks, highly dynamic scripting, symbolic mathematics, or GPU kernels, though it should interoperate with them. A managed profile may improve desktop ergonomics later, but the baseline object model cannot depend on tracing collection.
 
@@ -457,7 +452,7 @@ The target uses a layered static type system. A decidable base provides nominal 
 
 #callout([USABILITY DECISION], [Routine syntax does not expose unrestricted full-spectrum dependent typing. Value-dependent constraints are admitted where obligations and tooling remain clear; advanced propositions stay in the proof sublanguage.])
 
-#status("IMPLEMENTED", [The bootstrap implements first-order type parameters on records, enums, distinct/refined declarations, and free functions plus one trailing effect-row parameter on free functions. Parameters are rigid declaration-owned identities while templates are checked. Built-in and user applications are invariant and canonically interned by constructor identity plus ordered exact arguments; `Option<T>` and `Result<T, E>` retain their exact one- and two-argument identities. Type positions require complete explicit application. Function calls use either all explicit type arguments or argument-only recursive structural inference; callback arguments infer the bounded effect parameter. Free-function type parameters may carry one inline trait bound, checked after inference and forwarded symbolically through bounded generic calls across modules. Reference execution carries substitutions and evidence; P2.2/P2.3 separately plan and materialize canonical monomorphic instances within the frozen finite closure. Defaults, variance, higher-kinded/lifetime/const parameters, multiple bounds, general effect constraints, generic capabilities/members, polymorphic recursion, and separately compiled dependency instantiation remain future work.])
+#status("IMPLEMENTED", [The bootstrap implements first-order type parameters on records, enums, distinct/refined declarations, and free functions plus one trailing effect-row parameter on free functions. Parameters are rigid declaration-owned identities while templates are checked. Built-in and user applications are invariant and canonically interned by constructor identity plus ordered exact arguments; `Option<T>` and `Result<T, E>` retain their exact one- and two-argument identities. Type positions require complete explicit application. Function calls use either all explicit type arguments or argument-only recursive structural inference; callback arguments infer the bounded effect parameter. Free-function type parameters may carry one inline trait bound, checked after inference and forwarded symbolically through bounded generic calls across modules. Reference execution carries substitutions and evidence; the Wasm backend monomorphizes generic callables and resolves trait calls statically. Defaults, variance, higher-kinded/lifetime/const parameters, multiple bounds, general effect constraints, generic capabilities/members, polymorphic recursion, and separately compiled dependency instantiation remain future work.])
 
 == Primitive Types
 
@@ -535,7 +530,7 @@ match nickname {
 
 == Generics, Traits, and Constraints
 
-Generics are reified in semantic metadata; the frozen production path plans canonical monomorphic instances before Wasm emission. Dictionaries or shared instantiations for other ABI/code-size policies remain longer-term options. Conformance is explicit and coherent; the broader package design proposes that a package implement a trait for a type only if it owns the trait or type.
+Generics are reified in semantic metadata; the Wasm backend emits one monomorphic instance per callable and concrete type-argument list. Dictionaries or shared instantiations for other ABI/code-size policies remain longer-term options. Conformance is explicit and coherent; the broader package design proposes that a package implement a trait for a type only if it owns the trait or type.
 
 #listing([Trait-bounded generic function.], ```sol
 trait Display {
@@ -755,7 +750,7 @@ effects { E memory.allocate<allocator> }
 
 Recursive private inference computes a least fixed point over call-graph strongly connected components. Formal capability arguments and `Self` effects substitute at calls, including aliases and mutual/self recursion. Explicit rows are modular boundaries but are checked against every performed effect.
 
-The bootstrap normal form distinguishes authority-free atoms, capability-parameter atoms, and member-relative `Self` atoms. Effect rows disclose behavior but do not grant permission. Exact unparameterized `panic` and `diverge` are the only compiler-defined authority-free atoms. Every other non-pure executable atom requires a lexical capability parameter, or `Self` on a capability member. Unparameterized resource effects and static-path authorities are rejected because the bootstrap has no package-global or runtime static authority root; importing a name never adds authority. Closed structural callback rows and inferred row arguments may contain only authority-free atoms because callback types cannot capture lexical capability provenance. E3 hosting implements exact root/member grants and preflight for its bounded profiles. Broader host wiring, allocator APIs, unsafe/FFI gates, package policy, and production sandbox enforcement remain future work; the target listings above assume those providers.
+The bootstrap normal form distinguishes authority-free atoms, capability-parameter atoms, and member-relative `Self` atoms. Effect rows disclose behavior but do not grant permission. Exact unparameterized `panic` and `diverge` are the only compiler-defined authority-free atoms. Every other non-pure executable atom requires a lexical capability parameter, or `Self` on a capability member. Unparameterized resource effects and static-path authorities are rejected because the bootstrap has no package-global or runtime static authority root; importing a name never adds authority. Closed structural callback rows and inferred row arguments may contain only authority-free atoms because callback types cannot capture lexical capability provenance. The trusted interpreter host implements exact root/member grants and preflight for its bounded profiles. Broader host wiring, allocator APIs, unsafe/FFI gates, package policy, and production sandbox enforcement remain future work; the target listings above assume those providers.
 
 == Capabilities
 
@@ -920,7 +915,7 @@ Conditions are newline- or comma-separated and clauses occur in canonical order:
 
 Contract calls are allowed only after their exact target effects are finalized and pure. This includes pure functions, pure capability operations, and closed pure callbacks. Effectful calls, `return`, `?`, and handlers are rejected in predicates.
 
-For this bootstrap rule, `pure` means an empty finalized observable-effect row, not totality, absence of runtime failure, or automatic proof eligibility. The predicate firewall additionally rejects mutation and forbidden control forms. Even accepted pure predicates may fail checked arithmetic or exhaust deterministic limits; proof eligibility would also require a supported logical fragment, termination reasoning, and explicit trusted assumptions. Contract and guard propagation remain rejected with `SOL-CONTRACT-002`; P2.6 adds no new source behavior.
+For this bootstrap rule, `pure` means an empty finalized observable-effect row, not totality, absence of runtime failure, or automatic proof eligibility. The predicate firewall additionally rejects mutation and forbidden control forms. Even accepted pure predicates may fail checked arithmetic or exhaust deterministic limits; proof eligibility would also require a supported logical fragment, termination reasoning, and explicit trusted assumptions. Contract and guard propagation remain rejected with `SOL-CONTRACT-002`.
 
 In ordinary postconditions, `result` has the declared return type. Outcome prefixes are available only on declarations returning `Result<T, E>`: a `success =>` condition binds `result: T`, while `failure =>` has no result binding. A prefixed condition on any other return type is rejected with `SOL-CONTRACT-005`. Each syntactic `old(expression)` creates its own typed entry-state snapshot, even if operands repeat. `old` is limited to postconditions; nested `old` and `old(result)` are rejected.
 
@@ -1002,7 +997,7 @@ let email: EmailAddress = validate EmailAddress(input)
 let packet_length: PacketLength = unsafe assume_refined(raw_length)
 ```)
 
-Callable runtime checks and direct refined construction are implemented in the reference interpreter, and P2.6 closes bounded predicate bodies for later backend input. The proposed recoverable `validate` API, safe base projection, `assume_refined`, and proof-directed fallback above are not implemented. Direct construction can report a runtime refinement failure; it is not a `Result`-returning validation API.
+Callable runtime checks and direct refined construction are implemented in the reference interpreter and the Wasm backend. The proposed recoverable `validate` API, safe base projection, `assume_refined`, and proof-directed fallback above are not implemented. Direct construction can report a runtime refinement failure; it is not a `Result`-returning validation API.
 
 == Specifications and Generated Tests
 
@@ -1232,7 +1227,7 @@ effects { console.write<console> } {
 
 The complete #link("tests/run_cli/console.sol")[console fixture] includes its module and capability declaration. From the repository root, the README's `./build/sol run tests/run_cli/console.sol` uses the reference interpreter; it prints `hello world` and a newline and exits 0.
 
-#status("IMPLEMENTED", [The parser accepts argumentless `@entry` and rejects arguments or duplicates on one declaration. Package HIR rejects non-function, private, bodyless, generic, open-effect, and package-duplicate entrypoints. Ordinary type checking admits only owned nongeneric root-capability parameters and exact `()` or `Int64` results; scalar commands have separate bounded admission. Canonical owning IR retains the marker and independently rejects forged duplicate or malformed entrypoint metadata. The opaque validated-IR API resolves the entrypoint and maps only successful correctly typed hosted results to exact process status. The E3/E4 host and `sol run` boundaries provide trusted capability injection, missing-entry application diagnostics, and runtime rendering; ordinary library compilation intentionally does not diagnose absence.])
+#status("IMPLEMENTED", [The parser accepts argumentless `@entry` and rejects arguments or duplicates on one declaration. Package HIR rejects non-function, private, bodyless, generic, open-effect, and package-duplicate entrypoints. Ordinary type checking admits only owned nongeneric root-capability parameters and exact `()` or `Int64` results; scalar commands have separate bounded admission. Canonical owning IR retains the marker and independently rejects forged duplicate or malformed entrypoint metadata. The opaque validated-IR API resolves the entrypoint and maps only successful correctly typed hosted results to exact process status. The trusted host and `sol run` boundaries provide trusted capability injection, missing-entry application diagnostics, and runtime rendering; ordinary library compilation intentionally does not diagnose absence.])
 
 == Trusted Interpreter Host Profile
 
@@ -1240,7 +1235,7 @@ Hosted application execution uses an explicit registry bound to one immutable va
 
 Safe host callbacks receive only borrowed ordered data arguments, an output value view, an interpreter-owned bounded failure buffer, and their registered context. They receive no `SolIr`, callable ID, root token, or private capability source. Host-backed members must be bodyless, closed, nongeneric, use one `Self`-rooted effect atom, have no `inout` parameter or result authority, and recursively use only `Int64`, `Bool`, `Text`, `()`, `Option`, and `Result`. Source-bodied capability members and lexical handlers remain ordinary Sol execution and need no host grant. A runtime operation without an exact root/member grant fails as an unbound operation rather than falling through to a broad callback.
 
-The minimal E3 conventions are:
+The minimal host conventions are:
 
 - `Console.write(Text) -> () effects { console.write<Self> }` for exact output bytes; no console input is provided.
 - `Arguments.count() -> Int64 effects { process.arguments.count<Self> }` and `Arguments.get(Int64) -> Option<Text> effects { process.arguments.get<Self> }` over an immutable host-supplied argument snapshot. Index zero is the first application argument, not an executable path.
@@ -1347,7 +1342,7 @@ effects { ffi.call<zlib> unsafe }
 
 == WebAssembly Components
 
-The longer-term Component Model proposal would provide interface-driven composition and capability-oriented hosting, mapping records, enums, results, options, resources, and worlds to canonical interfaces. The first production track instead targets core Wasm over the frozen E6 profile, with a bounded host adapter. The snapshot has bounded core-Wasm emission, but neither that adapter nor Component Model integration; effects disclose requirements, while explicit host grants supply authority.
+The longer-term Component Model proposal would provide interface-driven composition and capability-oriented hosting, mapping records, enums, results, options, resources, and worlds to canonical interfaces. The implemented backend instead targets core Wasm: host-provided capability operations are module imports, and `sol run --wasm` serves them with the same host profile as the interpreter. There is no Component Model integration; effects disclose requirements, while explicit host grants supply authority.
 
 == Runtime Profiles
 
@@ -1367,9 +1362,9 @@ The following profiles are long-term candidates, not implemented runtime modes o
 
 == ABI and Layout
 
-Internal P2 layout is experimental and unstable. The target `@repr(C)`, `@repr(transparent)`, and stable ABI annotations would opt into guarantees; these are not current source features. Future public native ABI packages would freeze layout, calling convention, panic policy, and allocator ownership and emit an ABI manifest.
+The Wasm backend's value representation is internal and unstable. The target `@repr(C)`, `@repr(transparent)`, and stable ABI annotations would opt into guarantees; these are not current source features. Future public native ABI packages would freeze layout, calling convention, panic policy, and allocator ownership and emit an ABI manifest.
 
-#status("FUTURE WORK", [Package manifests/dependencies and dependency-qualified identity, schema evolution tooling, compatibility reports, FFI, production WebAssembly backend breadth and runtime profiles/ABI, and ABI manifests remain absent. Opt-in `sol build` writes modules, but establishes no adapter or stable artifact contract or ABI. Executable owning IR, package-local stable top-level IDs, selected versioned inspection schemas, and experimental P2 representation/layout are already implemented; internal layouts do not establish a public ABI.])
+#status("FUTURE WORK", [Package manifests/dependencies and dependency-qualified identity, schema evolution tooling, compatibility reports, FFI, a stable WebAssembly ABI and runtime profiles, and ABI manifests remain absent. `sol build` writes modules whose interface is documented in #link("docs/wasm-backend.md")[docs/wasm-backend.md] but not stable. Executable owning IR, package-local stable top-level IDs, and selected versioned inspection schemas are already implemented; the backend's internal value representation does not establish a public ABI.])
 
 = AI-Native Development and Semantic Editing
 
@@ -1477,11 +1472,11 @@ A tool requests a bounded bundle of declarations, signatures, intent, contracts,
 - Omitted context is recorded so unsupported assumptions are visible.
 - Generated edits cite subjects/base hashes for safe replay or rejection.
 
-For the bounded M2 proposal, callers/callees mean only known available checked edges,
+For the bounded context-packet proposal, callers/callees mean only known available checked edges,
 authority means checked lexical authority roots, and candidate test associations are
 heuristics. Packets record provenance, inclusion reasons, omissions, and explicit
 unknowns; they do not claim complete reachability, global minimality, authoritative
-test relevance, or business authorization. M3 likewise reports only conservative
+test relevance, or business authorization. Snapshot comparison likewise reports only conservative
 known call-edge and authority deltas. It assigns stronger/weaker contract direction
 only to a precisely supported structural subset and otherwise reports changed or
 unknown.
@@ -1493,7 +1488,7 @@ existing semantic graph, patch, delta, context, and later reproducible-build out
 It references or embeds those outputs and records their execution; it is not a second
 semantic graph, delta engine, context packet, patch format, or build system.
 
-The bounded M4 slice is narrower: an independently controlled verifier evaluates
+The bounded verified-edit proposal is narrower: an independently controlled verifier evaluates
 checked base and candidate snapshots against protected external change intent,
 baseline, tests, policy, and verifier inputs that the builder cannot modify. It emits
 an unsigned deterministic content-addressed local record containing source identities,
@@ -1526,7 +1521,7 @@ function billing.transfer.transfer {
 }
 ```)
 
-#status("FUTURE WORK", [Intent declarations, patches, context bundles, change reports, change-evidence envelopes/attestations, policy gates, and full canonical serialized Sol IR are target design. Selected versioned syntax/HIR/type/effect/contract/diagnostic projections are implemented, but exclude raw owning IR, MIR, deserialization, complete fact coverage, and cache-key suitability. Small proposed tools can use these projections with explicit omissions rather than making the full graph a prerequisite.])
+#status("FUTURE WORK", [Intent declarations, patches, context bundles, change reports, change-evidence envelopes/attestations, policy gates, and full canonical serialized Sol IR are target design. Selected versioned syntax/HIR/type/effect/contract/diagnostic projections are implemented, but exclude raw owning IR, deserialization, complete fact coverage, and cache-key suitability. Small proposed tools can use these projections with explicit omissions rather than making the full graph a prerequisite.])
 
 = Compiler Architecture, Toolchain, and Developer Experience
 
@@ -1554,14 +1549,14 @@ The target compiler consists of deterministic cacheable stages. Parsing produces
     #v(6pt)
     #grid(
       columns: (1fr, auto, 1fr, auto, 1fr), align: center,
-      block(inset: 7pt, fill: pale-green, radius: 3pt)[P1 MIR + Complete P2 Owner], [->],
-      block(inset: 7pt, fill: pale-green, radius: 3pt)[P3 Target-independent Owner], [->],
-      block(inset: 7pt, fill: pale-green, radius: 3pt)[Bounded Wasm Emission],
+      block(inset: 7pt, fill: pale-green, radius: 3pt)[Monomorphized Wasm Emission], [->],
+      block(inset: 7pt, fill: pale-green, radius: 3pt)[Binaryen Module], [->],
+      block(inset: 7pt, fill: pale-green, radius: 3pt)[`sol build` / Wasmtime Execution],
     )
     #v(7pt)
-    #block(inset: 7pt, fill: pale-blue, radius: 3pt)[Proposed: Trusted Wasm Adapter + Reproducible Build]
+    #block(inset: 7pt, fill: pale-blue, radius: 3pt)[Proposed: Stable Wasm ABI + Reproducible Build]
     #v(7pt)
-    #text(size: 7.5pt, fill: blue)[Green: bounded implemented stages, not full E6 Wasm; blue: proposed. P1-P3 owners are separate from interpreter execution. Full public IR and solver workers remain proposed.]
+    #text(size: 7.5pt, fill: blue)[Green: implemented stages; blue: proposed. The interpreter and the Wasm backend execute the same typed IR. Full public IR and solver workers remain proposed.]
   ],
 )
 
@@ -1595,7 +1590,7 @@ An MLIR-inspired multilevel approach can preserve Sol operations until semantics
   (1fr, 2fr),
   ([Backend], [Role]),
   (
-    ([WebAssembly], [First production target. The opt-in Binaryen 129/Wasmtime 49.0.1 toolchain exposes bounded scalar and explicit represented emission. Outputs are import-free and provisional; broader support, a trusted adapter and reproducible `sol build` remain open. No Component Model dependency.]),
+    ([WebAssembly], [First production target. The opt-in Binaryen 129/Wasmtime 49.0.1 backend compiles every program the interpreter runs; host-provided capability operations are imports. A stable ABI and a reproducible build remain open. No Component Model dependency.]),
     ([LLVM], [Possible later optimizing native AOT and link-time optimization; not selected as the first delivered backend.]),
     ([Cranelift], [Possible later fast development/JIT option; not an active parallel backend track.]),
     ([C], [Possible later debug/integration output; the compiler's C17 implementation is not a C-emitting backend.]),
@@ -1627,13 +1622,13 @@ sol audit --unsafe --capabilities --proofs
 sol patch apply change.solpatch
 ```)
 
-The target commands above are illustrative, not a supported CLI inventory or frozen target-option syntax. The implemented commands are `check`, `test`, `run`, `effects`, `inspect`, `fmt`, and `build`; `run` uses the reference interpreter with exact hosting and CHECK contracts. Native and component build spellings describe deferred ambitions, not the Wasm emission interface.
+The target commands above are illustrative, not a supported CLI inventory or frozen target-option syntax. The implemented commands are `check`, `test`, `run`, `effects`, `inspect`, `fmt`, `build`, and the contract tools `contracts`, `diff`, `show`, `patch`, `merge`, and `merge-file`; `run` uses the reference interpreter with exact hosting and CHECK contracts. Native and component build spellings describe deferred ambitions, not the Wasm emission interface.
 
 The bootstrap implements `sol check`, `sol test`, `sol run`, `sol effects`, `sol inspect`, `sol fmt`, and, with the backend enabled, `sol build`. Testing accepts one file or recursively discovered directory package and executes authored Boolean units deterministically. Application execution uses the exact hosting and CHECK policy in Section 8. Formatting accepts one file or package; `--check` reports noncanonical files and `--stdout` formats one file without writing. Effect inspection compiles the same bounded package, then deterministically reports normalized callable rows, lexical authority, and source-ordered direct, capability, method, and callback call sites from owning typed IR. Dynamic callbacks and forwarded generic method evidence remain explicitly unresolved; this bounded command result is not a stable serialization of compiler schemas or internal IR.
 
 For compilation to WebAssembly, `sol build <package> -o <out.wasm>` writes a module, and `sol run --wasm` and `sol test --wasm` execute through it. The backend is off by default; setup is in #link("docs/wasm-toolchain.md")[the toolchain guide]. The complete #link("examples/wasm_account/README.md")[account example] builds a two-input function and calls it repeatedly from Node; its host owns balances and commits only successful results. Its `old(balance)` postcondition and failure reporting demonstrate this case, not a production account or capability adapter.
 
-The supported scalar contracts include a call-free two-input entry pairing `requires { x >= 0 }` with `ensures { result >= old(x) }`; `x` is captured only after the precondition passes. This does not implement the proposed pair of a two-comparison compound precondition with a literal-result postcondition. Contracted `inout` has a separate bounded MIR/evaluator slice (one internal `inout Int64` formal, Unit result, no snapshots, whole owned caller local, success-only writeback), but no public Wasm contracted `inout` support.
+The backend checks contracts as the interpreter does: `requires` on entry, `old(...)` snapshots after the preconditions pass, `ensures` on every normal exit, including for `inout` parameters, and refinement predicates at construction.
 
 `sol inspect` emits one compact outer `sol.inspection` version-3 object after successful compilation. Syntax and types are artifact version 3, while HIR, effects, contracts, and diagnostics remain version 1. Syntax v3 exposes recursive pattern and match-arm catalogs plus match ownership; types v3 exposes per-pattern types and variant, field, tuple-ordinal, and child relationships, backed by snapshot-local variant and field catalogs. Artifacts preserve original source bytes through base64, package-relative paths and file-local byte spans, package-local stable top-level semantic IDs, tagged facts, and explicitly snapshot-local dense references. They exclude C layouts, pointers, capacities, native sentinels, enumeration numbers, and internal IR. Versions 1 and 2 remain historical; version 3's schema and documentation govern current compatibility. Failures retain the diagnostic and CLI-error JSON envelopes. Inspection construction failures write no partial successful envelope; output transport can truncate a constructed envelope and returns status 1.
 
@@ -1736,13 +1731,13 @@ Runtime reflection is opt-in package metadata and cannot bypass invariants. Dese
 
 Begin with a deliberately small core proving interactions among canonical syntax, algebraic types, ownership, effects, contracts, semantic identities, and diagnostics. Simultaneously building full proof automation, workflows, native targets, and an ecosystem would obscure core coherence.
 
-E1-E6 established the bounded frontend/interpreter application core, and P1 through P2.6 were complete at the September 9 baseline `6ec4ba9`. By `fbcc776`, P2 and P3 are complete for frozen E6, P4.1-P4.3 and bounded P4.4 slices have shipped, and P4 remains open. The represented unary enum/match slice is shipped; the proposed compound-precondition plus literal-postcondition pair and public contracted `inout` are not. P4.5's trusted host adapter and E6 Wasm execution, and P5's reproducible build, remain proposed. Language breadth remains frozen.
+The bootstrap front end, owning typed IR, and reference interpreter established the executable core. The WebAssembly backend compiles the same IR and matches the interpreter's output on the program corpus, the examples, and the conformance application; it replaced an earlier experimental pipeline built on a separate mid-level IR, which has been removed. Next on the plan are the Binaryen optimizer, the data layer, and trustworthy contracts. Language breadth otherwise remains deliberately small.
 
-#link("TODO.md")[TODO.md] is a roadmap with navigation to the external execution cursor, not a competing live cursor. M1 recorded its infeasibility blocker, and M2-M5 remain gated unless M1 is reopened and completed feasibly. Closures, collections, user resources/allocators, unsafe, C FFI, manifests/dependencies, full public IR, concurrency, and broader handlers are not implicit P3-P5 requirements.
+#link("ROADMAP.md")[ROADMAP.md] is the project plan and records its status; this manual does not. Closures, user resources/allocators, unsafe, C FFI, full public IR, concurrency, and broader handlers are not on the current plan.
 
 == Executable Bootstrap Baseline
 
-The September 9, 2026 snapshot of `6ec4ba9` provides the following. This is a documentation summary, not a fresh validation report; detailed compatibility boundaries are in #link("docs/compiler-status.md")[compiler status].
+The bootstrap provides the following. This is a documentation summary, not a validation report; #link("docs/feature-status.md")[the feature table] lists support in each back end.
 
 - Lossless lexing, recovering parsing for core declarations/contracts/body expressions, arena syntax, deterministic package-session definition IDs, lexical and explicit multi-file module/import HIR resolution, and source-aware human/JSON diagnostics.
 - Token-preserving syntax formatting with canonical whitespace, checked parse/token preservation, byte idempotence, and transactional package rewrites.
@@ -1771,131 +1766,65 @@ The September 9, 2026 snapshot of `6ec4ba9` provides the following. This is a do
 - Structural tuple expressions, types, and recursive patterns of arity 2 through 16; static numeric projection places; recursive equality, Copy/affine ownership, partial moves, authority provenance, owning IR, interpreter values, and inspection-v3 projections.
 - One canonical three-module executable-core conformance application that passes formatter check, compilation, authored tests, effect inspection, inspection-v3 projection, and hosted execution while jointly exercising imports, stable identity, data types, generics/traits, recursive matching, ownership/mutation/cleanup, typed errors, configured runtime failure/unwind, contracts/refinements, and standard capabilities.
 
-=== Production Internals: P1 through P3.6
+=== WebAssembly Backend
 
-#status("IMPLEMENTED", [These separate unstable owners cover the frozen E6 closure, not every form executable by the reference interpreter. They are compiler-internal, not the production compilation session/CLI or public serialization. P3.1 is an executable target-independent compiler contract, not language-surface semantics, a physical ABI or a backend. Builds are bounded and transactional, with independent validation and buffered deterministic rendering.])
+#status("IMPLEMENTED", [The backend compiles the typed IR that the reference interpreter executes and mirrors the interpreter construct by construct; the interpreter defines the semantics. Generic callables are monomorphized, trait calls are resolved statically from the dispatch evidence in the IR, and every Sol value is one Wasm `i64`. A module exports its entry point (for `sol test --wasm`, every authored test), its linear memory, an allocator, and the globals through which a runtime failure is reported before the module traps; capability operations served by the host are imports. Contracts and refinement predicates are checked as in the interpreter. `--max-steps` is enforced with engine fuel, so step-limit failures are not comparable between back ends. #link("docs/wasm-backend.md")[docs/wasm-backend.md] describes the design and the module interface, which is not yet a stable ABI.])
 
-The checkpoint-specific censuses and test results below are historical evidence, not fresh validation of `fbcc776`.
+=== Contract Tools
 
-#spec-table(
-  (0.65fr, 2.65fr),
-  ([Complete], [Bounded owner]),
-  (
-    ([P1], [Callable-scoped target-neutral CFG MIR for every bodyful E6 callable: SSA/block parameters, explicit storage and affine moves/borrows, projected/partial-move paths, calls and normal-only writeback, loops, propagation, constructors/refinements, matches/guards, contracts, exact handlers, generic/effect/evidence metadata, and cleanup on every exit. Independent dominance/SSA and affine-value validation, canonical internal rendering, and a bounded evaluator/trace are present.]),
-    ([P2.1], [A symbolic program owner discovers deterministic entry/test/fixture closures, caches bodyful MIR templates, and records approved bodyless capability imports, specialization demands, and callable/provider references. It does not itself specialize or choose layout.]),
-    ([P2.2], [Canonical monomorphic plans intern callable instances, concrete types/effects, receiver/type arguments, dispatch evidence, typed imports, and complete substitutions. Identical recursion deduplicates; expanding generic recursion and exhausted budgets reject transactionally.]),
-    ([P2.3], [Concrete materialization owns specialized signatures, types, locals, places, values, blocks, terminators, edges, effects, bindings, and handler frames. Executable dispatch has no generic parameters, effect tails, or forwarded evidence; symbolic clones remain authentication-only. Concrete SSA, affine dataflow, cleanup, contracts, and closure are independently revalidated.]),
-    ([P2.4], [Canonical target-neutral recipes cover primitives, aggregates/sums, distinct/refined wrappers, functions, and capabilities; source-order fields/variants, explicit semantic tags, inhabited/zero-size/Copy/drop classifications, and exact callable producers. Reachable open enums reject. This owner selects no byte layout or ABI.]),
-    ([P2.5], [Explicit target descriptors select checked sizes, alignment, padding, source-order field offsets, u32 sum tags/payloads, projection maps, and text/callable/capability objects. Pointer widths 4/8 are supported; the initial Wasm32 descriptor is little-endian. Nonzero inhabited aggregates use uniform indirect storage; wrappers follow backing layout. Independent layout validation rejects overflow, incomplete reconstruction, and borrowed aliases.]),
-    ([P2.6], [Representation-aware plans close accesses, construction and capability inheritance, recursive pattern tests/extractions, Option/Result propagation, checked arithmetic/equality, snapshots, callable producers, and handler bindings. Synthetic predicate CFGs and approved import-contract envelopes complete the source-independent executable boundary; source IDs are authenticated provenance only. Loop proof obligations remain runtime-erased.]),
-    ([P2.7], [A separate `SolMirLinkage` owner follows operations. Stable versioned ASCII `sol.i1` internal and `sol.e1` entry symbols derive from semantic identity plus full SHA-256 canonical structural instance keys. It resolves every binding internally or to an approved typed host requirement, assigns abstract whole-program function-table identities, records typed symbolic ABI-neutral runtime recipe requirements, rejects collisions, and independently validates bounded transactional canonical output. It does not select runtime ABI, Wasm names/indices/encoding, or wrappers/adapters.]),
-    ([P2.8], [`SolMirConcreteProgram` embeds and owns program, plan, materialization, representation, layout, operations, and linkage while borrowing immutable `SolIr`. The address-stable, non-copyable owner builds transactionally under nested stage limits with exact outcome mapping, then independently validates predecessor links, transitive stages, finite concrete and executable closure, cross-stage censuses, and anti-aliasing. Its versionless canonical renderer buffers all stages and complete supplements before one output write.]),
-    ([P3.1], [A separate `SolMirRuntimeConventions` owner borrows the immutable completed P2 program and freezes receiver-first internal/host/function-recipe signatures; direct internal/host and indirect abstract-table calls; owned/shared/exclusive outcome rules; VALUE/UNIT/NEVER results; normal-only writeback; entry invocation and E2 exit mapping; collision-checked SHA-256 host/recipe-operation identities and symbols; and canonical failure sites with code masks. Transactional construction, reconstructive validation, exact resources, anti-aliasing, and buffered rendering are independent of a physical ABI or Wasm indices.]),
-    ([P3.2b], [`SolMirRuntimeValues` owns same-ID operation-demand records and target-parameterized allocation plans while borrowing P3.1 conventions. NONE plans are canonical; fixed aggregate and Text-header plans copy authenticated P2 layout bytes/alignment. An O(1), allocation-free, non-mutating checker computes outer-object and optional positive Text-payload demand against checked cumulative request/byte quotas, mapping only success, allocation-limit, and reserved physical-allocation failure to existing P3.1 codes. E6 Wasm32 has eight fixed plans totaling 92 bytes, one 8-byte/4-aligned Text header, and twelve NONE plans. No physical allocation, pointer storage, ownership traversal, or operation execution is selected.]),
-    ([P3.2c], [`SolMirRuntimeValues` additionally owns same-ID static descriptive ownership plans, sum-variant descriptors, and 12 owned edges, with producer-specific captured-receiver edges where applicable. It freezes exclusive ownership, zero-allocation root/projected moves with exact hole/repair semantics, and deterministic depth-first postorder drops. Construction and reconstructive validation are bounded, transactional, and fully anti-aliased; canonical rendering is stable and producer-sensitive without paths or raw IDs. E6 has 21 plans, 9 variants, 12 edges, 3,360 owned bytes, build work 253, and validation work 73,654,894. Test-only model coverage plus the full Debug suite and focused ASan passed. This selects no physical runtime values, executor, storage, allocation, copy/equality/host transfer, cleanup-edge lowering, or failure sites.]),
-    ([P3.2d], [`SolMirRuntimeValues` additionally owns 21 static same-ID copy plans: unreachable 1, forbidden 7, trivial 3, Text 1, product 3, sum 5, and wrapper 1. Test-modeled bounded preflight, private staging, single publication, and postorder rollback specify transactional deep copy with no partially published destination; cumulative successful allocation quota charges are not refunded on rollback. E6 uses 3,696 owned bytes, build work 275, validation work 73,654,915, and 10 demanded copy imports; prior censuses are unchanged. The full Debug suite passed 50/50 and focused ASan passed. This selects no production copy executor, storage, allocator, or new failure sites.]),
-    ([P3.2e], [`SolMirRuntimeValues` additionally owns 21 static same-ID equality plans: unreachable 1, forbidden 7, trivial 3, Text 1, product 3, sum 5, and wrapper 1. Independent validation completes before a compare is permitted; the bounded test model recursively compares represented values without allocation. The five demanded equal imports are unchanged.]),
-    ([P3.2f], [`SolMirRuntimeValues` additionally owns 21 static E3 host-result plans: unreachable 1, forbidden 14, one each for `Int64`, `Bool`, `Text`, and `Unit`, Option 2, and Result 0, covering four host requirements. Test-modeled checked borrowed-view-to-fresh-owned transfer performs full shape preflight and checker-composed quotas before private staging, postorder rollback, nonrefunded successful quota charges, and single publication. E6 uses 4,432 owned bytes, build scratch 94, build work 357, validation scratch 584,692,564, and validation work 73,655,017; prior counts are unchanged. The full Debug suite passed 50/50 and focused ASan passed. P3.2a-P3.2f collectively define and test-model allocation, ownership, move/drop, copy, equality, and host-result transfer, not production execution. This selects no production executor, adapter, authority handling, or failure sites.]),
-    ([P3.3], [`SolMirRuntimeCleanup` borrows immutable P3.1 conventions and P3.2 values to own five static arenas: events, ordered actions, transitions, drop paths, and sites. It replays P1/P2 CFG cleanup/drop paths and executable lexical scope markers, with narrowly sound immediate callable-field hole repair; actions order writeback, contract gates, temporary/place drops, scope/region exits, snapshot/parameter drops, and final propagation. Sites retain exact inherited P3.1 provenance; supplemental sites cover only uncovered allocation/resource producers. Producing panic/host detail survives cleanup; an authenticated later contract failure is suppressed and the first failure remains primary. E6 has 368 events, 622 actions, 452 transitions, 262 drop paths, 44 sites, 121792 owned bytes, build/validation scratch 246744 each, build work 72327, and validation work 54643. Test-only modeling adds no cleanup executor or backend; full Debug passed 51/51 and focused ASan passed.]),
-    ([P3.4], [`SolMirRuntimeHostAbi` borrows authenticated immutable P3.1 conventions, P3.2 values, and P3.3 cleanup policy. It statically reconstructs exact P2 `ROOT_SOURCE`, `BASE_SOURCE`, and `PRIVATE_SOURCE` construction lineage; roots remain distinct and private sources never cross the safe boundary. The frozen exact-source correction rejects derived-for-private-source substitution and leaves `PRIVATE_SOURCE` construction source-unreachable. The sealed E3 surface is exactly `Console.write(Text) -> Unit`, `Arguments.count() -> Int64`, `Arguments.get(Int64) -> Option<Text>`, and `Configuration.read(Text) -> Option<Text>`, retaining exact P3.1 imports/identities/symbols, root-specific requirements/grants, and E3 formal/shape closure. Authenticated sealed preflight is pure, allocation-free, and non-mutating. A separate bounded test model uses P3.2f fresh-owned transfer and P3.3 first-failure selection only; no adapter, tokens, or execution is added. E6 has 3 capability plans, 3 roots, 4 operations, 3 arguments, 3 formals, 3 shapes, 0 shape cases, 5 requirements, 4 grants, 1816 owned bytes, build scratch/work 185/27868, and validation scratch/work 77/15916. Final Debug and ASan/UBSan validation each passed 52/52.]),
-    ([P3.5], [`SolMirRuntimeHandlerAbi` borrows authenticated immutable P3.1 conventions, P3.2 values, P3.3 cleanup, and P3.4 host ABI. The narrow `c6c6041` prerequisite permits only internally lowered bodyful root-capability members with receiver-first signatures/contracts; derived/private-source bodyful members remain unsupported and bodyless members remain imports. Same-ID frame plans retain exact source operation/root/closed effect, provider place/value/internal operation/receiver-first signature, lexical parent, and complete P2 marker/P3.3 cleanup-exit pairing. Test-only caller-owned activation storage selects only exact operation/root/effect matches, hides the matched-plus-younger suffix during provider invocation, and restores it exactly in LIFO order on success or failure, including nested older-provider invocation under an already hidden suffix. It adds no executor, adapter, storage ownership, tokens, backend, or execution. Focused census: 7 frames, 14 markers, 8 cleanup exits, 29 marker references, depth 7, test work 7, 2152 owned bytes, build scratch/work 56/7809, validation scratch/work 56/15296; empty E6 has all counts/storage/scratch zero, build work 22, validation work 6358. Final Debug and ASan/UBSan each passed 53/53.]),
-    ([P3.6], [`SolMirRuntimeLoweredProgram` is a separate address-stable backend-independent owner borrowing authenticated P3.1-P3.5/P2 owners. Typed same-ID complete-graph joins cover image/predicate CFG and semantic operations; P3.1 calls/signatures/imports/failures; P3.2 recipe/value demands; P3.3 cleanup/failure; P3.4 requirements/distinct root grants/incidence; and P3.5 frames/exits. An independent hostile validator proves full transitive anti-aliasing. Draft-first build, validation, and rendering have exact limits; rendering validates first, buffers the complete typed semantic canonical form, and performs one caller-visible write. E6: image 471/65/64/64/64/65; predicate 4/6/4/0/0/0/4; semantic/calls/signatures/imports 75/12/12/48; recipes/value/demands 20/20/295; cleanup 1426; host 5/4/5; handlers 0/0/0; owned/build-scratch/build-work/validation-scratch/validation-work/render-bytes/render-scratch 481520/482098/1175568/5466/842837/11195392/11216232. `p35` is 198/16/10/10/10/16 image, zero predicate, semantic/calls/signatures/imports 28/5/7/10, recipes/value/demands 7/7/54, cleanup 401, host 0/0/0, handlers 7/14/8, and resources 140960/141174/304979/1616/250947/3310592/3316032; `p35_reordered` has validation work 253227 from authenticated borrowed path text while canonical bytes remain path-independent. Generic, copy, and indirect conformance fixtures pass; final Debug and ASan/UBSan each passed 54/54. It adds no executor, physical ABI, Wasm, adapter, allocator implementation, CLI/build artifact, or tokens.]),
-  ),
-)
-
-=== P4.2 Internal Scalar Wasm Emission
-
-The following records the historical P4.2 checkpoint, not the complete `fbcc776` CLI surface; later bounded contracts and public output writes are described above.
-
-#status("IMPLEMENTED", [P4.2 is an internal opt-in Binaryen 129/Wasmtime 49.0.1 emitter that consumes authenticated P3.6 whole scalar direct-call closures. It covers `Int64`, `Bool`, and Unit constants/parameters, SSA/block parameters and parallel edges, whole-local/temporary lifetime, arbitrary CFG dispatch and loops, infallible and checked unary/binary/compound operations without Wasm traps, direct ordinary internal owned-scalar calls, VALUE/Unit normal/failure dispatch, and returns. Exact P2 `sol.i1` definitions remain internal. Only exact P2 `sol.e1` functions are externally callable exports; no `sol.i1` function exports exist. The module additionally exports exactly two explicitly unstable mutable diagnostic globals for private packet observation, not as a stable/public ABI. A private entry wrapper resets those globals once. Canonical provenance is package-relative `sol.p42.provenance.v1`; nested leaf packet code/site survives callers. Cycles and chains over 64 reject statically; no runtime depth code-7 emission occurs (P4.4 owns runtime checks). The P3.3 `LOCAL_OR_PENDING` prerequisite applies only to ordinary image direct-function `INVOKE`, excluding host, indirect, capability, and predicate calls. This is private provisional scalar lowering, not a stable/public physical ABI, adapter, or E6 Wasm execution.])
-
-The representative nested-overflow usage, ordered as `(functions, blocks, edges, values, locals, generated nodes, provenance records, work bytes, scratch bytes, owned bytes, output bytes)`, is `(4, 7, 4, 7, 13, 146, 7, 4115, 1703, 1703, 1504)`, with SHA-256 `6a75a3627de544741885fcd12aad0ef27237e9d7d9f3c616f8ceb181f115ddb4`. Exact backend limits have exact, one-below, and partial-zero coverage, including backend-owned allocation sweeps/rollback. Binaryen/Wasmtime private allocations are outside quotas; serialized bytes are metered. Historical Darwin arm64 verification and its qualifications are recorded in #link("docs/wasm-toolchain.md")[the toolchain guide]; no fresh run is claimed here. P4.2 preceded P4.3 and later bounded P4.4 slices. General runtime checks, cleanup and handler work remain open in P4.4; P4.5 retains the host adapter and E6 execution; P5 retains reproducible artifacts and `sol build`.
-
-=== P4.3 Internal Represented Wasm Emission
-
-This is the historical P4.3 internal checkpoint; the explicit public represented CLI and its later unary enum/match slice are described above.
-
-#status("IMPLEMENTED", [P4.3 is a private opt-in Binaryen 129/Wasmtime 49.0.1 Wasm32 represented emitter over authenticated P3.6 with canonical package-relative provenance `sol.p43.provenance.v1`. It covers bounded Text; finite fixed products/tuples, sums, distinct wrappers, and Unit fields; constructors/projections; deep copy, equality, and logical cleanup; guard-free total patterns and Copy extraction; Option/Result propagation; a private sentinel `funcref` table with exact unbound internal callbacks; whole-local scalar `inout` callback normal-only writeback; immediate shared/exclusive `Int64` methods; and exact callable-plus-Text product projected moves, conditional holes, repair/reopen, intact whole-root moves, and hole-aware cleanup. Deterministic bump memory, exact runtime request/byte quotas, code 5 resource failure before code 4 physical allocation failure with canonical supplemental sites, exact resource/fault rollback, deterministic module validation, bounded/capped raw parsing, and source-backed mutations are included. Bound stored trait-method values remain intentionally unsupported by the language immediate-method rule; broader represented shapes and callable signatures fail closed. This remains a private provisional convention, not a stable public ABI, host/capability adapter, or E6 Wasm execution.])
-
-Historical Darwin arm64 validation and its qualifications are recorded in #link("docs/wasm-toolchain.md")[the toolchain guide]; this revision claims no fresh validation. P4.4 has since shipped bounded slices but still owns remaining runtime-check, cleanup and handler work; P4.5 owns host adapter/E6; P5 owns reproducible artifacts and `sol build`.
-
-=== Predicate Bodies and Finite Closure
-
-P2.6b2 completes rich immutable predicate CFGs, replacing the earlier scalar-only checkpoint. Bodies support scalar/Text/Unit constants, direct contextual inputs, checked operations, short-circuit and conditional control, exact calls and function/bound-operation values under purity and finite-closure rules, aggregate/tuple/sum/wrapper/refined construction, recursive matches/guards/bindings, immutable blocks/locals, and nested refinement body references. There is no `UNRESOLVED_BODY` state. Instance and approved import contexts share this bounded vocabulary; import-owned requires/snapshots/ensures use envelope-local snapshot slots, not fake callable CFG coordinates. Contract/guard propagation remains rejected by `SOL-CONTRACT-002`; malformed propagation records are validated and rejected, not a newly lowerable source form.
-
-At the P2.6 checkpoint, ordinary and predicate callback sites required a direct static definition or bound-operation callee. P1 then could not materialize ordinary first-class static callback forms, so ordinary body callbacks and dynamic, conditional, or aliased producers rejected at the program boundary. Static callable-value references in pure predicates were supported within the finite plan. By `fbcc776`, bounded represented emission supports exact unbound internal callbacks, including the local function value in #link("tests/conformance/p43_callback_one/main.sol")[the `p43_callback_one` fixture]; broader callable signatures and bound stored trait-method values remain unsupported. Contextless generic, receiver, and effect-polymorphic roots reject; trait evidence must come from compatible concrete incoming contexts. Reachable bodyful capability closures are not made production-lowerable merely because the interpreter executes them.
-
-At the P2.6 checkpoint, callable MIR contract envelopes were bounded: contracted generic/effect-parameter and exclusive forms, plus fallible/projected snapshots, rejected transactionally. Supported snapshots were direct unprojected `Int64`, `Bool`, or Unit locals. A later bounded internal contracted `inout` MIR/evaluator slice is described above; it does not add public Wasm support. Approved bodyless import contracts are separately closed by P2.6 and are not globally unsupported. The independent P1 evaluator still uses a bounded pure source-obligation evaluator; it is not the P2.6 source-independent operation owner. Its MIR-vs-owning-IR comparisons cover results/failure spans, host behavior, and cleanup, not future interpreter/Wasm conformance.
-
-Within `SolMirConcreteProgram`, the lifetime chain is linkage -> operations -> layout -> representation -> materialization -> plan -> program -> immutable `SolIr`. Embedded predecessor links make the owner address-stable and non-copyable; only `SolIr` remains borrowed. `SolMirLinkage` exposes `sol_mir_linkage_init`, `sol_mir_linkage_free`, `sol_mir_linkage_default_limits`, `sol_mir_linkage_build`, `sol_mir_linkage_validate`, and `sol_mir_linkage_render`. The concrete-owner API analogously initializes, frees, supplies default nested limits, builds, validates, and renders. Concrete rendering excludes source paths, pointer values, capacities, and allocator artifacts, but retains canonical source ordinals and dense IDs where graph or provenance requires them. Linkage rendering separately excludes source ordinals and unstable dense IDs. Table IDs are abstract whole-program identities, and host/runtime requirements are typed, symbolic, and ABI-neutral. Validators authenticate executable fields, CFG/SSA/type/ownership relations, provenance, and resource censuses; trusted mutable C owners are not arbitrary-pointer recovery APIs or public formats.
-
-Baseline evidence includes all 14 bodyful E6 callables and four approved imports in the all-roots closure. The layout census has 21 types, 11 fields, nine variants, and five projections. E6's four single-block predicate bodies describe that fixture, not a restriction on P2.6b2 or a count of the compiler suite. The P2.8 all-roots test freezes complete counts/usages across every P2 stage, concrete generic and trait instances, three contract predicates plus one refinement predicate, four hosted imports, every bodyful callable, and complete instruction, terminator, failure, and cleanup closure. It also covers repeated independent lowering, reversed roots/approvals, relocated paths, differing sufficient limits, malformed owners/links/aliases/slices, resource outcomes, unsupported closure, and collision. Approved validation reported the full Werror suite and the full AppleClang ASan/UBSan suite each passing 48/48 on macOS; `git diff --check` passed. Deterministic allocator fault injection and an aggregate expanding-recursion fixture remain test gaps, not unsupported behavior. E6 conformance is not usability evidence or proof of maintenance advantage.
-
-=== P3.1 Runtime Conventions
-
-`SolMirRuntimeConventions` independently owns signatures, slots, calls, operands, writebacks, entries, imports, and failure sites while borrowing an authenticated immutable `SolMirConcreteProgram`. Receivers precede parameters. Owned values are consumed on normal and failure outcomes; shared borrows end on either outcome; exclusive values copy in and write back in receiver/formal order only on normal completion. VALUE carries a normal payload, UNIT has a normal edge without a payload, and NEVER has no normal edge. Direct internal/host and indirect abstract-table targets preserve P2 identities without selecting addresses or Wasm indices.
-
-Stable `sol.h1` host and `sol.r1` create/copy/drop/equal/bound-environment recipe-operation identities and symbols use full SHA-256 inputs derived from exact P2 requirements; construction and validation independently check identity and symbol collisions. P3.1-owned source-file/offset failure sites carry reconstructively derived compatible-code masks. After full owner validation, failure-record validation and E2 exit mapping are allocation-free: Unit maps to 0, `Int64` 0 through 255 maps identically, out-of-range values map to `SOL-RUN-002`/driver 1, and authenticated runtime failures map to driver 1. P3.1 does not itself own later allocation/resource cleanup policy; P3.3 subsequently supplies supplemental sites only for uncovered allocation/resource producers, without making execution available.
-
-The exact E6 census is 18 signatures, 19 slots, 18 calls, 24 operands, one writeback, one entry, 52 imports, and 29 failure sites. In field order `(signatures, slots, calls, operands, writebacks, entries, imports, failure sites, owned bytes, build scratch bytes, build work, validation scratch bytes, validation work)`, usage is `(18, 19, 18, 24, 1, 1, 52, 29, 16328, 21, 9427, 584692564, 73649839)` and default maxima are `(4000000, 16000000, 16000000, 64000000, 32000000, 1, 4000000, 32000000, 1073741824, 268435456, 4000000000, 1073741824, 4000000000)`. Approved normal and AppleClang ASan/UBSan suites each passed 49/49. Callback execution remains rejected at the upstream P2 unsupported-closure boundary, and source-level Never callables remain `SOL-TYPE-009`; explicit boundary tests cover both while direct/host/indirect target logic and result/failure conventions exercise reachable production paths.
-
-This is a compiler-internal executable contract, not a source-language feature. It adds no allocation operations, cleanup/unwind lowering, host marshalling/adapters, handler ABI, complete runtime-lowered owner, backend/physical ABI, compiled `sol build`, or backend-backed `sol run`.
+#status("IMPLEMENTED", [`sol contracts` prints a checked package with implementations removed: type declarations, and for every function, capability operation, and trait method its signature, effects, `requires`, `ensures`, and stable identity. `sol diff` compares two checked packages by stable identity and reports added, removed, and changed declarations; signature, effect, and capability changes; and contracts strengthened, weakened, or changed in a way it cannot classify. `sol show` prints one declaration's source and fingerprint. `sol patch` applies changes addressed to declarations and rejects them when the declarations they were written against have changed. `sol merge` and `sol merge-file` perform three-way merges by declaration; #link("docs/merging.md")[docs/merging.md] describes them.])
 
 === Remaining Boundary
 
-P3.1 chooses no physical ABI, concrete target indices, wrappers/adapters, allocation or cleanup operations, Wasm linkage/emission or execution, build artifact, or public format. Reproducible `sol build` and interpreter/Wasm differential execution remain open. Full public IR, semantic patch tooling, logical call-site substitution/normalization, SMT discharge, refinement projection/reasoning, and unresolved loop/decreases/unreachable proof obligations remain outside the delivered boundary. Broader traits, closures, resources, lifetime/reference values, collections, unsafe/FFI, manifests/dependencies, member/local IDs, concurrency, general handlers, and the rest of the feature vision remain separately gated target work.
+A stable Wasm ABI, an optimizing backend, and a reproducible build remain open. Full public IR, logical call-site substitution/normalization, SMT discharge, refinement projection/reasoning, and unresolved loop/decreases/unreachable proof obligations remain outside the delivered boundary. Broader traits, closures, resources, lifetime/reference values, collections, unsafe/FFI, manifests/dependencies, member/local IDs, concurrency, general handlers, and the rest of the feature vision remain separately gated target work.
 
 == Phased Roadmap
 
-This orientation summarizes the #link("TODO.md")[roadmap], not an execution queue. At `fbcc776`, P2 and P3 are complete for the frozen E6 profile; P4.1 through P4.3 and bounded P4.4 slices are complete, but P4 remains open.
+This orientation summarizes #link("ROADMAP.md")[ROADMAP.md], which is the plan of record.
 
 #spec-table(
   (1fr, 2fr),
   ([Phase], [Scope and exit criteria]),
   (
-    ([E1-E6 / complete], [Bounded shared compilation, hardened input/host boundaries, explicit entrypoint, trusted interpreter profiles, `sol run`, runtime contracts/refinements, and E6 conformance.]),
-    ([P1 / complete], [Frozen-E6 callable CFG MIR, dominance/affine validation, rendering, and bounded reference differential evaluation.]),
-    ([P2 / complete], [P2.1-P2.8 complete for frozen E6, including the address-stable complete concrete owner, independent validation, canonical rendering, and census. P2 selects no runtime ABI, concrete target indices, adapters, Wasm output, artifact, or public format.]),
-    ([P3 / complete], [P3.1-P3.5 freeze conventions and static value, cleanup/failure, host, and handler policy; P3.6 `SolMirRuntimeLoweredProgram` joins the complete authenticated runtime-lowered closure. P3.W1 remains unperformed historical/optional proposed work.]),
-    ([P4 / open], [P4.1-P4.3 and bounded P4.4 slices ship opt-in provisional scalar and represented emission, including the bounded unary enum/match entry. General runtime checks, cleanup and handlers remain open. P4.5 owns the trusted adapter and E6 Wasm execution. No stable ABI or implicit Component Model scope.]),
-    ([P5 / open], [Immutable build API/artifacts, deterministic `sol build` writes, artifact execution, interpreter/Wasm differential tests, and byte-identical release/reproducibility acceptance.]),
-    ([M1 / infeasible; M2-M5 / gated], [M1 stopped because no independent participant, protected evaluation material, externally controlled verifier, or adjudicator exists. M2-M5 require a feasibly reopened M1. Optional M4E remains only a basic editor slice. No M feature is implemented.]),
-    ([Deferred breadth], [Proof/SMT, schemas, full public IR and patch language, richer libraries/numerics, resources, concurrency/workflows, general handlers, reflection, real-time profiles, native/VM targets, and ecosystem/stabilization work require explicit workload gates.]),
+    ([Executable core / done], [Shared compilation, hardened input and host boundaries, explicit entrypoint, the typed IR and reference interpreter, `sol run` and `sol test`, runtime contracts/refinements, and the conformance application.]),
+    ([WebAssembly backend / done], [`sol build`, `sol run --wasm`, and `sol test --wasm` from the typed IR, with output identical to the interpreter's on the program corpus; the earlier experimental pipeline is removed. Next: the Binaryen optimizer. No stable ABI or implicit Component Model scope.]),
+    ([Contract tools / first versions done], [`sol contracts`, `sol diff`, `sol show`, `sol patch`, `sol merge`, and `sol merge-file`. Next: trustworthy contracts, which check `decreases` and `invariant` at run time and report each clause's evidence status.]),
+    ([Data layer / planned], [Text building and inspection, list and map types with iteration, and stronger contracts over data.]),
+    ([Maintenance experiment / not started], [An earlier plan stopped because no independent participant, protected evaluation material, externally controlled verifier, or adjudicator existed. Measuring the thesis remains planned; no experiment feature is implemented.]),
+    ([Deferred breadth], [Proof/SMT, schemas, full public IR, richer libraries/numerics, resources, concurrency/workflows, general handlers, reflection, real-time profiles, native/VM targets, and ecosystem/stabilization work require explicit workload gates.]),
   ),
 )
 
 == Minimum Viable Sol
 
-Distinguish the minimum viable *experiment* from the long-term full-feature target. A small test of the thesis could use the existing language, interpreter, diagnostics, and selected projections to support ordinary source edits and protected review. It would not wait for full public IR, SMT, a backend, or a patch DSL. M1 recorded the missing independent governance and protected evaluation boundary as its blocker rather than silently activating those larger systems.
+Distinguish the minimum viable *experiment* from the long-term full-feature target. A small test of the thesis could use the existing language, interpreter, diagnostics, and selected projections to support ordinary source edits and protected review. It would not wait for full public IR, SMT, a backend, or a patch DSL. An earlier attempt recorded the missing independent governance and protected evaluation boundary as its blocker rather than silently activating those larger systems.
 
 #spec-table(
   (0.65fr, 2.65fr),
   ([Proposal], [Gate and evidence]),
   (
-    ([M1], [Completed as infeasible after evaluating an unvalidated hosted expense-policy candidate: no actual user or policy owner, protected held-out material, externally controlled verifier, or independent adjudicator was available. This outcome implements no experiment feature.]),
-    ([M2], [Only after M1 is reopened and completed feasibly, build declaration-centered packets with known available callers/callees, checked lexical authority roots, heuristic candidate tests, provenance, inclusion reasons, omissions, and explicit unknowns. Do not claim complete reachability, global minimality, authoritative test relevance, or business authorization. Task 58 slice only.]),
-    ([M3], [After M2, compare checked snapshots conservatively, including known call-edge and authority deltas; validate identities/base hashes and reject stale or ambiguous comparisons. Assign contract direction only within a precisely supported structural subset; otherwise report changed or unknown. Task 57 slice only.]),
-    ([M4], [After M2/M3, a builder unable to modify protected intent, base, tests, policy, or verifier makes an ordinary edit. An independently controlled verifier checks base/candidate snapshots and emits the unsigned deterministic local evidence record described above for independent adjudication. This is bounded task 56 validation/approval plus task 62 evidence, not patch syntax or proof.]),
-    ([M4E], [Optional timeboxed diagnostics/navigation/packet presentation after M1/M2 projection feasibility; not full LSP and not an M5 prerequisite. Task 55 slice only.]),
-    ([M5], [After M4, compare against source-only work on protected held-out tasks with matched access and budgets. The adjudicator records approve/reject/escalate; on escalation, that adjudicator may inspect precisely scoped additional source and records the reason and scope rather than expanding builder context. Measure decision quality, false accepts/rejects, implementation-view request rate, decision time, correctness, regressions, context, iterations, and diagnostic usefulness. Protected tests are evidence, not complete ground truth.]),
+    ([Feasibility], [Stopped as infeasible after evaluating an unvalidated hosted expense-policy candidate: no actual user or policy owner, protected held-out material, externally controlled verifier, or independent adjudicator was available. This outcome implements no experiment feature.]),
+    ([Context packets], [Only after the feasibility step is reopened and completed, build declaration-centered packets with known available callers/callees, checked lexical authority roots, heuristic candidate tests, provenance, inclusion reasons, omissions, and explicit unknowns. Do not claim complete reachability, global minimality, authoritative test relevance, or business authorization. `sol contracts` provides a smaller related projection: the contract surface of a package.]),
+    ([Snapshot comparison], [After context packets, compare checked snapshots conservatively, including known call-edge and authority deltas; validate identities/base hashes and reject stale or ambiguous comparisons. Assign contract direction only within a precisely supported structural subset; otherwise report changed or unknown. `sol diff` implements a first version of this comparison by stable identity.]),
+    ([Verified edit], [After context packets and snapshot comparison, a builder unable to modify protected intent, base, tests, policy, or verifier makes an ordinary edit. An independently controlled verifier checks base/candidate snapshots and emits the unsigned deterministic local evidence record described above for independent adjudication. This is bounded validation/approval plus an evidence record, not patch syntax or proof.]),
+    ([Editor slice], [Optional timeboxed diagnostics/navigation/packet presentation once packet projections are feasible; not full LSP and not a prerequisite of the comparative study.]),
+    ([Comparative study], [After verified edits, compare against source-only work on protected held-out tasks with matched access and budgets. The adjudicator records approve/reject/escalate; on escalation, that adjudicator may inspect precisely scoped additional source and records the reason and scope rather than expanding builder context. Measure decision quality, false accepts/rejects, implementation-view request rate, decision time, correctness, regressions, context, iterations, and diagnostic usefulness. Protected tests are evidence, not complete ground truth.]),
   ),
 )
 
-M2-M5 remain gated unless M1 is reopened and completed feasibly; their internal dependencies still apply. No charter or tool is delivered by this refresh. Recoverable refinement validation/projection, small data facilities, test ergonomics, editor/latency/installation improvements, and finer effect families require separately bounded decisions driven by workload evidence.
+These steps remain gated unless the feasibility step is reopened and completed; their internal dependencies still apply. Recoverable refinement validation/projection, small data facilities, test ergonomics, editor/latency/installation improvements, and finer effect families require separately bounded decisions driven by workload evidence.
 
-Fine-grained semantic anchors remain deferred unless M2/M3 show that supported
+Fine-grained semantic anchors remain deferred unless packets or comparisons show that supported
 top-level identities and provenance are inadequate, after which stability and
 #box[stale-target] behavior require a separate design. Executable architecture policy remains
-deferred unless M4/M5 expose repeated decisions that protected external policy cannot
-represent. Automated risk lanes require enough adjudicated M5 outcomes to calibrate
-false accepts/rejects; signing additionally requires a stable task-62 envelope and an
+deferred unless verified edits or the study expose repeated decisions that protected external policy cannot
+represent. Automated risk lanes require enough adjudicated study outcomes to calibrate
+false accepts/rejects; signing additionally requires a stable evidence envelope and an
 explicit identity/key/trust/provenance model. Runtime effect/outcome evidence waits
-for P5 reproducible artifacts and stable event identities plus privacy, retention,
+for reproducible build artifacts and stable event identities plus privacy, retention,
 sampling, and budget policy. Full semantic patch syntax, an architecture DSL,
 generalized risk scoring, signed/deployment attestations, fine-grained persistent IDs,
 production telemetry, and proof are outside the bounded experiment.
-
-P3.W1 remains unperformed historical/optional proposed timeboxed ABI work. If separately activated, it would record candidate versions and validate/execute a minimal scalar module to expose ABI/tool mismatches. It did not inform or complete P4.1, 47W, 48C, component support, E6 Wasm execution, backend integration, or build tooling.
 
 The fuller target still includes stable semantic graph interfaces, intent metadata, semantic patches/change reports, progressive proof, and mature deployment tooling. Larger workflows/transactions should first gain library/host-provider experience; broad numerics/units, general resumptive handlers, reflection, and real-time certification remain proposed. None is required merely to test whether bounded semantic context helps maintenance.
 
@@ -1905,7 +1834,7 @@ The fuller target still includes stable semantic graph interfaces, intent metada
   (1fr, 2fr),
   ([Risk], [Mitigation]),
   (
-    ([Unmeasured product thesis], [Use M1/M5 workload and held-out maintenance evidence; backend success and E6 conformance do not establish user benefit.]),
+    ([Unmeasured product thesis], [Use workload and held-out maintenance evidence from the maintenance experiment; backend success and conformance tests do not establish user benefit.]),
     ([False confidence], [Distinguish declared, runtime-checked, proved-under-assumptions, and unknown; never infer behavior preservation from unchanged metadata.]),
     ([Feature interaction complexity], [Small formal core; every surface feature lowers into it; RFC interaction matrices.]),
     ([Verification brittleness], [Modular contracts, stable IDs, proof caching, deterministic budgets, proof-health metrics.]),
@@ -1944,7 +1873,7 @@ Genuinely open target-design questions are:
 
 == Success Criteria
 
-Sol's maintenance thesis succeeds only if it measurably reduces defects or review effort without weakening constraints. Evaluation includes correctness, regressions, effect-leak prevention, review effort, onboarding, edit-loop latency, and context required for a correct change, not only speed or line count. E6 conformance, compiler regression tests, application usefulness, and maintenance outcomes are separate evidence categories. A negative or inconclusive M5 result is useful evidence, not a reason to move the success criteria.
+Sol's maintenance thesis succeeds only if it measurably reduces defects or review effort without weakening constraints. Evaluation includes correctness, regressions, effect-leak prevention, review effort, onboarding, edit-loop latency, and context required for a correct change, not only speed or line count. Conformance tests, compiler regression tests, application usefulness, and maintenance outcomes are separate evidence categories. A negative or inconclusive study result is useful evidence, not a reason to move the success criteria.
 
 = Worked Reference Examples
 
@@ -2330,7 +2259,7 @@ Sol is a proposal for a new interface between intent, implementation, verificati
 
 The most important experiment is not whether Sol compiles a benchmark. It is whether a human or model can modify a nontrivial system with less hidden context, receive bounded meaningful obligations, and demonstrate mechanically or operationally that requested behavior changed while unrelated behavior did not.
 
-#callout([NEXT WORK], [Consult #link("TODO.md")[the roadmap and its external cursor navigation] for priorities, not this dated manual. P4.4 retains runtime-check, cleanup and handler work; P4.5's trusted adapter and P5's reproducible build remain open. M1 remains completed as infeasible and M2-M5 remain gated unless it is reopened feasibly. Consult #link("docs/feature-status.md")[the older feature matrix], #link("docs/represented-wasm-cli.md")[represented CLI guide], and #link("docs/project-analysis.md")[dated analysis] for their respective boundaries and evidence. Future RFCs should separate target semantics, implemented behavior, and unresolved decisions without creating competing priorities.])
+#callout([NEXT WORK], [Consult #link("ROADMAP.md")[ROADMAP.md] for priorities, not this manual. Next on the plan are the Binaryen optimizer, trustworthy contracts, and the data layer; a stable Wasm ABI and a reproducible build remain open, and the maintenance experiment has not started. #link("docs/feature-status.md")[The feature table] and #link("docs/wasm-backend.md")[the Wasm backend design] describe current boundaries. Future RFCs should separate target semantics, implemented behavior, and unresolved decisions without creating competing priorities.])
 
 #v(1em)
 #align(center)[#text(size: 8pt, fill: blue)[End of Design Specification v0.2]]
