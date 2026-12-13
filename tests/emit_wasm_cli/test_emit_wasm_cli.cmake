@@ -14,7 +14,8 @@ message(STATUS "emit_wasm_cli scratch: ${TEST_DIR}")
 function(run_case name expected)
     execute_process(COMMAND "${SOL_EXECUTABLE}" emit-wasm ${ARGN}
         RESULT_VARIABLE result OUTPUT_VARIABLE out ERROR_VARIABLE err)
-    if(name MATCHES "^panic_" OR name STREQUAL "unit_price_panic"
+    if(name MATCHES "^panic_" OR name MATCHES "^scalar_loop_" OR name MATCHES "^scalar_two_loops"
+        OR name STREQUAL "unit_price_panic"
         OR name STREQUAL "unit_price_helper_panic")
         file(WRITE "${TEST_DIR}/${name}_cli.stdout" "${out}")
         file(WRITE "${TEST_DIR}/${name}_cli.stderr" "${err}")
@@ -61,6 +62,117 @@ if(NOT WASM_ENABLED)
         message(FATAL_ERROR "disabled backend mismatch: ${disabled_error}")
     endif()
     return()
+endif()
+
+file(MAKE_DIRECTORY "${TEST_DIR}/scalar_loop")
+set(scalar_loop_source [=[module conformance.scalar_counted_loop
+
+@entry
+public function launch(count: Int64) -> Int64 effects { pure } {
+    var current = 0
+    while current < count decreases { count - current } {
+        current += 1
+    }
+    return 42 / count
+}
+]=])
+file(WRITE "${TEST_DIR}/scalar_loop/main.sol" "${scalar_loop_source}")
+foreach(cap IN ITEMS 14 15 36 37 60)
+    run_case("scalar_loop_${cap}" 0 "--max-steps=${cap}" "${TEST_DIR}/scalar_loop"
+        -o "${TEST_DIR}/scalar_loop_${cap}.wasm")
+endforeach()
+run_case(scalar_loop_repeat 0 --max-steps=60 "${TEST_DIR}/scalar_loop"
+    -o "${TEST_DIR}/scalar_loop_repeat.wasm")
+run_case(scalar_loop_max 0 --max-steps=9223372036854775807 "${TEST_DIR}/scalar_loop"
+    -o "${TEST_DIR}/scalar_loop_max.wasm")
+run_case(scalar_loop_legacy 0 "${TEST_DIR}/scalar_loop" -o "${TEST_DIR}/scalar_loop_legacy.wasm")
+file(SHA256 "${TEST_DIR}/scalar_loop_60.wasm" scalar_loop_hash)
+file(SHA256 "${TEST_DIR}/scalar_loop_repeat.wasm" scalar_loop_repeat_hash)
+if(NOT scalar_loop_hash STREQUAL scalar_loop_repeat_hash)
+    message(FATAL_ERROR "metered loop is not deterministic")
+endif()
+set(bad_option_index 0)
+foreach(option IN ITEMS "--max-steps=" "--max-steps=0" "--max-steps=-1"
+        "--max-steps=+1" "--max-steps=1x" "--max-steps=9223372036854775808")
+    math(EXPR bad_option_index "${bad_option_index} + 1")
+    run_case("scalar_loop_bad_${bad_option_index}" 2 "${option}" "${TEST_DIR}/scalar_loop" -o "${TEST_DIR}/bad.wasm")
+    if(EXISTS "${TEST_DIR}/bad.wasm")
+        message(FATAL_ERROR "invalid step option published output: ${option}")
+    endif()
+endforeach()
+run_case(scalar_loop_duplicate 2 --max-steps=1 --max-steps=2 "${TEST_DIR}/scalar_loop"
+    -o "${TEST_DIR}/bad.wasm")
+run_case(scalar_loop_mixed1 2 --represented --max-steps=1 "${TEST_DIR}/scalar_loop"
+    -o "${TEST_DIR}/bad.wasm")
+run_case(scalar_loop_mixed2 2 --max-steps=1 --represented "${TEST_DIR}/scalar_loop"
+    -o "${TEST_DIR}/bad.wasm")
+run_case(scalar_loop_outside 1 --max-steps=1 "${TEST_DIR}/scalar" -o "${TEST_DIR}/bad.wasm")
+if(EXISTS "${TEST_DIR}/bad.wasm" OR NOT scalar_loop_outside_error MATCHES "unsupported scalar Wasm closure")
+    message(FATAL_ERROR "out-of-profile metering must reject without output")
+endif()
+file(MAKE_DIRECTORY "${TEST_DIR}/scalar_two_loops" "${TEST_DIR}/scalar_loop_helper"
+    "${TEST_DIR}/scalar_loop_contract")
+string(REPLACE "    return 42 / count"
+    "    while current < count decreases { count - current } { current += 1 }\n    return 42 / count"
+    two_loops_source "${scalar_loop_source}")
+string(REPLACE "@entry" "function helper(value: Int64) -> Int64 effects { pure } { return value }\n\n@entry"
+    helper_loop_source "${scalar_loop_source}")
+string(REPLACE "return 42 / count" "return helper(42 / count)"
+    helper_loop_source "${helper_loop_source}")
+string(REPLACE "effects { pure } {" "effects { pure } requires { count >= 0 } {"
+    contract_loop_source "${scalar_loop_source}")
+file(WRITE "${TEST_DIR}/scalar_two_loops/main.sol" "${two_loops_source}")
+file(WRITE "${TEST_DIR}/scalar_loop_helper/main.sol" "${helper_loop_source}")
+file(WRITE "${TEST_DIR}/scalar_loop_contract/main.sol" "${contract_loop_source}")
+foreach(shape IN ITEMS scalar_two_loops scalar_loop_helper scalar_loop_contract)
+    run_case("${shape}_rejected" 1 --max-steps=60 "${TEST_DIR}/${shape}" -o "${TEST_DIR}/${shape}.wasm")
+    if(EXISTS "${TEST_DIR}/${shape}.wasm")
+        message(FATAL_ERROR "${shape} unexpectedly published")
+    endif()
+endforeach()
+if(DEFINED ENV{SOL_TEST_NODE_COMMAND} AND NOT "$ENV{SOL_TEST_NODE_COMMAND}" STREQUAL "")
+    file(WRITE "${TEST_DIR}/scalar_loop.js" [=[
+const fs = require('fs');
+const path = require('path');
+const dir = process.argv[2];
+const load = n => new WebAssembly.Module(fs.readFileSync(path.join(dir, `scalar_loop_${n}.wasm`)));
+const shape = m => [WebAssembly.Module.imports(m), WebAssembly.Module.exports(m)];
+const legacy = load('legacy');
+for (const cap of [14, 15, 36, 37, 60]) {
+  const m = load(cap);
+  if (JSON.stringify(shape(m)) !== JSON.stringify(shape(legacy))) throw Error('ABI changed');
+  const e = new WebAssembly.Instance(m, {}).exports;
+  const f = e[Object.keys(e).find(k => k.startsWith('sol.e1.'))];
+  const check = (arg, value, code, site) => {
+    const actual = [f(BigInt(arg)), e['sol.p42.failure_code.unstable'].value,
+                    e['sol.p42.failure_site.unstable'].value];
+    console.log(cap, arg, ...actual.map(String));
+    if (actual[0] !== BigInt(value) || actual[1] !== code || actual[2] !== site)
+      throw Error(`packet mismatch: ${actual}`);
+  };
+  if (cap === 14) check(0, 0, 6, 36);
+  if (cap === 15) check(0, 0, 3, 35);
+  if (cap === 36) check(1, 0, 6, 33);
+  if (cap === 37) check(1, 42, 0, 0);
+  if (cap === 60) { check(1, 42, 0, 0); check(1000, 0, 6, 23); check(1, 42, 0, 0); }
+}
+]=])
+    execute_process(COMMAND $ENV{SOL_TEST_NODE_COMMAND} "${TEST_DIR}/scalar_loop.js" "${TEST_DIR}"
+        RESULT_VARIABLE sl_node_result OUTPUT_VARIABLE sl_node_out ERROR_VARIABLE sl_node_err)
+    file(WRITE "${TEST_DIR}/scalar_loop_node.stdout" "${sl_node_out}")
+    file(WRITE "${TEST_DIR}/scalar_loop_node.stderr" "${sl_node_err}")
+    file(WRITE "${TEST_DIR}/scalar_loop_node.exit" "${sl_node_result}\n")
+    if(NOT "${sl_node_result}" STREQUAL "0")
+        message(FATAL_ERROR "scalar loop Node: ${sl_node_result} ${sl_node_out} ${sl_node_err}")
+    endif()
+    message(STATUS "scalar loop Node:\n${sl_node_out}")
+endif()
+if(DEFINED ENV{SOL_TEST_WASM_DIS} AND NOT "$ENV{SOL_TEST_WASM_DIS}" STREQUAL "")
+    execute_process(COMMAND "$ENV{SOL_TEST_WASM_DIS}" "${TEST_DIR}/scalar_loop_60.wasm"
+        -o "${TEST_DIR}/scalar_loop_60.wat" RESULT_VARIABLE sl_dis_result ERROR_VARIABLE sl_dis_error)
+    if(NOT "${sl_dis_result}" STREQUAL "0")
+        message(FATAL_ERROR "scalar loop wasm-dis: ${sl_dis_error}")
+    endif()
 endif()
 
 file(MAKE_DIRECTORY "${TEST_DIR}/unit_price_helper_panic")

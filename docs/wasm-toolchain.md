@@ -124,6 +124,20 @@ convention below; export names and that convention are not a stable ABI.
 The provisional exported Wasm function takes its `i64` parameters in declaration
 order and returns an `i64`. Node callers pass and receive BigInts. Both failure
 globals are reset on every call, including repeated calls on the same instance.
+For the bounded pure, call-free, one-owned-`Int64`-input, single-`while`
+scalar profile, `sol emit-wasm --max-steps=N ./package -o ./package.wasm`
+opts into an artifact-local per-call budget. `N` is a positive decimal integer
+at most `9223372036854775807`. The option cannot be repeated or combined
+with `--represented`; unsupported programs fail emission rather than falling
+back to unmetered code. Each executed image instruction and terminator is
+charged before execution, including scope/lifetime markers and loop backedges;
+wrapper operations, edge copies, cleanup and `decreases` metadata are not.
+When the next operation cannot be paid for, the module returns zero, sets
+failure code 6 and its step provenance site, and executes the corresponding
+ordered failure cleanup. A paid checked arithmetic operation can instead
+report its own failure. The budget and failure globals are reset for each
+entry call. No imports or exports are added, and omitting the option retains
+the unmetered artifact behavior.
 The independent private `sol run --i64=VALUE` interpreter mode is described in
 [compiler status](compiler-status.md); it does not make this convention a public
 Wasm ABI or add public contract lowering.
@@ -200,7 +214,7 @@ P4.2 uses the P4.1 opt-in Binaryen 129/Wasmtime 49.0.1 toolchain to emit and val
 
 The module keeps exact P2 `sol.i1` definitions internally. Only exact P2 `sol.e1` functions are externally callable exports; no `sol.i1` function exports exist. Ordinary scalar modules additionally export exactly two explicitly unstable mutable diagnostic globals for private packet observation; the bounded literal-panic profile adds only the observation exports described above. A private entry wrapper resets the diagnostic globals on each call. This is a **private provisional scalar convention**, not a stable/public physical ABI or a host adapter. Provenance is canonical package-relative `sol.p42.provenance.v1`; a nested leaf failure packet's code/site survives callers. Cycles and call chains over 64 are rejected statically. There is no runtime depth-code-7 emission: P4.4 owns runtime checks. The P3.3 `LOCAL_OR_PENDING` prerequisite permits only authenticated future caller-local code 7 or an unchanged pending callee packet, and only on ordinary image direct-function `INVOKE`; host, indirect, capability, and predicate calls remain excluded.
 
-P4.2 historically excluded represented values, places/projections, indirect calls/callbacks/receivers/writeback, and patterns/propagation. P4.3 completes its bounded represented-emitter scope below. P4.4 owns general runtime checks, non-total/guarded-match failure, contracts/refinements/snapshots, complete cleanup/unwind/handlers/provider dispatch, and runtime depth/step codes 6/7; P4.5 owns the host adapter/E6; P5 owns artifacts and `sol build`.
+P4.2 historically excluded represented values, places/projections, indirect calls/callbacks/receivers/writeback, and patterns/propagation. P4.3 completes its bounded represented-emitter scope below. P4.4 owns general runtime checks, non-total/guarded-match failure, contracts/refinements/snapshots, complete cleanup/unwind/handlers/provider dispatch, and general runtime depth/step codes 6/7 (the opt-in scalar step slice above is narrower); P4.5 owns the host adapter/E6; P5 owns artifacts and `sol build`.
 
 ### Limits and validation
 

@@ -139,7 +139,8 @@ done:
     return committed;
 }
 
-int sol_cli_emit_wasm(const char *package_path, const char *output_path, bool represented) {
+int sol_cli_emit_wasm(const char *package_path, const char *output_path, bool represented,
+    int64_t max_steps) {
     char *root = package_root(package_path);
     if (!root) return 1;
     SolCompilationSession *session = sol_compilation_create();
@@ -254,8 +255,10 @@ int sol_cli_emit_wasm(const char *package_path, const char *output_path, bool re
         }
         ok = publish(output_path, represented_output.bytes.bytes, represented_output.bytes.count);
     } else {
-        SolWasmScalarResult result = sol_wasm_scalar_build_scalar(
-            &(SolWasmScalarBuildRequest){&lowered, root, NULL}, &output, &d);
+        SolWasmScalarBuildRequest request = {&lowered, root, NULL};
+        SolWasmScalarResult result = max_steps
+            ? sol_wasm_scalar_build_metered(&request, max_steps, &output, &d)
+            : sol_wasm_scalar_build_scalar(&request, &output, &d);
         if (result != SOL_WASM_SCALAR_OK || !output.bytes.bytes || !output.bytes.count) {
             fprintf(stderr, "sol: emit-wasm: %s: %s (outcome %d)\n", package_path,
                 result == SOL_WASM_SCALAR_UNSUPPORTED_CLOSURE ? "unsupported scalar Wasm closure"

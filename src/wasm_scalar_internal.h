@@ -79,6 +79,10 @@ SolWasmScalarLimits sol_wasm_scalar_default_limits(void);
 SolWasmScalarResult sol_wasm_scalar_build_scalar(
     const SolWasmScalarBuildRequest *request, SolWasmScalarOutput *output,
     SolDiagnostics *diagnostics);
+/* Opt-in, per-entry step budget. The legacy request and builder remain unchanged. */
+SolWasmScalarResult sol_wasm_scalar_build_metered(
+    const SolWasmScalarBuildRequest *request, int64_t max_steps,
+    SolWasmScalarOutput *output, SolDiagnostics *diagnostics);
 SolWasmScalarResult sol_wasm_scalar_validate_scalar(const SolWasmBackendBytes *bytes);
 
 #ifdef SOL_MIR_PLAN_TEST_HOOKS
