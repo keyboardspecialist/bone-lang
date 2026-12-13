@@ -1182,6 +1182,75 @@ static bool sol_ir_lower_fields_variants(SolIrLowerer *lowerer) {
     return !lowerer->failed;
 }
 
+/*
+ * The type `type` with every `Self` replaced by `target`. An implementation
+ * method's signature names the implementing type, so a `Self` written in it
+ * denotes that type, as it already does for the method's parameters.
+ */
+static SolIrTypeId sol_ir_replace_self(
+    SolIrLowerer *lowerer, SolIrTypeId type_id, SolIrTypeId target, size_t depth
+) {
+    if (type_id == SOL_IR_NONE) return SOL_IR_NONE;
+    if (type_id >= lowerer->ir->type_count || depth > lowerer->ir->type_count) {
+        lowerer->failed = true;
+        return SOL_IR_NONE;
+    }
+    SolIrType candidate = lowerer->ir->types[type_id];
+    if (candidate.kind == SOL_IR_TYPE_SELF) return target;
+    size_t count = candidate.argument_count + candidate.parameter_count;
+    SolIrTypeId *replaced = count == 0
+        ? NULL : sol_ir_allocate(count, sizeof(*replaced), false);
+    if (count != 0 && replaced == NULL) {
+        lowerer->failed = true;
+        return SOL_IR_NONE;
+    }
+    bool changed = false;
+    for (size_t index = 0; index < count; ++index) {
+        SolIrTypeId original = index < candidate.argument_count
+            ? lowerer->ir->type_ids[candidate.argument_offset + index]
+            : lowerer->ir->type_ids[candidate.parameter_offset + index
+                - candidate.argument_count];
+        replaced[index] = sol_ir_replace_self(lowerer, original, target, depth + 1);
+        if (replaced[index] == SOL_IR_NONE) {
+            free(replaced);
+            return SOL_IR_NONE;
+        }
+        changed = changed || replaced[index] != original;
+    }
+    SolIrTypeId result = sol_ir_replace_self(lowerer, candidate.result, target, depth + 1);
+    if (lowerer->failed) {
+        free(replaced);
+        return SOL_IR_NONE;
+    }
+    if (!changed && result == candidate.result) {
+        free(replaced);
+        return type_id;
+    }
+    candidate.result = result;
+    size_t parameter_accesses = candidate.parameter_access_offset;
+    candidate.argument_offset = lowerer->ir->type_id_count;
+    for (size_t index = 0; index < candidate.argument_count; ++index) {
+        if (!sol_ir_append_type_id(lowerer, replaced[index])) {
+            free(replaced);
+            lowerer->failed = true;
+            return SOL_IR_NONE;
+        }
+    }
+    candidate.parameter_offset = lowerer->ir->type_id_count;
+    candidate.parameter_access_offset = lowerer->ir->access_count;
+    for (size_t index = 0; index < candidate.parameter_count; ++index) {
+        if (!sol_ir_append_type_id(lowerer, replaced[candidate.argument_count + index])) {
+            free(replaced);
+            lowerer->failed = true;
+            return SOL_IR_NONE;
+        }
+        lowerer->ir->accesses[lowerer->ir->access_count - 1]
+            = lowerer->ir->accesses[parameter_accesses + index];
+    }
+    free(replaced);
+    return sol_ir_add_type(lowerer, candidate);
+}
+
 static SolIrCallableId sol_ir_add_callable(
     SolIrLowerer *lowerer,
     SolIrCallableKind kind,
@@ -1472,6 +1541,13 @@ static bool sol_ir_lower_declarations(SolIrLowerer *lowerer) {
         if (callable == SOL_IR_NONE || !sol_ir_append_member(lowerer, callable)) return false;
         lowerer->method_callables[index] = callable;
         ++definition->members.count;
+        if (kind == SOL_IR_CALLABLE_TRAIT_IMPLEMENTATION) {
+            SolIrTypeId result = sol_ir_replace_self(lowerer,
+                lowerer->ir->callables[callable].result,
+                definition->implementation_target, 0);
+            if (result == SOL_IR_NONE) return false;
+            lowerer->ir->callables[callable].result = result;
+        }
     }
     return !lowerer->failed;
 }
