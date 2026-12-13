@@ -206,6 +206,8 @@ static bool sol_compilation_begin(SolCompilationSession *session) {
         return false;
     }
     sol_ir_init(&session->validated->ir);
+    session->validated->declaration_items = NULL;
+    session->validated->declaration_item_count = 0;
     session->error[0] = '\0';
     return true;
 }
@@ -436,9 +438,10 @@ const char *sol_compilation_error(const SolCompilationSession *session) {
     return session == NULL || session->error[0] == '\0' ? NULL : session->error;
 }
 
-SolCompilationOutcome sol_compilation_take_ir(
+static SolCompilationOutcome sol_compilation_take_ir_internal(
     SolCompilationSession *session,
-    SolValidatedIr **validated
+    SolValidatedIr **validated,
+    bool retain_declarations
 ) {
     if (session == NULL || validated == NULL) {
         if (session != NULL) snprintf(session->error, sizeof(session->error),
@@ -455,12 +458,31 @@ SolCompilationOutcome sol_compilation_take_ir(
             "validated IR is available exactly once after successful compilation");
         return SOL_COMPILATION_INVALID_ARGUMENT;
     }
+    if (retain_declarations) {
+        session->validated->declaration_items = session->package.syntax.items;
+        session->validated->declaration_item_count = session->package.syntax.item_count;
+        session->package.syntax.items = NULL;
+        session->package.syntax.item_count = 0;
+        session->package.syntax.item_capacity = 0;
+    }
     *validated = session->validated;
     session->validated = NULL;
     sol_compilation_frontend_free(session);
     session->state = SOL_SESSION_IR_TAKEN;
     session->outcome = SOL_COMPILATION_SUCCEEDED;
     return SOL_COMPILATION_SUCCEEDED;
+}
+
+SolCompilationOutcome sol_compilation_take_ir(
+    SolCompilationSession *session, SolValidatedIr **validated
+) {
+    return sol_compilation_take_ir_internal(session, validated, false);
+}
+
+SolCompilationOutcome sol_compilation_take_ir_with_declarations(
+    SolCompilationSession *session, SolValidatedIr **validated
+) {
+    return sol_compilation_take_ir_internal(session, validated, true);
 }
 
 void sol_compilation_free(SolCompilationSession *session) {
@@ -883,6 +905,7 @@ const char *sol_validated_ir_path_at(
 
 void sol_validated_ir_free(SolValidatedIr *validated) {
     if (validated == NULL) return;
+    free(validated->declaration_items);
     sol_ir_free(&validated->ir);
     free(validated);
 }

@@ -181,7 +181,9 @@ int sol_cli_emit_wasm(const char *package_path, const char *output_path, bool re
         goto done;
     }
     (void)sol_compilation_diagnostics_render_human(stderr, session);
-    front = sol_compilation_take_ir(session, &validated);
+    front = !represented && !max_steps
+        ? sol_compilation_take_ir_with_declarations(session, &validated)
+        : sol_compilation_take_ir(session, &validated);
     if (front != SOL_COMPILATION_SUCCEEDED) {
         fprintf(stderr, "sol: emit-wasm: %s: take validated IR failed (outcome %d)\n",
             package_path, (int)front);
@@ -258,7 +260,7 @@ int sol_cli_emit_wasm(const char *package_path, const char *output_path, bool re
         SolWasmScalarBuildRequest request = {&lowered, root, NULL};
         SolWasmScalarResult result = max_steps
             ? sol_wasm_scalar_build_metered(&request, max_steps, &output, &d)
-            : sol_wasm_scalar_build_scalar(&request, &output, &d);
+            : sol_wasm_scalar_build_with_declarations(&request, validated, &output, &d);
         if (result != SOL_WASM_SCALAR_OK || !output.bytes.bytes || !output.bytes.count) {
             fprintf(stderr, "sol: emit-wasm: %s: %s (outcome %d)\n", package_path,
                 result == SOL_WASM_SCALAR_UNSUPPORTED_CLOSURE ? "unsupported scalar Wasm closure"

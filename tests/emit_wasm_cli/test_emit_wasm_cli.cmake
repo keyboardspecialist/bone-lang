@@ -14,7 +14,7 @@ message(STATUS "emit_wasm_cli scratch: ${TEST_DIR}")
 function(run_case name expected)
     execute_process(COMMAND "${SOL_EXECUTABLE}" emit-wasm ${ARGN}
         RESULT_VARIABLE result OUTPUT_VARIABLE out ERROR_VARIABLE err)
-    if(name MATCHES "^panic_" OR name MATCHES "^scalar_loop_" OR name MATCHES "^scalar_two_loops"
+    if(name MATCHES "^panic_" OR name MATCHES "^scalar_loop_" OR name MATCHES "^scalar_factorial" OR name MATCHES "^scalar_two_loops"
         OR name STREQUAL "unit_price_panic"
         OR name STREQUAL "unit_price_helper_panic")
         file(WRITE "${TEST_DIR}/${name}_cli.stdout" "${out}")
@@ -62,6 +62,138 @@ if(NOT WASM_ENABLED)
         message(FATAL_ERROR "disabled backend mismatch: ${disabled_error}")
     endif()
     return()
+endif()
+
+set(factorial "${FIXTURE_DIR}/../emit_wasm_cli/scalar_factorial")
+file(READ "${factorial}/main.sol" factorial_source)
+string(REGEX MATCHALL "function fact\\(" factorial_helper_matches "${factorial_source}")
+list(LENGTH factorial_helper_matches factorial_helper_count)
+if(NOT factorial_helper_count EQUAL 1)
+    message(FATAL_ERROR "factorial helper declaration is not unique")
+endif()
+string(REPLACE "function fact(" "public function fact(" factorial_public_source "${factorial_source}")
+string(REPLACE "public function fact(" "function fact(" factorial_restored_source "${factorial_public_source}")
+if(NOT factorial_restored_source STREQUAL factorial_source)
+    message(FATAL_ERROR "public helper source changed more than the helper modifier")
+endif()
+file(MAKE_DIRECTORY "${TEST_DIR}/scalar_factorial_public")
+file(WRITE "${TEST_DIR}/scalar_factorial_public/main.sol" "${factorial_public_source}")
+run_case(scalar_factorial_public 1 "${TEST_DIR}/scalar_factorial_public"
+    -o "${TEST_DIR}/scalar_factorial_public.wasm")
+if(EXISTS "${TEST_DIR}/scalar_factorial_public.wasm"
+    OR NOT scalar_factorial_public_error MATCHES "wasm-p42: P4.2 deferred an unsupported, cyclic, or deep call closure")
+    message(FATAL_ERROR "public helper must reach scalar rejection without output: ${scalar_factorial_public_error}")
+endif()
+run_case(scalar_factorial 0 "${factorial}" -o "${TEST_DIR}/scalar_factorial.wasm")
+run_case(scalar_factorial_repeat 0 "${factorial}" -o "${TEST_DIR}/scalar_factorial_repeat.wasm")
+run_case(scalar_factorial_metered 1 --max-steps=60 "${factorial}" -o "${TEST_DIR}/scalar_factorial_metered.wasm")
+run_case(scalar_factorial_mutual 1 "${FIXTURE_DIR}/p44e_depth_mutual"
+    -o "${TEST_DIR}/scalar_factorial_mutual.wasm")
+if(EXISTS "${TEST_DIR}/scalar_factorial_metered.wasm")
+    message(FATAL_ERROR "metered factorial unexpectedly published")
+endif()
+if(EXISTS "${TEST_DIR}/scalar_factorial_mutual.wasm")
+    message(FATAL_ERROR "mutual recursion unexpectedly published")
+endif()
+file(SHA256 "${TEST_DIR}/scalar_factorial.wasm" factorial_hash)
+file(SHA256 "${TEST_DIR}/scalar_factorial_repeat.wasm" factorial_repeat_hash)
+if(NOT factorial_hash STREQUAL factorial_repeat_hash)
+    message(FATAL_ERROR "factorial output is not deterministic")
+endif()
+if(DEFINED ENV{SOL_TEST_NODE_COMMAND} AND NOT "$ENV{SOL_TEST_NODE_COMMAND}" STREQUAL "")
+    set(factorial_wat "-")
+    if(DEFINED ENV{SOL_TEST_WASM_DIS} AND NOT "$ENV{SOL_TEST_WASM_DIS}" STREQUAL "")
+        set(factorial_wat "${TEST_DIR}/scalar_factorial.wat")
+        execute_process(COMMAND "$ENV{SOL_TEST_WASM_DIS}" "${TEST_DIR}/scalar_factorial.wasm"
+            -o "${factorial_wat}" RESULT_VARIABLE factorial_dis_result
+            OUTPUT_VARIABLE factorial_dis_out ERROR_VARIABLE factorial_dis_err)
+        file(WRITE "${TEST_DIR}/scalar_factorial_dis.stdout" "${factorial_dis_out}")
+        file(WRITE "${TEST_DIR}/scalar_factorial_dis.stderr" "${factorial_dis_err}")
+        file(WRITE "${TEST_DIR}/scalar_factorial_dis.exit" "${factorial_dis_result}\n")
+        if(NOT "${factorial_dis_result}" STREQUAL "0")
+            message(FATAL_ERROR "factorial disassembly: ${factorial_dis_result} ${factorial_dis_err}")
+        endif()
+    endif()
+    file(WRITE "${TEST_DIR}/scalar_factorial.js" [=[
+const fs = require('fs');
+const wasm = fs.readFileSync(process.argv[2]);
+const source = fs.readFileSync(process.argv[3], 'utf8');
+const m = new WebAssembly.Module(wasm);
+const imports = WebAssembly.Module.imports(m), exported = WebAssembly.Module.exports(m);
+if (imports.length || exported.length !== 3 || exported.filter(x => x.kind === 'function').length !== 1
+    || exported.filter(x => x.kind === 'global').length !== 2) throw Error('unexpected ABI');
+const sections = WebAssembly.Module.customSections(m, 'sol.p42.provenance.v1');
+if (sections.length !== 1) throw Error('provenance section');
+const b = Buffer.from(sections[0]); let p = 0;
+const text = n => { const s = b.subarray(p, p + n).toString('utf8'); p += n; return s; };
+const u32 = () => { const n = b.readUInt32LE(p); p += 4; return n; };
+if (text(4) !== 'P42P' || u32() !== 1) throw Error('provenance header');
+const count = u32(), records = [];
+for (let i = 0; i < count; i++) {
+  const tag = b[p++], kind = b[p++]; if (b[p++] || b[p++]) throw Error('reserved');
+  const path = text(u32()), start = u32(), end = u32(), symbol = text(u32()), ordinal = u32();
+  records.push({tag, kind, path, start, end, symbol, ordinal});
+}
+if (p !== b.length) throw Error('trailing provenance');
+const find = (needle, kind) => {
+  const start = source.indexOf(needle);
+  const hits = records.map((r, i) => ({...r, rank: i + 1})).filter(r =>
+    r.tag === 3 && r.path === 'main.sol' && r.start === start && r.end === start + needle.length
+    && (kind === undefined || r.kind === kind));
+  if (start < 0 || hits.length !== 1) throw Error('missing record ' + needle);
+  return hits[0];
+};
+const depth = find('fact(n - 1)', 1), sub = find('n - 1', 0), entry = find('fact(n)', 1);
+if (depth.symbol !== sub.symbol || depth.symbol === entry.symbol
+    || new Set([depth.rank, sub.rank, entry.rank]).size !== 3 || depth.kind === sub.kind)
+  throw Error('provenance owners or sites');
+const e = new WebAssembly.Instance(m, {}).exports;
+const f = e[exported.find(x => x.kind === 'function').name];
+const code = e['sol.p42.failure_code.unstable'], site = e['sol.p42.failure_site.unstable'];
+for (const [input, value, c, s] of [
+  [3n, 6n, 0, 0], [6n, 720n, 0, 0], [7n, 0n, 7, depth.rank],
+  [4n, 24n, 0, 0], [-9223372036854775802n, 0n, 2, sub.rank], [6n, 720n, 0, 0]]) {
+  const result = f(input);
+  console.log(`${input} ${result}/${code.value}/${site.value}`);
+  if (result !== value || code.value !== c || site.value !== s) throw Error('packet mismatch');
+}
+console.log(`depth=${depth.rank} sub=${sub.rank} entry=${entry.rank} helper=${depth.symbol}`);
+if (process.argv[4] !== '-') {
+  const wat = fs.readFileSync(process.argv[4], 'utf8');
+  const matches = [...wat.matchAll(/^ \(func \$(\d+) /gm)];
+  const funcs = new Map(matches.map((m, i) => [m[1], wat.slice(m.index,
+    i + 1 < matches.length ? matches[i + 1].index : wat.length)]));
+  const wrapperId = wat.match(/\(export "sol\.e1\.[^"]+" \(func \$(\d+)\)\)/)[1];
+  const wrapper = funcs.get(wrapperId).replace(/\s+/g, '');
+  const callerId = wrapper.match(/\(call\$(\d+)/)[1];
+  const caller = funcs.get(callerId).replace(/\s+/g, '');
+  const helperId = caller.match(/\(call\$(\d+)/)[1];
+  const helper = funcs.get(helperId).replace(/\s+/g, '');
+  const subAt = helper.indexOf('(i64.sub'), guardAt = helper.indexOf('(i32.ge_u');
+  const selfAt = helper.indexOf(`(call$${helperId}`, guardAt);
+  const pendingAt = helper.indexOf('(if(i32.ne(global.get$global$0)(i32.const0))', selfAt);
+  const mulAt = helper.indexOf('(i64.mul', pendingAt);
+  if (helperId === callerId || subAt < 0 || !(subAt < guardAt && guardAt < selfAt
+      && selfAt < pendingAt && pendingAt < mulAt)
+      || !helper.slice(guardAt, selfAt).includes('(i32.const8)')
+      || !helper.slice(guardAt, selfAt).includes('(i32.const7)')
+      || !helper.slice(guardAt, selfAt).includes(`(i32.const${depth.rank})`)
+      || !helper.slice(pendingAt, mulAt).includes('(return(i64.const0))')
+      || !caller.includes('(i32.const2)')) throw Error('WAT recursion/failure route');
+  console.log(`WAT caller=${callerId} helper=${helperId} checked-sub -> staged -> guard -> call -> pending -> multiply`);
+}
+]=])
+    set(node_command $ENV{SOL_TEST_NODE_COMMAND})
+    execute_process(COMMAND ${node_command} "${TEST_DIR}/scalar_factorial.js"
+        "${TEST_DIR}/scalar_factorial.wasm" "${factorial}/main.sol" "${factorial_wat}"
+        RESULT_VARIABLE factorial_node_result OUTPUT_VARIABLE factorial_node_output ERROR_VARIABLE factorial_node_error)
+    file(WRITE "${TEST_DIR}/scalar_factorial_node.stdout" "${factorial_node_output}")
+    file(WRITE "${TEST_DIR}/scalar_factorial_node.stderr" "${factorial_node_error}")
+    file(WRITE "${TEST_DIR}/scalar_factorial_node.exit" "${factorial_node_result}\n")
+    if(NOT "${factorial_node_result}" STREQUAL "0")
+        message(FATAL_ERROR "factorial Node: ${factorial_node_result} ${factorial_node_output} ${factorial_node_error}")
+    endif()
+    message(STATUS "factorial Node:\n${factorial_node_output}")
 endif()
 
 file(MAKE_DIRECTORY "${TEST_DIR}/scalar_loop")

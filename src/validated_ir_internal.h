@@ -4,11 +4,17 @@
 #include "sol/compilation.h"
 #include "sol/interpreter.h"
 #include "sol/ir.h"
+#include "sol/parser.h"
 
 struct SolValidatedIr {
     SolIr ir;
+    /* Transferred parser items, present only for the private scalar take. */
+    SolSyntaxItem *declaration_items;
+    size_t declaration_item_count;
 };
 
+SolCompilationOutcome sol_compilation_take_ir_with_declarations(
+    SolCompilationSession *session, SolValidatedIr **validated);
 SolCompilationOutcome sol_compilation_compile_wasm_path(
     SolCompilationSession *session, const char *path);
 SolCompilationOutcome sol_compilation_compile_run_i64_path(

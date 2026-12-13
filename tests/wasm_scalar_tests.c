@@ -2719,9 +2719,260 @@ done:
     free(source); free(directory);
 }
 
+typedef struct { size_t calls, resumes, returns, peak; } ScalarRecursionTrace;
+static void scalar_recursion_trace(void *context, const SolMirTraceEvent *event) {
+    ScalarRecursionTrace *trace = context;
+    if (event->kind == SOL_MIR_TRACE_CALL) ++trace->calls;
+    if (event->kind == SOL_MIR_TRACE_RETURN) ++trace->returns;
+    if (event->kind == SOL_MIR_TRACE_TERMINATOR
+        && event->terminator_kind == SOL_MIR_TERM_RESUME_FAILURE) ++trace->resumes;
+    if (event->call_depth > trace->peak) trace->peak = event->call_depth;
+}
+
+static void test_scalar_recursion(void) {
+    char directory[512];
+    snprintf(directory, sizeof directory, "%s/tests/emit_wasm_cli/scalar_factorial", SOL_TEST_SOURCE_DIR);
+    Fixture f; Pipeline p; SolWasmScalarOutput first, out;
+    SolCompilationSession *session = NULL; SolValidatedIr *validated = NULL;
+    SolCompilationSession *normal_session = NULL; SolValidatedIr *normal = NULL;
+    fixture_init(&f); pipeline_init(&p);
+    sol_wasm_scalar_output_init(&first); sol_wasm_scalar_output_init(&out);
+    session = sol_compilation_create();
+    bool ready = session
+        && sol_compilation_compile_wasm_path(session, directory) == SOL_COMPILATION_SUCCEEDED
+        && sol_compilation_take_ir_with_declarations(session, &validated) == SOL_COMPILATION_SUCCEEDED
+        && validated && validated->declaration_items
+        && pipeline_build_ir(&validated->ir, &f.d, &p, named(&validated->ir, "launch"),
+            SOL_MIR_PROGRAM_ROOT_ENTRY);
+    CHECK(ready);
+    if (!ready) goto done_recursion;
+    SolValidatedIr *again = NULL;
+    CHECK(sol_compilation_take_ir(session, &again) == SOL_COMPILATION_INVALID_ARGUMENT && !again);
+    sol_compilation_free(session); session = NULL;
+    SolWasmScalarBuildRequest request = {&p.l, directory, NULL};
+    normal_session = sol_compilation_create();
+    bool normal_ready = normal_session
+        && sol_compilation_compile_wasm_path(normal_session, directory) == SOL_COMPILATION_SUCCEEDED
+        && sol_compilation_take_ir(normal_session, &normal) == SOL_COMPILATION_SUCCEEDED
+        && normal && !normal->declaration_items && !normal->declaration_item_count;
+    CHECK(normal_ready);
+    if (normal_ready) {
+        sol_compilation_free(normal_session); normal_session = NULL;
+        CHECK(sol_ir_validate(&normal->ir, &f.d));
+        CHECK(sol_wasm_scalar_build_with_declarations(&request, normal, &out, &f.d)
+            == SOL_WASM_SCALAR_UNSUPPORTED_CLOSURE && output_zero(&out));
+        printf("RD ordinary take retained no items; foreign owner rejected after session release\n");
+    }
+    SolWasmScalarTestCallCatalogEntry rows[2]; SolWasmScalarTestCallCatalog graph;
+    CHECK(sol_mir_runtime_lowered_program_validate(&p.l, NULL));
+    CHECK(p.n.entry_count == 1 && p.n.import_count == 0 && p.c.materialization.image_count == 2
+        && p.c.linkage.callable_count == 2 && p.n.call_count == 2);
+    CHECK(sol_wasm_scalar_test_call_catalog(&request, rows, 2, &graph) == SOL_WASM_SCALAR_OK
+        && graph.calls == 2 && graph.edges == 2 && graph.has_cycle);
+    size_t self = SIZE_MAX, caller = SIZE_MAX;
+    for (size_t i = 0; i < 2; ++i) {
+        const SolMirRuntimeCall *call = &p.n.calls[i];
+        bool cyclic = p.c.linkage.callables[call->internal].instance == call->image;
+        if (cyclic) self = i; else caller = i;
+        CHECK(rows[i].cyclic == cyclic && p.l.calls[i].entry == SOL_MIR_RUNTIME_NONE);
+        const SolMirRuntimeLoweredImageTerminator *term = &p.l.image_terminators[call->block];
+        const SolMirRuntimeCleanupEvent *event = &p.q.events[term->cleanup_event];
+        CHECK(event->producer == SOL_MIR_RUNTIME_CLEANUP_PRODUCER_IMAGE_INVOKE
+            && event->transitions.count == 2);
+        for (size_t j = 0; j < event->transitions.count; ++j) {
+            const SolMirRuntimeCleanupTransition *t = &p.q.transitions[event->transitions.offset + j];
+            if (t->edge_role != SOL_MIR_RUNTIME_CLEANUP_EDGE_CALL_FAILURE) continue;
+            CHECK(t->primary_failure_wins
+                && t->failure_source == SOL_MIR_RUNTIME_CLEANUP_FAILURE_SOURCE_LOCAL_OR_PENDING
+                && t->failure_mask == 0x40 && t->continuation == call->failure_edge);
+            size_t block = p.c.materialization.edges[call->failure_edge].block;
+            const SolMirRuntimeCleanupEvent *resume = &p.q.events[p.l.image_terminators[block].cleanup_event];
+            CHECK(p.c.materialization.blocks[block].terminator.kind == SOL_MIR_TERM_RESUME_FAILURE
+                && resume->transitions.count == 1);
+            const SolMirRuntimeCleanupTransition *r = &p.q.transitions[resume->transitions.offset];
+            CHECK(r->failure_source == SOL_MIR_RUNTIME_CLEANUP_FAILURE_SOURCE_PENDING
+                && r->actions.count > 0
+                && p.q.actions[r->actions.offset + r->actions.count - 1].kind
+                    == SOL_MIR_RUNTIME_CLEANUP_ACTION_PROPAGATE_FAILURE);
+            printf("RD call=%zu event=%zu failure-edge=%zu site=%zu resume=%zu actions=%zu\n",
+                i, term->cleanup_event, call->failure_edge, call->failure_site, block, r->actions.count);
+        }
+    }
+    CHECK(self != SIZE_MAX && caller != SIZE_MAX && rows[self].callee_callable == rows[caller].callee_callable);
+    CHECK(sol_wasm_scalar_build_scalar(&request, &out, &f.d)
+        == SOL_WASM_SCALAR_UNSUPPORTED_CLOSURE && output_zero(&out));
+    CHECK(sol_wasm_scalar_build_with_declarations(&request, validated, &first, &f.d) == SOL_WASM_SCALAR_OK);
+    CHECK(sol_wasm_scalar_validate_scalar(&first.bytes) == SOL_WASM_SCALAR_OK);
+    CHECK(sol_wasm_scalar_build_with_declarations(&request, validated, &out, &f.d) == SOL_WASM_SCALAR_OK
+        && out.bytes.count == first.bytes.count
+        && !memcmp(out.bytes.bytes, first.bytes.bytes, first.bytes.count));
+    sol_wasm_scalar_output_free(&out);
+    Provenance records[32]; size_t count = 0, depth_rank = 0, sub_rank = 0, entry_rank = 0;
+    size_t sub_instruction = 0, sub_site = 0;
+    CHECK(provenance_decode(&first.bytes, records, 32, &count));
+    if (self != SIZE_MAX && caller != SIZE_MAX) {
+        CHECK(failure_record_for_site(&p, records, count, p.n.calls[self].failure_site, &depth_rank)
+            && failure_record_for_site(&p, records, count, p.n.calls[caller].failure_site, &entry_rank)
+            && failure_for_callable(&p, p.n.calls[self].internal, SOL_MIR_OPERATION_I64_SUB,
+                &sub_instruction, &sub_site)
+            && failure_record_for_site(&p, records, count, sub_site, &sub_rank)
+            && depth_rank != sub_rank && depth_rank != entry_rank && sub_rank != entry_rank);
+        CHECK(records[depth_rank].start == 134 && records[depth_rank].end == 145
+            && records[sub_rank].start == 139 && records[sub_rank].end == 144);
+        printf("RD ranks depth=%zu subtraction=%zu entry=%zu\n", depth_rank + 1, sub_rank + 1, entry_rank + 1);
+    }
+    const SolMir *mir = NULL;
+    SolIrCallableId root = p.c.materialization.images[p.c.linkage.callables[p.n.entries[0].callable].instance].source_callable;
+    CHECK(helper_panic_provider(&p, root, &mir) == SOL_MIR_CALLEE_FOUND && mir);
+    const int64_t inputs[] = {6, 7, INT64_MIN + 6};
+    for (size_t i = 0; mir && i < 3; ++i) {
+        SolInterpreterValue argument = {.kind = SOL_INTERPRETER_VALUE_INT64, .as.integer = inputs[i]};
+        ScalarRecursionTrace trace = {0};
+        SolMirEvaluateRequest mr = {.ir = p.c.program.ir, .entry = mir, .arguments = &argument,
+            .argument_count = 1, .callee_provider = helper_panic_provider, .callee_context = &p,
+            .limits = {.steps = 100000, .call_depth = 8, .value_nodes = 100000,
+                .text_bytes = 100000, .host_calls = 1000}, .trace_events = 4096,
+            .trace_observer = scalar_recursion_trace, .trace_context = &trace};
+        SolMirEvaluateResult result; sol_mir_evaluate_result_init(&result);
+        bool ok = sol_mir_evaluate(&mr, &result);
+        printf("RD MIR input=%" PRId64 " ok=%d code=%d peak=%zu calls=%zu resumes=%zu returns=%zu span=%zu:%zu\n",
+            inputs[i], ok, (int)result.diagnostic.code, result.used.call_depth, trace.calls,
+            trace.resumes, trace.returns, result.diagnostic.span.start, result.diagnostic.span.end);
+        CHECK(result.used.call_depth == 8 && trace.calls == 8 && !result.trace_truncated);
+        if (i == 0) CHECK(ok && result.value.kind == SOL_INTERPRETER_VALUE_INT64
+            && result.value.as.integer == 720 && trace.resumes == 0 && trace.returns == 8);
+        else if (i == 1) CHECK(!ok && result.diagnostic.code == SOL_INTERPRETER_CALL_DEPTH_LIMIT
+            && trace.resumes == 8 && trace.returns == 0
+            && result.diagnostic.span.start == records[depth_rank].start
+            && result.diagnostic.span.end == records[depth_rank].end);
+        else CHECK(!ok && result.diagnostic.code == SOL_INTERPRETER_INTEGER_OVERFLOW
+            && trace.resumes == 7 && trace.returns == 0
+            && result.diagnostic.span.start == records[sub_rank].start
+            && result.diagnostic.span.end == records[sub_rank].end);
+        sol_mir_evaluate_result_free(&result);
+    }
+    SolWasmScalarUsage usage = first.usage;
+#define RD_LIMIT(field, value) do { \
+    SolWasmScalarLimits limits = sol_wasm_scalar_default_limits(); limits.field = (value); \
+    request.limits = &limits; \
+    CHECK((value) > 1 && sol_wasm_scalar_build_with_declarations(&request, validated, &out, &f.d) == SOL_WASM_SCALAR_OK \
+        && usage_equal(&out.usage, &usage)); \
+    sol_wasm_scalar_output_free(&out); --limits.field; \
+    CHECK(sol_wasm_scalar_build_with_declarations(&request, validated, &out, &f.d) == SOL_WASM_SCALAR_RESOURCE_EXHAUSTED \
+        && output_zero(&out)); sol_wasm_scalar_output_free(&out); \
+    ++limits.field; CHECK(sol_wasm_scalar_build_with_declarations(&request, validated, &out, &f.d) == SOL_WASM_SCALAR_OK \
+        && usage_equal(&out.usage, &usage)); sol_wasm_scalar_output_free(&out); \
+    printf("RD quota " #field " exact=%zu below=%zu recovered\n", (size_t)(value), (size_t)(value)-1); \
+} while (0)
+    RD_LIMIT(max_functions, usage.functions);
+    RD_LIMIT(max_blocks, usage.blocks);
+    RD_LIMIT(max_edges, usage.edges);
+    RD_LIMIT(max_values, usage.values);
+    RD_LIMIT(max_locals, usage.locals);
+    RD_LIMIT(max_generated_nodes, usage.generated_nodes);
+    RD_LIMIT(max_provenance_records, usage.provenance_records);
+    RD_LIMIT(max_work_bytes, usage.work_bytes);
+    RD_LIMIT(max_scratch_bytes, usage.scratch_bytes);
+    RD_LIMIT(max_owned_bytes, usage.owned_bytes);
+    RD_LIMIT(max_output_bytes, usage.output_bytes);
+#undef RD_LIMIT
+    request.limits = NULL;
+    CHECK(sol_wasm_scalar_build_metered(&request, 60, &out, &f.d)
+        == SOL_WASM_SCALAR_UNSUPPORTED_CLOSURE && output_zero(&out));
+    p.l.authentication ^= 1;
+    CHECK(sol_wasm_scalar_build_with_declarations(&request, validated, &out, &f.d)
+        == SOL_WASM_SCALAR_UNSUPPORTED_CLOSURE && output_zero(&out));
+    p.l.authentication ^= 1;
+    CHECK(sol_wasm_scalar_build_with_declarations(&request, validated, &out, &f.d) == SOL_WASM_SCALAR_OK
+        && usage_equal(&out.usage, &usage) && out.bytes.count == first.bytes.count
+        && !memcmp(out.bytes.bytes, first.bytes.bytes, first.bytes.count));
+    printf("RD rejected metered and unauthenticated owner; valid owner recovered\n");
+done_recursion:
+    sol_wasm_scalar_output_free(&first); sol_wasm_scalar_output_free(&out);
+    pipeline_free(&p); fixture_free(&f);
+    sol_validated_ir_free(validated); sol_compilation_free(session);
+    sol_validated_ir_free(normal); sol_compilation_free(normal_session);
+}
+
+static void test_scalar_recursion_shifted_public(void) {
+    static const char text[] = "module conformance.scalar_factorial\n\n"
+        "public function fact(n: Int64) -> Int64 effects { pure } {\n"
+        "    if n == 0 { return 1 } else { return n * fact(n - 1) }\n}\n\n"
+        "@entry\npublic function launch(n: Int64) -> Int64 effects { pure } {\n"
+        "    return fact(n)\n}\n";
+    Pipeline p; SolDiagnostics d; SolWasmScalarOutput out;
+    SolCompilationSession *session = NULL; SolValidatedIr *validated = NULL;
+    char *directory = NULL, *source = NULL;
+    pipeline_init(&p); sol_diagnostics_init(&d); sol_wasm_scalar_output_init(&out);
+    CHECK(test_artifact_parent());
+    directory = test_artifact_root("scalar-rd-public");
+    CHECK(directory != NULL);
+    if (!directory) goto done;
+    source = joined_path(directory, "main.sol");
+    CHECK(source != NULL);
+    if (!source) goto done;
+    FILE *file = fopen(source, "wb");
+    CHECK(file != NULL);
+    if (!file) goto done;
+    bool written = fwrite(text, 1, sizeof text - 1, file) == sizeof text - 1;
+    bool closed = fclose(file) == 0;
+    CHECK(written && closed);
+    if (!written || !closed) goto done;
+    session = sol_compilation_create();
+    CHECK(session != NULL);
+    if (!session) goto done;
+    bool ready = sol_compilation_compile_wasm_path(session, directory) == SOL_COMPILATION_SUCCEEDED
+        && sol_compilation_take_ir_with_declarations(session, &validated) == SOL_COMPILATION_SUCCEEDED
+        && validated;
+    CHECK(ready);
+    if (!ready) goto done;
+    sol_compilation_free(session); session = NULL;
+    SolIr *ir = &validated->ir;
+    size_t helper = named(ir, "fact");
+    CHECK(helper < ir->callable_count);
+    if (helper >= ir->callable_count) goto done;
+    SolIrCallable *callable = &ir->callables[helper];
+    CHECK(callable->owner < ir->definition_count
+        && callable->owner < validated->declaration_item_count);
+    if (callable->owner >= ir->definition_count
+        || callable->owner >= validated->declaration_item_count) goto done;
+    SolIrDefinition *definition = &ir->definitions[callable->owner];
+    const SolSyntaxItem *item = &validated->declaration_items[callable->owner];
+    CHECK(item->is_public && item->span.start == callable->span.start
+        && item->span.start == definition->span.start
+        && !memcmp(ir->source_bytes + item->span.start, "public function", 15));
+    callable->span.start += 7;
+    definition->span.start += 7;
+    ready = pipeline_build_ir(ir, &d, &p, named(ir, "launch"), SOL_MIR_PROGRAM_ROOT_ENTRY);
+    CHECK(ready);
+    if (!ready) goto done;
+    SolWasmScalarBuildRequest request = {&p.l, directory, NULL};
+    SolWasmScalarTestCallCatalogEntry rows[2]; SolWasmScalarTestCallCatalog graph;
+    CHECK(sol_mir_runtime_lowered_program_validate(&p.l, NULL));
+    CHECK(sol_wasm_scalar_test_call_catalog(&request, rows, 2, &graph) == SOL_WASM_SCALAR_OK
+        && graph.calls == 2 && graph.edges == 2 && graph.has_cycle);
+    size_t before = d.count;
+    CHECK(sol_wasm_scalar_build_with_declarations(&request, validated, &out, &d)
+        == SOL_WASM_SCALAR_UNSUPPORTED_CLOSURE && output_zero(&out));
+    bool mismatch = false;
+    for (size_t i = before; i < d.count; ++i)
+        if (!strcmp(d.items[i].message, "P4.2 recursive declaration span mismatch")) mismatch = true;
+    CHECK(mismatch);
+    printf("RD shifted public original=%zu borrowed=%zu owner=valid catalog=2 mismatch=%d empty=%d\n",
+        item->span.start, callable->span.start, mismatch, output_zero(&out));
+done:
+    sol_wasm_scalar_output_free(&out); pipeline_free(&p); sol_diagnostics_free(&d);
+    sol_validated_ir_free(validated); sol_compilation_free(session);
+    if (source) (void)unlink(source);
+    if (directory) (void)rmdir(directory);
+    free(source); free(directory);
+}
+
 #define test_limits_and_usage(...) SOL_TEST_RUN(test_limits_and_usage(__VA_ARGS__))
 #define test_call_scratch_limit(...) SOL_TEST_RUN(test_call_scratch_limit(__VA_ARGS__))
 #define test_final_acceptance(...) do { SOL_TEST_RUN(test_final_acceptance(__VA_ARGS__)); \
+    SOL_TEST_RUN(test_scalar_recursion()); \
+    SOL_TEST_RUN(test_scalar_recursion_shifted_public()); \
     SOL_TEST_RUN(test_scalar_metered_loop()); \
     SOL_TEST_RUN(test_scalar_helper_panic()); \
     SOL_TEST_RUN(test_scalar_panic_literals()); \
