@@ -353,6 +353,15 @@ statement about the program, not a pair of text hunks.
   (comments not attached to a declaration, declaration order within a file)
   needs a deterministic rule rather than a merge.
 
+Status: the first version is in, described in [docs/merging.md](docs/merging.md).
+`sol merge <base> <ours> <theirs> -o <dir>` merges packages, reports conflicts
+with each side's contract delta, and reports a merged package that does not
+check as a semantic conflict naming the side that last changed each failing
+declaration. `sol merge-file` is the parse-only single-file form used as the git
+merge driver, with declaration-granularity conflict markers. Deviation from the
+plan above: `use` lines are merged three-way as a set per file rather than
+recomputed from what the merged declarations use.
+
 Later: record history as a sequence of patches with their contract deltas, with
 source files as a rendering of that history rather than the thing being merged.
 
