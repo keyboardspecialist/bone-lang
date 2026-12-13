@@ -1,0 +1,9 @@
+sol-patch 1
+
+add shop.catalog
+after shop.catalog::price_of
+<<<
+public function free_item() -> Item effects { pure } {
+    return Item { price = 0, quantity = 1 }
+}
+>>>

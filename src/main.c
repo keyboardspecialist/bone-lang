@@ -1,11 +1,13 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include "sol/compilation.h"
+#include "sol/contract_diff.h"
 #include "sol/contract_view.h"
 #include "sol/diagnostic.h"
 #include "sol/formatter.h"
 #include "sol/interpreter.h"
 #include "sol/package.h"
+#include "sol/patch.h"
 #include "sol/source.h"
 #include "validated_ir_internal.h"
 #include "wasm_cli.h"
@@ -31,7 +33,10 @@ static void sol_print_usage(FILE *stream) {
         "usage: sol check [--diagnostic-format=human|json] <file.sol|package-directory>\n"
         "       sol inspect <file.sol|package-directory>\n"
         "       sol effects [--diagnostic-format=human|json] <file.sol|package-directory>\n"
-        "       sol contracts [--all] [--stats] [--diagnostic-format=human|json] <file.sol|package-directory>\n"
+        "       sol contracts [--all] [--stats] [--targets] [--diagnostic-format=human|json] <file.sol|package-directory>\n"
+        "       sol diff <old-file.sol|old-package> <new-file.sol|new-package>\n"
+        "       sol show <file.sol|package-directory> <target>\n"
+        "       sol patch [--dry-run] <file.sol|package-directory> <patch-file|->\n"
         "       sol test [--wasm] [--diagnostic-format=human|json] [--max-steps=N] [--max-depth=N] <file.sol|package-directory>\n"
         "       sol run [--wasm] [--diagnostic-format=human|json] [--max-steps=N] [--max-depth=N] [--config=KEY=VALUE | --i64=VALUE ...] <file.sol|package-directory> [-- arguments...]\n"
         "       sol build <file.sol|package-directory> -o <out.wasm>\n"
@@ -1430,7 +1435,8 @@ static int sol_inspect_path(const char *path) {
     return outcome == SOL_COMPILATION_SUCCEEDED ? 0 : 1;
 }
 
-static int sol_contracts_path(const char *path, bool json, bool all, bool stats) {
+static int sol_contracts_path(const char *path, bool json, bool all, bool stats,
+    bool targets) {
     SolCompilationSession *session = sol_compilation_create();
     if (session == NULL) return sol_cli_infrastructure_failure(path, json,
         "compilation stopped because the compiler ran out of memory");
@@ -1462,7 +1468,7 @@ static int sol_contracts_path(const char *path, bool json, bool all, bool stats)
     }
     SolContractView view;
     sol_contract_view_init(&view);
-    bool rendered = sol_compilation_contract_view_render(session, all, &view);
+    bool rendered = sol_compilation_contract_view_render_targets(session, all, targets, &view);
     sol_compilation_free(session);
     if (!rendered) return sol_cli_infrastructure_failure(path, json,
         "cannot construct contract view");
@@ -1479,6 +1485,131 @@ static int sol_contracts_path(const char *path, bool json, bool all, bool stats)
     }
     sol_contract_view_free(&view);
     return 0;
+}
+
+/* Compiles path like `sol check`; on failure renders why (naming side when
+   given) and returns NULL. */
+static SolCompilationSession *sol_compile_checked(const char *path, const char *side) {
+    SolCompilationSession *session = sol_compilation_create();
+    if (session == NULL) {
+        fputs("sol: compilation stopped because the compiler ran out of memory\n", stderr);
+        return NULL;
+    }
+    SolCompilationOutcome outcome = sol_compilation_compile_path(session, path);
+    SolCompilationSummary summary;
+    bool summarized = sol_compilation_summary(session, &summary);
+    if (outcome == SOL_COMPILATION_SUCCEEDED && summarized) {
+        if (summary.diagnostic_count != 0) {
+            (void)sol_compilation_diagnostics_render_human(stderr, session);
+        }
+        return session;
+    }
+    if (side != NULL) fprintf(stderr, "sol: the %s side '%s' does not check\n", side, path);
+    if (!summarized) {
+        fputs("sol: compilation result is unavailable\n", stderr);
+    } else if (outcome == SOL_COMPILATION_LOAD_FAILED) {
+        fprintf(stderr, "sol: %s\n", sol_compilation_error(session));
+    } else if (summary.diagnostic_count != 0) {
+        sol_render_failure_diagnostics_human(session, path);
+    } else {
+        sol_render_resource_failure(session, path, false);
+    }
+    sol_compilation_free(session);
+    return NULL;
+}
+
+static int sol_diff_command(const char *old_path, const char *new_path) {
+    SolCompilationSession *old_session = sol_compile_checked(old_path, "old");
+    SolCompilationSession *new_session = sol_compile_checked(new_path, "new");
+    int result = 1;
+    if (old_session != NULL && new_session != NULL) {
+        if (sol_compilation_contract_diff_render(stdout, old_session, new_session)) result = 0;
+        else fputs("sol: cannot construct contract delta\n", stderr);
+    }
+    sol_compilation_free(old_session);
+    sol_compilation_free(new_session);
+    return result;
+}
+
+static int sol_show_command(const char *path, const char *target) {
+    SolCompilationSession *session = sol_compile_checked(path, NULL);
+    if (session == NULL) return 1;
+    SolShowOutcome outcome = sol_compilation_show_render(stdout, stderr, session, target);
+    sol_compilation_free(session);
+    if (outcome == SOL_SHOW_NO_MEMORY) fputs("sol: cannot construct declaration view\n", stderr);
+    return outcome == SOL_SHOW_PRINTED ? 0 : 1;
+}
+
+static int sol_patch_command(const char *path, const char *patch_path, bool dry_run) {
+    struct stat operand_status;
+    if (lstat(path, &operand_status) == 0 && S_ISLNK(operand_status.st_mode)) {
+        fprintf(stderr, "sol: refusing to patch symbolic link '%s'\n", path);
+        return 1;
+    }
+    bool from_stdin = strcmp(patch_path, "-") == 0;
+    FILE *stream = from_stdin ? stdin : fopen(patch_path, "rb");
+    if (stream == NULL) {
+        fprintf(stderr, "sol: cannot open patch '%s': %s\n", patch_path, strerror(errno));
+        return 1;
+    }
+    char *patch = NULL;
+    size_t patch_length = 0;
+    bool read = sol_patch_read_stream(stream, &patch, &patch_length);
+    if (!from_stdin) (void)fclose(stream);
+    if (!read) {
+        fprintf(stderr, "sol: cannot read patch '%s'\n", patch_path);
+        return 1;
+    }
+    SolPackage package;
+    SolDiagnostics diagnostics;
+    char load_error[512];
+    sol_package_init(&package);
+    sol_diagnostics_init(&diagnostics);
+    int result = 1;
+    struct stat *statuses = NULL;
+    SolPatchResult patched;
+    sol_patch_result_init(&patched);
+    SolFormatted *outputs = NULL;
+    if (!sol_package_load(&package, path, &diagnostics, load_error, sizeof(load_error))) {
+        fprintf(stderr, "sol: %s\n", load_error);
+        goto done;
+    }
+    SolPatchStatus status = sol_patch_apply(&package, patch, patch_length,
+        from_stdin ? "<stdin>" : patch_path, dry_run, &patched, stderr);
+    if (status != SOL_PATCH_APPLIED) {
+        result = status == SOL_PATCH_SYNTAX_ERROR ? 2 : 1;
+        goto done;
+    }
+    if (!dry_run) {
+        statuses = calloc(package.file_count, sizeof(*statuses));
+        outputs = calloc(package.file_count, sizeof(*outputs));
+        if (statuses == NULL || outputs == NULL) {
+            fputs("sol: out of memory while preparing patch writes\n", stderr);
+            goto done;
+        }
+        for (size_t index = 0; index < package.file_count; ++index) {
+            const char *file_path = package.files[index].path;
+            if (lstat(file_path, &statuses[index]) != 0 || !S_ISREG(statuses[index].st_mode)) {
+                fprintf(stderr, "sol: cannot rewrite '%s'; nothing was written\n", file_path);
+                goto done;
+            }
+            const char *text = patched.texts[index] != NULL
+                ? patched.texts[index] : package.files[index].source.text;
+            outputs[index].text = (char *)text;
+            outputs[index].length = strlen(text);
+        }
+        if (!sol_format_write_transaction(&package, outputs, statuses)) goto done;
+    }
+    (void)fwrite(patched.output, 1, patched.output_length, stdout);
+    result = 0;
+done:
+    free(outputs);
+    free(statuses);
+    sol_patch_result_free(&patched);
+    sol_diagnostics_free(&diagnostics);
+    sol_package_free(&package);
+    free(patch);
+    return result;
 }
 
 static int sol_main(int argc, char **argv) {
@@ -1685,10 +1816,12 @@ static int sol_main(int argc, char **argv) {
         bool json = false;
         bool all = false;
         bool stats = false;
+        bool targets = false;
         const char *path = NULL;
         for (int index = 2; index < argc; ++index) {
             if (strcmp(argv[index], "--all") == 0) all = true;
             else if (strcmp(argv[index], "--stats") == 0) stats = true;
+            else if (strcmp(argv[index], "--targets") == 0) targets = true;
             else if (strcmp(argv[index], "--diagnostic-format=json") == 0) json = true;
             else if (strcmp(argv[index], "--diagnostic-format=human") == 0) json = false;
             else if (argv[index][0] == '-') {
@@ -1705,7 +1838,30 @@ static int sol_main(int argc, char **argv) {
             sol_print_usage(stderr);
             return 2;
         }
-        return sol_contracts_path(path, json, all, stats);
+        return sol_contracts_path(path, json, all, stats, targets);
+    }
+
+    if (strcmp(argv[1], "patch") == 0) {
+        bool dry_run = argc > 2 && strcmp(argv[2], "--dry-run") == 0;
+        int operand = dry_run ? 3 : 2;
+        if (argc != operand + 2 || argv[operand][0] == '-'
+            || (argv[operand + 1][0] == '-' && argv[operand + 1][1] != '\0')) {
+            fputs("sol: patch accepts [--dry-run], one source file or package directory, "
+                "and one patch file or '-'\n", stderr);
+            return 2;
+        }
+        return sol_patch_command(argv[operand], argv[operand + 1], dry_run);
+    }
+
+    if (strcmp(argv[1], "diff") == 0 || strcmp(argv[1], "show") == 0) {
+        bool diff = strcmp(argv[1], "diff") == 0;
+        if (argc != 4 || (argv[2][0] == '-' && argv[2][1] != '\0')
+            || (diff && argv[3][0] == '-')) {
+            fprintf(stderr, diff ? "sol: diff accepts exactly an old and a new source file or package directory\n"
+                : "sol: show accepts exactly one source file or package directory and one target\n");
+            return 2;
+        }
+        return diff ? sol_diff_command(argv[2], argv[3]) : sol_show_command(argv[2], argv[3]);
     }
 
     if (strcmp(argv[1], "inspect") == 0) {

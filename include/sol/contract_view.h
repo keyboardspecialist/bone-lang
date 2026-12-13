@@ -1,6 +1,7 @@
 #ifndef SOL_CONTRACT_VIEW_H
 #define SOL_CONTRACT_VIEW_H
 
+#include "sol/declaration_index.h"
 #include "sol/package.h"
 
 #include <stdbool.h>
@@ -41,6 +42,19 @@ void sol_contract_view_free(SolContractView *view);
 bool sol_contract_view_render(
     const SolPackage *package,
     bool all,
+    SolContractView *view
+);
+
+/*
+ * Renders the same view from a declaration index of the package (see
+ * sol/declaration_index.h). With targets, each declaration is preceded by its
+ * target header comment: kind, module::name, semantic ID and fingerprint.
+ */
+bool sol_contract_view_render_index(
+    const SolDeclarationIndex *index,
+    const SolPackage *package,
+    bool all,
+    bool targets,
     SolContractView *view
 );
 

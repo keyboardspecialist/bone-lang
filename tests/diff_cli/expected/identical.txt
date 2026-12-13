@@ -1,0 +1,11 @@
+no declaration changes
+
+summary
+  public API:      unchanged
+  effects:         unchanged
+  authority:       unchanged
+  contracts:       unchanged
+  implementation:  unchanged
+  documentation:   unchanged
+  tests:           unchanged
+  behavior:        unknown (not analyzed)

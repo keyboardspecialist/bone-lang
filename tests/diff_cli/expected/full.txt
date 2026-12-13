@@ -1,0 +1,86 @@
+changed  capability     diffs.api::Store  (public)
+    operation was:       function put(value: Int64) -> () effects { store.put<Self> }
+    operation now:       function put(value: Int64) -> () effects { store.write<Self> }
+    effects added:       put: store.write<Self>
+    effects removed:     put: store.put<Self>
+changed  function       diffs.api::access_mode  (public)
+    signature was:       (text: Text) -> Int64
+    signature now:       (text: borrow Text) -> Int64
+added    function       diffs.api::added_function  (public)
+added    function       diffs.api::added_helper  (private)
+changed  function       diffs.api::authority  (public)
+    signature was:       (a: Int64) -> Int64
+    signature now:       (a: Int64, clock: capability Clock) -> Int64
+    authority added:     clock: capability Clock
+changed  function       diffs.api::body_only  (public)
+    implementation:      changed (contract unchanged)
+changed  function       diffs.api::documented  (public)
+    documentation:       changed
+changed  function       diffs.api::effects_change  (public)
+    effects added:       console.write<console>
+    effects removed:     pure
+    implementation:      also changed
+changed  function       diffs.api::generic  (public)
+    signature was:       <T>(item: T) -> Int64
+    signature now:       <T, U>(item: T, other: U) -> Int64
+changed  function       diffs.api::launch  (public)
+    attributes was:      @entry
+    attributes now:      (none)
+changed  function       diffs.api::new_name  (public)
+    name was:            diffs.api::old_name
+    name now:            diffs.api::new_name
+changed  function       diffs.api::parameters  (public)
+    signature was:       (a: Int64) -> Int64
+    signature now:       (a: Int64, b: Int64) -> Int64
+    implementation:      also changed
+removed  function       diffs.api::removed_function  (public)
+changed  function       diffs.api::result_type  (public)
+    signature was:       (a: Int64) -> Int64
+    signature now:       (a: Int64) -> Bool
+    implementation:      also changed
+changed  function       diffs.api::reworded  (public)
+    ensures added:       result > 0
+    ensures removed:     result >= 0
+    contract:            changed (unknown)
+changed  function       diffs.api::stronger  (public)
+    requires removed:    a > 0
+    ensures added:       result == a
+    contract:            guarantees more / demands less (compatible for callers)
+changed  function       diffs.api::was_private  (public)
+    visibility was:      private
+    visibility now:      public
+changed  function       diffs.api::weaker  (public)
+    requires added:      a >= 0
+    ensures removed:     result >= 0
+    contract:            guarantees less / demands more (may break callers)
+    implementation:      also changed
+added    test           diffs.api::"added test"
+changed  test           diffs.api::"edited test"
+    test:                changed
+removed  test           diffs.api::"removed test"
+changed  enum           diffs.types::Color  (public)
+    variant added:       blue
+changed  type           diffs.types::Identifier  (public)
+    representation was:  distinct Int64
+    representation now:  distinct Text
+changed  enum           diffs.types::Mode  (public)
+    representation was:  closed enum
+    representation now:  open enum
+changed  record         diffs.types::Ordered  (public)
+    fields:              reordered
+changed  record         diffs.types::Shape  (public)
+    field added:         depth: Int64
+    field removed:       height: Int64
+changed  type           diffs.types::Small  (public)
+    predicate was:       self > 0
+    predicate now:       self > 0 && self < 100
+
+summary
+  public API:      changed (2 added, 1 removed, 14 changed in signature or shape)
+  effects:         changed in 2 declarations (2 added, 2 removed)
+  authority:       changed in 1 declaration (1 capability parameter added, 0 removed)
+  contracts:       1 compatible, 1 may break callers, 1 unknown
+  implementation:  1 declaration changed with no contract change
+  documentation:   changed in 1 declaration
+  tests:           1 added, 1 removed, 1 changed
+  behavior:        unknown (not analyzed)

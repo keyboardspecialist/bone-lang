@@ -1,8 +1,6 @@
 #include "sol/contract_view.h"
 
-#include "sol/diagnostic.h"
-#include "sol/formatter.h"
-#include "sol/lexer.h"
+#include "sol/declaration_index.h"
 #include "sol/parser.h"
 #include "sol/token.h"
 
@@ -11,91 +9,22 @@
 #include <string.h>
 
 typedef struct {
-    char *text;
-    size_t length;
-    size_t capacity;
-    bool failed;
-} SolViewText;
-
-/* One package file, reparsed from its canonically formatted text. */
-typedef struct {
-    SolSource source;
-    bool source_live;
-    SolTokens tokens;
-    SolSyntaxTree tree;
-} SolViewFile;
-
-typedef struct {
-    size_t file;
-    size_t item;
-    /* Shown byte range in the file's view source, including leading `///` lines. */
-    size_t start;
+    /* Shown byte range end; tests end at their name. */
     size_t end;
-    /* Implementation bodies inside the range, as indexes into the hole array. */
-    size_t first_hole;
-    size_t hole_count;
     bool shown;
     bool scanned;
-} SolViewDeclaration;
+} SolViewMark;
 
 typedef struct {
-    SolViewFile *files;
-    size_t file_count;
-    SolViewDeclaration *declarations;
-    size_t declaration_count;
-    SolSpan *holes;
-    size_t hole_count;
-    size_t hole_capacity;
+    const SolDeclarationIndex *index;
+    SolViewMark *marks;
 } SolViewState;
-
-typedef enum {
-    SOL_VIEW_PARSE_OK,
-    SOL_VIEW_PARSE_REJECTED,
-    SOL_VIEW_PARSE_NO_MEMORY,
-} SolViewParseResult;
-
-static bool sol_view_reserve(SolViewText *text, size_t additional) {
-    if (text->failed) return false;
-    if (additional > SIZE_MAX - text->length - 1) {
-        text->failed = true;
-        return false;
-    }
-    size_t required = text->length + additional + 1;
-    if (required <= text->capacity) return true;
-    size_t capacity = text->capacity == 0 ? 256 : text->capacity;
-    while (capacity < required) {
-        if (capacity > SIZE_MAX / 2) {
-            capacity = required;
-            break;
-        }
-        capacity *= 2;
-    }
-    char *grown = realloc(text->text, capacity);
-    if (grown == NULL) {
-        text->failed = true;
-        return false;
-    }
-    text->text = grown;
-    text->capacity = capacity;
-    return true;
-}
-
-static void sol_view_append(SolViewText *text, const char *bytes, size_t length) {
-    if (!sol_view_reserve(text, length)) return;
-    if (length != 0) memcpy(text->text + text->length, bytes, length);
-    text->length += length;
-    text->text[text->length] = '\0';
-}
-
-static void sol_view_append_string(SolViewText *text, const char *string) {
-    sol_view_append(text, string, strlen(string));
-}
 
 static bool sol_view_is_space(char byte) {
     return byte == ' ' || byte == '\t' || byte == '\r';
 }
 
-static void sol_view_trim_end(SolViewText *text) {
+static void sol_view_trim_end(SolText *text) {
     while (text->length != 0
         && (sol_view_is_space(text->text[text->length - 1])
             || text->text[text->length - 1] == '\n')) {
@@ -104,197 +33,34 @@ static void sol_view_trim_end(SolViewText *text) {
     if (text->text != NULL) text->text[text->length] = '\0';
 }
 
-static void sol_view_file_init(SolViewFile *file) {
-    memset(file, 0, sizeof(*file));
-    sol_tokens_init(&file->tokens);
-    sol_syntax_tree_init(&file->tree);
+static const SolIndexDeclaration *sol_view_declaration(const SolViewState *state, size_t index) {
+    return &state->index->declarations[index];
 }
 
-static void sol_view_file_free(SolViewFile *file) {
-    if (file->source_live) sol_source_free(&file->source);
-    sol_tokens_free(&file->tokens);
-    sol_syntax_tree_free(&file->tree);
-    sol_view_file_init(file);
+static const SolIndexFile *sol_view_file(const SolViewState *state, size_t index) {
+    return &state->index->files[state->index->declarations[index].file];
 }
 
-static SolViewParseResult sol_view_file_parse(
-    SolViewFile *file,
-    const char *path,
-    const char *text
-) {
-    sol_view_file_free(file);
-    if (!sol_source_from_text(&file->source, path, text)) {
-        return SOL_VIEW_PARSE_NO_MEMORY;
-    }
-    file->source_live = true;
-    SolDiagnostics diagnostics;
-    sol_diagnostics_init(&diagnostics);
-    SolViewParseResult result = SOL_VIEW_PARSE_OK;
-    bool lexed = sol_lex(&file->source, &file->tokens, &diagnostics);
-    if (diagnostics.allocation_failed) {
-        result = SOL_VIEW_PARSE_NO_MEMORY;
-    } else if (sol_diagnostics_has_errors(&diagnostics)) {
-        result = SOL_VIEW_PARSE_REJECTED;
-    } else if (!lexed) {
-        result = SOL_VIEW_PARSE_NO_MEMORY;
-    } else if (!sol_parse(&file->source, &file->tokens, &file->tree, &diagnostics)) {
-        result = SOL_VIEW_PARSE_NO_MEMORY;
-    } else if (sol_diagnostics_has_errors(&diagnostics)) {
-        result = SOL_VIEW_PARSE_REJECTED;
-    }
-    sol_diagnostics_free(&diagnostics);
-    return result;
-}
-
-/* Prefers the canonical formatter layout and falls back to the author's text. */
-static bool sol_view_file_load(SolViewFile *file, const SolSource *original) {
-    SolFormatted formatted;
-    SolDiagnostics diagnostics;
-    sol_formatted_init(&formatted);
-    sol_diagnostics_init(&diagnostics);
-    bool formatted_ok = sol_format_source(original, &formatted, &diagnostics);
-    bool out_of_memory = diagnostics.allocation_failed
-        || (!formatted_ok && diagnostics.count == 0);
-    for (size_t index = 0; index < diagnostics.count; ++index) {
-        if (strcmp(diagnostics.items[index].code, "SOL-INTERNAL-001") == 0) {
-            out_of_memory = true;
-        }
-    }
-    sol_diagnostics_free(&diagnostics);
-    if (out_of_memory) {
-        sol_formatted_free(&formatted);
-        return false;
-    }
-    if (formatted_ok) {
-        SolViewParseResult result = sol_view_file_parse(file, original->path, formatted.text);
-        sol_formatted_free(&formatted);
-        if (result == SOL_VIEW_PARSE_OK) return true;
-        if (result == SOL_VIEW_PARSE_NO_MEMORY) return false;
-    }
-    sol_formatted_free(&formatted);
-    /* The package compiled, so its own text parses; anything else is exhaustion. */
-    return sol_view_file_parse(file, original->path, original->text) == SOL_VIEW_PARSE_OK;
-}
-
-/* Index of the first token that starts at or after offset. */
-static size_t sol_view_token_at(const SolTokens *tokens, size_t offset) {
-    size_t low = 0;
-    size_t high = tokens->count;
-    while (low < high) {
-        size_t middle = low + (high - low) / 2;
-        if (tokens->items[middle].span.start < offset) low = middle + 1;
-        else high = middle;
-    }
-    return low;
-}
-
-static bool sol_view_is_doc_comment(const SolSource *source, SolToken token) {
-    return token.kind == SOL_TOKEN_LINE_COMMENT
-        && token.span.end - token.span.start >= 3
-        && memcmp(source->text + token.span.start, "///", 3) == 0;
-}
-
-/* Extends a declaration start over the `///` lines directly above it. */
-static size_t sol_view_doc_start(const SolViewFile *file, size_t start) {
-    const SolToken *tokens = file->tokens.items;
-    size_t index = sol_view_token_at(&file->tokens, start);
-    size_t result = start;
-    while (index > 0) {
-        size_t cursor = index;
-        while (cursor > 0 && tokens[cursor - 1].kind == SOL_TOKEN_WHITESPACE) --cursor;
-        if (cursor == 0 || tokens[cursor - 1].kind != SOL_TOKEN_NEWLINE) break;
-        --cursor;
-        while (cursor > 0 && tokens[cursor - 1].kind == SOL_TOKEN_WHITESPACE) --cursor;
-        if (cursor == 0 || !sol_view_is_doc_comment(&file->source, tokens[cursor - 1])) break;
-        --cursor;
-        size_t before = cursor;
-        while (before > 0 && tokens[before - 1].kind == SOL_TOKEN_WHITESPACE) --before;
-        if (before > 0 && tokens[before - 1].kind != SOL_TOKEN_NEWLINE) break;
-        result = tokens[cursor].span.start;
-        index = cursor;
-    }
-    return result;
-}
-
-static bool sol_view_add_hole(SolViewState *state, SolSpan hole) {
-    if (state->hole_count == state->hole_capacity) {
-        size_t capacity = state->hole_capacity == 0 ? 16 : state->hole_capacity;
-        if (capacity > SIZE_MAX / 2 / sizeof(*state->holes)) return false;
-        capacity *= 2;
-        SolSpan *grown = realloc(state->holes, capacity * sizeof(*grown));
-        if (grown == NULL) return false;
-        state->holes = grown;
-        state->hole_capacity = capacity;
-    }
-    state->holes[state->hole_count++] = hole;
-    return true;
-}
-
-static bool sol_view_add_body(SolViewState *state, const SolSyntaxTree *tree, SolExprId body) {
-    if (body == SOL_AST_NONE || body >= tree->expression_count) return true;
-    return sol_view_add_hole(state, tree->expressions[body].span);
-}
-
-static bool sol_view_collect(SolViewState *state, size_t file_index) {
-    const SolViewFile *file = &state->files[file_index];
-    const SolSyntaxTree *tree = &file->tree;
-    for (size_t item_index = 0; item_index < tree->item_count; ++item_index) {
-        const SolSyntaxItem *item = &tree->items[item_index];
-        SolViewDeclaration *declaration = &state->declarations[state->declaration_count++];
-        *declaration = (SolViewDeclaration){
-            .file = file_index,
-            .item = item_index,
-            .start = sol_view_doc_start(file, item->span.start),
-            .end = item->kind == SOL_ITEM_TEST ? item->name.end : item->span.end,
-            .first_hole = state->hole_count,
-        };
-        if (item->kind == SOL_ITEM_FUNCTION) {
-            if (!sol_view_add_body(state, tree, item->body)) return false;
-        } else if (item->kind == SOL_ITEM_CAPABILITY) {
-            size_t steps = 0;
-            for (SolCapabilityMemberId member = item->first_member;
-                 member != SOL_AST_NONE && member < tree->capability_member_count
-                     && steps++ < tree->capability_member_count;
-                 member = tree->capability_members[member].next) {
-                if (!sol_view_add_body(state, tree, tree->capability_members[member].body)) {
-                    return false;
-                }
-            }
-        } else if (item->kind == SOL_ITEM_TRAIT || item->kind == SOL_ITEM_IMPLEMENTATION) {
-            size_t steps = 0;
-            for (SolTraitMethodId method = item->first_trait_method;
-                 method != SOL_AST_NONE && method < tree->trait_method_count
-                     && steps++ < tree->trait_method_count;
-                 method = tree->trait_methods[method].next) {
-                if (!sol_view_add_body(state, tree, tree->trait_methods[method].body)) {
-                    return false;
-                }
-            }
-        }
-        declaration->hole_count = state->hole_count - declaration->first_hole;
-    }
-    return true;
+static const SolSyntaxItem *sol_view_item(const SolViewState *state, size_t index) {
+    return sol_declaration_item(state->index, sol_view_declaration(state, index));
 }
 
 /* Returns the next declaration token outside every implementation body. */
 static const SolToken *sol_view_next_token(
     const SolViewState *state,
-    const SolViewDeclaration *declaration,
+    size_t declaration,
     size_t *index,
     bool *skipped_body
 ) {
-    const SolViewFile *file = &state->files[declaration->file];
+    const SolIndexFile *file = sol_view_file(state, declaration);
+    size_t end = state->marks[declaration].end;
     *skipped_body = false;
     while (*index < file->tokens.count) {
         const SolToken *token = &file->tokens.items[*index];
-        if (token->kind == SOL_TOKEN_EOF || token->span.start >= declaration->end) return NULL;
+        if (token->kind == SOL_TOKEN_EOF || token->span.start >= end) return NULL;
         ++*index;
-        bool inside = false;
-        for (size_t hole = 0; hole < declaration->hole_count && !inside; ++hole) {
-            SolSpan span = state->holes[declaration->first_hole + hole];
-            inside = token->span.start >= span.start && token->span.start < span.end;
-        }
-        if (inside) {
+        if (sol_declaration_in_body(state->index, sol_view_declaration(state, declaration),
+            token->span.start)) {
             *skipped_body = true;
             continue;
         }
@@ -320,13 +86,6 @@ static bool sol_view_is_type_declaration(const SolSyntaxItem *item) {
         || item->kind == SOL_ITEM_TRAIT;
 }
 
-static const SolSyntaxItem *sol_view_item(
-    const SolViewState *state,
-    const SolViewDeclaration *declaration
-) {
-    return &state->files[declaration->file].tree.items[declaration->item];
-}
-
 /*
  * Marks every type declaration named like the given span as shown. Reports
  * whether one was newly shown, and through visible whether any such
@@ -342,26 +101,26 @@ static bool sol_view_show_named(
     bool changed = false;
     bool found = false;
     bool shown = false;
-    for (size_t index = 0; index < state->declaration_count; ++index) {
-        SolViewDeclaration *candidate = &state->declarations[index];
-        const SolSyntaxItem *item = sol_view_item(state, candidate);
+    for (size_t index = 0; index < state->index->declaration_count; ++index) {
+        const SolSyntaxItem *item = sol_view_item(state, index);
         if (!sol_view_is_type_declaration(item)
             || !sol_view_span_equal(source, name,
-                &state->files[candidate->file].source, item->name)) continue;
+                &sol_view_file(state, index)->source, item->name)) continue;
         found = true;
-        if (mark && !candidate->shown) {
-            candidate->shown = true;
+        if (mark && !state->marks[index].shown) {
+            state->marks[index].shown = true;
             changed = true;
         }
-        if (candidate->shown) shown = true;
+        if (state->marks[index].shown) shown = true;
     }
     if (visible != NULL) *visible = !found || shown;
     return changed;
 }
 
-static bool sol_view_scan_references(SolViewState *state, SolViewDeclaration *declaration) {
-    const SolViewFile *file = &state->files[declaration->file];
-    size_t index = sol_view_token_at(&file->tokens, declaration->start);
+static bool sol_view_scan_references(SolViewState *state, size_t declaration) {
+    const SolIndexFile *file = sol_view_file(state, declaration);
+    size_t index = sol_declaration_token_at(&file->tokens,
+        sol_view_declaration(state, declaration)->start);
     bool skipped;
     bool changed = false;
     const SolToken *token;
@@ -373,7 +132,7 @@ static bool sol_view_scan_references(SolViewState *state, SolViewDeclaration *de
 }
 
 /* Last component of a path type's name, which is how declarations are named. */
-static SolSpan sol_view_type_name(const SolViewFile *file, SolTypeId type) {
+static SolSpan sol_view_type_name(const SolIndexFile *file, SolTypeId type) {
     if (type == SOL_AST_NONE || type >= file->tree.type_count
         || file->tree.types[type].kind != SOL_SYNTAX_TYPE_PATH) {
         return (SolSpan){0};
@@ -388,11 +147,8 @@ static SolSpan sol_view_type_name(const SolViewFile *file, SolTypeId type) {
     return name;
 }
 
-static bool sol_view_implementation_visible(
-    SolViewState *state,
-    const SolViewDeclaration *declaration
-) {
-    const SolViewFile *file = &state->files[declaration->file];
+static bool sol_view_implementation_visible(SolViewState *state, size_t declaration) {
+    const SolIndexFile *file = sol_view_file(state, declaration);
     const SolSyntaxItem *item = sol_view_item(state, declaration);
     bool trait_visible;
     bool target_visible;
@@ -403,32 +159,30 @@ static bool sol_view_implementation_visible(
 }
 
 static void sol_view_select(SolViewState *state, bool all) {
-    for (size_t index = 0; index < state->declaration_count; ++index) {
-        SolViewDeclaration *declaration = &state->declarations[index];
-        declaration->shown = all || sol_view_item(state, declaration)->is_public;
+    size_t count = state->index->declaration_count;
+    for (size_t index = 0; index < count; ++index) {
+        state->marks[index].shown = all || sol_view_item(state, index)->is_public;
     }
     if (all) return;
     bool changed = true;
     while (changed) {
         changed = false;
-        for (size_t index = 0; index < state->declaration_count; ++index) {
-            SolViewDeclaration *declaration = &state->declarations[index];
-            if (!declaration->shown || declaration->scanned) continue;
-            declaration->scanned = true;
-            if (sol_view_scan_references(state, declaration)) changed = true;
+        for (size_t index = 0; index < count; ++index) {
+            if (!state->marks[index].shown || state->marks[index].scanned) continue;
+            state->marks[index].scanned = true;
+            if (sol_view_scan_references(state, index)) changed = true;
         }
-        for (size_t index = 0; index < state->declaration_count; ++index) {
-            SolViewDeclaration *declaration = &state->declarations[index];
-            if (declaration->shown
-                || sol_view_item(state, declaration)->kind != SOL_ITEM_IMPLEMENTATION
-                || !sol_view_implementation_visible(state, declaration)) continue;
-            declaration->shown = true;
+        for (size_t index = 0; index < count; ++index) {
+            if (state->marks[index].shown
+                || sol_view_item(state, index)->kind != SOL_ITEM_IMPLEMENTATION
+                || !sol_view_implementation_visible(state, index)) continue;
+            state->marks[index].shown = true;
             changed = true;
         }
     }
 }
 
-static bool sol_view_line_is_blank(const SolViewText *text) {
+static bool sol_view_line_is_blank(const SolText *text) {
     for (size_t cursor = text->length; cursor > 0; --cursor) {
         char byte = text->text[cursor - 1];
         if (byte == '\n') return true;
@@ -437,7 +191,7 @@ static bool sol_view_line_is_blank(const SolViewText *text) {
     return true;
 }
 
-static void sol_view_drop_line_indent(SolViewText *text) {
+static void sol_view_drop_line_indent(SolText *text) {
     while (text->length != 0 && sol_view_is_space(text->text[text->length - 1])) {
         --text->length;
     }
@@ -445,13 +199,10 @@ static void sol_view_drop_line_indent(SolViewText *text) {
 }
 
 /* Emits the declaration's kept tokens: no bodies and no ordinary comments. */
-static void sol_view_emit_raw(
-    const SolViewState *state,
-    const SolViewDeclaration *declaration,
-    SolViewText *raw
-) {
-    const SolViewFile *file = &state->files[declaration->file];
-    size_t index = sol_view_token_at(&file->tokens, declaration->start);
+static void sol_view_emit_raw(const SolViewState *state, size_t declaration, SolText *raw) {
+    const SolIndexFile *file = sol_view_file(state, declaration);
+    size_t index = sol_declaration_token_at(&file->tokens,
+        sol_view_declaration(state, declaration)->start);
     bool skipped;
     bool drop_line_end = false;
     const SolToken *token;
@@ -463,7 +214,7 @@ static void sol_view_emit_raw(
             if (token->kind == SOL_TOKEN_NEWLINE) continue;
         }
         if ((token->kind == SOL_TOKEN_LINE_COMMENT || token->kind == SOL_TOKEN_BLOCK_COMMENT)
-            && !sol_view_is_doc_comment(&file->source, *token)) {
+            && !sol_declaration_is_doc_comment(&file->source, *token)) {
             if (sol_view_line_is_blank(raw)) {
                 sol_view_drop_line_indent(raw);
                 drop_line_end = true;
@@ -471,16 +222,16 @@ static void sol_view_emit_raw(
             continue;
         }
         if (token->kind == SOL_TOKEN_NEWLINE) {
-            sol_view_append(raw, "\n", 1);
+            sol_text_append(raw, "\n", 1);
         } else {
-            sol_view_append(raw, file->source.text + token->span.start,
+            sol_text_append(raw, file->source.text + token->span.start,
                 token->span.end - token->span.start);
         }
     }
 }
 
 /* Appends text with trailing spaces removed and blank-line runs collapsed. */
-static void sol_view_append_normalized(SolViewText *view, const SolViewText *raw) {
+static void sol_view_append_normalized(SolText *view, const SolText *raw) {
     size_t cursor = 0;
     bool started = false;
     bool pending_blank = false;
@@ -492,11 +243,11 @@ static void sol_view_append_normalized(SolViewText *view, const SolViewText *raw
         if (trimmed == cursor) {
             if (started) pending_blank = true;
         } else {
-            if (pending_blank) sol_view_append(view, "\n", 1);
+            if (pending_blank) sol_text_append(view, "\n", 1);
             pending_blank = false;
             started = true;
-            sol_view_append(view, raw->text + cursor, trimmed - cursor);
-            sol_view_append(view, "\n", 1);
+            sol_text_append(view, raw->text + cursor, trimmed - cursor);
+            sol_text_append(view, "\n", 1);
         }
         cursor = end < raw->length ? end + 1 : end;
     }
@@ -520,46 +271,38 @@ static void sol_view_count_function(SolContractView *view, const SolSyntaxTree *
     if (ensures) ++view->public_functions_with_ensures;
 }
 
-static bool sol_view_assemble(
-    const SolViewState *state,
-    SolContractView *view
-) {
-    SolViewText out = {0};
-    SolViewText raw = {0};
+static bool sol_view_assemble(const SolViewState *state, bool targets, SolContractView *view) {
+    SolText out = {0};
+    SolText raw = {0};
     size_t next = 0;
-    for (size_t file_index = 0; file_index < state->file_count; ++file_index) {
-        const SolViewFile *file = &state->files[file_index];
+    const SolDeclarationIndex *index = state->index;
+    for (size_t file_index = 0; file_index < index->file_count; ++file_index) {
+        const SolIndexFile *file = &index->files[file_index];
         bool module_written = false;
-        for (; next < state->declaration_count
-            && state->declarations[next].file == file_index; ++next) {
-            const SolViewDeclaration *declaration = &state->declarations[next];
-            sol_view_count_function(view, &file->tree, sol_view_item(state, declaration));
-            if (!declaration->shown) continue;
+        for (; next < index->declaration_count
+            && index->declarations[next].file == file_index; ++next) {
+            sol_view_count_function(view, &file->tree, sol_view_item(state, next));
+            if (!state->marks[next].shown) continue;
             if (!module_written) {
-                if (out.length != 0) sol_view_append(&out, "\n", 1);
-                sol_view_append_string(&out, "module ");
+                if (out.length != 0) sol_text_append(&out, "\n", 1);
+                sol_text_append_string(&out, "module ");
                 SolSpan name = file->tree.module_name;
-                sol_view_append(&out, file->source.text + name.start, name.end - name.start);
-                sol_view_append(&out, "\n", 1);
+                sol_text_append(&out, file->source.text + name.start, name.end - name.start);
+                sol_text_append(&out, "\n", 1);
                 module_written = true;
             }
             raw.length = 0;
-            sol_view_emit_raw(state, declaration, &raw);
-            sol_view_append(&out, "\n", 1);
+            sol_view_emit_raw(state, next, &raw);
+            sol_text_append(&out, "\n", 1);
+            if (targets) sol_declaration_append_header(&out, &index->declarations[next]);
             sol_view_append_normalized(&out, &raw);
         }
     }
-    bool complete = !out.failed && !raw.failed;
-    free(raw.text);
+    bool complete = !raw.failed && sol_text_finish(&out);
+    sol_text_free(&raw);
     if (!complete) {
-        free(out.text);
+        sol_text_free(&out);
         return false;
-    }
-    if (out.text == NULL) {
-        out.text = malloc(1);
-        if (out.text == NULL) return false;
-        out.text[0] = '\0';
-        out.capacity = 1;
     }
     view->text = out.text;
     view->length = out.length;
@@ -576,46 +319,50 @@ void sol_contract_view_free(SolContractView *view) {
     sol_contract_view_init(view);
 }
 
+bool sol_contract_view_render_index(
+    const SolDeclarationIndex *index,
+    const SolPackage *package,
+    bool all,
+    bool targets,
+    SolContractView *view
+) {
+    if (index == NULL || package == NULL || view == NULL) return false;
+    sol_contract_view_free(view);
+    for (size_t position = 0; position < package->file_count; ++position) {
+        view->source_bytes += package->files[position].source.length;
+    }
+    SolViewState state = {.index = index};
+    bool complete = true;
+    if (index->declaration_count != 0) {
+        state.marks = calloc(index->declaration_count, sizeof(*state.marks));
+        complete = state.marks != NULL;
+    }
+    for (size_t position = 0; complete && position < index->declaration_count; ++position) {
+        const SolIndexDeclaration *declaration = &index->declarations[position];
+        const SolSyntaxItem *item = sol_declaration_item(index, declaration);
+        state.marks[position].end = item->kind == SOL_ITEM_TEST
+            ? item->name.end : declaration->end;
+    }
+    if (complete) {
+        sol_view_select(&state, all);
+        complete = sol_view_assemble(&state, targets, view);
+    }
+    free(state.marks);
+    if (!complete) sol_contract_view_free(view);
+    return complete;
+}
+
 bool sol_contract_view_render(
     const SolPackage *package,
     bool all,
     SolContractView *view
 ) {
     if (package == NULL || view == NULL) return false;
-    sol_contract_view_free(view);
-    SolViewState state = {0};
-    bool complete = true;
-    if (package->file_count != 0) {
-        state.files = calloc(package->file_count, sizeof(*state.files));
-        complete = state.files != NULL;
-    }
-    for (size_t index = 0; complete && index < package->file_count; ++index) {
-        sol_view_file_init(&state.files[index]);
-        state.file_count = index + 1;
-        view->source_bytes += package->files[index].source.length;
-        complete = sol_view_file_load(&state.files[index], &package->files[index].source);
-    }
-    size_t item_total = 0;
-    for (size_t index = 0; complete && index < state.file_count; ++index) {
-        item_total += state.files[index].tree.item_count;
-    }
-    if (complete && item_total != 0) {
-        state.declarations = calloc(item_total, sizeof(*state.declarations));
-        complete = state.declarations != NULL;
-    }
-    for (size_t index = 0; complete && index < state.file_count; ++index) {
-        complete = sol_view_collect(&state, index);
-    }
-    if (complete) {
-        sol_view_select(&state, all);
-        complete = sol_view_assemble(&state, view);
-    }
-    for (size_t index = 0; index < state.file_count; ++index) {
-        sol_view_file_free(&state.files[index]);
-    }
-    free(state.files);
-    free(state.declarations);
-    free(state.holes);
+    SolDeclarationIndex index;
+    sol_declaration_index_init(&index);
+    bool complete = sol_declaration_index_build(&index, package, NULL)
+        && sol_contract_view_render_index(&index, package, all, false, view);
+    sol_declaration_index_free(&index);
     if (!complete) sol_contract_view_free(view);
     return complete;
 }

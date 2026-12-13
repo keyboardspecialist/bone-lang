@@ -57,6 +57,23 @@ bool sol_package_load_directory(
     size_t error_size
 );
 
+/*
+ * Behaves like sol_package_load over in-memory sources: count files with the
+ * given paths and NUL-terminated texts, in package order. is_directory selects
+ * package (multi-module) rather than single-file semantics.
+ */
+bool sol_package_load_texts(
+    SolPackage *package,
+    const char *root,
+    bool is_directory,
+    size_t count,
+    const char *const *paths,
+    const char *const *texts,
+    SolDiagnostics *diagnostics,
+    char *error,
+    size_t error_size
+);
+
 const SolPackageFile *sol_package_file_at(const SolPackage *package, size_t aggregate_offset);
 void sol_package_diagnostics_render_human(
     FILE *stream,

@@ -1,0 +1,305 @@
+# Drives `sol show`, `sol contracts --targets` and `sol patch` on copies of the
+# fixture package in the build directory; the fixtures themselves are only read.
+# Required: SOL_EXECUTABLE, FIXTURE_DIR, WORK_DIR.
+
+function(run_sol name)
+    execute_process(
+        COMMAND "${SOL_EXECUTABLE}" ${ARGN}
+        RESULT_VARIABLE result
+        OUTPUT_VARIABLE output
+        ERROR_VARIABLE error
+    )
+    set("${name}_result" "${result}" PARENT_SCOPE)
+    set("${name}_output" "${output}" PARENT_SCOPE)
+    set("${name}_error" "${error}" PARENT_SCOPE)
+endfunction()
+
+function(run_sol_stdin name input)
+    execute_process(
+        COMMAND "${SOL_EXECUTABLE}" ${ARGN}
+        INPUT_FILE "${input}"
+        RESULT_VARIABLE result
+        OUTPUT_VARIABLE output
+        ERROR_VARIABLE error
+    )
+    set("${name}_result" "${result}" PARENT_SCOPE)
+    set("${name}_output" "${output}" PARENT_SCOPE)
+    set("${name}_error" "${error}" PARENT_SCOPE)
+endfunction()
+
+set(fixture "${FIXTURE_DIR}/package")
+set(files catalog.sol catalog_extra.sol main.sol)
+file(REMOVE_RECURSE "${WORK_DIR}")
+file(MAKE_DIRECTORY "${WORK_DIR}")
+
+# A fresh copy of the fixture package at ${WORK_DIR}/<name>/package.
+function(fresh_copy name)
+    file(REMOVE_RECURSE "${WORK_DIR}/${name}")
+    file(MAKE_DIRECTORY "${WORK_DIR}/${name}")
+    file(COPY "${fixture}" DESTINATION "${WORK_DIR}/${name}")
+    set(package "${WORK_DIR}/${name}/package" PARENT_SCOPE)
+endfunction()
+
+function(expect_fixture_bytes name directory)
+    foreach(file IN LISTS files)
+        file(SHA256 "${fixture}/${file}" expected)
+        file(SHA256 "${directory}/${file}" actual)
+        if(NOT expected STREQUAL actual)
+            file(READ "${directory}/${file}" text)
+            message(FATAL_ERROR "${name}: ${file} changed:\n${text}")
+        endif()
+    endforeach()
+    file(GLOB leftovers "${directory}/*")
+    list(LENGTH leftovers count)
+    list(LENGTH files expected_count)
+    if(NOT count EQUAL expected_count)
+        message(FATAL_ERROR "${name}: unexpected files: ${leftovers}")
+    endif()
+endfunction()
+
+function(expect_file name actual expected_file)
+    file(READ "${actual}" text)
+    file(READ "${FIXTURE_DIR}/expected/${expected_file}" expected)
+    if(NOT text STREQUAL expected)
+        message(FATAL_ERROR "${name}: ${actual} differs from ${expected_file}:\n${text}")
+    endif()
+endfunction()
+
+function(expect_success name)
+    if(NOT ${name}_result EQUAL 0 OR NOT ${name}_error STREQUAL "")
+        message(FATAL_ERROR "${name}: exit ${${name}_result}\n${${name}_output}${${name}_error}")
+    endif()
+endfunction()
+
+function(expect_failure name code pattern)
+    if(NOT ${name}_result EQUAL ${code} OR NOT ${name}_output STREQUAL ""
+        OR NOT ${name}_error MATCHES "${pattern}")
+        message(FATAL_ERROR "${name}: expected exit ${code} matching '${pattern}', got "
+            "${${name}_result}\n${${name}_output}${${name}_error}")
+    endif()
+endfunction()
+
+# Fingerprints and identities as `sol show` prints them.
+function(target_header prefix target)
+    run_sol(show show "${fixture}" "${target}")
+    if(NOT show_result EQUAL 0
+        OR NOT show_output MATCHES "^// [a-z]+ [^ ]+  sem:1:([0-9a-f]+)  base fp:([0-9a-f]+)\n")
+        message(FATAL_ERROR "show ${target}: ${show_result}\n${show_output}${show_error}")
+    endif()
+    set(${prefix}_ID "${CMAKE_MATCH_1}" PARENT_SCOPE)
+    set(${prefix}_FP "${CMAKE_MATCH_2}" PARENT_SCOPE)
+endfunction()
+
+target_header(PRICE_OF shop.catalog::price_of)
+target_header(UNUSED shop.catalog::unused_helper)
+target_header(DISCOUNT shop.catalog::discount)
+target_header(TOTAL shop.main::total)
+
+function(make_patch name)
+    configure_file("${FIXTURE_DIR}/patches/${name}.patch" "${WORK_DIR}/${name}.patch" @ONLY)
+endfunction()
+foreach(patch append in after after_in remove multi stale unknown failing identity
+    stable_identity duplicate)
+    make_patch(${patch})
+endforeach()
+
+# ---- sol show and sol contracts --targets -----------------------------------
+
+run_sol(show show "${fixture}" shop.catalog::price_of)
+expect_success(show)
+file(READ "${FIXTURE_DIR}/expected/show_price_of.txt" expected_show)
+if(NOT show_output STREQUAL expected_show)
+    message(FATAL_ERROR "show differs:\n${show_output}")
+endif()
+foreach(target "function shop.catalog::price_of" "sem:1:${PRICE_OF_ID}")
+    run_sol(alias show "${fixture}" "${target}")
+    if(NOT alias_result EQUAL 0 OR NOT alias_output STREQUAL show_output)
+        message(FATAL_ERROR "show ${target} differs:\n${alias_output}${alias_error}")
+    endif()
+endforeach()
+run_sol(stable_show show "${fixture}" stable:shop.discount.v1)
+if(NOT stable_show_result EQUAL 0
+    OR NOT stable_show_output MATCHES "^// function shop.catalog::discount  sem:1:${DISCOUNT_ID}  base fp:${DISCOUNT_FP}\n@stable")
+    message(FATAL_ERROR "show by stable token: ${stable_show_output}${stable_show_error}")
+endif()
+run_sol(show_unknown show "${fixture}" shop.catalog::price)
+expect_failure(show_unknown 1
+    "^sol: no declaration matches target 'shop.catalog::price'\ncandidates:\n  record shop.catalog::Item  sem:1:")
+run_sol(show_kind show "${fixture}" "record shop.catalog::price_of")
+expect_failure(show_kind 1 "no declaration matches target 'record shop.catalog::price_of'\ncandidates:\n  function shop.catalog::price_of  sem:1:${PRICE_OF_ID}\n")
+run_sol(show_usage show "${fixture}")
+expect_failure(show_usage 2 "^sol: show accepts")
+
+run_sol(targets contracts --targets "${fixture}")
+expect_success(targets)
+file(READ "${FIXTURE_DIR}/expected/targets.txt" expected_targets)
+if(NOT targets_output STREQUAL expected_targets)
+    message(FATAL_ERROR "contracts --targets differs:\n${targets_output}")
+endif()
+run_sol(plain contracts "${fixture}")
+string(REGEX REPLACE "// [a-z]+ [^\n]*  base fp:[0-9a-f]+\n" "" stripped "${targets_output}")
+if(NOT plain_output STREQUAL stripped OR plain_output MATCHES "base fp:")
+    message(FATAL_ERROR "contracts without --targets changed:\n${plain_output}")
+endif()
+string(FIND "${targets_output}" "// function shop.catalog::price_of  sem:1:${PRICE_OF_ID}  base fp:${PRICE_OF_FP}\n/// The price" header_at)
+if(header_at EQUAL -1)
+    message(FATAL_ERROR "contracts --targets lacks the show header:\n${targets_output}")
+endif()
+
+# ---- Round trip: a fingerprint printed by show is accepted by patch ----------
+
+fresh_copy(round_trip)
+string(REPLACE "ensures { result >= 0 }" "ensures {\n    result >= 0\n    result == item.price\n}"
+    shown "${show_output}")
+file(WRITE "${WORK_DIR}/round_trip.patch"
+    "sol-patch 1\n\nreplace shop.catalog::price_of\nbase fp:${PRICE_OF_FP}\n<<<\n${shown}>>>\n")
+run_sol(round_trip patch "${package}" "${WORK_DIR}/round_trip.patch")
+expect_success(round_trip)
+string(REPLACE "${package}" "<package>" round_trip_report "${round_trip_output}")
+file(READ "${FIXTURE_DIR}/expected/round_trip.txt" expected_round_trip)
+if(NOT round_trip_report STREQUAL expected_round_trip)
+    message(FATAL_ERROR "round trip report differs:\n${round_trip_report}")
+endif()
+expect_file(round_trip "${package}/catalog.sol" catalog_replaced.sol)
+run_sol(round_trip_check check "${package}")
+expect_success(round_trip_check)
+# The old fingerprint is now stale.
+run_sol(round_trip_again patch "${package}" "${WORK_DIR}/round_trip.patch")
+expect_failure(round_trip_again 1
+    "stale target 'shop.catalog::price_of': the patch expects base fp:${PRICE_OF_FP}, the package has fp:[0-9a-f]+\nsol: patch rejected; nothing was written\n$")
+
+# ---- add, with and without in/after -----------------------------------------
+
+fresh_copy(append)
+run_sol(append patch "${package}" "${WORK_DIR}/append.patch")
+expect_success(append)
+if(NOT append_output MATCHES "^added    function shop.catalog::double_price  in catalog.sol  new fp:[0-9a-f]+\nwrote [^\n]*/catalog.sol\n\nadded    function       shop.catalog::double_price  \\(public\\)\n")
+    message(FATAL_ERROR "append report: ${append_output}")
+endif()
+file(READ "${package}/catalog.sol" appended)
+if(NOT appended MATCHES "    return amount / 10\n}\n\n/// Twice the price of one item.\npublic function double_price\\(item: Item\\) -> Int64 effects { pure } { return 2 \\* item.price }\n$")
+    message(FATAL_ERROR "append result:\n${appended}")
+endif()
+
+fresh_copy(in)
+run_sol(in patch "${package}" "${WORK_DIR}/in.patch")
+expect_success(in)
+file(READ "${package}/catalog_extra.sol" extra)
+if(NOT in_output MATCHES "in catalog_extra.sol" OR NOT extra MATCHES "}\n\nfunction extra_helper\\(\\)")
+    message(FATAL_ERROR "in result:\n${in_output}\n${extra}")
+endif()
+
+fresh_copy(after)
+run_sol(after patch "${package}" "${WORK_DIR}/after.patch")
+expect_success(after)
+file(READ "${package}/catalog.sol" after_text)
+if(NOT after_text MATCHES "    return item.price\n}\n\npublic function free_item\\(\\) -> Item effects { pure } {\n    return Item { price = 0, quantity = 1 }\n}\n\nfunction unused_helper")
+    message(FATAL_ERROR "after result:\n${after_text}")
+endif()
+
+fresh_copy(after_in)
+run_sol(after_in patch "${package}" "${WORK_DIR}/after_in.patch")
+expect_success(after_in)
+expect_file(after_in "${package}/catalog_extra.sol" catalog_extra_after_in.sol)
+if(NOT after_in_output MATCHES "added    function shop.catalog::first_extra  in catalog_extra.sol  new fp:[0-9a-f]+\nadded    function shop.catalog::second_extra  in catalog_extra.sol")
+    message(FATAL_ERROR "after/in report: ${after_in_output}")
+endif()
+
+# ---- remove ------------------------------------------------------------------
+
+fresh_copy(remove)
+run_sol(remove patch "${package}" "${WORK_DIR}/remove.patch")
+expect_success(remove)
+expect_file(remove "${package}/catalog.sol" catalog_removed.sol)
+if(NOT remove_output MATCHES "^removed  function shop.catalog::unused_helper  base fp:${UNUSED_FP}\nwrote [^\n]*/catalog.sol\n\nremoved  function       shop.catalog::unused_helper  \\(private\\)\n")
+    message(FATAL_ERROR "remove report: ${remove_output}")
+endif()
+
+# ---- A multi-operation patch, read from stdin, and its dry run ---------------
+
+fresh_copy(dry_run)
+run_sol(dry_run patch --dry-run "${package}" "${WORK_DIR}/multi.patch")
+expect_success(dry_run)
+expect_fixture_bytes(dry_run "${package}")
+
+fresh_copy(multi)
+run_sol_stdin(multi "${WORK_DIR}/multi.patch" patch "${package}" -)
+expect_success(multi)
+string(REPLACE "${package}" "<package>" multi_report "${multi_output}")
+file(READ "${FIXTURE_DIR}/expected/multi.txt" expected_multi)
+if(NOT multi_report STREQUAL expected_multi)
+    message(FATAL_ERROR "multi report differs:\n${multi_report}")
+endif()
+string(REPLACE "wrote <package>" "dry run, would write <package>" expected_dry_run
+    "${expected_multi}")
+string(REPLACE "${WORK_DIR}/dry_run/package" "<package>" dry_run_report "${dry_run_output}")
+if(NOT dry_run_report STREQUAL expected_dry_run)
+    message(FATAL_ERROR "dry run report differs:\n${dry_run_report}")
+endif()
+run_sol(multi_test test "${package}")
+if(NOT multi_test_result EQUAL 0 OR NOT multi_test_output MATCHES "2 tests, 2 passed, 0 failed")
+    message(FATAL_ERROR "patched package tests: ${multi_test_output}${multi_test_error}")
+endif()
+
+# ---- Rejections leave the package byte-identical ----------------------------
+
+fresh_copy(rejected)
+run_sol(stale patch "${package}" "${WORK_DIR}/stale.patch")
+expect_failure(stale 1
+    "^sol: [^\n]*stale.patch:6: stale target 'shop.catalog::price_of': the patch expects base fp:0123456789abcdef, the package has fp:${PRICE_OF_FP}\nsol: patch rejected; nothing was written\n$")
+run_sol(unknown patch "${package}" "${WORK_DIR}/unknown.patch")
+expect_failure(unknown 1
+    "^sol: [^\n]*unknown.patch:3: no declaration matches target 'shop.catalog::missing'\ncandidates:\n  record shop.catalog::Item  sem:1:[0-9a-f]+\n")
+run_sol(failing patch "${package}" "${WORK_DIR}/failing.patch")
+expect_failure(failing 1
+    "^sol: the patched package does not check; nothing was written\nsol: positions below refer to the patched text\n[^\n]*/catalog.sol:[0-9]+:[0-9]+: error\\[SOL-TYPE-")
+run_sol(identity patch "${package}" "${WORK_DIR}/identity.patch")
+expect_failure(identity 1
+    "replace would change the identity of 'shop.catalog::price_of' \\(to function shop.catalog::cost_of\\); use remove and add, or keep its kind and name\n")
+run_sol(stable_identity patch "${package}" "${WORK_DIR}/stable_identity.patch")
+expect_failure(stable_identity 1 "use remove and add, or keep its @stable token\n")
+run_sol(duplicate patch "${package}" "${WORK_DIR}/duplicate.patch")
+expect_failure(duplicate 1 "operations at lines 3 and 6 both target 'sem:1:${UNUSED_ID}'\n")
+expect_fixture_bytes(rejections "${package}")
+
+# A package that does not check is reported like `sol check` and not patched.
+file(WRITE "${package}/main.sol" "module shop.main\n\npublic function broken() -> Int64 effects { pure } { return true }\n")
+run_sol(not_checking patch "${package}" "${WORK_DIR}/remove.patch")
+expect_failure(not_checking 1
+    "^sol: '[^']*' does not check; the patch was not applied\n[^\n]*main.sol:3:[0-9]+: error\\[SOL-TYPE-")
+
+# ---- Patch syntax errors (exit 2) -------------------------------------------
+
+set(syntax_cases
+    "no_header|replace x::y\n|:1: expected the header line 'sol-patch 1'"
+    "no_operations|sol-patch 1\n\n|:2: patch contains no operations"
+    "bad_operation|sol-patch 1\n\nrename x::y\n|:3: expected an operation"
+    "no_base|sol-patch 1\n\nreplace x::y\n<<<\nfunction y() -> Int64 effects { pure } { return 1 }\n>>>\n|:3: replace requires a 'base fp:<16 hex digits>' line"
+    "bad_base|sol-patch 1\n\nremove x::y\nbase fp:12345\n|:4: expected 'base fp:' followed by 16 hex digits"
+    "unclosed|sol-patch 1\n\nadd shop.catalog\n<<<\nfunction y() -> Int64 effects { pure } { return 1 }\n|:4: text block opened here is not closed by a '>>>' line"
+    "empty_block|sol-patch 1\n\nadd shop.catalog\n<<<\n\n>>>\n|:4: text block is empty"
+    "no_block|sol-patch 1\n\nadd shop.catalog\n|:3: add requires a text block"
+    "remove_block|sol-patch 1\n\nremove x::y\nbase fp:0123456789abcdef\n<<<\n|:5: remove does not take a text block"
+    "stray_line|sol-patch 1\n\nadd shop.catalog\nbefore x::y\n|:4: unexpected line in add operation")
+foreach(case IN LISTS syntax_cases)
+    string(REPLACE "|" ";" parts "${case}")
+    list(GET parts 0 name)
+    list(GET parts 1 text)
+    list(GET parts 2 message)
+    file(WRITE "${WORK_DIR}/${name}.patch" "${text}")
+    run_sol_stdin(syntax "${WORK_DIR}/${name}.patch" patch "${package}" -)
+    string(FIND "${syntax_error}" "sol: patch syntax error at <stdin>${message}" at)
+    if(NOT syntax_result EQUAL 2 OR NOT syntax_output STREQUAL "" OR NOT at EQUAL 0)
+        message(FATAL_ERROR "syntax ${name}: ${syntax_result}\n${syntax_output}${syntax_error}")
+    endif()
+endforeach()
+
+# ---- Usage errors -------------------------------------------------------------
+
+run_sol(usage_one patch "${package}")
+run_sol(usage_option patch --force "${package}" "${WORK_DIR}/remove.patch")
+foreach(case usage_one usage_option)
+    expect_failure(${case} 2 "^sol: patch accepts")
+endforeach()
+run_sol(missing_patch patch "${package}" "${WORK_DIR}/missing.patch")
+expect_failure(missing_patch 1 "^sol: cannot open patch")

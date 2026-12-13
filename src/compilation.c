@@ -2,6 +2,7 @@
 
 #include "sol/contract.h"
 #include "sol/contract_view.h"
+#include "sol/declaration_index.h"
 #include "sol/diagnostic.h"
 #include "sol/effects.h"
 #include "sol/hir.h"
@@ -257,6 +258,55 @@ SolCompilationOutcome sol_compilation_compile_path(
     return sol_compilation_finish(session, outcome);
 }
 
+SolCompilationOutcome sol_compilation_compile_files(
+    SolCompilationSession *session,
+    const char *root,
+    bool is_directory,
+    size_t count,
+    const char *const *paths,
+    const char *const *texts
+) {
+    if (session == NULL || root == NULL || (count != 0 && (paths == NULL || texts == NULL))
+        || (!is_directory && count != 1)) {
+        if (session != NULL) snprintf(session->error, sizeof(session->error),
+            "compilation files are invalid");
+        return SOL_COMPILATION_INVALID_ARGUMENT;
+    }
+    for (size_t index = 0; index < count; ++index) {
+        if (paths[index] == NULL || texts[index] == NULL) {
+            snprintf(session->error, sizeof(session->error),
+                "compilation file paths and texts must not be null");
+            return SOL_COMPILATION_INVALID_ARGUMENT;
+        }
+    }
+    if (session->state != SOL_SESSION_EMPTY) {
+        snprintf(session->error, sizeof(session->error),
+            "compilation session has already been used");
+        return SOL_COMPILATION_INVALID_ARGUMENT;
+    }
+    if (!sol_compilation_begin(session)) {
+        return session->outcome;
+    }
+    if (!sol_package_load_texts(
+        &session->package, root, is_directory, count, paths, texts,
+        &session->diagnostics, session->error, sizeof(session->error)
+    )) {
+        SolCompilationOutcome outcome = sol_resource_failure(&session->resources) != NULL
+            || session->diagnostics.allocation_failed
+            || sol_compilation_has_internal_diagnostic(&session->diagnostics)
+            ? SOL_COMPILATION_RESOURCE_FAILED : SOL_COMPILATION_LOAD_FAILED;
+        if (outcome == SOL_COMPILATION_RESOURCE_FAILED) {
+            sol_compilation_set_resource_error(session);
+        }
+        return sol_compilation_finish(session, outcome);
+    }
+    SolCompilationOutcome outcome = sol_compilation_run(session);
+    if (outcome == SOL_COMPILATION_RESOURCE_FAILED) {
+        sol_compilation_set_resource_error(session);
+    }
+    return sol_compilation_finish(session, outcome);
+}
+
 /* Entry typing no longer depends on the consumer; kept for the Wasm callers. */
 SolCompilationOutcome sol_compilation_compile_wasm_path(SolCompilationSession *session,
     const char *path) {
@@ -440,6 +490,31 @@ bool sol_compilation_contract_view_render(
     return view != NULL && session != NULL
         && session->state == SOL_SESSION_COMPILED && session->frontend_live
         && sol_contract_view_render(&session->package, all, view);
+}
+
+bool sol_compilation_contract_view_render_targets(
+    const SolCompilationSession *session,
+    bool all,
+    bool targets,
+    SolContractView *view
+) {
+    if (view == NULL || session == NULL || session->state != SOL_SESSION_COMPILED
+        || !session->frontend_live) return false;
+    SolDeclarationIndex index;
+    sol_declaration_index_init(&index);
+    bool complete = sol_declaration_index_build(&index, &session->package, &session->hir)
+        && sol_contract_view_render_index(&index, &session->package, all, targets, view);
+    sol_declaration_index_free(&index);
+    return complete;
+}
+
+bool sol_compilation_declaration_index(
+    const SolCompilationSession *session,
+    SolDeclarationIndex *index
+) {
+    return index != NULL && session != NULL
+        && session->state == SOL_SESSION_COMPILED && session->frontend_live
+        && sol_declaration_index_build(index, &session->package, &session->hir);
 }
 
 const char *sol_compilation_error(const SolCompilationSession *session) {
