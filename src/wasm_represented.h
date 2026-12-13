@@ -143,7 +143,32 @@ SolWasmRepresentedResult sol_wasm_represented_invoke_bound_roots(
     const SolValidatedIr *, const SolHostRegistry *, const SolWasmRepresentedBuildRequest *,
     SolWasmRepresentedBoundResult *, SolDiagnostics *);
 
+/* One private Console.write invocation. An OK return publishes a typed Unit
+ * packet (possibly failed); every other return leaves this result clear.
+ * Detail is length-delimited, and only an authenticated HOST_ERROR has it. */
+typedef struct {
+    bool completed;
+    int32_t failure_code, failure_site;
+    size_t detail_length;
+    uint8_t detail[SOL_MIR_RUNTIME_HOST_DETAIL_MAX];
+} SolWasmRepresentedConsoleResult;
+SolWasmRepresentedResult sol_wasm_represented_invoke_console(
+    const SolValidatedIr *, const SolHostRegistry *, const SolWasmRepresentedBuildRequest *,
+    SolWasmRepresentedConsoleResult *, SolDiagnostics *);
+
 #ifdef SOL_MIR_PLAN_TEST_HOOKS
+#define SOL_WASM_REPRESENTED_TEST_CONSOLE_ROUTE (UINT32_MAX - 1u)
+typedef struct {
+    bool backend_entered, emitted, store_created, ordinary_reader_rejected, trace_valid, trace_overflow;
+    size_t failure_record, supplemental_record, trace_count;
+    uint32_t reservation_mask;
+    uint32_t wire_rejections;
+    uint64_t prior_requests, prior_bytes;
+    struct { uint32_t action, disposition, record; } trace[64];
+} SolWasmRepresentedTestConsoleObservation;
+void sol_wasm_represented_test_console_observe(bool);
+SolWasmRepresentedTestConsoleObservation sol_wasm_represented_test_console_observation(void);
+
 /* Copy-out facts only: neither tokens, guest addresses, memory nor bytes leave
  * the binder. The action ledger uses the existing P4.4 trace record format. */
 typedef struct {
