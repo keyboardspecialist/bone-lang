@@ -1749,6 +1749,9 @@ static LoweredValue mir_lower_match(MirLowerer *lowerer,
             if (!mir_set_goto(lowerer, lowerer->current, join,
                 body.value, true, arm->span)) return mir_failure(lowerer);
         }
+        /* The selected arm may have reused the scrutinee's pending slot.
+           The miss and guard-rejection edges still carry the scrutinee. */
+        lowerer->pending_temporaries[operation_depth] = temporary;
         lowerer->pending_temporary_count = match_depth;
         if (!mir_start_block(lowerer, next)) return mir_failure(lowerer);
     }

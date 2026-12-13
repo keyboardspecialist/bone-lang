@@ -2572,6 +2572,237 @@ static void test_refined_failure_cleanup(void) {
     free_compilation(&compilation);
 }
 
+static size_t match_test_instruction(const SolMir *mir, SolMirBlockId block,
+    SolMirInstructionKind kind, size_t identity) {
+    SolMirSlice slice = mir->blocks[block].instructions;
+    for (size_t index = 0; index < slice.count; ++index) {
+        const SolMirInstruction *instruction = &mir->instructions[slice.offset + index];
+        if (instruction->kind != kind) continue;
+        if (kind == SOL_MIR_INST_TEMPORARY_DROP
+            && instruction->as.temporary_drop.temporary != identity) continue;
+        if ((kind == SOL_MIR_INST_DROP_IF_INITIALIZED
+                || kind == SOL_MIR_INST_STORAGE_DEAD)
+            && instruction->as.local != identity) continue;
+        if (kind == SOL_MIR_INST_SCOPE_EXIT
+            && (instruction->as.scope.kind != SOL_MIR_SCOPE_MATCH_ARM
+                || instruction->as.scope.source != identity)) continue;
+        return index;
+    }
+    return SIZE_MAX;
+}
+
+static size_t match_test_drops(const SolMir *mir, SolMirBlockId block) {
+    size_t count = 0;
+    SolMirSlice slice = mir->blocks[block].instructions;
+    for (size_t index = 0; index < slice.count; ++index) {
+        count += mir->instructions[slice.offset + index].kind
+            == SOL_MIR_INST_TEMPORARY_DROP;
+    }
+    return count;
+}
+
+static void test_match_miss_temporary_identity(void) {
+    Compilation compilation;
+    bool compiled = compile(&compilation,
+        "module mir_match_miss_temporary\n"
+        "enum Choice { yes(value: Int64), no }\n"
+        "function consume(text: Text) -> Int64 effects { panic } "
+        "{ panic \"failure\" }\n"
+        "function combine(text: Text, value: Int64) -> Int64 { value }\n"
+        "function select(value: Choice, gate: Bool) -> Int64 effects { panic } { "
+        "return combine(\"outer\", match value { "
+        "yes(number) if gate => consume(\"arm\") + number "
+        "_ => 0 }) }\n");
+    if (!compiled) sol_diagnostics_render_human(stderr, &compilation.source,
+        &compilation.diagnostics);
+    CHECK(compiled);
+    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
+    if (compiled && !sol_diagnostics_has_errors(&compilation.diagnostics)) {
+        SolMir callee;
+        sol_mir_init(&callee);
+        SolMirLowerOutcome callee_outcome = sol_mir_lower_callable(&compilation.ir,
+            callable(&compilation.ir, "consume"), &callee,
+            &compilation.diagnostics);
+        CHECK(callee_outcome == SOL_MIR_LOWER_SUCCEEDED);
+        if (callee_outcome == SOL_MIR_LOWER_SUCCEEDED) {
+            CHECK(sol_mir_validate(&compilation.ir, &callee, NULL));
+            bool has_panic = false;
+            for (size_t block = 0; block < callee.block_count; ++block) {
+                has_panic = has_panic
+                    || callee.blocks[block].terminator.kind == SOL_MIR_TERM_PANIC;
+            }
+            CHECK(has_panic);
+        }
+        sol_mir_free(&callee);
+        SolMir mir;
+        sol_mir_init(&mir);
+        SolMirLowerOutcome outcome = sol_mir_lower_callable(&compilation.ir,
+            callable(&compilation.ir, "select"), &mir,
+            &compilation.diagnostics);
+        if (outcome != SOL_MIR_LOWER_SUCCEEDED) {
+            sol_diagnostics_render_human(stderr, &compilation.source,
+                &compilation.diagnostics);
+        }
+        CHECK(outcome == SOL_MIR_LOWER_SUCCEEDED);
+        if (outcome == SOL_MIR_LOWER_SUCCEEDED) {
+            CHECK(sol_mir_validate(&compilation.ir, &mir, NULL));
+            CHECK(sol_mir_render(stdout, &compilation.ir, &mir));
+            /* IDs are the actual producer identities for this source: the
+               surrounding call's prefix, scrutinee, arm argument and result. */
+            CHECK(mir.temporary_count == 4 && mir.block_count == 12);
+            if (mir.block_count == 12) {
+                CHECK(mir.blocks[0].instructions.count >= 9
+                    && mir.blocks[2].instructions.count >= 1);
+            }
+            if (mir.temporary_count == 4 && mir.block_count == 12
+                && mir.blocks[0].instructions.count >= 9
+                && mir.blocks[2].instructions.count >= 1) {
+                CHECK(compilation.ir.types[mir.temporaries[0].type].kind
+                        == SOL_IR_TYPE_TEXT
+                    && compilation.ir.types[mir.temporaries[1].type].kind
+                        == SOL_IR_TYPE_NOMINAL
+                    && compilation.ir.types[mir.temporaries[2].type].kind
+                        == SOL_IR_TYPE_TEXT
+                    && compilation.ir.types[mir.temporaries[3].type].kind
+                        == SOL_IR_TYPE_INT64);
+                const SolMirInstruction *first
+                    = &mir.instructions[mir.blocks[0].instructions.offset + 8];
+                const SolMirInstruction *fallback
+                    = &mir.instructions[mir.blocks[2].instructions.offset];
+                const SolMirInstruction *prefix_init
+                    = &mir.instructions[mir.blocks[0].instructions.offset + 5];
+                const SolMirInstruction *scrutinee_init
+                    = &mir.instructions[mir.blocks[0].instructions.offset + 7];
+                CHECK(prefix_init->kind == SOL_MIR_INST_TEMPORARY_INIT
+                    && prefix_init->as.temporary_init.temporary == 0
+                    && scrutinee_init->kind == SOL_MIR_INST_TEMPORARY_INIT
+                    && scrutinee_init->as.temporary_init.temporary == 1);
+                CHECK(first->kind == SOL_MIR_INST_PATTERN_TEST
+                    && first->as.pattern.scrutinee == 1
+                    && first->as.pattern.arm_ordinal == 0);
+                CHECK(fallback->kind == SOL_MIR_INST_PATTERN_TEST
+                    && fallback->as.pattern.scrutinee == 1
+                    && fallback->as.pattern.arm_ordinal == 1
+                    && fallback->as.pattern.match_expression
+                        == first->as.pattern.match_expression);
+                CHECK(mir.blocks[0].terminator.kind == SOL_MIR_TERM_BRANCH
+                    && mir.blocks[0].terminator.as.branch.true_edge.block == 1
+                    && mir.blocks[0].terminator.as.branch.false_edge.block == 2);
+                CHECK(mir.blocks[1].terminator.kind == SOL_MIR_TERM_BRANCH
+                    && mir.blocks[1].terminator.as.branch.true_edge.block == 3
+                    && mir.blocks[1].terminator.as.branch.false_edge.block == 4);
+                SolMirValueId condition = mir.blocks[1].terminator.as.branch.condition;
+                CHECK(condition < mir.value_count);
+                if (condition < mir.value_count
+                    && mir.values[condition].kind == SOL_MIR_VALUE_INSTRUCTION) {
+                    const SolMirInstruction *guard
+                        = &mir.instructions[mir.values[condition].definition];
+                    CHECK(guard->kind == SOL_MIR_INST_LOAD_COPY
+                        && guard->as.place.local == local(&compilation.ir,
+                            compilation.ir.callables[mir.callable].owner, "gate")
+                        && compilation.ir.types[guard->type].kind
+                            == SOL_IR_TYPE_BOOL);
+                } else {
+                    CHECK(false);
+                }
+                CHECK(mir.blocks[4].terminator.kind == SOL_MIR_TERM_GOTO
+                    && mir.blocks[4].terminator.as.go_to.block == 2
+                    && match_test_drops(&mir, 4) == 0);
+                SolIrLocalId binding = local(&compilation.ir,
+                    compilation.ir.callables[mir.callable].owner, "number");
+                size_t guard_drop = match_test_instruction(&mir, 4,
+                    SOL_MIR_INST_DROP_IF_INITIALIZED, binding);
+                size_t guard_dead = match_test_instruction(&mir, 4,
+                    SOL_MIR_INST_STORAGE_DEAD, binding);
+                size_t guard_exit = match_test_instruction(&mir, 4,
+                    SOL_MIR_INST_SCOPE_EXIT, first->as.pattern.arm);
+                CHECK(binding != SOL_IR_NONE && guard_drop < guard_dead
+                    && guard_dead < guard_exit && guard_exit != SIZE_MAX);
+                CHECK(match_test_drops(&mir, 3) == 1
+                    && match_test_instruction(&mir, 3,
+                        SOL_MIR_INST_TEMPORARY_DROP, 1) == 0);
+                if (mir.blocks[3].instructions.count == 3) {
+                    const SolMirInstruction *selected_drop
+                        = &mir.instructions[mir.blocks[3].instructions.offset];
+                    const SolMirInstruction *argument_init
+                        = &mir.instructions[mir.blocks[3].instructions.offset + 2];
+                    CHECK(selected_drop->kind == SOL_MIR_INST_TEMPORARY_DROP
+                        && selected_drop->as.temporary_drop.preserve_depth == 1
+                        && argument_init->kind == SOL_MIR_INST_TEMPORARY_INIT
+                        && argument_init->as.temporary_init.temporary == 2);
+                } else {
+                    CHECK(false);
+                }
+                const SolMirTerminator *invoke = &mir.blocks[3].terminator;
+                CHECK(invoke->kind == SOL_MIR_TERM_INVOKE);
+                if (invoke->kind == SOL_MIR_TERM_INVOKE) {
+                    CHECK(invoke->as.invoke.callable
+                        == callable(&compilation.ir, "consume")
+                        && invoke->as.invoke.effects.count != 0
+                        && invoke->as.invoke.arguments.count == 1
+                        && invoke->as.invoke.normal_edge.block == 6
+                        && invoke->as.invoke.failure_edge.block == 5);
+                    if (invoke->as.invoke.arguments.count == 1) {
+                        const SolMirCallArgument *argument = &mir.call_arguments[
+                            invoke->as.invoke.arguments.offset];
+                        CHECK(argument->access == SOL_ACCESS_OWNED
+                            && argument->temporary == 2
+                            && argument->temporary != first->as.pattern.scrutinee);
+                    }
+                }
+                size_t failure_prefix = match_test_instruction(&mir, 5,
+                    SOL_MIR_INST_TEMPORARY_DROP, 0);
+                size_t failure_binding = match_test_instruction(&mir, 5,
+                    SOL_MIR_INST_DROP_IF_INITIALIZED, binding);
+                size_t failure_exit = match_test_instruction(&mir, 5,
+                    SOL_MIR_INST_SCOPE_EXIT, first->as.pattern.arm);
+                CHECK(match_test_drops(&mir, 5) == 1
+                    && failure_prefix < failure_binding
+                    && failure_binding < failure_exit && failure_exit != SIZE_MAX
+                    && mir.blocks[5].terminator.kind == SOL_MIR_TERM_RESUME_FAILURE);
+                CHECK(match_test_drops(&mir, 6) == 0
+                    && match_test_instruction(&mir, 6,
+                        SOL_MIR_INST_SCOPE_EXIT, first->as.pattern.arm) != SIZE_MAX
+                    && mir.blocks[6].terminator.kind == SOL_MIR_TERM_GOTO
+                    && mir.blocks[6].terminator.as.go_to.block == 7);
+                CHECK(mir.blocks[2].terminator.kind == SOL_MIR_TERM_BRANCH
+                    && mir.blocks[2].terminator.as.branch.true_edge.block == 8
+                    && mir.blocks[2].terminator.as.branch.false_edge.block == 9);
+                CHECK(match_test_drops(&mir, 8) == 1
+                    && match_test_instruction(&mir, 8,
+                        SOL_MIR_INST_TEMPORARY_DROP, 1) != SIZE_MAX
+                    && match_test_instruction(&mir, 8,
+                        SOL_MIR_INST_SCOPE_EXIT, fallback->as.pattern.arm) != SIZE_MAX
+                    && mir.blocks[8].terminator.kind == SOL_MIR_TERM_GOTO
+                    && mir.blocks[8].terminator.as.go_to.block == 7);
+                CHECK(match_test_drops(&mir, 9) == 2
+                    && match_test_instruction(&mir, 9,
+                        SOL_MIR_INST_TEMPORARY_DROP, 0) == 0
+                    && match_test_instruction(&mir, 9,
+                        SOL_MIR_INST_TEMPORARY_DROP, 1) == 1
+                    && mir.blocks[9].terminator.kind == SOL_MIR_TERM_MATCH_FAILURE
+                    && mir.blocks[9].terminator.as.match_failure
+                        == first->as.pattern.match_expression);
+                const SolMirTerminator *outer = &mir.blocks[7].terminator;
+                CHECK(outer->kind == SOL_MIR_TERM_INVOKE);
+                if (outer->kind == SOL_MIR_TERM_INVOKE
+                    && outer->as.invoke.arguments.count == 2) {
+                    CHECK(outer->as.invoke.callable
+                            == callable(&compilation.ir, "combine")
+                        && mir.call_arguments[outer->as.invoke.arguments.offset]
+                            .temporary == 0
+                        && mir.call_arguments[outer->as.invoke.arguments.offset + 1]
+                            .temporary == 3);
+                } else {
+                    CHECK(false);
+                }
+            }
+        }
+        sol_mir_free(&mir);
+    }
+    free_compilation(&compilation);
+}
+
 static void test_recursive_match_lowering(void) {
     Compilation compilation;
     CHECK(compile(&compilation,
@@ -4063,6 +4294,7 @@ int main(void) {
     SOL_TEST_RUN(test_authority_bearing_construction());
     SOL_TEST_RUN(test_e6_executable_callable_census());
     SOL_TEST_RUN(test_refined_failure_cleanup());
+    SOL_TEST_RUN(test_match_miss_temporary_identity());
     SOL_TEST_RUN(test_recursive_match_lowering());
     SOL_TEST_RUN(test_propagation_lowering());
     SOL_TEST_RUN(test_projected_place_lowering());
