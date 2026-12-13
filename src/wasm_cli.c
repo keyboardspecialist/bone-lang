@@ -569,8 +569,11 @@ static bool execute(const SolWasmCliProgram *program, const SolValidatedIr *vali
     } else {
         result->diagnostic.code = SOL_INTERPRETER_INTERNAL_INVARIANT;
         sol_interpreter_diagnostic_locate(ir, entry_span, &result->diagnostic);
+        /* The host's message can be longer than a diagnostic; cut it to fit. */
+        static const char prefix[] = "Wasm backend: ";
         (void)snprintf(result->diagnostic.message, sizeof(result->diagnostic.message),
-            "Wasm backend: %s", outcome.error);
+            "%s%.*s", prefix,
+            (int)(sizeof(result->diagnostic.message) - sizeof(prefix)), outcome.error);
     }
     sol_wasm_host_outcome_free(&outcome);
     free(imports);
