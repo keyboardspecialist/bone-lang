@@ -438,6 +438,7 @@ static void emit_unit(SolWasmEmitter *emitter, size_t index) {
     if (slots > emitter->frame_slots) emitter->frame_slots = slots;
 done:
     free(parameter_types);
+    free(function.fails_held);
     free(function.snapshot_slots);
     free(function.local_slots);
 }
@@ -478,7 +479,9 @@ static void define_entry(SolWasmEmitter *emitter, SolIrCallableId callable_id,
     SolWasmExpr span[2] = {
         sol_wasm_offset(emitter, callable->span.start), sol_wasm_offset(emitter, callable->span.end),
     };
-    SolWasmExpr body[9] = {
+    /* A failure nothing recovered from is still pending when the entry returns. */
+    BinaryenIndex result = (BinaryenIndex)count;
+    SolWasmExpr body[12] = {
         BinaryenGlobalSet(module, GLOBAL_HEAP, sol_wasm_i64(emitter, (int64_t)heap_base)),
         BinaryenGlobalSet(module, GLOBAL_DEPTH, sol_wasm_i64(emitter, 0)),
         BinaryenGlobalSet(module, SOL_WASM_GLOBAL_HANDLER, sol_wasm_i64(emitter, 0)),
@@ -488,8 +491,20 @@ static void define_entry(SolWasmEmitter *emitter, SolIrCallableId callable_id,
         BinaryenGlobalSet(module, SOL_WASM_EXPORT_FAILURE_MESSAGE, sol_wasm_i64(emitter, 0)),
         BinaryenCall(module, sol_wasm_runtime(emitter, SOL_WASM_RUNTIME_ENTER), span, 2,
             BinaryenTypeNone()),
-        BinaryenCall(module, sol_wasm_unit(emitter, SOL_WASM_UNIT_BODY, callable_id),
-            arguments, (BinaryenIndex)count, i64),
+        emitter->failure_used
+            ? BinaryenGlobalSet(module, SOL_WASM_GLOBAL_PENDING, sol_wasm_i64(emitter, 0))
+            : BinaryenNop(module),
+        BinaryenLocalSet(module, result,
+            BinaryenCall(module, sol_wasm_unit(emitter, SOL_WASM_UNIT_BODY, callable_id),
+                arguments, (BinaryenIndex)count, i64)),
+        emitter->failure_used
+            ? BinaryenIf(module,
+                BinaryenBinary(module, BinaryenNeInt64(),
+                    BinaryenGlobalGet(module, SOL_WASM_GLOBAL_PENDING, i64),
+                    sol_wasm_i64(emitter, 0)),
+                BinaryenCall(module, SOL_WASM_UNHANDLED, NULL, 0, BinaryenTypeNone()), NULL)
+            : BinaryenNop(module),
+        BinaryenLocalGet(module, result, i64),
     };
     char name[48];
     (void)snprintf(name, sizeof(name), "entry:%zu", callable_id);
@@ -503,7 +518,7 @@ static void define_entry(SolWasmEmitter *emitter, SolIrCallableId callable_id,
         (void)snprintf(*export_name, export_capacity, "%s", callable->name);
     }
     (void)BinaryenAddFunction(module, name, BinaryenTypeCreate(types, (BinaryenIndex)count),
-        i64, NULL, 0, BinaryenBlock(module, NULL, body, 9, i64));
+        i64, (BinaryenType[]){i64}, 1, BinaryenBlock(module, NULL, body, 12, i64));
     if (*export_name != NULL) (void)BinaryenAddFunctionExport(module, name, *export_name);
     free(types);
     free(arguments);
@@ -537,6 +552,17 @@ static void define_globals(SolWasmEmitter *emitter, size_t heap_base) {
         sol_wasm_i64(emitter, 0));
     (void)BinaryenAddGlobal(module, GLOBAL_HEAP, BinaryenTypeInt64(), true,
         sol_wasm_i64(emitter, (int64_t)heap_base));
+    if (!emitter->failure_used) return;
+    (void)BinaryenAddGlobal(module, SOL_WASM_GLOBAL_PENDING, BinaryenTypeInt64(), true,
+        sol_wasm_i64(emitter, 0));
+    (void)BinaryenAddGlobal(module, SOL_WASM_GLOBAL_PENDING_VALUE, BinaryenTypeInt64(), true,
+        sol_wasm_i64(emitter, 0));
+    (void)BinaryenAddGlobal(module, SOL_WASM_GLOBAL_PENDING_START, BinaryenTypeInt32(), true,
+        sol_wasm_i32(emitter, 0));
+    (void)BinaryenAddGlobal(module, SOL_WASM_GLOBAL_PENDING_END, BinaryenTypeInt32(), true,
+        sol_wasm_i32(emitter, 0));
+    (void)BinaryenAddGlobal(module, SOL_WASM_GLOBAL_RENDER, BinaryenTypeInt64(), true,
+        sol_wasm_i64(emitter, 0));
 }
 
 static void define_memory(SolWasmEmitter *emitter, size_t heap_base) {
@@ -680,6 +706,11 @@ bool sol_wasm_emit(
             emit_unit(&emitter, emitter.next_instance++);
         }
     } while (sol_wasm_define_equalities(&emitter));
+    /* Every error type is known now; rendering them requests no more units. */
+    if (emitter.failure_used) {
+        sol_wasm_define_unhandled(&emitter);
+        while (sol_wasm_define_renderers(&emitter)) {}
+    }
     sol_wasm_define_runtime(&emitter);
 
     /* All static data is known now; the heap starts right after it. */

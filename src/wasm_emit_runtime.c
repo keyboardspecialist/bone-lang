@@ -24,6 +24,11 @@ static const char *const runtime_names[SOL_WASM_RUNTIME_COUNT] = {
     [SOL_WASM_RUNTIME_NEG] = "sol:neg",
     [SOL_WASM_RUNTIME_TEXT_EQUAL] = "sol:text_equal",
     [SOL_WASM_RUNTIME_WITH_SLOT] = "sol:with_slot",
+    [SOL_WASM_RUNTIME_RENDER_BYTE] = "sol:render_byte",
+    [SOL_WASM_RUNTIME_RENDER_TEXT] = "sol:render_text",
+    [SOL_WASM_RUNTIME_RENDER_QUOTED] = "sol:render_quoted",
+    [SOL_WASM_RUNTIME_RENDER_DIGITS] = "sol:render_digits",
+    [SOL_WASM_RUNTIME_RENDER_INT] = "sol:render_int",
 };
 
 /* Failure protocol */
@@ -48,6 +53,11 @@ SolWasmExpr sol_wasm_fail_at(SolWasmEmitter *emitter, SolInterpreterCode code,
     SolWasmExpr start, SolWasmExpr end, const char *message) {
     return fail_call(emitter, code, start, end, sol_wasm_i64(emitter,
         (int64_t)sol_wasm_static_text(emitter, message, strlen(message))));
+}
+
+SolWasmExpr sol_wasm_fail_at_text(SolWasmEmitter *emitter, SolInterpreterCode code,
+    SolWasmExpr start, SolWasmExpr end, SolWasmExpr message) {
+    return fail_call(emitter, code, start, end, message);
 }
 
 SolWasmExpr sol_wasm_fail_text(SolWasmEmitter *emitter, SolInterpreterCode code,
@@ -384,11 +394,166 @@ static void define_with_slot(SolWasmEmitter *emitter) {
         (BinaryenType[]){i64, i64, i64}, 3, BinaryenBlock(module, NULL, body, 5, i64));
 }
 
+/*
+ * Rendering an error as text. The routines append to the Text in the global
+ * `sol.render`, whose length is its first slot; bytes past the capacity a
+ * failure message has (the interpreter's diagnostic buffer) are dropped.
+ */
+#define RENDER_CAPACITY (sizeof(((SolInterpreterDiagnostic *)0)->message) - 1)
+
+static SolWasmExpr render_buffer(SolWasmEmitter *emitter) {
+    return BinaryenGlobalGet(emitter->module, SOL_WASM_GLOBAL_RENDER, BinaryenTypeInt64());
+}
+
+static SolWasmExpr render_byte_call(SolWasmEmitter *emitter, SolWasmExpr byte) {
+    return BinaryenCall(emitter->module,
+        sol_wasm_runtime(emitter, SOL_WASM_RUNTIME_RENDER_BYTE), &byte, 1,
+        BinaryenTypeNone());
+}
+
+/* (byte): appends one byte unless the text is full. */
+static void define_render_byte(SolWasmEmitter *emitter) {
+    BinaryenModuleRef module = emitter->module;
+    const BinaryenType i64 = BinaryenTypeInt64();
+    enum { BYTE, LENGTH };
+    SolWasmExpr append[2] = {
+        BinaryenStore(module, 1, 8, 0,
+            BinaryenUnary(module, BinaryenWrapInt64(),
+                binary(emitter, BinaryenAddInt64(), render_buffer(emitter),
+                    local_get(emitter, LENGTH, i64))),
+            BinaryenUnary(module, BinaryenWrapInt64(), local_get(emitter, BYTE, i64)),
+            BinaryenTypeInt32(), SOL_WASM_MEMORY),
+        sol_wasm_store(emitter, render_buffer(emitter), 0,
+            binary(emitter, BinaryenAddInt64(), local_get(emitter, LENGTH, i64),
+                sol_wasm_i64(emitter, 1))),
+    };
+    SolWasmExpr body[2] = {
+        BinaryenLocalSet(module, LENGTH, sol_wasm_load(emitter, render_buffer(emitter), 0)),
+        BinaryenIf(module,
+            binary(emitter, BinaryenLtUInt64(), local_get(emitter, LENGTH, i64),
+                sol_wasm_i64(emitter, (int64_t)RENDER_CAPACITY)),
+            BinaryenBlock(module, NULL, append, 2, BinaryenTypeNone()), NULL),
+    };
+    (void)BinaryenAddFunction(module, runtime_names[SOL_WASM_RUNTIME_RENDER_BYTE],
+        type_of((BinaryenType[]){i64}, 1), BinaryenTypeNone(),
+        (BinaryenType[]){i64}, 1, BinaryenBlock(module, NULL, body, 2, BinaryenTypeNone()));
+}
+
+static SolWasmExpr byte_at(SolWasmEmitter *emitter, BinaryenIndex text, BinaryenIndex index);
+
+/* (text): appends a Text's bytes as they are, or (quoted) in double quotes
+   with `"`, `\`, newline, carriage return and tab escaped. */
+static void define_render_text(SolWasmEmitter *emitter, bool quoted) {
+    BinaryenModuleRef module = emitter->module;
+    const BinaryenType i64 = BinaryenTypeInt64();
+    enum { TEXT, INDEX, BYTE };
+    SolWasmExpr byte = local_get(emitter, BYTE, i64);
+    /* The byte to write after a backslash, or 0 when the byte needs none. */
+    SolWasmExpr escaped = sol_wasm_i64(emitter, 0);
+    static const struct { char byte; char letter; } escapes[] = {
+        {'"', '"'}, {'\\', '\\'}, {'\n', 'n'}, {'\r', 'r'}, {'\t', 't'},
+    };
+    for (size_t index = 0; index < sizeof(escapes) / sizeof(escapes[0]); ++index) {
+        escaped = BinaryenSelect(module,
+            binary(emitter, BinaryenEqInt64(), local_get(emitter, BYTE, i64),
+                sol_wasm_i64(emitter, escapes[index].byte)),
+            sol_wasm_i64(emitter, escapes[index].letter), escaped);
+    }
+    SolWasmExpr escape[2] = {
+        render_byte_call(emitter, sol_wasm_i64(emitter, '\\')),
+        render_byte_call(emitter, escaped),
+    };
+    SolWasmExpr step[5] = {
+        BinaryenBreak(module, "done",
+            binary(emitter, BinaryenGeUInt64(), local_get(emitter, INDEX, i64),
+                sol_wasm_load(emitter, local_get(emitter, TEXT, i64), 0)), NULL),
+        BinaryenLocalSet(module, BYTE, BinaryenUnary(module, BinaryenExtendUInt32(),
+            byte_at(emitter, TEXT, INDEX))),
+        quoted ? BinaryenIf(module,
+                binary(emitter, BinaryenNeInt64(), BinaryenExpressionCopy(escaped, module),
+                    sol_wasm_i64(emitter, 0)),
+                BinaryenBlock(module, NULL, escape, 2, BinaryenTypeNone()),
+                render_byte_call(emitter, byte))
+            : render_byte_call(emitter, byte),
+        BinaryenLocalSet(module, INDEX, binary(emitter, BinaryenAddInt64(),
+            local_get(emitter, INDEX, i64), sol_wasm_i64(emitter, 1))),
+        BinaryenBreak(module, "scan", NULL, NULL),
+    };
+    SolWasmExpr loop = BinaryenLoop(module, "scan",
+        BinaryenBlock(module, NULL, step, 5, BinaryenTypeUnreachable()));
+    SolWasmExpr body[3] = {
+        quoted ? render_byte_call(emitter, sol_wasm_i64(emitter, '"')) : BinaryenNop(module),
+        BinaryenBlock(module, "done", &loop, 1, BinaryenTypeNone()),
+        quoted ? render_byte_call(emitter, sol_wasm_i64(emitter, '"')) : BinaryenNop(module),
+    };
+    (void)BinaryenAddFunction(module,
+        runtime_names[quoted ? SOL_WASM_RUNTIME_RENDER_QUOTED : SOL_WASM_RUNTIME_RENDER_TEXT],
+        type_of((BinaryenType[]){i64}, 1), BinaryenTypeNone(),
+        (BinaryenType[]){i64, i64}, 2, BinaryenBlock(module, NULL, body, 3, BinaryenTypeNone()));
+}
+
+/* (magnitude): appends an unsigned integer in decimal. */
+static void define_render_digits(SolWasmEmitter *emitter) {
+    BinaryenModuleRef module = emitter->module;
+    const BinaryenType i64 = BinaryenTypeInt64();
+    enum { MAGNITUDE };
+    SolWasmExpr leading = binary(emitter, BinaryenDivUInt64(),
+        local_get(emitter, MAGNITUDE, i64), sol_wasm_i64(emitter, 10));
+    SolWasmExpr body[2] = {
+        BinaryenIf(module,
+            binary(emitter, BinaryenGeUInt64(), local_get(emitter, MAGNITUDE, i64),
+                sol_wasm_i64(emitter, 10)),
+            BinaryenCall(module, runtime_names[SOL_WASM_RUNTIME_RENDER_DIGITS], &leading, 1,
+                BinaryenTypeNone()), NULL),
+        render_byte_call(emitter, binary(emitter, BinaryenAddInt64(),
+            sol_wasm_i64(emitter, '0'),
+            binary(emitter, BinaryenRemUInt64(), local_get(emitter, MAGNITUDE, i64),
+                sol_wasm_i64(emitter, 10)))),
+    };
+    (void)BinaryenAddFunction(module, runtime_names[SOL_WASM_RUNTIME_RENDER_DIGITS],
+        type_of((BinaryenType[]){i64}, 1), BinaryenTypeNone(), NULL, 0,
+        BinaryenBlock(module, NULL, body, 2, BinaryenTypeNone()));
+}
+
+/* (value): appends an Int64 in decimal. The magnitude of a negative value
+   is taken unsigned, which is right for the least Int64 as well. */
+static void define_render_int(SolWasmEmitter *emitter) {
+    BinaryenModuleRef module = emitter->module;
+    const BinaryenType i64 = BinaryenTypeInt64();
+    enum { VALUE };
+    SolWasmExpr negated = binary(emitter, BinaryenSubInt64(), sol_wasm_i64(emitter, 0),
+        local_get(emitter, VALUE, i64));
+    SolWasmExpr negative[2] = {
+        render_byte_call(emitter, sol_wasm_i64(emitter, '-')),
+        BinaryenCall(module, sol_wasm_runtime(emitter, SOL_WASM_RUNTIME_RENDER_DIGITS),
+            &negated, 1, BinaryenTypeNone()),
+    };
+    SolWasmExpr plain = local_get(emitter, VALUE, i64);
+    SolWasmExpr body = BinaryenIf(module,
+        binary(emitter, BinaryenLtSInt64(), local_get(emitter, VALUE, i64),
+            sol_wasm_i64(emitter, 0)),
+        BinaryenBlock(module, NULL, negative, 2, BinaryenTypeNone()),
+        BinaryenCall(module, sol_wasm_runtime(emitter, SOL_WASM_RUNTIME_RENDER_DIGITS),
+            &plain, 1, BinaryenTypeNone()));
+    (void)BinaryenAddFunction(module, runtime_names[SOL_WASM_RUNTIME_RENDER_INT],
+        type_of((BinaryenType[]){i64}, 1), BinaryenTypeNone(), NULL, 0, body);
+}
+
 void sol_wasm_define_runtime(SolWasmEmitter *emitter) {
     /* Entry wrappers always need these three; sol_alloc is also an export. */
     emitter->runtime_used[SOL_WASM_RUNTIME_FAIL] = true;
     emitter->runtime_used[SOL_WASM_RUNTIME_ENTER] = true;
     emitter->runtime_used[SOL_WASM_RUNTIME_ALLOC] = true;
+    /* Routines that use others, so that those are marked before the loop. */
+    if (emitter->runtime_used[SOL_WASM_RUNTIME_RENDER_INT]) {
+        emitter->runtime_used[SOL_WASM_RUNTIME_RENDER_DIGITS] = true;
+    }
+    if (emitter->runtime_used[SOL_WASM_RUNTIME_RENDER_INT]
+        || emitter->runtime_used[SOL_WASM_RUNTIME_RENDER_DIGITS]
+        || emitter->runtime_used[SOL_WASM_RUNTIME_RENDER_TEXT]
+        || emitter->runtime_used[SOL_WASM_RUNTIME_RENDER_QUOTED]) {
+        emitter->runtime_used[SOL_WASM_RUNTIME_RENDER_BYTE] = true;
+    }
     for (int routine = 0; routine < SOL_WASM_RUNTIME_COUNT; ++routine) {
         if (!emitter->runtime_used[routine]) continue;
         switch ((SolWasmRuntime)routine) {
@@ -407,6 +572,11 @@ void sol_wasm_define_runtime(SolWasmEmitter *emitter) {
             case SOL_WASM_RUNTIME_NEG: define_neg(emitter); break;
             case SOL_WASM_RUNTIME_TEXT_EQUAL: define_text_equal(emitter); break;
             case SOL_WASM_RUNTIME_WITH_SLOT: define_with_slot(emitter); break;
+            case SOL_WASM_RUNTIME_RENDER_BYTE: define_render_byte(emitter); break;
+            case SOL_WASM_RUNTIME_RENDER_TEXT: define_render_text(emitter, false); break;
+            case SOL_WASM_RUNTIME_RENDER_QUOTED: define_render_text(emitter, true); break;
+            case SOL_WASM_RUNTIME_RENDER_DIGITS: define_render_digits(emitter); break;
+            case SOL_WASM_RUNTIME_RENDER_INT: define_render_int(emitter); break;
             case SOL_WASM_RUNTIME_COUNT: break;
         }
     }

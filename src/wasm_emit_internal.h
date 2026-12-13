@@ -32,6 +32,12 @@ typedef enum {
     SOL_WASM_RUNTIME_NEG,
     SOL_WASM_RUNTIME_TEXT_EQUAL,
     SOL_WASM_RUNTIME_WITH_SLOT,
+    /* Building the text of an unhandled error; see sol_wasm_render. */
+    SOL_WASM_RUNTIME_RENDER_BYTE,
+    SOL_WASM_RUNTIME_RENDER_TEXT,
+    SOL_WASM_RUNTIME_RENDER_QUOTED,
+    SOL_WASM_RUNTIME_RENDER_DIGITS,
+    SOL_WASM_RUNTIME_RENDER_INT,
     SOL_WASM_RUNTIME_COUNT,
 } SolWasmRuntime;
 
@@ -51,6 +57,11 @@ typedef struct {
     bool equality_requested;
     bool equality_defined;
     SolSpan equality_span;
+    /* Helper that renders a value of the type as text: wanted, and defined. */
+    bool render_requested;
+    bool render_defined;
+    /* Some `fail` raises an error of this type. */
+    bool is_error;
 } SolWasmType;
 
 /* What the type parameters in scope stand for. */
@@ -149,6 +160,8 @@ typedef struct {
     bool runtime_used[SOL_WASM_RUNTIME_COUNT];
     /* Largest frame, in i64 slots, of any function emitted so far. */
     size_t frame_slots;
+    /* Some emitted code raises, checks for or handles a failure. */
+    bool failure_used;
 } SolWasmEmitter;
 
 /* A growable list of expressions, used to build blocks. */
@@ -200,6 +213,20 @@ typedef struct {
     SolWasmHandler *handler;
     size_t handler_depth;
     size_t label_count;
+    /* Set by a `try` for the call it covers, and taken by the next call
+       lowered: the call is marked, and a failure of it branches to this label
+       when the `try` has `recover` arms (NULL: it propagates). */
+    bool try_call;
+    const char *try_label;
+    /* For the call being lowered: whether it can fail, and where its failure
+       goes (NULL: out of this function). */
+    bool call_may_fail;
+    const char *call_failure_label;
+    /* The body branches to SOL_WASM_FAILED_LABEL somewhere. */
+    bool fails;
+    /* Local holding whether each `fails` condition held on entry; indexed by
+       obligation, SOL_WASM_NO_LOCAL for the others. NULL until needed. */
+    BinaryenIndex *fails_held;
     /* Inputs to the frame-size bound. */
     size_t expression_depth;
     size_t max_expression_depth;
@@ -209,6 +236,22 @@ typedef struct {
 #define SOL_WASM_NO_LOCAL UINT32_MAX
 #define SOL_WASM_STATIC_BASE 8u
 #define SOL_WASM_RETURN_LABEL "return"
+/* Target of every branch that ends the function with a pending failure. */
+#define SOL_WASM_FAILED_LABEL "failed"
+/*
+ * The pending failure: `sol.pending` is 0, or one more than the concrete type
+ * id of the error a `fail` raised; the error value and the `fail` site are in
+ * the other three. A failed call returns a dummy value with these set, and
+ * every call that can fail is followed by a test of `sol.pending`.
+ */
+#define SOL_WASM_GLOBAL_PENDING "sol.pending"
+#define SOL_WASM_GLOBAL_PENDING_VALUE "sol.pending.value"
+#define SOL_WASM_GLOBAL_PENDING_START "sol.pending.start"
+#define SOL_WASM_GLOBAL_PENDING_END "sol.pending.end"
+/* The Text being built by the render routines. */
+#define SOL_WASM_GLOBAL_RENDER "sol.render"
+/* Reports the pending failure as unhandled; called by entries. */
+#define SOL_WASM_UNHANDLED "sol:unhandled"
 /* Number of Sol calls currently active; see sol.enter. */
 #define SOL_WASM_GLOBAL_DEPTH "sol.depth"
 /* Next free heap address; see sol.alloc. */
@@ -264,6 +307,9 @@ SolWasmExpr sol_wasm_fail_text(SolWasmEmitter *emitter, SolInterpreterCode code,
 /* As sol_wasm_fail, with the span computed at run time (two i32 offsets). */
 SolWasmExpr sol_wasm_fail_at(SolWasmEmitter *emitter, SolInterpreterCode code,
     SolWasmExpr start, SolWasmExpr end, const char *message);
+/* With both the span and the message (a Text) computed at run time. */
+SolWasmExpr sol_wasm_fail_at_text(SolWasmEmitter *emitter, SolInterpreterCode code,
+    SolWasmExpr start, SolWasmExpr end, SolWasmExpr message);
 
 /* wasm_emit_types.c */
 /* The concrete type an IR type denotes under env (NULL: no parameters in scope). */
@@ -276,6 +322,12 @@ SolWasmExpr sol_wasm_equal(SolWasmEmitter *emitter, SolWasmTypeId type,
     SolWasmExpr left, SolWasmExpr right, SolSpan span);
 /* Defines the equality helpers requested so far; false when there were none. */
 bool sol_wasm_define_equalities(SolWasmEmitter *emitter);
+/* The run-time tag of an error type in `sol.pending`: nonzero, one per type. */
+int64_t sol_wasm_error_tag(SolWasmEmitter *emitter, SolWasmTypeId type);
+/* Defines the render helpers requested so far; false when there were none. */
+bool sol_wasm_define_renderers(SolWasmEmitter *emitter);
+/* Defines SOL_WASM_UNHANDLED once every error type is known. */
+void sol_wasm_define_unhandled(SolWasmEmitter *emitter);
 void sol_wasm_types_free(SolWasmEmitter *emitter);
 
 /* wasm_emit_body.c */

@@ -23,6 +23,9 @@ typedef struct {
     SolInterpreterValue value;
     SolIrTypeId error_type;
     SolSpan fail_span;
+    /* The call that failed, once the failure has left the function that
+       raised it: a `try` recovers only from failures of its own call. */
+    const SolIrExpression *failed_call;
 } Flow;
 
 typedef struct Frame Frame;
@@ -448,6 +451,7 @@ static Flow flow_new(FlowKind kind) {
     sol_interpreter_value_init(&flow.value);
     flow.error_type = SOL_IR_NONE;
     flow.fail_span = (SolSpan){0};
+    flow.failed_call = NULL;
     return flow;
 }
 
@@ -2352,6 +2356,7 @@ static Flow evaluate_call(Interpreter *interpreter,
                 expression->span);
             break;
     }
+    if (output.kind == FLOW_FAIL) output.failed_call = expression;
     if (output.kind != FLOW_ERROR) {
         if (receiver_writeback.kind != SOL_INTERPRETER_VALUE_INVALID) {
             const SolIrPlace *place = runtime_expression_place(ir,
@@ -2516,6 +2521,7 @@ static Flow evaluate_block(Interpreter *interpreter,
             error.kind = FLOW_FAIL;
             error.error_type = ir->expressions[statement->expression].type;
             error.fail_span = statement->span;
+            error.failed_call = NULL;
             return error;
         }
         if (statement->kind == SOL_IR_STATEMENT_UNREACHABLE) {
@@ -3030,10 +3036,12 @@ static Flow evaluate(Interpreter *interpreter, SolIrExpressionId expression_id) 
         }
         case SOL_IR_EXPR_TRY: {
             /* A call that does not fail is the value of the `try`. A failure
-               goes to the first arm for its error type that matches it, and
-               propagates when there is none. */
+               of the call itself, not of evaluating its operands, goes to the
+               first arm for its error type that matches it, and propagates
+               when there is none. */
             Flow call = evaluate(interpreter, expression->as.try_expr.call);
-            if (call.kind != FLOW_FAIL || expression->as.try_expr.arms.count == 0) {
+            if (call.kind != FLOW_FAIL || expression->as.try_expr.arms.count == 0
+                || call.failed_call != &ir->expressions[expression->as.try_expr.call]) {
                 return call;
             }
             bool selected = false;

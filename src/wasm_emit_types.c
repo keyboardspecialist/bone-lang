@@ -260,3 +260,214 @@ bool sol_wasm_define_equalities(SolWasmEmitter *emitter) {
     }
     return defined;
 }
+
+/*
+ * Rendering an error value as text, for a failure nothing recovered. Values
+ * carry no type at run time, so the text is compiled from the error's static
+ * type, as equality is: scalars render inline and every other type gets one
+ * helper. The format is the interpreter's render_error(): an integer in
+ * decimal, `true`/`false`, `()`, text in double quotes with escapes, a tuple
+ * as `(a, b)`, a record as `Name { field = value }`, an enum value as
+ * `Name.variant` or `Name.variant(a, b)`, a distinct or refined value as
+ * `Name(value)`.
+ */
+
+static void render_name(SolWasmTypeId type, char *name, size_t capacity) {
+    (void)snprintf(name, capacity, "sol:render:%zu", type);
+}
+
+static SolWasmExpr render_literal(SolWasmEmitter *emitter, const char *text) {
+    SolWasmExpr address = sol_wasm_i64(emitter,
+        (int64_t)sol_wasm_static_text(emitter, text, strlen(text)));
+    return BinaryenCall(emitter->module,
+        sol_wasm_runtime(emitter, SOL_WASM_RUNTIME_RENDER_TEXT), &address, 1,
+        BinaryenTypeNone());
+}
+
+/* Appends the text of `value`, which has the given type. */
+static SolWasmExpr render_value(SolWasmEmitter *emitter, SolWasmTypeId id,
+    SolWasmExpr value) {
+    BinaryenModuleRef module = emitter->module;
+    switch (emitter->types[id].kind) {
+        case SOL_IR_TYPE_INT64:
+            return BinaryenCall(module,
+                sol_wasm_runtime(emitter, SOL_WASM_RUNTIME_RENDER_INT), &value, 1,
+                BinaryenTypeNone());
+        case SOL_IR_TYPE_BOOL:
+            return BinaryenIf(module,
+                BinaryenBinary(module, BinaryenNeInt64(), value, sol_wasm_i64(emitter, 0)),
+                render_literal(emitter, "true"), render_literal(emitter, "false"));
+        case SOL_IR_TYPE_UNIT: {
+            SolWasmExpr children[2] = {
+                BinaryenDrop(module, value), render_literal(emitter, "()"),
+            };
+            return BinaryenBlock(module, NULL, children, 2, BinaryenTypeNone());
+        }
+        case SOL_IR_TYPE_TEXT:
+            return BinaryenCall(module,
+                sol_wasm_runtime(emitter, SOL_WASM_RUNTIME_RENDER_QUOTED), &value, 1,
+                BinaryenTypeNone());
+        default: {
+            char name[40];
+            render_name(id, name, sizeof(name));
+            emitter->types[id].render_requested = true;
+            return BinaryenCall(module, name, &value, 1, BinaryenTypeNone());
+        }
+    }
+}
+
+/* Appends the slots of the helper's operand that hold `fields`, separated
+   by ", "; each is preceded by `name = ` when the fields are a record's. */
+static void render_fields(SolWasmEmitter *emitter, const SolWasmTypeEnv *env,
+    SolIrSlice fields, size_t first_slot, bool named, SolWasmExprList *list) {
+    const SolIr *ir = emitter->ir;
+    SolSpan nowhere = {0, 0};
+    for (size_t index = 0; index < fields.count; ++index) {
+        const SolIrField *field = &ir->fields[fields.offset + index];
+        if (index != 0) (void)sol_wasm_list_push(emitter, list, render_literal(emitter, ", "));
+        if (named) {
+            (void)sol_wasm_list_push(emitter, list, render_literal(emitter, field->name));
+            (void)sol_wasm_list_push(emitter, list, render_literal(emitter, " = "));
+        }
+        SolWasmTypeId type = sol_wasm_type(emitter, env, field->type, nowhere);
+        (void)sol_wasm_list_push(emitter, list, render_value(emitter, type,
+            sol_wasm_load(emitter, operand(emitter, LEFT), first_slot + index)));
+    }
+}
+
+static void define_renderer(SolWasmEmitter *emitter, SolWasmTypeId id) {
+    const SolIr *ir = emitter->ir;
+    BinaryenModuleRef module = emitter->module;
+    /* Copied: rendering nested types may move the type table. */
+    SolWasmType type = emitter->types[id];
+    SolWasmExprList list = {0};
+    /* Nothing more fits in a full text, so a deeply nested value is not
+       walked further than the text is long. */
+    (void)sol_wasm_list_push(emitter, &list, BinaryenIf(module,
+        BinaryenBinary(module, BinaryenGeUInt64(),
+            sol_wasm_load(emitter, BinaryenGlobalGet(module, SOL_WASM_GLOBAL_RENDER,
+                BinaryenTypeInt64()), 0),
+            sol_wasm_i64(emitter,
+                (int64_t)sizeof(((SolInterpreterDiagnostic *)0)->message) - 1)),
+        BinaryenReturn(module, NULL), NULL));
+    if (type.kind == SOL_IR_TYPE_TUPLE) {
+        (void)sol_wasm_list_push(emitter, &list, render_literal(emitter, "("));
+        for (size_t index = 0; index < type.argument_count; ++index) {
+            if (index != 0) {
+                (void)sol_wasm_list_push(emitter, &list, render_literal(emitter, ", "));
+            }
+            (void)sol_wasm_list_push(emitter, &list, render_value(emitter,
+                emitter->types[id].arguments[index],
+                sol_wasm_load(emitter, operand(emitter, LEFT), index)));
+        }
+        (void)sol_wasm_list_push(emitter, &list, render_literal(emitter, ")"));
+    } else if (type.kind == SOL_IR_TYPE_NOMINAL
+        && type.definition < ir->definition_count) {
+        const SolIrDefinition *definition = &ir->definitions[type.definition];
+        SolWasmTypeEnv env = sol_wasm_nominal_env(emitter, id);
+        SolSpan nowhere = {0, 0};
+        (void)sol_wasm_list_push(emitter, &list, render_literal(emitter, definition->name));
+        if (definition->kind == SOL_IR_DEFINITION_RECORD) {
+            bool empty = definition->fields.count == 0;
+            (void)sol_wasm_list_push(emitter, &list,
+                render_literal(emitter, empty ? " {" : " { "));
+            render_fields(emitter, &env, definition->fields, 0, true, &list);
+            (void)sol_wasm_list_push(emitter, &list,
+                render_literal(emitter, empty ? "}" : " }"));
+        } else if (definition->kind == SOL_IR_DEFINITION_ENUM) {
+            (void)sol_wasm_list_push(emitter, &list, render_literal(emitter, "."));
+            /* One arm per variant, chosen by the value's tag. */
+            SolWasmExpr chosen = BinaryenNop(module);
+            for (size_t index = definition->variants.count; index != 0; --index) {
+                const SolIrVariant *variant
+                    = &ir->variants[definition->variants.offset + index - 1];
+                SolWasmExprList arm = {0};
+                (void)sol_wasm_list_push(emitter, &arm, render_literal(emitter, variant->name));
+                if (variant->fields.count != 0) {
+                    (void)sol_wasm_list_push(emitter, &arm, render_literal(emitter, "("));
+                    render_fields(emitter, &env, variant->fields, 1, false, &arm);
+                    (void)sol_wasm_list_push(emitter, &arm, render_literal(emitter, ")"));
+                }
+                SolWasmExpr body = BinaryenBlock(module, NULL, arm.items,
+                    (BinaryenIndex)arm.count, BinaryenTypeNone());
+                sol_wasm_list_free(&arm);
+                chosen = BinaryenIf(module, tag_is(emitter, index - 1), body, chosen);
+            }
+            (void)sol_wasm_list_push(emitter, &list, chosen);
+        } else if (definition->kind == SOL_IR_DEFINITION_DISTINCT
+            || definition->kind == SOL_IR_DEFINITION_REFINED) {
+            /* The value is its underlying value. */
+            (void)sol_wasm_list_push(emitter, &list, render_literal(emitter, "("));
+            (void)sol_wasm_list_push(emitter, &list, render_value(emitter,
+                sol_wasm_type(emitter, &env, definition->representation, nowhere),
+                operand(emitter, LEFT)));
+            (void)sol_wasm_list_push(emitter, &list, render_literal(emitter, ")"));
+        }
+    }
+    char name[40];
+    render_name(id, name, sizeof(name));
+    BinaryenType parameter = BinaryenTypeInt64();
+    (void)BinaryenAddFunction(module, name, BinaryenTypeCreate(&parameter, 1),
+        BinaryenTypeNone(), NULL, 0, BinaryenBlock(module, NULL, list.items,
+            (BinaryenIndex)list.count, BinaryenTypeNone()));
+    sol_wasm_list_free(&list);
+}
+
+bool sol_wasm_define_renderers(SolWasmEmitter *emitter) {
+    bool defined = false;
+    /* Defining one helper can request more, which extend the table. */
+    for (size_t id = 0; id < emitter->type_count; ++id) {
+        if (!emitter->types[id].render_requested
+            || emitter->types[id].render_defined) continue;
+        emitter->types[id].render_defined = true;
+        define_renderer(emitter, id);
+        defined = true;
+    }
+    return defined;
+}
+
+int64_t sol_wasm_error_tag(SolWasmEmitter *emitter, SolWasmTypeId type) {
+    emitter->failure_used = true;
+    if (type < emitter->type_count) emitter->types[type].is_error = true;
+    return (int64_t)type + 1;
+}
+
+/*
+ * `sol:unhandled`: the pending failure reached an entry point. Reports it the
+ * way the interpreter does, with the `fail` site as the location and
+ * "unhandled failure: " followed by the error's text as the message.
+ */
+void sol_wasm_define_unhandled(SolWasmEmitter *emitter) {
+    BinaryenModuleRef module = emitter->module;
+    const BinaryenType i64 = BinaryenTypeInt64();
+    SolWasmExprList list = {0};
+    SolWasmExpr size = sol_wasm_i64(emitter,
+        8 + (int64_t)sizeof(((SolInterpreterDiagnostic *)0)->message));
+    (void)sol_wasm_list_push(emitter, &list, BinaryenGlobalSet(module,
+        SOL_WASM_GLOBAL_RENDER, BinaryenCall(module,
+            sol_wasm_runtime(emitter, SOL_WASM_RUNTIME_ALLOC), &size, 1, i64)));
+    (void)sol_wasm_list_push(emitter, &list, sol_wasm_store(emitter,
+        BinaryenGlobalGet(module, SOL_WASM_GLOBAL_RENDER, i64), 0,
+        sol_wasm_i64(emitter, 0)));
+    (void)sol_wasm_list_push(emitter, &list, render_literal(emitter, "unhandled failure: "));
+    for (size_t id = 0; id < emitter->type_count; ++id) {
+        if (!emitter->types[id].is_error) continue;
+        (void)sol_wasm_list_push(emitter, &list, BinaryenIf(module,
+            BinaryenBinary(module, BinaryenEqInt64(),
+                BinaryenGlobalGet(module, SOL_WASM_GLOBAL_PENDING, i64),
+                sol_wasm_i64(emitter, (int64_t)id + 1)),
+            render_value(emitter, id,
+                BinaryenGlobalGet(module, SOL_WASM_GLOBAL_PENDING_VALUE, i64)),
+            NULL));
+    }
+    (void)sol_wasm_list_push(emitter, &list, sol_wasm_fail_at_text(emitter,
+        SOL_INTERPRETER_UNHANDLED_FAILURE,
+        BinaryenGlobalGet(module, SOL_WASM_GLOBAL_PENDING_START, BinaryenTypeInt32()),
+        BinaryenGlobalGet(module, SOL_WASM_GLOBAL_PENDING_END, BinaryenTypeInt32()),
+        BinaryenGlobalGet(module, SOL_WASM_GLOBAL_RENDER, i64)));
+    (void)BinaryenAddFunction(module, SOL_WASM_UNHANDLED, BinaryenTypeNone(),
+        BinaryenTypeNone(), NULL, 0, BinaryenBlock(module, NULL, list.items,
+            (BinaryenIndex)list.count, BinaryenTypeUnreachable()));
+    sol_wasm_list_free(&list);
+}
+
