@@ -11,7 +11,8 @@ reference interpreter (`src/interpreter.c`) executes, and mirrors the
 interpreter's structure construct by construct. The interpreter defines the
 semantics; the backend is correct when `sol run --wasm` and `sol run` produce
 the same stdout, stderr and exit status for every program. That equivalence is
-checked by the program corpus in `tests/programs/` (see `tests/README.md`).
+checked by the program corpus in `tests/programs/` (`tests/programs/run.py`
+describes the case format; `wasm-unsupported.txt` lists what is still missing).
 
 There is no intermediate IR between `SolIr` and Binaryen. Sol's control flow is
 structured (`if`, `match`, `while`, `loop`, `break`, `continue`, `return`,
@@ -68,7 +69,9 @@ bump pointer; nothing is freed during an entry call, and the heap is reset at
 the start of each exported entry call. Static data (text literals) lives below
 the heap base. `sol_alloc(size: i64) -> i64` is exported so a host can build
 values (for example a `Text` result) in guest memory. Exhausting the configured
-maximum memory is a runtime failure, not a trap without a code.
+maximum memory is a runtime failure, not a trap without a code: it is reported
+as `VALUE_LIMIT` with the message "Wasm memory limit exceeded" and no source
+location, since the interpreter has no directly corresponding limit.
 
 This is deliberately simple. Reclaiming memory inside a long-running entry call
 is future work; ownership information in the IR makes that possible without a
@@ -107,10 +110,23 @@ stays usable: the next entry call resets the heap and the failure globals.
 `sol run --wasm` renders the failure through the same code as `sol run`, so the
 message, location and exit status are identical.
 
+Every failure message, including the fixed ones the interpreter words itself,
+is a static `Text` in the module, so a host needs no table of messages.
+
 A call-depth counter in a global gives a deterministic `CALL_DEPTH_LIMIT`
-failure before the engine's own stack overflows. Step limits are enforced by
-the host with engine fuel when `--max-steps` is given; they are not compiled
-into the module.
+failure before the engine's own stack overflows. As in the interpreter, the
+check belongs to the call: the caller evaluates the arguments, then enters
+(checking the counter against the limit and reporting the call's span), and the
+callee leaves in its epilogue. The limit is the exported mutable `i64` global
+`sol_call_depth_limit`; `sol build` initializes it to the `sol run` default and
+`sol run --wasm` sets it from `--max-depth`. The emitter reports an upper bound
+on the stack one call level needs, and the host runs the module on a thread
+whose stack is sized from that bound and the limit.
+
+Step limits are not compiled into the module. The host enforces `--max-steps`
+with engine fuel, which counts Wasm instructions rather than interpreter steps,
+so the two back ends stop at different points and a fuel failure is reported at
+the entry point rather than at the expression that exhausted it.
 
 ## Host interface
 
@@ -133,7 +149,8 @@ falling back to the import.
 
 - `sol build <file.sol|package-directory> -o <out.wasm>` writes the module.
 - `sol run --wasm …` compiles in memory and executes with the built-in host;
-  it accepts the same arguments as `sol run`.
+  it accepts the same arguments as `sol run`. A construct the backend does not
+  support yet is a compile-time `SOL-WASM-001` diagnostic.
 - `sol test --wasm …` runs authored tests through the backend.
 
 The backend is available when the compiler is built with
