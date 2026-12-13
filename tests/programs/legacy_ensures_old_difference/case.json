@@ -1,0 +1,26 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "holds",
+      "program": "holds.sol",
+      "status": 42,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "divides_by_zero",
+      "program": "divides_by_zero.sol",
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] legacy_ensures_old_difference/divides_by_zero.sol:4:58: integer division by zero\n"
+    },
+    {
+      "name": "violated",
+      "program": "violated.sol",
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] legacy_ensures_old_difference/violated.sol:3:11: ensures contract was not satisfied\n"
+    }
+  ]
+}

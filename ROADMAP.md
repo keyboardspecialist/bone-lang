@@ -56,9 +56,9 @@ v0.1 is done when:
 | 1 | Reset the repository | done |
 | 2 | Simplify tests and build | done |
 | 3 | Fix front-end bugs and friction | done |
-| 4 | Wasm backend from the typed IR | in progress |
-| 5 | Retire the old pipeline | after 4 |
-| 6 | Turn on the Binaryen optimizer | after 4 |
+| 4 | Wasm backend from the typed IR | done |
+| 5 | Retire the old pipeline | in progress |
+| 6 | Turn on the Binaryen optimizer | next |
 | 7 | Data layer | after 3 and 4 |
 | 8 | Remaining language friction | after 7 |
 | 9 | Packaging | after 7 |
@@ -69,12 +69,13 @@ tooling, not the back end.
 
 | # | Contract track | Status |
 | --- | --- | --- |
-| C1 | Compact contract view: `sol contracts` | next |
-| C2 | Trustworthy contracts | after C1 |
-| C3 | Contract delta between two versions | after C1 |
+| C1 | Compact contract view: `sol contracts` | done |
+| C2 | Trustworthy contracts | next |
+| C3 | Contract delta between two versions | done |
 | C4 | Stronger contracts over data | with step 7 |
 | C5 | Measure the thesis | after C1 and step 7 |
-| C6 | Semantic patches | after C3 |
+| C6 | Semantic patches | first version done |
+| C7 | Declaration-level merge | first version done |
 
 ### 1. Reset the repository — done
 
@@ -116,7 +117,7 @@ Left over:
   `diverge` effect (unchanged rule, clearer message).
 - `sol emit-wasm` no longer prints an internal trace.
 
-### 4. Wasm backend from the typed IR
+### 4. Wasm backend from the typed IR — done
 
 Design and ABI: [docs/wasm-backend.md](docs/wasm-backend.md). The backend
 compiles the IR the interpreter executes and mirrors the interpreter construct
@@ -130,22 +131,32 @@ stderr and exit status for every case in `tests/programs/`.
 | 4.3 | Capabilities, host imports, hosted entry points, function values, handlers |
 | 4.4 | Generics, traits, `sol test --wasm` |
 
-`tests/programs/wasm-unsupported.txt` lists what the backend cannot yet
-compile. The runner fails if a listed case starts working, so the list only
-shrinks. Step 4 is done when it is empty.
+All four stages are in. `tests/programs/wasm-unsupported.txt` is empty: every
+corpus case (192 when the backend landed) gives identical output under both
+back ends, as do the examples, E6, and `sol test --wasm`. The runner fails if a
+case listed there starts working, so the list can only shrink if it is ever
+used again.
+
+Left over:
+
+- `--max-steps` with `--wasm` is enforced with engine fuel at a fixed rate per
+  step, so step-limit failures are not comparable between back ends.
+- The interpreter's value-count and text-size budgets have no Wasm counterpart;
+  memory exhaustion is the Wasm equivalent.
+- `sol test --wasm` recompiles the module for every test.
 
 ### 5. Retire the old pipeline
 
 Precondition: step 4 is done, and every program the old `sol emit-wasm` tests
 compile is in the corpus and passes under the new backend.
 
-1. Tag the last commit that contains the old pipeline as `mir-pipeline-final`
-   and push the tag.
-2. Delete `src/mir*.c`, `src/wasm_scalar.c`, `src/wasm_represented.c`,
+1. Delete `src/mir*.c`, `src/wasm_scalar.c`, `src/wasm_represented.c`,
    `src/wasm_checked_i64.c`, `src/emit_wasm_cli.c`, their headers, the
    `sol emit-wasm` command, and their tests (`tests/mir_*`, `tests/wasm_*`,
-   the emit CLI tests, and conformance fixtures used only by them, after their
-   programs have moved into the corpus).
+   the emit CLI tests, and conformance fixtures used only by them; their
+   programs are already in the corpus as `legacy_*` cases).
+2. Update the documents and the Wasm example that still describe
+   `sol emit-wasm`.
 3. Remove the remaining test hooks from the front end and the public headers.
 
 This removes roughly 90,000 lines of compiler and a similar amount of tests.
@@ -160,9 +171,9 @@ A mid-level IR of our own is not part of v0.1. It becomes worthwhile when we
 want what Binaryen cannot do on linear memory: keeping small aggregates out of
 the heap, freeing memory when a value dies, eliding copies, and removing
 redundant contract checks. When that time comes, build a lean IR for the
-language as it then exists and lift the control-flow-graph construction from
-`src/mir.c` at the `mir-pipeline-final` tag rather than reviving the whole
-pipeline.
+language as it then exists. The old control-flow-graph construction is in the
+repository history (`src/mir.c`, last present at commit `242db4c`) if any of
+it is worth lifting; the pipeline as a whole is not coming back.
 
 ### 7. Data layer
 
@@ -179,6 +190,19 @@ handful of primitives.
   `empty`, `insert`, `get`, `remove`, `length`.
 - **Distinct and refined values:** read the underlying value; a validating
   constructor that returns `Result` instead of failing.
+- **`Option` and `Result` stop being compiler built-ins.** Today they are
+  special-cased throughout the compiler (dedicated type kinds, the
+  `ok`/`err`/`some`/`none` built-ins, `?`, the `success =>` / `failure =>`
+  contract qualifiers) and, unlike every other enum, cannot be pattern-matched.
+  They are replaced by failure as an effect, in one change: a function
+  declares the errors it can fail with (`fails<E>`), every call that can fail
+  is marked with `try`, `recover` turns a failure back into a value, and a
+  `fails { … when … }` contract block states when a function fails. `Option`
+  becomes an ordinary generic enum in the standard prelude. The design is in
+  [docs/failure.md](docs/failure.md) and is agreed with the owner. It lands
+  after step 5 so the old pipeline does not have to be taught about it.
+- **Function values:** allow a function value to be called more than once.
+  Today they are move-only, so `f(f(x))` is an ownership error.
 
 The surface syntax for each of these is a language-design decision and is
 agreed with the owner before implementation; the specification is updated in
@@ -287,6 +311,18 @@ and are rejected when the code they were written against has changed.
 - Two patches that touch different declarations do not conflict; a real
   conflict surfaces as a stale fingerprint or a failed check.
 
+The first version is in: `sol show`, `sol patch`, and `sol contracts --targets`
+for obtaining targets and fingerprints without opening bodies. Known limits:
+
+- `sol patch` checks the patched package but does not run its tests, so a
+  strengthened contract that the body does not satisfy is accepted and only
+  fails at run time. Run the tests as part of applying (C2).
+- Contract clauses are compared as text, so an equivalent rewording is reported
+  as changed (unknown).
+- Private declarations cannot carry `@stable`, so renaming one is a removal
+  plus an addition. Members, methods and locals have no identity and are
+  matched by name.
+
 Later, once the above is in use: structured operations that need no new body
 (rename, add or remove a contract clause, change an effect row), and evidence
 that behavior is preserved by running the old and new versions on generated
@@ -297,15 +333,55 @@ Needs: identities for private declarations that are usable as targets (they
 exist, but do not survive a rename), and a canonical fingerprint of a
 declaration.
 
+### C7. Declaration-level merge
+
+The goal of semantic patching is that line-based merging of Sol code goes away:
+two changes are combined by what they do to declarations, and a conflict is a
+statement about the program, not a pair of text hunks.
+
+- `sol merge <base> <ours> <theirs>` performs a three-way merge by declaration
+  identity. A declaration changed on one side is taken from that side; added
+  and removed declarations are carried over; imports are recomputed from what
+  the merged declarations use; the result is formatted and checked.
+- Conflicts are reported in program terms: both sides changed the same
+  declaration (shown with each side's contract delta); one side changed a
+  signature or contract that the other side's new code depends on (found by
+  checking the merged program, which a text merge cannot do); or both sides
+  added a declaration with the same identity.
+- Git integration: a merge driver (`*.sol merge=sol` in `.gitattributes`) so
+  `git merge` and `git rebase` delegate Sol files to `sol merge`. Git remains
+  the transport and history store; its line-based merge is no longer used for
+  Sol code.
+- Not solved by this step: two changes to the body of the same declaration
+  still conflict and need a decision, and content outside declarations
+  (comments not attached to a declaration, declaration order within a file)
+  needs a deterministic rule rather than a merge.
+
+Status: the first version is in, described in [docs/merging.md](docs/merging.md).
+`sol merge <base> <ours> <theirs> -o <dir>` merges packages, reports conflicts
+with each side's contract delta, and reports a merged package that does not
+check as a semantic conflict naming the side that last changed each failing
+declaration. `sol merge-file` is the parse-only single-file form used as the git
+merge driver, with declaration-granularity conflict markers. Deviation from the
+plan above: `use` lines are merged three-way as a set per file rather than
+recomputed from what the merged declarations use.
+
+Later: record history as a sequence of patches with their contract deltas, with
+source files as a rendering of that history rather than the thing being merged.
+
 ## Decisions taken
 
 - **No formal validation regime.** A change is done when it works, has a test
   and the fast suite passes. BR1 and the pinned-evidence tests are dropped.
 - **The interpreter defines the semantics**, and the Wasm backend is tested
   against it differentially.
-- **The backend compiles the typed IR directly.** The MIR pipeline is tagged
-  and removed rather than maintained (step 5); see step 6 for when a mid-level
-  IR returns.
+- **The backend compiles the typed IR directly.** The MIR pipeline is removed
+  rather than maintained (step 5), with no tag or archive kept for it or for
+  the BR1 work; see step 6 for when a mid-level IR returns.
+- **Failure is an effect, not a value.** `Result` and the compiler-known
+  `Option` are replaced as designed in [docs/failure.md](docs/failure.md).
+- **Work is published on the `v0.1-dev` branch** until the old pipeline is
+  gone; `master` moves after that.
 - **Every value is one 64-bit slot** in the Wasm representation; aggregates are
   immutable heap objects. Simplicity now, with unboxing left for later.
 - **Memory is bump-allocated and reset per entry call** in v0.1.

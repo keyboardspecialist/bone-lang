@@ -1,0 +1,7 @@
+sol-patch 1
+
+replace shop.catalog::price_of
+base fp:@PRICE_OF_FP@
+<<<
+public function cost_of(item: Item) -> Int64 effects { pure } { return item.price }
+>>>

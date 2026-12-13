@@ -1,0 +1,30 @@
+module shop.catalog
+
+// record shop.catalog::Item  sem:1:4bbfd5e6e547f4b9b058abf3fe59445a  base fp:133312b3e2e1d004
+public record Item {
+    price: Int64,
+    quantity: Int64,
+}
+
+// function shop.catalog::price_of  sem:1:8c23db6bfa2dd7bd3ae7b043f3ad500e  base fp:4ff29e43f39a5890
+/// The price of one item.
+public function price_of(item: Item) -> Int64
+effects { pure }
+requires { item.price >= 0 }
+ensures { result >= 0 }
+
+// function shop.catalog::discount  sem:1:8b68160e91cf290f36938dde6de21bf0  base fp:e3980008241588ac
+@stable("shop.discount.v1")
+public function discount(amount: Int64) -> Int64
+effects { pure }
+requires { amount >= 0 }
+
+module shop.catalog
+
+// function shop.catalog::bulk_price  sem:1:0e77571fa2a5ee6ebc1deb3eb56dc485  base fp:2020edad07e4dbad
+public function bulk_price(item: Item) -> Int64 effects { pure }
+
+module shop.main
+
+// function shop.main::total  sem:1:3b418523bff6114ecbfff03e8c229359  base fp:03c084fb05a00132
+public function total(item: Item) -> Int64 effects { pure }

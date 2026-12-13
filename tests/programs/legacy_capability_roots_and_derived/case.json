@@ -1,0 +1,19 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "plain",
+      "status": 0,
+      "stdout": "rootsrootsroots",
+      "stderr": ""
+    },
+    {
+      "name": "inputs",
+      "config": {"p34": "x"},
+      "args": ["alpha"],
+      "status": 0,
+      "stdout": "rootsrootsroots",
+      "stderr": ""
+    }
+  ]
+}

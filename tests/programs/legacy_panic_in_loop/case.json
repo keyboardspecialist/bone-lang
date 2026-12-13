@@ -1,0 +1,26 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "two",
+      "i64": [2],
+      "status": 0,
+      "stdout": "2\n",
+      "stderr": ""
+    },
+    {
+      "name": "too_many",
+      "i64": [3],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] legacy_panic_in_loop/main.sol:9:26: too many\n"
+    },
+    {
+      "name": "negative_empty_message",
+      "i64": [-1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] legacy_panic_in_loop/main.sol:5:20: \n"
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+sol-patch 1
+
+add shop.catalog
+<<<
+/// Twice the price of one item.
+public function double_price(item: Item) -> Int64 effects { pure } { return 2 * item.price }
+>>>

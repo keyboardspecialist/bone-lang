@@ -1,0 +1,26 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "both_ok",
+      "i64": [20, 5],
+      "status": 0,
+      "stdout": "42\n",
+      "stderr": ""
+    },
+    {
+      "name": "error_path",
+      "i64": [-1, 30],
+      "status": 0,
+      "stdout": "42\n",
+      "stderr": ""
+    },
+    {
+      "name": "discarded_result_violates",
+      "i64": [1, 2],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] contract_qualified_ensures_result_discarded/main.sol:14:22: ensures contract was not satisfied\n"
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+sol-patch 1
+
+replace stable:shop.discount.v1
+base fp:@DISCOUNT_FP@
+<<<
+@stable("shop.discount.v1")
+public function reduction(amount: Int64) -> Int64
+effects { pure }
+requires { amount >= 0 }
+ensures { result >= 0 }
+{
+    return amount / 10
+}
+>>>
+
+replace shop.main::total
+base fp:@TOTAL_FP@
+<<<
+public function total(item: Item) -> Int64 effects { pure } {
+    let price = price_of(item)
+    return price
+}
+>>>
+
+remove function shop.catalog::unused_helper
+base fp:@UNUSED_FP@
+
+add shop.main
+<<<
+test "total of a free item is zero" total(Item { price = 0, quantity = 2 }) == 0
+>>>

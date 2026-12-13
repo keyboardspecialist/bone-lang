@@ -1,0 +1,11 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "default",
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] legacy_panic_with_live_text_local/main.sol:4:5: pending inner\n"
+    }
+  ]
+}

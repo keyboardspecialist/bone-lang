@@ -1,0 +1,7 @@
+sol-patch 1
+
+add shop.catalog
+in catalog_extra.sol
+<<<
+function extra_helper() -> Int64 effects { pure } { return 1 }
+>>>

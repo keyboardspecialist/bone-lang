@@ -814,42 +814,17 @@ static bool sol_package_parse_file(
     return complete;
 }
 
-static bool sol_package_load_paths(
+/* Aggregates the package's loaded file sources, then parses every file. */
+static bool sol_package_aggregate(
     SolPackage *package,
     const char *root,
-    SolPathList *paths,
     SolDiagnostics *diagnostics,
     char *error,
     size_t error_size
 ) {
-    package->path = sol_package_copy_string(root);
-    if (package->path == NULL) {
-        diagnostics->allocation_failed = true;
-        sol_package_error(error, error_size, "out of memory while loading '%s'", root);
-        return false;
-    }
-    package->files = calloc(paths->count, sizeof(*package->files));
-    if (paths->count != 0 && package->files == NULL) {
-        diagnostics->allocation_failed = true;
-        sol_package_error(error, error_size, "out of memory while loading '%s'", root);
-        return false;
-    }
-    package->file_capacity = paths->count;
     size_t aggregate_length = 0;
-    for (size_t index = 0; index < paths->count; ++index) {
+    for (size_t index = 0; index < package->file_count; ++index) {
         SolPackageFile *file = &package->files[index];
-        file->path = paths->items[index].path;
-        paths->items[index].path = NULL;
-        package->file_count = index + 1;
-        SolSourceLoadOutcome source_outcome = sol_source_load_expected(
-            &file->source, file->path, &paths->items[index].identity,
-            error, error_size);
-        if (source_outcome != SOL_SOURCE_LOAD_SUCCEEDED) {
-            if (source_outcome == SOL_SOURCE_LOAD_RESOURCE_FAILED) {
-                diagnostics->allocation_failed = true;
-            }
-            return false;
-        }
         if (memchr(file->source.text, '\0', file->source.length) != NULL) {
             sol_package_error(error, error_size, "source contains an embedded NUL byte: '%s'", file->path);
             return false;
@@ -860,7 +835,7 @@ static bool sol_package_load_paths(
             return false;
         }
         file->aggregate_end = aggregate_length;
-        if (index + 1 < paths->count
+        if (index + 1 < package->file_count
             && !sol_package_add_size(aggregate_length, 1, &aggregate_length)) {
             sol_package_error(error, error_size, "package source is too large at '%s'", file->path);
             return false;
@@ -924,6 +899,95 @@ static bool sol_package_load_paths(
         }
     }
     return true;
+}
+
+static bool sol_package_load_paths(
+    SolPackage *package,
+    const char *root,
+    SolPathList *paths,
+    SolDiagnostics *diagnostics,
+    char *error,
+    size_t error_size
+) {
+    package->path = sol_package_copy_string(root);
+    if (package->path == NULL) {
+        diagnostics->allocation_failed = true;
+        sol_package_error(error, error_size, "out of memory while loading '%s'", root);
+        return false;
+    }
+    package->files = calloc(paths->count, sizeof(*package->files));
+    if (paths->count != 0 && package->files == NULL) {
+        diagnostics->allocation_failed = true;
+        sol_package_error(error, error_size, "out of memory while loading '%s'", root);
+        return false;
+    }
+    package->file_capacity = paths->count;
+    for (size_t index = 0; index < paths->count; ++index) {
+        SolPackageFile *file = &package->files[index];
+        file->path = paths->items[index].path;
+        paths->items[index].path = NULL;
+        package->file_count = index + 1;
+        SolSourceLoadOutcome source_outcome = sol_source_load_expected(
+            &file->source, file->path, &paths->items[index].identity,
+            error, error_size);
+        if (source_outcome != SOL_SOURCE_LOAD_SUCCEEDED) {
+            if (source_outcome == SOL_SOURCE_LOAD_RESOURCE_FAILED) {
+                diagnostics->allocation_failed = true;
+            }
+            return false;
+        }
+    }
+    return sol_package_aggregate(package, root, diagnostics, error, error_size);
+}
+
+bool sol_package_load_texts(
+    SolPackage *package,
+    const char *root,
+    bool is_directory,
+    size_t count,
+    const char *const *paths,
+    const char *const *texts,
+    SolDiagnostics *diagnostics,
+    char *error,
+    size_t error_size
+) {
+    sol_package_free(package);
+    sol_package_init(package);
+    if (error != NULL && error_size != 0) error[0] = '\0';
+    package->is_directory = is_directory;
+    package->path = sol_package_copy_string(root);
+    if (count != 0) package->files = calloc(count, sizeof(*package->files));
+    if (package->path == NULL || (count != 0 && package->files == NULL)) {
+        diagnostics->allocation_failed = true;
+        sol_package_error(error, error_size, "out of memory while loading '%s'", root);
+        return false;
+    }
+    package->file_capacity = count;
+    for (size_t index = 0; index < count; ++index) {
+        SolPackageFile *file = &package->files[index];
+        size_t length = strlen(texts[index]);
+        if (!sol_resource_charge_file() || !sol_resource_charge_source(length)) {
+            diagnostics->allocation_failed = true;
+            sol_package_error(error, error_size,
+                "package source resource limit exceeded at '%s'", paths[index]);
+            return false;
+        }
+        file->path = sol_package_copy_string(paths[index]);
+        if (file->path == NULL) {
+            diagnostics->allocation_failed = true;
+            sol_package_error(error, error_size, "out of memory while loading '%s'", root);
+            return false;
+        }
+        package->file_count = index + 1;
+        if (!sol_source_from_text(&file->source, file->path, texts[index])) {
+            /* The file is counted, so its source must be releasable. */
+            memset(&file->source, 0, sizeof(file->source));
+            diagnostics->allocation_failed = true;
+            sol_package_error(error, error_size, "out of memory while loading '%s'", file->path);
+            return false;
+        }
+    }
+    return sol_package_aggregate(package, root, diagnostics, error, error_size);
 }
 
 static bool sol_package_load_kind(
