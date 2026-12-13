@@ -56,9 +56,9 @@ v0.1 is done when:
 | 1 | Reset the repository | done |
 | 2 | Simplify tests and build | done |
 | 3 | Fix front-end bugs and friction | done |
-| 4 | Wasm backend from the typed IR | in progress |
-| 5 | Retire the old pipeline | after 4 |
-| 6 | Turn on the Binaryen optimizer | after 4 |
+| 4 | Wasm backend from the typed IR | done |
+| 5 | Retire the old pipeline | in progress |
+| 6 | Turn on the Binaryen optimizer | next |
 | 7 | Data layer | after 3 and 4 |
 | 8 | Remaining language friction | after 7 |
 | 9 | Packaging | after 7 |
@@ -117,7 +117,7 @@ Left over:
   `diverge` effect (unchanged rule, clearer message).
 - `sol emit-wasm` no longer prints an internal trace.
 
-### 4. Wasm backend from the typed IR
+### 4. Wasm backend from the typed IR — done
 
 Design and ABI: [docs/wasm-backend.md](docs/wasm-backend.md). The backend
 compiles the IR the interpreter executes and mirrors the interpreter construct
@@ -131,17 +131,27 @@ stderr and exit status for every case in `tests/programs/`.
 | 4.3 | Capabilities, host imports, hosted entry points, function values, handlers |
 | 4.4 | Generics, traits, `sol test --wasm` |
 
-`tests/programs/wasm-unsupported.txt` lists what the backend cannot yet
-compile. The runner fails if a listed case starts working, so the list only
-shrinks. Step 4 is done when it is empty.
+All four stages are in. `tests/programs/wasm-unsupported.txt` is empty: every
+corpus case (192 when the backend landed) gives identical output under both
+back ends, as do the examples, E6, and `sol test --wasm`. The runner fails if a
+case listed there starts working, so the list can only shrink if it is ever
+used again.
+
+Left over:
+
+- `--max-steps` with `--wasm` is enforced with engine fuel at a fixed rate per
+  step, so step-limit failures are not comparable between back ends.
+- The interpreter's value-count and text-size budgets have no Wasm counterpart;
+  memory exhaustion is the Wasm equivalent.
+- `sol test --wasm` recompiles the module for every test.
 
 ### 5. Retire the old pipeline
 
 Precondition: step 4 is done, and every program the old `sol emit-wasm` tests
 compile is in the corpus and passes under the new backend.
 
-1. Tag the last commit that contains the old pipeline as `mir-pipeline-final`
-   and push the tag.
+1. Tag the last published commit of the old pipeline as `mir-pipeline-final`
+   (done locally, at `242db4c`) and push the tag.
 2. Delete `src/mir*.c`, `src/wasm_scalar.c`, `src/wasm_represented.c`,
    `src/wasm_checked_i64.c`, `src/emit_wasm_cli.c`, their headers, the
    `sol emit-wasm` command, and their tests (`tests/mir_*`, `tests/wasm_*`,
@@ -180,6 +190,11 @@ handful of primitives.
   `empty`, `insert`, `get`, `remove`, `length`.
 - **Distinct and refined values:** read the underlying value; a validating
   constructor that returns `Result` instead of failing.
+- **`Option` and `Result`:** pattern matching (`some(x)`, `none`, `ok(x)`,
+  `err(e)`). Today they can only be propagated with `?` or compared with `==`,
+  so a function that does not itself return one cannot read the payload.
+- **Function values:** allow a function value to be called more than once.
+  Today they are move-only, so `f(f(x))` is an ownership error.
 
 The surface syntax for each of these is a language-design decision and is
 agreed with the owner before implementation; the specification is updated in
