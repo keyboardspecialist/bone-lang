@@ -121,7 +121,6 @@ static void test_pipeline_and_entry(void) {
         .ir = &ir,
         .callable = ir.definitions[1].callable,
         .definition = SOL_IR_NONE,
-        .contracts = SOL_INTERPRETER_CONTRACTS_IGNORE,
         .test_entry = true,
     };
     SolInterpreterResult result;
@@ -335,7 +334,6 @@ static void test_complete_test_shape_validation(void) {
     REJECT_TEST_SHAPE(return_type_id, 0);
     REJECT_TEST_SHAPE(first_field, 0);
     REJECT_TEST_SHAPE(first_variant, 0);
-    REJECT_TEST_SHAPE(is_open, true);
     REJECT_TEST_SHAPE(first_effect, 0);
     REJECT_TEST_SHAPE(has_effect_clause, true);
     REJECT_TEST_SHAPE(first_contract, 0);

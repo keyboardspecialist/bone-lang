@@ -2,7 +2,7 @@ module programs.legacy_function_field_moved_then_overflow
 
 record Pair {
     left: function() -> Int64 effects { pure },
-    right: Text
+    right: Text,
 }
 
 function answer() -> Int64 effects { pure } { return 42 }

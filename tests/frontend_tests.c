@@ -130,11 +130,6 @@ static void check_ast_links(const SolSyntaxTree *tree) {
         } else if (statement->kind == SOL_STATEMENT_ASSIGNMENT) {
             CHECK(statement->as.assignment.target < tree->expression_count);
             CHECK(statement->as.assignment.value < tree->expression_count);
-        } else if (statement->kind == SOL_STATEMENT_REGION) {
-            CHECK(statement->as.region_statement.body < tree->expression_count);
-        } else if (statement->kind == SOL_STATEMENT_MODIFY) {
-            CHECK(statement->as.modify.target < tree->expression_count);
-            CHECK(statement->as.modify.body < tree->expression_count);
         } else if (statement->kind == SOL_STATEMENT_LOOP
             || statement->kind == SOL_STATEMENT_WHILE) {
             CHECK((statement->kind == SOL_STATEMENT_LOOP
@@ -281,7 +276,6 @@ static void check_ast_links(const SolSyntaxTree *tree) {
 static void test_valid_declarations(void) {
     static const char source_text[] =
         "module demo.main\n"
-        "edition 2027\n"
         "use core.Text\n"
         "@stable(\"demo.User.v1\")\n"
         "public record User { name: Text, }\n"
@@ -308,7 +302,6 @@ static void test_valid_declarations(void) {
     CHECK(sol_lex(&source, &tokens, &diagnostics));
     CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
     CHECK(!sol_diagnostics_has_errors(&diagnostics));
-    CHECK(tree.edition == 2027);
     CHECK(tree.import_count == 1);
     if (tree.import_count == 1) {
         CHECK(span_text_equal(&source, tree.imports[0].path, "core.Text"));
@@ -2069,51 +2062,50 @@ static void test_callable_access_syntax(void) {
     sol_source_free(&source);
 }
 
-static void test_region_statement_syntax(void) {
+static bool parse_has_code(const char *text, const char *code) {
     SolSource source;
     SolTokens tokens;
     SolDiagnostics diagnostics;
     SolSyntaxTree tree;
-    CHECK(sol_source_from_text(&source, "regions.sol",
-        "module regions\nfunction f() -> () { region outer { "
-        "region inner { let value = 1 } } }\n"));
+    CHECK(sol_source_from_text(&source, "parsed.sol", text));
     sol_tokens_init(&tokens);
     sol_diagnostics_init(&diagnostics);
     sol_syntax_tree_init(&tree);
     CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
-    CHECK(!sol_diagnostics_has_errors(&diagnostics));
-    CHECK(tree.item_count == 1);
-    SolStatementId statement = SOL_AST_NONE;
-    if (tree.item_count == 1 && tree.items[0].body < tree.expression_count) {
-        statement = tree.expressions[tree.items[0].body].as.block.first_statement;
-    }
-    CHECK(statement < tree.statement_count);
-    if (statement < tree.statement_count) {
-        CHECK(tree.statements[statement].kind == SOL_STATEMENT_REGION);
-        SolToken label = {.span = tree.statements[statement].as.region_statement.label};
-        CHECK(sol_token_text_equal(&source, label, "outer"));
-        SolExprId body = tree.statements[statement].as.region_statement.body;
-        CHECK(body < tree.expression_count && tree.expressions[body].kind == SOL_EXPR_BLOCK);
+    sol_parse(&source, &tokens, &tree, &diagnostics);
+    bool found = code == NULL ? !sol_diagnostics_has_errors(&diagnostics) : false;
+    for (size_t index = 0; code != NULL && index < diagnostics.count; ++index) {
+        found = found || strcmp(diagnostics.items[index].code, code) == 0;
     }
     sol_syntax_tree_free(&tree);
     sol_diagnostics_free(&diagnostics);
     sol_tokens_free(&tokens);
     sol_source_free(&source);
+    return found;
+}
 
-    CHECK(sol_source_from_text(&source, "bad_regions.sol",
-        "module bad\nfunction f() -> () { region { } }\n"
-        "function g() -> () { return region named { } }\n"));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
-    CHECK(sol_diagnostics_has_errors(&diagnostics));
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
+/* `region` and `modify` are not keywords: the old block forms no longer parse
+   as statements, and both words are ordinary names. */
+static void test_region_and_modify_are_names(void) {
+    CHECK(parse_has_code("module bad\nfunction f() -> () { region outer { let value = 1 } }\n",
+        "SOL-PARSE-001"));
+    CHECK(parse_has_code("module bad\nfunction f(value: Int64) -> Int64 "
+        "{ modify value { value += 1 } return value }\n", "SOL-PARSE-001"));
+    CHECK(parse_has_code("module names\nfunction region(modify: Int64) -> Int64 "
+        "{ let region = modify var modify_copy = region modify_copy += 1 "
+        "return modify_copy }\n", NULL));
+}
+
+/* A `var` binding is initialized where it is declared, with or without a
+   stated type. */
+static void test_var_requires_initializer(void) {
+    CHECK(parse_has_code("module typed\nfunction f(flag: Bool) -> Int64 "
+        "{ var value: Int64 = if flag { 1 } else { 2 } value += 1 return value }\n",
+        NULL));
+    CHECK(parse_has_code("module bad\nfunction f() -> Int64 "
+        "{ var value: Int64\nvalue = 1\nreturn value }\n", "SOL-PARSE-001"));
+    CHECK(parse_has_code("module bad\nfunction f() -> () { var value: Int64 }\n",
+        "SOL-PARSE-001"));
 }
 
 static void test_mutable_statement_syntax(void) {
@@ -2156,42 +2148,34 @@ static void test_projected_mutation_frontend(void) {
     SolSyntaxTree tree;
     static const char valid[] =
         "module mutation\nfunction f() -> Int64 { "
-        "var pending: Int64 var value = 1 value += 2 value -= 3 value *= 4 "
-        "value /= 5 value %= 6 modify value { value = 7 } return value }\n";
+        "var pending: Int64 = 0 var value = 1 value += 2 value -= 3 value *= 4 "
+        "value /= 5 value %= 6 value = 7 return value }\n";
     CHECK(sol_source_from_text(&source, "mutation.sol", valid));
     sol_tokens_init(&tokens);
     sol_diagnostics_init(&diagnostics);
     sol_syntax_tree_init(&tree);
     CHECK(sol_lex(&source, &tokens, &diagnostics));
     size_t compound_tokens = 0;
-    size_t modify_tokens = 0;
     for (size_t index = 0; index < tokens.count; ++index) {
         SolTokenKind kind = tokens.items[index].kind;
         compound_tokens += kind == SOL_TOKEN_PLUS_EQUAL || kind == SOL_TOKEN_MINUS_EQUAL
             || kind == SOL_TOKEN_STAR_EQUAL || kind == SOL_TOKEN_SLASH_EQUAL
             || kind == SOL_TOKEN_PERCENT_EQUAL;
-        modify_tokens += kind == SOL_TOKEN_MODIFY;
     }
     CHECK(compound_tokens == 5);
-    CHECK(modify_tokens == 1);
     CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
     CHECK(!sol_diagnostics_has_errors(&diagnostics));
     CHECK(sol_syntax_contracts_validate(&source, &tree));
     size_t typed_vars = 0;
     size_t initialized_vars = 0;
     size_t assignments = 0;
-    size_t modifies = 0;
     bool saw_compounds[5] = {false};
     for (size_t index = 0; index < tree.statement_count; ++index) {
         const SolStatement *statement = &tree.statements[index];
         if (statement->kind == SOL_STATEMENT_VAR) {
-            if (statement->as.let_statement.type_id != SOL_AST_NONE) {
-                ++typed_vars;
-                CHECK(statement->as.let_statement.value == SOL_AST_NONE);
-            } else {
-                ++initialized_vars;
-                CHECK(statement->as.let_statement.value != SOL_AST_NONE);
-            }
+            CHECK(statement->as.let_statement.value != SOL_AST_NONE);
+            if (statement->as.let_statement.type_id != SOL_AST_NONE) ++typed_vars;
+            else ++initialized_vars;
         } else if (statement->kind == SOL_STATEMENT_ASSIGNMENT) {
             ++assignments;
             if (statement->as.assignment.operator_kind >= SOL_TOKEN_PLUS_EQUAL
@@ -2199,16 +2183,11 @@ static void test_projected_mutation_frontend(void) {
                 saw_compounds[statement->as.assignment.operator_kind
                     - SOL_TOKEN_PLUS_EQUAL] = true;
             }
-        } else if (statement->kind == SOL_STATEMENT_MODIFY) {
-            ++modifies;
-            CHECK(tree.expressions[statement->as.modify.target].kind == SOL_EXPR_PATH);
-            CHECK(tree.expressions[statement->as.modify.body].kind == SOL_EXPR_BLOCK);
         }
     }
     CHECK(typed_vars == 1);
     CHECK(initialized_vars == 1);
     CHECK(assignments == 6);
-    CHECK(modifies == 1);
     for (size_t index = 0; index < 5; ++index) CHECK(saw_compounds[index]);
     check_ast_links(&tree);
 
@@ -2228,10 +2207,7 @@ static void test_projected_mutation_frontend(void) {
     static const char malformed[] =
         "module bad\n"
         "function annotated() -> () { let value: Int64 = 1 }\n"
-        "function initialized() -> () { var value: Int64 = 1 }\n"
-        "function missing() -> () { var value }\n"
-        "function bad_modify() -> () { modify { } }\n"
-        "function expression_modify() -> () { return modify value { } }\n";
+        "function missing() -> () { var value }\n";
     CHECK(sol_source_from_text(&source, "bad_mutation.sol", malformed));
     sol_tokens_init(&tokens);
     sol_diagnostics_init(&diagnostics);
@@ -2384,7 +2360,7 @@ static void test_failure_statement_syntax(void) {
         "module failures\n"
         "function guard(ready: Bool, message: Text) -> () {\n"
         "panic message\n"
-        "unreachable because { ready == false }\n"
+        "unreachable\n"
         "require ready else { panic \"required\" }\n"
         "}\n";
     SolSource source;
@@ -2396,22 +2372,19 @@ static void test_failure_statement_syntax(void) {
     sol_diagnostics_init(&diagnostics);
     sol_syntax_tree_init(&tree);
     CHECK(sol_lex(&source, &tokens, &diagnostics));
-    size_t keywords[4] = {0};
+    size_t keywords[3] = {0};
     for (size_t index = 0; index < tokens.count; ++index) {
         SolTokenKind kind = tokens.items[index].kind;
         keywords[0] += kind == SOL_TOKEN_REQUIRE;
         keywords[1] += kind == SOL_TOKEN_PANIC;
         keywords[2] += kind == SOL_TOKEN_UNREACHABLE;
-        keywords[3] += kind == SOL_TOKEN_BECAUSE;
     }
     CHECK(keywords[0] == 1);
     CHECK(keywords[1] == 2);
     CHECK(keywords[2] == 1);
-    CHECK(keywords[3] == 1);
     CHECK(strcmp(sol_token_kind_name(SOL_TOKEN_REQUIRE), "require") == 0);
     CHECK(strcmp(sol_token_kind_name(SOL_TOKEN_PANIC), "panic") == 0);
     CHECK(strcmp(sol_token_kind_name(SOL_TOKEN_UNREACHABLE), "unreachable") == 0);
-    CHECK(strcmp(sol_token_kind_name(SOL_TOKEN_BECAUSE), "because") == 0);
     CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
     CHECK(!sol_diagnostics_has_errors(&diagnostics));
     CHECK(sol_syntax_contracts_validate(&source, &tree));
@@ -2435,15 +2408,8 @@ static void test_failure_statement_syntax(void) {
             < tree.expression_count);
     }
     if (unreachable_id < tree.statement_count) {
-        SolStatement *statement = &tree.statements[unreachable_id];
-        CHECK(statement->as.unreachable_statement.proof < tree.expression_count);
-        if (statement->as.unreachable_statement.proof < tree.expression_count) {
-            CHECK(tree.expressions[statement->as.unreachable_statement.proof].kind
-                == SOL_EXPR_BINARY);
-        }
-        CHECK(span_text_equal(&source,
-            statement->as.unreachable_statement.because_span,
-            "because { ready == false }"));
+        CHECK(span_text_equal(&source, tree.statements[unreachable_id].span,
+            "unreachable"));
     }
     if (require_id < tree.statement_count) {
         SolStatement *statement = &tree.statements[require_id];
@@ -2458,20 +2424,6 @@ static void test_failure_statement_syntax(void) {
         tree.statements[panic_id].as.panic_statement.message = tree.expression_count;
         CHECK(!sol_syntax_contracts_validate(&source, &tree));
         tree.statements[panic_id].as.panic_statement.message = message;
-    }
-    if (unreachable_id < tree.statement_count) {
-        SolStatement *statement = &tree.statements[unreachable_id];
-        SolSpan because = statement->as.unreachable_statement.because_span;
-        statement->as.unreachable_statement.because_span = (SolSpan){0};
-        CHECK(!sol_syntax_contracts_validate(&source, &tree));
-        statement->as.unreachable_statement.because_span = because;
-        if (panic_id < tree.statement_count) {
-            SolExprId proof = statement->as.unreachable_statement.proof;
-            statement->as.unreachable_statement.proof
-                = tree.statements[panic_id].as.panic_statement.message;
-            CHECK(!sol_syntax_contracts_validate(&source, &tree));
-            statement->as.unreachable_statement.proof = proof;
-        }
     }
     if (require_id < tree.statement_count) {
         SolStatement *statement = &tree.statements[require_id];
@@ -2490,11 +2442,6 @@ static void test_failure_statement_syntax(void) {
     static const char malformed[] =
         "module bad_failures\n"
         "function missing_panic() -> () { panic }\n"
-        "function empty_proof() -> () { unreachable because {} }\n"
-        "function many_proofs() -> () { unreachable because { true false } }\n"
-        "function nested_recovery() -> () { unreachable because { true "
-            "if true { true } else { false } } panic \"after\" }\n"
-        "function missing_because() -> () { unreachable { true } }\n"
         "function missing_else() -> () { require true {} }\n"
         "function nonblock_fallback() -> () { require true else panic \"bad\" }\n"
         "function expression_position() -> () { return panic \"bad\" }\n";
@@ -2505,11 +2452,6 @@ static void test_failure_statement_syntax(void) {
     CHECK(sol_lex(&source, &tokens, &diagnostics));
     CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
     CHECK(sol_diagnostics_has_errors(&diagnostics));
-    size_t proof_errors = 0;
-    for (size_t index = 0; index < diagnostics.count; ++index) {
-        proof_errors += strcmp(diagnostics.items[index].code, "SOL-PARSE-023") == 0;
-    }
-    CHECK(proof_errors == 3);
     sol_syntax_tree_free(&tree);
     sol_diagnostics_free(&diagnostics);
     sol_tokens_free(&tokens);
@@ -3124,7 +3066,8 @@ int main(void) {
     test_trait_and_implementation_syntax();
     test_malformed_trait_method_recovery();
     test_trait_method_authority_rejected();
-    test_region_statement_syntax();
+    test_region_and_modify_are_names();
+    test_var_requires_initializer();
     test_mutable_statement_syntax();
     test_projected_mutation_frontend();
     test_loop_statement_syntax();

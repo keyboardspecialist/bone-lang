@@ -55,6 +55,7 @@ void sol_syntax_tree_free(SolSyntaxTree *tree) {
     free(tree->trait_methods);
     free(tree->contract_clauses);
     free(tree->contract_conditions);
+    free(tree->list_ends);
     memset(tree, 0, sizeof(*tree));
 }
 
@@ -203,6 +204,26 @@ static void *sol_parser_grow(
     }
     *capacity = new_capacity;
     return grown;
+}
+
+/* Consumes the closing delimiter of a comma-separated list after an item or a
+   trailing comma, recording its token index for the formatter's trailing-comma
+   rule. */
+static bool sol_parser_match_list_end(SolParser *parser, SolTokenKind closing) {
+    if (!sol_parser_match(parser, closing)) return false;
+    SolSyntaxTree *tree = parser->tree;
+    if (tree->list_end_count == tree->list_end_capacity) {
+        size_t *list_ends = sol_parser_grow(
+            parser,
+            tree->list_ends,
+            &tree->list_end_capacity,
+            sizeof(*tree->list_ends)
+        );
+        if (list_ends == NULL) return true;
+        tree->list_ends = list_ends;
+    }
+    tree->list_ends[tree->list_end_count++] = parser->cursor - 1;
+    return true;
 }
 
 static bool sol_parser_add_import(SolParser *parser, SolImport import) {
@@ -644,13 +665,13 @@ static bool sol_parser_type_arguments(SolParser *parser, SolTypeArgumentId *firs
             parser->tree->type_arguments[last_argument].next = argument;
         }
         last_argument = argument;
-        if (sol_parser_match(parser, SOL_TOKEN_GREATER)) {
+        if (sol_parser_match_list_end(parser, SOL_TOKEN_GREATER)) {
             return true;
         }
         if (!sol_parser_expect(parser, SOL_TOKEN_COMMA, "expected ',' between generic arguments")) {
             return false;
         }
-        if (sol_parser_match(parser, SOL_TOKEN_GREATER)) {
+        if (sol_parser_match_list_end(parser, SOL_TOKEN_GREATER)) {
             return true;
         }
     }
@@ -728,7 +749,7 @@ static bool sol_parser_type(SolParser *parser, SolSpan *span, SolTypeId *type_id
                 if (first_argument == SOL_AST_NONE) first_argument = argument;
                 else parser->tree->type_arguments[last_argument].next = argument;
                 last_argument = argument;
-                if (sol_parser_match(parser, SOL_TOKEN_RIGHT_PAREN)) break;
+                if (sol_parser_match_list_end(parser, SOL_TOKEN_RIGHT_PAREN)) break;
                 if (!sol_parser_expect(
                     parser,
                     SOL_TOKEN_COMMA,
@@ -737,7 +758,7 @@ static bool sol_parser_type(SolParser *parser, SolSpan *span, SolTypeId *type_id
                     parsed = false;
                     break;
                 }
-                if (sol_parser_match(parser, SOL_TOKEN_RIGHT_PAREN)) break;
+                if (sol_parser_match_list_end(parser, SOL_TOKEN_RIGHT_PAREN)) break;
             }
         }
         parsed = parsed && sol_parser_expect(
@@ -832,13 +853,13 @@ static bool sol_parser_type(SolParser *parser, SolSpan *span, SolTypeId *type_id
                         sol_parser_error(parser, "SOL-PARSE-024", sol_parser_current(parser),
                             "tuple types cannot contain more than 16 elements");
                     }
-                    if (sol_parser_match(parser, SOL_TOKEN_RIGHT_PAREN)) break;
+                    if (sol_parser_match_list_end(parser, SOL_TOKEN_RIGHT_PAREN)) break;
                     if (!sol_parser_expect(parser, SOL_TOKEN_COMMA,
                         "expected ',' between tuple type elements")) {
                         parsed = false;
                         break;
                     }
-                    if (sol_parser_match(parser, SOL_TOKEN_RIGHT_PAREN)) break;
+                    if (sol_parser_match_list_end(parser, SOL_TOKEN_RIGHT_PAREN)) break;
                 }
             }
         }
@@ -1192,7 +1213,7 @@ static SolParsedArguments sol_parser_argument_list(SolParser *parser, SolTokenKi
         }
         last = argument;
 
-        if (sol_parser_match(parser, closing)) {
+        if (sol_parser_match_list_end(parser, closing)) {
             return (SolParsedArguments){
                 .first = first,
                 .closing = parser->tokens->items[parser->cursor - 1],
@@ -1202,7 +1223,7 @@ static SolParsedArguments sol_parser_argument_list(SolParser *parser, SolTokenKi
         if (!sol_parser_expect(parser, SOL_TOKEN_COMMA, "expected ',' between arguments")) {
             return (SolParsedArguments){.first = first, .closing = sol_parser_current(parser)};
         }
-        if (sol_parser_match(parser, closing)) {
+        if (sol_parser_match_list_end(parser, closing)) {
             return (SolParsedArguments){
                 .first = first,
                 .closing = parser->tokens->items[parser->cursor - 1],
@@ -1255,7 +1276,7 @@ static SolParsedArguments sol_parser_record_fields(SolParser *parser) {
         }
         last = argument;
 
-        if (sol_parser_match(parser, SOL_TOKEN_RIGHT_BRACE)) {
+        if (sol_parser_match_list_end(parser, SOL_TOKEN_RIGHT_BRACE)) {
             return (SolParsedArguments){
                 .first = first,
                 .closing = parser->tokens->items[parser->cursor - 1],
@@ -1265,7 +1286,7 @@ static SolParsedArguments sol_parser_record_fields(SolParser *parser) {
         if (!sol_parser_expect(parser, SOL_TOKEN_COMMA, "expected ',' between record fields")) {
             return (SolParsedArguments){.first = first, .closing = sol_parser_current(parser)};
         }
-        if (sol_parser_match(parser, SOL_TOKEN_RIGHT_BRACE)) {
+        if (sol_parser_match_list_end(parser, SOL_TOKEN_RIGHT_BRACE)) {
             return (SolParsedArguments){
                 .first = first,
                 .closing = parser->tokens->items[parser->cursor - 1],
@@ -1341,7 +1362,7 @@ static SolPatternId sol_parser_pattern_depth(
                 return SOL_AST_NONE;
             }
             ++count;
-            if (sol_parser_match(parser, SOL_TOKEN_RIGHT_PAREN)) {
+            if (sol_parser_match_list_end(parser, SOL_TOKEN_RIGHT_PAREN)) {
                 if (count == 1) {
                     sol_parser_error(parser, "SOL-PARSE-016", opening,
                         "singleton tuple patterns are reserved");
@@ -1351,7 +1372,7 @@ static SolPatternId sol_parser_pattern_depth(
             }
             if (!sol_parser_expect(parser, SOL_TOKEN_COMMA,
                 "expected ',' between tuple pattern elements")) return SOL_AST_NONE;
-            if (sol_parser_match(parser, SOL_TOKEN_RIGHT_PAREN)) {
+            if (sol_parser_match_list_end(parser, SOL_TOKEN_RIGHT_PAREN)) {
                 if (count == 1) {
                     sol_parser_error(parser, "SOL-PARSE-016", opening,
                         "singleton tuple patterns are reserved");
@@ -1408,10 +1429,10 @@ static SolPatternId sol_parser_pattern_depth(
             if (!sol_parser_pattern_child(
                 parser, &first_binding, &last_binding, child, field.span
             )) return SOL_AST_NONE;
-            if (sol_parser_match(parser, SOL_TOKEN_RIGHT_BRACE)) break;
+            if (sol_parser_match_list_end(parser, SOL_TOKEN_RIGHT_BRACE)) break;
             if (!sol_parser_expect(parser, SOL_TOKEN_COMMA,
                 "expected ',' between record pattern fields")) return SOL_AST_NONE;
-            if (sol_parser_match(parser, SOL_TOKEN_RIGHT_BRACE)) break;
+            if (sol_parser_match_list_end(parser, SOL_TOKEN_RIGHT_BRACE)) break;
         }
         end = parser->tokens->items[parser->cursor - 1].span.end;
         return sol_parser_add_pattern(parser, (SolPattern){
@@ -1428,7 +1449,7 @@ static SolPatternId sol_parser_pattern_depth(
                 SolPatternId child = sol_parser_pattern_depth(parser, depth + 1, true);
                 if (!sol_parser_pattern_child(parser, &first_binding, &last_binding,
                     child, (SolSpan){0})) return SOL_AST_NONE;
-                if (sol_parser_match(parser, SOL_TOKEN_RIGHT_PAREN)) break;
+                if (sol_parser_match_list_end(parser, SOL_TOKEN_RIGHT_PAREN)) break;
                 if (!sol_parser_expect(
                     parser,
                     SOL_TOKEN_COMMA,
@@ -1436,7 +1457,7 @@ static SolPatternId sol_parser_pattern_depth(
                 )) {
                     return SOL_AST_NONE;
                 }
-                if (sol_parser_match(parser, SOL_TOKEN_RIGHT_PAREN)) break;
+                if (sol_parser_match_list_end(parser, SOL_TOKEN_RIGHT_PAREN)) break;
             }
         }
         end = parser->tokens->items[parser->cursor - 1].span.end;
@@ -1627,13 +1648,13 @@ static SolExprId sol_parser_parenthesized_expression(SolParser *parser) {
                 sol_parser_error(parser, "SOL-PARSE-024", sol_parser_current(parser),
                     "tuple expressions cannot contain more than 16 elements");
             }
-            if (sol_parser_match(parser, SOL_TOKEN_RIGHT_PAREN)) {
+            if (sol_parser_match_list_end(parser, SOL_TOKEN_RIGHT_PAREN)) {
                 closing = parser->tokens->items[parser->cursor - 1];
                 break;
             }
             if (!sol_parser_expect(parser, SOL_TOKEN_COMMA,
                 "expected ',' between tuple expression elements")) break;
-            if (sol_parser_match(parser, SOL_TOKEN_RIGHT_PAREN)) {
+            if (sol_parser_match_list_end(parser, SOL_TOKEN_RIGHT_PAREN)) {
                 closing = parser->tokens->items[parser->cursor - 1];
                 break;
             }
@@ -1648,20 +1669,6 @@ static SolExprId sol_parser_parenthesized_expression(SolParser *parser) {
 
 static SolExprId sol_parser_primary_expression(SolParser *parser) {
     SolToken token = sol_parser_current(parser);
-    if (token.kind == SOL_TOKEN_REGION) {
-        sol_parser_error(parser,
-            parser->contract_context == SOL_PARSER_CONTRACT_NONE
-                ? "SOL-PARSE-011" : "SOL-PARSE-022",
-            token,
-            parser->contract_context == SOL_PARSER_CONTRACT_NONE
-                ? "a region is a statement and is not allowed in expression position"
-                : "region statements are not allowed in contract or refinement predicates");
-        sol_parser_advance(parser);
-        return sol_parser_add_expression(parser, (SolExpr){
-            .kind = SOL_EXPR_ERROR,
-            .span = token.span,
-        });
-    }
     if (token.kind == SOL_TOKEN_INTEGER) {
         sol_parser_advance(parser);
         return sol_parser_add_expression(parser, (SolExpr){
@@ -2200,8 +2207,7 @@ static SolStatementId sol_parser_statement(SolParser *parser) {
         && (start.kind == SOL_TOKEN_FAIL || start.kind == SOL_TOKEN_PANIC
             || start.kind == SOL_TOKEN_UNREACHABLE || start.kind == SOL_TOKEN_REQUIRE
             || start.kind == SOL_TOKEN_LOOP || start.kind == SOL_TOKEN_WHILE
-            || start.kind == SOL_TOKEN_BREAK || start.kind == SOL_TOKEN_CONTINUE
-            || start.kind == SOL_TOKEN_MODIFY)) {
+            || start.kind == SOL_TOKEN_BREAK || start.kind == SOL_TOKEN_CONTINUE)) {
         sol_parser_error(parser, "SOL-PARSE-022", start,
             "this statement is not allowed in contract or refinement predicates");
     }
@@ -2220,26 +2226,17 @@ static SolStatementId sol_parser_statement(SolParser *parser) {
         SolExprId value = SOL_AST_NONE;
         SolTypeId type_id = SOL_AST_NONE;
         SolSpan type_span = {0};
-        if (mutable && sol_parser_match(parser, SOL_TOKEN_COLON)) {
+        /* `let name: Type = value` states the type the value is expected
+           to have. */
+        if (sol_parser_match(parser, SOL_TOKEN_COLON)) {
             sol_parser_type(parser, &type_span, &type_id);
-            if (sol_parser_match(parser, SOL_TOKEN_EQUAL)) {
-                sol_parser_error(parser, "SOL-PARSE-001", sol_parser_current(parser),
-                    "typed 'var' declarations cannot have an initializer");
-                SolExprId rejected = sol_parser_expression(parser, 1);
-                sol_parser_check_multiline_record(parser, rejected);
-            }
-        } else {
-            /* `let name: Type = value` states the type the value is expected
-               to have. */
-            if (!mutable && sol_parser_match(parser, SOL_TOKEN_COLON)) {
-                sol_parser_type(parser, &type_span, &type_id);
-            }
-            sol_parser_expect(parser, SOL_TOKEN_EQUAL,
-                type_id != SOL_AST_NONE ? "expected '=' after the binding's type"
-                    : "expected '=' after binding name");
-            value = sol_parser_expression(parser, 1);
-            sol_parser_check_multiline_record(parser, value);
         }
+        sol_parser_expect(parser, SOL_TOKEN_EQUAL,
+            mutable ? "a var binding must be initialized"
+                : type_id != SOL_AST_NONE ? "expected '=' after the binding's type"
+                : "expected '=' after binding name");
+        value = sol_parser_expression(parser, 1);
+        sol_parser_check_multiline_record(parser, value);
         statement.kind = mutable ? SOL_STATEMENT_VAR : SOL_STATEMENT_LET;
         statement.as.let_statement.name = name.span;
         statement.as.let_statement.value = value;
@@ -2271,53 +2268,8 @@ static SolStatementId sol_parser_statement(SolParser *parser) {
                 : parser->tree->expressions[error].span.end,
         };
     } else if (sol_parser_match(parser, SOL_TOKEN_UNREACHABLE)) {
-        SolToken because = sol_parser_current(parser);
-        sol_parser_expect(parser, SOL_TOKEN_BECAUSE,
-            "expected 'because' after 'unreachable'");
-        SolToken opening = sol_parser_current(parser);
-        SolExprId proof = SOL_AST_NONE;
-        if (sol_parser_expect(parser, SOL_TOKEN_LEFT_BRACE,
-                "expected a proof clause after 'because'")) {
-            if (sol_parser_kind(parser) == SOL_TOKEN_RIGHT_BRACE) {
-                sol_parser_error(parser, "SOL-PARSE-023", sol_parser_current(parser),
-                    "an unreachable proof clause requires exactly one expression");
-            } else if (sol_parser_kind(parser) != SOL_TOKEN_EOF) {
-                bool previous_suppression = parser->suppress_record_literal;
-                parser->suppress_record_literal = true;
-                proof = sol_parser_expression(parser, 1);
-                parser->suppress_record_literal = previous_suppression;
-            }
-            if (sol_parser_kind(parser) != SOL_TOKEN_RIGHT_BRACE
-                && sol_parser_kind(parser) != SOL_TOKEN_EOF) {
-                sol_parser_error(parser, "SOL-PARSE-023", sol_parser_current(parser),
-                    "an unreachable proof clause contains exactly one expression");
-                size_t brace_depth = 0;
-                while (sol_parser_kind(parser) != SOL_TOKEN_EOF) {
-                    if (sol_parser_kind(parser) == SOL_TOKEN_LEFT_BRACE) {
-                        ++brace_depth;
-                    } else if (sol_parser_kind(parser) == SOL_TOKEN_RIGHT_BRACE) {
-                        if (brace_depth == 0) break;
-                        --brace_depth;
-                    }
-                    sol_parser_advance(parser);
-                }
-            }
-        }
-        SolToken closing = sol_parser_current(parser);
-        sol_parser_expect(parser, SOL_TOKEN_RIGHT_BRACE,
-            "expected '}' after unreachable proof");
         statement.kind = SOL_STATEMENT_UNREACHABLE;
-        statement.as.unreachable_statement.proof = proof;
-        statement.as.unreachable_statement.because_span = (SolSpan){
-            .start = because.span.start,
-            .end = closing.kind == SOL_TOKEN_RIGHT_BRACE
-                ? closing.span.end : opening.span.end,
-        };
-        statement.span = (SolSpan){
-            .start = start.span.start,
-            .end = closing.kind == SOL_TOKEN_RIGHT_BRACE
-                ? closing.span.end : start.span.end,
-        };
+        statement.span = start.span;
     } else if (sol_parser_match(parser, SOL_TOKEN_REQUIRE)) {
         bool previous_suppression = parser->suppress_record_literal;
         parser->suppress_record_literal = true;
@@ -2342,33 +2294,6 @@ static SolStatementId sol_parser_statement(SolParser *parser) {
         statement.span = (SolSpan){
             .start = start.span.start,
             .end = value == SOL_AST_NONE ? start.span.end : parser->tree->expressions[value].span.end,
-        };
-    } else if (sol_parser_match(parser, SOL_TOKEN_REGION)) {
-        SolToken label = sol_parser_current(parser);
-        sol_parser_expect(parser, SOL_TOKEN_IDENTIFIER,
-            "expected a region label after 'region'");
-        SolExprId body = sol_parser_block_expression(parser);
-        statement.kind = SOL_STATEMENT_REGION;
-        statement.as.region_statement.label = label.span;
-        statement.as.region_statement.body = body;
-        statement.span = (SolSpan){
-            .start = start.span.start,
-            .end = body == SOL_AST_NONE ? label.span.end
-                : parser->tree->expressions[body].span.end,
-        };
-    } else if (sol_parser_match(parser, SOL_TOKEN_MODIFY)) {
-        bool previous_suppression = parser->suppress_record_literal;
-        parser->suppress_record_literal = true;
-        SolExprId target = sol_parser_expression(parser, 1);
-        parser->suppress_record_literal = previous_suppression;
-        SolExprId body = sol_parser_block_expression(parser);
-        statement.kind = SOL_STATEMENT_MODIFY;
-        statement.as.modify.target = target;
-        statement.as.modify.body = body;
-        statement.span = (SolSpan){
-            .start = start.span.start,
-            .end = body == SOL_AST_NONE ? start.span.end
-                : parser->tree->expressions[body].span.end,
         };
     } else if (sol_parser_kind(parser) == SOL_TOKEN_LOOP
         || sol_parser_kind(parser) == SOL_TOKEN_WHILE) {
@@ -2796,13 +2721,13 @@ static bool sol_parser_named_type_list(
             }
             last_field = field;
         }
-        if (sol_parser_match(parser, closing)) {
+        if (sol_parser_match_list_end(parser, closing)) {
             return true;
         }
         if (!sol_parser_expect(parser, SOL_TOKEN_COMMA, "expected ',' between entries")) {
             return false;
         }
-        if (sol_parser_match(parser, closing)) {
+        if (sol_parser_match_list_end(parser, closing)) {
             return true;
         }
     }
@@ -2852,13 +2777,13 @@ static bool sol_parser_parameters(
             }
             last_parameter = parameter;
         }
-        if (sol_parser_match(parser, SOL_TOKEN_RIGHT_PAREN)) {
+        if (sol_parser_match_list_end(parser, SOL_TOKEN_RIGHT_PAREN)) {
             return true;
         }
         if (!sol_parser_expect(parser, SOL_TOKEN_COMMA, "expected ',' between parameters")) {
             return false;
         }
-        if (sol_parser_match(parser, SOL_TOKEN_RIGHT_PAREN)) {
+        if (sol_parser_match_list_end(parser, SOL_TOKEN_RIGHT_PAREN)) {
             return true;
         }
     }
@@ -3005,13 +2930,13 @@ static bool sol_parser_generic_parameters(
             last = parameter;
         }
         saw_effect = saw_effect || is_effect;
-        if (sol_parser_match(parser, SOL_TOKEN_GREATER)) return true;
+        if (sol_parser_match_list_end(parser, SOL_TOKEN_GREATER)) return true;
         if (!sol_parser_expect(
             parser,
             SOL_TOKEN_COMMA,
             "expected ',' between generic parameters"
         )) return false;
-        if (sol_parser_match(parser, SOL_TOKEN_GREATER)) return true;
+        if (sol_parser_match_list_end(parser, SOL_TOKEN_GREATER)) return true;
     }
 }
 
@@ -3051,9 +2976,11 @@ static bool sol_parser_function(
     if (!sol_parser_expect(parser, SOL_TOKEN_FUNCTION, "expected 'function'")) {
         return false;
     }
-    if (!sol_parser_path(parser, name, "expected a function name")) {
+    SolToken function_name = sol_parser_current(parser);
+    if (!sol_parser_expect(parser, SOL_TOKEN_IDENTIFIER, "expected a function name")) {
         return false;
     }
+    *name = function_name.span;
     if (!sol_parser_generic_parameters(
         parser, !member, !member, first_type_parameter, first_effect_parameter
     )) return false;
@@ -3501,13 +3428,13 @@ static bool sol_parser_enum(
             parser->tree->variants[last_variant].next = variant;
         }
         last_variant = variant;
-        if (sol_parser_match(parser, SOL_TOKEN_RIGHT_BRACE)) {
+        if (sol_parser_match_list_end(parser, SOL_TOKEN_RIGHT_BRACE)) {
             break;
         }
         if (!sol_parser_expect(parser, SOL_TOKEN_COMMA, "expected ',' between enum variants")) {
             return false;
         }
-        if (sol_parser_match(parser, SOL_TOKEN_RIGHT_BRACE)) {
+        if (sol_parser_match_list_end(parser, SOL_TOKEN_RIGHT_BRACE)) {
             break;
         }
     }
@@ -3904,7 +3831,6 @@ static SolParsedAnnotation sol_parser_annotation(SolParser *parser) {
 static bool sol_parser_is_declaration_start(SolTokenKind kind) {
     return kind == SOL_TOKEN_AT || kind == SOL_TOKEN_PUBLIC || kind == SOL_TOKEN_PRIVATE
         || kind == SOL_TOKEN_RECORD || kind == SOL_TOKEN_ENUM || kind == SOL_TOKEN_TYPE
-        || kind == SOL_TOKEN_OPEN
         || kind == SOL_TOKEN_CAPABILITY || kind == SOL_TOKEN_TRAIT
         || kind == SOL_TOKEN_IMPLEMENTATION || kind == SOL_TOKEN_FUNCTION
         || kind == SOL_TOKEN_TEST;
@@ -3989,7 +3915,6 @@ static void sol_parser_declaration(SolParser *parser) {
     SolTypeId return_type_id = SOL_AST_NONE;
     SolFieldId first_field = SOL_AST_NONE;
     SolVariantId first_variant = SOL_AST_NONE;
-    bool is_open = false;
     SolEffectId first_effect = SOL_AST_NONE;
     bool has_effect_clause = false;
     SolContractClauseId first_contract = SOL_AST_NONE;
@@ -4025,20 +3950,7 @@ static void sol_parser_declaration(SolParser *parser) {
             &first_field,
             &first_type_parameter
         );
-    } else if (kind == SOL_TOKEN_OPEN || kind == SOL_TOKEN_ENUM) {
-        if (kind == SOL_TOKEN_OPEN) {
-            is_open = true;
-            sol_parser_advance(parser);
-            if (sol_parser_kind(parser) != SOL_TOKEN_ENUM) {
-                sol_parser_error(
-                    parser,
-                    "SOL-PARSE-001",
-                    sol_parser_current(parser),
-                    "expected 'enum' after 'open'"
-                );
-                return;
-            }
-        }
+    } else if (kind == SOL_TOKEN_ENUM) {
         item_kind = SOL_ITEM_ENUM;
         parsed = sol_parser_enum(
             parser,
@@ -4143,7 +4055,6 @@ static void sol_parser_declaration(SolParser *parser) {
             .return_type_id = return_type_id,
             .first_field = first_field,
             .first_variant = first_variant,
-            .is_open = is_open,
             .first_effect = first_effect,
             .has_effect_clause = has_effect_clause,
             .first_contract = first_contract,
@@ -4190,22 +4101,6 @@ static void sol_parser_header(SolParser *parser) {
         );
     } else {
         sol_parser_path(parser, &parser->tree->module_name, "expected a module path");
-    }
-
-    parser->tree->edition = 2027;
-    if (sol_parser_match(parser, SOL_TOKEN_EDITION)) {
-        SolToken edition = sol_parser_current(parser);
-        if (sol_parser_expect(parser, SOL_TOKEN_INTEGER, "expected an edition number")) {
-            if (!sol_token_text_equal(parser->source, edition, "2027")) {
-                sol_diagnostics_add(
-                    parser->diagnostics,
-                    "SOL-PARSE-005",
-                    SOL_SEVERITY_ERROR,
-                    edition.span,
-                    "unsupported edition; this compiler supports edition 2027"
-                );
-            }
-        }
     }
 
     while (sol_parser_match(parser, SOL_TOKEN_USE)) {

@@ -574,16 +574,6 @@ static void sol_package_relocate_arenas(SolSyntaxTree *tree, SolArenaOffsets o, 
                 entry->as.assignment.target, o.expressions);
             entry->as.assignment.value = sol_relocate_id(
                 entry->as.assignment.value, o.expressions);
-        } else if (entry->kind == SOL_STATEMENT_REGION) {
-            entry->as.region_statement.label = sol_relocate_span(
-                entry->as.region_statement.label, base);
-            entry->as.region_statement.body = sol_relocate_id(
-                entry->as.region_statement.body, o.expressions);
-        } else if (entry->kind == SOL_STATEMENT_MODIFY) {
-            entry->as.modify.target = sol_relocate_id(
-                entry->as.modify.target, o.expressions);
-            entry->as.modify.body = sol_relocate_id(
-                entry->as.modify.body, o.expressions);
         } else if (entry->kind == SOL_STATEMENT_LOOP
             || entry->kind == SOL_STATEMENT_WHILE) {
             entry->as.loop_statement.condition = sol_relocate_id(
@@ -599,7 +589,8 @@ static void sol_package_relocate_arenas(SolSyntaxTree *tree, SolArenaOffsets o, 
             entry->as.loop_statement.body = sol_relocate_id(
                 entry->as.loop_statement.body, o.expressions);
         } else if (entry->kind == SOL_STATEMENT_BREAK
-            || entry->kind == SOL_STATEMENT_CONTINUE) {
+            || entry->kind == SOL_STATEMENT_CONTINUE
+            || entry->kind == SOL_STATEMENT_UNREACHABLE) {
             /* Payloadless exits have no arena references to relocate. */
         } else if (entry->kind == SOL_STATEMENT_PANIC) {
             entry->as.panic_statement.message = sol_relocate_id(
@@ -607,11 +598,6 @@ static void sol_package_relocate_arenas(SolSyntaxTree *tree, SolArenaOffsets o, 
         } else if (entry->kind == SOL_STATEMENT_FAIL) {
             entry->as.fail_statement.error = sol_relocate_id(
                 entry->as.fail_statement.error, o.expressions);
-        } else if (entry->kind == SOL_STATEMENT_UNREACHABLE) {
-            entry->as.unreachable_statement.proof = sol_relocate_id(
-                entry->as.unreachable_statement.proof, o.expressions);
-            entry->as.unreachable_statement.because_span = sol_relocate_span(
-                entry->as.unreachable_statement.because_span, base);
         } else if (entry->kind == SOL_STATEMENT_REQUIRE) {
             entry->as.require_statement.condition = sol_relocate_id(
                 entry->as.require_statement.condition, o.expressions);
@@ -812,9 +798,6 @@ static bool sol_package_parse_file(
     file->import_count = local.import_count;
     file->item_start = offsets.items;
     file->item_count = local.item_count;
-    if (file == package->files) {
-        package->syntax.edition = local.edition;
-    }
     if (complete) complete = sol_package_append_tree(&package->syntax, &local);
     if (complete) {
         sol_package_relocate_items(&package->syntax, &local, offsets, file->aggregate_start);

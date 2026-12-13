@@ -7,7 +7,7 @@ runs each test command directly and a test passes when it exits 0.
 ## Build
 
 Requires a C17 compiler, a current CMake (3.20 or newer), Ninja, and Python 3
-(used only by the `inspection_cli` schema check). Useful options:
+(used by the program corpus runner, `tests/programs/run.py`). Useful options:
 `-DSOL_ENABLE_WERROR=ON`, `-DSOL_ENABLE_SANITIZERS=ON`.
 
 ```sh

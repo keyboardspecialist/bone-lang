@@ -1,0 +1,71 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "copies_and_moves",
+      "program": "main.sol",
+      "status": 42,
+      "stderr": ""
+    },
+    {
+      "name": "generic_values_copy_and_compare",
+      "program": "generic_data.sol",
+      "i64": [3, 3],
+      "status": 0,
+      "stdout": "111111102\n",
+      "stderr": ""
+    },
+    {
+      "name": "generic_values_differ",
+      "program": "generic_data.sol",
+      "i64": [3, 4],
+      "status": 0,
+      "stdout": "110111100\n",
+      "stderr": ""
+    },
+    {
+      "name": "capability_used_after_move",
+      "program": "moved_capability.sol",
+      "status": 1,
+      "stdout": "",
+      "stderr": "value_semantics_moves/moved_capability.sol:16:5: error[SOL-OWNERSHIP-001]: 'console' is used after it was moved\n"
+    },
+    {
+      "name": "function_value_called_twice",
+      "program": "function_called_twice.sol",
+      "i64": [3],
+      "status": 1,
+      "stdout": "",
+      "stderr": "value_semantics_moves/function_called_twice.sol:10:14: error[SOL-OWNERSHIP-001]: 'f' is used after it was moved\n"
+    },
+    {
+      "name": "record_used_after_a_field_moved_out",
+      "program": "field_moved_out.sol",
+      "i64": [3],
+      "status": 1,
+      "stdout": "",
+      "stderr": "value_semantics_moves/field_moved_out.sol:16:8: error[SOL-OWNERSHIP-001]: 'step' is used after it was moved\n"
+    },
+    {
+      "name": "function_value_moved_in_a_loop",
+      "program": "moved_in_loop.sol",
+      "i64": [3],
+      "status": 1,
+      "stdout": "",
+      "stderr": "value_semantics_moves/moved_in_loop.sol:13:17: error[SOL-OWNERSHIP-001]: 'callback' is used after it was moved\n"
+    },
+    {
+      "name": "capability_moved_out_of_a_borrow",
+      "program": "moved_from_borrow.sol",
+      "status": 1,
+      "stdout": "",
+      "stderr": "value_semantics_moves/moved_from_borrow.sol:12:12: error[SOL-OWNERSHIP-004]: a capability or function value cannot be moved out of a borrow or inout parameter\n"
+    },
+    {
+      "name": "type_arguments_must_be_data",
+      "program": "capability_type_argument.sol",
+      "status": 1,
+      "stdout": ""
+    }
+  ]
+}

@@ -132,8 +132,6 @@ static bool ir_equal(const SolIr *left, const SolIr *right) {
         || left->obligation_count != right->obligation_count
         || left->snapshot_count != right->snapshot_count
         || left->loop_obligation_count != right->loop_obligation_count
-        || left->unreachable_obligation_count
-            != right->unreachable_obligation_count
         || left->file_count != right->file_count) return false;
     if (!memory_equal(left->types, right->types,
             left->type_count * sizeof(*left->types))
@@ -164,11 +162,7 @@ static bool ir_equal(const SolIr *left, const SolIr *right) {
         || !memory_equal(left->projections, right->projections,
             left->projection_count * sizeof(*left->projections))
         || !memory_equal(left->loop_obligations, right->loop_obligations,
-            left->loop_obligation_count * sizeof(*left->loop_obligations))
-        || !memory_equal(left->unreachable_obligations,
-            right->unreachable_obligations,
-            left->unreachable_obligation_count
-                * sizeof(*left->unreachable_obligations))) {
+            left->loop_obligation_count * sizeof(*left->loop_obligations))) {
         return false;
     }
     for (size_t index = 0; index < left->definition_count; ++index) {
@@ -176,7 +170,6 @@ static bool ir_equal(const SolIr *left, const SolIr *right) {
                 != right->definitions[index].semantic_id.high
             || left->definitions[index].semantic_id.low
                 != right->definitions[index].semantic_id.low
-            || left->definitions[index].open != right->definitions[index].open
             || left->definitions[index].is_entrypoint
                 != right->definitions[index].is_entrypoint
             || strcmp(left->definitions[index].name, right->definitions[index].name) != 0) {
@@ -214,17 +207,8 @@ static bool ir_equal(const SolIr *left, const SolIr *right) {
             || a->expression != b->expression || a->condition != b->condition
             || a->span.start != b->span.start
             || a->span.end != b->span.end
-            || a->region_label_span.start != b->region_label_span.start
-            || a->region_label_span.end != b->region_label_span.end
             || a->loop_obligations.offset != b->loop_obligations.offset
-            || a->loop_obligations.count != b->loop_obligations.count
-            || a->unreachable_obligations.offset
-                != b->unreachable_obligations.offset
-            || a->unreachable_obligations.count
-                != b->unreachable_obligations.count
-            || ((a->region_label == NULL) != (b->region_label == NULL))
-            || (a->region_label != NULL
-                && strcmp(a->region_label, b->region_label) != 0)) return false;
+            || a->loop_obligations.count != b->loop_obligations.count) return false;
     }
     for (size_t index = 0; index < left->local_count; ++index) {
         if (left->locals[index].mutable != right->locals[index].mutable) return false;
@@ -1602,10 +1586,6 @@ static void test_affine_ownership(void) {
         "record Holder { clock: capability Clock }\n"
         "function bad(value: Holder) -> Holder "
         "{ let alias = value return value }\n",
-        "module generic_move\n"
-        "record Box<T> { value: T }\n"
-        "function bad<T>(value: Box<T>) -> Box<T> "
-        "{ let alias = value return value }\n",
     };
     for (size_t index = 0; index < sizeof(invalid) / sizeof(invalid[0]); ++index) {
         CHECK(frontend(&compilation, invalid[index]));
@@ -1625,28 +1605,21 @@ static void test_affine_ownership(void) {
     free_compilation(&compilation);
 }
 
-static void test_region_cleanup_metadata(void) {
+static void test_block_cleanup_metadata(void) {
     TestCompilation compilation;
     CHECK(compile_ir(&compilation,
-        "module region_ir\n"
+        "module block_ir\n"
         "enum Payload { item(value: Text) }\n"
         "function first(input: Text, payload: Payload) -> () { "
-        "region outer { let a = input region inner { let b = input } } "
+        "{ { let b = input } let a = input } "
         "match payload { item(text) => () } }\n"
         "function second() -> () { let foreign = \"x\" }\n"));
     SolIrExpression *block = NULL;
-    SolIrStatement *region = NULL;
     SolIrArm *arm = NULL;
     for (size_t index = 0; index < compilation.ir.expression_count; ++index) {
         SolIrExpression *candidate = &compilation.ir.expressions[index];
         if (candidate->kind == SOL_IR_EXPR_BLOCK
             && candidate->as.block.cleanup.count == 1 && block == NULL) block = candidate;
-    }
-    for (size_t index = 0; index < compilation.ir.statement_count; ++index) {
-        if (compilation.ir.statements[index].kind == SOL_IR_STATEMENT_REGION) {
-            region = &compilation.ir.statements[index];
-            break;
-        }
     }
     for (size_t index = 0; index < compilation.ir.arm_count; ++index) {
         if (compilation.ir.arms[index].cleanup.count != 0) {
@@ -1654,7 +1627,7 @@ static void test_region_cleanup_metadata(void) {
             break;
         }
     }
-    CHECK(block != NULL && region != NULL && arm != NULL);
+    CHECK(block != NULL && arm != NULL);
     if (block != NULL) {
         SolIrLocalId saved = compilation.ir.cleanup_locals[
             block->as.block.cleanup.offset];
@@ -1672,26 +1645,16 @@ static void test_region_cleanup_metadata(void) {
         CHECK(!sol_ir_validate(&compilation.ir, NULL));
         compilation.ir.cleanup_locals[arm->cleanup.offset] = saved;
     }
-    if (region != NULL) {
-        char *saved_label = region->region_label;
-        region->region_label = NULL;
-        CHECK(!sol_ir_validate(&compilation.ir, NULL));
-        region->region_label = saved_label;
-        SolIrExpressionId saved_body = region->expression;
-        region->expression = 0;
-        CHECK(!sol_ir_validate(&compilation.ir, NULL));
-        region->expression = saved_body;
-    }
     CHECK(sol_ir_validate(&compilation.ir, NULL));
     free_compilation(&compilation);
 
     CHECK(compile_ir(&compilation,
-        "module region_result_propagation\n"
+        "module block_result_propagation\n"
         "capability Token {}\n"
         "function checked(value: capability Token) -> capability Token "
         "effects { fails<Text> } { return value }\n"
         "function pass(value: capability Token) "
-        "-> Int64 effects { fails<Text> } { region temporary { "
+        "-> Int64 effects { fails<Text> } { { "
         "let token = try checked(value) } return 1 }\n"));
     free_compilation(&compilation);
 }
@@ -1703,8 +1666,6 @@ static void test_mutable_assignment_ir_and_ownership(void) {
         "capability Token {}\n"
         "function update(flag: Bool) -> Int64 { var value = 1 "
         "if flag { let moved = value } else { () } value = 2 return value }\n"
-        "function self_update(value: capability Token) -> Int64 { var slot = value "
-        "slot = slot return 0 }\n"
         "function declaration_order() -> Int64 { var first = 1 first = 2 "
         "var later = 3 return later }\n"));
     SolIrStatement *assignment = NULL;
@@ -1821,13 +1782,6 @@ static void test_mutable_assignment_ir_and_ownership(void) {
     free_compilation(&compilation);
 
     CHECK(!compile_ir(&compilation,
-        "module region_update\ncapability Token {}\n"
-        "function bad(value: capability Token) -> Int64 { var slot = value "
-        "region deeper { slot = slot } return 0 }\n"));
-    CHECK(has_code(&compilation, "SOL-REGION-001"));
-    free_compilation(&compilation);
-
-    CHECK(!compile_ir(&compilation,
         "module loan_update\n"
         "capability Read { function read() -> Int64 effects { service.read<Self> } }\n"
         "capability Mock { function read() -> Int64 effects { pure } }\n"
@@ -1838,60 +1792,26 @@ static void test_mutable_assignment_ir_and_ownership(void) {
     free_compilation(&compilation);
 }
 
-static void test_initialization_modify_and_compound_ir(void) {
+static void test_typed_var_and_compound_ir(void) {
     TestCompilation compilation;
     CHECK(compile_ir(&compilation,
-        "module initialization_ir\n"
-        "function direct() -> Int64 { var value: Int64 value = 1 return value }\n"
-        "function branches(flag: Bool) -> Int64 { var value: Int64 "
-        "if flag { value = 1 } else { value = 2 } return value }\n"
-        "function terminating(flag: Bool) -> Int64 { var value: Int64 "
-        "if flag { value = 3 } else { return 4 } return value }\n"
-        "function matched(flag: Bool) -> Int64 { var value: Int64 match flag "
-        "{ true => { value = 5 } false => { value = 6 } } return value }\n"
-        "function local() -> Int64 { let value = 10 modify value { value += 2 "
-        "value -= 1 value *= 3 value /= 2 value %= 8 } return value }\n"
-        "function parameter(value: Int64) -> Int64 { modify value { value = 7 } "
-        "return value }\n"
+        "module compound_ir\n"
+        "function typed(flag: Bool) -> Int64 { var value: Int64 = if flag { 1 } "
+        "else { 2 } value += 1 return value }\n"
+        "function local() -> Int64 { var value = 10 value += 2 "
+        "value -= 1 value *= 3 value /= 2 value %= 8 return value }\n"
         "function set(value: inout Int64) -> () { value = 9 }\n"
-        "function exclusive() -> Int64 { let value = 1 modify value { set(value) } "
-        "return value }\n"
-        "function terminating_match(flag: Bool) -> Int64 { var value: Int64 "
-        "match flag { true => { value = 8 } false => { return 9 } } return value }\n"));
-    size_t declarations = 0;
-    size_t modifies = 0;
+        "function exclusive() -> Int64 { var value = 1 set(value) "
+        "return value }\n"));
     size_t compounds = 0;
     for (size_t index = 0; index < compilation.ir.statement_count; ++index) {
         const SolIrStatement *statement = &compilation.ir.statements[index];
-        declarations += statement->kind == SOL_IR_STATEMENT_DECLARE;
-        modifies += statement->kind == SOL_IR_STATEMENT_MODIFY;
         compounds += statement->kind == SOL_IR_STATEMENT_ASSIGNMENT
             && statement->operator_kind != SOL_TOKEN_EQUAL;
     }
-    CHECK(declarations == 5 && modifies == 3 && compounds == 5);
+    CHECK(compounds == 6);
     CHECK(sol_ir_validate(&compilation.ir, NULL));
     free_compilation(&compilation);
-
-    const char *invalid[] = {
-        "function bad() -> Int64 { var value: Int64 return value }",
-        "function bad() -> Int64 { var value: Int64 value += 1 return value }",
-        "record Pair { value: Int64 } function bad() -> () { var pair: Pair "
-            "pair.value = 1 }",
-        "function bad(flag: Bool) -> Int64 { var value: Int64 if flag "
-            "{ value = 1 } else { () } return value }",
-        "function bad(flag: Bool) -> Int64 { var value: Int64 "
-            "let used = flag && { value = 1 true } return value }",
-        "function bad(flag: Bool) -> Int64 { var value: Int64 "
-            "let used = flag || { value = 1 false } return value }",
-    };
-    for (size_t index = 0; index < sizeof(invalid) / sizeof(invalid[0]); ++index) {
-        char source[512];
-        snprintf(source, sizeof(source), "module initialization_bad_%zu\n%s\n",
-            index, invalid[index]);
-        CHECK(!compile_ir(&compilation, source));
-        CHECK(has_code(&compilation, "SOL-INITIALIZATION-001"));
-        free_compilation(&compilation);
-    }
 }
 
 static void test_place_representation_and_validation(void) {
@@ -1992,8 +1912,9 @@ static void test_place_representation_and_validation(void) {
         CHECK(first->type < compilation.ir.type_count
             && compilation.ir.types[first->type].kind == SOL_IR_TYPE_NOMINAL);
         CHECK(second->type == place->type);
+        /* A value of a type-parameter type is data: it is copied. */
         CHECK(compilation.ir.expressions[nested_local].local_use
-            == SOL_IR_LOCAL_USE_MOVE);
+            == SOL_IR_LOCAL_USE_COPY);
     }
     if (temporary != SOL_IR_NONE) {
         const SolIrPlace *place = &compilation.ir.places[
@@ -2247,10 +2168,6 @@ static void test_place_representation_and_validation(void) {
 static void test_projected_ownership(void) {
     TestCompilation compilation;
     const char *valid[] = {
-        "module partial_move\ncapability Token {}\n"
-        "record Pair { left: capability Token, right: capability Token }\n"
-        "function sibling(value: Pair) -> capability Token { let moved = value.left "
-        "return value.right }\n",
         "module copy_leaf\nrecord Pair { left: Int64, right: Int64 }\n"
         "function repeated(value: Pair) -> Int64 { return value.left + value.left }\n",
         "module projected_reinit\nrecord Pair<T> { left: T, right: T }\n"
@@ -2271,17 +2188,20 @@ static void test_projected_ownership(void) {
         "effects { pure } { var pair = Pair { left = \"a\", right = \"b\" } "
         "both(pair.left, pair.right) read2(pair, pair.left) callback(pair.left) "
         "apply(set, pair.right) }\n",
-        "module terminated_partial\nrecord Pair<T> { left: T, right: T }\n"
-        "function keep<T>(flag: Bool, value: Pair<T>) -> T { if flag { "
-        "return value.left } else { () } return value.left }\n",
+        "module terminated_move\ncapability Token {}\n"
+        "record Pair { left: capability Token, right: capability Token }\n"
+        "function keep(flag: Bool, value: Pair) -> capability Token { if flag { "
+        "return value.left } else { () } return value.right }\n",
+        /* A generic record is data: its fields are copied, never moved. */
+        "module generic_copy\nrecord Box<T> { value: T, other: T }\n"
+        "record Outer<T> { box: Box<T> }\n"
+        "function good<T>(input: Outer<T>, replacement: T) -> Outer<T> { "
+        "var value = input let copied = value.box value.box.value = replacement "
+        "let again = value.box.other return value }\n",
         "module recursive_projected\nenum Chain { end, next(value: Chain) }\n"
         "record Holder { value: Chain }\n"
         "function replace(target: inout Holder, source: Chain) -> () { "
         "target.value = source }\n",
-        "module phantom_projected\ncapability Token {}\nrecord Phantom<T> {}\n"
-        "record Holder { value: Phantom<capability Token> }\n"
-        "function replace(target: inout Holder, "
-        "source: Phantom<capability Token>) -> () { target.value = source }\n",
     };
     for (size_t index = 0; index < sizeof(valid) / sizeof(valid[0]); ++index) {
         CHECK(compile_ir(&compilation, valid[index]));
@@ -2289,27 +2209,35 @@ static void test_projected_ownership(void) {
     }
 
     const char *invalid[] = {
-        "module partial_parent\nrecord Pair<T> { left: T, right: T }\n"
-        "function bad<T>(value: Pair<T>) -> Pair<T> { let moved = value.left return value }\n",
-        "module partial_repeat\nrecord Pair<T> { left: T, right: T }\n"
-        "function bad<T>(value: Pair<T>) -> T { let moved = value.left return value.left }\n",
-        /* A generic record is move-only while its type argument is unknown. */
-        "module below_parent\n"
-        "record Box<T> { value: Int64, other: T }\nrecord Outer<T> { box: Box<T> }\n"
-        "function bad<T>(input: Outer<T>, replacement: Int64) "
-        "-> () { var value = input "
-        "let moved = value.box value.box.value = replacement }\n",
-        "module branch_partial\nrecord Pair<T> { left: T, right: T }\n"
-        "function bad<T>(flag: Bool, value: Pair<T>, other: T) -> T { "
-        "let choice = if flag { value.left } else { other } return value.left }\n",
-        "module match_partial\nrecord Pair<T> { left: T, right: T }\n"
-        "function bad<T>(flag: Bool, value: Pair<T>, other: T) -> T { "
+        /* Moving a field out of a local moves the whole local. */
+        "module field_moves_parent\ncapability Token {}\n"
+        "record Pair { left: capability Token, right: capability Token }\n"
+        "function bad(value: Pair) -> Pair { let moved = value.left return value }\n",
+        "module field_moves_sibling\ncapability Token {}\n"
+        "record Pair { left: capability Token, right: capability Token }\n"
+        "function bad(value: Pair) -> capability Token { let moved = value.left "
+        "return value.right }\n",
+        "module moved_not_reassigned\ncapability Token {}\n"
+        "record Pair { left: capability Token, right: capability Token }\n"
+        "record Outer { pair: Pair, count: Int64 }\n"
+        "function bad(input: Outer, replacement: Int64) -> () { var value = input "
+        "let moved = value.pair value.count = replacement }\n",
+        "module branch_move\ncapability Token {}\n"
+        "record Pair { left: capability Token, right: capability Token }\n"
+        "function bad(flag: Bool, value: Pair, other: capability Token) "
+        "-> capability Token { "
+        "let choice = if flag { value.left } else { other } return value.right }\n",
+        "module match_move\ncapability Token {}\n"
+        "record Pair { left: capability Token, right: capability Token }\n"
+        "function bad(flag: Bool, value: Pair, other: capability Token) "
+        "-> capability Token { "
         "let choice = match flag { true => value.left false => other } "
-        "return value.left }\n",
-        "module short_partial\nrecord Pair<T> { left: T, right: T }\n"
-        "function consume<T>(value: T) -> Bool { return true }\n"
-        "function bad<T>(flag: Bool, value: Pair<T>) -> T { "
-        "let choice = flag && consume(value.left) return value.left }\n",
+        "return value.right }\n",
+        "module short_move\ncapability Token {}\n"
+        "record Pair { left: capability Token, right: capability Token }\n"
+        "function consume(value: capability Token) -> Bool { return true }\n"
+        "function bad(flag: Bool, value: Pair) -> capability Token { "
+        "let choice = flag && consume(value.left) return value.right }\n",
         "module prefix_loan\nrecord Box { value: Text }\n"
         "function clash(left: borrow Box, right: inout Text) -> () {}\n"
         "function bad(value: Box) -> () { var local = value clash(local, local.value) }\n",
@@ -2321,11 +2249,6 @@ static void test_projected_ownership(void) {
         "function bad() -> () { let value = \"x\" set(value) }\n",
         "module owned_inout\nfunction set(value: inout Text) -> () {}\n"
         "function bad(value: Text) -> () { set(value) }\n",
-        /* A generic record is move-only while its type argument is unknown. */
-        "module region_inout\nrecord Box<T> { value: T }\n"
-        "function set<T>(value: inout Box<T>) -> () {}\n"
-        "function bad<T>(input: Box<T>) -> () { var value = input "
-        "region r { set(value) } }\n",
     };
     for (size_t index = 0; index < sizeof(invalid) / sizeof(invalid[0]); ++index) {
         CHECK(frontend(&compilation, invalid[index]));
@@ -2334,7 +2257,7 @@ static void test_projected_ownership(void) {
             &compilation.contracts, &compilation.ir, &compilation.diagnostics));
         const char *code = index < 6 ? "SOL-OWNERSHIP-001"
             : index == 6 ? "SOL-OWNERSHIP-002"
-            : index < 10 ? "SOL-OWNERSHIP-004" : "SOL-REGION-001";
+            : "SOL-OWNERSHIP-004";
         CHECK(has_code(&compilation, code));
         free_compilation(&compilation);
     }
@@ -2396,6 +2319,75 @@ static void test_projected_ownership(void) {
     free_compilation(&compilation);
 }
 
+static void test_value_semantics_ownership(void) {
+    static const char prefix[] =
+        "capability Token { function read() -> Int64 effects { pure } }\n"
+        "record Slot { count: Int64, callback: function() -> Int64 effects { pure } }\n"
+        "function consume(token: capability Token) -> Int64 { return 0 }\n"
+        "function swap(left: inout Int64, right: inout Int64) -> () { "
+        "let saved = left left = right right = saved }\n";
+    static const char *const accepted[] = {
+        "function same<T>(value: T) -> Bool { let copy = value "
+        "return copy == value && value == copy }\n"
+        "function call() -> Bool { return same(3) }\n",
+        "record Point { x: Int64 }\n"
+        "function take(point: Point) -> Int64 { return point.x }\n"
+        "function reuse() -> Int64 { let point = Point { x = 1 } "
+        "let first = take(point) return first + take(point) + point.x }\n",
+        "function read(slot: Slot) -> Int64 effects { pure } { "
+        "let count = slot.count return count + slot.count + slot.callback() }\n",
+        "function inspect(token: borrow capability Token) -> Int64 effects { pure } "
+        "{ return token.read() }\n"
+        "function run(token: capability Token) -> Int64 effects { pure } { "
+        "let first = inspect(token) let second = inspect(token) let third = token.read() "
+        "return first + second + third + consume(token) }\n",
+        "function good() -> Int64 { var pair = (1, 2) swap(pair.0, pair.1) "
+        "return pair.0 }\n",
+    };
+    static const struct {
+        const char *body;
+        const char *code;
+    } rejected[] = {
+        {"function bad(token: capability Token) -> Int64 effects { pure } { "
+            "let moved = token return token.read() }\n", "SOL-OWNERSHIP-001"},
+        {"function bad(f: function(Int64) -> Int64 effects { pure }, x: Int64) -> Int64 "
+            "effects { pure } { return f(f(x)) }\n", "SOL-OWNERSHIP-001"},
+        {"function bad(slot: Slot) -> Int64 effects { pure } { "
+            "let first = slot.callback() return first + slot.count }\n",
+            "SOL-OWNERSHIP-001"},
+        {"function bad(slot: Slot) -> Int64 { let moved = slot.callback "
+            "return slot.count }\n", "SOL-OWNERSHIP-001"},
+        {"function keep(f: function() -> Int64 effects { pure }) -> Int64 { return 0 }\n"
+            "function bad(f: function() -> Int64 effects { pure }) -> Int64 { var n = 0 "
+            "while n < 2 decreases { 2 - n } { n += keep(f) + 1 } return n }\n",
+            "SOL-OWNERSHIP-001"},
+        {"function bad(flag: Bool, token: capability Token) -> Int64 { "
+            "return match flag { true if consume(token) == 0 => 1 _ => 0 } }\n",
+            "SOL-OWNERSHIP-005"},
+        {"function bad(token: borrow capability Token) -> Int64 { "
+            "return consume(token) }\n", "SOL-OWNERSHIP-004"},
+        {"function bad() -> Int64 { var pair = (1, 2) swap(pair.0, pair.0) "
+            "return pair.0 }\n", "SOL-OWNERSHIP-002"},
+    };
+    TestCompilation compilation;
+    char source[2048];
+    for (size_t index = 0; index < sizeof(accepted) / sizeof(accepted[0]); ++index) {
+        int written = snprintf(source, sizeof(source), "module value_ok%zu\n%s%s",
+            index, prefix, accepted[index]);
+        CHECK(written > 0 && (size_t)written < sizeof(source));
+        CHECK(compile_ir(&compilation, source));
+        free_compilation(&compilation);
+    }
+    for (size_t index = 0; index < sizeof(rejected) / sizeof(rejected[0]); ++index) {
+        int written = snprintf(source, sizeof(source), "module value_bad%zu\n%s%s",
+            index, prefix, rejected[index].body);
+        CHECK(written > 0 && (size_t)written < sizeof(source));
+        CHECK(!compile_ir(&compilation, source));
+        CHECK(has_code(&compilation, rejected[index].code));
+        free_compilation(&compilation);
+    }
+}
+
 static void test_exhaustive_validation_domains(void) {
     TestCompilation compilation;
     bool compiled = compile_ir(&compilation,
@@ -2430,11 +2422,11 @@ static void test_exhaustive_validation_domains(void) {
         "{ let text = \"metadata\" let unit = () 1 "
         "return handle service.read<source> with mock { source.read() } }\n"
         "function cover(flag: Bool) -> Int64 effects { panic } { var value = 1 "
-        "var pending: Int64 pending = 0 let fixed = 4 modify fixed { fixed += 1 } "
+        "var pending: Int64 = 0 pending = 1 var fixed = 4 fixed += 1 "
         "value = identity(-value + 2) let pair = Pair { left = value, right = 3 } "
         "let selected = if true { pair.left } else { 0 } "
+        "{ let scoped = selected } "
         "let tuple = (selected, flag,) let tuple_item = tuple.0 "
-        "region scratch { let scoped = selected } "
         "return match Choice<Int64>.yes(selected) { yes(item) => item _ => 0 } }\n"
         "function raising(value: Int64) -> Int64 effects { fails<Bool> } "
         "{ if value < 0 { fail false } return value }\n"
@@ -2449,7 +2441,7 @@ static void test_exhaustive_validation_domains(void) {
             "{ continue } loop { break } }\n"
         "function terminating(message: Text, flag: Bool) -> () effects { panic } "
             "{ require flag else { panic \"required\" } panic message "
-            "unreachable because { flag == false } }\n");
+            "unreachable }\n");
     CHECK(compiled);
     if (!compiled) {
         sol_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
@@ -2551,33 +2543,17 @@ static void test_exhaustive_validation_domains(void) {
         (place) = saved_value; \
     } while (0)
 
-    SolIrStatement *declaration = NULL;
     SolIrStatement *compound = NULL;
-    SolIrStatement *modify = NULL;
     for (size_t index = 0; index < compilation.ir.statement_count; ++index) {
         SolIrStatement *statement = &compilation.ir.statements[index];
-        if (statement->kind == SOL_IR_STATEMENT_DECLARE) declaration = statement;
         if (statement->kind == SOL_IR_STATEMENT_ASSIGNMENT
             && statement->operator_kind != SOL_TOKEN_EQUAL) compound = statement;
-        if (statement->kind == SOL_IR_STATEMENT_MODIFY) modify = statement;
     }
-    CHECK(declaration != NULL && compound != NULL && modify != NULL);
-    if (declaration != NULL) {
-        CHECK_REJECTED_MUTATION(declaration->expression, SolIrExpressionId, 0);
-        CHECK_REJECTED_MUTATION(declaration->operator_kind, SolTokenKind,
-            SOL_TOKEN_EQUAL);
-    }
+    CHECK(compound != NULL);
     if (compound != NULL) {
         CHECK_REJECTED_MUTATION(compound->operator_kind, SolTokenKind,
             SOL_TOKEN_EQUAL_EQUAL);
         CHECK_REJECTED_MUTATION(compound->local, SolIrLocalId, 0);
-    }
-    if (modify != NULL) {
-        CHECK_REJECTED_MUTATION(modify->operator_kind, SolTokenKind,
-            SOL_TOKEN_EQUAL);
-        CHECK_REJECTED_MUTATION(modify->local, SolIrLocalId, 0);
-        CHECK_REJECTED_MUTATION(modify->expression, SolIrExpressionId,
-            modify->target);
     }
 
     if (integer != SOL_IR_NONE) {
@@ -2816,12 +2792,12 @@ static void test_loop_ir_and_ownership(void) {
         "module loop_ir\n"
         "function count() -> Int64 { var n = 0 while n < 3 decreases { 3 - n } "
             "{ n += 1 } return n }\n"
-        "function initialized() -> Int64 { var value: Int64 loop { value = 7 break } "
+        "function initialized() -> Int64 { var value = 0 loop { value = 7 break } "
             "return value }\n"
         "function nested() -> Int64 { var value = 0 loop { loop { break } "
             "value = 9 break } return value }\n"
         "function forever() -> Int64 effects { diverge } { loop {} }\n"
-        "function never_condition() -> Int64 effects { diverge } { var value: Int64 "
+        "function never_condition() -> Int64 effects { diverge } { var value = 0 "
             "while { loop {} } {} return value }\n"));
     SolIrStatement *loop = NULL;
     SolIrStatement *while_statement = NULL;
@@ -2873,25 +2849,20 @@ static void test_loop_ir_and_ownership(void) {
     free_compilation(&compilation);
 
     CHECK(!compile_ir(&compilation,
-        "module zero_iteration\n"
-        "function bad(flag: Bool) -> Int64 { var value: Int64 "
-            "while flag decreases { 1 } { value = 1 } return value }\n"));
-    CHECK(has_code(&compilation, "SOL-INITIALIZATION-001"));
-    free_compilation(&compilation);
-
-    CHECK(!compile_ir(&compilation,
         "module loop_move\ncapability Token {}\n"
         "function bad(value: capability Token) -> Int64 effects { diverge } "
             "{ loop { let moved = value continue } }\n"));
     CHECK(has_code(&compilation, "SOL-OWNERSHIP-001"));
     free_compilation(&compilation);
 
-    CHECK(compile_ir(&compilation,
+    /* A moved local never gets a value again, not even its own. */
+    CHECK(!compile_ir(&compilation,
         "module loop_restore\ncapability Token {}\n"
         "function keep(value: capability Token) -> capability Token "
             "authority { result derives_from value } { var slot = value "
             "loop decreases { 1 } { slot = slot if true { break } else { continue } } "
             "return slot }\n"));
+    CHECK(has_code(&compilation, "SOL-OWNERSHIP-001"));
     free_compilation(&compilation);
 }
 
@@ -3100,11 +3071,11 @@ static void test_terminating_statement_ir(void) {
             "{ panic message }\n"
         "function impossible(flag: Bool) -> () "
             "{ while flag invariant { flag } { break } "
-            "unreachable because { flag == false } }\n"
+            "unreachable }\n"
         "function guarded(flag: Bool) -> Int64 effects { panic } "
             "{ require flag else { panic \"required\" } return 1 }\n"
         "function contracted(flag: Bool) -> () requires { flag } "
-            "{ unreachable because { flag == false } }\n";
+            "{ unreachable }\n";
     TestCompilation compilation;
     TestCompilation repeated;
     bool compiled = compile_ir(&compilation, source);
@@ -3120,7 +3091,6 @@ static void test_terminating_statement_ir(void) {
         return;
     }
     CHECK(ir_equal(&compilation.ir, &repeated.ir));
-    CHECK(compilation.ir.unreachable_obligation_count == 2);
     size_t panic_count = 0;
     size_t unreachable_count = 0;
     size_t require_count = 0;
@@ -3131,56 +3101,13 @@ static void test_terminating_statement_ir(void) {
         if (statement->kind == SOL_IR_STATEMENT_UNREACHABLE) {
             ++unreachable_count;
             CHECK(statement->expression == SOL_IR_NONE);
-            CHECK(statement->unreachable_obligations.count == 1);
         }
     }
     CHECK(panic_count == 2 && unreachable_count == 2 && require_count == 1);
-    for (size_t index = 0;
-        index < compilation.ir.unreachable_obligation_count; ++index) {
-        const SolIrUnreachableObligation *obligation
-            = &compilation.ir.unreachable_obligations[index];
-        CHECK(obligation->id == index);
-        CHECK(obligation->statement < compilation.ir.statement_count);
-        CHECK(obligation->callable < compilation.ir.callable_count);
-        CHECK(obligation->proof < compilation.ir.expression_count);
-        CHECK(compilation.ir.types[obligation->proof_type].kind
-            == SOL_IR_TYPE_BOOL);
-    }
-    size_t unreachable_capacity
-        = compilation.contracts.unreachable_obligation_capacity;
-    compilation.contracts.unreachable_obligation_capacity = 0;
-    CHECK(lower_rejected(&compilation));
-    compilation.contracts.unreachable_obligation_capacity = unreachable_capacity;
-    SolUnreachableObligation *semantic_unreachable
-        = compilation.contracts.unreachable_obligations;
-    compilation.contracts.unreachable_obligations = NULL;
-    CHECK(lower_rejected(&compilation));
-    compilation.contracts.unreachable_obligations = semantic_unreachable;
     free_frontend(&compilation);
     CHECK(sol_ir_validate(&compilation.ir, NULL));
 
-    if (compilation.ir.unreachable_obligation_count == 2) {
-        SolIrUnreachableObligation first = compilation.ir.unreachable_obligations[0];
-        SolIrUnreachableObligation second = compilation.ir.unreachable_obligations[1];
-        SolIrSlice first_slice
-            = compilation.ir.statements[first.statement].unreachable_obligations;
-        SolIrSlice second_slice
-            = compilation.ir.statements[second.statement].unreachable_obligations;
-        compilation.ir.unreachable_obligations[0] = second;
-        compilation.ir.unreachable_obligations[0].id = 0;
-        compilation.ir.unreachable_obligations[1] = first;
-        compilation.ir.unreachable_obligations[1].id = 1;
-        compilation.ir.statements[first.statement].unreachable_obligations.offset = 1;
-        compilation.ir.statements[second.statement].unreachable_obligations.offset = 0;
-        CHECK(!sol_ir_validate(&compilation.ir, NULL));
-        compilation.ir.unreachable_obligations[0] = first;
-        compilation.ir.unreachable_obligations[1] = second;
-        compilation.ir.statements[first.statement].unreachable_obligations = first_slice;
-        compilation.ir.statements[second.statement].unreachable_obligations = second_slice;
-    }
-
-    SolIrUnreachableObligation *obligation
-        = &compilation.ir.unreachable_obligations[0];
+    SolIrStatement *unreachable_statement = NULL;
     SolIrStatement *panic_statement = NULL;
     SolIrStatement *require_statement = NULL;
     for (size_t index = 0; index < compilation.ir.statement_count; ++index) {
@@ -3191,8 +3118,12 @@ static void test_terminating_statement_ir(void) {
         if (compilation.ir.statements[index].kind == SOL_IR_STATEMENT_REQUIRE) {
             require_statement = &compilation.ir.statements[index];
         }
+        if (compilation.ir.statements[index].kind == SOL_IR_STATEMENT_UNREACHABLE) {
+            unreachable_statement = &compilation.ir.statements[index];
+        }
     }
-    CHECK(panic_statement != NULL && require_statement != NULL);
+    CHECK(panic_statement != NULL && require_statement != NULL
+        && unreachable_statement != NULL);
     if (panic_statement != NULL && require_statement != NULL) {
         SolIrExpressionId saved_expression = panic_statement->expression;
         panic_statement->expression = require_statement->condition;
@@ -3207,92 +3138,10 @@ static void test_terminating_statement_ir(void) {
         CHECK(!sol_ir_validate(&compilation.ir, NULL));
         require_statement->expression = saved_expression;
     }
-    size_t saved_id = obligation->id;
-    obligation->id = compilation.ir.unreachable_obligation_count;
-    CHECK(!sol_ir_validate(&compilation.ir, NULL));
-    obligation->id = saved_id;
-
-    SolIrStatement *owner = &compilation.ir.statements[obligation->statement];
-    owner->expression = obligation->proof;
-    CHECK(!sol_ir_validate(&compilation.ir, NULL));
-    owner->expression = SOL_IR_NONE;
-    SolIrSlice saved_slice = owner->unreachable_obligations;
-    owner->unreachable_obligations.count = 0;
-    CHECK(!sol_ir_validate(&compilation.ir, NULL));
-    owner->unreachable_obligations = saved_slice;
-
-    SolIrCallableId saved_callable = obligation->callable;
-    obligation->callable = (saved_callable + 1) % compilation.ir.callable_count;
-    CHECK(!sol_ir_validate(&compilation.ir, NULL));
-    obligation->callable = saved_callable;
-
-    SolIrExpressionId saved_proof = obligation->proof;
-    SolIrTypeId saved_type = obligation->proof_type;
-    SolSpan saved_span = obligation->span;
-    SolIrExpressionId runtime_bool = SOL_IR_NONE;
-    for (size_t index = 0; index < compilation.ir.statement_count; ++index) {
-        if (compilation.ir.statements[index].kind == SOL_IR_STATEMENT_REQUIRE) {
-            runtime_bool = compilation.ir.statements[index].condition;
-        }
-    }
-    CHECK(runtime_bool != SOL_IR_NONE);
-    if (runtime_bool != SOL_IR_NONE) {
-        obligation->proof = runtime_bool;
-        obligation->proof_type = compilation.ir.expressions[runtime_bool].type;
-        obligation->span = compilation.ir.expressions[runtime_bool].span;
+    if (unreachable_statement != NULL && require_statement != NULL) {
+        unreachable_statement->expression = require_statement->condition;
         CHECK(!sol_ir_validate(&compilation.ir, NULL));
-    }
-    obligation->proof = saved_proof;
-    obligation->proof_type = saved_type;
-    obligation->span = saved_span;
-
-    CHECK(compilation.ir.obligation_count != 0);
-    if (compilation.ir.obligation_count != 0) {
-        SolIrExpressionId predicate = compilation.ir.obligations[0].predicate;
-        SolIrCallableId contract_callable = compilation.ir.definitions[
-            compilation.ir.obligations[0].owner].callable;
-        SolIrUnreachableObligation *contract_proof = NULL;
-        for (size_t index = 0;
-            index < compilation.ir.unreachable_obligation_count; ++index) {
-            if (compilation.ir.unreachable_obligations[index].callable
-                == contract_callable) {
-                contract_proof = &compilation.ir.unreachable_obligations[index];
-            }
-        }
-        CHECK(contract_proof != NULL);
-        SolIrExpressionId contract_saved_proof = contract_proof->proof;
-        SolIrTypeId contract_saved_type = contract_proof->proof_type;
-        SolSpan contract_saved_span = contract_proof->span;
-        contract_proof->proof = predicate;
-        contract_proof->proof_type = compilation.ir.expressions[predicate].type;
-        contract_proof->span = compilation.ir.expressions[predicate].span;
-        CHECK(!sol_ir_validate(&compilation.ir, NULL));
-        contract_proof->proof = contract_saved_proof;
-        contract_proof->proof_type = contract_saved_type;
-        contract_proof->span = contract_saved_span;
-    }
-    CHECK(compilation.ir.loop_obligation_count != 0);
-    if (compilation.ir.loop_obligation_count != 0) {
-        const SolIrLoopObligation *loop = &compilation.ir.loop_obligations[0];
-        SolIrUnreachableObligation *loop_proof = NULL;
-        for (size_t index = 0;
-            index < compilation.ir.unreachable_obligation_count; ++index) {
-            if (compilation.ir.unreachable_obligations[index].callable
-                == loop->callable) {
-                loop_proof = &compilation.ir.unreachable_obligations[index];
-            }
-        }
-        CHECK(loop_proof != NULL);
-        SolIrExpressionId loop_saved_proof = loop_proof->proof;
-        SolIrTypeId loop_saved_type = loop_proof->proof_type;
-        SolSpan loop_saved_span = loop_proof->span;
-        loop_proof->proof = loop->expression;
-        loop_proof->proof_type = loop->expression_type;
-        loop_proof->span = loop->span;
-        CHECK(!sol_ir_validate(&compilation.ir, NULL));
-        loop_proof->proof = loop_saved_proof;
-        loop_proof->proof_type = loop_saved_type;
-        loop_proof->span = loop_saved_span;
+        unreachable_statement->expression = SOL_IR_NONE;
     }
     CHECK(sol_ir_validate(&compilation.ir, NULL));
     sol_ir_free(&compilation.ir);
@@ -3519,7 +3368,7 @@ static void test_tuple_ir_ownership_and_validation(void) {
         "function nested(value: ((Int64, Bool), Text)) -> Bool "
         "{ return value.0.1 }\n"
         "function partial(value: (capability Token, Int64)) -> Int64 { "
-        "let moved = value.0 return value.1 }\n"
+        "let data = value.1 return value.1 + data }\n"
         "function authority(token: capability Token) -> Int64 "
             "effects { token.read<token> } { let pair = (token, 1) "
             "return pair.0.read() }\n"));
@@ -3591,10 +3440,16 @@ static void test_tuple_ir_ownership_and_validation(void) {
     free_compilation(&compilation);
 
     CHECK(!compile_ir(&compilation,
-        "module tuple_partial_bad\n"
-        "function bad<T>(value: (T, Int64)) -> Int64 { "
-        "let moved = value.0 let whole = value return whole.1 }\n"));
+        "module tuple_partial_bad\ncapability Token {}\n"
+        "function bad(value: (capability Token, Int64)) -> Int64 { "
+        "let moved = value.0 return value.1 }\n"));
     CHECK(has_code(&compilation, "SOL-OWNERSHIP-001"));
+    free_compilation(&compilation);
+
+    CHECK(compile_ir(&compilation,
+        "module tuple_generic_copy\n"
+        "function good<T>(value: (T, Int64)) -> Int64 { "
+        "let copied = value.0 let whole = value return whole.1 }\n"));
     free_compilation(&compilation);
 }
 
@@ -3622,7 +3477,7 @@ static void test_recursive_pattern_ir_and_guards(void) {
         "function propagate(value: Bool) -> Bool effects { fails<Bool> } { "
         "return try raise(value) }\n"
         "function imperative(flag: Bool) -> Bool { return if flag { "
-        "var changed: Bool changed = false changed = true changed } else { false } }\n");
+        "var changed = false changed = true changed } else { false } }\n");
     if (!compiled) sol_diagnostics_render_human(stderr, &compilation.source,
         &compilation.diagnostics);
     CHECK(compiled);
@@ -3719,8 +3574,7 @@ static void test_recursive_pattern_ir_and_guards(void) {
                     SolIrStatementKind kind = compilation.ir.statements[
                         compilation.ir.statement_ids[
                             candidate->as.block.statements.offset + statement]].kind;
-                    if (kind == SOL_IR_STATEMENT_ASSIGNMENT
-                        || kind == SOL_IR_STATEMENT_DECLARE) imperative = index;
+                    if (kind == SOL_IR_STATEMENT_ASSIGNMENT) imperative = index;
                 }
             }
         }
@@ -3782,22 +3636,27 @@ static void test_recursive_pattern_ir_and_guards(void) {
     sol_ir_free(&compilation.ir);
     sol_diagnostics_free(&compilation.diagnostics);
 
-    CHECK(!compile_ir(&compilation,
-        "module guard_move\n"
-        /* A generic record is move-only while its type argument is unknown. */
-        "record Box<T> { value: T }\n"
-        "enum Hold<T> { one(item: Box<T>) }\n"
-        "function consume<T>(value: Box<T>, result: Bool) -> Bool { return result }\n"
-        "function bad<T>(value: Hold<T>) -> Int64 { return match value { "
-        "one(item) if consume(item, true) => 1 one(_) => 0 } }\n"
-        "function outer_true<T>(value: Hold<T>, box: Box<T>) -> Bool { "
+    static const char *const guard_moves[] = {
+        "function outer_true(value: Hold, box: Box) -> Bool { "
         "return match value { one(_) if consume(box, true) => consume(box, true) "
-        "one(_) => false } }\n"
-        "function outer_false<T>(value: Hold<T>, box: Box<T>) -> Bool { "
+        "one(_) => false } }\n",
+        "function outer_false(value: Hold, box: Box) -> Bool { "
         "return match value { one(_) if consume(box, false) => true "
-        "one(_) => consume(box, true) } }\n"));
-    CHECK(has_code(&compilation, "SOL-OWNERSHIP-005"));
-    free_compilation(&compilation);
+        "one(_) => consume(box, true) } }\n",
+    };
+    for (size_t index = 0; index < sizeof(guard_moves) / sizeof(guard_moves[0]); ++index) {
+        char source[1024];
+        int written = snprintf(source, sizeof(source),
+            "module guard_move\ncapability Token {}\n"
+            "record Box { value: capability Token }\n"
+            "enum Hold { one(item: Box) }\n"
+            "function consume(value: Box, result: Bool) -> Bool { return result }\n%s",
+            guard_moves[index]);
+        CHECK(written > 0 && (size_t)written < sizeof(source));
+        CHECK(!compile_ir(&compilation, source));
+        CHECK(has_code(&compilation, "SOL-OWNERSHIP-005"));
+        free_compilation(&compilation);
+    }
 
     CHECK(compile_ir(&compilation,
         "module forged_coverage\n"
@@ -3821,12 +3680,14 @@ static void test_recursive_pattern_ir_and_guards(void) {
 static void test_recursive_uninhabited_ir_coverage(void) {
     static const char source[] =
         "module recursive_uninhabited_ir\n"
-        "enum Loop { next(value: Loop) }\n"
-        "enum First { second(value: Second) }\n"
+        "enum Never {}\n"
+        "enum Loop { stop(never: Never), next(value: Loop) }\n"
+        "enum First { stop(never: Never), second(value: Second) }\n"
         "enum Second { first(value: First) }\n"
         "record Holder { value: Nested }\n"
-        "enum Nested { tuple(value: (Nested, Bool)), boxed(value: Holder) }\n"
-        "enum Generic<T> { next(value: Generic<T>) }\n"
+        "enum Nested { stop(never: Never), tuple(value: (Nested, Bool)), "
+            "boxed(value: Holder) }\n"
+        "enum Generic<T> { stop(never: Never), next(value: Generic<T>) }\n"
         "enum List { nil, cons(value: List) }\n"
         "function direct(value: Loop) -> Int64 { return match value {} }\n"
         "function mutual(value: First) -> Int64 { return match value {} }\n"
@@ -3850,7 +3711,8 @@ static void test_recursive_uninhabited_ir_coverage(void) {
 
     CHECK(compile_ir(&compilation,
         "module malformed_recursive_coverage\n"
-        "enum Loop { next(value: Loop) }\n"
+        "enum Never {}\n"
+        "enum Loop { stop(never: Never), next(value: Loop) }\n"
         "function direct(value: Loop) -> Int64 { return match value {} }\n"
         "function boolean(value: Bool) -> Bool { return value }\n"));
     SolIrTypeId bool_type = SOL_IR_NONE;
@@ -3931,57 +3793,6 @@ static void test_entrypoint_metadata_validation(void) {
     free_compilation(&compilation);
 }
 
-static void test_forged_callable_restore_authority_components(void) {
-    TestCompilation compilation;
-    CHECK(compile_ir(&compilation,
-        "module forged_callable_restore_authority\n"
-        "capability Token {}\n"
-        "record Plain {}\n"
-        "record Carries { token: capability Token }\n"
-        "enum Choice { empty, token(value: capability Token) }\n"
-        "type Wrapped = distinct Int64\n"
-        "type Positive = refined Int64 where self > 0\n"
-        "record Slot { callback: function() -> Int64 effects { pure } }\n"
-        "function restore(callback: function() -> Int64 effects { pure }) -> () effects { pure } "
-        "{ var slot = Slot { callback = callback } let saved = slot.callback slot.callback = saved }\n"));
-    SolIrType *signature = NULL;
-    for (size_t i = 0; i < compilation.ir.type_count; ++i) {
-        SolIrType *candidate = &compilation.ir.types[i];
-        if (candidate->kind == SOL_IR_TYPE_FUNCTION && candidate->parameter_count == 0
-            && candidate->result < compilation.ir.type_count
-            && compilation.ir.types[candidate->result].kind == SOL_IR_TYPE_INT64) {
-            signature = candidate;
-            break;
-        }
-    }
-    CHECK(signature != NULL);
-    if (signature != NULL) {
-        SolIrTypeId saved = signature->result;
-        const SolIrDefinitionKind forbidden[] = {
-            SOL_IR_DEFINITION_RECORD, SOL_IR_DEFINITION_ENUM,
-            SOL_IR_DEFINITION_DISTINCT, SOL_IR_DEFINITION_REFINED,
-            SOL_IR_DEFINITION_CAPABILITY,
-        };
-        for (size_t kind = 0; kind < sizeof(forbidden) / sizeof(forbidden[0]); ++kind) {
-            bool tested = false;
-            for (size_t type = 0; type < compilation.ir.type_count; ++type) {
-                const SolIrType *candidate = &compilation.ir.types[type];
-                if (candidate->kind != SOL_IR_TYPE_NOMINAL
-                    || candidate->definition >= compilation.ir.definition_count
-                    || compilation.ir.definitions[candidate->definition].kind != forbidden[kind])
-                    continue;
-                signature->result = type;
-                CHECK(!sol_ir_validate(&compilation.ir, NULL));
-                tested = true;
-            }
-            CHECK(tested);
-        }
-        signature->result = saved;
-        CHECK(sol_ir_validate(&compilation.ir, NULL));
-    }
-    free_compilation(&compilation);
-}
-
 int main(void) {
     test_geometric_growth();
     test_complete_ir_and_lifetime();
@@ -3997,11 +3808,12 @@ int main(void) {
     test_release_gate_domains();
     test_exact_member_table_ownership();
     test_affine_ownership();
-    test_region_cleanup_metadata();
+    test_block_cleanup_metadata();
     test_mutable_assignment_ir_and_ownership();
-    test_initialization_modify_and_compound_ir();
+    test_typed_var_and_compound_ir();
     test_place_representation_and_validation();
     test_projected_ownership();
+    test_value_semantics_ownership();
     test_exhaustive_validation_domains();
     test_loop_ir_and_ownership();
     test_loop_obligation_ir();
@@ -4011,7 +3823,6 @@ int main(void) {
     test_recursive_pattern_ir_and_guards();
     test_recursive_uninhabited_ir_coverage();
     test_entrypoint_metadata_validation();
-    test_forged_callable_restore_authority_components();
     if (failures != 0) fprintf(stderr, "%d IR test failure(s)\n", failures);
     return failures == 0 ? 0 : 1;
 }

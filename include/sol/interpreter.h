@@ -65,11 +65,6 @@ struct SolInterpreterValue {
     } as;
 };
 
-typedef enum {
-    SOL_INTERPRETER_CONTRACTS_IGNORE,
-    SOL_INTERPRETER_CONTRACTS_CHECK,
-} SolInterpreterContractPolicy;
-
 typedef struct {
     size_t steps;
     size_t call_depth;
@@ -78,19 +73,12 @@ typedef struct {
     size_t host_calls;
 } SolInterpreterLimits;
 
-/* Unstable synchronous, infallible cleanup observation hook for tests/tools. */
-typedef void (*SolInterpreterCleanupObserver)(
-    void *context,
-    SolIrLocalId local,
-    size_t ordinal
-);
-
 typedef enum {
     SOL_INTERPRETER_OK,
     SOL_INTERPRETER_INVALID_REQUEST,
     SOL_INTERPRETER_INVALID_IR,
-    SOL_INTERPRETER_UNSUPPORTED_CONTRACT_POLICY,
-    SOL_INTERPRETER_TYPE_INVARIANT,
+    /* The numbers are part of `sol.test-results`; 3 is retired. */
+    SOL_INTERPRETER_TYPE_INVARIANT = 4,
     SOL_INTERPRETER_UNBOUND_OPERATION,
     SOL_INTERPRETER_HOST_ERROR,
     SOL_INTERPRETER_INTEGER_OVERFLOW,
@@ -185,13 +173,10 @@ typedef struct SolInterpreterRequest {
     const SolIrTypeId *type_arguments;
     size_t type_argument_count;
     SolInterpreterEvidence evidence;
-    SolInterpreterContractPolicy contracts;
     SolInterpreterLimits limits;
     SolInterpreterHostOperation host_operation;
     SolInterpreterHostAllows host_allows;
     void *host_context;
-    SolInterpreterCleanupObserver cleanup_observer;
-    void *cleanup_context;
     /* Required to select a TEST callable; forbidden for ordinary functions. */
     bool test_entry;
     /* Optional C stack budget in bytes for the interpreter's own recursion,
@@ -206,7 +191,6 @@ typedef struct SolInterpreterResult {
     SolInterpreterValue value;
     SolInterpreterDiagnostic diagnostic;
     SolInterpreterLimits used;
-    size_t cleanup_actions;
 } SolInterpreterResult;
 
 void sol_interpreter_value_init(SolInterpreterValue *value);

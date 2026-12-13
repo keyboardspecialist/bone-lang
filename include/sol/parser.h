@@ -40,7 +40,6 @@ typedef struct {
     SolTypeId return_type_id;
     SolFieldId first_field;
     SolVariantId first_variant;
-    bool is_open;
     SolEffectId first_effect;
     bool has_effect_clause;
     SolContractClauseId first_contract;
@@ -61,7 +60,6 @@ typedef struct {
 
 typedef struct {
     SolSpan module_name;
-    unsigned int edition;
     /*
      * The last prelude_item_count items are the standard prelude's
      * (sol/prelude.h), declared in module prelude_module_name. Zero for a tree
@@ -132,6 +130,15 @@ typedef struct {
     SolContractCondition *contract_conditions;
     size_t contract_condition_count;
     size_t contract_condition_capacity;
+    /*
+     * Token indices of the closing delimiters of the comma-separated lists
+     * whose canonical form ends with a trailing comma when the list spans
+     * lines. They index the token sequence this tree was parsed from, so the
+     * package loader does not carry them into a merged tree.
+     */
+    size_t *list_ends;
+    size_t list_end_count;
+    size_t list_end_capacity;
 } SolSyntaxTree;
 
 void sol_syntax_tree_init(SolSyntaxTree *tree);

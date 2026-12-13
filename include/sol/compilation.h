@@ -334,7 +334,7 @@ bool sol_validated_ir_entrypoint_admit(
 );
 /*
  * Preflights all declared authority before invoking the entrypoint. Only the
- * request's contracts and limits fields are read.
+ * request's limits and stack_bytes fields are read.
  */
 bool sol_validated_ir_interpret_entrypoint(
     const SolValidatedIr *validated,
@@ -355,11 +355,6 @@ bool sol_validated_ir_interpret(
     const SolValidatedIr *validated,
     const SolInterpreterRequest *request,
     SolInterpreterResult *result
-);
-bool sol_validated_ir_effects_render(
-    FILE *stream,
-    const SolValidatedIr *validated,
-    bool json
 );
 void sol_validated_ir_free(SolValidatedIr *validated);
 

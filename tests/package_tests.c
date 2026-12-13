@@ -242,10 +242,10 @@ static void test_type_declaration_relocation(void) {
         "function prior() -> () { loop invariant { true } decreases { 1 } { break } }\n"));
     CHECK(write_text_file(second_path,
         "module second\nfunction seed(value: Int64) -> Int64 "
-        "{ var pending: Int64 var copy = value modify copy { copy += 1 } "
+        "{ var pending: Int64 = 0 var copy = value copy += 1 "
         "while copy < 3 invariant { copy >= 0, copy <= 3 } decreases { 3 - copy } "
         "{ copy += 1 continue } loop invariant { copy >= 0 } { break } "
-        "region scratch { let observed = copy } return copy }\n"));
+        "{ let observed = copy } return copy }\n"));
 
     SolPackage package;
     SolDiagnostics diagnostics;
@@ -256,24 +256,6 @@ static void test_type_declaration_relocation(void) {
     CHECK(!sol_diagnostics_has_errors(&diagnostics));
     CHECK(package.file_count == 2);
     CHECK(package.syntax.item_count == 3 + package.syntax.prelude_item_count);
-    if (package.syntax.item_count >= 3) {
-        SolExprId body = package.syntax.items[2].body;
-        CHECK(body < package.syntax.expression_count);
-        if (body < package.syntax.expression_count) {
-            SolStatementId region = package.syntax.expressions[body].as.block.first_statement;
-            while (region < package.syntax.statement_count
-                && package.syntax.statements[region].kind != SOL_STATEMENT_REGION) {
-                region = package.syntax.statements[region].next;
-            }
-            CHECK(region < package.syntax.statement_count);
-            if (region < package.syntax.statement_count) {
-                CHECK(package.syntax.statements[region].kind == SOL_STATEMENT_REGION);
-                CHECK(span_text_equal(&package.source,
-                    package.syntax.statements[region].as.region_statement.label,
-                    "scratch"));
-            }
-        }
-    }
     if (package.syntax.item_count == 3) {
         const SolSyntaxItem *type = &package.syntax.items[0];
         CHECK(type->kind == SOL_ITEM_TYPE);
@@ -293,7 +275,6 @@ static void test_type_declaration_relocation(void) {
     CHECK(sol_syntax_contracts_validate(&package.source, &package.syntax));
     size_t typed_vars = 0;
     size_t compound_assignments = 0;
-    size_t modifies = 0;
     size_t loops = 0;
     size_t whiles = 0;
     size_t exits = 0;
@@ -302,17 +283,13 @@ static void test_type_declaration_relocation(void) {
         if (statement->kind == SOL_STATEMENT_VAR
             && statement->as.let_statement.type_id != SOL_AST_NONE) {
             ++typed_vars;
-            CHECK(statement->as.let_statement.value == SOL_AST_NONE);
+            CHECK(statement->as.let_statement.value < package.syntax.expression_count);
             CHECK(statement->as.let_statement.type_id < package.syntax.type_count);
             CHECK(span_text_equal(&package.source,
                 statement->as.let_statement.name, "pending"));
         } else if (statement->kind == SOL_STATEMENT_ASSIGNMENT
             && statement->as.assignment.operator_kind == SOL_TOKEN_PLUS_EQUAL) {
             ++compound_assignments;
-        } else if (statement->kind == SOL_STATEMENT_MODIFY) {
-            ++modifies;
-            CHECK(statement->as.modify.target < package.syntax.expression_count);
-            CHECK(statement->as.modify.body < package.syntax.expression_count);
         } else if (statement->kind == SOL_STATEMENT_LOOP
             || statement->kind == SOL_STATEMENT_WHILE) {
             loops += statement->kind == SOL_STATEMENT_LOOP;
@@ -343,7 +320,6 @@ static void test_type_declaration_relocation(void) {
     }
     CHECK(typed_vars == 1);
     CHECK(compound_assignments == 2);
-    CHECK(modifies == 1);
     CHECK(loops == 2);
     CHECK(whiles == 1);
     CHECK(exits == 3);
@@ -513,14 +489,7 @@ static void test_composite_relocation(void) {
             CHECK(statement->as.panic_statement.message < package.syntax.expression_count);
         } else if (statement->kind == SOL_STATEMENT_UNREACHABLE) {
             ++relocated_unreachable;
-            CHECK(statement->as.unreachable_statement.proof >= seed.syntax.expression_count);
-            CHECK(statement->as.unreachable_statement.proof
-                < package.syntax.expression_count);
-            CHECK(statement->as.unreachable_statement.because_span.start
-                >= package.files[1].aggregate_start);
-            CHECK(span_text_equal(&package.source,
-                statement->as.unreachable_statement.because_span,
-                "because { selected == local }"));
+            CHECK(span_text_equal(&package.source, statement->span, "unreachable"));
         } else if (statement->kind == SOL_STATEMENT_REQUIRE) {
             ++relocated_requires;
             CHECK(statement->as.require_statement.condition

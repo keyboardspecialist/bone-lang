@@ -176,7 +176,7 @@ The words MUST, MUST NOT, SHOULD and MAY have their usual normative meaning. Eve
     ([Implemented], [The compiler accepts it, the reference interpreter executes it, and the WebAssembly backend compiles it with the same observable behavior (the program corpus checks this). Exceptions are stated where they apply.]),
     ([Agreed, not yet implemented], [The design is decided and written here; the implementation is in progress. No feature has this status at present.]),
     ([Planned], [The intent is decided; the syntax and details are not. This document says what is intended and does not invent syntax.]),
-    ([Scheduled for removal], [The current compiler accepts it, but it is not part of the language. Appendix B lists every such feature with what replaces it.]),
+    ([Scheduled for removal], [The current compiler accepts it, but it is not part of the language. Only exact `handle … with` handlers have this status; Appendix B says what replaces them.]),
     ([Later], [Not designed and not planned for now. Chapter 12 lists these with what each waits on.]),
   ),
 )
@@ -332,7 +332,7 @@ A source file is UTF-8 text with the extension `.sol`. It begins with a `module`
 
 == Canonical form <canonical>
 
-`sol fmt` produces the one canonical spelling of a file: four-space indentation, normalized spacing around operators and delimiters, LF line endings, one final newline, and collapsed runs of blank lines. It keeps tokens, comments, declaration order and deliberate line breaks, and it never rewrites a file that does not parse. `sol fmt --check` reports files that are not canonical; `--stdout` prints one formatted file. Canonical text is what declaration fingerprints are computed from (Chapter 11), so formatting never changes a fingerprint. Multiline lists of fields, variants, parameters and arguments end with a trailing comma; single-line lists do not.
+`sol fmt` produces the one canonical spelling of a file: four-space indentation, normalized spacing around operators and delimiters, LF line endings, one final newline, and collapsed runs of blank lines. It keeps tokens, comments, declaration order and deliberate line breaks, and it never rewrites a file that does not parse. `sol fmt --check` reports files that are not canonical; `--stdout` prints one formatted file. Canonical text is what declaration fingerprints are computed from (Chapter 11), so formatting never changes a fingerprint. A list is _multi-line_ when a line break separates its last item from its closing delimiter. A multi-line list ends with exactly one trailing comma, directly after its last item and before any comment; any other list has none, and an empty list never has one. The rule applies to the fields of records, the variants and payload fields of enums, parameters, arguments, the fields of record literals and record patterns, tuple expressions, types and patterns, variant sub-patterns, type parameters and type arguments. Effect rows, contract conditions, `fails` lines and `match` and `recover` arms are left as written, since there a comma is an alternative to a newline. `sol fmt` adds and removes commas by this rule; it never moves line breaks.
 
 == Declarations
 
@@ -383,13 +383,9 @@ public function size_area(size: Size) -> Int64 effects { pure } {
 }
 ```)
 
-Arguments are positional or named. Named arguments MUST be written in declaration order, so that the written order is the evaluation order.
+Arguments are positional or named. Named arguments MUST be written in declaration order, so that the written order is the evaluation order (`SOL-TYPE-030` otherwise). The rule applies to calls of functions, capability operations and trait methods and to enum variant payloads.
 
-#status("SCHEDULED FOR REMOVAL", [The current compiler accepts named arguments in any order and evaluates them in declaration order, which can make the written order differ from the order of effects.])
-
-*Method calls.* `value.name(arguments)` calls a trait method on `value` (@traits). A dot call on an ordinary function whose first parameter is `self` of a type declared in the same module is planned.
-
-#status("SCHEDULED FOR REMOVAL", [The current compiler parses declarations of the form `function Type.name(self: Type, …)`, but they cannot be called with a dot, and calling them as `Type.name(…)` stops the compiler with an internal error. The form will be removed in favor of the planned dot call on ordinary functions.])
+*Method calls.* `value.name(arguments)` calls a trait method on `value` (@traits). A function's name is one identifier; there are no declarations of the form `function Type.name`. A dot call on an ordinary function whose first parameter is `self` of a type declared in the same module is planned.
 
 == Expressions and statements
 
@@ -417,11 +413,10 @@ Operators, from loosest to tightest binding: `||`; `&&`; the comparisons `== != 
   ([Files, modules, lexical rules, keywords, comments, doc comments, digit separators], [Implemented]),
   ([ASCII-only identifiers], [Implemented (the lexer rejects non-ASCII bytes outside literals and comments)]),
   ([`sol fmt` canonical spacing, indentation and line endings], [Implemented]),
-  ([Trailing-comma rule], [Planned: the formatter keeps commas as written]),
+  ([Trailing-comma rule], [Implemented]),
   ([Expressions, statements and operators above], [Implemented]),
-  ([Named arguments in declaration order only], [Planned; any order is scheduled for removal]),
+  ([Named arguments in declaration order only], [Implemented]),
   ([Dot call on ordinary functions], [Planned]),
-  ([`function Type.name` declarations], [Scheduled for removal]),
 ))
 
 = Types and data
@@ -444,9 +439,7 @@ Operators, from loosest to tightest binding: `||`; `&&`; the comparisons `== != 
 
 A record is a nominal product type with named fields. It is constructed with every field given, by name; `Point { x, y }` is shorthand for `Point { x = x, y = y }`. Fields are read with `.`. Records are values: copying a record copies its contents, and two records are equal when their fields are equal.
 
-A record MUST NOT contain itself, directly or through other records and tuples, since such a type has no finite values.
-
-#status("PLANNED", [The current compiler accepts a record that contains itself; it should reject it.])
+A record MUST NOT contain itself, directly or through other records, tuples, distinct types or generic types that store their argument, since such a type has no finite values (`SOL-TYPE-031`). The same holds for an enum none of whose variants avoids containing it. Recursion through an enum that has another variant is allowed: `enum List { nil, cons(head: Int64, tail: List) }`, or a field `next: Option<Node>`.
 
 == Enums <enums>
 
@@ -532,11 +525,9 @@ Records, enums, distinct and refined types, and functions may have type paramete
 
 A value of a generic record or enum may be written without type arguments: `Option.some(3)`, `Option.none`, `Box { value = 1 }`. Each type parameter is taken from the expected type when that is an instance of the same generic type; a parameter still unknown is fixed by the first field or payload argument, in source order, whose declared type mentions it; a parameter still unknown after that is an error (`SOL-TYPE-016`). The expected type comes from a `return` or a body's final expression, a declared parameter, field or payload type, the target of an assignment, an annotated `let name: Type = value`, the other operand of `==` or `!=`, the other branch of an `if`, or an earlier arm of a `match` or `recover`. So `let empty = Option.none` is an error and `let empty: Option<Int64> = Option.none` is not.
 
-*Type parameters range over data.* A type argument is a data type: a primitive, a record, an enum, a tuple, a distinct or refined type, or another type parameter. A capability type, or a type that contains a capability, is not a type argument. Generic code may therefore copy, compare and discard a value of type `T` like any other data.
+*Type parameters range over data.* A type argument is a data type: a primitive, a record, an enum, a tuple, a distinct or refined type, or another type parameter. A capability type, or a type that holds one, is not a type argument, whether written or inferred (`SOL-TYPE-032`). Neither is a function type, or a type that holds one, until function values become copyable with the data layer. Generic code may therefore copy, compare with `==` and `!=`, use more than once and discard a value of type `T` like any other data.
 
 Capabilities obey different laws --- each is a unique token of authority, tracked by the name that holds it --- so code that is generic over both could only carry a capability around, and doing so would hide the authority from the signature. A capability is held where its type says so: in a parameter, or in a field declared with a capability type. Abstraction over _which_ capability is the job of capability interfaces (@capabilities), and abstraction over what a callback may do is the job of the effect-row parameter.
-
-#status("SCHEDULED FOR REMOVAL", [The current compiler accepts a capability as a type argument, but an operation called through it is rejected because its authority can no longer be named, and it treats every value of a type parameter as move-only in case it is a capability. Both go when the ownership checker is reduced to value semantics. A value of a generic record or enum is already copyable when everything it holds is, under its type arguments (an `Option<Int64>` copies like an `Int64`); only a value whose type still mentions a type parameter is not.])
 
 #listing([A generic record and function.], ```sol
 module boxes
@@ -628,11 +619,11 @@ Parameters, results and the fields of records and enums always have declared typ
   ([`Int64`, `Bool`, `Text` literals and equality, `()`, never], [Implemented]),
   ([Text operations], [Planned (data layer)]),
   ([Records, enums, tuples, structural equality], [Implemented]),
-  ([Rejecting a record that contains itself], [Planned (bug)]),
+  ([Rejecting a record, or an enum with no base case, that contains itself], [Implemented]),
   ([Variant test], [Planned]),
   ([Distinct and refined types; checked construction], [Implemented]),
   ([Reading the underlying value; validating constructor], [Planned (data layer)]),
-  ([Generics, traits with one bound, static dispatch], [Implemented]),
+  ([Generics over data, traits with one bound, static dispatch], [Implemented]),
   ([Patterns, guards, exhaustiveness, zero-arm `match`], [Implemented]),
   ([`List<T>`, `Map<K, V>`, `for x in xs`], [Planned (data layer)]),
 ))
@@ -646,7 +637,7 @@ This is the language's rule for data:
 - *Data is copied.* Assigning a value, passing it, returning it or storing it in a record produces an independent copy. No two variables ever observe each other's changes.
 - *Aggregates are immutable.* A record, enum value, tuple or text never changes once built. "Changing a field" of a `var` record builds a new record and stores it in that variable.
 - *Mutation is local.* Only `var` bindings and `inout` parameters can be assigned, and only `inout` parameters carry a change back to the caller.
-- *Only capabilities and, for now, function values are move-only.* Passing one by value moves it; using it again afterward is an error. Function values become freely copyable with the data layer.
+- *Only capabilities and, for now, function values are move-only*, together with records, enums, tuples and distinct types that hold one in a field declared with such a type. Using a move-only value by value moves it out of its local, and any later use of that local is an error (`SOL-OWNERSHIP-001`). Moving a field or tuple element of capability or function type out of a local, including calling a function-valued field, moves the whole local: there are no partly moved values. Reading a data field before that copies it and moves nothing. A moved local cannot be given a value again, since no assignment replaces a capability or function value. Function values become freely copyable with the data layer.
 - *There is no memory management in the language.* There are no reference values, no lifetimes, no destructors and no user-visible allocation. The runtime owns memory; because aggregates are immutable it may share them freely, so a copy costs nothing observable.
 
 #listing([A copy is independent of the original.], ```sol
@@ -669,9 +660,7 @@ test "copies are independent" independent()
 
 == Bindings <bindings>
 
-`let` binds a name to a value for the rest of the block. `var` declares a mutable local, which MUST be initialized where it is declared. Expression-valued `if` and `match` initialize a binding in one step when the value depends on a condition.
-
-#status("SCHEDULED FOR REMOVAL", [The current compiler also accepts an uninitialized `var x: T` followed by assignments on every path, and a `modify x { … }` block that makes an immutable binding temporarily assignable. Both are replaced by an initialized `var`.])
+`let` binds a name to a value for the rest of the block. `var` declares a mutable local, which MUST be initialized where it is declared (`var x: T` alone is a syntax error). Expression-valued `if` and `match` initialize a binding in one step when the value depends on a condition.
 
 == Mutation
 
@@ -691,7 +680,7 @@ Record update --- a new record equal to an existing one except for the named fie
   ),
 )
 
-Two arguments of one call MUST NOT name overlapping places if either is `inout`: `swap(pair.0, pair.1)` is allowed, `swap(pair.0, pair.0)` is not. An `inout` parameter is visible in the callee's `ensures` clause with its final value, and `old(…)` gives its value on entry.
+Two arguments of one call MUST NOT name overlapping places if either is `inout` (`SOL-OWNERSHIP-002`): `swap(pair.0, pair.1)` is allowed, `swap(pair.0, pair.0)` is not. A capability or function value cannot be moved out of a `borrow` or `inout` parameter (`SOL-OWNERSHIP-004`), nor in a `match` or `recover` guard (`SOL-OWNERSHIP-005`). An `inout` parameter is visible in the callee's `ensures` clause with its final value, and `old(…)` gives its value on entry.
 
 #listing([`inout` and disjoint places.], ```sol
 module swapping
@@ -722,16 +711,13 @@ A marker at the call site that shows an argument is `inout` is planned; its synt
 
 #status-table((
   ([Copying, immutable aggregates, local mutation], [Implemented]),
-  ([Move-only capabilities and function values], [Implemented]),
+  ([Move-only capabilities and function values; no partial moves], [Implemented]),
   ([Function values usable more than once], [Planned (data layer)]),
   ([`let`, initialized `var`, place assignment, compound assignment], [Implemented]),
-  ([Uninitialized `var`, `modify` blocks], [Scheduled for removal]),
   ([`borrow` and `inout`; overlap checking], [Implemented]),
   ([Record update], [Planned]),
   ([Call-site marker for `inout`], [Planned]),
 ))
-
-The current ownership checker still performs analyses (partial moves, definite initialization, move-only treatment of generic values) that value semantics makes unnecessary. Reducing it to what `inout` overlap and capabilities need is scheduled with the removals.
 
 = Effects and capabilities
 
@@ -1119,7 +1105,7 @@ A defect stops the program with a structured runtime error that names its cause 
 
 - `panic "message"` stops with a message and adds `panic` to the function's row.
 - `require condition else { … }` continues when the condition holds; otherwise it runs the block, which MUST NOT complete normally (it ends with `return`, `fail`, `panic`, `break` or `continue`).
-- `unreachable` marks a point the author believes cannot be reached; reaching it is a runtime error.
+- `unreachable` marks a point the author believes cannot be reached. It has the never type and adds nothing to the function's row; reaching it is a runtime error.
 
 #listing([`require … else` and `panic`.], ```sol
 module defects
@@ -1134,8 +1120,6 @@ function sign(value: Int64) -> Int64 effects { pure } {
     return if value > 0 { 1 } else { 0 - 1 }
 }
 ```)
-
-#status("SCHEDULED FOR REMOVAL", [The current compiler requires `unreachable because { predicate }`. The predicate is type-checked but never evaluated or proved, so it is an untrustworthy claim; the language keeps plain `unreachable`, which the current compiler does not yet accept.])
 
 == Known gaps
 
@@ -1152,8 +1136,7 @@ A block that recovers from several calls at once; converting a refinement violat
   ([`fails<E>` on host-provided and handler-source operations], [Not supported (known gap)]),
   ([Prelude `Option<T>` enum], [Implemented]),
   ([`panic`, `require … else`, runtime errors as defects], [Implemented]),
-  ([Plain `unreachable`], [Planned]),
-  ([`unreachable because { … }`], [Scheduled for removal]),
+  ([`unreachable`], [Implemented]),
 ))
 
 = Contracts
@@ -1181,8 +1164,6 @@ Contracts are always checked at run time, in the interpreter and in WebAssembly,
 + The same applies around every capability operation, whether its body is Sol code or the host serves it.
 
 There is no mode in which accepted clauses are skipped. The one gap today is loop clauses (@loops), which are accepted but not yet checked.
-
-#status("SCHEDULED FOR REMOVAL", [The interpreter's C interface still has a policy that ignores callable contracts. No command uses it; it will be removed so that "runtime-checked" always means checked.])
 
 == Contracts on abstractions
 
@@ -1232,7 +1213,6 @@ None of these has settled syntax.
 #status-table((
   ([`requires`, `ensures`, `result`, `old`, purity rules], [Implemented]),
   ([Runtime checking in both back ends, always on], [Implemented]),
-  ([Contract-ignoring interpreter policy], [Scheduled for removal]),
   ([Contracts on capability operations], [Implemented]),
   ([Contracts on trait and interface members], [Planned]),
   ([`invariant`, `decreases` accepted and typed], [Implemented]),
@@ -1358,7 +1338,6 @@ The WebAssembly backend compiles the same typed representation the interpreter e
     ([`sol fmt`], [Format to the canonical form (@canonical).]),
     ([`sol contracts`, `sol diff`, `sol show`, `sol patch`, `sol merge`, `sol merge-file`], [Contract tooling (Chapter 11).]),
     ([`sol inspect`], [Print the checked program as JSON, as a debugging aid (@inspection).]),
-    ([`sol effects`], [Print each function's effect row and call sites. Scheduled for removal: effects are part of every signature in `sol contracts`.]),
   ),
 )
 
@@ -1368,7 +1347,6 @@ The WebAssembly backend compiles the same typed representation the interpreter e
   ([Host profile: console, arguments, configuration], [Implemented]),
   ([WebAssembly backend, `sol build`, `--wasm`, `-O`], [Implemented (optional build)]),
   ([Stable module interface], [Planned (packaging)]),
-  ([`sol effects`], [Scheduled for removal]),
 ))
 
 = Contract tooling <tooling>
@@ -1453,8 +1431,6 @@ Applying a patch verifies every base fingerprint, splices the operations into th
 
 `sol inspect` prints the checked program as JSON: syntax, resolved names, types, effects and contract obligations. It is a debugging aid, not an interface: its shape follows the compiler and may change in any version.
 
-#status("SCHEDULED FOR REMOVAL", [`sol inspect` output currently carries schema versions with documented compatibility rules. The versioning is being dropped.])
-
 Diagnostics have a stable code, a severity, a message and source locations, in human form or as JSON with `--diagnostic-format=json` (Appendix C).
 
 == Limits
@@ -1471,7 +1447,7 @@ Diagnostics have a stable code, a severity, a message and source locations, in h
   ([One declaration and its dependencies], [Planned]),
   ([`sol diff`, `sol show`, `sol patch`, `sol merge`, `sol merge-file`], [Implemented]),
   ([Running tests when applying a patch], [Planned]),
-  ([`sol inspect` as an unversioned debugging aid], [Implemented; versioning scheduled for removal]),
+  ([`sol inspect` as an unversioned debugging aid], [Implemented]),
   ([Diagnostic codes, human and JSON output], [Implemented]),
 ))
 
@@ -1519,7 +1495,7 @@ These are neither designed nor planned for now. Each line says what the item is 
 
 = Grammar
 
-The grammar of the language described here, as implemented. Forms scheduled for removal are not included. Terminals are in quotes; `NAME` is an identifier, `TEXT` a text literal, `INTEGER` an integer literal, `NL` a newline. In lists, commas and newlines both separate items.
+The grammar of the language described here, as implemented. Exact `handle … with` handlers, which are scheduled for removal, are not included. Terminals are in quotes; `NAME` is an identifier, `TEXT` a text literal, `INTEGER` an integer literal, `NL` a newline. In lists, commas and newlines both separate items.
 
 ```text
 file            := "module" path NL use* declaration*
@@ -1538,7 +1514,7 @@ enum            := "enum" NAME type_params? "{" (variant ("," variant)* ","?)? "
 variant         := NAME ("(" field_list? ")")?
 type_decl       := "type" NAME type_params? "="
                    ("distinct" type | "refined" type "where" expression)
-type_params     := "<" NAME ("," NAME)* ">"
+type_params     := "<" NAME ("," NAME)* ","? ">"
 
 trait           := "trait" NAME "{" signature* "}"
 implementation  := "implementation" NAME "for" type "{" (signature block)* "}"
@@ -1547,7 +1523,7 @@ capability      := "capability" NAME ("derives_from" NAME ":" "capability" NAME)
 
 function        := signature authority? contract* block
 signature       := "function" NAME fn_params? "(" param_list? ")" "->" type effects
-fn_params       := "<" fn_param ("," fn_param)* ">"
+fn_params       := "<" fn_param ("," fn_param)* ","? ">"
 fn_param        := NAME (":" NAME)? | "effects" NAME
 param_list      := param ("," param)* ","?
 param           := NAME ":" mode? type
@@ -1566,9 +1542,9 @@ test            := "test" TEXT expression
 
 type            := NAME type_args? | "(" ")" | "(" type ("," type)+ ","? ")"
                  | "capability" NAME
-                 | "function" "(" (type ("," type)*)? ")" "->" type
+                 | "function" "(" (type ("," type)* ","?)? ")" "->" type
                    ("effects" "{" (effect ("," effect)*)? "}" | "effects" NAME)
-type_args       := "<" type ("," type)* ">"
+type_args       := "<" type ("," type)* ","? ">"
 
 block           := "{" statement* expression? "}"
 statement       := "let" NAME (":" type)? "=" expression
@@ -1594,17 +1570,17 @@ expression      := literal | NAME | path | block | "(" expression ")"
                  | if_expr
                  | "match" expression "{" arm* "}"
                  | expression "." (NAME | INTEGER)
-                 | expression type_args? "(" (argument ("," argument)*)? ")"
+                 | expression type_args? "(" (argument ("," argument)* ","?)? ")"
                  | NAME type_args? "{" (NAME ("=" expression)?)* "}"
                  | unary_op expression | expression binary_op expression
                  | "old" "(" expression ")" | "result"
                  | "try" call ("recover" "{" arm+ "}")?
-call            := expression type_args? "(" (argument ("," argument)*)? ")"
+call            := expression type_args? "(" (argument ("," argument)* ","?)? ")"
                  | "(" call ")"
 argument        := (NAME "=")? expression
 arm             := pattern ("if" expression)? "=>" expression
 pattern         := "_" | "true" | "false" | NAME
-                 | NAME "(" (pattern ("," pattern)*)? ")"
+                 | NAME "(" (pattern ("," pattern)* ","?)? ")"
                  | "(" pattern ("," pattern)+ ","? ")"
                  | NAME "{" (NAME ("=" pattern)?)* "}"
 literal         := INTEGER | TEXT | "true" | "false" | "(" ")"
@@ -1623,7 +1599,7 @@ These features are familiar from other languages or have been proposed for Sol, 
   (1.5fr, 2.2fr),
   ([Left out], [Why]),
   (
-    ([Affine-by-default values, moves of data, deterministic destruction and observable cleanup order, the `Copy` trait, owned and reference-counted parameter modes, resource handles], [Aggregates are immutable values owned by the runtime; a copy is as safe as a move, destruction is unobservable, and copyability is structural. Only capabilities and function values need tracking.]),
+    ([Affine-by-default values, moves of data, partial moves, deterministic destruction and observable cleanup order, the `Copy` trait, owned and reference-counted parameter modes, resource handles], [Aggregates are immutable values owned by the runtime; a copy is as safe as a move, destruction is unobservable, and copyability is structural. Only capabilities and function values need tracking.]),
     ([Lifetime and region parameters, inferred borrow regions, borrowed views and slices, interior-mutability cells, `Send`/`Share`], [There are no reference values to relate, alias or share; immutable values are always safe to share.]),
     ([Lexical regions and arenas, allocator capabilities, address pinning, `Drop` and `close`, scoped `using` bindings], [Memory belongs to the runtime, and host resources are capabilities; there is nothing for a program to release.]),
     ([`unsafe` blocks and effects, raw pointers, unchecked refinement (`assume_refined`), C FFI and `extern` declarations], [WebAssembly memory is sandboxed and the host import is the only trust boundary; an unchecked refinement would make every refinement untrustworthy.]),
@@ -1636,37 +1612,32 @@ These features are familiar from other languages or have been proposed for Sol, 
     ([Inline refinements on parameters and fields; refinement by named predicate (`using`); frame clauses (`preserves`); a separate `spec` block for examples and properties], [`requires` states facts about a call and refined types facts about a type; under value semantics the frame is the `inout` parameters and the effect row; tests plus contract-driven generation replace `spec` blocks.]),
     ([Refined, protocol-state and reference patterns], [They need a prover, linear resources, or references.]),
     ([Actors, mailboxes, channels, supervision, race-safety analysis, lock ordering, protocol typestate, transactions, commit-coupled outbox events (`emit`), durable workflows and sagas, timeouts, cancellation and retry], [No shared mutable state and no threads; call-order rules are an enum state plus `requires`; transactions and workflows belong to capabilities and frameworks, not the language.]),
-    ([Mandatory declaration ordering; editions], [Identity makes order irrelevant and sorting churns diffs; without an ecosystem an edition is only an extra version axis.]),
-    ([`open enum`], [Matters only across separately versioned packages and wire schemas, neither of which exist.]),
+    ([Mandatory declaration ordering; editions and the `edition` line], [Identity makes order irrelevant and sorting churns diffs; without an ecosystem an edition is only an extra version axis.]),
+    ([`open enum` and fallback arms], [Matters only across separately versioned packages and wire schemas, neither of which exist. Every enum is closed.]),
+    ([`region` blocks], [An ordinary block scopes names; there is no memory for a region to own.]),
+    ([`modify` blocks; uninitialized `var` and definite-initialization analysis], [A `var` and an `inout` parameter are the places that change; an `if` or `match` expression initializes a `var` that depends on a condition.]),
+    ([`function Type.name(self: Type, …)` declarations], [A function name is one identifier; the planned dot call on ordinary functions covers method syntax.]),
+    ([Named arguments out of declaration order], [The written order must be the evaluation order.]),
+    ([`unreachable because { … }`], [A predicate that is neither evaluated nor proved is an untrustworthy claim; plain `unreachable` says the same without one.]),
     ([Module, package and friend visibility levels; wildcard, relative and aliased imports, re-exports; capability-gated internal access], [Public and private suffice; visibility is not authority.]),
     ([Procedural and typed derives, semantic transforms, build scripts, runtime reflection], [Structural equality and copying cover what derives usually produce; reflection weakens what a signature promises.]),
     ([Intent blocks; a semantic-patch language with prose `preserve` clauses; change-evidence envelopes and attestations; a full serialized semantic IR as a public artifact; `sol check-change`, `sol verify`, `sol audit`, native build targets], [Prose fields are unchecked claims; `sol contracts`, `sol diff` and `sol patch` are the compact projections the purpose needs; process infrastructure is not language.]),
     ([A built-in `Result` type with `ok` and `err`, a compiler-known `Option` with `some` and `none`, the `?` operator, `success =>` and `failure =>` postconditions (all removed)], [Failure is an effect declared in the row, with every early exit marked by `try`, and stated by a `fails` block; absence is the ordinary prelude enum `Option` (Chapter 7).]),
     ([Panic policies (abort, restart, terminate task)], [One behavior: report and stop.]),
     ([Contract-ignoring execution policies], ["Runtime-checked" must always mean checked.]),
+    ([`sol effects`; versioned `sol inspect` schemas], [A declared effect row is part of the signature `sol contracts` shows; `sol inspect` is a debugging aid whose shape follows the compiler, not an interface.]),
   ),
 )
 
 == Accepted today, scheduled for removal
 
-The current compiler still accepts these. Programs SHOULD NOT use them; each will be removed as shown.
+The current compiler still accepts this form. Programs SHOULD NOT use it; it will be removed as shown.
 
 #spec-table(
   (1.4fr, 2.2fr),
   ([Accepted today], [Replaced by]),
   (
-    ([`region name { … }` blocks], [Ordinary blocks.]),
-    ([`modify x { … }` blocks], [`var` and `inout`.]),
-    ([Uninitialized `var x: T`], [An initialized `var`, using an `if` or `match` expression.]),
-    ([`open enum`], [`enum`.]),
-    ([`edition` line], [Nothing.]),
-    ([`function Type.name(self: Type, …)` declarations], [A dot call on an ordinary function whose first parameter is `self` (planned).]),
-    ([Named arguments out of declaration order], [Named arguments in declaration order.]),
-    ([`unreachable because { … }`], [`unreachable`.]),
     ([`handle effect<c> with provider { … }`], [Passing a different capability through a capability interface, once interfaces exist.]),
-    ([The contract-ignoring interpreter policy], [Contracts always checked.]),
-    ([`sol effects`], [`sol contracts`, which shows every row.]),
-    ([Versioned `sol inspect` schemas], [`sol inspect` as an unversioned debugging aid.]),
   ),
 )
 
@@ -1682,6 +1653,8 @@ Every diagnostic has a code of the form `SOL-AREA-NNN` (for example `SOL-PARSE-0
   "locations":[{"file":"chain.sol","start":{"line":2,"column":56},
                 "end":{"line":2,"column":65},"role":"primary"}]}]
 ```
+
+Among the type checker's codes, `SOL-TYPE-030` reports named arguments out of declaration order, `SOL-TYPE-031` a record or enum that contains itself, and `SOL-TYPE-032` a type argument that is or holds a capability or a function.
 
 Failure as an effect has its own family of codes:
 

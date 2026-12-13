@@ -135,8 +135,6 @@ typedef enum {
     SOL_STATEMENT_ASSIGNMENT,
     SOL_STATEMENT_RETURN,
     SOL_STATEMENT_EXPRESSION,
-    SOL_STATEMENT_REGION,
-    SOL_STATEMENT_MODIFY,
     SOL_STATEMENT_LOOP,
     SOL_STATEMENT_WHILE,
     SOL_STATEMENT_BREAK,
@@ -163,14 +161,6 @@ typedef struct {
             SolTokenKind operator_kind;
         } assignment;
         struct {
-            SolSpan label;
-            SolExprId body;
-        } region_statement;
-        struct {
-            SolExprId target;
-            SolExprId body;
-        } modify;
-        struct {
             SolExprId condition;
             /* Source-order linked list; SOL_AST_NONE when no invariant clause exists. */
             SolLoopInvariantId first_invariant;
@@ -186,10 +176,6 @@ typedef struct {
         struct {
             SolExprId error;
         } fail_statement;
-        struct {
-            SolExprId proof;
-            SolSpan because_span;
-        } unreachable_statement;
         struct {
             SolExprId condition;
             SolExprId fallback_block;

@@ -112,8 +112,8 @@ static void test_bounded_statement_resolution(void) {
     TestCompilation compilation;
     CHECK(compile_source(&compilation,
         "module bounded_resolution\n"
-        "function update() -> Int64 { var pending: Int64 pending = 1 "
-        "let fixed = pending modify fixed { fixed += 1 } return fixed }\n"));
+        "function update() -> Int64 { var pending: Int64 = 0 pending = 1 "
+        "let fixed = pending return fixed + fixed * fixed }\n"));
     CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
     CHECK(compilation.hir.local_count == 2);
     if (compilation.hir.local_count == 2) {
@@ -635,48 +635,6 @@ static void test_scope_rules(void) {
     free_compilation(&compilation);
 }
 
-static void test_qualified_function_resolution(void) {
-    static const char text[] =
-        "module qualified\n"
-        "function service.client.value() -> Int64 { return 1 }\n"
-        "function call() -> Int64 { return service /* lookup */ . client . value() }\n"
-        "function shadow(service: Int64) -> Int64 { return service.client.value }\n";
-    TestCompilation compilation;
-    CHECK(compile_source(&compilation, text));
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
-    bool found_definition = false;
-    bool found_shadow = false;
-    for (size_t index = 0; index < compilation.syntax.expression_count; ++index) {
-        const SolExpr *expression = &compilation.syntax.expressions[index];
-        if (expression->kind == SOL_EXPR_FIELD
-            && compilation.hir.resolutions[index].kind == SOL_RESOLUTION_DEFINITION) {
-            CHECK(compilation.hir.resolutions[index].target == 0);
-            found_definition = true;
-        } else if (expression->kind == SOL_EXPR_FIELD) {
-            SolExprId base = expression->as.field.base;
-            if (compilation.syntax.expressions[base].kind == SOL_EXPR_PATH
-                && compilation.hir.resolutions[base].kind == SOL_RESOLUTION_LOCAL) {
-                found_shadow = true;
-            }
-        }
-    }
-    CHECK(found_definition);
-    CHECK(found_shadow);
-    free_compilation(&compilation);
-}
-
-static void test_qualified_duplicate_normalization(void) {
-    static const char text[] =
-        "module qualified_duplicate\n"
-        "function service.value() -> Int64 { return 1 }\n"
-        "function service /* same path */ . value() -> Int64 { return 2 }\n";
-    TestCompilation compilation;
-    CHECK(compile_source(&compilation, text));
-    CHECK(sol_diagnostics_has_errors(&compilation.diagnostics));
-    CHECK(has_diagnostic(&compilation, "SOL-RESOLVE-001"));
-    free_compilation(&compilation);
-}
-
 static void test_semantic_depth_limit(void) {
     char text[32768];
     size_t used = (size_t)snprintf(
@@ -840,7 +798,7 @@ static void test_failure_statement_resolution(void) {
     static const char text[] =
         "module failure_resolution\n"
         "function guard(flag: Bool, message: Text) -> () { "
-        "panic message unreachable because { flag == false } "
+        "panic message unreachable "
         "require flag else { panic message } }\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
@@ -866,11 +824,11 @@ static void test_failure_statement_resolution(void) {
             require = index;
         }
     }
-    CHECK(resolved_payload_paths == 4);
+    CHECK(resolved_payload_paths == 3);
     CHECK(unreachable < compilation.syntax.statement_count);
     CHECK(require < compilation.syntax.statement_count);
-    if (unreachable < compilation.syntax.statement_count) {
-        compilation.syntax.statements[unreachable].as.unreachable_statement.proof
+    if (require < compilation.syntax.statement_count) {
+        compilation.syntax.statements[require].as.require_statement.condition
             = compilation.syntax.expression_count;
         reset_hir_diagnostics(&compilation);
         CHECK(!sol_hir_lower(&compilation.source, &compilation.syntax,
@@ -1287,8 +1245,6 @@ int main(void) {
     test_effect_row_resolution_identity();
     test_duplicate_and_malformed_generic_parameters();
     test_scope_rules();
-    test_qualified_function_resolution();
-    test_qualified_duplicate_normalization();
     test_semantic_depth_limit();
     test_malformed_ast_rejected();
     test_tuple_resolution_and_ownership();

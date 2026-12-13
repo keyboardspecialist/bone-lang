@@ -89,8 +89,8 @@ like `panic`, and may appear wherever `return` may, including a
 `require … else { … }` block.
 
 *Settled.* Like `panic`, `fail` is not allowed in a contract or refinement
-predicate (`SOL-PARSE-022`). A `fail` inside a `region` or a `handle` body runs
-the same cleanup a `return` there runs. In a test body `fail` may raise any
+predicate (`SOL-PARSE-022`). A `fail` inside a `handle` body leaves it as a
+`return` there does. In a test body `fail` may raise any
 error type: a test has no effect row to declare it in.
 
 ## Calling: `try`
@@ -359,8 +359,6 @@ in source order among themselves.
 
 - `sol contracts` shows `fails<E>` atoms and the `fails` block with the rest
   of a signature; `--stats` counts public functions with a `fails` clause.
-- `sol effects` prints the error type of each `fails` atom, including inferred
-  ones (`"error"` in the JSON form).
 - `sol diff` reports added and removed error types and `fails` lines as a
   facet of their own, `failure:`. A change that only removes them is
   `fails less (compatible for callers)`, one that only adds them is

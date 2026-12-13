@@ -114,7 +114,6 @@ typedef struct {
     SolIrSlice generic_parameters;
     SolIrSlice effect_parameters;
     SolIrLocalId capability_source;
-    bool open;
     bool is_entrypoint;
 } SolIrDefinition;
 
@@ -333,12 +332,9 @@ typedef struct {
 
 typedef enum {
     SOL_IR_STATEMENT_LET,
-    SOL_IR_STATEMENT_DECLARE,
     SOL_IR_STATEMENT_ASSIGNMENT,
     SOL_IR_STATEMENT_RETURN,
     SOL_IR_STATEMENT_EXPRESSION,
-    SOL_IR_STATEMENT_REGION,
-    SOL_IR_STATEMENT_MODIFY,
     SOL_IR_STATEMENT_LOOP,
     SOL_IR_STATEMENT_WHILE,
     SOL_IR_STATEMENT_BREAK,
@@ -358,10 +354,7 @@ typedef struct {
     SolIrExpressionId expression;
     SolIrExpressionId condition;
     SolTokenKind operator_kind;
-    char *region_label;
-    SolSpan region_label_span;
     SolIrSlice loop_obligations;
-    SolIrSlice unreachable_obligations;
 } SolIrStatement;
 
 typedef enum {
@@ -433,15 +426,6 @@ typedef struct {
 } SolIrLoopObligation;
 
 typedef struct {
-    size_t id;
-    SolIrStatementId statement;
-    SolIrCallableId callable;
-    SolIrExpressionId proof;
-    SolIrTypeId proof_type;
-    SolSpan span;
-} SolIrUnreachableObligation;
-
-typedef struct {
     char *path;
     size_t aggregate_start;
     size_t aggregate_end;
@@ -507,8 +491,6 @@ typedef struct {
     size_t snapshot_count;
     SolIrLoopObligation *loop_obligations;
     size_t loop_obligation_count;
-    SolIrUnreachableObligation *unreachable_obligations;
-    size_t unreachable_obligation_count;
     SolIrSourceFile *files;
     size_t file_count;
     /* The last prelude_definition_count definitions are the standard prelude's. */

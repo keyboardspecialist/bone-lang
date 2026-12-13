@@ -7,10 +7,9 @@ record Box {
 function doubled(box: Box) -> Int64 effects { pure }
 ensures { result == box.value * 2 }
 {
-    modify box {
-        box.value *= 2
-    }
-    return box.value
+    var local = box
+    local.value *= 2
+    return local.value
 }
 
 @entry

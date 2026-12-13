@@ -60,7 +60,7 @@ v0.1 is done when:
 | 5 | Retire the old pipeline | done |
 | 6 | Turn on the Binaryen optimizer | done |
 | 7 | Data layer | in progress: failure as an effect done; text operations, `List`, `Map`, iteration, distinct/refined projection and function values callable more than once remain |
-| 11 | Apply the specification review to the compiler | after the failure change in 7 (done) |
+| 11 | Apply the specification review to the compiler | done |
 | 8 | Remaining language friction | after 7 |
 | 9 | Packaging | after 7 |
 | 10 | Workspace cleanup and merge to `master` | last |
@@ -198,7 +198,7 @@ handful of primitives.
   `fails<E>`, `fail`, `try`, `recover` and a runtime-checked
   `fails { … when … }` block in both back ends, and `Option` is an ordinary
   generic enum in an embedded Sol prelude ([docs/failure.md](docs/failure.md),
-  with the settled rules). The program corpus has 553 cases.
+  with the settled rules). The program corpus had 553 cases after this change.
 - **Function values:** allow a function value to be called more than once.
   Today they are move-only, so `f(f(x))` is an ownership error. Lambda
   expressions with captured values are not part of this; they need their own
@@ -208,68 +208,54 @@ The surface syntax for each of these is a language-design decision and is
 agreed with the owner before implementation; the specification is updated in
 the same change.
 
-### 11. Apply the specification review to the compiler
+### 11. Apply the specification review to the compiler — done
 
-The specification review is approved and the specification (v0.3) describes
-the result. The compiler still implements several forms the review removes or
-simplifies. This step removes them, with their tests, corpus cases and
-diagnostics, and fixes the bugs the review found.
+The compiler now implements the reviewed specification (v0.3).
 
-It comes after the failure change in step 7 because both rewrite the same
-files — parser, type checker, ownership checker, IR, interpreter and Wasm
-emitter. Doing it first would mean changing code that is about to be
-rewritten, and the failure change already removes `Result`, the built-in
-`Option`, `?` and the `success =>` / `failure =>` qualifiers.
+- Removed: `region` blocks, `modify` blocks, uninitialized `var x: T` with the
+  definite-initialization analysis, `open enum` with its fallback-arm rule and
+  the open/closed facet in `sol diff`, the `edition` line, `function Type.name`
+  declarations, `unreachable because { … }` (plain `unreachable` is implemented
+  in both back ends), the contract-ignoring interpreter policy, `sol effects`,
+  versioned `sol inspect` schemas and `schemas/`, the interpreter's cleanup
+  observer. `region`, `modify`, `open`, `edition` and `because` are ordinary
+  identifiers. Named arguments out of declaration order are rejected.
+- Simplified: the ownership checker to value semantics (no move tracking for
+  data, no partial moves: moving a capability or function field out of a local
+  moves the whole local); generics over data only (a capability or function
+  type, or one that holds one, is not a type argument; values of a type
+  parameter are copyable and comparable), with the capability-provenance
+  tracking that existed only for generic types removed; `sol fmt` adds and
+  removes trailing commas by the canonical rule.
+- Fixed: `Type.name(value)` without such a variant or operation is the
+  ordinary `SOL-TYPE-021`, not an internal error; a record, or an enum with no
+  base case, that contains itself is rejected.
+- Corpus 553 → 552 cases. New codes `SOL-TYPE-030` (named-argument order),
+  `-031` (self-containing type), `-032` (non-data type argument); deleted
+  `SOL-REGION-001`, `SOL-INITIALIZATION-001`, `SOL-PARSE-005`,
+  `SOL-PARSE-023`.
 
-Remove:
+Left over:
 
-- [ ] `region` blocks (OWN-15).
-- [ ] `modify` blocks (OWN-13).
-- [ ] Uninitialized `var x: T` and definite-initialization analysis (OWN-11).
-- [ ] `open enum` and its fallback-arm rule (TYP-3), including the open/closed
-  facet in `sol diff`.
-- [ ] The `edition` line (SYN-6).
-- [ ] `function Type.name` declarations (SYN-10). Replace them with a dot call
-  on an ordinary function whose first parameter is `self` of a type declared
-  in the same module.
-- [ ] `unreachable because { … }`: keep plain `unreachable` (EFF-14).
-- [ ] The IGNORE contract policy in the interpreter API, so contracts are
-  always checked (CON-5).
-- [ ] `sol effects` and its test; `sol contracts` shows every row (AI-10).
-- [ ] Versioning of `sol inspect` output: schema versions, compatibility rules,
-  the historical schemas and their checks. The output stays as a debugging
-  aid (AI-9).
-- [ ] Named arguments written out of declaration order: reject them, so that
-  the written order is the evaluation order (SYN-13).
-- [ ] The interpreter's cleanup observer, which exists only for tests (OWN-25).
-
-Simplify:
-
-- [ ] The ownership checker to value semantics (OWN-1, OWN-2, OWN-4, OWN-10):
-  track only capabilities and function values (and records that hold them in
-  declared fields) and the overlap of `inout` arguments; drop move tracking
-  for data and partial moves.
-- [ ] Generics over data only: reject a capability type, or a type containing
-  one, as a type argument; treat values of a type parameter as ordinary
-  copyable, comparable data. Today a capability passed through generic code
-  comes out unusable (its authority can no longer be named), and every generic
-  value is move-only in case it is one.
-- [ ] With capabilities no longer able to hide inside generic types, reduce
-  the checker's tracking of where a capability may have come from to what
-  declared capability fields, wrappers and returns need.
-- [ ] The formatter: add and remove trailing commas by the canonical rule
-  (multiline lists end with one, single-line lists do not) (SYN-1).
-
-Fix:
-
-- [ ] Calling a qualified method declaration as `Type.name(…)` stops the
-  compiler with internal error `SOL-INTERNAL-003` (goes away with the
-  removal above; add a regression test).
-- [ ] A record that contains itself, directly or through other records or
-  tuples, is accepted; reject it.
-
-Exact `handle … with` handlers stay until capability interfaces land
-(step 8).
+- Record-literal fields are evaluated in declaration order, not written order,
+  in both back ends (`Pair { y = f(), x = g() }` runs `g` first). The owner has
+  not decided record literals.
+- A plain block statement cannot directly follow a statement that ends in a
+  name: the `{` is read as a record literal on the same line, or is
+  `SOL-PARSE-015` on the next.
+- The interpreter still takes a move-only value out of its local when the
+  checker marked the use as a move, and the IR records that per use
+  (`local_use`), with a validator that re-runs the analysis. Under value
+  semantics the interpreter could always copy and the field could go.
+- `sol contracts --all` does not show the inferred effect row of a private
+  function, which `sol effects` did; the row of every declared signature is
+  shown.
+- Capability provenance that remains, because declared capabilities still
+  need it: the origin of each capability and bound operation (sets of entry
+  parameters, joined across `if`/`match` and tuples), wrapper sources,
+  `authority { result derives_from p }`, and the copies of these checks in
+  the effect checker and the IR validator. A capability read back out of a
+  record field has no known origin, so its operations cannot be called.
 
 ### 8. Remaining language friction
 
@@ -284,13 +270,13 @@ Exact `handle … with` handlers stay until capability interfaces land
   from that source" (EFF-8), and `authority { result derives_from … }` is
   revisited (EFF-7).
 - Contracts on trait methods, so an abstraction over data has a contract too.
+- A dot call on an ordinary function whose first parameter is `self` of a
+  type declared in the same module, replacing the removed `function Type.name`
+  declarations (SYN-10). Not designed yet.
 - Record update (`with`) and a variant test (`is`), which make "everything
   else unchanged" and state preconditions one-line contracts (SYN-18,
   SYN-19); a grouped import of several declarations from one module (MOD-3).
   The syntax of each is agreed with the owner first.
-
-Named arguments are decided: they must be written in declaration order; the
-change is in step 11.
 
 Failure, next revision (design and syntax agreed with the owner; written in
 [docs/failure.md](docs/failure.md) under "Next revision"; built after step 11,
@@ -489,7 +475,7 @@ source files as a rendering of that history rather than the thing being merged.
 - **The specification review is approved.** Every feature of the previous
   specification was kept, simplified, deferred or cut; the specification
   (v0.3) describes the result, with the cuts in its Appendix B and the
-  deferrals in its chapter "Later". Step 11 applies the review to the compiler.
+  deferrals in its chapter "Later". Step 11 applied the review to the compiler.
 - **The language model is value semantics.** Data is copied; aggregates are
   immutable; mutation is local to `var` bindings and `inout` parameters; only
   capabilities and, until function values become copyable, function values

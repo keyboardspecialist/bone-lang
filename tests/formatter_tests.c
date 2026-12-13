@@ -66,7 +66,6 @@ static void check_second_pass(const SolFormatted *first) {
 static void test_golden_formatting(void) {
     static const char source_text[] =
         "\tmodule\t demo.main  \r\n"
-        "edition\t2027\t \r\n"
         "\r\n\r\n"
         "use\tcore.Text \r\n"
         "\r\n\r\n\r\n"
@@ -85,7 +84,6 @@ static void test_golden_formatting(void) {
         "}\t  ";
     static const char expected[] =
         "module demo.main\n"
-        "edition 2027\n"
         "\n"
         "use core.Text\n"
         "\n"
@@ -194,7 +192,7 @@ static void test_angle_canonicality(void) {
         "}\n";
     static const char expected[] =
         "module angles\n"
-        "record Pair<T, U> { value: Outer<Pair<T, U>>, }\n"
+        "record Pair<T, U> { value: Outer<Pair<T, U>> }\n"
         "function identity<T>(value: T) -> T effects { pure } { return value }\n"
         "capability Clock { function read() -> Int64 effects { clock.read<Self> } }\n"
         "capability Provider { function read() -> Int64 effects { pure } }\n"
@@ -345,31 +343,14 @@ static void test_access_qualifiers(void) {
     sol_formatted_free(&formatted);
 }
 
-static void test_region_formatting(void) {
-    SolFormatted formatted;
-    SolDiagnostics diagnostics;
-    sol_formatted_init(&formatted);
-    sol_diagnostics_init(&diagnostics);
-    CHECK(format_text(
-        "module regions\nfunction f()->(){region outer{let a=1 region inner{}}}\n",
-        &formatted, &diagnostics));
-    CHECK(!sol_diagnostics_has_errors(&diagnostics));
-    CHECK(strstr(formatted.text, "region outer {") != NULL);
-    CHECK(strstr(formatted.text, "region inner {") != NULL);
-    check_second_pass(&formatted);
-    sol_diagnostics_free(&diagnostics);
-    sol_formatted_free(&formatted);
-}
-
 static void test_projected_mutation_formatting(void) {
     static const char source[] =
-        "module mutation\nfunction f()->Int64{var pending:Int64 var value=1 "
-        "modify value{value+=2 value-=3 value*=4 value/=5 value%=6}return value}\n";
+        "module mutation\nfunction f()->Int64{var pending:Int64=0 var value=1 "
+        "value+=2 value-=3 value*=4 value/=5 value%=6 return value}\n";
     static const char expected[] =
         "module mutation\n"
-        "function f() -> Int64 { var pending: Int64 var value = 1 "
-        "modify value { value += 2 value -= 3 value *= 4 value /= 5 value %= 6 } "
-        "return value }\n";
+        "function f() -> Int64 { var pending: Int64 = 0 var value = 1 "
+        "value += 2 value -= 3 value *= 4 value /= 5 value %= 6 return value }\n";
     SolFormatted formatted;
     SolDiagnostics diagnostics;
     sol_formatted_init(&formatted);
@@ -459,13 +440,13 @@ static void test_construct_golden_formatting(void) {
 static void test_failure_statement_formatting(void) {
     static const char source[] =
         "module failures\nfunction guard(ready:Bool)->(){\n"
-        "panic\"bad\"\nunreachable because{ready==false}\n"
+        "panic\"bad\"\nunreachable\n"
         "require ready else{panic\"required\"}\n}\n";
     static const char expected[] =
         "module failures\n"
         "function guard(ready: Bool) -> () {\n"
         "    panic \"bad\"\n"
-        "    unreachable because { ready == false }\n"
+        "    unreachable\n"
         "    require ready else { panic \"required\" }\n"
         "}\n";
     SolFormatted formatted;
@@ -531,8 +512,8 @@ static void test_tuple_formatting(void) {
         "let pair=((value.0, value.1,),())\nreturn pair.0.0\n}\n";
     static const char expected[] =
         "module tuples\n"
-        "function project(value: (Int64, Bool,)) -> Int64 {\n"
-        "    let pair = ((value.0, value.1,), ())\n"
+        "function project(value: (Int64, Bool)) -> Int64 {\n"
+        "    let pair = ((value.0, value.1), ())\n"
         "    return pair.0.0\n"
         "}\n";
     SolFormatted formatted;
@@ -601,6 +582,228 @@ static void test_keyword_and_parenthesis_spacing(void) {
     sol_formatted_free(&formatted);
 }
 
+static void check_formats_to(const char *source, const char *expected) {
+    SolFormatted formatted;
+    SolDiagnostics diagnostics;
+    sol_formatted_init(&formatted);
+    sol_diagnostics_init(&diagnostics);
+    CHECK(format_text(source, &formatted, &diagnostics));
+    CHECK(!sol_diagnostics_has_errors(&diagnostics));
+    if (formatted.text != NULL) {
+        check_output(&formatted, expected);
+        check_second_pass(&formatted);
+    }
+    sol_diagnostics_free(&diagnostics);
+    sol_formatted_free(&formatted);
+}
+
+/* Every list kind, each closed on a later line than its last item. */
+static const char multiline_lists[] =
+    "module lists\n"
+    "record Pair<L, R> {\n"
+    "    left: L,\n"
+    "    right: R,\n"
+    "}\n"
+    "enum Shape {\n"
+    "    dot,\n"
+    "    box(\n"
+    "        width: Int64,\n"
+    "        height: Int64,\n"
+    "    ),\n"
+    "}\n"
+    "type Meters = distinct Int64\n"
+    "capability Clock {\n"
+    "    function read(\n"
+    "        scale: Int64,\n"
+    "    ) -> Int64 effects { clock.read<Self> }\n"
+    "}\n"
+    "trait Area {\n"
+    "    function area(\n"
+    "        self: Self,\n"
+    "    ) -> Int64 effects { pure }\n"
+    "}\n"
+    "implementation Area for Shape {\n"
+    "    function area(\n"
+    "        self: Self,\n"
+    "    ) -> Int64 effects { pure } { return 0 }\n"
+    "}\n"
+    "function apply(\n"
+    "    f: function(\n"
+    "        Int64,\n"
+    "    ) -> Int64 effects { pure },\n"
+    "    pair: (\n"
+    "        Int64,\n"
+    "        Pair<Int64, Int64>,\n"
+    "    ),\n"
+    "    clock: capability Clock,\n"
+    ") -> Int64 effects { clock.read<clock> } {\n"
+    "    let shape = Shape.box(\n"
+    "        width = 1,\n"
+    "        height = 2,\n"
+    "    )\n"
+    "    let made = Pair {\n"
+    "        left = f(\n"
+    "            1,\n"
+    "        ),\n"
+    "        right = Meters(\n"
+    "            2,\n"
+    "        ),\n"
+    "    }\n"
+    "    let tuple = (\n"
+    "        clock.read(\n"
+    "            1,\n"
+    "        ),\n"
+    "        shape.area(\n"
+    "        ),\n"
+    "        identity<Int64>(3),\n"
+    "    )\n"
+    "    return match pair {\n"
+    "        (\n"
+    "            first,\n"
+    "            Pair {\n"
+    "                left,\n"
+    "                right = box(\n"
+    "                    w,\n"
+    "                    h,\n"
+    "                ),\n"
+    "            },\n"
+    "        ) => first\n"
+    "    }\n"
+    "}\n";
+
+static void test_trailing_comma_added_to_multiline_lists(void) {
+    char source[sizeof(multiline_lists)];
+    size_t length = 0;
+    /* The same program without the trailing commas, which the formatter adds. */
+    for (size_t index = 0; multiline_lists[index] != '\0'; ++index) {
+        if (multiline_lists[index] == ',' && multiline_lists[index + 1] == '\n') {
+            size_t next = index + 2;
+            while (multiline_lists[next] == ' ') ++next;
+            char closing = multiline_lists[next];
+            if (closing == ')' || closing == '}' || closing == '>') continue;
+        }
+        source[length++] = multiline_lists[index];
+    }
+    source[length] = '\0';
+    CHECK(length < sizeof(multiline_lists) - 1);
+    check_formats_to(source, multiline_lists);
+    check_formats_to(multiline_lists, multiline_lists);
+    /* Generic parameters and type arguments; angle brackets do not indent. */
+    check_formats_to(
+        "module angles\nfunction pick<\nT,\nU\n>(value: Pair<\nT,\nU\n>) -> T {\n"
+        "    return identity<\n    T\n    >(value.left)\n}\n",
+        "module angles\nfunction pick<\nT,\nU,\n>(value: Pair<\n    T,\n    U,\n    >) -> T {\n"
+        "    return identity<\n    T,\n    >(value.left)\n}\n"
+    );
+}
+
+static void test_trailing_comma_removed_from_single_line_lists(void) {
+    check_formats_to(
+        "module single\n"
+        "record Pair<L, R,> { left: L, right: R, }\n"
+        "enum Shape { dot, box(width: Int64, height: Int64,), }\n"
+        "function apply(f: function(Int64,) -> Int64 effects { pure }, "
+        "pair: (Int64, Pair<Int64, Int64,>,),) -> Int64 {\n"
+        "    let made = Pair { left = f(1,), right = Shape.box(width = 1, height = 2,), }\n"
+        "    let tuple = (made.left, identity<Int64,>(3),)\n"
+        "    return match pair { (first, Pair { left, right = box(w, h,), },) => first }\n"
+        "}\n",
+        "module single\n"
+        "record Pair<L, R> { left: L, right: R }\n"
+        "enum Shape { dot, box(width: Int64, height: Int64) }\n"
+        "function apply(f: function(Int64) -> Int64 effects { pure }, "
+        "pair: (Int64, Pair<Int64, Int64>)) -> Int64 {\n"
+        "    let made = Pair { left = f(1), right = Shape.box(width = 1, height = 2) }\n"
+        "    let tuple = (made.left, identity<Int64>(3))\n"
+        "    return match pair { (first, Pair { left, right = box(w, h) }) => first }\n"
+        "}\n"
+    );
+    /* A list whose last item ends a line but whose closing delimiter follows it. */
+    check_formats_to(
+        "module single\nfunction f(a: Int64, b: Int64) -> Int64 {\n"
+        "    return g(a,\n        b,)\n}\n",
+        "module single\nfunction f(a: Int64, b: Int64) -> Int64 {\n"
+        "    return g(a,\n        b)\n}\n"
+    );
+}
+
+static void test_trailing_comma_leaves_clause_commas_and_groups(void) {
+    static const char source[] =
+        "module clauses\n"
+        "function f(x: Int64) -> Int64 effects { fails<Int64> }\n"
+        "requires { x > 0,\n"
+        "    x < 9,\n"
+        "}\n"
+        "ensures { result > 0, }\n"
+        "fails { Int64 when x == 3,\n"
+        "}\n"
+        "{\n"
+        "    let grouped = (\n"
+        "        x + 1\n"
+        "    )\n"
+        "    let typed: (\n"
+        "        Int64\n"
+        "    ) = grouped\n"
+        "    while x > 0 invariant { x > 0,\n"
+        "        x < 9 } { break }\n"
+        "    return match x > 1 {\n"
+        "        true => 2,\n"
+        "        _ => try g(x) recover { _ => 0, },\n"
+        "    }\n"
+        "}\n";
+    check_formats_to(source, source);
+}
+
+static void test_trailing_comma_precedes_comments(void) {
+    check_formats_to(
+        "module comments\n"
+        "record Pair {\n"
+        "    left: Int64,\n"
+        "    right: Int64 // last\n"
+        "}\n"
+        "function f() -> Pair {\n"
+        "    return Pair {\n"
+        "        left = 1,\n"
+        "        right = 2 /* block */\n"
+        "        // trailing note\n"
+        "    }\n"
+        "}\n"
+        "function g(a: Int64, b: Int64 /* last */,) -> Int64 { return a }\n"
+        "function h(a: Int64,\n"
+        "    b: Int64 // misplaced comma follows\n"
+        "    ,) -> Int64 { return a }\n",
+        "module comments\n"
+        "record Pair {\n"
+        "    left: Int64,\n"
+        "    right: Int64, // last\n"
+        "}\n"
+        "function f() -> Pair {\n"
+        "    return Pair {\n"
+        "        left = 1,\n"
+        "        right = 2, /* block */\n"
+        "        // trailing note\n"
+        "    }\n"
+        "}\n"
+        "function g(a: Int64, b: Int64 /* last */ ) -> Int64 { return a }\n"
+        "function h(a: Int64,\n"
+        "    b: Int64, // misplaced comma follows\n"
+        ") -> Int64 { return a }\n"
+    );
+}
+
+static void test_trailing_comma_on_unparsed_source_is_untouched(void) {
+    static const char malformed[] = "module broken\nrecord Pair {\n    left: Int64\n";
+    SolFormatted formatted;
+    SolDiagnostics diagnostics;
+    sol_formatted_init(&formatted);
+    sol_diagnostics_init(&diagnostics);
+    CHECK(!format_text(malformed, &formatted, &diagnostics));
+    CHECK(sol_diagnostics_has_errors(&diagnostics));
+    CHECK(formatted.text == NULL);
+    sol_diagnostics_free(&diagnostics);
+    sol_formatted_free(&formatted);
+}
+
 int main(void) {
     test_golden_formatting();
     test_comments_and_preserved_bytes();
@@ -611,7 +814,6 @@ int main(void) {
     test_malformed_source_preserves_output();
     test_embedded_nul_is_rejected();
     test_access_qualifiers();
-    test_region_formatting();
     test_projected_mutation_formatting();
     test_loop_formatting();
     test_construct_golden_formatting();
@@ -620,6 +822,11 @@ int main(void) {
     test_tuple_formatting();
     test_nested_pattern_formatting();
     test_keyword_and_parenthesis_spacing();
+    test_trailing_comma_added_to_multiline_lists();
+    test_trailing_comma_removed_from_single_line_lists();
+    test_trailing_comma_leaves_clause_commas_and_groups();
+    test_trailing_comma_precedes_comments();
+    test_trailing_comma_on_unparsed_source_is_untouched();
 
     if (failures != 0) {
         fprintf(stderr, "%d formatter test(s) failed\n", failures);

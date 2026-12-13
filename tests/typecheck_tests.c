@@ -157,7 +157,7 @@ static void test_valid_types(void) {
         "}\n"
         "function call() -> Int64 { return add(1, 2) }\n"
         "function labeled(left: Int64, right: Bool) -> Int64 { return left }\n"
-        "function named_call() -> Int64 { return labeled(right = true, left = 1) }\n"
+        "function named_call() -> Int64 { return labeled(left = 1, right = true) }\n"
         "function make() -> Pair { return Pair {} }\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
@@ -858,7 +858,7 @@ static void test_enum_constructors_and_match(void) {
         "module enum_match\n"
         "enum State { idle, running(speed: Int64), failed(message: Text), pair(left: Int64, ready: Bool), }\n"
         "function running() -> State { return State.running(speed = 10) }\n"
-        "function pair() -> State { return State.pair(ready = true, left = 10) }\n"
+        "function pair() -> State { return State.pair(left = 10, ready = true) }\n"
         "function idle() -> State { return State.idle }\n"
         "function code(state: State) -> Int64 {\n"
         "    return match state {\n"
@@ -871,8 +871,6 @@ static void test_enum_constructors_and_match(void) {
         "function bool_code(value: Bool) -> Int64 {\n"
         "    return match value { true => 1 false => 0 }\n"
         "}\n"
-        "open enum Wire { known, }\n"
-        "function wire(value: Wire) -> Int64 { return match value { known => 1 _ => 0 } }\n"
         "enum Empty {}\n"
         "function absurd(value: Empty) -> Int64 { return match value {} }\n";
     TestCompilation compilation;
@@ -908,9 +906,7 @@ static void test_invalid_match(void) {
         "}\n"
         "function complete_then_wildcard(state: State) -> Int64 {\n"
         "    return match state { idle => 0 running(speed) => speed _ => 1 }\n"
-        "}\n"
-        "open enum Wire { known, }\n"
-        "function open_incomplete(value: Wire) -> Int64 { return match value { known => 1 } }\n";
+        "}\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
     CHECK(has_diagnostic(&compilation, "SOL-MATCH-001"));
@@ -1059,12 +1055,14 @@ static void test_recursive_pattern_semantics(void) {
 static void test_recursive_uninhabited_match_domains(void) {
     static const char valid[] =
         "module recursive_uninhabited\n"
-        "enum Loop { next(value: Loop) }\n"
-        "enum First { second(value: Second) }\n"
+        "enum Never {}\n"
+        "enum Loop { stop(never: Never), next(value: Loop) }\n"
+        "enum First { stop(never: Never), second(value: Second) }\n"
         "enum Second { first(value: First) }\n"
         "record Holder { value: Nested }\n"
-        "enum Nested { tuple(value: (Nested, Bool)), boxed(value: Holder) }\n"
-        "enum Generic<T> { next(value: Generic<T>) }\n"
+        "enum Nested { stop(never: Never), tuple(value: (Nested, Bool)), "
+            "boxed(value: Holder) }\n"
+        "enum Generic<T> { stop(never: Never), next(value: Generic<T>) }\n"
         "enum List { nil, cons(value: List) }\n"
         "function direct(value: Loop) -> Int64 { return match value {} }\n"
         "function mutual(value: First) -> Int64 { return match value {} }\n"
@@ -1096,7 +1094,8 @@ static void test_recursive_uninhabited_match_domains(void) {
 
     static const char impossible_arm[] =
         "module impossible_recursive_arm\n"
-        "enum Loop { next(value: Loop) }\n"
+        "enum Never {}\n"
+        "enum Loop { stop(never: Never), next(value: Loop) }\n"
         "function bad(value: Loop) -> Int64 { return match value { next(_) => 0 } }\n";
     CHECK(compile_source(&compilation, impossible_arm));
     CHECK(has_diagnostic(&compilation, "SOL-MATCH-001"));
@@ -1106,6 +1105,41 @@ static void test_recursive_uninhabited_match_domains(void) {
             "structurally unreachable") != NULL;
     }
     CHECK(unreachable);
+    free_compilation(&compilation);
+}
+
+static void test_types_that_contain_themselves(void) {
+    TestCompilation compilation;
+    /* No value of these could exist: each needs one of itself first. */
+    static const char *const rejected[] = {
+        "module direct\nrecord Node { value: Int64, next: Node }\n",
+        "module through_record\nrecord A { b: B }\nrecord B { a: A }\n",
+        "module through_tuple\nrecord Node { pair: (Int64, Node) }\n",
+        "module through_generic\nrecord Box<T> { value: T }\n"
+            "record Node { inner: Box<Node> }\n",
+        "module no_base_case\nenum Chain { link(rest: Chain), "
+            "pair(left: Chain, right: Int64) }\n",
+    };
+    for (size_t index = 0; index < sizeof(rejected) / sizeof(rejected[0]); ++index) {
+        CHECK(compile_source(&compilation, rejected[index]));
+        CHECK(has_diagnostic(&compilation, "SOL-TYPE-031"));
+        free_compilation(&compilation);
+    }
+    /* A type that merely holds such a type is not reported a second time. */
+    CHECK(compile_source(&compilation,
+        "module holder\nrecord Node { next: Node }\nrecord Holder { node: Node }\n"));
+    CHECK(compilation.diagnostics.count == 1
+        && strcmp(compilation.diagnostics.items[0].code, "SOL-TYPE-031") == 0);
+    free_compilation(&compilation);
+    /* Recursion through a variant with an alternative has values. */
+    CHECK(compile_source(&compilation,
+        "module legal\n"
+        "enum List { nil, cons(head: Int64, tail: List) }\n"
+        "record Box<T> { value: T }\n"
+        "record Tree { left: Option<Tree>, right: Option<Box<Tree>>, list: List }\n"
+        "enum Rose<T> { leaf(value: T), node(children: Box<Rose<T>>) }\n"
+        "enum Never {}\nrecord Empty { never: Never }\n"));
+    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
     free_compilation(&compilation);
 }
 
@@ -1415,9 +1449,6 @@ static void test_general_function_types(void) {
         "function keep_pure(\n"
         "    callback: function() -> Int64 effects { pure },\n"
         ") -> function() -> Int64 effects {} { return callback }\n"
-        "function keep_optional(\n"
-        "    callback: Option<function(Int64) -> Bool effects { pure }>,\n"
-        ") -> Option<function(Int64) -> Bool effects {}> { return callback }\n"
         "function invoke(\n"
         "    callback: function(Int64) -> Bool effects { pure },\n"
         "    value: Int64,\n"
@@ -1506,25 +1537,24 @@ static void test_invalid_return_authority_contract(void) {
     free_compilation(&compilation);
 
     CHECK(compile_source(&compilation,
-        "module whole_generic_authority\n"
+        "module whole_generic_assignment\n"
         "function replace<T>(target: inout T, source: T) -> () { target = source }\n"));
+    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
+    free_compilation(&compilation);
+
+    CHECK(compile_source(&compilation,
+        "module var_inout_authority\ncapability Token {}\n"
+        "record Holder { token: capability Token }\n"
+        "function replace(target: inout Holder, source: Holder) -> () { target = source }\n"
+        "function swap(left: Holder, right: Holder) -> Holder "
+        "{ var slot = left replace(slot, right) return slot }\n"));
     CHECK(has_diagnostic(&compilation, "SOL-AUTHORITY-001"));
     free_compilation(&compilation);
 
     CHECK(compile_source(&compilation,
-        "module modify_inout_authority\ncapability Token {}\n"
-        "record Box<T> { value: T }\n"
-        "function replace(target: inout Box<capability Token>, "
-        "source: Box<capability Token>) -> () { target = source }\n"
-        "function swap(left: Box<capability Token>, right: Box<capability Token>) "
-        "-> Box<capability Token> { modify left { replace(left, right) } return left }\n"));
-    CHECK(has_diagnostic(&compilation, "SOL-AUTHORITY-001"));
-    free_compilation(&compilation);
-
-    CHECK(compile_source(&compilation,
-        "module modify_authority\ncapability Token {}\nrecord Box<T> { value: T }\n"
-        "function swap(left: Box<capability Token>, right: Box<capability Token>) "
-        "-> Box<capability Token> { modify left { left = right } return left }\n"));
+        "module var_authority\ncapability Token {}\nrecord Holder { token: capability Token }\n"
+        "function swap(left: Holder, right: Holder) -> Holder "
+        "{ var slot = left slot = right return slot }\n"));
     CHECK(has_diagnostic(&compilation, "SOL-AUTHORITY-001"));
     free_compilation(&compilation);
 
@@ -1879,10 +1909,10 @@ static void test_mutable_local_types_and_targets(void) {
     }
 
     CHECK(compile_source(&compilation,
-        "module generic_projected_authority\nrecord Box<T> { value: T }\n"
+        "module generic_projected_assignment\nrecord Box<T> { value: T }\n"
         "function replace<T>(target: inout Box<T>, source: T) -> () { "
         "target.value = source }\n"));
-    CHECK(has_diagnostic(&compilation, "SOL-AUTHORITY-001"));
+    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
     free_compilation(&compilation);
 
     CHECK(compile_source(&compilation,
@@ -1985,7 +2015,7 @@ static void test_method_named_arguments(void) {
         "module method_names\n"
         "trait Mix { function mix(self: Self, left: Int64, right: Bool) -> Int64 effects { pure } }\n"
         "implementation Mix for Int64 { function mix(self: Self, left: Int64, right: Bool) -> Int64 effects { pure } { return left } }\n"
-        "function call(value: Int64) -> Int64 effects { pure } { return value.mix(right = true, left = 2) }\n";
+        "function call(value: Int64) -> Int64 effects { pure } { return value.mix(left = 2, right = true) }\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, valid));
     CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
@@ -2140,7 +2170,8 @@ static void test_generic_representation_safety(void) {
         "}\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
-    CHECK(diagnostic_count(&compilation, "SOL-TYPE-024") >= 2);
+    CHECK(diagnostic_count(&compilation, "SOL-TYPE-024") == 1);
+    CHECK(diagnostic_count(&compilation, "SOL-TYPE-032") >= 6);
     CHECK(!has_diagnostic(&compilation, "SOL-INTERNAL-003"));
     free_compilation(&compilation);
 }
@@ -2208,10 +2239,12 @@ static void test_runtime_identity_equality_rejected(void) {
         "function aggregate_value(value: Outer) -> Bool effects { pure } "
         "{ return value == value }\n"
         "function generic_value<T>(left: T, right: T) -> Bool effects { pure } "
-        "{ return left == right }\n";
+        "{ return left == right }\n"
+        "function generic_call() -> Bool effects { pure } "
+        "{ return generic_value(1, 1) }\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
-    CHECK(diagnostic_count(&compilation, "SOL-TYPE-027") == 5);
+    CHECK(diagnostic_count(&compilation, "SOL-TYPE-027") == 4);
     CHECK(!has_diagnostic(&compilation, "SOL-TYPE-002"));
     free_compilation(&compilation);
 }
@@ -2256,19 +2289,6 @@ static void test_access_modes_are_exact(void) {
         "implementation Show for Int64 { "
         "function show(self: inout Self) -> Text effects { pure } { return \"bad\" } }\n"));
     CHECK(has_diagnostic(&compilation, "SOL-TYPE-023"));
-    free_compilation(&compilation);
-}
-
-static void test_region_types(void) {
-    TestCompilation compilation;
-    CHECK(compile_source(&compilation,
-        "module regions\nfunction valid() -> () { region outer { "
-        "let a = 1 region inner { let b = 2 } } }\n"));
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
-    free_compilation(&compilation);
-    CHECK(compile_source(&compilation,
-        "module bad_region\nfunction bad() -> () { region r { 1 } }\n"));
-    CHECK(has_diagnostic(&compilation, "SOL-TYPE-002"));
     free_compilation(&compilation);
 }
 
@@ -2370,75 +2390,86 @@ static void test_bounded_mutation_types(void) {
     TestCompilation compilation;
     CHECK(compile_source(&compilation,
         "module bounded_mutation\n"
-        "function local() -> Int64 { var pending: Int64 pending = 1 pending += 2 "
-        "let value = pending modify value { value *= 3 } return value }\n"
-        "function parameter(value: Int64) -> Int64 { modify value { value -= 1 } "
-        "return value }\n"));
+        "function local() -> Int64 { var pending: Int64 = 0 pending = 1 pending += 2 "
+        "var value = pending value *= 3 return value }\n"
+        "function parameter(value: inout Int64) -> () { value -= 1 }\n"));
     CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
     free_compilation(&compilation);
 
     CHECK(compile_source(&compilation,
         "module bad_compound\n"
-        "function bad() -> Bool { var value: Bool value = true value += false "
+        "function bad() -> Bool { var value: Bool = true value += false "
         "return value }\n"));
     CHECK(has_diagnostic(&compilation, "SOL-TYPE-002"));
     free_compilation(&compilation);
 
     CHECK(compile_source(&compilation,
-        "module bad_uninitialized\n"
-        "capability Clock {}\n"
-        "function bad<T>() -> () { var callback: function() -> () effects { pure } "
-        "var authority: capability Clock var generic: T () }\n"));
-    CHECK(diagnostic_count(&compilation, "SOL-TYPE-028") == 3);
+        "module bad_typed_var\n"
+        "function bad() -> Int64 { var value: Int64 = true return value }\n"));
+    CHECK(has_diagnostic(&compilation, "SOL-TYPE-002"));
     free_compilation(&compilation);
 
     CHECK(compile_source(&compilation,
-        "module bad_modify\n"
-        "record Pair { value: Int64, }\n"
-        "function bad() -> () { let pair = Pair { value = 1, } "
-        "modify pair.value { pair.value = 2 } }\n"));
+        "module owned_parameter_assignment\n"
+        "function bad(value: Int64) -> () { value = 2 }\n"));
     CHECK(has_diagnostic(&compilation, "SOL-TYPE-025"));
     free_compilation(&compilation);
 }
 
-static void test_termination_statement_types_and_facts(void) {
+static void test_termination_statement_types(void) {
     TestCompilation compilation;
     CHECK(compile_source(&compilation,
         "module termination_types\n"
         "function abort() -> Int64 { panic \"failed\" }\n"
-        "function prove(flag: Bool) -> Int64 { unreachable because { flag } }\n"
-        "function guard(flag: Bool) -> Int64 { require flag else { panic \"no\" } "
+        "function impossible() -> Int64 { unreachable }\n"
+        "function guard(flag: Bool) -> Int64 { require flag else { unreachable } "
             "return 1 }\n"));
     CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
     size_t unreachable_count = 0;
     for (SolStatementId statement = 0;
-        statement < compilation.types.unreachable_fact_count; ++statement) {
-        const SolUnreachableFact *fact
-            = &compilation.types.unreachable_facts[statement];
-        if (!fact->is_unreachable) continue;
-        ++unreachable_count;
-        CHECK(fact->owner == 1);
-        CHECK(fact->owner_member == SOL_AST_NONE);
-        CHECK(fact->owner_trait_method == SOL_AST_NONE);
+        statement < compilation.syntax.statement_count; ++statement) {
+        const SolStatement *entry = &compilation.syntax.statements[statement];
+        if (entry->kind == SOL_STATEMENT_UNREACHABLE) {
+            ++unreachable_count;
+            CHECK(span_text_equal(&compilation.source, entry->span, "unreachable"));
+        }
+        if (entry->kind == SOL_STATEMENT_REQUIRE) {
+            CHECK(compilation.types.expressions[
+                entry->as.require_statement.fallback_block].kind == SOL_TYPE_NEVER);
+        }
     }
-    CHECK(unreachable_count == 1);
+    CHECK(unreachable_count == 2);
+    for (SolDefId item = 0; item < compilation.syntax.item_count; ++item) {
+        const SolSyntaxItem *entry = &compilation.syntax.items[item];
+        if (entry->kind == SOL_ITEM_FUNCTION
+            && span_text_equal(&compilation.source, entry->name, "impossible")) {
+            CHECK(compilation.types.expressions[entry->body].kind == SOL_TYPE_NEVER);
+        }
+    }
     free_compilation(&compilation);
 
     CHECK(compile_source(&compilation,
         "module bad_termination_types\n"
         "function panic_type() -> () { panic 1 }\n"
-        "function proof_type() -> () { unreachable because { 1 } }\n"
         "function condition_type() -> () { require 1 else { panic \"x\" } }\n"
         "function fallback_type() -> () { require true else { () } }\n"));
     CHECK(diagnostic_count(&compilation, "SOL-TYPE-002") == 2);
     CHECK(has_diagnostic(&compilation, "SOL-TYPE-003"));
-    CHECK(has_diagnostic(&compilation, "SOL-CONTRACT-001"));
+    free_compilation(&compilation);
+
+    /* The former proof clause is not part of the language. */
+    CHECK(compile_source(&compilation,
+        "module old_proof\n"
+        "function bad() -> Int64 { unreachable because { true } }\n"));
+    CHECK(has_diagnostic(&compilation, "SOL-PARSE-001"));
     free_compilation(&compilation);
 
     CHECK(compile_source(&compilation,
-        "module unreachable_scope\n"
-        "function bad() -> () { unreachable because { hidden } let hidden = true }\n"));
-    CHECK(has_diagnostic(&compilation, "SOL-RESOLVE-002"));
+        "module because_name\n"
+        "function because(because: Int64) -> Int64 { let reason = because "
+            "return reason }\n"
+        "function caller() -> Int64 { return because(1) }\n"));
+    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
     free_compilation(&compilation);
 }
 
@@ -2540,46 +2571,199 @@ static void test_tuple_types_expressions_and_projections(void) {
     free_compilation(&compilation);
 }
 
-static void test_exact_callable_field_restore(void) {
+static void test_type_arguments_must_be_data(void) {
     static const char prefix[] =
-        "record Pair { left: function() -> Int64 effects { pure }, right: function() -> Int64 effects { pure } }\n"
-        "record Outer { inner: Pair }\n"
-        "function source() -> Int64 effects { pure } { return 1 }\n";
-    static const char valid[] =
-        "module callable_restore_valid\n"
-        "record Pair { left: function() -> Int64 effects { pure } }\n"
-        "record Outer { inner: Pair }\n"
-        "function exact(left: function() -> Int64 effects { pure }) -> () effects { pure } { var pair = Pair { left = left } let saved = pair.left pair.left = saved }\n"
-        "function nested(left: function() -> Int64 effects { pure }) -> () effects { pure } { var outer = Outer { inner = Pair { left = left } } let saved = outer.inner.left outer.inner.left = saved }\n";
-    TestCompilation compilation;
-    CHECK(compile_source(&compilation, valid));
-    if (sol_diagnostics_has_errors(&compilation.diagnostics))
-        sol_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
-    free_compilation(&compilation);
-    static const char *const invalid_bodies[] = {
-        "let saved = pair.left let other = source pair.left = other", /* unrelated */
-        "let moved = pair.left let saved = pair.right pair.left = saved", /* sibling */
-        "let saved = pair.left let forwarded = saved pair.left = forwarded", /* forwarded */
-        "let saved = pair.left let mark = false pair.left = saved", /* intervening */
-        "let saved = pair.left pair.left = saved pair.left = saved", /* double */
-        "let saved = pair.left pair.left += saved", /* compound */
+        "capability Token {}\n"
+        "record Box<T> { value: T }\n"
+        "record Phantom<T> {}\n"
+        "record Holder { token: capability Token }\n"
+        "function identity<T>(value: T) -> T { return value }\n";
+    static const char *const rejected[] = {
+        /* written capability argument */
+        "function bad(box: Box<capability Token>) -> Int64 { return 0 }\n",
+        /* written capability argument of a phantom parameter */
+        "function bad(value: Phantom<capability Token>) -> Int64 { return 0 }\n",
+        /* written function argument */
+        "function bad(f: function(Int64) -> Int64 effects { pure }) -> Int64 { "
+        "let g = identity<function(Int64) -> Int64 effects { pure }>(f) return 0 }\n",
+        /* inferred constructor argument */
+        "function bad(token: capability Token) -> Int64 { "
+        "let box = Box { value = token } return 0 }\n",
+        /* inferred generic-call argument */
+        "function bad(token: capability Token) -> Int64 { "
+        "let same = identity(token) return 0 }\n",
+        /* a record that holds a capability */
+        "function bad(holder: Box<Holder>) -> Int64 { return 0 }\n",
     };
-    for (size_t i = 0; i < sizeof(invalid_bodies) / sizeof(invalid_bodies[0]); ++i) {
-        char source[2048];
-        int written = snprintf(source, sizeof(source),
-            "module callable_restore_invalid%zu\n%sfunction bad(source: function() -> Int64 effects { pure }) -> () effects { pure } { var pair = Pair { left = source, right = source } %s }\n",
-            i, prefix, invalid_bodies[i]);
+    TestCompilation compilation;
+    for (size_t index = 0; index < sizeof(rejected) / sizeof(rejected[0]); ++index) {
+        char source[1024];
+        int written = snprintf(source, sizeof(source), "module type_argument_data%zu\n%s%s",
+            index, prefix, rejected[index]);
         CHECK(written > 0 && (size_t)written < sizeof(source));
         CHECK(compile_source(&compilation, source));
-        CHECK(sol_diagnostics_has_errors(&compilation.diagnostics));
+        CHECK(diagnostic_count(&compilation, "SOL-TYPE-032") == 1);
+        CHECK(compilation.diagnostics.count == 1);
         free_compilation(&compilation);
     }
+
+    char source[1024];
+    int written = snprintf(source, sizeof(source), "module type_argument_data_ok\n%s%s",
+        prefix,
+        "function good(box: Box<(Int64, Text)>) -> Int64 { return identity(box.value.0) }\n");
+    CHECK(written > 0 && (size_t)written < sizeof(source));
+    CHECK(compile_source(&compilation, source));
+    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
+    free_compilation(&compilation);
+}
+
+static void test_callable_field_restore_rejected(void) {
+    static const char text[] =
+        "module callable_restore\n"
+        "record Pair { left: function() -> Int64 effects { pure } }\n"
+        "record Outer { inner: Pair }\n"
+        "function exact(left: function() -> Int64 effects { pure }) -> () effects { pure } "
+        "{ var pair = Pair { left = left } let saved = pair.left pair.left = saved }\n"
+        "function nested(left: function() -> Int64 effects { pure }) -> () effects { pure } "
+        "{ var outer = Outer { inner = Pair { left = left } } "
+        "let saved = outer.inner.left outer.inner.left = saved }\n";
+    TestCompilation compilation;
+    CHECK(compile_source(&compilation, text));
+    CHECK(diagnostic_count(&compilation, "SOL-AUTHORITY-001") == 2);
+    free_compilation(&compilation);
+}
+
+static void test_open_enum_removed(void) {
+    static const char open_enum[] =
+        "module open_enum\n"
+        "open enum Wire { known, }\n";
+    TestCompilation compilation;
+    CHECK(compile_source(&compilation, open_enum));
+    CHECK(has_diagnostic(&compilation, "SOL-PARSE-003"));
+    CHECK(!has_diagnostic(&compilation, "SOL-INTERNAL-003"));
+    free_compilation(&compilation);
+
+    static const char identifier[] =
+        "module open_identifier\n"
+        "enum Wire { known, other, }\n"
+        "function open(open: Wire) -> Int64 { return match open { known => 1 other => 0 } }\n"
+        "function incomplete(value: Wire) -> Int64 { return match value { known => 1 } }\n";
+    CHECK(compile_source(&compilation, identifier));
+    CHECK(diagnostic_count(&compilation, "SOL-MATCH-001") == 1);
+    CHECK(compilation.diagnostics.count == 1);
+    free_compilation(&compilation);
+}
+
+static void test_edition_removed(void) {
+    static const char edition_line[] =
+        "module edition_line\n"
+        "edition 2027\n"
+        "function zero() -> Int64 { return 0 }\n";
+    TestCompilation compilation;
+    CHECK(compile_source(&compilation, edition_line));
+    CHECK(has_diagnostic(&compilation, "SOL-PARSE-003"));
+    CHECK(!has_diagnostic(&compilation, "SOL-INTERNAL-003"));
+    free_compilation(&compilation);
+
+    static const char identifier[] =
+        "module edition_identifier\n"
+        "function edition(edition: Int64) -> Int64 { let next = edition + 1 return next }\n"
+        "function use_it() -> Int64 { return edition(2027) }\n";
+    CHECK(compile_source(&compilation, identifier));
+    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
+    free_compilation(&compilation);
+}
+
+static void test_type_qualified_function_removed(void) {
+    static const char declaration[] =
+        "module qualified_declaration\n"
+        "record Point { x: Int64, y: Int64, }\n"
+        "function Point.length(self: Point) -> Int64 { return self.x + self.y }\n"
+        "function use_it(p: Point) -> Int64 { return Point.length(p) }\n";
+    TestCompilation compilation;
+    CHECK(compile_source(&compilation, declaration));
+    CHECK(has_diagnostic(&compilation, "SOL-PARSE-001"));
+    CHECK(!has_diagnostic(&compilation, "SOL-INTERNAL-003"));
+    free_compilation(&compilation);
+
+    static const char call[] =
+        "module qualified_call\n"
+        "record Point { x: Int64, y: Int64, }\n"
+        "function length(self: Point) -> Int64 { return self.x + self.y }\n"
+        "function use_it(p: Point) -> Int64 { return Point.length(p) }\n";
+    CHECK(compile_source(&compilation, call));
+    CHECK(has_diagnostic(&compilation, "SOL-TYPE-021"));
+    CHECK(!has_diagnostic(&compilation, "SOL-INTERNAL-003"));
+    free_compilation(&compilation);
+}
+
+static void test_named_argument_order(void) {
+    static const char in_order[] =
+        "module named_in_order\n"
+        "record Point { x: Int64, y: Int64, }\n"
+        "enum Shape { rectangle(width: Int64, height: Int64), }\n"
+        "capability Store { function put(key: Int64, value: Int64) -> Int64 effects { pure } }\n"
+        "trait Mix { function mix(self: Self, left: Int64, right: Bool) -> Int64 effects { pure } }\n"
+        "implementation Mix for Int64 { function mix(self: Self, left: Int64, right: Bool) -> Int64 effects { pure } { return left } }\n"
+        "function target(left: Int64, middle: Int64, right: Bool) -> Int64 { return left }\n"
+        "function calls(store: capability Store, value: Int64) -> Int64 {\n"
+        "    let a = target(left = 1, middle = 2, right = true)\n"
+        "    let b = target(1, middle = 2, right = true)\n"
+        "    let c = value.mix(left = 1, right = true)\n"
+        "    let d = store.put(key = 1, value = 2)\n"
+        "    let shape = Shape.rectangle(width = 1, height = 2)\n"
+        "    let point = Point { y = 2, x = 1 }\n"
+        "    return a + b + c + d + point.x\n"
+        "}\n";
+    TestCompilation compilation;
+    CHECK(compile_source(&compilation, in_order));
+    if (sol_diagnostics_has_errors(&compilation.diagnostics)) {
+        sol_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
+    }
+    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
+    free_compilation(&compilation);
+
+    static const char *out_of_order[] = {
+        "module function_call\n"
+        "function target(left: Int64, middle: Int64, right: Bool) -> Int64 { return left }\n"
+        "function call() -> Int64 { return target(1, right = true, middle = 2) }\n",
+        "module method_call\n"
+        "trait Mix { function mix(self: Self, left: Int64, right: Bool) -> Int64 effects { pure } }\n"
+        "implementation Mix for Int64 { function mix(self: Self, left: Int64, right: Bool) -> Int64 effects { pure } { return left } }\n"
+        "function call(value: Int64) -> Int64 { return value.mix(right = true, left = 2) }\n",
+        "module operation_call\n"
+        "capability Store { function put(key: Int64, value: Int64) -> Int64 effects { pure } }\n"
+        "function call(store: capability Store) -> Int64 { return store.put(value = 2, key = 1) }\n",
+        "module payload\n"
+        "enum Shape { rectangle(width: Int64, height: Int64), }\n"
+        "function make() -> Shape { return Shape.rectangle(height = 2, width = 1) }\n",
+    };
+    static const char *reported_at[] = {"middle", "left", "key", "width"};
+    for (size_t index = 0; index < sizeof(out_of_order) / sizeof(out_of_order[0]); ++index) {
+        CHECK(compile_source(&compilation, out_of_order[index]));
+        CHECK(diagnostic_count(&compilation, "SOL-TYPE-030") == 1);
+        CHECK(compilation.diagnostics.count == 1);
+        if (compilation.diagnostics.count == 1) {
+            CHECK(span_text_equal(&compilation.source,
+                compilation.diagnostics.items[0].span, reported_at[index]));
+        }
+        free_compilation(&compilation);
+    }
+
+    static const char gap[] =
+        "module named_gap\n"
+        "function target(left: Int64, middle: Int64, right: Bool) -> Int64 { return left }\n"
+        "function call() -> Int64 { return target(left = 1, right = true) }\n";
+    CHECK(compile_source(&compilation, gap));
+    CHECK(has_diagnostic(&compilation, "SOL-TYPE-006"));
+    CHECK(!has_diagnostic(&compilation, "SOL-TYPE-030"));
+    free_compilation(&compilation);
 }
 
 int main(void) {
     test_tuple_types_expressions_and_projections();
-    test_exact_callable_field_restore();
+    test_callable_field_restore_rejected();
+    test_type_arguments_must_be_data();
     test_valid_types();
     test_invalid_operator();
     test_invalid_return_and_condition();
@@ -2611,6 +2795,7 @@ int main(void) {
     test_invalid_match();
     test_recursive_pattern_semantics();
     test_recursive_uninhabited_match_domains();
+    test_types_that_contain_themselves();
     test_nested_bare_enum_variant_ambiguity();
     test_invalid_enum_constructor();
     test_capability_operation_calls();
@@ -2642,12 +2827,15 @@ int main(void) {
     test_type_metadata_defensive_validation();
     test_runtime_identity_equality_rejected();
     test_access_modes_are_exact();
-    test_region_types();
     test_loop_types_and_reachability();
     test_loop_specification_types_scope_and_facts();
-    test_termination_statement_types_and_facts();
+    test_termination_statement_types();
     test_bounded_mutation_types();
     test_mutable_local_types_and_targets();
+    test_open_enum_removed();
+    test_edition_removed();
+    test_type_qualified_function_removed();
+    test_named_argument_order();
     if (failures != 0) {
         fprintf(stderr, "%d type-checking test failure(s)\n", failures);
         return 1;

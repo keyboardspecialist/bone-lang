@@ -55,7 +55,7 @@ static bool compile_fixture(TestCompilation *compilation) {
         "return local }\n"
         "function looped() -> Int64 { var n = 0 while n < 1 "
         "invariant { false } decreases { 1 / 0 } { n += 1 } return n }\n"
-        "function impossible() -> () { unreachable because { true } }\n";
+        "function impossible() -> () { unreachable }\n";
     memset(compilation, 0, sizeof(*compilation));
     compilation->package.path = "fixture.sol";
     sol_tokens_init(&compilation->tokens);
@@ -122,13 +122,7 @@ static void test_expression_kind_spellings(TestCompilation *compilation) {
         CHECK(strstr(output, expected) != NULL);
     }
     CHECK(compilation->contracts.loop_obligation_count == 4);
-    CHECK(compilation->contracts.unreachable_obligation_count == 1);
     CHECK(strstr(output, "\"loopObligations\"") == NULL);
-    CHECK(strstr(output, "\"unreachableObligations\"") == NULL);
-    CHECK(strstr(output, "\"schema\":\"sol.inspection\",\"version\":3") != NULL);
-    CHECK(strstr(output, "\"syntax\":{\"schema\":\"sol.inspection.syntax\",\"version\":3") != NULL);
-    CHECK(strstr(output, "\"types\":{\"schema\":\"sol.inspection.types\",\"version\":3") != NULL);
-    CHECK(strstr(output, "\"hir\":{\"schema\":\"sol.inspection.hir\",\"version\":1") != NULL);
     CHECK(strstr(output, "\"constructor\":\"tuple\"") != NULL);
     CHECK(strstr(output, "\"tupleProjections\":[") != NULL);
     CHECK(strstr(output, "\"patterns\":[{\"id\":\"pattern:") != NULL);
@@ -255,22 +249,6 @@ static void test_contract_preflight(TestCompilation *compilation) {
         table->loop_obligations = NULL;
         check_rejected(compilation);
         table->loop_obligations = entries;
-    }
-
-    CHECK(table->unreachable_obligation_count == 1);
-    if (table->unreachable_obligation_count == 1) {
-        SolUnreachableObligation entry = table->unreachable_obligations[0];
-        table->unreachable_obligations[0].id = 1;
-        check_rejected(compilation);
-        table->unreachable_obligations[0] = entry;
-        size_t capacity = table->unreachable_obligation_capacity;
-        table->unreachable_obligation_capacity = 0;
-        check_rejected(compilation);
-        table->unreachable_obligation_capacity = capacity;
-        SolUnreachableObligation *entries = table->unreachable_obligations;
-        table->unreachable_obligations = NULL;
-        check_rejected(compilation);
-        table->unreachable_obligations = entries;
     }
 
     size_t snapshot_capacity = table->snapshot_capacity;

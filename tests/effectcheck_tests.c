@@ -204,8 +204,7 @@ static void test_termination_statement_effects(void) {
         "function noisy() -> Bool effects { panic } { return true }\n"
         "function inferred() -> Int64 { panic \"inferred\" }\n"
         "function explicit() -> Int64 effects { panic } { panic \"explicit\" }\n"
-        "function erased() -> Int64 effects { pure } "
-            "{ unreachable because { noisy() } }\n"
+        "function erased() -> Int64 effects { pure } { unreachable }\n"
         "function guarded(flag: Bool) -> Int64 effects { panic } "
             "{ require flag else { panic \"fallback\" } return 1 }\n"));
     CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
@@ -342,7 +341,7 @@ static void test_effect_row_generic_instantiation(void) {
 
     static const char nested_output[] =
         "module nested_output_row\n"
-        "function bad<effects E>(callback: function() -> Int64 effects E) -> Option<function() -> Int64 effects E> effects { E } { return Option.none }\n";
+        "function bad<effects E>(callback: function() -> Int64 effects E) -> (function() -> Int64 effects E, Int64) effects { E } { return (callback, 1) }\n";
     CHECK(compile_source(&compilation, nested_output));
     CHECK(has_diagnostic(&compilation, "SOL-EFFECT-008"));
     free_compilation(&compilation);
@@ -1101,20 +1100,20 @@ static void test_capability_operation_effects(void) {
         "function helper(clock: capability Clock, count: Int64) -> Int64\n"
         "effects { clock.read<clock> } { return clock.now() + count }\n"
         "function transitive(actual: capability Clock) -> Int64\n"
-        "effects { clock.read<actual> } { return helper(count = 1, clock = actual) }\n"
+        "effects { clock.read<actual> } { return helper(clock = actual, count = 1) }\n"
         "function aliased(actual: capability Clock) -> Int64 effects { clock.read<actual> } {\n"
         "    let callable = helper\n"
         "    return callable(actual, 1)\n"
         "}\n"
         "function inferred(actual: capability Clock) -> Int64 {\n"
-        "    return helper(count = 1, clock = actual)\n"
+        "    return helper(clock = actual, count = 1)\n"
         "}\n"
         "function inferred_alias(actual: capability Clock) -> Int64 {\n"
         "    let first = actual\n"
         "    let second = first\n"
         "    let operation = second.now\n"
         "    let operation_alias = operation\n"
-        "    return operation_alias() + helper(count = 1, clock = second)\n"
+        "    return operation_alias() + helper(clock = second, count = 1)\n"
         "}\n"
         "function unused_operation(actual: capability Clock) -> Int64 {\n"
         "    let operation = actual.now\n"
@@ -2555,17 +2554,6 @@ static void test_distinct_borrowed_function_signatures(void) {
     free_compilation(&compilation);
 }
 
-static void test_region_effects(void) {
-    TestCompilation compilation;
-    CHECK(compile_source(&compilation,
-        "module region_effects\n"
-        "function helper() -> () effects { panic } { () }\n"
-        "function caller() -> () effects { panic } "
-        "{ region work { helper() } }\n"));
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
-    free_compilation(&compilation);
-}
-
 static void test_loop_effect_union(void) {
     TestCompilation compilation;
     CHECK(compile_source(&compilation,
@@ -2614,16 +2602,16 @@ static void test_bounded_mutation_effects(void) {
     CHECK(compile_source(&compilation,
         "module bounded_effects\n"
         "function source() -> Int64 effects { panic } { return 2 }\n"
-        "function good() -> Int64 effects { panic } { let value = 1 "
-        "modify value { value += source() } return value }\n"));
+        "function good() -> Int64 effects { panic } { var value = 1 "
+        "value += source() return value }\n"));
     CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
     free_compilation(&compilation);
 
     CHECK(compile_source(&compilation,
         "module bounded_effect_error\n"
         "function source() -> Int64 effects { panic } { return 2 }\n"
-        "function bad() -> Int64 effects { pure } { let value = 1 "
-        "modify value { value += source() } return value }\n"));
+        "function bad() -> Int64 effects { pure } { var value = 1 "
+        "value += source() return value }\n"));
     CHECK(has_diagnostic(&compilation, "SOL-EFFECT-002"));
     free_compilation(&compilation);
 }
@@ -2798,7 +2786,6 @@ int main(void) {
     test_trait_method_effects_and_metadata();
     test_distinct_implementation_and_function_representation();
     test_distinct_borrowed_function_signatures();
-    test_region_effects();
     test_loop_effect_union();
     test_assignment_rhs_effects();
     test_bounded_mutation_effects();

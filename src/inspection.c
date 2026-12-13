@@ -369,8 +369,7 @@ static void sol_inspection_base64(
 
 static void sol_inspection_syntax(SolInspector *inspector) {
     SolInspectionBuffer *out = inspector->output;
-    sol_inspection_text(out, "\"syntax\":{\"schema\":\"sol.inspection.syntax\",\"version\":3,\"edition\":");
-    sol_inspection_format(out, "%u,\"files\":[", inspector->syntax->edition);
+    sol_inspection_text(out, "\"syntax\":{\"files\":[");
     /* The package's own files, then the standard prelude compiled with them. */
     size_t file_count = inspector->package->is_directory ? inspector->package->file_count : 1;
     size_t listed = file_count + (inspector->package->has_prelude ? 1u : 0u);
@@ -523,7 +522,7 @@ static const char *sol_inspection_access(SolAccessMode access) {
 
 static void sol_inspection_hir(SolInspector *inspector) {
     SolInspectionBuffer *out = inspector->output;
-    sol_inspection_text(out, "\"hir\":{\"schema\":\"sol.inspection.hir\",\"version\":1,\"definitions\":[");
+    sol_inspection_text(out, "\"hir\":{\"definitions\":[");
     for (size_t index = 0; index < inspector->hir->definition_count; ++index) {
         const SolHirDefinition *definition = &inspector->hir->definitions[index];
         if (index != 0) sol_inspection_text(out, ",");
@@ -668,7 +667,7 @@ static bool sol_inspection_field_parent(
 
 static void sol_inspection_types(SolInspector *inspector) {
     SolInspectionBuffer *out = inspector->output;
-    sol_inspection_text(out, "\"types\":{\"schema\":\"sol.inspection.types\",\"version\":3,");
+    sol_inspection_text(out, "\"types\":{");
     sol_inspection_type_facts(inspector, "expressions", "expr", inspector->types->expressions,
         inspector->types->expression_count, false); sol_inspection_text(out, ",");
     sol_inspection_type_facts(inspector, "locals", "local", inspector->types->locals,
@@ -975,7 +974,7 @@ static void sol_inspection_effect_row(
 
 static void sol_inspection_effects(SolInspector *inspector) {
     SolInspectionBuffer *out = inspector->output;
-    sol_inspection_text(out, "\"effects\":{\"schema\":\"sol.inspection.effects\",\"version\":1,\"rows\":[");
+    sol_inspection_text(out, "\"effects\":{\"rows\":[");
     size_t emitted = 0;
     for (size_t group = 0; group < 3; ++group) {
         const SolEffectRow *rows = group == 0 ? inspector->effects->functions
@@ -1021,7 +1020,7 @@ static const char *sol_inspection_contract_kind(SolContractClauseKind kind) {
 
 static void sol_inspection_contracts(SolInspector *inspector) {
     SolInspectionBuffer *out = inspector->output;
-    sol_inspection_text(out, "\"contracts\":{\"schema\":\"sol.inspection.contracts\",\"version\":1,\"obligations\":[");
+    sol_inspection_text(out, "\"contracts\":{\"obligations\":[");
     for (size_t index = 0; index < inspector->contracts->obligation_count; ++index) {
         const SolObligation *obligation = &inspector->contracts->obligations[index];
         if (index != 0) sol_inspection_text(out, ",");
@@ -1063,7 +1062,7 @@ static void sol_inspection_contracts(SolInspector *inspector) {
 
 static void sol_inspection_diagnostics(SolInspector *inspector) {
     SolInspectionBuffer *out = inspector->output;
-    sol_inspection_text(out, "\"diagnostics\":{\"schema\":\"sol.inspection.diagnostics\",\"version\":1,\"items\":[");
+    sol_inspection_text(out, "\"diagnostics\":{\"items\":[");
     for (size_t index = 0; index < inspector->diagnostics->count; ++index) {
         const SolDiagnostic *diagnostic = &inspector->diagnostics->items[index];
         const SolPackageFile *file = sol_inspection_file(inspector, diagnostic->span.start);
@@ -1530,7 +1529,6 @@ static bool sol_inspection_preflight(SolInspector *inspector) {
         || types->representation_count != syntax->item_count
         || types->construction_count != syntax->expression_count
         || types->loop_fact_count != syntax->statement_count
-        || types->unreachable_fact_count != syntax->statement_count
         || types->handler_count != syntax->expression_count
         || types->call_instantiation_count != syntax->expression_count
         || types->method_resolution_count != syntax->expression_count
@@ -1569,8 +1567,6 @@ static bool sol_inspection_preflight(SolInspector *inspector) {
             types->implementation_target_count)
         || !SOL_INSPECTION_TABLE_SLICE(types->constructions, types->construction_count)
         || !SOL_INSPECTION_TABLE_SLICE(types->loop_facts, types->loop_fact_count)
-        || !SOL_INSPECTION_TABLE_SLICE(types->unreachable_facts,
-            types->unreachable_fact_count)
         || !SOL_INSPECTION_TABLE_SLICE(types->expression_capability_origins,
             types->expression_count)
         || !SOL_INSPECTION_TABLE_SLICE(types->expression_operation_origins,
@@ -1815,10 +1811,6 @@ static bool sol_inspection_preflight(SolInspector *inspector) {
         || contracts->loop_obligation_count > contracts->loop_obligation_capacity
         || (contracts->loop_obligation_count != 0
             && contracts->loop_obligations == NULL)
-        || contracts->unreachable_obligation_count
-            > contracts->unreachable_obligation_capacity
-        || (contracts->unreachable_obligation_count != 0
-            && contracts->unreachable_obligations == NULL)
         || contracts->expression_count != syntax->expression_count
         || (contracts->expression_count != 0 && contracts->expression_snapshots == NULL)
         || diagnostics->count > diagnostics->capacity
@@ -1905,32 +1897,6 @@ static bool sol_inspection_preflight(SolInspector *inspector) {
             || entry->owner_member != fact->owner_member
             || entry->owner_trait_method != fact->owner_trait_method) return false;
     }
-    for (size_t index = 0; index < contracts->unreachable_obligation_count; ++index) {
-        const SolUnreachableObligation *entry
-            = &contracts->unreachable_obligations[index];
-        if (entry->id != index || entry->statement >= syntax->statement_count
-            || syntax->statements[entry->statement].kind != SOL_STATEMENT_UNREACHABLE
-            || entry->proof >= syntax->expression_count
-            || !sol_inspection_type_valid(inspector, entry->proof_type)
-            || entry->proof_type.kind != SOL_TYPE_BOOL
-            || entry->proof_type.kind != types->expressions[entry->proof].kind
-            || entry->proof_type.definition != types->expressions[entry->proof].definition
-            || entry->span.start >= entry->span.end
-            || entry->span.end > package->source.length) return false;
-        const SolUnreachableFact *fact = &types->unreachable_facts[entry->statement];
-        if (!fact->is_unreachable || entry->owner != fact->owner
-            || entry->owner_member != fact->owner_member
-            || entry->owner_trait_method != fact->owner_trait_method) return false;
-        if (index != 0) {
-            const SolUnreachableObligation *previous
-                = &contracts->unreachable_obligations[index - 1];
-            if (previous->span.start > entry->span.start
-                || (previous->span.start == entry->span.start
-                    && (previous->span.end > entry->span.end
-                        || (previous->span.end == entry->span.end
-                            && previous->statement >= entry->statement)))) return false;
-        }
-    }
     for (size_t index = 0; index < contracts->expression_count; ++index) {
         SolSnapshotId snapshot = contracts->expression_snapshots[index];
         if (snapshot != SOL_AST_NONE
@@ -1964,11 +1930,11 @@ bool sol_inspection_render(
         .contracts = contracts, .diagnostics = diagnostics,
     };
     if (!sol_inspection_preflight(&inspector)) return false;
-    sol_inspection_text(&output, "{\"schema\":\"sol.inspection\",\"version\":3,"
+    sol_inspection_text(&output, "{"
         "\"producer\":{\"name\":\"sol\",\"version\":\"0.1.0-dev\"},\"package\":{\"kind\":");
     sol_inspection_string(&output, package->is_directory ? "directory" : "file");
-    sol_inspection_format(&output, ",\"edition\":%u,\"fileCount\":%zu},\"artifacts\":{",
-        package->syntax.edition, package->is_directory ? package->file_count : (size_t)1);
+    sol_inspection_format(&output, ",\"fileCount\":%zu},\"artifacts\":{",
+        package->is_directory ? package->file_count : (size_t)1);
     sol_inspection_syntax(&inspector); sol_inspection_text(&output, ",");
     sol_inspection_hir(&inspector); sol_inspection_text(&output, ",");
     sol_inspection_types(&inspector); sol_inspection_text(&output, ",");

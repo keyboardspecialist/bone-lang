@@ -95,7 +95,6 @@ set(SOL_COMPILER_SOURCES
     src/declaration_index.c
     src/diagnostic.c
     src/effectcheck.c
-    src/effects.c
     src/formatter.c
     src/hir.c
     src/inspection.c
@@ -179,7 +178,7 @@ endif()
 include(CTest)
 
 if(BUILD_TESTING)
-    # Only the inspection CLI test needs Python (JSON schema validation).
+    # The program corpus runner (tests/programs/run.py) needs Python.
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
 
     # Labels: `unit` (C tests of the library), `cli` (scripts driving `sol`),
@@ -294,7 +293,6 @@ if(BUILD_TESTING)
     sol_add_check_invalid_test(cli_authority_error invalid_authority.sol SOL-EFFECT-010)
     sol_add_check_invalid_test(cli_ownership_error invalid_ownership.sol SOL-OWNERSHIP-001)
     sol_add_check_invalid_test(cli_borrow_error invalid_borrow.sol SOL-OWNERSHIP-002)
-    sol_add_check_invalid_test(cli_region_error invalid_region.sol SOL-REGION-001)
     sol_add_test(cli_diagnostic_limit LABELS cli
         COMMAND ${CMAKE_COMMAND}
             -DSOL_EXECUTABLE=$<TARGET_FILE:sol>
@@ -302,7 +300,7 @@ if(BUILD_TESTING)
             -DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/tests/diagnostic_limit_cli
             -P ${SOL_TESTS_DIR}/diagnostic_limit_cli.cmake)
 
-    foreach(formatter_cli_case stdout check rewrite malformed_directory symlink exclusive_options)
+    foreach(formatter_cli_case stdout check commas rewrite malformed_directory symlink exclusive_options)
         sol_add_test(formatter_cli_${formatter_cli_case} LABELS cli
             COMMAND ${CMAKE_COMMAND}
                 -DCASE=${formatter_cli_case}
@@ -324,14 +322,6 @@ if(BUILD_TESTING)
             -DSOL_EXECUTABLE=$<TARGET_FILE:sol>
             -DFIXTURE_DIR=${SOL_TESTS_DIR}/run_cli
             -P ${SOL_TESTS_DIR}/run_cli/test_run_cli.cmake)
-    sol_add_test(effects_cli LABELS cli
-        COMMAND ${CMAKE_COMMAND}
-            -DSOL_EXECUTABLE=$<TARGET_FILE:sol>
-            -DSOURCE_FILE=${SOL_TESTS_DIR}/valid.sol
-            -DPACKAGE_DIR=${SOL_TESTS_DIR}/packages/valid
-            -DSUBSTITUTION_FILE=${SOL_TESTS_DIR}/effects_cli/substitution.sol
-            -DINVALID_FILE=${SOL_TESTS_DIR}/invalid.sol
-            -P ${SOL_TESTS_DIR}/effects_cli/test_effects_cli.cmake)
     sol_add_test(contracts_cli LABELS cli
         COMMAND ${CMAKE_COMMAND}
             -DSOL_EXECUTABLE=$<TARGET_FILE:sol>
@@ -366,15 +356,7 @@ if(BUILD_TESTING)
         COMMAND ${CMAKE_COMMAND}
             -DSOL_EXECUTABLE=$<TARGET_FILE:sol>
             -DSOURCE_FILE=${SOL_TESTS_DIR}/valid.sol
-            -DPACKAGE_DIR=${SOL_TESTS_DIR}/packages/valid
-            -DGENERIC_FILE=${SOL_TESTS_DIR}/inspection_cli/generic.sol
-            -DTUPLE_FILE=${SOL_TESTS_DIR}/inspection_cli/tuple.sol
-            -DMUTABLE_FILE=${SOL_TESTS_DIR}/mutable.sol
             -DINVALID_FILE=${SOL_TESTS_DIR}/invalid.sol
-            -DCLI_IO_HELPER=${SOL_CLI_IO_HELPER}
-            -DPYTHON_EXECUTABLE=${Python3_EXECUTABLE}
-            -DSCHEMA_FILE=${CMAKE_CURRENT_SOURCE_DIR}/schemas/sol-inspection-3.schema.json
-            -DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/tests/inspection_cli
             -P ${SOL_TESTS_DIR}/inspection_cli/test_inspection_cli.cmake)
     sol_add_test(e6_conformance LABELS cli
         COMMAND ${CMAKE_COMMAND}

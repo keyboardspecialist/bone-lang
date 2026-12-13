@@ -6,4 +6,3 @@ failure_rejected_impure_contexts/main.sol:40:21: error[SOL-FAIL-008]: a guard ca
 failure_rejected_impure_contexts/main.sol:47:20: error[SOL-FAIL-008]: a guard cannot fail, but this call can fail with Problem
 failure_rejected_impure_contexts/main.sol:54:41: error[SOL-FAIL-008]: a loop invariant cannot fail, but this call can fail with Problem
 failure_rejected_impure_contexts/main.sol:54:72: error[SOL-FAIL-008]: a loop measure cannot fail, but this call can fail with Problem
-failure_rejected_impure_contexts/main.sol:64:31: error[SOL-FAIL-008]: an unreachable proof cannot fail, but this call can fail with Problem

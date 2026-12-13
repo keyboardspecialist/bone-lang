@@ -96,9 +96,6 @@ void sol_ir_free(SolIr *ir) {
         if (expression->kind == SOL_IR_EXPR_STRING) free(expression->as.string);
         if (expression->kind == SOL_IR_EXPR_HANDLE) free(expression->as.handler.effect_name);
     }
-    for (size_t index = 0; index < ir->statement_count; ++index) {
-        free(ir->statements[index].region_label);
-    }
     for (size_t index = 0; index < ir->effect_count; ++index) free(ir->effects[index].name);
     for (size_t index = 0; index < ir->generic_parameter_count; ++index) {
         free(ir->generic_parameters[index].name);
@@ -134,7 +131,6 @@ void sol_ir_free(SolIr *ir) {
     free(ir->obligations);
     free(ir->snapshots);
     free(ir->loop_obligations);
-    free(ir->unreachable_obligations);
     for (size_t index = 0; index < ir->file_count; ++index) free(ir->files[index].path);
     free(ir->files);
     memset(ir, 0, sizeof(*ir));
@@ -152,25 +148,6 @@ static bool sol_ir_empty(const SolIr *ir) {
 static bool sol_ir_span_valid(const SolSource *source, SolSpan span) {
     return source != NULL && source->text != NULL
         && span.start <= span.end && span.end <= source->length;
-}
-
-static bool sol_ir_region_label_valid(const SolIr *ir,
-    const SolIrStatement *statement) {
-    SolSpan span = statement->region_label_span;
-    if (statement->region_label == NULL || span.start >= span.end
-        || span.end > ir->source_length
-        || strlen(statement->region_label) != span.end - span.start
-        || memcmp(statement->region_label, ir->source_bytes + span.start,
-            span.end - span.start) != 0) return false;
-    for (size_t index = 0; index < span.end - span.start; ++index) {
-        unsigned char byte = (unsigned char)statement->region_label[index];
-        bool letter = (byte >= (unsigned char)'a' && byte <= (unsigned char)'z')
-            || (byte >= (unsigned char)'A' && byte <= (unsigned char)'Z')
-            || byte == (unsigned char)'_';
-        bool digit = byte >= (unsigned char)'0' && byte <= (unsigned char)'9';
-        if (!letter && (index == 0 || !digit)) return false;
-    }
-    return true;
 }
 
 static char *sol_ir_copy_text(const char *text, size_t length) {
@@ -828,14 +805,10 @@ static bool sol_ir_frontend_shape_valid(SolIrLowerer *lowerer) {
         || contracts->expression_count != syntax->expression_count
         || contracts->snapshot_count > contracts->snapshot_capacity
         || contracts->loop_obligation_count > contracts->loop_obligation_capacity
-        || contracts->unreachable_obligation_count
-            > contracts->unreachable_obligation_capacity
         || (contracts->obligation_count != 0 && contracts->obligations == NULL)
         || (contracts->snapshot_count != 0 && contracts->snapshots == NULL)
         || (contracts->loop_obligation_count != 0
             && contracts->loop_obligations == NULL)
-        || (contracts->unreachable_obligation_count != 0
-            && contracts->unreachable_obligations == NULL)
         || (contracts->expression_count != 0 && contracts->expression_snapshots == NULL)) {
         return false;
     }
@@ -949,23 +922,6 @@ static bool sol_ir_frontend_shape_valid(SolIrLowerer *lowerer) {
                     != SOL_STATEMENT_WHILE)
             || obligation->expression >= syntax->expression_count
             || fact == NULL || !fact->is_loop
-            || obligation->owner != fact->owner
-            || obligation->owner_member != fact->owner_member
-            || obligation->owner_trait_method != fact->owner_trait_method
-            || !sol_ir_span_valid(lowerer->source, obligation->span)) return false;
-    }
-    for (size_t index = 0; index < contracts->unreachable_obligation_count; ++index) {
-        const SolUnreachableObligation *obligation
-            = &contracts->unreachable_obligations[index];
-        const SolUnreachableFact *fact
-            = obligation->statement < types->unreachable_fact_count
-                ? &types->unreachable_facts[obligation->statement] : NULL;
-        if (obligation->id != index
-            || obligation->statement >= syntax->statement_count
-            || syntax->statements[obligation->statement].kind
-                != SOL_STATEMENT_UNREACHABLE
-            || obligation->proof >= syntax->expression_count
-            || fact == NULL || !fact->is_unreachable
             || obligation->owner != fact->owner
             || obligation->owner_member != fact->owner_member
             || obligation->owner_trait_method != fact->owner_trait_method
@@ -1341,7 +1297,6 @@ static bool sol_ir_lower_declarations(SolIrLowerer *lowerer) {
         SolIrDefinition *definition = &lowerer->ir->definitions[index];
         definition->kind = sol_ir_definition_kind(source);
         definition->semantic_id = lowerer->hir->definitions[index].semantic_id;
-        definition->open = source->is_open;
         definition->is_entrypoint = source->is_entrypoint;
         definition->name = sol_ir_copy_span(lowerer->source, source->name);
         definition->span = source->span;
@@ -1653,77 +1608,28 @@ static int sol_ir_operand_compare(const void *left_pointer, const void *right_po
     return left->formal < right->formal ? -1 : left->formal > right->formal;
 }
 
-static SolIrSlice sol_ir_order_arguments(
+/* Argument i supplies parameter i: the type checker accepts named arguments
+   only in declaration order, after the positional ones. */
+static SolIrSlice sol_ir_parameter_arguments(
     SolIrLowerer *lowerer, SolArgumentId argument, SolParameterId parameter
 ) {
     SolIrSlice slice = {.offset = lowerer->ir->operand_count};
-    size_t formal_count = 0;
-    SolParameterId cursor = parameter;
-    while (cursor != SOL_AST_NONE) {
-        if (cursor >= lowerer->syntax->parameter_count
-            || formal_count++ >= lowerer->syntax->parameter_count) {
-            lowerer->failed = true;
-            return slice;
-        }
-        cursor = lowerer->syntax->parameters[cursor].next;
-    }
-    size_t positional = 0;
     size_t traversed = 0;
-    while (argument != SOL_AST_NONE) {
+    while (argument != SOL_AST_NONE || parameter != SOL_AST_NONE) {
         if (argument >= lowerer->syntax->argument_count
-            || traversed++ >= lowerer->syntax->argument_count) {
+            || parameter >= lowerer->syntax->parameter_count
+            || traversed >= lowerer->syntax->argument_count
+            || !sol_ir_append_operand(lowerer, traversed,
+                lowerer->syntax->arguments[argument].value)) {
             lowerer->failed = true;
             return slice;
-        }
-        const SolArgument *actual = &lowerer->syntax->arguments[argument];
-        size_t formal = SOL_IR_NONE;
-        if (!actual->is_named) {
-            formal = positional++;
-        } else {
-            if (!sol_ir_span_valid(lowerer->source, actual->name)) {
-                lowerer->failed = true;
-                return slice;
-            }
-            cursor = parameter;
-            for (size_t index = 0; index < formal_count; ++index) {
-                const SolParameter *candidate = &lowerer->syntax->parameters[cursor];
-                if (!sol_ir_span_valid(lowerer->source, candidate->name)) {
-                    lowerer->failed = true;
-                    return slice;
-                }
-                size_t left = candidate->name.end - candidate->name.start;
-                size_t right = actual->name.end - actual->name.start;
-                if (left == right && memcmp(lowerer->source->text + candidate->name.start,
-                    lowerer->source->text + actual->name.start, left) == 0) {
-                    formal = index;
-                    break;
-                }
-                cursor = candidate->next;
-            }
-        }
-        if (formal >= formal_count
-            || !sol_ir_append_operand(lowerer, formal, actual->value)) {
-            lowerer->failed = true;
-            return slice;
-        }
-        cursor = parameter;
-        for (size_t index = 0; index < formal; ++index) {
-            cursor = lowerer->syntax->parameters[cursor].next;
         }
         lowerer->ir->operands[lowerer->ir->operand_count - 1].access
-            = lowerer->syntax->parameters[cursor].access;
+            = lowerer->syntax->parameters[parameter].access;
+        ++traversed;
         ++slice.count;
-        argument = actual->next;
-    }
-    if (slice.count != formal_count) lowerer->failed = true;
-    if (slice.count != 0) {
-        qsort(lowerer->ir->operands + slice.offset, slice.count,
-            sizeof(*lowerer->ir->operands), sol_ir_operand_compare);
-        for (size_t index = 0; index < slice.count; ++index) {
-            if (lowerer->ir->operands[slice.offset + index].formal != index) {
-                lowerer->failed = true;
-            }
-        }
+        argument = lowerer->syntax->arguments[argument].next;
+        parameter = lowerer->syntax->parameters[parameter].next;
     }
     return slice;
 }
@@ -2004,7 +1910,7 @@ static bool sol_ir_lower_call(
         SolParameterId parameter
             = lowerer->syntax->trait_methods[method->requirement].first_parameter;
         if (parameter != SOL_AST_NONE) parameter = lowerer->syntax->parameters[parameter].next;
-        output->as.call.operands = sol_ir_order_arguments(
+        output->as.call.operands = sol_ir_parameter_arguments(
             lowerer, source->as.call.first_argument, parameter
         );
     } else if (construction->definition != SOL_AST_NONE) {
@@ -2047,7 +1953,7 @@ static bool sol_ir_lower_call(
         output->as.call.kind = SOL_IR_CALL_CAPABILITY;
         output->as.call.receiver_access = SOL_ACCESS_SHARED;
         output->as.call.callable = lowerer->member_callables[callee_type.definition];
-        output->as.call.operands = sol_ir_order_arguments(lowerer,
+        output->as.call.operands = sol_ir_parameter_arguments(lowerer,
             source->as.call.first_argument,
             lowerer->syntax->capability_members[callee_type.definition].first_parameter);
     } else {
@@ -2057,7 +1963,7 @@ static bool sol_ir_lower_call(
             || lowerer->syntax->items[function].kind != SOL_ITEM_FUNCTION) return false;
         output->as.call.kind = SOL_IR_CALL_FUNCTION;
         output->as.call.callable = lowerer->definition_callables[function];
-        output->as.call.operands = sol_ir_order_arguments(lowerer,
+        output->as.call.operands = sol_ir_parameter_arguments(lowerer,
             source->as.call.first_argument, lowerer->syntax->items[function].first_parameter);
     }
     const SolCallInstantiation *instantiation
@@ -2621,16 +2527,12 @@ static bool sol_ir_lower_statements_arms(SolIrLowerer *lowerer) {
         output->span = source->span;
         output->local = SOL_IR_NONE;
         output->target = SOL_IR_NONE;
-        output->region_label = NULL;
         output->expression = SOL_IR_NONE;
         output->condition = SOL_IR_NONE;
         output->operator_kind = SOL_TOKEN_EOF;
         if (source->kind == SOL_STATEMENT_LET || source->kind == SOL_STATEMENT_VAR) {
-            bool initialized = source->as.let_statement.value != SOL_AST_NONE;
-            output->kind = initialized ? SOL_IR_STATEMENT_LET
-                : SOL_IR_STATEMENT_DECLARE;
-            output->expression = initialized
-                ? source->as.let_statement.value : SOL_IR_NONE;
+            output->kind = SOL_IR_STATEMENT_LET;
+            output->expression = source->as.let_statement.value;
             output->local = lowerer->binding_locals[index];
             if (output->local == SOL_IR_NONE) return false;
         } else if (source->kind == SOL_STATEMENT_ASSIGNMENT) {
@@ -2638,17 +2540,6 @@ static bool sol_ir_lower_statements_arms(SolIrLowerer *lowerer) {
             output->target = source->as.assignment.target;
             output->expression = source->as.assignment.value;
             output->operator_kind = source->as.assignment.operator_kind;
-        } else if (source->kind == SOL_STATEMENT_REGION) {
-            output->kind = SOL_IR_STATEMENT_REGION;
-            output->expression = source->as.region_statement.body;
-            output->region_label = sol_ir_copy_span(lowerer->source,
-                source->as.region_statement.label);
-            output->region_label_span = source->as.region_statement.label;
-            if (output->region_label == NULL) return false;
-        } else if (source->kind == SOL_STATEMENT_MODIFY) {
-            output->kind = SOL_IR_STATEMENT_MODIFY;
-            output->target = source->as.modify.target;
-            output->expression = source->as.modify.body;
         } else if (source->kind == SOL_STATEMENT_LOOP
             || source->kind == SOL_STATEMENT_WHILE) {
             output->kind = source->kind == SOL_STATEMENT_LOOP
@@ -2714,8 +2605,6 @@ static bool sol_ir_lower_contracts(SolIrLowerer *lowerer) {
     size_t obligation_count = lowerer->contracts->obligation_count;
     size_t snapshot_count = lowerer->contracts->snapshot_count;
     size_t loop_obligation_count = lowerer->contracts->loop_obligation_count;
-    size_t unreachable_obligation_count
-        = lowerer->contracts->unreachable_obligation_count;
     if (obligation_count != 0) {
         lowerer->ir->obligations = sol_ir_allocate(obligation_count,
             sizeof(*lowerer->ir->obligations), true);
@@ -2731,16 +2620,9 @@ static bool sol_ir_lower_contracts(SolIrLowerer *lowerer) {
             sizeof(*lowerer->ir->loop_obligations), true);
         if (lowerer->ir->loop_obligations == NULL) return false;
     }
-    if (unreachable_obligation_count != 0) {
-        lowerer->ir->unreachable_obligations = sol_ir_allocate(
-            unreachable_obligation_count,
-            sizeof(*lowerer->ir->unreachable_obligations), true);
-        if (lowerer->ir->unreachable_obligations == NULL) return false;
-    }
     lowerer->ir->obligation_count = obligation_count;
     lowerer->ir->snapshot_count = snapshot_count;
     lowerer->ir->loop_obligation_count = loop_obligation_count;
-    lowerer->ir->unreachable_obligation_count = unreachable_obligation_count;
     for (size_t index = 0; index < obligation_count; ++index) {
         const SolObligation *source = &lowerer->contracts->obligations[index];
         SolIrObligation *output = &lowerer->ir->obligations[index];
@@ -2822,37 +2704,6 @@ static bool sol_ir_lower_contracts(SolIrLowerer *lowerer) {
             .span = source->span,
         };
         if (output->expression_type == SOL_IR_NONE) return false;
-    }
-    for (size_t index = 0; index < unreachable_obligation_count; ++index) {
-        const SolUnreachableObligation *source
-            = &lowerer->contracts->unreachable_obligations[index];
-        if (source->id != index || source->statement >= lowerer->ir->statement_count
-            || source->proof >= lowerer->ir->expression_count) return false;
-        SolIrCallableId callable = source->owner_member != SOL_AST_NONE
-            ? source->owner_member < lowerer->syntax->capability_member_count
-                ? lowerer->member_callables[source->owner_member] : SOL_IR_NONE
-            : source->owner_trait_method != SOL_AST_NONE
-                ? source->owner_trait_method < lowerer->syntax->trait_method_count
-                    ? lowerer->method_callables[source->owner_trait_method] : SOL_IR_NONE
-                : source->owner < lowerer->syntax->item_count
-                    ? lowerer->definition_callables[source->owner] : SOL_IR_NONE;
-        SolIrStatement *statement = &lowerer->ir->statements[source->statement];
-        if (callable == SOL_IR_NONE || callable >= lowerer->ir->callable_count
-            || statement->kind != SOL_IR_STATEMENT_UNREACHABLE
-            || statement->unreachable_obligations.count != 0) return false;
-        statement->unreachable_obligations = (SolIrSlice){index, 1};
-        lowerer->ir->unreachable_obligations[index]
-            = (SolIrUnreachableObligation){
-                .id = source->id,
-                .statement = source->statement,
-                .callable = callable,
-                .proof = source->proof,
-                .proof_type = sol_ir_type(lowerer, source->proof_type),
-                .span = source->span,
-            };
-        if (lowerer->ir->unreachable_obligations[index].proof_type == SOL_IR_NONE) {
-            return false;
-        }
     }
     return !lowerer->failed;
 }
@@ -3304,143 +3155,57 @@ static bool sol_ir_type_is_capability(const SolIr *ir, SolIrTypeId type_id) {
             == SOL_IR_DEFINITION_CAPABILITY;
 }
 
-typedef struct SolIrAuthorityEnvironment SolIrAuthorityEnvironment;
-struct SolIrAuthorityEnvironment {
-    SolIrDefinitionId definition;
-    const SolIrType *application;
-    const SolIrAuthorityEnvironment *parent;
-};
-
-typedef struct {
-    SolIrTypeId type;
-    const SolIrAuthorityEnvironment *environment;
-} SolIrAuthorityExpansion;
-
-static bool sol_ir_authority_types_equal(
-    const SolIr *ir, SolIrTypeId left_id,
-    const SolIrAuthorityEnvironment *left_environment, SolIrTypeId right_id,
-    const SolIrAuthorityEnvironment *right_environment, size_t depth
-) {
-    if (left_id >= ir->type_count || right_id >= ir->type_count || depth >= 256) {
-        return false;
-    }
-    const SolIrType *left = &ir->types[left_id];
-    const SolIrType *right = &ir->types[right_id];
-    if (left->kind == SOL_IR_TYPE_PARAMETER) {
-        for (const SolIrAuthorityEnvironment *entry = left_environment;
-            entry != NULL; entry = entry->parent) {
-            SolIrSlice parameters = ir->definitions[entry->definition].generic_parameters;
-            if (left->definition < parameters.offset
-                || left->definition - parameters.offset >= parameters.count) continue;
-            size_t ordinal = left->definition - parameters.offset;
-            return ordinal < entry->application->argument_count
-                && sol_ir_authority_types_equal(ir,
-                    ir->type_ids[entry->application->argument_offset + ordinal],
-                    entry->parent, right_id, right_environment, depth + 1);
-        }
-    }
-    if (right->kind == SOL_IR_TYPE_PARAMETER) {
-        for (const SolIrAuthorityEnvironment *entry = right_environment;
-            entry != NULL; entry = entry->parent) {
-            SolIrSlice parameters = ir->definitions[entry->definition].generic_parameters;
-            if (right->definition < parameters.offset
-                || right->definition - parameters.offset >= parameters.count) continue;
-            size_t ordinal = right->definition - parameters.offset;
-            return ordinal < entry->application->argument_count
-                && sol_ir_authority_types_equal(ir, left_id, left_environment,
-                    ir->type_ids[entry->application->argument_offset + ordinal],
-                    entry->parent, depth + 1);
-        }
-    }
-    if (left->kind != right->kind || left->definition != right->definition
-        || left->argument_count != right->argument_count) return false;
-    for (size_t index = 0; index < left->argument_count; ++index) {
-        if (!sol_ir_authority_types_equal(ir,
-            ir->type_ids[left->argument_offset + index], left_environment,
-            ir->type_ids[right->argument_offset + index], right_environment,
-            depth + 1)) return false;
-    }
-    return true;
-}
-
+/*
+ * Whether values of a type can hold a capability or a function. Type
+ * parameters stand for data, so a generic type is judged by its declared
+ * fields alone; `active` holds the definitions being examined.
+ */
 static bool sol_ir_type_may_carry_authority_inner(
-    const SolIr *ir, SolIrTypeId type_id, size_t depth, bool unresolved_parameters,
-    const SolIrAuthorityEnvironment *environment, SolIrAuthorityExpansion *expanded,
-    size_t expanded_count
+    const SolIr *ir, SolIrTypeId type_id, SolIrDefinitionId *active, size_t depth
 ) {
-    if (type_id >= ir->type_count || depth >= 256 || expanded_count >= 256) return true;
+    if (type_id >= ir->type_count || depth >= 64) return true;
     const SolIrType *type = &ir->types[type_id];
-    if (type->kind == SOL_IR_TYPE_PARAMETER) {
-        for (const SolIrAuthorityEnvironment *entry = environment; entry != NULL;
-            entry = entry->parent) {
-            if (entry->definition >= ir->definition_count) return true;
-            SolIrSlice parameters = ir->definitions[entry->definition].generic_parameters;
-            if (type->definition < parameters.offset
-                || type->definition - parameters.offset >= parameters.count) continue;
-            size_t ordinal = type->definition - parameters.offset;
-            if (entry->application == NULL
-                || ordinal >= entry->application->argument_count) return true;
-            return sol_ir_type_may_carry_authority_inner(ir,
-                ir->type_ids[entry->application->argument_offset + ordinal],
-                depth + 1, unresolved_parameters, entry->parent, expanded,
-                expanded_count);
-        }
-        return unresolved_parameters;
-    }
     if (type->kind == SOL_IR_TYPE_FUNCTION || type->kind == SOL_IR_TYPE_SELF) return true;
-    if (sol_ir_type_is_capability(ir, type_id)) return true;
     if (type->kind == SOL_IR_TYPE_TUPLE) {
         for (size_t index = 0; index < type->argument_count; ++index) {
             if (sol_ir_type_may_carry_authority_inner(ir,
-                ir->type_ids[type->argument_offset + index], depth + 1,
-                unresolved_parameters, environment, expanded,
-                expanded_count)) return true;
+                ir->type_ids[type->argument_offset + index], active, depth)) return true;
         }
     }
     if (type->kind != SOL_IR_TYPE_NOMINAL
         || type->definition >= ir->definition_count) return false;
     const SolIrDefinition *definition = &ir->definitions[type->definition];
-    for (size_t index = 0; index < expanded_count; ++index) {
-        if (sol_ir_authority_types_equal(ir, type_id, environment,
-            expanded[index].type, expanded[index].environment, 0)) return false;
+    if (definition->kind == SOL_IR_DEFINITION_CAPABILITY) return true;
+    for (size_t index = 0; index < depth; ++index) {
+        if (active[index] == type->definition) return false;
     }
-    expanded[expanded_count] = (SolIrAuthorityExpansion){type_id, environment};
-    SolIrAuthorityEnvironment nested = {
-        .definition = type->definition,
-        .application = type,
-        .parent = environment,
-    };
+    active[depth] = type->definition;
     if (definition->kind == SOL_IR_DEFINITION_RECORD) {
         for (size_t index = 0; index < definition->fields.count; ++index) {
             if (sol_ir_type_may_carry_authority_inner(ir,
-                ir->fields[definition->fields.offset + index].type, depth + 1,
-                unresolved_parameters, &nested, expanded,
-                expanded_count + 1)) return true;
+                ir->fields[definition->fields.offset + index].type,
+                active, depth + 1)) return true;
         }
     } else if (definition->kind == SOL_IR_DEFINITION_ENUM) {
         for (size_t variant = 0; variant < definition->variants.count; ++variant) {
             SolIrSlice fields = ir->variants[definition->variants.offset + variant].fields;
             for (size_t field = 0; field < fields.count; ++field) {
                 if (sol_ir_type_may_carry_authority_inner(ir,
-                    ir->fields[fields.offset + field].type, depth + 1,
-                    unresolved_parameters, &nested, expanded,
-                    expanded_count + 1)) return true;
+                    ir->fields[fields.offset + field].type,
+                    active, depth + 1)) return true;
             }
         }
-    } else if ((definition->kind == SOL_IR_DEFINITION_DISTINCT
-            || definition->kind == SOL_IR_DEFINITION_REFINED)
-        && sol_ir_type_may_carry_authority_inner(ir, definition->representation,
-            depth + 1, unresolved_parameters, &nested, expanded,
-            expanded_count + 1)) return true;
+    } else if (definition->kind == SOL_IR_DEFINITION_DISTINCT
+        || definition->kind == SOL_IR_DEFINITION_REFINED) {
+        return sol_ir_type_may_carry_authority_inner(ir, definition->representation,
+            active, depth + 1);
+    }
     return false;
 }
 
-static bool sol_ir_type_may_carry_authority(
-    const SolIr *ir, SolIrTypeId type_id, bool unresolved_parameters
-) {
-    SolIrAuthorityExpansion expanded[256];
-    return sol_ir_type_may_carry_authority_inner(
-        ir, type_id, 0, unresolved_parameters, NULL, expanded, 0);
+static bool sol_ir_type_may_carry_authority(const SolIr *ir, SolIrTypeId type_id) {
+    SolIrDefinitionId active[64];
+    return sol_ir_type_may_carry_authority_inner(ir, type_id, active, 0);
 }
 
 static bool sol_ir_roots_equal(const SolIr *ir, SolIrSlice left, SolIrSlice right) {
@@ -3500,81 +3265,6 @@ static bool sol_ir_local_place(
         || place->local >= ir->local_count) return false;
     if (local != NULL) *local = place->local;
     return true;
-}
-
-static bool sol_ir_same_local_projection(const SolIr *ir, const SolIrPlace *left,
-    const SolIrPlace *right) {
-    if (left == NULL || right == NULL || left->root_kind != SOL_IR_PLACE_ROOT_LOCAL
-        || right->root_kind != SOL_IR_PLACE_ROOT_LOCAL || left->local != right->local
-        || left->projections.count == 0
-        || left->projections.count != right->projections.count) return false;
-    for (size_t i = 0; i < left->projections.count; ++i) {
-        const SolIrProjection *a = &ir->projections[left->projections.offset + i];
-        const SolIrProjection *b = &ir->projections[right->projections.offset + i];
-        if (a->kind != b->kind || a->type != b->type || a->field != b->field
-            || a->ordinal != b->ordinal || a->index != b->index) return false;
-    }
-    return true;
-}
-
-static bool sol_ir_closed_authority_free_callable(const SolIr *ir, SolIrTypeId id,
-    size_t depth) {
-    if (id >= ir->type_count || depth >= 256) return false;
-    const SolIrType *type = &ir->types[id];
-    /* This is the deliberately narrow exception for an immediate restoration
-     * of a moved callable field.  Do not expand nominal representations here:
-     * even an apparently empty nominal is an authority boundary the local
-     * proof does not own. */
-    if (type->kind == SOL_IR_TYPE_INT64 || type->kind == SOL_IR_TYPE_BOOL
-        || type->kind == SOL_IR_TYPE_TEXT || type->kind == SOL_IR_TYPE_UNIT
-        || type->kind == SOL_IR_TYPE_NEVER) return true;
-    if (type->kind == SOL_IR_TYPE_FUNCTION) {
-        if (type->effect_parameter != SOL_IR_NONE) return false;
-        if (!sol_ir_slice_valid(type->effects, ir->effect_count)) return false;
-        for (size_t i = 0; i < type->effects.count; ++i)
-            if (ir->effects[type->effects.offset + i].authority_kind
-                != SOL_IR_AUTHORITY_NONE) return false;
-        if (!sol_ir_closed_authority_free_callable(ir, type->result, depth + 1)) return false;
-        for (size_t i = 0; i < type->parameter_count; ++i)
-            if (!sol_ir_closed_authority_free_callable(ir,
-                    ir->type_ids[type->parameter_offset + i], depth + 1)) return false;
-        return true;
-    }
-    return false;
-}
-
-static bool sol_ir_exact_callable_restore(const SolIr *ir,
-    const SolIrStatement *assignment) {
-    if (assignment->operator_kind != SOL_TOKEN_EQUAL
-        || assignment->target >= ir->expression_count
-        || assignment->expression >= ir->expression_count) return false;
-    const SolIrExpression *target = &ir->expressions[assignment->target];
-    const SolIrExpression *value = &ir->expressions[assignment->expression];
-    const SolIrPlace *target_place = sol_ir_expression_place(ir, assignment->target);
-    const SolIrPlace *value_place = sol_ir_expression_place(ir, assignment->expression);
-    if (target_place == NULL || value_place == NULL || target_place->projections.count == 0
-        || value_place->projections.count != 0 || target->type >= ir->type_count
-        || value->type != target->type || ir->types[target->type].kind != SOL_IR_TYPE_FUNCTION
-        || !sol_ir_closed_authority_free_callable(ir, target->type, 0)
-        || value_place->local >= ir->local_count) return false;
-    const SolIrLocal *saved = &ir->locals[value_place->local];
-    if (saved->kind != SOL_IR_LOCAL_BINDING || saved->access != SOL_ACCESS_OWNED
-        || saved->mutable) return false;
-    for (size_t expression = 0; expression < ir->expression_count; ++expression) {
-        const SolIrExpression *block = &ir->expressions[expression];
-        if (block->kind != SOL_IR_EXPR_BLOCK) continue;
-        for (size_t i = 1; i < block->as.block.statements.count; ++i) {
-            SolIrStatementId current = ir->statement_ids[block->as.block.statements.offset + i];
-            if (current >= ir->statement_count || &ir->statements[current] != assignment) continue;
-            const SolIrStatement *previous = &ir->statements[ir->statement_ids[
-                block->as.block.statements.offset + i - 1]];
-            if (previous->kind != SOL_IR_STATEMENT_LET || previous->local != value_place->local
-                || previous->expression >= ir->expression_count) return false;
-            const SolIrPlace *moved = sol_ir_expression_place(ir, previous->expression);
-            return sol_ir_same_local_projection(ir, target_place, moved);
-        }
-    }
-    return false;
 }
 
 static bool sol_ir_place_types_valid(
@@ -4124,12 +3814,10 @@ static bool sol_ir_executable_expression(
                 if ((statement->kind == SOL_IR_STATEMENT_BREAK
                         || statement->kind == SOL_IR_STATEMENT_CONTINUE)
                     && loop_depth == 0) return false;
-                if ((statement->kind == SOL_IR_STATEMENT_LET
-                        || statement->kind == SOL_IR_STATEMENT_DECLARE)
+                if (statement->kind == SOL_IR_STATEMENT_LET
                     && (statement->local >= ir->local_count
                         || ir->locals[statement->local].owner != owner)) return false;
-                if (statement->kind == SOL_IR_STATEMENT_LET
-                    || statement->kind == SOL_IR_STATEMENT_DECLARE) {
+                if (statement->kind == SOL_IR_STATEMENT_LET) {
                     if (local_callables[statement->local] != SOL_IR_NONE
                         && local_callables[statement->local] != callable_id) return false;
                     local_callables[statement->local] = callable_id;
@@ -4140,9 +3828,6 @@ static bool sol_ir_executable_expression(
                             &target_local)
                         || !introduced[target_local]
                         || ir->locals[target_local].owner != owner) return false;
-                    SOL_IR_EXEC(statement->target);
-                }
-                if (statement->kind == SOL_IR_STATEMENT_MODIFY) {
                     SOL_IR_EXEC(statement->target);
                 }
                 if (statement->kind == SOL_IR_STATEMENT_LOOP
@@ -4189,38 +3874,9 @@ static bool sol_ir_executable_expression(
                             owner, callable_id, callable_result, states,
                             statement_callables, local_callables, introduced,
                             loop_depth + 1, &saw_break, diagnostics)) return false;
-                } else if (statement->kind == SOL_IR_STATEMENT_UNREACHABLE) {
-                    SolIrSlice obligations = statement->unreachable_obligations;
-                    if (obligations.count != 1) return false;
-                    unsigned char *proof_states = ir->expression_count == 0 ? NULL
-                        : calloc(ir->expression_count, 1);
-                    SolIrCallableId *proof_callables = ir->expression_count == 0
-                        ? NULL : malloc(ir->expression_count
-                            * sizeof(*proof_callables));
-                    if (ir->expression_count != 0
-                        && (proof_states == NULL || proof_callables == NULL)) {
-                        free(proof_states);
-                        free(proof_callables);
-                        if (diagnostics != NULL)
-                            diagnostics->allocation_failed = true;
-                        return false;
-                    }
-                    for (size_t proof = 0; proof < ir->expression_count; ++proof) {
-                        proof_callables[proof] = SOL_IR_NONE;
-                    }
-                    const SolIrUnreachableObligation *obligation
-                        = &ir->unreachable_obligations[obligations.offset];
-                    bool valid = obligation->callable == callable_id
-                        && sol_ir_proof_expression_non_executable(ir,
-                            obligation->proof, callable_id, owner, NULL,
-                            states, proof_states,
-                            proof_callables, local_callables, introduced, 0);
-                    free(proof_states);
-                    free(proof_callables);
-                    if (!valid) return false;
-                } else if (statement->kind != SOL_IR_STATEMENT_DECLARE
-                    && statement->kind != SOL_IR_STATEMENT_BREAK
-                    && statement->kind != SOL_IR_STATEMENT_CONTINUE) {
+                } else if (statement->kind != SOL_IR_STATEMENT_BREAK
+                    && statement->kind != SOL_IR_STATEMENT_CONTINUE
+                    && statement->kind != SOL_IR_STATEMENT_UNREACHABLE) {
                     if (statement->kind == SOL_IR_STATEMENT_REQUIRE) {
                         SOL_IR_EXEC(statement->condition);
                     }
@@ -4288,8 +3944,7 @@ static bool sol_ir_executable_expression(
                         computed_unit = true;
                     }
                 }
-                if (statement->kind == SOL_IR_STATEMENT_LET
-                    || statement->kind == SOL_IR_STATEMENT_DECLARE) {
+                if (statement->kind == SOL_IR_STATEMENT_LET) {
                     introduced[statement->local] = true;
                 }
                 if (unreachable_loop_transfer) *loop_break = saved_loop_break;
@@ -4297,8 +3952,7 @@ static bool sol_ir_executable_expression(
             for (size_t index = 0; index < expression->as.block.statements.count; ++index) {
                 const SolIrStatement *statement = &ir->statements[ir->statement_ids[
                     expression->as.block.statements.offset + index]];
-                if (statement->kind == SOL_IR_STATEMENT_LET
-                    || statement->kind == SOL_IR_STATEMENT_DECLARE) {
+                if (statement->kind == SOL_IR_STATEMENT_LET) {
                     introduced[statement->local] = false;
                 }
             }
@@ -5151,7 +4805,7 @@ static SolIrInhabitation sol_ir_finite_inhabitation(const SolIr *ir,
         return sol_ir_constructor_inhabitation(ir, type_id,
             (SolIrMatchConstructor){3, 0}, stack, depth + 1, steps);
     }
-    if (definition->kind != SOL_IR_DEFINITION_ENUM || definition->open) {
+    if (definition->kind != SOL_IR_DEFINITION_ENUM) {
         return SOL_IR_INHABITATION_INHABITED;
     }
     if (!sol_ir_slice_valid(definition->variants, ir->variant_count)) {
@@ -5266,8 +4920,7 @@ static bool sol_ir_match_useful(const SolIr *ir, const SolIrMatchMatrix *matrix,
             && ir->definitions[type->definition].kind == SOL_IR_DEFINITION_RECORD);
     bool closed_enum = type->kind == SOL_IR_TYPE_NOMINAL
         && type->definition < ir->definition_count
-        && ir->definitions[type->definition].kind == SOL_IR_DEFINITION_ENUM
-        && !ir->definitions[type->definition].open;
+        && ir->definitions[type->definition].kind == SOL_IR_DEFINITION_ENUM;
     bool complete = type->kind == SOL_IR_TYPE_BOOL || product || closed_enum;
     SolIrMatchConstructor constructors[2] = {{0}};
     size_t constructor_count = 0;
@@ -5416,9 +5069,7 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
         || (ir->effect_count != 0 && ir->effects == NULL)
         || (ir->obligation_count != 0 && ir->obligations == NULL)
         || (ir->snapshot_count != 0 && ir->snapshots == NULL)
-        || (ir->loop_obligation_count != 0 && ir->loop_obligations == NULL)
-        || (ir->unreachable_obligation_count != 0
-            && ir->unreachable_obligations == NULL)) {
+        || (ir->loop_obligation_count != 0 && ir->loop_obligations == NULL)) {
         return sol_ir_error(diagnostics, "malformed canonical IR ownership or counts");
     }
     for (size_t index = 0; index < ir->type_count; ++index) {
@@ -5478,7 +5129,6 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
             || (definition->kind == SOL_IR_DEFINITION_IMPLEMENTATION
                 && (definition->implementation_trait >= ir->definition_count
                     || definition->implementation_target >= ir->type_count))
-            || (definition->kind != SOL_IR_DEFINITION_ENUM && definition->open)
             || (definition->kind != SOL_IR_DEFINITION_IMPLEMENTATION
                 && (definition->implementation_trait != SOL_IR_NONE
                     || definition->implementation_target != SOL_IR_NONE))
@@ -6466,8 +6116,7 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
                     return sol_ir_error(diagnostics,
                         "IR loop exit is not final in its block");
                 }
-                if (statement->kind == SOL_IR_STATEMENT_LET
-                    || statement->kind == SOL_IR_STATEMENT_DECLARE) {
+                if (statement->kind == SOL_IR_STATEMENT_LET) {
                     if (cleanup >= expression->as.block.cleanup.count
                         || ir->cleanup_locals[
                             expression->as.block.cleanup.offset + cleanup]
@@ -6502,15 +6151,13 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
     }
     for (size_t index = 0; index < ir->statement_count; ++index) {
         const SolIrStatement *statement = &ir->statements[index];
-        bool binding = statement->kind == SOL_IR_STATEMENT_LET
-            || statement->kind == SOL_IR_STATEMENT_DECLARE;
+        bool binding = statement->kind == SOL_IR_STATEMENT_LET;
         bool assignment = statement->kind == SOL_IR_STATEMENT_ASSIGNMENT;
-        bool modify = statement->kind == SOL_IR_STATEMENT_MODIFY;
         bool loop = statement->kind == SOL_IR_STATEMENT_LOOP
             || statement->kind == SOL_IR_STATEMENT_WHILE;
         bool exit = statement->kind == SOL_IR_STATEMENT_BREAK
             || statement->kind == SOL_IR_STATEMENT_CONTINUE;
-        bool has_expression = statement->kind != SOL_IR_STATEMENT_DECLARE && !exit
+        bool has_expression = !exit
             && statement->kind != SOL_IR_STATEMENT_UNREACHABLE;
         bool assignment_operator = statement->operator_kind == SOL_TOKEN_EQUAL
             || statement->operator_kind == SOL_TOKEN_PLUS_EQUAL
@@ -6526,7 +6173,7 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
             || (binding
                 ? statement->local >= ir->local_count
                 : statement->local != SOL_IR_NONE)
-            || (assignment || modify
+            || (assignment
                 ? statement->target >= ir->expression_count
                 : statement->target != SOL_IR_NONE)
             || (assignment ? !assignment_operator
@@ -6552,11 +6199,6 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
             || !sol_ir_slice_valid(statement->loop_obligations,
                 ir->loop_obligation_count)
             || (!loop && statement->loop_obligations.count != 0)
-            || !sol_ir_slice_valid(statement->unreachable_obligations,
-                ir->unreachable_obligation_count)
-            || (statement->kind == SOL_IR_STATEMENT_UNREACHABLE
-                ? statement->unreachable_obligations.count != 1
-                : statement->unreachable_obligations.count != 0)
             || (statement->kind == SOL_IR_STATEMENT_PANIC
                 && !sol_ir_type_is(ir,
                     ir->expressions[statement->expression].type,
@@ -6567,22 +6209,7 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
                         SOL_IR_TYPE_BOOL)
                     || !sol_ir_type_is(ir,
                         ir->expressions[statement->expression].type,
-                        SOL_IR_TYPE_NEVER)))
-            || (statement->kind == SOL_IR_STATEMENT_REGION
-                ? !sol_ir_region_label_valid(ir, statement)
-                    || statement->region_label_span.start
-                        >= statement->region_label_span.end
-                    || statement->region_label_span.start < statement->span.start
-                    || statement->region_label_span.end > statement->span.end
-                    || ir->expressions[statement->expression].kind != SOL_IR_EXPR_BLOCK
-                    || ir->expressions[statement->expression].type >= ir->type_count
-                    || (ir->types[ir->expressions[statement->expression].type].kind
-                            != SOL_IR_TYPE_UNIT
-                        && ir->types[ir->expressions[statement->expression].type].kind
-                            != SOL_IR_TYPE_NEVER)
-                : statement->region_label != NULL
-                    || statement->region_label_span.start != 0
-                    || statement->region_label_span.end != 0)) {
+                        SOL_IR_TYPE_NEVER)))) {
             return sol_ir_error(diagnostics, "malformed IR statement");
         }
         if (binding) {
@@ -6590,17 +6217,10 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
                 return sol_ir_error(diagnostics, "IR binding target is not a binding local");
             }
             for (size_t previous = 0; previous < index; ++previous) {
-                if ((ir->statements[previous].kind == SOL_IR_STATEMENT_LET
-                        || ir->statements[previous].kind == SOL_IR_STATEMENT_DECLARE)
+                if (ir->statements[previous].kind == SOL_IR_STATEMENT_LET
                     && ir->statements[previous].local == statement->local) {
                     return sol_ir_error(diagnostics, "IR binding is duplicated");
                 }
-            }
-            if ((statement->kind == SOL_IR_STATEMENT_DECLARE
-                    && !ir->locals[statement->local].mutable)
-                || (statement->kind == SOL_IR_STATEMENT_LET
-                    && statement->expression == SOL_IR_NONE)) {
-                return sol_ir_error(diagnostics, "IR binding initialization is invalid");
             }
         } else if (statement->kind == SOL_IR_STATEMENT_ASSIGNMENT) {
             const SolIrExpression *target = &ir->expressions[statement->target];
@@ -6615,10 +6235,8 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
             bool writable = (local->kind == SOL_IR_LOCAL_BINDING
                     && local->access == SOL_ACCESS_OWNED)
                 || (local->kind == SOL_IR_LOCAL_PARAMETER
-                    && (local->access == SOL_ACCESS_EXCLUSIVE
-                        || local->access == SOL_ACCESS_OWNED));
+                    && local->access == SOL_ACCESS_EXCLUSIVE);
             bool compound = statement->operator_kind != SOL_TOKEN_EQUAL;
-            bool projected_callable_restore = sol_ir_exact_callable_restore(ir, statement);
             if (statement->target == statement->expression
                 || !sol_ir_slice_valid(local->capability_roots, ir->root_count)
                 || !sol_ir_slice_valid(local->operation_roots, ir->root_count)
@@ -6629,8 +6247,8 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
                     && target->operation_roots.count == 0
                     && value->capability_roots.count == 0
                     && value->operation_roots.count == 0
-                    && (sol_ir_type_may_carry_authority(ir, target->type, true)
-                        || sol_ir_type_may_carry_authority(ir, value->type, true)))
+                    && (sol_ir_type_may_carry_authority(ir, target->type)
+                        || sol_ir_type_may_carry_authority(ir, value->type)))
                 || (compound && (!sol_ir_type_is(ir, target->type,
                         SOL_IR_TYPE_INT64)
                     || (!sol_ir_type_is(ir, value->type, SOL_IR_TYPE_INT64)
@@ -6641,14 +6259,14 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
                     && ir->types[value->type].kind != SOL_IR_TYPE_NEVER)
                 || target->capability_roots.count != local->capability_roots.count
                 || target->operation_roots.count != local->operation_roots.count
-                || (place->projections.count != 0 && !projected_callable_restore
+                || (place->projections.count != 0
                     && (target->capability_roots.count != 0
                         || target->operation_roots.count != 0
                         || sol_ir_type_may_carry_authority(
-                            ir, target->type, true)
+                            ir, target->type)
                         || (ir->types[value->type].kind != SOL_IR_TYPE_NEVER
                             && (sol_ir_type_may_carry_authority(
-                                    ir, value->type, true)
+                                    ir, value->type)
                                 || value->capability_roots.count != 0
                                 || value->operation_roots.count != 0))))
                 || (ir->types[value->type].kind != SOL_IR_TYPE_NEVER
@@ -6676,22 +6294,6 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
                             "IR assignment provenance does not match its local");
                     }
                 }
-            }
-        } else if (statement->kind == SOL_IR_STATEMENT_MODIFY) {
-            SolIrLocalId local_id = SOL_IR_NONE;
-            const SolIrPlace *place = sol_ir_expression_place(ir, statement->target);
-            const SolIrExpression *body = &ir->expressions[statement->expression];
-            if (!sol_ir_local_place(ir, statement->target, &local_id)
-                || place == NULL || place->projections.count != 0
-                || local_id >= ir->local_count
-                || ir->locals[local_id].access != SOL_ACCESS_OWNED
-                || !((ir->locals[local_id].kind == SOL_IR_LOCAL_BINDING
-                        && !ir->locals[local_id].mutable)
-                    || ir->locals[local_id].kind == SOL_IR_LOCAL_PARAMETER)
-                || body->kind != SOL_IR_EXPR_BLOCK || body->type >= ir->type_count
-                || (ir->types[body->type].kind != SOL_IR_TYPE_UNIT
-                    && ir->types[body->type].kind != SOL_IR_TYPE_NEVER)) {
-                return sol_ir_error(diagnostics, "IR modify statement is invalid");
             }
         }
     }
@@ -7063,81 +6665,6 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
         if (owners != 1) return sol_ir_error(diagnostics,
             "IR loop obligation is missing or duplicated in its owner slice");
     }
-    for (size_t index = 0; index < ir->unreachable_obligation_count; ++index) {
-        const SolIrUnreachableObligation *obligation
-            = &ir->unreachable_obligations[index];
-        if (obligation->id != index
-            || obligation->statement >= ir->statement_count
-            || ir->statements[obligation->statement].kind
-                != SOL_IR_STATEMENT_UNREACHABLE
-            || obligation->callable >= ir->callable_count
-            || obligation->proof >= ir->expression_count
-            || obligation->proof_type >= ir->type_count
-            || obligation->proof_type != ir->expressions[obligation->proof].type
-            || !sol_ir_type_is(ir, obligation->proof_type, SOL_IR_TYPE_BOOL)
-            || obligation->span.start >= obligation->span.end
-            || obligation->span.end > ir->source_length
-            || ir->expressions[obligation->proof].span.start < obligation->span.start
-            || ir->expressions[obligation->proof].span.end > obligation->span.end) {
-            return sol_ir_error(diagnostics,
-                "malformed canonical IR unreachable obligation");
-        }
-        size_t owners = 0;
-        for (size_t statement_id = 0; statement_id < ir->statement_count;
-            ++statement_id) {
-            SolIrSlice slice
-                = ir->statements[statement_id].unreachable_obligations;
-            if (index >= slice.offset && index - slice.offset < slice.count) {
-                ++owners;
-                if (statement_id != obligation->statement) {
-                    return sol_ir_error(diagnostics,
-                        "IR unreachable obligation has the wrong owner slice");
-                }
-            }
-        }
-        if (owners != 1) return sol_ir_error(diagnostics,
-            "IR unreachable obligation is missing or duplicated in its owner slice");
-        if (index != 0) {
-            const SolIrUnreachableObligation *previous
-                = &ir->unreachable_obligations[index - 1];
-            if (previous->span.start > obligation->span.start
-                || (previous->span.start == obligation->span.start
-                    && (previous->span.end > obligation->span.end
-                        || (previous->span.end == obligation->span.end
-                            && previous->statement >= obligation->statement)))) {
-                return sol_ir_error(diagnostics,
-                    "IR unreachable obligations are not in canonical order");
-            }
-        }
-        for (size_t contract = 0; contract < ir->obligation_count; ++contract) {
-            unsigned char *contract_states = ir->expression_count == 0 ? NULL
-                : calloc(ir->expression_count, 1);
-            unsigned char *proof_states = ir->expression_count == 0 ? NULL
-                : calloc(ir->expression_count, 1);
-            if (ir->expression_count != 0
-                && (contract_states == NULL || proof_states == NULL)) {
-                free(contract_states);
-                free(proof_states);
-                return sol_ir_allocation_error(diagnostics,
-                    "IR unreachable proof validation allocation failed");
-            }
-            bool shared = ir->obligations[contract].predicate != SOL_IR_NONE
-                && sol_ir_expression_reaches(ir,
-                    ir->obligations[contract].predicate, SOL_IR_NONE,
-                    contract_states, 0);
-            for (SolIrExpressionId expression = 0;
-                !shared && expression < ir->expression_count; ++expression) {
-                if (contract_states[expression] == 0) continue;
-                memset(proof_states, 0, ir->expression_count);
-                shared = sol_ir_expression_reaches(ir, obligation->proof,
-                    expression, proof_states, 0);
-            }
-            free(contract_states);
-            free(proof_states);
-            if (shared) return sol_ir_error(diagnostics,
-                "IR unreachable proof expression is shared with a contract predicate");
-        }
-    }
     for (size_t statement_id = 0; statement_id < ir->statement_count;
         ++statement_id) {
         const SolIrStatement *statement = &ir->statements[statement_id];
@@ -7401,25 +6928,6 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
             free(introduced);
             return sol_ir_error(diagnostics,
                 "IR loop proof expression is executable or shared with runtime code");
-        }
-    }
-    for (size_t index = 0; index < ir->unreachable_obligation_count; ++index) {
-        const SolIrUnreachableObligation *obligation
-            = &ir->unreachable_obligations[index];
-        if (obligation->callable >= ir->callable_count
-            || statement_callables[obligation->statement] != obligation->callable
-            || !sol_ir_proof_expression_non_executable(ir, obligation->proof,
-                obligation->callable, ir->callables[obligation->callable].owner,
-                NULL, states, proof_states, proof_callables, local_callables,
-                NULL, 0)) {
-            free(proof_states);
-            free(proof_callables);
-            free(states);
-            free(statement_callables);
-            free(local_callables);
-            free(introduced);
-            return sol_ir_error(diagnostics,
-                "IR unreachable proof expression is executable, impure, or shared");
         }
     }
     free(proof_states);

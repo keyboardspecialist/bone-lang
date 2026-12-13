@@ -47,7 +47,7 @@ fails { invalid when failing }
     let checked = Positive(value)
     var pair = Pair { left = identity(value), right = score(value) }
     increment(pair.left)
-    region temporary {
+    {
         let disposable = Pair { left = pair.left, right = pair.right }
     }
     if failing {

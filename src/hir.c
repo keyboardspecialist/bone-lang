@@ -475,7 +475,7 @@ static bool sol_resolver_validate(SolResolver *resolver) {
                 || item->return_type.start != 0 || item->return_type.end != 0
                 || item->return_type_id != SOL_AST_NONE
                 || item->first_field != SOL_AST_NONE
-                || item->first_variant != SOL_AST_NONE || item->is_open
+                || item->first_variant != SOL_AST_NONE
                 || item->first_effect != SOL_AST_NONE || item->has_effect_clause
                 || item->first_contract != SOL_AST_NONE
                 || item->first_member != SOL_AST_NONE
@@ -958,12 +958,6 @@ static bool sol_resolver_validate(SolResolver *resolver) {
             case SOL_STATEMENT_EXPRESSION:
                 value = statement->as.expression;
                 break;
-            case SOL_STATEMENT_REGION:
-                value = statement->as.region_statement.body;
-                break;
-            case SOL_STATEMENT_MODIFY:
-                value = statement->as.modify.body;
-                break;
             case SOL_STATEMENT_LOOP:
             case SOL_STATEMENT_WHILE:
                 value = statement->as.loop_statement.body;
@@ -975,8 +969,6 @@ static bool sol_resolver_validate(SolResolver *resolver) {
                 value = statement->as.fail_statement.error;
                 break;
             case SOL_STATEMENT_UNREACHABLE:
-                value = statement->as.unreachable_statement.proof;
-                break;
             case SOL_STATEMENT_BREAK:
             case SOL_STATEMENT_CONTINUE:
                 break;
@@ -988,20 +980,16 @@ static bool sol_resolver_validate(SolResolver *resolver) {
             || statement->kind == SOL_STATEMENT_VAR;
         bool loop_exit = statement->kind == SOL_STATEMENT_BREAK
             || statement->kind == SOL_STATEMENT_CONTINUE;
-        bool uninitialized = binding && value == SOL_AST_NONE;
+        bool unreachable = statement->kind == SOL_STATEMENT_UNREACHABLE;
         if (!sol_span_valid(resolver->source, statement->span)
-            || (!loop_exit && !uninitialized && value >= syntax->expression_count)
+            || (!loop_exit && !unreachable && value >= syntax->expression_count)
             || (statement->next != SOL_AST_NONE && statement->next >= syntax->statement_count)
             || (loop_exit && statement->next != SOL_AST_NONE)
             || (loop_exit && statement->as.expression != SOL_AST_NONE)
             || (binding
                 && !sol_span_valid(resolver->source, statement->as.let_statement.name))
-            || (binding && (uninitialized
-                    ? statement->as.let_statement.type_id >= syntax->type_count
-                    : statement->as.let_statement.type_id != SOL_AST_NONE
-                        && (statement->kind != SOL_STATEMENT_LET
-                            || statement->as.let_statement.type_id >= syntax->type_count)))
-            || (uninitialized && statement->kind != SOL_STATEMENT_VAR)
+            || (binding && statement->as.let_statement.type_id != SOL_AST_NONE
+                && statement->as.let_statement.type_id >= syntax->type_count)
             || (statement->kind == SOL_STATEMENT_ASSIGNMENT
                 && (statement->as.assignment.target >= syntax->expression_count
                     || (statement->as.assignment.operator_kind != SOL_TOKEN_EQUAL
@@ -1015,28 +1003,6 @@ static bool sol_resolver_validate(SolResolver *resolver) {
                             != SOL_TOKEN_SLASH_EQUAL
                         && statement->as.assignment.operator_kind
                             != SOL_TOKEN_PERCENT_EQUAL)))
-            || (statement->kind == SOL_STATEMENT_REGION
-                && (!sol_span_valid(resolver->source,
-                        statement->as.region_statement.label)
-                    || statement->as.region_statement.label.start
-                        == statement->as.region_statement.label.end
-                    || syntax->expressions[value].kind != SOL_EXPR_BLOCK))
-            || (statement->kind == SOL_STATEMENT_MODIFY
-                && (statement->as.modify.target >= syntax->expression_count
-                    || syntax->expressions[value].kind != SOL_EXPR_BLOCK))
-            || (statement->kind == SOL_STATEMENT_UNREACHABLE
-                && (!sol_span_valid(resolver->source,
-                        statement->as.unreachable_statement.because_span)
-                    || statement->as.unreachable_statement.because_span.start
-                        == statement->as.unreachable_statement.because_span.end
-                    || statement->as.unreachable_statement.because_span.start
-                        < statement->span.start
-                    || statement->as.unreachable_statement.because_span.end
-                        > statement->span.end
-                    || syntax->expressions[value].span.start
-                        < statement->as.unreachable_statement.because_span.start
-                    || syntax->expressions[value].span.end
-                        > statement->as.unreachable_statement.because_span.end))
             || (statement->kind == SOL_STATEMENT_REQUIRE
                 && (statement->as.require_statement.condition
                         >= syntax->expression_count
@@ -1495,21 +1461,6 @@ static SolResolution sol_resolver_lookup(SolResolver *resolver, SolSpan name) {
     return (SolResolution){.kind = SOL_RESOLUTION_ERROR};
 }
 
-static SolResolution sol_resolver_lookup_definition(SolResolver *resolver, SolSpan name) {
-    return sol_resolver_visible_definition(
-        resolver, resolver->current_definition, name
-    );
-}
-
-static SolExprId sol_resolver_field_root(SolResolver *resolver, SolExprId expression_id) {
-    SolExprId root = expression_id;
-    while (root < resolver->syntax->expression_count
-        && resolver->syntax->expressions[root].kind == SOL_EXPR_FIELD) {
-        root = resolver->syntax->expressions[root].as.field.base;
-    }
-    return root;
-}
-
 static bool sol_resolver_add_binding(
     SolResolver *resolver,
     SolSpan name,
@@ -1701,9 +1652,7 @@ static void sol_resolver_block(SolResolver *resolver, const SolExpr *block) {
             }
         } else if (statement->kind == SOL_STATEMENT_LET
             || statement->kind == SOL_STATEMENT_VAR) {
-            if (statement->as.let_statement.value != SOL_AST_NONE) {
-                sol_resolver_expression(resolver, statement->as.let_statement.value);
-            }
+            sol_resolver_expression(resolver, statement->as.let_statement.value);
             sol_resolver_add_binding(
                 resolver,
                 statement->as.let_statement.name,
@@ -1713,17 +1662,12 @@ static void sol_resolver_block(SolResolver *resolver, const SolExpr *block) {
         } else if (statement->kind == SOL_STATEMENT_ASSIGNMENT) {
             sol_resolver_expression(resolver, statement->as.assignment.target);
             sol_resolver_expression(resolver, statement->as.assignment.value);
-        } else if (statement->kind == SOL_STATEMENT_REGION) {
-            sol_resolver_expression(resolver, statement->as.region_statement.body);
-        } else if (statement->kind == SOL_STATEMENT_MODIFY) {
-            sol_resolver_expression(resolver, statement->as.modify.target);
-            sol_resolver_expression(resolver, statement->as.modify.body);
         } else if (statement->kind == SOL_STATEMENT_PANIC) {
             sol_resolver_expression(resolver, statement->as.panic_statement.message);
         } else if (statement->kind == SOL_STATEMENT_FAIL) {
             sol_resolver_expression(resolver, statement->as.fail_statement.error);
         } else if (statement->kind == SOL_STATEMENT_UNREACHABLE) {
-            sol_resolver_expression(resolver, statement->as.unreachable_statement.proof);
+            /* Plain 'unreachable' has no operands to resolve. */
         } else if (statement->kind == SOL_STATEMENT_REQUIRE) {
             sol_resolver_expression(resolver, statement->as.require_statement.condition);
             sol_resolver_expression(resolver,
@@ -1814,28 +1758,7 @@ static void sol_resolver_expression(SolResolver *resolver, SolExprId expression_
             sol_resolver_expression(resolver, expression->as.type_application.base);
             break;
         case SOL_EXPR_FIELD:
-            {
-                SolExprId root = sol_resolver_field_root(resolver, expression_id);
-                if (root < resolver->syntax->expression_count
-                    && resolver->syntax->expressions[root].kind == SOL_EXPR_PATH) {
-                    SolSpan base_name = resolver->syntax->expressions[root].as.name;
-                    SolResolution base_resolution = sol_resolver_lookup(resolver, base_name);
-                    if (base_resolution.kind == SOL_RESOLUTION_LOCAL) {
-                        sol_resolver_expression(resolver, expression->as.field.base);
-                        break;
-                    }
-                }
-            }
-            resolver->module->resolutions[expression_id] = sol_resolver_lookup_definition(
-                resolver,
-                expression->span
-            );
-            if (resolver->module->resolutions[expression_id].kind == SOL_RESOLUTION_ERROR) {
-                resolver->module->resolutions[expression_id] = (SolResolution){
-                    .kind = SOL_RESOLUTION_NOT_APPLICABLE,
-                };
-                sol_resolver_expression(resolver, expression->as.field.base);
-            }
+            sol_resolver_expression(resolver, expression->as.field.base);
             break;
         case SOL_EXPR_RECORD:
             sol_resolver_expression(resolver, expression->as.record.type);

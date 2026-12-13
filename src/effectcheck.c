@@ -436,8 +436,7 @@ static bool sol_effect_parameter_is_capability(
 static SolParameterId sol_effect_find_parameter(
     SolEffectChecker *checker,
     SolParameterId parameter_id,
-    SolSpan name,
-    bool capability_only
+    SolSpan name
 ) {
     size_t traversed = 0;
     while (parameter_id != SOL_AST_NONE) {
@@ -448,8 +447,7 @@ static SolParameterId sol_effect_find_parameter(
         }
         const SolParameter *parameter = &checker->syntax->parameters[parameter_id];
         if (sol_effect_span_equal(checker->source, parameter->name, name)
-            && (!capability_only
-                || sol_effect_parameter_is_capability(checker, parameter_id))) {
+            && sol_effect_parameter_is_capability(checker, parameter_id)) {
             return parameter_id;
         }
         parameter_id = parameter->next;
@@ -478,8 +476,7 @@ static SolEffectAtom sol_effect_normalize_atom(
     SolParameterId parameter = sol_effect_find_parameter(
         checker,
         first_parameter,
-        effect->argument,
-        true
+        effect->argument
     );
     if (parameter != SOL_AST_NONE) {
         atom.argument_kind = SOL_EFFECT_ATOM_PARAMETER;
@@ -671,35 +668,20 @@ static SolExprId sol_effect_find_actual_argument(
     SolParameterId required_parameter,
     SolArgumentId argument_id
 ) {
-    SolParameterId positional_parameter = first_parameter;
+    /* Argument i supplies parameter i. */
+    SolParameterId parameter_id = first_parameter;
     size_t traversed = 0;
-    while (argument_id != SOL_AST_NONE) {
+    while (argument_id != SOL_AST_NONE && parameter_id != SOL_AST_NONE) {
         if (argument_id >= checker->syntax->argument_count
+            || parameter_id >= checker->syntax->parameter_count
             || traversed++ >= checker->syntax->argument_count) {
             checker->malformed = true;
             return SOL_AST_NONE;
         }
         const SolArgument *argument = &checker->syntax->arguments[argument_id];
-        SolParameterId matched = SOL_AST_NONE;
-        if (argument->is_named) {
-            matched = sol_effect_find_parameter(
-                checker,
-                first_parameter,
-                argument->name,
-                false
-            );
-        } else {
-            matched = positional_parameter;
-            if (positional_parameter != SOL_AST_NONE) {
-                if (positional_parameter >= checker->syntax->parameter_count) {
-                    checker->malformed = true;
-                    return SOL_AST_NONE;
-                }
-                positional_parameter = checker->syntax->parameters[positional_parameter].next;
-            }
-        }
-        if (matched == required_parameter) return argument->value;
+        if (parameter_id == required_parameter) return argument->value;
         argument_id = argument->next;
+        parameter_id = checker->syntax->parameters[parameter_id].next;
     }
     return SOL_AST_NONE;
 }
@@ -1523,10 +1505,6 @@ static void sol_effect_expression(SolEffectChecker *checker, SolExprId expressio
                     ? statement->as.let_statement.value
                     : statement->kind == SOL_STATEMENT_ASSIGNMENT
                         ? statement->as.assignment.value
-                    : statement->kind == SOL_STATEMENT_REGION
-                        ? statement->as.region_statement.body
-                    : statement->kind == SOL_STATEMENT_MODIFY
-                        ? statement->as.modify.body
                     : statement->kind == SOL_STATEMENT_FAIL
                         ? statement->as.fail_statement.error
                     : statement->kind == SOL_STATEMENT_PANIC
@@ -1538,8 +1516,6 @@ static void sol_effect_expression(SolEffectChecker *checker, SolExprId expressio
                         : statement->as.expression;
                 if (statement->kind == SOL_STATEMENT_ASSIGNMENT) {
                     sol_effect_expression(checker, statement->as.assignment.target);
-                } else if (statement->kind == SOL_STATEMENT_MODIFY) {
-                    sol_effect_expression(checker, statement->as.modify.target);
                 } else if (statement->kind == SOL_STATEMENT_WHILE) {
                     sol_effect_expression(
                         checker, statement->as.loop_statement.condition
@@ -1689,11 +1665,6 @@ static bool sol_effect_validate_expression_arena(SolEffectChecker *checker) {
             || ((statement->kind == SOL_STATEMENT_LET
                     || statement->kind == SOL_STATEMENT_VAR)
                 && !sol_effect_span_valid(source, statement->as.let_statement.name))
-            || (statement->kind == SOL_STATEMENT_REGION
-                && (!sol_effect_span_valid(source,
-                        statement->as.region_statement.label)
-                    || statement->as.region_statement.label.start
-                        == statement->as.region_statement.label.end))
             || (statement->kind == SOL_STATEMENT_PANIC
                 && (statement->span.end - statement->span.start < 5
                     || !sol_effect_span_text_equal(source,
@@ -1714,16 +1685,12 @@ static bool sol_effect_validate_expression_arena(SolEffectChecker *checker) {
             ? statement->as.let_statement.value
             : statement->kind == SOL_STATEMENT_ASSIGNMENT
                 ? statement->as.assignment.value
-            : statement->kind == SOL_STATEMENT_REGION
-                ? statement->as.region_statement.body
-            : statement->kind == SOL_STATEMENT_MODIFY
-                ? statement->as.modify.body
             : statement->kind == SOL_STATEMENT_FAIL
                 ? statement->as.fail_statement.error
             : statement->kind == SOL_STATEMENT_PANIC
                 ? statement->as.panic_statement.message
             : statement->kind == SOL_STATEMENT_UNREACHABLE
-                ? statement->as.unreachable_statement.proof
+                ? SOL_AST_NONE
             : statement->kind == SOL_STATEMENT_REQUIRE
                 ? statement->as.require_statement.fallback_block
                 : statement->as.expression;
@@ -1731,16 +1698,12 @@ static bool sol_effect_validate_expression_arena(SolEffectChecker *checker) {
             || statement->kind == SOL_STATEMENT_VAR;
         bool loop_exit = statement->kind == SOL_STATEMENT_BREAK
             || statement->kind == SOL_STATEMENT_CONTINUE;
-        bool uninitialized = binding && value == SOL_AST_NONE;
-        if ((!loop_exit && !uninitialized && value >= syntax->expression_count)
+        if ((!loop_exit && statement->kind != SOL_STATEMENT_UNREACHABLE
+                && value >= syntax->expression_count)
             || (loop_exit && statement->next != SOL_AST_NONE)
             || (loop_exit && statement->as.expression != SOL_AST_NONE)
-            || (binding && (uninitialized
-                    ? statement->as.let_statement.type_id >= syntax->type_count
-                    : statement->as.let_statement.type_id != SOL_AST_NONE
-                        && (statement->kind != SOL_STATEMENT_LET
-                            || statement->as.let_statement.type_id >= syntax->type_count)))
-            || (uninitialized && statement->kind != SOL_STATEMENT_VAR)
+            || (binding && statement->as.let_statement.type_id != SOL_AST_NONE
+                && statement->as.let_statement.type_id >= syntax->type_count)
             || (statement->kind == SOL_STATEMENT_ASSIGNMENT
                 && (statement->as.assignment.target >= syntax->expression_count
                     || (statement->as.assignment.operator_kind != SOL_TOKEN_EQUAL
@@ -1753,26 +1716,7 @@ static bool sol_effect_validate_expression_arena(SolEffectChecker *checker) {
                         && statement->as.assignment.operator_kind
                             != SOL_TOKEN_SLASH_EQUAL
                         && statement->as.assignment.operator_kind
-                            != SOL_TOKEN_PERCENT_EQUAL)))
-            || (statement->kind == SOL_STATEMENT_REGION
-                && syntax->expressions[value].kind != SOL_EXPR_BLOCK)) return false;
-        if (statement->kind == SOL_STATEMENT_MODIFY
-            && (statement->as.modify.target >= syntax->expression_count
-                || syntax->expressions[value].kind != SOL_EXPR_BLOCK)) return false;
-        if (statement->kind == SOL_STATEMENT_UNREACHABLE
-            && (!sol_effect_span_valid(source,
-                    statement->as.unreachable_statement.because_span)
-                || statement->as.unreachable_statement.because_span.end
-                    != statement->span.end
-                || statement->as.unreachable_statement.because_span.start
-                    <= statement->span.start
-                || statement->as.unreachable_statement.because_span.end
-                    - statement->as.unreachable_statement.because_span.start < 7
-                || !sol_effect_span_text_equal(source,
-                    (SolSpan){
-                        statement->as.unreachable_statement.because_span.start,
-                        statement->as.unreachable_statement.because_span.start + 7,
-                    }, "because"))) return false;
+                            != SOL_TOKEN_PERCENT_EQUAL)))) return false;
         if (statement->kind == SOL_STATEMENT_REQUIRE
             && (statement->as.require_statement.condition >= syntax->expression_count
                 || syntax->expressions[value].kind != SOL_EXPR_BLOCK)) return false;
@@ -2391,26 +2335,18 @@ static bool sol_effect_build_expression_owners(SolEffectChecker *checker) {
                             ? current->as.let_statement.value
                             : current->kind == SOL_STATEMENT_ASSIGNMENT
                                 ? current->as.assignment.value
-                            : current->kind == SOL_STATEMENT_REGION
-                                ? current->as.region_statement.body
-                            : current->kind == SOL_STATEMENT_MODIFY
-                                ? current->as.modify.body
                             : current->kind == SOL_STATEMENT_FAIL
                                 ? current->as.fail_statement.error
                             : current->kind == SOL_STATEMENT_PANIC
                                 ? current->as.panic_statement.message
                             : current->kind == SOL_STATEMENT_UNREACHABLE
-                                ? current->as.unreachable_statement.proof
+                                ? SOL_AST_NONE
                             : current->kind == SOL_STATEMENT_REQUIRE
                                 ? current->as.require_statement.fallback_block
                                 : current->as.expression;
                         if (current->kind == SOL_STATEMENT_ASSIGNMENT) {
                             valid = sol_effect_schedule_owned_expression(
                                 checker, owner, current->as.assignment.target,
-                                states, stack, &stack_count);
-                        } else if (current->kind == SOL_STATEMENT_MODIFY) {
-                            valid = sol_effect_schedule_owned_expression(
-                                checker, owner, current->as.modify.target,
                                 states, stack, &stack_count);
                         } else if (current->kind == SOL_STATEMENT_WHILE) {
                             valid = sol_effect_schedule_owned_expression(
@@ -2599,23 +2535,20 @@ static SolProvenanceId sol_effect_block_origin(
             ? current->as.let_statement.value
             : current->kind == SOL_STATEMENT_ASSIGNMENT
                 ? current->as.assignment.value
-            : current->kind == SOL_STATEMENT_REGION
-                ? current->as.region_statement.body
-            : current->kind == SOL_STATEMENT_MODIFY
-                ? current->as.modify.body
             : current->kind == SOL_STATEMENT_FAIL
                 ? current->as.fail_statement.error
             : current->kind == SOL_STATEMENT_PANIC
                 ? current->as.panic_statement.message
             : current->kind == SOL_STATEMENT_UNREACHABLE
-                ? current->as.unreachable_statement.proof
+                ? SOL_AST_NONE
             : current->kind == SOL_STATEMENT_REQUIRE
                 ? current->as.require_statement.fallback_block
                 : current->as.expression;
         if (value_id == SOL_AST_NONE) {
             if (!terminated) result = SOL_PROVENANCE_NONE;
             if (!terminated && (current->kind == SOL_STATEMENT_BREAK
-                    || current->kind == SOL_STATEMENT_CONTINUE)) {
+                    || current->kind == SOL_STATEMENT_CONTINUE
+                    || current->kind == SOL_STATEMENT_UNREACHABLE)) {
                 terminated = true;
             }
             statement = current->next;
@@ -2632,7 +2565,6 @@ static SolProvenanceId sol_effect_block_origin(
             terminated = current->kind == SOL_STATEMENT_RETURN
                 || current->kind == SOL_STATEMENT_PANIC
                 || current->kind == SOL_STATEMENT_FAIL
-                || current->kind == SOL_STATEMENT_UNREACHABLE
                 || (current->kind != SOL_STATEMENT_REQUIRE
                     && value.kind == SOL_TYPE_NEVER);
         }
@@ -3063,16 +2995,12 @@ static void sol_effect_push_expression_provenance_dependencies(
                 ? current->as.let_statement.value
                 : current->kind == SOL_STATEMENT_ASSIGNMENT
                     ? current->as.assignment.value
-                : current->kind == SOL_STATEMENT_REGION
-                    ? current->as.region_statement.body
-                : current->kind == SOL_STATEMENT_MODIFY
-                    ? current->as.modify.body
                 : current->kind == SOL_STATEMENT_FAIL
                     ? current->as.fail_statement.error
                 : current->kind == SOL_STATEMENT_PANIC
                     ? current->as.panic_statement.message
                 : current->kind == SOL_STATEMENT_UNREACHABLE
-                    ? current->as.unreachable_statement.proof
+                    ? SOL_AST_NONE
                 : current->kind == SOL_STATEMENT_REQUIRE
                     ? current->as.require_statement.fallback_block
                     : current->as.expression;
@@ -3180,11 +3108,9 @@ static bool sol_effect_validate_provenance_node(
         } else if (local->kind == SOL_LOCAL_BINDING) {
             const SolStatement *statement = &checker->syntax->statements[local->syntax_id];
             SolExprId initializer = statement->as.let_statement.value;
-            if (initializer != SOL_AST_NONE) {
-                expected = capability
-                    ? checker->types->expression_capability_origins[initializer]
-                    : checker->types->expression_operation_origins[initializer];
-            }
+            expected = capability
+                ? checker->types->expression_capability_origins[initializer]
+                : checker->types->expression_operation_origins[initializer];
         }
     }
     return actual == expected
@@ -3262,13 +3188,11 @@ static bool sol_effect_validate_provenance(
                     SolExprId initializer = checker->syntax->statements[
                         local->syntax_id
                     ].as.let_statement.value;
-                    if (initializer != SOL_AST_NONE) {
-                        sol_effect_push_provenance_dependency(
-                            stack,
-                            &stack_count,
-                            initializer
-                        );
-                    }
+                    sol_effect_push_provenance_dependency(
+                        stack,
+                        &stack_count,
+                        initializer
+                    );
                 }
             }
         }
@@ -3693,7 +3617,6 @@ static bool sol_effect_validate_inputs(SolEffectChecker *checker) {
         || types->representation_count != syntax->item_count
         || types->construction_count != syntax->expression_count
         || types->loop_fact_count != syntax->statement_count
-        || types->unreachable_fact_count != syntax->statement_count
         || ((types->function_coercion_count == 0)
             != (types->function_coercion_capacity == 0))
         || (types->expression_count != 0 && types->expressions == NULL)
@@ -3735,9 +3658,7 @@ static bool sol_effect_validate_inputs(SolEffectChecker *checker) {
             && types->implementation_targets == NULL)
         || (types->representation_count != 0 && types->representations == NULL)
         || (types->construction_count != 0 && types->constructions == NULL)
-        || (types->loop_fact_count != 0 && types->loop_facts == NULL)
-        || (types->unreachable_fact_count != 0
-            && types->unreachable_facts == NULL)) {
+        || (types->loop_fact_count != 0 && types->loop_facts == NULL)) {
         return false;
     }
     if (!sol_syntax_contracts_validate(source, syntax)
@@ -4329,8 +4250,7 @@ static bool sol_effect_validate_inputs(SolEffectChecker *checker) {
             SolExprId initializer = syntax->statements[
                 local->syntax_id
             ].as.let_statement.value;
-            if (initializer != SOL_AST_NONE
-                && checker->expression_owners[initializer] != local->owner) return false;
+            if (checker->expression_owners[initializer] != local->owner) return false;
         }
     }
     for (size_t index = 0; index < syntax->effect_count; ++index) {

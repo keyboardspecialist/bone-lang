@@ -55,6 +55,34 @@ if(CASE STREQUAL "malformed_directory")
     return()
 endif()
 
+if(CASE STREQUAL "commas")
+    set(input "${TEST_DIR}/commas.sol")
+    execute_process(COMMAND "${CMAKE_COMMAND}" -E copy "${FIXTURE_DIR}/commas.sol" "${input}" RESULT_VARIABLE setup_result)
+    require_result("${setup_result}" 0 "copy comma fixture")
+    execute_process(COMMAND "${CMAKE_COMMAND}" -E copy "${input}" "${TEST_DIR}/commas.before" RESULT_VARIABLE setup_result)
+    require_result("${setup_result}" 0 "snapshot comma fixture")
+
+    execute_process(
+        COMMAND "${SOL_EXECUTABLE}" fmt --check "${input}"
+        RESULT_VARIABLE result
+        OUTPUT_VARIABLE output
+        ERROR_VARIABLE error
+    )
+    require_result("${result}" 1 "fmt --check on non-canonical trailing commas")
+    string(FIND "${error}" "${input}: not formatted" diagnostic_position)
+    if(diagnostic_position EQUAL -1)
+        message(FATAL_ERROR "fmt --check did not identify ${input}: ${error}")
+    endif()
+    require_equal("${input}" "${TEST_DIR}/commas.before" "fmt --check modified its input")
+
+    execute_process(COMMAND "${SOL_EXECUTABLE}" fmt "${input}" RESULT_VARIABLE result ERROR_VARIABLE error)
+    require_result("${result}" 0 "fmt rewrite of trailing commas")
+    require_equal("${input}" "${FIXTURE_DIR}/commas_expected.sol" "fmt trailing-comma rewrite output")
+    execute_process(COMMAND "${SOL_EXECUTABLE}" fmt --check "${input}" RESULT_VARIABLE result ERROR_VARIABLE error)
+    require_result("${result}" 0 "fmt --check after trailing-comma rewrite")
+    return()
+endif()
+
 if(CASE STREQUAL "symlink")
     set(target "${TEST_DIR}/target.sol")
     set(input "${TEST_DIR}/input.sol")
