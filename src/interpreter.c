@@ -665,18 +665,6 @@ static int match_pattern(Interpreter *interpreter, SolIrPatternId id,
     return 1;
 }
 
-static bool declare_local(Interpreter *interpreter, Frame *frame,
-    SolIrLocalId local, SolSpan span) {
-    if (local >= interpreter->request->ir->local_count || frame->registered[local]) {
-        diagnostic(interpreter, SOL_INTERPRETER_INTERNAL_INVARIANT, span,
-            "invalid or duplicate local declaration");
-        return false;
-    }
-    frame->registered[local] = true;
-    frame->binding_order[frame->binding_count++] = local;
-    return true;
-}
-
 static void cleanup_local(Interpreter *interpreter, Frame *frame,
     SolIrLocalId local) {
     if (local >= interpreter->request->ir->local_count || !frame->bound[local]) return;
@@ -2492,18 +2480,6 @@ static Flow evaluate_block(Interpreter *interpreter,
                 sol_interpreter_value_free(&last.value);
                 cleanup_slice(interpreter, expression->as.block.cleanup);
                 return fallback;
-            }
-            sol_interpreter_value_free(&last.value);
-            last = flow_new(FLOW_VALUE);
-            sol_interpreter_value_unit(&last.value);
-            continue;
-        }
-        if (statement->kind == SOL_IR_STATEMENT_DECLARE) {
-            if (!declare_local(interpreter, interpreter->frame, statement->local,
-                    statement->span)) {
-                sol_interpreter_value_free(&last.value);
-                cleanup_slice(interpreter, expression->as.block.cleanup);
-                return flow_new(FLOW_ERROR);
             }
             sol_interpreter_value_free(&last.value);
             last = flow_new(FLOW_VALUE);

@@ -982,20 +982,15 @@ static bool sol_resolver_validate(SolResolver *resolver) {
             || statement->kind == SOL_STATEMENT_VAR;
         bool loop_exit = statement->kind == SOL_STATEMENT_BREAK
             || statement->kind == SOL_STATEMENT_CONTINUE;
-        bool uninitialized = binding && value == SOL_AST_NONE;
         if (!sol_span_valid(resolver->source, statement->span)
-            || (!loop_exit && !uninitialized && value >= syntax->expression_count)
+            || (!loop_exit && value >= syntax->expression_count)
             || (statement->next != SOL_AST_NONE && statement->next >= syntax->statement_count)
             || (loop_exit && statement->next != SOL_AST_NONE)
             || (loop_exit && statement->as.expression != SOL_AST_NONE)
             || (binding
                 && !sol_span_valid(resolver->source, statement->as.let_statement.name))
-            || (binding && (uninitialized
-                    ? statement->as.let_statement.type_id >= syntax->type_count
-                    : statement->as.let_statement.type_id != SOL_AST_NONE
-                        && (statement->kind != SOL_STATEMENT_LET
-                            || statement->as.let_statement.type_id >= syntax->type_count)))
-            || (uninitialized && statement->kind != SOL_STATEMENT_VAR)
+            || (binding && statement->as.let_statement.type_id != SOL_AST_NONE
+                && statement->as.let_statement.type_id >= syntax->type_count)
             || (statement->kind == SOL_STATEMENT_ASSIGNMENT
                 && (statement->as.assignment.target >= syntax->expression_count
                     || (statement->as.assignment.operator_kind != SOL_TOKEN_EQUAL
@@ -1686,9 +1681,7 @@ static void sol_resolver_block(SolResolver *resolver, const SolExpr *block) {
             }
         } else if (statement->kind == SOL_STATEMENT_LET
             || statement->kind == SOL_STATEMENT_VAR) {
-            if (statement->as.let_statement.value != SOL_AST_NONE) {
-                sol_resolver_expression(resolver, statement->as.let_statement.value);
-            }
+            sol_resolver_expression(resolver, statement->as.let_statement.value);
             sol_resolver_add_binding(
                 resolver,
                 statement->as.let_statement.name,

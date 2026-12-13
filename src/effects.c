@@ -182,8 +182,7 @@ static bool sol_effects_collect_callable(
                     if (entry->kind == SOL_IR_STATEMENT_WHILE) {
                         PUSH(entry->condition);
                     }
-                    if (entry->kind != SOL_IR_STATEMENT_DECLARE
-                        && entry->kind != SOL_IR_STATEMENT_BREAK
+                    if (entry->kind != SOL_IR_STATEMENT_BREAK
                         && entry->kind != SOL_IR_STATEMENT_CONTINUE) {
                         PUSH(entry->expression);
                     }

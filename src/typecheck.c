@@ -909,16 +909,11 @@ static bool sol_type_validate(SolTypeChecker *checker) {
             || statement->kind == SOL_STATEMENT_VAR;
         bool loop_exit = statement->kind == SOL_STATEMENT_BREAK
             || statement->kind == SOL_STATEMENT_CONTINUE;
-        bool uninitialized = binding && value == SOL_AST_NONE;
-        if ((!loop_exit && !uninitialized && value >= syntax->expression_count)
+        if ((!loop_exit && value >= syntax->expression_count)
             || (loop_exit && statement->next != SOL_AST_NONE)
             || (loop_exit && statement->as.expression != SOL_AST_NONE)
-            || (binding && (uninitialized
-                    ? statement->as.let_statement.type_id >= syntax->type_count
-                    : statement->as.let_statement.type_id != SOL_AST_NONE
-                        && (statement->kind != SOL_STATEMENT_LET
-                            || statement->as.let_statement.type_id >= syntax->type_count)))
-            || (uninitialized && statement->kind != SOL_STATEMENT_VAR)
+            || (binding && statement->as.let_statement.type_id != SOL_AST_NONE
+                && statement->as.let_statement.type_id >= syntax->type_count)
             || (statement->kind == SOL_STATEMENT_ASSIGNMENT
                 && (statement->as.assignment.target >= syntax->expression_count
                     || (statement->as.assignment.operator_kind != SOL_TOKEN_EQUAL
@@ -6128,10 +6123,8 @@ static SolType sol_type_block(SolTypeChecker *checker, const SolExpr *block) {
             SolType declared = statement->as.let_statement.type_id == SOL_AST_NONE
                 ? (SolType){.kind = SOL_TYPE_UNKNOWN}
                 : sol_type_from_id(checker, statement->as.let_statement.type_id);
-            SolType value = initializer == SOL_AST_NONE
-                ? declared
-                : sol_type_expression_expected(checker, initializer, declared);
-            if (initializer != SOL_AST_NONE && declared.kind != SOL_TYPE_UNKNOWN
+            SolType value = sol_type_expression_expected(checker, initializer, declared);
+            if (declared.kind != SOL_TYPE_UNKNOWN
                 && value.kind != SOL_TYPE_NEVER) {
                 /* `let name: Type = value`: the binding has the declared type. */
                 if (declared.kind != SOL_TYPE_ERROR
@@ -6146,31 +6139,15 @@ static SolType sol_type_block(SolTypeChecker *checker, const SolExpr *block) {
                 SOL_LOCAL_BINDING,
                 statement_id
             );
-            if (statement->kind == SOL_STATEMENT_LET && initializer != SOL_AST_NONE
-                && local != SOL_AST_NONE
+            if (statement->kind == SOL_STATEMENT_LET && local != SOL_AST_NONE
                 && sol_type_local_needs_callback_signature(checker, local))
                 value = sol_type_closed_function_signature(checker, value);
             if (local != SOL_AST_NONE) {
                 checker->types->locals[local] = value;
-                checker->types->local_capability_origins[local] = initializer == SOL_AST_NONE
-                    ? SOL_PROVENANCE_NONE
-                    : checker->types->expression_capability_origins[initializer];
-                checker->types->local_operation_origins[local] = initializer == SOL_AST_NONE
-                    ? SOL_PROVENANCE_NONE
-                    : checker->types->expression_operation_origins[initializer];
-            }
-            if (initializer == SOL_AST_NONE) {
-                SolType expanded[256] = {0};
-                bool forbidden = value.kind == SOL_TYPE_FUNCTION
-                    || value.kind == SOL_TYPE_FUNCTION_SIGNATURE
-                    || value.kind == SOL_TYPE_SELF
-                    || value.kind == SOL_TYPE_PARAMETER
-                    || sol_type_representation_has_capability(
-                        checker, value, 0, expanded, true, true);
-                if (forbidden) {
-                    sol_type_error(checker, "SOL-TYPE-028", statement->span,
-                        "an uninitialized local requires a concrete authority-free value type");
-                }
+                checker->types->local_capability_origins[local]
+                    = checker->types->expression_capability_origins[initializer];
+                checker->types->local_operation_origins[local]
+                    = checker->types->expression_operation_origins[initializer];
             }
             if (!terminated) {
                 result = value.kind == SOL_TYPE_NEVER

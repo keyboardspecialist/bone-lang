@@ -347,11 +347,11 @@ static void test_access_qualifiers(void) {
 
 static void test_projected_mutation_formatting(void) {
     static const char source[] =
-        "module mutation\nfunction f()->Int64{var pending:Int64 var value=1 "
+        "module mutation\nfunction f()->Int64{var pending:Int64=0 var value=1 "
         "value+=2 value-=3 value*=4 value/=5 value%=6 return value}\n";
     static const char expected[] =
         "module mutation\n"
-        "function f() -> Int64 { var pending: Int64 var value = 1 "
+        "function f() -> Int64 { var pending: Int64 = 0 var value = 1 "
         "value += 2 value -= 3 value *= 4 value /= 5 value %= 6 return value }\n";
     SolFormatted formatted;
     SolDiagnostics diagnostics;

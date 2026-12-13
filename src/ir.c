@@ -2603,11 +2603,8 @@ static bool sol_ir_lower_statements_arms(SolIrLowerer *lowerer) {
         output->condition = SOL_IR_NONE;
         output->operator_kind = SOL_TOKEN_EOF;
         if (source->kind == SOL_STATEMENT_LET || source->kind == SOL_STATEMENT_VAR) {
-            bool initialized = source->as.let_statement.value != SOL_AST_NONE;
-            output->kind = initialized ? SOL_IR_STATEMENT_LET
-                : SOL_IR_STATEMENT_DECLARE;
-            output->expression = initialized
-                ? source->as.let_statement.value : SOL_IR_NONE;
+            output->kind = SOL_IR_STATEMENT_LET;
+            output->expression = source->as.let_statement.value;
             output->local = lowerer->binding_locals[index];
             if (output->local == SOL_IR_NONE) return false;
         } else if (source->kind == SOL_STATEMENT_ASSIGNMENT) {
@@ -4090,12 +4087,10 @@ static bool sol_ir_executable_expression(
                 if ((statement->kind == SOL_IR_STATEMENT_BREAK
                         || statement->kind == SOL_IR_STATEMENT_CONTINUE)
                     && loop_depth == 0) return false;
-                if ((statement->kind == SOL_IR_STATEMENT_LET
-                        || statement->kind == SOL_IR_STATEMENT_DECLARE)
+                if (statement->kind == SOL_IR_STATEMENT_LET
                     && (statement->local >= ir->local_count
                         || ir->locals[statement->local].owner != owner)) return false;
-                if (statement->kind == SOL_IR_STATEMENT_LET
-                    || statement->kind == SOL_IR_STATEMENT_DECLARE) {
+                if (statement->kind == SOL_IR_STATEMENT_LET) {
                     if (local_callables[statement->local] != SOL_IR_NONE
                         && local_callables[statement->local] != callable_id) return false;
                     local_callables[statement->local] = callable_id;
@@ -4181,8 +4176,7 @@ static bool sol_ir_executable_expression(
                     free(proof_states);
                     free(proof_callables);
                     if (!valid) return false;
-                } else if (statement->kind != SOL_IR_STATEMENT_DECLARE
-                    && statement->kind != SOL_IR_STATEMENT_BREAK
+                } else if (statement->kind != SOL_IR_STATEMENT_BREAK
                     && statement->kind != SOL_IR_STATEMENT_CONTINUE) {
                     if (statement->kind == SOL_IR_STATEMENT_REQUIRE) {
                         SOL_IR_EXEC(statement->condition);
@@ -4251,8 +4245,7 @@ static bool sol_ir_executable_expression(
                         computed_unit = true;
                     }
                 }
-                if (statement->kind == SOL_IR_STATEMENT_LET
-                    || statement->kind == SOL_IR_STATEMENT_DECLARE) {
+                if (statement->kind == SOL_IR_STATEMENT_LET) {
                     introduced[statement->local] = true;
                 }
                 if (unreachable_loop_transfer) *loop_break = saved_loop_break;
@@ -4260,8 +4253,7 @@ static bool sol_ir_executable_expression(
             for (size_t index = 0; index < expression->as.block.statements.count; ++index) {
                 const SolIrStatement *statement = &ir->statements[ir->statement_ids[
                     expression->as.block.statements.offset + index]];
-                if (statement->kind == SOL_IR_STATEMENT_LET
-                    || statement->kind == SOL_IR_STATEMENT_DECLARE) {
+                if (statement->kind == SOL_IR_STATEMENT_LET) {
                     introduced[statement->local] = false;
                 }
             }
@@ -6429,8 +6421,7 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
                     return sol_ir_error(diagnostics,
                         "IR loop exit is not final in its block");
                 }
-                if (statement->kind == SOL_IR_STATEMENT_LET
-                    || statement->kind == SOL_IR_STATEMENT_DECLARE) {
+                if (statement->kind == SOL_IR_STATEMENT_LET) {
                     if (cleanup >= expression->as.block.cleanup.count
                         || ir->cleanup_locals[
                             expression->as.block.cleanup.offset + cleanup]
@@ -6465,14 +6456,13 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
     }
     for (size_t index = 0; index < ir->statement_count; ++index) {
         const SolIrStatement *statement = &ir->statements[index];
-        bool binding = statement->kind == SOL_IR_STATEMENT_LET
-            || statement->kind == SOL_IR_STATEMENT_DECLARE;
+        bool binding = statement->kind == SOL_IR_STATEMENT_LET;
         bool assignment = statement->kind == SOL_IR_STATEMENT_ASSIGNMENT;
         bool loop = statement->kind == SOL_IR_STATEMENT_LOOP
             || statement->kind == SOL_IR_STATEMENT_WHILE;
         bool exit = statement->kind == SOL_IR_STATEMENT_BREAK
             || statement->kind == SOL_IR_STATEMENT_CONTINUE;
-        bool has_expression = statement->kind != SOL_IR_STATEMENT_DECLARE && !exit
+        bool has_expression = !exit
             && statement->kind != SOL_IR_STATEMENT_UNREACHABLE;
         bool assignment_operator = statement->operator_kind == SOL_TOKEN_EQUAL
             || statement->operator_kind == SOL_TOKEN_PLUS_EQUAL
@@ -6537,17 +6527,10 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
                 return sol_ir_error(diagnostics, "IR binding target is not a binding local");
             }
             for (size_t previous = 0; previous < index; ++previous) {
-                if ((ir->statements[previous].kind == SOL_IR_STATEMENT_LET
-                        || ir->statements[previous].kind == SOL_IR_STATEMENT_DECLARE)
+                if (ir->statements[previous].kind == SOL_IR_STATEMENT_LET
                     && ir->statements[previous].local == statement->local) {
                     return sol_ir_error(diagnostics, "IR binding is duplicated");
                 }
-            }
-            if ((statement->kind == SOL_IR_STATEMENT_DECLARE
-                    && !ir->locals[statement->local].mutable)
-                || (statement->kind == SOL_IR_STATEMENT_LET
-                    && statement->expression == SOL_IR_NONE)) {
-                return sol_ir_error(diagnostics, "IR binding initialization is invalid");
             }
         } else if (statement->kind == SOL_IR_STATEMENT_ASSIGNMENT) {
             const SolIrExpression *target = &ir->expressions[statement->target];

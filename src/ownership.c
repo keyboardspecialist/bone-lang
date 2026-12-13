@@ -11,9 +11,7 @@ struct OwnershipLoop {
     OwnershipLoop *parent;
     bool *entry_introduced;
     bool *break_unavailable;
-    bool *break_initialized;
     bool *back_unavailable;
-    bool *back_initialized;
     bool has_break;
     bool has_back;
 };
@@ -27,7 +25,6 @@ typedef struct {
     SolAccessMode *loan_modes;
     size_t loan_count;
     bool *introduced;
-    bool *initialized;
     SolIrDefinitionId owner;
     bool validating;
     OwnershipLoop *loop;
@@ -381,11 +378,6 @@ static bool analyze_assignment(Ownership *analysis, const SolIrStatement *statem
         return ownership_internal(analysis, statement->span,
             "callable field restoration is not an immediate exact move repair");
     }
-    if ((compound || place->projections.count != 0)
-        && !analysis->initialized[target_local]) {
-        return ownership_error_code(analysis, statement->span,
-            "SOL-INITIALIZATION-001", "local is used before it is initialized");
-    }
     if (compound && !path_available(analysis, statement->target, unavailable)) {
         return ownership_error(analysis, target->span,
             "compound assignment target is used after part of it was moved");
@@ -404,7 +396,6 @@ static bool analyze_assignment(Ownership *analysis, const SolIrStatement *statem
         return ownership_error(analysis, target->span,
             "assignment target is below a moved parent place");
     }
-    if (place->projections.count == 0) analysis->initialized[target_local] = true;
     return true;
 }
 
@@ -419,12 +410,7 @@ static bool begin_loan(Ownership *analysis, SolIrExpressionId id,
     const SolIrExpression *expression = &analysis->ir->expressions[id];
     if (local >= analysis->ir->local_count
         || !analysis->introduced[local]
-        || !analysis->initialized[local]
         || !path_available(analysis, id, unavailable)) {
-        if (local < analysis->ir->local_count && analysis->introduced[local]
-            && !analysis->initialized[local]) return ownership_error_code(analysis,
-                expression->span, "SOL-INITIALIZATION-001",
-                "local is borrowed before it is initialized");
         return ownership_error(analysis, expression->span,
             "borrowed place is used after it or a parent was moved");
     }
@@ -513,17 +499,9 @@ static void join_states(bool *destination, const bool *left, const bool *right,
     }
 }
 
-static void intersect_states(bool *destination, const bool *left,
-    const bool *right, size_t count) {
-    for (size_t index = 0; index < count; ++index) {
-        destination[index] = left[index] && right[index];
-    }
-}
-
 static void join_edge(Ownership *analysis, bool *joined_unavailable,
-    bool *joined_initialized, bool *has_edge, const bool *unavailable) {
+    bool *has_edge, const bool *unavailable) {
     size_t place_count = analysis->ir->place_count;
-    size_t local_count = analysis->ir->local_count;
     for (size_t place = 0; place < place_count; ++place) {
         const SolIrPlace *metadata = &analysis->ir->places[place];
         bool lexical = metadata->root_kind == SOL_IR_PLACE_ROOT_LOCAL
@@ -532,13 +510,6 @@ static void join_edge(Ownership *analysis, bool *joined_unavailable,
         bool edge = lexical ? false : unavailable[place];
         joined_unavailable[place] = *has_edge
             ? joined_unavailable[place] || edge : edge;
-    }
-    for (size_t local = 0; local < local_count; ++local) {
-        bool lexical = analysis->introduced[local]
-            && !analysis->loop->entry_introduced[local];
-        bool edge = lexical ? false : analysis->initialized[local];
-        joined_initialized[local] = *has_edge
-            ? joined_initialized[local] && edge : edge;
     }
     *has_edge = true;
 }
@@ -559,26 +530,15 @@ static bool analyze_loop(Ownership *analysis, const SolIrStatement *statement,
     LOOP_ALLOC(break_unavailable, place_count);
     LOOP_ALLOC(back_unavailable, place_count);
     LOOP_ALLOC(false_unavailable, place_count);
-    LOOP_ALLOC(entry_initialized, local_count);
-    LOOP_ALLOC(header_initialized, local_count);
-    LOOP_ALLOC(next_initialized, local_count);
-    LOOP_ALLOC(break_initialized, local_count);
-    LOOP_ALLOC(back_initialized, local_count);
-    LOOP_ALLOC(false_initialized, local_count);
     LOOP_ALLOC(entry_introduced, local_count);
 #undef LOOP_ALLOC
     if ((place_count != 0 && (entry_unavailable == NULL
             || header_unavailable == NULL || next_unavailable == NULL
             || break_unavailable == NULL || back_unavailable == NULL
             || false_unavailable == NULL))
-        || (local_count != 0 && (entry_initialized == NULL
-            || header_initialized == NULL || next_initialized == NULL
-            || break_initialized == NULL || back_initialized == NULL
-            || false_initialized == NULL || entry_introduced == NULL))) {
+        || (local_count != 0 && entry_introduced == NULL)) {
         free(entry_unavailable); free(header_unavailable); free(next_unavailable);
         free(break_unavailable); free(back_unavailable); free(false_unavailable);
-        free(entry_initialized); free(header_initialized); free(next_initialized);
-        free(break_initialized); free(back_initialized); free(false_initialized);
         free(entry_introduced);
         return ownership_allocation_error(analysis, statement->span,
             "ownership loop allocation failed");
@@ -588,32 +548,22 @@ static bool analyze_loop(Ownership *analysis, const SolIrStatement *statement,
         memcpy(header_unavailable, unavailable, place_count * sizeof(*unavailable));
     }
     if (local_count != 0) {
-        memcpy(entry_initialized, analysis->initialized,
-            local_count * sizeof(*entry_initialized));
-        memcpy(header_initialized, analysis->initialized,
-            local_count * sizeof(*header_initialized));
         memcpy(entry_introduced, analysis->introduced,
             local_count * sizeof(*entry_introduced));
     }
     SolDiagnostics *diagnostics = analysis->diagnostics;
     bool valid = true;
     bool converged = false;
-    size_t limit = place_count + local_count + 1;
+    size_t limit = place_count + 1;
     for (size_t iteration = 0; valid && iteration < limit; ++iteration) {
         if (place_count != 0) memcpy(unavailable, header_unavailable,
             place_count * sizeof(*unavailable));
-        if (local_count != 0) {
-            memcpy(analysis->initialized, header_initialized,
-                local_count * sizeof(*header_initialized));
-            memcpy(analysis->introduced, entry_introduced,
-                local_count * sizeof(*entry_introduced));
-        }
+        if (local_count != 0) memcpy(analysis->introduced, entry_introduced,
+            local_count * sizeof(*entry_introduced));
         OwnershipLoop loop = {.parent = analysis->loop,
             .entry_introduced = entry_introduced,
             .break_unavailable = break_unavailable,
-            .break_initialized = break_initialized,
-            .back_unavailable = back_unavailable,
-            .back_initialized = back_initialized};
+            .back_unavailable = back_unavailable};
         analysis->diagnostics = NULL;
         analysis->loop = &loop;
         bool pass_reachable = true;
@@ -626,24 +576,18 @@ static bool analyze_loop(Ownership *analysis, const SolIrStatement *statement,
                 SOL_ACCESS_OWNED, &pass_reachable);
         }
         if (valid && pass_reachable) join_edge(analysis, back_unavailable,
-            back_initialized, &loop.has_back, unavailable);
+            &loop.has_back, unavailable);
         analysis->loop = loop.parent;
         analysis->diagnostics = diagnostics;
         if (!valid) {
             if (place_count != 0) memcpy(unavailable, header_unavailable,
                 place_count * sizeof(*unavailable));
-            if (local_count != 0) {
-                memcpy(analysis->initialized, header_initialized,
-                    local_count * sizeof(*header_initialized));
-                memcpy(analysis->introduced, entry_introduced,
-                    local_count * sizeof(*entry_introduced));
-            }
+            if (local_count != 0) memcpy(analysis->introduced, entry_introduced,
+                local_count * sizeof(*entry_introduced));
             OwnershipLoop report = {.parent = analysis->loop,
                 .entry_introduced = entry_introduced,
                 .break_unavailable = break_unavailable,
-                .break_initialized = break_initialized,
-                .back_unavailable = back_unavailable,
-                .back_initialized = back_initialized};
+                .back_unavailable = back_unavailable};
             bool report_reachable = true;
             analysis->loop = &report;
             if (statement->kind != SOL_IR_STATEMENT_WHILE
@@ -659,20 +603,13 @@ static bool analyze_loop(Ownership *analysis, const SolIrStatement *statement,
         }
         if (place_count != 0) memcpy(next_unavailable, entry_unavailable,
             place_count * sizeof(*next_unavailable));
-        if (local_count != 0) memcpy(next_initialized, entry_initialized,
-            local_count * sizeof(*next_initialized));
         if (loop.has_back) {
             join_states(next_unavailable, next_unavailable, back_unavailable,
                 place_count);
-            intersect_states(next_initialized, next_initialized, back_initialized,
-                local_count);
         }
-        converged = states_equal(header_unavailable, next_unavailable, place_count)
-            && states_equal(header_initialized, next_initialized, local_count);
+        converged = states_equal(header_unavailable, next_unavailable, place_count);
         if (place_count != 0) memcpy(header_unavailable, next_unavailable,
             place_count * sizeof(*header_unavailable));
-        if (local_count != 0) memcpy(header_initialized, next_initialized,
-            local_count * sizeof(*header_initialized));
         if (converged) break;
     }
     if (valid && !converged) valid = ownership_internal(analysis, statement->span,
@@ -681,18 +618,12 @@ static bool analyze_loop(Ownership *analysis, const SolIrStatement *statement,
     if (valid) {
         if (place_count != 0) memcpy(unavailable, header_unavailable,
             place_count * sizeof(*unavailable));
-        if (local_count != 0) {
-            memcpy(analysis->initialized, header_initialized,
-                local_count * sizeof(*header_initialized));
-            memcpy(analysis->introduced, entry_introduced,
-                local_count * sizeof(*entry_introduced));
-        }
+        if (local_count != 0) memcpy(analysis->introduced, entry_introduced,
+            local_count * sizeof(*entry_introduced));
         OwnershipLoop loop = {.parent = analysis->loop,
             .entry_introduced = entry_introduced,
             .break_unavailable = break_unavailable,
-            .break_initialized = break_initialized,
-            .back_unavailable = back_unavailable,
-            .back_initialized = back_initialized};
+            .back_unavailable = back_unavailable};
         bool pass_reachable = true;
         analysis->loop = &loop;
         if (statement->kind == SOL_IR_STATEMENT_WHILE) {
@@ -701,9 +632,6 @@ static bool analyze_loop(Ownership *analysis, const SolIrStatement *statement,
             if (valid && pass_reachable) {
                 if (place_count != 0) memcpy(false_unavailable, unavailable,
                     place_count * sizeof(*false_unavailable));
-                if (local_count != 0) memcpy(false_initialized,
-                    analysis->initialized,
-                    local_count * sizeof(*false_initialized));
                 has_exit = true;
             }
         }
@@ -716,22 +644,14 @@ static bool analyze_loop(Ownership *analysis, const SolIrStatement *statement,
             if (!has_exit) {
                 if (place_count != 0) memcpy(false_unavailable, break_unavailable,
                     place_count * sizeof(*false_unavailable));
-                if (local_count != 0) memcpy(false_initialized, break_initialized,
-                    local_count * sizeof(*false_initialized));
             } else {
                 join_states(false_unavailable, false_unavailable, break_unavailable,
                     place_count);
-                intersect_states(false_initialized, false_initialized,
-                    break_initialized, local_count);
             }
             has_exit = true;
         }
-        if (valid && has_exit) {
-            if (place_count != 0) memcpy(unavailable, false_unavailable,
-                place_count * sizeof(*unavailable));
-            if (local_count != 0) memcpy(analysis->initialized, false_initialized,
-                local_count * sizeof(*false_initialized));
-        }
+        if (valid && has_exit && place_count != 0) memcpy(unavailable,
+            false_unavailable, place_count * sizeof(*unavailable));
         *reachable = valid && has_exit;
     }
     analysis->diagnostics = diagnostics;
@@ -741,8 +661,6 @@ static bool analyze_loop(Ownership *analysis, const SolIrStatement *statement,
     }
     free(entry_unavailable); free(header_unavailable); free(next_unavailable);
     free(break_unavailable); free(back_unavailable); free(false_unavailable);
-    free(entry_initialized); free(header_initialized); free(next_initialized);
-    free(break_initialized); free(back_initialized); free(false_initialized);
     free(entry_introduced);
     return valid;
 }
@@ -750,24 +668,14 @@ static bool analyze_loop(Ownership *analysis, const SolIrStatement *statement,
 static bool analyze_branches(Ownership *analysis, SolIrExpressionId left_id,
     SolIrExpressionId right_id, bool *available, bool *reachable) {
     size_t count = analysis->ir->place_count;
-    size_t local_count = analysis->ir->local_count;
     bool *left = count == 0 ? NULL : malloc(count * sizeof(*left));
     bool *right = count == 0 ? NULL : malloc(count * sizeof(*right));
-    bool *left_initialized = local_count == 0 ? NULL
-        : malloc(local_count * sizeof(*left_initialized));
-    bool *right_initialized = local_count == 0 ? NULL
-        : malloc(local_count * sizeof(*right_initialized));
-    if ((count != 0 && (left == NULL || right == NULL))
-        || (local_count != 0 && (left_initialized == NULL
-            || right_initialized == NULL))) {
+    if (count != 0 && (left == NULL || right == NULL)) {
         free(left);
         free(right);
-        free(left_initialized); free(right_initialized);
         return ownership_allocation_error(analysis, (SolSpan){0},
             "ownership branch allocation failed");
     }
-    if (local_count != 0) memcpy(left_initialized, analysis->initialized,
-        local_count * sizeof(*left_initialized));
     if (count != 0) {
         memcpy(left, available, count * sizeof(*left));
         memcpy(right, available, count * sizeof(*right));
@@ -776,22 +684,8 @@ static bool analyze_branches(Ownership *analysis, SolIrExpressionId left_id,
     bool right_reachable = true;
     bool valid = analyze_expression(analysis, left_id, left, SOL_ACCESS_OWNED,
         &left_reachable);
-    if (local_count != 0) {
-        memcpy(right_initialized, analysis->initialized,
-            local_count * sizeof(*right_initialized));
-        memcpy(analysis->initialized, left_initialized,
-            local_count * sizeof(*left_initialized));
-    }
     valid = valid && analyze_expression(analysis, right_id, right,
         SOL_ACCESS_OWNED, &right_reachable);
-    if (valid && local_count != 0) {
-        if (left_reachable && right_reachable) intersect_states(analysis->initialized,
-            right_initialized, analysis->initialized, local_count);
-        else if (left_reachable) memcpy(analysis->initialized, right_initialized,
-            local_count * sizeof(*right_initialized));
-        else if (!right_reachable) memcpy(analysis->initialized, left_initialized,
-            local_count * sizeof(*left_initialized));
-    }
     if (valid) {
         if (left_reachable && right_reachable) join_states(available, left, right, count);
         else if (left_reachable && count != 0) memcpy(available, left, count * sizeof(*left));
@@ -800,7 +694,6 @@ static bool analyze_branches(Ownership *analysis, SolIrExpressionId left_id,
     }
     free(left);
     free(right);
-    free(left_initialized); free(right_initialized);
     return valid;
 }
 
@@ -815,42 +708,27 @@ static bool analyze_arms(Ownership *analysis, const SolIrExpression *expression,
     if (!analyze_expression(analysis, subject,
         available, SOL_ACCESS_OWNED, reachable) || !*reachable) return *reachable == false;
     size_t count = analysis->ir->place_count;
-    size_t local_count = analysis->ir->local_count;
     bool *baseline = count == 0 ? NULL : malloc(count * sizeof(*baseline));
     bool *branch = count == 0 ? NULL : malloc(count * sizeof(*branch));
     bool *joined = count == 0 ? NULL : malloc(count * sizeof(*joined));
-    bool *baseline_initialized = local_count == 0 ? NULL
-        : malloc(local_count * sizeof(*baseline_initialized));
-    bool *joined_initialized = local_count == 0 ? NULL
-        : malloc(local_count * sizeof(*joined_initialized));
-    if ((count != 0 && (baseline == NULL || branch == NULL || joined == NULL))
-        || (local_count != 0 && (baseline_initialized == NULL
-            || joined_initialized == NULL))) {
+    if (count != 0 && (baseline == NULL || branch == NULL || joined == NULL)) {
         free(baseline); free(branch); free(joined);
-        free(baseline_initialized); free(joined_initialized);
         return ownership_allocation_error(analysis, expression->span,
             "ownership match allocation failed");
     }
     if (count != 0) memcpy(baseline, available, count * sizeof(*baseline));
-    if (local_count != 0) memcpy(baseline_initialized, analysis->initialized,
-        local_count * sizeof(*baseline_initialized));
     bool has_join = subject_falls_through;
     if (has_join && count != 0) memcpy(joined, baseline, count * sizeof(*joined));
-    if (has_join && local_count != 0) memcpy(joined_initialized, baseline_initialized,
-        local_count * sizeof(*joined_initialized));
     bool valid = true;
     for (size_t index = 0; valid && index < arms.count; ++index) {
         const SolIrArm *arm = &analysis->ir->arms[analysis->ir->arm_ids[
             arms.offset + index]];
         if (count != 0) memcpy(branch, baseline, count * sizeof(*branch));
-        if (local_count != 0) memcpy(analysis->initialized, baseline_initialized,
-            local_count * sizeof(*baseline_initialized));
         for (size_t binding = 0; binding < arm->bindings.count; ++binding) {
             SolIrLocalId local = analysis->ir->roots[
                 arm->bindings.offset + binding];
             clear_local_paths(analysis, branch, local);
             analysis->introduced[local] = true;
-            analysis->initialized[local] = true;
         }
         bool branch_reachable = true;
         if (arm->guard != SOL_IR_NONE) {
@@ -868,24 +746,12 @@ static bool analyze_arms(Ownership *analysis, const SolIrExpression *expression,
                         "an affine local cannot be consumed in a match guard");
                 }
             }
-            for (size_t local = 0; valid && local < local_count; ++local) {
-                if (baseline_initialized[local] && !analysis->initialized[local]
-                    && !type_is_copy(analysis, analysis->ir->locals[local].type)) {
-                    valid = ownership_error_code(analysis,
-                        analysis->ir->expressions[arm->guard].span,
-                        "SOL-OWNERSHIP-005",
-                        "an affine local cannot be consumed in a match guard");
-                }
-            }
             if (count != 0) memcpy(branch, baseline,
                 count * sizeof(*branch));
-            if (local_count != 0) memcpy(analysis->initialized,
-                baseline_initialized, local_count * sizeof(*baseline_initialized));
             for (size_t binding = 0; binding < arm->bindings.count; ++binding) {
                 SolIrLocalId local = analysis->ir->roots[
                     arm->bindings.offset + binding];
                 clear_local_paths(analysis, branch, local);
-                analysis->initialized[local] = true;
             }
             branch_reachable = true;
         }
@@ -895,23 +761,15 @@ static bool analyze_arms(Ownership *analysis, const SolIrExpression *expression,
             SolIrLocalId local = analysis->ir->roots[arm->bindings.offset + binding];
             clear_local_paths(analysis, branch, local);
             analysis->introduced[local] = false;
-            analysis->initialized[local] = false;
         }
         if (!valid || !branch_reachable) continue;
         if (!has_join && count != 0) memcpy(joined, branch, count * sizeof(*joined));
         else if (has_join) join_states(joined, joined, branch, count);
-        if (!has_join && local_count != 0) memcpy(joined_initialized,
-            analysis->initialized, local_count * sizeof(*joined_initialized));
-        else if (has_join) intersect_states(joined_initialized, joined_initialized,
-            analysis->initialized, local_count);
         has_join = true;
     }
     if (valid && has_join && count != 0) memcpy(available, joined, count * sizeof(*joined));
-    if (valid && has_join && local_count != 0) memcpy(analysis->initialized,
-        joined_initialized, local_count * sizeof(*joined_initialized));
     *reachable = valid && has_join;
     free(baseline); free(branch); free(joined);
-    free(baseline_initialized); free(joined_initialized);
     return valid;
 }
 
@@ -942,9 +800,6 @@ static bool analyze_expression_inner(Ownership *analysis, SolIrExpressionId id,
                 return ownership_internal(analysis, place->root_span,
                     "local is used outside its introduction scope");
             }
-            if (!analysis->initialized[local]) return ownership_error_code(analysis,
-                place->root_span, "SOL-INITIALIZATION-001",
-                "local is read before it is initialized");
             if (access != SOL_ACCESS_OWNED) {
                 return begin_loan(analysis, id, unavailable, access);
             }
@@ -984,33 +839,20 @@ static bool analyze_expression_inner(Ownership *analysis, SolIrExpressionId id,
             if (expression->as.binary.operator_kind == SOL_TOKEN_AMP_AMP
                 || expression->as.binary.operator_kind == SOL_TOKEN_PIPE_PIPE) {
                 size_t count = analysis->ir->place_count;
-                size_t local_count = analysis->ir->local_count;
                 bool *skipped = count == 0 ? NULL : malloc(count * sizeof(*skipped));
-                bool *skipped_initialized = local_count == 0 ? NULL
-                    : malloc(local_count * sizeof(*skipped_initialized));
-                if ((count != 0 && skipped == NULL)
-                    || (local_count != 0 && skipped_initialized == NULL)) {
-                    free(skipped); free(skipped_initialized);
+                if (count != 0 && skipped == NULL) {
                     return ownership_allocation_error(
                     analysis, expression->span, "ownership join allocation failed");
                 }
                 if (count != 0) memcpy(skipped, unavailable, count * sizeof(*skipped));
-                if (local_count != 0) memcpy(skipped_initialized,
-                    analysis->initialized,
-                    local_count * sizeof(*skipped_initialized));
                 bool right_reachable = true;
                 bool valid = analyze_expression(analysis, expression->as.binary.right,
                     unavailable, SOL_ACCESS_OWNED, &right_reachable);
                 if (valid && right_reachable) join_states(unavailable, skipped, unavailable, count);
                 else if (valid && count != 0) memcpy(unavailable, skipped,
                     count * sizeof(*skipped));
-                if (valid && right_reachable) intersect_states(analysis->initialized,
-                    skipped_initialized, analysis->initialized, local_count);
-                else if (valid && local_count != 0) memcpy(analysis->initialized,
-                    skipped_initialized, local_count * sizeof(*skipped_initialized));
                 *reachable = valid;
                 free(skipped);
-                free(skipped_initialized);
                 return valid;
             }
             return analyze_expression(analysis, expression->as.binary.right,
@@ -1113,9 +955,7 @@ call_complete:
                     analysis->ir->statement_ids[
                         expression->as.block.statements.offset + index]];
                 bool valid_statement;
-                if (statement->kind == SOL_IR_STATEMENT_DECLARE) {
-                    valid_statement = true;
-                } else if (statement->kind == SOL_IR_STATEMENT_ASSIGNMENT) {
+                if (statement->kind == SOL_IR_STATEMENT_ASSIGNMENT) {
                     const SolIrStatement *previous = index == 0 ? NULL : &analysis->ir->statements[
                         analysis->ir->statement_ids[expression->as.block.statements.offset + index - 1]];
                     valid_statement = analyze_assignment(analysis, statement, previous,
@@ -1142,15 +982,11 @@ call_complete:
                         size_t local_count = analysis->ir->local_count;
                         bool *fallback_unavailable = place_count == 0 ? NULL
                             : malloc(place_count * sizeof(*fallback_unavailable));
-                        bool *saved_initialized = local_count == 0 ? NULL
-                            : malloc(local_count * sizeof(*saved_initialized));
                         bool *saved_introduced = local_count == 0 ? NULL
                             : malloc(local_count * sizeof(*saved_introduced));
                         if ((place_count != 0 && fallback_unavailable == NULL)
-                            || (local_count != 0 && (saved_initialized == NULL
-                                || saved_introduced == NULL))) {
+                            || (local_count != 0 && saved_introduced == NULL)) {
                             free(fallback_unavailable);
-                            free(saved_initialized);
                             free(saved_introduced);
                             return ownership_allocation_error(analysis,
                                 statement->span,
@@ -1158,12 +994,8 @@ call_complete:
                         }
                         if (place_count != 0) memcpy(fallback_unavailable,
                             unavailable, place_count * sizeof(*unavailable));
-                        if (local_count != 0) {
-                            memcpy(saved_initialized, analysis->initialized,
-                                local_count * sizeof(*saved_initialized));
-                            memcpy(saved_introduced, analysis->introduced,
-                                local_count * sizeof(*saved_introduced));
-                        }
+                        if (local_count != 0) memcpy(saved_introduced,
+                            analysis->introduced, local_count * sizeof(*saved_introduced));
                         bool fallback_reachable = true;
                         valid_statement = analyze_expression(analysis,
                             statement->expression, fallback_unavailable,
@@ -1173,14 +1005,9 @@ call_complete:
                                 statement->span,
                                 "require fallback does not terminate");
                         }
-                        if (local_count != 0) {
-                            memcpy(analysis->initialized, saved_initialized,
-                                local_count * sizeof(*saved_initialized));
-                            memcpy(analysis->introduced, saved_introduced,
-                                local_count * sizeof(*saved_introduced));
-                        }
+                        if (local_count != 0) memcpy(analysis->introduced,
+                            saved_introduced, local_count * sizeof(*saved_introduced));
                         free(fallback_unavailable);
-                        free(saved_initialized);
                         free(saved_introduced);
                     }
                 } else if (statement->kind == SOL_IR_STATEMENT_BREAK
@@ -1193,12 +1020,10 @@ call_complete:
                         if (statement->kind == SOL_IR_STATEMENT_BREAK) {
                             join_edge(analysis,
                                 analysis->loop->break_unavailable,
-                                analysis->loop->break_initialized,
                                 &analysis->loop->has_break, unavailable);
                         } else {
                             join_edge(analysis,
                                 analysis->loop->back_unavailable,
-                                analysis->loop->back_initialized,
                                 &analysis->loop->has_back, unavailable);
                         }
                         *reachable = false;
@@ -1209,12 +1034,9 @@ call_complete:
                         statement->expression, unavailable, SOL_ACCESS_OWNED, reachable);
                 }
                 if (!valid_statement) return false;
-                if (*reachable && (statement->kind == SOL_IR_STATEMENT_LET
-                        || statement->kind == SOL_IR_STATEMENT_DECLARE)) {
+                if (*reachable && statement->kind == SOL_IR_STATEMENT_LET) {
                     clear_local_paths(analysis, unavailable, statement->local);
                     analysis->introduced[statement->local] = true;
-                    analysis->initialized[statement->local]
-                        = statement->kind == SOL_IR_STATEMENT_LET;
                 } else if (*reachable && statement->kind == SOL_IR_STATEMENT_RETURN) {
                     *reachable = false;
                 }
@@ -1224,7 +1046,6 @@ call_complete:
                     expression->as.block.cleanup.offset + index];
                 clear_local_paths(analysis, unavailable, local);
                 analysis->introduced[local] = false;
-                analysis->initialized[local] = false;
             }
             return true;
         case SOL_IR_EXPR_HANDLE:
@@ -1262,23 +1083,18 @@ static bool run_ownership(Ownership *analysis) {
             place_count * sizeof(*unavailable));
         if (analysis->ir->local_count != 0) memset(analysis->introduced, 0,
             analysis->ir->local_count * sizeof(*analysis->introduced));
-        if (analysis->ir->local_count != 0) memset(analysis->initialized, 0,
-            analysis->ir->local_count * sizeof(*analysis->initialized));
         analysis->loan_count = 0;
         analysis->owner = callable->owner;
         for (size_t parameter = 0; parameter < callable->parameters.count; ++parameter) {
             SolIrLocalId local = analysis->ir->roots[
                 callable->parameters.offset + parameter];
             analysis->introduced[local] = true;
-            analysis->initialized[local] = true;
         }
         if (callable->receiver != SOL_IR_NONE) {
             analysis->introduced[callable->receiver] = true;
-            analysis->initialized[callable->receiver] = true;
         }
         if (callable->capability_source != SOL_IR_NONE) {
             analysis->introduced[callable->capability_source] = true;
-            analysis->initialized[callable->capability_source] = true;
         }
         bool reachable = true;
         valid = analyze_expression(analysis, callable->body, unavailable, SOL_ACCESS_OWNED,
@@ -1304,20 +1120,17 @@ static bool ownership_prepare(const SolIr *ir, SolDiagnostics *diagnostics,
         : calloc(ir->expression_count, sizeof(*analysis->loan_modes));
     analysis->introduced = ir->local_count == 0 ? NULL
         : calloc(ir->local_count, sizeof(*analysis->introduced));
-    analysis->initialized = ir->local_count == 0 ? NULL
-        : calloc(ir->local_count, sizeof(*analysis->initialized));
     if ((ir->expression_count != 0 && analysis->uses == NULL)
         || (ir->type_count != 0 && analysis->copy_states == NULL)
         || (ir->expression_count != 0
             && (analysis->loan_places == NULL || analysis->loan_modes == NULL))
         || (ir->local_count != 0
-            && (analysis->introduced == NULL || analysis->initialized == NULL))) {
+            && analysis->introduced == NULL)) {
         free(analysis->uses);
         free(analysis->copy_states);
         free(analysis->loan_places);
         free(analysis->loan_modes);
         free(analysis->introduced);
-        free(analysis->initialized);
         return ownership_allocation_error(analysis, (SolSpan){0},
             "ownership metadata allocation failed");
     }
@@ -1342,7 +1155,6 @@ bool sol_ir_analyze_ownership(SolIr *ir, SolDiagnostics *diagnostics) {
     free(analysis.loan_places);
     free(analysis.loan_modes);
     free(analysis.introduced);
-    free(analysis.initialized);
     return valid;
 }
 
@@ -1364,6 +1176,5 @@ bool sol_ir_validate_ownership(const SolIr *ir, SolDiagnostics *diagnostics) {
     free(analysis.loan_places);
     free(analysis.loan_modes);
     free(analysis.introduced);
-    free(analysis.initialized);
     return valid;
 }

@@ -242,7 +242,7 @@ static void test_type_declaration_relocation(void) {
         "function prior() -> () { loop invariant { true } decreases { 1 } { break } }\n"));
     CHECK(write_text_file(second_path,
         "module second\nfunction seed(value: Int64) -> Int64 "
-        "{ var pending: Int64 var copy = value copy += 1 "
+        "{ var pending: Int64 = 0 var copy = value copy += 1 "
         "while copy < 3 invariant { copy >= 0, copy <= 3 } decreases { 3 - copy } "
         "{ copy += 1 continue } loop invariant { copy >= 0 } { break } "
         "{ let observed = copy } return copy }\n"));
@@ -283,7 +283,7 @@ static void test_type_declaration_relocation(void) {
         if (statement->kind == SOL_STATEMENT_VAR
             && statement->as.let_statement.type_id != SOL_AST_NONE) {
             ++typed_vars;
-            CHECK(statement->as.let_statement.value == SOL_AST_NONE);
+            CHECK(statement->as.let_statement.value < package.syntax.expression_count);
             CHECK(statement->as.let_statement.type_id < package.syntax.type_count);
             CHECK(span_text_equal(&package.source,
                 statement->as.let_statement.name, "pending"));

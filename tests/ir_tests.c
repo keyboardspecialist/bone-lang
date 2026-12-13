@@ -1809,56 +1809,26 @@ static void test_mutable_assignment_ir_and_ownership(void) {
     free_compilation(&compilation);
 }
 
-static void test_initialization_modify_and_compound_ir(void) {
+static void test_typed_var_and_compound_ir(void) {
     TestCompilation compilation;
     CHECK(compile_ir(&compilation,
-        "module initialization_ir\n"
-        "function direct() -> Int64 { var value: Int64 value = 1 return value }\n"
-        "function branches(flag: Bool) -> Int64 { var value: Int64 "
-        "if flag { value = 1 } else { value = 2 } return value }\n"
-        "function terminating(flag: Bool) -> Int64 { var value: Int64 "
-        "if flag { value = 3 } else { return 4 } return value }\n"
-        "function matched(flag: Bool) -> Int64 { var value: Int64 match flag "
-        "{ true => { value = 5 } false => { value = 6 } } return value }\n"
+        "module compound_ir\n"
+        "function typed(flag: Bool) -> Int64 { var value: Int64 = if flag { 1 } "
+        "else { 2 } value += 1 return value }\n"
         "function local() -> Int64 { var value = 10 value += 2 "
         "value -= 1 value *= 3 value /= 2 value %= 8 return value }\n"
         "function set(value: inout Int64) -> () { value = 9 }\n"
         "function exclusive() -> Int64 { var value = 1 set(value) "
-        "return value }\n"
-        "function terminating_match(flag: Bool) -> Int64 { var value: Int64 "
-        "match flag { true => { value = 8 } false => { return 9 } } return value }\n"));
-    size_t declarations = 0;
+        "return value }\n"));
     size_t compounds = 0;
     for (size_t index = 0; index < compilation.ir.statement_count; ++index) {
         const SolIrStatement *statement = &compilation.ir.statements[index];
-        declarations += statement->kind == SOL_IR_STATEMENT_DECLARE;
         compounds += statement->kind == SOL_IR_STATEMENT_ASSIGNMENT
             && statement->operator_kind != SOL_TOKEN_EQUAL;
     }
-    CHECK(declarations == 5 && compounds == 5);
+    CHECK(compounds == 6);
     CHECK(sol_ir_validate(&compilation.ir, NULL));
     free_compilation(&compilation);
-
-    const char *invalid[] = {
-        "function bad() -> Int64 { var value: Int64 return value }",
-        "function bad() -> Int64 { var value: Int64 value += 1 return value }",
-        "record Pair { value: Int64 } function bad() -> () { var pair: Pair "
-            "pair.value = 1 }",
-        "function bad(flag: Bool) -> Int64 { var value: Int64 if flag "
-            "{ value = 1 } else { () } return value }",
-        "function bad(flag: Bool) -> Int64 { var value: Int64 "
-            "let used = flag && { value = 1 true } return value }",
-        "function bad(flag: Bool) -> Int64 { var value: Int64 "
-            "let used = flag || { value = 1 false } return value }",
-    };
-    for (size_t index = 0; index < sizeof(invalid) / sizeof(invalid[0]); ++index) {
-        char source[512];
-        snprintf(source, sizeof(source), "module initialization_bad_%zu\n%s\n",
-            index, invalid[index]);
-        CHECK(!compile_ir(&compilation, source));
-        CHECK(has_code(&compilation, "SOL-INITIALIZATION-001"));
-        free_compilation(&compilation);
-    }
 }
 
 static void test_place_representation_and_validation(void) {
@@ -2392,7 +2362,7 @@ static void test_exhaustive_validation_domains(void) {
         "{ let text = \"metadata\" let unit = () 1 "
         "return handle service.read<source> with mock { source.read() } }\n"
         "function cover(flag: Bool) -> Int64 effects { panic } { var value = 1 "
-        "var pending: Int64 pending = 0 var fixed = 4 fixed += 1 "
+        "var pending: Int64 = 0 pending = 1 var fixed = 4 fixed += 1 "
         "value = identity(-value + 2) let pair = Pair { left = value, right = 3 } "
         "let selected = if true { pair.left } else { 0 } "
         "{ let scoped = selected } "
@@ -2513,20 +2483,13 @@ static void test_exhaustive_validation_domains(void) {
         (place) = saved_value; \
     } while (0)
 
-    SolIrStatement *declaration = NULL;
     SolIrStatement *compound = NULL;
     for (size_t index = 0; index < compilation.ir.statement_count; ++index) {
         SolIrStatement *statement = &compilation.ir.statements[index];
-        if (statement->kind == SOL_IR_STATEMENT_DECLARE) declaration = statement;
         if (statement->kind == SOL_IR_STATEMENT_ASSIGNMENT
             && statement->operator_kind != SOL_TOKEN_EQUAL) compound = statement;
     }
-    CHECK(declaration != NULL && compound != NULL);
-    if (declaration != NULL) {
-        CHECK_REJECTED_MUTATION(declaration->expression, SolIrExpressionId, 0);
-        CHECK_REJECTED_MUTATION(declaration->operator_kind, SolTokenKind,
-            SOL_TOKEN_EQUAL);
-    }
+    CHECK(compound != NULL);
     if (compound != NULL) {
         CHECK_REJECTED_MUTATION(compound->operator_kind, SolTokenKind,
             SOL_TOKEN_EQUAL_EQUAL);
@@ -2769,12 +2732,12 @@ static void test_loop_ir_and_ownership(void) {
         "module loop_ir\n"
         "function count() -> Int64 { var n = 0 while n < 3 decreases { 3 - n } "
             "{ n += 1 } return n }\n"
-        "function initialized() -> Int64 { var value: Int64 loop { value = 7 break } "
+        "function initialized() -> Int64 { var value = 0 loop { value = 7 break } "
             "return value }\n"
         "function nested() -> Int64 { var value = 0 loop { loop { break } "
             "value = 9 break } return value }\n"
         "function forever() -> Int64 effects { diverge } { loop {} }\n"
-        "function never_condition() -> Int64 effects { diverge } { var value: Int64 "
+        "function never_condition() -> Int64 effects { diverge } { var value = 0 "
             "while { loop {} } {} return value }\n"));
     SolIrStatement *loop = NULL;
     SolIrStatement *while_statement = NULL;
@@ -2823,13 +2786,6 @@ static void test_loop_ir_and_ownership(void) {
         *outside = saved;
     }
     CHECK(sol_ir_validate(&compilation.ir, NULL));
-    free_compilation(&compilation);
-
-    CHECK(!compile_ir(&compilation,
-        "module zero_iteration\n"
-        "function bad(flag: Bool) -> Int64 { var value: Int64 "
-            "while flag decreases { 1 } { value = 1 } return value }\n"));
-    CHECK(has_code(&compilation, "SOL-INITIALIZATION-001"));
     free_compilation(&compilation);
 
     CHECK(!compile_ir(&compilation,
@@ -3575,7 +3531,7 @@ static void test_recursive_pattern_ir_and_guards(void) {
         "function propagate(value: Bool) -> Bool effects { fails<Bool> } { "
         "return try raise(value) }\n"
         "function imperative(flag: Bool) -> Bool { return if flag { "
-        "var changed: Bool changed = false changed = true changed } else { false } }\n");
+        "var changed = false changed = true changed } else { false } }\n");
     if (!compiled) sol_diagnostics_render_human(stderr, &compilation.source,
         &compilation.diagnostics);
     CHECK(compiled);
@@ -3672,8 +3628,7 @@ static void test_recursive_pattern_ir_and_guards(void) {
                     SolIrStatementKind kind = compilation.ir.statements[
                         compilation.ir.statement_ids[
                             candidate->as.block.statements.offset + statement]].kind;
-                    if (kind == SOL_IR_STATEMENT_ASSIGNMENT
-                        || kind == SOL_IR_STATEMENT_DECLARE) imperative = index;
+                    if (kind == SOL_IR_STATEMENT_ASSIGNMENT) imperative = index;
                 }
             }
         }
@@ -3952,7 +3907,7 @@ int main(void) {
     test_affine_ownership();
     test_block_cleanup_metadata();
     test_mutable_assignment_ir_and_ownership();
-    test_initialization_modify_and_compound_ir();
+    test_typed_var_and_compound_ir();
     test_place_representation_and_validation();
     test_projected_ownership();
     test_exhaustive_validation_domains();

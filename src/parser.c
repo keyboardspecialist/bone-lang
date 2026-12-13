@@ -2205,26 +2205,17 @@ static SolStatementId sol_parser_statement(SolParser *parser) {
         SolExprId value = SOL_AST_NONE;
         SolTypeId type_id = SOL_AST_NONE;
         SolSpan type_span = {0};
-        if (mutable && sol_parser_match(parser, SOL_TOKEN_COLON)) {
+        /* `let name: Type = value` states the type the value is expected
+           to have. */
+        if (sol_parser_match(parser, SOL_TOKEN_COLON)) {
             sol_parser_type(parser, &type_span, &type_id);
-            if (sol_parser_match(parser, SOL_TOKEN_EQUAL)) {
-                sol_parser_error(parser, "SOL-PARSE-001", sol_parser_current(parser),
-                    "typed 'var' declarations cannot have an initializer");
-                SolExprId rejected = sol_parser_expression(parser, 1);
-                sol_parser_check_multiline_record(parser, rejected);
-            }
-        } else {
-            /* `let name: Type = value` states the type the value is expected
-               to have. */
-            if (!mutable && sol_parser_match(parser, SOL_TOKEN_COLON)) {
-                sol_parser_type(parser, &type_span, &type_id);
-            }
-            sol_parser_expect(parser, SOL_TOKEN_EQUAL,
-                type_id != SOL_AST_NONE ? "expected '=' after the binding's type"
-                    : "expected '=' after binding name");
-            value = sol_parser_expression(parser, 1);
-            sol_parser_check_multiline_record(parser, value);
         }
+        sol_parser_expect(parser, SOL_TOKEN_EQUAL,
+            mutable ? "a var binding must be initialized"
+                : type_id != SOL_AST_NONE ? "expected '=' after the binding's type"
+                : "expected '=' after binding name");
+        value = sol_parser_expression(parser, 1);
+        sol_parser_check_multiline_record(parser, value);
         statement.kind = mutable ? SOL_STATEMENT_VAR : SOL_STATEMENT_LET;
         statement.as.let_statement.name = name.span;
         statement.as.let_statement.value = value;

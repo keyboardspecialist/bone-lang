@@ -1223,8 +1223,6 @@ static SolWasmExpr lower_statement(SolWasmFunction *function,
         case SOL_IR_STATEMENT_LET:
             return set(function, local_slot(function, statement->local),
                 lower_expression(function, statement->expression));
-        case SOL_IR_STATEMENT_DECLARE:
-            return BinaryenNop(module);
         case SOL_IR_STATEMENT_ASSIGNMENT:
             return lower_assignment(function, statement);
         case SOL_IR_STATEMENT_RETURN:

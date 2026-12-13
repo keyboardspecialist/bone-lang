@@ -1164,9 +1164,7 @@ static void sol_contract_statements(
         }
         if (entry->kind == SOL_STATEMENT_VAR) {
             sol_contract_error(lowerer, "SOL-CONTRACT-002", entry->span,
-                entry->as.let_statement.value == SOL_AST_NONE
-                    ? "uninitialized bindings are not allowed in contract or refinement predicates"
-                    : "mutable bindings are not allowed in contract or refinement predicates");
+                "mutable bindings are not allowed in contract or refinement predicates");
         }
         if (entry->kind == SOL_STATEMENT_LOOP
             || entry->kind == SOL_STATEMENT_WHILE

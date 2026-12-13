@@ -49,7 +49,7 @@ public function launch(a: Int64, b: Int64) -> Int64 effects { pure } {
     let nested = Pair { left = Box { value = a }, right = Option.some("text") }
     let annotated: Either<Int64, Text> = Either.right("annotated")
     let absent: Option<Box<Int64>> = Option.none
-    var slot: Pair<Option<Int64>, Bool>
+    var slot: Pair<Option<Int64>, Bool> = Pair { left = Option.some(a), right = false }
     slot = Pair { left = Option.none, right = a > b }
     var result = unbox(from_payload) * 1000000
     result += unbox(Box { value = b }) * 10000

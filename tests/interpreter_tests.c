@@ -515,12 +515,12 @@ static void test_assignment_replacement_and_failure(void) {
     sol_diagnostics_free(&compilation.diagnostics);
 }
 
-static void test_declaration_modify_and_compound_runtime(void) {
+static void test_compound_runtime(void) {
     Compilation compilation;
     bool compiled = compile(&compilation,
         "module compound_runtime\n"
         "record Pair { value: Int64 }\n"
-        "function direct() -> Int64 { var value: Int64 value = 20 value += 5 "
+        "function direct() -> Int64 { var value: Int64 = 20 value += 5 "
         "value -= 3 value *= 2 value /= 4 value %= 9 return value }\n"
         "function projected() -> Int64 { var pair = Pair { value = 7 } "
         "pair.value *= 6 pair.value %= 10 return pair.value }\n"
@@ -528,8 +528,6 @@ static void test_declaration_modify_and_compound_runtime(void) {
         "function modified_call() -> Int64 { var value = 1 set(value) "
         "return value }\n"
         "function returned() -> Int64 { var value = 1 value += { return 7 } }\n"
-        "function unbound() -> () { var value: Int64 }\n"
-        "function bound() -> () { var value: Int64 value = 1 }\n"
         "function projected_only() -> () { var pair = Pair { value = 7 } "
         "pair.value += 2 }\n"
         "function overflow() -> Int64 { var value = 9223372036854775807 "
@@ -563,16 +561,6 @@ static void test_declaration_modify_and_compound_runtime(void) {
     CHECK(result.diagnostic.code == SOL_INTERPRETER_DIVISION_BY_ZERO);
     sol_interpreter_result_free(&result);
     CleanupLog log;
-    memset(&log, 0, sizeof(log));
-    log.ir = &compilation.ir;
-    CHECK(run_observed(&compilation.ir, "unbound", NULL, 0, &log, &result));
-    CHECK(log.count == 0);
-    sol_interpreter_result_free(&result);
-    memset(&log, 0, sizeof(log));
-    log.ir = &compilation.ir;
-    CHECK(run_observed(&compilation.ir, "bound", NULL, 0, &log, &result));
-    CHECK(log.count == 1 && strcmp(log.names[0], "value") == 0);
-    sol_interpreter_result_free(&result);
     memset(&log, 0, sizeof(log));
     log.ir = &compilation.ir;
     CHECK(run_observed(&compilation.ir, "projected_only", NULL, 0, &log, &result));
@@ -2199,7 +2187,7 @@ static void test_loop_execution_and_cleanup(void) {
         "function error_cleanup() -> Int64 { loop { let item = \"x\" return 1 / 0 } }\n"
         "function declarations() -> Int64 { var n = 0 while n < 3 "
             "decreases { 3 - n } { "
-            "var item: Int64 item = n n += 1 } return n }\n"
+            "var item: Int64 = n item += 1 n += 1 } return n }\n"
         "function erased_proofs() -> Int64 { var n = 0 while n < 1 "
             "invariant { false && proof_bool() } "
             "decreases { 1 / 0 + proof_int() } { n += 1 } return n }\n"
@@ -2880,7 +2868,7 @@ int main(void) {
     test_callable_borrow_execution();
     test_regions_and_deterministic_cleanup();
     test_assignment_replacement_and_failure();
-    test_declaration_modify_and_compound_runtime();
+    test_compound_runtime();
     test_projected_moves_assignments_and_inout();
     test_malformed_top_level_requests();
     test_loop_execution_and_cleanup();

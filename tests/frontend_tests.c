@@ -2098,6 +2098,18 @@ static void test_region_and_modify_are_names(void) {
         "return modify_copy }\n", NULL));
 }
 
+/* A `var` binding is initialized where it is declared, with or without a
+   stated type. */
+static void test_var_requires_initializer(void) {
+    CHECK(parse_has_code("module typed\nfunction f(flag: Bool) -> Int64 "
+        "{ var value: Int64 = if flag { 1 } else { 2 } value += 1 return value }\n",
+        NULL));
+    CHECK(parse_has_code("module bad\nfunction f() -> Int64 "
+        "{ var value: Int64\nvalue = 1\nreturn value }\n", "SOL-PARSE-001"));
+    CHECK(parse_has_code("module bad\nfunction f() -> () { var value: Int64 }\n",
+        "SOL-PARSE-001"));
+}
+
 static void test_mutable_statement_syntax(void) {
     SolSource source;
     SolTokens tokens;
@@ -2138,7 +2150,7 @@ static void test_projected_mutation_frontend(void) {
     SolSyntaxTree tree;
     static const char valid[] =
         "module mutation\nfunction f() -> Int64 { "
-        "var pending: Int64 var value = 1 value += 2 value -= 3 value *= 4 "
+        "var pending: Int64 = 0 var value = 1 value += 2 value -= 3 value *= 4 "
         "value /= 5 value %= 6 value = 7 return value }\n";
     CHECK(sol_source_from_text(&source, "mutation.sol", valid));
     sol_tokens_init(&tokens);
@@ -2163,13 +2175,9 @@ static void test_projected_mutation_frontend(void) {
     for (size_t index = 0; index < tree.statement_count; ++index) {
         const SolStatement *statement = &tree.statements[index];
         if (statement->kind == SOL_STATEMENT_VAR) {
-            if (statement->as.let_statement.type_id != SOL_AST_NONE) {
-                ++typed_vars;
-                CHECK(statement->as.let_statement.value == SOL_AST_NONE);
-            } else {
-                ++initialized_vars;
-                CHECK(statement->as.let_statement.value != SOL_AST_NONE);
-            }
+            CHECK(statement->as.let_statement.value != SOL_AST_NONE);
+            if (statement->as.let_statement.type_id != SOL_AST_NONE) ++typed_vars;
+            else ++initialized_vars;
         } else if (statement->kind == SOL_STATEMENT_ASSIGNMENT) {
             ++assignments;
             if (statement->as.assignment.operator_kind >= SOL_TOKEN_PLUS_EQUAL
@@ -2201,7 +2209,6 @@ static void test_projected_mutation_frontend(void) {
     static const char malformed[] =
         "module bad\n"
         "function annotated() -> () { let value: Int64 = 1 }\n"
-        "function initialized() -> () { var value: Int64 = 1 }\n"
         "function missing() -> () { var value }\n";
     CHECK(sol_source_from_text(&source, "bad_mutation.sol", malformed));
     sol_tokens_init(&tokens);
@@ -3096,6 +3103,7 @@ int main(void) {
     test_malformed_trait_method_recovery();
     test_trait_method_authority_rejected();
     test_region_and_modify_are_names();
+    test_var_requires_initializer();
     test_mutable_statement_syntax();
     test_projected_mutation_frontend();
     test_loop_statement_syntax();

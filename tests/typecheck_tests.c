@@ -2357,7 +2357,7 @@ static void test_bounded_mutation_types(void) {
     TestCompilation compilation;
     CHECK(compile_source(&compilation,
         "module bounded_mutation\n"
-        "function local() -> Int64 { var pending: Int64 pending = 1 pending += 2 "
+        "function local() -> Int64 { var pending: Int64 = 0 pending = 1 pending += 2 "
         "var value = pending value *= 3 return value }\n"
         "function parameter(value: inout Int64) -> () { value -= 1 }\n"));
     CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
@@ -2365,17 +2365,15 @@ static void test_bounded_mutation_types(void) {
 
     CHECK(compile_source(&compilation,
         "module bad_compound\n"
-        "function bad() -> Bool { var value: Bool value = true value += false "
+        "function bad() -> Bool { var value: Bool = true value += false "
         "return value }\n"));
     CHECK(has_diagnostic(&compilation, "SOL-TYPE-002"));
     free_compilation(&compilation);
 
     CHECK(compile_source(&compilation,
-        "module bad_uninitialized\n"
-        "capability Clock {}\n"
-        "function bad<T>() -> () { var callback: function() -> () effects { pure } "
-        "var authority: capability Clock var generic: T () }\n"));
-    CHECK(diagnostic_count(&compilation, "SOL-TYPE-028") == 3);
+        "module bad_typed_var\n"
+        "function bad() -> Int64 { var value: Int64 = true return value }\n"));
+    CHECK(has_diagnostic(&compilation, "SOL-TYPE-002"));
     free_compilation(&compilation);
 
     CHECK(compile_source(&compilation,

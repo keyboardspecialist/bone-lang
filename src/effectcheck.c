@@ -1716,16 +1716,11 @@ static bool sol_effect_validate_expression_arena(SolEffectChecker *checker) {
             || statement->kind == SOL_STATEMENT_VAR;
         bool loop_exit = statement->kind == SOL_STATEMENT_BREAK
             || statement->kind == SOL_STATEMENT_CONTINUE;
-        bool uninitialized = binding && value == SOL_AST_NONE;
-        if ((!loop_exit && !uninitialized && value >= syntax->expression_count)
+        if ((!loop_exit && value >= syntax->expression_count)
             || (loop_exit && statement->next != SOL_AST_NONE)
             || (loop_exit && statement->as.expression != SOL_AST_NONE)
-            || (binding && (uninitialized
-                    ? statement->as.let_statement.type_id >= syntax->type_count
-                    : statement->as.let_statement.type_id != SOL_AST_NONE
-                        && (statement->kind != SOL_STATEMENT_LET
-                            || statement->as.let_statement.type_id >= syntax->type_count)))
-            || (uninitialized && statement->kind != SOL_STATEMENT_VAR)
+            || (binding && statement->as.let_statement.type_id != SOL_AST_NONE
+                && statement->as.let_statement.type_id >= syntax->type_count)
             || (statement->kind == SOL_STATEMENT_ASSIGNMENT
                 && (statement->as.assignment.target >= syntax->expression_count
                     || (statement->as.assignment.operator_kind != SOL_TOKEN_EQUAL
@@ -3144,11 +3139,9 @@ static bool sol_effect_validate_provenance_node(
         } else if (local->kind == SOL_LOCAL_BINDING) {
             const SolStatement *statement = &checker->syntax->statements[local->syntax_id];
             SolExprId initializer = statement->as.let_statement.value;
-            if (initializer != SOL_AST_NONE) {
-                expected = capability
-                    ? checker->types->expression_capability_origins[initializer]
-                    : checker->types->expression_operation_origins[initializer];
-            }
+            expected = capability
+                ? checker->types->expression_capability_origins[initializer]
+                : checker->types->expression_operation_origins[initializer];
         }
     }
     return actual == expected
@@ -3226,13 +3219,11 @@ static bool sol_effect_validate_provenance(
                     SolExprId initializer = checker->syntax->statements[
                         local->syntax_id
                     ].as.let_statement.value;
-                    if (initializer != SOL_AST_NONE) {
-                        sol_effect_push_provenance_dependency(
-                            stack,
-                            &stack_count,
-                            initializer
-                        );
-                    }
+                    sol_effect_push_provenance_dependency(
+                        stack,
+                        &stack_count,
+                        initializer
+                    );
                 }
             }
         }
@@ -4293,8 +4284,7 @@ static bool sol_effect_validate_inputs(SolEffectChecker *checker) {
             SolExprId initializer = syntax->statements[
                 local->syntax_id
             ].as.let_statement.value;
-            if (initializer != SOL_AST_NONE
-                && checker->expression_owners[initializer] != local->owner) return false;
+            if (checker->expression_owners[initializer] != local->owner) return false;
         }
     }
     for (size_t index = 0; index < syntax->effect_count; ++index) {
