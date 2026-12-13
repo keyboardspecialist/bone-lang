@@ -75,6 +75,7 @@ tooling, not the back end.
 | C4 | Stronger contracts over data | with step 7 |
 | C5 | Measure the thesis | after C1 and step 7 |
 | C6 | Semantic patches | after C3 |
+| C7 | Declaration-level merge | after C6 |
 
 ### 1. Reset the repository — done
 
@@ -300,6 +301,33 @@ whole declaration covers them.
 Needs: identities for private declarations that are usable as targets (they
 exist, but do not survive a rename), and a canonical fingerprint of a
 declaration.
+
+### C7. Declaration-level merge
+
+The goal of semantic patching is that line-based merging of Sol code goes away:
+two changes are combined by what they do to declarations, and a conflict is a
+statement about the program, not a pair of text hunks.
+
+- `sol merge <base> <ours> <theirs>` performs a three-way merge by declaration
+  identity. A declaration changed on one side is taken from that side; added
+  and removed declarations are carried over; imports are recomputed from what
+  the merged declarations use; the result is formatted and checked.
+- Conflicts are reported in program terms: both sides changed the same
+  declaration (shown with each side's contract delta); one side changed a
+  signature or contract that the other side's new code depends on (found by
+  checking the merged program, which a text merge cannot do); or both sides
+  added a declaration with the same identity.
+- Git integration: a merge driver (`*.sol merge=sol` in `.gitattributes`) so
+  `git merge` and `git rebase` delegate Sol files to `sol merge`. Git remains
+  the transport and history store; its line-based merge is no longer used for
+  Sol code.
+- Not solved by this step: two changes to the body of the same declaration
+  still conflict and need a decision, and content outside declarations
+  (comments not attached to a declaration, declaration order within a file)
+  needs a deterministic rule rather than a merge.
+
+Later: record history as a sequence of patches with their contract deltas, with
+source files as a rendering of that history rather than the thing being merged.
 
 ## Decisions taken
 
