@@ -18,7 +18,7 @@ not have yet.
 | Contracts: `requires`, `ensures`, `old`, refinement predicates checked at run time | yes | yes |
 | `invariant` and `decreases` | declared, not checked | declared, not checked |
 | Hosting: console output, program arguments, `--config` values, `--i64` entry values | yes | yes |
-| Authored tests | `sol test` | `sol test --wasm` (recompiles the module for every test) |
+| Authored tests | `sol test` | `sol test --wasm` |
 | Build artifact | none | `sol build` writes a module; ABI in [wasm-backend.md](wasm-backend.md) |
 
 ## Differences
