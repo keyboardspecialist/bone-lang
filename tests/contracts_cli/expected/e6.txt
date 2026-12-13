@@ -19,7 +19,7 @@ ensures {
     failure => true
 }
 
-public function fail_runtime() -> ()effects { panic }
+public function fail_runtime() -> () effects { panic }
 
 module conformance.domain
 

@@ -625,7 +625,7 @@ static void test_e6(const SolMirConcreteProgram *program,
     const size_t expected_accesses[] = {14, 4, 1};
     const size_t expected_import_kinds[] = {4, 16, 10, 17, 5, 4};
     size_t expected_validation_work = 0;
-    CHECK(sol_test_path_work(96025258, 16, sizeof SOL_TEST_SOURCE_DIR - 1,
+    CHECK(sol_test_path_work(96025274, 16, sizeof SOL_TEST_SOURCE_DIR - 1,
         &expected_validation_work));
     const SolMirRuntimeConventionsUsage expected_usage = {
         .signatures = 18, .signature_slots = 19, .calls = 18,

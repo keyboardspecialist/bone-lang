@@ -8,7 +8,7 @@ use conformance.domain.Positive
 use conformance.domain.identity
 use conformance.domain.score
 
-function increment(value: inout Int64) -> ()effects { pure } {
+function increment(value: inout Int64) -> () effects { pure } {
     value += 1
 }
 
@@ -63,7 +63,7 @@ ensures {
     }
 }
 
-public function fail_runtime() -> ()effects { panic } {
+public function fail_runtime() -> () effects { panic } {
     let pending = Pair { left = 1, right = 2 }
     panic "conformance failure"
 }

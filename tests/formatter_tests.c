@@ -530,6 +530,34 @@ static void test_nested_pattern_formatting(void) {
     sol_formatted_free(&formatted);
 }
 
+static void test_keyword_and_parenthesis_spacing(void) {
+    static const char source[] =
+        "module spacing\nfunction pair(f:function(Int64)->Int64 effects{pure})->(Int64,Int64)effects{pure}{\n"
+        "if(f(1)==2)==true{return(1,2)}\nwhile(f(0))==0{return(f(2),2)}\n"
+        "require f(3)>0 else{return(0,0)}\nreturn(f(4),4)\n}\n"
+        "function nothing()->()effects{pure}{let unit=f(())}\n";
+    static const char expected[] =
+        "module spacing\n"
+        "function pair(f: function(Int64) -> Int64 effects { pure }) -> (Int64, Int64) "
+        "effects { pure } {\n"
+        "    if (f(1) == 2) == true { return (1, 2) }\n"
+        "    while (f(0)) == 0 { return (f(2), 2) }\n"
+        "    require f(3) > 0 else { return (0, 0) }\n"
+        "    return (f(4), 4)\n"
+        "}\n"
+        "function nothing() -> () effects { pure } { let unit = f(()) }\n";
+    SolFormatted formatted;
+    SolDiagnostics diagnostics;
+    sol_formatted_init(&formatted);
+    sol_diagnostics_init(&diagnostics);
+    CHECK(format_text(source, &formatted, &diagnostics));
+    CHECK(!sol_diagnostics_has_errors(&diagnostics));
+    check_output(&formatted, expected);
+    check_second_pass(&formatted);
+    sol_diagnostics_free(&diagnostics);
+    sol_formatted_free(&formatted);
+}
+
 int main(void) {
     SOL_TEST_RUN(test_golden_formatting());
     SOL_TEST_RUN(test_comments_and_preserved_bytes());
@@ -547,6 +575,7 @@ int main(void) {
     SOL_TEST_RUN(test_failure_statement_formatting());
     SOL_TEST_RUN(test_tuple_formatting());
     SOL_TEST_RUN(test_nested_pattern_formatting());
+    SOL_TEST_RUN(test_keyword_and_parenthesis_spacing());
 
     if (failures != 0) {
         fprintf(stderr, "%d formatter test(s) failed\n", failures);

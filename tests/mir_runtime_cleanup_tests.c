@@ -5230,8 +5230,8 @@ int main(int argc,char **argv) {
         && conventions.writeback_count == 1 && conventions.entry_count == 1
         && conventions.import_count == 56 && conventions.failure_site_count == 713);
     size_t expected_conventions_work = 0, expected_values_work = 0, expected_cleanup_work = 0;
-    CHECK(sol_test_path_work(96025258, 16, sizeof SOL_TEST_SOURCE_DIR - 1, &expected_conventions_work));
-    CHECK(sol_test_path_work(96030228, 24, sizeof SOL_TEST_SOURCE_DIR - 1, &expected_values_work));
+    CHECK(sol_test_path_work(96025274, 16, sizeof SOL_TEST_SOURCE_DIR - 1, &expected_conventions_work));
+    CHECK(sol_test_path_work(96030244, 24, sizeof SOL_TEST_SOURCE_DIR - 1, &expected_values_work));
     CHECK(sol_test_path_work(1170581, 4, sizeof SOL_TEST_SOURCE_DIR - 1, &expected_cleanup_work));
     CHECK(conventions.usage.signatures == 18 && conventions.usage.signature_slots == 19
         && conventions.usage.calls == 18 && conventions.usage.operands == 24

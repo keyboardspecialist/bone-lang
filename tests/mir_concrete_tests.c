@@ -482,12 +482,12 @@ static const SolMirMaterializeUsage expected_materialization_usage = {
 
 static const size_t expected_representation_counts[] = {21, 11, 9, 3, 3, 5, 5};
 static const SolMirRepresentationUsage expected_representation_usage = {
-    21, 11, 9, 3, 5, 5, 4068, 63, 400, 95407052, 763171604,
+    21, 11, 9, 3, 5, 5, 4068, 63, 400, 95407068, 763171604,
 };
 
 static const size_t expected_layout_counts[] = {21, 11, 9, 5};
 static const SolMirLayoutUsage expected_layout_usage = {
-    21, 11, 9, 5, 4232, 21, 107, 763171604, 95407206,
+    21, 11, 9, 5, 4232, 21, 107, 763171604, 95407222,
 };
 
 /* Follows SOL_MIR_OPERATIONS_ARENAS order. */
@@ -630,9 +630,9 @@ static void check_e6_census_and_closure(const Compilation *c,
     const SolMirConcreteProgram *p) {
     SolMirOperationsUsage path_operations_usage = expected_operations_usage;
     SolMirLinkageUsage path_linkage_usage = expected_linkage_usage;
-    CHECK(sol_test_path_work(95447935, 4, sizeof SOL_TEST_SOURCE_DIR - 1,
+    CHECK(sol_test_path_work(95447951, 4, sizeof SOL_TEST_SOURCE_DIR - 1,
         &path_operations_usage.validation_work));
-    CHECK(sol_test_path_work(95540015, 8, sizeof SOL_TEST_SOURCE_DIR - 1,
+    CHECK(sol_test_path_work(95540031, 8, sizeof SOL_TEST_SOURCE_DIR - 1,
         &path_linkage_usage.validation_work));
     const size_t program_counts[] = {p->program.root_count,
         p->program.approved_import_count, p->program.template_count,

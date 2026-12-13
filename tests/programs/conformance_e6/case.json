@@ -44,7 +44,7 @@
       "config": {"mode": "panic"},
       "json": true,
       "status": 1,
-      "stdout": "{\"schema\":\"sol.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"SOL-RUNTIME-PANIC\",\"message\":\"conformance failure\",\"path\":\"conformance_e6/core.sol\",\"offset\":1766}}\n",
+      "stdout": "{\"schema\":\"sol.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"SOL-RUNTIME-PANIC\",\"message\":\"conformance failure\",\"path\":\"conformance_e6/core.sol\",\"offset\":1768}}\n",
       "stderr": ""
     },
     {

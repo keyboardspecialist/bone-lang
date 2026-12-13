@@ -52,7 +52,7 @@ public function launch(a: Int64, b: Int64) -> Int64 effects { pure } {
         }
     }
     if after_let == () && after_var == () && after_assignment == () && after_loop == ()
-        && nested == () {
+    && nested == () {
         return inner_value + count
     } else {
         return 0

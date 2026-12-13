@@ -794,7 +794,7 @@ static void test_inventory(SolMirConcreteProgram *program,
         CHECK(capture_producers[i]);
     CHECK(values->recipe_operation_count == 21);
     size_t expected_validation_work = 0;
-    CHECK(sol_test_path_work(96030228, 24, sizeof SOL_TEST_SOURCE_DIR - 1,
+    CHECK(sol_test_path_work(96030244, 24, sizeof SOL_TEST_SOURCE_DIR - 1,
         &expected_validation_work));
     CHECK(values->usage.records == 21 && values->usage.allocation_plans == 21
         && values->usage.copy_plans == 21 && values->usage.equality_plans == 21

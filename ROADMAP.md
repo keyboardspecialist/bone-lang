@@ -198,10 +198,6 @@ Known smaller issues, to fix alongside:
 
 - Compile time grows quadratically with the number of functions (9,000
   functions take about 16 s in a debug build).
-- More than 256 diagnostics prints only the limit message.
-- `sol fmt` formats `-> () effects` as `-> ()effects` and `return (` as
-  `return(`.
-- The most negative `Int64` cannot be written as a literal.
 - `decreases` and `invariant` are declared but never checked, and recursion
   needs no measure at all, so the absence of `diverge` is not yet enforced.
   Checking the measure at run time (non-negative, strictly smaller each

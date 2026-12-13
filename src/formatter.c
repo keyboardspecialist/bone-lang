@@ -97,6 +97,10 @@ static bool sol_format_is_word(SolTokenKind kind) {
     return (kind >= SOL_TOKEN_IDENTIFIER && kind <= SOL_TOKEN_CONTINUE);
 }
 
+static bool sol_format_is_keyword(SolTokenKind kind) {
+    return kind > SOL_TOKEN_STRING && kind <= SOL_TOKEN_CONTINUE;
+}
+
 static bool sol_format_is_binary(SolTokenKind kind) {
     switch (kind) {
         case SOL_TOKEN_LESS_EQUAL:
@@ -199,6 +203,12 @@ static bool sol_format_needs_space(
     if (previous == SOL_TOKEN_RIGHT_BRACE && sol_format_is_word(current)) return true;
     if (previous == SOL_TOKEN_RIGHT_BRACE && current == SOL_TOKEN_ELSE) return true;
     if (current == SOL_TOKEN_IF && sol_format_is_right_delimiter(previous)) return true;
+    /* `-> () effects`, `f(x) else`: a parenthesis never joins the next word. */
+    if (previous == SOL_TOKEN_RIGHT_PAREN && sol_format_is_word(current)) return true;
+    /* `return (a, b)`, `if (a) == b`: only a callee or a function type, never
+       another keyword, is followed directly by its parenthesis. */
+    if (current == SOL_TOKEN_LEFT_PAREN && sol_format_is_keyword(previous)
+        && previous != SOL_TOKEN_FUNCTION) return true;
     if (current == SOL_TOKEN_LEFT_BRACE) return true;
     if (sol_format_is_word(previous) && sol_format_is_word(current)) return true;
     return false;
