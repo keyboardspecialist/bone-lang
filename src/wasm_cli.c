@@ -445,19 +445,9 @@ static bool host_import(void *context, SolWasmHostCall *call, const int64_t *arg
         SolHostValue host_result = {0};
         SolInterpreterHostFailure failure = {0};
         if (!grant->callback(grant->context, views, count, &host_result, &failure)) {
-            /* The same wording rules as the interpreter's invoke_operation(). */
-            if (failure.length > sizeof(failure.bytes)) {
-                (void)host_fail(call, SOL_INTERPRETER_HOST_ERROR,
-                    "host operation returned an invalid failure length");
-            } else if (failure.length == 0) {
-                (void)host_fail(call, SOL_INTERPRETER_HOST_ERROR, "host operation failed");
-            } else if (memchr(failure.bytes, '\0', failure.length) != NULL) {
-                (void)host_fail(call, SOL_INTERPRETER_HOST_ERROR,
-                    "host operation returned invalid failure text");
-            } else {
-                sol_wasm_host_fail(call, (int32_t)SOL_INTERPRETER_HOST_ERROR,
-                    failure.bytes, failure.length);
-            }
+            size_t length = 0;
+            const char *text = sol_interpreter_host_failure_message(&failure, &length);
+            sol_wasm_host_fail(call, (int32_t)SOL_INTERPRETER_HOST_ERROR, text, length);
         } else if (!host_to_guest(ir, operation->result, &host_result, call, result)) {
             (void)host_fail(call, SOL_INTERPRETER_TYPE_INVARIANT,
                 "host operation result does not match its IR type");
@@ -473,39 +463,6 @@ static bool host_import(void *context, SolWasmHostCall *call, const int64_t *arg
 }
 
 /* Execution */
-
-/* Same file, line and column attribution as the interpreter's diagnostic(). */
-static void locate(const SolIr *ir, SolSpan span, SolInterpreterDiagnostic *diagnostic) {
-    const char *file = ir->source_path;
-    size_t file_start = 0;
-    diagnostic->span = span;
-    diagnostic->file_offset = span.start;
-    for (size_t index = 0; index < ir->file_count; ++index) {
-        if (span.start >= ir->files[index].aggregate_start
-            && span.start <= ir->files[index].aggregate_end) {
-            file = ir->files[index].path;
-            file_start = ir->files[index].aggregate_start;
-            diagnostic->file_offset = span.start - file_start;
-            break;
-        }
-    }
-    if (ir->source_bytes != NULL && span.start <= ir->source_length) {
-        /* Same line rules as sol_source_position: LF, CR, or CRLF. */
-        size_t line_start = file_start;
-        diagnostic->line = 1;
-        for (size_t index = file_start; index < span.start; ++index) {
-            char byte = ir->source_bytes[index];
-            if (byte == '\r' && index + 1 < span.start
-                && ir->source_bytes[index + 1] == '\n') ++index;
-            if (byte == '\r' || byte == '\n') {
-                ++diagnostic->line;
-                line_start = index + 1;
-            }
-        }
-        diagnostic->column = span.start - line_start + 1;
-    }
-    if (file != NULL) (void)snprintf(diagnostic->file, sizeof(diagnostic->file), "%s", file);
-}
 
 static bool reject(SolInterpreterResult *result, const char *message) {
     result->diagnostic.code = SOL_INTERPRETER_INVALID_REQUEST;
@@ -592,7 +549,8 @@ static bool execute(const SolWasmCliProgram *program, const SolValidatedIr *vali
         (void)sol_interpreter_value_int64(&result->value, outcome.value);
     } else if (outcome.status == SOL_WASM_HOST_FAILED) {
         result->diagnostic.code = (SolInterpreterCode)outcome.failure_code;
-        locate(ir, (SolSpan){outcome.failure_span_start, outcome.failure_span_end},
+        sol_interpreter_diagnostic_locate(ir,
+            (SolSpan){outcome.failure_span_start, outcome.failure_span_end},
             &result->diagnostic);
         (void)snprintf(result->diagnostic.message, sizeof(result->diagnostic.message),
             "%.*s", (int)(outcome.failure_message_length > 4096
@@ -602,12 +560,12 @@ static bool execute(const SolWasmCliProgram *program, const SolValidatedIr *vali
         /* Fuel counts Wasm instructions, not interpreter steps, and the engine
            does not say where it ran out; the entry stands in for the location. */
         result->diagnostic.code = SOL_INTERPRETER_STEP_LIMIT;
-        locate(ir, entry_span, &result->diagnostic);
+        sol_interpreter_diagnostic_locate(ir, entry_span, &result->diagnostic);
         (void)snprintf(result->diagnostic.message, sizeof(result->diagnostic.message),
             "step limit exceeded");
     } else {
         result->diagnostic.code = SOL_INTERPRETER_INTERNAL_INVARIANT;
-        locate(ir, entry_span, &result->diagnostic);
+        sol_interpreter_diagnostic_locate(ir, entry_span, &result->diagnostic);
         (void)snprintf(result->diagnostic.message, sizeof(result->diagnostic.message),
             "Wasm backend: %s", outcome.error);
     }
@@ -617,29 +575,13 @@ static bool execute(const SolWasmCliProgram *program, const SolValidatedIr *vali
     return returned;
 }
 
-/* Same admission rule as the interpreter's scalar entry (interpreter.c). */
-static bool scalar_entry_effects_supported(const SolIr *ir, const SolIrCallable *callable) {
-    if (callable->effect_parameter != SOL_IR_NONE) return false;
-    if (callable->effects.count == 0) return true;
-    if (callable->effects.count != 1) return false;
-    const SolIrEffect *effect = &ir->effects[callable->effects.offset];
-    return strcmp(effect->name, "panic") == 0
-        && effect->authority_kind == SOL_IR_AUTHORITY_NONE
-        && effect->authority == SOL_IR_NONE;
-}
-
 bool sol_wasm_cli_run_i64(const SolWasmCliProgram *program,
     const SolValidatedIr *validated, const int64_t *values, size_t count,
     const SolInterpreterRequest *budget, SolInterpreterResult *result) {
     if (result == NULL) return false;
     sol_interpreter_result_init(result);
-    if (program == NULL || validated == NULL || values == NULL || count < 1 || count > 2
-        || !sol_ir_entry_is_owned_i64_scalars(&validated->ir, program->entry.callable)
-        || program->entry.parameter_count != count
-        || !scalar_entry_effects_supported(&validated->ir,
-            &validated->ir.callables[program->entry.callable])) {
-        return reject(result, "entrypoint requires one or two owned Int64 parameters matching the supplied values and no effects or only an unqualified, authority-free panic");
-    }
+    if (program == NULL) return reject(result, "the Wasm program is unavailable");
+    if (!sol_validated_ir_scalar_entry_admit(validated, values, count, result)) return false;
     return execute(program, validated, NULL, 0, values, count,
         budget == NULL ? NULL : &budget->limits, result);
 }
@@ -652,17 +594,8 @@ bool sol_wasm_cli_run_entrypoint(const SolWasmCliProgram *program,
     if (program == NULL || validated == NULL || registry == NULL || request == NULL) {
         return reject(result, "entrypoint execution requires a matching validated host registry");
     }
-    /*
-     * Admission (root and grant preflight) is the interpreter's: run its entry
-     * with no call depth so it stops before executing anything, and keep only
-     * a rejection of the request itself.
-     */
-    SolInterpreterRequest admission = *request;
-    admission.limits = (SolInterpreterLimits){.steps = 1};
-    (void)sol_validated_ir_interpret_entrypoint(validated, registry, &admission, result);
-    if (result->diagnostic.code == SOL_INTERPRETER_INVALID_REQUEST) return false;
-    sol_interpreter_result_free(result);
-    sol_interpreter_result_init(result);
+    /* The interpreter's admission: registry shape, roots and declared authority. */
+    if (!sol_validated_ir_entrypoint_admit(validated, registry, result)) return false;
 
     /* Each capability parameter receives its handle: its position, from 1. */
     int64_t handles[SOL_HOST_ROOT_LIMIT];

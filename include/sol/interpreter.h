@@ -230,6 +230,20 @@ bool sol_interpreter_value_capability(SolInterpreterValue *value,
     const SolInterpreterValue *private_source);
 void sol_interpreter_result_init(SolInterpreterResult *result);
 void sol_interpreter_result_free(SolInterpreterResult *result);
+/*
+ * Attributes a runtime failure at span in ir: sets the diagnostic's span and
+ * its file, file offset, line and column (the latter two when ir carries its
+ * source text). Leaves the code and message alone.
+ */
+void sol_interpreter_diagnostic_locate(const SolIr *ir, SolSpan span,
+    SolInterpreterDiagnostic *diagnostic);
+/*
+ * The message a failed host operation is reported with: the host's failure
+ * text, or fixed wording when it supplied none or an invalid one. The text is
+ * not NUL-terminated when it is the host's; its length is stored in *length.
+ */
+const char *sol_interpreter_host_failure_message(
+    const SolInterpreterHostFailure *failure, size_t *length);
 bool sol_interpret(const SolInterpreterRequest *request, SolInterpreterResult *result);
 
 #endif

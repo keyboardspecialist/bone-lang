@@ -440,46 +440,66 @@ static Flow flow_new(FlowKind kind) {
     return flow;
 }
 
-static void diagnostic(Interpreter *interpreter, SolInterpreterCode code,
-    SolSpan span, const char *format, ...) {
-    SolInterpreterDiagnostic *output = &interpreter->result->diagnostic;
-    if (output->code != SOL_INTERPRETER_OK) return;
-    output->code = code;
-    output->span = span;
-    const char *file = interpreter->request->ir != NULL
-        ? interpreter->request->ir->source_path : NULL;
-    output->file_offset = span.start;
-    if (interpreter->request->ir != NULL) {
-        const SolIr *ir = interpreter->request->ir;
+void sol_interpreter_diagnostic_locate(const SolIr *ir, SolSpan span,
+    SolInterpreterDiagnostic *diagnostic) {
+    const char *file = ir != NULL ? ir->source_path : NULL;
+    diagnostic->span = span;
+    diagnostic->file_offset = span.start;
+    if (ir != NULL) {
         size_t file_start = 0;
         for (size_t index = 0; index < ir->file_count; ++index) {
             if (span.start >= ir->files[index].aggregate_start
                 && span.start <= ir->files[index].aggregate_end) {
                 file = ir->files[index].path;
                 file_start = ir->files[index].aggregate_start;
-                output->file_offset = span.start - file_start;
+                diagnostic->file_offset = span.start - file_start;
                 break;
             }
         }
         if (ir->source_bytes != NULL && span.start <= ir->source_length) {
             /* Same line rules as sol_source_position: LF, CR, or CRLF. */
             size_t line_start = file_start;
-            output->line = 1;
+            diagnostic->line = 1;
             for (size_t index = file_start; index < span.start; ++index) {
                 char byte = ir->source_bytes[index];
                 if (byte == '\r' && index + 1 < span.start
                     && ir->source_bytes[index + 1] == '\n') ++index;
                 if (byte == '\r' || byte == '\n') {
-                    ++output->line;
+                    ++diagnostic->line;
                     line_start = index + 1;
                 }
             }
-            output->column = span.start - line_start + 1;
+            diagnostic->column = span.start - line_start + 1;
         }
     }
     if (file != NULL) {
-        (void)snprintf(output->file, sizeof(output->file), "%s", file);
+        (void)snprintf(diagnostic->file, sizeof(diagnostic->file), "%s", file);
     }
+}
+
+const char *sol_interpreter_host_failure_message(const SolInterpreterHostFailure *failure,
+    size_t *length) {
+    const char *message;
+    if (failure->length > sizeof(failure->bytes)) {
+        message = "host operation returned an invalid failure length";
+    } else if (failure->length == 0) {
+        message = "host operation failed";
+    } else if (memchr(failure->bytes, '\0', failure->length) != NULL) {
+        message = "host operation returned invalid failure text";
+    } else {
+        *length = failure->length;
+        return failure->bytes;
+    }
+    *length = strlen(message);
+    return message;
+}
+
+static void diagnostic(Interpreter *interpreter, SolInterpreterCode code,
+    SolSpan span, const char *format, ...) {
+    SolInterpreterDiagnostic *output = &interpreter->result->diagnostic;
+    if (output->code != SOL_INTERPRETER_OK) return;
+    output->code = code;
+    sol_interpreter_diagnostic_locate(interpreter->request->ir, span, output);
     va_list arguments;
     va_start(arguments, format);
     (void)vsnprintf(output->message, sizeof(output->message), format, arguments);
@@ -1527,19 +1547,10 @@ static Flow invoke_operation(Interpreter *interpreter,
         interpreter->request->ir, callable, receiver->as.capability.root,
         receiver->as.capability.source, arguments, argument_count, &borrowed, &failure);
     if (!ok) {
-        if (failure.length > sizeof(failure.bytes)) {
-            diagnostic(interpreter, SOL_INTERPRETER_HOST_ERROR, span,
-                "host operation returned an invalid failure length");
-        } else if (failure.length == 0) {
-            diagnostic(interpreter, SOL_INTERPRETER_HOST_ERROR, span,
-                "host operation failed");
-        } else if (memchr(failure.bytes, '\0', failure.length) != NULL) {
-            diagnostic(interpreter, SOL_INTERPRETER_HOST_ERROR, span,
-                "host operation returned invalid failure text");
-        } else {
-            diagnostic(interpreter, SOL_INTERPRETER_HOST_ERROR, span, "%.*s",
-                (int)failure.length, failure.bytes);
-        }
+        size_t length = 0;
+        const char *message = sol_interpreter_host_failure_message(&failure, &length);
+        diagnostic(interpreter, SOL_INTERPRETER_HOST_ERROR, span, "%.*s",
+            (int)length, message);
         goto host_done;
     }
     if (!value_shape_valid(&borrowed)
@@ -3461,9 +3472,8 @@ bool sol_validated_ir_interpret_run_i64(const SolValidatedIr *validated,
         validated, values, count, NULL, result);
 }
 
-bool sol_validated_ir_interpret_run_i64_limited(const SolValidatedIr *validated,
-    const int64_t *values, size_t count, const SolInterpreterRequest *budget,
-    SolInterpreterResult *result) {
+bool sol_validated_ir_scalar_entry_admit(const SolValidatedIr *validated,
+    const int64_t *values, size_t count, SolInterpreterResult *result) {
     SolEntrypointView entry;
     if (validated == NULL || values == NULL || count < 1 || count > 2
         || !sol_validated_ir_entrypoint(validated, &entry)
@@ -3472,6 +3482,16 @@ bool sol_validated_ir_interpret_run_i64_limited(const SolValidatedIr *validated,
         || !scalar_entry_effects_supported(&validated->ir, &validated->ir.callables[entry.callable])) {
         return host_invalid_result(result, "entrypoint requires one or two owned Int64 parameters matching the supplied values and no effects or only an unqualified, authority-free panic");
     }
+    if (result != NULL) sol_interpreter_result_init(result);
+    return true;
+}
+
+bool sol_validated_ir_interpret_run_i64_limited(const SolValidatedIr *validated,
+    const int64_t *values, size_t count, const SolInterpreterRequest *budget,
+    SolInterpreterResult *result) {
+    if (!sol_validated_ir_scalar_entry_admit(validated, values, count, result)) return false;
+    SolEntrypointView entry;
+    (void)sol_validated_ir_entrypoint(validated, &entry);
     SolInterpreterValue arguments[2];
     for (size_t index = 0; index < count; ++index) {
         sol_interpreter_value_init(&arguments[index]);
@@ -3492,28 +3512,23 @@ bool sol_validated_ir_interpret_run_i64_limited(const SolValidatedIr *validated,
     return sol_interpret_impl(&request, result, false, true);
 }
 
-bool sol_validated_ir_interpret_entrypoint(
+bool sol_validated_ir_entrypoint_admit(
     const SolValidatedIr *validated,
     const SolHostRegistry *registry,
-    const SolInterpreterRequest *request,
     SolInterpreterResult *result
 ) {
-    SolEntrypointView scalar_entry;
-    if (validated != NULL && sol_validated_ir_entrypoint(validated, &scalar_entry)
-        && sol_ir_entry_is_owned_i64_scalars(&validated->ir, scalar_entry.callable)) {
+    SolEntrypointView entrypoint;
+    if (validated != NULL && sol_validated_ir_entrypoint(validated, &entrypoint)
+        && sol_ir_entry_is_owned_i64_scalars(&validated->ir, entrypoint.callable)) {
         return host_invalid_result(result, "scalar Wasm entry cannot be interpreted");
     }
-    if (validated == NULL || registry == NULL || request == NULL
-        || registry->validated != validated) {
+    if (validated == NULL || registry == NULL || registry->validated != validated) {
         return host_invalid_result(result,
             "entrypoint execution requires a matching validated host registry");
     }
-    SolEntrypointView entrypoint;
     if (!sol_validated_ir_entrypoint(validated, &entrypoint)) {
         return host_invalid_result(result, "application declares no entrypoint");
     }
-    const SolIr *ir = &validated->ir;
-    const SolIrCallable *callable = &ir->callables[entrypoint.callable];
     if (registry->root_count != entrypoint.parameter_count)
         return host_invalid_result(result, "entrypoint host registry root count mismatch");
     for (size_t index = 0; index < entrypoint.parameter_count; ++index) {
@@ -3524,9 +3539,30 @@ bool sol_validated_ir_interpret_entrypoint(
             return host_invalid_result(result, "entrypoint host registry root mismatch");
     }
     char error[192];
-    if (!host_registry_preflight(registry, callable, error, sizeof(error))) {
+    if (!host_registry_preflight(registry, &validated->ir.callables[entrypoint.callable],
+            error, sizeof(error))) {
         return host_invalid_result(result, error);
     }
+    if (result != NULL) sol_interpreter_result_init(result);
+    return true;
+}
+
+bool sol_validated_ir_interpret_entrypoint(
+    const SolValidatedIr *validated,
+    const SolHostRegistry *registry,
+    const SolInterpreterRequest *request,
+    SolInterpreterResult *result
+) {
+    SolEntrypointView entrypoint;
+    bool scalar = validated != NULL && sol_validated_ir_entrypoint(validated, &entrypoint)
+        && sol_ir_entry_is_owned_i64_scalars(&validated->ir, entrypoint.callable);
+    if (request == NULL && !scalar) {
+        return host_invalid_result(result,
+            "entrypoint execution requires a matching validated host registry");
+    }
+    if (!sol_validated_ir_entrypoint_admit(validated, registry, result)) return false;
+    (void)sol_validated_ir_entrypoint(validated, &entrypoint);
+    const SolIr *ir = &validated->ir;
     SolInterpreterValue *arguments = entrypoint.parameter_count == 0
         ? NULL : calloc(entrypoint.parameter_count, sizeof(*arguments));
     if (arguments == NULL && entrypoint.parameter_count != 0) {

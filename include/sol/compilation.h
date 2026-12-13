@@ -289,6 +289,17 @@ bool sol_host_registry_allow(
 );
 const char *sol_host_registry_error(const SolHostRegistry *registry);
 /*
+ * The admission checks of sol_validated_ir_interpret_entrypoint (registry and
+ * root shape, then every declared authority), executing nothing. True when
+ * that call would invoke the entrypoint; otherwise result holds the same
+ * SOL_INTERPRETER_INVALID_REQUEST rejection it would return.
+ */
+bool sol_validated_ir_entrypoint_admit(
+    const SolValidatedIr *validated,
+    const SolHostRegistry *registry,
+    SolInterpreterResult *result
+);
+/*
  * Preflights all declared authority before invoking the entrypoint. Only the
  * request's contracts and limits fields are read.
  */

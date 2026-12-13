@@ -503,6 +503,11 @@ static void test_safe_host_registry(void) {
         .contracts = SOL_INTERPRETER_CONTRACTS_IGNORE,
     };
     SolInterpreterResult result;
+    /* Admission alone executes nothing. */
+    CHECK(sol_validated_ir_entrypoint_admit(validated, registry, &result));
+    CHECK(result.diagnostic.code == SOL_INTERPRETER_OK);
+    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INVALID);
+    CHECK(host.calls == 0 && host.output_length == 0);
     CHECK(sol_validated_ir_interpret_entrypoint(validated, registry, &request, &result));
     CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64);
     CHECK(result.value.as.integer == 3);
@@ -542,6 +547,11 @@ static void test_safe_host_registry(void) {
     CHECK(!sol_validated_ir_interpret_entrypoint(validated, missing, &request, &result));
     CHECK(result.diagnostic.code == SOL_INTERPRETER_INVALID_REQUEST);
     CHECK(host.calls == calls);
+    SolInterpreterResult admission;
+    CHECK(!sol_validated_ir_entrypoint_admit(validated, missing, &admission));
+    CHECK(admission.diagnostic.code == SOL_INTERPRETER_INVALID_REQUEST);
+    CHECK(strcmp(admission.diagnostic.message, result.diagnostic.message) == 0);
+    sol_interpreter_result_free(&admission);
     sol_interpreter_result_free(&result);
     CHECK(sol_host_registry_bind_root(missing, 2));
     CHECK(sol_host_registry_allow(missing, 0, "write", safe_console, &host));
@@ -662,9 +672,34 @@ static void test_host_preflight_and_results(void) {
     CHECK(!sol_validated_ir_interpret_entrypoint(validated, registry, &request, &result));
     CHECK(result.diagnostic.code == SOL_INTERPRETER_INVALID_REQUEST);
     CHECK(host.calls == 0 && host.output_length == 0);
+    SolInterpreterResult admission;
+    CHECK(!sol_validated_ir_entrypoint_admit(validated, registry, &admission));
+    CHECK(admission.diagnostic.code == SOL_INTERPRETER_INVALID_REQUEST);
+    CHECK(strcmp(admission.diagnostic.message, result.diagnostic.message) == 0);
+    sol_interpreter_result_free(&admission);
     sol_interpreter_result_free(&result);
     sol_host_registry_free(registry);
     sol_validated_ir_free(validated);
+
+    /* The wording for a failed host operation, shared by both back ends. */
+    SolInterpreterHostFailure failure = {.length = 0};
+    size_t length = 0;
+    const char *message = sol_interpreter_host_failure_message(&failure, &length);
+    CHECK(length == strlen("host operation failed")
+        && memcmp(message, "host operation failed", length) == 0);
+    failure.length = sizeof(failure.bytes) + 1;
+    message = sol_interpreter_host_failure_message(&failure, &length);
+    CHECK(strcmp(message, "host operation returned an invalid failure length") == 0
+        && length == strlen(message));
+    memcpy(failure.bytes, "a\0b", 3);
+    failure.length = 3;
+    message = sol_interpreter_host_failure_message(&failure, &length);
+    CHECK(strcmp(message, "host operation returned invalid failure text") == 0
+        && length == strlen(message));
+    memcpy(failure.bytes, "offline", 7);
+    failure.length = 7;
+    message = sol_interpreter_host_failure_message(&failure, &length);
+    CHECK(message == failure.bytes && length == 7);
 
     static const char wrong_source[] =
         "module wrong_host_result\n"
