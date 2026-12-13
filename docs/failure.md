@@ -1,8 +1,9 @@
 # Failure
 
-**Status: design agreed, not implemented.** This replaces the built-in `Result` and
-`Option` types. It is built after the old Wasm pipeline is removed
-(ROADMAP.md, step 5).
+**Status: implemented**, in the interpreter and the WebAssembly back end
+(`docs/wasm-backend.md` describes the lowering). This replaced the built-in
+`Result` and `Option` types. Paragraphs marked *Settled* record rules the
+implementation fixed where the agreed design was silent.
 
 ## Summary
 
@@ -45,17 +46,49 @@ fails {
 - Effect rows are inferred for private functions and declared on public ones,
   as today, so `fails<E>` appears in every public signature that can fail.
 - Function types carry it (`function(Text) -> Int64 effects { fails<ParseError> }`),
-  capability operations may declare it, and a generic function's effect-row
-  parameter carries it through callbacks.
+  capability operations and trait methods may declare it, and a generic
+  function's effect-row parameter carries it through callbacks.
 - `pure` means no effects, so a function that can fail is not `pure`. Contract
   predicates, guards and refinement predicates must still be pure and so
   cannot fail.
 
+*Settled.*
+
+- An error type is concrete data that can be copied: `Int64`, `Bool`, `Text`,
+  `()`, tuples, and records, enums, distinct and refined types built from
+  those, including instances of generic types such as `Option<Int64>`. It
+  cannot hold a function or a capability and cannot mention a type parameter
+  (`SOL-FAIL-009`), so every error a program can raise has a type known when it
+  is compiled.
+- Two `fails` atoms are the same effect exactly when their error types are the
+  same type.
+- A function may declare `fails<E>` and never fail; its callers still write
+  `try`. The declared row is the contract.
+- The errors of a private function without an `effects` clause are inferred
+  from its body: the types it `fail`s with and those its `try` calls let
+  propagate. Function bodies are checked callee first so this is known at each
+  call. Functions that call each other in a cycle are inferred together; a
+  `recover` block on a call into such a cycle cannot be checked until the cycle
+  is settled and is rejected with `SOL-FAIL-010`, which asks for an `effects`
+  clause on the callee.
+- A handler's provider operation must have a pure effect row, as before, so a
+  handled operation cannot fail through its handler. The host interface has no
+  way to raise an error either: a host operation may declare `fails<E>`, but in
+  this version it never fails.
+- A scalar (`--i64`) entry may have `panic` and `fails<E>` effects and no
+  others.
+
 ## Raising: `fail`
 
 `fail <expression>` ends the current function with that error. Its type must be
-one of the function's declared error types. It is a statement, like `panic`,
-and may appear wherever `return` may, including a `require … else { … }` block.
+one of the function's declared error types (`SOL-FAIL-004`). It is a statement,
+like `panic`, and may appear wherever `return` may, including a
+`require … else { … }` block.
+
+*Settled.* Like `panic`, `fail` is not allowed in a contract or refinement
+predicate (`SOL-PARSE-022`). A `fail` inside a `region` or a `handle` body runs
+the same cleanup a `return` there runs. In a test body `fail` may raise any
+error type: a test has no effect row to declare it in.
 
 ## Calling: `try`
 
@@ -67,10 +100,29 @@ let balance = try withdraw(account, 50)
 ```
 
 - Without a `recover` block the failure propagates: the calling function ends
-  with the same error and must itself declare `fails<E>` for it.
-- `try` covers exactly one call. A call that cannot fail must not be marked.
+  with the same error and must itself declare `fails<E>` for it
+  (`SOL-FAIL-003`).
+- `try` covers exactly one call (`SOL-FAIL-001` when the marker is missing). A
+  call that cannot fail must not be marked (`SOL-FAIL-002`).
 - The marker exists so the places a function can exit early are visible when
   reading its body.
+
+*Settled.*
+
+- `try` is written directly before the call and binds to it alone:
+  `try f(x) == 5` compares the result of `try f(x)`. Anything else after `try`
+  is a parse error (`SOL-PARSE-027`). The operands of the call are evaluated
+  first and are not covered: a failing call among them needs its own `try`,
+  and its failure is never taken by the outer `recover` block.
+- A call in a context that must be pure (a contract or refinement predicate,
+  a match or recover guard, a loop invariant or measure, the proof of
+  `unreachable`) cannot fail at all (`SOL-FAIL-008`).
+- A call through a callback whose type has an open effect row
+  (`function(Int64) -> Int64 effects R`) names no error type. Whatever `R`
+  stands for is already in the calling function's own row, so such a call is
+  written without `try` and a failure passes through it. This is the one place
+  a function can end early without a marker. The call that supplies the
+  failing callback (`try apply(value, risky)`) is marked as usual.
 
 ## Recovering: `recover`
 
@@ -85,13 +137,33 @@ let balance = try withdraw(account, 50) recover {
 ```
 
 - The arms are patterns over the call's error types, as in `match`, and must be
-  exhaustive for every error type they mention. An error type no arm mentions
-  propagates.
+  exhaustive for every error type they mention (`SOL-FAIL-005`). An error type
+  no arm mentions propagates.
 - Each arm either produces a value of the call's result type, which becomes the
   value of the whole expression, or leaves the function (`return`, `fail`,
-  `panic`, `break`, `continue`).
+  `panic`, `break`, `continue`); any other type is `SOL-FAIL-006`.
 - To keep an outcome as data, recover into an ordinary enum of your own; no
   compiler-known result type is involved.
+
+*Settled: error patterns.* A call can fail with several unrelated types, so
+each arm's pattern is about exactly one of them, chosen by its shape:
+
+| Pattern | Is about |
+|---|---|
+| `frozen`, `overdrawn(short)` | the error enum that has that variant |
+| `Rejected { code = c }` | the error record of that name |
+| `true`, `(left, right)` | the `Bool` or tuple error type |
+| `AccountError`, `Int64`, `Text` | that error type as a whole: it matches every error of the type |
+| `_` | the call's only error type; rejected when there are several |
+
+A pattern that fits none of the call's error types, or more than one, is
+`SOL-FAIL-007`. A name that is both a variant of an error enum and the name of
+an error type is the variant. As in `match`, a bare name never binds the whole
+value, so an `Int64` or `Text` error can be recognized but its value cannot be
+read in the arm; give errors whose value matters an enum or record type. Arms
+may have guards, tried in order as in `match`; a guarded arm does not count
+toward exhaustiveness, and an arm no error can reach is `SOL-MATCH-001`. The
+block needs at least one arm (`SOL-PARSE-027`).
 
 ## Arguments on failure
 
@@ -133,11 +205,63 @@ undone.
 - The contract view shows the `fails` block, so a reader learns which errors a
   function produces and exactly when, without opening the body.
 
+*Settled.*
+
+- The clauses are written in the order `effects`, `requires`, `ensures`,
+  `fails`, each at most once. Functions and capability operations may have a
+  `fails` clause. Trait and implementation methods cannot declare contracts
+  at all, as before, so they declare `fails<E>` but no `fails` clause.
+- A line's pattern follows the table above, over the error types the function
+  declares. A clause on a function that cannot fail, or a line about a type it
+  does not declare, is `SOL-FAIL-007`. Names a pattern binds are not in scope
+  in the `when` condition, which is about the entry state only: `result` and
+  `old(…)` are rejected there (`SOL-PARSE-017`), and the condition must be
+  pure (`SOL-FAIL-008` for a call that can fail).
+- Lines are independent. An error may match several lines; every conditioned
+  line it matches must have held. A block needs at least one line
+  (`SOL-PARSE-017`).
+- Order of evaluation: `requires`, then every `when` condition, then the
+  `old(…)` snapshots, then the body. Every condition is evaluated on every
+  call, whichever way the call ends, so a condition must be safe to evaluate
+  for all arguments `requires` admits (a division by zero in one is a runtime
+  error on entry).
+- On normal return the `ensures` clauses are checked first, then the rule
+  that no condition held. On failure only the `fails` lines are checked, in
+  order: `ensures` is skipped and nothing is written back.
+- A violation is reported with code `SOL-RUNTIME-FAILS-VIOLATION` and one of:
+  - `fails contract was not satisfied: the function returned although this
+    condition held on entry`, at the condition;
+  - `fails contract was not satisfied: the function failed with this error
+    although its condition did not hold on entry`, at the condition;
+  - `fails contract was not satisfied: the function failed with an error that
+    no line of its fails clause allows`, at the `fail` statement.
+- A capability operation's `fails` clause is checked around whatever serves
+  the call: its body, a handler, or the host.
+
 ## Unhandled failure
 
 - An entry point may declare `fails<E>`. A failure that reaches the host ends
   the run with a runtime error naming the error value and the `fail` site.
 - A test whose expression fails is a failed test.
+
+*Settled.* The runtime error has code `SOL-RUNTIME-UNHANDLED-FAILURE`, the
+location of the `fail` statement that raised the error, and the message
+`unhandled failure: ` followed by the error value, rendered the same way by
+both back ends:
+
+| Value | Rendering |
+|---|---|
+| `Int64` | decimal: `42`, `-7` |
+| `Bool`, `()` | `true`, `false`, `()` |
+| `Text` | in double quotes, with `"`, `\`, newline, carriage return and tab written `\"`, `\\`, `\n`, `\r`, `\t` |
+| tuple | `(1, "a")` |
+| record | `Rejected { code = 3, reason = "late" }`, or `Empty {}` |
+| enum value | `AccountError.frozen`, `AccountError.overdrawn(10)` |
+| distinct or refined value | `Cents(250)` |
+
+Type arguments are not shown (`Option.some(3)`). The whole message is cut off
+at 191 bytes. In `sol test` the failed test is reported with the same
+location and message.
 - `panic`, contract violations, overflow and the other runtime errors are not
   failures in this sense: they cannot be recovered and are not declared with
   `fails`.
@@ -150,6 +274,30 @@ matched like any other enum. The `?` operator is removed. Generic enums and
 records become copyable when their type arguments are, so an `Option<Int64>`
 copies like an `Int64`.
 
+*Settled.*
+
+- The prelude is a Sol source file (`src/prelude.sol`, module `sol.prelude`)
+  compiled with every package. Its public declarations are visible in every
+  module without `use`, after the module's own declarations and its imports,
+  so a module that declares its own `Option` uses that one. The module name
+  `sol.prelude` is reserved (`SOL-RESOLVE-013`).
+- A value of a generic enum or record may be written without type arguments
+  (`Option.some(3)`, `Option.none`, `Box { value = 1 }`). Each type parameter
+  is taken from the expected type when that is an instance of the same generic
+  type; a parameter still unknown is fixed by the first field or payload
+  argument, in source order, whose declared type mentions it; a parameter
+  still unknown after that is an error (`SOL-TYPE-016`). The expected type
+  comes from a `return` or final body expression, a declared parameter, field
+  or payload type, the target of an assignment, an annotated
+  `let name: Type = value` (the annotation was added for this), the other
+  operand of `==` or `!=`, the other branch of an `if`, or an earlier arm of a
+  `match` or `recover`.
+- A generic record or enum value is copyable when everything it holds is,
+  under its type arguments. A value whose type still mentions a type parameter
+  is not.
+- A host sees `Option<Text>` results (`Arguments.get`, `Configuration.read`)
+  as before.
+
 ## What is removed
 
 - The `Result` type and the `ok` and `err` built-ins.
@@ -161,6 +309,42 @@ copies like an `Int64`.
 `fail`, `try`, `recover`, `fails` and `when` become reserved words. `fail` is
 used as an identifier in existing test programs, which are renamed as part of
 the change.
+
+The diagnostics that only these constructs could raise are retired with them:
+`SOL-TYPE-026` (propagation) and `SOL-CONTRACT-005` (outcome qualifiers).
+`?` is no longer a token.
+
+## Diagnostics
+
+| Code | Meaning |
+|---|---|
+| `SOL-FAIL-001` | a call that can fail is not marked with `try` |
+| `SOL-FAIL-002` | `try` on a call that cannot fail |
+| `SOL-FAIL-003` | an error propagates out of a function that does not declare it |
+| `SOL-FAIL-004` | `fail` with a type the function does not declare |
+| `SOL-FAIL-005` | `recover` arms are not exhaustive for an error type they mention |
+| `SOL-FAIL-006` | a `recover` arm neither yields the call's result type nor leaves |
+| `SOL-FAIL-007` | an error pattern fits none, or more than one, of the error types; a `fails` clause on something that cannot fail |
+| `SOL-FAIL-008` | a call that can fail where the code must be pure |
+| `SOL-FAIL-009` | a type that cannot be an error type |
+| `SOL-FAIL-010` | `recover` on a call whose errors are still being inferred |
+| `SOL-PARSE-027` | `try` not directly before a call; `recover` without arms |
+| `SOL-RESOLVE-013` | a module named `sol.prelude` |
+| `SOL-RUNTIME-FAILS-VIOLATION` | a `fails` clause was violated |
+| `SOL-RUNTIME-UNHANDLED-FAILURE` | a failure reached the host |
+
+## Tools
+
+- `sol contracts` shows `fails<E>` atoms and the `fails` block with the rest
+  of a signature; `--stats` counts public functions with a `fails` clause.
+- `sol effects` prints the error type of each `fails` atom, including inferred
+  ones (`"error"` in the JSON form).
+- `sol diff` reports added and removed error types and `fails` lines as a
+  facet of their own, `failure:`. A change that only removes them is
+  `fails less (compatible for callers)`, one that only adds them is
+  `fails more (may break callers)`, and any other is `changed (unknown)`.
+- `sol fmt`, `sol show`, `sol patch` and `sol merge` handle the new syntax
+  like any other.
 
 ## Not in the first version
 

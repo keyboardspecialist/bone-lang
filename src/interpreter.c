@@ -986,9 +986,12 @@ static bool value_matches_type(Interpreter *interpreter,
             if (type->definition != SOL_IR_NONE) {
                 return callable->owner == type->definition;
             }
+            /* A type with an open effect row admits any further effects. */
+            bool open_row = type->effect_parameter != SOL_IR_NONE;
             if (callable->parameters.count != type->parameter_count
                 || callable->result != substituted_type(interpreter, type->result)
-                || callable->effects.count != type->effects.count) return false;
+                || (open_row ? callable->effects.count < type->effects.count
+                    : callable->effects.count != type->effects.count)) return false;
             for (size_t index = 0; index < type->parameter_count; ++index) {
                 SolIrLocalId local = ir->roots[callable->parameters.offset + index];
                 if (local >= ir->local_count
@@ -998,11 +1001,18 @@ static bool value_matches_type(Interpreter *interpreter,
                         ir->type_ids[type->parameter_offset + index])) return false;
             }
             for (size_t index = 0; index < type->effects.count; ++index) {
-                const SolIrEffect *left = &ir->effects[callable->effects.offset + index];
                 const SolIrEffect *right = &ir->effects[type->effects.offset + index];
-                if (left->authority_kind != right->authority_kind
-                    || left->authority != right->authority
-                    || strcmp(left->name, right->name) != 0) return false;
+                bool found = false;
+                for (size_t other = open_row ? 0 : index;
+                    !found && other < (open_row ? callable->effects.count : index + 1);
+                    ++other) {
+                    const SolIrEffect *left = &ir->effects[callable->effects.offset + other];
+                    found = left->authority_kind == right->authority_kind
+                        && left->authority == right->authority
+                        && left->error_type == right->error_type
+                        && strcmp(left->name, right->name) == 0;
+                }
+                if (!found) return false;
             }
             return true;
         }

@@ -2661,6 +2661,17 @@ static bool sol_parser_contract_clause(
         }
     }
     SolToken closing = sol_parser_current(parser);
+    /* With a fails clause every error must match a line, so an empty one
+       would forbid failing: say that by not declaring `fails<E>` instead. */
+    if (kind == SOL_CONTRACT_FAILS && last_condition == SOL_AST_NONE
+        && closing.kind == SOL_TOKEN_RIGHT_BRACE) {
+        sol_parser_error(
+            parser,
+            "SOL-PARSE-017",
+            closing,
+            "a fails clause needs at least one line"
+        );
+    }
     bool closed = sol_parser_expect(
         parser,
         SOL_TOKEN_RIGHT_BRACE,

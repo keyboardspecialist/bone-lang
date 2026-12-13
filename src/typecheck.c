@@ -10021,9 +10021,21 @@ static void sol_type_settle_failures(SolTypeChecker *checker) {
         sol_type_spell_errors(checker, &known, spelled, sizeof(spelled));
         if (known.count == 0) {
             if (try_expression != NULL) {
+                /* A callback with an open effect row fails with whatever the
+                   row stands for; that is the enclosing function's own row. */
+                SolType callee = call->kind == SOL_EXPR_CALL
+                    ? types->expressions[call->as.call.callee]
+                    : (SolType){.kind = SOL_TYPE_ERROR};
+                bool open_row = callee.kind == SOL_TYPE_FUNCTION_SIGNATURE
+                    && callee.definition < types->function_type_count
+                    && types->function_types[callee.definition].effect_parameter
+                        != SOL_AST_NONE;
                 sol_type_error(checker, "SOL-FAIL-002",
                     (SolSpan){try_expression->span.start, try_expression->span.start + 3},
-                    "this call cannot fail, so it must not be marked with 'try'");
+                    open_row
+                        ? "this call names no error type: what it can fail with is carried "
+                            "by its effect-row parameter and propagates without 'try'"
+                        : "this call cannot fail, so it must not be marked with 'try'");
             }
         } else if (site->owner.kind == SOL_FAILURE_OWNER_PURE) {
             snprintf(message, sizeof(message),
@@ -10783,7 +10795,19 @@ bool sol_type_check(
             );
         }
     }
+    /* Call sites are judged once every error set is known, in the order the
+       bodies were checked; report them in source order. */
+    size_t settled = diagnostics->count;
     sol_type_settle_failures(&checker);
+    for (size_t index = settled + 1; index < diagnostics->count; ++index) {
+        SolDiagnostic moved = diagnostics->items[index];
+        size_t slot = index;
+        for (; slot > settled
+            && diagnostics->items[slot - 1].span.start > moved.span.start; --slot) {
+            diagnostics->items[slot] = diagnostics->items[slot - 1];
+        }
+        diagnostics->items[slot] = moved;
+    }
     sol_type_reject_recursive_generics(&checker);
     unsigned char *call_callees = calloc(syntax->expression_count, sizeof(*call_callees));
     if (syntax->expression_count != 0 && call_callees == NULL) {
