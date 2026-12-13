@@ -74,6 +74,7 @@ tooling, not the back end.
 | C3 | Contract delta between two versions | after C1 |
 | C4 | Stronger contracts over data | with step 7 |
 | C5 | Measure the thesis | after C1 and step 7 |
+| C6 | Semantic patches | after C3 |
 
 ### 1. Reset the repository — done
 
@@ -261,6 +262,36 @@ view against agents given the full source, on the example programs and on
 purpose-built tasks. Record correctness, tokens consumed, and how often the
 implementation had to be opened. Negative results count.
 
+### C6. Semantic patches
+
+Changes are addressed to declarations by identity instead of to line ranges,
+and are rejected when the code they were written against has changed.
+
+- `sol show <package> <target>` prints one declaration's full source and its
+  fingerprint. A target is a stable token, a semantic ID, or `module::name`.
+  This is the "open the implementation" step, so its use can be counted.
+- `sol patch <package> <patch-file>` applies a patch atomically. A patch is a
+  list of operations — replace a declaration, add one to a module, remove one —
+  each naming its target and, for replace and remove, the fingerprint it was
+  written against. The patch format is plain text with the new declaration as
+  literal source, not JSON-escaped.
+- Applying means: verify every fingerprint, splice the declarations by span,
+  format, re-check the whole package, and write files only if the check passes.
+  The result reports the contract delta (C3) of the change. `--dry-run` reports
+  without writing.
+- Two patches that touch different declarations do not conflict; a real
+  conflict surfaces as a stale fingerprint or a failed check.
+
+Later, once the above is in use: structured operations that need no new body
+(rename, add or remove a contract clause, change an effect row), and evidence
+that behavior is preserved by running the old and new versions on generated
+inputs. Edits anchored inside a function body are not planned; replacing the
+whole declaration covers them.
+
+Needs: identities for private declarations that are usable as targets (they
+exist, but do not survive a rename), and a canonical fingerprint of a
+declaration.
+
 ## Decisions taken
 
 - **No formal validation regime.** A change is done when it works, has a test
@@ -278,7 +309,8 @@ implementation had to be opened. Negative results count.
 
 Solver-backed proofs, ghost state, units, concurrency, protocols, transactions,
 durable workflows, unsafe/FFI, a native backend, memory reclamation within an
-entry call, and the later stages of the workflow in the notes: change
-contracts, evidence bundles, architecture policy and runtime effect tracing. The
+entry call, edits anchored inside function bodies, and the later stages of the
+workflow in the notes: change contracts, evidence bundles, architecture policy
+and runtime effect tracing. The
 specification (`docs/specification.typ`) describes the long-term language; the
 README lists what is implemented.
