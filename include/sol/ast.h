@@ -52,7 +52,6 @@ typedef enum {
     SOL_EXPR_IF,
     SOL_EXPR_MATCH,
     SOL_EXPR_BLOCK,
-    SOL_EXPR_PROPAGATE,
     SOL_EXPR_TRY,
     SOL_EXPR_HANDLE,
     SOL_EXPR_RESULT,
@@ -106,7 +105,6 @@ typedef struct {
         struct {
             SolStatementId first_statement;
         } block;
-        SolExprId propagated;
         /* `try call` or `try call recover { arms }`; the arms use the match
            arm arena and first_arm is SOL_AST_NONE without a recover block. */
         struct {
@@ -335,12 +333,6 @@ typedef enum {
     SOL_CONTRACT_FAILS,
 } SolContractClauseKind;
 
-typedef enum {
-    SOL_CONTRACT_OUTCOME_ALWAYS,
-    SOL_CONTRACT_OUTCOME_SUCCESS,
-    SOL_CONTRACT_OUTCOME_FAILURE,
-} SolContractOutcomeKind;
-
 typedef struct {
     SolContractClauseKind kind;
     SolSpan span;
@@ -351,7 +343,6 @@ typedef struct {
 } SolContractClause;
 
 typedef struct {
-    SolContractOutcomeKind outcome;
     SolSpan span;
     /* The predicate; for a `fails` line the `when` condition, or SOL_AST_NONE
        when the line has none. */

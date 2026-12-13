@@ -1540,9 +1540,6 @@ static void sol_effect_expression(SolEffectChecker *checker, SolExprId expressio
             }
             break;
         }
-        case SOL_EXPR_PROPAGATE:
-            sol_effect_expression(checker, expression->as.propagated);
-            break;
         case SOL_EXPR_TRY: {
             sol_effect_expression(checker, expression->as.try_expr.call);
             SolMatchArmId arm_id = expression->as.try_expr.first_arm;
@@ -1844,9 +1841,6 @@ static bool sol_effect_validate_expression_arena(SolEffectChecker *checker) {
                     && (expression->as.block.first_statement == SOL_AST_NONE
                         || expression->as.block.first_statement < syntax->statement_count);
                 break;
-            case SOL_EXPR_PROPAGATE:
-                valid = valid && expression->as.propagated < syntax->expression_count;
-                break;
             case SOL_EXPR_TRY:
                 valid = valid
                     && expression->as.try_expr.call < syntax->expression_count
@@ -1877,8 +1871,6 @@ static bool sol_effect_validate_expression_arena(SolEffectChecker *checker) {
             valid = valid && resolution.target < hir->definition_count;
         } else if (resolution.kind == SOL_RESOLUTION_LOCAL) {
             valid = valid && resolution.target < hir->local_count;
-        } else if (resolution.kind == SOL_RESOLUTION_BUILTIN) {
-            valid = valid && resolution.target <= SOL_BUILTIN_ERR;
         } else if (resolution.kind == SOL_RESOLUTION_REFINEMENT_SELF) {
             valid = valid
                 && expression->kind == SOL_EXPR_PATH
@@ -2454,16 +2446,6 @@ static bool sol_effect_build_expression_owners(SolEffectChecker *checker) {
                     }
                     break;
                 }
-                case SOL_EXPR_PROPAGATE:
-                    valid = sol_effect_schedule_owned_expression(
-                        checker,
-                        owner,
-                        expression->as.propagated,
-                        states,
-                        stack,
-                        &stack_count
-                    );
-                    break;
                 case SOL_EXPR_TRY: {
                     valid = sol_effect_schedule_owned_expression(
                         checker,
@@ -3780,9 +3762,8 @@ static bool sol_effect_validate_inputs(SolEffectChecker *checker) {
         const SolTypeApplication *application = &types->type_applications[index];
         const SolType *arguments = NULL;
         size_t argument_count = 0;
-        size_t expected = application->constructor == SOL_TYPE_CONSTRUCTOR_RESULT ? 2
-            : application->constructor == SOL_TYPE_CONSTRUCTOR_TUPLE
-                ? application->argument_count : 0;
+        size_t expected = application->constructor == SOL_TYPE_CONSTRUCTOR_TUPLE
+            ? application->argument_count : 0;
         if (application->constructor == SOL_TYPE_CONSTRUCTOR_USER
             && application->definition < syntax->item_count) {
             SolTypeParameterId parameter

@@ -27,7 +27,6 @@ typedef struct {
 } SolUnreachableFact;
 
 typedef enum {
-    SOL_TYPE_CONSTRUCTOR_RESULT,
     SOL_TYPE_CONSTRUCTOR_USER,
     SOL_TYPE_CONSTRUCTOR_TUPLE,
 } SolTypeConstructor;

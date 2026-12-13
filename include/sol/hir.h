@@ -28,7 +28,6 @@ typedef enum {
     SOL_TYPE_BUILTIN_INT64,
     SOL_TYPE_BUILTIN_BOOL,
     SOL_TYPE_BUILTIN_TEXT,
-    SOL_TYPE_BUILTIN_RESULT,
 } SolTypeBuiltin;
 
 typedef struct {
@@ -92,14 +91,8 @@ typedef enum {
     SOL_RESOLUTION_ERROR,
     SOL_RESOLUTION_DEFINITION,
     SOL_RESOLUTION_LOCAL,
-    SOL_RESOLUTION_BUILTIN,
     SOL_RESOLUTION_REFINEMENT_SELF,
 } SolResolutionKind;
-
-typedef enum {
-    SOL_BUILTIN_OK,
-    SOL_BUILTIN_ERR,
-} SolBuiltin;
 
 typedef struct {
     SolResolutionKind kind;

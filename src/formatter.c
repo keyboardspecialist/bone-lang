@@ -179,7 +179,7 @@ static bool sol_format_needs_space(
         return true;
     }
     if (current == SOL_TOKEN_COMMA || current == SOL_TOKEN_DOT
-        || current == SOL_TOKEN_QUESTION || current == SOL_TOKEN_COLON
+        || current == SOL_TOKEN_COLON
         || sol_format_is_right_delimiter(current)) {
         return false;
     }

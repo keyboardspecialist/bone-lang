@@ -327,7 +327,6 @@ bool sol_lex(
             case ',': SOL_ADD_SINGLE(SOL_TOKEN_COMMA); break;
             case ':': SOL_ADD_SINGLE(SOL_TOKEN_COLON); break;
             case '@': SOL_ADD_SINGLE(SOL_TOKEN_AT); break;
-            case '?': SOL_ADD_SINGLE(SOL_TOKEN_QUESTION); break;
             case '/':
                 if (cursor + 1 < source->length && source->text[cursor + 1] == '=') {
                     SOL_ADD_DOUBLE(SOL_TOKEN_SLASH_EQUAL);

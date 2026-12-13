@@ -64,7 +64,6 @@ SolWasmTypeId sol_wasm_type(SolWasmEmitter *emitter, const SolWasmTypeEnv *env,
             (void)sol_wasm_unsupported(emitter, span, "Self outside a trait implementation");
             return intern(emitter, SOL_IR_TYPE_NEVER, SOL_IR_NONE, NULL, 0);
         case SOL_IR_TYPE_NOMINAL:
-        case SOL_IR_TYPE_RESULT:
         case SOL_IR_TYPE_TUPLE: {
             size_t count = type->argument_count;
             SolWasmTypeId *arguments = count == 0 ? NULL : malloc(count * sizeof(*arguments));
@@ -141,7 +140,6 @@ SolWasmExpr sol_wasm_equal(SolWasmEmitter *emitter, SolWasmTypeId id,
                 && definition->kind != SOL_IR_DEFINITION_ENUM) break;
         }
         /* fall through */
-        case SOL_IR_TYPE_RESULT:
         case SOL_IR_TYPE_TUPLE: {
             char name[40];
             equality_name(id, name, sizeof(name));
@@ -200,11 +198,6 @@ static SolWasmExpr payloads_equal(SolWasmEmitter *emitter, SolWasmTypeId id, Sol
     BinaryenModuleRef module = emitter->module;
     /* Copied: defining nested equalities may move the type table. */
     SolWasmType type = emitter->types[id];
-    if (type.kind == SOL_IR_TYPE_RESULT) {
-        return BinaryenIf(module, tag_is(emitter, 0),
-            slots_equal(emitter, type.arguments[0], 1, span),
-            slots_equal(emitter, type.arguments[1], 1, span));
-    }
     SolWasmTypeEnv env = sol_wasm_nominal_env(emitter, id);
     SolIrSlice variants = ir->definitions[type.definition].variants;
     SolWasmExpr equal = sol_wasm_i32(emitter, 1);
@@ -234,7 +227,7 @@ static void define_equality(SolWasmEmitter *emitter, SolWasmTypeId id) {
         SolWasmTypeEnv env = sol_wasm_nominal_env(emitter, id);
         body = fields_equal(emitter, &env, ir->definitions[type.definition].fields, 0, span);
     } else {
-        /* Enum, Result: `[tag][payload...]`. */
+        /* An enum value: `[tag][payload...]`. */
         body = both(emitter,
             BinaryenBinary(module, BinaryenEqInt64(),
                 sol_wasm_load(emitter, operand(emitter, LEFT), 0),

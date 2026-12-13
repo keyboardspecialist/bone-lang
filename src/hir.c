@@ -1132,9 +1132,6 @@ static bool sol_resolver_validate(SolResolver *resolver) {
                     && (expression->as.block.first_statement == SOL_AST_NONE
                         || expression->as.block.first_statement < syntax->statement_count);
                 break;
-            case SOL_EXPR_PROPAGATE:
-                valid = valid && expression->as.propagated < syntax->expression_count;
-                break;
             case SOL_EXPR_TRY:
                 valid = valid
                     && expression->as.try_expr.call < syntax->expression_count
@@ -1412,16 +1409,6 @@ static bool sol_resolver_allocate(SolResolver *resolver) {
     return true;
 }
 
-static SolResolution sol_resolver_builtin(const SolSource *source, SolSpan name) {
-    if (sol_span_text_equal(source, name, "ok")) {
-        return (SolResolution){.kind = SOL_RESOLUTION_BUILTIN, .target = SOL_BUILTIN_OK};
-    }
-    if (sol_span_text_equal(source, name, "err")) {
-        return (SolResolution){.kind = SOL_RESOLUTION_BUILTIN, .target = SOL_BUILTIN_ERR};
-    }
-    return (SolResolution){.kind = SOL_RESOLUTION_ERROR};
-}
-
 static size_t sol_resolver_owner_file(const SolResolver *resolver, SolDefId owner) {
     return owner < resolver->syntax->item_count
         ? resolver->module->item_files[owner]
@@ -1505,7 +1492,7 @@ static SolResolution sol_resolver_lookup(SolResolver *resolver, SolSpan name) {
         resolver, resolver->current_definition, name
     );
     if (definition.kind == SOL_RESOLUTION_DEFINITION) return definition;
-    return sol_resolver_builtin(resolver->source, name);
+    return (SolResolution){.kind = SOL_RESOLUTION_ERROR};
 }
 
 static SolResolution sol_resolver_lookup_definition(SolResolver *resolver, SolSpan name) {
@@ -1865,9 +1852,6 @@ static void sol_resolver_expression(SolResolver *resolver, SolExprId expression_
         case SOL_EXPR_BLOCK:
             sol_resolver_block(resolver, expression);
             break;
-        case SOL_EXPR_PROPAGATE:
-            sol_resolver_expression(resolver, expression->as.propagated);
-            break;
         case SOL_EXPR_TRY:
             sol_resolver_expression(resolver, expression->as.try_expr.call);
             sol_resolver_arms(resolver, expression->as.try_expr.first_arm);
@@ -2182,9 +2166,6 @@ static SolTypeResolution sol_resolver_builtin_type(
     }
     if (sol_span_text_equal(source, name, "Text")) {
         return (SolTypeResolution){SOL_TYPE_RESOLUTION_BUILTIN, SOL_TYPE_BUILTIN_TEXT};
-    }
-    if (sol_span_text_equal(source, name, "Result")) {
-        return (SolTypeResolution){SOL_TYPE_RESOLUTION_BUILTIN, SOL_TYPE_BUILTIN_RESULT};
     }
     return (SolTypeResolution){SOL_TYPE_RESOLUTION_ERROR, SOL_AST_NONE};
 }

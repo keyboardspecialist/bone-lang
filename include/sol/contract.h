@@ -25,7 +25,6 @@ typedef struct {
     SolContractOwnerKind owner_kind;
     size_t owner;
     SolContractClauseKind kind;
-    SolContractOutcomeKind outcome;
     /* The condition; SOL_AST_NONE for a `fails` line without `when`. */
     SolExprId predicate;
     SolType predicate_type;

@@ -878,9 +878,8 @@ static bool sol_run_arguments_get(
         return false;
     }
     result->kind = SOL_HOST_VALUE_OPTION;
-    result->as.sum.is_error = false;
     int64_t index = arguments[0].as.integer;
-    result->as.sum.value = index < 0 || (uint64_t)index >= host->argument_count
+    result->as.option.value = index < 0 || (uint64_t)index >= host->argument_count
         ? NULL : &host->argument_values[(size_t)index];
     return true;
 }
@@ -898,13 +897,12 @@ static bool sol_run_configuration_read(
         return false;
     }
     result->kind = SOL_HOST_VALUE_OPTION;
-    result->as.sum.is_error = false;
-    result->as.sum.value = NULL;
+    result->as.option.value = NULL;
     for (size_t index = 0; index < host->configuration_count; ++index) {
         const SolRunConfiguration *entry = &host->configuration[index];
         if (entry->key_length == arguments[0].as.text.length
             && memcmp(entry->key, arguments[0].as.text.bytes, entry->key_length) == 0) {
-            result->as.sum.value = &host->configuration_values[index];
+            result->as.option.value = &host->configuration_values[index];
             break;
         }
     }

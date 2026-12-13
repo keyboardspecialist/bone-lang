@@ -1941,16 +1941,6 @@ static SolExprId sol_parser_postfix_expression(SolParser *parser) {
                 },
                 .as.record = {.type = expression, .first_field = fields.first},
             });
-        } else if (kind == SOL_TOKEN_QUESTION) {
-            SolToken question = sol_parser_advance(parser);
-            expression = sol_parser_add_expression(parser, (SolExpr){
-                .kind = SOL_EXPR_PROPAGATE,
-                .span = {
-                    .start = parser->tree->expressions[expression].span.start,
-                    .end = question.span.end,
-                },
-                .as.propagated = expression,
-            });
         } else {
             break;
         }
@@ -2613,25 +2603,6 @@ static bool sol_parser_contract_clause(
             continue;
         }
         SolToken first = sol_parser_current(parser);
-        SolContractOutcomeKind outcome = SOL_CONTRACT_OUTCOME_ALWAYS;
-        if (first.kind == SOL_TOKEN_IDENTIFIER
-            && sol_parser_peek_kind(parser, 1) == SOL_TOKEN_FAT_ARROW
-            && (sol_token_text_equal(parser->source, first, "success")
-                || sol_token_text_equal(parser->source, first, "failure"))) {
-            outcome = sol_token_text_equal(parser->source, first, "success")
-                ? SOL_CONTRACT_OUTCOME_SUCCESS
-                : SOL_CONTRACT_OUTCOME_FAILURE;
-            sol_parser_advance(parser);
-            sol_parser_advance(parser);
-            if (kind != SOL_CONTRACT_ENSURES) {
-                sol_parser_error(
-                    parser,
-                    "SOL-PARSE-017",
-                    first,
-                    "success and failure outcomes are only available in ensures clauses"
-                );
-            }
-        }
         size_t before = sol_parser_significant_index(parser);
         /* A `fails` line is an error pattern, optionally `when <condition>`. */
         SolPatternId pattern = SOL_AST_NONE;
@@ -2655,7 +2626,6 @@ static bool sol_parser_contract_clause(
         SolContractConditionId condition = sol_parser_add_contract_condition(
             parser,
             (SolContractCondition){
-                .outcome = outcome,
                 .span = {.start = first.span.start, .end = line_end},
                 .expression = expression,
                 .pattern = pattern,
@@ -3393,7 +3363,6 @@ static bool sol_parser_type_declaration(
         SolContractConditionId condition = sol_parser_add_contract_condition(
             parser,
             (SolContractCondition){
-                .outcome = SOL_CONTRACT_OUTCOME_ALWAYS,
                 .pattern = SOL_AST_NONE,
                 .span = parser->tree->expressions[predicate].span,
                 .expression = predicate,

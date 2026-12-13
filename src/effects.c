@@ -189,7 +189,6 @@ static bool sol_effects_collect_callable(
                     }
                 }
                 break;
-            case SOL_IR_EXPR_PROPAGATE: PUSH(expression->as.propagate.operand); break;
             case SOL_IR_EXPR_HANDLE:
                 PUSH(expression->as.handler.authority); PUSH(expression->as.handler.provider);
                 PUSH(expression->as.handler.body); break;
@@ -370,6 +369,47 @@ static SolIrCallableId sol_effects_call_target(
     return call->as.call.callable;
 }
 
+/* The error type of a `fails<E>` atom, as it is written in source. */
+static void sol_effects_type(FILE *stream, const SolIr *ir, SolIrTypeId id, size_t depth) {
+    if (id >= ir->type_count || depth > ir->type_count) {
+        fputc('?', stream);
+        return;
+    }
+    const SolIrType *type = &ir->types[id];
+    bool arguments = type->argument_count != 0
+        && type->argument_offset <= ir->type_id_count
+        && type->argument_count <= ir->type_id_count - type->argument_offset;
+    switch (type->kind) {
+        case SOL_IR_TYPE_INT64: fputs("Int64", stream); return;
+        case SOL_IR_TYPE_BOOL: fputs("Bool", stream); return;
+        case SOL_IR_TYPE_TEXT: fputs("Text", stream); return;
+        case SOL_IR_TYPE_UNIT: fputs("()", stream); return;
+        case SOL_IR_TYPE_SELF: fputs("Self", stream); return;
+        case SOL_IR_TYPE_PARAMETER:
+            fputs(type->definition < ir->generic_parameter_count
+                ? ir->generic_parameters[type->definition].name : "?", stream);
+            return;
+        case SOL_IR_TYPE_NOMINAL:
+        case SOL_IR_TYPE_TUPLE: {
+            bool tuple = type->kind == SOL_IR_TYPE_TUPLE;
+            if (!tuple) {
+                fputs(type->definition < ir->definition_count
+                    ? ir->definitions[type->definition].name : "?", stream);
+            }
+            if (!arguments) return;
+            fputc(tuple ? '(' : '<', stream);
+            for (size_t index = 0; index < type->argument_count; ++index) {
+                if (index != 0) fputs(", ", stream);
+                sol_effects_type(stream, ir, ir->type_ids[type->argument_offset + index],
+                    depth + 1);
+            }
+            fputc(tuple ? ')' : '>', stream);
+            return;
+        }
+        default: fputc('?', stream); return;
+    }
+}
+
 static void sol_effects_human_row(
     FILE *stream, const SolIr *ir, SolIrSlice row, SolIrEffectParameterId tail
 ) {
@@ -381,7 +421,11 @@ static void sol_effects_human_row(
         if (index != 0) fputs(", ", stream);
         const SolIrEffect *effect = &ir->effects[row.offset + index];
         fputs(effect->name, stream);
-        if (effect->authority_kind == SOL_IR_AUTHORITY_LOCAL) {
+        if (effect->error_type != SOL_IR_NONE) {
+            fputc('<', stream);
+            sol_effects_type(stream, ir, effect->error_type, 0);
+            fputc('>', stream);
+        } else if (effect->authority_kind == SOL_IR_AUTHORITY_LOCAL) {
             fprintf(stream, "<%s>", ir->locals[effect->authority].name);
         } else if (effect->authority_kind == SOL_IR_AUTHORITY_SELF) {
             fputs("<Self>", stream);
@@ -444,6 +488,12 @@ static void sol_effects_json_row(
             fputs("{\"kind\":\"local\",\"name\":", stream);
             sol_effects_json_string(stream, ir->locals[effect->authority].name);
             fputc('}', stream);
+        }
+        /* Type names need no escaping. */
+        if (effect->error_type != SOL_IR_NONE) {
+            fputs(",\"error\":\"", stream);
+            sol_effects_type(stream, ir, effect->error_type, 0);
+            fputc('"', stream);
         }
         fputc('}', stream);
     }

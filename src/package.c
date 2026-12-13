@@ -495,11 +495,6 @@ static void sol_package_relocate_expressions(
                     expression->as.block.first_statement, offsets.statements
                 );
                 break;
-            case SOL_EXPR_PROPAGATE:
-                expression->as.propagated = sol_relocate_id(
-                    expression->as.propagated, offsets.expressions
-                );
-                break;
             case SOL_EXPR_TRY:
                 expression->as.try_expr.call = sol_relocate_id(
                     expression->as.try_expr.call, offsets.expressions

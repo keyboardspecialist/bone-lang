@@ -721,14 +721,6 @@ static bool sol_structure_expression(
                 depth + 1
             );
             break;
-        case SOL_EXPR_PROPAGATE:
-            valid = valid && sol_structure_expression(
-                validator,
-                expression->as.propagated,
-                context,
-                depth + 1
-            );
-            break;
         case SOL_EXPR_TRY:
             valid = valid
                 && expression->as.try_expr.call < validator->tree->expression_count
@@ -827,10 +819,7 @@ static bool sol_structure_clause_list(
             validator->conditions[condition] = 1;
             const SolContractCondition *entry
                 = &validator->tree->contract_conditions[condition];
-            if ((int)entry->outcome < 0 || entry->outcome > SOL_CONTRACT_OUTCOME_FAILURE
-                || entry->owner_clause != clause
-                || (current->kind != SOL_CONTRACT_ENSURES
-                    && entry->outcome != SOL_CONTRACT_OUTCOME_ALWAYS)
+            if (entry->owner_clause != clause
                 || !sol_structure_span_valid(validator, entry->span)) {
                 return false;
             }
@@ -895,8 +884,7 @@ static bool sol_structure_type_declaration(
     }
     const SolContractCondition *condition
         = &validator->tree->contract_conditions[clause->first_condition];
-    return condition->outcome == SOL_CONTRACT_OUTCOME_ALWAYS
-        && condition->next == SOL_AST_NONE;
+    return condition->next == SOL_AST_NONE;
 }
 
 static bool sol_structure_all_marked(const unsigned char *items, size_t count) {

@@ -25,6 +25,9 @@ typedef struct {
     SolStrings authority;
     SolStrings requires;
     SolStrings ensures;
+    /* The lines of the `fails` clause, and the E of each `fails<E>` effect. */
+    SolStrings fails;
+    SolStrings error_types;
     SolStrings shape;
     /* The name of each shape entry: field, variant, operation or method. */
     SolStrings shape_names;
@@ -93,6 +96,8 @@ static void sol_surface_free(SolSurface *surface) {
     sol_strings_free(&surface->authority);
     sol_strings_free(&surface->requires);
     sol_strings_free(&surface->ensures);
+    sol_strings_free(&surface->fails);
+    sol_strings_free(&surface->error_types);
     sol_strings_free(&surface->shape);
     sol_strings_free(&surface->shape_names);
     free(surface->docs);
@@ -268,6 +273,15 @@ static void sol_diff_effects(
     for (SolEffectId effect = first; effect != SOL_AST_NONE && effect < tree->effect_count
          && steps++ < tree->effect_count; effect = tree->effects[effect].next) {
         SolSpan span = tree->effects[effect].span;
+        /* What a declaration can fail with is compared as its own facet. */
+        if (tree->effects[effect].is_fails
+            && tree->effects[effect].error_type < tree->type_count) {
+            SolSpan type = tree->types[tree->effects[effect].error_type].span;
+            sol_strings_add(builder->surface, &builder->surface->error_types,
+                sol_diff_prefixed(prefix,
+                    sol_diff_collapse(builder, type.start, type.end, false)));
+            continue;
+        }
         sol_strings_add(builder->surface, &builder->surface->effects,
             sol_diff_prefixed(prefix, sol_diff_collapse(builder, span.start, span.end, false)));
     }
@@ -300,8 +314,10 @@ static void sol_diff_contracts(
          clause != SOL_AST_NONE && clause < tree->contract_clause_count
              && steps++ < tree->contract_clause_count;
          clause = tree->contract_clauses[clause].next) {
-        SolStrings *list = tree->contract_clauses[clause].kind == SOL_CONTRACT_REQUIRES
-            ? &builder->surface->requires : &builder->surface->ensures;
+        SolContractClauseKind kind = tree->contract_clauses[clause].kind;
+        SolStrings *list = kind == SOL_CONTRACT_REQUIRES ? &builder->surface->requires
+            : kind == SOL_CONTRACT_FAILS ? &builder->surface->fails
+            : &builder->surface->ensures;
         size_t inner = 0;
         for (SolContractConditionId condition = tree->contract_clauses[clause].first_condition;
              condition != SOL_AST_NONE && condition < tree->contract_condition_count
@@ -544,6 +560,9 @@ typedef struct {
     size_t contracts_compatible;
     size_t contracts_breaking;
     size_t contracts_unknown;
+    size_t failure_compatible;
+    size_t failure_breaking;
+    size_t failure_unknown;
     size_t implementation_only;
     size_t documentation;
     size_t tests_added;
@@ -802,6 +821,30 @@ static void sol_diff_changed(
         contract_facets = true;
     }
 
+    /* Failure: a caller is only safe from a change that takes failures away. */
+    size_t failure_added
+        = sol_diff_set_lines(out, "error types added:", &now->error_types, &was->error_types)
+        + sol_diff_set_lines(out, "fails added:", &now->fails, &was->fails);
+    size_t failure_removed
+        = sol_diff_set_lines(out, "error types removed:", &was->error_types,
+            &now->error_types)
+        + sol_diff_set_lines(out, "fails removed:", &was->fails, &now->fails);
+    if (failure_added + failure_removed != 0) {
+        const char *classification;
+        if (failure_added == 0) {
+            classification = "fails less (compatible for callers)";
+            ++report->failure_compatible;
+        } else if (failure_removed == 0) {
+            classification = "fails more (may break callers)";
+            ++report->failure_breaking;
+        } else {
+            classification = "changed (unknown)";
+            ++report->failure_unknown;
+        }
+        sol_diff_line(out, "failure:", classification);
+        contract_facets = true;
+    }
+
     bool docs_changed = strcmp(was->docs, now->docs) != 0;
     if (docs_changed) {
         sol_diff_line(out, "documentation:", "changed");
@@ -914,6 +957,15 @@ static void sol_diff_summary(SolDiffReport *report) {
             "  contracts:       %zu compatible, %zu may break callers, %zu unknown\n",
             report->contracts_compatible, report->contracts_breaking,
             report->contracts_unknown);
+    }
+    if (report->failure_compatible + report->failure_breaking
+        + report->failure_unknown == 0) {
+        sol_text_append_string(out, "  failure:         unchanged\n");
+    } else {
+        sol_text_appendf(out,
+            "  failure:         %zu compatible, %zu may break callers, %zu unknown\n",
+            report->failure_compatible, report->failure_breaking,
+            report->failure_unknown);
     }
     if (report->implementation_only == 0) {
         sol_text_append_string(out, "  implementation:  unchanged\n");

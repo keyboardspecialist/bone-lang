@@ -16,7 +16,6 @@ typedef enum {
     SOL_INTERPRETER_VALUE_TUPLE,
     SOL_INTERPRETER_VALUE_RECORD,
     SOL_INTERPRETER_VALUE_ENUM,
-    SOL_INTERPRETER_VALUE_RESULT,
     SOL_INTERPRETER_VALUE_DISTINCT,
     SOL_INTERPRETER_VALUE_CAPABILITY,
     SOL_INTERPRETER_VALUE_FUNCTION,
@@ -36,12 +35,6 @@ typedef struct {
     SolInterpreterValue *fields;
     size_t field_count;
 } SolInterpreterAggregate;
-
-typedef struct {
-    bool has_value;
-    bool is_error;
-    SolInterpreterValue *value;
-} SolInterpreterSum;
 
 typedef struct {
     SolIrDefinitionId definition;
@@ -66,7 +59,6 @@ struct SolInterpreterValue {
         bool boolean;
         SolInterpreterText text;
         SolInterpreterAggregate aggregate;
-        SolInterpreterSum sum;
         SolInterpreterDistinct distinct;
         SolInterpreterCapability capability;
         SolInterpreterCallableValue callable;
@@ -228,8 +220,6 @@ bool sol_interpreter_value_text(SolInterpreterValue *value,
 bool sol_interpreter_value_unit(SolInterpreterValue *value);
 /* A value of the prelude's Option in ir: `some(payload)`, or `none` for NULL. */
 bool sol_interpreter_value_option(SolInterpreterValue *value, const SolIr *ir,
-    const SolInterpreterValue *payload);
-bool sol_interpreter_value_result(SolInterpreterValue *value, bool is_error,
     const SolInterpreterValue *payload);
 bool sol_interpreter_value_capability(SolInterpreterValue *value,
     SolIrDefinitionId definition, void *root,

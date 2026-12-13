@@ -606,20 +606,8 @@ static bool sol_host_type_supported(const SolIr *ir, SolIrTypeId id, size_t dept
     if (type->kind == SOL_IR_TYPE_INT64 || type->kind == SOL_IR_TYPE_BOOL
         || type->kind == SOL_IR_TYPE_TEXT || type->kind == SOL_IR_TYPE_UNIT) return true;
     SolIrTypeId payload = SOL_IR_NONE;
-    if (sol_ir_type_option_payload(ir, id, &payload)) {
-        return sol_host_type_supported(ir, payload, depth + 1);
-    }
-    if (type->kind != SOL_IR_TYPE_RESULT) return false;
-    size_t expected = 2;
-    if (type->argument_count != expected
-        || type->argument_offset > ir->type_id_count
-        || expected > ir->type_id_count - type->argument_offset) return false;
-    for (size_t index = 0; index < expected; ++index) {
-        if (!sol_host_type_supported(
-                ir, ir->type_ids[type->argument_offset + index], depth + 1
-            )) return false;
-    }
-    return true;
+    return sol_ir_type_option_payload(ir, id, &payload)
+        && sol_host_type_supported(ir, payload, depth + 1);
 }
 
 bool sol_host_operation_supported_internal(

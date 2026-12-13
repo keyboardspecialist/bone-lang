@@ -109,7 +109,6 @@ static bool type_copyable(
         case SOL_IR_TYPE_UNIT:
         case SOL_IR_TYPE_NEVER:
             return true;
-        case SOL_IR_TYPE_RESULT:
         case SOL_IR_TYPE_TUPLE:
             if (type->argument_offset > ir->type_id_count
                 || type->argument_count > ir->type_id_count - type->argument_offset) {
@@ -1325,16 +1324,6 @@ call_complete:
                 analysis->initialized[local] = false;
             }
             return true;
-        case SOL_IR_EXPR_PROPAGATE:
-            if (analysis->region_depth != 0
-                && expression->as.propagate.kind == SOL_IR_PROPAGATE_RESULT
-                && !type_is_copy(analysis, expression->as.propagate.residual)) {
-                return ownership_error_code(analysis, expression->span,
-                    "SOL-REGION-001",
-                    "an affine propagation residual cannot leave an explicit region");
-            }
-            return analyze_expression(analysis, expression->as.propagate.operand,
-                unavailable, SOL_ACCESS_OWNED, reachable);
         case SOL_IR_EXPR_HANDLE:
             {
             size_t loan_base = analysis->loan_count;

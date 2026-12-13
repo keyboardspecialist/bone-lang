@@ -39,7 +39,6 @@ typedef enum {
     SOL_IR_TYPE_UNIT,
     SOL_IR_TYPE_NEVER,
     SOL_IR_TYPE_NOMINAL,
-    SOL_IR_TYPE_RESULT,
     SOL_IR_TYPE_TUPLE,
     SOL_IR_TYPE_FUNCTION,
     SOL_IR_TYPE_PARAMETER,
@@ -239,7 +238,6 @@ typedef enum {
     SOL_IR_EXPR_IF,
     SOL_IR_EXPR_MATCH,
     SOL_IR_EXPR_BLOCK,
-    SOL_IR_EXPR_PROPAGATE,
     SOL_IR_EXPR_TRY,
     SOL_IR_EXPR_HANDLE,
     SOL_IR_EXPR_RESULT,
@@ -262,15 +260,9 @@ typedef enum {
     SOL_IR_CALL_CALLBACK,
     SOL_IR_CALL_CAPABILITY,
     SOL_IR_CALL_METHOD,
-    SOL_IR_CALL_BUILTIN_OK,
-    SOL_IR_CALL_BUILTIN_ERR,
     SOL_IR_CALL_ENUM_CONSTRUCTOR,
     SOL_IR_CALL_DISTINCT_CONSTRUCTOR,
 } SolIrCallKind;
-
-typedef enum {
-    SOL_IR_PROPAGATE_RESULT,
-} SolIrPropagationKind;
 
 typedef struct {
     size_t formal;
@@ -322,11 +314,6 @@ typedef struct {
         } if_expr;
         struct { SolIrExpressionId scrutinee; SolIrSlice arms; } match_expr;
         struct { SolIrSlice statements; SolIrSlice cleanup; } block;
-        struct {
-            SolIrPropagationKind kind;
-            SolIrExpressionId operand;
-            SolIrTypeId residual;
-        } propagate;
         /* `try call [recover { arms }]`. An arm applies to a failure whose
            error has exactly the type of the arm's pattern and matches it; a
            failure no arm applies to propagates. */
@@ -417,7 +404,6 @@ typedef struct {
     SolContractOwnerKind owner_kind;
     size_t owner;
     SolContractClauseKind kind;
-    SolContractOutcomeKind outcome;
     /* SOL_IR_NONE for a `fails` line without `when`. */
     SolIrExpressionId predicate;
     /* The error pattern of a `fails` line (its type is the error type the

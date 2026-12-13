@@ -99,13 +99,6 @@ static SolWasmTypeId concrete(SolWasmFunction *function, SolIrTypeId type, SolSp
     return sol_wasm_type(function->emitter, &function->env, type, span);
 }
 
-static SolIrTypeKind concrete_kind(SolWasmFunction *function, SolIrTypeId type,
-    SolSpan span) {
-    /* Interning may grow the type table, so resolve the id before indexing. */
-    SolWasmTypeId id = concrete(function, type, span);
-    return function->emitter->types[id].kind;
-}
-
 /* Heap values */
 
 /* `[slot 0][slot 1]...`: a fresh object holding the given values, in order. */
@@ -942,15 +935,6 @@ static SolWasmExpr lower_called(SolWasmFunction *function,
             return lower_function_call(function, expression);
         case SOL_IR_CALL_DISTINCT_CONSTRUCTOR:
             return lower_distinct_constructor(function, expression);
-        case SOL_IR_CALL_BUILTIN_OK:
-        case SOL_IR_CALL_BUILTIN_ERR:
-            /* Result: ok = 0, err = 1. */
-            if ((values = lower_operands(function, operands)) == NULL) break;
-            result = tagged(function,
-                expression->as.call.kind == SOL_IR_CALL_BUILTIN_ERR ? 1 : 0,
-                values, operands.count);
-            free(values);
-            return result;
         case SOL_IR_CALL_ENUM_CONSTRUCTOR:
             if ((values = lower_operands(function, operands)) == NULL) break;
             result = tagged(function, expression->as.call.variant
@@ -1187,24 +1171,6 @@ static SolWasmExpr lower_fail(SolWasmFunction *function, const SolIrStatement *s
     return sequence(function, &list, BinaryenTypeUnreachable());
 }
 
-/* `operand?`: unwrap an ok value, or return the operand itself. */
-static SolWasmExpr lower_propagate(SolWasmFunction *function,
-    const SolIrExpression *expression) {
-    BinaryenModuleRef module = module_of(function);
-    BinaryenIndex operand = new_local(function);
-    SolWasmExpr tag = load(function, get(function, operand), 0);
-    /* The residual is `err` (tag 1). */
-    SolWasmExpr residual = BinaryenBinary(
-        module, BinaryenNeInt64(), tag, constant(function, 0));
-    SolWasmExpr children[3] = {
-        set(function, operand, lower_expression(function, expression->as.propagate.operand)),
-        BinaryenIf(module, residual,
-            leave(function, NULL, SOL_WASM_RETURN_LABEL, get(function, operand)), NULL),
-        load(function, get(function, operand), 1),
-    };
-    return BinaryenBlock(module, NULL, children, 3, I64);
-}
-
 /* Statements */
 
 static SolWasmExpr lower_loop(SolWasmFunction *function, const SolIrStatement *statement) {
@@ -1367,7 +1333,6 @@ static SolWasmExpr lower_expression(SolWasmFunction *function, SolIrExpressionId
         case SOL_IR_EXPR_MATCH: result = lower_match(function, expression); break;
         case SOL_IR_EXPR_TRY: result = lower_try(function, expression); break;
         case SOL_IR_EXPR_BLOCK: result = lower_block(function, expression); break;
-        case SOL_IR_EXPR_PROPAGATE: result = lower_propagate(function, expression); break;
         case SOL_IR_EXPR_RESULT:
             result = function->contract_result == SOL_WASM_NO_LOCAL
                 ? sol_wasm_internal_error(function->emitter,
@@ -1422,38 +1387,12 @@ static bool owns_ensures(const SolWasmFunction *function) {
     return false;
 }
 
-/*
- * One ensures clause. A `success =>` clause applies only to an `ok` result and
- * names its payload `result`; a `failure =>` clause applies only to an `err`.
- */
+/* One ensures clause, with `result` naming what the callable returned. */
 static SolWasmExpr check_ensures(SolWasmFunction *function,
     const SolIrObligation *obligation, BinaryenIndex result) {
-    BinaryenModuleRef module = module_of(function);
-    static const char message[] = "ensures contract was not satisfied";
-    function->contract_result = SOL_WASM_NO_LOCAL;
-    if (obligation->outcome == SOL_CONTRACT_OUTCOME_ALWAYS) {
-        if (obligation->result_available) function->contract_result = result;
-        return check_predicate(function, obligation, SOL_INTERPRETER_ENSURE_VIOLATION, message);
-    }
-    SolSpan span = function->emitter->ir->expressions[obligation->predicate].span;
-    if (concrete_kind(function, function->callable->result, span) != SOL_IR_TYPE_RESULT) {
-        return BinaryenNop(module);
-    }
-    bool success = obligation->outcome == SOL_CONTRACT_OUTCOME_SUCCESS;
-    SolWasmExprList list = {0};
-    if (obligation->result_available) {
-        function->contract_result = result;
-        if (success) {
-            function->contract_result = new_local(function);
-            push(function, &list, set(function, function->contract_result,
-                load(function, get(function, result), 1)));
-        }
-    }
-    push(function, &list, check_predicate(function, obligation,
-        SOL_INTERPRETER_ENSURE_VIOLATION, message));
-    SolWasmExpr is_error = truthy(function, load(function, get(function, result), 0));
-    return BinaryenIf(module, success ? negated(function, is_error) : is_error,
-        sequence(function, &list, BinaryenTypeNone()), NULL);
+    function->contract_result = obligation->result_available ? result : SOL_WASM_NO_LOCAL;
+    return check_predicate(function, obligation, SOL_INTERPRETER_ENSURE_VIOLATION,
+        "ensures contract was not satisfied");
 }
 
 /* Whether the obligation is one of this callable's `fails` lines. */

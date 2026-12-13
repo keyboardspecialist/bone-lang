@@ -125,7 +125,6 @@ typedef enum {
     SOL_HOST_VALUE_TEXT,
     SOL_HOST_VALUE_UNIT,
     SOL_HOST_VALUE_OPTION,
-    SOL_HOST_VALUE_RESULT,
 } SolHostValueKind;
 
 typedef enum {
@@ -146,10 +145,10 @@ struct SolHostValue {
             const char *bytes;
             size_t length;
         } text;
+        /* The payload of `Option.some`, or NULL for `Option.none`. */
         struct {
             const SolHostValue *value;
-            bool is_error;
-        } sum;
+        } option;
     } as;
 };
 

@@ -548,8 +548,6 @@ static bool sol_contract_validate(SolContractLowerer *lowerer) {
                 && resolution.target >= hir->definition_count)
             || (resolution.kind == SOL_RESOLUTION_LOCAL
                 && resolution.target >= hir->local_count)
-            || (resolution.kind == SOL_RESOLUTION_BUILTIN
-                && resolution.target > SOL_BUILTIN_ERR)
             || (resolution.kind == SOL_RESOLUTION_REFINEMENT_SELF
                 && (syntax->expressions[index].kind != SOL_EXPR_PATH
                     || !sol_contract_span_text_equal(
@@ -568,9 +566,8 @@ static bool sol_contract_validate(SolContractLowerer *lowerer) {
         const SolTypeApplication *application = &types->type_applications[index];
         const SolType *arguments = NULL;
         size_t argument_count = 0;
-        size_t expected = application->constructor == SOL_TYPE_CONSTRUCTOR_RESULT ? 2
-            : application->constructor == SOL_TYPE_CONSTRUCTOR_TUPLE
-                ? application->argument_count : 0;
+        size_t expected = application->constructor == SOL_TYPE_CONSTRUCTOR_TUPLE
+            ? application->argument_count : 0;
         if (application->constructor == SOL_TYPE_CONSTRUCTOR_USER
             && application->definition < syntax->item_count) {
             SolTypeParameterId parameter
@@ -1097,9 +1094,7 @@ static bool sol_contract_call_is_pure(
         return target < lowerer->effects->trait_method_count
             && lowerer->effects->trait_methods[target].count == 0;
     }
-    if (callee.kind == SOL_TYPE_VARIANT) return true;
-    SolResolution resolution = lowerer->hir->resolutions[callee_id];
-    return resolution.kind == SOL_RESOLUTION_BUILTIN;
+    return callee.kind == SOL_TYPE_VARIANT;
 }
 
 static void sol_contract_statements(
@@ -1322,15 +1317,6 @@ static void sol_contract_expression(
         case SOL_EXPR_BLOCK:
             sol_contract_statements(lowerer, expression->as.block.first_statement, in_old);
             break;
-        case SOL_EXPR_PROPAGATE:
-            sol_contract_error(
-                lowerer,
-                "SOL-CONTRACT-002",
-                expression->span,
-                "effect propagation is not allowed in a contract predicate"
-            );
-            sol_contract_expression(lowerer, expression->as.propagated, in_old);
-            break;
         case SOL_EXPR_TRY: {
             /* A predicate cannot fail, so there is nothing to try. */
             sol_contract_error(
@@ -1477,35 +1463,15 @@ static SolType sol_contract_owner_result(
 
 static SolResultBinding sol_contract_result_binding(
     const SolContractLowerer *lowerer,
-    const SolContractClause *clause,
-    const SolContractCondition *condition
+    const SolContractClause *clause
 ) {
     SolResultBinding binding = {0};
     if (clause->owner_kind == SOL_CONTRACT_OWNER_TYPE
-        || clause->kind != SOL_CONTRACT_ENSURES
-        || condition->outcome == SOL_CONTRACT_OUTCOME_FAILURE) {
+        || clause->kind != SOL_CONTRACT_ENSURES) {
         return binding;
     }
     binding.available = true;
     binding.type = sol_contract_owner_result(lowerer, clause);
-    const SolTypeApplication *application = sol_type_application(
-        lowerer->types,
-        binding.type
-    );
-    const SolType *arguments = NULL;
-    size_t argument_count = 0;
-    if (condition->outcome == SOL_CONTRACT_OUTCOME_SUCCESS
-        && application != NULL
-        && application->constructor == SOL_TYPE_CONSTRUCTOR_RESULT
-        && sol_type_application_arguments(
-            lowerer->types,
-            binding.type,
-            &arguments,
-            &argument_count
-        )
-        && argument_count == 2) {
-        binding.type = arguments[0];
-    }
     return binding;
 }
 
@@ -1803,13 +1769,12 @@ bool sol_contract_lower(
                 .owner_kind = clause->owner_kind,
                 .owner = clause->owner,
                 .kind = clause->kind,
-                .outcome = condition->outcome,
                 .predicate = condition->expression,
                 .predicate_type = condition->expression == SOL_AST_NONE
                     ? (SolType){.kind = SOL_TYPE_BOOL}
                     : types->expressions[condition->expression],
                 .pattern = condition->pattern,
-                .result = sol_contract_result_binding(&lowerer, clause, condition),
+                .result = sol_contract_result_binding(&lowerer, clause),
                 .first_snapshot = contracts->snapshot_count,
             };
             lowerer.obligation = obligation;

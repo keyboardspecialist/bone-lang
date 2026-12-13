@@ -459,10 +459,8 @@ static SolIrTypeId sol_ir_type(SolIrLowerer *lowerer, SolType type) {
                 lowerer->failed = true;
                 return SOL_IR_NONE;
             }
-            candidate.kind = application->constructor == SOL_TYPE_CONSTRUCTOR_RESULT
-                ? SOL_IR_TYPE_RESULT
-                : application->constructor == SOL_TYPE_CONSTRUCTOR_TUPLE
-                    ? SOL_IR_TYPE_TUPLE : SOL_IR_TYPE_NOMINAL;
+            candidate.kind = application->constructor == SOL_TYPE_CONSTRUCTOR_TUPLE
+                ? SOL_IR_TYPE_TUPLE : SOL_IR_TYPE_NOMINAL;
             candidate.definition = application->constructor == SOL_TYPE_CONSTRUCTOR_USER
                 ? application->definition : SOL_IR_NONE;
             candidate.argument_count = count;
@@ -1779,18 +1777,6 @@ static SolIrSlice sol_ir_positional_arguments(
     return slice;
 }
 
-static bool sol_ir_builtin_head_is_callee(
-    const SolIrLowerer *lowerer, SolExprId expression
-) {
-    for (size_t index = 0; index < lowerer->syntax->expression_count; ++index) {
-        const SolExpr *candidate = &lowerer->syntax->expressions[index];
-        if (candidate->kind == SOL_EXPR_CALL && candidate->as.call.callee == expression) {
-            return true;
-        }
-    }
-    return false;
-}
-
 static bool sol_ir_compile_time_head_used(
     const SolIrLowerer *lowerer, SolExprId expression
 ) {
@@ -1998,13 +1984,7 @@ static bool sol_ir_lower_call(
     const SolMethodResolution *method = &lowerer->types->method_resolutions[id];
     const SolTypeConstruction *construction = &lowerer->types->constructions[id];
     SolType callee_type = lowerer->types->expressions[source->as.call.callee];
-    if (resolution.kind == SOL_RESOLUTION_BUILTIN) {
-        output->as.call.kind = resolution.target == SOL_BUILTIN_OK
-            ? SOL_IR_CALL_BUILTIN_OK : SOL_IR_CALL_BUILTIN_ERR;
-        output->as.call.operands = sol_ir_positional_arguments(
-            lowerer, source->as.call.first_argument
-        );
-    } else if (method->kind != SOL_METHOD_RESOLUTION_NONE) {
+    if (method->kind != SOL_METHOD_RESOLUTION_NONE) {
         if (method->method >= lowerer->syntax->trait_method_count
             || method->requirement >= lowerer->syntax->trait_method_count) {
             return false;
@@ -2212,9 +2192,6 @@ static bool sol_ir_lower_expressions(SolIrLowerer *lowerer) {
                 } else if (resolution.kind == SOL_RESOLUTION_DEFINITION) {
                     output->kind = SOL_IR_EXPR_DEFINITION;
                     output->as.definition = resolution.target;
-                } else if (resolution.kind == SOL_RESOLUTION_BUILTIN
-                    && sol_ir_builtin_head_is_callee(lowerer, id)) {
-                    output->kind = SOL_IR_EXPR_COMPILE_TIME_HEAD;
                 } else {
                     sol_diagnostics_add(lowerer->diagnostics, "SOL-INTERNAL-006",
                         SOL_SEVERITY_ERROR, source->span,
@@ -2261,10 +2238,7 @@ static bool sol_ir_lower_expressions(SolIrLowerer *lowerer) {
                 break;
             case SOL_EXPR_TYPE_APPLICATION:
                 output->kind = SOL_IR_EXPR_COMPILE_TIME_HEAD;
-                if (!sol_ir_compile_time_head_used(lowerer, id)
-                    || sol_ir_callee_resolution(lowerer, id).kind == SOL_RESOLUTION_BUILTIN) {
-                    return false;
-                }
+                if (!sol_ir_compile_time_head_used(lowerer, id)) return false;
                 break;
             case SOL_EXPR_FIELD:
                 {
@@ -2430,23 +2404,6 @@ static bool sol_ir_lower_expressions(SolIrLowerer *lowerer) {
                     }
                     statement = lowerer->syntax->statements[statement].next;
                 }
-                break;
-            }
-            case SOL_EXPR_PROPAGATE: {
-                output->kind = SOL_IR_EXPR_PROPAGATE;
-                output->as.propagate.operand = source->as.propagated;
-                SolType operand = lowerer->types->expressions[source->as.propagated];
-                const SolTypeApplication *application
-                    = sol_type_application(lowerer->types, operand);
-                const SolType *arguments = NULL;
-                size_t argument_count = 0;
-                if (application == NULL
-                    || application->constructor != SOL_TYPE_CONSTRUCTOR_RESULT
-                    || !sol_type_application_arguments(lowerer->types, operand,
-                        &arguments, &argument_count)
-                    || argument_count != 2) return false;
-                output->as.propagate.kind = SOL_IR_PROPAGATE_RESULT;
-                output->as.propagate.residual = sol_ir_type(lowerer, arguments[1]);
                 break;
             }
             case SOL_EXPR_TRY: {
@@ -2806,7 +2763,6 @@ static bool sol_ir_lower_contracts(SolIrLowerer *lowerer) {
             return false;
         }
         output->kind = source->kind;
-        output->outcome = source->outcome;
         output->predicate = source->predicate == SOL_AST_NONE
             ? SOL_IR_NONE : source->predicate;
         output->pattern = fails ? source->pattern : SOL_IR_NONE;
@@ -3147,9 +3103,6 @@ static bool sol_ir_type_shape_valid(const SolIr *ir, const SolIrType *type) {
                         == SOL_IR_DEFINITION_CAPABILITY)
                 && (type->argument_count == 0 || type->argument_count
                     == ir->definitions[type->definition].generic_parameters.count);
-        case SOL_IR_TYPE_RESULT:
-            return type->definition == SOL_IR_NONE && type->argument_count == 2
-                && no_function_shape;
         case SOL_IR_TYPE_TUPLE:
             return type->definition == SOL_IR_NONE && type->argument_count >= 2
                 && type->argument_count <= 16 && no_function_shape;
@@ -3436,7 +3389,7 @@ static bool sol_ir_type_may_carry_authority_inner(
     }
     if (type->kind == SOL_IR_TYPE_FUNCTION || type->kind == SOL_IR_TYPE_SELF) return true;
     if (sol_ir_type_is_capability(ir, type_id)) return true;
-    if (type->kind == SOL_IR_TYPE_RESULT || type->kind == SOL_IR_TYPE_TUPLE) {
+    if (type->kind == SOL_IR_TYPE_TUPLE) {
         for (size_t index = 0; index < type->argument_count; ++index) {
             if (sol_ir_type_may_carry_authority_inner(ir,
                 ir->type_ids[type->argument_offset + index], depth + 1,
@@ -3732,17 +3685,6 @@ static bool sol_ir_call_types_valid(const SolIr *ir, const SolIrExpression *expr
     if (result == NULL || type_arguments.count != 0) return false;
     if (operands.count != 1
         && expression->as.call.kind != SOL_IR_CALL_ENUM_CONSTRUCTOR) return false;
-    if (expression->as.call.kind == SOL_IR_CALL_BUILTIN_OK
-        || expression->as.call.kind == SOL_IR_CALL_BUILTIN_ERR) {
-        SolIrTypeKind expected_kind = SOL_IR_TYPE_RESULT;
-        size_t ordinal = expression->as.call.kind == SOL_IR_CALL_BUILTIN_ERR ? 1 : 0;
-        SolIrExpressionId value = ir->operands[operands.offset].value;
-        return result->kind == expected_kind && result->argument_count > ordinal
-            && value < ir->expression_count
-            && sol_ir_type_assignable(ir, ir->expressions[value].type,
-                ir->type_ids[result->argument_offset + ordinal], (SolIrSlice){0},
-                (SolIrSlice){0}, SOL_IR_NONE);
-    }
     if (expression->as.call.kind == SOL_IR_CALL_ENUM_CONSTRUCTOR) {
         if (expression->as.call.variant >= ir->variant_count) return false;
         const SolIrVariant *variant = &ir->variants[expression->as.call.variant];
@@ -3991,7 +3933,6 @@ static bool sol_ir_expression_types_valid(
                 && expression->capability_roots.count == 0
                 && expression->operation_roots.count == 0;
         case SOL_IR_EXPR_BLOCK:
-        case SOL_IR_EXPR_PROPAGATE:
         case SOL_IR_EXPR_RESULT:
         case SOL_IR_EXPR_BOUND_OPERATION:
             return true;
@@ -4369,19 +4310,6 @@ static bool sol_ir_executable_expression(
             }
             break;
             }
-        case SOL_IR_EXPR_PROPAGATE:
-            if (expression->as.propagate.operand >= ir->expression_count
-                || callable_result >= ir->type_count) return false;
-            {
-            const SolIrType *result = &ir->types[callable_result];
-            if (expression->as.propagate.kind != SOL_IR_PROPAGATE_RESULT
-                || result->kind != SOL_IR_TYPE_RESULT
-                || result->argument_count != 2
-                || ir->type_ids[result->argument_offset + 1]
-                    != expression->as.propagate.residual) return false;
-            }
-            SOL_IR_EXEC(expression->as.propagate.operand);
-            break;
         case SOL_IR_EXPR_HANDLE:
             SOL_IR_EXEC(expression->as.handler.authority);
             SOL_IR_EXEC(expression->as.handler.provider);
@@ -4646,7 +4574,6 @@ static bool sol_ir_guard_expression_pure(const SolIr *ir,
                 SOL_IR_GUARD(statement->expression);
             }
             break;
-        case SOL_IR_EXPR_PROPAGATE:
         case SOL_IR_EXPR_TRY:
         case SOL_IR_EXPR_HANDLE:
         case SOL_IR_EXPR_RESULT:
@@ -4750,9 +4677,6 @@ static bool sol_ir_expression_reaches(
                 if (statement->condition != SOL_IR_NONE) SOL_IR_REACHES(statement->condition);
                 if (statement->expression != SOL_IR_NONE) SOL_IR_REACHES(statement->expression);
             }
-            break;
-        case SOL_IR_EXPR_PROPAGATE:
-            SOL_IR_REACHES(expression->as.propagate.operand);
             break;
         case SOL_IR_EXPR_TRY:
             SOL_IR_REACHES(expression->as.try_expr.call);
@@ -4941,7 +4865,6 @@ static bool sol_ir_proof_expression_non_executable(
                 }
             }
             break;
-        case SOL_IR_EXPR_PROPAGATE:
         case SOL_IR_EXPR_TRY:
         case SOL_IR_EXPR_HANDLE:
         case SOL_IR_EXPR_COMPILE_TIME_HEAD:
@@ -5208,26 +5131,6 @@ static SolIrInhabitation sol_ir_finite_inhabitation(const SolIr *ir,
         if (stack[index] == type_id) return SOL_IR_INHABITATION_CYCLE;
     }
     stack[depth] = type_id;
-    if (type->kind == SOL_IR_TYPE_RESULT) {
-        if (!sol_ir_slice_valid((SolIrSlice){type->argument_offset,
-                type->argument_count}, ir->type_id_count)
-            || type->argument_count != 2) return SOL_IR_INHABITATION_INDETERMINATE;
-        SolIrInhabitation left = sol_ir_finite_inhabitation(ir,
-            ir->type_ids[type->argument_offset], stack, depth + 1, steps);
-        SolIrInhabitation right = sol_ir_finite_inhabitation(ir,
-            ir->type_ids[type->argument_offset + 1], stack, depth + 1, steps);
-        if (left == SOL_IR_INHABITATION_INHABITED
-            || right == SOL_IR_INHABITATION_INHABITED) {
-            return SOL_IR_INHABITATION_INHABITED;
-        }
-        if (left == SOL_IR_INHABITATION_INDETERMINATE
-            || right == SOL_IR_INHABITATION_INDETERMINATE) {
-            return SOL_IR_INHABITATION_INDETERMINATE;
-        }
-        if (left == SOL_IR_INHABITATION_CYCLE
-            || right == SOL_IR_INHABITATION_CYCLE) return SOL_IR_INHABITATION_CYCLE;
-        return SOL_IR_INHABITATION_EMPTY;
-    }
     if (type->kind == SOL_IR_TYPE_TUPLE) {
         if (!sol_ir_slice_valid((SolIrSlice){type->argument_offset,
                 type->argument_count}, ir->type_id_count)) {
@@ -6305,9 +6208,7 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
                 const SolIrType *function
                     = &ir->types[ir->expressions[expression->as.call.callee].type];
                 formal_count = function->parameter_count;
-            } else if (expression->as.call.kind == SOL_IR_CALL_BUILTIN_OK
-                || expression->as.call.kind == SOL_IR_CALL_BUILTIN_ERR
-                || expression->as.call.kind == SOL_IR_CALL_DISTINCT_CONSTRUCTOR) {
+            } else if (expression->as.call.kind == SOL_IR_CALL_DISTINCT_CONSTRUCTOR) {
                 formal_count = 1;
             } else if (expression->as.call.kind == SOL_IR_CALL_ENUM_CONSTRUCTOR) {
                 formal_count = ir->variants[expression->as.call.variant].fields.count;
@@ -6381,13 +6282,6 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
                         "IR bound operation authority roots are inconsistent");
                 }
             }
-        } else if (expression->kind == SOL_IR_EXPR_PROPAGATE
-            && ((int)expression->as.propagate.kind < 0
-                || expression->as.propagate.kind > SOL_IR_PROPAGATE_RESULT
-                || expression->as.propagate.operand >= ir->expression_count
-                || (expression->as.propagate.kind == SOL_IR_PROPAGATE_RESULT
-                    && expression->as.propagate.residual >= ir->type_count))) {
-            return sol_ir_error(diagnostics, "malformed canonical IR propagation");
         } else if (expression->kind == SOL_IR_EXPR_BLOCK
             && (!sol_ir_slice_valid(expression->as.block.statements,
                     ir->statement_id_count)
@@ -6534,25 +6428,6 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
                 "IR expression operand or result type is inconsistent", index,
                 expression->kind == SOL_IR_EXPR_CALL
                     ? 1000 + (int)expression->as.call.kind : (int)expression->kind);
-        }
-        if (expression->kind == SOL_IR_EXPR_PROPAGATE) {
-            const SolIrExpression *operand
-                = &ir->expressions[expression->as.propagate.operand];
-            if (operand->type >= ir->type_count) {
-                return sol_ir_error(diagnostics, "IR propagation operand has no type");
-            }
-            const SolIrType *operand_type = &ir->types[operand->type];
-            const SolIrType *result_type = &ir->types[expression->type];
-            if (operand_type->argument_count == 0
-                || ir->type_ids[operand_type->argument_offset] != expression->type
-                || expression->as.propagate.kind != SOL_IR_PROPAGATE_RESULT
-                || operand_type->kind != SOL_IR_TYPE_RESULT
-                || operand_type->argument_count != 2
-                || ir->type_ids[operand_type->argument_offset + 1]
-                    != expression->as.propagate.residual
-                || result_type->kind == SOL_IR_TYPE_NEVER) {
-                return sol_ir_error(diagnostics, "IR propagation type relation is invalid");
-            }
         }
         if (expression->kind == SOL_IR_EXPR_BLOCK) {
             size_t cleanup = 0;
@@ -7070,15 +6945,12 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
            is; it has an error pattern and may have no condition. */
         bool fails = obligation->kind == SOL_CONTRACT_FAILS;
         bool requires = obligation->kind == SOL_CONTRACT_REQUIRES || fails;
-        bool always = obligation->outcome == SOL_CONTRACT_OUTCOME_ALWAYS;
         bool unconditional = fails && obligation->predicate == SOL_IR_NONE;
         if (obligation->id != index
             || (!unconditional && obligation->predicate >= ir->expression_count)
             || (int)obligation->owner_kind < 0
             || obligation->owner_kind > SOL_CONTRACT_OWNER_TYPE
             || (int)obligation->kind < 0 || obligation->kind > SOL_CONTRACT_FAILS
-            || (int)obligation->outcome < 0
-            || obligation->outcome > SOL_CONTRACT_OUTCOME_FAILURE
             || (fails ? type_owner || obligation->pattern >= ir->pattern_count
                 : obligation->pattern != SOL_IR_NONE)
             || !sol_ir_slice_valid(obligation->snapshots, ir->snapshot_count)
@@ -7095,27 +6967,16 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
             || (type_owner
                 && (ir->definitions[obligation->owner].kind
                         != SOL_IR_DEFINITION_REFINED
-                    || !requires || !always || obligation->result_available
+                    || !requires || obligation->result_available
                     || obligation->snapshots.count != 0))
             || (!type_owner && callable >= ir->callable_count)
             || (!type_owner && ir->callables[callable].body == SOL_IR_NONE
                 && obligation->owner_kind != SOL_CONTRACT_OWNER_CAPABILITY_MEMBER)
-            || (requires && (!always || obligation->result_available
+            || (requires && (obligation->result_available
                 || obligation->snapshots.count != 0))
-            || (!requires && !type_owner && always
-                && (!obligation->result_available
-                    || obligation->result_type != ir->callables[callable].result))
             || (!requires && !type_owner
-                && obligation->outcome == SOL_CONTRACT_OUTCOME_FAILURE
-                && obligation->result_available)
-            || (!requires && !type_owner && !always
-                && (ir->types[ir->callables[callable].result].kind
-                        != SOL_IR_TYPE_RESULT
-                    || (obligation->outcome == SOL_CONTRACT_OUTCOME_SUCCESS
-                        && (!obligation->result_available
-                            || obligation->result_type
-                                != ir->type_ids[ir->types[
-                                    ir->callables[callable].result].argument_offset]))))) {
+                && (!obligation->result_available
+                    || obligation->result_type != ir->callables[callable].result))) {
             return sol_ir_error(diagnostics, "malformed canonical IR obligation");
         }
         for (size_t snapshot = 0; snapshot < obligation->snapshots.count; ++snapshot) {

@@ -258,7 +258,7 @@ static const char *sol_inspection_expr_kind(SolExprKind kind) {
     static const char *const names[] = {
         "error", "integer", "string", "bool", "unit", "path", "unary",
         "binary", "call", "field", "tuple", "record", "if", "match", "block",
-        "propagate", "handle", "result", "old", "type_application"
+        "try", "handle", "result", "old", "type_application"
     };
     return (size_t)kind < sizeof(names) / sizeof(names[0]) ? names[kind] : "unknown";
 }
@@ -489,18 +489,13 @@ static void sol_inspection_syntax(SolInspector *inspector) {
 
 static const char *sol_inspection_resolution_kind(SolResolutionKind kind) {
     static const char *const names[] = {
-        "not_applicable", "error", "definition", "local", "builtin", "refinement_self"
+        "not_applicable", "error", "definition", "local", "refinement_self"
     };
     return (size_t)kind < sizeof(names) / sizeof(names[0]) ? names[kind] : "unknown";
 }
 
-static const char *sol_inspection_builtin(SolBuiltin builtin) {
-    static const char *const names[] = {"ok", "err", "some", "none"};
-    return (size_t)builtin < sizeof(names) / sizeof(names[0]) ? names[builtin] : "unknown";
-}
-
 static const char *sol_inspection_type_builtin(SolTypeBuiltin builtin) {
-    static const char *const names[] = {"int64", "bool", "text", "option", "result"};
+    static const char *const names[] = {"int64", "bool", "text"};
     return (size_t)builtin < sizeof(names) / sizeof(names[0]) ? names[builtin] : "unknown";
 }
 
@@ -551,11 +546,6 @@ static void sol_inspection_hir(SolInspector *inspector) {
         sol_inspection_text(out, ",\"target\":");
         if (resolution.kind == SOL_RESOLUTION_DEFINITION) sol_inspection_semantic_id(inspector, resolution.target);
         else if (resolution.kind == SOL_RESOLUTION_LOCAL) sol_inspection_format(out, "\"local:%zu\"", resolution.target);
-        else if (resolution.kind == SOL_RESOLUTION_BUILTIN) {
-            sol_inspection_text(out, "\"builtin:");
-            sol_inspection_text(out, sol_inspection_builtin((SolBuiltin)resolution.target));
-            sol_inspection_text(out, "\"");
-        }
         else sol_inspection_text(out, "null");
         sol_inspection_text(out, "}");
     }
@@ -683,8 +673,7 @@ static void sol_inspection_types(SolInspector *inspector) {
         const SolTypeApplication *application = &inspector->types->type_applications[index];
         if (index != 0) sol_inspection_text(out, ",");
         const char *constructor
-            = application->constructor == SOL_TYPE_CONSTRUCTOR_RESULT ? "result"
-            : application->constructor == SOL_TYPE_CONSTRUCTOR_TUPLE ? "tuple" : "user";
+            = application->constructor == SOL_TYPE_CONSTRUCTOR_TUPLE ? "tuple" : "user";
         sol_inspection_format(out, "{\"id\":\"type-app:%zu\",\"constructor\":", index);
         sol_inspection_string(out, constructor); sol_inspection_text(out, ",\"definition\":");
         if (application->constructor == SOL_TYPE_CONSTRUCTOR_USER) {
@@ -1017,12 +1006,8 @@ static void sol_inspection_effects(SolInspector *inspector) {
 }
 
 static const char *sol_inspection_contract_kind(SolContractClauseKind kind) {
-    return kind == SOL_CONTRACT_REQUIRES ? "requires" : "ensures";
-}
-
-static const char *sol_inspection_outcome(SolContractOutcomeKind kind) {
-    return kind == SOL_CONTRACT_OUTCOME_SUCCESS ? "success"
-        : kind == SOL_CONTRACT_OUTCOME_FAILURE ? "failure" : "always";
+    return kind == SOL_CONTRACT_REQUIRES ? "requires"
+        : kind == SOL_CONTRACT_FAILS ? "fails" : "ensures";
 }
 
 static void sol_inspection_contracts(SolInspector *inspector) {
@@ -1034,9 +1019,11 @@ static void sol_inspection_contracts(SolInspector *inspector) {
         sol_inspection_format(out, "{\"id\":\"obligation:%llu\",\"kind\":",
             (unsigned long long)obligation->id);
         sol_inspection_string(out, sol_inspection_contract_kind(obligation->kind));
-        sol_inspection_text(out, ",\"outcome\":"); sol_inspection_string(out, sol_inspection_outcome(obligation->outcome));
-        sol_inspection_format(out, ",\"predicate\":\"expr:%zu\",\"predicateType\":",
-            obligation->predicate);
+        /* Outcome qualifiers are gone; the field stays for existing readers. */
+        sol_inspection_text(out, ",\"outcome\":\"always\",\"predicate\":");
+        if (obligation->predicate == SOL_AST_NONE) sol_inspection_text(out, "null");
+        else sol_inspection_format(out, "\"expr:%zu\"", obligation->predicate);
+        sol_inspection_text(out, ",\"predicateType\":");
         sol_inspection_type(inspector, obligation->predicate_type);
         sol_inspection_text(out, ",\"resultType\":");
         if (obligation->result.available) sol_inspection_type(inspector, obligation->result.type);
@@ -1486,9 +1473,7 @@ static bool sol_inspection_preflight(SolInspector *inspector) {
             || (resolution.kind == SOL_RESOLUTION_DEFINITION
                 && resolution.target >= hir->definition_count)
             || (resolution.kind == SOL_RESOLUTION_LOCAL
-                && resolution.target >= hir->local_count)
-            || (resolution.kind == SOL_RESOLUTION_BUILTIN
-                && resolution.target > SOL_BUILTIN_ERR)) return false;
+                && resolution.target >= hir->local_count)) return false;
     }
     for (size_t index = 0; index < hir->type_resolution_count; ++index) {
         SolTypeResolution resolution = hir->type_resolutions[index];
@@ -1498,7 +1483,7 @@ static bool sol_inspection_preflight(SolInspector *inspector) {
             || (resolution.kind == SOL_TYPE_RESOLUTION_PARAMETER
                 && resolution.target >= syntax->type_parameter_count)
             || (resolution.kind == SOL_TYPE_RESOLUTION_BUILTIN
-                && resolution.target > SOL_TYPE_BUILTIN_RESULT)) return false;
+                && resolution.target > SOL_TYPE_BUILTIN_TEXT)) return false;
     }
     const SolEffectResolution *effect_resolution_groups[] = {
         hir->effect_resolutions, hir->type_effect_resolutions
@@ -1825,8 +1810,7 @@ static bool sol_inspection_preflight(SolInspector *inspector) {
         if (entry->id != (SolObligationId)index || entry->condition != index
             || entry->condition >= syntax->contract_condition_count
             || (int)entry->owner_kind < 0 || entry->owner_kind > SOL_CONTRACT_OWNER_TYPE
-            || (int)entry->kind < 0 || entry->kind > SOL_CONTRACT_ENSURES
-            || (int)entry->outcome < 0 || entry->outcome > SOL_CONTRACT_OUTCOME_FAILURE
+            || (int)entry->kind < 0 || entry->kind > SOL_CONTRACT_FAILS
             || (entry->owner_kind == SOL_CONTRACT_OWNER_CAPABILITY_MEMBER
                 && entry->owner >= syntax->capability_member_count)
             || (entry->owner_kind == SOL_CONTRACT_OWNER_ITEM
@@ -1835,11 +1819,15 @@ static bool sol_inspection_preflight(SolInspector *inspector) {
             || (entry->owner_kind == SOL_CONTRACT_OWNER_TYPE
                 && (entry->owner >= syntax->item_count
                     || syntax->items[entry->owner].kind != SOL_ITEM_TYPE))
-            || entry->predicate >= syntax->expression_count
             || !sol_inspection_type_valid(inspector, entry->predicate_type)
-            || entry->predicate_type.kind != types->expressions[entry->predicate].kind
-            || entry->predicate_type.definition
-                != types->expressions[entry->predicate].definition
+            /* Only a `fails` line may lack a condition. */
+            || (entry->predicate == SOL_AST_NONE
+                ? entry->kind != SOL_CONTRACT_FAILS
+                : entry->predicate >= syntax->expression_count
+                    || entry->predicate_type.kind
+                        != types->expressions[entry->predicate].kind
+                    || entry->predicate_type.definition
+                        != types->expressions[entry->predicate].definition)
             || (entry->result.available
                 && !sol_inspection_type_valid(inspector, entry->result.type))
             || !sol_inspection_slice(entry->first_snapshot, entry->snapshot_count,
@@ -1854,7 +1842,7 @@ static bool sol_inspection_preflight(SolInspector *inspector) {
         const SolContractClause *clause
             = &syntax->contract_clauses[condition->owner_clause];
         if (entry->owner_kind != clause->owner_kind || entry->owner != clause->owner
-            || entry->kind != clause->kind || entry->outcome != condition->outcome
+            || entry->kind != clause->kind
             || entry->predicate != condition->expression) return false;
     }
     for (size_t index = 0; index < contracts->snapshot_count; ++index) {
