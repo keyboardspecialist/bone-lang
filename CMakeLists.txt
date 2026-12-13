@@ -90,6 +90,7 @@ endfunction()
 set(SOL_COMPILER_SOURCES
     src/compilation.c
     src/contract.c
+    src/contract_view.c
     src/diagnostic.c
     src/effectcheck.c
     src/effects.c
@@ -392,6 +393,12 @@ if(BUILD_TESTING)
             -DSUBSTITUTION_FILE=${SOL_TESTS_DIR}/effects_cli/substitution.sol
             -DINVALID_FILE=${SOL_TESTS_DIR}/invalid.sol
             -P ${SOL_TESTS_DIR}/effects_cli/test_effects_cli.cmake)
+    sol_add_test(contracts_cli LABELS cli
+        COMMAND ${CMAKE_COMMAND}
+            -DSOL_EXECUTABLE=$<TARGET_FILE:sol>
+            -DREPO_DIR=${CMAKE_CURRENT_SOURCE_DIR}
+            -DFIXTURE_DIR=${SOL_TESTS_DIR}/contracts_cli
+            -P ${SOL_TESTS_DIR}/contracts_cli/test_contracts_cli.cmake)
     sol_add_test(inspection_cli LABELS cli
         COMMAND ${CMAKE_COMMAND}
             -DSOL_EXECUTABLE=$<TARGET_FILE:sol>

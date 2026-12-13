@@ -7,6 +7,10 @@ language makes assumptions that usually live in conventions explicit in the
 source: what a value means, who may mutate it, which effects a function can
 have, and which authority it was given to perform them.
 
+The aim is contract-based programs: a declaration's types, effects,
+capabilities and contracts should say what the code means compactly enough that
+an agent or a reviewer can work from them instead of reading the implementation.
+
 Sol is not production-ready. The interpreter runs the whole implemented
 language; a WebAssembly backend that does the same is the current work. See
 [ROADMAP.md](ROADMAP.md).
@@ -66,6 +70,7 @@ The Wasm backend is optional and needs Binaryen and Wasmtime; see
 ./build/sol test examples/expense_policy         # run authored tests
 ./build/sol fmt --check tests/valid.sol          # canonical formatting
 ./build/sol effects tests/valid.sol              # effect summary
+./build/sol contracts examples/expense_policy    # declarations without bodies
 ./build/sol inspect tests/valid.sol              # JSON view of the checked program
 ```
 
@@ -101,6 +106,7 @@ property for the executions that ran, not for all executions.
 | --- | --- |
 | [ROADMAP.md](ROADMAP.md) | What v0.1 means and the order of work |
 | [docs/specification.typ](docs/specification.typ) | Language design specification (Typst source; [PDF](Sol_Programming_Language_Design_Specification_v0.2.pdf)). Describes the long-term language, not only what is implemented |
+| [docs/ai-native-workflow-notes.pdf](docs/ai-native-workflow-notes.pdf) | The contract-centered development workflow Sol is aiming at |
 | [docs/wasm-backend.md](docs/wasm-backend.md) | Design and ABI of the Wasm backend |
 | [docs/wasm-toolchain.md](docs/wasm-toolchain.md) | Binaryen and Wasmtime setup |
 | [docs/feature-status.md](docs/feature-status.md) | Feature support by execution path |
