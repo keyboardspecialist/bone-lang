@@ -1,0 +1,26 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "negative",
+      "i64": [-3],
+      "status": 0,
+      "stdout": "7\n",
+      "stderr": ""
+    },
+    {
+      "name": "divides",
+      "i64": [4],
+      "status": 0,
+      "stdout": "21\n",
+      "stderr": ""
+    },
+    {
+      "name": "zero",
+      "i64": [0],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] legacy_branch_divide_input/main.sol:5:41: integer division by zero\n"
+    }
+  ]
+}

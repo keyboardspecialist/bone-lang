@@ -1,0 +1,28 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "chain_63_at_limit_64",
+      "program": "chain_63.sol",
+      "max_depth": 64,
+      "status": 42,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "chain_64_over_limit_64",
+      "program": "chain_64.sol",
+      "max_depth": 64,
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-CALL-DEPTH-LIMIT] legacy_depth_call_chain/chain_64.sol:64:51: call depth limit exceeded\n"
+    },
+    {
+      "name": "chain_65_default_limit",
+      "program": "chain_65.sol",
+      "status": 42,
+      "stdout": "",
+      "stderr": ""
+    }
+  ]
+}

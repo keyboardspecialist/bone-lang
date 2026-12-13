@@ -1,0 +1,26 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "large_subtotal",
+      "i64": [20000, 0],
+      "status": 0,
+      "stdout": "20000\n",
+      "stderr": ""
+    },
+    {
+      "name": "loyal",
+      "i64": [500, 12],
+      "status": 0,
+      "stdout": "500\n",
+      "stderr": ""
+    },
+    {
+      "name": "neither",
+      "i64": [500, 3],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] legacy_requires_or_computed/main.sol:3:94: requires contract was not satisfied\n"
+    }
+  ]
+}

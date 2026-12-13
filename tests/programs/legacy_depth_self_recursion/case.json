@@ -1,0 +1,28 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "depth_62",
+      "program": "depth_62.sol",
+      "status": 42,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "depth_63_at_limit_64",
+      "program": "depth_63.sol",
+      "max_depth": 64,
+      "status": 42,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "depth_64_over_limit_64",
+      "program": "depth_64.sol",
+      "max_depth": 64,
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-CALL-DEPTH-LIMIT] legacy_depth_self_recursion/depth_64.sol:4:47: call depth limit exceeded\n"
+    }
+  ]
+}

@@ -1,0 +1,68 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "main",
+      "program": "main.sol",
+      "status": 42,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "empty",
+      "program": "empty.sol",
+      "status": 42,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "mismatch",
+      "program": "mismatch.sol",
+      "status": 42,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "length_mismatch",
+      "program": "length_mismatch.sol",
+      "status": 42,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "identity",
+      "program": "identity.sol",
+      "status": 42,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "late_mismatch",
+      "program": "late_mismatch.sol",
+      "status": 42,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "product_mismatch",
+      "program": "product_mismatch.sol",
+      "status": 42,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "sum_tag_mismatch",
+      "program": "sum_tag_mismatch.sol",
+      "status": 42,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "nested",
+      "program": "nested.sol",
+      "status": 42,
+      "stdout": "",
+      "stderr": ""
+    }
+  ]
+}

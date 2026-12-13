@@ -1,0 +1,47 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "main",
+      "program": "main.sol",
+      "status": 5,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "caller_requires",
+      "program": "caller_requires.sol",
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] legacy_refined_predicate_calls_helper/caller_requires.sol:27:12: requires contract was not satisfied\n"
+    },
+    {
+      "name": "refined_false",
+      "program": "refined_false.sol",
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-REFINEMENT-VIOLATION] legacy_refined_predicate_calls_helper/refined_false.sol:18:37: refined type predicate was not satisfied\n"
+    },
+    {
+      "name": "callee_requires",
+      "program": "callee_requires.sol",
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] legacy_refined_predicate_calls_helper/callee_requires.sol:8:12: requires contract was not satisfied\n"
+    },
+    {
+      "name": "callee_arithmetic",
+      "program": "callee_arithmetic.sol",
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] legacy_refined_predicate_calls_helper/callee_arithmetic.sol:4:12: integer division by zero\n"
+    },
+    {
+      "name": "callee_ensures",
+      "program": "callee_ensures.sol",
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] legacy_refined_predicate_calls_helper/callee_ensures.sol:9:11: ensures contract was not satisfied\n"
+    }
+  ]
+}

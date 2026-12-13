@@ -1,0 +1,19 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "satisfied",
+      "program": "satisfied.sol",
+      "status": 42,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "violated",
+      "program": "violated.sol",
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] legacy_require_else_panic/violated.sol:5:26: require fallback\n"
+    }
+  ]
+}

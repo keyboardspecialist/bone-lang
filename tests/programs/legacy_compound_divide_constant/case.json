@@ -1,0 +1,19 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "quotient",
+      "program": "quotient.sol",
+      "status": 4,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "by_zero",
+      "program": "by_zero.sol",
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] legacy_compound_divide_constant/by_zero.sol:6:5: integer division by zero\n"
+    }
+  ]
+}

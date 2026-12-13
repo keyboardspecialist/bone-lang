@@ -1,0 +1,26 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "divides",
+      "i64": [100, 4],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] legacy_panic_bare/main.sol:5:5: units must be positive\n"
+    },
+    {
+      "name": "zero_units",
+      "i64": [100, 0],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] legacy_panic_bare/main.sol:5:5: units must be positive\n"
+    },
+    {
+      "name": "zero_total",
+      "i64": [0, 4],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] legacy_panic_bare/main.sol:5:5: units must be positive\n"
+    }
+  ]
+}

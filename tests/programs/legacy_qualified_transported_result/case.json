@@ -1,0 +1,33 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "success",
+      "program": "success.sol",
+      "status": 42,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "failure",
+      "program": "failure.sol",
+      "status": 42,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "success_clause_false",
+      "program": "success_clause_false.sol",
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] legacy_qualified_transported_result/success_clause_false.sol:7:16: ensures contract was not satisfied\n"
+    },
+    {
+      "name": "body_divides_by_zero",
+      "program": "body_divides_by_zero.sol",
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] legacy_qualified_transported_result/body_divides_by_zero.sol:12:22: integer division by zero\n"
+    }
+  ]
+}

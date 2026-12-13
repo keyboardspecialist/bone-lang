@@ -1,0 +1,11 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "default",
+      "status": 1,
+      "stdout": "",
+      "stderr": "legacy_refined_cross_type_equality_rejected/main.sol:10:8: error[SOL-TYPE-002]: invalid operand types for binary operator\n"
+    }
+  ]
+}
