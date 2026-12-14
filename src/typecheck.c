@@ -4725,6 +4725,16 @@ static SolTraitMethodId sol_type_resolve_method(
 ) {
     *trait = SOL_AST_NONE;
     *implementation = SOL_AST_NONE;
+    if (receiver.kind == SOL_TYPE_SELF) {
+        /* Only a trait's own clauses see `Self` unreplaced: it is bounded by
+           that trait. */
+        if (receiver.definition >= checker->syntax->item_count
+            || checker->syntax->items[receiver.definition].kind != SOL_ITEM_TRAIT) {
+            return SOL_AST_NONE;
+        }
+        *trait = receiver.definition;
+        return sol_type_find_trait_method(checker, *trait, name);
+    }
     if (receiver.kind == SOL_TYPE_PARAMETER) {
         if (receiver.definition >= checker->hir->bound_resolution_count) return SOL_AST_NONE;
         SolResolution bound = checker->hir->bound_resolutions[receiver.definition];
@@ -11535,15 +11545,13 @@ bool sol_type_check(
         checker.current_definition = method->owner_item;
         checker.current_member = SOL_AST_NONE;
         checker.current_trait_method = method_id;
-        sol_type_contracts(
-            &checker,
-            method->first_contract,
-            sol_type_replace_self(
-                &checker,
-                sol_type_from_id(&checker, method->return_type_id),
-                checker.types->implementation_targets[method->owner_item]
-            )
-        );
+        /* A trait's clauses are typed once, with `Self` kept abstract. */
+        SolType result = sol_type_from_id(&checker, method->return_type_id);
+        if (syntax->items[method->owner_item].kind == SOL_ITEM_IMPLEMENTATION) {
+            result = sol_type_replace_self(&checker, result,
+                checker.types->implementation_targets[method->owner_item]);
+        }
+        sol_type_contracts(&checker, method->first_contract, result);
     }
     checker.current_trait_method = SOL_AST_NONE;
     /* Function bodies are checked first, so that the errors a function

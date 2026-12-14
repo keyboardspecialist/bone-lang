@@ -1089,6 +1089,11 @@ static SolWasmExpr finish_call(SolWasmFunction *function, SolWasmExpr call,
 static SolIrCallableId resolve_evidence(const SolWasmFunction *function,
     const SolIrDispatchEvidence *evidence) {
     if (!evidence->forwarded) return evidence->method;
+    /* `Self` in a trait's clauses: the implementation they are checked for. */
+    if (evidence->parameter == SOL_IR_NONE) {
+        return sol_ir_self_method(function->emitter->ir, function->instance->callable,
+            evidence->requirement);
+    }
     for (size_t index = 0; index < function->instance->evidence_count; ++index) {
         const SolWasmEvidence *known = &function->instance->evidence[index];
         if (known->binding == evidence->parameter
@@ -2242,24 +2247,41 @@ static SolWasmExpr lower_expression(SolWasmFunction *function, SolIrExpressionId
 
 /* Contracts and the function frame */
 
-/* Mirrors contract_owner_matches() in the interpreter. */
-static bool contract_owned(const SolWasmFunction *function,
-    const SolIrObligation *obligation) {
-    if (obligation->owner_kind == SOL_CONTRACT_OWNER_CAPABILITY_MEMBER
-        || obligation->owner_kind == SOL_CONTRACT_OWNER_TRAIT_METHOD) {
-        return obligation->owner == function->instance->callable;
-    }
-    return obligation->owner_kind == SOL_CONTRACT_OWNER_ITEM
-        && obligation->owner == function->callable->owner;
+/* The index-th obligation a call to this function checks, in checking order. */
+static const SolIrObligation *contract_at(const SolWasmFunction *function, size_t index) {
+    const SolIr *ir = function->emitter->ir;
+    return &ir->obligations[ir->obligation_ids[
+        ir->callables[function->instance->callable].contracts.offset + index]];
+}
+
+static size_t contract_count(const SolWasmFunction *function) {
+    return function->emitter->ir->callables[function->instance->callable].contracts.count;
 }
 
 static bool owns_ensures(const SolWasmFunction *function) {
-    const SolIr *ir = function->emitter->ir;
-    for (size_t index = 0; index < ir->obligation_count; ++index) {
-        if (ir->obligations[index].kind == SOL_CONTRACT_ENSURES
-            && contract_owned(function, &ir->obligations[index])) return true;
+    for (size_t index = 0; index < contract_count(function); ++index) {
+        if (contract_at(function, index)->kind == SOL_CONTRACT_ENSURES) return true;
     }
     return false;
+}
+
+/*
+ * A trait method's clauses read the trait method's own parameters: checked
+ * for an implementation method, they read the method's receiver and
+ * parameters by position, wherever those are held at this point.
+ */
+static void alias_requirement_inputs(SolWasmFunction *function) {
+    const SolIr *ir = function->emitter->ir;
+    const SolIrCallable *callable = function->callable;
+    if (callable->requirement == SOL_IR_NONE) return;
+    const SolIrCallable *requirement = &ir->callables[callable->requirement];
+    if (callable->receiver != SOL_IR_NONE && requirement->receiver != SOL_IR_NONE) {
+        function->local_slots[requirement->receiver] = function->local_slots[callable->receiver];
+    }
+    for (size_t index = 0; index < callable->parameters.count; ++index) {
+        function->local_slots[ir->roots[requirement->parameters.offset + index]]
+            = function->local_slots[ir->roots[callable->parameters.offset + index]];
+    }
 }
 
 /* One ensures clause, with `result` naming what the callable returned. */
@@ -2268,11 +2290,6 @@ static SolWasmExpr check_ensures(SolWasmFunction *function,
     function->contract_result = obligation->result_available ? result : SOL_WASM_NO_LOCAL;
     return check_predicate(function, obligation, SOL_INTERPRETER_ENSURE_VIOLATION,
         "ensures contract was not satisfied");
-}
-
-/* Whether the obligation is one of this callable's `fails` lines. */
-static bool fails_line(const SolWasmFunction *function, const SolIrObligation *obligation) {
-    return obligation->kind == SOL_CONTRACT_FAILS && contract_owned(function, obligation);
 }
 
 /*
@@ -2287,16 +2304,17 @@ static void lower_preconditions(SolWasmFunction *function, SolWasmExprList *list
     bool body) {
     const SolIr *ir = function->emitter->ir;
     BinaryenModuleRef module = module_of(function);
-    for (size_t index = 0; index < ir->obligation_count; ++index) {
-        const SolIrObligation *obligation = &ir->obligations[index];
-        if (obligation->kind == SOL_CONTRACT_REQUIRES && contract_owned(function, obligation)) {
+    alias_requirement_inputs(function);
+    for (size_t index = 0; index < contract_count(function); ++index) {
+        const SolIrObligation *obligation = contract_at(function, index);
+        if (obligation->kind == SOL_CONTRACT_REQUIRES) {
             push(function, list, check_predicate(function, obligation,
                 SOL_INTERPRETER_REQUIRE_VIOLATION, "requires contract was not satisfied"));
         }
     }
-    for (size_t index = 0; index < ir->obligation_count; ++index) {
-        const SolIrObligation *obligation = &ir->obligations[index];
-        if (!fails_line(function, obligation) || obligation->error == SOL_IR_NONE) continue;
+    for (size_t index = 0; index < contract_count(function); ++index) {
+        const SolIrObligation *obligation = contract_at(function, index);
+        if (obligation->kind != SOL_CONTRACT_FAILS || obligation->error == SOL_IR_NONE) continue;
         SolWasmExpr condition = truthy(function,
             lower_expression(function, obligation->predicate));
         SolWasmExprList raised = {0};
@@ -2308,24 +2326,25 @@ static void lower_preconditions(SolWasmFunction *function, SolWasmExprList *list
         push(function, list, BinaryenIf(module, condition,
             sequence(function, &raised, BinaryenTypeUnreachable()), NULL));
     }
-    for (size_t index = 0; index < ir->snapshot_count; ++index) {
-        const SolIrSnapshot *snapshot = &ir->snapshots[index];
-        const SolIrObligation *obligation = &ir->obligations[snapshot->obligation];
-        if (obligation->kind != SOL_CONTRACT_ENSURES
-            || !contract_owned(function, obligation)) continue;
-        SolWasmExpr value = lower_expression(function, snapshot->operand);
-        function->snapshot_slots[index] = new_local(function);
-        push(function, list, set(function, function->snapshot_slots[index], value));
+    for (size_t clause = 0; clause < contract_count(function); ++clause) {
+        const SolIrObligation *obligation = contract_at(function, clause);
+        if (obligation->kind != SOL_CONTRACT_ENSURES) continue;
+        for (size_t entry = 0; entry < obligation->snapshots.count; ++entry) {
+            size_t index = obligation->snapshots.offset + entry;
+            SolWasmExpr value = lower_expression(function, ir->snapshots[index].operand);
+            function->snapshot_slots[index] = new_local(function);
+            push(function, list, set(function, function->snapshot_slots[index], value));
+        }
     }
 }
 
 /* ensures, on every normal return. */
 static void lower_postconditions(SolWasmFunction *function, SolWasmExprList *list,
     BinaryenIndex result) {
-    const SolIr *ir = function->emitter->ir;
-    for (size_t index = 0; index < ir->obligation_count; ++index) {
-        const SolIrObligation *obligation = &ir->obligations[index];
-        if (obligation->kind == SOL_CONTRACT_ENSURES && contract_owned(function, obligation)) {
+    alias_requirement_inputs(function);
+    for (size_t index = 0; index < contract_count(function); ++index) {
+        const SolIrObligation *obligation = contract_at(function, index);
+        if (obligation->kind == SOL_CONTRACT_ENSURES) {
             push(function, list, check_ensures(function, obligation, result));
         }
     }
@@ -2344,9 +2363,9 @@ static void lower_failure_conditions(SolWasmFunction *function, SolWasmExprList 
     BinaryenIndex matched = SOL_WASM_NO_LOCAL;
     BinaryenIndex subject = SOL_WASM_NO_LOCAL;
     bool described = false;
-    for (size_t index = 0; index < ir->obligation_count; ++index) {
-        const SolIrObligation *obligation = &ir->obligations[index];
-        if (!fails_line(function, obligation)) continue;
+    for (size_t index = 0; index < contract_count(function); ++index) {
+        const SolIrObligation *obligation = contract_at(function, index);
+        if (obligation->kind != SOL_CONTRACT_FAILS) continue;
         described = true;
         if (obligation->error != SOL_IR_NONE) continue;
         if (obligation->pattern >= ir->pattern_count) {

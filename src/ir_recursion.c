@@ -214,6 +214,12 @@ static void collect(void *context, SolIrExpressionId id) {
                     add_edge(graph, candidate->method, id);
                     return;
                 }
+                /* `Self` in a trait's clauses: the implementation they are
+                   checked for. */
+                if (candidate->parameter == SOL_IR_NONE) {
+                    add_edge(graph, sol_ir_self_method(ir, graph->from, requirement), id);
+                    return;
+                }
                 break;
             }
             /* Through a type parameter: any implementation may run. */
@@ -234,23 +240,28 @@ static void collect(void *context, SolIrExpressionId id) {
     }
 }
 
-static SolIrCallableId obligation_callable(const SolIr *ir, const SolIrObligation *obligation) {
-    if (obligation->owner_kind == SOL_CONTRACT_OWNER_CAPABILITY_MEMBER
-        || obligation->owner_kind == SOL_CONTRACT_OWNER_TRAIT_METHOD) return obligation->owner;
-    if (obligation->owner_kind == SOL_CONTRACT_OWNER_ITEM
-        && obligation->owner < ir->definition_count) {
-        return ir->definitions[obligation->owner].callable;
-    }
-    return SOL_IR_NONE;
-}
-
 const SolIrObligation *sol_ir_callable_measure(const SolIr *ir, SolIrCallableId callable) {
-    for (size_t index = 0; index < ir->obligation_count; ++index) {
-        const SolIrObligation *obligation = &ir->obligations[index];
-        if (obligation->kind == SOL_CONTRACT_DECREASES
-            && obligation_callable(ir, obligation) == callable) return obligation;
+    SolIrSlice contracts = ir->callables[callable].contracts;
+    for (size_t index = 0; index < contracts.count; ++index) {
+        const SolIrObligation *obligation
+            = &ir->obligations[ir->obligation_ids[contracts.offset + index]];
+        if (obligation->kind == SOL_CONTRACT_DECREASES) return obligation;
     }
     return NULL;
+}
+
+SolIrCallableId sol_ir_self_method(const SolIr *ir, SolIrCallableId callable,
+    SolIrCallableId requirement) {
+    if (callable >= ir->callable_count
+        || ir->callables[callable].kind != SOL_IR_CALLABLE_TRAIT_IMPLEMENTATION) {
+        return SOL_IR_NONE;
+    }
+    SolIrSlice members = ir->definitions[ir->callables[callable].owner].members;
+    for (size_t index = 0; index < members.count; ++index) {
+        SolIrCallableId method = ir->members[members.offset + index].callable;
+        if (ir->callables[method].requirement == requirement) return method;
+    }
+    return SOL_IR_NONE;
 }
 
 static bool diverges(const SolIr *ir, const SolIrCallable *callable) {
@@ -509,9 +520,10 @@ bool sol_ir_check_recursion(SolIr *ir, SolDiagnostics *diagnostics) {
         graph.calls_value = false;
         walk(ir, ir->callables[callable].body, collect, &graph, 0);
         graph.in_contract = true;
-        for (size_t index = 0; index < ir->obligation_count; ++index) {
-            const SolIrObligation *obligation = &ir->obligations[index];
-            if (obligation_callable(ir, obligation) != callable) continue;
+        SolIrSlice contracts = ir->callables[callable].contracts;
+        for (size_t index = 0; index < contracts.count; ++index) {
+            const SolIrObligation *obligation
+                = &ir->obligations[ir->obligation_ids[contracts.offset + index]];
             walk(ir, obligation->predicate, collect, &graph, 0);
             walk(ir, obligation->error, collect, &graph, 0);
             for (size_t snapshot = 0; snapshot < obligation->snapshots.count; ++snapshot) {

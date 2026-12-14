@@ -328,10 +328,10 @@ occur and no longer exist.
 *Settled.*
 
 - The clauses are written in the order `effects`, `requires`, `ensures`,
-  `fails`, each at most once. Functions and capability operations with a body
-  may have a `fails` clause. Trait and implementation methods cannot declare
-  contracts at all, as before, so they declare `fails<E>` but no `fails`
-  clause.
+  `fails`, each at most once. Functions, capability operations with a body,
+  implementation methods and a trait's method declarations may have a `fails`
+  clause; a trait method's clause binds every implementation (specification,
+  Contracts on abstractions).
 - A line is an error pattern when it is exactly pattern-shaped (`true`,
   `false`, a parenthesized list, or a name optionally followed by one
   parenthesized or braced list) and is not followed by `when`. Every other

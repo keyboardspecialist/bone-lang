@@ -1118,21 +1118,52 @@ static void frame_release(Interpreter *interpreter, Frame *frame) {
     free(frame->binding_order);
 }
 
-static bool contract_owner_matches(const SolIr *ir,
-    const SolIrObligation *obligation, SolIrCallableId callable_id) {
+/* The index-th obligation a call to the callable checks, in checking order. */
+static const SolIrObligation *callable_contract(const SolIr *ir,
+    SolIrCallableId callable_id, size_t index) {
+    return &ir->obligations[ir->obligation_ids[
+        ir->callables[callable_id].contracts.offset + index]];
+}
+
+/*
+ * A trait method's clauses read the trait method's own parameters: when they
+ * are checked for an implementation method, those are bound to the method's
+ * receiver and parameters by position.
+ */
+static bool bind_requirement_inputs(Interpreter *interpreter, Frame *contract,
+    SolIrCallableId callable_id, SolSpan span) {
+    const SolIr *ir = interpreter->request->ir;
     const SolIrCallable *callable = &ir->callables[callable_id];
-    if (obligation->owner_kind == SOL_CONTRACT_OWNER_CAPABILITY_MEMBER
-        || obligation->owner_kind == SOL_CONTRACT_OWNER_TRAIT_METHOD) {
-        return obligation->owner == callable_id;
+    if (callable->requirement == SOL_IR_NONE) return true;
+    const SolIrCallable *requirement = &ir->callables[callable->requirement];
+    for (size_t index = 0; index <= callable->parameters.count; ++index) {
+        SolIrLocalId from = index == 0 ? callable->receiver
+            : ir->roots[callable->parameters.offset + index - 1];
+        SolIrLocalId to = index == 0 ? requirement->receiver
+            : ir->roots[requirement->parameters.offset + index - 1];
+        if (from >= ir->local_count || to >= ir->local_count || !contract->bound[from]) {
+            continue;
+        }
+        sol_interpreter_value_free(&contract->locals[to]);
+        contract->bound[to] = false;
+        if (!clone_runtime(interpreter, span, &contract->locals[to],
+            &contract->locals[from])) return false;
+        contract->bound[to] = true;
+        if (!contract->registered[to]) {
+            contract->registered[to] = true;
+            contract->binding_order[contract->binding_count++] = to;
+        }
+        contract->authority_roots[to] = contract->authority_roots[from];
+        contract->authority_known[to] = contract->authority_known[from];
     }
-    return obligation->owner_kind == SOL_CONTRACT_OWNER_ITEM
-        && obligation->owner == callable->owner;
+    return true;
 }
 
 static bool contract_frame_init(Interpreter *interpreter, Frame *contract,
-    const Frame *source, SolSpan span) {
+    const Frame *source, SolIrCallableId callable_id, SolSpan span) {
     const SolIr *ir = interpreter->request->ir;
     memset(contract, 0, sizeof(*contract));
+    contract->contract_callable = callable_id;
     contract->parent = source->parent;
     contract->type_arguments = source->type_arguments;
     contract->type_argument_count = source->type_argument_count;
@@ -1165,6 +1196,10 @@ static bool contract_frame_init(Interpreter *interpreter, Frame *contract,
             frame_release(interpreter, contract);
             return false;
         }
+    }
+    if (!bind_requirement_inputs(interpreter, contract, callable_id, span)) {
+        frame_release(interpreter, contract);
+        return false;
     }
     return true;
 }
@@ -1262,21 +1297,22 @@ static bool capture_contract_snapshots(Interpreter *interpreter, Frame *contract
     const SolIr *ir = interpreter->request->ir;
     Frame *saved = interpreter->frame;
     interpreter->frame = contract;
-    for (size_t index = 0; index < ir->snapshot_count; ++index) {
-        const SolIrSnapshot *snapshot = &ir->snapshots[index];
-        const SolIrObligation *obligation = &ir->obligations[snapshot->obligation];
-        if (obligation->kind != SOL_CONTRACT_ENSURES
-            || !contract_owner_matches(ir, obligation, callable_id)) continue;
-        contract->contract_obligation = obligation;
-        Flow value = evaluate(interpreter, snapshot->operand);
-        contract->contract_obligation = NULL;
-        if (value.kind != FLOW_VALUE) {
-            sol_interpreter_value_free(&value.value);
-            interpreter->frame = saved;
-            return false;
+    for (size_t clause = 0; clause < ir->callables[callable_id].contracts.count; ++clause) {
+        const SolIrObligation *obligation = callable_contract(ir, callable_id, clause);
+        if (obligation->kind != SOL_CONTRACT_ENSURES) continue;
+        for (size_t entry = 0; entry < obligation->snapshots.count; ++entry) {
+            size_t index = obligation->snapshots.offset + entry;
+            contract->contract_obligation = obligation;
+            Flow value = evaluate(interpreter, ir->snapshots[index].operand);
+            contract->contract_obligation = NULL;
+            if (value.kind != FLOW_VALUE) {
+                sol_interpreter_value_free(&value.value);
+                interpreter->frame = saved;
+                return false;
+            }
+            contract->contract_snapshots[index] = value.value;
+            contract->contract_snapshot_bound[index] = true;
         }
-        contract->contract_snapshots[index] = value.value;
-        contract->contract_snapshot_bound[index] = true;
     }
     interpreter->frame = saved;
     return true;
@@ -1298,10 +1334,9 @@ static bool evaluate_guards(Interpreter *interpreter, Frame *contract,
     SolIrCallableId callable_id, Flow *failure, bool *held) {
     const SolIr *ir = interpreter->request->ir;
     *held = false;
-    for (size_t index = 0; index < ir->obligation_count; ++index) {
-        const SolIrObligation *obligation = &ir->obligations[index];
-        if (obligation->kind != SOL_CONTRACT_FAILS || obligation->error == SOL_IR_NONE
-            || !contract_owner_matches(ir, obligation, callable_id)) continue;
+    for (size_t index = 0; index < ir->callables[callable_id].contracts.count; ++index) {
+        const SolIrObligation *obligation = callable_contract(ir, callable_id, index);
+        if (obligation->kind != SOL_CONTRACT_FAILS || obligation->error == SOL_IR_NONE) continue;
         bool satisfied = false;
         if (!evaluate_predicate(interpreter, contract, obligation, NULL, &satisfied)) {
             return false;
@@ -1337,10 +1372,9 @@ static bool check_fails_failed(Interpreter *interpreter,
     SolIrCallableId callable_id, const Flow *failure) {
     const SolIr *ir = interpreter->request->ir;
     bool described = false;
-    for (size_t index = 0; index < ir->obligation_count; ++index) {
-        const SolIrObligation *obligation = &ir->obligations[index];
-        if (obligation->kind != SOL_CONTRACT_FAILS
-            || !contract_owner_matches(ir, obligation, callable_id)) continue;
+    for (size_t index = 0; index < ir->callables[callable_id].contracts.count; ++index) {
+        const SolIrObligation *obligation = callable_contract(ir, callable_id, index);
+        if (obligation->kind != SOL_CONTRACT_FAILS) continue;
         described = true;
         if (obligation->pattern >= ir->pattern_count
             || ir->patterns[obligation->pattern].type != failure->error_type) continue;
@@ -1374,10 +1408,9 @@ static bool check_fails_failed(Interpreter *interpreter,
 static bool check_postconditions(Interpreter *interpreter, Frame *contract,
     SolIrCallableId callable_id, const SolInterpreterValue *result) {
     const SolIr *ir = interpreter->request->ir;
-    for (size_t index = 0; index < ir->obligation_count; ++index) {
-        const SolIrObligation *obligation = &ir->obligations[index];
-        if (obligation->kind != SOL_CONTRACT_ENSURES
-            || !contract_owner_matches(ir, obligation, callable_id)) continue;
+    for (size_t index = 0; index < ir->callables[callable_id].contracts.count; ++index) {
+        const SolIrObligation *obligation = callable_contract(ir, callable_id, index);
+        if (obligation->kind != SOL_CONTRACT_ENSURES) continue;
         if (!evaluate_contract(interpreter, contract, obligation,
             obligation->result_available ? result : NULL)) return false;
     }
@@ -1416,7 +1449,7 @@ static bool refresh_contract_writebacks(Interpreter *interpreter, Frame *contrac
             return false;
         }
     }
-    return true;
+    return bind_requirement_inputs(interpreter, contract, contract->contract_callable, span);
 }
 
 /*
@@ -1537,13 +1570,12 @@ static bool prepare_operation_contracts(Interpreter *interpreter,
     bool contract_ready = false;
     if (bound) {
         contract_ready = contract_frame_init(interpreter, contract,
-            operation_frame, span);
+            operation_frame, callable, span);
         bound = contract_ready;
     }
-    for (size_t index = 0; bound && index < ir->obligation_count; ++index) {
-        const SolIrObligation *obligation = &ir->obligations[index];
-        if (obligation->kind == SOL_CONTRACT_REQUIRES
-            && contract_owner_matches(ir, obligation, callable)) {
+    for (size_t index = 0; bound && index < operation->contracts.count; ++index) {
+        const SolIrObligation *obligation = callable_contract(ir, callable, index);
+        if (obligation->kind == SOL_CONTRACT_REQUIRES) {
             bound = evaluate_contract(interpreter, contract, obligation, NULL);
         }
     }
@@ -1735,11 +1767,18 @@ static const SolIrDispatchEvidence *resolve_parameter_evidence(
     return NULL;
 }
 
-static const SolIrDispatchEvidence *resolve_evidence(Interpreter *interpreter,
+/* The implementation method a method call's evidence selects, or SOL_IR_NONE. */
+static SolIrCallableId resolve_evidence(Interpreter *interpreter,
     const SolIrDispatchEvidence *candidate) {
-    if (!candidate->forwarded) return candidate;
-    return resolve_parameter_evidence(interpreter->frame, candidate->parameter,
-        candidate->trait, candidate->requirement);
+    if (!candidate->forwarded) return candidate->method;
+    /* `Self` in a trait's clauses: the implementation they are checked for. */
+    if (candidate->parameter == SOL_IR_NONE) {
+        return sol_ir_self_method(interpreter->request->ir,
+            interpreter->frame->contract_callable, candidate->requirement);
+    }
+    const SolIrDispatchEvidence *selected = resolve_parameter_evidence(interpreter->frame,
+        candidate->parameter, candidate->trait, candidate->requirement);
+    return selected == NULL ? SOL_IR_NONE : selected->method;
 }
 
 static bool evidence_domain_valid(const SolIr *ir,
@@ -1997,12 +2036,12 @@ static Flow invoke(Interpreter *interpreter, SolIrCallableId callable_id,
     Frame contract;
     bool contract_ready = false;
     if (bound) {
-        contract_ready = contract_frame_init(interpreter, &contract, &frame, span);
+        contract_ready = contract_frame_init(interpreter, &contract, &frame,
+            callable_id, span);
         bound = contract_ready;
-        for (size_t index = 0; bound && index < ir->obligation_count; ++index) {
-            const SolIrObligation *obligation = &ir->obligations[index];
-            if (obligation->kind == SOL_CONTRACT_REQUIRES
-                && contract_owner_matches(ir, obligation, callable_id)) {
+        for (size_t index = 0; bound && index < callable->contracts.count; ++index) {
+            const SolIrObligation *obligation = callable_contract(ir, callable_id, index);
+            if (obligation->kind == SOL_CONTRACT_REQUIRES) {
                 bound = evaluate_contract(interpreter, &contract, obligation, NULL);
             }
         }
@@ -2391,7 +2430,7 @@ static Flow evaluate_call(Interpreter *interpreter,
             break;
             }
         case SOL_IR_CALL_METHOD: {
-            const SolIrDispatchEvidence *selected = NULL;
+            SolIrCallableId selected = SOL_IR_NONE;
             for (size_t index = 0; index < expression->as.call.evidence.count; ++index) {
                 const SolIrDispatchEvidence *candidate = &ir->evidence[
                     expression->as.call.evidence.offset + index
@@ -2401,10 +2440,10 @@ static Flow evaluate_call(Interpreter *interpreter,
                     break;
                 }
             }
-            if (selected == NULL) sol_interpreter_fail(interpreter,
+            if (selected == SOL_IR_NONE) sol_interpreter_fail(interpreter,
                 SOL_INTERPRETER_TYPE_INVARIANT, expression->span,
                 "method invocation evidence is unavailable");
-            else output = invoke(interpreter, selected->method, &receiver.value,
+            else output = invoke(interpreter, selected, &receiver.value,
                 arguments, count, NULL, 0, NULL, 0,
                 expression->as.call.receiver_access == SOL_ACCESS_EXCLUSIVE
                     ? &receiver_writeback : NULL,

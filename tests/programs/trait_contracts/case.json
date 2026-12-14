@@ -1,0 +1,68 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "trait_clauses_hold",
+      "args": ["1", "5", "2"],
+      "status": 0,
+      "stdout": "3\n",
+      "stderr": ""
+    },
+    {
+      "name": "trait_fails_guard",
+      "args": ["1", "0", "1"],
+      "status": 0,
+      "stdout": "-1\n",
+      "stderr": ""
+    },
+    {
+      "name": "trait_fails_pattern",
+      "args": ["1", "2", "5"],
+      "status": 0,
+      "stdout": "-2\n",
+      "stderr": ""
+    },
+    {
+      "name": "trait_requires_violated",
+      "args": ["1", "5", "0"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] trait_contracts/main.sol:34:16: requires contract was not satisfied\n"
+    },
+    {
+      "name": "generic_call_trait_ensures_violated_first",
+      "args": ["2", "5", "2"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] trait_contracts/main.sol:35:15: ensures contract was not satisfied\n"
+    },
+    {
+      "name": "direct_call_trait_ensures_violated",
+      "args": ["3", "-1", "0"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] trait_contracts/main.sol:31:15: ensures contract was not satisfied\n"
+    },
+    {
+      "name": "implementation_ensures_violated",
+      "args": ["4", "2", "3"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] trait_contracts/main.sol:72:15: ensures contract was not satisfied\n"
+    },
+    {
+      "name": "trait_fails_pattern_violated",
+      "args": ["4", "2", "200"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-FAILS-VIOLATION] trait_contracts/main.sol:74:27: fails contract was not satisfied: the function failed with an error that no line of its fails clause allows\n"
+    },
+    {
+      "name": "implementation_clauses_hold",
+      "args": ["4", "5", "2"],
+      "status": 0,
+      "stdout": "3\n",
+      "stderr": ""
+    }
+  ]
+}

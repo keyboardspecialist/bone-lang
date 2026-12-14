@@ -9,7 +9,7 @@ trait Priced {
     function price(self: Self, quantity: Int64) -> Int64 effects { fails<Problem> }
 }
 
-// A method with every kind of clause a function takes.
+// A method with every kind of clause an implementation method takes.
 record Item {
     cents: Int64,
     limit: Int64,
@@ -17,7 +17,6 @@ record Item {
 
 implementation Priced for Item {
     function price(self: Self, quantity: Int64) -> Int64 effects { fails<Problem> }
-    requires { self.cents >= 0 }
     ensures { result == self.cents * old(quantity) }
     fails {
         Problem.negative when quantity < 0
@@ -82,11 +81,6 @@ implementation Counter for Stall {
 function priced(mode: Int64, n: Int64) -> Int64 effects { pure } {
     let outcome = if mode == 1 {
         try total(Item { cents = 3, limit = 10 }, n) recover {
-            negative => 0 - 1
-            too_large => 0 - 2
-        }
-    } else if mode == 2 {
-        try total(Item { cents = 0 - 3, limit = 10 }, n) recover {
             negative => 0 - 1
             too_large => 0 - 2
         }

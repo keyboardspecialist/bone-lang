@@ -1343,7 +1343,7 @@ test "an unknown item is passed on" {
 - A guard's condition and error are pure (@purity), read the state `requires` sees, and MUST NOT use `old(…)` or `result` (`SOL-PARSE-017`) or call anything that can fail (`SOL-FAIL-008`). The condition MUST have type `Bool`.
 - When a `fails` block is present, every error the body raises, by `fail` or by a propagating `try`, MUST match one of its pattern lines. A guard's own error needs no pattern line and is never checked against them, so a block with only guards forbids the body to fail.
 - A block needs at least one line (`SOL-PARSE-017`). Lines are separated by a newline or a comma; a new line that has a `when` starts the next guard even when it begins with `(` or `-`.
-- Every declaration with a body may have a `fails` block: a function, a capability operation with a body, and an implementation method (@abstraction-contracts). A trait's method declarations take no clauses yet.
+- Every declaration with a body may have a `fails` block: a function, a capability operation with a body, and an implementation method; so may a trait's method declaration, binding every implementation (@abstraction-contracts).
 
 *Checking.* On every call the order is: `requires`; then the guards in written order, each condition and, if it holds, that guard's error; then the `old(…)` snapshots; then the body; then `ensures`. The first guard whose condition holds makes the function fail with its error: later guards are not evaluated, so a condition may rely on every earlier one being false, and no snapshot is taken, the body does not run, `ensures` is not checked and nothing is written back to `inout` arguments. A runtime error while evaluating a guard (a division by zero, overflow, a violated refinement while building the error) is that runtime error, on entry. When the body fails, `ensures` is skipped, nothing is written back, and the error is checked against the pattern lines. An error no line allows is a defect, not a failure: it cannot be recovered. It is reported with code `SOL-RUNTIME-FAILS-VIOLATION` and the message `fails contract was not satisfied: the function failed with an error that no line of its fails clause allows`, at the place the error was raised: the `fail` statement, or, for an error that came in through a `try`, the `fail` statement or guard line in the callee that raised it.
 
@@ -1493,9 +1493,54 @@ There is no mode in which accepted clauses are skipped. Loop clauses are checked
 
 == Contracts on abstractions <abstraction-contracts>
 
-Every declaration with a body takes the same clauses as a top-level function, `requires`, `ensures`, `fails` and `decreases`, and they are checked the same way, in both back ends: a capability operation with a body, and a method of an `implementation`. A method's clauses are checked whichever way it is called, directly or through a generic call such as `item.price()` that reaches it. An operation the host provides has no body: it takes `requires`, `ensures` and `fails`, and no `decreases` (`SOL-PARSE-019`).
+Every declaration with a body takes the clauses a top-level function takes, `requires`, `ensures`, `fails` and `decreases`, and they are checked the same way, in both back ends: a capability operation with a body, and a method of an `implementation`. The one exception is `requires` on an implementation method (below). A method's clauses are checked whichever way it is called, directly or through a generic call such as `item.price()` that reaches it. An operation the host provides has no body: it takes `requires`, `ensures` and `fails`, and no `decreases` (`SOL-PARSE-019`).
 
-A trait's method declarations take no clauses yet (`SOL-PARSE-019`). Agreed with the owner and planned next: a trait method's clauses are a contract that binds every implementation, checked on entry to and exit from whichever implementation a call reaches; an implementation may add `ensures`, `fails` lines and `decreases`, but not `requires`, since a caller that sees only the trait cannot know about an extra requirement. Until then an implementation method's own `requires` is its whole precondition. Contracts on capability-interface operations come with capability interfaces.
+*Trait methods.* A trait's method declaration takes `requires`, `ensures` and `fails`. They are the contract of every implementation of that method: a reader of the trait knows what any implementation does without opening one. A declaration has no body, so it takes no `decreases` (`SOL-PARSE-019`); a measure belongs to an implementation.
+
+- *Typing.* A trait's clauses are typed once, against the trait's declaration: its parameters, its result for `result`, and `Self` kept abstract. `Self` is bounded by the trait, so a clause may call the trait's methods on a value of type `Self`, as in `self.count()`; it cannot use what only some implementing types have, such as a field. A `Self` value cannot yet be passed to a generic function (`SOL-TYPE-022`).
+- *Checking.* The clauses are checked at whichever implementation a call reaches, directly or through a generic call: on entry the trait's `requires`, then its `fails` guards, then the implementation's guards; on a normal return the trait's `ensures`, then the implementation's; on a failure the error must match a pattern line of the trait or of the implementation, when either has one. The trait's parameters stand for the implementation's by position, whatever the implementation names them, and a call on `Self` in a clause reaches the same implementation's method.
+- *Implementations.* An implementation method may add `ensures`, `fails` lines and `decreases`, which a caller that knows the concrete type can rely on. It may not declare `requires` (`SOL-PARSE-019`): a caller that sees only the trait cannot know about an extra requirement, so the trait's `requires` is the whole precondition of every implementation.
+
+#listing([A trait's contract, checked at every implementation; the implementation names its parameter differently and adds a postcondition.], ```sol
+module stock
+
+enum Problem {
+    empty,
+    too_large,
+}
+
+trait Stock {
+    function count(self: Self) -> Int64 effects { pure }
+    ensures { result >= 0 }
+
+    function take(self: Self, amount: Int64) -> Int64 effects { fails<Problem> }
+    requires { amount > 0 }
+    ensures { result == self.count() - amount }
+    fails {
+        Problem.empty when self.count() == 0
+        too_large
+    }
+}
+
+record Shelf {
+    items: Int64,
+}
+
+implementation Stock for Shelf {
+    function count(self: Self) -> Int64 effects { pure } {
+        return self.items
+    }
+
+    function take(self: Self, n: Int64) -> Int64 effects { fails<Problem> }
+    ensures { result >= 0 }
+    {
+        if n > self.items { fail Problem.too_large }
+        return self.items - n
+    }
+}
+```)
+
+Contracts on capability-interface operations come with capability interfaces.
 
 == Quantifiers <quantifiers>
 
@@ -1709,7 +1754,7 @@ None of these has settled syntax.
   ([Runtime checking in both back ends, always on], [Implemented]),
   ([Contracts on capability operations], [Implemented]),
   ([Contracts, including `decreases`, on implementation methods and capability operations with a body], [Implemented]),
-  ([Contracts on trait method declarations, binding every implementation], [Planned (agreed)]),
+  ([Contracts on trait method declarations, binding every implementation], [Implemented]),
   ([Contracts on capability-interface operations], [Planned]),
   ([`invariant`, `decreases`, checked at run time in both back ends], [Implemented]),
   ([Measures for recursion, checked at run time in both back ends], [Implemented]),
@@ -2358,7 +2403,7 @@ binary_op       := "||" | "&&" | "==" | "!=" | "<" | "<=" | ">" | ">="
                  | "+" | "-" | "*" | "/" | "%"
 ```
 
-Notes. Clauses appear in the order `authority`, `effects`, `requires`, `ensures`, `fails`, each at most once; capability operations and implementation methods may carry `requires`, `ensures` and `fails`, and with a body `decreases`; the method declarations of a trait may not. `try` binds to the call alone, so `try f(x) == 5` compares the call's result. The patterns of a `recover` arm or a `fails` line may also be a bare type name. A `fails` line is a `pattern` when it has that shape and no `when`, and otherwise a guard; in a guard the first expression is the error. In a `recover` arm, `NAME ":" type` binds a whole value of that type and `"(" ")"` names the unit type; either, or a bare type name, is the success arm when the type is the call's result type (Chapter 7). `result` is valid only in `ensures`, and `old` only in `ensures`. `in`, `all`, `any`, `count` and `sum` are contextual words: they are read as written above only in the header of a `for` loop or a quantifier and are otherwise identifiers. `..` is valid only in a `source` and binds more loosely than every other operator. The `[` of an index is on the same line as the expression before it; a `[` that begins a line starts a literal. `@intrinsic`, a `type` without `=` and a function without a body are accepted only in the prelude. In an expression, `<…>` is read as type arguments only directly after a name or field and only when it closes before `(`, `.` or `{`; otherwise `<` is a comparison. A payloadless variant inside another pattern is written `name()`. As an expression, `if` requires `else`. A zero-arm `match` is valid only on an enum with no variants. A test's expression is usually a block.
+Notes. Clauses appear in the order `authority`, `effects`, `requires`, `ensures`, `fails`, each at most once; capability operations and the method declarations of a trait may carry `requires`, `ensures` and `fails`, a capability operation with a body also `decreases`, and an implementation method `ensures`, `fails` and `decreases` but not `requires`. `try` binds to the call alone, so `try f(x) == 5` compares the call's result. The patterns of a `recover` arm or a `fails` line may also be a bare type name. A `fails` line is a `pattern` when it has that shape and no `when`, and otherwise a guard; in a guard the first expression is the error. In a `recover` arm, `NAME ":" type` binds a whole value of that type and `"(" ")"` names the unit type; either, or a bare type name, is the success arm when the type is the call's result type (Chapter 7). `result` is valid only in `ensures`, and `old` only in `ensures`. `in`, `all`, `any`, `count` and `sum` are contextual words: they are read as written above only in the header of a `for` loop or a quantifier and are otherwise identifiers. `..` is valid only in a `source` and binds more loosely than every other operator. The `[` of an index is on the same line as the expression before it; a `[` that begins a line starts a literal. `@intrinsic`, a `type` without `=` and a function without a body are accepted only in the prelude. In an expression, `<…>` is read as type arguments only directly after a name or field and only when it closes before `(`, `.` or `{`; otherwise `<` is a comparison. A payloadless variant inside another pattern is written `name()`. As an expression, `if` requires `else`. A zero-arm `match` is valid only on an enum with no variants. A test's expression is usually a block.
 
 = Not part of Sol <not-part>
 
