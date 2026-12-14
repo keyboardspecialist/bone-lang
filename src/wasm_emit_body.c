@@ -1855,13 +1855,73 @@ static SolWasmExpr lower_fail(SolWasmFunction *function, const SolIrStatement *s
 
 /* Statements */
 
+/*
+ * The clauses of a `while` or `loop`, as the interpreter checks them: the
+ * invariants at the head of the loop, on entry and after every iteration
+ * that goes round again; the measure each time the body begins, which, when
+ * the body begins again, must have been non-negative the last time and be
+ * smaller now. `previous` holds the measure when the body last began, and
+ * `begun` is 1 once it has.
+ */
+static void check_loop_invariants(SolWasmFunction *function, const SolIrStatement *statement,
+    SolWasmExprList *list) {
+    const SolIr *ir = function->emitter->ir;
+    for (size_t index = 0; index < statement->loop_obligations.count; ++index) {
+        const SolIrLoopObligation *obligation
+            = &ir->loop_obligations[statement->loop_obligations.offset + index];
+        if (obligation->kind != SOL_LOOP_OBLIGATION_INVARIANT_ENTRY) continue;
+        push(function, list, BinaryenIf(module_of(function),
+            negated(function, truthy(function, lower_expression(function, obligation->expression))),
+            fail(function, SOL_INTERPRETER_LOOP_INVARIANT_VIOLATION, obligation->span,
+                "loop invariant was not satisfied"),
+            NULL));
+    }
+}
+
+static void check_loop_measure(SolWasmFunction *function, const SolIrStatement *statement,
+    BinaryenIndex previous, BinaryenIndex begun, SolWasmExprList *list) {
+    const SolIr *ir = function->emitter->ir;
+    BinaryenModuleRef module = module_of(function);
+    for (size_t index = 0; index < statement->loop_obligations.count; ++index) {
+        const SolIrLoopObligation *obligation
+            = &ir->loop_obligations[statement->loop_obligations.offset + index];
+        if (obligation->kind != SOL_LOOP_OBLIGATION_DECREASES_NONNEGATIVE) continue;
+        BinaryenIndex measure = new_local(function);
+        push(function, list, set(function, measure,
+            lower_expression(function, obligation->expression)));
+        SolWasmExpr again = BinaryenUnary(module, BinaryenEqZInt32(),
+            BinaryenUnary(module, BinaryenEqZInt64(), get(function, begun)));
+        push(function, list, BinaryenIf(module,
+            BinaryenBinary(module, BinaryenAndInt32(), again,
+                BinaryenBinary(module, BinaryenLtSInt64(), get(function, previous),
+                    constant(function, 0))),
+            fail(function, SOL_INTERPRETER_LOOP_MEASURE_VIOLATION, obligation->span,
+                "decreases measure was negative"),
+            NULL));
+        again = BinaryenUnary(module, BinaryenEqZInt32(),
+            BinaryenUnary(module, BinaryenEqZInt64(), get(function, begun)));
+        push(function, list, BinaryenIf(module,
+            BinaryenBinary(module, BinaryenAndInt32(), again,
+                BinaryenBinary(module, BinaryenGeSInt64(), get(function, measure),
+                    get(function, previous))),
+            fail(function, SOL_INTERPRETER_LOOP_MEASURE_VIOLATION, obligation->span,
+                "decreases measure did not get smaller"),
+            NULL));
+        push(function, list, set(function, previous, get(function, measure)));
+        push(function, list, set(function, begun, constant(function, 1)));
+    }
+}
+
 static SolWasmExpr lower_loop(SolWasmFunction *function, const SolIrStatement *statement) {
     BinaryenModuleRef module = module_of(function);
     SolWasmLoop loop = {.outer = function->loop, .handler = function->handler};
     label(function, "break", loop.break_label, sizeof(loop.break_label));
     label(function, "continue", loop.continue_label, sizeof(loop.continue_label));
+    BinaryenIndex previous = new_local(function);
+    BinaryenIndex begun = new_local(function);
     function->loop = &loop;
     SolWasmExprList body = {0};
+    check_loop_invariants(function, statement, &body);
     /* `break`/`continue` inside the condition target this loop too. */
     if (statement->kind == SOL_IR_STATEMENT_WHILE) {
         push(function, &body, BinaryenBreak(module, loop.break_label,
@@ -1869,13 +1929,17 @@ static SolWasmExpr lower_loop(SolWasmFunction *function, const SolIrStatement *s
                 truthy(function, lower_expression(function, statement->condition))),
             NULL));
     }
+    check_loop_measure(function, statement, previous, begun, &body);
     push(function, &body, BinaryenDrop(module,
         lower_expression(function, statement->expression)));
     push(function, &body, BinaryenBreak(module, loop.continue_label, NULL, NULL));
     function->loop = loop.outer;
-    SolWasmExpr repeat = BinaryenLoop(module, loop.continue_label,
-        sequence(function, &body, BinaryenTypeNone()));
-    return BinaryenBlock(module, loop.break_label, &repeat, 1, BinaryenTypeNone());
+    SolWasmExpr parts[2] = {
+        set(function, begun, constant(function, 0)),
+        BinaryenLoop(module, loop.continue_label, sequence(function, &body, BinaryenTypeNone())),
+    };
+    SolWasmExpr inside = BinaryenBlock(module, NULL, parts, 2, BinaryenTypeNone());
+    return BinaryenBlock(module, loop.break_label, &inside, 1, BinaryenTypeNone());
 }
 
 /*

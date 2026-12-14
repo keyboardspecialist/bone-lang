@@ -128,6 +128,11 @@ typedef enum {
     SOL_INTERPRETER_INDEX_OUT_OF_RANGE,
     /* `map[key]` read for a key the map has no entry for. */
     SOL_INTERPRETER_KEY_NOT_FOUND,
+    /* A loop's `invariant` did not hold at the head of the loop. */
+    SOL_INTERPRETER_LOOP_INVARIANT_VIOLATION,
+    /* A loop's `decreases` measure was negative, or no smaller than when
+       the body last began. */
+    SOL_INTERPRETER_LOOP_MEASURE_VIOLATION,
 } SolInterpreterCode;
 
 #define SOL_INTERPRETER_DIAGNOSTIC_FILE_CAPACITY 512

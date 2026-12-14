@@ -364,8 +364,11 @@ Contracts follow the interpreter: `requires` is checked on entry, then the
 guards of a `fails` clause are tried in written order (a guard that holds
 fails the call at once), `old(...)` snapshots are captured after that,
 `ensures` is checked on every normal exit, and a refined type's predicate is
-checked at construction.
-`invariant` and `decreases` are not executed. The interpreter evaluates
+checked at construction. A loop's `invariant` is checked at the top of the
+Wasm `loop`, before a `while` condition, so on entry and after every
+iteration; its `decreases` measure is evaluated after the condition, into a
+local that keeps the value from the body's previous run, with a second local
+saying whether there was one. The interpreter evaluates
 contracts against a copy of the arguments taken on entry (refreshed for `inout`
 parameters after the body); the function keeps entry copies of its other
 parameters for its `ensures` clauses to the same effect.

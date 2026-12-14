@@ -26,13 +26,13 @@ order of work.
 | Generics over data, traits, copyable function values | yes | yes (monomorphized) |
 | Capabilities, effect rows, capability wrappers | yes | yes |
 | Contracts: `requires`, `ensures`, `old`, `fails` guards (`error when condition`, checked on entry) and error patterns, refinement predicates, contracts on capability operations, checked at run time | yes | yes |
-| `invariant` and `decreases` | declared, not checked | declared, not checked |
+| `invariant` and `decreases` on `while` and `loop`, checked at run time | yes | yes |
 | Hosting: console output, program arguments, `--config` values, `--i64` entry values | yes | yes |
 | Authored tests | `sol test` | `sol test --wasm` |
 | Build artifact | none | `sol build` writes a module; ABI in [wasm-backend.md](wasm-backend.md) |
 | Optimization | none | `-O` on `sol build`, `sol run --wasm` and `sol test --wasm` runs Binaryen's optimizer; same behavior |
 
-Planned: capability interfaces, checking `invariant` and `decreases`.
+Planned: capability interfaces, a measure for recursion.
 
 Not implemented, and left out of the data layer
 ([data-layer.md](data-layer.md), "Not in this step"): text slicing,

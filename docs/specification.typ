@@ -1494,7 +1494,7 @@ Contracts are always checked at run time, in the interpreter and in WebAssembly,
 + A refined type's predicate is evaluated at every construction.
 + The same applies around every capability operation, whether its body is Sol code or the host serves it.
 
-There is no mode in which accepted clauses are skipped. The one gap today is loop clauses (@loops), which are accepted but not yet checked.
+There is no mode in which accepted clauses are skipped. Loop clauses are checked as @loops describes.
 
 == Contracts on abstractions
 
@@ -1602,6 +1602,13 @@ test "insert keeps the list sorted" insert([1, 3, 5], 4) == [1, 3, 4, 5]
 
 A `for` loop always ends and takes no clauses (@for). A `while` or `loop` may carry an `invariant { … }` clause, a list of conditions that hold on entry to the loop and after every iteration, followed by a `decreases { e }` clause, an `Int64` measure that is non-negative and strictly smaller after every iteration. A loop that can repeat MUST have `decreases` unless its function declares `diverge`.
 
+Both clauses are checked at run time, in both back ends:
+
+- The invariant's conditions are evaluated in order at the head of the loop: on entry, before a `while` condition is first evaluated, and each time an iteration ends and the loop goes round again. A false one stops the program with `SOL-RUNTIME-INVARIANT-VIOLATION` and the message `loop invariant was not satisfied`, located at that condition. A loop that ends by `break`, `return` or a failure is not checked again on the way out.
+- The measure is evaluated each time the body is about to run, after a `while` condition that holds. When the body runs again, the measure must have been non-negative when the body last began, and must be smaller now. Otherwise the program stops with `SOL-RUNTIME-DECREASES-VIOLATION` and the message `decreases measure was negative` or `decreases measure did not get smaller`, located at the measure. A run of the body that ends the loop is not held to the bound: `loop decreases { limit - index } { if index >= limit { break } … }` may begin its last run with a negative measure, because no run follows it.
+
+Together the two rules make a loop that passes its checks terminate: the measures at the start of every run but the last form a strictly decreasing sequence of non-negative integers. A runtime error while evaluating a clause, such as a division by zero, is that runtime error.
+
 #listing([A loop with an invariant and a measure.], ```sol
 module sums
 
@@ -1621,7 +1628,7 @@ ensures { result >= 0 }
 }
 ```)
 
-#status("PLANNED", [Both clauses are parsed and type-checked, but neither is checked at run time yet, and recursion needs no measure, so the absence of `diverge` is not yet enforced for recursive functions. Checking both clauses at run time in both back ends, and requiring a measure for recursion, are planned. Until then the contract view reports these clauses as unchecked.])
+#status("PLANNED", [Recursion needs no measure yet, so the absence of `diverge` is not yet enforced for recursive functions. A measure for recursion is planned; its syntax is not settled.])
 
 == Tests <tests>
 
@@ -1643,8 +1650,8 @@ None of these has settled syntax.
   ([Runtime checking in both back ends, always on], [Implemented]),
   ([Contracts on capability operations], [Implemented]),
   ([Contracts on trait and interface members], [Planned]),
-  ([`invariant`, `decreases` accepted and typed], [Implemented]),
-  ([Checking `invariant` and `decreases`; measures for recursion], [Planned]),
+  ([`invariant`, `decreases`, checked at run time in both back ends], [Implemented]),
+  ([Measures for recursion], [Planned]),
   ([`test` declarations, `sol test`], [Implemented]),
   ([Quantifiers `all`, `any`, `count`, `sum` in contracts and code], [Implemented]),
   ([Evidence status, contract-driven testing], [Planned]),
@@ -1832,7 +1839,7 @@ sol run [--wasm [-O]] --i64=VALUE [--i64=VALUE] <file.sol|package>
 
 == Runtime errors <runtime-errors>
 
-A defect (@defects) or an exhausted limit stops the run: nothing is caught, unwound into user code or retried. `sol run` prints the error, with its code and `file:line:column`, to standard error and exits with status 1. Codes include precondition, postcondition, `fails` and refinement violations, `panic`, overflow, division by zero, an index out of range (`SOL-RUNTIME-INDEX-OUT-OF-RANGE`), a missing map key (`SOL-RUNTIME-KEY-NOT-FOUND`), an unmatched case, reaching `unreachable`, and each exhausted limit. A failure that reaches the host is reported the same way (@unhandled).
+A defect (@defects) or an exhausted limit stops the run: nothing is caught, unwound into user code or retried. `sol run` prints the error, with its code and `file:line:column`, to standard error and exits with status 1. Codes include precondition, postcondition, `fails`, refinement, loop invariant and loop measure violations, `panic`, overflow, division by zero, an index out of range (`SOL-RUNTIME-INDEX-OUT-OF-RANGE`), a missing map key (`SOL-RUNTIME-KEY-NOT-FOUND`), an unmatched case, reaching `unreachable`, and each exhausted limit. A failure that reaches the host is reported the same way (@unhandled).
 
 == WebAssembly <wasm>
 
@@ -2344,6 +2351,17 @@ Failure as an effect has its own family of codes:
     ([`SOL-RESOLVE-013`], [A module named `sol.prelude`.]),
     ([`SOL-RUNTIME-FAILS-VIOLATION`], [The body failed with an error no line of the `fails` block allows (runtime).]),
     ([`SOL-RUNTIME-UNHANDLED-FAILURE`], [A failure reached the host (runtime).]),
+  ),
+)
+
+Loop clauses (@loops) have these runtime codes:
+
+#spec-table(
+  (1.25fr, 2.6fr),
+  ([Code], [Meaning]),
+  (
+    ([`SOL-RUNTIME-INVARIANT-VIOLATION`], [A condition of a loop's `invariant` was false at the head of the loop (runtime).]),
+    ([`SOL-RUNTIME-DECREASES-VIOLATION`], [A loop's `decreases` measure was negative, or no smaller, when the body ran again (runtime).]),
   ),
 )
 

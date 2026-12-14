@@ -2054,8 +2054,6 @@ static void test_loop_execution_and_cleanup(void) {
     Compilation compilation;
     bool compiled = compile(&compilation,
         "module loop_runtime\n"
-        "function proof_bool() -> Bool { return false }\n"
-        "function proof_int() -> Int64 { return 1 }\n"
         "function count() -> Int64 { var n = 0 while n < 4 decreases { 4 - n } "
             "{ n += 1 } return n }\n"
         "function continued() -> Int64 { var n = 0 var total = 0 while n < 4 "
@@ -2080,11 +2078,12 @@ static void test_loop_execution_and_cleanup(void) {
         "function declarations() -> Int64 { var n = 0 while n < 3 "
             "decreases { 3 - n } { "
             "var item: Int64 = n item += 1 n += 1 } return n }\n"
-        "function erased_proofs() -> Int64 { var n = 0 while n < 1 "
-            "invariant { false && proof_bool() } "
-            "decreases { 1 / 0 + proof_int() } { n += 1 } return n }\n"
-        "function plain_loop() -> Int64 { var n = 0 while n < 1 "
-            "invariant { true } decreases { 1 } { n += 1 } return n }\n"
+        "function broken_invariant() -> Int64 { var n = 0 while n < 3 "
+            "invariant { n < 2 } decreases { 3 - n } { n += 1 } return n }\n"
+        "function stalled_measure() -> Int64 { var n = 0 while n < 3 "
+            "decreases { 3 } { n += 1 } return n }\n"
+        "function clause_error() -> Int64 { var n = 0 while n < 1 "
+            "decreases { 1 / n } { n += 1 } return n }\n"
         "function endless() -> () effects { diverge } { loop {} }\n");
     CHECK(compiled);
     if (!compiled) {
@@ -2145,20 +2144,17 @@ static void test_loop_execution_and_cleanup(void) {
     CHECK(result.diagnostic.code == SOL_INTERPRETER_DIVISION_BY_ZERO);
     sol_interpreter_result_free(&result);
 
-    CHECK(run(&compilation.ir, "plain_loop", NULL, 0,
-        (SolInterpreterLimits){0},
-        NULL, NULL, &result));
-    size_t plain_steps = result.used.steps;
-    size_t plain_host_calls = result.used.host_calls;
-    sol_interpreter_result_free(&result);
-    CHECK(run(&compilation.ir, "erased_proofs", NULL, 0,
-        (SolInterpreterLimits){0},
-        NULL, NULL, &result));
-    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64
-        && result.value.as.integer == 1);
-    CHECK(result.used.steps == plain_steps);
-    CHECK(result.used.host_calls == plain_host_calls);
-    sol_interpreter_result_free(&result);
+    const struct { const char *name; SolInterpreterCode code; } clauses[] = {
+        {"broken_invariant", SOL_INTERPRETER_LOOP_INVARIANT_VIOLATION},
+        {"stalled_measure", SOL_INTERPRETER_LOOP_MEASURE_VIOLATION},
+        {"clause_error", SOL_INTERPRETER_DIVISION_BY_ZERO},
+    };
+    for (size_t index = 0; index < sizeof(clauses) / sizeof(clauses[0]); ++index) {
+        CHECK(!run(&compilation.ir, clauses[index].name, NULL, 0,
+            (SolInterpreterLimits){0}, NULL, NULL, &result));
+        CHECK(result.diagnostic.code == clauses[index].code);
+        sol_interpreter_result_free(&result);
+    }
 
     CHECK(!run(&compilation.ir, "endless", NULL, 0,
         (SolInterpreterLimits){12, 100, 1000, 1000, 100}, NULL, NULL, &result));

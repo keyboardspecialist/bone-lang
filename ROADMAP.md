@@ -78,7 +78,7 @@ tooling, not the back end.
 | # | Contract track | Status |
 | --- | --- | --- |
 | C1 | Compact contract view: `sol contracts` | done |
-| C2 | Trustworthy contracts | next |
+| C2 | Trustworthy contracts | in progress: loop clauses checked |
 | C3 | Contract delta between two versions | done |
 | C4 | Stronger contracts over data | done (with step 7) |
 | C5 | Measure the thesis | two experiments run, both inconclusive; review saved no context |
@@ -333,10 +333,8 @@ Known smaller issues, to fix alongside:
 
 - Compile time grows quadratically with the number of functions (9,000
   functions take about 16 s in a debug build).
-- `decreases` and `invariant` are declared but never checked, and recursion
-  needs no measure at all, so the absence of `diverge` is not yet enforced.
-  Checking the measure at run time (non-negative, strictly smaller each
-  iteration) would make it a real contract like `requires` and `ensures`.
+- Recursion needs no measure, so the absence of `diverge` is not yet
+  enforced for recursive functions (C2).
 
 ### 9. Packaging
 
@@ -373,9 +371,10 @@ stderr). Not yet done: selecting one declaration and its dependencies.
 
 ### C2. Trustworthy contracts
 
-- Check `decreases` and `invariant` at run time, in both back ends, so no
-  accepted clause is silently ignored; require a measure for recursion in
-  functions that do not declare `diverge`.
+- Done: `invariant` and `decreases` are checked at run time in both back
+  ends (specification, Loops). Still to do: a measure for recursion in
+  functions that do not declare `diverge`. That needs syntax, agreed with
+  the owner first.
 - Show the evidence status of each clause in the contract view, and define
   what "checked" means for each kind of clause (precondition, postcondition,
   refinement, loop clause, `fails` line).

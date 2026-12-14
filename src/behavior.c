@@ -1115,6 +1115,8 @@ static void run(SolBehavior *behavior, const Function *function,
             case SOL_INTERPRETER_ENSURE_VIOLATION:
             case SOL_INTERPRETER_FAILS_VIOLATION:
             case SOL_INTERPRETER_REFINEMENT_VIOLATION:
+            case SOL_INTERPRETER_LOOP_INVARIANT_VIOLATION:
+            case SOL_INTERPRETER_LOOP_MEASURE_VIOLATION:
                 outcome->broke_contract = true;
                 text_append_string(text, "stopped: ");
                 text_append_string(text, result.diagnostic.message);

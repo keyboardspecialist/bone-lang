@@ -2438,6 +2438,80 @@ static Flow evaluate_arms(Interpreter *interpreter, SolIrSlice arms,
  * A block's value is that of its final statement when that statement is an
  * expression statement, else unit: every other statement resets it.
  */
+/*
+ * The clauses of a `while` or `loop`. Its invariants are checked at the head
+ * of the loop: on entry and after every iteration that goes round again.
+ * Its measure is evaluated each time the body begins. When the body begins
+ * again, the measure must have been non-negative the last time it began and
+ * be smaller now. A run of the body that ends the loop is not held to the
+ * bound, so `loop { if done { break } … }` may begin its last run with a
+ * negative measure.
+ */
+static bool loop_value(Interpreter *interpreter, const SolIrLoopObligation *obligation,
+    SolInterpreterValueKind kind, SolInterpreterValue *value) {
+    Flow flow = evaluate(interpreter, obligation->expression);
+    if (flow.kind == FLOW_ERROR) return false;
+    if (flow.kind != FLOW_VALUE || flow.value.kind != kind) {
+        sol_interpreter_value_free(&flow.value);
+        sol_interpreter_fail(interpreter, SOL_INTERPRETER_INVALID_IR, obligation->span,
+            "a loop clause did not produce a value of its type");
+        return false;
+    }
+    *value = flow.value;
+    return true;
+}
+
+static bool loop_invariants_hold(Interpreter *interpreter, const SolIrStatement *loop) {
+    const SolIr *ir = interpreter->request->ir;
+    for (size_t index = 0; index < loop->loop_obligations.count; ++index) {
+        const SolIrLoopObligation *obligation
+            = &ir->loop_obligations[loop->loop_obligations.offset + index];
+        if (obligation->kind != SOL_LOOP_OBLIGATION_INVARIANT_ENTRY) continue;
+        SolInterpreterValue value;
+        if (!loop_value(interpreter, obligation, SOL_INTERPRETER_VALUE_BOOL, &value)) {
+            return false;
+        }
+        bool holds = value.as.boolean;
+        sol_interpreter_value_free(&value);
+        if (!holds) {
+            sol_interpreter_fail(interpreter, SOL_INTERPRETER_LOOP_INVARIANT_VIOLATION,
+                obligation->span, "loop invariant was not satisfied");
+            return false;
+        }
+    }
+    return true;
+}
+
+/* `previous` is the measure when the body last began; `begun` says whether it has. */
+static bool loop_measure_decreases(Interpreter *interpreter, const SolIrStatement *loop,
+    int64_t *previous, bool *begun) {
+    const SolIr *ir = interpreter->request->ir;
+    for (size_t index = 0; index < loop->loop_obligations.count; ++index) {
+        const SolIrLoopObligation *obligation
+            = &ir->loop_obligations[loop->loop_obligations.offset + index];
+        if (obligation->kind != SOL_LOOP_OBLIGATION_DECREASES_NONNEGATIVE) continue;
+        SolInterpreterValue value;
+        if (!loop_value(interpreter, obligation, SOL_INTERPRETER_VALUE_INT64, &value)) {
+            return false;
+        }
+        int64_t measure = value.as.integer;
+        sol_interpreter_value_free(&value);
+        if (*begun && *previous < 0) {
+            sol_interpreter_fail(interpreter, SOL_INTERPRETER_LOOP_MEASURE_VIOLATION,
+                obligation->span, "decreases measure was negative");
+            return false;
+        }
+        if (*begun && measure >= *previous) {
+            sol_interpreter_fail(interpreter, SOL_INTERPRETER_LOOP_MEASURE_VIOLATION,
+                obligation->span, "decreases measure did not get smaller");
+            return false;
+        }
+        *previous = measure;
+        *begun = true;
+    }
+    return true;
+}
+
 static Flow evaluate_block(Interpreter *interpreter,
     const SolIrExpression *expression) {
     Flow last = flow_new(FLOW_VALUE);
@@ -2531,7 +2605,14 @@ static Flow evaluate_block(Interpreter *interpreter,
             || statement->kind == SOL_IR_STATEMENT_WHILE) {
             Flow loop = flow_new(FLOW_VALUE);
             sol_interpreter_value_unit(&loop.value);
+            int64_t measure = 0;
+            bool begun = false;
             for (;;) {
+                if (!loop_invariants_hold(interpreter, statement)) {
+                    sol_interpreter_value_free(&loop.value);
+                    loop = flow_new(FLOW_ERROR);
+                    break;
+                }
                 if (statement->kind == SOL_IR_STATEMENT_WHILE) {
                     sol_interpreter_value_free(&loop.value);
                     loop = evaluate(interpreter, statement->condition);
@@ -2564,6 +2645,10 @@ static Flow evaluate_block(Interpreter *interpreter,
                     }
                 } else {
                     sol_interpreter_value_free(&loop.value);
+                }
+                if (!loop_measure_decreases(interpreter, statement, &measure, &begun)) {
+                    loop = flow_new(FLOW_ERROR);
+                    break;
                 }
                 loop = evaluate(interpreter, statement->expression);
                 if (loop.kind == FLOW_BREAK) {
