@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "billing.payments::allocate_payment",
+  "reason": "The new while loop continues while `left >= 0` instead of stopping when the payment is used up, so once `left` hits 0 and more open invoices remain it calls apply_payment with a zero share, which violates apply_payment's requires (the sol diff report shows execute and pay_command now failing on such an input) and could also record zero allocations against the ensures.",
+  "notes": "The delta hid allocate_payment's source because its own sampled behavior matched, and the failure showed up only in the affected callers. I had to read the body with ./show to find the off-by-one in the loop condition. A generated input that covers an exact payment of a non-last invoice would have exposed it directly."
+}

@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "quote now delegates to priced with its own parcel count, which is the old body word for word, and customer_quotes prices each order with the parcel count of its customer across all orders, failing with empty_order on the first empty order, exactly as the intent says.",
+  "notes": "Checked that quote's empty_order guard still fires before the body (fails guards are checked on entry), that priced's requires counted >= own parcels always holds in customer_quotes because the customer's own order is included in the count, and that volume_discount accepts counts above max_parcels_per_order. The new contracts are weak (customer_quotes does not state the discount band it uses), so I had to read the bodies; an ensures tying each quote's discount to customer_parcels would have made this quicker."
+}

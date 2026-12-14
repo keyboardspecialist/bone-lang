@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "The four posting builders now call transfer, which produces the same debit-then-credit postings (none for a zero amount) with the same preconditions, and balances walks the chart once and takes account_balance for each account with postings, yielding the same accounts, order and amounts; no public contract changed and the tests pass.",
+  "notes": "delta.txt reports no behavior difference on any input tried, so the review rests on reading the four builder bodies and the balances before and after versions with ./show, which matched the intent. The summary line says 2 functions are not compared but does not name them, and I could not tell which ones they were from the report. balances now costs one account_balance scan per chart account rather than a single pass, which the report does not measure; the intent does not mention it."
+}

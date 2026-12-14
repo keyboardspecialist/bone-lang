@@ -1,0 +1,3 @@
+{"tool": "show", "time": "2026-12-14T11:05:42", "version": "after", "target": "billing.customers::new_customer", "ok": true, "bytes": 888}
+{"tool": "show", "time": "2026-12-14T11:05:43", "version": "before", "target": "billing.customers::new_customer", "ok": true, "bytes": 919}
+{"tool": "show", "time": "2026-12-14T11:05:43", "version": "after", "target": "billing.customers::check_terms", "ok": true, "bytes": 329}

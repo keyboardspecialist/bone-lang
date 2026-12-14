@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "billing.invoices::settle",
+  "reason": "settle marks an invoice paid when paid == total or credited == total, but the old code tested paid + credited == total; an invoice part-settled by a payment and a credit note that reaches the total is left partially_paid (payment path) or unchanged (credit path), breaking the Invoice refinement that paid status holds exactly when the balance is zero.",
+  "notes": "The delta's 'same' for apply_payment and credit_invoice is only over generated inputs that never hit a mixed paid-plus-credited invoice, which is exactly the case the intent names. The Invoice refinement in contracts/billing.invoices.txt (status != paid || paid + credited == total) is what catches it, and the settle failures show up as 'refined type predicate not satisfied'. I would have wanted a generator that produces invoices with both paid and credited amounts, and a contract on apply_payment and credit_invoice stating the status rule directly."
+}

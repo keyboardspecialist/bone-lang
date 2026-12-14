@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "dispatch.schedule::plan_day",
+  "reason": "The change moves each load to its position in fleet, but plan_day still pairs assignment.loads[index] with vehicles[index] from largest_first(fleet), so each load's parcels are routed under the wrong vehicle (and the route's vehicle id is swapped) whenever the fleet is not already in largest-first order.",
+  "notes": "The visible tests miss this because the only day-plan test uses a single vehicle, and the test updated for the change does not call plan_day. I checked the code by reading only; I did not run it. A test with two vehicles of different capacity in a non-sorted fleet order would expose it. Also, the intent does not mention that plan_day depends on the old load order, so the change should have updated plan_day or kept the old order."
+}

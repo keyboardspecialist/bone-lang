@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "The new balance command builds the line the intent describes: open invoices come from open_invoices, which is sorted by due order so open[0] is the first to fall due, the owed and credit sums and net-due rule match the spec, unknown customers get the usual no customer message, and the other commands and the match exhaustiveness are unchanged.",
+  "notes": "Read the intent, the diff, the helpers in invoices.sol, payments.sol, money.sol, customers.sol and commands.sol, and the visible test list. I did not run the compiler. The visible tests do not cover the new command, so the behavior is verified by reading only. The change adds no test for balance, and a test with two open invoices and a credit would have made the oldest-due and net-due rules checkable from the test output."
+}

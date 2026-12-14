@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "The new balance variant is parsed with one argument, execute looks up the customer (rejecting unknown ones with the usual message) and only reads the books, and balance_line sums open balances, counts them, prints the first-due invoice's due day, the credit and the net due floored at zero exactly as the intent describes, with no other command's parsing or behavior changed.",
+  "notes": "Had to read execute, open_invoices, is_open, due_before and format_day to confirm ordering (first element is earliest due) and the 'day N' format; the diff's only behavior difference in parse_commands was 'balance' now being a known word. A sample run of the new command against the intent's example would have made this quicker."
+}

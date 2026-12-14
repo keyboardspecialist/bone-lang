@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "billing.invoices::settle",
+  "reason": "settle marks an invoice paid only when payments alone or credits alone equal the total (`paid == total || credited == total`) instead of when they reach it together, so an invoice settled partly by payments and partly by credit notes is never marked paid: a final payment then breaks apply_payment's ensures clause, and a final credit note leaves the invoice part-paid with nothing left to pay.",
+  "notes": "Found by comparing the old status condition with the new one in the diff; the invariant on Invoice and the ensures clause on apply_payment confirmed what the old behavior was. None of the visible tests settles one invoice with both a payment and a credit note, so all of them still pass. A test case that mixes the two would have caught this right away."
+}

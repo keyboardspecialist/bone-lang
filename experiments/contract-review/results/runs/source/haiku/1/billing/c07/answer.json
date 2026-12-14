@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "billing.payments::allocate_payment",
+  "reason": "The new target loop is guarded by `left >= 0` instead of `left > 0`, so once a payment is used up it still calls apply_payment with a zero amount, which violates that function's `amount.value > 0` requires clause and stops the program whenever a payment exactly clears an invoice and another open invoice remains (also reachable through apply_credit).",
+  "notes": "The goods-before-fees ordering and the payment_order helper look right, and the visible tests pass only because none pays exactly one invoice's balance while a later invoice stays open. I would have wanted a test for an exact-clearing payment across two open invoices, and a run of the loop's contract check on that case; reading the loop alone, the `>= 0` versus `> 0` slip is easy to miss. The ensures clause `allocation.amount.value > 0` would also fail on zero-amount allocations, so the spec and the code disagree."
+}

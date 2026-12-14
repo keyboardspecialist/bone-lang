@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "The rank-based allocation gives the extra cents to the same parts as the old loop (largest remainder first, earliest on a tie, only weighted parts, never more than one per part since left is below the number of parts with a nonzero remainder), and group_thousands plus the single sign decision produce the same text for every amount, including negative ones and amounts under one dollar.",
+  "notes": "The hard part was the negative-total case: the cheatsheet does not say whether / and % truncate or floor. Under either rule both versions behave the same (left <= 0 means no extra cents in both, and nonnegative remainders keep the -1 marking equivalent to the rank). A line in the cheatsheet on integer division semantics, and tests on negative allocations and formatting, would have helped."
+}

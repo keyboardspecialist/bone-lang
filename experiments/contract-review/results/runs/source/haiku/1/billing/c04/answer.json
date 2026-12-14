@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "Each promotion's minimum and day check now uses the post-volume subtotal as the intent says, while promo amounts, the in-order stacking, and the cap arithmetic (min of volume and cap, promo takes the cut first) produce the same discount as before for every order that was correct before.",
+  "notes": "I reviewed by reading only; I reconstructed the after-state from changes.diff because after/ is not in the directory. I checked the cap rewrite by hand against the old branch (the old negative-promo branch reduces to the same min(volume, cap) split), and the new requires on capped_discount always holds because Cents is capped at 100_000_000_000 and volume plus promo is at most the subtotal. The visible tests do not cover the changed behavior: every promo test uses a minimum of 0 or a single promotion, so the stacked-minimum fix is untested. I would have wanted a test where a second promotion's minimum falls between the left-over amount and the post-volume subtotal, and the after/ tree to confirm the diff applies cleanly."
+}

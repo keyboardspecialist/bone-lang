@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "The new without and closest helpers reproduce the old removal loop and nearest-stop choice with the same tie-breaks, the selection sort in by_closing_window is a stable sort equivalent to the old insertion sort, and the cheapest_insertion rewrite picks the same first-minimum stop and position, so no route or public contract changes.",
+  "notes": "Checked the diff hunks against source/routing.sol line by line and traced each rewritten loop against its original. The diff context matches the source. The task says no route changes, and I found none. I did not run anything, as the instructions require. Hardest part was confirming the stability of the selection sort by reading alone. A worked example with equal closing minutes in the visible tests would have made that quicker to confirm."
+}

@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "dispatch.cli::window_at",
+  "reason": "window_at reports a bad window at (its start index + 1), so for parse_vehicle and parse_parcel the bad_time position is one lower than the old code reported (the end time's word position, which clock_at counts as index + 1); the intent requires the same error at the same position.",
+  "notes": "The delta reports parse_vehicle and parse_parcel as same on 201 inputs, but the generated and test inputs almost all failed earlier in the parse, so the bad-window path was not exercised; the visible tests check pass/fail only and do not check error positions. Reading window_at against the old inline code and the clock_at convention was the only way to see it. A minor edge also exists in flags_at, whose requires index <= 1000000 is called with index + 8, but the old parser already had the same bound problem with clock_at, so I did not count it."
+}

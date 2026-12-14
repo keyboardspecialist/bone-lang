@@ -1,0 +1,7 @@
+{"tool": "show", "time": "2026-12-14T11:06:33", "version": "after", "target": "billing.commands::execute", "ok": true, "bytes": 8888}
+{"tool": "show", "time": "2026-12-14T11:06:36", "version": "after", "target": "billing.statements::format_day", "ok": true, "bytes": 252}
+{"tool": "show", "time": "2026-12-14T11:06:37", "version": "after", "target": "billing.invoices::is_open", "ok": true, "bytes": 436}
+{"tool": "show", "time": "2026-12-14T11:06:37", "version": "after", "target": "billing.invoices::open_invoices", "ok": true, "bytes": 1154}
+{"tool": "show", "time": "2026-12-14T11:06:38", "version": "after", "target": "billing.invoices::due_before", "ok": true, "bytes": 552}
+{"tool": "show", "time": "2026-12-14T11:06:38", "version": "after", "target": "billing.invoices::balance_due", "ok": true, "bytes": 431}
+{"tool": "show", "time": "2026-12-14T11:06:39", "version": "after", "target": "billing.statements::format_cents", "ok": false, "bytes": 0}

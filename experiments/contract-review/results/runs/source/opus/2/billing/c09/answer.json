@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "billing.commands::dun_command",
+  "reason": "run_dunning now puts the cumulative late fees in Reminder.fee, but dun_command (not updated) still raises the late fee invoice and ledger postings from reminder.fee, so a second or third fee on an invoice is invoiced at the running total instead of that run's fee, contrary to the intent that late fee invoices and their amounts are unchanged.",
+  "notes": "The changed declarations (run_dunning, fees_charged, place_reminder, reminder_line) look correct against the intent; the defect is in an unchanged caller that consumes Reminder.fee. It is arguable whether to blame run_dunning (which changed the field's meaning) or dun_command (which relied on the old meaning); the intent explicitly redefines Reminder.fee, so I blamed the consumer. Visible tests only cover a first fee, where the total equals the fee. A list of all readers of a changed record field would have made this faster to find."
+}

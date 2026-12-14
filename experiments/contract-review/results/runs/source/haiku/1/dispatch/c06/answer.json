@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "dispatch.fleet::can_carry",
+  "reason": "The new parcel_limit check uses chargeable_grams(parcel) < limit where the original bike rule was chargeable_grams(parcel) <= bike_parcel_limit(), so a bike now refuses a parcel of exactly 5000 chargeable grams, which the original allowed and the intent says must still be allowed.",
+  "notes": "The change claims no result changes, but the comparison operator flipped from <= to <, an off-by-one at the boundary. The visible tests do not cover a bike at exactly its limit, so they pass despite the regression. A boundary test at exactly 5000 g would have caught it. Reading the diff against the before source was enough to find it; the cheatsheet was sufficient for the language."
+}

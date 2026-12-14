@@ -1,0 +1,11 @@
+{"tool": "show", "time": "2026-12-14T11:11:42", "version": "before", "target": "billing.ledger::balances", "ok": true, "bytes": 997}
+{"tool": "show", "time": "2026-12-14T11:11:42", "version": "after", "target": "billing.ledger::balances", "ok": true, "bytes": 668}
+{"tool": "show", "time": "2026-12-14T11:11:46", "version": "before", "target": "billing.ledger::credit_use_postings", "ok": true, "bytes": 452}
+{"tool": "show", "time": "2026-12-14T11:11:47", "version": "after", "target": "billing.ledger::credit_use_postings", "ok": true, "bytes": 332}
+{"tool": "show", "time": "2026-12-14T11:11:47", "version": "before", "target": "billing.ledger::refund_postings", "ok": true, "bytes": 450}
+{"tool": "show", "time": "2026-12-14T11:11:47", "version": "after", "target": "billing.ledger::refund_postings", "ok": true, "bytes": 330}
+{"tool": "show", "time": "2026-12-14T11:11:48", "version": "before", "target": "billing.ledger::late_fee_postings", "ok": true, "bytes": 438}
+{"tool": "show", "time": "2026-12-14T11:11:48", "version": "after", "target": "billing.ledger::late_fee_postings", "ok": true, "bytes": 318}
+{"tool": "show", "time": "2026-12-14T11:11:49", "version": "before", "target": "billing.ledger::write_off_postings", "ok": true, "bytes": 454}
+{"tool": "show", "time": "2026-12-14T11:11:49", "version": "after", "target": "billing.ledger::write_off_postings", "ok": true, "bytes": 334}
+{"tool": "show", "time": "2026-12-14T11:11:49", "version": "after", "target": "billing.ledger::transfer", "ok": true, "bytes": 505}

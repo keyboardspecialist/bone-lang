@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "quote now delegates to priced with the same parcel count, and customer_quotes passes customer_parcels over all orders, so the change does what the intent says and leaves quote's observable behavior and contract unchanged.",
+  "notes": "The contract clauses do not pin that customer_quotes uses customer-wide counts; I confirmed it by reading the source with ./show, not from the contracts or tests. No visible test covers customer_quotes. quote's fails clause declares empty_order but neither version's body raises it, which predates this change and is not part of it. The delta's 1 uncompared function was not identified."
+}

@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "dispatch.time::free_windows",
+  "reason": "The new free_windows dropped the clamp of the free stretch to outer's end, so a busy window starting after outer ends (e.g. outer 60..120, busy [200..300]) now yields 60..200 instead of 60..120, changing the result and breaking its ensures that every result window lies within outer.",
+  "notes": "Easy once the removed larger/smaller clamps were spotted in the diff; the merge_windows rewrite looks equivalent. Visible tests do not cover busy windows extending past outer. Running a contract-check on generated inputs would have confirmed it directly."
+}

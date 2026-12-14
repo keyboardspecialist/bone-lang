@@ -1,0 +1,2 @@
+{"tool": "show", "time": "2026-12-14T11:05:43", "version": "after", "target": "billing.tax::rate_for", "ok": true, "bytes": 634}
+{"tool": "show", "time": "2026-12-14T11:05:46", "version": "before", "target": "billing.tax::rate_for", "ok": true, "bytes": 812}

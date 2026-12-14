@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "Every added ensures clause (more_urgent's three-level order, by_urgency's same_parcels and sortedness under more_urgent, the rounding-up bounds of travel_minutes and billable_kilometers matching ceil_div's contract, zone_limit's four values) follows from the unchanged bodies, same_parcels is a correct multiset comparison mirroring same_stops, and no requires or body changed.",
+  "notes": "Checked by reading: by_urgency's insertion sort inserts before the first less urgent element, which keeps the list sorted and stable because more_urgent is a strict lexicographic order; same_parcels with equal lengths and matching counts for every element of first implies multiset equality. Hard part was confirming sortedness for ties (equal rank, end and id), which more_urgent treats as not more urgent either way. Would have liked the report to say why more_urgent shows 204 inputs checked but 202 compared."
+}

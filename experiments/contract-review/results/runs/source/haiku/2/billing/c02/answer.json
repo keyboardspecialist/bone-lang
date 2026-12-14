@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "billing.tax::rate_for",
+  "reason": "rate_for now treats a region's own rate of zero as missing and falls back to the wildcard, so OR's standard and reduced rates (both 0 in standard_table) become 500 and 250 basis points, breaking the intent that a region's own rule wins whatever its rate.",
+  "notes": "The refactor is otherwise equivalent: region_rules builds the same eight rules in the same order, and rule_rate's exact-match lookup is right. The visible tests do not cover a region with its own zero rate (OR), so they pass despite the regression; a test asserting rate_for(standard_table(), \"OR\", TaxCategory.standard).value == 0 would have caught it. Checked by reading only; the compiler was not run."
+}

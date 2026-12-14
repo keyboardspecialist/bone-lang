@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "dispatch.cli::window_at",
+  "reason": "window_at reports a bad end time at position index + 1 with the end word's text, but index + 1 is the 1-based position of the start word; the end word is at 1-based position index + 2, so both parsers now report bad_time at the start word's position, not the end word's as the intent and the old code require.",
+  "notes": "The delta's 'behavior same on 201 inputs' and the visible tests do not catch this: the tests pass, the bad-window error position is never checked, and generated inputs rarely reach a window whose end precedes its start. Checking the error position against the old parsers (index + 7 for parse_vehicle, index + 8 for parse_parcel, counting positions from 1) would have shown it. window_at has no ensures, so the contract report had nothing to check. The flags_at refactor and the parse_vehicle and parse_parcel call sites otherwise look equivalent. I could not run sol, so this rests on reading the source and the clock_at position convention."
+}

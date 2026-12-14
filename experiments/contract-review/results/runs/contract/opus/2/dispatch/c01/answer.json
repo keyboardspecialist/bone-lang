@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "dispatch.schedule::plan_day",
+  "reason": "plan_day still pairs assignment.loads[index] with largest_first(fleet)[index], so now that loads are in fleet order each route is planned with the wrong vehicle (wrong speed, shift and costs), breaking day plans that were correct before.",
+  "notes": "The delta flagged plan_day only as 'affected, differs where the contract is silent', and its sample input showed only empty loads, so the mismatch was found only by reading its body with ./show. A contract on plan_day tying each route's vehicle to its load's vehicle id would have caught it."
+}

@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "billing.commands::dun_command",
+  "reason": "Reminder.fee now carries the cumulative late fees to date, but dun_command still uses reminder.fee as the amount of the late fee invoice it raises, so a second or third fee on an invoice raises an invoice for the whole total again and breaks the requirement that late fee invoices and their amounts stay unchanged.",
+  "notes": "The report calls the dun_command difference 'allowed by the contract' and nothing is checked against an ensures, so the defect only shows by reading. The visible tests and the generated inputs only exercise a first fee, where the cumulative total equals the per-run fee, so they cannot tell the two apart. I would have wanted a test that charges a second fee on one invoice and checks the new fee invoice amount, and the before/after source of dun_command in the diff (it is shown as unchanged, so the caller's dependence on the old meaning of fee is only visible from reading its body)."
+}

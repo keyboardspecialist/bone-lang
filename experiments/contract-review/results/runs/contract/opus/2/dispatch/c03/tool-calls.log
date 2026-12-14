@@ -1,0 +1,8 @@
+{"tool": "show", "time": "2026-12-14T11:12:30", "version": "before", "target": "dispatch.routing::by_closing_window", "ok": true, "bytes": 916}
+{"tool": "show", "time": "2026-12-14T11:12:30", "version": "after", "target": "dispatch.routing::by_closing_window", "ok": true, "bytes": 854}
+{"tool": "show", "time": "2026-12-14T11:12:31", "version": "before", "target": "dispatch.routing::cheapest_insertion", "ok": true, "bytes": 1637}
+{"tool": "show", "time": "2026-12-14T11:12:31", "version": "after", "target": "dispatch.routing::cheapest_insertion", "ok": true, "bytes": 1299}
+{"tool": "show", "time": "2026-12-14T11:12:31", "version": "before", "target": "dispatch.routing::nearest_neighbor", "ok": true, "bytes": 1258}
+{"tool": "show", "time": "2026-12-14T11:12:32", "version": "after", "target": "dispatch.routing::nearest_neighbor", "ok": true, "bytes": 760}
+{"tool": "show", "time": "2026-12-14T11:12:32", "version": "before", "target": "dispatch.routing::earlier_tie", "ok": true, "bytes": 512}
+{"tool": "show", "time": "2026-12-14T11:12:33", "version": "after", "target": "dispatch.routing::earlier_tie", "ok": true, "bytes": 512}

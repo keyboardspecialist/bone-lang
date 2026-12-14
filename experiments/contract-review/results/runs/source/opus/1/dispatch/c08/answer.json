@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "dispatch.cli::window_at",
+  "reason": "window_at reports a backwards window as bad_time(index + 1, ...), but positions count words from 1 and the end time is at index + 1, so it must be index + 2; parse_vehicle and parse_parcel now report the error one word too early (index + 6 instead of index + 7, index + 7 instead of index + 8).",
+  "notes": "The off-by-one hinges on InputError positions being 1-based (documented on the enum and used by word_at/number_at/clock_at as index + 1). No visible test covers the backwards-window position. flags_at looked equivalent to the old loop."
+}

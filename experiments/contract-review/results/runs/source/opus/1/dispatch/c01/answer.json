@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "dispatch.schedule::plan_day",
+  "reason": "plan_day still pairs assignment.loads[index] with largest_first(fleet)[index], so once loads come back in fleet order each load is routed with the wrong vehicle (wrong id, capacity, shift and cost) whenever the fleet is not already listed largest first, which the change does not update.",
+  "notes": "first_fit_decreasing and fill_positions themselves look correct; the breakage is in an unchanged caller that depended on the old load order. The day-plan test presumably uses a fleet already in largest-first order, so it still passes. A list of callers of the changed function, or a test with an unsorted fleet through plan_day, would have made this quicker to confirm."
+}

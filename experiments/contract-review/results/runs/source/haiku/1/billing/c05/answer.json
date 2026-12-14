@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "billing.invoices::settle",
+  "reason": "settle marks an invoice paid only when paid equals the total or credited equals the total, so a payment that completes an invoice already partly settled by credit notes (paid + credited == total, both nonzero) leaves it partially_paid, whereas apply_payment used to mark it paid and its ensures clause requires paid exactly when the balance is zero.",
+  "notes": "The visible tests do not cover a payment after a credit note on the same invoice, so they pass despite the regression. The intent explicitly calls out invoices settled partly by payments and partly by credit notes. The fix is to test paid + credited == total in settle, as the old credit_invoice and apply_payment did. I checked the rest by reading: the tax allocation, the credit-only path (where the new condition is equivalent given is_open and amount <= balance), and the requires on amount are unchanged."
+}

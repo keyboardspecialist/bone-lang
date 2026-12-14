@@ -23,7 +23,45 @@ agent, or ran a program other than `./show`.
 import json
 import os
 import re
+import shlex
 import sys
+
+# Programs that only read or print; anything else a run started is flagged.
+QUIET = ("cat", "ls", "grep", "rg", "head", "tail", "wc", "sed", "awk", "echo", "find", "sort", "uniq", "cut",
+         "pwd", "true", "printf", "tr", "nl", "less", "diff", "test", "[", "for", "do", "done", "if", "then",
+         "fi", "jq", "xargs")
+
+
+def commands_of(command):
+    """The commands of a shell line, each as its words; quoted text stays whole."""
+    command = re.sub(r"<<-?\s*'?(\w+)'?.*?\n\1\b", " ", command, flags=re.S)
+    command = command.replace("\n", " ; ")
+    try:
+        lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
+        lexer.whitespace_split = True
+        words = list(lexer)
+    except ValueError:
+        words = command.split()
+    commands = [[]]
+    for word in words:
+        if word and all(ch in "|&;()" for ch in word):
+            commands.append([])
+        else:
+            commands[-1].append(word)
+    cleaned = []
+    for words in commands:
+        kept = []
+        skip = False
+        for word in words:
+            if skip:
+                skip = False
+                continue
+            if re.match(r"^\d*[<>]+$", word):
+                skip = True
+                continue
+            kept.append(word)
+        cleaned.append(kept)
+    return cleaned
 
 
 def main():
@@ -77,8 +115,7 @@ def main():
                         read.add(path)
                 if name == "Bash":
                     command = arguments.get("command", "")
-                    for piece in re.split(r"&&|\|\||;|\|", command):
-                        words = piece.strip().split()
+                    for words in commands_of(command):
                         while words and (re.match(r"^[A-Za-z_]+=", words[0]) or words[0] in ("cd", "time")):
                             words = words[2:] if words[0] == "cd" else words[1:]
                         if not words:
@@ -86,9 +123,7 @@ def main():
                         program = words[0]
                         if program in ("./show", "show") or program.endswith("/show"):
                             continue
-                        if program in ("cat", "ls", "grep", "rg", "head", "tail", "wc", "sed", "awk", "echo",
-                                       "find", "sort", "uniq", "cut", "pwd", "true", "printf", "tr", "nl", "less",
-                                       "diff", "test", "[", "for", "do", "done", "if", "then", "fi", "jq", "xargs"):
+                        if program in QUIET:
                             continue
                         programs.add(program)
         for usage in requests.values():

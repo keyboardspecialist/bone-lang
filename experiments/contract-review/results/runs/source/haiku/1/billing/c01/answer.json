@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "The refactor gives the same allocations and formatted strings as before: leftover_rank orders the weighted parts exactly as the old rescanning loop served them (larger remainder first, earlier part on a tie, and the top `left` parts get one cent), and group_thousands with the single sign decision reproduces the old output, including negatives.",
+  "notes": "Checked allocate and format_cents line by line against source/money.sol, including edge cases (zero weights, empty weights, amounts below 1,000 and exactly 1,000, multiples of a million). The quantity left over is always less than the number of weighted parts, so the rank threshold matches the old loop. Nothing was run; the visible test results were taken as given. I would have wanted to see a test that exercises a tie among remainders with a zero weight in the middle, though the reasoning covers it."
+}

@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "The new departure_for branch only runs when the shift needs a break and the old departure is after the break deadline, and in that case the old plan always failed with break_missed (the pre-leg break at the old departure is past the deadline), so the change only affects routes that were already infeasible; the earlier departure reaches the first stop by the deadline with at least the break's length to wait, and break_due is the same minute as before.",
+  "notes": "Hard parts: tracing the timeline's pre-leg break check against the new arrival and the clamp to the shift start; I could not run sol, so this is by reading. Not covered by any test: no test in the diff exercises the new departure branch, and visible-tests.txt only shows the old suite. Side effect not in the intent: the earlier departure makes the driver's time (back minus depart) longer by the wait, so running_cost and route_minutes rise for those routes. Edge case: if the first leg takes more than 300 minutes, the departure clamps to the shift start and the break is taken before the first leg rather than in the wait; the plan is still feasible. I would have wanted a test for the new branch and a statement of whether the extra waiting time should be billed."
+}

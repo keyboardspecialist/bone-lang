@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "Every new postcondition matches its unchanged body (bucket ranges, level thresholds and ranks, late_fee's settled/grace/interval/size limits, run_dunning's sorted insertion by days then number, open non-fee invoices with current days and balance, and the state level set for each reminder), and the added contract expressions cannot overflow or fail since balance_due and rates are bounded by the Invoice, Cents and BasisPoints invariants.",
+  "notes": "Hard part was confirming run_dunning's tie-break holds regardless of map iteration order (it does, via sorted insertion) and that inout state in ensures means the final state. Checking that the ensures expressions themselves cannot trap on the early-return paths of late_fee meant chasing the Invoice and Cents invariants. A verifier or generated-input check of the new contracts would have helped."
+}

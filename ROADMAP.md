@@ -81,7 +81,7 @@ tooling, not the back end.
 | C2 | Trustworthy contracts | next |
 | C3 | Contract delta between two versions | done |
 | C4 | Stronger contracts over data | done (with step 7) |
-| C5 | Measure the thesis | pilot run: inconclusive; second experiment after C2 |
+| C5 | Measure the thesis | two experiments run, both inconclusive; review saved no context |
 | C6 | Semantic patches | first version done |
 | C7 | Declaration-level merge | first version done |
 
@@ -468,8 +468,14 @@ is weak (C2).
 
 Next:
 
-- No subject has reviewed with this report. The second experiment (C5) is
-  where it is measured.
+- Reviewers given this report decided as well as reviewers given the source
+  and a text diff, and used as much context (C5,
+  [experiments/contract-review](experiments/contract-review/RESULTS.md)).
+  The report is larger than the diff it describes: it prints the changed
+  lines of every changed body and a line per function compared. Leave the
+  changed lines out where the contract check and the comparison settle the
+  question, and list only the functions that differ or break a contract;
+  measure report bytes against diff bytes before running subjects again.
 - State the invariants of data in the packages measured next. A refined type
   over a record (`refined Line where self.allocated <= self.requested`) says
   once what every function otherwise has to repeat in `requires`, and the
@@ -519,10 +525,27 @@ What the pilot says to do before measuring again:
 - Show each file's `use` lines and the values of constants in the view; let
   `sol patch` add a `use` line; add a query for every `match` and `recover`
   on an enum.
-- The second experiment needs packages of thousands of lines, tasks the Source
-  arm gets wrong some of the time, a weaker subject model next to Opus, several
-  runs per cell, and a token threshold worked out from the sizes of the
-  materials.
+
+Second experiment, review only: 160 runs on two packages of about 3,500
+lines, twenty changes, Opus and Haiku, two repetitions, with the protocol
+fixed in advance
+([experiments/contract-review](experiments/contract-review/RESULTS.md)).
+By its rule the result is inconclusive. Accuracy was at the ceiling in both
+arms (Source 79 of 80, Contract 80 of 80; the one miss a Source-arm Haiku
+review approving a loosened failure clause). The context the rule required
+to halve did not move: net of the first request, the Contract arm used 1.01
+times the Source arm's. Neither arm read the packages. A reviewer with a text
+diff reads the diff and searches for what it touches, which is as small as
+the report; and 74 of 80 Contract runs opened source anyway.
+
+What it says to do before measuring again:
+
+- Make the report smaller than the diff (C3, above).
+- Use changes a careful diff reader gets wrong some of the time: larger
+  changes, and defects whose effect is far from any changed line. Neither
+  experiment could separate the arms on accuracy.
+- Add an arm with both the source and the report, to measure what the report
+  adds for a reviewer who reads the code anyway.
 
 ### C6. Semantic patches
 

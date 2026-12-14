@@ -1,0 +1,4 @@
+{"tool": "show", "time": "2026-12-14T11:08:48", "version": "after", "target": "dispatch.schedule::timeline", "ok": true, "bytes": 2209}
+{"tool": "show", "time": "2026-12-14T11:08:48", "version": "before", "target": "dispatch.schedule::timeline", "ok": true, "bytes": 2232}
+{"tool": "show", "time": "2026-12-14T11:08:48", "version": "after", "target": "dispatch.schedule::required_break", "ok": false, "bytes": 0}
+{"tool": "show", "time": "2026-12-14T11:09:02", "version": "before", "target": "dispatch.schedule::departure_for", "ok": true, "bytes": 727}

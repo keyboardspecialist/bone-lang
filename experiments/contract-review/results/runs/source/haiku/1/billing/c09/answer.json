@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "billing.collections::run_dunning",
+  "reason": "Reminder.fee now carries the cumulative late fees on the invoice, but dun_command in commands.sol still uses reminder.fee as the amount of the new late fee invoice and its ledger posting, so a second fee raises an invoice and posts to late_fees for the running total instead of the fee charged that run, double-counting earlier fees and breaking the stated promise that late fee invoices and their amounts are unchanged.",
+  "notes": "The visible tests only cover a first fee, where the cumulative total equals the single fee, so they pass and miss the regression. Had I been able to see commands.sol's use of reminder.fee next to the Reminder record, the mismatch would have been immediate; a second fee case in the tests, or a separate field for the cumulative amount, would have caught it. The cheatsheet was enough for the language. Reading commands.sol was needed because the diff does not touch it."
+}

@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "billing.tax::rate_for",
+  "reason": "rate_for now falls back to the wildcard rate when a region's own rule has rate zero (own.value > 0 test), so a region with its own zero rate, such as OR's standard rate of 0, is charged the wildcard rate (500 bp) instead of zero, which the intent says must not change.",
+  "notes": "The sol diff report marks the difference as allowed by the contract (rate_for's ensures only says non-taxable categories are zero), so the contract cannot catch it; the regional-rate test does not cover a zero-rate region, so it still passes. The intent's own-rule-wins rule is only checkable by reading rate_for against the old loop, which returns the first matching own rule whatever its rate. ./show was enough to find this; the delta's behavior lines showed the symptom (0 became 250) without naming the cause."
+}

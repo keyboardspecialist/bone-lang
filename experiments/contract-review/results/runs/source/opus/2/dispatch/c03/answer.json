@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "Each rewritten builder picks the same stop as before for every input: the selection sort's strict < on the closing minute keeps the first of equal stops just as the old stable insertion sort did, closest has the same comparison and tie-break with the best distance cached, cheapest_insertion still keeps the first strictly cheaper option, and without keeps the order of the remaining stops, so routes and public contracts are unchanged.",
+  "notes": "I checked equivalence by hand for stability and tie-breaks, including the strict < comparisons, the 1..n loops seeded from element 0, and without's precondition at each call site. It would have helped to have a property test comparing the old and new routes on random stop lists, especially ones with equal closing minutes and equal distances."
+}

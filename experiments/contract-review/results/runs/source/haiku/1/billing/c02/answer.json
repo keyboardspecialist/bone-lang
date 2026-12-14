@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "billing.tax::rate_for",
+  "reason": "rule_rate returns zero both for a region with no rule and for a region whose own rule has rate zero, so rate_for's test `own.value > 0` sends an OR customer (own rate 0 for standard and reduced) to the wildcard 500/250 instead of zero, which breaks the stated intent that a region's own rule wins whatever its rate.",
+  "notes": "The defect is easy to miss: the visible tests cover CA, TX and zero_rated but never a region with a zero rate, so all 44 pass. The intent's sentence 'a region's own rule still wins over the wildcard whatever its rate' is the check that catches it. rule_rate needs to report whether a rule exists (for example, return Option<BasisPoints>, which the cheatsheet supports via get/match), or rate_for needs its own scan. The region_rules refactor of standard_table looks correct: same eight rules in the same order. I did not run the compiler, so the OR behaviour is from reading the code only."
+}

@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "fleet::can_carry",
+  "reason": "The rewritten can_carry compares chargeable_grams(parcel) < limit where the original used <= bike_parcel_limit(), so a bike now refuses a parcel whose chargeable weight is exactly 5 kg, contradicting the stated 'no result changes'.",
+  "notes": "Easy to spot by diffing the old and new comparison; no visible test covers the exact-limit boundary, so the passing suite does not catch it. The rest (all_kinds, takes_fragile, parcel_limit, kind_named loop) looked behavior-preserving."
+}

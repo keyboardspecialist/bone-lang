@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "dispatch.fleet::can_carry",
+  "reason": "can_carry now refuses a bike parcel whose chargeable weight equals the 5 kg limit (it tests `< limit` where the old code tested `<= bike_parcel_limit()`), so a parcel the old version accepted is refused, contrary to the stated intent that no result changes.",
+  "notes": "The delta reports can_carry as behavior-same on 211 inputs, but the generated inputs never hit the exact 5000 g boundary, so the report's 'same' is weak evidence here. The check I relied on was reading the old and new bodies with ./show: the old bike branch used `<= bike_parcel_limit()` and the new code uses `< limit` via parcel_limit. The source diff shows the change, but it is easy to miss inside a rewrite. I would have wanted boundary values (exactly the limit, and the limit plus one) in the generated inputs, and a test pinning a bike parcel at exactly 5000 g. The fragile check and the van/truck cases look equivalent to the old code."
+}

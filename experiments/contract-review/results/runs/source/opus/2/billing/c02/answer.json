@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "billing.tax::rate_for",
+  "reason": "rate_for now falls back to the wildcard whenever the region's own rate is zero (own.value > 0), so OR's own 0% rule is replaced by the wildcard 500/250 rates, contradicting the intent that a region's own rule wins whatever its rate and changing invoice totals.",
+  "notes": "Straightforward once the diff was read: rule_rate returns 0 both for 'no rule' and 'rule with rate 0', so the caller cannot tell them apart. Would have liked a visible test covering a zero-rate region like OR."
+}

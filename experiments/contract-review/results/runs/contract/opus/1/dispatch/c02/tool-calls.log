@@ -1,0 +1,5 @@
+{"tool": "show", "time": "2026-12-14T11:07:19", "version": "after", "target": "dispatch.pricing::volume_discount", "ok": true, "bytes": 549}
+{"tool": "show", "time": "2026-12-14T11:07:20", "version": "after", "target": "dispatch.pricing::quote", "ok": true, "bytes": 862}
+{"tool": "show", "time": "2026-12-14T11:07:23", "version": "before", "target": "dispatch.pricing::quote", "ok": true, "bytes": 1387}
+{"tool": "show", "time": "2026-12-14T11:07:31", "version": "after", "target": "dispatch.pricing::customer_quotes", "ok": true, "bytes": 1032}
+{"tool": "show", "time": "2026-12-14T11:07:31", "version": "after", "target": "dispatch.pricing::customer_parcels", "ok": true, "bytes": 509}

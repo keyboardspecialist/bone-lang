@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "billing.payments::allocate_payment",
+  "reason": "The new loop condition is `left >= 0` instead of `left > 0`, so once the payment is used up and invoices remain, it keeps going and calls apply_payment with Cents(0), violating its `requires { amount.value > 0 }` (and recording zero allocations), instead of stopping as the intent says.",
+  "notes": "payment_order itself looks right. The bug is an off-by-one in the rewritten loop guard. The visible tests never pay off one invoice exactly while others are still open, so they miss it. A test that pays a partial amount across several open invoices would have caught it."
+}

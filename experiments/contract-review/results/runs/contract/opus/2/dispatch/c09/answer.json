@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "departure_for changes only when the shift needs a break and the old departure is after the deadline, then leaves so it arrives at min(opens - pause, deadline) (never before shift start), which makes timeline take the break during the first wait by the deadline; break_due equals the old shift.start + break_deadline() expression and the other three functions are otherwise unchanged.",
+  "notes": "Had to trace timeline's break placement by hand to confirm the break lands in the first wait; a delta example showing a timeline before/after on the differing input would have helped. Edge cases where clamping to shift start leaves less than the break to wait are consistent with the stated 'never before the shift starts'."
+}

@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "billing.customers::new_customer",
+  "reason": "The intent says new_customer's contract is unchanged and that it fails with bad_terms exactly when the terms are outside 0 to 120 days, but the change replaces its guarded fails line with a bare bad_terms(_) pattern, so the contract no longer states that condition and the report classifies the failure change as unknown for callers.",
+  "notes": "Behavior is the same on all 206 inputs, and check_terms carries the same range guard, so the defect is in the written contract rather than the runtime behavior. The delta shows the fails clause change only as a removed/added pair, so the weakening is easy to miss; I had to compare the before and after text with ./show to confirm the guard was dropped. I would have wanted the delta to flag any fails-clause text change on an unchanged-contract declaration, and a way to see the full before/after contract of new_customer without using ./show."
+}

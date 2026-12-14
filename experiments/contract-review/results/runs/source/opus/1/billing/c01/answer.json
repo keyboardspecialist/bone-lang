@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "The rank-based allocation picks exactly the parts the old loop served (weighted parts with the largest remainders, the earlier one first on a tie, at most `left` of them, and none when `left` <= 0), and format_cents with group_thousands produces the same digits, groups and sign for every amount, so no result or public contract changes.",
+  "notes": "The hard part was confirming the two allocate versions agree for every input, including a negative total and the old -1 marking. The cheatsheet does not say whether `/` and `%` truncate or floor, so I checked both readings: in each, left is at most 0 when the total is negative, and the remainders are non-negative when the total is positive. A rule for integer division and remainder in the cheatsheet would have helped, and so would a test with a negative total or tied remainders."
+}

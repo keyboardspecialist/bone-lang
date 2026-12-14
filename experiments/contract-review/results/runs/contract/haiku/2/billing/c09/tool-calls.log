@@ -1,0 +1,5 @@
+{"tool": "show", "time": "2026-12-14T11:12:06", "version": "after", "target": "billing.collections::run_dunning", "ok": true, "bytes": 2165}
+{"tool": "show", "time": "2026-12-14T11:12:07", "version": "before", "target": "billing.collections::run_dunning", "ok": true, "bytes": 2689}
+{"tool": "show", "time": "2026-12-14T11:12:17", "version": "after", "target": "billing.commands::dun_command", "ok": true, "bytes": 957}
+{"tool": "show", "time": "2026-12-14T11:12:17", "version": "after", "target": "billing.commands::execute", "ok": true, "bytes": 8453}
+{"tool": "show", "time": "2026-12-14T11:12:17", "version": "after", "target": "billing.commands::run_script", "ok": true, "bytes": 496}

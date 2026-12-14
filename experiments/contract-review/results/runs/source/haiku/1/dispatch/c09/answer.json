@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "The change delays the late-departure case only when the shift needs a break and the old departure is after the deadline, and the new departure reaches the first stop by the deadline with at least the break's length of wait before the window opens, so the break fits in the wait; every other departure, and the break_due refactor, keeps the same values as before.",
+  "notes": "Hard part: checking that the clamp to the shift start cannot break the stated rule. It only bites when the depot is more than 300 minutes of drive from the first stop, and then the break is taken before leaving the depot rather than in the wait; that is an edge the intent does not describe, but the break still starts by the deadline. I would have wanted a test in tests.sol for the new departure (no test in the visible results covers the changed branch), and the task text to say what happens when the first stop is more than five hours away."
+}

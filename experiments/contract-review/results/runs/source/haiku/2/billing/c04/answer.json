@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "Each promotion's minimum and day check now run against the post-volume eligible subtotal, which is the documented meaning of min_subtotal; since the eligible amount is never less than what is left, any order that passed before still passes with the same discount, and the cap and rounding logic is unchanged.",
+  "notes": "Read the diff against source/pricing.sol, the callers in invoices.sol, the promo tests, and the Cents/min_of contracts; the refactored capped_discount matches the old capping branch in every case I traced. No test in tests.sol exercises a stacked promotion with a non-zero min_subtotal, so the fix itself has no visible test; the visible suite passes only because all test promos use min_subtotal 0. I would have wanted a test where the second promotion's minimum is met on the eligible subtotal but not on what is left, and a note in the diff or task on whether the error reported for a failing promotion can now differ from before."
+}

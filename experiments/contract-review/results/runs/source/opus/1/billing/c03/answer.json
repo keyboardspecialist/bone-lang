@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "billing.customers::new_customer",
+  "reason": "new_customer's public fails block changes from the guard `CustomerError.bad_terms(terms_days) when terms_days < 0 || terms_days > 120` to the unconditional pattern `bad_terms(_)`, so its contract no longer promises when it fails or with which payload, though the intent says that contract stays the same.",
+  "notes": "The runtime behavior is probably unchanged because check_terms carries the guard, so the tests pass. The defect is only in the promised contract. The added set_terms and set_credit_limit look correct. It would have helped to have a contract-level diff of each public function's fails and ensures clauses, or a tool that checks the old contract against the new implementation."
+}

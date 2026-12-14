@@ -1,0 +1,3 @@
+{"tool": "show", "time": "2026-12-14T11:05:52", "version": "after", "target": "billing.pricing::order_discount", "ok": true, "bytes": 1599}
+{"tool": "show", "time": "2026-12-14T11:05:53", "version": "after", "target": "billing.pricing::capped_discount", "ok": true, "bytes": 933}
+{"tool": "show", "time": "2026-12-14T11:05:53", "version": "after", "target": "billing.pricing::promotions_off", "ok": true, "bytes": 748}

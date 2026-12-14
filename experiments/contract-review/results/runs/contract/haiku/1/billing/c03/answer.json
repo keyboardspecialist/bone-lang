@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "billing.customers::new_customer",
+  "reason": "new_customer's fails clause changed from the guard `bad_terms(terms_days) when terms_days < 0 || terms_days > 120` to the unconditional pattern `bad_terms(_)`, so the contract no longer says exactly when it fails, although the intent says new_customer's contract is unchanged and keeps failing exactly when the terms are outside 0 to 120 days.",
+  "notes": "Behavior is the same on all inputs tried, since the body calls check_terms which still raises bad_terms, so the defect is only in the contract text, which the delta reports as failure: changed (unknown). The intent said to share the range check, which the implementation did, but the shared fails line was not carried over to new_customer's contract. The new set_terms and set_credit_limit look correct against the intent. The delta's behavior comparison cannot distinguish a weakened fails clause from an unchanged one, so reading the contract diff was needed. Source for new_customer was read with ./show --before and --after."
+}

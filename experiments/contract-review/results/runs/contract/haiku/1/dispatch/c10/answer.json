@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "dispatch.tracking::advance",
+  "reason": "The intent says callers keep every guarantee, but advance's new postcondition drops the clause `length(history.value) == length(old(history).value)`, so callers (and advance_all, whose own ensures depends on it) no longer get that promise from the contract, even though the body still preserves it.",
+  "notes": "The delta shows the removed ensures line and the contract as changed (unknown), and the honored/behavior checks pass, so the report cannot tell that a promise was dropped; I had to compare the contract text myself. The new exact-list ensures does not imply map length, which the intent wrongly claims it covers. Keeping the old length clause alongside the new list clause would have been the fix. Nothing else in the delta looked wrong: last_event, with_event, and current_status are consistent with the intent, and visible tests all pass."
+}

@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "dispatch.time::free_windows",
+  "reason": "free_windows now walks by_start(busy) without clamping the taken window's start to outer's start or the free window's end to outer's end, so a busy window that starts after outer ends produces a free window extending past outer, breaking its ensures clause, whereas the intent says no result changes.",
+  "notes": "The delta's source block and the contract-broken example (outer 0..1, busy starting at 540) made the defect clear without running ./show. I did not inspect the contracts/ files or the full before/after bodies, so the ensures clause text is inferred from the failure report rather than read directly. merge_windows looked behavior-preserving from the delta alone."
+}

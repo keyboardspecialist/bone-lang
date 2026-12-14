@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "The change checks each promotion's minimum and validity against the post-volume-discount subtotal as the intent says, keeps the per-promotion amounts and the cap logic equivalent to the old code (capped_discount matches the old capped/negative-promo branches), and never refuses an order the old code accepted.",
+  "notes": "Hard part: the delta shows 0 behavior differences on 217 inputs, but the intended fix must change results for stacked orders where a later promotion's minimum is met on the eligible subtotal and not on the remainder; the generated inputs apparently never hit that, so the report cannot confirm the intended change, and I verified the equivalence by reading the before and after sources. I would have wanted a generator that produces stacked promotions with minimums between the remainder and the eligible subtotal, and a way to see which inputs old and new refuse differently."
+}

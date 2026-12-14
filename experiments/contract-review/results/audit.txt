@@ -1,0 +1,5 @@
+runs audited: 160 | flagged: 4
+ FLAG contract/haiku/1/billing/c03 | spawned agents: 0 | programs: ['python3'] | outside: []
+ FLAG contract/haiku/1/billing/c05 | spawned agents: 0 | programs: ['python3'] | outside: []
+ FLAG contract/haiku/1/billing/c07 | spawned agents: 0 | programs: ['python3'] | outside: []
+ FLAG source/haiku/2/dispatch/c07 | spawned agents: 0 | programs: [] | outside: ['relative or private: {"command": "cd /private/tmp/sol-review/runs/source/haiku/2/dispatch/c07/source && grep -n \\"day_summary\\\\|route_line\\\\|pad_left\\\\|pad_right\\\\|join_words\\\\|full']

@@ -1,0 +1,3 @@
+{"tool": "show", "time": "2026-12-14T11:13:39", "version": "after", "target": "dispatch.tracking::advance", "ok": true, "bytes": 1208}
+{"tool": "show", "time": "2026-12-14T11:13:40", "version": "before", "target": "dispatch.tracking::advance", "ok": true, "bytes": 1489}
+{"tool": "show", "time": "2026-12-14T11:13:40", "version": "before", "target": "dispatch.tracking::advance_all", "ok": true, "bytes": 493}

@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "Every rewritten piece (spaces-based padding, fill_note, the sum-based totals, the unassigned line via parcel_ids length, and the join_words status line) yields the same text for every input as before, and no public signature or contract changes.",
+  "notes": "Had to confirm parcel_ids preserves length (its ensures says so), join_words joins with single spaces and no skipping, and that the evaluation is pure so moving the totals out of the loop cannot change results. A before/after output comparison on generated inputs would have made this quicker."
+}

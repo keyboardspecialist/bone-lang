@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "The new code checks each promotion's minimum and dates against the subtotal after the volume discount, as the intent says; each promotion is still taken in order from what is left with the same rounding, and capped_discount reproduces the old cap split (promotions cut first, volume limited to the cap, capped only when the total exceeds the cap).",
+  "notes": "Compared the old and new order_discount bodies with check_promo and promo_amount by hand. The equal-to-cap and volume-over-cap edges match the old code. The report found no behavior difference, but its generated inputs probably never hit a stacked order where a later minimum fails only on what is left, so the intended change itself was confirmed only by reading. A test for that case would have helped."
+}

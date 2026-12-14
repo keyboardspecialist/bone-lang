@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "The new ensures clauses on zone_limit, travel_minutes, billable_kilometers, more_urgent and by_urgency all hold for the existing bodies (ceil_div already guarantees the travel and kilometer bounds, the zone values match the match arms, and the insertion sort yields an order where no element is more urgent than its predecessor), and no body, precondition or result changes.",
+  "notes": "Checked each new ensures against its body by reading, not by running. The by_urgency ordering claim depends on more_urgent being asymmetric, which it is (lexicographic on rank, window end, id). same_parcels is a correct multiset-equality check (equal lengths plus equal counts for every element of first). Not verified: whether the nested count quantifiers in same_parcels and by_urgency's ensures add meaningful cost on large lists, and whether equality on Parcel records behaves as assumed beyond the visible tests. Would have wanted a quick look at the time.sol Window type and the routing same_stops implementation to confirm the stated parallel."
+}

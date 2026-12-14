@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "billing.invoices::settle",
+  "reason": "settle marks an invoice paid only when paid or credited alone equals the total, so an invoice settled partly by payment and partly by credit note (paid + credited == total, both nonzero) is left part-paid or unchanged, which breaks the Invoice refinement (status must be paid when paid + credited == total) and stops the program, where the old apply_payment and credit_invoice marked it paid, as the intent requires.",
+  "notes": "The delta reports apply_payment and credit_invoice as behavior same, because the generated and test inputs never hit a mixed settlement; the defect shows only as settle's contract broken on 13 of 208 inputs with 'refined type predicate was not satisfied', and that is the lead to follow. The Invoice refinement in contracts/billing.invoices.txt is what made the mixed case checkable. I did not run the tests myself; visible-tests.txt shows all 44 passing, which does not cover the mixed case. Would have wanted the report to flag a new breach in a caller-visible path even when the callers' own contracts hold on the sampled inputs."
+}

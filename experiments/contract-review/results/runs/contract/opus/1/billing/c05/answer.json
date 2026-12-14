@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "billing.invoices::settle",
+  "reason": "settle marks an invoice paid only when payments alone or credits alone equal the total (paid == total || credited == total) instead of when paid + credited reaches the total, so an invoice settled partly by payment and partly by credit note is no longer marked paid (and apply_payment then breaks its own status ensures), contrary to the stated intent.",
+  "notes": "The delta reported apply_payment and credit_invoice as behaving the same, because the generated inputs apparently never combined existing payments with credits; the defect was only visible by reading settle's body against the old bodies with ./show. The settle contract-broken report (refined type predicate) was a distraction. Tests exercising a mixed payment-plus-credit settlement would have caught this."
+}

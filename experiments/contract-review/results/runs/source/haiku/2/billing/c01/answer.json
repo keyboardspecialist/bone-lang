@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "The refactor of allocate and format_cents gives the same results as before: the new leftover_rank ordering (remainder descending, earlier index on ties, over weighted parts only) hands out exactly the cents the old while loop handed out, and group_thousands with the sign decided once reproduces the old grouping and negative-amount output.",
+  "notes": "Checked by reading only. The equivalence of allocate rests on left being less than the number of weighted parts, which follows from the remainders summing to whole times left; that argument is not written down anywhere in the code or the tests. Would have wanted a short comment or a test pinning the tie-break for equal remainders across more than two parts, and a test covering format_cents for amounts in the millions with a negative sign."
+}

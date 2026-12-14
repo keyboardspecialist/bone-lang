@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "The new helpers reproduce the old loops exactly (closest keeps the same distance/window/id/position tie-breaks with the cached best distance, without preserves order, the selection sort with strict < picks the first earliest-closing stop so it is stable like the old insertion sort, and cheapest_insertion keeps first-in-list ties), so no route or contract changes.",
+  "notes": "Reviewed by comparing before/after bodies of the three builders and earlier_tie; the delta's 'same' results agreed with the reading. Hard part was confirming stability equivalence of selection sort vs insertion sort by hand; a targeted tie-heavy test input would have helped."
+}

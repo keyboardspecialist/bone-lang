@@ -1,0 +1,5 @@
+{"tool": "show", "time": "2026-12-14T11:13:11", "version": "before", "target": "dispatch.cli::parse_parcel", "ok": true, "bytes": 1965}
+{"tool": "show", "time": "2026-12-14T11:13:11", "version": "after", "target": "dispatch.cli::parse_parcel", "ok": true, "bytes": 1354}
+{"tool": "show", "time": "2026-12-14T11:13:12", "version": "before", "target": "dispatch.cli::parse_vehicle", "ok": true, "bytes": 1596}
+{"tool": "show", "time": "2026-12-14T11:13:12", "version": "after", "target": "dispatch.cli::parse_vehicle", "ok": true, "bytes": 1364}
+{"tool": "show", "time": "2026-12-14T11:13:13", "version": "before", "target": "dispatch.cli::clock_at", "ok": true, "bytes": 511}

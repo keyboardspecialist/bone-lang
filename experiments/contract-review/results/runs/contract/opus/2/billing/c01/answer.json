@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "Both rewrites match the old behavior: leftover_rank orders the weighted parts by larger remainder and then earlier index, which is the same order the old loop served them in, and only weighted parts are ever given a cent; group_thousands builds the same groups, and the sign is applied the same way, so no result or contract changes.",
+  "notes": "Equivalence came from reading the before and after bodies; the delta's 'same on 219 inputs' backed it up. The hardest part was the allocate tie-breaking and the zero-weight and zero-remainder cases (an old remainder of 0 still beats the -1 marker, and the rank counts only weighted parts). A guaranteed range for Cents.value and a note on how Int64 / and % round negative numbers would have helped."
+}

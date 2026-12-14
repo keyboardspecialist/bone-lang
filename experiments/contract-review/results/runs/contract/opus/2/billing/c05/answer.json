@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "billing.invoices::settle",
+  "reason": "settle marks an invoice paid only when payments alone or credits alone equal the total (`paid == total || credited == total`) instead of when paid + credited reaches the total, so an invoice settled partly by payments and partly by credit notes is left part-paid or unchanged rather than paid, unlike before, and apply_payment then breaks its status ensures.",
+  "notes": "The delta reported same behavior for apply_payment and credit_invoice because the generated inputs apparently never mixed payments and credits; the defect only showed by reading settle's body against the old code. settle's own contract says nothing about status, which hid it. A generated input with both paid and credited nonzero would have helped."
+}

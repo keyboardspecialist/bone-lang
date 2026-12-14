@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "billing.invoices::settle",
+  "reason": "settle marks an invoice paid only when payments alone or credits alone reach the total (paid == total || credited == total) instead of when they reach it together (paid + credited == total), so an invoice settled partly by payment and partly by credit note stays part-paid, which breaks apply_payment's status contract and changes behavior the intent says is preserved.",
+  "notes": "Found by comparing the status condition in the old and new bodies; the visible tests evidently have no mixed payment-plus-credit case. The ensures clause on settle does not mention status, so the contract does not catch it; a test for a credit then a final payment would have shown it."
+}

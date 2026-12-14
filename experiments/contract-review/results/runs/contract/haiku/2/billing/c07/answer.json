@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "billing.payments::allocate_payment",
+  "reason": "The loop condition was changed to `left >= 0`, so once the payment is used up exactly on an invoice and another target remains, the loop calls apply_payment with a zero amount, which violates its `amount.value > 0` requires and stops the program (the old code guarded this with `if left > 0`), breaking payments such as a 60.00 payment against a 60.00 invoice with a second open invoice.",
+  "notes": "The delta shows the breakage in the callers execute and pay_command (via apply_payment), but the root is the loop guard in allocate_payment. allocate_payment itself is reported as 'contract honored' and 'behavior same' on 102 inputs, so the generated inputs did not hit the exact-exhaustion case; only the test-call-derived inputs in the callers did. The visible tests all pass and none covers a payment that exactly exhausts an invoice with more open invoices after it. I would have wanted to see the failing input for allocate_payment directly, and a test for exact exhaustion. The fix is `while index < length(targets) && left > 0`. The payment_order helper and the goods-before-fees ordering themselves looked consistent with the stated intent."
+}

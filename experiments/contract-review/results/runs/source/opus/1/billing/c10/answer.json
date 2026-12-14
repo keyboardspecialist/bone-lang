@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "balance_line sums the open invoices (ordered due-first by open_invoices), prints the count, the first due day via format_day, the credit and a net due floored at zero, matching the stated formats; unknown customers are rejected via find_customer like statement; the command only reads books and the parser adds a new keyword without altering other branches.",
+  "notes": "Had to check that format_day prints 'day N', that open_invoices' ensures guarantee due-first order and balance_due > 0 (satisfying balance_line's requires), and that credits are Cents so the credit bound holds. No test exercises the new command; a test of both output forms would have helped. The singular 'open invoice' wording for one invoice is not spelled out in the intent but seems reasonable."
+}

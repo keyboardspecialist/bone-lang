@@ -1,0 +1,5 @@
+{"tool": "show", "time": "2026-12-14T11:07:21", "version": "before", "target": "dispatch.loading::largest_first", "ok": false, "bytes": 0}
+{"tool": "show", "time": "2026-12-14T11:07:21", "version": "after", "target": "dispatch.loading::first_fit_decreasing", "ok": true, "bytes": 1686}
+{"tool": "show", "time": "2026-12-14T11:07:21", "version": "after", "target": "dispatch.schedule::plan_day", "ok": true, "bytes": 885}
+{"tool": "show", "time": "2026-12-14T11:07:26", "version": "after", "target": "dispatch.schedule::plan_route", "ok": true, "bytes": 1721}
+{"tool": "show", "time": "2026-12-14T11:07:27", "version": "after", "target": "dispatch.fleet::largest_first", "ok": true, "bytes": 867}

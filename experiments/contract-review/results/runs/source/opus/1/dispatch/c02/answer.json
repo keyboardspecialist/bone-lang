@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "quote keeps its contract and computes exactly what it did before by passing its own parcel count to priced, and customer_quotes prices each order with the discount band of its customer's total parcels while failing with empty_order on the first empty order, as the intent states.",
+  "notes": "Had to confirm from the cheatsheet that fails guards run on entry, so quote still fails on an empty order even though priced no longer checks for it. I also checked that priced's requires (counted >= own parcels) always holds in customer_quotes, because each order is counted in its own customer's total. A test covering customer_quotes across split orders would have helped."
+}

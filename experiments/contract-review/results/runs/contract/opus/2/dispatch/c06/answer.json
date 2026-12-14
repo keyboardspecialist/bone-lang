@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "dispatch.fleet::can_carry",
+  "reason": "The rewritten can_carry compares chargeable_grams(parcel) < limit where the old code used <= bike_parcel_limit(), so a bike now refuses a parcel whose chargeable weight is exactly 5 kg, contradicting the stated intent that no result changes.",
+  "notes": "The diff reported 'behavior: same' on 211 inputs because no input hit the exact boundary; the defect was only visible by reading the source lines in delta.txt. can_carry has no ensures clause, so the contract check could not catch it. A generator that tries boundary values of constants like bike_parcel_limit would have helped."
+}

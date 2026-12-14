@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "dispatch.time::free_windows",
+  "reason": "The new free_windows drops the smaller(start, outer.value.end) clip, so a busy window that starts after outer ends (while the cursor is still before outer's end) yields a free window running past outer, e.g. outer 600-700 with busy 800-900 gives 600-800, which breaks free_windows's own ensures that every result lies within outer.",
+  "notes": "The intent says no result changes, but this input changes the result and the ensures. The visible tests pass, so they do not appear to cover a busy window that starts after outer ends. I would have wanted a test for busy windows entirely after and partly past outer, and the ensures clause to be checked against that case. The rest of the change (by_start, the single-pass merge_windows) looks equivalent to the original."
+}

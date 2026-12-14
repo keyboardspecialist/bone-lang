@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "The three rewritten builders produce the same routes as before: the new selection sort takes the first strict minimum each round, which is stable like the old insertion sort, and the new cheapest_insertion and nearest_neighbor loops compare with the same strict inequalities and tie-breaks, and the public contracts are unchanged.",
+  "notes": "I compared each before/after pair by reading with ./show and found no behavior difference. The delta reports 1 function not compared without naming it, and I did not identify it. The report cannot say whether the private closest and without helpers are themselves correct beyond the inputs run, so I checked them by reading."
+}

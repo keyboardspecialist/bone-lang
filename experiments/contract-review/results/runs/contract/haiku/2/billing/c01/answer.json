@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "allocate's rank-based leftover hand-out gives the same cents as the old rescan loop (same top-k order by remainder desc, index asc, weighted parts only, and no leftover when the remainder sum is not positive), and format_cents with group_thousands prints the same text for negative and non-negative amounts, as the delta's same-behavior results and the passing tests support.",
+  "notes": "The delta reports behavior same on 219 inputs for both changed functions, which is strong evidence but still sampled. I checked the equivalence by reading: the old loop's -1 marking never re-picks a served part when remainders are nonnegative, and for a negative total the leftover is not positive so neither version gives extra cents. The delta does not say how Sol's / and % behave on negative operands, so that case rests on reading rather than a test. The contract view does not state the tie-break or ranking, so the only check on the new ordering is the body and the tests. The two added helpers are only exercised through their callers and their contracts. I would have wanted to see the negative-total path in the visible tests."
+}

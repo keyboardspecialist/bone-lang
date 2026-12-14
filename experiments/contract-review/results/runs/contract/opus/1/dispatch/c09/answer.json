@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "departure_for keeps the old departure unless a break is needed and the old departure is past the deadline, and then leaves so it arrives at min(opens - pause, deadline), clamped to the shift start, exactly as the intent says; break_due computes the same minute (shift start + break_deadline) that timeline, fits_shift and check_route computed inline before.",
+  "notes": "Read the before/after bodies of all four changed functions and plan_route. The new departure is never later than the old one, so timeline's depart <= 1440 requirement still holds. Could not confirm break_deadline's value or how timeline places the break in the new early-departure case without running it; a test for the new case would have helped."
+}

@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "dispatch.cli::window_at",
+  "reason": "window_at reports a bad end time at index + 1 (the end word's own index), but both original parsers reported it one position later (vehicle at index + 7, parcel at index + 8, i.e. the end word's position counted from 1), so bad_time positions shift by one word for every invalid window and the stated no-change-in-errors promise is broken.",
+  "notes": "The diff makes the off-by-one easy to miss: window_at's bad_time(index + 1, ...) looks like the original parse_parcel's index + 8 pattern but is called with the start index, so the position is one less than before. The visible tests have no case that checks the bad_time position for a parser window, so they pass. I would have wanted a test that feeds a window ending too early through parse_vehicle and parse_parcel and checks the reported word position."
+}

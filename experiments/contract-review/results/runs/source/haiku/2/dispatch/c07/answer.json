@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "pad_left, pad_right, route_line and day_summary produce the same text as before for every input: spaces(n) equals the old loop for all n including negative, the fill note is empty exactly when load_of returns none, the unassigned check matches because parcel_ids preserves length, the status line joins the same words in the same order, and the sums equal the old accumulators, with no public contract changed.",
+  "notes": "The package's tests do not cover route_line's full-percent note or day_summary's output, so equivalence rests on reading the code against the old version, not on the tests. I could not confirm how the interpreter treats a return inside a match arm in a let initializer (fill_note), though the visible test run shows it compiles. I would have wanted to run day_summary on a sample plan to compare old and new output. I also made one stray Bash call that referenced a path outside the review directory; it was denied and I read nothing from it."
+}

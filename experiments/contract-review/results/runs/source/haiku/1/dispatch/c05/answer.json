@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "The change only adds ensures clauses and a new pure predicate same_parcels; no body or requires changed, and each new clause (zone_limit's four limits, travel_minutes and billable_kilometers round-up bounds, more_urgent's three-level order, by_urgency's permutation and non-decreasing urgency) holds for the unchanged bodies, given ceil_div's contract and insertion-sort stability.",
+  "notes": "Checked each new clause against its body by hand, since sol cannot be run here. same_parcels is correct as a multiset check because the length equality closes the gap that checking only first's counts would leave. The by_urgency ensures rely on more_urgent being a strict total order, which holds because ids are unique after validate_orders; with duplicate ids the clause still holds since more_urgent is false both ways. The one cost is that by_urgency's contract is now quadratic to evaluate, which matters only if contracts are checked at runtime on large lists. I would have wanted the source of the sort's callers and the Window type definition to confirm end is an Int64 field."
+}

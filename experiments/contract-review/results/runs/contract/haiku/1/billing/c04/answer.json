@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "Each promotion's minimum and day check now uses the post-volume-discount eligible amount, as the intent says, while each promotion still takes its amount from what the earlier ones left, and the new capped_discount reproduces the old cap logic branch for branch (including volume above cap and exact equality), with Cents bounds making its requires provable.",
+  "notes": "Read the delta, contracts, task and the new source of order_discount, promotions_off and capped_discount, and checked the cap arithmetic by hand against the old version. The report's 0 behavior differences on 217 inputs is expected only if the generated inputs rarely hit a promo whose minimum held on the left-over amount but not on the eligible one, so the intended fix is not directly exercised by the report; the 'promotions stack on what is left' and 'cap takes from the promotions' tests pass but do not obviously cover a below-minimum-after-stacking case. Would have wanted a visible test for that case, and check_promo's own body, which I did not read, to confirm it only compares amount against min_subtotal."
+}

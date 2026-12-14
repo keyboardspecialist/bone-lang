@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "Only ensures clauses change, every new clause matches the intent and is implied by the unchanged bodies (bucket ranges, 1/15/45/75 thresholds, ranks 0-4, the late-fee grace/interval/size limits, and run_dunning's ordering, invoice, days/balance and state facts), and the removed run_dunning ordering clause is subsumed by the stronger new one.",
+  "notes": "Straightforward: read the five bodies after the change and checked each new clause against them by hand. The run_dunning insertion sort and the post-state meaning of state.levels in its ensures took the most care; a note in the cheatsheet on whether inout parameters in ensures refer to the final value would have helped."
+}

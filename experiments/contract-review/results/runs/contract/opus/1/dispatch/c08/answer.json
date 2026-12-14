@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "dispatch.cli::window_at",
+  "reason": "Positions count words from 1, so the end time at 0-based index + 1 is at position index + 2; window_at reports bad_time(index + 1, ...), one position too early, so parse_parcel now reports index + 7 instead of index + 8 and parse_vehicle index + 6 instead of index + 7 for a window that does not end after it starts, contradicting the intent's 'same word position'.",
+  "notes": "The report said 'behavior: same' for both parsers because the generated inputs apparently never reached a well-formed but reversed window; the off-by-one showed only by comparing the old and new bodies against the 1-based position convention in InputError's doc and clock_at. A generated input that targets the checked_window failure path (or a test for a reversed window through parse_parcel/parse_vehicle) would have caught it."
+}

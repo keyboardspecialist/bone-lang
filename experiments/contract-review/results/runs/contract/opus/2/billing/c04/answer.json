@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "promotions_off now checks every promotion against the subtotal after the volume discount while still taking each amount from what earlier promotions left, and capped_discount reproduces the old cap logic exactly (cut from promo first, then volume), so only the intended minimum-check behavior changes.",
+  "notes": "The diff reported identical behavior on all inputs, so no generated input reached the intended change (a stacked minimum that fails only on the reduced amount); I had to confirm that by reading the code. I compared the old inline cap code with capped_discount by hand and checked that the new requires clause always holds, since Cents is bounded and promo is at most eligible. A test input where a later promotion's minimum fails only on the reduced amount would have made this direct."
+}

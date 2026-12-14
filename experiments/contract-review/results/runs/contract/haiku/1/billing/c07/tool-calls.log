@@ -1,0 +1,4 @@
+{"tool": "show", "time": "2026-12-14T11:06:35", "version": "after", "target": "billing.payments::allocate_payment", "ok": true, "bytes": 1980}
+{"tool": "show", "time": "2026-12-14T11:06:35", "version": "after", "target": "billing.payments::payment_order", "ok": true, "bytes": 738}
+{"tool": "show", "time": "2026-12-14T11:06:36", "version": "before", "target": "billing.payments::allocate_payment", "ok": true, "bytes": 1920}
+{"tool": "show", "time": "2026-12-14T11:06:39", "version": "after", "target": "billing.invoices::apply_payment", "ok": true, "bytes": 1022}

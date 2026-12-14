@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "Reading before and after bodies, pad_left/pad_right via spaces, route_line via fill_note, and day_summary via sum and join_words all produce identical text for every input, and no contract changes, matching the stated pure cleanup.",
+  "notes": "Checked equivalence by hand: spaces returns empty for non-positive counts like the old loops; fill_note keeps the same load_of/within_capacity filter; sums over routes equal the loop accumulations; join_words with a leading 'status:' word reproduces the old ' name n' concatenation even for empty names; parcel_ids preserves length so the unassigned test is unchanged. Would have liked a direct per-line output comparison of day_summary on test fixtures."
+}

@@ -1,0 +1,8 @@
+{"tool": "show", "time": "2026-12-14T11:12:58", "version": "after", "target": "dispatch.parcels::by_urgency", "ok": true, "bytes": 1028}
+{"tool": "show", "time": "2026-12-14T11:12:58", "version": "after", "target": "dispatch.parcels::more_urgent", "ok": true, "bytes": 1227}
+{"tool": "show", "time": "2026-12-14T11:12:58", "version": "after", "target": "dispatch.parcels::priority_rank", "ok": true, "bytes": 377}
+{"tool": "show", "time": "2026-12-14T11:12:59", "version": "after", "target": "dispatch.geo::billable_kilometers", "ok": true, "bytes": 481}
+{"tool": "show", "time": "2026-12-14T11:12:59", "version": "after", "target": "dispatch.geo::travel_minutes", "ok": true, "bytes": 551}
+{"tool": "show", "time": "2026-12-14T11:13:04", "version": "after", "target": "dispatch.geo::zone_limit", "ok": true, "bytes": 519}
+{"tool": "show", "time": "2026-12-14T11:13:04", "version": "after", "target": "dispatch.geo::ceil_div", "ok": false, "bytes": 0}
+{"tool": "show", "time": "2026-12-14T11:13:10", "version": "after", "target": "dispatch.time::ceil_div", "ok": true, "bytes": 444}

@@ -1,0 +1,14 @@
+{
+ "recovered": {
+  "source/opus/1/billing/c04": {
+   "answer": {
+    "at_fault": "",
+    "decision": "approve",
+    "notes": "Hard part was checking that the rewritten cap logic matches the old branchy version in every case (volume alone above cap, exactly at cap) and that the new requires on capped_discount always holds (promo <= subtotal - volume). Would have liked a test with a stacked order whose later promo's minimum sits between the post-volume subtotal and what is left after earlier promos.",
+    "reason": "Each promotion's minimum and validity are now checked against the subtotal after the volume discount as the intent says, while the amounts taken in order, the half-up rounding, the stackability check and the cap split (min of volume and cap, rest to promo, capped flag) are equivalent to the old code, so orders that previously succeeded get identical discounts and only some previously refused stacked orders now succeed."
+   },
+   "tool_error": "<tool_use_error>File has not been read yet. Read it first before writing to it.</tool_use_error>"
+  }
+ },
+ "unanswered": []
+}

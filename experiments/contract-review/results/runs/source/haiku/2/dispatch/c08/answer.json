@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "dispatch.cli::window_at",
+  "reason": "window_at reports a bad window at 0-based index + 1 (the end word's index), but both parsers used to report it at the 1-based position of the end word (index + 7 in parse_vehicle, index + 8 in parse_parcel), so the error's word position shifts by one, which the intent says must not change.",
+  "notes": "The off-by-one is easy to miss: the old call sites passed the start index and the helper's index + 1 convention looks right, but Sol error positions count words from 1 (source/cli.sol line 55) while clock_at uses index + 1 for the same word. The visible tests check that bad windows are refused but not the reported position, so they cannot catch it. I would have wanted a test that feeds a window ending before it starts and checks the bad_time position for both vehicle and parcel."
+}

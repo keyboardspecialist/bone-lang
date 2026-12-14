@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "dispatch.tracking::advance",
+  "reason": "The new postcondition of advance drops the clause that length(history.value) equals length(old(history).value), a guarantee callers rely on (advance_all's own ensures states it and calls advance), though the intent says every caller guarantee is kept.",
+  "notes": "The restated exact-list ensures covers the list-length and last-event clauses but not the map-length clause, and the intent's claim that it says 'what the two clauses said and more' is wrong for that clause. The implementation happens to keep map length (with_event only replaces an existing key, and unknown ids fail first), so the behavior tests pass, but the contract weakened. Hard part: deciding from the delta that the removed map-length line is a contract loss rather than an intended simplification, which needed the contracts file and ./show for advance_all. Would have wanted the summary to flag removed ensures clauses explicitly as weakened guarantees, and a way to see callers of advance that depend on its postcondition."
+}

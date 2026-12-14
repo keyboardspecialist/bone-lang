@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "transfer reproduces the old debit-then-credit sequence exactly (including the zero-amount case via debit/credit), and the new balances lists exactly the chart accounts with at least one posting, in chart order, with account_balance computing the same sum the old running map did, so no result or contract changes.",
+  "notes": "Straightforward once the before/after bodies were read with ./show; the key checks were that debit/credit already skip zero amounts, and that 'has at least one posting' matches the old 'present in used' map (including accounts whose postings cancel to zero). It would have helped to have the source diff shown inline instead of needing ./show for each function."
+}

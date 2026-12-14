@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "billing.tax::rate_for",
+  "reason": "rate_for now treats a region's own rule with rate 0 (e.g. OR, 0 bp) as missing because rule_rate returns 0 for both, so it falls back to the wildcard rate (500/250), contradicting the intent that a region's own rule wins whatever its rate and changing invoice totals for OR.",
+  "notes": "The delta made it easy: the behavior diff shows 0 -> 250 for an own zero rule, and the source shows the own.value > 0 sentinel check. The contract on rate_for is silent on this, so the tool could only flag it as allowed; a contract stating that an exact rule's rate is returned would have caught it directly."
+}

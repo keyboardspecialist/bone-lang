@@ -1,0 +1,6 @@
+{"tool": "show", "time": "2026-12-14T11:07:20", "version": "before", "target": "dispatch.routing::by_closing_window", "ok": true, "bytes": 916}
+{"tool": "show", "time": "2026-12-14T11:07:21", "version": "after", "target": "dispatch.routing::by_closing_window", "ok": true, "bytes": 854}
+{"tool": "show", "time": "2026-12-14T11:07:24", "version": "before", "target": "dispatch.routing::nearest_neighbor", "ok": true, "bytes": 1258}
+{"tool": "show", "time": "2026-12-14T11:07:25", "version": "after", "target": "dispatch.routing::nearest_neighbor", "ok": true, "bytes": 760}
+{"tool": "show", "time": "2026-12-14T11:07:25", "version": "before", "target": "dispatch.routing::cheapest_insertion", "ok": true, "bytes": 1637}
+{"tool": "show", "time": "2026-12-14T11:07:26", "version": "after", "target": "dispatch.routing::cheapest_insertion", "ok": true, "bytes": 1299}

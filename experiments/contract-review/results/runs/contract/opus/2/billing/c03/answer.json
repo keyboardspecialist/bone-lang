@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "billing.customers::new_customer",
+  "reason": "The intent says new_customer's contract is unchanged, but its fails clause was weakened from the guard `CustomerError.bad_terms(terms_days) when terms_days < 0 || terms_days > 120` to the bare pattern `bad_terms(_)`, so callers no longer get the promise that it fails exactly when the terms are outside 0 to 120 days (the delta flags this as failure changed (unknown)), even though its behavior is the same today.",
+  "notes": "Behavior was the same on every input tried, because the guard now lives in check_terms, so the defect is visible only in the contract lines, not in behavior. set_terms uses the same weak bad_terms(_) pattern, but the intent does not promise a precise contract for it. It would have helped if the tool reported which callers depend on the precise fails guard."
+}

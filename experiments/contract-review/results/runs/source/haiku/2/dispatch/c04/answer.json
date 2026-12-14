@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "dispatch.time::free_windows",
+  "reason": "free_windows no longer clamps each free window's end to outer.end: a busy window that starts after outer ends now yields a free window running past outer, breaking its own ensures clause and changing its result, which the intent says must not change.",
+  "notes": "The visible tests do not cover a busy window starting after the outer window ends (tests.sol line 341 only has busy windows inside outer), so they pass. The old code clamped with smaller(start, outer.value.end); the new code drops that clamp in the window(cursor, taken.value.start) line. The by_start and merge_windows rewrite looked equivalent to the old merge logic on my reading. I could not run sol, so the counterexample is by hand: outer [600,700), busy [[800,900)] gives [600,800) instead of [600,700)."
+}

@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "Each rewritten piece (spaces in pad_left/pad_right, fill_note in route_line, the sum-based totals, the unassigned line and the join_words status line in day_summary) produces exactly the same text as before for every input, and no public signature or contract changes.",
+  "notes": "Checked equivalence by hand: spaces gives none for non-positive counts like the old loops; fill_note returns empty on none and otherwise appends the same per-vehicle notes; parcel_ids preserves length so the empty check matches; join_words over [\"status:\", name, n, ...] reproduces the old ' name n' concatenation since status names are never empty. Hard part: no way to run the old and new versions side by side; a differential test over generated plans would have settled it faster."
+}

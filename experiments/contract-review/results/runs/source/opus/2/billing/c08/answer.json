@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "Every added postcondition (bucket ranges, level thresholds and ranks, late_fee's settled/grace/interval/rate-or-minimum bounds, and run_dunning's tie order, invoice membership, days/balance and state level) follows from the unchanged bodies and matches the stated intent, and no body or result changed.",
+  "notes": "Checked each new clause against its body by hand, including that balance_due is never negative so Cents(balance_due(invoice)) in late_fee's ensures cannot trap on closed invoices, and that run_dunning's insertion yields a strict (days desc, number asc) order. The cheatsheet does not state operator precedence for && versus ||; I assumed && binds tighter, as the existing body code also relies on. A precedence table and a statement of whether inout parameters in ensures denote the post-state (implied by old()) would have helped."
+}

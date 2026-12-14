@@ -1,0 +1,4 @@
+{"tool": "show", "time": "2026-12-14T11:09:43", "version": "before", "target": "billing.money::allocate", "ok": true, "bytes": 1710}
+{"tool": "show", "time": "2026-12-14T11:09:43", "version": "after", "target": "billing.money::allocate", "ok": true, "bytes": 1480}
+{"tool": "show", "time": "2026-12-14T11:09:44", "version": "before", "target": "billing.money::format_cents", "ok": true, "bytes": 759}
+{"tool": "show", "time": "2026-12-14T11:09:44", "version": "after", "target": "billing.money::format_cents", "ok": true, "bytes": 532}

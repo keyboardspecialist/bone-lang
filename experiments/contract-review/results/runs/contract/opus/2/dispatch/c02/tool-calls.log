@@ -1,0 +1,3 @@
+{"tool": "show", "time": "2026-12-14T11:12:19", "version": "after", "target": "dispatch.pricing::volume_discount", "ok": true, "bytes": 549}
+{"tool": "show", "time": "2026-12-14T11:12:20", "version": "after", "target": "dispatch.pricing::quote", "ok": true, "bytes": 862}
+{"tool": "show", "time": "2026-12-14T11:12:23", "version": "before", "target": "dispatch.pricing::quote", "ok": true, "bytes": 1387}

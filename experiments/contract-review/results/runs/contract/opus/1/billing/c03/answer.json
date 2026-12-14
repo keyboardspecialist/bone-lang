@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "billing.customers::new_customer",
+  "reason": "new_customer's fails clause was weakened from the guard `CustomerError.bad_terms(terms_days) when terms_days < 0 || terms_days > 120` to the bare pattern `bad_terms(_)`, so its contract no longer promises when it fails, contradicting the intent that its contract is unchanged (behavior is the same, but the promise to callers is lost).",
+  "notes": "Behavior and tests are all the same, so the only defect is in the contract text; the delta's 'fails removed/added' lines with 'failure: changed (unknown)' made it visible, though the summary's 'contracts: unchanged' line is misleading. The fix is to keep the original guard line on new_customer (and ideally use the same guard on set_terms) while calling check_terms. check_terms itself is correct: its guard runs on entry, so the empty body is fine."
+}

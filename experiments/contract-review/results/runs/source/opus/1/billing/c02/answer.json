@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "billing.tax::rate_for",
+  "reason": "rate_for now treats a region's own rule with rate zero as missing (own.value > 0), so OR, whose own rules are 0, falls back to the wildcard 500/250 instead of 0, which changes rates and invoice totals contrary to the stated intent.",
+  "notes": "The defect was visible directly in the diff; the helper rule_rate conflates 'no rule' with 'rule of rate zero'. No visible test covers a zero-rate region. An Option-returning lookup or a test for OR would have caught it."
+}

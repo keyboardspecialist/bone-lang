@@ -1,0 +1,16 @@
+{"tool": "show", "time": "2026-12-14T11:06:37", "version": "after", "target": "billing.commands::execute", "ok": true, "bytes": 8888}
+{"tool": "show", "time": "2026-12-14T11:06:41", "version": "before", "target": "billing.statements::open_invoices", "ok": false, "bytes": 0}
+{"tool": "show", "time": "2026-12-14T11:06:42", "version": "before", "target": "billing.invoices::open_invoices", "ok": true, "bytes": 1154}
+{"tool": "show", "time": "2026-12-14T11:06:42", "version": "before", "target": "billing.statements::balance_due", "ok": false, "bytes": 0}
+{"tool": "show", "time": "2026-12-14T11:06:46", "version": "before", "target": "billing.invoices::is_open", "ok": true, "bytes": 436}
+{"tool": "show", "time": "2026-12-14T11:06:46", "version": "before", "target": "billing.invoices::balance_due", "ok": true, "bytes": 431}
+{"tool": "show", "time": "2026-12-14T11:06:47", "version": "before", "target": "billing.credits::credit_of", "ok": false, "bytes": 0}
+{"tool": "show", "time": "2026-12-14T11:06:51", "version": "before", "target": "billing.payments::credit_of", "ok": true, "bytes": 366}
+{"tool": "show", "time": "2026-12-14T11:06:51", "version": "before", "target": "billing.commands::pay_command", "ok": true, "bytes": 1286}
+{"tool": "show", "time": "2026-12-14T11:06:55", "version": "before", "target": "billing.payments::add_credit", "ok": true, "bytes": 571}
+{"tool": "show", "time": "2026-12-14T11:06:55", "version": "before", "target": "billing.commands::consistent", "ok": true, "bytes": 432}
+{"tool": "show", "time": "2026-12-14T11:06:56", "version": "after", "target": "billing.statements::balance_line", "ok": true, "bytes": 1295}
+{"tool": "show", "time": "2026-12-14T11:06:59", "version": "before", "target": "billing.money::max_cents", "ok": true, "bytes": 252}
+{"tool": "show", "time": "2026-12-14T11:06:59", "version": "before", "target": "billing.payments::max_cents", "ok": false, "bytes": 0}
+{"tool": "show", "time": "2026-12-14T11:07:05", "version": "before", "target": "billing.statements::format_day", "ok": true, "bytes": 252}
+{"tool": "show", "time": "2026-12-14T11:07:05", "version": "before", "target": "billing.money::format_day", "ok": false, "bytes": 0}

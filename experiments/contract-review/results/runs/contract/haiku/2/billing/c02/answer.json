@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "billing.tax::rate_for",
+  "reason": "The new rate_for treats a region's own rule with rate 0 as absent (own.value > 0), so a region whose own rate is zero, such as OR standard at 0, now falls back to the wildcard 500 bp, which the intent says must not happen (a region's own rule wins whatever its rate) and which changes tax_breakdown totals.",
+  "notes": "The delta shows the 2 differing inputs as allowed by the contract, which is silent on the difference, so the report alone would not flag it; the intent's 'whatever its rate' clause and the old loop's return of rule.rate for an exact match settled it. The visible tests pass because 'regional rates fall back to the wildcard' does not cover a zero own rate. I did not use ./show; the delta's source block was enough to decide. I would have wanted a test pinning a region with an explicit zero rate, and the before/after source of rate_for in full to confirm there are no duplicate wildcard rules (the old loop kept the last wildcard, rule_rate returns the first)."
+}

@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "dispatch.time::free_windows",
+  "reason": "The new free_windows no longer clamps a free stretch to outer's end, so a busy window that starts after outer ends (e.g. outer 480-600, busy [700-800]) yields window(480, 700) instead of window(480, 600), which changes the result and violates its ensures contains(outer, w).",
+  "notes": "The merge_windows rewrite and by_start extraction look equivalent; the defect is the dropped smaller(start, outer.end) clamp in free_windows, which the single visible free_windows test does not exercise (all its busy windows lie within or before outer). Running a few edge-case inputs would have confirmed it quickly."
+}

@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "quote keeps its contract and its discount is computed from the same parcel count as before, while customer_quotes prices each order with the discount for all of its customer's parcels and fails with empty_order on the first empty order, as the intent says.",
+  "notes": "Reviewed by reading only; I did not run sol. The visible tests (42 passed) never call customer_quotes or customer_parcels, so the new behavior is checked only by reading the contracts and the loop. The unqualified empty_order(_) pattern in the fails block is not covered by the cheatsheet examples; I took it as valid because the package compiled for the tests. I would have wanted a test that mixes two orders from one customer, an empty order in a day's list, and a single-order customer to confirm the discount band."
+}

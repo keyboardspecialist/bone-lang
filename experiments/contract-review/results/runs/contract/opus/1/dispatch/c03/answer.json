@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "Reading the old and new bodies side by side, the helpers without and closest reproduce the removed loops exactly (same strict comparisons and the same earlier_tie tie-break), the selection sort with a strict < keeps the first of equal closing minutes just as the old stable insertion sort did, and cheapest_insertion's pair still keeps the first cheapest stop, so routes are unchanged and the public contracts are untouched.",
+  "notes": "This was mostly a matter of comparing bodies by hand with ./show. The report's 'same on 201+ inputs' backed that up. What took care was checking the stability argument for by_closing_window (strict < in the selection versus inserting before the first strictly later stop) and the index==0 initialization in cheapest_insertion. It would have helped to have the report's generated inputs include many ties on closing minute and distance, so the tie-break paths were exercised explicitly."
+}

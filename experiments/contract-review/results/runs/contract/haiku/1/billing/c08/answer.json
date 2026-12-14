@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "The change only adds postconditions to bucket_for, target_level, level_rank, late_fee and run_dunning that match the stated rules, the bodies are identical before and after, and the new clauses were honored on every input tried.",
+  "notes": "I compared the before and after source of late_fee, run_dunning, target_level, level_rank and bucket_for and checked each new clause against its body by reading. run_dunning's contract is reported as unknown only because the >= ordering clause was replaced by a strict-or-tie-broken one that implies it; the report does not say that. Late_fee was checked on only 2 test inputs plus generated ones, so the reading against the body carried most of the weight. I did not need more than ./show for this."
+}

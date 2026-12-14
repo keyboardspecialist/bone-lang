@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "billing.payments::allocate_payment",
+  "reason": "The new loop condition `left >= 0` (instead of `left > 0`) keeps going after the payment is used up, so it calls apply_payment with Cents(0) (violating its `requires amount.value > 0`) and records zero-amount allocations (violating allocate_payment's `ensures all allocation.amount.value > 0`) whenever a payment does not reach the last open invoice.",
+  "notes": "The reordering via payment_order matches the intent; the defect is the off-by-one in the rewritten loop guard. Visible tests pass, probably because no test leaves an open invoice after the payment runs out. Would have liked the tests to exercise a partial payment with several open invoices, and to see is_fee_invoice's definition in the diff context."
+}

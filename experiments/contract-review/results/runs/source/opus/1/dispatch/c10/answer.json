@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "dispatch.tracking::advance",
+  "reason": "The restated postcondition of advance drops the clause `length(history.value) == length(old(history).value)`, so callers (including advance_all, whose own ensures relies on it) lose the guarantee that advancing a parcel adds no parcel to the history, contrary to the intent that every guarantee is kept.",
+  "notes": "The replaced list-equality clause does subsume the two per-parcel clauses, which makes the dropped map-size clause easy to miss. The implementation itself looks behavior-preserving (refusal order is unchanged, and attempts counts the same events). It would have helped to know whether the verifier checks advance_all's ensures against advance's contract, and to have a contract diff listing the clauses that were added or removed."
+}

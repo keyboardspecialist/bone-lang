@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "quote now delegates to priced with its own parcel count, which is the same computation as before (its empty_order guard is in the unchanged fails clause), and customer_quotes fails on the first empty order and otherwise prices each order with the discount band from customer_parcels, as the intent says.",
+  "notes": "I compared the old quote body line by line with priced. I also confirmed that the empty_order guard runs on entry, so it does not need to be in the body. The hard part was checking the intent's edge cases by hand (a single order, the first empty order, a customer's count reaching past one order's limit) because no test exercises customer_quotes. Tests that build multi-order days would have helped."
+}

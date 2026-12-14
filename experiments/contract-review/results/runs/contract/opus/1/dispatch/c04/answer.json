@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "dispatch.time::free_windows",
+  "reason": "The new loop drops the clamp smaller(start, outer.end), so a busy window starting after outer ends yields a free window reaching past outer (e.g. outer 0..1, busy 540..700 now gives 0..540 and breaks the ensures), contradicting the stated 'no result changes'.",
+  "notes": "Easy: delta.txt showed a contract break with a concrete counterexample and the source diff made the dropped clamp obvious; merge_windows and by_start look fine per the report. Would have liked the merge_windows body diff inline without needing --source."
+}

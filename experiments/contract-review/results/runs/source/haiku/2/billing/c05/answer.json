@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "billing.invoices::settle",
+  "reason": "settle marks an invoice paid only when paid equals the total or credited equals the total, so a payment that completes an invoice already part-settled by credit notes (paid + credited == total, credited > 0) leaves it partially_paid, where apply_payment's original code and its ensures clause (status paid when balance_due is 0) say paid.",
+  "notes": "The intent explicitly names invoices settled partly by payments and partly by credit notes, and the visible tests do not cover that case. The correct condition is fields.paid.value + fields.credited.value == fields.total.value, as in the original code. I checked the rest by reading: the tax split in credit_invoice matches the original, the requires on settle are satisfied by both callers via their over_balance guards, and the status rule for credit-only calls is equivalent. I did not run the compiler, so this is from reading only."
+}

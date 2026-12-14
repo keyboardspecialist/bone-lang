@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "Reading before and after bodies, pad_left/pad_right via spaces, route_line via fill_note, and day_summary with sum and join_words produce the same text for every input, and no contract changes.",
+  "notes": "Checked join_words (single-space join, so 'status:' + name + count matches the old loop), parcel_ids (same length as the unassigned list), and that fill_note's early return only skips the fill note as the old none arm did. Would have liked the --source view of unchanged-behavior bodies inline in the delta."
+}

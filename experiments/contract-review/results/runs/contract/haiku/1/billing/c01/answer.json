@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "The refactor preserves allocate's largest-remainder order (remainder descending, earlier index on ties, weight-zero parts excluded) and format_cents' output, including negative amounts, while the public contracts and effects are unchanged and all 44 visible tests pass.",
+  "notes": "The delta and the tests agree (219 inputs same for allocate and format_cents, no contract broken). I checked by reading that leftover_rank gives distinct ranks to weighted parts, so the rank-below-left rule matches the old greedy loop, and that group_thousands receives only non-negative dollars, which its requires clause needs. The guide and delta made this quick to review. What I would have wanted is a note on whether the new allocate's per-part rank count is intended to be O(n^2), since that is a cost, not a correctness, question. The tool calls were limited to ./show on the two bodies."
+}

@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "The new allocate gives an extra cent to exactly the weighted parts whose rank (larger remainder first, earlier on tie) is below the leftover count, which matches the old pick-the-max-then-mark loop, and format_cents with group_thousands produces the same digits, groups and sign as before, so behavior and contracts are unchanged as the intent says.",
+  "notes": "Checked by reading before/after bodies: Cents is non-negative so left >= 0 and remainders >= 0, so old -1 marking always prefers unserved parts; leftover rank counts only weighted parts and excludes i itself, so ranks are distinct and old tie-breaking (strict >, earliest wins) matches; group_thousands reverses the low-first groups correctly and gets a non-negative argument. A per-change equivalence argument (or the --source view by default) would have saved the show calls."
+}

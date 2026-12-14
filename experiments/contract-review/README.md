@@ -3,7 +3,8 @@
 Everything needed to run the experiment described in
 [PROTOCOL.md](PROTOCOL.md): two packages, twenty proposed changes, the ground
 truth they are scored against, and the scripts that prepare, audit and score
-the 160 runs.
+the 160 runs. The result is in [RESULTS.md](RESULTS.md), and every answer in
+[`results/`](results/).
 
 ## What is here
 
@@ -17,7 +18,8 @@ the 160 runs.
 | `hidden/<name>/hidden_tests.sol` | Hidden tests of the package. | Never |
 | `ground_truth/<name>/` | What is true about the package and each change, with the evidence (see below). | Never |
 | `authoring-changes.md` | The brief the authors of the changes worked from. | No |
-| `harness/` | `establish.py`, `prepare.py`, `audit.py`, `score.py`, `mkchange.py` and the shared `review.py`. Python 3 standard library only. | No |
+| `harness/` | `establish.py`, `prepare.py`, `recover.py`, `audit.py`, `score.py`, `mkchange.py` and the shared `review.py`. Python 3 standard library only. | No |
+| `results/` | `results.json` (every run scored, and the tables), `tokens.json`, `audit.txt`, `recovered.json`, and `runs/<run>/` with each run's `answer.json` and, in the Contract arm, its `tool-calls.log`. | No |
 
 `ground_truth/<name>/` holds:
 
@@ -61,11 +63,14 @@ to fill in. Each run is given to a fresh agent whose whole prompt is the path
 of its directory and the request to follow `INSTRUCTIONS.md`.
 
 ```sh
+python3 harness/recover.py TRANSCRIPTS RUNS agents.tsv recovered.json
 python3 harness/audit.py TRANSCRIPTS RUNS agents.tsv tokens.json
 python3 harness/score.py --runs RUNS --tokens tokens.json --out results/results.json
 ```
 
-`audit.py` reads each agent's transcript: the tokens of its context at the
+`recover.py` takes, for a run whose `answer.json` holds no decision, the
+complete answer its transcript shows it tried to write (protocol, changes
+after the commit, item 6). `audit.py` reads each agent's transcript: the tokens of its context at the
 first and at the last request, its tool calls, the files it read, and anything
 it did that the rules forbid (reading outside its directory, running a
 program other than `show`, starting another agent). `score.py` scores the

@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "billing.commands::dun_command",
+  "reason": "run_dunning now puts the running total of late fees in Reminder.fee as the intent says, but dun_command still raises the late fee invoice and ledger postings from reminder.fee, so a second or third fee on an invoice is now billed as the whole total so far instead of only this run's fee, which changes the late fee invoices raised and their amounts.",
+  "notes": "The delta only shows first-fee cases (to_date equals the fee), so behavior looks like a wording change; finding the bug meant searching for consumers of Reminder.fee. A generated multi-run dunning input (two runs charging fees on the same invoice) or a test for a second late fee would have exposed it directly."
+}

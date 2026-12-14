@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "quote now delegates to priced with its own parcel count, so it computes exactly what it did before, and customer_quotes prices each order with the discount band of its customer's total parcels across all the orders and fails with empty_order on the first empty order, which is what the intent describes.",
+  "notes": "Checked that priced's precondition counted >= length(order.parcels) holds, because customer_parcels includes the order's own parcels; that quote's guard still runs before the body; and that nothing else calls volume_discount. Running the new function on a few multi-order inputs, or having a test for customer_quotes, would have made this quicker to confirm."
+}

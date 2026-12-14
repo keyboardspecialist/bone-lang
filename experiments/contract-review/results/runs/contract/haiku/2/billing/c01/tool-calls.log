@@ -1,0 +1,6 @@
+{"tool": "show", "time": "2026-12-14T11:09:47", "version": "after", "target": "billing.money::allocate", "ok": true, "bytes": 1480}
+{"tool": "show", "time": "2026-12-14T11:09:47", "version": "before", "target": "billing.money::allocate", "ok": true, "bytes": 1710}
+{"tool": "show", "time": "2026-12-14T11:09:55", "version": "before", "target": "billing.money::format_cents", "ok": true, "bytes": 759}
+{"tool": "show", "time": "2026-12-14T11:09:56", "version": "after", "target": "billing.money::format_cents", "ok": true, "bytes": 532}
+{"tool": "show", "time": "2026-12-14T11:09:56", "version": "after", "target": "billing.money::group_thousands", "ok": true, "bytes": 658}
+{"tool": "show", "time": "2026-12-14T11:09:56", "version": "after", "target": "billing.money::leftover_rank", "ok": true, "bytes": 771}

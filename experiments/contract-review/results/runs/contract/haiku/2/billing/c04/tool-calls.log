@@ -1,0 +1,6 @@
+{"tool": "show", "time": "2026-12-14T11:11:49", "version": "before", "target": "billing.pricing::check_promo", "ok": true, "bytes": 588}
+{"tool": "show", "time": "2026-12-14T11:11:49", "version": "before", "target": "billing.pricing::promo_amount", "ok": true, "bytes": 530}
+{"tool": "show", "time": "2026-12-14T11:11:49", "version": "before", "target": "billing.pricing::order_discount", "ok": true, "bytes": 2169}
+{"tool": "show", "time": "2026-12-14T11:12:04", "version": "after", "target": "billing.pricing::order_discount", "ok": true, "bytes": 1599}
+{"tool": "show", "time": "2026-12-14T11:12:04", "version": "after", "target": "billing.pricing::promotions_off", "ok": true, "bytes": 748}
+{"tool": "show", "time": "2026-12-14T11:12:05", "version": "after", "target": "billing.pricing::capped_discount", "ok": true, "bytes": 933}

@@ -1,0 +1,3 @@
+{"tool": "show", "time": "2026-12-14T11:06:33", "version": "before", "target": "billing.collections::run_dunning", "ok": true, "bytes": 2689}
+{"tool": "show", "time": "2026-12-14T11:06:33", "version": "after", "target": "billing.collections::run_dunning", "ok": true, "bytes": 2165}
+{"tool": "show", "time": "2026-12-14T11:06:36", "version": "after", "target": "billing.commands::dun_command", "ok": true, "bytes": 957}

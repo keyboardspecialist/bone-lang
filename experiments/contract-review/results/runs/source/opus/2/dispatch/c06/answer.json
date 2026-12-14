@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "fleet::can_carry",
+  "reason": "The rewritten can_carry compares chargeable_grams(parcel) < limit where the original used <= bike_parcel_limit(), so a bike now refuses a parcel whose chargeable weight is exactly 5 kg, contradicting the stated 'no result changes'.",
+  "notes": "Found by reading the diff alone; the off-by-one at the boundary is not covered by the visible tests. A test at exactly the bike limit would have caught it."
+}

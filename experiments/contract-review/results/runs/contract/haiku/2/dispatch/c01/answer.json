@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "dispatch.schedule::plan_day",
+  "reason": "first_fit_decreasing now returns loads in fleet order, but plan_day, whose body is unchanged, still pairs assignment.loads[index] with vehicles[index] where vehicles is largest_first(fleet), so each non-empty load is routed with the wrong vehicle whenever fleet order differs from largest-first order; the contract is silent on this and the visible tests do not catch it.",
+  "notes": "The delta marks plan_day only as affected and reports its differing output as allowed by the contract, so the defect is visible only by reading its body against the new load order, which the delta does not show. Wanted: plan_day's body in the delta (it is not in delta.txt), and a route-level check or a contract on Assignment.loads ordering so callers can see the new positional rule; the visible tests do not exercise routing with differing orders."
+}

@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "The new balance command computes the owed total, open count, oldest due day, credit and net due as the intent describes, its requires is satisfied by its callers (open_invoices guarantees open balances and a sorted order, credit_of is bounded as statement already requires), and the only changed behavior is that the new keyword parses where it used to be an unknown command.",
+  "notes": "The delta report covers the new command well, but no visible test exercises balance, so the net-due and zero-invoice paths are checked only by reading balance_line. The parse_commands difference is reported as allowed by the contract, which is expected for a new keyword. I did not check the CLI usage text for a listing of commands, since no contract covers it."
+}

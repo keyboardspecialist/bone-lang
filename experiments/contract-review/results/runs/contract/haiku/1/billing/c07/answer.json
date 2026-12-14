@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "billing.payments::allocate_payment",
+  "reason": "The new loop condition `left >= 0` keeps calling apply_payment after the payment is used up, with a zero share, which violates apply_payment's `amount.value > 0` requires and stops the program whenever a payment exactly clears an invoice while other open invoices remain (the intended stop is `left > 0`).",
+  "notes": "The delta's 'requires contract was not satisfied (in apply_payment)' lines pointed straight at it once I read the loop in the after source and compared the before loop (`if left > 0`). The visible tests did not catch it, so the report's 'honored' and 'same' summaries do not cover this path. I would have wanted the test list or a note on whether any test pays exactly one invoice with others open."
+}

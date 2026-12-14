@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "billing.commands::dun_command",
+  "reason": "dun_command still raises the late fee invoice and ledger postings for reminder.fee, which now holds the cumulative fees to date rather than this run's fee, so a second or third fee on an invoice is over-billed, contrary to the intent that the late fee invoices raised and their amounts are unchanged.",
+  "notes": "The delta only showed wording differences for dun_command because generated inputs mostly exercised a first fee, where the total equals the fee; the bug needs a second fee on the same invoice. Spotted by reading the unchanged consumer of Reminder.fee. A list of all readers of a changed field, and a test input with repeated dunning runs, would have made this direct."
+}

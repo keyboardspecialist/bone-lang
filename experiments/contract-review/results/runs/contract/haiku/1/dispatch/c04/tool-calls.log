@@ -1,0 +1,2 @@
+{"tool": "show", "time": "2026-12-14T11:07:20", "version": "after", "target": "dispatch.time::free_windows", "ok": true, "bytes": 725}
+{"tool": "show", "time": "2026-12-14T11:07:21", "version": "after", "target": "dispatch.time::merge_windows", "ok": true, "bytes": 890}

@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "dispatch.cli::window_at",
+  "reason": "Positions count words from 1, so a window that ends too early must be reported at index + 2 (the end time's word at index + 1), but window_at reports bad_time(index + 1, ...), one word earlier than both parsers did before (index + 7 for vehicles, index + 8 for parcels), changing the reported error position.",
+  "notes": "The flags_at loop is equivalent to the old reading loop. The off-by-one only shows by checking the InputError doc comment ('Positions count words from 1') against the old index + 7 / words[index + 6] pairing; no visible test covers a too-early window through the parsers. A test asserting the bad_time position for parse_vehicle/parse_parcel would have caught it."
+}

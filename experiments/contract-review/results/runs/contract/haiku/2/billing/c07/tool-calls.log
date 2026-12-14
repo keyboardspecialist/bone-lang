@@ -1,0 +1,9 @@
+{"tool": "show", "time": "2026-12-14T11:11:40", "version": "after", "target": "billing.payments::allocate_payment", "ok": true, "bytes": 1980}
+{"tool": "show", "time": "2026-12-14T11:11:41", "version": "after", "target": "billing.commands::apply_payment", "ok": false, "bytes": 0}
+{"tool": "show", "time": "2026-12-14T11:11:41", "version": "after", "target": "billing.payments::exact_then_oldest", "ok": false, "bytes": 0}
+{"tool": "show", "time": "2026-12-14T11:11:42", "version": "after", "target": "billing.payments::is_fee_invoice", "ok": false, "bytes": 0}
+{"tool": "show", "time": "2026-12-14T11:11:42", "version": "after", "target": "billing.payments::open_invoices", "ok": false, "bytes": 0}
+{"tool": "show", "time": "2026-12-14T11:11:46", "version": "before", "target": "billing.payments::allocate_payment", "ok": true, "bytes": 1920}
+{"tool": "show", "time": "2026-12-14T11:11:46", "version": "after", "target": "billing.invoices::apply_payment", "ok": true, "bytes": 1022}
+{"tool": "show", "time": "2026-12-14T11:11:46", "version": "after", "target": "billing.payments::payment_order", "ok": true, "bytes": 738}
+{"tool": "show", "time": "2026-12-14T11:11:47", "version": "after", "target": "billing.payments::exact_match", "ok": true, "bytes": 793}

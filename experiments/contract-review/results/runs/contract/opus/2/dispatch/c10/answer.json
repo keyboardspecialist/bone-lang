@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "dispatch.tracking::advance",
+  "reason": "The restated postcondition of advance drops the clause length(history.value) == length(old(history).value), so callers lose the promise that advancing a parcel leaves the set of tracked parcels the same size; the new exact-list clause covers only parcel id, which goes against the intent's claim that callers keep every guarantee.",
+  "notes": "The bodies behave the same (attempts counts the same events, and with_event and last_event match the old inline code), so the defect is only in the contract. The hard part was checking whether the new ensures implies all three removed clauses. It implies the two about the list but not the one about the map's size. A tool that checks whether a new ensures logically implies each removed clause would have made this immediate."
+}

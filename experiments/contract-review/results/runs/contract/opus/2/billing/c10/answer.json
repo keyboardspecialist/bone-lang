@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "The new balance command parses as `balance CUSTOMER`, rejects unknown customers like the other commands do, and only reads the books; balance_line sums the open balances from open_invoices (sorted by due date, all positive), prints the first due day via format_day, and clamps net due at zero as the intent describes, and no other command or contract changes.",
+  "notes": "The only behavior difference reported (the error position for words starting with `balance`) is expected, since that word now parses. I checked that balance_line's requires holds at the call site: open_invoices guarantees positive balances, and credit is capped at max_cents = 100,000,000,000. The intent's example shows only the plural; the singular 'open invoice' wording for one invoice is a reasonable addition. A test of the new command would have helped."
+}

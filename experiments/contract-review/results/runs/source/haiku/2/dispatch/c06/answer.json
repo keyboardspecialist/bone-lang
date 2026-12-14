@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "dispatch.fleet::can_carry",
+  "reason": "The rewritten can_carry compares a bike's chargeable weight with `<` against the limit, so a bike parcel of exactly 5000 grams, which the old `<=` accepted, is now refused, changing a result the intent says must not change.",
+  "notes": "The visible tests do not exercise the boundary, so they pass despite the change. Reading the old `<=` against the new `<` in can_carry settled it; the cheatsheet and the diff were enough, and I did not need to run anything. I would have wanted a boundary test at exactly the limit, and the bike limit's unit stated next to parcel_limit's comparison."
+}

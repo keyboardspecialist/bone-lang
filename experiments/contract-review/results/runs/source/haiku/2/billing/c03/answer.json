@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "billing.customers::new_customer",
+  "reason": "The intent says new_customer's contract is unchanged (it fails with bad_terms exactly when terms are outside 0 to 120), but its declared fails clause changed from the guard `CustomerError.bad_terms(terms_days) when terms_days < 0 || terms_days > 120` to the pattern `bad_terms(_)`, so the interface no longer promises that exact condition to callers, even though runtime behavior is the same.",
+  "notes": "The new set_terms and set_credit_limit look correct: unknown guards run before any mutation, check_terms runs before the write, and set_hold is intact in the diff. The hard part was judging whether the weaker fails clause on new_customer is a contract change or just a consequence of sharing the range check; I read the intent's 'contract is unchanged' as covering the declared fails clause. I would have wanted the before and after contract text side by side, or a way to see what callers can derive from the fails clause, without running the compiler."
+}

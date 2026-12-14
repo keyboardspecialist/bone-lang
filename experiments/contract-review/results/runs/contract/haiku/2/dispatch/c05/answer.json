@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "The change only adds ensures clauses to dispatch.geo::billable_kilometers, travel_minutes, zone_limit, parcels::by_urgency and more_urgent and adds the public predicate same_parcels, with no body or precondition changes; I checked the new clauses against the unchanged bodies (ceil_div ceiling, the zone match, the insertion sort and the lexicographic comparison) and they hold, and the 42 visible tests pass.",
+  "notes": "The sort ensures in by_urgency are checked on only 1 test input and generated ones, so I relied on reading the insertion sort to confirm them; the delta's 'honored' lines alone would not have shown that. The tool-calls log only records ./show, so the review was mostly by reading the delta, contracts and bodies. I would have wanted the delta to say which contracts are checked on tests versus generated inputs for by_urgency, and a clearer pointer to what the one 'not compared' entry is."
+}

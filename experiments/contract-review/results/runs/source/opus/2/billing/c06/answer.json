@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "transfer reproduces the debit-then-credit sequence exactly (debit and credit already skip zero amounts), and the new balances inserts the same accounts in chart order with the same per-account sums as before, so no result or public contract changes.",
+  "notes": "Checked that Cents is non-negative and bounded by max_cents, so the requires of debit/credit hold equally before and after; that map insertion order makes the chart-order walk identical; and that per-account partial sums (and thus any overflow) are the same in account_balance as in the old running map. Would have liked the after/ files directly and a test that lists balances with an account that nets to zero."
+}

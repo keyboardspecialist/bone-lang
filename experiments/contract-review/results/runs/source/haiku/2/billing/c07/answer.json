@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "billing.payments::allocate_payment",
+  "reason": "The new while loop keeps going after the payment is used up (left == 0), so it calls apply_payment with Cents(0) on each remaining open invoice, which violates apply_payment's requires (amount > 0) and allocate_payment's own ensures (every allocation > 0); any payment that exactly settles one invoice while another is still open stops the program, where the old `if left > 0` guard skipped it.",
+  "notes": "The ordering change itself (payment_order: goods before late fees, each by due day) matches the stated intent and the visible tests all pass, because none of them pays exactly one invoice's balance with a later open invoice remaining. The fix is to stop the loop when left reaches 0 (e.g. `left > 0` in the while condition) rather than `left >= 0`. I could not run the compiler, so the crash is established by reading the contracts and loop condition only. Visible tests did not cover this case, and I would have wanted a test paying an exact balance on the oldest of two open goods invoices, and a check that a fee-only customer is still allocated as before."
+}

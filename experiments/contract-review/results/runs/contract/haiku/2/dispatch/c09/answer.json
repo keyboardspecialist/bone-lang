@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "In the stated case (shift needs a break and the old departure is after the break deadline) departure_for now leaves so the vehicle reaches the first stop at min(opens - pause, deadline), giving the break in the first wait, with no change to other departures, contracts, or the 42 passing tests, and break_due is the same minute as the old inline deadline.",
+  "notes": "Hard part: tracing departure_for into timeline and fits_shift via ./show, since the diff only reports one differing input (plan_route, allowed by the contract). Not covered by the report: a route whose old departure is at or before the deadline but whose arrival is after it still gets a pre-leg break (the timeline test uses arrival, departure_for uses departure); the intent excludes that case, so I did not count it against the change. I would have wanted a visible test that exercises the new branch, since the listed tests do not name it."
+}

@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "dispatch.time::free_windows",
+  "reason": "The new free_windows dropped the clamp smaller(start, outer.end), so a busy window starting after outer ends yields a free window that runs past outer (e.g. outer 0-1, busy 540-700 now produces 0-540), breaking its ensures and changing results contrary to the stated intent.",
+  "notes": "The delta's contract-broken counterexample plus the source diff made this direct; reading the after body confirmed the missing clamp. by_start and merge_windows looked fine per the report."
+}

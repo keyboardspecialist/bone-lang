@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "dispatch.fleet::can_carry",
+  "reason": "The rewritten can_carry tests chargeable_grams(parcel) < limit where the old code used <= bike_parcel_limit(), so a non-fragile parcel of exactly 5000 g chargeable weight that fits the bike is now refused, contradicting the stated 'no result changes' (only parcels above 5 kg should be refused).",
+  "notes": "The behavior comparison reported 'same' on 211 inputs because no input hit the exact 5000 g boundary; the off-by-one was found only by reading the source diff. can_carry has no ensures, so its contract could not catch it. A boundary-value input generator (constants from the code like 5000) or an ensures on can_carry would have helped."
+}

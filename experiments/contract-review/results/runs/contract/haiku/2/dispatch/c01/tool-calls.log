@@ -1,0 +1,2 @@
+{"tool": "show", "time": "2026-12-14T11:12:23", "version": "after", "target": "dispatch.schedule::plan_day", "ok": true, "bytes": 885}
+{"tool": "show", "time": "2026-12-14T11:12:24", "version": "after", "target": "dispatch.loading::largest_first", "ok": false, "bytes": 0}

@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "The change is a behavior-preserving refactor: pad_left, pad_right, route_line and day_summary produce the same text as before (checked by reading the before/after bodies: fill_note reproduces the old per-vehicle full-note loop, spaces reproduces the old counting loops, sum reproduces the old accumulators, and join_words reproduces the old status concatenation), and no public contract changed.",
+  "notes": "The delta report is strong here: every changed function is 'same' on 200 generated inputs and no contract broke. Harder: the summary's '1 not compared' is not attributed to a declaration, so I could not tell which function it was. fill_note and spaces are new and have no old version to compare against, so their correctness rests on reading them; spaces' ensures only bounds length, not exact output. I would have wanted the not-compared item named, and an ensures on fill_note tying its output to the load and capacity."
+}

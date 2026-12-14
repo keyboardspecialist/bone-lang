@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "The new helpers reproduce the old logic exactly: without keeps order, closest uses the same strict comparison and the same earlier_tie tie-break, the selection sort takes the first minimum each time and so keeps stops that close together in order as the stable insertion sort did, and cheapest_insertion still keeps the first stop on equal cost, so no route changes and the public contracts are untouched.",
+  "notes": "I checked each rewritten loop by hand against the old one: strict versus non-strict comparisons, first-wins tie-breaks, and the termination argument through without's ensures. The tests do not cover ties in closing windows or insertion costs, so a property test comparing the old and new outputs on generated inputs would have helped."
+}

@@ -1,0 +1,6 @@
+{"tool": "show", "time": "2026-12-14T11:08:42", "version": "before", "target": "dispatch.tracking::advance", "ok": true, "bytes": 1489}
+{"tool": "show", "time": "2026-12-14T11:08:43", "version": "after", "target": "dispatch.tracking::advance", "ok": true, "bytes": 1208}
+{"tool": "show", "time": "2026-12-14T11:08:43", "version": "before", "target": "dispatch.tracking::register", "ok": true, "bytes": 664}
+{"tool": "show", "time": "2026-12-14T11:08:43", "version": "after", "target": "dispatch.tracking::register", "ok": true, "bytes": 623}
+{"tool": "show", "time": "2026-12-14T11:08:44", "version": "after", "target": "dispatch.tracking::current_status", "ok": true, "bytes": 406}
+{"tool": "show", "time": "2026-12-14T11:08:47", "version": "after", "target": "dispatch.tracking::attempts", "ok": true, "bytes": 451}

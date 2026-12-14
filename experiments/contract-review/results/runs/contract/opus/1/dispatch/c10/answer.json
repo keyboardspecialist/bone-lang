@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "dispatch.tracking::advance",
+  "reason": "The restated postcondition of advance drops the guarantee `length(history.value) == length(old(history).value)` (no parcel is added or removed), which the new clause about history.value[id] does not imply, so callers lose a guarantee despite the intent promising they keep every one.",
+  "notes": "Behavior looks identical (attempts counts the same events, last_event/with_event match the old inline code); the defect is purely in the contract. The diff marks the contract change only as 'unknown', so I had to compare the removed clauses against the added one by hand. A check of whether the new ensures implies each removed one would have helped."
+}

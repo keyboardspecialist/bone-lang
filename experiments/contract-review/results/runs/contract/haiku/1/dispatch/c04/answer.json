@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "dispatch.time::free_windows",
+  "reason": "free_windows now emits the gap up to the next busy window's start without clamping it to outer.end (the old code used smaller(start, outer.end)), so a busy window that starts after outer ends yields a free window outside outer, breaking the ensures that every result lies within outer (e.g. outer = [0,1], busy = [540,700] returns [0,540]).",
+  "notes": "The delta report flagged this directly (16 of 201 inputs break the ensures, and the old version returned [0,1] on the same input), so the decisive evidence was in the report plus one ./show of free_windows after the change. by_start is a stable insertion sort and checks out; merge_windows is reported as behavior-identical and I did not find a problem in it on reading. The visible tests all pass but none covers a busy window that starts after the outer window ends, which is why they miss the regression. The intent says no result changes, so the clamp removal is a change the intent does not describe."
+}

@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "customer_quotes prices each order with priced(), which is the same pricing steps quote used, with the discount band taken from customer_parcels across all given orders; quote passes its own parcel count, so its behavior and contract are unchanged, and the empty_order failure matches the intent.",
+  "notes": "The delta shows the new code honors its contracts on generated inputs and quote behaves the same on the test input, but no visible test calls customer_quotes, so the multi-order discount is supported only by reading the source. The new cross-order behavior is allowed by the contract, so the report cannot show whether the band is right; I checked it against the intent by reading the source. I would have wanted a test that splits one customer's parcels across two orders and compares the discount with a single order's quote, and the body of customer_quotes shown in full in the delta rather than only the summary."
+}

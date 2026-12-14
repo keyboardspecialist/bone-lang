@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "billing.payments::allocate_payment",
+  "reason": "The new loop condition `left >= 0` keeps going after the payment is used up, so the next target gets a zero share and apply_payment's requires (positive amount) fails; this breaks payments that exactly cover the first invoice when more are open (seen as execute/pay_command now stopping where they returned before), and it is the opposite of the stated 'stop as soon as the payment is used up'.",
+  "notes": "The delta reported allocate_payment as 'same' while its callers in commands broke, so the defect only showed through the affected callers; reading the body with ./show made it obvious. A note on which inputs the affected entries used, in fuller form, would have helped."
+}

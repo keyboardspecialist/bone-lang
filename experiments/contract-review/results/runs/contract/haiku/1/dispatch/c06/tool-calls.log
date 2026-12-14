@@ -1,0 +1,3 @@
+{"tool": "show", "time": "2026-12-14T11:08:44", "version": "after", "target": "dispatch.fleet::can_carry", "ok": true, "bytes": 769}
+{"tool": "show", "time": "2026-12-14T11:08:44", "version": "after", "target": "dispatch.fleet::parcel_limit", "ok": true, "bytes": 451}
+{"tool": "show", "time": "2026-12-14T11:08:44", "version": "after", "target": "dispatch.fleet::bike_parcel_limit", "ok": true, "bytes": 269}

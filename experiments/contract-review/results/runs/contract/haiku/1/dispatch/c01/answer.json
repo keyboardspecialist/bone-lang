@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "dispatch.schedule::plan_day",
+  "reason": "first_fit_decreasing now returns loads in fleet order, but plan_day, whose text is unchanged, still pairs assignment.loads[index] with largest_first(fleet)[index] when planning routes, so each route is planned for the wrong vehicle and its load (the change breaks a caller that relied on the old position order, which the intent does not mention).",
+  "notes": "The delta marks plan_day only as affected and shows no source for it, so I had to run ./show --after to find the positional pairing; the 'behavior differs, allowed by the contract' line hid that the routes change too. The visible tests pass only because they do not check which vehicle a route is planned for. I would have wanted a list of callers that index Assignment.loads by position, and the affected entry to show the changed routes, not just the assignment."
+}

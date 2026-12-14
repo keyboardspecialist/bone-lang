@@ -1,0 +1,12 @@
+{"tool": "show", "time": "2026-12-14T11:13:20", "version": "before", "target": "dispatch.schedule::timeline", "ok": true, "bytes": 2232}
+{"tool": "show", "time": "2026-12-14T11:13:21", "version": "after", "target": "dispatch.schedule::timeline", "ok": true, "bytes": 2209}
+{"tool": "show", "time": "2026-12-14T11:13:21", "version": "before", "target": "dispatch.schedule::fits_shift", "ok": true, "bytes": 1029}
+{"tool": "show", "time": "2026-12-14T11:13:21", "version": "after", "target": "dispatch.schedule::fits_shift", "ok": true, "bytes": 1017}
+{"tool": "show", "time": "2026-12-14T11:13:22", "version": "before", "target": "dispatch.schedule::check_route", "ok": true, "bytes": 1687}
+{"tool": "show", "time": "2026-12-14T11:13:22", "version": "after", "target": "dispatch.schedule::check_route", "ok": true, "bytes": 1675}
+{"tool": "show", "time": "2026-12-14T11:13:23", "version": "before", "target": "dispatch.schedule::departure_for", "ok": true, "bytes": 727}
+{"tool": "show", "time": "2026-12-14T11:13:30", "version": "after", "target": "dispatch.schedule::larger", "ok": false, "bytes": 0}
+{"tool": "show", "time": "2026-12-14T11:13:30", "version": "after", "target": "dispatch.schedule::smaller", "ok": false, "bytes": 0}
+{"tool": "show", "time": "2026-12-14T11:13:31", "version": "after", "target": "dispatch.schedule::required_break", "ok": false, "bytes": 0}
+{"tool": "show", "time": "2026-12-14T11:13:31", "version": "after", "target": "dispatch.schedule::break_deadline", "ok": false, "bytes": 0}
+{"tool": "show", "time": "2026-12-14T11:13:34", "version": "after", "target": "dispatch.schedule::plan_route", "ok": true, "bytes": 1721}

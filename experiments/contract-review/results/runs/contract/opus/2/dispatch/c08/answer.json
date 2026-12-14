@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "dispatch.cli::window_at",
+  "reason": "window_at reports a window that does not end after it starts as bad_time(index + 1, words[index + 1]), but word positions are 1-based (clock_at reports the word at i as position i + 1), so the end time's position should be index + 2; both parsers now report the error one position too early (parse_parcel: index+7 instead of index+8; parse_vehicle: index+6 instead of index+7), contradicting the intent's 'same error with the same word position'.",
+  "notes": "The diff reported behavior 'same' because generated inputs almost never reach a well-formed but inverted window; found by comparing the old and new bodies with ./show and checking clock_at's position convention. flags_at is equivalent to the old loop. A test with an inverted window through parse_parcel/parse_vehicle would have caught it."
+}

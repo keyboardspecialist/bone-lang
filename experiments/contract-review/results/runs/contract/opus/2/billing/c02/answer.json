@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "billing.tax::rate_for",
+  "reason": "rate_for treats a zero rate from rule_rate as 'no rule' (own.value > 0), so a region whose own rule is 0% (e.g. OR) now gets the wildcard rate (500/250) instead of 0, contradicting the intent that a region's own rule wins whatever its rate and changing invoice totals.",
+  "notes": "The delta's behavior diff (was 0, now 250; tax_breakdown was rate 0, now 500) pointed straight at it; the sentinel-zero return of rule_rate cannot distinguish 'no rule' from 'rule with rate 0'. An Option return or a has-rule check would fix it. Would have liked the full 'with:' input not truncated."
+}

@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "The three builders now use the same private helpers (without, closest) and the same tie-breaks as before; by_closing_window's selection sort picks the first strict minimum and keeps the remaining order, so it is stable and gives the same order as the old insertion sort, and the delta reports same behavior with no contract change.",
+  "notes": "I checked each changed body against its before version with ./show, which was enough to settle equivalence by reading. The delta shows only 1 test call and generated inputs for by_closing_window, and the report does not say which input the one 'not compared' entry is, so I could not confirm from the report alone that it is not a changed function. A worked example of ties for by_closing_window would have been useful but I reasoned it out instead."
+}

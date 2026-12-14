@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "set_terms and set_credit_limit do what the intent says (unknown guard, bad_terms via the shared check_terms, only the named field changes, keys and order kept, issued invoices keep their stored due_day), and new_customer fails with bad_terms in exactly the same case as before.",
+  "notes": "Hard part was confirming that the refactored new_customer fails clause (bare bad_terms(_) plus try check_terms) has the same failure set; the cheatsheet does not show an unqualified variant in a fails pattern line, so I relied on the passing tests to show it compiles. Would have wanted a test for set_terms on an unknown id with out-of-range terms, to pin which error wins, and a test that set_credit_limit leaves a customer on hold."
+}

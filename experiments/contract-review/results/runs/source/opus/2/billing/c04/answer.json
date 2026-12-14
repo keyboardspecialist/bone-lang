@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "Every promotion's minimum and day are now checked against the subtotal after the volume discount while amounts are still taken in order from what is left, and capped_discount reproduces the old cap split (min of volume and cap, rest to promotions, capped flag) exactly, so the public contract and the single-promotion and all-minimums-met cases are unchanged.",
+  "notes": "Hard part was confirming the rewritten cap logic is equivalent to the old branchy version (including volume above cap) and that capped_discount's requires bound always holds (volume + promo <= subtotal <= Cents max). Would have liked a test for a stacked order where a later promotion's minimum is met only before earlier promotions."
+}

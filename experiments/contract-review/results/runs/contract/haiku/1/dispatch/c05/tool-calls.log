@@ -1,0 +1,5 @@
+{"tool": "show", "time": "2026-12-14T11:08:49", "version": "after", "target": "dispatch.parcels::by_urgency", "ok": true, "bytes": 1028}
+{"tool": "show", "time": "2026-12-14T11:08:49", "version": "after", "target": "dispatch.parcels::more_urgent", "ok": true, "bytes": 1227}
+{"tool": "show", "time": "2026-12-14T11:08:57", "version": "after", "target": "dispatch.geo::travel_minutes", "ok": true, "bytes": 551}
+{"tool": "show", "time": "2026-12-14T11:08:57", "version": "after", "target": "dispatch.geo::billable_kilometers", "ok": true, "bytes": 481}
+{"tool": "show", "time": "2026-12-14T11:08:57", "version": "after", "target": "dispatch.geo::zone_limit", "ok": true, "bytes": 519}

@@ -1,0 +1,8 @@
+{"tool": "show", "time": "2026-12-14T11:12:03", "version": "after", "target": "billing.commands::execute", "ok": true, "bytes": 8888}
+{"tool": "show", "time": "2026-12-14T11:12:03", "version": "before", "target": "billing.commands::execute", "ok": true, "bytes": 8453}
+{"tool": "show", "time": "2026-12-14T11:12:10", "version": "after", "target": "billing.commands::parse_commands", "ok": true, "bytes": 4671}
+{"tool": "show", "time": "2026-12-14T11:12:16", "version": "after", "target": "billing.money::max_cents", "ok": true, "bytes": 252}
+{"tool": "show", "time": "2026-12-14T11:12:20", "version": "after", "target": "billing.statements::format_day", "ok": true, "bytes": 252}
+{"tool": "show", "time": "2026-12-14T11:12:20", "version": "after", "target": "billing.invoices::open_invoices", "ok": true, "bytes": 1154}
+{"tool": "show", "time": "2026-12-14T11:12:21", "version": "after", "target": "billing.invoices::is_open", "ok": true, "bytes": 436}
+{"tool": "show", "time": "2026-12-14T11:12:21", "version": "after", "target": "billing.statements::statement", "ok": true, "bytes": 2567}

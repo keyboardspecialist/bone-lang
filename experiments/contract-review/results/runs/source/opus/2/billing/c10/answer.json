@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "balance_line sums the customer's open invoices (which open_invoices returns sorted by earliest due, all with positive balance), prints the count, open[0]'s due day as 'day N', the credit and a net due clamped at zero, handles the no-open and unknown-customer cases as stated, and the parser and execute changes only add a new read-only branch without touching other commands.",
+  "notes": "Checked open_invoices ordering and ensures, is_open implying balance_due > 0 (meets the new requires), Cents bounds for credit, format_day output, and that the parse branch consumes exactly two words. No test exercises the new command; a test of the example output lines would have helped."
+}

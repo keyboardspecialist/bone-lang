@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "dispatch.schedule::plan_day",
+  "reason": "After the change assignment.loads is in fleet order, but plan_day still pairs each load with largest_first(fleet)[index], so for any fleet not already sorted largest-first a load's parcels are routed under the wrong vehicle (wrong vehicle id, capacity, shift and running cost).",
+  "notes": "The change's own visible test only checks loads, and the one plan_day test uses a single-vehicle fleet, so the mismatch is not exercised. I would have wanted a test of plan_day with two vehicles whose fleet order differs from largest-first, and a grep of every reader of Assignment.loads before changing its order. The intent text does not mention plan_day or route order, so the change should have updated it or stated the route-order change."
+}

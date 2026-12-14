@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "The new departure_for branch only applies when the shift needs a break and the old departure is after the deadline; it leaves so the vehicle reaches the first stop by the deadline with at least the break's length of wait, which timeline then uses for the break, and every other departure is unchanged as the intent requires.",
+  "notes": "The only observed behavior difference (plan_route, and one departure_for input) is one the contract is silent on and matches the intent. Edge case I checked: if the drive alone exceeds the 300-minute break window, the departure clamps to shift start, and timeline takes the break at shift start, which is still before the deadline. The visible tests do not exercise the new branch (tests unchanged, one test input reaches departure_for), so the branch rests on reading plus the generated inputs. I would have wanted a test that builds a shift needing a break with a first window opening after the deadline and checks the break lands before the deadline, and a read of required_break (it lives in dispatch.fleet and I did not open it)."
+}

@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "The four builders now call transfer, which runs the same debit-then-credit steps in the same order with the same zero-amount handling. The new balances walks the chart in order and lists every account that has a posting, even when its balance cancels to zero, with the same amount the old running map produced, so nothing changes for callers.",
+  "notes": "I compared the before and after bodies with ./show. The diff showed identical behavior on every input it tried, and no contracts changed. The hard part was confirming that balances still lists an account whose balance is zero; reading the new any-posting check settled it. A test that pins this case and the chart order would have helped."
+}

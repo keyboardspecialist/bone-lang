@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "The new departure_for changes only the case pause > 0 and old departure after the deadline, leaving at max(start, min(opens - pause, deadline) - drive) so timeline takes the break during the first-stop wait by the deadline (or before the first leg at shift start, still by the deadline), stays within [shift start, old departure], and break_due yields the same deadline minute as before.",
+  "notes": "Hard part was tracing timeline's break rules against the new departure, including the clamped-to-shift-start case (which can't leave the wait shorter than the break, since that would need a break over 300 minutes). Would have liked a test exercising the late-first-window break case."
+}

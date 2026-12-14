@@ -1,0 +1,9 @@
+{"tool": "show", "time": "2026-12-14T11:08:41", "version": "before", "target": "dispatch.reports::route_line", "ok": true, "bytes": 1193}
+{"tool": "show", "time": "2026-12-14T11:08:41", "version": "after", "target": "dispatch.reports::route_line", "ok": true, "bytes": 858}
+{"tool": "show", "time": "2026-12-14T11:08:41", "version": "before", "target": "dispatch.reports::day_summary", "ok": true, "bytes": 1797}
+{"tool": "show", "time": "2026-12-14T11:08:42", "version": "after", "target": "dispatch.reports::day_summary", "ok": true, "bytes": 1760}
+{"tool": "show", "time": "2026-12-14T11:08:42", "version": "before", "target": "dispatch.reports::pad_left", "ok": true, "bytes": 495}
+{"tool": "show", "time": "2026-12-14T11:08:43", "version": "after", "target": "dispatch.reports::pad_left", "ok": true, "bytes": 360}
+{"tool": "show", "time": "2026-12-14T11:08:43", "version": "before", "target": "dispatch.reports::pad_right", "ok": true, "bytes": 567}
+{"tool": "show", "time": "2026-12-14T11:08:43", "version": "after", "target": "dispatch.reports::pad_right", "ok": true, "bytes": 440}
+{"tool": "show", "time": "2026-12-14T11:08:47", "version": "after", "target": "dispatch.reports::join_words", "ok": true, "bytes": 389}

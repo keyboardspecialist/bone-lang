@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "Only ensures clauses were added (the removed run_dunning ordering clause is implied by its stricter replacement), each matches the unchanged body and the stated intent, and all are honored with identical behavior.",
+  "notes": "Checked each new clause against the body by hand: bucket and level thresholds, late_fee grace/interval/upper bound (min_of(fee, room) <= fee), run_dunning insertion order (days desc, number asc) and state.levels write. Confirmed balance_due is non-negative so the Cents(...) in late_fee's ensures cannot fail. Main uncertainty was whether `state` in an ensures means the post-state; the cheatsheet's old() usage confirms it does."
+}

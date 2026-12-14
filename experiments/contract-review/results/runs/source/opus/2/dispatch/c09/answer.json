@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "The new departure_for only changes the case where a break is needed and the old departure is past the deadline, then leaves so the vehicle reaches the first stop by the deadline with a wait of at least the break; timeline takes the break there, and break_due gives the same deadline minute as the expressions it replaces.",
+  "notes": "I traced timeline by hand with the new departure. Leaving at arrive - drive gets the vehicle to the first stop no later than the deadline, with at least pause minutes to wait, so the break starts on arrival and later visits are unchanged. When the departure is clamped to the shift start, the old departure being past the deadline still guarantees a wait of at least the break unless the first drive alone is longer than 300 minutes, and then no departure could avoid the problem. What I wanted: a test exercising the new case, since none of the visible tests obviously covers a late first window on a long shift."
+}

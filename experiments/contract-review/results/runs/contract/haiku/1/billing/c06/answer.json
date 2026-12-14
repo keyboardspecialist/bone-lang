@@ -1,0 +1,6 @@
+{
+  "decision": "approve",
+  "at_fault": "",
+  "reason": "The four builders now delegate to transfer with the same accounts, order and amounts as before, and balances walks the chart and takes each account's balance from account_balance with the same keys in the same order, so the behavior and the public contracts are unchanged as the intent states.",
+  "notes": "Checked the before and after source of balances and the four builders with ./show, and read the ledger contracts. The report's 'same' results and the sol test output (44 of 44 passing) agree with the source reading. The report does not show the old and new balances keys match for accounts whose postings cancel, so I confirmed that by reading the source: both versions list such accounts. Nothing else was hard; I would have wanted the callers of balances and account_balance listed to confirm no other package code depends on the old walk order beyond chart order."
+}

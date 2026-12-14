@@ -1,0 +1,10 @@
+{"tool": "show", "time": "2026-12-14T11:12:21", "version": "after", "target": "billing.commands::execute", "ok": true, "bytes": 8888}
+{"tool": "show", "time": "2026-12-14T11:12:24", "version": "after", "target": "billing.invoices::open_invoices", "ok": true, "bytes": 1154}
+{"tool": "show", "time": "2026-12-14T11:12:25", "version": "after", "target": "billing.invoices::balance_due", "ok": true, "bytes": 431}
+{"tool": "show", "time": "2026-12-14T11:12:25", "version": "after", "target": "billing.statements::balance_line", "ok": true, "bytes": 1295}
+{"tool": "show", "time": "2026-12-14T11:12:33", "version": "after", "target": "billing.statements::statement", "ok": true, "bytes": 2567}
+{"tool": "show", "time": "2026-12-14T11:12:33", "version": "after", "target": "billing.payments::max_cents", "ok": false, "bytes": 0}
+{"tool": "show", "time": "2026-12-14T11:12:37", "version": "after", "target": "billing.commands::parse_commands", "ok": true, "bytes": 4671}
+{"tool": "show", "time": "2026-12-14T11:12:38", "version": "after", "target": "billing.money::max_cents", "ok": true, "bytes": 252}
+{"tool": "show", "time": "2026-12-14T11:12:47", "version": "after", "target": "billing.customers::find_customer", "ok": true, "bytes": 394}
+{"tool": "show", "time": "2026-12-14T11:12:50", "version": "after", "target": "billing.commands::explain_customer", "ok": true, "bytes": 665}

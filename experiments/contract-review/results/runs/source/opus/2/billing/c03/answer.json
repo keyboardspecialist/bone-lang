@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "billing.customers::new_customer",
+  "reason": "new_customer's fails block went from the guard `CustomerError.bad_terms(terms_days) when terms_days < 0 || terms_days > 120` to the bare pattern `bad_terms(_)`, which only allows the body to fail with some bad_terms; it no longer promises callers that it fails exactly when the terms are outside 0 to 120, or with which days, even though the intent says its contract is unchanged.",
+  "notes": "Behavior is the same today because check_terms carries the guard, but the public contract is weaker. Moving the shared check into a private helper means the caller's fails block loses the precise condition. The hard part was telling whether a pattern line without `when` keeps the guard's 'exactly when' meaning; the cheat sheet says it does not. It would have helped to have the checker's view of what a caller may assume about each public function before and after the change."
+}

@@ -1,0 +1,6 @@
+{
+  "decision": "reject",
+  "at_fault": "dispatch.tracking::advance",
+  "reason": "The new advance postcondition drops the clause that the history's length is unchanged (length(history.value) == length(old(history).value)), a promise callers and advance_all's own ensures rely on, while the intent only says the list clauses were restated.",
+  "notes": "The refactor to last_event and with_event looks behavior-preserving, and the visible tests pass, but they do not cover the contract. I checked the replaced ensures against the before source line by line. Visible tests cannot show a dropped postcondition, so I would have wanted a check that compares old and new contracts, or a test that advance leaves the number of parcels unchanged."
+}
