@@ -567,7 +567,14 @@ for obtaining targets and fingerprints without opening bodies. Known limits:
 
 - `sol patch` checks the patched package but does not run its tests, so a
   strengthened contract that the body does not satisfy is accepted and only
-  fails at run time. Run the tests as part of applying (C2).
+  fails at run time. Next step: give the patch report the behavior lines of
+  `sol diff` (C3) for the declarations it touches: whether each one's
+  contract is honored on its test calls and generated inputs, and whether it
+  behaves as before. The engine exists (`src/behavior.c`); this is wiring,
+  with no design decision. Queued after the approved language cleanups.
+- Not yet measured: both review experiments (C5) used `sol diff` and the
+  contract view; none has tested whether writing changes as patches by
+  identity helps a writer.
 - Contract clauses are compared as text, so an equivalent rewording is reported
   as changed (unknown).
 - Private declarations cannot carry `@stable`, so renaming one is a removal
@@ -575,9 +582,7 @@ for obtaining targets and fingerprints without opening bodies. Known limits:
   matched by name.
 
 Later, once the above is in use: structured operations that need no new body
-(rename, add or remove a contract clause, change an effect row). Evidence that
-behavior is preserved, by running the old and new versions on generated
-inputs, is in `sol diff` (C3) but not yet in the report of `sol patch`. Edits
+(rename, add or remove a contract clause, change an effect row). Edits
 anchored inside a function body are not planned; replacing the
 whole declaration covers them.
 
