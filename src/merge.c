@@ -54,8 +54,11 @@ typedef struct {
     /* Start of the text after the last declaration. */
     size_t eof_start;
     char *header_comments;
+    /* Each imported declaration as `module.name`, and the text of the `use`
+       line that imports it: the whole group for a grouped import. */
     char **uses;
     SolSpan *use_spans;
+    bool *use_grouped;
     size_t use_count;
 } SolMergeFile;
 
@@ -198,6 +201,7 @@ static void sol_merge_side_free(SolMergeSide *side) {
         for (size_t use = 0; use < file->use_count; ++use) free(file->uses[use]);
         free(file->uses);
         free(file->use_spans);
+        free(file->use_grouped);
     }
     free(side->files);
     free(side->gap_start);
@@ -296,14 +300,31 @@ static bool sol_merge_analyze(SolMergeSide *side) {
         if (tree->import_count != 0) {
             file->uses = calloc(tree->import_count, sizeof(*file->uses));
             file->use_spans = calloc(tree->import_count, sizeof(*file->use_spans));
-            if (file->uses == NULL || file->use_spans == NULL) return false;
+            file->use_grouped = calloc(tree->import_count, sizeof(*file->use_grouped));
+            if (file->uses == NULL || file->use_spans == NULL || file->use_grouped == NULL) {
+                return false;
+            }
             for (size_t use = 0; use < tree->import_count; ++use) {
-                SolSpan span = tree->imports[use].path;
+                SolImport import = tree->imports[use];
+                bool grouped = import.group.end != import.group.start;
+                SolSpan span = {import.module.start, grouped ? import.group.end : import.name.end};
                 file->use_count = use + 1;
                 file->use_spans[use] = span;
-                file->uses[use] = sol_merge_copy_compact(source_file->source.text + span.start,
-                    span.end - span.start);
-                if (file->uses[use] == NULL) return false;
+                file->use_grouped[use] = grouped;
+                const char *text = source_file->source.text;
+                char *module = sol_merge_copy_compact(text + import.module.start,
+                    import.module.end - import.module.start);
+                SolText path = {0};
+                if (module != NULL) {
+                    sol_text_appendf(&path, "%s.%.*s", module,
+                        (int)(import.name.end - import.name.start), text + import.name.start);
+                }
+                free(module);
+                if (module == NULL || !sol_text_finish(&path)) {
+                    sol_text_free(&path);
+                    return false;
+                }
+                file->uses[use] = path.text;
             }
         }
         size_t previous = header_end;
@@ -597,6 +618,30 @@ static bool sol_merge_uses_contain(char **uses, size_t count, const char *use) {
     return false;
 }
 
+static bool sol_merge_same_module(const char *left, const char *right) {
+    size_t length = (size_t)(strrchr(left, '.') - left);
+    return length == (size_t)(strrchr(right, '.') - right) && memcmp(left, right, length) == 0;
+}
+
+/* The first name of layout's first grouped `use` line for the module of use. */
+static size_t sol_merge_group_of(const SolMergeFile *layout, const char *use) {
+    for (size_t index = 0; index < layout->use_count; ++index) {
+        if (layout->use_grouped[index] && sol_merge_same_module(layout->uses[index], use)) {
+            while (index != 0
+                && layout->use_spans[index - 1].start == layout->use_spans[index].start) --index;
+            return index;
+        }
+    }
+    return SOL_MERGE_NONE;
+}
+
+/* Appends the declaration name of path to the names of a rewritten group. */
+static void sol_merge_append_group_name(SolText *names, const char *path,
+    const char *separator, size_t position) {
+    if (position != 0) sol_text_append_string(names, separator);
+    sol_text_append_string(names, strrchr(path, '.') + 1);
+}
+
 static const SolMergeFile *sol_merge_side_layout(
     const SolMerge *merge,
     const SolMergeOutFile *file,
@@ -647,34 +692,71 @@ static void sol_merge_render_header(
         sol_merge_header_comments(merge, SOL_THEIRS, file->side_file[SOL_THEIRS]));
     const SolMergeFile *layout = chosen == SOL_OURS ? ours : theirs;
     const char *source = merge->sides[chosen].index.files[file->side_file[chosen]].source.text;
-    /* The chosen header with the `use` lines outside the merged set deleted. */
+    const SolMergeFile *other = chosen == SOL_OURS ? theirs : ours;
+    /* The chosen header with its `use` lines restricted to the merged set: a
+       line that keeps none of its names is deleted, and a group that loses
+       names, or gains the names the other side adds for its module, is
+       rewritten. */
     size_t cursor = 0;
     size_t kept = 0;
-    for (size_t use = 0; use < layout->use_count; ++use) {
-        if (sol_merge_use_kept(merge, file, layout->uses[use])) {
-            ++kept;
-            continue;
+    for (size_t use = 0; use < layout->use_count;) {
+        SolSpan span = layout->use_spans[use];
+        size_t end = use + 1;
+        while (end < layout->use_count && layout->use_spans[end].start == span.start) ++end;
+        bool grouped = layout->use_grouped[use];
+        bool lines = memchr(source + span.start, '\n', span.end - span.start) != NULL;
+        const char *separator = lines ? ",\n" : ", ";
+        bool unchanged = true;
+        size_t remaining = 0;
+        SolText names = {0};
+        for (size_t name = use; name < end; ++name) {
+            if (!sol_merge_use_kept(merge, file, layout->uses[name])) {
+                unchanged = false;
+                continue;
+            }
+            sol_merge_append_group_name(&names, layout->uses[name], separator, remaining++);
         }
-        size_t line = layout->use_spans[use].start;
-        while (line > cursor && source[line - 1] != '\n') --line;
-        if (line > cursor) --line;
-        sol_text_append(text, source + cursor, line - cursor);
-        cursor = layout->use_spans[use].end;
+        if (grouped && sol_merge_group_of(layout, layout->uses[use]) == use && other != NULL) {
+            for (size_t added = 0; added < other->use_count; ++added) {
+                const char *path = other->uses[added];
+                if (!sol_merge_same_module(path, layout->uses[use])
+                    || sol_merge_uses_contain(layout->uses, layout->use_count, path)
+                    || !sol_merge_use_kept(merge, file, path)) continue;
+                sol_merge_append_group_name(&names, path, separator, remaining++);
+                unchanged = false;
+            }
+        }
+        kept += remaining;
+        if (!unchanged) {
+            size_t line = span.start;
+            if (remaining == 0) {
+                while (line > cursor && source[line - 1] != '\n') --line;
+                if (line > cursor) --line;
+            }
+            sol_text_append(text, source + cursor, line - cursor);
+            if (remaining != 0) {
+                const char *path = layout->uses[use];
+                sol_text_append(text, path, (size_t)(strrchr(path, '.') - path));
+                sol_text_append_string(text, lines ? ".{\n" : ".{");
+                sol_text_append(text, names.text, names.length);
+                sol_text_append_string(text, lines ? ",\n}" : "}");
+            }
+            cursor = span.end;
+        }
+        sol_text_free(&names);
+        use = end;
     }
     sol_text_append(text, source + cursor, layout->header_end - cursor);
-    /* Then the merged `use` lines the chosen header lacks, in ours', then theirs' order. */
+    /* Then the other merged names the chosen header lacks, one `use` line each. */
     bool first_added = kept == 0;
-    for (int side = SOL_OURS; side <= SOL_THEIRS; ++side) {
-        const SolMergeFile *supplier = side == SOL_OURS ? ours : theirs;
-        if (supplier == NULL || side == chosen) continue;
-        for (size_t use = 0; use < supplier->use_count; ++use) {
-            const char *path = supplier->uses[use];
-            if (sol_merge_uses_contain(layout->uses, layout->use_count, path)
-                || !sol_merge_use_kept(merge, file, path)) continue;
-            sol_text_append_string(text, first_added ? "\n\nuse " : "\nuse ");
-            sol_text_append_string(text, path);
-            first_added = false;
-        }
+    for (size_t use = 0; other != NULL && use < other->use_count; ++use) {
+        const char *path = other->uses[use];
+        if (sol_merge_uses_contain(layout->uses, layout->use_count, path)
+            || !sol_merge_use_kept(merge, file, path)
+            || sol_merge_group_of(layout, path) != SOL_MERGE_NONE) continue;
+        sol_text_append_string(text, first_added ? "\n\nuse " : "\nuse ");
+        sol_text_append_string(text, path);
+        first_added = false;
     }
 }
 

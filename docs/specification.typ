@@ -236,10 +236,7 @@ test "a withdrawal lowers the balance" {
 #listing([`bank/main.sol`: the entry point. Console output needs the `Console` capability, which the standard prelude declares (@prelude).], ```sol
 module bank.main
 
-use bank.account.Account
-use bank.account.State
-use bank.account.can_withdraw
-use bank.account.withdraw
+use bank.account.{Account, State, can_withdraw, withdraw}
 
 @entry
 public function launch(console: capability Console) -> ()
@@ -336,7 +333,7 @@ A source file is UTF-8 text with the extension `.sol`. It begins with a `module`
 
 == Canonical form <canonical>
 
-`sol fmt` produces the one canonical spelling of a file: four-space indentation, normalized spacing around operators and delimiters, LF line endings, one final newline, and collapsed runs of blank lines. It keeps tokens, comments, declaration order and deliberate line breaks, and it never rewrites a file that does not parse. `sol fmt --check` reports files that are not canonical; `--stdout` prints one formatted file. Canonical text is what declaration fingerprints are computed from (Chapter 11), so formatting never changes a fingerprint. A list is _multi-line_ when a line break separates its last item from its closing delimiter. A multi-line list ends with exactly one trailing comma, directly after its last item and before any comment; any other list has none, and an empty list never has one. The rule applies to the fields of records, the variants and payload fields of enums, parameters, arguments, the fields of record literals and record patterns, tuple expressions, types and patterns, variant sub-patterns, type parameters and type arguments, and the elements and entries of list and map literals. Effect rows, contract conditions, `fails` lines and `match` and `recover` arms are left as written, since there a comma is an alternative to a newline. `sol fmt` adds and removes commas by this rule; it never moves line breaks.
+`sol fmt` produces the one canonical spelling of a file: four-space indentation, normalized spacing around operators and delimiters, LF line endings, one final newline, and collapsed runs of blank lines. It keeps tokens, comments, declaration order and deliberate line breaks, except that it sorts the names of a grouped import (@imports), and it never rewrites a file that does not parse. `sol fmt --check` reports files that are not canonical; `--stdout` prints one formatted file. Canonical text is what declaration fingerprints are computed from (Chapter 11), so formatting never changes a fingerprint. A list is _multi-line_ when a line break separates its last item from its closing delimiter. A multi-line list ends with exactly one trailing comma, directly after its last item and before any comment; any other list has none, and an empty list never has one. The rule applies to the fields of records, the variants and payload fields of enums, parameters, arguments, the fields of record literals and record patterns, tuple expressions, types and patterns, variant sub-patterns, type parameters and type arguments, and the elements and entries of list and map literals. Effect rows, contract conditions, `fails` lines and `match` and `recover` arms are left as written, since there a comma is an alternative to a newline. `sol fmt` adds and removes commas by this rule; it never moves line breaks.
 
 == Declarations
 
@@ -1765,9 +1762,11 @@ None of these has settled syntax.
 
 = Modules, packages and identity
 
-== Modules and imports
+== Modules and imports <imports>
 
-Every file names its module with `module a.b.c`. A module may span several files of a package; its private declarations are visible in all of them. `use a.b.Name` makes one public declaration of another module visible in the importing file. Imports between modules may be cyclic. There are no wildcard imports, aliases, relative paths or re-exports. A grouped form that imports several declarations of one module in one line is planned; its syntax is not settled.
+Every file names its module with `module a.b.c`. A module may span several files of a package; its private declarations are visible in all of them. `use a.b.Name` makes one public declaration of another module visible in the importing file. Imports between modules may be cyclic. There are no wildcard imports, aliases, relative paths or re-exports.
+
+A grouped import names several public declarations of one module: `use bank.account.{Account, State, withdraw}` means exactly what one `use` line per name means, with the same diagnostics. The group names at least one declaration (`SOL-PARSE-001`); a name that is imported twice (`SOL-RESOLVE-011`), does not exist (`SOL-RESOLVE-009`) or is private (`SOL-RESOLVE-010`) is reported at that name, and an unknown module once, at its path. A group may span lines and may end with a comma. `sol fmt` sorts the names of a group in byte order, so `UpperCamelCase` names come before `snake_case` ones; each name takes the place of the one it replaces, so the author's line breaks stay, and a multi-line group ends with a comma like any multi-line list (@canonical). A group with a comment in it is left in the author's order. The formatter neither merges `use` lines into a group nor splits a group into lines: both forms are canonical. (Agreed with the owner on December 14, 2026.)
 
 == Visibility
 
@@ -1905,8 +1904,7 @@ ensures { length(result) == length(map) }
 ```)
 
 #status-table((
-  ([`module`, multi-file modules, single-declaration `use`, import cycles], [Implemented]),
-  ([Grouped imports], [Planned]),
+  ([`module`, multi-file modules, `use` of one declaration or a group, import cycles], [Implemented]),
   ([`public` and `private`], [Implemented]),
   ([Directory packages], [Implemented]),
   ([Path dependencies between packages], [Planned]),
@@ -2217,7 +2215,7 @@ Applying a patch verifies every base fingerprint, splices the operations into th
 
 == `sol merge` and `sol merge-file`
 
-`sol merge [--dry-run] <base> <ours> <theirs> -o <directory>` merges two changes to a package by declaration. Declarations are matched by identity: a declaration changed on one side is taken from that side, identical changes merge, additions and removals carry over, and a declaration changed differently on both sides, or removed on one side and changed on the other, or added on both sides with different text, is a conflict. `use` lines are merged as a set per file. The merged package is formatted and checked; if it does not check, that is a _semantic conflict_, reported with the declaration each error is in and the side that last changed it. Conflicts are reported in program terms, with each side's contract delta; nothing is written unless the merge is clean.
+`sol merge [--dry-run] <base> <ours> <theirs> -o <directory>` merges two changes to a package by declaration. Declarations are matched by identity: a declaration changed on one side is taken from that side, identical changes merge, additions and removals carry over, and a declaration changed differently on both sides, or removed on one side and changed on the other, or added on both sides with different text, is a conflict. `use` lines are merged as a set of imported names per file. The merged package is formatted and checked; if it does not check, that is a _semantic conflict_, reported with the declaration each error is in and the side that last changed it. Conflicts are reported in program terms, with each side's contract delta; nothing is written unless the merge is clean.
 
 `sol merge-file <base> <ours> <theirs> [<path>]` is the same merge for one file, parse-only, for use as a git merge driver (`*.sol merge=sol` in `.gitattributes`). Conflicting declarations appear whole between conflict markers. Because it cannot see other files, a package must be checked after every git merge. `docs/merging.md` gives the complete rules.
 
@@ -2297,6 +2295,7 @@ The grammar of the language described here, as implemented. Exact `handle … wi
 ```text
 file            := "module" path NL use* declaration*
 use             := "use" path NL
+                 | "use" path "." "{" NAME ("," NAME)* ","? "}" NL
 path            := NAME ("." NAME)*
 
 declaration     := annotation* visibility? (record | enum | type_decl | trait

@@ -283,3 +283,14 @@ endif()
 
 run_sol(file_usage merge-file "${FIXTURE_DIR}/base/catalog.sol" "${files}/catalog_ours.sol")
 expect_result(file_usage 2)
+
+# Imports merge as a set of names: ours' group loses the name theirs removed and
+# gains the one theirs added for its module; a name for a module ours does not
+# group gets a line of its own.
+set(grouped "${WORK_DIR}/grouped")
+file(MAKE_DIRECTORY "${grouped}")
+file(COPY_FILE "${FIXTURE_DIR}/grouped/ours.sol" "${grouped}/main_ours.sol")
+run_sol(file_grouped merge-file "${FIXTURE_DIR}/grouped/base.sol" "${grouped}/main_ours.sol"
+    "${FIXTURE_DIR}/grouped/theirs.sol" "main.sol")
+expect_merged(file_grouped)
+expect_file(file_grouped "${grouped}/main_ours.sol" grouped_main.sol)

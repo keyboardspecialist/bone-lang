@@ -294,6 +294,70 @@ static void check_rejected(const char *source, const char *code) {
     sol_compilation_free(session);
 }
 
+static size_t code_count(const SolCompilationSession *session, const char *code) {
+    size_t count = sol_compilation_diagnostic_count(session);
+    size_t found = 0;
+    for (size_t index = 0; index < count; ++index) {
+        SolCompilationDiagnosticView diagnostic;
+        if (sol_compilation_diagnostic_at(session, index, &diagnostic)
+            && strcmp(diagnostic.code, code) == 0) ++found;
+    }
+    return found;
+}
+
+/* Compiles main beside a library module; returns the session for inspection. */
+static SolCompilationSession *compile_with_library(const char *main, SolCompilationOutcome expected) {
+    static const char library[] =
+        "module bank.account\n"
+        "public record Account { balance: Int64 }\n"
+        "public function opened() -> Account effects { pure } { return Account { balance = 1 } }\n"
+        "function audit() -> Int64 effects { pure } { return 0 }\n";
+    const char *paths[] = {"pkg/account.sol", "pkg/main.sol"};
+    const char *texts[] = {library, main};
+    SolCompilationSession *session = sol_compilation_create();
+    CHECK(session != NULL);
+    CHECK(sol_compilation_compile_files(session, "pkg", true, 2, paths, texts) == expected);
+    return session;
+}
+
+/* A grouped import means one `use` per name, with the same diagnostics. */
+static void test_grouped_imports(void) {
+    SolCompilationSession *session = compile_with_library(
+        "module bank.main\n"
+        "use bank.account.{\n    Account,\n    opened,\n}\n"
+        "function balance() -> Int64 effects { pure } { return opened().balance }\n",
+        SOL_COMPILATION_SUCCEEDED);
+    sol_compilation_free(session);
+
+    session = compile_with_library("module bank.main\nuse bank.account.{}\n",
+        SOL_COMPILATION_REJECTED);
+    CHECK(has_code(session, "SOL-PARSE-001"));
+    sol_compilation_free(session);
+
+    session = compile_with_library("module bank.main\nuse bank.account.{opened, opened}\n",
+        SOL_COMPILATION_REJECTED);
+    CHECK(code_count(session, "SOL-RESOLVE-011") == 1);
+    sol_compilation_free(session);
+
+    session = compile_with_library("module bank.main\nuse bank.account.{Account, missing}\n",
+        SOL_COMPILATION_REJECTED);
+    CHECK(code_count(session, "SOL-RESOLVE-009") == 1);
+    CHECK(sol_compilation_diagnostic_count(session) == 1);
+    sol_compilation_free(session);
+
+    session = compile_with_library("module bank.main\nuse bank.account.{audit, opened}\n",
+        SOL_COMPILATION_REJECTED);
+    CHECK(code_count(session, "SOL-RESOLVE-010") == 1);
+    CHECK(sol_compilation_diagnostic_count(session) == 1);
+    sol_compilation_free(session);
+
+    /* An unknown module is reported once for the group. */
+    session = compile_with_library("module bank.main\nuse bank.ledger.{Entry, post}\n",
+        SOL_COMPILATION_REJECTED);
+    CHECK(code_count(session, "SOL-RESOLVE-008") == 1);
+    sol_compilation_free(session);
+}
+
 static void test_rejections_and_failure_teardown(void) {
     check_rejected(
         "record MissingModule { value: Int64 }\n",
@@ -1546,6 +1610,7 @@ static void test_collections_and_iteration(void) {
 int main(void) {
     test_text_success_and_transfer();
     test_rejections_and_failure_teardown();
+    test_grouped_imports();
     test_entrypoint_abi();
     test_safe_host_registry();
     test_root_specific_allowlist();

@@ -4640,6 +4640,67 @@ static void sol_parser_declaration(SolParser *parser) {
     }
 }
 
+/* The `{C, D}` of `use a.b.{C, D}`, from its `{`. */
+static void sol_parser_use_group(SolParser *parser, SolSpan module) {
+    SolToken open = sol_parser_advance(parser);
+    size_t group_start = parser->tree->import_count;
+    if (sol_parser_kind(parser) == SOL_TOKEN_RIGHT_BRACE) {
+        sol_parser_error(parser, "SOL-PARSE-001", sol_parser_current(parser),
+            "an import group must name at least one declaration");
+        sol_parser_advance(parser);
+        return;
+    }
+    bool closed = false;
+    while (!closed) {
+        SolToken name = sol_parser_current(parser);
+        if (!sol_parser_expect(parser, SOL_TOKEN_IDENTIFIER,
+                "expected a declaration name in the import group")
+            || !sol_parser_add_import(parser, (SolImport){.module = module, .name = name.span})) {
+            break;
+        }
+        closed = sol_parser_match_list_end(parser, SOL_TOKEN_RIGHT_BRACE);
+        if (!closed && !sol_parser_expect(parser, SOL_TOKEN_COMMA,
+                "expected ',' or '}' in the import group")) break;
+        if (!closed) closed = sol_parser_match_list_end(parser, SOL_TOKEN_RIGHT_BRACE);
+    }
+    if (!closed) {
+        parser->tree->import_count = group_start;
+        return;
+    }
+    SolSpan group = {open.span.start, parser->tokens->items[parser->cursor - 1].span.end};
+    for (size_t index = group_start; index < parser->tree->import_count; ++index) {
+        parser->tree->imports[index].group = group;
+    }
+}
+
+/*
+ * `use a.b.C`, or the grouped form `use a.b.{C, D}`: one import per name. A
+ * group names at least one declaration and may end with a comma.
+ */
+static void sol_parser_use(SolParser *parser) {
+    SolToken first = sol_parser_current(parser);
+    if (!sol_parser_expect(parser, SOL_TOKEN_IDENTIFIER, "expected an import path")) return;
+    SolSpan module = {first.span.start, first.span.start};
+    SolToken last = first;
+    while (sol_parser_match(parser, SOL_TOKEN_DOT)) {
+        if (sol_parser_kind(parser) == SOL_TOKEN_LEFT_BRACE) {
+            module.end = last.span.end;
+            sol_parser_use_group(parser, module);
+            return;
+        }
+        module.end = last.span.end;
+        last = sol_parser_current(parser);
+        if (!sol_parser_expect(parser, SOL_TOKEN_IDENTIFIER,
+                "expected a path component after '.'")) return;
+    }
+    if (module.end == module.start) {
+        sol_parser_error(parser, "SOL-PARSE-001", first,
+            "an import path must include a module and symbol");
+        return;
+    }
+    sol_parser_add_import(parser, (SolImport){.module = module, .name = last.span});
+}
+
 static void sol_parser_header(SolParser *parser) {
     if (!sol_parser_match(parser, SOL_TOKEN_MODULE)) {
         sol_parser_error(
@@ -4652,29 +4713,7 @@ static void sol_parser_header(SolParser *parser) {
         sol_parser_path(parser, &parser->tree->module_name, "expected a module path");
     }
 
-    while (sol_parser_match(parser, SOL_TOKEN_USE)) {
-        SolToken first = sol_parser_current(parser);
-        SolSpan path;
-        size_t component_count;
-        bool complete;
-        bool parsed = sol_parser_path_components(
-            parser,
-            &path,
-            "expected an import path",
-            &component_count,
-            &complete
-        );
-        if (parsed && complete && component_count < 2) {
-            sol_parser_error(
-                parser,
-                "SOL-PARSE-001",
-                first,
-                "an import path must include a module and symbol"
-            );
-        } else if (parsed && complete) {
-            sol_parser_add_import(parser, (SolImport){.path = path});
-        }
-    }
+    while (sol_parser_match(parser, SOL_TOKEN_USE)) sol_parser_use(parser);
 }
 
 bool sol_parse(

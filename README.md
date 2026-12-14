@@ -148,7 +148,9 @@ With the Wasm backend enabled (here in `build-wasm`):
 ./build-wasm/sol test --wasm examples/expense_policy        # authored tests in Wasm
 ```
 
-A directory is a package: all `.sol` files in it are compiled together.
+A directory is a package: all `.sol` files in it are compiled together. A
+file imports public declarations of another module by name, one per line or
+grouped: `use bank.account.{Account, State, withdraw}`.
 `sol merge-file` is the single-file form of `sol merge`, for use as a git merge
 driver ([docs/merging.md](docs/merging.md)).
 
@@ -168,6 +170,7 @@ Programs to read:
 | Data | text `+`, `+=`, ordering, `length`, `to_text`, `to_int`; `List<T>` and `Map<K, V>` in the prelude with literals, indexing, `get`, `remove`, `keys`, `length` and value equality, updated in place when that cannot be observed |
 | Control | `if`, `match` with exhaustive nested patterns and guards, `while`, `loop`, `for` over lists, maps and ranges, `panic`, `require … else`, `unreachable` |
 | Failure | `fails<E>` effects, `fail`, `try`, `recover` with error patterns, whole-error bindings and a success arm, inferred errors for private functions, unhandled-failure reporting |
+| Modules | multi-file modules, `public` and `private`, `use` of one declaration or a group of one module's declarations, import cycles |
 | Abstraction | first-order generics over data, traits with one bound per parameter, copyable function values |
 | Mutation | `var` locals, assignment to fields, elements and map entries, `borrow` and `inout` parameters; capabilities and bound capability operations are move-only |
 | Effects | inferred and declared effect rows, capabilities, capability wrappers |

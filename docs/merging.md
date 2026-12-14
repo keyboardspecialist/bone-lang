@@ -36,9 +36,12 @@ Placement:
 - A declaration moved to another file on one side follows that side, while its
   text is still decided by the table above. A file that one side deleted and
   that has no declarations left is dropped.
-- The `use` lines of each file are merged as a set: additions from either side
-  are kept, removals by either side are applied. Added lines go after the
-  existing `use` lines.
+- The imports of each file are merged as a set of imported names, whether
+  written one per `use` line or grouped (`use a.b.{C, D}`): additions from
+  either side are kept, removals by either side are applied. A line that loses
+  all its names is deleted; a group that loses some is rewritten without them.
+  A name the other side adds joins a group of its module when the chosen header
+  has one; otherwise it gets a `use` line of its own after the existing ones.
 - The `module` line of a file must be the same on both sides, or the merge
   reports a conflict for that file.
 - Comments outside declarations are attached to the declaration below them (or

@@ -436,7 +436,7 @@ static void test_imported_public_type_resolution(void) {
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
     CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
-    SolSpan import_path = compilation.syntax.imports[0].path;
+    SolSpan import_path = sol_import_span(compilation.syntax.imports[0]);
     SolHirFileScope scopes[] = {
         {
             .module_name = (SolSpan){import_path.start, import_path.start + 5},
@@ -850,7 +850,7 @@ static void test_scoped_package_resolution(void) {
     CHECK(compilation.syntax.item_count == 2);
     CHECK(compilation.syntax.import_count == 1);
 
-    SolSpan import_path = compilation.syntax.imports[0].path;
+    SolSpan import_path = sol_import_span(compilation.syntax.imports[0]);
     SolHirFileScope scopes[] = {
         {
             .module_name = (SolSpan){import_path.start, import_path.start + 4},
@@ -910,7 +910,7 @@ static void test_scoped_import_requires_exact_module(void) {
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
     CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
-    SolSpan path = compilation.syntax.imports[0].path;
+    SolSpan path = sol_import_span(compilation.syntax.imports[0]);
     SolHirFileScope scopes[] = {
         {
             .module_name = (SolSpan){path.start, path.start + 5},
@@ -945,7 +945,7 @@ static void test_scoped_builtin_type_precedence(void) {
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
     CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
-    SolSpan path = compilation.syntax.imports[0].path;
+    SolSpan path = sol_import_span(compilation.syntax.imports[0]);
     SolHirFileScope scopes[] = {
         {
             .module_name = (SolSpan){path.start, path.start + 5},
