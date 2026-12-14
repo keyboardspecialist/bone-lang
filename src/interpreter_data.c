@@ -315,39 +315,6 @@ static bool map_find(Interpreter *interpreter, const SolInterpreterCollection *m
     return sol_interpreter_charge_steps(interpreter, span, map->count);
 }
 
-bool sol_interpreter_collections_equal(const SolInterpreterValue *left,
-    const SolInterpreterValue *right, bool *supported) {
-    const SolInterpreterCollection *a = left->as.collection;
-    const SolInterpreterCollection *b = right->as.collection;
-    if (a == b) return true;
-    if (a->count != b->count) return false;
-    if (left->kind == SOL_INTERPRETER_VALUE_LIST) {
-        for (size_t index = 0; index < a->count; ++index) {
-            if (!sol_interpreter_values_equal(&a->items[index], &b->items[index], supported)
-                || !*supported) return false;
-        }
-        return true;
-    }
-    /* Keys are distinct, so equal sizes and every entry of one found in the
-       other mean the same associations. The entry at the same position is
-       tried first, which makes maps built in the same order cheap to compare. */
-    for (size_t index = 0; index < a->count; ++index) {
-        bool found = false;
-        for (size_t probe = 0; !found && probe < b->count; ++probe) {
-            size_t other = (index + probe) % b->count;
-            bool same_key = sol_interpreter_values_equal(
-                &a->items[2 * index], &b->items[2 * other], supported);
-            if (!*supported) return false;
-            if (!same_key) continue;
-            if (!sol_interpreter_values_equal(&a->items[2 * index + 1],
-                    &b->items[2 * other + 1], supported) || !*supported) return false;
-            found = true;
-        }
-        if (!found) return false;
-    }
-    return true;
-}
-
 bool sol_interpreter_list_concat(Interpreter *interpreter, const SolInterpreterValue *left,
     const SolInterpreterValue *right, SolSpan span, SolInterpreterValue *output) {
     const SolInterpreterCollection *a = left->as.collection;

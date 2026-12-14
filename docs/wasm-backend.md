@@ -315,6 +315,13 @@ memory limit if in-place update regresses.
   with `SOL-WASM-001`; the interpreter reports the call-depth limit at run
   time. No corpus case is rejected by the backend
   (`tests/programs/wasm-unsupported.txt` is empty).
+- Equality and the rendering of an unhandled failure's value make one helper
+  call per level of nesting of the value, on the Wasm stack, which is sized
+  from the call-depth limit. With the default limit a value about 200,000
+  levels deep compares and renders; one much deeper than that, built by a
+  loop rather than by recursion, exhausts the stack, which is reported as an
+  internal error. The interpreter walks values without recursing and has no
+  such bound.
 
 ## Memory
 

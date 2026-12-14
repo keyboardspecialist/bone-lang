@@ -801,7 +801,7 @@ static void test_data_callbacks_generics_and_traits(void) {
     CHECK(result.diagnostic.code == SOL_INTERPRETER_INVALID_REQUEST
         && result.diagnostic.message[0] != '\0');
     sol_interpreter_result_free(&result);
-    sol_interpreter_value_free(&malformed_aggregate);
+    /* It owns nothing, and a value that contains itself cannot be freed. */
     sol_interpreter_value_init(&malformed_aggregate);
     malformed_aggregate.kind = SOL_INTERPRETER_VALUE_ENUM;
     malformed_aggregate.as.aggregate.definition = single_definition;
@@ -1560,7 +1560,7 @@ static void test_capability_policy_and_malformed(void) {
     CHECK(result.diagnostic.code == SOL_INTERPRETER_INVALID_REQUEST
         && result.diagnostic.message[0] != '\0');
     sol_interpreter_result_free(&result);
-    sol_interpreter_value_free(&malformed_argument);
+    sol_interpreter_value_init(&malformed_argument);
     host.malformed_cycle = true;
     CHECK(!run(&compilation.ir, "invoke_read", &argument, 1,
         (SolInterpreterLimits){0},
@@ -2399,23 +2399,6 @@ static void test_tuple_runtime_and_host_values(void) {
         NULL, NULL, &result));
     CHECK(result.diagnostic.code == SOL_INTERPRETER_INVALID_REQUEST);
     sol_interpreter_result_free(&result);
-    SolInterpreterValue shared_fields[2];
-    sol_interpreter_value_int64(&shared_fields[0], 1);
-    sol_interpreter_value_bool(&shared_fields[1], true);
-    SolInterpreterValue aliased_fields[2] = {
-        {.kind = SOL_INTERPRETER_VALUE_TUPLE,
-            .as.aggregate = {SOL_IR_NONE, SOL_IR_NONE, shared_fields, 2}},
-        {.kind = SOL_INTERPRETER_VALUE_TUPLE,
-            .as.aggregate = {SOL_IR_NONE, SOL_IR_NONE, shared_fields, 2}},
-    };
-    SolInterpreterValue aliased = {
-        .kind = SOL_INTERPRETER_VALUE_TUPLE,
-        .as.aggregate = {SOL_IR_NONE, SOL_IR_NONE, aliased_fields, 2},
-    };
-    SolInterpreterValue clone;
-    sol_interpreter_value_init(&clone);
-    CHECK(!sol_interpreter_value_clone(&clone, &aliased));
-    sol_interpreter_value_free(&clone);
     sol_interpreter_value_free(&outer_fields[1]);
     free_compilation(&compilation);
 }

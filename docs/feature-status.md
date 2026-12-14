@@ -63,6 +63,11 @@ interfaces exist (specification, Appendix B): exact `handle … with` handlers.
   Wasm backend (`SOL-WASM-001`); the interpreter runs it and reports the
   call-depth limit.
 - **`--max-depth`** behaves the same in both back ends.
+- **Deeply nested values.** The interpreter copies, compares and renders a
+  value of any depth. In Wasm, equality and failure rendering recurse once per
+  level on a stack sized from the call-depth limit, so a value several
+  hundred thousand levels deep that a loop built can exhaust it, reported as
+  an internal error ([wasm-backend.md](wasm-backend.md), "Limits").
 
 See also the [account example](../examples/wasm_account/README.md), which
 calls a built module from Node, and [Wasm toolchain setup](wasm-toolchain.md).
