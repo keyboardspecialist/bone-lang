@@ -9,6 +9,7 @@ requires { v != -2 }
 function helper(v: Int64) -> Bool effects { pure }
 requires { v != -3 }
 ensures { result == (old(v) > 0) }
+decreases { 2 * v }
 {
     if v == 5 {
         return other(v - 1)
@@ -17,7 +18,7 @@ ensures { result == (old(v) > 0) }
     }
 }
 
-function other(v: Int64) -> Bool effects { pure } {
+function other(v: Int64) -> Bool effects { pure } decreases { 2 * v + 1 } {
     return helper(v)
 }
 
@@ -77,7 +78,7 @@ function mixed_outer(v: Int64) -> Bool effects { pure } {
 }
 
 function mixed_inner(v: Int64) -> Bool effects { pure }
-requires { mixed_outer(v) }
+requires { v < 0 }
 {
     return true
 }

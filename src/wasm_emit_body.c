@@ -2464,6 +2464,81 @@ static SolWasmExpr leave_depth(SolWasmFunction *function) {
             BinaryenGlobalGet(module, SOL_WASM_GLOBAL_DEPTH, I64), constant(function, 1)));
 }
 
+/*
+ * A recursive callable (one on a cycle of calls) keeps, as invoke() does,
+ * the measure of the body that called it, and runs its contracts with no
+ * measure: its own `decreases`, evaluated after requires and the guards,
+ * must be non-negative where the caller's was, and smaller, when the caller
+ * is a measured body on the same cycle. Its body then runs with its own
+ * measure, and every exit restores the caller's. A callable on no cycle
+ * leaves the globals alone: nothing it calls is on the cycle of the body
+ * that called it, since then it would be on that cycle too.
+ */
+typedef struct {
+    BinaryenIndex cycle;
+    BinaryenIndex measure;
+} CallerMeasure;
+
+static SolWasmExpr set_measure(SolWasmFunction *function, SolWasmExpr cycle,
+    SolWasmExpr measure) {
+    BinaryenModuleRef module = module_of(function);
+    SolWasmExpr children[2] = {
+        BinaryenGlobalSet(module, SOL_WASM_GLOBAL_MEASURE_CYCLE, cycle),
+        measure == NULL ? BinaryenNop(module)
+            : BinaryenGlobalSet(module, SOL_WASM_GLOBAL_MEASURE, measure),
+    };
+    return BinaryenBlock(module, NULL, children, 2, BinaryenTypeNone());
+}
+
+static CallerMeasure enter_measure(SolWasmFunction *function, SolWasmExprList *list) {
+    BinaryenModuleRef module = module_of(function);
+    CallerMeasure caller = {.cycle = new_local(function), .measure = new_local(function)};
+    push(function, list, set(function, caller.cycle,
+        BinaryenGlobalGet(module, SOL_WASM_GLOBAL_MEASURE_CYCLE, I64)));
+    push(function, list, set(function, caller.measure,
+        BinaryenGlobalGet(module, SOL_WASM_GLOBAL_MEASURE, I64)));
+    push(function, list, set_measure(function, constant(function, 0), NULL));
+    return caller;
+}
+
+static SolWasmExpr restore_measure(SolWasmFunction *function, CallerMeasure caller) {
+    return set_measure(function, get(function, caller.cycle), get(function, caller.measure));
+}
+
+/* Checks the callable's measure; true when the body runs with it. */
+static bool check_recursion_measure(SolWasmFunction *function, CallerMeasure caller,
+    SolWasmExprList *list) {
+    const SolIr *ir = function->emitter->ir;
+    BinaryenModuleRef module = module_of(function);
+    const SolIrObligation *obligation = sol_ir_callable_measure(ir, function->instance->callable);
+    if (obligation == NULL) return false;
+    int64_t cycle = (int64_t)function->callable->cycle;
+    SolSpan span = ir->expressions[obligation->predicate].span;
+    BinaryenIndex measure = new_local(function);
+    push(function, list, set(function, measure, lower_expression(function, obligation->predicate)));
+    SolWasmExpr same = BinaryenBinary(module, BinaryenEqInt64(), get(function, caller.cycle),
+        constant(function, cycle));
+    push(function, list, BinaryenIf(module,
+        BinaryenBinary(module, BinaryenAndInt32(), same,
+            BinaryenBinary(module, BinaryenLtSInt64(), get(function, caller.measure),
+                constant(function, 0))),
+        fail(function, SOL_INTERPRETER_LOOP_MEASURE_VIOLATION, span,
+            "decreases measure was negative"),
+        NULL));
+    same = BinaryenBinary(module, BinaryenEqInt64(), get(function, caller.cycle),
+        constant(function, cycle));
+    push(function, list, BinaryenIf(module,
+        BinaryenBinary(module, BinaryenAndInt32(), same,
+            BinaryenBinary(module, BinaryenGeSInt64(), get(function, measure),
+                get(function, caller.measure))),
+        fail(function, SOL_INTERPRETER_LOOP_MEASURE_VIOLATION, span,
+            "decreases measure did not get smaller"),
+        NULL));
+    push(function, list, set_measure(function, constant(function, cycle),
+        get(function, measure)));
+    return true;
+}
+
 SolWasmExpr sol_wasm_lower_function(SolWasmFunction *function) {
     BinaryenModuleRef module = module_of(function);
     const SolIrCallable *callable = function->callable;
@@ -2475,6 +2550,9 @@ SolWasmExpr sol_wasm_lower_function(SolWasmFunction *function) {
         return sol_wasm_internal_error(function->emitter, "out of memory");
     }
 
+    bool recursive = callable->cycle != 0;
+    CallerMeasure caller = {0};
+    if (recursive) caller = enter_measure(function, &list);
     bind_frame(function, &list);
     for (size_t index = 0; index < inputs; ++index) {
         entry_values[index] = SOL_WASM_NO_LOCAL;
@@ -2485,6 +2563,7 @@ SolWasmExpr sol_wasm_lower_function(SolWasmFunction *function) {
             get(function, (BinaryenIndex)index)));
     }
     lower_preconditions(function, &list, true);
+    bool measured = recursive && check_recursion_measure(function, caller, &list);
 
     BinaryenIndex result = new_local(function);
     /* An intrinsic's body is the compiler's; everything around it is not. */
@@ -2493,6 +2572,7 @@ SolWasmExpr sol_wasm_lower_function(SolWasmFunction *function) {
         : lower_expression(function, callable->body);
     push(function, &list, set(function, result,
         BinaryenBlock(module, SOL_WASM_RETURN_LABEL, &body, 1, I64)));
+    if (measured) push(function, &list, set_measure(function, constant(function, 0), NULL));
 
     for (size_t index = 0; index < inputs; ++index) {
         if (entry_values[index] == SOL_WASM_NO_LOCAL) continue;
@@ -2507,6 +2587,7 @@ SolWasmExpr sol_wasm_lower_function(SolWasmFunction *function) {
     }
     /* Leave the call depth this function's caller entered. */
     push(function, &list, leave_depth(function));
+    if (recursive) push(function, &list, restore_measure(function, caller));
     free(entry_values);
     if (function->fails || function->guarded) {
         push(function, &list, BinaryenReturn(module, get(function, result)));
@@ -2524,6 +2605,7 @@ SolWasmExpr sol_wasm_lower_function(SolWasmFunction *function) {
             push(function, &list, checked);
         }
         push(function, &list, leave_depth(function));
+        if (recursive) push(function, &list, restore_measure(function, caller));
         push(function, &list, constant(function, 0));
     } else {
         push(function, &list, get(function, result));
@@ -2606,7 +2688,17 @@ static SolWasmExpr lower_handled(SolWasmFunction *function, BinaryenIndex node) 
     push(function, &list, set(function, installed, handler_list(function)));
     push(function, &list, set_handler_list(function,
         load(function, get(function, node), HANDLER_OUTER)));
+    /* The provider runs, as any operation does, with no measure of the body
+       that called the operation (see enter_measure); nothing ties it to that
+       body's cycle. */
+    BinaryenIndex measure_cycle = new_local(function);
+    push(function, &list, set(function, measure_cycle,
+        BinaryenGlobalGet(module, SOL_WASM_GLOBAL_MEASURE_CYCLE, I64)));
+    push(function, &list, BinaryenGlobalSet(module, SOL_WASM_GLOBAL_MEASURE_CYCLE,
+        constant(function, 0)));
     push(function, &list, set(function, result, call_provider(function, node)));
+    push(function, &list, BinaryenGlobalSet(module, SOL_WASM_GLOBAL_MEASURE_CYCLE,
+        get(function, measure_cycle)));
     push(function, &list, set_handler_list(function, get(function, installed)));
     lower_postconditions(function, &list, result);
     push(function, &list, BinaryenReturn(module, get(function, result)));

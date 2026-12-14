@@ -13,14 +13,14 @@
       "program": "caller_requires.sol",
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] legacy_ensures_predicate_calls_helper/caller_requires.sol:21:12: requires contract was not satisfied\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] legacy_ensures_predicate_calls_helper/caller_requires.sol:22:12: requires contract was not satisfied\n"
     },
     {
       "name": "caller_false",
       "program": "caller_false.sol",
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] legacy_ensures_predicate_calls_helper/caller_false.sol:23:5: ensures contract was not satisfied\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] legacy_ensures_predicate_calls_helper/caller_false.sol:24:5: ensures contract was not satisfied\n"
     },
     {
       "name": "callee_requires",
@@ -48,7 +48,7 @@
       "program": "old_false.sol",
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] legacy_ensures_predicate_calls_helper/old_false.sol:32:11: ensures contract was not satisfied\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] legacy_ensures_predicate_calls_helper/old_false.sol:33:11: ensures contract was not satisfied\n"
     },
     {
       "name": "old_callee_arithmetic",

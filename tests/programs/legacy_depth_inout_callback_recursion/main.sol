@@ -1,6 +1,6 @@
 module programs.legacy_depth_inout_callback_recursion
 
-function decrement(value: inout Int64) -> () effects { pure } {
+function decrement(value: inout Int64) -> () effects { pure } decreases { value } {
     if value > 0 {
         var next = value - 1
         let callback = decrement

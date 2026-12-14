@@ -24,7 +24,7 @@ function refuse(message: Text) -> Bool effects { panic } {
     panic "deliberate failure"
 }
 
-function descend(remaining: Int64) -> Int64 effects { pure } {
+function descend(remaining: Int64) -> Int64 effects { pure } decreases { remaining } {
     if remaining == 0 { return 0 }
     return 1 + descend(remaining - 1)
 }

@@ -102,6 +102,7 @@ set(SOL_COMPILER_SOURCES
     src/inspection.c
     src/intrinsic.c
     src/ir.c
+    src/ir_recursion.c
     src/ir_writes.c
     src/interpreter.c
     src/interpreter_data.c

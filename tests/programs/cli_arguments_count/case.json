@@ -27,7 +27,7 @@
       "i64": [1],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: application error [SOL-RUN-004] cli_arguments_count/arguments_count.sol: entrypoint requires one or two owned Int64 parameters matching the supplied values and no effects other than an unqualified, authority-free panic and fails<E>\n"
+      "stderr": "sol: application error [SOL-RUN-004] cli_arguments_count/arguments_count.sol: entrypoint requires one or two owned Int64 parameters matching the supplied values and no effects other than panic, diverge and fails<E>\n"
     }
   ]
 }

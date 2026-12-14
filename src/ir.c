@@ -6827,7 +6827,8 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
         /* A `fails` line reads the entry state, as `requires` does. It is a
            guard, with a condition and an error, or an error pattern. */
         bool fails = obligation->kind == SOL_CONTRACT_FAILS;
-        bool requires = obligation->kind == SOL_CONTRACT_REQUIRES || fails;
+        bool measure = obligation->kind == SOL_CONTRACT_DECREASES;
+        bool requires = obligation->kind == SOL_CONTRACT_REQUIRES || fails || measure;
         bool guard = obligation->error != SOL_IR_NONE && (fails || type_owner);
         bool unconditional = fails && !guard;
         if (obligation->id != index
@@ -6839,8 +6840,9 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
             || (!unconditional && obligation->predicate >= ir->expression_count)
             || (int)obligation->owner_kind < 0
             || obligation->owner_kind > SOL_CONTRACT_OWNER_TYPE
-            || (int)obligation->kind < 0 || obligation->kind > SOL_CONTRACT_FAILS
-            || (fails && type_owner)
+            || (int)obligation->kind < 0 || obligation->kind > SOL_CONTRACT_DECREASES
+            || ((fails || measure) && type_owner)
+            || (measure && obligation->owner_kind != SOL_CONTRACT_OWNER_ITEM)
             || (unconditional ? obligation->pattern >= ir->pattern_count
                 : obligation->pattern != SOL_IR_NONE)
             || !sol_ir_slice_valid(obligation->snapshots, ir->snapshot_count)
@@ -6848,7 +6850,7 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
             || (!obligation->result_available && obligation->result_type != SOL_IR_NONE)
             || (!unconditional
                 && !sol_ir_type_is(ir, ir->expressions[obligation->predicate].type,
-                    SOL_IR_TYPE_BOOL))
+                    measure ? SOL_IR_TYPE_INT64 : SOL_IR_TYPE_BOOL))
             || (obligation->owner_kind == SOL_CONTRACT_OWNER_CAPABILITY_MEMBER
                 && obligation->owner >= ir->callable_count)
             || ((obligation->owner_kind == SOL_CONTRACT_OWNER_ITEM
@@ -7390,6 +7392,7 @@ bool sol_ir_lower_scoped(
     }
     if (valid && !lowerer.failed) valid = sol_ir_analyze_ownership(&lowered, diagnostics);
     if (valid && !lowerer.failed) valid = sol_ir_validate(&lowered, diagnostics);
+    if (valid && !lowerer.failed) valid = sol_ir_check_recursion(&lowered, diagnostics);
     sol_ir_free_maps(&lowerer);
     if (!valid || lowerer.failed) {
         if (!sol_diagnostics_has_errors(diagnostics)) {

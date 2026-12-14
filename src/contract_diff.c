@@ -25,6 +25,8 @@ typedef struct {
     SolStrings authority;
     SolStrings requires;
     SolStrings ensures;
+    /* The measure of a recursive function. */
+    SolStrings decreases;
     /* The lines of the `fails` clause, and the E of each `fails<E>` effect. */
     SolStrings fails;
     SolStrings error_types;
@@ -98,6 +100,7 @@ static void sol_surface_free(SolSurface *surface) {
     sol_strings_free(&surface->authority);
     sol_strings_free(&surface->requires);
     sol_strings_free(&surface->ensures);
+    sol_strings_free(&surface->decreases);
     sol_strings_free(&surface->fails);
     sol_strings_free(&surface->error_types);
     sol_strings_free(&surface->guards);
@@ -320,6 +323,7 @@ static void sol_diff_contracts(
         SolContractClauseKind kind = tree->contract_clauses[clause].kind;
         SolStrings *list = kind == SOL_CONTRACT_REQUIRES ? &builder->surface->requires
             : kind == SOL_CONTRACT_FAILS ? &builder->surface->fails
+            : kind == SOL_CONTRACT_DECREASES ? &builder->surface->decreases
             : &builder->surface->ensures;
         size_t inner = 0;
         for (SolContractConditionId condition = tree->contract_clauses[clause].first_condition;
@@ -566,6 +570,8 @@ typedef struct {
     size_t contracts_compatible;
     size_t contracts_breaking;
     size_t contracts_unknown;
+    /* Declarations whose `decreases` changed: callers see no difference. */
+    size_t measures;
     size_t failure_compatible;
     size_t failure_breaking;
     size_t failure_unknown;
@@ -1053,6 +1059,14 @@ static void sol_diff_changed(
         contract_facets = true;
     }
 
+    /* The measure is what shows that a recursive function ends. */
+    if (sol_diff_set_lines(out, "decreases added:", &now->decreases, &was->decreases)
+        + sol_diff_set_lines(out, "decreases removed:", &was->decreases, &now->decreases)
+        != 0) {
+        ++report->measures;
+        contract_facets = true;
+    }
+
     /* Failure: a caller is only safe from a change that takes failures away. */
     size_t failure_added
         = sol_diff_set_lines(out, "error types added:", &now->error_types, &was->error_types)
@@ -1467,13 +1481,18 @@ static void sol_diff_summary(SolDiffReport *report) {
             report->authority_removed);
     }
     if (report->contracts_compatible + report->contracts_breaking
-        + report->contracts_unknown == 0) {
+        + report->contracts_unknown + report->measures == 0) {
         sol_text_append_string(out, "  contracts:       unchanged\n");
     } else {
         sol_text_appendf(out,
-            "  contracts:       %zu compatible, %zu may break callers, %zu unknown\n",
+            "  contracts:       %zu compatible, %zu may break callers, %zu unknown",
             report->contracts_compatible, report->contracts_breaking,
             report->contracts_unknown);
+        if (report->measures != 0) {
+            sol_text_appendf(out, "; %zu recursion %s changed", report->measures,
+                sol_diff_plural(report->measures, "measure", "measures"));
+        }
+        sol_text_append_string(out, "\n");
     }
     if (report->failure_compatible + report->failure_breaking
         + report->failure_unknown == 0) {

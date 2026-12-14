@@ -48,6 +48,7 @@ effects { console.write<source> }
  * and its receiver must retain launch.left as its sole root. */
 function recursive_helper(source: borrow capability Console, again: Bool) -> ()
 effects { console.write<source> }
+decreases { if again { 1 } else { 0 } }
 {
     relay(source)
     if again {

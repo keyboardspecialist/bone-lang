@@ -10267,13 +10267,23 @@ static void sol_type_contracts(
                 sol_type_fails_guard(checker, condition);
             }
             /* A `fails` line without `when` has no predicate. */
-            checker->pure_context = owner_is_type
-                ? "a refinement predicate" : "a contract predicate";
+            bool measure = clause->kind == SOL_CONTRACT_DECREASES;
+            checker->pure_context = owner_is_type ? "a refinement predicate"
+                : measure ? "a recursion measure" : "a contract predicate";
             SolType predicate = condition->expression == SOL_AST_NONE
                 ? (SolType){.kind = SOL_TYPE_BOOL}
                 : sol_type_expression(checker, condition->expression);
             checker->pure_context = NULL;
-            if (predicate.kind != SOL_TYPE_BOOL && predicate.kind != SOL_TYPE_ERROR) {
+            if (measure) {
+                if (predicate.kind != SOL_TYPE_INT64 && predicate.kind != SOL_TYPE_ERROR) {
+                    sol_type_error(
+                        checker,
+                        "SOL-CONTRACT-001",
+                        checker->syntax->expressions[condition->expression].span,
+                        "decreases expression must have type Int64"
+                    );
+                }
+            } else if (predicate.kind != SOL_TYPE_BOOL && predicate.kind != SOL_TYPE_ERROR) {
                 sol_type_error(
                     checker,
                     "SOL-CONTRACT-001",

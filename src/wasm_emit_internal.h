@@ -320,6 +320,10 @@ enum {
 #define SOL_WASM_UNHANDLED "sol:unhandled"
 /* Number of Sol calls currently active; see sol.enter. */
 #define SOL_WASM_GLOBAL_DEPTH "sol.depth"
+/* The measure of the recursive function whose body is running and its cycle
+   (SolIrCallable.cycle); the cycle is 0 when no measured body is running. */
+#define SOL_WASM_GLOBAL_MEASURE_CYCLE "sol.measure.cycle"
+#define SOL_WASM_GLOBAL_MEASURE "sol.measure"
 /* Next free heap address; see sol.alloc. */
 #define SOL_WASM_GLOBAL_HEAP "sol.heap"
 /* Innermost installed handler node, or 0; see lower_handle. */

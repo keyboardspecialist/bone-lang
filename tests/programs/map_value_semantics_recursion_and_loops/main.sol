@@ -21,7 +21,7 @@ function both(a: Map<Text, Int64>, b: Map<Text, Int64>) -> Text effects { pure }
     return show(x) + show(y) + show(a) + show(b)
 }
 
-function levels(m: Map<Text, Int64>, depth: Int64) -> Text effects { pure } {
+function levels(m: Map<Text, Int64>, depth: Int64) -> Text effects { pure } decreases { depth } {
     if depth == 0 { return show(m) }
     var mine = m
     mine["d" + to_text(depth)] = depth

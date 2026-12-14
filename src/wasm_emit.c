@@ -489,10 +489,11 @@ static void define_entry(SolWasmEmitter *emitter, SolIrCallableId callable_id,
     };
     /* A failure nothing recovered from is still pending when the entry returns. */
     BinaryenIndex result = (BinaryenIndex)count;
-    SolWasmExpr body[12] = {
+    SolWasmExpr body[13] = {
         BinaryenGlobalSet(module, GLOBAL_HEAP, sol_wasm_i64(emitter, (int64_t)heap_base)),
         BinaryenGlobalSet(module, GLOBAL_DEPTH, sol_wasm_i64(emitter, 0)),
         BinaryenGlobalSet(module, SOL_WASM_GLOBAL_HANDLER, sol_wasm_i64(emitter, 0)),
+        BinaryenGlobalSet(module, SOL_WASM_GLOBAL_MEASURE_CYCLE, sol_wasm_i64(emitter, 0)),
         BinaryenGlobalSet(module, SOL_WASM_EXPORT_FAILURE_CODE, sol_wasm_i32(emitter, 0)),
         BinaryenGlobalSet(module, SOL_WASM_EXPORT_FAILURE_SPAN_START, sol_wasm_i32(emitter, 0)),
         BinaryenGlobalSet(module, SOL_WASM_EXPORT_FAILURE_SPAN_END, sol_wasm_i32(emitter, 0)),
@@ -526,7 +527,7 @@ static void define_entry(SolWasmEmitter *emitter, SolIrCallableId callable_id,
         (void)snprintf(*export_name, export_capacity, "%s", callable->name);
     }
     (void)BinaryenAddFunction(module, name, BinaryenTypeCreate(types, (BinaryenIndex)count),
-        i64, (BinaryenType[]){i64}, 1, BinaryenBlock(module, NULL, body, 12, i64));
+        i64, (BinaryenType[]){i64}, 1, BinaryenBlock(module, NULL, body, 13, i64));
     if (*export_name != NULL) (void)BinaryenAddFunctionExport(module, name, *export_name);
     free(types);
     free(arguments);
@@ -557,6 +558,10 @@ static void define_globals(SolWasmEmitter *emitter, size_t heap_base) {
     (void)BinaryenAddGlobal(module, GLOBAL_DEPTH, BinaryenTypeInt64(), true,
         sol_wasm_i64(emitter, 0));
     (void)BinaryenAddGlobal(module, SOL_WASM_GLOBAL_HANDLER, BinaryenTypeInt64(), true,
+        sol_wasm_i64(emitter, 0));
+    (void)BinaryenAddGlobal(module, SOL_WASM_GLOBAL_MEASURE_CYCLE, BinaryenTypeInt64(), true,
+        sol_wasm_i64(emitter, 0));
+    (void)BinaryenAddGlobal(module, SOL_WASM_GLOBAL_MEASURE, BinaryenTypeInt64(), true,
         sol_wasm_i64(emitter, 0));
     (void)BinaryenAddGlobal(module, GLOBAL_HEAP, BinaryenTypeInt64(), true,
         sol_wasm_i64(emitter, (int64_t)heap_base));

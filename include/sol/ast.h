@@ -361,6 +361,9 @@ typedef enum {
     SOL_CONTRACT_REQUIRES,
     SOL_CONTRACT_ENSURES,
     SOL_CONTRACT_FAILS,
+    /* The measure of a recursive function: one Int64 expression, the
+       condition's `expression`. */
+    SOL_CONTRACT_DECREASES,
 } SolContractClauseKind;
 
 typedef struct {

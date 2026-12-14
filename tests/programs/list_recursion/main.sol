@@ -5,6 +5,7 @@ module programs.list_recursion
 
 function range_list(low: Int64, high: Int64) -> List<Int64> effects { pure }
 requires { low <= high }
+decreases { high - low }
 {
     if low == high { return [] }
     return [low] + range_list(low + 1, high)
@@ -41,6 +42,7 @@ ensures {
     length(result) == length(xs)
     all i in 1 .. length(result) { result[i - 1] <= result[i] }
 }
+decreases { length(xs) }
 {
     if length(xs) <= 1 { return xs }
     let middle = length(xs) / 2
@@ -49,6 +51,7 @@ ensures {
 
 // Changes its own copy at every level; the caller's levels are untouched.
 function trail(xs: List<Int64>, depth: Int64) -> Int64 effects { pure }
+decreases { depth }
 {
     if depth <= 0 { return xs[0] }
     var mine = xs

@@ -195,13 +195,13 @@ file(WRITE "${scalar_admission_dir}/scalar_diverge.sol"
 file(READ "${FIXTURE_DIR}/scalar_panic.sol" scalar_panic_source)
 string(REPLACE "effects { panic }" "effects { panic, diverge }" scalar_mixed_source "${scalar_panic_source}")
 file(WRITE "${scalar_admission_dir}/scalar_panic_diverge.sol" "${scalar_mixed_source}")
+# `diverge`, like `panic`, needs no capability: a scalar entry may declare it.
 foreach(row IN ITEMS scalar_diverge scalar_panic_diverge)
-    run_case(${row} 1 --diagnostic-format=json --i64=1000 --i64=4 "${scalar_admission_dir}/${row}.sol")
+    run_case(${row} 0 --diagnostic-format=json --i64=1000 --i64=4 "${scalar_admission_dir}/${row}.sol")
     if(NOT ${row}_error STREQUAL ""
         OR NOT ${row}_output MATCHES "\"schema\":\"sol.run-result\""
-        OR NOT ${row}_output MATCHES "\"outcome\":\"application_boundary_error\""
-        OR NOT ${row}_output MATCHES "\"code\":\"SOL-RUN-004\""
-        OR ${row}_output MATCHES "\"value\"")
+        OR NOT ${row}_output MATCHES "\"outcome\":\"returned\""
+        OR NOT ${row}_output MATCHES "\"value\"")
         message(FATAL_ERROR "${row} admission mismatch: ${${row}_output}${${row}_error}")
     endif()
 endforeach()

@@ -1,6 +1,6 @@
 module programs.call_depth_resets_after_return
 
-function descend(remaining: Int64) -> Int64 effects { pure } {
+function descend(remaining: Int64) -> Int64 effects { pure } decreases { remaining } {
     if remaining == 0 { return 0 } else { return 1 + descend(remaining - 1) }
 }
 

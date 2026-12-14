@@ -43,7 +43,7 @@ function rotate(xs: inout List<Int64>) -> List<Int64> effects { pure } {
 }
 
 // Calls itself with the same inout list; each level keeps its own copy.
-function nest(xs: inout List<Int64>, depth: Int64) -> Text effects { pure } {
+function nest(xs: inout List<Int64>, depth: Int64) -> Text effects { pure } decreases { depth } {
     if depth == 0 { return "" }
     let mine = xs
     xs[0] += 1

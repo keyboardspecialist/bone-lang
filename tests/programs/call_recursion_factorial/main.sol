@@ -1,6 +1,6 @@
 module programs.call_recursion_factorial
 
-function factorial(value: Int64) -> Int64 effects { pure } {
+function factorial(value: Int64) -> Int64 effects { pure } decreases { value } {
     if value <= 1 { return 1 } else { return value * factorial(value - 1) }
 }
 

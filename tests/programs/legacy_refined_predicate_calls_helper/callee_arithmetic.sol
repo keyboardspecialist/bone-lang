@@ -7,6 +7,7 @@ function terminal(v: Int64) -> Int64 effects { pure } {
 function helper(v: Int64) -> Bool effects { pure }
 requires { v != -2 }
 ensures { result == (old(v) > 0) }
+decreases { v }
 {
     if v == 5 {
         return helper(v - 1)

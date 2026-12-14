@@ -2877,7 +2877,7 @@ static bool sol_parser_contract_clause(
     *clause_id = clause;
 
     SolParserContractContext previous_context = parser->contract_context;
-    parser->contract_context = kind == SOL_CONTRACT_REQUIRES
+    parser->contract_context = kind == SOL_CONTRACT_REQUIRES || kind == SOL_CONTRACT_DECREASES
         ? SOL_PARSER_CONTRACT_REQUIRES
         : kind == SOL_CONTRACT_FAILS ? SOL_PARSER_CONTRACT_FAILS
         : SOL_PARSER_CONTRACT_ENSURES;
@@ -2976,6 +2976,16 @@ static bool sol_parser_contract_clause(
             "SOL-PARSE-017",
             closing,
             "a fails clause needs at least one line"
+        );
+    }
+    if (kind == SOL_CONTRACT_DECREASES && closing.kind == SOL_TOKEN_RIGHT_BRACE
+        && (last_condition == SOL_AST_NONE
+            || parser->tree->contract_clauses[clause].first_condition != last_condition)) {
+        sol_parser_error(
+            parser,
+            "SOL-PARSE-020",
+            closing,
+            "a decreases block contains exactly one expression"
         );
     }
     bool closed = sol_parser_expect(
@@ -3379,7 +3389,7 @@ static bool sol_parser_function(
     }
 
     unsigned int last_clause = 0;
-    bool seen[5] = {false, false, false, false, false};
+    bool seen[6] = {false, false, false, false, false, false};
     SolContractClauseId last_contract = SOL_AST_NONE;
     for (;;) {
         SolTokenKind kind = sol_parser_kind(parser);
@@ -3525,6 +3535,7 @@ static bool sol_parser_function(
         if (kind == SOL_TOKEN_REQUIRES) clause = 2;
         if (kind == SOL_TOKEN_ENSURES) clause = 3;
         if (kind == SOL_TOKEN_FAILS) clause = 4;
+        if (kind == SOL_TOKEN_DECREASES) clause = 5;
         if (clause == 0) break;
 
         SolToken clause_token = sol_parser_advance(parser);
@@ -3543,7 +3554,7 @@ static bool sol_parser_function(
                 "SOL-PARSE-009",
                 SOL_SEVERITY_ERROR,
                 clause_token.span,
-                "function clauses must be ordered as effects, requires, ensures, fails"
+                "function clauses must be ordered as effects, requires, ensures, fails, decreases"
             );
         }
         seen[clause] = true;
@@ -3569,11 +3580,26 @@ static bool sol_parser_function(
                 }
                 continue;
             }
+            if (clause == 5 && member) {
+                /* Only a top-level function can be measured: a capability
+                   operation has no recursion to bound. */
+                sol_parser_error(
+                    parser,
+                    "SOL-PARSE-019",
+                    clause_token,
+                    "only a top-level function can declare decreases"
+                );
+                if (!sol_parser_balanced_block(parser, "expected a decreases clause")) {
+                    return false;
+                }
+                continue;
+            }
             SolContractClauseId contract;
             if (!sol_parser_contract_clause(
                 parser,
                 clause == 2 ? SOL_CONTRACT_REQUIRES
-                    : clause == 3 ? SOL_CONTRACT_ENSURES : SOL_CONTRACT_FAILS,
+                    : clause == 3 ? SOL_CONTRACT_ENSURES
+                    : clause == 4 ? SOL_CONTRACT_FAILS : SOL_CONTRACT_DECREASES,
                 member ? SOL_CONTRACT_OWNER_CAPABILITY_MEMBER : SOL_CONTRACT_OWNER_ITEM,
                 effect_owner,
                 clause_token,

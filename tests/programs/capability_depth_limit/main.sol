@@ -11,7 +11,7 @@ capability Walker {
     }
 }
 
-function walk(walker: borrow capability Walker, remaining: Int64) -> Int64 effects { pure } {
+function walk(walker: borrow capability Walker, remaining: Int64) -> Int64 effects { pure } decreases { remaining } {
     if walker.probe(remaining) == 0 { return 0 }
     return 1 + walk(walker, remaining - 1)
 }

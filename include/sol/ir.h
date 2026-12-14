@@ -147,6 +147,10 @@ typedef struct {
     SolIrLocalId capability_source;
     SolIrAuthorityKind result_authority_kind;
     SolIrLocalId result_authority;
+    /* Nonzero when the callable is recursive: it lies on a cycle of calls
+       (see sol_ir_check_recursion), and every callable on the same cycle
+       has the same number. Zero otherwise. */
+    size_t cycle;
 } SolIrCallable;
 
 typedef struct {
@@ -606,5 +610,17 @@ bool sol_ir_lower_scoped(
     SolDiagnostics *diagnostics
 );
 bool sol_ir_validate(const SolIr *ir, SolDiagnostics *diagnostics);
+
+/*
+ * Finds the recursive callables, numbers their cycles (SolIrCallable.cycle),
+ * and reports with SOL-CONTRACT-006 every one on a cycle that neither
+ * declares `decreases` nor has the `diverge` effect, unless the cycle only
+ * ever recurses on a part of a parameter (specification, Recursion). False
+ * only when memory runs out.
+ */
+bool sol_ir_check_recursion(SolIr *ir, SolDiagnostics *diagnostics);
+
+/* The `decreases` measure of a callable, or NULL when it has none. */
+const SolIrObligation *sol_ir_callable_measure(const SolIr *ir, SolIrCallableId callable);
 
 #endif

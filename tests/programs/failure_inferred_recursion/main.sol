@@ -4,13 +4,13 @@ enum ParityError {
     odd_bottom,
 }
 
-function is_even(value: Int64) -> Bool {
+function is_even(value: Int64) -> Bool decreases { value } {
     if value == 0 { return true }
     if value == 1 { fail ParityError.odd_bottom }
     return try is_odd(value - 1)
 }
 
-function is_odd(value: Int64) -> Bool {
+function is_odd(value: Int64) -> Bool decreases { value } {
     if value == 0 { return false }
     return try is_even(value - 1)
 }

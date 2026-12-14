@@ -4,7 +4,7 @@ enum Chain {
     link(value: Int64, rest: Option<Chain>),
 }
 
-function build(length: Int64) -> Option<Chain> effects { pure } {
+function build(length: Int64) -> Option<Chain> effects { pure } decreases { length } {
     if length == 0 { return Option.none }
     return Option.some(Chain.link(length, build(length - 1)))
 }

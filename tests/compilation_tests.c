@@ -1157,6 +1157,92 @@ static void test_front_end_regressions(void) {
         "SOL-CONTRACT-001");
 }
 
+/* A recursive function needs a measure unless it declares diverge or recurses
+   only on parts of a parameter (specification, Recursion). */
+static void test_recursion_measures(void) {
+    check_rejected(
+        "module recursion\n"
+        "function count(n: Int64) -> Int64 effects { pure } {\n"
+        "    if n <= 0 { return 0 }\n"
+        "    return 1 + count(n - 1)\n"
+        "}\n",
+        "SOL-CONTRACT-006");
+    /* Mutual recursion: every function on the cycle is reported. */
+    check_rejected(
+        "module recursion\n"
+        "function ping(n: Int64) -> Int64 effects { pure } decreases { n } {\n"
+        "    if n <= 0 { return 0 }\n"
+        "    return pong(n - 1)\n"
+        "}\n"
+        "function pong(n: Int64) -> Int64 effects { pure } { return ping(n) }\n",
+        "SOL-CONTRACT-006");
+    /* Through a function value: the cycle is not visible as a direct call. */
+    check_rejected(
+        "module recursion\n"
+        "function apply(f: function(Int64) -> Int64 effects { pure }, n: Int64) -> Int64\n"
+        "effects { pure } { return f(n) }\n"
+        "function count(n: Int64) -> Int64 effects { pure } {\n"
+        "    if n <= 0 { return 0 }\n"
+        "    return apply(count, n - 1)\n"
+        "}\n",
+        "SOL-CONTRACT-006");
+    /* A call that passes something other than a part of the parameter. */
+    check_rejected(
+        "module recursion\n"
+        "enum Chain { end, link(value: Int64, rest: Chain) }\n"
+        "function sum(chain: Chain) -> Int64 effects { pure } {\n"
+        "    return match chain {\n"
+        "        end => 0\n"
+        "        link(value, rest) => value + sum(rest) + sum(chain)\n"
+        "    }\n"
+        "}\n",
+        "SOL-CONTRACT-006");
+    /* A measure does not bound a call made by a contract. */
+    check_rejected(
+        "module recursion\n"
+        "function outer(v: Int64) -> Bool effects { pure } decreases { v } {\n"
+        "    if v == 9 { return inner(v - 1) }\n"
+        "    return v > 0\n"
+        "}\n"
+        "function inner(v: Int64) -> Bool effects { pure } requires { outer(v) } "
+        "decreases { v } { return true }\n",
+        "SOL-CONTRACT-006");
+    /* Only a top-level function declares a measure. */
+    check_rejected(
+        "module recursion\n"
+        "capability Counter {\n"
+        "    function next(n: Int64) -> Int64 effects { pure } decreases { n } { return n }\n"
+        "}\n",
+        "SOL-PARSE-019");
+    check_rejected(
+        "module recursion\n"
+        "function count(n: Int64) -> Int64 effects { pure } decreases { n > 0 } {\n"
+        "    if n <= 0 { return 0 }\n"
+        "    return count(n - 1)\n"
+        "}\n",
+        "SOL-CONTRACT-001");
+    check_tests_pass(
+        "module recursion\n"
+        "function count(n: Int64) -> Int64 effects { pure } decreases { n } {\n"
+        "    if n <= 0 { return 0 }\n"
+        "    return 1 + count(n - 1)\n"
+        "}\n"
+        "function spin(n: Int64) -> Int64 effects { diverge } {\n"
+        "    if n <= 0 { return 0 }\n"
+        "    return spin(n - 1)\n"
+        "}\n"
+        "enum Chain { end, link(value: Int64, rest: Chain) }\n"
+        "function sum(chain: Chain) -> Int64 effects { pure } {\n"
+        "    return match chain {\n"
+        "        end => 0\n"
+        "        link(value, rest) => value + sum(rest)\n"
+        "    }\n"
+        "}\n"
+        "test \"measured\" count(5) == 5\n"
+        "test \"diverging\" spin(5) == 0\n"
+        "test \"structural\" sum(Chain.link(2, Chain.link(3, Chain.end))) == 5\n", 3);
+}
+
 /* Text operators, the prelude's text functions, `.value`, and refined
    constructions that fail with their declared error, through the whole
    pipeline with the standard prelude. */
@@ -1432,6 +1518,7 @@ int main(void) {
     test_front_end_regressions();
     test_data_layer();
     test_collections_and_iteration();
+    test_recursion_measures();
     if (failures != 0) {
         fprintf(stderr, "%d compilation test%s failed\n",
             failures, failures == 1 ? "" : "s");

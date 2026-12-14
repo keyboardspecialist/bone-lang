@@ -368,7 +368,15 @@ checked at construction. A loop's `invariant` is checked at the top of the
 Wasm `loop`, before a `while` condition, so on entry and after every
 iteration; its `decreases` measure is evaluated after the condition, into a
 local that keeps the value from the body's previous run, with a second local
-saying whether there was one. The interpreter evaluates
+saying whether there was one. A recursive function (one on a cycle of calls)
+keeps, as the interpreter does, the measure of the body that called it: two
+globals, `sol.measure.cycle` and `sol.measure`, hold the cycle and measure of
+the measured body that is running (cycle 0 for none). Such a function copies
+them into locals on entry and clears the cycle while its contracts run,
+compares its own `decreases` measure with the caller's after the guards, sets
+the globals to its own cycle and measure around its body, and restores the
+caller's on every exit. A function on no cycle leaves them alone: anything it
+calls on the caller's cycle would put it on that cycle too. The interpreter evaluates
 contracts against a copy of the arguments taken on entry (refreshed for `inout`
 parameters after the body); the function keeps entry copies of its other
 parameters for its `ensures` clauses to the same effect.

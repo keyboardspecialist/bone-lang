@@ -1772,7 +1772,9 @@ bool sol_contract_lower(
                 lowerer.depth_reported = false;
                 if (lowerer.malformed || lowerer.allocation_failed) break;
             }
-            if (obligation->predicate_type.kind != SOL_TYPE_BOOL
+            /* A measure is an Int64, checked by the type checker. */
+            if (obligation->kind != SOL_CONTRACT_DECREASES
+                && obligation->predicate_type.kind != SOL_TYPE_BOOL
                 && obligation->predicate_type.kind != SOL_TYPE_ERROR) {
                 sol_contract_error(
                     &lowerer,

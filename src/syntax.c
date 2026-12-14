@@ -853,10 +853,12 @@ static bool sol_structure_clause_list(
         }
         validator->clauses[clause] = 1;
         const SolContractClause *current = &validator->tree->contract_clauses[clause];
-        if ((int)current->kind < 0 || current->kind > SOL_CONTRACT_FAILS
+        if ((int)current->kind < 0 || current->kind > SOL_CONTRACT_DECREASES
             || current->owner_kind != owner_kind || current->owner != owner
             || (current->kind == SOL_CONTRACT_FAILS
                 && owner_kind == SOL_CONTRACT_OWNER_TYPE)
+            || (current->kind == SOL_CONTRACT_DECREASES
+                && owner_kind != SOL_CONTRACT_OWNER_ITEM)
             || !sol_structure_span_valid(validator, current->span)) {
             return false;
         }

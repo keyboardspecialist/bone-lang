@@ -70,6 +70,11 @@ typedef struct {
     /* The call a `try` is about to evaluate; the call takes the mark when it
        starts, so that it covers no call among its operands. */
     const SolIrExpression *tried_call;
+    /* The measure of the recursive function whose body is running, and its
+       cycle (SolIrCallable.cycle); cycle is 0 when the body running has no
+       measure, and while contracts are evaluated. */
+    size_t measure_cycle;
+    int64_t measure;
 } Interpreter;
 
 /* Records the run's failure unless one is already recorded. */

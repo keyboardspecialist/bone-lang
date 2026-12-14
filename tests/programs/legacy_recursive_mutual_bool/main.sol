@@ -4,14 +4,14 @@ function leaf() -> () effects { pure } {
     return ()
 }
 
-public function odd(n: Int64, value: Bool) -> Bool effects { pure } {
+public function odd(n: Int64, value: Bool) -> Bool effects { pure } decreases { n } {
     if n == 0 {
         leaf()
         return value
     } else { return even(n - 1, !value) }
 }
 
-function even(n: Int64, value: Bool) -> Bool effects { pure } {
+function even(n: Int64, value: Bool) -> Bool effects { pure } decreases { n } {
     if n == 0 {
         leaf()
         return value

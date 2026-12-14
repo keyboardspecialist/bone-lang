@@ -1158,6 +1158,47 @@ static bool evaluate_predicate(Interpreter *interpreter, Frame *contract,
     return true;
 }
 
+/*
+ * The `decreases` measure of a recursive callable, on entry, after its
+ * requires and guards: called from the body of a function on the same cycle
+ * whose measure was m, the measure was m >= 0 and is now smaller than m.
+ */
+static bool check_recursion_measure(Interpreter *interpreter, Frame *contract,
+    SolIrCallableId callable_id, size_t caller_cycle, int64_t caller_measure,
+    int64_t *measure) {
+    const SolIr *ir = interpreter->request->ir;
+    const SolIrObligation *obligation = sol_ir_callable_measure(ir, callable_id);
+    if (obligation == NULL) return true;
+    Frame *saved = interpreter->frame;
+    contract->contract_obligation = obligation;
+    interpreter->frame = contract;
+    Flow value = evaluate(interpreter, obligation->predicate);
+    interpreter->frame = saved;
+    contract->contract_obligation = NULL;
+    if (value.kind == FLOW_ERROR) return false;
+    if (value.kind != FLOW_VALUE || value.value.kind != SOL_INTERPRETER_VALUE_INT64) {
+        sol_interpreter_value_free(&value.value);
+        sol_interpreter_fail(interpreter, SOL_INTERPRETER_INVALID_IR,
+            ir->expressions[obligation->predicate].span,
+            "decreases measure did not produce Int64");
+        return false;
+    }
+    *measure = value.value.as.integer;
+    if (caller_cycle == 0 || caller_cycle != ir->callables[callable_id].cycle) return true;
+    if (caller_measure < 0) {
+        sol_interpreter_fail(interpreter, SOL_INTERPRETER_LOOP_MEASURE_VIOLATION,
+            ir->expressions[obligation->predicate].span, "decreases measure was negative");
+        return false;
+    }
+    if (*measure >= caller_measure) {
+        sol_interpreter_fail(interpreter, SOL_INTERPRETER_LOOP_MEASURE_VIOLATION,
+            ir->expressions[obligation->predicate].span,
+            "decreases measure did not get smaller");
+        return false;
+    }
+    return true;
+}
+
 static bool evaluate_contract(Interpreter *interpreter, Frame *contract,
     const SolIrObligation *obligation, const SolInterpreterValue *result) {
     const SolIr *ir = interpreter->request->ir;
@@ -1486,7 +1527,28 @@ static void release_operation_contracts(Interpreter *interpreter,
     frame_release(interpreter, operation_frame);
 }
 
+static Flow run_operation(Interpreter *interpreter,
+    const SolInterpreterValue *receiver, SolIrCallableId callable,
+    const SolInterpreterValue *arguments, size_t argument_count,
+    SolInterpreterValue *argument_writebacks, SolSpan span);
+
+/* A capability operation is not on a cycle of measured functions: what it
+   calls is not called from the measured body that called it. */
 static Flow invoke_operation(Interpreter *interpreter,
+    const SolInterpreterValue *receiver, SolIrCallableId callable,
+    const SolInterpreterValue *arguments, size_t argument_count,
+    SolInterpreterValue *argument_writebacks, SolSpan span) {
+    size_t caller_cycle = interpreter->measure_cycle;
+    int64_t caller_measure = interpreter->measure;
+    interpreter->measure_cycle = 0;
+    Flow result = run_operation(interpreter, receiver, callable, arguments, argument_count,
+        argument_writebacks, span);
+    interpreter->measure_cycle = caller_cycle;
+    interpreter->measure = caller_measure;
+    return result;
+}
+
+static Flow run_operation(Interpreter *interpreter,
     const SolInterpreterValue *receiver, SolIrCallableId callable,
     const SolInterpreterValue *arguments, size_t argument_count,
     SolInterpreterValue *argument_writebacks, SolSpan span) {
@@ -1848,6 +1910,10 @@ static Flow invoke(Interpreter *interpreter, SolIrCallableId callable_id,
     if (!frame_allocate(interpreter, &frame, span)) return error;
     interpreter->frame = &frame;
     ++interpreter->depth;
+    /* What called this: a measured body on a cycle, or nothing to check. */
+    size_t caller_cycle = interpreter->measure_cycle;
+    int64_t caller_measure = interpreter->measure;
+    interpreter->measure_cycle = 0;
     if (interpreter->depth > interpreter->result->used.call_depth) {
         interpreter->result->used.call_depth = interpreter->depth;
     }
@@ -1918,6 +1984,15 @@ static Flow invoke(Interpreter *interpreter, SolIrCallableId callable_id,
     if (bound && !guarded) {
         bound = capture_contract_snapshots(interpreter, &contract, callable_id);
     }
+    int64_t measure = 0;
+    if (bound && !guarded && callable->cycle != 0) {
+        bound = check_recursion_measure(interpreter, &contract, callable_id,
+            caller_cycle, caller_measure, &measure);
+        if (bound && sol_ir_callable_measure(ir, callable_id) != NULL) {
+            interpreter->measure_cycle = callable->cycle;
+            interpreter->measure = measure;
+        }
+    }
     Flow result = error;
     if (bound && guarded) result = guard;
     else if (bound && callable->body != SOL_IR_NONE) {
@@ -1927,6 +2002,7 @@ static Flow invoke(Interpreter *interpreter, SolIrCallableId callable_id,
         result = invoke_intrinsic(interpreter, callable, &frame, span);
     } else if (bound) sol_interpreter_fail(interpreter, SOL_INTERPRETER_UNBOUND_OPERATION, span,
         "bodyless callable '%s' cannot execute directly", callable->name);
+    interpreter->measure_cycle = 0;
     /* A failed call returns no value, checks no postcondition and writes
        nothing back: its `inout` arguments stay as they were. What its body
        fails with must be an error its `fails` clause allows. */
@@ -1998,6 +2074,8 @@ static Flow invoke(Interpreter *interpreter, SolIrCallableId callable_id,
     frame_release(interpreter, &frame);
     --interpreter->depth;
     interpreter->frame = frame.parent;
+    interpreter->measure_cycle = caller_cycle;
+    interpreter->measure = caller_measure;
     if (result.kind == FLOW_RETURN) result.kind = FLOW_VALUE;
     return result;
 }
@@ -3857,14 +3935,14 @@ static bool host_invalid_result(SolInterpreterResult *result, const char *messag
 }
 
 static bool scalar_entry_effects_supported(const SolIr *ir, const SolIrCallable *callable) {
-    /* A scalar entry has no capabilities: it may panic and it may fail. */
+    /* A scalar entry has no capabilities: it may panic, fail and diverge. */
     if (callable->effect_parameter != SOL_IR_NONE) return false;
     for (size_t index = 0; index < callable->effects.count; ++index) {
         const SolIrEffect *effect = &ir->effects[callable->effects.offset + index];
         if (effect->authority_kind != SOL_IR_AUTHORITY_NONE
             || effect->authority != SOL_IR_NONE
-            || (effect->error_type == SOL_IR_NONE
-                && strcmp(effect->name, "panic") != 0)) return false;
+            || (effect->error_type == SOL_IR_NONE && strcmp(effect->name, "panic") != 0
+                && strcmp(effect->name, "diverge") != 0)) return false;
     }
     return true;
 }
@@ -3877,7 +3955,7 @@ bool sol_validated_ir_scalar_entry_admit(const SolValidatedIr *validated,
         || !sol_ir_entry_is_owned_i64_scalars(&validated->ir, entry.callable)
         || entry.parameter_count != count
         || !scalar_entry_effects_supported(&validated->ir, &validated->ir.callables[entry.callable])) {
-        return host_invalid_result(result, "entrypoint requires one or two owned Int64 parameters matching the supplied values and no effects other than an unqualified, authority-free panic and fails<E>");
+        return host_invalid_result(result, "entrypoint requires one or two owned Int64 parameters matching the supplied values and no effects other than panic, diverge and fails<E>");
     }
     if (result != NULL) sol_interpreter_result_init(result);
     return true;

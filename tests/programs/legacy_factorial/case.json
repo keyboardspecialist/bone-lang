@@ -20,7 +20,7 @@
       "i64": [-1],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-CALL-DEPTH-LIMIT] legacy_factorial/main.sol:4:46: call depth limit exceeded\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-DECREASES-VIOLATION] legacy_factorial/main.sol:3:63: decreases measure was negative\n"
     }
   ]
 }

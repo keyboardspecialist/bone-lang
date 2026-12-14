@@ -1,6 +1,6 @@
 module programs.call_depth_limit_wide_frames
 
-function wide(remaining: Int64, seed: Int64) -> Int64 effects { pure } {
+function wide(remaining: Int64, seed: Int64) -> Int64 effects { pure } decreases { remaining } {
     let v0 = seed + 1
     let v1 = v0 + 1
     let v2 = v1 + 1

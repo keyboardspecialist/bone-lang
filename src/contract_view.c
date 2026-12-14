@@ -272,7 +272,7 @@ static void sol_view_count_function(SolContractView *view, const SolSyntaxTree *
         SolContractClauseKind kind = tree->contract_clauses[clause].kind;
         if (kind == SOL_CONTRACT_REQUIRES) requires = true;
         else if (kind == SOL_CONTRACT_FAILS) fails = true;
-        else ensures = true;
+        else if (kind == SOL_CONTRACT_ENSURES) ensures = true;
     }
     if (requires) ++view->public_functions_with_requires;
     if (ensures) ++view->public_functions_with_ensures;

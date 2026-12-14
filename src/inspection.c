@@ -1021,7 +1021,8 @@ static void sol_inspection_effects(SolInspector *inspector) {
 
 static const char *sol_inspection_contract_kind(SolContractClauseKind kind) {
     return kind == SOL_CONTRACT_REQUIRES ? "requires"
-        : kind == SOL_CONTRACT_FAILS ? "fails" : "ensures";
+        : kind == SOL_CONTRACT_FAILS ? "fails"
+        : kind == SOL_CONTRACT_DECREASES ? "decreases" : "ensures";
 }
 
 static void sol_inspection_contracts(SolInspector *inspector) {
@@ -1830,7 +1831,7 @@ static bool sol_inspection_preflight(SolInspector *inspector) {
         if (entry->id != (SolObligationId)index || entry->condition != index
             || entry->condition >= syntax->contract_condition_count
             || (int)entry->owner_kind < 0 || entry->owner_kind > SOL_CONTRACT_OWNER_TYPE
-            || (int)entry->kind < 0 || entry->kind > SOL_CONTRACT_FAILS
+            || (int)entry->kind < 0 || entry->kind > SOL_CONTRACT_DECREASES
             || (entry->owner_kind == SOL_CONTRACT_OWNER_CAPABILITY_MEMBER
                 && entry->owner >= syntax->capability_member_count)
             || (entry->owner_kind == SOL_CONTRACT_OWNER_ITEM

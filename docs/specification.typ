@@ -484,7 +484,7 @@ A `for` loop needs no `decreases` clause and does not make its function `diverge
 - The loop variable is an immutable binding. The body cannot assign to it, so it cannot move a range backward or revisit an element.
 - The number of iterations is therefore fixed on entry: the length of the list or map, or `b - a` for a range when `a < b`, otherwise zero.
 
-What the body does is tracked as everywhere else: a `while` loop inside a `for` loop still needs `decreases` or `diverge` (`SOL-CONTRACT-006`), and a call to a function that may not terminate still requires `diverge`. So a function whose only loops are `for` loops, and which calls nothing that diverges, terminates, and its effect row may say so. (Recursion is the exception for now: it needs no measure yet, so a recursive function without `diverge` is not yet guaranteed to terminate, @loops.) A later feature that broke one of the rules above, such as an iterator protocol, would not get the exemption.
+What the body does is tracked as everywhere else: a `while` loop inside a `for` loop still needs `decreases` or `diverge` (`SOL-CONTRACT-006`), and a call to a function that may not terminate still requires `diverge`. So a function whose only loops are `for` loops, and which calls nothing that diverges, terminates, and its effect row may say so. A recursive function needs a measure or `diverge` in the same way (@recursion). A later feature that broke one of the rules above, such as an iterator protocol, would not get the exemption.
 
 #status-table((
   ([Files, modules, lexical rules, keywords, comments, doc comments, digit separators], [Implemented]),
@@ -1157,7 +1157,7 @@ A function that can fail lists `fails<E>` in its row and returns its real result
 - *Error types.* `E` is concrete data that can be copied: `Int64`, `Bool`, `Text`, `()`, tuples, lists, maps, and records, enums, distinct and refined types built from those, including instances of generic types such as `Option<Int64>`. It MUST NOT hold a function or a capability or mention a type parameter (`SOL-FAIL-009`), so every error a program can raise has a type known when it is compiled. In practice it is an enum. Two `fails` atoms are the same effect exactly when their error types are the same type.
 - *The declared row is the contract.* A function may declare `fails<E>` and never fail; its callers still write `try`.
 - *Inference.* The errors of a private function without an `effects` clause are inferred from its body and its guards: the types it `fail`s with, the types of the errors of its `fails` guard lines (@failure-contracts), and those its `try` calls let propagate. Functions that call each other in a cycle are inferred together; a `recover` block inside such a group on a call into it is rejected (`SOL-FAIL-010`) until the callee declares its effects.
-- *Where it appears.* Function types (`function(Text) -> Int64 effects { fails<ParseError> }`), capability operations with a body, and trait and implementation methods may declare `fails<E>`. A generic function's effect-row parameter carries it through callbacks. A scalar (`--i64`) entry point may have `panic` and `fails<E>` and no other effects.
+- *Where it appears.* Function types (`function(Text) -> Int64 effects { fails<ParseError> }`), capability operations with a body, and trait and implementation methods may declare `fails<E>`. A generic function's effect-row parameter carries it through callbacks. A scalar (`--i64`) entry point may have `panic`, `diverge` and `fails<E>` and no other effects.
 
 == Raising: `fail`
 
@@ -1489,12 +1489,13 @@ Contracts are always checked at run time, in the interpreter and in WebAssembly,
 + On entry, the `requires` conditions are evaluated in order. A false one stops the program with a precondition violation at that clause.
 + The guards of a `fails` block are tried in order; the first whose condition holds makes the function fail at once, without the following steps (@failure-contracts).
 + The `old(…)` snapshots are taken.
++ A recursive function's `decreases` measure is evaluated and compared with its caller's (@recursion).
 + On every normal return, the `ensures` conditions are evaluated in order, before `inout` arguments are written back. A false one stops the program with a postcondition violation.
 + When the body fails, `ensures` is skipped and the error is checked against the pattern lines of the `fails` block.
 + A refined type's predicate is evaluated at every construction.
 + The same applies around every capability operation, whether its body is Sol code or the host serves it.
 
-There is no mode in which accepted clauses are skipped. Loop clauses are checked as @loops describes.
+There is no mode in which accepted clauses are skipped. Loop clauses are checked as @loops describes, and recursion measures as @recursion does.
 
 == Contracts on abstractions
 
@@ -1628,7 +1629,51 @@ ensures { result >= 0 }
 }
 ```)
 
-#status("PLANNED", [Recursion needs no measure yet, so the absence of `diverge` is not yet enforced for recursive functions. A measure for recursion is planned; its syntax is not settled.])
+== Recursion <recursion>
+
+A function is _recursive_ when it lies on a cycle of calls. The compiler finds the cycles in a graph with an edge from a function to each function its body, its contracts or its loop clauses may call:
+
+- a direct call, and a call of a trait method whose implementation is known;
+- a call of a trait method through a type parameter: every implementation of that method;
+- a call of a capability operation that has a body;
+- naming a function as a value;
+- a call through a function value: every function the program names as a value.
+
+So a function that passes itself, or anything that calls it, as a value is recursive even when no call names it directly.
+
+Every recursive function MUST declare a measure, `decreases { e }`, or the `diverge` effect (`SOL-CONTRACT-006`), with one exception below. The measure follows the `requires`, `ensures` and `fails` clauses and comes before the body. It is a single pure `Int64` expression over the parameters; it cannot name `result` or use `old`. Only a top-level function declares one; a trait or implementation method, or a capability operation, on a cycle needs `diverge` unless the exception applies.
+
+#listing([A measure for recursion.], ```sol
+module sums
+
+function sum_to(n: Int64) -> Int64
+effects { pure }
+requires { n >= 0 }
+decreases { n }
+{
+    if n == 0 { return 0 }
+    return n + sum_to(n - 1)
+}
+```)
+
+The measure is checked at run time, in both back ends, as a loop's is. It is evaluated on entry, after `requires` and the `fails` guards hold. When the function was called from the body of a function on the same cycle that has a measure, that caller's measure must have been non-negative, and the new measure must be smaller than it. Otherwise the program stops with `SOL-RUNTIME-DECREASES-VIOLATION` and the message `decreases measure was negative` or `decreases measure did not get smaller`, located at the callee's measure. Functions on one cycle compare their measures on one scale, so mutually recursive functions choose measures that agree. A call that recurses no further is not held to the bound: as with a loop, the last call may begin with a negative measure. Calls made while a function's contracts are evaluated, and calls from a function without a measure, are not compared.
+
+*Recursion on parts of a parameter needs no measure.* A cycle needs none when one parameter of each function on it can be chosen so that every call along the cycle passes, for the callee's chosen parameter, a strict part of the caller's: a field or element of it (`tree.left`, `pair.0`, `items[i]`, `wrapped.value`), a name a `match` on it binds inside a variant, record or tuple pattern, an element a `for` over it binds, or a part of any of those. The chosen parameter must not be `inout` or assigned to. Values are finite (@records), so such a cycle ends. A call through a function value, or a function named as a value, never satisfies the rule.
+
+```sol
+enum Chain { end, link(value: Int64, rest: Chain) }
+
+function sum(chain: Chain) -> Int64 effects { pure } {
+    return match chain {
+        end => 0
+        link(value, rest) => value + sum(rest)
+    }
+}
+```
+
+*A cycle through a contract.* A measure does not bound a call that a contract makes, since measures are compared only for calls from bodies. So when a contract calls back into a cycle its function is on, the cycle must recurse only on parts of a parameter (`SOL-CONTRACT-006`). A contract cannot call a function that may `diverge`.
+
+Together with the rules for loops and `for` (@for), a function without `diverge` therefore ends, or stops with a runtime error, on every input.
 
 == Tests <tests>
 
@@ -1642,7 +1687,7 @@ Every clause the compiler accepts is checked as the program runs, in both back e
 - `ensures`: on every normal return, with `result` and `old` bound.
 - `fails`: each guard `error when condition` on entry, after `requires`; each error pattern when the function fails.
 - A refinement predicate: whenever a value of the refined type is constructed or converted to it.
-- `invariant` and `decreases`: as @loops describes.
+- `invariant` and `decreases` on a loop: as @loops describes; `decreases` on a function: as @recursion describes.
 
 A violation stops the run with the code for its kind of clause (@runtime-errors).
 
@@ -1669,7 +1714,7 @@ None of these has settled syntax.
   ([Contracts on capability operations], [Implemented]),
   ([Contracts on trait and interface members], [Planned]),
   ([`invariant`, `decreases`, checked at run time in both back ends], [Implemented]),
-  ([Measures for recursion], [Planned]),
+  ([Measures for recursion, checked at run time in both back ends], [Implemented]),
   ([`test` declarations, `sol test`], [Implemented]),
   ([Quantifiers `all`, `any`, `count`, `sum` in contracts and code], [Implemented]),
   ([Evidence per function (`sol contracts --evidence`), contract-driven testing on generated inputs], [Implemented]),
@@ -1830,7 +1875,7 @@ The data layer is charged against the same budgets. The storage of a list or map
 
 An application has exactly one entry point, a public function marked `@entry`, with no type parameters and a declared row. Its parameters are capabilities, which the host supplies, and its result is `()` or `Int64`. A `()` result means exit status 0; an `Int64` result from 0 to 255 is the exit status, and any other value is an error rather than a wrapped status. Libraries and test packages need no entry point.
 
-An entry point may instead take one or two `Int64` parameters, return `Int64` and be `pure`. `sol run --i64=A [--i64=B]` calls it with those values and prints the result. This is also the simplest way for a host to call a built WebAssembly module.
+An entry point may instead take one or two `Int64` parameters and return `Int64`; its effects may be only `panic`, `diverge` and `fails<E>`, which need no capability. `sol run --i64=A [--i64=B]` calls it with those values and prints the result. This is also the simplest way for a host to call a built WebAssembly module.
 
 == Host profile <host>
 
@@ -2201,8 +2246,9 @@ implementation  := "implementation" NAME "for" type "{" (signature block)* "}"
 capability      := "capability" NAME ("derives_from" NAME ":" "capability" NAME)?
                    "{" (signature contract* block?)* "}"
 
-function        := signature authority? contract* block
+function        := signature authority? contract* measure? block
                  | signature contract*                      (intrinsic only)
+measure         := "decreases" "{" expression "}"
 signature       := "function" NAME fn_params? "(" param_list? ")" "->" type effects
 fn_params       := "<" fn_param ("," fn_param)* ","? ">"
 fn_param        := NAME (":" NAME)? | "effects" NAME
@@ -2374,14 +2420,14 @@ Failure as an effect has its own family of codes:
   ),
 )
 
-Loop clauses (@loops) have these runtime codes:
+Loop clauses (@loops) and recursion measures (@recursion) have these runtime codes:
 
 #spec-table(
   (1.25fr, 2.6fr),
   ([Code], [Meaning]),
   (
     ([`SOL-RUNTIME-INVARIANT-VIOLATION`], [A condition of a loop's `invariant` was false at the head of the loop (runtime).]),
-    ([`SOL-RUNTIME-DECREASES-VIOLATION`], [A loop's `decreases` measure was negative, or no smaller, when the body ran again (runtime).]),
+    ([`SOL-RUNTIME-DECREASES-VIOLATION`], [A loop's `decreases` measure was negative, or no smaller, when the body ran again; or a recursive function's measure was no smaller than its caller's on the same cycle, or that caller's was negative (runtime).]),
   ),
 )
 

@@ -1,6 +1,6 @@
 module programs.legacy_factorial
 
-function fact(n: Int64) -> Int64 effects { pure } {
+function fact(n: Int64) -> Int64 effects { pure } decreases { n } {
     if n == 0 { return 1 } else { return n * fact(n - 1) }
 }
 

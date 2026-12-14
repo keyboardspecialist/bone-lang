@@ -222,3 +222,11 @@ foreach(case one three option late_option)
         message(FATAL_ERROR "usage ${case} mismatch: ${${case}_result}\n${${case}_error}")
     endif()
 endforeach()
+
+# A changed recursion measure is reported, and counted in the summary.
+run_sol(measure diff --no-behavior "${FIXTURE_DIR}/measure/old" "${FIXTURE_DIR}/measure/new")
+if(NOT measure_result EQUAL 0
+    OR NOT measure_output MATCHES "\n    decreases added: +n \\+ 1\n    decreases removed: +n\n"
+    OR NOT measure_output MATCHES "\n  contracts: [^\n]*; 1 recursion measure changed\n")
+    message(FATAL_ERROR "measure diff mismatch: ${measure_result}\n${measure_output}${measure_error}")
+endif()

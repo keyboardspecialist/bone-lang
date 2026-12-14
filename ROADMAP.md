@@ -78,7 +78,7 @@ tooling, not the back end.
 | # | Contract track | Status |
 | --- | --- | --- |
 | C1 | Compact contract view: `sol contracts` | done |
-| C2 | Trustworthy contracts | in progress: loop clauses checked, evidence view done |
+| C2 | Trustworthy contracts | in progress: loop clauses and recursion measures checked, evidence view done |
 | C3 | Contract delta between two versions | done |
 | C4 | Stronger contracts over data | done (with step 7) |
 | C5 | Measure the thesis | two experiments run, both inconclusive; review saved no context |
@@ -333,8 +333,6 @@ Known smaller issues, to fix alongside:
 
 - Compile time grows quadratically with the number of functions (9,000
   functions take about 16 s in a debug build).
-- Recursion needs no measure, so the absence of `diverge` is not yet
-  enforced for recursive functions (C2).
 
 ### 9. Packaging
 
@@ -372,9 +370,11 @@ stderr). Not yet done: selecting one declaration and its dependencies.
 ### C2. Trustworthy contracts
 
 - Done: `invariant` and `decreases` are checked at run time in both back
-  ends (specification, Loops). Still to do: a measure for recursion in
-  functions that do not declare `diverge`. That needs syntax, agreed with
-  the owner first.
+  ends (specification, Loops), and so is a recursive function's
+  `decreases` measure (specification, Recursion). A function on a cycle of
+  calls needs a measure or `diverge` unless it recurses only on parts of a
+  parameter, so a function without `diverge` ends. Still to do: a measure
+  on trait and implementation methods, which take no contract clauses yet.
 - Done: `sol contracts --evidence` runs every function that states a
   contract on its test calls and on generated inputs that satisfy `requires`,
   and prints above it whether the contract held, broke or stopped on a

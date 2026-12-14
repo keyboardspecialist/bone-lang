@@ -5,7 +5,7 @@
       "name": "default",
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-CALL-DEPTH-LIMIT] legacy_call_mutual_recursion_depth_limit/main.sol:3:52: call depth limit exceeded\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-CALL-DEPTH-LIMIT] legacy_call_mutual_recursion_depth_limit/main.sol:3:55: call depth limit exceeded\n"
     }
   ]
 }
