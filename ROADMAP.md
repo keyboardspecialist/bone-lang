@@ -85,6 +85,27 @@ tooling, not the back end.
 | C6 | Semantic patches | first version done |
 | C7 | Declaration-level merge | first version done |
 
+### Next: approved cleanups (2026-12-14), in this order
+
+Agreed with the owner after an audit of rules left by earlier work. Each is
+one commit and is recorded in the specification when it lands.
+
+1. Contracts on methods: every declaration with a body takes `requires`,
+   `ensures`, `fails` and `decreases`. A trait method's clauses bind every
+   implementation and are checked at whichever implementation a call
+   reaches; an implementation may add `ensures`, `fails` lines and
+   `decreases`, not `requires`. Implementation methods first, trait
+   contracts second; running methods in `--evidence` and `sol diff` later.
+2. Host capabilities (`Console`, `Configuration`) declared once in the
+   prelude, so the host no longer recognizes a program's own declaration
+   by name.
+3. Panic and failure messages printed whole (no 191-byte cut).
+4. The specification's separators enforced: a newline between statements,
+   a newline or comma between `match` and `recover` arms.
+5. One overflow message, including negating the smallest `Int64`.
+6. The 12 remaining `legacy_*` programs renamed and tidied.
+7. `sol patch` reports the behavior check of `sol diff` (C6).
+
 ### 1. Reset the repository — done
 
 Work happens on `v0.1-dev`, branched from `master`. The handoff notes, status
@@ -309,7 +330,7 @@ Left over:
   are removed (EFF-9), capability wrappers become "implement this interface
   from that source" (EFF-8), and `authority { result derives_from … }` is
   revisited (EFF-7).
-- Contracts on trait methods, so an abstraction over data has a contract too.
+- Contracts on trait methods: agreed, see "Next" above.
 - A dot call on an ordinary function whose first parameter is `self` of a
   type declared in the same module, replacing the removed `function Type.name`
   declarations (SYN-10). Not designed yet.
