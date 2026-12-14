@@ -291,6 +291,18 @@ static bool begin_loan(Ownership *analysis, SolIrExpressionId id,
             "SOL-OWNERSHIP-004", "invalid reborrow of borrowed parameter");
     }
     if (access == SOL_ACCESS_EXCLUSIVE) {
+        /* Writing the underlying value of a distinct or refined value would
+           go around its constructor, and for a refined type its predicate. */
+        const SolIrPlace *place = expression_place(analysis->ir, id);
+        for (size_t index = 0; index < place->projections.count; ++index) {
+            if (analysis->ir->projections[place->projections.offset + index].kind
+                == SOL_IR_PROJECTION_VALUE) {
+                return ownership_error_code(analysis, expression->span,
+                    "SOL-OWNERSHIP-004",
+                    "the underlying value of a distinct or refined value cannot be "
+                    "passed as inout: construct a new value instead");
+            }
+        }
         const SolIrLocal *root = &analysis->ir->locals[local];
         bool writable = (root->kind == SOL_IR_LOCAL_BINDING && root->mutable
                 && root->access == SOL_ACCESS_OWNED)

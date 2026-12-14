@@ -621,7 +621,9 @@ static void test_generic_lookahead_recovery_and_spans(void) {
     for (size_t index = 0; index < tree.expression_count; ++index) {
         calls += tree.expressions[index].kind == SOL_EXPR_CALL ? 1 : 0;
     }
-    CHECK(malformed == 1);
+    /* `identity<Int64(1)` is the comparison `identity < Int64(1)`: a `<`
+       is only a type argument list when it closes before a call. */
+    CHECK(malformed == 0);
     CHECK(calls == 1);
     sol_syntax_tree_free(&tree);
     sol_diagnostics_free(&diagnostics);

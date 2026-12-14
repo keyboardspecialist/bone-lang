@@ -6008,8 +6008,10 @@ static SolType sol_type_block(SolTypeChecker *checker, const SolExpr *block) {
                 SOL_LOCAL_BINDING,
                 statement_id
             );
-            if (statement->kind == SOL_STATEMENT_LET && local != SOL_AST_NONE
-                && sol_type_local_needs_callback_signature(checker, local))
+            /* A `var` initialized with a named function holds any function of
+               that signature, so that another one can be assigned to it. */
+            if (local != SOL_AST_NONE && (statement->kind == SOL_STATEMENT_VAR
+                    || sol_type_local_needs_callback_signature(checker, local)))
                 value = sol_type_closed_function_signature(checker, value);
             if (local != SOL_AST_NONE) {
                 checker->types->locals[local] = value;
@@ -7891,9 +7893,10 @@ static SolType sol_type_record(SolTypeChecker *checker, const SolExpr *record) {
 /* A pattern binding carries no authority provenance, so it may not hold a
    function or capability. A type parameter (or Self) stands for data. */
 static bool sol_type_pattern_binding_safe(SolTypeChecker *checker, SolType type) {
-    if (type.kind == SOL_TYPE_FUNCTION || type.kind == SOL_TYPE_FUNCTION_SIGNATURE
-        || type.kind == SOL_TYPE_CAPABILITY_OPERATION) return false;
-    if (type.kind == SOL_TYPE_SELF) return true;
+    if (type.kind == SOL_TYPE_CAPABILITY_OPERATION) return false;
+    /* A function value that is not a bound operation is data. */
+    if (type.kind == SOL_TYPE_SELF || type.kind == SOL_TYPE_FUNCTION
+        || type.kind == SOL_TYPE_FUNCTION_SIGNATURE) return true;
     SolType expanded[256] = {0};
     return !sol_type_representation_has_capability(
         checker, type, 0, expanded, false, true
@@ -11295,7 +11298,13 @@ bool sol_type_check(
     } else {
         for (size_t index = 0; index < syntax->expression_count; ++index) {
             const SolExpr *expression = &syntax->expressions[index];
-            SolExprId head = expression->kind == SOL_EXPR_FIELD ? expression->as.field.base
+            /* The base of a field that reads a value is itself a value. */
+            bool reads_value = expression->kind == SOL_EXPR_FIELD
+                && (checker.types->field_resolutions[index] != SOL_AST_NONE
+                    || checker.types->tuple_projections[index] != SOL_AST_NONE
+                    || checker.types->value_projections[index]);
+            SolExprId head = reads_value ? SOL_AST_NONE
+                : expression->kind == SOL_EXPR_FIELD ? expression->as.field.base
                 : expression->kind == SOL_EXPR_CALL ? expression->as.call.callee
                 : expression->kind == SOL_EXPR_RECORD ? expression->as.record.type
                 : expression->kind == SOL_EXPR_TYPE_APPLICATION

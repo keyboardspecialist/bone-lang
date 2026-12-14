@@ -1012,7 +1012,6 @@ static size_t sol_parser_next_significant(const SolParser *parser, size_t index)
 typedef enum {
     SOL_TYPE_LOOKAHEAD_NONE,
     SOL_TYPE_LOOKAHEAD_VALID,
-    SOL_TYPE_LOOKAHEAD_MALFORMED,
 } SolTypeLookaheadKind;
 
 typedef struct {
@@ -1145,37 +1144,14 @@ static SolTypeLookahead sol_parser_expression_type_arguments(SolParser *parser) 
         if (kind == SOL_TOKEN_COMMA) {
             ++index;
             if (sol_parser_lookahead_kind(parser, &index) == SOL_TOKEN_GREATER) continue;
+            /* `f(a < b, 1)`: a comparison followed by another argument. */
             if (!sol_parser_lookahead_type(parser, &index, 0)) {
-                return (SolTypeLookahead){SOL_TYPE_LOOKAHEAD_MALFORMED, 0};
+                return (SolTypeLookahead){0};
             }
             continue;
         }
-        if (kind == SOL_TOKEN_LEFT_PAREN) {
-            return (SolTypeLookahead){SOL_TYPE_LOOKAHEAD_MALFORMED, 0};
-        }
+        /* Anything else, such as the `(` of `a < f(b)`, is a comparison. */
         return (SolTypeLookahead){0};
-    }
-}
-
-static void sol_parser_recover_expression_type_arguments(SolParser *parser) {
-    sol_parser_match(parser, SOL_TOKEN_LESS);
-    size_t depth = 0;
-    while (sol_parser_kind(parser) != SOL_TOKEN_EOF) {
-        SolTokenKind kind = sol_parser_kind(parser);
-        if (kind == SOL_TOKEN_LESS) {
-            ++depth;
-        } else if (kind == SOL_TOKEN_GREATER) {
-            if (depth == 0) {
-                sol_parser_advance(parser);
-                return;
-            }
-            --depth;
-        } else if (kind == SOL_TOKEN_LEFT_PAREN && depth == 0) {
-            return;
-        } else if (kind == SOL_TOKEN_RIGHT_BRACE && depth == 0) {
-            return;
-        }
-        sol_parser_advance(parser);
     }
 }
 
@@ -1958,14 +1934,6 @@ static SolExprId sol_parser_postfix_expression(SolParser *parser) {
                     .first_argument = first_argument,
                 },
             });
-        } else if (type_arguments.kind == SOL_TYPE_LOOKAHEAD_MALFORMED) {
-            sol_parser_error(
-                parser,
-                "SOL-PARSE-019",
-                sol_parser_current(parser),
-                "malformed explicit type argument list; expected ',' or '>'"
-            );
-            sol_parser_recover_expression_type_arguments(parser);
         } else if (kind == SOL_TOKEN_LEFT_PAREN) {
             /* A line that begins `() =>` is the next arm of a recover block,
                the one about the unit type, not a call of what precedes it:

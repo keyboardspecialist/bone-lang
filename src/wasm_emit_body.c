@@ -896,6 +896,17 @@ static SolWasmExpr lower_distinct_constructor(SolWasmFunction *function,
         ir->operands[expression->as.call.operands.offset].value);
     if (ir->definitions[definition].kind != SOL_IR_DEFINITION_REFINED) return value;
 
+    /* A predicate is compiled in place, so one that constructs its own type,
+       directly or through another refined type, has no finite code. */
+    bool cyclic = function->refinement_depth >= 16;
+    for (size_t index = 0; index < function->refinement_depth && !cyclic; ++index) {
+        cyclic = function->refinements[index] == definition;
+    }
+    if (cyclic) {
+        return unsupported(function, expression->span,
+            "a refinement predicate that constructs its own type");
+    }
+    function->refinements[function->refinement_depth++] = definition;
     SolWasmExprList list = {0};
     BinaryenIndex self = new_local(function);
     push(function, &list, set(function, self, value));
@@ -926,6 +937,7 @@ static SolWasmExpr lower_distinct_constructor(SolWasmFunction *function,
     }
     function->refinement_self = outer_self;
     function->env = outer_env;
+    --function->refinement_depth;
     push(function, &list, get(function, self));
     return sequence(function, &list, I64);
 }
