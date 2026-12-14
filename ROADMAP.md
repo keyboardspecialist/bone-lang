@@ -82,7 +82,7 @@ tooling, not the back end.
 | C3 | Contract delta between two versions | done |
 | C4 | Stronger contracts over data | done (with step 7) |
 | C5 | Measure the thesis | two experiments run, both inconclusive; review saved no context |
-| C6 | Semantic patches | first version done |
+| C6 | Semantic patches | first version done; patches that break a contract are rejected |
 | C7 | Declaration-level merge | first version done |
 
 ### Next: approved cleanups (2026-12-14), in this order
@@ -101,13 +101,22 @@ one commit and is recorded in the specification when it lands.
    contracts.
 2. Host capabilities (`Console`, `Configuration`) declared once in the
    prelude, so the host no longer recognizes a program's own declaration
-   by name.
-3. Panic and failure messages printed whole (no 191-byte cut).
+   by name. Done.
+3. Panic and failure messages printed whole (no 191-byte cut). Done.
 4. The specification's separators enforced: a newline between statements,
    a newline or comma between `match` and `recover` arms.
-5. One overflow message, including negating the smallest `Int64`.
+5. One overflow message, including negating the smallest `Int64`. Done.
 6. The 12 remaining `legacy_*` programs renamed and tidied.
-7. `sol patch` reports the behavior check of `sol diff` (C6).
+7. `sol patch` reports the behavior check of `sol diff` (C6). Done, and
+   it rejects a patch that newly breaks a contract unless given
+   `--accept-broken` (owner's decision). `sol merge` does not run the check
+   yet.
+8. The test suite's cost: measure compiling against running; `sol run` of a
+   built module; build each corpus program once per Wasm mode; Wasmtime's
+   compilation cache; corpus tests that count their workers against
+   `ctest -j`.
+9. An error value nested more than 256 levels deep: the interpreter refuses
+   to build it, Wasm builds and prints it. Make the back ends agree.
 
 ### 1. Reset the repository — done
 
