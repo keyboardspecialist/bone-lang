@@ -68,7 +68,7 @@ v0.1 is done when:
 | 6 | Turn on the Binaryen optimizer | done |
 | 7 | Data layer | done |
 | 11 | Apply the specification review to the compiler | done |
-| 8 | Remaining language friction | after 7 |
+| 8 | Remaining language friction | design items done; smaller issues open |
 | 9 | Packaging | after 7 |
 | 10 | Workspace cleanup and merge to `master` | last |
 
@@ -629,13 +629,9 @@ and are rejected when the code they were written against has changed.
 The first version is in: `sol show`, `sol patch`, and `sol contracts --targets`
 for obtaining targets and fingerprints without opening bodies. Known limits:
 
-- `sol patch` checks the patched package but does not run its tests, so a
-  strengthened contract that the body does not satisfy is accepted and only
-  fails at run time. Next step: give the patch report the behavior lines of
-  `sol diff` (C3) for the declarations it touches: whether each one's
-  contract is honored on its test calls and generated inputs, and whether it
-  behaves as before. The engine exists (`src/behavior.c`); this is wiring,
-  with no design decision. Queued after the approved language cleanups.
+- Done: `sol patch` reports the behavior lines of `sol diff` (C3) for the
+  declarations it touches, and rejects a patch that newly breaks a contract
+  unless given `--accept-broken`. `sol merge` does not run the check yet.
 - Not yet measured: both review experiments (C5) used `sol diff` and the
   contract view; none has tested whether writing changes as patches by
   identity helps a writer.
