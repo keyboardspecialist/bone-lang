@@ -2090,7 +2090,7 @@ In WebAssembly a list is an object `[owner][length][capacity][elements…]` with
 - In the interpreter, reading a long text out of a variable copies it, so a loop that both appends to a long text and reads it is slow.
 - In the interpreter, reading a record, tuple or enum value out of a variable copies it whole, so a loop that wraps a value in itself one level at a time (`chain = Chain.link(i, chain)`) takes time quadratic in the depth it reaches; building the value by recursion takes linear time.
 - A refinement predicate that constructs a value of its own type is rejected by the WebAssembly back end (`SOL-WASM-001`); the interpreter stops at the call-depth limit when it runs.
-- Nesting `for` loops, `while` loops and quantifiers about 20 deep makes compilation very slow, as it already did for `while`. An expression with thousands of `+` terms exceeds the compiler's nesting limit (`SOL-INTERNAL-002`), as for other operators.
+- Nesting `for` loops, `while` loops and quantifiers about 20 deep makes compilation very slow, as it already did for `while`. A chain of more than about 250 `+` terms, or of any other binary operator, field access or call, exceeds the compiler's semantic traversal limit (`SOL-RESOLVE-004`).
 
 == Commands
 

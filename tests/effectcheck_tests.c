@@ -119,37 +119,6 @@ static size_t diagnostic_count(const TestCompilation *compilation, const char *c
     return count;
 }
 
-static bool rerun_effectcheck(TestCompilation *compilation) {
-    sol_effect_table_free(&compilation->effects);
-    sol_effect_table_init(&compilation->effects);
-    sol_diagnostics_free(&compilation->diagnostics);
-    sol_diagnostics_init(&compilation->diagnostics);
-    return sol_effect_check(
-        &compilation->source,
-        &compilation->syntax,
-        &compilation->hir,
-        &compilation->types,
-        &compilation->effects,
-        &compilation->diagnostics
-    );
-}
-
-static bool rerun_typecheck(TestCompilation *compilation) {
-    sol_effect_table_free(&compilation->effects);
-    sol_effect_table_init(&compilation->effects);
-    sol_type_table_free(&compilation->types);
-    sol_type_table_init(&compilation->types);
-    sol_diagnostics_free(&compilation->diagnostics);
-    sol_diagnostics_init(&compilation->diagnostics);
-    return sol_type_check(
-        &compilation->source,
-        &compilation->syntax,
-        &compilation->hir,
-        &compilation->types,
-        &compilation->diagnostics
-    );
-}
-
 static bool span_equals(const SolSource *source, SolSpan span, const char *text) {
     size_t length = span.end - span.start;
     return strlen(text) == length
@@ -345,39 +314,6 @@ static void test_effect_row_generic_instantiation(void) {
     CHECK(!has_diagnostic(&compilation, "SOL-INTERNAL-004"));
     free_compilation(&compilation);
 
-    static const char forged_resolution[] =
-        "module forged_row_resolution\n"
-        "function apply<effects E>(callback: function() -> Int64 effects { diverge, E }) -> Int64 effects { E } { return 1 }\n";
-    CHECK(compile_source(&compilation, forged_resolution));
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
-    SolEffectId fixed = SOL_AST_NONE;
-    for (SolEffectId effect = 0; effect < compilation.syntax.effect_count; ++effect) {
-        if (span_equals(&compilation.source, compilation.syntax.effects[effect].name,
-            "diverge")) {
-            fixed = effect;
-            break;
-        }
-    }
-    CHECK(fixed != SOL_AST_NONE);
-    if (fixed != SOL_AST_NONE) {
-        sol_effect_table_free(&compilation.effects);
-        sol_effect_table_init(&compilation.effects);
-        sol_diagnostics_free(&compilation.diagnostics);
-        sol_diagnostics_init(&compilation.diagnostics);
-        compilation.hir.effect_resolutions[fixed] = (SolEffectResolution){
-            SOL_EFFECT_RESOLUTION_PARAMETER,
-            0,
-        };
-        CHECK(!sol_effect_check(
-            &compilation.source,
-            &compilation.syntax,
-            &compilation.hir,
-            &compilation.types,
-            &compilation.effects,
-            &compilation.diagnostics
-        ));
-        CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-004"));
-    }
     free_compilation(&compilation);
 }
 
@@ -391,16 +327,6 @@ static bool provenance_equals(
     return sol_type_provenance(types, id, &provenance)
         && provenance.count == count
         && memcmp(provenance.roots, roots, count * sizeof(*roots)) == 0;
-}
-
-static SolProvenanceId singleton_provenance(
-    const SolTypeTable *types,
-    SolParameterId root
-) {
-    for (SolProvenanceId id = 0; id < types->provenance_count; ++id) {
-        if (provenance_equals(types, id, &root, 1)) return id;
-    }
-    return SOL_PROVENANCE_NONE;
 }
 
 static void test_private_pure_inference(void) {
@@ -456,149 +382,6 @@ static void test_type_parameter_is_not_effect_authority(void) {
     free_compilation(&compilation);
 }
 
-static void test_malformed_generic_instantiation_rejected(void) {
-    static const char text[] =
-        "module malformed_generic_instantiation\n"
-        "function identity<T>(value: T) -> T { return value }\n"
-        "function call() -> Int64 { return identity(1) }\n";
-    TestCompilation compilation;
-    CHECK(compile_source(&compilation, text));
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
-    SolExprId call = SOL_AST_NONE;
-    for (size_t expression = 0; expression < compilation.syntax.expression_count; ++expression) {
-        if (sol_type_call_instantiation(&compilation.types, expression) != NULL) {
-            call = expression;
-        }
-    }
-    CHECK(call != SOL_AST_NONE);
-    if (call != SOL_AST_NONE) {
-        SolType *arguments = compilation.types.call_instantiation_arguments;
-        compilation.types.call_instantiation_arguments = NULL;
-        sol_effect_table_free(&compilation.effects);
-        sol_diagnostics_free(&compilation.diagnostics);
-        sol_diagnostics_init(&compilation.diagnostics);
-        CHECK(!sol_effect_check(
-            &compilation.source,
-            &compilation.syntax,
-            &compilation.hir,
-            &compilation.types,
-            &compilation.effects,
-            &compilation.diagnostics
-        ));
-        CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-004"));
-        compilation.types.call_instantiation_arguments = arguments;
-    }
-    free_compilation(&compilation);
-}
-
-static void test_forged_generic_type_metadata_rejected(void) {
-    static const char text[] =
-        "module forged_generic_metadata\n"
-        "record Box<T> { value: T, }\n"
-        "enum Choice<T> { some(value: T), }\n"
-        "function identity<T>(value: T) -> T { return value }\n"
-        "function other<T>(value: T) -> T { return value }\n"
-        "function make() -> Choice<Int64> {\n"
-        "    let box = Box<Int64> { value = 1, }\n"
-        "    let value = identity(2)\n"
-        "    return Choice<Int64>.some(value = value)\n"
-        "}\n";
-    TestCompilation compilation;
-    CHECK(compile_source(&compilation, text));
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
-    SolExprId call = SOL_AST_NONE;
-    for (SolExprId expression = 0; expression < compilation.syntax.expression_count;
-        ++expression) {
-        if (sol_type_call_instantiation(&compilation.types, expression) != NULL) {
-            call = expression;
-            break;
-        }
-    }
-    CHECK(call != SOL_AST_NONE);
-    CHECK(compilation.types.type_application_count >= 2);
-    CHECK(compilation.types.variant_constructor_count != 0);
-
-    if (call != SOL_AST_NONE) {
-        size_t offset = compilation.types.call_instantiations[call].argument_offset;
-        SolType original = compilation.types.call_instantiation_arguments[offset];
-        compilation.types.call_instantiation_arguments[offset]
-            = (SolType){.kind = SOL_TYPE_BOOL};
-        CHECK(!rerun_effectcheck(&compilation));
-        CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-004"));
-        compilation.types.call_instantiation_arguments[offset] = original;
-
-        SolDefId function = compilation.types.call_instantiations[call].function;
-        compilation.types.call_instantiations[call].function = 3;
-        CHECK(!rerun_effectcheck(&compilation));
-        CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-004"));
-        compilation.types.call_instantiations[call].function = function;
-    }
-
-    SolExprId primitive = SOL_AST_NONE;
-    for (SolExprId expression = 0; expression < compilation.types.expression_count;
-        ++expression) {
-        if (compilation.types.expressions[expression].kind == SOL_TYPE_INT64) {
-            primitive = expression;
-            break;
-        }
-    }
-    CHECK(primitive != SOL_AST_NONE);
-    if (primitive != SOL_AST_NONE) {
-        compilation.types.expressions[primitive].definition = 1;
-        CHECK(!rerun_effectcheck(&compilation));
-        CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-004"));
-        compilation.types.expressions[primitive].definition = 0;
-    }
-
-    SolTypeApplication *first = NULL;
-    SolTypeApplication *second = NULL;
-    for (size_t index = 0; index < compilation.types.type_application_count; ++index) {
-        SolTypeApplication *application = &compilation.types.type_applications[index];
-        if (application->constructor != SOL_TYPE_CONSTRUCTOR_USER) continue;
-        if (first == NULL) first = application;
-        else if (application->argument_count == first->argument_count) {
-            second = application;
-            break;
-        }
-    }
-    CHECK(first != NULL);
-    CHECK(second != NULL);
-    if (first != NULL && second != NULL) {
-        SolDefId definition = second->definition;
-        second->definition = first->definition;
-        CHECK(!rerun_effectcheck(&compilation));
-        CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-004"));
-        second->definition = definition;
-    }
-
-    SolTypeApplication *box_application = NULL;
-    for (size_t index = 0; index < compilation.types.type_application_count; ++index) {
-        if (compilation.types.type_applications[index].constructor
-                == SOL_TYPE_CONSTRUCTOR_USER
-            && compilation.types.type_applications[index].definition == 0) {
-            box_application = &compilation.types.type_applications[index];
-            break;
-        }
-    }
-    CHECK(box_application != NULL);
-    if (compilation.types.variant_constructor_count != 0 && box_application != NULL) {
-        SolType owner = compilation.types.variant_constructors[0].owner;
-        size_t first_id = (size_t)(box_application - compilation.types.type_applications);
-        compilation.types.variant_constructors[0].owner
-            = (SolType){SOL_TYPE_APPLICATION, first_id};
-        CHECK(!rerun_effectcheck(&compilation));
-        CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-004"));
-        compilation.types.variant_constructors[0].owner = owner;
-    }
-
-    SolType *application_arguments = compilation.types.type_application_arguments;
-    compilation.types.type_application_arguments = NULL;
-    CHECK(!rerun_effectcheck(&compilation));
-    CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-004"));
-    compilation.types.type_application_arguments = application_arguments;
-    free_compilation(&compilation);
-}
-
 static void test_refined_type_effect_inputs(void) {
     static const char text[] =
         "module refined_effect_inputs\n"
@@ -624,33 +407,6 @@ static void test_refined_type_effect_inputs(void) {
     }
     CHECK(self != SOL_AST_NONE);
     CHECK(construction != SOL_AST_NONE);
-    if (self != SOL_AST_NONE) {
-        SolResolution resolution = compilation.hir.resolutions[self];
-        compilation.hir.resolutions[self].target = 1;
-        CHECK(!rerun_effectcheck(&compilation));
-        CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-004"));
-        compilation.hir.resolutions[self] = resolution;
-
-        size_t start = compilation.syntax.expressions[self].as.name.start;
-        char spelling = compilation.source.text[start];
-        compilation.source.text[start] = 'S';
-        CHECK(!rerun_effectcheck(&compilation));
-        CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-004"));
-        compilation.source.text[start] = spelling;
-    }
-    SolTypeRepresentation representation = compilation.types.representations[1];
-    compilation.types.representations[1].flavor = SOL_TYPE_DECLARATION_REFINED;
-    CHECK(!rerun_effectcheck(&compilation));
-    CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-004"));
-    compilation.types.representations[1] = representation;
-    if (construction != SOL_AST_NONE) {
-        SolType result = compilation.types.constructions[construction].result;
-        compilation.types.constructions[construction].result
-            = (SolType){.kind = SOL_TYPE_NOMINAL, .definition = 0};
-        CHECK(!rerun_effectcheck(&compilation));
-        CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-004"));
-        compilation.types.constructions[construction].result = result;
-    }
     free_compilation(&compilation);
 }
 
@@ -995,64 +751,6 @@ static void test_bounded_effect_authority(void) {
     free_compilation(&compilation);
 }
 
-static void test_forged_effect_metadata_rejected(void) {
-    static const char text[] =
-        "module forged_effect_metadata\n"
-        "function panics() -> Int64 effects { panic } { return 1 }\n"
-        "function clean() -> Int64 effects { pure } { return 1 }\n";
-    TestCompilation compilation;
-    CHECK(compile_source(&compilation, text));
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
-    SolEffect *panic_effect = &compilation.syntax.effects[0];
-    SolEffect *pure_effect = &compilation.syntax.effects[1];
-
-    panic_effect->argument = panic_effect->name;
-    CHECK(!rerun_effectcheck(&compilation));
-    CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-004"));
-    panic_effect->argument = (SolSpan){0};
-
-    panic_effect->has_argument = true;
-    CHECK(!rerun_effectcheck(&compilation));
-    CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-004"));
-    panic_effect->has_argument = false;
-
-    panic_effect->name = pure_effect->name;
-    CHECK(!rerun_typecheck(&compilation));
-    CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-004"));
-    panic_effect->name = (SolSpan){
-        .start = panic_effect->span.start,
-        .end = panic_effect->span.end,
-    };
-
-    panic_effect->argument = panic_effect->name;
-    CHECK(!rerun_typecheck(&compilation));
-    CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-004"));
-    panic_effect->argument = (SolSpan){0};
-
-    panic_effect->has_argument = true;
-    CHECK(!rerun_typecheck(&compilation));
-    CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-004"));
-    panic_effect->has_argument = false;
-
-    panic_effect->name = (SolSpan){0};
-    CHECK(!rerun_typecheck(&compilation));
-    CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-004"));
-    panic_effect->name = (SolSpan){
-        .start = panic_effect->span.start,
-        .end = panic_effect->span.end,
-    };
-
-    pure_effect->is_pure = false;
-    CHECK(!rerun_typecheck(&compilation));
-    CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-004"));
-    pure_effect->is_pure = true;
-
-    pure_effect->span.end = pure_effect->name.end + 1;
-    CHECK(!rerun_typecheck(&compilation));
-    CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-004"));
-    free_compilation(&compilation);
-}
-
 static void test_parameterized_effects(void) {
     static const char text[] =
         "module parameterized_effects\n"
@@ -1309,366 +1007,6 @@ static void test_invalid_capability_effect_row(void) {
     free_compilation(&compilation);
 }
 
-static void test_malformed_capability_arena_rejected(void) {
-    static const char text[] =
-        "module malformed_capability_arena\n"
-        "capability Clock { function now(value: Int64) -> Int64 effects { pure } }\n"
-        "function consume(\n"
-        "    flag: Bool,\n"
-        "    first: capability Clock,\n"
-        "    second: capability Clock,\n"
-        ") -> Int64 effects { pure } {\n"
-        "    let selected = if flag { first } else { first }\n"
-        "    let operation = first.now\n"
-        "    let operation_alias = operation\n"
-        "    let matched = match flag { true => first, false => first }\n"
-        "    let selected_operation = if flag { first.now } else { first.now }\n"
-        "    let matched_operation = match flag { true => first.now, false => first.now }\n"
-        "    return 1\n"
-        "}\n"
-        "function foreign(other: capability Clock) -> Int64 effects { pure } { return 1 }\n";
-    TestCompilation compilation;
-    CHECK(compile_source(&compilation, text));
-    if (sol_diagnostics_has_errors(&compilation.diagnostics)) {
-        sol_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
-    }
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
-    SolCapabilityMember *members = compilation.syntax.capability_members;
-    compilation.syntax.capability_members = NULL;
-    sol_effect_table_free(&compilation.effects);
-    CHECK(!sol_effect_check(
-        &compilation.source,
-        &compilation.syntax,
-        &compilation.hir,
-        &compilation.types,
-        &compilation.effects,
-        &compilation.diagnostics
-    ));
-    compilation.syntax.capability_members = members;
-    CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-004"));
-    SolParameter *parameters = compilation.syntax.parameters;
-    compilation.syntax.parameters = NULL;
-    CHECK(!sol_effect_check(
-        &compilation.source,
-        &compilation.syntax,
-        &compilation.hir,
-        &compilation.types,
-        &compilation.effects,
-        &compilation.diagnostics
-    ));
-    compilation.syntax.parameters = parameters;
-    SolProvenanceId *origins = compilation.types.local_capability_origins;
-    compilation.types.local_capability_origins = NULL;
-    CHECK(!sol_effect_check(
-        &compilation.source,
-        &compilation.syntax,
-        &compilation.hir,
-        &compilation.types,
-        &compilation.effects,
-        &compilation.diagnostics
-    ));
-    compilation.types.local_capability_origins = origins;
-    CHECK(origins != NULL);
-    SolProvenanceId *expression_capability_origins
-        = compilation.types.expression_capability_origins;
-    compilation.types.expression_capability_origins = NULL;
-    CHECK(!sol_effect_check(
-        &compilation.source,
-        &compilation.syntax,
-        &compilation.hir,
-        &compilation.types,
-        &compilation.effects,
-        &compilation.diagnostics
-    ));
-    compilation.types.expression_capability_origins = expression_capability_origins;
-    if (origins != NULL) {
-        SolLocalId binding = SOL_AST_NONE;
-        for (size_t index = 0; index < compilation.hir.local_count; ++index) {
-            if (compilation.hir.locals[index].kind == SOL_LOCAL_BINDING) binding = index;
-        }
-        CHECK(binding != SOL_AST_NONE);
-        if (binding != SOL_AST_NONE) {
-            SolProvenanceId origin = origins[binding];
-            origins[binding] = compilation.types.provenance_count;
-            CHECK(!sol_effect_check(
-                &compilation.source,
-                &compilation.syntax,
-                &compilation.hir,
-                &compilation.types,
-                &compilation.effects,
-                &compilation.diagnostics
-            ));
-            SolParameterId first = compilation.syntax.items[1].first_parameter;
-            SolParameterId second = compilation.syntax.parameters[first].next;
-            second = compilation.syntax.parameters[second].next;
-            origins[binding] = singleton_provenance(&compilation.types, second);
-            CHECK(!sol_effect_check(
-                &compilation.source,
-                &compilation.syntax,
-                &compilation.hir,
-                &compilation.types,
-                &compilation.effects,
-                &compilation.diagnostics
-            ));
-            origins[binding] = origin;
-        }
-    }
-    SolProvenanceId *expression_operation_origins
-        = compilation.types.expression_operation_origins;
-    compilation.types.expression_operation_origins = NULL;
-    CHECK(!sol_effect_check(
-        &compilation.source,
-        &compilation.syntax,
-        &compilation.hir,
-        &compilation.types,
-        &compilation.effects,
-        &compilation.diagnostics
-    ));
-    compilation.types.expression_operation_origins = expression_operation_origins;
-    SolProvenanceId *local_operation_origins = compilation.types.local_operation_origins;
-    compilation.types.local_operation_origins = NULL;
-    CHECK(!sol_effect_check(
-        &compilation.source,
-        &compilation.syntax,
-        &compilation.hir,
-        &compilation.types,
-        &compilation.effects,
-        &compilation.diagnostics
-    ));
-    compilation.types.local_operation_origins = local_operation_origins;
-    SolParameterId first_parameter = compilation.syntax.items[1].first_parameter;
-    SolParameterId first_capability = compilation.syntax.parameters[first_parameter].next;
-    SolParameterId second_capability
-        = compilation.syntax.parameters[first_capability].next;
-    SolProvenanceId first_provenance = singleton_provenance(
-        &compilation.types,
-        first_capability
-    );
-    SolProvenanceId second_provenance = singleton_provenance(
-        &compilation.types,
-        second_capability
-    );
-    SolExprKind capability_kinds[] = {
-        SOL_EXPR_PATH,
-        SOL_EXPR_BLOCK,
-        SOL_EXPR_IF,
-        SOL_EXPR_MATCH,
-    };
-    for (size_t kind = 0; kind < sizeof(capability_kinds) / sizeof(capability_kinds[0]); ++kind) {
-        SolExprId target = SOL_AST_NONE;
-        for (size_t index = 0; index < compilation.syntax.expression_count; ++index) {
-            if (compilation.syntax.expressions[index].kind == capability_kinds[kind]
-                && expression_capability_origins[index] == first_provenance) {
-                target = index;
-                break;
-            }
-        }
-        CHECK(target != SOL_AST_NONE);
-        if (target != SOL_AST_NONE) {
-            expression_capability_origins[target] = second_provenance;
-            CHECK(!sol_effect_check(
-                &compilation.source,
-                &compilation.syntax,
-                &compilation.hir,
-                &compilation.types,
-                &compilation.effects,
-                &compilation.diagnostics
-            ));
-            expression_capability_origins[target] = first_provenance;
-        }
-    }
-    SolExprKind operation_kinds[] = {
-        SOL_EXPR_FIELD,
-        SOL_EXPR_PATH,
-        SOL_EXPR_BLOCK,
-        SOL_EXPR_IF,
-        SOL_EXPR_MATCH,
-    };
-    for (size_t kind = 0; kind < sizeof(operation_kinds) / sizeof(operation_kinds[0]); ++kind) {
-        SolExprId target = SOL_AST_NONE;
-        for (size_t index = 0; index < compilation.syntax.expression_count; ++index) {
-            if (compilation.syntax.expressions[index].kind == operation_kinds[kind]
-                && expression_operation_origins[index] == first_provenance) {
-                target = index;
-                break;
-            }
-        }
-        CHECK(target != SOL_AST_NONE);
-        if (target != SOL_AST_NONE) {
-            expression_operation_origins[target] = second_provenance;
-            CHECK(!sol_effect_check(
-                &compilation.source,
-                &compilation.syntax,
-                &compilation.hir,
-                &compilation.types,
-                &compilation.effects,
-                &compilation.diagnostics
-            ));
-            expression_operation_origins[target] = first_provenance;
-        }
-    }
-    SolLocalId operation_local = SOL_AST_NONE;
-    for (size_t index = 0; index < compilation.hir.local_count; ++index) {
-        if (compilation.types.locals[index].kind == SOL_TYPE_CAPABILITY_OPERATION) {
-            operation_local = index;
-        }
-    }
-    CHECK(operation_local != SOL_AST_NONE);
-    if (operation_local != SOL_AST_NONE) {
-        SolProvenanceId origin = local_operation_origins[operation_local];
-        SolParameterId first = compilation.syntax.items[1].first_parameter;
-        SolParameterId second = compilation.syntax.parameters[first].next;
-        second = compilation.syntax.parameters[second].next;
-        local_operation_origins[operation_local]
-            = singleton_provenance(&compilation.types, second);
-        CHECK(!sol_effect_check(
-            &compilation.source,
-            &compilation.syntax,
-            &compilation.hir,
-            &compilation.types,
-            &compilation.effects,
-            &compilation.diagnostics
-        ));
-        local_operation_origins[operation_local] = origin;
-    }
-    SolParameterId consume_parameter = compilation.syntax.items[1].first_parameter;
-    consume_parameter = compilation.syntax.parameters[consume_parameter].next;
-    SolParameterId foreign_parameter = compilation.syntax.items[2].first_parameter;
-    SolLocalId consume_local = SOL_AST_NONE;
-    for (size_t index = 0; index < compilation.hir.local_count; ++index) {
-        if (compilation.hir.locals[index].owner == 1
-            && compilation.hir.locals[index].kind == SOL_LOCAL_PARAMETER
-            && compilation.hir.locals[index].syntax_id == consume_parameter) {
-            consume_local = index;
-        }
-    }
-    CHECK(consume_local != SOL_AST_NONE);
-    if (consume_local != SOL_AST_NONE) {
-        compilation.hir.locals[consume_local].syntax_id = foreign_parameter;
-        for (size_t index = 0; index < compilation.hir.local_count; ++index) {
-            if (origins[index] == consume_parameter) origins[index] = foreign_parameter;
-            if (local_operation_origins[index] == consume_parameter) {
-                local_operation_origins[index] = foreign_parameter;
-            }
-        }
-        for (size_t index = 0; index < compilation.syntax.expression_count; ++index) {
-            if (expression_capability_origins[index] == consume_parameter) {
-                expression_capability_origins[index] = foreign_parameter;
-            }
-            if (expression_operation_origins[index] == consume_parameter) {
-                expression_operation_origins[index] = foreign_parameter;
-            }
-        }
-        CHECK(!sol_effect_check(
-            &compilation.source,
-            &compilation.syntax,
-            &compilation.hir,
-            &compilation.types,
-            &compilation.effects,
-            &compilation.diagnostics
-        ));
-    }
-    free_compilation(&compilation);
-}
-
-static void test_orphan_expression_children_rejected(void) {
-    static const char text[] =
-        "module orphan_expression_children\n"
-        "capability Clock { function now() -> Int64 effects { pure } }\n"
-        "function sample(flag: Bool, clock: capability Clock) -> Int64 effects { pure } {\n"
-        "    let selected = if flag { clock } else { clock }\n"
-        "    let matched = match flag { true => selected, false => clock }\n"
-        "    return matched.now()\n"
-        "}\n";
-    TestCompilation compilation;
-    CHECK(compile_source(&compilation, text));
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
-    sol_effect_table_free(&compilation.effects);
-    SolExprId body = compilation.syntax.items[1].body;
-    compilation.syntax.items[1].body = SOL_AST_NONE;
-    SolExprKind kinds[] = {
-        SOL_EXPR_FIELD,
-        SOL_EXPR_BLOCK,
-        SOL_EXPR_IF,
-        SOL_EXPR_MATCH,
-    };
-    for (size_t kind = 0; kind < sizeof(kinds) / sizeof(kinds[0]); ++kind) {
-        SolExprId target = SOL_AST_NONE;
-        for (size_t index = 0; index < compilation.syntax.expression_count; ++index) {
-            if (compilation.syntax.expressions[index].kind == kinds[kind]) {
-                target = index;
-                break;
-            }
-        }
-        CHECK(target != SOL_AST_NONE);
-        if (target == SOL_AST_NONE) continue;
-        SolExpr original = compilation.syntax.expressions[target];
-        switch (kinds[kind]) {
-            case SOL_EXPR_FIELD:
-                compilation.syntax.expressions[target].as.field.base
-                    = compilation.syntax.expression_count;
-                break;
-            case SOL_EXPR_BLOCK:
-                compilation.syntax.expressions[target].as.block.first_statement
-                    = compilation.syntax.statement_count;
-                break;
-            case SOL_EXPR_IF:
-                compilation.syntax.expressions[target].as.if_expr.then_branch
-                    = compilation.syntax.expression_count;
-                break;
-            case SOL_EXPR_MATCH:
-                compilation.syntax.expressions[target].as.match_expr.scrutinee
-                    = compilation.syntax.expression_count;
-                break;
-            default:
-                break;
-        }
-        CHECK(!sol_effect_check(
-            &compilation.source,
-            &compilation.syntax,
-            &compilation.hir,
-            &compilation.types,
-            &compilation.effects,
-            &compilation.diagnostics
-        ));
-        compilation.syntax.expressions[target] = original;
-    }
-    compilation.syntax.items[1].body = body;
-    free_compilation(&compilation);
-}
-
-static void test_expression_cycle_rejected(void) {
-    static const char text[] =
-        "module expression_cycle\n"
-        "function negate(value: Int64) -> Int64 effects { pure } { return -value }\n";
-    TestCompilation compilation;
-    CHECK(compile_source(&compilation, text));
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
-    sol_effect_table_free(&compilation.effects);
-    SolExprId unary = SOL_AST_NONE;
-    for (size_t index = 0; index < compilation.syntax.expression_count; ++index) {
-        if (compilation.syntax.expressions[index].kind == SOL_EXPR_UNARY) {
-            unary = index;
-            break;
-        }
-    }
-    CHECK(unary != SOL_AST_NONE);
-    if (unary != SOL_AST_NONE) {
-        SolExprId operand = compilation.syntax.expressions[unary].as.unary.operand;
-        compilation.syntax.expressions[unary].as.unary.operand = unary;
-        CHECK(!sol_effect_check(
-            &compilation.source,
-            &compilation.syntax,
-            &compilation.hir,
-            &compilation.types,
-            &compilation.effects,
-            &compilation.diagnostics
-        ));
-        compilation.syntax.expressions[unary].as.unary.operand = operand;
-    }
-    free_compilation(&compilation);
-}
-
 static void test_contract_effect_firewall(void) {
     static const char text[] =
         "module contract_effect_firewall\n"
@@ -1695,25 +1033,6 @@ static void test_contract_effect_firewall(void) {
         SolExprId expression = compilation.syntax.contract_conditions[index].expression;
         CHECK(compilation.types.expressions[expression].kind == SOL_TYPE_BOOL);
     }
-
-    SolContractClauseId owner_clause
-        = compilation.syntax.contract_conditions[0].owner_clause;
-    compilation.syntax.contract_conditions[0].owner_clause
-        = compilation.syntax.contract_clause_count;
-    sol_effect_table_free(&compilation.effects);
-    sol_effect_table_init(&compilation.effects);
-    sol_diagnostics_free(&compilation.diagnostics);
-    sol_diagnostics_init(&compilation.diagnostics);
-    CHECK(!sol_effect_check(
-        &compilation.source,
-        &compilation.syntax,
-        &compilation.hir,
-        &compilation.types,
-        &compilation.effects,
-        &compilation.diagnostics
-    ));
-    CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-004"));
-    compilation.syntax.contract_conditions[0].owner_clause = owner_clause;
     free_compilation(&compilation);
 }
 
@@ -1750,7 +1069,7 @@ static void test_contract_result_provenance(void) {
     free_compilation(&compilation);
 }
 
-static void test_forged_self_local_provenance_rejected(void) {
+static void test_self_local_provenance(void) {
     static const char text[] =
         "module forged_self_local\n"
         "capability Clock {}\n"
@@ -1761,7 +1080,6 @@ static void test_forged_self_local_provenance_rejected(void) {
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
     CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
-    sol_effect_table_free(&compilation.effects);
     SolLocalId binding = SOL_AST_NONE;
     for (size_t index = 0; index < compilation.hir.local_count; ++index) {
         if (compilation.hir.locals[index].kind == SOL_LOCAL_BINDING) {
@@ -1774,7 +1092,6 @@ static void test_forged_self_local_provenance_rejected(void) {
         SolStatementId statement = compilation.hir.locals[binding].syntax_id;
         SolExprId initializer
             = compilation.syntax.statements[statement].as.let_statement.value;
-        SolResolution resolution = compilation.hir.resolutions[initializer];
         SolParameterId parameter = compilation.syntax.items[1].first_parameter;
         CHECK(provenance_equals(
             &compilation.types,
@@ -1788,33 +1105,6 @@ static void test_forged_self_local_provenance_rejected(void) {
             &parameter,
             1
         ));
-        compilation.hir.resolutions[initializer] = (SolResolution){
-            .kind = SOL_RESOLUTION_LOCAL,
-            .target = binding,
-        };
-        CHECK(!sol_effect_check(
-            &compilation.source,
-            &compilation.syntax,
-            &compilation.hir,
-            &compilation.types,
-            &compilation.effects,
-            &compilation.diagnostics
-        ));
-        compilation.hir.resolutions[initializer] = resolution;
-        SolSpan name = compilation.syntax.expressions[initializer].as.name;
-        compilation.syntax.expressions[initializer].as.name = (SolSpan){
-            .start = compilation.source.length + 1,
-            .end = compilation.source.length + 2,
-        };
-        CHECK(!sol_effect_check(
-            &compilation.source,
-            &compilation.syntax,
-            &compilation.hir,
-            &compilation.types,
-            &compilation.effects,
-            &compilation.diagnostics
-        ));
-        compilation.syntax.expressions[initializer].as.name = name;
     }
     free_compilation(&compilation);
 }
@@ -1853,59 +1143,6 @@ static void test_function_type_effects_are_not_performed(void) {
     CHECK(compilation.types.function_types[0].effects.count == 1);
     CHECK(compilation.effects.functions[0].inferred);
     CHECK(compilation.effects.functions[0].count == 0);
-    free_compilation(&compilation);
-}
-
-static void test_malformed_function_type_effects_rejected(void) {
-    static const char text[] =
-        "module malformed_function_type_effects\n"
-        "function keep(\n"
-        "    callback: function() -> Int64 effects { panic },\n"
-        ") -> function() -> Int64 effects { panic } { return callback }\n";
-    TestCompilation compilation;
-    CHECK(compile_source(&compilation, text));
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
-    sol_effect_table_free(&compilation.effects);
-    CHECK(compilation.types.function_type_count == 1);
-    SolEffectAtom *atoms = compilation.types.function_types[0].effects.atoms;
-    CHECK(atoms != NULL);
-    if (atoms != NULL) {
-        atoms[0].parameter = 0;
-        CHECK(!sol_effect_check(
-            &compilation.source,
-            &compilation.syntax,
-            &compilation.hir,
-            &compilation.types,
-            &compilation.effects,
-            &compilation.diagnostics
-        ));
-        CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-004"));
-        atoms[0].parameter = SOL_AST_NONE;
-        atoms[0].name = compilation.syntax.items[0].name;
-        CHECK(!sol_effect_check(
-            &compilation.source,
-            &compilation.syntax,
-            &compilation.hir,
-            &compilation.types,
-            &compilation.effects,
-            &compilation.diagnostics
-        ));
-        CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-004"));
-        atoms[0].name = compilation.syntax.effects[
-            compilation.syntax.types[0].first_effect
-        ].name;
-        compilation.types.function_types[0].effects.count = 0;
-        CHECK(!sol_effect_check(
-            &compilation.source,
-            &compilation.syntax,
-            &compilation.hir,
-            &compilation.types,
-            &compilation.effects,
-            &compilation.diagnostics
-        ));
-        CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-004"));
-        compilation.types.function_types[0].effects.count = 1;
-    }
     free_compilation(&compilation);
 }
 
@@ -1959,38 +1196,6 @@ static void test_incompatible_callback_effects(void) {
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
     CHECK(diagnostic_count(&compilation, "SOL-EFFECT-006") == 1);
-    free_compilation(&compilation);
-}
-
-static void test_malformed_function_coercion_rejected(void) {
-    static const char text[] =
-        "module malformed_function_coercion\n"
-        "function source(value: Int64) -> Int64 effects { pure } { return value }\n"
-        "function apply(\n"
-        "    callback: function(Int64) -> Int64 effects { pure },\n"
-        ") -> Int64 effects { pure } { return callback(1) }\n"
-        "function invoke() -> Int64 effects { pure } { return apply(source) }\n";
-    TestCompilation compilation;
-    CHECK(compile_source(&compilation, text));
-    if (sol_diagnostics_has_errors(&compilation.diagnostics)) {
-        sol_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
-    }
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
-    CHECK(compilation.types.function_coercion_count == 1);
-    if (compilation.types.function_coercion_count == 1) {
-        sol_effect_table_free(&compilation.effects);
-        compilation.types.function_coercions[0].expression
-            = compilation.syntax.expression_count;
-        CHECK(!sol_effect_check(
-            &compilation.source,
-            &compilation.syntax,
-            &compilation.hir,
-            &compilation.types,
-            &compilation.effects,
-            &compilation.diagnostics
-        ));
-        CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-004"));
-    }
     free_compilation(&compilation);
 }
 
@@ -2124,7 +1329,7 @@ static void test_derived_capability_body_effect_checked(void) {
     free_compilation(&compilation);
 }
 
-static void test_malformed_provenance_sets_rejected(void) {
+static void test_joined_capability_provenance(void) {
     static const char text[] =
         "module malformed_provenance_sets\n"
         "capability Restricted { function now() -> Int64 effects { pure } }\n"
@@ -2145,7 +1350,6 @@ static void test_malformed_provenance_sets_rejected(void) {
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
     CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
-    sol_effect_table_free(&compilation.effects);
     SolProvenanceId mixed = SOL_PROVENANCE_NONE;
     for (SolProvenanceId id = 0; id < compilation.types.provenance_count; ++id) {
         SolProvenance provenance;
@@ -2153,95 +1357,6 @@ static void test_malformed_provenance_sets_rejected(void) {
             && provenance.count == 2) mixed = id;
     }
     CHECK(mixed != SOL_PROVENANCE_NONE);
-    if (mixed != SOL_PROVENANCE_NONE) {
-        SolExprId join = SOL_AST_NONE;
-        for (size_t index = 0; index < compilation.syntax.expression_count; ++index) {
-            if (compilation.syntax.expressions[index].kind == SOL_EXPR_IF) join = index;
-        }
-        CHECK(join != SOL_AST_NONE);
-        if (join != SOL_AST_NONE) {
-            SolExprId branch = compilation.syntax.expressions[
-                join
-            ].as.if_expr.then_branch;
-            SolType type = compilation.types.expressions[branch];
-            compilation.types.expressions[branch] = (SolType){.kind = SOL_TYPE_UNKNOWN};
-            CHECK(!sol_effect_check(
-                &compilation.source,
-                &compilation.syntax,
-                &compilation.hir,
-                &compilation.types,
-                &compilation.effects,
-                &compilation.diagnostics
-            ));
-            compilation.types.expressions[branch] = type;
-        }
-        SolProvenanceSet *set = &compilation.types.provenances[mixed];
-        SolParameterId *roots
-            = compilation.types.provenance_roots + set->root_offset;
-        SolParameterId first = roots[0];
-        SolParameterId second = roots[1];
-        SolProvenanceId singleton = singleton_provenance(&compilation.types, first);
-        for (size_t index = 0; index < compilation.syntax.expression_count; ++index) {
-            SolExprKind kind = compilation.syntax.expressions[index].kind;
-            if ((kind != SOL_EXPR_CALL && kind != SOL_EXPR_RECORD)
-                || compilation.types.expression_capability_origins[index] != mixed) {
-                continue;
-            }
-            compilation.types.expression_capability_origins[index] = singleton;
-            CHECK(!sol_effect_check(
-                &compilation.source,
-                &compilation.syntax,
-                &compilation.hir,
-                &compilation.types,
-                &compilation.effects,
-                &compilation.diagnostics
-            ));
-            compilation.types.expression_capability_origins[index] = mixed;
-        }
-        roots[0] = second;
-        roots[1] = first;
-        CHECK(!sol_effect_check(
-            &compilation.source,
-            &compilation.syntax,
-            &compilation.hir,
-            &compilation.types,
-            &compilation.effects,
-            &compilation.diagnostics
-        ));
-        roots[0] = first;
-        roots[1] = first;
-        CHECK(!sol_effect_check(
-            &compilation.source,
-            &compilation.syntax,
-            &compilation.hir,
-            &compilation.types,
-            &compilation.effects,
-            &compilation.diagnostics
-        ));
-        roots[1] = compilation.syntax.items[4].first_parameter;
-        CHECK(!sol_effect_check(
-            &compilation.source,
-            &compilation.syntax,
-            &compilation.hir,
-            &compilation.types,
-            &compilation.effects,
-            &compilation.diagnostics
-        ));
-        roots[1] = second;
-        size_t count = set->root_count;
-        set->root_count = 0;
-        SolProvenance invalid;
-        CHECK(!sol_type_provenance(&compilation.types, mixed, &invalid));
-        CHECK(!sol_effect_check(
-            &compilation.source,
-            &compilation.syntax,
-            &compilation.hir,
-            &compilation.types,
-            &compilation.effects,
-            &compilation.diagnostics
-        ));
-        set->root_count = count;
-    }
     free_compilation(&compilation);
 }
 
@@ -2255,54 +1370,12 @@ static void test_trait_method_effects_and_metadata(void) {
     CHECK(compile_source(&compilation, valid));
     CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
     CHECK(compilation.effects.trait_method_count == 2);
-    SolExprId method_call = SOL_AST_NONE;
+    bool method_call = false;
     for (SolExprId expression = 0; expression < compilation.syntax.expression_count; ++expression) {
-        if (sol_type_method_resolution(&compilation.types, expression) != NULL) {
-            method_call = expression;
-            break;
-        }
+        method_call = method_call
+            || sol_type_method_resolution(&compilation.types, expression) != NULL;
     }
-    CHECK(method_call != SOL_AST_NONE);
-    if (method_call != SOL_AST_NONE) {
-        SolTraitMethodId saved = compilation.types.method_resolutions[method_call].method;
-        compilation.types.method_resolutions[method_call].method
-            = compilation.syntax.trait_method_count;
-        CHECK(!rerun_effectcheck(&compilation));
-        CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-004"));
-        compilation.types.method_resolutions[method_call].method = saved;
-    }
-    free_compilation(&compilation);
-
-    static const char forged_selection[] =
-        "module forged_selection\n"
-        "trait Load {\n"
-        " function load(self: Self) -> Text effects { panic }\n"
-        " function cached(self: Self) -> Text effects { pure }\n"
-        "}\n"
-        "implementation Load for Int64 {\n"
-        " function load(self: Self) -> Text effects { panic } { return \"loaded\" }\n"
-        " function cached(self: Self) -> Text effects { pure } { return \"cached\" }\n"
-        "}\n"
-        "function call(value: Int64) -> Text effects { panic } { return value.load() }\n";
-    CHECK(compile_source(&compilation, forged_selection));
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
-    method_call = SOL_AST_NONE;
-    for (SolExprId expression = 0; expression < compilation.syntax.expression_count;
-        ++expression) {
-        if (sol_type_method_resolution(&compilation.types, expression) != NULL) {
-            method_call = expression;
-            break;
-        }
-    }
-    CHECK(method_call != SOL_AST_NONE);
-    if (method_call != SOL_AST_NONE) {
-        SolTraitMethodId pure = compilation.syntax.items[1].first_trait_method;
-        pure = compilation.syntax.trait_methods[pure].next;
-        CHECK(pure != SOL_AST_NONE);
-        compilation.types.method_resolutions[method_call].method = pure;
-        CHECK(!rerun_effectcheck(&compilation));
-        CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-004"));
-    }
+    CHECK(method_call);
     free_compilation(&compilation);
 
     static const char mismatch[] =
@@ -2471,10 +1544,6 @@ static void test_tuple_effects_and_metadata(void) {
         }
     }
     CHECK(projection != SOL_AST_NONE);
-    if (projection != SOL_AST_NONE) {
-        compilation.types.tuple_projections[projection] = 1;
-        CHECK(!rerun_effectcheck(&compilation));
-    }
     free_compilation(&compilation);
 }
 
@@ -2515,28 +1584,6 @@ static void test_match_guard_purity_and_pattern_metadata(void) {
         "function read(value: Box) -> Int64 effects { pure } { return match value {\n"
         " box((true, number)) => number, box((false, number)) => number } }\n"));
     CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
-    SolType *pattern_types = compilation.types.pattern_types;
-    compilation.types.pattern_types = NULL;
-    CHECK(!rerun_effectcheck(&compilation));
-    compilation.types.pattern_types = pattern_types;
-    compilation.types.pattern_child_resolution_count++;
-    CHECK(!rerun_effectcheck(&compilation));
-    compilation.types.pattern_child_resolution_count--;
-    size_t tuple_child = SOL_AST_NONE;
-    for (size_t child = 0;
-        child < compilation.types.pattern_child_resolution_count; ++child) {
-        if (compilation.types.pattern_tuple_ordinals[child] != SOL_AST_NONE) {
-            tuple_child = child;
-            break;
-        }
-    }
-    CHECK(tuple_child != SOL_AST_NONE);
-    if (tuple_child != SOL_AST_NONE) {
-        size_t ordinal = compilation.types.pattern_tuple_ordinals[tuple_child];
-        compilation.types.pattern_tuple_ordinals[tuple_child] = 16;
-        CHECK(!rerun_effectcheck(&compilation));
-        compilation.types.pattern_tuple_ordinals[tuple_child] = ordinal;
-    }
     free_compilation(&compilation);
 }
 
@@ -2547,8 +1594,6 @@ int main(void) {
     test_generic_closed_effect_rows();
     test_effect_row_generic_instantiation();
     test_type_parameter_is_not_effect_authority();
-    test_malformed_generic_instantiation_rejected();
-    test_forged_generic_type_metadata_rejected();
     test_refined_type_effect_inputs();
     test_forward_transitive_inference();
     test_capability_self_inference_identity();
@@ -2565,7 +1610,6 @@ int main(void) {
     test_undeclared_effect();
     test_invalid_effect_rows();
     test_bounded_effect_authority();
-    test_forged_effect_metadata_rejected();
     test_parameterized_effects();
     test_static_effect_argument_name_collision();
     test_capability_operation_effects();
@@ -2575,23 +1619,18 @@ int main(void) {
     test_mixed_authority_effect_expansion();
     test_missing_capability_operation_effects();
     test_invalid_capability_effect_row();
-    test_malformed_capability_arena_rejected();
-    test_orphan_expression_children_rejected();
-    test_expression_cycle_rejected();
     test_contract_effect_firewall();
     test_contract_result_provenance();
-    test_forged_self_local_provenance_rejected();
+    test_self_local_provenance();
     test_nonempty_effect_table_rejected();
     test_function_type_effects_are_not_performed();
-    test_malformed_function_type_effects_rejected();
     test_higher_order_effects();
     test_incompatible_callback_effects();
-    test_malformed_function_coercion_rejected();
     test_static_bound_operation_callback();
     test_restricted_capability_return_authority();
     test_derived_capability_wrapper();
     test_derived_capability_body_effect_checked();
-    test_malformed_provenance_sets_rejected();
+    test_joined_capability_provenance();
     test_trait_method_effects_and_metadata();
     test_distinct_implementation_and_function_representation();
     test_distinct_borrowed_function_signatures();

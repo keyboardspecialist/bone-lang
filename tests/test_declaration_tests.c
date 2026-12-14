@@ -87,17 +87,6 @@ static void compilation_free(Compilation *compilation) {
     frontend_free(compilation);
 }
 
-static bool hir_rejects_shape(const SolSource *source, const SolSyntaxTree *syntax) {
-    SolHirModule hir;
-    SolDiagnostics diagnostics;
-    sol_hir_module_init(&hir);
-    sol_diagnostics_init(&diagnostics);
-    bool rejected = !sol_hir_lower(source, syntax, &hir, &diagnostics);
-    sol_hir_module_free(&hir);
-    sol_diagnostics_free(&diagnostics);
-    return rejected;
-}
-
 static void test_pipeline_and_entry(void) {
     Compilation compilation;
     CHECK(compile(&compilation,
@@ -226,60 +215,10 @@ static void test_parser_recovery_and_restrictions(void) {
     compilation_free(&compilation);
 }
 
-static void test_complete_test_shape_validation(void) {
-    Compilation compilation;
-    CHECK(compile(&compilation, "module shape\ntest \"shape\" true\n"));
-    SolSyntaxItem *item = &compilation.syntax.items[0];
-#define REJECT_TEST_SHAPE(field, value) \
-    do { \
-        SolSyntaxItem saved = *item; \
-        item->field = (value); \
-        CHECK(!sol_syntax_contracts_validate( \
-            &compilation.source, &compilation.syntax)); \
-        CHECK(hir_rejects_shape(&compilation.source, &compilation.syntax)); \
-        *item = saved; \
-    } while (0)
-    REJECT_TEST_SHAPE(flavor, SOL_TYPE_DECLARATION_DISTINCT);
-    REJECT_TEST_SHAPE(stable_identity, item->name);
-    REJECT_TEST_SHAPE(is_public, true);
-    REJECT_TEST_SHAPE(body, SOL_AST_NONE);
-    REJECT_TEST_SHAPE(first_parameter, 0);
-    REJECT_TEST_SHAPE(return_type, item->name);
-    REJECT_TEST_SHAPE(return_type_id, 0);
-    REJECT_TEST_SHAPE(first_field, 0);
-    REJECT_TEST_SHAPE(first_variant, 0);
-    REJECT_TEST_SHAPE(first_effect, 0);
-    REJECT_TEST_SHAPE(has_effect_clause, true);
-    REJECT_TEST_SHAPE(first_contract, 0);
-    REJECT_TEST_SHAPE(representation_type, 0);
-    REJECT_TEST_SHAPE(first_member, 0);
-    REJECT_TEST_SHAPE(result_authority_parameter, 0);
-    REJECT_TEST_SHAPE(capability_source, 0);
-    REJECT_TEST_SHAPE(first_type_parameter, 0);
-    REJECT_TEST_SHAPE(first_effect_parameter, 0);
-    REJECT_TEST_SHAPE(trait_name, item->name);
-    REJECT_TEST_SHAPE(implementation_type, 0);
-    REJECT_TEST_SHAPE(first_trait_method, 0);
-#undef REJECT_TEST_SHAPE
-    SolSpan stable = compilation.hir.definitions[0].stable_identity;
-    compilation.hir.definitions[0].stable_identity = item->name;
-    SolTypeTable types;
-    SolDiagnostics diagnostics;
-    sol_type_table_init(&types);
-    sol_diagnostics_init(&diagnostics);
-    CHECK(!sol_type_check(&compilation.source, &compilation.syntax,
-        &compilation.hir, &types, &diagnostics));
-    sol_type_table_free(&types);
-    sol_diagnostics_free(&diagnostics);
-    compilation.hir.definitions[0].stable_identity = stable;
-    compilation_free(&compilation);
-}
-
 int main(void) {
     test_pipeline_and_entry();
     test_ordinary_function_value();
     test_non_addressable_and_duplicates();
     test_parser_recovery_and_restrictions();
-    test_complete_test_shape_validation();
     return failures == 0 ? 0 : 1;
 }

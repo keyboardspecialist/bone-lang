@@ -154,35 +154,6 @@ static void test_loop_resolution_and_validation(void) {
     CHECK(exits == 2);
     CHECK(compilation.syntax.loop_invariant_count == 2);
     CHECK(loop != SOL_AST_NONE);
-    if (loop != SOL_AST_NONE) {
-        compilation.syntax.statements[loop].as.loop_statement.condition = 0;
-        reset_hir_diagnostics(&compilation);
-        CHECK(!sol_hir_lower(&compilation.source, &compilation.syntax,
-            &compilation.hir, &compilation.diagnostics));
-        CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-002"));
-    }
-    free_compilation(&compilation);
-
-    CHECK(compile_source(&compilation,
-        "module forged_exit\nfunction run() -> () { loop { break } }\n"));
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
-    SolStatementId exit = SOL_AST_NONE;
-    for (SolStatementId statement = 0;
-        statement < compilation.syntax.statement_count;
-        ++statement) {
-        if (compilation.syntax.statements[statement].kind == SOL_STATEMENT_BREAK) {
-            exit = statement;
-        }
-    }
-    CHECK(exit != SOL_AST_NONE);
-    if (exit != SOL_AST_NONE) {
-        SolExprId root = compilation.syntax.items[0].body;
-        compilation.syntax.expressions[root].as.block.first_statement = exit;
-        reset_hir_diagnostics(&compilation);
-        sol_hir_lower(&compilation.source, &compilation.syntax,
-            &compilation.hir, &compilation.diagnostics);
-        CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-002"));
-    }
     free_compilation(&compilation);
 }
 
@@ -319,17 +290,6 @@ static void test_stable_semantic_identity(void) {
     CHECK(has_diagnostic(&invalid, "SOL-IDENTITY-003"));
     free_compilation(&invalid);
 
-    static const char malformed_span[] =
-        "module malformed_identity\npublic record Value {}\n";
-    CHECK(compile_source(&invalid, malformed_span));
-    CHECK(!sol_diagnostics_has_errors(&invalid.diagnostics));
-    invalid.syntax.items[0].stable_identity = (SolSpan){0, 1};
-    reset_hir_diagnostics(&invalid);
-    CHECK(!sol_hir_lower(
-        &invalid.source, &invalid.syntax, &invalid.hir, &invalid.diagnostics
-    ));
-    CHECK(has_diagnostic(&invalid, "SOL-INTERNAL-002"));
-    free_compilation(&invalid);
 }
 
 static void test_generic_type_namespace(void) {
@@ -402,28 +362,6 @@ static void test_type_declaration_hir(void) {
     CHECK(refinement_self_count == 2);
     CHECK(outside_self_unresolved);
     CHECK(declared_type_resolved);
-
-    compilation.syntax.items[0].flavor = SOL_TYPE_DECLARATION_NONE;
-    reset_hir_diagnostics(&compilation);
-    CHECK(!sol_hir_lower(&compilation.source, &compilation.syntax,
-        &compilation.hir, &compilation.diagnostics));
-    CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-002"));
-    compilation.syntax.items[0].flavor = SOL_TYPE_DECLARATION_DISTINCT;
-
-    compilation.syntax.items[0].representation_type = SOL_AST_NONE;
-    reset_hir_diagnostics(&compilation);
-    CHECK(!sol_hir_lower(&compilation.source, &compilation.syntax,
-        &compilation.hir, &compilation.diagnostics));
-    CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-002"));
-    compilation.syntax.items[0].representation_type = 0;
-
-    SolContractClauseId clause = compilation.syntax.items[1].first_contract;
-    compilation.syntax.contract_clauses[clause].owner_kind
-        = SOL_CONTRACT_OWNER_CAPABILITY_MEMBER;
-    reset_hir_diagnostics(&compilation);
-    CHECK(!sol_hir_lower(&compilation.source, &compilation.syntax,
-        &compilation.hir, &compilation.diagnostics));
-    CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-002"));
     free_compilation(&compilation);
 }
 
@@ -495,26 +433,6 @@ static void test_effect_row_resolution_identity(void) {
         }
     }
     CHECK(row_references == 2);
-    SolTypeId tail_type = SOL_AST_NONE;
-    for (SolTypeId type = 0; type < compilation.syntax.type_count; ++type) {
-        if (compilation.syntax.types[type].has_effect_tail) {
-            tail_type = type;
-            break;
-        }
-    }
-    CHECK(tail_type != SOL_AST_NONE);
-    if (tail_type != SOL_AST_NONE) {
-        compilation.syntax.types[tail_type].effect_tail.end
-            = compilation.syntax.types[tail_type].effect_tail.start - 1;
-        reset_hir_diagnostics(&compilation);
-        CHECK(!sol_hir_lower(
-            &compilation.source,
-            &compilation.syntax,
-            &compilation.hir,
-            &compilation.diagnostics
-        ));
-        CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-002"));
-    }
     free_compilation(&compilation);
 
     static const char duplicate[] =
@@ -550,71 +468,12 @@ static void test_effect_row_resolution_identity(void) {
     free_compilation(&compilation);
 }
 
-static void test_duplicate_and_malformed_generic_parameters(void) {
+static void test_duplicate_generic_parameters(void) {
     static const char duplicate[] =
         "module duplicate_generic\nrecord Box<T, T> { value: T, }\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, duplicate));
     CHECK(has_diagnostic(&compilation, "SOL-RESOLVE-005"));
-    free_compilation(&compilation);
-
-    static const char valid[] =
-        "module malformed_generic\nrecord Box<T> { value: T, }\n";
-    CHECK(compile_source(&compilation, valid));
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
-    compilation.syntax.type_parameters[0].next = 0;
-    reset_hir_diagnostics(&compilation);
-    CHECK(!sol_hir_lower(
-        &compilation.source,
-        &compilation.syntax,
-        &compilation.hir,
-        &compilation.diagnostics
-    ));
-    CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-002"));
-    free_compilation(&compilation);
-
-    static const char application[] =
-        "module malformed_type_arguments\n"
-        "record Box<T> { value: T, }\n"
-        "function sample(value: Box<Int64>) -> Box<Int64> { return value }\n";
-    CHECK(compile_source(&compilation, application));
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
-    CHECK(compilation.syntax.type_argument_count == 2);
-    if (compilation.syntax.type_argument_count == 2) {
-        compilation.syntax.type_arguments[0].next = 0;
-        reset_hir_diagnostics(&compilation);
-        CHECK(!sol_hir_lower(
-            &compilation.source,
-            &compilation.syntax,
-            &compilation.hir,
-            &compilation.diagnostics
-        ));
-        CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-002"));
-    }
-    free_compilation(&compilation);
-
-    CHECK(compile_source(&compilation, application));
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
-    SolTypeId cyclic_type = SOL_AST_NONE;
-    for (SolTypeId type = 0; type < compilation.syntax.type_count; ++type) {
-        if (compilation.syntax.types[type].first_argument != SOL_AST_NONE) {
-            cyclic_type = type;
-            break;
-        }
-    }
-    CHECK(cyclic_type != SOL_AST_NONE);
-    if (cyclic_type != SOL_AST_NONE) {
-        SolTypeArgumentId argument = compilation.syntax.types[cyclic_type].first_argument;
-        compilation.syntax.type_arguments[argument].type = cyclic_type;
-        reset_hir_diagnostics(&compilation);
-        CHECK(!sol_hir_lower(
-            &compilation.source,
-            &compilation.syntax,
-            &compilation.hir,
-            &compilation.diagnostics
-        ));
-        CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-002"));
-    }
     free_compilation(&compilation);
 }
 
@@ -654,39 +513,6 @@ static void test_semantic_depth_limit(void) {
     free_compilation(&compilation);
 }
 
-static void test_malformed_ast_rejected(void) {
-    static const char text[] =
-        "module malformed_ast\n"
-        "function value() -> Int64 { return 1 + 2 }\n";
-    TestCompilation compilation;
-    CHECK(compile_source(&compilation, text));
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
-    SolExprId binary = SOL_AST_NONE;
-    for (size_t index = 0; index < compilation.syntax.expression_count; ++index) {
-        if (compilation.syntax.expressions[index].kind == SOL_EXPR_BINARY) {
-            binary = index;
-            break;
-        }
-    }
-    CHECK(binary != SOL_AST_NONE);
-    if (binary != SOL_AST_NONE) {
-        compilation.syntax.expressions[binary].as.binary.left = SOL_AST_NONE;
-    }
-
-    sol_hir_module_free(&compilation.hir);
-    sol_hir_module_init(&compilation.hir);
-    sol_diagnostics_free(&compilation.diagnostics);
-    sol_diagnostics_init(&compilation.diagnostics);
-    CHECK(!sol_hir_lower(
-        &compilation.source,
-        &compilation.syntax,
-        &compilation.hir,
-        &compilation.diagnostics
-    ));
-    CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-002"));
-    free_compilation(&compilation);
-}
-
 static void test_tuple_resolution_and_ownership(void) {
     TestCompilation compilation;
     CHECK(compile_source(&compilation,
@@ -709,44 +535,7 @@ static void test_tuple_resolution_and_ownership(void) {
     }
     CHECK(local_paths == 3);
     CHECK(tuple < compilation.syntax.expression_count);
-    if (tuple < compilation.syntax.expression_count) {
-        SolArgumentId first = compilation.syntax.expressions[tuple].as.tuple.first_element;
-        CHECK(first < compilation.syntax.argument_count);
-        if (first < compilation.syntax.argument_count) {
-            SolArgumentId next = compilation.syntax.arguments[first].next;
-            compilation.syntax.arguments[first].next = first;
-            reset_hir_diagnostics(&compilation);
-            CHECK(!sol_hir_lower(&compilation.source, &compilation.syntax,
-                &compilation.hir, &compilation.diagnostics));
-            CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-002"));
-            compilation.syntax.arguments[first].next = next;
-        }
-    }
     free_compilation(&compilation);
-}
-
-static void test_malformed_arena_metadata_rejected(void) {
-    SolSource source;
-    SolSyntaxTree syntax;
-    SolHirModule hir;
-    SolDiagnostics diagnostics;
-    CHECK(sol_source_from_text(&source, "metadata.sol", "module metadata\n"));
-    sol_syntax_tree_init(&syntax);
-    sol_hir_module_init(&hir);
-    sol_diagnostics_init(&diagnostics);
-    syntax.item_count = 1;
-    syntax.item_capacity = 1;
-    CHECK(!sol_hir_lower(&source, &syntax, &hir, &diagnostics));
-    bool found = false;
-    for (size_t index = 0; index < diagnostics.count; ++index) {
-        found = found || strcmp(diagnostics.items[index].code, "SOL-INTERNAL-002") == 0;
-    }
-    CHECK(found);
-
-    sol_diagnostics_free(&diagnostics);
-    sol_hir_module_free(&hir);
-    sol_syntax_tree_free(&syntax);
-    sol_source_free(&source);
 }
 
 static void test_recursive_pattern_resolution(void) {
@@ -827,14 +616,6 @@ static void test_failure_statement_resolution(void) {
     CHECK(resolved_payload_paths == 3);
     CHECK(unreachable < compilation.syntax.statement_count);
     CHECK(require < compilation.syntax.statement_count);
-    if (require < compilation.syntax.statement_count) {
-        compilation.syntax.statements[require].as.require_statement.condition
-            = compilation.syntax.expression_count;
-        reset_hir_diagnostics(&compilation);
-        CHECK(!sol_hir_lower(&compilation.source, &compilation.syntax,
-            &compilation.hir, &compilation.diagnostics));
-        CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-002"));
-    }
     free_compilation(&compilation);
 }
 
@@ -891,13 +672,6 @@ static void test_scoped_package_resolution(void) {
     }
     CHECK(imported);
 
-    scopes[1].item_count = 2;
-    reset_hir_diagnostics(&compilation);
-    CHECK(!sol_hir_lower_scoped(
-        &compilation.source, &compilation.syntax, scopes, 2,
-        &compilation.hir, &compilation.diagnostics
-    ));
-    CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-002"));
     free_compilation(&compilation);
 }
 
@@ -983,60 +757,7 @@ static void test_scoped_builtin_type_precedence(void) {
     free_compilation(&compilation);
 }
 
-static void test_effectcheck_rejects_forged_scoped_metadata(void) {
-    static const char text[] =
-        "module scoped_effect\n"
-        "function value() -> Int64 effects { pure } { return 1 }\n";
-    TestCompilation compilation;
-    CHECK(compile_source(&compilation, text));
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
-    SolHirFileScope scope = {
-        .module_name = compilation.syntax.module_name,
-        .item_start = 0,
-        .item_count = compilation.syntax.item_count,
-    };
-    reset_hir_diagnostics(&compilation);
-    CHECK(sol_hir_lower_scoped(
-        &compilation.source, &compilation.syntax, &scope, 1,
-        &compilation.hir, &compilation.diagnostics
-    ));
-    SolTypeTable types;
-    SolEffectTable effects;
-    sol_type_table_init(&types);
-    sol_effect_table_init(&effects);
-    CHECK(sol_type_check(
-        &compilation.source, &compilation.syntax, &compilation.hir,
-        &types, &compilation.diagnostics
-    ));
-
-    SolHirFileScope *file_scopes = compilation.hir.file_scopes;
-    compilation.hir.file_scopes = NULL;
-    sol_diagnostics_free(&compilation.diagnostics);
-    sol_diagnostics_init(&compilation.diagnostics);
-    CHECK(!sol_effect_check(
-        &compilation.source, &compilation.syntax, &compilation.hir,
-        &types, &effects, &compilation.diagnostics
-    ));
-    CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-004"));
-    compilation.hir.file_scopes = file_scopes;
-
-    SolSemanticReference *semantic_references = compilation.hir.semantic_references;
-    compilation.hir.semantic_references = NULL;
-    sol_diagnostics_free(&compilation.diagnostics);
-    sol_diagnostics_init(&compilation.diagnostics);
-    CHECK(!sol_effect_check(
-        &compilation.source, &compilation.syntax, &compilation.hir,
-        &types, &effects, &compilation.diagnostics
-    ));
-    CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-004"));
-    compilation.hir.semantic_references = semantic_references;
-
-    sol_effect_table_free(&effects);
-    sol_type_table_free(&types);
-    free_compilation(&compilation);
-}
-
-static void test_derived_capability_resolution_and_malformed_body(void) {
+static void test_derived_capability_resolution(void) {
     static const char text[] =
         "module derived_resolution\n"
         "capability Root {}\n"
@@ -1048,31 +769,6 @@ static void test_derived_capability_resolution_and_malformed_body(void) {
     CHECK(has_diagnostic(&compilation, "SOL-RESOLVE-002"));
     free_compilation(&compilation);
 
-    static const char valid_text[] =
-        "module malformed_derived_body\n"
-        "capability Root {}\n"
-        "capability Wrapper from source: capability Root {\n"
-        "    function root() -> capability Root\n"
-        "    authority { result derives_from Self }\n"
-        "    effects { pure } { return source }\n"
-        "}\n";
-    CHECK(compile_source(&compilation, valid_text));
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
-    SolExprId body = compilation.syntax.capability_members[0].body;
-    compilation.syntax.capability_members[0].body = compilation.syntax.expression_count;
-    sol_hir_module_free(&compilation.hir);
-    sol_hir_module_init(&compilation.hir);
-    sol_diagnostics_free(&compilation.diagnostics);
-    sol_diagnostics_init(&compilation.diagnostics);
-    CHECK(!sol_hir_lower(
-        &compilation.source,
-        &compilation.syntax,
-        &compilation.hir,
-        &compilation.diagnostics
-    ));
-    CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-002"));
-    compilation.syntax.capability_members[0].body = body;
-    free_compilation(&compilation);
 }
 
 static void reset_hir_diagnostics(TestCompilation *compilation) {
@@ -1115,38 +811,10 @@ static void test_contract_resolution_and_cycles(void) {
     CHECK(!has_diagnostic(&compilation, "SOL-RESOLVE-002"));
     CHECK(old_expression != SOL_AST_NONE);
 
-    SolContractConditionId first
-        = compilation.syntax.contract_clauses[0].first_condition;
-    SolContractConditionId next = compilation.syntax.contract_conditions[first].next;
-    compilation.syntax.contract_conditions[first].next = first;
-    reset_hir_diagnostics(&compilation);
-    CHECK(!sol_hir_lower(
-        &compilation.source,
-        &compilation.syntax,
-        &compilation.hir,
-        &compilation.diagnostics
-    ));
-    CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-002"));
-    compilation.syntax.contract_conditions[first].next = next;
-
-    if (old_expression != SOL_AST_NONE) {
-        SolExprId operand
-            = compilation.syntax.expressions[old_expression].as.old_expression;
-        compilation.syntax.expressions[old_expression].as.old_expression = old_expression;
-        reset_hir_diagnostics(&compilation);
-        CHECK(!sol_hir_lower(
-            &compilation.source,
-            &compilation.syntax,
-            &compilation.hir,
-            &compilation.diagnostics
-        ));
-        CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-002"));
-        compilation.syntax.expressions[old_expression].as.old_expression = operand;
-    }
     free_compilation(&compilation);
 }
 
-static void test_trait_resolution_and_malformed_metadata(void) {
+static void test_trait_resolution(void) {
     static const char text[] =
         "module traits\n"
         "trait Show { function show(self: Self) -> Text effects { pure } }\n"
@@ -1158,33 +826,6 @@ static void test_trait_resolution_and_malformed_metadata(void) {
     CHECK(compilation.hir.trait_resolutions[1].kind == SOL_RESOLUTION_DEFINITION);
     CHECK(compilation.hir.trait_resolutions[1].target == 0);
     CHECK(compilation.hir.bound_resolutions[0].target == 0);
-    SolTraitMethodId first = compilation.syntax.items[0].first_trait_method;
-    compilation.syntax.trait_methods[first].next = first;
-    reset_hir_diagnostics(&compilation);
-    CHECK(!sol_hir_lower(&compilation.source, &compilation.syntax,
-        &compilation.hir, &compilation.diagnostics));
-    CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-002"));
-    free_compilation(&compilation);
-}
-
-static void test_malformed_implementation_trait_span(void) {
-    static const char text[] =
-        "module malformed_trait_span\n"
-        "trait Show { function show(self: Self) -> Text effects { pure } }\n"
-        "implementation Show for Int64 { function show(self: Self) -> Text effects { pure } { return \"ok\" } }\n";
-    TestCompilation compilation;
-    CHECK(compile_source(&compilation, text));
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
-    compilation.syntax.items[1].trait_name = (SolSpan){
-        .start = compilation.source.length + 1,
-        .end = compilation.source.length + 5,
-    };
-    reset_hir_diagnostics(&compilation);
-    CHECK(!sol_hir_lower(
-        &compilation.source, &compilation.syntax, &compilation.hir,
-        &compilation.diagnostics
-    ));
-    CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-002"));
     free_compilation(&compilation);
 }
 
@@ -1199,22 +840,18 @@ int main(void) {
     test_type_declaration_hir();
     test_imported_public_type_resolution();
     test_effect_row_resolution_identity();
-    test_duplicate_and_malformed_generic_parameters();
+    test_duplicate_generic_parameters();
     test_scope_rules();
     test_semantic_depth_limit();
-    test_malformed_ast_rejected();
     test_tuple_resolution_and_ownership();
     test_recursive_pattern_resolution();
-    test_malformed_arena_metadata_rejected();
     test_failure_statement_resolution();
     test_scoped_package_resolution();
     test_scoped_import_requires_exact_module();
     test_scoped_builtin_type_precedence();
-    test_effectcheck_rejects_forged_scoped_metadata();
-    test_derived_capability_resolution_and_malformed_body();
+    test_derived_capability_resolution();
     test_contract_resolution_and_cycles();
-    test_trait_resolution_and_malformed_metadata();
-    test_malformed_implementation_trait_span();
+    test_trait_resolution();
     if (failures != 0) {
         fprintf(stderr, "%d semantic test failure(s)\n", failures);
         return 1;

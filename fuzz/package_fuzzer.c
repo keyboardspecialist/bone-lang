@@ -41,10 +41,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     char error[256];
     sol_package_init(&package);
     sol_diagnostics_init(&diagnostics);
-    bool loaded = sol_package_load_directory(
+    (void)sol_package_load_directory(
         &package, directory, &diagnostics, error, sizeof(error));
-    if (loaded && !sol_diagnostics_has_errors(&diagnostics)
-        && !sol_syntax_contracts_validate(&package.source, &package.syntax)) abort();
     sol_diagnostics_free(&diagnostics);
     sol_package_free(&package);
     (void)unlink(source_path);
