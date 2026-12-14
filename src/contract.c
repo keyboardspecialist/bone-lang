@@ -403,10 +403,17 @@ static bool sol_contract_validate(SolContractLowerer *lowerer) {
         for (size_t condition = 0;
             !predicate_contains_loop && condition < syntax->contract_condition_count;
             ++condition) {
-            SolExprId expression = syntax->contract_conditions[condition].expression;
-            predicate_contains_loop = expression < syntax->expression_count
-                && syntax->expressions[expression].span.start <= loop_span.start
-                && syntax->expressions[expression].span.end >= loop_span.end;
+            /* The predicate and, for a `fails` guard line, the error. */
+            SolExprId parts[2] = {
+                syntax->contract_conditions[condition].expression,
+                syntax->contract_conditions[condition].error,
+            };
+            for (size_t part = 0; part < 2; ++part) {
+                predicate_contains_loop = predicate_contains_loop
+                    || (parts[part] < syntax->expression_count
+                        && syntax->expressions[parts[part]].span.start <= loop_span.start
+                        && syntax->expressions[parts[part]].span.end >= loop_span.end);
+            }
         }
         if (fact->is_loop != loop
             || (!loop && (fact->reachable_backedge || fact->reachable_break
@@ -1468,11 +1475,18 @@ static void sol_contract_lower_loops(SolContractLowerer *lowerer) {
         bool in_predicate = false;
         for (size_t condition = 0; !in_predicate
             && condition < lowerer->syntax->contract_condition_count; ++condition) {
-            SolExprId expression
-                = lowerer->syntax->contract_conditions[condition].expression;
-            in_predicate = expression < lowerer->syntax->expression_count
-                && lowerer->syntax->expressions[expression].span.start <= loop->span.start
-                && lowerer->syntax->expressions[expression].span.end >= loop->span.end;
+            SolExprId parts[2] = {
+                lowerer->syntax->contract_conditions[condition].expression,
+                lowerer->syntax->contract_conditions[condition].error,
+            };
+            for (size_t part = 0; part < 2; ++part) {
+                in_predicate = in_predicate
+                    || (parts[part] < lowerer->syntax->expression_count
+                        && lowerer->syntax->expressions[parts[part]].span.start
+                            <= loop->span.start
+                        && lowerer->syntax->expressions[parts[part]].span.end
+                            >= loop->span.end);
+            }
         }
         if (in_predicate) continue;
         const SolLoopFact *fact = &lowerer->types->loop_facts[statement];
@@ -1615,6 +1629,8 @@ bool sol_contract_lower(
                     ? (SolType){.kind = SOL_TYPE_BOOL}
                     : types->expressions[condition->expression],
                 .pattern = condition->pattern,
+                .error = condition->error,
+                .span = condition->span,
                 .result = sol_contract_result_binding(&lowerer, clause),
                 .first_snapshot = contracts->snapshot_count,
             };
@@ -1623,6 +1639,13 @@ bool sol_contract_lower(
             lowerer.depth_reported = false;
             /* A `fails` line without `when` states no condition. */
             if (obligation->predicate == SOL_AST_NONE) continue;
+            /* The error of a guard line is as pure as its condition. */
+            if (obligation->error != SOL_AST_NONE) {
+                sol_contract_expression(&lowerer, obligation->error, false);
+                lowerer.depth = 0;
+                lowerer.depth_reported = false;
+                if (lowerer.malformed || lowerer.allocation_failed) break;
+            }
             if (obligation->predicate_type.kind != SOL_TYPE_BOOL
                 && obligation->predicate_type.kind != SOL_TYPE_ERROR) {
                 sol_contract_error(

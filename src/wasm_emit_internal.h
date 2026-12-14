@@ -224,9 +224,8 @@ typedef struct {
     const char *call_failure_label;
     /* The body branches to SOL_WASM_FAILED_LABEL somewhere. */
     bool fails;
-    /* Local holding whether each `fails` condition held on entry; indexed by
-       obligation, SOL_WASM_NO_LOCAL for the others. NULL until needed. */
-    BinaryenIndex *fails_held;
+    /* A `fails` guard branches to SOL_WASM_GUARDED_LABEL. */
+    bool guarded;
     /* Inputs to the frame-size bound. */
     size_t expression_depth;
     size_t max_expression_depth;
@@ -236,8 +235,12 @@ typedef struct {
 #define SOL_WASM_NO_LOCAL UINT32_MAX
 #define SOL_WASM_STATIC_BASE 8u
 #define SOL_WASM_RETURN_LABEL "return"
-/* Target of every branch that ends the function with a pending failure. */
+/* Target of every branch that ends the function with a pending failure the
+   body raised or let through. */
 #define SOL_WASM_FAILED_LABEL "failed"
+/* Target of a `fails` guard that held on entry: it ends the function with
+   the pending failure too, past the check of what the body may fail with. */
+#define SOL_WASM_GUARDED_LABEL "guarded"
 /*
  * The pending failure: `sol.pending` is 0, or one more than the concrete type
  * id of the error a `fail` raised; the error value and the `fail` site are in

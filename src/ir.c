@@ -898,6 +898,9 @@ static bool sol_ir_frontend_shape_valid(SolIrLowerer *lowerer) {
             || (obligation->predicate >= syntax->expression_count
                 && !(obligation->kind == SOL_CONTRACT_FAILS
                     && obligation->predicate == SOL_AST_NONE))
+            || (obligation->error != SOL_AST_NONE
+                && obligation->error >= syntax->expression_count)
+            || !sol_ir_span_valid(lowerer->source, obligation->span)
             || obligation->first_snapshot > contracts->snapshot_count
             || obligation->snapshot_count > contracts->snapshot_count
                 - obligation->first_snapshot) return false;
@@ -2316,12 +2319,19 @@ static bool sol_ir_lower_expressions(SolIrLowerer *lowerer) {
                 output->kind = SOL_IR_EXPR_TRY;
                 output->as.try_expr.call = source->as.try_expr.call;
                 output->as.try_expr.arms.offset = lowerer->ir->arm_id_count;
+                output->as.try_expr.success = SOL_IR_NONE;
                 SolMatchArmId arm = source->as.try_expr.first_arm;
                 while (arm != SOL_AST_NONE) {
                     if (arm >= lowerer->syntax->match_arm_count
                         || output->as.try_expr.arms.count++
                             >= lowerer->syntax->match_arm_count
                         || !sol_ir_append_arm_id(lowerer, arm)) return false;
+                    SolPatternId pattern = lowerer->syntax->match_arms[arm].pattern;
+                    if (pattern < lowerer->types->pattern_result_count
+                        && lowerer->types->pattern_results[pattern]) {
+                        if (output->as.try_expr.success != SOL_IR_NONE) return false;
+                        output->as.try_expr.success = arm;
+                    }
                     arm = lowerer->syntax->match_arms[arm].next;
                 }
                 break;
@@ -2627,10 +2637,13 @@ static bool sol_ir_lower_contracts(SolIrLowerer *lowerer) {
         const SolObligation *source = &lowerer->contracts->obligations[index];
         SolIrObligation *output = &lowerer->ir->obligations[index];
         bool fails = source->kind == SOL_CONTRACT_FAILS;
+        bool guard = fails && source->error != SOL_AST_NONE;
         if (source->id != (SolObligationId)index
             || (source->predicate >= lowerer->syntax->expression_count
-                && !(fails && source->predicate == SOL_AST_NONE))
-            || (fails ? source->pattern >= lowerer->ir->pattern_count
+                && !(fails && !guard && source->predicate == SOL_AST_NONE))
+            || (guard ? source->error >= lowerer->syntax->expression_count
+                : source->error != SOL_AST_NONE)
+            || (fails && !guard ? source->pattern >= lowerer->ir->pattern_count
                 : source->pattern != SOL_AST_NONE)
             || source->first_snapshot > snapshot_count
             || source->snapshot_count > snapshot_count - source->first_snapshot) return false;
@@ -2647,7 +2660,9 @@ static bool sol_ir_lower_contracts(SolIrLowerer *lowerer) {
         output->kind = source->kind;
         output->predicate = source->predicate == SOL_AST_NONE
             ? SOL_IR_NONE : source->predicate;
-        output->pattern = fails ? source->pattern : SOL_IR_NONE;
+        output->pattern = fails && !guard ? source->pattern : SOL_IR_NONE;
+        output->error = guard ? source->error : SOL_IR_NONE;
+        output->span = source->span;
         output->result_available = source->result.available;
         output->result_type = source->result.available
             ? sol_ir_type(lowerer, source->result.type) : SOL_IR_NONE;
@@ -3587,14 +3602,30 @@ static bool sol_ir_expression_types_valid(
             return true;
         }
         case SOL_IR_EXPR_TRY: {
-            /* The call and every arm produce the value of the expression;
-               each arm's pattern has the error type the arm applies to. */
+            /* Every arm produces the value of the expression, and so does
+               the call unless an arm takes its result: that arm's pattern
+               has the call's type and no guard. Each other arm's pattern has
+               the error type the arm applies to. */
             SolIrExpressionId call = expression->as.try_expr.call;
+            SolIrArmId success = expression->as.try_expr.success;
             if (call >= ir->expression_count
                 || ir->expressions[call].kind != SOL_IR_EXPR_CALL
-                || ir->expressions[call].type != expression->type) return false;
+                || (success == SOL_IR_NONE
+                    && ir->expressions[call].type != expression->type)) return false;
+            bool success_found = success == SOL_IR_NONE;
             for (size_t index = 0; index < expression->as.try_expr.arms.count; ++index) {
                 SolIrArmId arm_id = ir->arm_ids[expression->as.try_expr.arms.offset + index];
+                if (arm_id == success && arm_id < ir->arm_count) {
+                    if (success_found || ir->arms[arm_id].pattern >= ir->pattern_count
+                        || ir->patterns[ir->arms[arm_id].pattern].type
+                            != ir->expressions[call].type
+                        || (ir->patterns[ir->arms[arm_id].pattern].kind
+                                != SOL_IR_PATTERN_WILDCARD
+                            && ir->patterns[ir->arms[arm_id].pattern].kind
+                                != SOL_IR_PATTERN_BINDING)
+                        || ir->arms[arm_id].guard != SOL_IR_NONE) return false;
+                    success_found = true;
+                }
                 if (arm_id >= ir->arm_count || ir->arms[arm_id].body >= ir->expression_count
                     || ir->arms[arm_id].pattern >= ir->pattern_count
                     || ir->patterns[ir->arms[arm_id].pattern].type >= ir->type_count
@@ -3607,7 +3638,7 @@ static bool sol_ir_expression_types_valid(
                         expression->type, (SolIrSlice){0}, (SolIrSlice){0},
                         SOL_IR_NONE)) return false;
             }
-            return true;
+            return success_found;
         }
         case SOL_IR_EXPR_HANDLE:
             return expression->as.handler.body < ir->expression_count
@@ -5950,7 +5981,9 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
             && (!sol_ir_slice_valid(expression->as.try_expr.arms, ir->arm_id_count)
                 || expression->as.try_expr.call >= ir->expression_count
                 || ir->expressions[expression->as.try_expr.call].kind
-                    != SOL_IR_EXPR_CALL)) {
+                    != SOL_IR_EXPR_CALL
+                || (expression->as.try_expr.success != SOL_IR_NONE
+                    && expression->as.try_expr.success >= ir->arm_count))) {
             return sol_ir_error(diagnostics, "IR try expression is malformed");
         } else if (expression->kind == SOL_IR_EXPR_DEFINITION
             && (expression->as.definition >= ir->definition_count
@@ -6547,17 +6580,24 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
             callable = ir->definitions[obligation->owner].callable;
         }
         bool type_owner = obligation->owner_kind == SOL_CONTRACT_OWNER_TYPE;
-        /* A `fails` line is checked against the entry state, as `requires`
-           is; it has an error pattern and may have no condition. */
+        /* A `fails` line reads the entry state, as `requires` does. It is a
+           guard, with a condition and an error, or an error pattern. */
         bool fails = obligation->kind == SOL_CONTRACT_FAILS;
         bool requires = obligation->kind == SOL_CONTRACT_REQUIRES || fails;
-        bool unconditional = fails && obligation->predicate == SOL_IR_NONE;
+        bool guard = fails && obligation->error != SOL_IR_NONE;
+        bool unconditional = fails && !guard;
         if (obligation->id != index
+            || (unconditional && obligation->predicate != SOL_IR_NONE)
+            || (guard ? obligation->error >= ir->expression_count
+                : obligation->error != SOL_IR_NONE)
+            || obligation->span.start > obligation->span.end
+            || obligation->span.end > ir->source_length
             || (!unconditional && obligation->predicate >= ir->expression_count)
             || (int)obligation->owner_kind < 0
             || obligation->owner_kind > SOL_CONTRACT_OWNER_TYPE
             || (int)obligation->kind < 0 || obligation->kind > SOL_CONTRACT_FAILS
-            || (fails ? type_owner || obligation->pattern >= ir->pattern_count
+            || (fails && type_owner)
+            || (unconditional ? obligation->pattern >= ir->pattern_count
                 : obligation->pattern != SOL_IR_NONE)
             || !sol_ir_slice_valid(obligation->snapshots, ir->snapshot_count)
             || (obligation->result_available && obligation->result_type >= ir->type_count)
@@ -6723,6 +6763,10 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
                     && sol_ir_expression_reaches(ir,
                         ir->obligations[obligation].predicate, SOL_IR_NONE,
                         predicate_states, 0);
+                shared = shared || (ir->obligations[obligation].error != SOL_IR_NONE
+                    && sol_ir_expression_reaches(ir,
+                        ir->obligations[obligation].error, SOL_IR_NONE,
+                        predicate_states, 0));
                 for (SolIrExpressionId expression = 0;
                     !shared && expression < ir->expression_count; ++expression) {
                     if (predicate_states[expression] == 0) continue;
@@ -6878,11 +6922,16 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
             }
             if (metadata->receiver != SOL_IR_NONE) introduced[metadata->receiver] = true;
         }
-        if (obligation->predicate != SOL_IR_NONE
-            && !sol_ir_proof_expression_non_executable(ir,
-                obligation->predicate, callable, expression_owner, obligation,
-                states, proof_states, proof_callables, local_callables,
-                introduced, 0)) {
+        if ((obligation->predicate != SOL_IR_NONE
+                && !sol_ir_proof_expression_non_executable(ir,
+                    obligation->predicate, callable, expression_owner, obligation,
+                    states, proof_states, proof_callables, local_callables,
+                    introduced, 0))
+            || (obligation->error != SOL_IR_NONE
+                && !sol_ir_proof_expression_non_executable(ir,
+                    obligation->error, callable, expression_owner, obligation,
+                    states, proof_states, proof_callables, local_callables,
+                    introduced, 0))) {
             free(proof_states);
             free(proof_callables);
             free(states);

@@ -1506,7 +1506,7 @@ static void sol_parser_synchronize_match_arm(SolParser *parser) {
     }
 }
 
-static SolMatchArmId sol_parser_arms(SolParser *parser);
+static SolMatchArmId sol_parser_arms(SolParser *parser, bool recover);
 
 static SolExprId sol_parser_match_expression(SolParser *parser) {
     SolToken match_token = sol_parser_advance(parser);
@@ -1521,7 +1521,7 @@ static SolExprId sol_parser_match_expression(SolParser *parser) {
         });
     }
 
-    SolMatchArmId first_arm = sol_parser_arms(parser);
+    SolMatchArmId first_arm = sol_parser_arms(parser, false);
     SolToken closing = sol_parser_current(parser);
     sol_parser_expect(parser, SOL_TOKEN_RIGHT_BRACE, "expected '}' after match arms");
     return sol_parser_add_expression(parser, (SolExpr){
@@ -1531,9 +1531,44 @@ static SolExprId sol_parser_match_expression(SolParser *parser) {
     });
 }
 
+/*
+ * The two patterns only a `recover` arm has, each naming a type in full:
+ * `name: Type` binds a whole error of that type, or the call's result, and
+ * `()` names the unit type without binding it.
+ */
+static bool sol_parser_at_typed_pattern(SolParser *parser) {
+    SolTokenKind first = sol_parser_kind(parser);
+    SolTokenKind second = sol_parser_peek_kind(parser, 1);
+    return (first == SOL_TOKEN_IDENTIFIER && second == SOL_TOKEN_COLON)
+        || (first == SOL_TOKEN_LEFT_PAREN && second == SOL_TOKEN_RIGHT_PAREN);
+}
+
+static SolPatternId sol_parser_typed_pattern(SolParser *parser) {
+    SolToken first = sol_parser_current(parser);
+    SolSpan name = {0};
+    bool binding = first.kind == SOL_TOKEN_IDENTIFIER;
+    if (binding) {
+        name = sol_parser_advance(parser).span;
+        sol_parser_advance(parser);
+    }
+    SolSpan type_span = {0};
+    SolTypeId type_id = SOL_AST_NONE;
+    if (!sol_parser_type(parser, &type_span, &type_id) || type_id == SOL_AST_NONE) {
+        return SOL_AST_NONE;
+    }
+    return sol_parser_add_pattern(parser, (SolPattern){
+        .kind = binding ? SOL_PATTERN_BINDING : SOL_PATTERN_WILDCARD,
+        .span = {.start = first.span.start, .end = type_span.end},
+        .name = name,
+        .first_binding = SOL_AST_NONE,
+        .has_type = true,
+        .type_id = type_id,
+    });
+}
+
 /* The arms of a `match` or `recover` block up to its closing brace: the
    first arm, or SOL_AST_NONE when there is none. */
-static SolMatchArmId sol_parser_arms(SolParser *parser) {
+static SolMatchArmId sol_parser_arms(SolParser *parser, bool recover) {
     SolMatchArmId first_arm = SOL_AST_NONE;
     SolMatchArmId last_arm = SOL_AST_NONE;
     while (sol_parser_kind(parser) != SOL_TOKEN_RIGHT_BRACE
@@ -1541,7 +1576,8 @@ static SolMatchArmId sol_parser_arms(SolParser *parser) {
         size_t cursor_mark = parser->cursor;
         size_t pattern_mark = parser->tree->pattern_count;
         size_t binding_mark = parser->tree->pattern_binding_count;
-        SolPatternId pattern = sol_parser_pattern(parser);
+        SolPatternId pattern = recover && sol_parser_at_typed_pattern(parser)
+            ? sol_parser_typed_pattern(parser) : sol_parser_pattern(parser);
         if (pattern == SOL_AST_NONE) {
             parser->tree->pattern_count = pattern_mark;
             parser->tree->pattern_binding_count = binding_mark;
@@ -1986,7 +2022,7 @@ static SolExprId sol_parser_try_expression(SolParser *parser) {
                 sol_parser_error(parser, "SOL-PARSE-027", sol_parser_current(parser),
                     "a recover block needs at least one arm");
             }
-            first_arm = sol_parser_arms(parser);
+            first_arm = sol_parser_arms(parser, true);
             SolToken closing = sol_parser_current(parser);
             sol_parser_expect(parser, SOL_TOKEN_RIGHT_BRACE,
                 "expected '}' after recover arms");
@@ -2480,6 +2516,50 @@ static bool sol_parser_balanced_block(SolParser *parser, const char *description
     return true;
 }
 
+/*
+ * Whether the `fails` line at the cursor is a guard, `<error> when
+ * <condition>`, rather than an error pattern. A pattern is `true`, `false`, a
+ * parenthesized list, or a name optionally followed by one parenthesized or
+ * braced list. A line that is exactly that and is not followed by `when` is
+ * a pattern; every other line is a guard, whose error is an expression.
+ */
+static bool sol_parser_at_fails_guard(SolParser *parser) {
+    size_t mark = parser->cursor;
+    SolToken first = sol_parser_current(parser);
+    bool shaped = first.kind == SOL_TOKEN_IDENTIFIER || first.kind == SOL_TOKEN_TRUE
+        || first.kind == SOL_TOKEN_FALSE || first.kind == SOL_TOKEN_LEFT_PAREN;
+    size_t end = first.span.end;
+    if (shaped) {
+        if (first.kind != SOL_TOKEN_LEFT_PAREN) sol_parser_advance(parser);
+        SolTokenKind opening = sol_parser_kind(parser);
+        bool list = first.kind == SOL_TOKEN_LEFT_PAREN
+            || (first.kind == SOL_TOKEN_IDENTIFIER
+                && (opening == SOL_TOKEN_LEFT_PAREN || opening == SOL_TOKEN_LEFT_BRACE));
+        size_t depth = 0;
+        while (list) {
+            SolToken token = sol_parser_current(parser);
+            if (token.kind == SOL_TOKEN_EOF) break;
+            sol_parser_advance(parser);
+            end = token.span.end;
+            if (token.kind == SOL_TOKEN_LEFT_PAREN || token.kind == SOL_TOKEN_LEFT_BRACE
+                || token.kind == SOL_TOKEN_LEFT_BRACKET) {
+                ++depth;
+            } else if (token.kind == SOL_TOKEN_RIGHT_PAREN
+                || token.kind == SOL_TOKEN_RIGHT_BRACE
+                || token.kind == SOL_TOKEN_RIGHT_BRACKET) {
+                if (--depth == 0) break;
+            }
+        }
+    }
+    SolToken next = sol_parser_current(parser);
+    bool guard = !shaped || next.kind == SOL_TOKEN_WHEN
+        || (next.kind != SOL_TOKEN_COMMA && next.kind != SOL_TOKEN_RIGHT_BRACE
+            && next.kind != SOL_TOKEN_EOF
+            && !sol_parser_has_line_break(parser, end, next.span.start));
+    parser->cursor = mark;
+    return guard;
+}
+
 static bool sol_parser_contract_clause(
     SolParser *parser,
     SolContractClauseKind kind,
@@ -2529,18 +2609,32 @@ static bool sol_parser_contract_clause(
         }
         SolToken first = sol_parser_current(parser);
         size_t before = sol_parser_significant_index(parser);
-        /* A `fails` line is an error pattern, optionally `when <condition>`. */
+        /* A `fails` line is a guard, `<error> when <condition>`, or an error
+           pattern for what the body may fail with. */
         SolPatternId pattern = SOL_AST_NONE;
+        SolExprId error = SOL_AST_NONE;
         bool conditioned = kind != SOL_CONTRACT_FAILS;
         size_t line_end = first.span.end;
-        if (kind == SOL_CONTRACT_FAILS) {
+        if (kind == SOL_CONTRACT_FAILS && sol_parser_at_fails_guard(parser)) {
+            error = sol_parser_expression(parser, 1);
+            if (error == SOL_AST_NONE) {
+                parser->contract_context = previous_context;
+                return false;
+            }
+            line_end = parser->tree->expressions[error].span.end;
+            conditioned = sol_parser_expect(parser, SOL_TOKEN_WHEN,
+                "expected 'when' and a condition after the error of a fails line");
+            if (!conditioned) {
+                parser->contract_context = previous_context;
+                return false;
+            }
+        } else if (kind == SOL_CONTRACT_FAILS) {
             pattern = sol_parser_pattern(parser);
             if (pattern == SOL_AST_NONE) {
                 parser->contract_context = previous_context;
                 return false;
             }
             line_end = parser->tree->patterns[pattern].span.end;
-            conditioned = sol_parser_match(parser, SOL_TOKEN_WHEN);
         }
         SolExprId expression = conditioned ? sol_parser_expression(parser, 1) : SOL_AST_NONE;
         if (conditioned && expression == SOL_AST_NONE) {
@@ -2554,6 +2648,7 @@ static bool sol_parser_contract_clause(
                 .span = {.start = first.span.start, .end = line_end},
                 .expression = expression,
                 .pattern = pattern,
+                .error = error,
                 .next = SOL_AST_NONE,
                 .owner_clause = clause,
             }
@@ -3302,6 +3397,7 @@ static bool sol_parser_type_declaration(
             parser,
             (SolContractCondition){
                 .pattern = SOL_AST_NONE,
+                .error = SOL_AST_NONE,
                 .span = parser->tree->expressions[predicate].span,
                 .expression = predicate,
                 .next = SOL_AST_NONE,

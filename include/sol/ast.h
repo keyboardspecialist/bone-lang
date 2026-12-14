@@ -276,6 +276,11 @@ typedef struct {
     SolSpan name;
     SolPatternBindingId first_binding;
     bool bool_value;
+    /* A `recover` arm may name a type in full: `name: Type` is a
+       SOL_PATTERN_BINDING and `()` a SOL_PATTERN_WILDCARD with has_type set
+       and type_id the written type. type_id is meaningful only then. */
+    bool has_type;
+    SolTypeId type_id;
 } SolPattern;
 
 typedef struct {
@@ -328,13 +333,21 @@ typedef struct {
     size_t owner;
 } SolContractClause;
 
+/*
+ * One line of a contract clause. A `fails` clause has two kinds of line:
+ *   - a guard, `<error> when <condition>`: `error` and `expression` are set
+ *     and `pattern` is SOL_AST_NONE;
+ *   - an error pattern: `pattern` is set, `error` and `expression` are
+ *     SOL_AST_NONE.
+ */
 typedef struct {
     SolSpan span;
-    /* The predicate; for a `fails` line the `when` condition, or SOL_AST_NONE
-       when the line has none. */
+    /* The predicate; for a `fails` guard line its `when` condition. */
     SolExprId expression;
-    /* The error pattern of a `fails` line; SOL_AST_NONE in other clauses. */
+    /* The error pattern of a `fails` line without `when`; else SOL_AST_NONE. */
     SolPatternId pattern;
+    /* The error expression of a `fails` guard line; else SOL_AST_NONE. */
+    SolExprId error;
     SolContractConditionId next;
     SolContractClauseId owner_clause;
 } SolContractCondition;

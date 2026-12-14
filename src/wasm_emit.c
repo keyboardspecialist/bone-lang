@@ -438,7 +438,6 @@ static void emit_unit(SolWasmEmitter *emitter, size_t index) {
     if (slots > emitter->frame_slots) emitter->frame_slots = slots;
 done:
     free(parameter_types);
-    free(function.fails_held);
     free(function.snapshot_slots);
     free(function.local_slots);
 }

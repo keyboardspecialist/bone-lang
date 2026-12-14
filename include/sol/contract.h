@@ -28,8 +28,14 @@ typedef struct {
     /* The condition; SOL_AST_NONE for a `fails` line without `when`. */
     SolExprId predicate;
     SolType predicate_type;
-    /* The error pattern of a `fails` line; SOL_AST_NONE for other clauses. */
+    /* The error pattern of a `fails` line without `when`; else SOL_AST_NONE. */
     SolPatternId pattern;
+    /* The error of a `fails` guard line, `<error> when <condition>`: the
+       function fails with it on entry when the condition holds. SOL_AST_NONE
+       for every other line. */
+    SolExprId error;
+    /* The whole line. */
+    SolSpan span;
     SolResultBinding result;
     SolSnapshotId first_snapshot;
     size_t snapshot_count;

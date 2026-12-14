@@ -1084,7 +1084,8 @@ static SolWasmExpr lower_match(SolWasmFunction *function, const SolIrExpression 
 
 /*
  * `try call recover { arms }`. A call that returns is the value of the whole
- * expression. One that fails branches out with the failure pending: it is
+ * expression, or goes to the arm that takes the call's result when the block
+ * has one. A call that fails branches out with the failure pending: it is
  * taken off, and the arms for its error type are tried in order as in
  * `match`, with the error value as the subject. An error no arm is for is
  * made pending again and ends this function as well.
@@ -1097,6 +1098,7 @@ static SolWasmExpr lower_try(SolWasmFunction *function, const SolIrExpression *e
     char caught[24];
     label(function, "try", done, sizeof(done));
     label(function, "caught", caught, sizeof(caught));
+    SolIrArmId success = expression->as.try_expr.success;
     function->try_call = true;
     function->try_label = arms.count == 0 ? NULL : caught;
     SolWasmExpr call = lower_expression(function, expression->as.try_expr.call);
@@ -1105,7 +1107,27 @@ static SolWasmExpr lower_try(SolWasmFunction *function, const SolIrExpression *e
     if (arms.count == 0) return call;
 
     SolWasmExprList list = {0};
-    SolWasmExpr returned = BinaryenBreak(module, done, NULL, call);
+    SolWasmExpr returned;
+    if (success == SOL_IR_NONE) {
+        returned = BinaryenBreak(module, done, NULL, call);
+    } else {
+        /* The arm for the call's result: its pattern binds the value or
+           ignores it, and its body is the value of the expression. A failure
+           of the call has already branched to `caught`. */
+        const SolIrArm *arm = &ir->arms[success];
+        SolWasmExprList taken = {0};
+        SolWasmExprList bindings = {0};
+        BinaryenIndex value = new_local(function);
+        push(function, &taken, set(function, value, call));
+        lower_pattern(function, arm->pattern, value, caught, &taken, &bindings);
+        for (size_t binding = 0; binding < bindings.count; ++binding) {
+            push(function, &taken, bindings.items[binding]);
+        }
+        sol_wasm_list_free(&bindings);
+        push(function, &taken, BinaryenBreak(module, done, NULL,
+            lower_expression(function, arm->body)));
+        returned = sequence(function, &taken, BinaryenTypeUnreachable());
+    }
     push(function, &list, BinaryenBlock(module, caught, &returned, 1, BinaryenTypeNone()));
     BinaryenIndex tag = new_local(function);
     BinaryenIndex subject = new_local(function);
@@ -1114,6 +1136,7 @@ static SolWasmExpr lower_try(SolWasmFunction *function, const SolIrExpression *e
         BinaryenGlobalGet(module, SOL_WASM_GLOBAL_PENDING_VALUE, I64)));
     push(function, &list, set_pending(function, constant(function, 0)));
     for (size_t index = 0; index < arms.count; ++index) {
+        if (ir->arm_ids[arms.offset + index] == success) continue;
         const SolIrArm *arm = &ir->arms[ir->arm_ids[arms.offset + index]];
         const SolIrPattern *pattern = &ir->patterns[arm->pattern];
         char miss[24];
@@ -1149,24 +1172,30 @@ static SolWasmExpr lower_try(SolWasmFunction *function, const SolIrExpression *e
     return block;
 }
 
-/* `fail error`: makes the error the pending failure and ends the function. */
-static SolWasmExpr lower_fail(SolWasmFunction *function, const SolIrStatement *statement) {
+/* Makes the value of the expression `error` the pending failure, raised at
+   `span`. What leaves the function afterwards is the caller's to add. */
+static void raise_failure(SolWasmFunction *function, SolWasmExprList *list,
+    SolIrExpressionId error, SolSpan span) {
     BinaryenModuleRef module = module_of(function);
     SolWasmEmitter *emitter = function->emitter;
-    SolWasmExprList list = {0};
-    BinaryenIndex error = new_local(function);
+    BinaryenIndex value = new_local(function);
     /* Evaluating the error may itself raise and recover from failures. */
-    push(function, &list, set(function, error,
-        lower_expression(function, statement->expression)));
-    push(function, &list, BinaryenGlobalSet(module, SOL_WASM_GLOBAL_PENDING_VALUE,
-        get(function, error)));
-    push(function, &list, BinaryenGlobalSet(module, SOL_WASM_GLOBAL_PENDING_START,
-        sol_wasm_offset(emitter, statement->span.start)));
-    push(function, &list, BinaryenGlobalSet(module, SOL_WASM_GLOBAL_PENDING_END,
-        sol_wasm_offset(emitter, statement->span.end)));
-    push(function, &list, set_pending(function, constant(function,
+    push(function, list, set(function, value, lower_expression(function, error)));
+    push(function, list, BinaryenGlobalSet(module, SOL_WASM_GLOBAL_PENDING_VALUE,
+        get(function, value)));
+    push(function, list, BinaryenGlobalSet(module, SOL_WASM_GLOBAL_PENDING_START,
+        sol_wasm_offset(emitter, span.start)));
+    push(function, list, BinaryenGlobalSet(module, SOL_WASM_GLOBAL_PENDING_END,
+        sol_wasm_offset(emitter, span.end)));
+    push(function, list, set_pending(function, constant(function,
         sol_wasm_error_tag(emitter, concrete(function,
-            emitter->ir->expressions[statement->expression].type, statement->span)))));
+            emitter->ir->expressions[error].type, span)))));
+}
+
+/* `fail error`: makes the error the pending failure and ends the function. */
+static SolWasmExpr lower_fail(SolWasmFunction *function, const SolIrStatement *statement) {
+    SolWasmExprList list = {0};
+    raise_failure(function, &list, statement->expression, statement->span);
     push(function, &list, leave_failed(function));
     return sequence(function, &list, BinaryenTypeUnreachable());
 }
@@ -1395,10 +1424,18 @@ static bool fails_line(const SolWasmFunction *function, const SolIrObligation *o
     return obligation->kind == SOL_CONTRACT_FAILS && contract_owned(function, obligation);
 }
 
-/* requires, then the `fails` conditions, then the old(...) snapshots the
-   ensures clauses read. */
-static void lower_preconditions(SolWasmFunction *function, SolWasmExprList *list) {
+/*
+ * requires, then the `fails` guards, then the old(...) snapshots the ensures
+ * clauses read. The guards are tried in written order: the first whose
+ * condition holds makes the error of its line the pending failure and leaves
+ * through `guarded`, so no later condition and no snapshot is evaluated and
+ * the body does not run. `guarded` is a branch out of a function body, or a
+ * return from a dispatch unit, which has entered no call depth of its own.
+ */
+static void lower_preconditions(SolWasmFunction *function, SolWasmExprList *list,
+    bool body) {
     const SolIr *ir = function->emitter->ir;
+    BinaryenModuleRef module = module_of(function);
     for (size_t index = 0; index < ir->obligation_count; ++index) {
         const SolIrObligation *obligation = &ir->obligations[index];
         if (obligation->kind == SOL_CONTRACT_REQUIRES && contract_owned(function, obligation)) {
@@ -1406,23 +1443,19 @@ static void lower_preconditions(SolWasmFunction *function, SolWasmExprList *list
                 SOL_INTERPRETER_REQUIRE_VIOLATION, "requires contract was not satisfied"));
         }
     }
-    /* Whether each condition holds is decided here, on entry, and kept. */
     for (size_t index = 0; index < ir->obligation_count; ++index) {
         const SolIrObligation *obligation = &ir->obligations[index];
-        if (!fails_line(function, obligation) || obligation->predicate == SOL_IR_NONE) continue;
-        if (function->fails_held == NULL) {
-            function->fails_held = malloc(ir->obligation_count * sizeof(*function->fails_held));
-            if (function->fails_held == NULL) {
-                push(function, list, sol_wasm_internal_error(function->emitter, "out of memory"));
-                return;
-            }
-            for (size_t slot = 0; slot < ir->obligation_count; ++slot) {
-                function->fails_held[slot] = SOL_WASM_NO_LOCAL;
-            }
-        }
-        function->fails_held[index] = new_local(function);
-        push(function, list, set(function, function->fails_held[index],
-            lower_expression(function, obligation->predicate)));
+        if (!fails_line(function, obligation) || obligation->error == SOL_IR_NONE) continue;
+        SolWasmExpr condition = truthy(function,
+            lower_expression(function, obligation->predicate));
+        SolWasmExprList raised = {0};
+        raise_failure(function, &raised, obligation->error, obligation->span);
+        if (body) function->guarded = true;
+        push(function, &raised, body
+            ? BinaryenBreak(module, SOL_WASM_GUARDED_LABEL, NULL, NULL)
+            : BinaryenReturn(module, constant(function, 0)));
+        push(function, list, BinaryenIf(module, condition,
+            sequence(function, &raised, BinaryenTypeUnreachable()), NULL));
     }
     for (size_t index = 0; index < ir->snapshot_count; ++index) {
         const SolIrSnapshot *snapshot = &ir->snapshots[index];
@@ -1435,7 +1468,7 @@ static void lower_preconditions(SolWasmFunction *function, SolWasmExprList *list
     }
 }
 
-/* ensures, then: no `fails` condition may have held, as the callable returned. */
+/* ensures, on every normal return. */
 static void lower_postconditions(SolWasmFunction *function, SolWasmExprList *list,
     BinaryenIndex result) {
     const SolIr *ir = function->emitter->ir;
@@ -1446,36 +1479,28 @@ static void lower_postconditions(SolWasmFunction *function, SolWasmExprList *lis
         }
     }
     function->contract_result = SOL_WASM_NO_LOCAL;
-    for (size_t index = 0; index < ir->obligation_count; ++index) {
-        const SolIrObligation *obligation = &ir->obligations[index];
-        if (!fails_line(function, obligation) || function->fails_held == NULL
-            || function->fails_held[index] == SOL_WASM_NO_LOCAL) continue;
-        push(function, list, BinaryenIf(module_of(function),
-            truthy(function, get(function, function->fails_held[index])),
-            fail(function, SOL_INTERPRETER_FAILS_VIOLATION,
-                ir->expressions[obligation->predicate].span,
-                "fails contract was not satisfied: the function returned although "
-                "this condition held on entry"),
-            NULL));
-    }
 }
 
 /*
- * The callable failed: when it has a `fails` clause, the pending error must
- * match one of its lines, and the condition of every line it matches must
- * have held on entry. The names a line's pattern binds are never read.
+ * The body of the callable failed: when the callable has a `fails` clause,
+ * the pending error must match one of its error patterns, the lines without
+ * `when`. The names a pattern binds are never read. A guard's own failure
+ * does not come here.
  */
 static void lower_failure_conditions(SolWasmFunction *function, SolWasmExprList *list) {
     const SolIr *ir = function->emitter->ir;
     BinaryenModuleRef module = module_of(function);
     BinaryenIndex matched = SOL_WASM_NO_LOCAL;
     BinaryenIndex subject = SOL_WASM_NO_LOCAL;
+    bool described = false;
     for (size_t index = 0; index < ir->obligation_count; ++index) {
         const SolIrObligation *obligation = &ir->obligations[index];
         if (!fails_line(function, obligation)) continue;
+        described = true;
+        if (obligation->error != SOL_IR_NONE) continue;
         if (obligation->pattern >= ir->pattern_count) {
             push(function, list, sol_wasm_internal_error(function->emitter,
-                "a fails line has no pattern"));
+                "a fails line has neither an error nor a pattern"));
             continue;
         }
         if (matched == SOL_WASM_NO_LOCAL) {
@@ -1497,29 +1522,16 @@ static void lower_failure_conditions(SolWasmFunction *function, SolWasmExprList 
         lower_pattern(function, obligation->pattern, subject, miss, &tests, &bindings);
         sol_wasm_list_free(&bindings);
         push(function, &tests, set(function, matched, constant(function, 1)));
-        if (obligation->predicate != SOL_IR_NONE) {
-            bool known = function->fails_held != NULL
-                && function->fails_held[index] != SOL_WASM_NO_LOCAL;
-            push(function, &tests, !known
-                ? sol_wasm_internal_error(function->emitter,
-                    "a fails condition was not evaluated on entry")
-                : BinaryenIf(module,
-                    negated(function, truthy(function,
-                        get(function, function->fails_held[index]))),
-                    fail(function, SOL_INTERPRETER_FAILS_VIOLATION,
-                        ir->expressions[obligation->predicate].span,
-                        "fails contract was not satisfied: the function failed with this "
-                        "error although its condition did not hold on entry"),
-                    NULL));
-        }
         SolWasmExpr line = BinaryenBlock(module, miss, tests.items,
             (BinaryenIndex)tests.count, BinaryenTypeNone());
         sol_wasm_list_free(&tests);
         push(function, list, line);
     }
-    if (matched == SOL_WASM_NO_LOCAL) return;
+    if (!described) return;
+    /* With only guards in the clause the body may not fail at all. */
     push(function, list, BinaryenIf(module,
-        negated(function, truthy(function, get(function, matched))),
+        matched == SOL_WASM_NO_LOCAL ? sol_wasm_i32(function->emitter, 1)
+            : negated(function, truthy(function, get(function, matched))),
         sol_wasm_fail_at(function->emitter, SOL_INTERPRETER_FAILS_VIOLATION,
             BinaryenGlobalGet(module, SOL_WASM_GLOBAL_PENDING_START, BinaryenTypeInt32()),
             BinaryenGlobalGet(module, SOL_WASM_GLOBAL_PENDING_END, BinaryenTypeInt32()),
@@ -1577,14 +1589,16 @@ static void bind_frame(SolWasmFunction *function, SolWasmExprList *list) {
 }
 
 /*
- * requires -> fails conditions -> old(...) snapshots -> body -> ensures ->
+ * requires -> fails guards -> old(...) snapshots -> body -> ensures ->
  * inout write-back -> result, as invoke() orders them. `return` leaves the
  * body by branching to its block, so every normal exit runs the
  * postconditions.
  *
- * A failure leaves by branching past all of that instead: the `fails` lines
- * are checked against the pending error, nothing is written back, and the
- * function returns a value its caller ignores, with the failure still pending.
+ * A failure leaves by branching past all of that instead: what the body
+ * failed with is checked against the error patterns of the `fails` clause,
+ * nothing is written back, and the function returns a value its caller
+ * ignores, with the failure still pending. A guard that held on entry leaves
+ * the same way, past that check as well.
  *
  * The interpreter checks contracts against a copy of the arguments taken on
  * entry, refreshed for `inout` parameters after the body. So an ensures clause
@@ -1618,7 +1632,7 @@ SolWasmExpr sol_wasm_lower_function(SolWasmFunction *function) {
         push(function, &list, set(function, entry_values[index],
             get(function, (BinaryenIndex)index)));
     }
-    lower_preconditions(function, &list);
+    lower_preconditions(function, &list, true);
 
     BinaryenIndex result = new_local(function);
     SolWasmExpr body = lower_expression(function, callable->body);
@@ -1639,13 +1653,21 @@ SolWasmExpr sol_wasm_lower_function(SolWasmFunction *function) {
     /* Leave the call depth this function's caller entered. */
     push(function, &list, leave_depth(function));
     free(entry_values);
-    if (function->fails) {
+    if (function->fails || function->guarded) {
         push(function, &list, BinaryenReturn(module, get(function, result)));
-        SolWasmExpr returned = BinaryenBlock(module, SOL_WASM_FAILED_LABEL, list.items,
-            (BinaryenIndex)list.count, BinaryenTypeNone());
-        sol_wasm_list_free(&list);
-        push(function, &list, returned);
-        lower_failure_conditions(function, &list);
+        if (function->fails) {
+            SolWasmExpr returned = BinaryenBlock(module, SOL_WASM_FAILED_LABEL, list.items,
+                (BinaryenIndex)list.count, BinaryenTypeNone());
+            sol_wasm_list_free(&list);
+            push(function, &list, returned);
+            lower_failure_conditions(function, &list);
+        }
+        if (function->guarded) {
+            SolWasmExpr checked = BinaryenBlock(module, SOL_WASM_GUARDED_LABEL, list.items,
+                (BinaryenIndex)list.count, BinaryenTypeNone());
+            sol_wasm_list_free(&list);
+            push(function, &list, checked);
+        }
         push(function, &list, leave_depth(function));
         push(function, &list, constant(function, 0));
     } else {
@@ -1725,7 +1747,7 @@ static SolWasmExpr lower_handled(SolWasmFunction *function, BinaryenIndex node) 
     SolWasmExprList list = {0};
     BinaryenIndex installed = new_local(function);
     BinaryenIndex result = new_local(function);
-    lower_preconditions(function, &list);
+    lower_preconditions(function, &list, false);
     push(function, &list, set(function, installed, handler_list(function)));
     push(function, &list, set_handler_list(function,
         load(function, get(function, node), HANDLER_OUTER)));
@@ -1749,7 +1771,7 @@ static SolWasmExpr lower_host_operation(SolWasmFunction *function, BinaryenIndex
             "bodyless capability operations do not support inout writeback"));
         return sequence(function, &list, BinaryenTypeUnreachable());
     }
-    lower_preconditions(function, &list);
+    lower_preconditions(function, &list, false);
     /* A failing host call has no code of its own to say where it was made. */
     push(function, &list, BinaryenGlobalSet(module, SOL_WASM_EXPORT_FAILURE_SPAN_START,
         span_parameter(function, 0)));

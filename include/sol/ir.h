@@ -313,10 +313,17 @@ typedef struct {
         } if_expr;
         struct { SolIrExpressionId scrutinee; SolIrSlice arms; } match_expr;
         struct { SolIrSlice statements; SolIrSlice cleanup; } block;
-        /* `try call [recover { arms }]`. An arm applies to a failure whose
-           error has exactly the type of the arm's pattern and matches it; a
-           failure no arm applies to propagates. */
-        struct { SolIrExpressionId call; SolIrSlice arms; } try_expr;
+        /* `try call [recover { arms }]`. `success` is the arm among `arms`
+           that takes the result of a call that returned, or SOL_IR_NONE:
+           then the value of that call is the value of the expression. Every
+           other arm applies to a failure whose error has exactly the type of
+           the arm's pattern and matches it; a failure no arm applies to
+           propagates. */
+        struct {
+            SolIrExpressionId call;
+            SolIrSlice arms;
+            SolIrArmId success;
+        } try_expr;
         struct {
             char *effect_name;
             SolIrExpressionId authority;
@@ -399,9 +406,16 @@ typedef struct {
     SolContractClauseKind kind;
     /* SOL_IR_NONE for a `fails` line without `when`. */
     SolIrExpressionId predicate;
-    /* The error pattern of a `fails` line (its type is the error type the
-       line is about); SOL_IR_NONE for requires and ensures. */
+    /* The error pattern of a `fails` line without `when` (its type is the
+       error type the line is about); SOL_IR_NONE for every other line. */
     SolIrPatternId pattern;
+    /* The error of a `fails` guard line, `<error> when <predicate>`: on
+       entry, after `requires`, the guards are tried in order and the first
+       whose predicate holds makes the callable fail with its error before
+       the body runs. SOL_IR_NONE for every other line. */
+    SolIrExpressionId error;
+    /* The whole line: where a guard's failure is located. */
+    SolSpan span;
     bool result_available;
     SolIrTypeId result_type;
     SolIrSlice snapshots;

@@ -449,6 +449,11 @@ static void sol_inspection_syntax(SolInspector *inspector) {
         if (pattern->kind == SOL_PATTERN_BOOL) {
             sol_inspection_text(out, pattern->bool_value ? "true" : "false");
         } else sol_inspection_text(out, "null");
+        /* The type a recover arm names in full: `name: Type` or `()`. */
+        sol_inspection_text(out, ",\"type\":");
+        if (pattern->has_type) {
+            sol_inspection_format(out, "\"syntax-type:%zu\"", pattern->type_id);
+        } else sol_inspection_text(out, "null");
         sol_inspection_text(out, ",\"children\":[");
         SolPatternBindingId child = pattern->first_binding;
         size_t emitted = 0;
@@ -1033,6 +1038,10 @@ static void sol_inspection_contracts(SolInspector *inspector) {
         else sol_inspection_format(out, "\"expr:%zu\"", obligation->predicate);
         sol_inspection_text(out, ",\"predicateType\":");
         sol_inspection_type(inspector, obligation->predicate_type);
+        /* The error of a `fails` guard line. */
+        sol_inspection_text(out, ",\"error\":");
+        if (obligation->error == SOL_AST_NONE) sol_inspection_text(out, "null");
+        else sol_inspection_format(out, "\"expr:%zu\"", obligation->error);
         sol_inspection_text(out, ",\"resultType\":");
         if (obligation->result.available) sol_inspection_type(inspector, obligation->result.type);
         else sol_inspection_text(out, "null");
@@ -1853,7 +1862,13 @@ static bool sol_inspection_preflight(SolInspector *inspector) {
             = &syntax->contract_clauses[condition->owner_clause];
         if (entry->owner_kind != clause->owner_kind || entry->owner != clause->owner
             || entry->kind != clause->kind
-            || entry->predicate != condition->expression) return false;
+            || entry->predicate != condition->expression
+            || entry->error != condition->error
+            || entry->pattern != condition->pattern
+            || (entry->error != SOL_AST_NONE
+                && (entry->kind != SOL_CONTRACT_FAILS
+                    || entry->error >= syntax->expression_count
+                    || entry->predicate == SOL_AST_NONE))) return false;
     }
     for (size_t index = 0; index < contracts->snapshot_count; ++index) {
         const SolSnapshot *entry = &contracts->snapshots[index];

@@ -436,7 +436,8 @@ static bool sol_structure_statements(
 static bool sol_structure_pattern(
     SolStructureValidator *validator,
     SolPatternId pattern_id,
-    size_t depth
+    size_t depth,
+    bool typed
 ) {
     if (pattern_id >= validator->tree->pattern_count || depth >= 64
         || validator->patterns[pattern_id]) return false;
@@ -445,6 +446,16 @@ static bool sol_structure_pattern(
     if ((int)pattern->kind < 0 || pattern->kind > SOL_PATTERN_TUPLE
         || !sol_structure_name_valid(validator, pattern->span)
         || (pattern->kind != SOL_PATTERN_BOOL && pattern->bool_value)) return false;
+    /* Only the top-level pattern of a recover arm names a type in full. */
+    if (pattern->has_type
+        && (depth != 0 || !typed
+            || (pattern->kind != SOL_PATTERN_BINDING
+                && pattern->kind != SOL_PATTERN_WILDCARD)
+            || pattern->type_id >= validator->tree->type_count
+            || validator->tree->types[pattern->type_id].span.end != pattern->span.end
+            || validator->tree->types[pattern->type_id].span.start
+                < (pattern->kind == SOL_PATTERN_BINDING
+                    ? pattern->name.end : pattern->span.start))) return false;
     bool named = pattern->kind == SOL_PATTERN_VARIANT
         || pattern->kind == SOL_PATTERN_BINDING
         || pattern->kind == SOL_PATTERN_RECORD;
@@ -475,7 +486,9 @@ static bool sol_structure_pattern(
             || current->pattern >= validator->tree->pattern_count
             || validator->tree->patterns[current->pattern].span.start < previous_end
             || validator->tree->patterns[current->pattern].span.end > pattern->span.end
-            || !sol_structure_pattern(validator, current->pattern, depth + 1)) return false;
+            || !sol_structure_pattern(validator, current->pattern, depth + 1, false)) {
+            return false;
+        }
         previous_end = validator->tree->patterns[current->pattern].span.end;
         ++child_count;
         binding = current->next;
@@ -488,14 +501,15 @@ static bool sol_structure_arms(
     SolStructureValidator *validator,
     SolMatchArmId arm,
     SolExpressionContext context,
-    size_t depth
+    size_t depth,
+    bool recover
 ) {
     while (arm != SOL_AST_NONE) {
         if (arm >= validator->tree->match_arm_count || validator->arms[arm]) return false;
         validator->arms[arm] = 1;
         const SolMatchArm *current = &validator->tree->match_arms[arm];
         if (!sol_structure_span_valid(validator, current->span)
-            || !sol_structure_pattern(validator, current->pattern, 0)
+            || !sol_structure_pattern(validator, current->pattern, 0, recover)
             || validator->tree->patterns[current->pattern].span.start
                 != current->span.start
             || current->value >= validator->tree->expression_count
@@ -669,7 +683,8 @@ static bool sol_structure_expression(
                     validator,
                     expression->as.match_expr.first_arm,
                     context,
-                    depth + 1
+                    depth + 1,
+                    false
                 );
             break;
         case SOL_EXPR_BLOCK:
@@ -698,7 +713,8 @@ static bool sol_structure_expression(
                     validator,
                     expression->as.try_expr.first_arm,
                     context,
-                    depth + 1
+                    depth + 1,
+                    true
                 );
             break;
         case SOL_EXPR_HANDLE:
@@ -782,17 +798,33 @@ static bool sol_structure_clause_list(
                 || !sol_structure_span_valid(validator, entry->span)) {
                 return false;
             }
-            if (current->kind == SOL_CONTRACT_FAILS) {
-                /* An error pattern, then an optional `when` condition. */
-                if (!sol_structure_pattern(validator, entry->pattern, 0)
-                    || validator->tree->patterns[entry->pattern].span.start
+            if (current->kind == SOL_CONTRACT_FAILS && entry->error != SOL_AST_NONE) {
+                /* A guard: an error expression, `when`, and a condition. */
+                if (entry->pattern != SOL_AST_NONE
+                    || entry->error >= validator->tree->expression_count
+                    || entry->expression >= validator->tree->expression_count
+                    || validator->tree->expressions[entry->error].span.start
                         != entry->span.start
-                    || (entry->expression != SOL_AST_NONE
-                        && !sol_structure_expression(
-                            validator, entry->expression, context, 0))) {
+                    || validator->tree->expressions[entry->error].span.end
+                        > validator->tree->expressions[entry->expression].span.start
+                    || validator->tree->expressions[entry->expression].span.end
+                        != entry->span.end
+                    || !sol_structure_expression(validator, entry->error, context, 0)
+                    || !sol_structure_expression(
+                        validator, entry->expression, context, 0)) {
                     return false;
                 }
-            } else if (entry->pattern != SOL_AST_NONE
+            } else if (current->kind == SOL_CONTRACT_FAILS) {
+                /* An error pattern for what the body may fail with. */
+                if (entry->expression != SOL_AST_NONE
+                    || !sol_structure_pattern(validator, entry->pattern, 0, false)
+                    || validator->tree->patterns[entry->pattern].span.start
+                        != entry->span.start
+                    || validator->tree->patterns[entry->pattern].span.end
+                        != entry->span.end) {
+                    return false;
+                }
+            } else if (entry->pattern != SOL_AST_NONE || entry->error != SOL_AST_NONE
                 || !sol_structure_expression(
                     validator,
                     entry->expression,

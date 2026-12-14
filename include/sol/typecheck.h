@@ -211,6 +211,10 @@ typedef struct {
        `fails` line that names a whole error type rather than a variant. */
     bool *pattern_type_tests;
     size_t pattern_type_test_count;
+    /* Indexed by SolPatternId: the top-level pattern of the recover arm that
+       names the result type of its call and so takes a call that returned. */
+    bool *pattern_results;
+    size_t pattern_result_count;
 } SolTypeTable;
 
 /* The error types in a set; false when the set is out of range. */

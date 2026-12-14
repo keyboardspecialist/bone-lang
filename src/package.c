@@ -678,6 +678,9 @@ static void sol_package_relocate_arenas(SolSyntaxTree *tree, SolArenaOffsets o, 
         tree->patterns[i].first_binding = sol_relocate_id(
             tree->patterns[i].first_binding, o.pattern_bindings
         );
+        if (tree->patterns[i].has_type) {
+            tree->patterns[i].type_id = sol_relocate_id(tree->patterns[i].type_id, o.types);
+        }
     }
     for (size_t i = o.pattern_bindings; i < tree->pattern_binding_count; ++i) {
         tree->pattern_bindings[i].pattern = sol_relocate_id(
@@ -733,6 +736,9 @@ static void sol_package_relocate_arenas(SolSyntaxTree *tree, SolArenaOffsets o, 
         );
         tree->contract_conditions[i].pattern = sol_relocate_id(
             tree->contract_conditions[i].pattern, o.patterns
+        );
+        tree->contract_conditions[i].error = sol_relocate_id(
+            tree->contract_conditions[i].error, o.expressions
         );
         tree->contract_conditions[i].next = sol_relocate_id(
             tree->contract_conditions[i].next, o.contract_conditions

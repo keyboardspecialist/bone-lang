@@ -787,7 +787,8 @@ static bool sol_resolver_validate(SolResolver *resolver) {
             || !sol_span_valid(resolver->source, pattern->span)
             || !sol_span_valid(resolver->source, pattern->name)
             || (pattern->first_binding != SOL_AST_NONE
-                && pattern->first_binding >= syntax->pattern_binding_count)) {
+                && pattern->first_binding >= syntax->pattern_binding_count)
+            || (pattern->has_type && pattern->type_id >= syntax->type_count)) {
             sol_resolver_malformed(resolver);
             return false;
         }
@@ -2342,15 +2343,18 @@ static void sol_resolver_contracts(
             sol_resolver_bind_parameters(resolver, first_parameter);
             const SolContractCondition *condition
                 = &resolver->syntax->contract_conditions[condition_id];
-            if (clause->kind == SOL_CONTRACT_FAILS) {
-                /* The names a `fails` pattern binds describe the error; its
-                   condition is evaluated on entry, before any error exists,
-                   so they are not in scope there. */
+            if (clause->kind == SOL_CONTRACT_FAILS && condition->pattern != SOL_AST_NONE) {
+                /* The names an error pattern binds are never read: the line
+                   only says what the body may fail with. */
                 size_t binding_mark = resolver->binding_count;
                 ++resolver->scope_depth;
                 sol_resolver_pattern_bindings(resolver, condition->pattern, 0);
                 resolver->binding_count = binding_mark;
                 --resolver->scope_depth;
+            }
+            /* A guard's error and condition both read the entry state. */
+            if (condition->error != SOL_AST_NONE) {
+                sol_resolver_expression(resolver, condition->error);
             }
             if (condition->expression != SOL_AST_NONE) {
                 sol_resolver_expression(resolver, condition->expression);

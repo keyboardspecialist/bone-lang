@@ -2039,10 +2039,12 @@ static bool sol_effect_build_expression_owners(SolEffectChecker *checker) {
     size_t declared_roots = checker->syntax->item_count
         + checker->syntax->capability_member_count
         + checker->syntax->trait_method_count;
-    if (declared_roots > SIZE_MAX - checker->syntax->contract_condition_count) {
+    /* Two roots for each contract line: its predicate and, for a `fails`
+       guard line, its error. */
+    if (checker->syntax->contract_condition_count > (SIZE_MAX - declared_roots) / 2) {
         return false;
     }
-    declared_roots += checker->syntax->contract_condition_count;
+    declared_roots += 2 * checker->syntax->contract_condition_count;
     if (declared_roots > SIZE_MAX - count) return false;
     checker->expression_owners = malloc(count * sizeof(*checker->expression_owners));
     unsigned char *states = calloc(count, sizeof(*states));
@@ -2111,20 +2113,20 @@ static bool sol_effect_build_expression_owners(SolEffectChecker *checker) {
             owner = method->owner_item;
             root_expression = method->body;
         } else if (root < declared_roots) {
+            size_t slot = root - checker->syntax->item_count
+                - checker->syntax->capability_member_count
+                - checker->syntax->trait_method_count;
             const SolContractCondition *condition
-                = &checker->syntax->contract_conditions[
-                    root - checker->syntax->item_count
-                        - checker->syntax->capability_member_count
-                        - checker->syntax->trait_method_count
-                ];
+                = &checker->syntax->contract_conditions[slot / 2];
             const SolContractClause *clause
                 = &checker->syntax->contract_clauses[condition->owner_clause];
             owner = clause->owner_kind == SOL_CONTRACT_OWNER_CAPABILITY_MEMBER
                 ? checker->syntax->capability_members[clause->owner].owner_item
                 : clause->owner;
-            /* A `fails` line without `when` has no predicate. */
-            if (condition->expression == SOL_AST_NONE) continue;
-            root_expression = condition->expression;
+            /* Only a `fails` guard line has an error, and only a `fails`
+               line that is an error pattern has no predicate. */
+            root_expression = slot % 2 == 0 ? condition->expression : condition->error;
+            if (root_expression == SOL_AST_NONE) continue;
         } else {
             root_expression = root - declared_roots;
             if (states[root_expression] != 0) continue;

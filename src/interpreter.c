@@ -50,9 +50,6 @@ struct Frame {
     const SolInterpreterValue *contract_self;
     SolInterpreterValue *contract_snapshots;
     bool *contract_snapshot_bound;
-    /* Indexed by obligation: whether the `when` condition of a `fails` line
-       of the callable held on entry. NULL when it has no such line. */
-    bool *contract_fails_held;
 };
 
 struct Handler {
@@ -1100,7 +1097,6 @@ static void frame_release(Interpreter *interpreter, Frame *frame) {
     free_values(frame->contract_snapshots,
         interpreter->request->ir->snapshot_count);
     free(frame->contract_snapshot_bound);
-    free(frame->contract_fails_held);
     free(frame->locals);
     free(frame->bound);
     free(frame->registered);
@@ -1232,62 +1228,60 @@ static bool capture_contract_snapshots(Interpreter *interpreter, Frame *contract
 }
 
 /*
- * `fails` clauses. Each line is an error pattern with an optional condition
- * that is evaluated on entry, in the state `requires` sees:
- *   - a function that fails with an error matching a conditioned line must
- *     have had that condition hold on entry;
- *   - a function any of whose conditions held on entry must not return;
- *   - with a `fails` clause present, every error must match some line.
+ * `fails` clauses have two kinds of line. A guard, `<error> when
+ * <condition>`, is tried on entry, after `requires` and in the state it
+ * sees: the guards are taken in written order and the first whose condition
+ * holds makes the callable fail with its error before the body runs, so no
+ * later condition is evaluated. A line without `when` is an error pattern:
+ * with a `fails` clause present, every error the body fails with must match
+ * one of them.
+ *
+ * Returns false when an evaluation went wrong. Otherwise `*held` tells
+ * whether a guard held, and `*failure` is then the failure it raised.
  */
-static bool evaluate_fails_conditions(Interpreter *interpreter, Frame *contract,
-    SolIrCallableId callable_id) {
+static bool evaluate_guards(Interpreter *interpreter, Frame *contract,
+    SolIrCallableId callable_id, Flow *failure, bool *held) {
     const SolIr *ir = interpreter->request->ir;
+    *held = false;
     for (size_t index = 0; index < ir->obligation_count; ++index) {
         const SolIrObligation *obligation = &ir->obligations[index];
-        if (obligation->kind != SOL_CONTRACT_FAILS
+        if (obligation->kind != SOL_CONTRACT_FAILS || obligation->error == SOL_IR_NONE
             || !contract_owner_matches(ir, obligation, callable_id)) continue;
-        if (contract->contract_fails_held == NULL) {
-            contract->contract_fails_held = calloc(ir->obligation_count,
-                sizeof(*contract->contract_fails_held));
-            if (contract->contract_fails_held == NULL) {
-                diagnostic(interpreter, SOL_INTERPRETER_INTERNAL_INVARIANT,
-                    ir->callables[callable_id].span, "contract allocation failed");
-                return false;
-            }
-        }
-        if (obligation->predicate != SOL_IR_NONE && !evaluate_predicate(interpreter,
-            contract, obligation, NULL, &contract->contract_fails_held[index])) {
+        bool satisfied = false;
+        if (!evaluate_predicate(interpreter, contract, obligation, NULL, &satisfied)) {
             return false;
         }
+        if (!satisfied) continue;
+        Frame *saved = interpreter->frame;
+        contract->contract_obligation = obligation;
+        interpreter->frame = contract;
+        Flow error = evaluate(interpreter, obligation->error);
+        interpreter->frame = saved;
+        contract->contract_obligation = NULL;
+        if (error.kind == FLOW_ERROR) return false;
+        if (error.kind != FLOW_VALUE) {
+            sol_interpreter_value_free(&error.value);
+            diagnostic(interpreter, SOL_INTERPRETER_INVALID_IR,
+                ir->expressions[obligation->error].span,
+                "the error of a fails line did not produce a value");
+            return false;
+        }
+        error.kind = FLOW_FAIL;
+        error.error_type = ir->expressions[obligation->error].type;
+        error.fail_span = obligation->span;
+        error.failed_call = NULL;
+        *failure = error;
+        *held = true;
+        return true;
     }
     return true;
 }
 
-/* The callable completed without failing. */
-static bool check_fails_returned(Interpreter *interpreter, const Frame *contract,
-    SolIrCallableId callable_id) {
-    const SolIr *ir = interpreter->request->ir;
-    for (size_t index = 0;
-        contract->contract_fails_held != NULL && index < ir->obligation_count; ++index) {
-        const SolIrObligation *obligation = &ir->obligations[index];
-        if (obligation->kind != SOL_CONTRACT_FAILS
-            || !contract_owner_matches(ir, obligation, callable_id)
-            || !contract->contract_fails_held[index]) continue;
-        diagnostic(interpreter, SOL_INTERPRETER_FAILS_VIOLATION,
-            ir->expressions[obligation->predicate].span,
-            "fails contract was not satisfied: the function returned although "
-            "this condition held on entry");
-        return false;
-    }
-    return true;
-}
-
-/* The callable failed with the error carried by `failure`. */
-static bool check_fails_failed(Interpreter *interpreter, const Frame *contract,
+/* The body of the callable failed with the error carried by `failure`. */
+static bool check_fails_failed(Interpreter *interpreter,
     SolIrCallableId callable_id, const Flow *failure) {
     const SolIr *ir = interpreter->request->ir;
     bool described = false;
-    bool matched = false;
     for (size_t index = 0; index < ir->obligation_count; ++index) {
         const SolIrObligation *obligation = &ir->obligations[index];
         if (obligation->kind != SOL_CONTRACT_FAILS
@@ -1311,19 +1305,9 @@ static bool check_fails_failed(Interpreter *interpreter, const Frame *contract,
             }
             return false;
         }
-        if (selected == 0) continue;
-        matched = true;
-        if (obligation->predicate != SOL_IR_NONE
-            && (contract->contract_fails_held == NULL
-                || !contract->contract_fails_held[index])) {
-            diagnostic(interpreter, SOL_INTERPRETER_FAILS_VIOLATION,
-                ir->expressions[obligation->predicate].span,
-                "fails contract was not satisfied: the function failed with this "
-                "error although its condition did not hold on entry");
-            return false;
-        }
+        if (selected != 0) return true;
     }
-    if (described && !matched) {
+    if (described) {
         diagnostic(interpreter, SOL_INTERPRETER_FAILS_VIOLATION, failure->fail_span,
             "fails contract was not satisfied: the function failed with an error "
             "that no line of its fails clause allows");
@@ -1446,7 +1430,7 @@ static void free_values(SolInterpreterValue *values, size_t count) {
 static bool prepare_operation_contracts(Interpreter *interpreter,
     SolIrCallableId callable, const SolInterpreterValue *receiver,
     const SolInterpreterValue *arguments, size_t argument_count, SolSpan span,
-    Frame *operation_frame, Frame *contract) {
+    Frame *operation_frame, Frame *contract, Flow *guard, bool *guarded) {
     const SolIr *ir = interpreter->request->ir;
     const SolIrCallable *operation = &ir->callables[callable];
     memset(operation_frame, 0, sizeof(*operation_frame));
@@ -1485,8 +1469,11 @@ static bool prepare_operation_contracts(Interpreter *interpreter,
             bound = evaluate_contract(interpreter, contract, obligation, NULL);
         }
     }
-    if (bound) bound = evaluate_fails_conditions(interpreter, contract, callable);
-    if (bound) bound = capture_contract_snapshots(interpreter, contract, callable);
+    *guarded = false;
+    if (bound) bound = evaluate_guards(interpreter, contract, callable, guard, guarded);
+    if (bound && !*guarded) {
+        bound = capture_contract_snapshots(interpreter, contract, callable);
+    }
     if (bound) return true;
     if (contract_ready) frame_release(interpreter, contract);
     interpreter->frame = operation_frame->parent;
@@ -1527,9 +1514,16 @@ static Flow invoke_operation(Interpreter *interpreter,
             && effect) {
             Frame source_frame;
             Frame source_contract;
+            Flow guard = error;
+            bool guarded = false;
             if (!prepare_operation_contracts(interpreter, callable,
                 receiver, arguments, argument_count, span,
-                &source_frame, &source_contract)) return error;
+                &source_frame, &source_contract, &guard, &guarded)) return error;
+            if (guarded) {
+                release_operation_contracts(interpreter,
+                    &source_frame, &source_contract);
+                return guard;
+            }
             Handler *saved = interpreter->handler;
             interpreter->handler = handler->parent;
             Flow result = invoke_operation(interpreter, &handler->provider,
@@ -1537,14 +1531,13 @@ static Flow invoke_operation(Interpreter *interpreter,
                 argument_writebacks, span);
             interpreter->handler = saved;
             if (result.kind == FLOW_FAIL) {
-                if (!check_fails_failed(interpreter, &source_contract, callable, &result)) {
+                if (!check_fails_failed(interpreter, callable, &result)) {
                     sol_interpreter_value_free(&result.value);
                     result.kind = FLOW_ERROR;
                 }
             } else if (result.kind != FLOW_ERROR
-                && (!check_postconditions(interpreter, &source_contract,
-                        callable, &result.value)
-                    || !check_fails_returned(interpreter, &source_contract, callable))) {
+                && !check_postconditions(interpreter, &source_contract,
+                    callable, &result.value)) {
                 sol_interpreter_value_free(&result.value);
                 result.kind = FLOW_ERROR;
             }
@@ -1567,8 +1560,16 @@ static Flow invoke_operation(Interpreter *interpreter,
     }
     Frame host_frame;
     Frame contract;
+    Flow guard = error;
+    bool guarded = false;
     if (!prepare_operation_contracts(interpreter, callable, receiver,
-        arguments, argument_count, span, &host_frame, &contract)) return error;
+        arguments, argument_count, span, &host_frame, &contract, &guard, &guarded)) {
+        return error;
+    }
+    if (guarded) {
+        release_operation_contracts(interpreter, &host_frame, &contract);
+        return guard;
+    }
     if (interpreter->request->host_operation == NULL) {
         diagnostic(interpreter, SOL_INTERPRETER_UNBOUND_OPERATION, span,
             "capability operation '%s' is unbound", operation->name);
@@ -1609,8 +1610,7 @@ static Flow invoke_operation(Interpreter *interpreter,
         sol_interpreter_value_free(&flow.value);
         goto host_done;
     }
-    if (!check_postconditions(interpreter, &contract, callable, &flow.value)
-        || !check_fails_returned(interpreter, &contract, callable)) {
+    if (!check_postconditions(interpreter, &contract, callable, &flow.value)) {
         sol_interpreter_value_free(&flow.value);
         goto host_done;
     }
@@ -1876,19 +1876,29 @@ static Flow invoke(Interpreter *interpreter, SolIrCallableId callable_id,
                 bound = evaluate_contract(interpreter, &contract, obligation, NULL);
             }
         }
-        if (bound) bound = evaluate_fails_conditions(interpreter, &contract, callable_id);
-        if (bound) bound = capture_contract_snapshots(interpreter, &contract, callable_id);
+    }
+    /* A guard that holds fails the call here: the body does not run and the
+       `old(...)` snapshots, which only `ensures` reads, are not taken. */
+    Flow guard = error;
+    bool guarded = false;
+    if (bound) {
+        bound = evaluate_guards(interpreter, &contract, callable_id, &guard, &guarded);
+    }
+    if (bound && !guarded) {
+        bound = capture_contract_snapshots(interpreter, &contract, callable_id);
     }
     Flow result = error;
-    if (bound && callable->body != SOL_IR_NONE) result = evaluate(interpreter, callable->body);
-    else if (bound) diagnostic(interpreter, SOL_INTERPRETER_UNBOUND_OPERATION, span,
+    if (bound && guarded) result = guard;
+    else if (bound && callable->body != SOL_IR_NONE) {
+        result = evaluate(interpreter, callable->body);
+    } else if (bound) diagnostic(interpreter, SOL_INTERPRETER_UNBOUND_OPERATION, span,
         "bodyless callable '%s' cannot execute directly", callable->name);
     /* A failed call returns no value, checks no postcondition and writes
-       nothing back: its `inout` arguments stay as they were. Only its
-       `fails` clauses speak about it. */
+       nothing back: its `inout` arguments stay as they were. What its body
+       fails with must be an error its `fails` clause allows. */
     bool failed = result.kind == FLOW_FAIL;
-    if (failed && contract_ready
-        && !check_fails_failed(interpreter, &contract, callable_id, &result)) {
+    if (failed && !guarded && contract_ready
+        && !check_fails_failed(interpreter, callable_id, &result)) {
         sol_interpreter_value_free(&result.value);
         result.kind = FLOW_ERROR;
         failed = false;
@@ -1913,8 +1923,7 @@ static Flow invoke(Interpreter *interpreter, SolIrCallableId callable_id,
         result.kind = FLOW_ERROR;
     }
     if (result.kind != FLOW_ERROR && !failed && contract_ready
-        && (!check_postconditions(interpreter, &contract, callable_id, &result.value)
-            || !check_fails_returned(interpreter, &contract, callable_id))) {
+        && !check_postconditions(interpreter, &contract, callable_id, &result.value)) {
         sol_interpreter_value_free(&result.value);
         result.kind = FLOW_ERROR;
     }
@@ -2297,16 +2306,22 @@ static Flow evaluate_call(Interpreter *interpreter,
 /*
  * Runs the first of the arms whose pattern matches `subject` and whose guard,
  * if any, holds, and returns what its body produced. With `subject_type` set
- * only arms whose pattern has exactly that type are considered. `*selected`
- * tells whether an arm ran or the selection itself went wrong; the subject is
- * then released, and otherwise still belongs to the caller.
+ * only arms whose pattern has exactly that type are considered. `success` is
+ * the arm of a `recover` block that takes the result of its call, if it has
+ * one: only that arm is considered when the call `returned`, and it is never
+ * considered for an error. `*selected` tells whether an arm ran or the
+ * selection itself went wrong; the subject is then released, and otherwise
+ * still belongs to the caller.
  */
 static Flow evaluate_arms(Interpreter *interpreter, SolIrSlice arms,
-    SolInterpreterValue *subject, SolIrTypeId subject_type, bool *selected) {
+    SolInterpreterValue *subject, SolIrTypeId subject_type, SolIrArmId success,
+    bool returned, bool *selected) {
     const SolIr *ir = interpreter->request->ir;
     *selected = true;
     for (size_t index = 0; index < arms.count; ++index) {
-        const SolIrArm *arm = &ir->arms[ir->arm_ids[arms.offset + index]];
+        SolIrArmId arm_id = ir->arm_ids[arms.offset + index];
+        const SolIrArm *arm = &ir->arms[arm_id];
+        if ((arm_id == success) != returned) continue;
         if (subject_type != SOL_IR_NONE
             && ir->patterns[arm->pattern].type != subject_type) continue;
         const SolInterpreterValue **leaves = arm->bindings.count == 0 ? NULL
@@ -2890,7 +2905,7 @@ static Flow evaluate(Interpreter *interpreter, SolIrExpressionId expression_id) 
             if (scrutinee.kind != FLOW_VALUE) return scrutinee;
             bool selected = false;
             Flow value = evaluate_arms(interpreter, expression->as.match_expr.arms,
-                &scrutinee.value, SOL_IR_NONE, &selected);
+                &scrutinee.value, SOL_IR_NONE, SOL_IR_NONE, false, &selected);
             if (selected) return value;
             sol_interpreter_value_free(&scrutinee.value);
             diagnostic(interpreter, SOL_INTERPRETER_NO_MATCH, expression->span,
@@ -2898,18 +2913,29 @@ static Flow evaluate(Interpreter *interpreter, SolIrExpressionId expression_id) 
             return flow_new(FLOW_ERROR);
         }
         case SOL_IR_EXPR_TRY: {
-            /* A call that does not fail is the value of the `try`. A failure
-               of the call itself, not of evaluating its operands, goes to the
-               first arm for its error type that matches it, and propagates
-               when there is none. */
+            /* A call that does not fail is the value of the `try`, unless
+               an arm takes its result: then that arm produces the value. A
+               failure of the call itself, not of evaluating its operands,
+               goes to the first arm for its error type that matches it, and
+               propagates when there is none. */
             Flow call = evaluate(interpreter, expression->as.try_expr.call);
+            SolIrArmId success = expression->as.try_expr.success;
+            bool selected = false;
+            if (call.kind == FLOW_VALUE && success != SOL_IR_NONE) {
+                Flow value = evaluate_arms(interpreter, expression->as.try_expr.arms,
+                    &call.value, SOL_IR_NONE, success, true, &selected);
+                if (selected) return value;
+                sol_interpreter_value_free(&call.value);
+                diagnostic(interpreter, SOL_INTERPRETER_INVALID_IR, expression->span,
+                    "the recover arm for the call's result did not take it");
+                return flow_new(FLOW_ERROR);
+            }
             if (call.kind != FLOW_FAIL || expression->as.try_expr.arms.count == 0
                 || call.failed_call != &ir->expressions[expression->as.try_expr.call]) {
                 return call;
             }
-            bool selected = false;
             Flow value = evaluate_arms(interpreter, expression->as.try_expr.arms,
-                &call.value, call.error_type, &selected);
+                &call.value, call.error_type, success, false, &selected);
             return selected ? value : call;
         }
         case SOL_IR_EXPR_BLOCK: return evaluate_block(interpreter, expression);
