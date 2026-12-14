@@ -7,6 +7,6 @@ function bump(x: inout Int64) -> () effects { pure } { x += 100 }
 @entry
 public function launch(a: Int64) -> Int64 effects { pure } {
     var small = Small(a)
-    bump(small.value)
+    bump(inout small.value)
     return small.value
 }

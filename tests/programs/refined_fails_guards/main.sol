@@ -57,11 +57,11 @@ effects { fails<OrderError> }
 
 function describe(quantity: Int64, unit_price: Int64) -> Int64 effects { pure } {
     var budget = 1000
-    try spend(budget, quantity, unit_price) recover {
+    try spend(inout budget, quantity, unit_price) recover {
         empty_order => { return 0 - 1 }
         bad_quantity(quantity) => { return 0 - 100000 - quantity }
         over_budget(by) => { return 0 - 1000000 - by }
-        () => { }
+        () => {}
     }
     return budget
 }

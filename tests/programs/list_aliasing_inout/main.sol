@@ -44,7 +44,7 @@ function nest(xs: inout List<Int64>, depth: Int64) -> Text effects { pure } decr
     let mine = xs
     xs[0] += 1
     xs += [depth]
-    let deeper = nest(xs, depth - 1)
+    let deeper = nest(inout xs, depth - 1)
     return show(mine) + deeper
 }
 
@@ -57,18 +57,18 @@ effects { console.write<console> }
     let copy = grid
     let snapshot = Snapshot { rows = grid, label = "before" }
     let wrapped = [grid, grid]
-    scale(grid, 10)
+    scale(inout grid, 10)
     console.write("grid " + show2(grid) + " row " + show(row) + " copy " + show2(copy) + "\n")
     console.write("snapshot " + show2(snapshot.rows) + " wrapped " + show2(wrapped[0]) + show2(wrapped[1]) + "\n")
     var holder = Snapshot { rows = [[5, 6, 7]], label = "h" }
     let kept = holder
-    scale(holder.rows, 2)
+    scale(inout holder.rows, 2)
     console.write("field " + show2(holder.rows) + " kept " + show2(kept.rows) + "\n")
     var xs = [1, 2, 3]
-    let first = rotate(xs)
-    let second = rotate(xs)
+    let first = rotate(inout xs)
+    let second = rotate(inout xs)
     console.write("rotate " + show(first) + show(second) + show(xs) + "\n")
     var ys = [0]
-    let trail = nest(ys, 3)
+    let trail = nest(inout ys, 3)
     console.write("nest " + trail + " " + show(ys) + "\n")
 }

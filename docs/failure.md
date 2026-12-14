@@ -96,7 +96,7 @@ Every call to something whose effect row contains `fails<…>` is written with
 `try`:
 
 ```sol
-let balance = try withdraw(account, 50)
+let balance = try withdraw(inout account, 50)
 ```
 
 - Without a `recover` block the failure propagates: the calling function ends
@@ -127,7 +127,7 @@ let balance = try withdraw(account, 50)
 ## Recovering: `recover`
 
 ```sol
-let balance = try withdraw(account, 50) recover {
+let balance = try withdraw(inout account, 50) recover {
     frozen => 0
     overdrawn(short) => {
         log.write("short")

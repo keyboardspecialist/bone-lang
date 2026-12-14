@@ -97,21 +97,21 @@
       "program": "element_as_inout.sol",
       "status": 1,
       "stdout": "",
-      "stderr": "index_rejected/element_as_inout.sol:8:10: error[SOL-OWNERSHIP-004]: an element of a list or map cannot be passed as inout: pass the list or map, or assign the element afterwards\n"
+      "stderr": "index_rejected/element_as_inout.sol:8:16: error[SOL-OWNERSHIP-004]: an element of a list or map cannot be passed as inout: pass the list or map, or assign the element afterwards\n"
     },
     {
       "name": "nested_element_as_inout",
       "program": "nested_element_as_inout.sol",
       "status": 1,
       "stdout": "",
-      "stderr": "index_rejected/nested_element_as_inout.sol:8:10: error[SOL-OWNERSHIP-004]: an element of a list or map cannot be passed as inout: pass the list or map, or assign the element afterwards\n"
+      "stderr": "index_rejected/nested_element_as_inout.sol:8:16: error[SOL-OWNERSHIP-004]: an element of a list or map cannot be passed as inout: pass the list or map, or assign the element afterwards\n"
     },
     {
       "name": "element_field_as_inout",
       "program": "element_field_as_inout.sol",
       "status": 1,
       "stdout": "",
-      "stderr": "index_rejected/element_field_as_inout.sol:10:10: error[SOL-OWNERSHIP-004]: an element of a list or map cannot be passed as inout: pass the list or map, or assign the element afterwards\n"
+      "stderr": "index_rejected/element_field_as_inout.sol:10:16: error[SOL-OWNERSHIP-004]: an element of a list or map cannot be passed as inout: pass the list or map, or assign the element afterwards\n"
     },
     {
       "name": "element_as_borrow",

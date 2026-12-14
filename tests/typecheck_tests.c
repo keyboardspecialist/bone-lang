@@ -842,6 +842,84 @@ static void test_invalid_record_fields(void) {
     free_compilation(&compilation);
 }
 
+/* The code of the diagnostic that points at exactly `text`, or NULL. */
+static const char *diagnostic_code_at(const TestCompilation *compilation, const char *text) {
+    for (size_t index = 0; index < compilation->diagnostics.count; ++index) {
+        if (span_text_equal(&compilation->source,
+                compilation->diagnostics.items[index].span, text)) {
+            return compilation->diagnostics.items[index].code;
+        }
+    }
+    return NULL;
+}
+
+static bool diagnostic_at(const TestCompilation *compilation, const char *code,
+    const char *text) {
+    const char *found = diagnostic_code_at(compilation, text);
+    return found != NULL && strcmp(found, code) == 0;
+}
+
+static void test_record_update(void) {
+    static const char text[] =
+        "module record_update\n"
+        "record Pair { left: Int64, ready: Bool, }\n"
+        "record Box<T> { item: T, count: Int64, }\n"
+        "type Ordered = refined Pair where self.left >= 0\n"
+        "function one(pair: Pair) -> Pair { return pair with { left = 2 } }\n"
+        "function generic(box: Box<Text>) -> Box<Text> { return box with { item = \"a\" } }\n"
+        "function compared(pair: Pair) -> Bool { return pair with { ready = true } == pair }\n"
+        "type Tagged = distinct Box<Text>\n"
+        "function inner(ordered: Ordered) -> Ordered {\n"
+        "    return Ordered(ordered.value with { left = 1 })\n"
+        "}\n"
+        "function refined_update(ordered: Ordered) -> Ordered {\n"
+        "    return ordered with { left = 1 }\n"
+        "}\n"
+        "function distinct_update(tagged: Tagged) -> Tagged {\n"
+        "    return tagged with { item = \"b\" }\n"
+        "}\n";
+    TestCompilation compilation;
+    CHECK(compile_source(&compilation, text));
+    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
+    free_compilation(&compilation);
+}
+
+static void test_invalid_record_update(void) {
+    static const char text[] =
+        "module invalid_record_update\n"
+        "record Pair { left: Int64, ready: Bool, }\n"
+        "capability Clock {}\n"
+        "record Holder { clock: capability Clock, count: Int64, }\n"
+        "type Ordered = refined Pair where self.left >= 0\n"
+        "type Count = distinct Int64\n"
+        "function unknown(pair: Pair) -> Pair { return pair with { extra = 1 } }\n"
+        "function repeated(pair: Pair) -> Pair { return pair with { left = 1, left = 2 } }\n"
+        "function wrong(pair: Pair) -> Pair { return pair with { left = true } }\n"
+        "function number(value: Int64) -> Int64 { return value with { left = 1 } }\n"
+        "function wrapped(count: Count) -> Count { return count with { left = 1 } }\n"
+        "function misnamed(ordered: Ordered) -> Ordered { return ordered with { right = 1 } }\n"
+        "function holder(held: Holder) -> Holder { return held with { count = 1 } }\n";
+    TestCompilation compilation;
+    CHECK(compile_source(&compilation, text));
+    CHECK(diagnostic_at(&compilation, "SOL-TYPE-013", "extra"));
+    CHECK(diagnostic_at(&compilation, "SOL-TYPE-013", "left"));
+    CHECK(diagnostic_count(&compilation, "SOL-TYPE-013") == 4);
+    CHECK(diagnostic_at(&compilation, "SOL-TYPE-013", "true"));
+    CHECK(diagnostic_at(&compilation, "SOL-TYPE-011", "value"));
+    CHECK(diagnostic_at(&compilation, "SOL-TYPE-011", "count"));
+    CHECK(diagnostic_at(&compilation, "SOL-TYPE-013", "right"));
+    CHECK(diagnostic_at(&compilation, "SOL-TYPE-011", "held"));
+    free_compilation(&compilation);
+
+    static const char empty[] =
+        "module empty_record_update\n"
+        "record Pair { left: Int64, ready: Bool, }\n"
+        "function empty(pair: Pair) -> Pair { return pair with {} }\n";
+    CHECK(compile_source(&compilation, empty));
+    CHECK(diagnostic_at(&compilation, "SOL-PARSE-001", "{"));
+    free_compilation(&compilation);
+}
+
 static void test_invalid_record_declaration(void) {
     static const char text[] =
         "module invalid_record_declaration\n"
@@ -1550,7 +1628,7 @@ static void test_invalid_return_authority_contract(void) {
         "record Holder { token: capability Token }\n"
         "function replace(target: inout Holder, source: Holder) -> () { target = source }\n"
         "function swap(left: Holder, right: Holder) -> Holder "
-        "{ var slot = left\nreplace(slot, right)\nreturn slot }\n"));
+        "{ var slot = left\nreplace(inout slot, right)\nreturn slot }\n"));
     CHECK(has_diagnostic(&compilation, "SOL-AUTHORITY-001"));
     free_compilation(&compilation);
 
@@ -3247,7 +3325,143 @@ static void test_collection_and_iteration_diagnostics(void) {
 #undef DATA_REJECTS
 }
 
+/* `value is pattern` takes the patterns of `match` but binds no names. */
+static void test_variant_test_diagnostics(void) {
+    const char *prefix =
+        "module variant_test\n"
+        "enum Shape { circle(radius: Int64), empty }\n";
+    char text[512];
+    /* A name in the pattern would be bound. */
+    snprintf(text, sizeof(text), "%s%s", prefix,
+        "function f(shape: Shape) -> Bool { return shape is circle(radius) }\n");
+    check_diagnostic(text, "SOL-PARSE-016", 1, "radius");
+    /* So would a payloadless variant written bare inside another pattern. */
+    snprintf(text, sizeof(text), "%s%s", prefix,
+        "function f(shape: Option<Shape>) -> Bool { return shape is some(empty) }\n");
+    check_diagnostic(text, "SOL-PARSE-016", 1, "empty");
+    /* The pattern must fit the value's type. */
+    snprintf(text, sizeof(text), "%s%s", prefix,
+        "function f(shape: Shape) -> Bool { return shape is some(_) }\n");
+    check_diagnostic(text, "SOL-MATCH-001", 1, "some");
+    snprintf(text, sizeof(text), "%s%s", prefix,
+        "function f(count: Int64) -> Bool { return count is true }\n");
+    check_diagnostic(text, "SOL-MATCH-001", 1, NULL);
+    /* A pattern that matches everything makes a test that always holds. */
+    snprintf(text, sizeof(text), "%s%s", prefix,
+        "function f(shape: Shape) -> Bool { return shape is _ }\n");
+    check_diagnostic(text, "SOL-MATCH-001", 1, "shape is _");
+    /* `is` does not chain with another comparison. */
+    snprintf(text, sizeof(text), "%s%s", prefix,
+        "function f(shape: Shape) -> Bool { return shape is empty is true }\n");
+    check_diagnostic(text, "SOL-PARSE-001", 1, "is");
+    /* The test is a Bool. */
+    snprintf(text, sizeof(text), "%s%s", prefix,
+        "function f(shape: Shape) -> Int64 { return shape is empty }\n");
+    check_diagnostic(text, "SOL-TYPE-004", 1, NULL);
+    snprintf(text, sizeof(text), "%s%s", prefix,
+        "function f(shape: Option<Shape>) -> Bool {\n"
+        "    return !(shape is some(circle(_))) && shape is none\n"
+        "}\n");
+    check_diagnostic(text, "SOL-MATCH-001", 0, NULL);
+}
+
+/* The declarations every `inout` marker case below calls. */
+#define MARKER_DECLARATIONS \
+    "record Account { balance: Int64 }\n" \
+    "trait Counter {\n" \
+    "    function bump(self: inout Self) -> () effects { pure }\n" \
+    "    function read(self: borrow Self) -> Int64 effects { pure }\n" \
+    "}\n" \
+    "implementation Counter for Int64 {\n" \
+    "    function bump(self: inout Self) -> () effects { pure } { self += 1 }\n" \
+    "    function read(self: borrow Self) -> Int64 effects { pure } { return self }\n" \
+    "}\n" \
+    "function withdraw(account: inout Account, amount: Int64) -> () effects { pure } " \
+    "{ account.balance -= amount }\n" \
+    "function peek(account: borrow Account) -> Int64 effects { pure } " \
+    "{ return account.balance }\n" \
+    "function apply(change: function(inout Account, Int64) -> () effects { pure }, " \
+    "account: inout Account) -> () effects { pure } { change(inout account, 1) }\n"
+
+/* Compiles `body` as the statements of a function with a `var account` and
+   a `var count`, and expects exactly one diagnostic, with `code`, whose
+   message contains `message` and whose span is `span`. */
+static void check_marker_error(
+    const char *body, const char *code, const char *message, const char *span
+) {
+    char text[2048];
+    snprintf(text, sizeof(text), "module markers\n" MARKER_DECLARATIONS
+        "function run() -> Int64 effects { pure } {\n"
+        "    var account = Account { balance = 10 }\n"
+        "    var count = 0\n"
+        "    %s\n"
+        "    return account.balance + count\n"
+        "}\n", body);
+    TestCompilation compilation;
+    CHECK(compile_source(&compilation, text));
+    CHECK(compilation.diagnostics.count == 1);
+    if (compilation.diagnostics.count == 1) {
+        const SolDiagnostic *diagnostic = &compilation.diagnostics.items[0];
+        CHECK(strcmp(diagnostic->code, code) == 0);
+        CHECK(strstr(diagnostic->message, message) != NULL);
+        CHECK(span_text_equal(&compilation.source, diagnostic->span, span));
+    } else {
+        for (size_t index = 0; index < compilation.diagnostics.count; ++index) {
+            fprintf(stderr, "%s: %s\n", compilation.diagnostics.items[index].code,
+                compilation.diagnostics.items[index].message);
+        }
+    }
+    free_compilation(&compilation);
+}
+
+static void test_inout_call_marker(void) {
+    TestCompilation compilation;
+    CHECK(compile_source(&compilation, "module markers\n" MARKER_DECLARATIONS
+        "function run() -> Int64 effects { pure } {\n"
+        "    var account = Account { balance = 10 }\n"
+        "    withdraw(inout account, 2)\n"
+        "    withdraw(account = inout account, amount = 3)\n"
+        "    apply(withdraw, inout account)\n"
+        "    var count = peek(account)\n"
+        "    inout count.bump()\n"
+        "    return count.read() + account.balance\n"
+        "}\n"));
+    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
+    free_compilation(&compilation);
+
+    /* Missing: the message names the parameter. */
+    check_marker_error("withdraw(account, 2)", "SOL-TYPE-039",
+        "inout parameter 'account' must be written 'inout'", "account");
+    check_marker_error("withdraw(account = account, amount = 2)", "SOL-TYPE-039",
+        "inout parameter 'account' must be written 'inout'", "account");
+    check_marker_error("apply(withdraw, account)", "SOL-TYPE-039",
+        "inout parameter 'account' must be written 'inout'", "account");
+    check_marker_error("count.bump()", "SOL-TYPE-039",
+        "the receiver of 'bump' is inout", "count.bump()");
+    /* A function value's parameters are numbered. */
+    check_marker_error("let change = withdraw\n    change(account, 1)", "SOL-TYPE-039",
+        "inout parameter 1 must be written 'inout'", "account");
+
+    /* Written on a by-value or a borrow parameter, or a receiver that is
+       neither inout nor a trait method's. */
+    check_marker_error("withdraw(inout account, inout count)", "SOL-TYPE-039",
+        "parameter 'amount' is not inout", "inout");
+    check_marker_error("count = peek(inout account)", "SOL-TYPE-039",
+        "parameter 'account' is not inout", "inout");
+    check_marker_error("count = inout count.read()", "SOL-TYPE-039",
+        "the receiver of 'read' is not inout", "inout");
+    check_marker_error("let wrapped = Option.some(inout count)", "SOL-TYPE-039",
+        "a constructor has no inout parameters", "inout");
+
+    /* `inout` anywhere but before a whole argument or a method call. */
+    check_marker_error("count = inout count", "SOL-PARSE-031",
+        "before a call argument or a method call", "inout");
+    check_marker_error("withdraw(inout account, inout count + 1)", "SOL-PARSE-031",
+        "before a whole argument", "inout");
+}
+
 int main(void) {
+    test_variant_test_diagnostics();
     test_tuple_types_expressions_and_projections();
     test_callable_field_restore_accepted();
     test_type_arguments_must_be_data();
@@ -3277,6 +3491,8 @@ int main(void) {
     test_invalid_user_generics();
     test_record_fields();
     test_invalid_record_fields();
+    test_record_update();
+    test_invalid_record_update();
     test_invalid_record_declaration();
     test_enum_constructors_and_match();
     test_invalid_match();
@@ -3324,6 +3540,7 @@ int main(void) {
     test_edition_removed();
     test_type_qualified_function_removed();
     test_named_argument_order();
+    test_inout_call_marker();
     test_fails_guard_diagnostics();
     test_recover_arm_diagnostics();
     test_recover_success_arm_types();

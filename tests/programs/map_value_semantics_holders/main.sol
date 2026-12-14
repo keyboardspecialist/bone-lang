@@ -37,7 +37,7 @@ effects { console.write<console> }
     list[0]["b"] = 2
     m["c"] = 3
     let list2 = list
-    mutate_all(list)
+    mutate_all(inout list)
     console.write(show(m) + show(list[0]) + show(list[1]) + show(list2[0]) + show(list2[1]) + "\n")
     let slot = Slot.full(m)
     m["a"] = 100

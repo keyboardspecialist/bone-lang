@@ -705,6 +705,39 @@ static void test_trailing_comma_added_to_multiline_lists(void) {
     );
 }
 
+/* The names of an import group are sorted in byte order (so `UpperCamelCase`
+   before `snake_case`); each takes the place of the one it replaces, so line
+   breaks stay, and a multi-line group is indented and ends with a comma. */
+static void test_import_groups(void) {
+    check_formats_to(
+        "module shop.main\n"
+        "use bank.account.{ withdraw ,State,Account, can_withdraw, }\n"
+        "use bank.ledger.Entry\n",
+        "module shop.main\n"
+        "use bank.account.{Account, State, can_withdraw, withdraw}\n"
+        "use bank.ledger.Entry\n"
+    );
+    check_formats_to(
+        "module shop.main\n"
+        "use bank.account.{\n"
+        "withdraw,\n"
+        "Account, State,\n"
+        "can_withdraw\n"
+        "}\n",
+        "module shop.main\n"
+        "use bank.account.{\n"
+        "    Account,\n"
+        "    State, can_withdraw,\n"
+        "    withdraw,\n"
+        "}\n"
+    );
+    /* A group with a comment in it keeps the author's order. */
+    check_formats_to(
+        "module shop.main\nuse bank.account.{\n    withdraw, // the only write\n    Account,\n}\n",
+        "module shop.main\nuse bank.account.{\n    withdraw, // the only write\n    Account,\n}\n"
+    );
+}
+
 static void test_trailing_comma_removed_from_single_line_lists(void) {
     check_formats_to(
         "module single\n"
@@ -945,6 +978,26 @@ static void test_data_layer_formatting(void) {
         "    }\n"
         "    return first + field\n"
         "}\n");
+    /* The `inout` marker before an argument and before a method call. */
+    check_formats_to(
+        "module markers\n"
+        "function f(a: inout Int64, b: Int64) -> () effects { pure } { a += b }\n"
+        "function g() -> Int64 {\n"
+        "    var x = 1\n"
+        "    f(  inout   x,2)\n"
+        "    f(a=inout x, b = 3)\n"
+        "    inout   x.bump()\n"
+        "    return try  inout x.take(1)\n"
+        "}\n",
+        "module markers\n"
+        "function f(a: inout Int64, b: Int64) -> () effects { pure } { a += b }\n"
+        "function g() -> Int64 {\n"
+        "    var x = 1\n"
+        "    f(inout x, 2)\n"
+        "    f(a = inout x, b = 3)\n"
+        "    inout x.bump()\n"
+        "    return try inout x.take(1)\n"
+        "}\n");
     /* Canonical text is already formatted. */
     static const char canonical[] =
         "module canonical\n"
@@ -993,6 +1046,7 @@ int main(void) {
     test_keyword_and_parenthesis_spacing();
     test_trailing_comma_added_to_multiline_lists();
     test_trailing_comma_removed_from_single_line_lists();
+    test_import_groups();
     test_trailing_comma_leaves_clause_commas_and_groups();
     test_trailing_comma_precedes_comments();
     test_trailing_comma_on_unparsed_source_is_untouched();

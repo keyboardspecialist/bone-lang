@@ -74,7 +74,9 @@ static bool expression_assigns(const SolIr *ir, SolIrExpressionId id, SolIrLocal
                 || operands_assign(ir, expression->as.call.operands, local, depth + 1);
         case SOL_IR_EXPR_BOUND_OPERATION: return ASSIGNS(expression->as.operation.receiver);
         case SOL_IR_EXPR_RECORD:
-            return operands_assign(ir, expression->as.record.fields, local, depth + 1);
+            return (expression->as.record.base != SOL_IR_NONE
+                    && ASSIGNS(expression->as.record.base))
+                || operands_assign(ir, expression->as.record.fields, local, depth + 1);
         case SOL_IR_EXPR_TUPLE:
             return operands_assign(ir, expression->as.tuple.operands, local, depth + 1);
         case SOL_IR_EXPR_COLLECTION:

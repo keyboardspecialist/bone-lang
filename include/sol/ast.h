@@ -60,6 +60,9 @@ typedef enum {
     SOL_EXPR_COLLECTION,
     /* A `for` loop (the expression of a SOL_STATEMENT_FOR) or a quantifier. */
     SOL_EXPR_ITERATION,
+    /* `base with { field = value, ... }`: a copy of the record `base` with
+       the named fields replaced. */
+    SOL_EXPR_RECORD_UPDATE,
 } SolExprKind;
 
 /*
@@ -92,9 +95,12 @@ typedef struct {
             SolTokenKind operator_kind;
             SolExprId right;
         } binary;
+        /* receiver_marker is the `inout` written before a method call to
+           mark its receiver; empty (start == end) when there is none. */
         struct {
             SolExprId callee;
             SolArgumentId first_argument;
+            SolSpan receiver_marker;
         } call;
         struct {
             SolExprId base;
@@ -112,13 +118,21 @@ typedef struct {
             SolArgumentId first_field;
         } record;
         struct {
+            SolExprId base;
+            SolArgumentId first_field;
+        } record_update;
+        struct {
             SolExprId condition;
             SolExprId then_branch;
             SolExprId else_branch;
         } if_expr;
+        /* `value is pattern` is a match with is_test set and two arms:
+           the pattern, which binds no names, with the value true, then `_`
+           with false. */
         struct {
             SolExprId scrutinee;
             SolMatchArmId first_arm;
+            bool is_test;
         } match_expr;
         struct {
             SolStatementId first_statement;
@@ -151,10 +165,13 @@ typedef struct {
     } as;
 } SolExpr;
 
+/* inout_marker is the `inout` written before a call argument; empty
+   (start == end) when there is none. */
 typedef struct {
     SolSpan name;
     SolExprId value;
     SolArgumentId next;
+    SolSpan inout_marker;
     bool is_named;
 } SolArgument;
 

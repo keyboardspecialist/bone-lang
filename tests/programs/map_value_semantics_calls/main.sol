@@ -60,13 +60,13 @@ effects { console.write<console> }
     var d = c
     d["d"] = 4
     console.write(show(a) + show(b) + show(c) + show(d) + "\n")
-    set_in(a, "a", 7)
+    set_in(inout a, "a", 7)
     let e = changed_copy(a)
     console.write(show(a) + show(e) + "\n")
     console.write(param_mutated(a, a) + show(a) + "\n")
     let before = a
-    console.write(grow(a, before) + show(a) + show(before) + "\n")
-    bump_old(a)
+    console.write(grow(inout a, before) + show(a) + show(before) + "\n")
+    bump_old(inout a)
     console.write(show(a) + show(before) + "\n")
     var box = Box { m = a, n = 1 }
     let held = box

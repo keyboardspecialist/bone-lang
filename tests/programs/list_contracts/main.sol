@@ -54,7 +54,7 @@ public function launch(which: Int64, value: Int64) -> Int64 effects { pure } {
     if which == 0 { return first(xs) + value }
     if which == 1 { return first(empty) }
     if which == 2 {
-        put(xs, value, 99)
+        put(inout xs, value, 99)
         return xs[0] * 10000 + xs[1] * 100 + xs[2]
     }
     if which == 3 { return length(inspect(xs, value != 0)) }

@@ -6,9 +6,9 @@ function bump(value: inout Int64) -> () effects { pure } {
 
 function bump_by_two(value: inout Int64) -> () effects { diverge } {
     let first = bump
-    first(value)
+    first(inout value)
     let second = bump
-    second(value)
+    second(inout value)
 }
 
 function descend(remaining: Int64) -> Int64 effects { pure } decreases { remaining } {
@@ -21,7 +21,7 @@ function descend(remaining: Int64) -> Int64 effects { pure } decreases { remaini
 public function launch(a: Int64, b: Int64) -> Int64 effects { diverge } {
     var counter = a
     let callback = bump_by_two
-    callback(counter)
+    callback(inout counter)
     return counter * 1000000 + descend(b)
 }
 

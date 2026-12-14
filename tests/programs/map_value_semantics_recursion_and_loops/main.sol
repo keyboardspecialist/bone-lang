@@ -32,10 +32,10 @@ function inner_change(m: inout Map<Text, Int64>) -> () effects { pure } {
 
 function outer_change(m: inout Map<Text, Int64>) -> Text effects { pure } {
     let before = m
-    inner_change(m)
+    inner_change(inout m)
     let middle = m
     m["outer"] = 2
-    inner_change(m)
+    inner_change(inout m)
     return show(before) + show(middle)
 }
 
@@ -46,7 +46,7 @@ effects { console.write<console> }
     var m = ["a": 1]
     console.write(both(m, m) + show(m) + "\n")
     console.write(levels(m, 3) + "\n")
-    console.write(outer_change(m) + show(m) + "\n")
+    console.write(outer_change(inout m) + show(m) + "\n")
     var rows = [["x": 0], ["x": 1]]
     for row in rows {
         rows[0]["x"] += 10

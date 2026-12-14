@@ -36,19 +36,19 @@ function withdraw(balance: inout Int64, amount: Int64) -> Int64 effects { fails<
 function withdraw_from(account: inout Account, amount: Int64) -> Int64
 effects { fails<AccountError> } {
     account.withdrawals += 1
-    return try withdraw(account.balance, amount)
+    return try withdraw(inout account.balance, amount)
 }
 
 function spend_twice<T: Spend>(value: inout T, amount: Int64) -> Int64
 effects { fails<AccountError> } {
-    try value.spend(amount)
-    return try value.spend(amount)
+    try inout value.spend(amount)
+    return try inout value.spend(amount)
 }
 
 function transfer(bank: inout Bank, amount: Int64) -> Int64 effects { fails<AccountError> } {
-    try withdraw_from(bank.checking, amount)
+    try withdraw_from(inout bank.checking, amount)
     bank.savings.balance += amount
-    let fee = try withdraw_from(bank.savings, amount * 2)
+    let fee = try withdraw_from(inout bank.savings, amount * 2)
     return fee
 }
 
@@ -61,27 +61,27 @@ public function launch(mode: Int64, amount: Int64) -> Int64 effects { pure } {
     var account = Account { balance = 100, withdrawals = 0 }
     if mode == 1 {
         var cash = 100
-        try withdraw(cash, amount) recover { overdrawn(short) => { return 0 - cash } }
+        try withdraw(inout cash, amount) recover { overdrawn(short) => { return 0 - cash } }
         return cash
     }
     if mode == 2 {
-        try withdraw(account.balance, amount) recover {
+        try withdraw(inout account.balance, amount) recover {
             overdrawn(short) => { return 0 - account.balance }
         }
         return account.balance
     }
     if mode == 3 {
-        try withdraw_from(account, amount) recover {
+        try withdraw_from(inout account, amount) recover {
             overdrawn(short) => { return 0 - state(account) }
         }
         return state(account)
     }
     if mode == 4 {
-        try account.spend(amount) recover { overdrawn(short) => { return 0 - state(account) } }
+        try inout account.spend(amount) recover { overdrawn(short) => { return 0 - state(account) } }
         return state(account)
     }
     if mode == 5 {
-        try spend_twice(account, amount) recover {
+        try spend_twice(inout account, amount) recover {
             overdrawn(short) => { return 0 - state(account) }
         }
         return state(account)
@@ -89,11 +89,11 @@ public function launch(mode: Int64, amount: Int64) -> Int64 effects { pure } {
     if mode == 7 {
         let take = withdraw
         var cash = 100
-        try take(cash, amount) recover { overdrawn(short) => { return 0 - cash } }
+        try take(inout cash, amount) recover { overdrawn(short) => { return 0 - cash } }
         return cash
     }
     var bank = Bank { checking = account, savings = Account { balance = 10, withdrawals = 0 } }
-    try transfer(bank, amount) recover {
+    try transfer(inout bank, amount) recover {
         overdrawn(short) => { return 0 - state(bank.checking) * 1000000 - state(bank.savings) }
     }
     return state(bank.checking) * 1000000 + state(bank.savings)

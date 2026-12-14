@@ -11,7 +11,7 @@ public function launch(a: Int64, b: Int64) -> Int64 effects { pure } {
     var velocity = b
     var steps = 0
     while velocity > 0 decreases { velocity } {
-        advance(position, velocity)
+        advance(inout position, inout velocity)
         steps += 1
     }
     return position * 100 + steps

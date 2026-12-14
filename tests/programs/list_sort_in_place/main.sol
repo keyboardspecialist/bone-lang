@@ -49,7 +49,7 @@ public function launch(n: Int64, wanted: Int64) -> Int64 effects { pure } {
         xs += [value - 48]
     }
     let original = xs
-    sort(xs)
+    sort(inout xs)
     var check = 0
     for x in xs { check = (check * 3 + x) % 1000003 }
     let position = search(xs, wanted)

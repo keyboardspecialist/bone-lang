@@ -1350,22 +1350,15 @@ static void raise_failure(SolWasmFunction *function, SolWasmExprList *list,
     SolIrExpressionId error, SolSpan span);
 
 /*
- * A distinct or refined value is its underlying value. Constructing a refined
- * one first checks the type's predicate with `self` bound to that value. A
- * predicate that does not hold is a defect, unless the construction is marked
- * with `try` and the type names an error: then it fails with that error, as a
- * call whose guard held does.
+ * A distinct or refined value is its underlying value. Making a refined one
+ * first checks the type's predicate with `self` bound to that value. A
+ * predicate that does not hold is a defect, unless `tried` (a construction
+ * marked with `try`) and the type names an error: then it fails with that
+ * error, as a call whose guard held does.
  */
-static SolWasmExpr lower_distinct_constructor(SolWasmFunction *function,
-    const SolIrExpression *expression) {
+static SolWasmExpr refined_value(SolWasmFunction *function, SolIrDefinitionId definition,
+    SolIrTypeId type, SolSpan span, SolWasmExpr value, bool tried) {
     const SolIr *ir = function->emitter->ir;
-    SolIrDefinitionId definition = expression->as.call.definition;
-    if (expression->as.call.operands.count != 1) {
-        return sol_wasm_internal_error(function->emitter,
-            "a distinct constructor does not take exactly one operand");
-    }
-    SolWasmExpr value = lower_expression(function,
-        ir->operands[expression->as.call.operands.offset].value);
     if (ir->definitions[definition].kind != SOL_IR_DEFINITION_REFINED) return value;
 
     /* A predicate is compiled in place, so one that constructs its own type,
@@ -1375,7 +1368,7 @@ static SolWasmExpr lower_distinct_constructor(SolWasmFunction *function,
         cyclic = function->refinements[index] == definition;
     }
     if (cyclic) {
-        return unsupported(function, expression->span,
+        return unsupported(function, span,
             "a refinement predicate that constructs its own type");
     }
     function->refinements[function->refinement_depth++] = definition;
@@ -1385,13 +1378,12 @@ static SolWasmExpr lower_distinct_constructor(SolWasmFunction *function,
     /* The predicate is written against the refined type's own parameters. */
     SolWasmTypeEnv outer_env = function->env;
     BinaryenIndex outer_self = function->refinement_self;
-    function->env = sol_wasm_nominal_env(function->emitter,
-        concrete(function, expression->type, expression->span));
+    function->env = sol_wasm_nominal_env(function->emitter, concrete(function, type, span));
     function->refinement_self = self;
     for (size_t index = 0; index < ir->obligation_count; ++index) {
         const SolIrObligation *obligation = &ir->obligations[index];
         if (!refinement_owned(obligation, definition)) continue;
-        if (!function->call_may_fail || obligation->error == SOL_IR_NONE) {
+        if (!tried || obligation->error == SOL_IR_NONE) {
             push(function, &list, check_predicate(function, obligation,
                 SOL_INTERPRETER_REFINEMENT_VIOLATION,
                 "refined type predicate was not satisfied"));
@@ -1412,6 +1404,19 @@ static SolWasmExpr lower_distinct_constructor(SolWasmFunction *function,
     --function->refinement_depth;
     push(function, &list, get(function, self));
     return sequence(function, &list, I64);
+}
+
+static SolWasmExpr lower_distinct_constructor(SolWasmFunction *function,
+    const SolIrExpression *expression) {
+    const SolIr *ir = function->emitter->ir;
+    if (expression->as.call.operands.count != 1) {
+        return sol_wasm_internal_error(function->emitter,
+            "a distinct constructor does not take exactly one operand");
+    }
+    SolWasmExpr value = lower_expression(function,
+        ir->operands[expression->as.call.operands.offset].value);
+    return refined_value(function, expression->as.call.definition, expression->type,
+        expression->span, value, function->call_may_fail);
 }
 
 static SolWasmExpr lower_called(SolWasmFunction *function,
@@ -1508,11 +1513,45 @@ static SolWasmExpr lower_called(SolWasmFunction *function,
     return BinaryenUnreachable(module_of(function));
 }
 
+/* `base with { ... }`: the base, then the new values in declaration order,
+   then a fresh record holding each new value or the base's field. */
+static SolWasmExpr lower_record_update(SolWasmFunction *function,
+    const SolIrExpression *expression) {
+    const SolIr *ir = function->emitter->ir;
+    SolIrSlice fields = ir->definitions[expression->as.record.definition].fields;
+    SolIrSlice operands = expression->as.record.fields;
+    SolWasmExpr *slots = calloc(fields.count + 1, sizeof(*slots));
+    if (slots == NULL) return sol_wasm_internal_error(function->emitter, "out of memory");
+    SolWasmExprList list = {0};
+    BinaryenIndex base = new_local(function);
+    push(function, &list, set(function, base,
+        lower_expression(function, expression->as.record.base)));
+    for (size_t index = 0; index < operands.count; ++index) {
+        const SolIrOperand *operand = &ir->operands[operands.offset + index];
+        BinaryenIndex value = new_local(function);
+        push(function, &list, set(function, value, lower_expression(function, operand->value)));
+        slots[operand->formal - fields.offset] = get(function, value);
+    }
+    for (size_t index = 0; index < fields.count; ++index) {
+        if (slots[index] == NULL) slots[index] = load(function, get(function, base), index);
+    }
+    SolWasmExpr record = allocate(function, slots, fields.count);
+    free(slots);
+    /* A distinct or refined value is the record it wraps. */
+    push(function, &list, expression->as.record.wrapper == SOL_IR_NONE ? record
+        : refined_value(function, expression->as.record.wrapper, expression->type,
+            expression->span, record, false));
+    return sequence(function, &list, I64);
+}
+
 static SolWasmExpr lower_record(SolWasmFunction *function, const SolIrExpression *expression) {
     const SolIr *ir = function->emitter->ir;
     if (ir->definitions[expression->as.record.definition].kind
         == SOL_IR_DEFINITION_CAPABILITY) {
         return lower_capability(function, expression);
+    }
+    if (expression->as.record.base != SOL_IR_NONE) {
+        return lower_record_update(function, expression);
     }
     /* Field operands are already in declaration order. */
     SolWasmExpr *values = lower_operands(function, expression->as.record.fields);

@@ -443,7 +443,7 @@ static void test_compound_runtime(void) {
         "function projected() -> Int64 { var pair = Pair { value = 7 }\n"
         "pair.value *= 6\npair.value %= 10\nreturn pair.value }\n"
         "function set(value: inout Int64) -> () { value = 9 }\n"
-        "function modified_call() -> Int64 { var value = 1\nset(value)\n"
+        "function modified_call() -> Int64 { var value = 1\nset(inout value)\n"
         "return value }\n"
         "function returned() -> Int64 { var value = 1\nvalue += { return 7 } }\n"
         "function projected_only() -> () { var pair = Pair { value = 7 }\n"
@@ -523,38 +523,38 @@ static void test_projected_moves_assignments_and_inout(void) {
         "{ value = 11\nfail \"stop\" }\n"
         "function swap_in(pair: inout Pair) -> () effects { fails<Text> } "
         "{ pair = Pair { left = 40, right = 50 }\nfail \"whole\" }\n"
-        "function forward(value: inout Int64) -> () { set(value) }\n"
+        "function forward(value: inout Int64) -> () { set(inout value) }\n"
         "function apply(callback: function(inout Int64) -> () effects { pure }, "
-        "value: inout Int64) -> () effects { pure } { callback(value) }\n"
+        "value: inout Int64) -> () effects { pure } { callback(inout value) }\n"
         "function trap(value: inout Int64) -> () { value = 8\nlet bad = 1 / 0 }\n"
-        "function scalar() -> Int64 { var value = 1\nset(value)\nreturn value }\n"
-        "function early_return() -> Int64 { var value = 1\nearly(value)\nreturn value }\n"
+        "function scalar() -> Int64 { var value = 1\nset(inout value)\nreturn value }\n"
+        "function early_return() -> Int64 { var value = 1\nearly(inout value)\nreturn value }\n"
         "function propagation() -> Int64 effects { fails<Text> } { var value = 1\n"
-        "try changed(value)\nreturn value }\n"
+        "try changed(inout value)\nreturn value }\n"
         "function rolled_back() -> Int64 { var value = 1\n"
-        "try changed(value) recover { Text => () }\nreturn value }\n"
+        "try changed(inout value) recover { Text => () }\nreturn value }\n"
         "function rolled_back_field() -> Int64 { var pair = Pair { left = 1, right = 2 }\n"
-        "try changed(pair.left) recover { Text => () }\n"
+        "try changed(inout pair.left) recover { Text => () }\n"
         "return pair.left * 10 + pair.right }\n"
         "function rolled_back_record() -> Int64 { var pair = Pair { left = 1, right = 2 }\n"
-        "try swap_in(pair) recover { Text => () }\n"
+        "try swap_in(inout pair) recover { Text => () }\n"
         "return pair.left * 10 + pair.right }\n"
         "function retried() -> Int64 { var value = 1\n"
-        "try changed(value) recover { Text => { set(value) } }\nreturn value }\n"
+        "try changed(inout value) recover { Text => { set(inout value) } }\nreturn value }\n"
         "function nested() -> Int64 { var pair = Pair { left = 1, right = 2 }\n"
-        "set(pair.left)\nreturn pair.left + pair.right }\n"
-        "function recursive() -> Int64 { var value = 1\nforward(value)\nreturn value }\n"
+        "set(inout pair.left)\nreturn pair.left + pair.right }\n"
+        "function recursive() -> Int64 { var value = 1\nforward(inout value)\nreturn value }\n"
         "function callback() -> Int64 effects { pure } { var value = 1\n"
-        "apply(set, value)\nreturn value }\n"
+        "apply(set, inout value)\nreturn value }\n"
         "function method() -> Int64 effects { pure } { var pair = Pair { "
-        "left = 1, right = 2 }\npair.bump()\nreturn pair.left + pair.right }\n"
+        "left = 1, right = 2 }\ninout pair.bump()\nreturn pair.left + pair.right }\n"
         "function projected_method() -> Int64 effects { pure } { var pair = Pair { "
-        "left = 1, right = 2 }\npair.left.set_value()\nreturn pair.left + pair.right }\n"
-        "function failed_writeback() -> Int64 { var value = 1\ntrap(value)\nreturn value }\n"
+        "left = 1, right = 2 }\ninout pair.left.set_value()\nreturn pair.left + pair.right }\n"
+        "function failed_writeback() -> Int64 { var value = 1\ntrap(inout value)\nreturn value }\n"
         "function projected_only() -> () { var pair = Pair { left = 1, right = 2 }\n"
         "pair.left = 3 }\n"
         "function atomic_writeback() -> () { var pair = Pair { left = 1, right = 2 }\n"
-        "set_both(pair.left, pair.right) }\n");
+        "set_both(inout pair.left, inout pair.right) }\n");
     if (!compiled) {
         sol_diagnostics_render_human(stderr, &compilation.source,
             &compilation.diagnostics);
@@ -1443,7 +1443,7 @@ static void test_capability_policy_and_malformed(void) {
         "function invoke_wrapped_value(value: capability Wrapped) -> Int64 "
         "effects { service.read<value> } { return value.read() }\n"
         "function invoke_write(source: capability Write) -> Int64 "
-        "effects { service.write<source> } { var value = 1\nsource.write(value)\n"
+        "effects { service.write<source> } { var value = 1\nsource.write(inout value)\n"
         "return value }\n");
     CHECK(compiled);
     if (!compiled) {
@@ -2155,7 +2155,7 @@ static void test_value_semantics_runtime(void) {
         "function generic() -> Bool { return same(3) && same((1, true)) }\n"
         "function swap(left: inout Int64, right: inout Int64) -> () { "
         "let saved = left\nleft = right\nright = saved }\n"
-        "function swapped() -> Int64 { var pair = (1, 2)\nswap(pair.0, pair.1)\n"
+        "function swapped() -> Int64 { var pair = (1, 2)\nswap(inout pair.0, inout pair.1)\n"
         "return pair.0 * 10 + pair.1 }\n"));
     SolInterpreterResult result;
     CHECK(run(&compilation.ir, "reuse", NULL, 0, (SolInterpreterLimits){0},
@@ -2397,7 +2397,7 @@ static void test_runtime_callable_contracts(void) {
         "function update(value: inout Int64) -> Int64 "
         "ensures { result == value && old(value) == 1 } "
         "{ value = 2\nreturn value }\n"
-        "function invoke_update() -> Int64 { var value = 1\nreturn update(value) }\n"));
+        "function invoke_update() -> Int64 { var value = 1\nreturn update(inout value) }\n"));
     if (sol_diagnostics_has_errors(&compilation.diagnostics)) {
         sol_diagnostics_render_human(stderr, &compilation.source,
             &compilation.diagnostics);
@@ -2612,7 +2612,7 @@ static void test_runtime_fails_guards(void) {
         "{ balance = balance - amount\nreturn balance }\n"
         "function take_from_ten(amount: Int64) -> Int64 {\n"
         "    var balance = 10\n"
-        "    let left = try take(balance, amount) recover { bad => -1 }\n"
+        "    let left = try take(inout balance, amount) recover { bad => -1 }\n"
         "    return balance * 1000 + left\n"
         "}\n"
         /* The body may fail with what a pattern line allows. */

@@ -629,8 +629,8 @@ static void test_purity_and_effect_firewall(void) {
         "function bump(v: inout Int64) -> Bool { v = v + 1\nreturn true }\n"
         "function next(v: inout Int64) -> Int64 { v = v + 1\nreturn v }\n"
         "function sample(x: inout Int64) -> Int64 effects { fails<Int64> }\n"
-        "requires { bump(x) }\n"
-        "fails { 1 when bump(x), next(x) when x > 0 }\n"
+        "requires { bump(inout x) }\n"
+        "fails { 1 when bump(inout x), next(inout x) when x > 0 }\n"
         "{ return x }\n";
     CHECK(compile_source(&compilation, inout_predicates));
     if (diagnostic_count(&compilation, "SOL-CONTRACT-002") != 3) {
@@ -1340,7 +1340,7 @@ static void test_quantifiers_and_for_loops(void) {
         "module inout_call\n"
         "function g(xs: inout List<Int64>) -> Bool effects { pure } { return true }\n"
         "function f(xs: List<Int64>) -> Bool effects { pure } "
-        "{ var ys = xs\nreturn any x in xs { g(ys) } }\n",
+        "{ var ys = xs\nreturn any x in xs { g(inout ys) } }\n",
         "SOL-EFFECT-010") != 0);
     /* `old(...)` cannot read a name the quantifier binds. */
     CHECK(prelude_code_count(

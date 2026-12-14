@@ -10,5 +10,5 @@ function conflict(left: inout capability Token, right: borrow capability Token) 
 
 function invalid(value: capability Token) -> Int64 {
     var local = value
-    return conflict(local, local)
+    return conflict(inout local, local)
 }

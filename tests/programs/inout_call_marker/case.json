@@ -1,0 +1,19 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "enough",
+      "args": ["50"],
+      "status": 0,
+      "stdout": "40 40\n",
+      "stderr": ""
+    },
+    {
+      "name": "short_leaves_account",
+      "args": ["500"],
+      "status": 0,
+      "stdout": "90 -410\n",
+      "stderr": ""
+    }
+  ]
+}

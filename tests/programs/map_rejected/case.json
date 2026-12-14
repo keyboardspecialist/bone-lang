@@ -81,7 +81,7 @@
       "program": "entry_as_inout_argument.sol",
       "status": 1,
       "stdout": "",
-      "stderr": "map_rejected/entry_as_inout_argument.sol:10:10: error[SOL-OWNERSHIP-004]: an element of a list or map cannot be passed as inout: pass the list or map, or assign the element afterwards\n"
+      "stderr": "map_rejected/entry_as_inout_argument.sol:10:16: error[SOL-OWNERSHIP-004]: an element of a list or map cannot be passed as inout: pass the list or map, or assign the element afterwards\n"
     },
     {
       "name": "entry_then_list_element",

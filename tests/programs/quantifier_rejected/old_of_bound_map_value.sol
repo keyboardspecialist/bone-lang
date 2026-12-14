@@ -9,6 +9,6 @@ ensures { all (k, v) in old(m) { m[k] > old(v) } }
 @entry
 public function launch(n: Int64) -> Int64 effects { pure } {
     var m = ["a": n]
-    bump(m)
+    bump(inout m)
     return m["a"]
 }

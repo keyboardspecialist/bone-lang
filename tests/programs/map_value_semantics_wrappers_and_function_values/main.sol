@@ -56,11 +56,11 @@ effects { console.write<console> }
     console.write(show(applied) + show(base) + show(f(base)) + "\n")
     var p = Pair { left = base, right = applied }
     let before = p
-    swap_sides(p)
+    swap_sides(inout p)
     console.write(show(p.left) + show(p.right) + show(before.left) + show(before.right) + "\n")
     var target = ["t": 1]
     let source = target
-    fill(target, source)
+    fill(inout target, source)
     console.write(show(target) + show(source) + "\n")
     var copies: Map<Text, Map<Text, Int64>> = [:]
     for i in 0 .. 3 {

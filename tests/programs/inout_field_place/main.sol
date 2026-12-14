@@ -19,8 +19,8 @@ function take(amount: inout Int64, wanted: Int64) -> Int64 effects { pure } {
 public function launch(a: Int64, b: Int64) -> Int64 effects { pure } {
     var wallet = Wallet { coins = a, notes = (b, 100) }
     let before = wallet
-    let coins = take(wallet.coins, 5)
-    let notes = take(wallet.notes.0, 5)
+    let coins = take(inout wallet.coins, 5)
+    let notes = take(inout wallet.notes.0, 5)
     if before.coins != a { return 0 - 1 }
     return wallet.coins * 1000000 + wallet.notes.0 * 10000 + wallet.notes.1 * 100 + coins * 10 + notes
 }

@@ -61,9 +61,22 @@ typedef struct {
     SolTraitMethodId first_trait_method;
 } SolSyntaxItem;
 
+/*
+ * One imported declaration. `use a.b.C` gives one; the grouped form
+ * `use a.b.{C, D}` gives one per name, in written order, all with the same
+ * module and group.
+ */
 typedef struct {
-    SolSpan path;
+    SolSpan module; /* `a.b` */
+    SolSpan name;   /* `C` */
+    SolSpan group;  /* `{C, D}` of a grouped import; empty for a single one */
 } SolImport;
+
+/* Where a diagnostic about an import points: `a.b.C`, or a name of a group. */
+static inline SolSpan sol_import_span(SolImport import) {
+    if (import.group.end != import.group.start) return import.name;
+    return (SolSpan){import.module.start, import.name.end};
+}
 
 typedef struct {
     SolSpan module_name;

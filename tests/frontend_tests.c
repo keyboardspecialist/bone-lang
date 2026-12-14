@@ -314,7 +314,7 @@ static void test_valid_declarations(void) {
     CHECK(!sol_diagnostics_has_errors(&diagnostics));
     CHECK(tree.import_count == 1);
     if (tree.import_count == 1) {
-        CHECK(span_text_equal(&source, tree.imports[0].path, "core.Text"));
+        CHECK(span_text_equal(&source, sol_import_span(tree.imports[0]), "core.Text"));
     }
     CHECK(tree.item_count == 4);
     if (tree.item_count == 4) {
@@ -380,8 +380,8 @@ static void test_retained_imports(void) {
     CHECK(!sol_diagnostics_has_errors(&diagnostics));
     CHECK(tree.import_count == 2);
     if (tree.import_count == 2) {
-        CHECK(span_text_equal(&source, tree.imports[0].path, "core.Text"));
-        CHECK(span_text_equal(&source, tree.imports[1].path, "application.models.User"));
+        CHECK(span_text_equal(&source, sol_import_span(tree.imports[0]), "core.Text"));
+        CHECK(span_text_equal(&source, sol_import_span(tree.imports[1]), "application.models.User"));
     }
     CHECK(tree.item_count == 1);
     CHECK(sol_syntax_contracts_validate(&source, &tree));
@@ -1505,12 +1505,13 @@ static void test_function_type_recovery_skips_nested_function(void) {
     sol_source_free(&source);
 }
 
-/* The removed `handle … with` handlers: `handle` and `with` are ordinary names. */
+/* The removed `handle … with` handlers: `handle` is an ordinary name again;
+   `with` stays reserved for record update. */
 static void test_handle_is_an_identifier(void) {
     static const char source_text[] =
         "module handle_name\n"
-        "function sample(with: Int64) -> Int64 {\n"
-        "    let handle = with + 1\n"
+        "function sample(value: Int64) -> Int64 {\n"
+        "    let handle = value + 1\n"
         "    return handle\n"
         "}\n";
     SolSource source;

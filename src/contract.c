@@ -1340,6 +1340,11 @@ static void sol_contract_expression(
             sol_contract_expression(lowerer, expression->as.record.type, in_old);
             sol_contract_arguments(lowerer, expression->as.record.first_field, in_old);
             break;
+        case SOL_EXPR_RECORD_UPDATE:
+            sol_contract_expression(lowerer, expression->as.record_update.base, in_old);
+            sol_contract_arguments(
+                lowerer, expression->as.record_update.first_field, in_old);
+            break;
         case SOL_EXPR_IF:
             sol_contract_expression(lowerer, expression->as.if_expr.condition, in_old);
             sol_contract_expression(lowerer, expression->as.if_expr.then_branch, in_old);

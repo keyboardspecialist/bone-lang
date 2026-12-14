@@ -228,7 +228,7 @@ ensures {
 
 test "a withdrawal lowers the balance" {
     var account = Account { balance = 100, state = State.active }
-    withdraw(account, 30)
+    withdraw(inout account, 30)
     account.balance == 70
 }
 ```)
@@ -236,10 +236,7 @@ test "a withdrawal lowers the balance" {
 #listing([`bank/main.sol`: the entry point. Console output needs the `Console` capability, which the standard prelude declares (@prelude).], ```sol
 module bank.main
 
-use bank.account.Account
-use bank.account.State
-use bank.account.can_withdraw
-use bank.account.withdraw
+use bank.account.{Account, State, can_withdraw, withdraw}
 
 @entry
 public function launch(console: capability Console) -> ()
@@ -247,7 +244,7 @@ effects { console.write<console> }
 {
     var account = Account { balance = 100, state = State.active }
     if can_withdraw(account, 30) {
-        withdraw(account, 30)
+        withdraw(inout account, 30)
         console.write("paid\n")
     }
 }
@@ -258,7 +255,7 @@ What the declarations say:
 - `withdraw` is `pure`: it performs no effects. It changes only its `inout` argument, and the caller sees the new value when it returns.
 - Its `requires` clause is the caller's obligation; its `ensures` clause is the implementation's. Both are checked every time it runs. `old(account.balance)` is the balance on entry.
 - `launch` can write to the console only because the host passed it a `Console` capability, and its effect row says exactly that: `console.write<console>`.
-- `sol test bank` runs the test; `sol run bank` prints `paid` and exits with status 0. Calling `withdraw(account, 300)` instead stops the program with `requires contract was not satisfied` at the failing clause.
+- `sol test bank` runs the test; `sol run bank` prints `paid` and exits with status 0. Calling `withdraw(inout account, 300)` instead stops the program with `requires contract was not satisfied` at the failing clause.
 
 `sol contracts bank` prints the contract surface: the same declarations with their bodies removed (@contracts-view shows the `bank.account` module). For these two files the view is 795 bytes against 1,342 bytes of source (59%); the view of `examples/expense_policy` is 32% of its source, that of `examples/ledger` 35%, and that of `examples/game_of_life`, which is mostly function bodies, 7%.
 
@@ -327,7 +324,7 @@ A source file is UTF-8 text with the extension `.sol`. It begins with a `module`
 == Lexical rules
 
 - *Identifiers* are ASCII: a letter or `_`, then letters, digits and `_`. Non-ASCII characters are allowed only in text literals and comments. By convention types and capabilities use `UpperCamelCase`; functions, fields, variants, modules and effect names use `snake_case`. The convention is not enforced.
-- *Keywords* are reserved: `module use public private record enum type distinct refined where capability trait implementation for function borrow inout test effects requires ensures fails when pure require panic unreachable fail try recover let var return if else match true false loop while invariant decreases break continue`. The words `result`, `old`, `Self`, `authority`, `derives_from` and `from` have special meaning only in the positions described below.
+- *Keywords* are reserved: `module use public private record enum type distinct refined where capability trait implementation for function borrow inout test effects requires ensures fails when is pure require panic unreachable fail try recover let var return if else match with true false loop while invariant decreases break continue`. The words `result`, `old`, `Self`, `authority`, `derives_from` and `from` have special meaning only in the positions described below.
 - *Contextual words.* `in`, `all`, `any`, `count` and `sum` are not reserved. They are read specially only in the header of a `for` loop (`for x in`) and of a quantifier (`all x in`, `all (k, v) in`, …, @quantifiers); everywhere else they are ordinary identifiers, so a variable may be named `count` or `sum`.
 - *Integer literals* are decimal and may use `_` between digits: `1_000_000`. A literal must fit in `Int64`.
 - *Text literals* are written in double quotes. The escapes are `\n`, `\r`, `\t`, `\\` and `\"`; any other escape is an error. Braces in a text literal are ordinary characters.
@@ -336,7 +333,7 @@ A source file is UTF-8 text with the extension `.sol`. It begins with a `module`
 
 == Canonical form <canonical>
 
-`sol fmt` produces the one canonical spelling of a file: four-space indentation, normalized spacing around operators and delimiters, LF line endings, one final newline, and collapsed runs of blank lines. It keeps tokens, comments, declaration order and deliberate line breaks, and it never rewrites a file that does not parse. `sol fmt --check` reports files that are not canonical; `--stdout` prints one formatted file. Canonical text is what declaration fingerprints are computed from (Chapter 11), so formatting never changes a fingerprint. A list is _multi-line_ when a line break separates its last item from its closing delimiter. A multi-line list ends with exactly one trailing comma, directly after its last item and before any comment; any other list has none, and an empty list never has one. The rule applies to the fields of records, the variants and payload fields of enums, parameters, arguments, the fields of record literals and record patterns, tuple expressions, types and patterns, variant sub-patterns, type parameters and type arguments, and the elements and entries of list and map literals. Effect rows, contract conditions, `fails` lines and `match` and `recover` arms are left as written, since there a comma is an alternative to a newline. `sol fmt` adds and removes commas by this rule; it never moves line breaks.
+`sol fmt` produces the one canonical spelling of a file: four-space indentation, normalized spacing around operators and delimiters, LF line endings, one final newline, and collapsed runs of blank lines. It keeps tokens, comments, declaration order and deliberate line breaks, except that it sorts the names of a grouped import (@imports), and it never rewrites a file that does not parse. `sol fmt --check` reports files that are not canonical; `--stdout` prints one formatted file. Canonical text is what declaration fingerprints are computed from (Chapter 11), so formatting never changes a fingerprint. A list is _multi-line_ when a line break separates its last item from its closing delimiter. A multi-line list ends with exactly one trailing comma, directly after its last item and before any comment; any other list has none, and an empty list never has one. The rule applies to the fields of records, the variants and payload fields of enums, parameters, arguments, the fields of record literals and record patterns, tuple expressions, types and patterns, variant sub-patterns, type parameters and type arguments, and the elements and entries of list and map literals. Effect rows, contract conditions, `fails` lines and `match` and `recover` arms are left as written, since there a comma is an alternative to a newline. `sol fmt` adds and removes commas by this rule; it never moves line breaks.
 
 == Declarations
 
@@ -389,7 +386,7 @@ public function size_area(size: Size) -> Int64 effects { pure } {
 
 Arguments are positional or named. Named arguments MUST be written in declaration order, so that the written order is the evaluation order (`SOL-TYPE-030` otherwise). The rule applies to calls of functions, capability operations and trait methods and to enum variant payloads.
 
-*Method calls.* `value.name(arguments)` calls a trait method on `value` (@traits). A function's name is one identifier; there are no declarations of the form `function Type.name`. A dot call on an ordinary function whose first parameter is `self` of a type declared in the same module is planned.
+*Method calls.* `value.name(arguments)` calls a trait method on `value` (@traits); a method whose receiver is `inout` is called as `inout value.name(arguments)` (@mutation). A function's name is one identifier; there are no declarations of the form `function Type.name`. A dot call on an ordinary function whose first parameter is `self` of a type declared in the same module is planned.
 
 == Expressions and statements
 
@@ -404,6 +401,7 @@ Arguments are positional or named. Named arguments MUST be written in declaratio
     ([`p = e`, `p += e` (`-=`, `*=`, `/=`, `%=`)], [Assignment to a place: a `var` local or `inout` parameter, or a path of fields, tuple elements and indexes rooted in one (@mutation). Compound assignment is checked `Int64` arithmetic; `+=` also appends to a `Text` or a list.]),
     ([`if c { … } else { … }`], [Expression; without `else` it is a statement.]),
     ([`match e { pattern => e … }`], [Exhaustive match (@patterns).]),
+    ([`e is pattern`], [Whether a value matches a pattern, as a `Bool` (@patterns).]),
     ([`while c { … }`, `loop { … }`], [Loops, with optional `invariant` and `decreases` clauses (@loops); `break` and `continue` apply to the innermost loop.]),
     ([`for x in xs { … }`, `for (k, v) in m { … }`, `for i in a .. b { … }`], [A loop over a list, a map or a range, which always ends (@for).]),
     ([`xs[i]`, `m[k]`], [Indexing a list by position or a map by key (@lists, @maps); also a place.]),
@@ -415,7 +413,7 @@ Arguments are positional or named. Named arguments MUST be written in declaratio
   ),
 )
 
-Operators, from loosest to tightest binding: `..`, which only separates the bounds of a range in a `for` loop or a quantifier, so `0 .. length(xs) - 1` needs no parentheses; `||`; `&&`; the comparisons `== != < <= > >=`, which do not chain; `+ -`; `* / %`; unary `!` and `-`; then the postfix forms: calls, field access `.name` and `.0`, and indexing `[e]`. `&&` and `||` evaluate their right operand only when needed. Arithmetic is on `Int64` and is checked: overflow, division by zero and remainder by zero are runtime errors. Every result outside the range of `Int64`, whatever the operator (including `-` of the smallest `Int64` and the smallest `Int64` divided by or taken the remainder of by `-1`), stops with `SOL-RUNTIME-INTEGER-OVERFLOW` and the message `checked Int64 arithmetic overflow`; a zero divisor for `/` or `%` stops with `SOL-RUNTIME-DIVISION-BY-ZERO` and the message `integer division by zero`. `+` also joins two texts (@text) and two lists of one type (@lists). `<`, `<=`, `>` and `>=` apply to `Int64` and `Text`; `==` and `!=` apply to every type with structural equality (@equality).
+Operators, from loosest to tightest binding: `..`, which only separates the bounds of a range in a `for` loop or a quantifier, so `0 .. length(xs) - 1` needs no parentheses; `||`; `&&`; the comparisons `== != < <= > >=` and the variant test `is`, which do not chain (`is` beside another comparison, as in `a is p == b` or `a < b is true`, is `SOL-PARSE-001`; add parentheses); `+ -`; `* / %`; unary `!` and `-`; then the postfix forms: calls, field access `.name` and `.0`, indexing `[e]` and record update `with { … }` (@record-update), so `result == old(order) with { total = 0 }` compares `result` with the updated record. `&&` and `||` evaluate their right operand only when needed. Arithmetic is on `Int64` and is checked: overflow, division by zero and remainder by zero are runtime errors. Every result outside the range of `Int64`, whatever the operator (including `-` of the smallest `Int64` and the smallest `Int64` divided by or taken the remainder of by `-1`), stops with `SOL-RUNTIME-INTEGER-OVERFLOW` and the message `checked Int64 arithmetic overflow`; a zero divisor for `/` or `%` stops with `SOL-RUNTIME-DIVISION-BY-ZERO` and the message `integer division by zero`. `+` also joins two texts (@text) and two lists of one type (@lists). `<`, `<=`, `>` and `>=` apply to `Int64` and `Text`; `==` and `!=` apply to every type with structural equality (@equality).
 
 == `for` loops <for>
 
@@ -552,6 +550,16 @@ Slices and substrings, searching, splitting, characters and bytes are not in thi
 
 A record is a nominal product type with named fields. It is constructed with every field given, by name; `Point { x, y }` is shorthand for `Point { x = x, y = y }`. Fields are read with `.`. Records are values: copying a record copies its contents, and two records are equal when their fields are equal.
 
+=== Record update <record-update>
+
+`order with { status = Status.settled, total = 0 }` is a new record equal to `order` except in the fields it names. It is an expression and may appear wherever one may, including contracts: `ensures { result == old(order) with { status = Status.settled } }` says that a function changes the status and nothing else. Decided by the owner on 2026-12-14, including that `with` applies directly to a distinct or refined type over a record.
+
+- The left side is a value of a record type, or of a distinct or refined type whose representation is a record type (@distinct, @refined), and it holds no capability and no function (`SOL-TYPE-011` otherwise). A wrapper over a wrapper, such as a refined type over a distinct type over a record, is updated through its `.value`.
+- On a distinct or refined value the update changes the record it wraps, and the result has the same distinct or refined type: for `pair: OrderedPair`, `pair with { right = 9 }` is an `OrderedPair`. A refined type's predicate is checked on the new record, exactly as at its construction: if it does not hold, the program stops with `SOL-RUNTIME-REFINEMENT-VIOLATION`. There is no `try` form, so this is a defect even when the type names an error with `fails`.
+- The braces name at least one field (`SOL-PARSE-001`), each a field of the record, at most once, with a value of the field's type (`SOL-TYPE-013`). `{ total }` is shorthand for `{ total = total }`, as in a record literal. The result has the type of the left side, including its type arguments.
+- The left side is evaluated first, then the new values, in the order the record declares its fields, as in a record literal, then a refined type's predicate. The left side is used by value, like any operand.
+- `with` is postfix and binds like a call or field access, tighter than every binary and unary operator: `a with { x = 1 } == b` compares the updated record with `b`, and `a.inner with { x = 1 }` updates `a.inner`. Since `with` is a keyword, its braces are read as the update even where a record literal needs parentheses, such as an `if` condition. Updates nest: `a with { inner = a.inner with { x = 1 } }`.
+
 A record MUST NOT contain itself, directly or through other records, tuples, distinct types or generic types that store their argument, since such a type has no finite values (`SOL-TYPE-031`). The same holds for an enum none of whose variants avoids containing it. Recursion through an enum that has another variant is allowed: `enum Chain { end, link(head: Int64, tail: Chain) }`, or a field `next: Option<Node>`. A field `children: List<Node>` is allowed as well, since the empty list is a finite value. Such values may nest as deep as the program builds them: the run's budgets bound their size, and the interpreter bounds their depth no further, so a value a hundred thousand levels deep is copied, compared, passed, returned, failed with and rendered like any other. The WebAssembly back end compares and renders values on a stack sized from the call-depth limit, which bounds the depth it handles (@wasm).
 
 == Enums <enums>
@@ -586,7 +594,7 @@ public function origin_circle(radius: Int64) -> Placed effects { pure } {
 }
 ```)
 
-A variant test of the form "this value is that variant" is planned, so that a state precondition is one line instead of a `match`. Its syntax is not settled.
+`shape is circle(_)` tests whether a value is a variant, so that a state precondition is one line instead of a `match`: `requires { order.status is pending }` (@patterns).
 
 == Tuples
 
@@ -726,6 +734,8 @@ Arms are separated by a newline or a comma; two arms on one line without a comma
 
 An arm may have a guard, `pattern if condition => value`. Guards are pure (@purity) and do not count toward exhaustiveness. A `match` MUST be exhaustive; an arm that can never be reached is an error. A `match` with no arms is allowed on an enum with no variants and has the never type. If a binding inside a pattern has the same name as a variant of the enum it would match, the compiler reports the collision instead of silently binding. The arms of a `recover` block use the same patterns, a bare type name, and `name: Type`, which binds a whole value of the type written (Chapter 7).
 
+*Variant tests.* `e is pattern` is a `Bool`: true when the value of `e` matches the pattern, which is written as at the top of a `match` arm. It is the `match` `match e { pattern => true, _ => false }`: `e` is evaluated once, the pattern is checked against its type the same way, and it works on everything `match` can scrutinize --- enums, `Option`, tuples, records and `Bool`. The pattern binds no names: `_`, `true`, `false` and nested patterns are allowed, as in `shape is circle(_)`, `wrapped is some(empty())` and `flag is some(true)`, and a name that would be bound, such as `radius` in `shape is circle(radius)` or `none` in `value is some(none)`, is `SOL-PARSE-016`; use a `match` to bind. A pattern that matches every value makes a test that always holds, which is `SOL-MATCH-001`. `is` binds like `==`, so `!(shape is empty)` needs its parentheses and `a is p && b is q` does not. Where a `{` would begin a block --- the condition of an `if` or `while`, a `match` value --- a record pattern after `is` is parenthesized, as a record literal is: `if (order is Order { status = pending() }) { … }`. Variant tests are pure and may appear in contracts. Decided with the owner on 2026-12-14.
+
 #listing([Nested patterns and a guard.], ```sol
 module packets
 
@@ -839,8 +849,8 @@ ensures { length(stock) >= length(old(stock)) }
 
 test "a map keeps insertion order" {
     var stock = ["apple": 3, "pear": 0]
-    restock(stock, "plum", 7)
-    restock(stock, "apple", 2)
+    restock(inout stock, "plum", 7)
+    restock(inout stock, "apple", 2)
     stock = remove(stock, "pear")
     keys(stock) == ["apple", "plum"] && stock["apple"] == 5 && stock == ["plum": 7, "apple": 5]
 }
@@ -867,8 +877,9 @@ Parameters, results and the fields of records and enums always have declared typ
   ([Text `+`, `+=`, ordering, `length`, `to_text`, `to_int`], [Implemented]),
   ([Text slicing, searching, splitting, characters, bytes], [Later (Chapter 12)]),
   ([Records, enums, tuples, structural equality], [Implemented]),
+  ([Record update `with`], [Implemented]),
   ([Rejecting a record, or an enum with no base case, that contains itself], [Implemented]),
-  ([Variant test], [Planned]),
+  ([Variant test `is`], [Implemented]),
   ([Distinct and refined types; checked construction], [Implemented]),
   ([`.value`; refined `fails` and construction with `try`], [Implemented]),
   ([Generics over data, traits with one bound, static dispatch], [Implemented]),
@@ -968,7 +979,7 @@ Record update --- a new record equal to an existing one except for the named fie
   ),
 )
 
-Two arguments of one call MUST NOT name overlapping places if either is `inout` (`SOL-OWNERSHIP-002`): `swap(pair.0, pair.1)` is allowed, `swap(pair.0, pair.0)` is not. A capability or bound capability operation cannot be moved out of a `borrow` or `inout` parameter (`SOL-OWNERSHIP-004`), nor in a `match` or `recover` guard (`SOL-OWNERSHIP-005`). An `inout` parameter is visible in the callee's `ensures` clause with its final value, and `old(…)` gives its value on entry.
+Two arguments of one call MUST NOT name overlapping places if either is `inout` (`SOL-OWNERSHIP-002`): `swap(inout pair.0, inout pair.1)` is allowed, `swap(inout pair.0, inout pair.0)` is not. A capability or bound capability operation cannot be moved out of a `borrow` or `inout` parameter (`SOL-OWNERSHIP-004`), nor in a `match` or `recover` guard (`SOL-OWNERSHIP-005`). An `inout` parameter is visible in the callee's `ensures` clause with its final value, and `old(…)` gives its value on entry.
 
 #listing([`inout` and disjoint places.], ```sol
 module swapping
@@ -988,14 +999,16 @@ ensures { a == old(b) && b == old(a) }
 
 function swapped() -> Pair effects { pure } {
     var pair = Pair { left = 1, right = 2 }
-    swap(pair.left, pair.right)
+    swap(inout pair.left, inout pair.right)
     return pair
 }
 
 test "swap exchanges the fields" swapped() == Pair { left = 2, right = 1 }
 ```)
 
-A marker at the call site that shows an argument is `inout` is planned; its syntax is not settled.
+*The `inout` marker.* An argument passed to an `inout` parameter is written with `inout` before it, at the call: `withdraw(inout account, 50)`, or with a name, `withdraw(account = inout savings, amount = 50)`. The marker is required exactly when the parameter is `inout`: a missing marker is `SOL-TYPE-039`, naming the parameter, and so is a marker before an argument to a by-value or `borrow` parameter. A `borrow` argument has no marker. The rule is the same for every call that can pass `inout`: functions, capability operations, trait methods, and calls through function values, whose type says which parameters are `inout` (`function(inout Account, Int64) -> () effects { pure }`). The marker shows, where the call is written, every place the call can change, as `try` shows every place a function can end early.
+
+*The receiver of a method.* A trait method whose receiver is `self: inout Self` is called with the marker before the call: `inout counter.bump()`, `let next = inout board.left.advance()`. Before a method call, `inout` marks the call's receiver, the value before the last dot; it is required exactly when the receiver is `inout` (`SOL-TYPE-039`). A call's result is never a place, so the two uses cannot be confused: `show(inout counter.bump())` passes the result of `bump` to `show` and marks `counter`. With `try`, `try` comes first: `try inout account.take(5)`. `inout` anywhere else, or before part of an argument (`f(inout x + 1)`), is `SOL-PARSE-031`.
 
 #status-table((
   ([Copying, immutable aggregates, local mutation], [Implemented]),
@@ -1005,7 +1018,7 @@ A marker at the call site that shows an argument is `inout` is planned; its synt
   ([Index places, nested places, evaluation order of assignment], [Implemented]),
   ([`borrow` and `inout`; overlap checking], [Implemented]),
   ([Record update], [Planned]),
-  ([Call-site marker for `inout`], [Planned]),
+  ([Call-site marker for `inout`], [Implemented]),
 ))
 
 = Effects and capabilities
@@ -1268,18 +1281,18 @@ public function withdraw_twice(account: inout Account, amount: Int64) -> Int64
 effects { fails<AccountError> }
 requires { amount > 0 }
 {
-    try withdraw(account, amount)
-    return try withdraw(account, amount)
+    try withdraw(inout account, amount)
+    return try withdraw(inout account, amount)
 }
 
 test "a withdrawal lowers the balance" {
     var account = Account { balance = 100, frozen = false }
-    try withdraw(account, 30) == 70 && account.balance == 70
+    try withdraw(inout account, 30) == 70 && account.balance == 70
 }
 
 test "a failed call leaves its inout argument unchanged" {
     var account = Account { balance = 50, frozen = false }
-    let short = try withdraw_twice(account, 30) recover {
+    let short = try withdraw_twice(inout account, 30) recover {
         overdrawn(short) => short
         frozen => 0
     }
@@ -1298,7 +1311,7 @@ public function launch(console: capability Console) -> Int64
 effects { console.write<console> }
 {
     var account = Account { balance = 20, frozen = false }
-    let remaining = try withdraw(account, 50) recover {
+    let remaining = try withdraw(inout account, 50) recover {
         frozen => 0
         overdrawn(short) => {
             console.write("short\n")
@@ -1637,7 +1650,7 @@ ensures {
 
 test "quantifiers in code and contracts" {
     var entries = [Entry { account = "cash", cents = 500 }, Entry { account = "bank", cents = -200 }]
-    doubled(entries)
+    doubled(inout entries)
     let positive = count e in entries { e.cents > 0 }
     let stock = ["apple": 3, "pear": 0]
     positive == 1 && balance(entries, "cash") == 1000 && any (_, n) in stock { n == 0 }
@@ -1801,9 +1814,11 @@ None of these has settled syntax.
 
 = Modules, packages and identity
 
-== Modules and imports
+== Modules and imports <imports>
 
-Every file names its module with `module a.b.c`. A module may span several files of a package; its private declarations are visible in all of them. `use a.b.Name` makes one public declaration of another module visible in the importing file. Imports between modules may be cyclic. There are no wildcard imports, aliases, relative paths or re-exports. A grouped form that imports several declarations of one module in one line is planned; its syntax is not settled.
+Every file names its module with `module a.b.c`. A module may span several files of a package; its private declarations are visible in all of them. `use a.b.Name` makes one public declaration of another module visible in the importing file. Imports between modules may be cyclic. There are no wildcard imports, aliases, relative paths or re-exports.
+
+A grouped import names several public declarations of one module: `use bank.account.{Account, State, withdraw}` means exactly what one `use` line per name means, with the same diagnostics. The group names at least one declaration (`SOL-PARSE-001`); a name that is imported twice (`SOL-RESOLVE-011`), does not exist (`SOL-RESOLVE-009`) or is private (`SOL-RESOLVE-010`) is reported at that name, and an unknown module once, at its path. A group may span lines and may end with a comma. `sol fmt` sorts the names of a group in byte order, so `UpperCamelCase` names come before `snake_case` ones; each name takes the place of the one it replaces, so the author's line breaks stay, and a multi-line group ends with a comma like any multi-line list (@canonical). A group with a comment in it is left in the author's order. The formatter neither merges `use` lines into a group nor splits a group into lines: both forms are canonical. (Agreed with the owner on December 14, 2026.)
 
 == Visibility
 
@@ -1941,8 +1956,7 @@ ensures { length(result) == length(map) }
 ```)
 
 #status-table((
-  ([`module`, multi-file modules, single-declaration `use`, import cycles], [Implemented]),
-  ([Grouped imports], [Planned]),
+  ([`module`, multi-file modules, `use` of one declaration or a group, import cycles], [Implemented]),
   ([`public` and `private`], [Implemented]),
   ([Directory packages], [Implemented]),
   ([Path dependencies between packages], [Planned]),
@@ -2254,7 +2268,7 @@ Applying a patch verifies every base fingerprint, splices the operations into th
 
 == `sol merge` and `sol merge-file`
 
-`sol merge [--dry-run] <base> <ours> <theirs> -o <directory>` merges two changes to a package by declaration. Declarations are matched by identity: a declaration changed on one side is taken from that side, identical changes merge, additions and removals carry over, and a declaration changed differently on both sides, or removed on one side and changed on the other, or added on both sides with different text, is a conflict. `use` lines are merged as a set per file. The merged package is formatted and checked; if it does not check, that is a _semantic conflict_, reported with the declaration each error is in and the side that last changed it. Conflicts are reported in program terms, with each side's contract delta; nothing is written unless the merge is clean.
+`sol merge [--dry-run] <base> <ours> <theirs> -o <directory>` merges two changes to a package by declaration. Declarations are matched by identity: a declaration changed on one side is taken from that side, identical changes merge, additions and removals carry over, and a declaration changed differently on both sides, or removed on one side and changed on the other, or added on both sides with different text, is a conflict. `use` lines are merged as a set of imported names per file. The merged package is formatted and checked; if it does not check, that is a _semantic conflict_, reported with the declaration each error is in and the side that last changed it. Conflicts are reported in program terms, with each side's contract delta; nothing is written unless the merge is clean.
 
 `sol merge-file <base> <ours> <theirs> [<path>]` is the same merge for one file, parse-only, for use as a git merge driver (`*.sol merge=sol` in `.gitattributes`). Conflicting declarations appear whole between conflict markers. Because it cannot see other files, a package must be checked after every git merge. `docs/merging.md` gives the complete rules.
 
@@ -2334,6 +2348,7 @@ The grammar of the language described here, as implemented. Terminals are in quo
 ```text
 file            := "module" path NL use* declaration*
 use             := "use" path NL
+                 | "use" path "." "{" NAME ("," NAME)* ","? "}" NL
 path            := NAME ("." NAME)*
 
 declaration     := annotation* visibility? (record | enum | type_decl | trait
@@ -2420,12 +2435,16 @@ expression      := literal | NAME | path | block | "(" expression ")"
                  | "[" ":" "]" | "[" entry ("," entry)* ","? "]"
                  | quantifier
                  | NAME type_args? "{" (field_value ("," field_value)* ","?)? "}"
+                 | expression "with" "{" field_value ("," field_value)* ","? "}"
                  | unary_op expression | expression binary_op expression
+                 | expression "is" pattern
                  | "old" "(" expression ")" | "result"
                  | "try" call ("recover" "{" recover_arm+ "}")?
+                 | "inout" method_call
 call            := expression type_args? "(" (argument ("," argument)* ","?)? ")"
-                 | "(" call ")"
-argument        := (NAME "=")? expression
+                 | "inout" method_call | "(" call ")"
+method_call     := expression "." NAME type_args? "(" (argument ("," argument)* ","?)? ")"
+argument        := (NAME "=")? "inout"? expression
 entry           := expression ":" expression
 field_value     := NAME ("=" expression)?
 quantifier      := ("all" | "any" | "count" | "sum") binder "in" source block
@@ -2442,7 +2461,7 @@ binary_op       := "||" | "&&" | "==" | "!=" | "<" | "<=" | ">" | ">="
                  | "+" | "-" | "*" | "/" | "%"
 ```
 
-Notes. Clauses appear in the order `authority`, `effects`, `requires`, `ensures`, `fails`, each at most once; capability operations and the method declarations of a trait may carry `requires`, `ensures` and `fails`, a capability operation with a body also `decreases`, and an implementation method `ensures`, `fails` and `decreases` but not `requires`. `try` binds to the call alone, so `try f(x) == 5` compares the call's result. The patterns of a `recover` arm or a `fails` line may also be a bare type name. A `fails` line is a `pattern` when it has that shape and no `when`, and otherwise a guard; in a guard the first expression is the error. In a `recover` arm, `NAME ":" type` binds a whole value of that type and `"(" ")"` names the unit type; either, or a bare type name, is the success arm when the type is the call's result type (Chapter 7). `result` is valid only in `ensures`, and `old` only in `ensures`. `in`, `all`, `any`, `count` and `sum` are contextual words: they are read as written above only in the header of a `for` loop or a quantifier and are otherwise identifiers. `..` is valid only in a `source` and binds more loosely than every other operator. The `[` of an index is on the same line as the expression before it; a `[` that begins a line starts a literal. `@intrinsic`, a `type` without `=` and a function without a body are accepted only in the prelude. In an expression, `<…>` is read as type arguments only directly after a name or field and only when it closes before `(`, `.` or `{`; otherwise `<` is a comparison. A payloadless variant inside another pattern is written `name()`. As an expression, `if` requires `else`. A zero-arm `match` is valid only on an enum with no variants. A test's expression is usually a block.
+Notes. Clauses appear in the order `authority`, `effects`, `requires`, `ensures`, `fails`, each at most once; capability operations and the method declarations of a trait may carry `requires`, `ensures` and `fails`, a capability operation with a body also `decreases`, and an implementation method `ensures`, `fails` and `decreases` but not `requires`. `try` binds to the call alone, so `try f(x) == 5` compares the call's result. The patterns of a `recover` arm or a `fails` line may also be a bare type name. A `fails` line is a `pattern` when it has that shape and no `when`, and otherwise a guard; in a guard the first expression is the error. In a `recover` arm, `NAME ":" type` binds a whole value of that type and `"(" ")"` names the unit type; either, or a bare type name, is the success arm when the type is the call's result type (Chapter 7). `result` is valid only in `ensures`, and `old` only in `ensures`. `in`, `all`, `any`, `count` and `sum` are contextual words: they are read as written above only in the header of a `for` loop or a quantifier and are otherwise identifiers. `..` is valid only in a `source` and binds more loosely than every other operator. The `[` of an index is on the same line as the expression before it; a `[` that begins a line starts a literal. `@intrinsic`, a `type` without `=` and a function without a body are accepted only in the prelude. `with` is postfix, like `.` and a call. In an expression, `<…>` is read as type arguments only directly after a name or field and only when it closes before `(`, `.` or `{`; otherwise `<` is a comparison. A payloadless variant inside another pattern is written `name()`. The pattern after `is` binds no names, and `is` does not chain with another comparison. As an expression, `if` requires `else`. A zero-arm `match` is valid only on an enum with no variants. A test's expression is usually a block.
 
 = Not part of Sol <not-part>
 
@@ -2491,7 +2510,7 @@ These forms were accepted by earlier compilers and are now errors. Nothing is sc
   (1.4fr, 2.2fr),
   ([Removed], [Replaced by]),
   (
-    ([`handle effect<c> with provider { … }`], [Passing a different capability that implements the same interface (@interfaces). `handle` and `with` are ordinary identifiers again.]),
+    ([`handle effect<c> with provider { … }`], [Passing a different capability that implements the same interface (@interfaces). `handle` is an ordinary identifier again; `with` stays reserved for record update.]),
     ([`capability W derives_from source: capability S { … }`], [`capability W from source: capability S { … }`, optionally implementing an interface: `capability W: I from source: capability S { … }`.]),
   ),
 )
@@ -2509,7 +2528,7 @@ Every diagnostic has a code of the form `SOL-AREA-NNN` (for example `SOL-PARSE-0
                 "end":{"line":2,"column":65},"role":"primary"}]}]
 ```
 
-Among the type checker's codes, `SOL-TYPE-030` reports named arguments out of declaration order, `SOL-TYPE-031` a record or enum that contains itself, `SOL-TYPE-032` a type argument that is or holds a capability or a function, and `SOL-TYPE-033` a type name used as a value. Among the contract codes, `SOL-CONTRACT-002` reports an impure predicate, including one that calls a function or operation that takes an `inout` argument.
+Among the type checker's codes, `SOL-TYPE-030` reports named arguments out of declaration order, `SOL-TYPE-031` a record or enum that contains itself, `SOL-TYPE-032` a type argument that is or holds a capability or a function, `SOL-TYPE-033` a type name used as a value, and `SOL-TYPE-039` an `inout` marker missing where an argument or receiver is `inout`, or written where it is not. `SOL-PARSE-031` reports `inout` written somewhere other than before a call argument or a method call. Among the contract codes, `SOL-CONTRACT-002` reports an impure predicate, including one that calls a function or operation that takes an `inout` argument.
 
 Failure as an effect has its own family of codes:
 

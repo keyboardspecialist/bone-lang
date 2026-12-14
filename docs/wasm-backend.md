@@ -54,7 +54,10 @@ Every Sol value is one Wasm `i64`.
 | function value | pointer to `[function-table index][bound receiver, or 0]`; a plain function's value is one shared static object |
 
 Records, tuples and enum values are immutable once constructed, so copies,
-moves and shared borrows all pass the same `i64`. Lists and maps are
+moves and shared borrows all pass the same `i64`. A record update
+(`base with { … }`) allocates a new record whose unnamed slots hold what the
+base's slots hold; on a refined value the type's predicate is then checked as
+at its construction. Lists and maps are
 immutable to everyone except the one `var` or `inout` local that owns them,
 which may write them in place, and a text is immutable except while it is held
 by the one text variable that may grow it (see In-place update); to every

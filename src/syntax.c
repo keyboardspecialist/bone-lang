@@ -597,7 +597,7 @@ static bool sol_structure_expression(
     }
     validator->expressions[expression_id] = 1;
     const SolExpr *expression = &validator->tree->expressions[expression_id];
-    if ((int)expression->kind < 0 || expression->kind > SOL_EXPR_ITERATION) {
+    if ((int)expression->kind < 0 || expression->kind > SOL_EXPR_RECORD_UPDATE) {
         return false;
     }
     bool valid = sol_structure_span_valid(validator, expression->span);
@@ -726,6 +726,24 @@ static bool sol_structure_expression(
                     depth + 1,
                     true,
                     0,
+                    SIZE_MAX
+                );
+            break;
+        case SOL_EXPR_RECORD_UPDATE:
+            valid = valid
+                && sol_structure_expression(
+                    validator,
+                    expression->as.record_update.base,
+                    context,
+                    depth + 1
+                )
+                && sol_structure_arguments(
+                    validator,
+                    expression->as.record_update.first_field,
+                    context,
+                    depth + 1,
+                    true,
+                    1,
                     SIZE_MAX
                 );
             break;
@@ -1156,7 +1174,10 @@ bool sol_syntax_contracts_validate(const SolSource *source, const SolSyntaxTree 
         && (tree->contract_condition_count == 0 || validator.conditions != NULL);
     bool valid = allocated && sol_structure_types_valid(&validator);
     for (size_t index = 0; valid && index < tree->import_count; ++index) {
-        valid = sol_structure_span_valid(&validator, tree->imports[index].path);
+        const SolImport *import = &tree->imports[index];
+        valid = sol_structure_name_valid(&validator, import->module)
+            && sol_structure_name_valid(&validator, import->name)
+            && sol_structure_span_valid(&validator, import->group);
     }
     for (size_t index = 0; valid && index < tree->item_count; ++index) {
         const SolSyntaxItem *item = &tree->items[index];

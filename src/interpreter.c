@@ -2821,6 +2821,53 @@ static bool loop_measure_decreases(Interpreter *interpreter, const SolIrStatemen
     return true;
 }
 
+/* `base with { ... }`: the record `base` evaluates to, then each new field
+   value in declaration order, each replacing the field it names. A distinct
+   or refined base has its record updated, and a refined one its predicate
+   checked again, as its construction does. */
+static Flow evaluate_record_update(Interpreter *interpreter,
+    const SolIrExpression *expression) {
+    const SolIr *ir = interpreter->request->ir;
+    Flow output = evaluate(interpreter, expression->as.record.base);
+    if (output.kind != FLOW_VALUE) return output;
+    SolIrSlice fields = ir->definitions[expression->as.record.definition].fields;
+    SolInterpreterValue *record = &output.value;
+    if (expression->as.record.wrapper != SOL_IR_NONE) {
+        record = output.value.kind == SOL_INTERPRETER_VALUE_DISTINCT
+            ? output.value.as.distinct.value : NULL;
+    }
+    if (record == NULL || record->kind != SOL_INTERPRETER_VALUE_RECORD
+        || record->as.aggregate.field_count != fields.count) {
+        sol_interpreter_value_free(&output.value);
+        sol_interpreter_fail(interpreter, SOL_INTERPRETER_TYPE_INVARIANT,
+            expression->span, "record update base runtime type is invalid");
+        return flow_new(FLOW_ERROR);
+    }
+    for (size_t index = 0; index < expression->as.record.fields.count; ++index) {
+        const SolIrOperand *operand
+            = &ir->operands[expression->as.record.fields.offset + index];
+        Flow field = evaluate(interpreter, operand->value);
+        if (field.kind != FLOW_VALUE) {
+            sol_interpreter_value_free(&output.value);
+            return field;
+        }
+        SolInterpreterValue *slot
+            = &record->as.aggregate.fields[operand->formal - fields.offset];
+        sol_interpreter_value_free(slot);
+        *slot = field.value;
+    }
+    Flow failure = flow_new(FLOW_ERROR);
+    bool failed = false;
+    if ((expression->as.record.wrapper != SOL_IR_NONE
+            && !check_refinement(interpreter, expression->as.record.wrapper,
+                expression->type, expression->span, record, false, &failure, &failed))
+        || !new_value(interpreter, expression->span)) {
+        sol_interpreter_value_free(&output.value);
+        return flow_new(FLOW_ERROR);
+    }
+    return output;
+}
+
 static Flow evaluate_block(Interpreter *interpreter,
     const SolIrExpression *expression) {
     Flow last = flow_new(FLOW_VALUE);
@@ -3206,6 +3253,9 @@ static Flow evaluate(Interpreter *interpreter, SolIrExpressionId expression_id) 
         case SOL_IR_EXPR_BINARY: return evaluate_binary(interpreter, expression);
         case SOL_IR_EXPR_CALL: return evaluate_call(interpreter, expression);
         case SOL_IR_EXPR_RECORD: {
+            if (expression->as.record.base != SOL_IR_NONE) {
+                return evaluate_record_update(interpreter, expression);
+            }
             size_t count = expression->as.record.fields.count;
             SolInterpreterValue *fields = count == 0 ? NULL : calloc(count, sizeof(*fields));
             if (count != 0 && fields == NULL) return flow_new(FLOW_ERROR);

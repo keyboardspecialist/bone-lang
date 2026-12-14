@@ -44,7 +44,8 @@ takes one program argument, given after `--`, as a value of its type
 - **Domain types** — nominal records and enums, tuples, distinct types and
   refined types with a checked predicate; `.value` reads the underlying
   value, and a refined type can name the error a validating `try Type(x)`
-  fails with.
+  fails with. `order with { total = 0 }` is a copy of a record with some
+  fields changed, so a contract can say what stays the same.
 - **Data** — text with concatenation, length, ordering and integer
   conversion; `List<T>` and insertion-ordered `Map<K, V>` with literals,
   indexing and `for` loops that need no termination measure
@@ -66,8 +67,10 @@ takes one program argument, given after `--`, as a value of its type
   }
   ```
 - **Value semantics** — data is copied and aggregates are immutable; mutation
-  is local to `var` bindings and `inout` parameters. There are no reference
-  values, lifetimes or destructors.
+  is local to `var` bindings and `inout` parameters, and a call marks each
+  argument it may change: `withdraw(inout account, 50)`, or
+  `inout counter.bump()` for a method whose receiver is `inout`. There are no
+  reference values, lifetimes or destructors.
 - **Effects and capabilities** — effects are inferred locally and declared on
   public functions; imports grant names, never authority. A capability whose
   operations have no bodies is an interface, and `capability FixedClock: Clock
@@ -82,7 +85,7 @@ takes one program argument, given after `--`, as a value of its type
   ([docs/failure.md](docs/failure.md)):
 
   ```sol
-  let paid = try withdraw(account, 50) recover {
+  let paid = try withdraw(inout account, 50) recover {
       frozen => 0
       overdrawn(short) => 50 - short
   }
@@ -151,7 +154,9 @@ With the Wasm backend enabled (here in `build-wasm`):
 ./build-wasm/sol test --wasm examples/expense_policy        # authored tests in Wasm
 ```
 
-A directory is a package: all `.sol` files in it are compiled together.
+A directory is a package: all `.sol` files in it are compiled together. A
+file imports public declarations of another module by name, one per line or
+grouped: `use bank.account.{Account, State, withdraw}`.
 `sol merge-file` is the single-file form of `sol merge`, for use as a git merge
 driver ([docs/merging.md](docs/merging.md)).
 
@@ -167,10 +172,11 @@ Programs to read:
 
 | Area | Status |
 | --- | --- |
-| Values | `Int64`, `Bool`, `Text`, `()`, records, enums, tuples, distinct and refined types (`.value`, `fails E` for a validating `try`); `Option` as an ordinary enum in the prelude |
+| Values | `Int64`, `Bool`, `Text`, `()`, records and record update (`with`), enums, tuples, distinct and refined types (`.value`, `fails E` for a validating `try`); `Option` as an ordinary enum in the prelude |
 | Data | text `+`, `+=`, ordering, `length`, `to_text`, `to_int`; `List<T>` and `Map<K, V>` in the prelude with literals, indexing, `get`, `remove`, `keys`, `length` and value equality, updated in place when that cannot be observed |
-| Control | `if`, `match` with exhaustive nested patterns and guards, `while`, `loop`, `for` over lists, maps and ranges, `panic`, `require … else`, `unreachable` |
+| Control | `if`, `match` with exhaustive nested patterns and guards, variant tests (`shape is circle(_)`), `while`, `loop`, `for` over lists, maps and ranges, `panic`, `require … else`, `unreachable` |
 | Failure | `fails<E>` effects, `fail`, `try`, `recover` with error patterns, whole-error bindings and a success arm, inferred errors for private functions, unhandled-failure reporting |
+| Modules | multi-file modules, `public` and `private`, `use` of one declaration or a group of one module's declarations, import cycles |
 | Abstraction | first-order generics over data, traits with one bound per parameter, copyable function values |
 | Mutation | `var` locals, assignment to fields, elements and map entries, `borrow` and `inout` parameters; capabilities and bound capability operations are move-only |
 | Effects | inferred and declared effect rows, capabilities, capability interfaces implemented in Sol (dynamic dispatch, contracts binding every implementation), capability wrappers |

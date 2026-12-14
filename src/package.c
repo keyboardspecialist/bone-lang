@@ -377,7 +377,10 @@ static void sol_package_relocate_items(
     SolSyntaxTree *tree, const SolSyntaxTree *local, SolArenaOffsets offsets, size_t base
 ) {
     for (size_t index = offsets.imports; index < tree->import_count; ++index) {
-        tree->imports[index].path = sol_relocate_span(tree->imports[index].path, base);
+        SolImport *import = &tree->imports[index];
+        import->module = sol_relocate_span(import->module, base);
+        import->name = sol_relocate_span(import->name, base);
+        import->group = sol_relocate_span(import->group, base);
     }
     for (size_t index = offsets.items; index < tree->item_count; ++index) {
         SolSyntaxItem *item = &tree->items[index];
@@ -470,6 +473,14 @@ static void sol_package_relocate_expressions(
                 );
                 expression->as.record.first_field = sol_relocate_id(
                     expression->as.record.first_field, offsets.arguments
+                );
+                break;
+            case SOL_EXPR_RECORD_UPDATE:
+                expression->as.record_update.base = sol_relocate_id(
+                    expression->as.record_update.base, offsets.expressions
+                );
+                expression->as.record_update.first_field = sol_relocate_id(
+                    expression->as.record_update.first_field, offsets.arguments
                 );
                 break;
             case SOL_EXPR_IF:

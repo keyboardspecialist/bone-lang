@@ -69,9 +69,9 @@ effects { pure }
 {
     let lines = digits(count)
     var marks = "marks: "
-    fill(marks, count)
+    fill(inout marks, count)
     return (length(lines) + 3 * length(marks) + 5 * held(count / 100) + 7 * kept(count))
-        % 1000003
+    % 1000003
 }
 
 @entry

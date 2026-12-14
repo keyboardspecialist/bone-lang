@@ -45,9 +45,9 @@ public function launch(which: Int64, a: Int64) -> Int64 effects { pure } {
     }
     var grid = [[a, 2], [3]]
     let before = grid
-    set_corner(grid, 9)
+    set_corner(inout grid, 9)
     var words = [["x"]]
-    set_corner(words, "y")
+    set_corner(inout words, "y")
     return grid[0][0] * 100 + before[0][0] + length(words[0][0])
 }
 

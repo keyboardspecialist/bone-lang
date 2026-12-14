@@ -331,7 +331,19 @@ typedef struct {
             SolIrEffectParameterId effect_parameter;
             SolIrSlice evidence;
         } call;
-        struct { SolIrDefinitionId definition; SolIrSlice fields; } record;
+        /* A record built from its fields in declaration order. With a
+           `base`, a record update (`base with { ... }`): `base` is evaluated
+           first, then `fields`, which name only the fields that change.
+           When `base` is a distinct or refined value over the record,
+           `wrapper` is that type's definition (SOL_IR_NONE otherwise): the
+           update changes the record it wraps, has the base's type, and
+           checks a refined type's predicate as its construction does. */
+        struct {
+            SolIrDefinitionId definition;
+            SolIrSlice fields;
+            SolIrExpressionId base;
+            SolIrDefinitionId wrapper;
+        } record;
         struct { SolIrSlice operands; } tuple;
         /* The elements of a list in order, or the keys and values of a map
            alternating, a key before its value. A later entry with a key equal

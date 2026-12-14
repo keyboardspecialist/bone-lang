@@ -8,7 +8,7 @@ function risky(value: inout Int64, divisor: Int64) -> Int64 effects { pure } {
 /// The value main prints.
 public function launch(a: Int64, b: Int64) -> Int64 effects { pure } {
     var value = a
-    let quotient = risky(value, b)
+    let quotient = risky(inout value, b)
     return value + quotient
 }
 
