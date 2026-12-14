@@ -15,6 +15,13 @@ consequences of a change reviewable as a contract delta rather than a diff.
 [docs/ai-native-workflow-notes.pdf](docs/ai-native-workflow-notes.pdf) describes
 the workflow this is aiming at.
 
+Put the other way around: the code is a semantic product of its contract, and
+the aim is to shrink the surface a change has to be reviewed on. Nobody should
+need to read ten thousand lines if they know how the contract changed, how it
+is enforced, and that the code honors it. A tool earns its place by answering
+one of those three questions; showing or comparing code is the fallback for
+what the contracts do not yet say.
+
 For that to work, three things have to be true, and they are how every step
 below should be judged:
 
@@ -418,6 +425,19 @@ methods and tests are not run; inputs are random, not derived from the code's
 branches, so a difference on a rare input can be missed (one of the pilot's
 regressions showed on 1 input of 200); there is no shrinking of the input
 shown beyond preferring the shortest.
+
+Next: the comparison answers "did the behavior move", which is not the
+reviewer's question. The question is whether the new code honors the new
+contract, and that is the generated check of C2 run on the changed functions
+and on what calls them. The report should then read in this order: how the
+contract changed; whether it is honored (`honored on n generated inputs`, or
+the input that breaks it — today that shows only as a difference whose new
+side stopped on an `ensures`); and last, behavior that moved while the
+contract stayed silent, presented as a gap in the contract to close or accept,
+since a difference the contract allows is not a defect. The pilot had both
+cases: three regressions the contracts let through because none stated the
+property, and one rewrite that differs only on calendars an unstated
+invariant rules out.
 
 ### C4. Stronger contracts over data — done
 
