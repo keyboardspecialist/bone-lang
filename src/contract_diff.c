@@ -28,6 +28,8 @@ typedef struct {
     /* The lines of the `fails` clause, and the E of each `fails<E>` effect. */
     SolStrings fails;
     SolStrings error_types;
+    /* Those `fails` lines that are guards, in the order they are tried. */
+    SolStrings guards;
     SolStrings shape;
     /* The name of each shape entry: field, variant, operation or method. */
     SolStrings shape_names;
@@ -98,6 +100,7 @@ static void sol_surface_free(SolSurface *surface) {
     sol_strings_free(&surface->ensures);
     sol_strings_free(&surface->fails);
     sol_strings_free(&surface->error_types);
+    sol_strings_free(&surface->guards);
     sol_strings_free(&surface->shape);
     sol_strings_free(&surface->shape_names);
     free(surface->docs);
@@ -326,6 +329,12 @@ static void sol_diff_contracts(
             SolSpan span = tree->contract_conditions[condition].span;
             sol_strings_add(builder->surface, list, sol_diff_prefixed(prefix,
                 sol_diff_collapse(builder, span.start, span.end, false)));
+            if (kind == SOL_CONTRACT_FAILS
+                && tree->contract_conditions[condition].error != SOL_AST_NONE) {
+                sol_strings_add(builder->surface, &builder->surface->guards,
+                    sol_diff_prefixed(prefix,
+                        sol_diff_collapse(builder, span.start, span.end, false)));
+            }
         }
     }
 }
@@ -652,6 +661,30 @@ static size_t sol_diff_set_lines(
     return count;
 }
 
+/* Whether the guards both versions have are tried in a different order. */
+static bool sol_diff_guards_reordered(const SolStrings *was, const SolStrings *now) {
+    size_t next = 0;
+    for (size_t index = 0; index < was->count; ++index) {
+        if (!sol_strings_contains(now, was->items[index])) continue;
+        while (next < now->count && !sol_strings_contains(was, now->items[next])) ++next;
+        if (next == now->count || strcmp(was->items[index], now->items[next]) != 0) {
+            return true;
+        }
+        ++next;
+    }
+    return false;
+}
+
+/* Whether a guard was taken away from before one that stays. */
+static bool sol_diff_guards_exposed(const SolStrings *was, const SolStrings *now) {
+    bool removed = false;
+    for (size_t index = 0; index < was->count; ++index) {
+        if (!sol_strings_contains(now, was->items[index])) removed = true;
+        else if (removed) return true;
+    }
+    return false;
+}
+
 static void sol_diff_path_text(SolText *out, const SolIndexDeclaration *declaration) {
     sol_declaration_append_path(out, declaration);
 }
@@ -826,9 +859,19 @@ static void sol_diff_changed(
         = sol_diff_set_lines(out, "error types removed:", &was->error_types,
             &now->error_types)
         + sol_diff_set_lines(out, "fails removed:", &was->fails, &now->fails);
-    if (failure_added + failure_removed != 0) {
+    /* Guards are tried in written order, and one that holds keeps the later
+       ones from being evaluated. So the order of the guards both versions
+       have is part of when the function fails, and taking away a guard from
+       before one that stays changes which cases reach that one. */
+    bool guards_reordered = sol_diff_guards_reordered(&was->guards, &now->guards);
+    bool guards_exposed = sol_diff_guards_exposed(&was->guards, &now->guards);
+    if (guards_reordered) sol_diff_line(out, "fails order:", "guards reordered");
+    if (failure_added + failure_removed != 0 || guards_reordered) {
         const char *classification;
-        if (failure_added == 0) {
+        if (guards_reordered || (failure_added == 0 && guards_exposed)) {
+            classification = "changed (unknown)";
+            ++report->failure_unknown;
+        } else if (failure_added == 0) {
             classification = "fails less (compatible for callers)";
             ++report->failure_compatible;
         } else if (failure_removed == 0) {

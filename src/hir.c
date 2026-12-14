@@ -25,6 +25,9 @@ typedef struct {
     size_t loop_depth;
     SolDefId current_definition;
     SolDefId refinement_self_definition;
+    /* Resolving the error of a `fails` guard line, for the wording of an
+       unresolved name there. */
+    bool fails_error;
     /* The caller's file scopes followed by the prelude's scope, if any. */
     const SolHirFileScope *scopes;
     size_t scope_count;
@@ -1736,7 +1739,10 @@ static void sol_resolver_expression(SolResolver *resolver, SolExprId expression_
                     "SOL-RESOLVE-002",
                     SOL_SEVERITY_ERROR,
                     expression->as.name,
-                    "unresolved name"
+                    resolver->fails_error
+                        ? "unresolved name: the error of a fails line is a value, "
+                            "written as after 'fail' (an enum variant as Type.variant)"
+                        : "unresolved name"
                 );
             }
             break;
@@ -2354,7 +2360,9 @@ static void sol_resolver_contracts(
             }
             /* A guard's error and condition both read the entry state. */
             if (condition->error != SOL_AST_NONE) {
+                resolver->fails_error = true;
                 sol_resolver_expression(resolver, condition->error);
+                resolver->fails_error = false;
             }
             if (condition->expression != SOL_AST_NONE) {
                 sol_resolver_expression(resolver, condition->expression);
