@@ -183,8 +183,8 @@ it is worth lifting; the pipeline as a whole is not coming back.
 The proposed surface for what remains of this step — text operations, `List`,
 `Map`, `for`, quantifiers in contracts, reading and validating distinct and
 refined values, and copyable function values — is in
-[docs/data-layer.md](docs/data-layer.md), awaiting the owner's sign-off.
-Nothing in it is built before that.
+[docs/data-layer.md](docs/data-layer.md) and is agreed with the owner; it is
+being built.
 
 The compiler gets an intrinsic mechanism and a small standard library written
 mostly in Sol, so the interpreter and the Wasm backend each implement only a

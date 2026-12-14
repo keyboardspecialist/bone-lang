@@ -1,6 +1,6 @@
 # Data layer
 
-**Status: proposal for the owner's sign-off. Nothing here is implemented.**
+**Status: design and syntax agreed with the owner. Not implemented yet.**
 This is step 7 of the roadmap: enough text and collection support to write
 small real programs, and contracts that can talk about that data.
 
@@ -105,6 +105,30 @@ for index in 0 .. length(scores) {
   and does not make its function `diverge`.
 - `a .. b` is only a part of `for` and of the quantifiers below; it is not a
   value.
+
+### Why a `for` loop cannot run forever
+
+A `for` loop is exempt from `decreases` only because its form guarantees that
+it ends. The guarantee rests on these rules, and the compiler must enforce
+every one of them:
+
+- What is iterated is a finite value: a list, a map, or a range between two
+  `Int64` values. There is no other source; in particular a `for` loop cannot
+  iterate a function, a capability, or anything produced step by step.
+- It is evaluated exactly once, before the first iteration. Nothing the body
+  does — assigning to the variable it came from, appending to it, calling a
+  function — can add to what remains to be visited.
+- The loop variable is an immutable binding. The body cannot assign to it, so
+  it cannot move a range backward or revisit an element.
+- The number of iterations is therefore fixed on entry: the length of the
+  list or map, or `b - a` for a range when `a < b`, otherwise zero.
+
+What the body itself does is tracked as it is everywhere else: a `while` loop
+inside it still needs `decreases` or `diverge`, and a call to a function that
+may not terminate still requires `diverge`. So a function whose only loops are
+`for` loops, and that calls nothing that diverges, terminates, and its effect
+row may say so. If a later feature would break one of the rules above (an
+iterator protocol, say), it does not get the exemption.
 
 ## Contracts over data
 
