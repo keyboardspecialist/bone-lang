@@ -75,14 +75,14 @@ effects { console.write<console> }
     let shown = show
     a[1] = 20
     console.write("changed " + show(c) + " a " + show(a) + " identity " + shown(same) + "\n")
-    let before = take_old(a)
+    let before = take_old(inout a)
     console.write("take_old " + show(before) + " a " + show(a) + "\n")
     let parts = split(a)
     a[2] = 0
     console.write("split " + show(parts.0) + show(parts.1) + " a " + show(a) + "\n")
     var e = [5, 6]
     let kept = e
-    let returned = swap_return(e, kept)
+    let returned = swap_return(inout e, kept)
     console.write("swap_return " + show(e) + show(kept) + show(returned) + "\n")
     var grid = wrap(e)
     grid[0][0] = 1
@@ -90,7 +90,7 @@ effects { console.write<console> }
     console.write("wrap " + show(grid[0]) + show(grid[1]) + " e " + show(e) + "\n")
     var z = [1, 2, 3]
     let z_before = z
-    bump_all(z)
-    doubled(z)
+    bump_all(inout z)
+    doubled(inout z)
     console.write("contracts " + show(z) + " before " + show(z_before) + "\n")
 }

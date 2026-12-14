@@ -87,7 +87,7 @@ effects { console.write<console> }
     var passed = "in"
     passed += "out"
     let held = passed
-    grow(passed, "+")
+    grow(inout passed, "+")
     passed += "."
     console.write(held + " " + passed + "\n")
 

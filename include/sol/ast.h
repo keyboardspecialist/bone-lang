@@ -96,9 +96,12 @@ typedef struct {
             SolTokenKind operator_kind;
             SolExprId right;
         } binary;
+        /* receiver_marker is the `inout` written before a method call to
+           mark its receiver; empty (start == end) when there is none. */
         struct {
             SolExprId callee;
             SolArgumentId first_argument;
+            SolSpan receiver_marker;
         } call;
         struct {
             SolExprId base;
@@ -169,10 +172,13 @@ typedef struct {
     } as;
 } SolExpr;
 
+/* inout_marker is the `inout` written before a call argument; empty
+   (start == end) when there is none. */
 typedef struct {
     SolSpan name;
     SolExprId value;
     SolArgumentId next;
+    SolSpan inout_marker;
     bool is_named;
 } SolArgument;
 

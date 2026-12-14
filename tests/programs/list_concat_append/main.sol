@@ -66,7 +66,7 @@ effects { console.write<console> }
     console.write("rhs appended first: " + show(zs) + "\n")
     // Through an inout parameter.
     var ws = [0]
-    append_twice(ws, [8, 9])
+    append_twice(inout ws, [8, 9])
     console.write("inout: " + show(ws) + "\n")
     let texts = ["a"] + ["b", "c"]
     console.write("texts: " + words(texts) + "\n")

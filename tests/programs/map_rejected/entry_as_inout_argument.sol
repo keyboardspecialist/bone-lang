@@ -7,6 +7,6 @@ function bump(value: inout Int64) -> () effects { pure } {
 @entry
 public function launch(n: Int64) -> Int64 effects { pure } {
     var m = ["a": n]
-    bump(m["a"])
+    bump(inout m["a"])
     return m["a"]
 }

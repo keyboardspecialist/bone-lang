@@ -20,7 +20,7 @@ function add(summary: inout Summary, text: Text, is_first: Bool) -> () effects {
             summary.numbers += 1
             summary.sum += value
         }
-        none => { }
+        none => {}
     }
 }
 
@@ -35,8 +35,8 @@ effects {
     let count = length(arguments)
     while index < count decreases { count - index } {
         match get(arguments, index) {
-            some(text) => add(summary, text, index == 0)
-            none => { }
+            some(text) => add(inout summary, text, index == 0)
+            none => {}
         }
         index += 1
     }

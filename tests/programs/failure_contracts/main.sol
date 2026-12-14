@@ -50,7 +50,7 @@ function checked_square(value: Int64) -> Int64 effects { panic, fails<StatsError
 public function launch(rule: Int64, input: Int64) -> Int64 effects { panic } {
     if rule == 1 {
         var balance = 100
-        let result = try deposit(balance, input) recover {
+        let result = try deposit(inout balance, input) recover {
             declined(code) => { return 0 - balance }
         }
         return result

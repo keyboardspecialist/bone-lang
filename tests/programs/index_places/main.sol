@@ -56,7 +56,7 @@ effects { console.write<console> }
     order.items[1].count += 1
     order.items[0].name = "apple"
     order.items[0] = Item { name = order.items[0].name, count = 40 }
-    restock(order, 1, 10)
+    restock(inout order, 1, 10)
     console.write("order: " + items(order) + "\n")
     // A list inside a tuple.
     var pair = ([1, 2], "label")

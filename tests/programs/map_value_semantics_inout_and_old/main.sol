@@ -46,10 +46,10 @@ effects { console.write<console> }
 {
     var m = ["a": 0, "b": 1, "c": 0, "d": 2]
     let original = m
-    drop_zeros(m)
+    drop_zeros(inout m)
     console.write(show(m) + show(original) + "\n")
     var inv = Inv { items = original, log = [] }
-    snapshot_then_change(inv)
+    snapshot_then_change(inout inv)
     console.write(show(inv.items) + show(inv.log[0]) + show(inv.log[1]) + show(original) + "\n")
     let r = rebuild(original)
     console.write(show(r) + show(original) + "\n")

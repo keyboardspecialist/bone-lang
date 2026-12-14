@@ -42,7 +42,7 @@ effects { console.write<console> }
     console.write("replaced " + show(zs) + "\n")
     var ws = [4, 5]
     for w in ws {
-        clear(ws)
+        clear(inout ws)
         console.write(to_text(w) + " ")
     }
     console.write("cleared through inout " + show(ws) + "\n")

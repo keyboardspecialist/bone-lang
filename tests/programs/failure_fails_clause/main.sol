@@ -99,10 +99,10 @@ public function launch(rule: Int64, input: Int64) -> Int64 effects { pure } {
     }
     var level = input
     if rule == 5 {
-        let left = try pour(level, 10) recover { TankError => { return 0 - 1 - level } }
+        let left = try pour(inout level, 10) recover { TankError => { return 0 - 1 - level } }
         return level * 1000 + left
     }
-    let filled = try top_up(level, 30) recover { TankError => { return 0 - 1 - level } }
+    let filled = try top_up(inout level, 30) recover { TankError => { return 0 - 1 - level } }
     return level * 1000 + filled
 }
 

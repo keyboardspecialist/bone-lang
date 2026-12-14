@@ -47,7 +47,7 @@ fails {
 function withdraw_with_fee(account: inout Account, amount: Int64) -> Int64
 effects { fails<AccountError> } {
     account.balance -= 1
-    return try withdraw_from(account, amount)
+    return try withdraw_from(inout account, amount)
 }
 
 // Failure: minus (1000 * short + balance after the call), or minus (500000 + balance) when frozen.
@@ -60,7 +60,7 @@ function report(error: AccountError, balance: Int64) -> Int64 effects { pure } {
 
 function scalar(amount: Int64) -> Int64 effects { pure } {
     var cash = 100
-    try withdraw(cash, amount) recover {
+    try withdraw(inout cash, amount) recover {
         error: AccountError => { return report(error, cash) }
     }
     return cash
@@ -68,7 +68,7 @@ function scalar(amount: Int64) -> Int64 effects { pure } {
 
 function wrong_ensures(amount: Int64) -> Int64 effects { pure } {
     var cash = 100
-    try withdraw_wrong_ensures(cash, amount) recover {
+    try withdraw_wrong_ensures(inout cash, amount) recover {
         error: AccountError => { return report(error, cash) }
     }
     return cash
@@ -76,7 +76,7 @@ function wrong_ensures(amount: Int64) -> Int64 effects { pure } {
 
 function record_field(frozen: Bool, amount: Int64) -> Int64 effects { pure } {
     var account = Account { balance = 100, frozen = frozen }
-    try withdraw_from(account, amount) recover {
+    try withdraw_from(inout account, amount) recover {
         error: AccountError => { return report(error, account.balance) }
     }
     return account.balance
@@ -84,7 +84,7 @@ function record_field(frozen: Bool, amount: Int64) -> Int64 effects { pure } {
 
 function nested(frozen: Bool, amount: Int64) -> Int64 effects { pure } {
     var account = Account { balance = 100, frozen = frozen }
-    try withdraw_with_fee(account, amount) recover {
+    try withdraw_with_fee(inout account, amount) recover {
         error: AccountError => { return report(error, account.balance) }
     }
     return account.balance

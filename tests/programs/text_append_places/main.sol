@@ -28,8 +28,8 @@ effects { console.write<console> }
     var greeting = "hello"
     greeting += ", "
     greeting += "world"
-    shout(greeting)
-    shout(greeting)
+    shout(inout greeting)
+    shout(inout greeting)
     console.write(greeting + "\n")
 
     // A copy taken before an append keeps its old value.
@@ -39,9 +39,9 @@ effects { console.write<console> }
 
     var log = Log { title = "log", lines = 0, body = "" }
     let empty = log
-    append_line(log, "first")
-    append_line(log, "")
-    append_line(log, "thïrd")
+    append_line(inout log, "first")
+    append_line(inout log, "")
+    append_line(inout log, "thïrd")
     log.title += " (" + to_text(log.lines) + ")"
     console.write(log.title + "\n" + log.body)
     if empty.body == "" && empty.title == "log" { console.write("copy unchanged\n") }

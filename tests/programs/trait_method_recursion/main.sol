@@ -19,7 +19,7 @@ implementation Counter for Int64 {
     {
         if self > 0 {
             var next = self - 1
-            next.bump()
+            inout next.bump()
             self = next
         } else { () }
     }
@@ -29,6 +29,6 @@ implementation Counter for Int64 {
 public function launch() -> Int64 effects { pure } {
     let depth = 5
     var counter = 5
-    counter.bump()
+    inout counter.bump()
     return depth.read() + counter
 }

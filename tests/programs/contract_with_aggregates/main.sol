@@ -26,7 +26,7 @@ ensures { account.owner == owner && account.balance == old(account).balance }
 public function launch(a: Int64, b: Int64) -> Int64 effects { pure } {
     var account = Account { owner = if a > 0 { "ada" } else { "" }, balance = a }
     account = deposit(account, b)
-    rename(account, "grace")
+    rename(inout account, "grace")
     if account.owner == "grace" { return account.balance }
     return 0
 }

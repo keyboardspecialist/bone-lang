@@ -65,7 +65,7 @@ effects { console.write<console> }
             }
             none => 0
         }
-        sold(stock, item, quantity)
+        sold(inout stock, item, quantity)
         console.write("sold " + to_text(quantity) + " " + item + ": " + report(stock) + "\n")
         stock = restocked(stock, rules)
         console.write("restocked: " + report(stock) + "\n")
