@@ -3397,7 +3397,7 @@ static bool sol_parser_function(
         if (kind == SOL_TOKEN_IDENTIFIER
             && sol_token_text_equal(parser->source, current, "authority")) {
             sol_parser_advance(parser);
-            if (member && !member_contracts) {
+            if (member && member_effect_owner == SOL_EFFECT_OWNER_TRAIT_METHOD) {
                 sol_parser_error(
                     parser,
                     "SOL-PARSE-019",
@@ -3569,25 +3569,28 @@ static bool sol_parser_function(
             )) return false;
         } else {
             if (member && !member_contracts) {
+                /* A trait's method declarations have no body; contracts on
+                   them, binding every implementation, are planned. */
                 sol_parser_error(
                     parser,
                     "SOL-PARSE-019",
                     clause_token,
-                    "trait and implementation methods cannot declare contracts"
+                    "a trait's method declarations cannot declare contracts yet; "
+                    "contracts on trait methods are planned"
                 );
                 if (!sol_parser_balanced_block(parser, "expected a contract clause")) {
                     return false;
                 }
                 continue;
             }
-            if (clause == 5 && member) {
-                /* Only a top-level function can be measured: a capability
-                   operation has no recursion to bound. */
+            if (clause == 5 && member && !member_has_body) {
+                /* A measure bounds recursion through a body; an operation
+                   the host provides has none. */
                 sol_parser_error(
                     parser,
                     "SOL-PARSE-019",
                     clause_token,
-                    "only a top-level function can declare decreases"
+                    "only a declaration with a body can declare decreases"
                 );
                 if (!sol_parser_balanced_block(parser, "expected a decreases clause")) {
                     return false;
@@ -3600,7 +3603,9 @@ static bool sol_parser_function(
                 clause == 2 ? SOL_CONTRACT_REQUIRES
                     : clause == 3 ? SOL_CONTRACT_ENSURES
                     : clause == 4 ? SOL_CONTRACT_FAILS : SOL_CONTRACT_DECREASES,
-                member ? SOL_CONTRACT_OWNER_CAPABILITY_MEMBER : SOL_CONTRACT_OWNER_ITEM,
+                !member ? SOL_CONTRACT_OWNER_ITEM
+                    : member_effect_owner == SOL_EFFECT_OWNER_TRAIT_METHOD
+                    ? SOL_CONTRACT_OWNER_TRAIT_METHOD : SOL_CONTRACT_OWNER_CAPABILITY_MEMBER,
                 effect_owner,
                 clause_token,
                 &contract
@@ -4149,6 +4154,8 @@ static bool sol_parser_trait_like(
         size_t pattern_mark = parser->tree->pattern_count;
         size_t pattern_binding_mark = parser->tree->pattern_binding_count;
         size_t match_arm_mark = parser->tree->match_arm_count;
+        size_t contract_clause_mark = parser->tree->contract_clause_count;
+        size_t contract_condition_mark = parser->tree->contract_condition_count;
         SolSpan method_name;
         SolSpan method_span;
         SolExprId body;
@@ -4167,7 +4174,7 @@ static bool sol_parser_trait_like(
             parser,
             true,
             implementation,
-            false,
+            implementation,
             SOL_EFFECT_OWNER_TRAIT_METHOD,
             method_id,
             &method_name,
@@ -4195,6 +4202,8 @@ static bool sol_parser_trait_like(
             parser->tree->pattern_count = pattern_mark;
             parser->tree->pattern_binding_count = pattern_binding_mark;
             parser->tree->match_arm_count = match_arm_mark;
+            parser->tree->contract_clause_count = contract_clause_mark;
+            parser->tree->contract_condition_count = contract_condition_mark;
             sol_parser_recover_trait_method(parser, method_start);
             continue;
         }
@@ -4213,6 +4222,7 @@ static bool sol_parser_trait_like(
             .return_type = return_type,
             .return_type_id = return_type_id,
             .first_effect = effects,
+            .first_contract = contracts,
             .body = body,
             .next = SOL_AST_NONE,
             .owner_item = parser->tree->item_count,

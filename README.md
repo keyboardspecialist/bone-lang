@@ -171,7 +171,7 @@ Programs to read:
 | Abstraction | first-order generics over data, traits with one bound per parameter, copyable function values |
 | Mutation | `var` locals, assignment to fields, elements and map entries, `borrow` and `inout` parameters; capabilities and bound capability operations are move-only |
 | Effects | inferred and declared effect rows, capabilities, capability wrappers |
-| Contracts | `requires`, `ensures`, `old`, quantifiers (`all`, `any`, `count`, `sum`), `fails` guards (`error when condition`) and error patterns, refinement predicates, contracts on capability operations, loop `invariant` and `decreases` clauses, and `decreases` measures on recursive functions, all checked at run time |
+| Contracts | `requires`, `ensures`, `old`, quantifiers (`all`, `any`, `count`, `sum`), `fails` guards (`error when condition`) and error patterns, refinement predicates, contracts on capability operations and implementation methods, loop `invariant` and `decreases` clauses, and `decreases` measures on recursive functions and methods, all checked at run time (contracts on a trait's method declarations are planned) |
 | Hosting | console output, explicit configuration values, and program arguments as typed entry-point parameters of any data type |
 | Contract tools | `sol contracts`, `sol diff`, `sol show`, `sol patch`, `sol merge`, `sol merge-file` |
 | WebAssembly | the whole language above: `sol build` writes a module, `sol run --wasm` and `sol test --wasm` execute through it with the same output as the interpreter (optional backend; see [docs/feature-status.md](docs/feature-status.md) for the differences in limits) |

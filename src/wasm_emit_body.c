@@ -2245,7 +2245,8 @@ static SolWasmExpr lower_expression(SolWasmFunction *function, SolIrExpressionId
 /* Mirrors contract_owner_matches() in the interpreter. */
 static bool contract_owned(const SolWasmFunction *function,
     const SolIrObligation *obligation) {
-    if (obligation->owner_kind == SOL_CONTRACT_OWNER_CAPABILITY_MEMBER) {
+    if (obligation->owner_kind == SOL_CONTRACT_OWNER_CAPABILITY_MEMBER
+        || obligation->owner_kind == SOL_CONTRACT_OWNER_TRAIT_METHOD) {
         return obligation->owner == function->instance->callable;
     }
     return obligation->owner_kind == SOL_CONTRACT_OWNER_ITEM

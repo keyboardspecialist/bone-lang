@@ -355,6 +355,8 @@ typedef enum {
     SOL_CONTRACT_OWNER_ITEM,
     SOL_CONTRACT_OWNER_CAPABILITY_MEMBER,
     SOL_CONTRACT_OWNER_TYPE,
+    /* A method of an `implementation` block; owner is its SolTraitMethodId. */
+    SOL_CONTRACT_OWNER_TRAIT_METHOD,
 } SolContractOwnerKind;
 
 typedef enum {
@@ -416,6 +418,7 @@ typedef struct {
     SolSpan return_type;
     SolTypeId return_type_id;
     SolEffectId first_effect;
+    SolContractClauseId first_contract;
     SolExprId body;
     SolTraitMethodId next;
     size_t owner_item;

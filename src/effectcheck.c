@@ -2183,6 +2183,8 @@ static bool sol_effect_build_expression_owners(SolEffectChecker *checker) {
                 = &checker->syntax->contract_clauses[condition->owner_clause];
             owner = clause->owner_kind == SOL_CONTRACT_OWNER_CAPABILITY_MEMBER
                 ? checker->syntax->capability_members[clause->owner].owner_item
+                : clause->owner_kind == SOL_CONTRACT_OWNER_TRAIT_METHOD
+                ? checker->syntax->trait_methods[clause->owner].owner_item
                 : clause->owner;
             /* Only a `fails` guard line has an error, and only a `fails`
                line that is an error pattern has no predicate. */
@@ -2805,6 +2807,7 @@ static SolParameterId sol_effect_contract_result_root(
         if (clause->owner_kind == SOL_CONTRACT_OWNER_ITEM) {
             return checker->syntax->items[clause->owner].result_authority_parameter;
         }
+        if (clause->owner_kind == SOL_CONTRACT_OWNER_TRAIT_METHOD) return SOL_AST_NONE;
         const SolCapabilityMember *member
             = &checker->syntax->capability_members[clause->owner];
         return member->result_authority_from_self

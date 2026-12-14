@@ -1,0 +1,61 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "method_clauses_hold",
+      "args": ["1", "4"],
+      "status": 0,
+      "stdout": "12\n",
+      "stderr": ""
+    },
+    {
+      "name": "method_fails_guard",
+      "args": ["1", "-1"],
+      "status": 0,
+      "stdout": "-1\n",
+      "stderr": ""
+    },
+    {
+      "name": "method_fails_pattern",
+      "args": ["1", "11"],
+      "status": 0,
+      "stdout": "-2\n",
+      "stderr": ""
+    },
+    {
+      "name": "method_requires_violated",
+      "args": ["2", "1"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] method_contracts/main.sol:20:16: requires contract was not satisfied\n"
+    },
+    {
+      "name": "generic_call_ensures_violated",
+      "args": ["3", "2"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] method_contracts/main.sol:39:15: ensures contract was not satisfied\n"
+    },
+    {
+      "name": "method_measure_holds",
+      "args": ["4", "5"],
+      "status": 0,
+      "stdout": "10\n",
+      "stderr": ""
+    },
+    {
+      "name": "method_measure_base_case",
+      "args": ["4", "0"],
+      "status": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    },
+    {
+      "name": "method_measure_stalls",
+      "args": ["5", "3"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-DECREASES-VIOLATION] method_contracts/main.sol:75:17: decreases measure did not get smaller\n"
+    }
+  ]
+}

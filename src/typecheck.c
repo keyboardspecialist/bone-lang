@@ -10687,6 +10687,16 @@ static void sol_type_settle_failures(SolTypeChecker *checker) {
         sol_type_fails_clauses(checker, syntax->capability_members[member_id].first_contract,
             errors.count == 0 ? NULL : types->error_types + errors.offset, errors.count);
     }
+    for (size_t method_id = 0; method_id < syntax->trait_method_count; ++method_id) {
+        const SolTraitMethod *method = &syntax->trait_methods[method_id];
+        if (method->first_contract == SOL_AST_NONE) continue;
+        SolErrorSet errors = types->trait_method_errors[method_id];
+        checker->current_definition = method->owner_item;
+        checker->current_member = SOL_AST_NONE;
+        checker->current_trait_method = method_id;
+        sol_type_fails_clauses(checker, method->first_contract,
+            errors.count == 0 ? NULL : types->error_types + errors.offset, errors.count);
+    }
 }
 
 /*
@@ -11519,6 +11529,23 @@ bool sol_type_check(
             sol_type_from_id(&checker, member->return_type_id)
         );
     }
+    for (size_t method_id = 0; method_id < syntax->trait_method_count; ++method_id) {
+        const SolTraitMethod *method = &syntax->trait_methods[method_id];
+        if (method->first_contract == SOL_AST_NONE) continue;
+        checker.current_definition = method->owner_item;
+        checker.current_member = SOL_AST_NONE;
+        checker.current_trait_method = method_id;
+        sol_type_contracts(
+            &checker,
+            method->first_contract,
+            sol_type_replace_self(
+                &checker,
+                sol_type_from_id(&checker, method->return_type_id),
+                checker.types->implementation_targets[method->owner_item]
+            )
+        );
+    }
+    checker.current_trait_method = SOL_AST_NONE;
     /* Function bodies are checked first, so that the errors a function
        without an effects clause can fail with are known to the method bodies
        that call it; their diagnostics are still reported after the methods'. */

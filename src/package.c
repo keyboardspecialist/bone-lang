@@ -567,6 +567,8 @@ static size_t sol_package_contract_owner_offset(
             return offsets.items;
         case SOL_CONTRACT_OWNER_CAPABILITY_MEMBER:
             return offsets.capability_members;
+        case SOL_CONTRACT_OWNER_TRAIT_METHOD:
+            return offsets.trait_methods;
     }
     return 0;
 }
@@ -791,6 +793,7 @@ static void sol_package_relocate_members(SolSyntaxTree *tree, SolArenaOffsets o,
         entry->return_type = sol_relocate_optional_span(entry->return_type, base);
         entry->return_type_id = sol_relocate_id(entry->return_type_id, o.types);
         entry->first_effect = sol_relocate_id(entry->first_effect, o.effects);
+        entry->first_contract = sol_relocate_id(entry->first_contract, o.contract_clauses);
         entry->body = sol_relocate_id(entry->body, o.expressions);
         entry->next = sol_relocate_id(entry->next, o.trait_methods);
         entry->owner_item += o.items;

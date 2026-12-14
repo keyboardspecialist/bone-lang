@@ -1083,7 +1083,8 @@ static void frame_release(Interpreter *interpreter, Frame *frame) {
 static bool contract_owner_matches(const SolIr *ir,
     const SolIrObligation *obligation, SolIrCallableId callable_id) {
     const SolIrCallable *callable = &ir->callables[callable_id];
-    if (obligation->owner_kind == SOL_CONTRACT_OWNER_CAPABILITY_MEMBER) {
+    if (obligation->owner_kind == SOL_CONTRACT_OWNER_CAPABILITY_MEMBER
+        || obligation->owner_kind == SOL_CONTRACT_OWNER_TRAIT_METHOD) {
         return obligation->owner == callable_id;
     }
     return obligation->owner_kind == SOL_CONTRACT_OWNER_ITEM

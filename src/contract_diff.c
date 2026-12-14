@@ -387,6 +387,7 @@ static void sol_diff_members(SolSurfaceBuilder *builder) {
             sol_diff_collapse(builder, entry->span.start, entry->span.end, true));
         sol_diff_effects(builder, entry->first_effect, entry->has_effect_clause, name);
         sol_diff_authority(builder, entry->first_parameter, name);
+        sol_diff_contracts(builder, entry->first_contract, name);
         sol_strings_add(surface, &surface->shape_names, name);
     }
 }

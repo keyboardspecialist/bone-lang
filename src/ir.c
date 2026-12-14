@@ -2737,6 +2737,9 @@ static bool sol_ir_lower_contracts(SolIrLowerer *lowerer) {
         if (source->owner_kind == SOL_CONTRACT_OWNER_CAPABILITY_MEMBER) {
             if (source->owner >= lowerer->syntax->capability_member_count) return false;
             output->owner = lowerer->member_callables[source->owner];
+        } else if (source->owner_kind == SOL_CONTRACT_OWNER_TRAIT_METHOD) {
+            if (source->owner >= lowerer->syntax->trait_method_count) return false;
+            output->owner = lowerer->method_callables[source->owner];
         } else if (source->owner_kind != SOL_CONTRACT_OWNER_ITEM
             && source->owner_kind != SOL_CONTRACT_OWNER_TYPE) {
             return false;
@@ -6779,8 +6782,9 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
     for (size_t index = 0; index < ir->obligation_count; ++index) {
         const SolIrObligation *obligation = &ir->obligations[index];
         SolIrCallableId callable = SOL_IR_NONE;
-        if (obligation->owner_kind == SOL_CONTRACT_OWNER_CAPABILITY_MEMBER
-            && obligation->owner < ir->callable_count) {
+        bool callable_owner = obligation->owner_kind == SOL_CONTRACT_OWNER_CAPABILITY_MEMBER
+            || obligation->owner_kind == SOL_CONTRACT_OWNER_TRAIT_METHOD;
+        if (callable_owner && obligation->owner < ir->callable_count) {
             callable = obligation->owner;
         } else if (obligation->owner_kind == SOL_CONTRACT_OWNER_ITEM
             && obligation->owner < ir->definition_count) {
@@ -6802,10 +6806,9 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
             || obligation->span.end > ir->source_length
             || (!unconditional && obligation->predicate >= ir->expression_count)
             || (int)obligation->owner_kind < 0
-            || obligation->owner_kind > SOL_CONTRACT_OWNER_TYPE
+            || obligation->owner_kind > SOL_CONTRACT_OWNER_TRAIT_METHOD
             || (int)obligation->kind < 0 || obligation->kind > SOL_CONTRACT_DECREASES
             || ((fails || measure) && type_owner)
-            || (measure && obligation->owner_kind != SOL_CONTRACT_OWNER_ITEM)
             || (unconditional ? obligation->pattern >= ir->pattern_count
                 : obligation->pattern != SOL_IR_NONE)
             || !sol_ir_slice_valid(obligation->snapshots, ir->snapshot_count)
@@ -6814,8 +6817,7 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
             || (!unconditional
                 && !sol_ir_type_is(ir, ir->expressions[obligation->predicate].type,
                     measure ? SOL_IR_TYPE_INT64 : SOL_IR_TYPE_BOOL))
-            || (obligation->owner_kind == SOL_CONTRACT_OWNER_CAPABILITY_MEMBER
-                && obligation->owner >= ir->callable_count)
+            || (callable_owner && obligation->owner >= ir->callable_count)
             || ((obligation->owner_kind == SOL_CONTRACT_OWNER_ITEM
                     || obligation->owner_kind == SOL_CONTRACT_OWNER_TYPE)
                 && obligation->owner >= ir->definition_count)
@@ -7120,6 +7122,7 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
         const SolIrObligation *obligation = &ir->obligations[index];
         SolIrCallableId callable = obligation->owner_kind
                 == SOL_CONTRACT_OWNER_CAPABILITY_MEMBER
+                || obligation->owner_kind == SOL_CONTRACT_OWNER_TRAIT_METHOD
             ? obligation->owner
             : obligation->owner_kind == SOL_CONTRACT_OWNER_ITEM
                 ? ir->definitions[obligation->owner].callable : SOL_IR_NONE;

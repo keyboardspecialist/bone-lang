@@ -861,7 +861,11 @@ static bool sol_resolver_validate(SolResolver *resolver) {
     for (size_t index = 0; index < syntax->contract_clause_count; ++index) {
         const SolContractClause *clause = &syntax->contract_clauses[index];
         if ((int)clause->owner_kind < 0
-            || (int)clause->owner_kind < 0 || clause->owner_kind > SOL_CONTRACT_OWNER_TYPE
+            || (int)clause->owner_kind < 0
+            || clause->owner_kind > SOL_CONTRACT_OWNER_TRAIT_METHOD
+            || (clause->owner_kind == SOL_CONTRACT_OWNER_TRAIT_METHOD
+                && (clause->owner >= syntax->trait_method_count
+                    || syntax->trait_methods[clause->owner].body == SOL_AST_NONE))
             || (clause->owner_kind == SOL_CONTRACT_OWNER_ITEM
                 && clause->owner >= syntax->item_count)
             || (clause->owner_kind == SOL_CONTRACT_OWNER_CAPABILITY_MEMBER
@@ -929,6 +933,9 @@ static bool sol_resolver_validate(SolResolver *resolver) {
                 && method->body >= syntax->expression_count)
             || (method->next != SOL_AST_NONE
                 && method->next >= syntax->trait_method_count)
+            || (method->first_contract != SOL_AST_NONE
+                && (method->first_contract >= syntax->contract_clause_count
+                    || method->body == SOL_AST_NONE))
             || (method->body != SOL_AST_NONE)
                 != (syntax->items[method->owner_item].kind == SOL_ITEM_IMPLEMENTATION)) {
             sol_resolver_malformed(resolver);
@@ -2530,6 +2537,7 @@ static void sol_resolver_trait_methods(SolResolver *resolver, SolDefId definitio
     while (method_id != SOL_AST_NONE) {
         const SolTraitMethod *method = &resolver->syntax->trait_methods[method_id];
         resolver->current_definition = definition;
+        sol_resolver_contracts(resolver, method->first_contract, method->first_parameter);
         resolver->binding_count = 0;
         resolver->scope_depth = 0;
         sol_resolver_bind_parameters(resolver, method->first_parameter);

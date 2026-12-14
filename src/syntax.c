@@ -858,7 +858,7 @@ static bool sol_structure_clause_list(
             || (current->kind == SOL_CONTRACT_FAILS
                 && owner_kind == SOL_CONTRACT_OWNER_TYPE)
             || (current->kind == SOL_CONTRACT_DECREASES
-                && owner_kind != SOL_CONTRACT_OWNER_ITEM)
+                && owner_kind == SOL_CONTRACT_OWNER_TYPE)
             || !sol_structure_span_valid(validator, current->span)) {
             return false;
         }
@@ -1068,7 +1068,9 @@ static bool sol_structure_trait_methods(
                 SOL_EFFECT_OWNER_TRAIT_METHOD, method)
             || (current->body != SOL_AST_NONE
                 && !sol_structure_expression(validator, current->body,
-                    SOL_EXPRESSION_CONTEXT_BODY, 0))) return false;
+                    SOL_EXPRESSION_CONTEXT_BODY, 0))
+            || !sol_structure_clause_list(validator, current->first_contract,
+                SOL_CONTRACT_OWNER_TRAIT_METHOD, method)) return false;
         method = current->next;
     }
     return true;

@@ -1830,8 +1830,11 @@ static bool sol_inspection_preflight(SolInspector *inspector) {
         const SolObligation *entry = &contracts->obligations[index];
         if (entry->id != (SolObligationId)index || entry->condition != index
             || entry->condition >= syntax->contract_condition_count
-            || (int)entry->owner_kind < 0 || entry->owner_kind > SOL_CONTRACT_OWNER_TYPE
+            || (int)entry->owner_kind < 0
+            || entry->owner_kind > SOL_CONTRACT_OWNER_TRAIT_METHOD
             || (int)entry->kind < 0 || entry->kind > SOL_CONTRACT_DECREASES
+            || (entry->owner_kind == SOL_CONTRACT_OWNER_TRAIT_METHOD
+                && entry->owner >= syntax->trait_method_count)
             || (entry->owner_kind == SOL_CONTRACT_OWNER_CAPABILITY_MEMBER
                 && entry->owner >= syntax->capability_member_count)
             || (entry->owner_kind == SOL_CONTRACT_OWNER_ITEM

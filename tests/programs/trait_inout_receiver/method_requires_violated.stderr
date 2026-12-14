@@ -1,2 +1,0 @@
-trait_inout_receiver/main.sol:20:5: error[SOL-PARSE-019]: trait and implementation methods cannot declare contracts; found ensures
-trait_inout_receiver/main.sol:27:5: error[SOL-PARSE-019]: trait and implementation methods cannot declare contracts; found requires

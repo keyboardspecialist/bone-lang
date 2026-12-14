@@ -96,6 +96,9 @@ one commit and is recorded in the specification when it lands.
    reaches; an implementation may add `ensures`, `fails` lines and
    `decreases`, not `requires`. Implementation methods first, trait
    contracts second; running methods in `--evidence` and `sol diff` later.
+   Done: implementation methods and capability operations with a body take
+   all four clauses, checked in both back ends. Still to do: trait
+   contracts.
 2. Host capabilities (`Console`, `Configuration`) declared once in the
    prelude, so the host no longer recognizes a program's own declaration
    by name.
@@ -394,8 +397,8 @@ stderr). Not yet done: selecting one declaration and its dependencies.
   ends (specification, Loops), and so is a recursive function's
   `decreases` measure (specification, Recursion). A function on a cycle of
   calls needs a measure or `diverge` unless it recurses only on parts of a
-  parameter, so a function without `diverge` ends. Still to do: a measure
-  on trait and implementation methods, which take no contract clauses yet.
+  parameter, so a function without `diverge` ends. Implementation methods
+  and capability operations with a body take a measure too.
 - Done: `sol contracts --evidence` runs every function that states a
   contract on its test calls and on generated inputs that satisfy `requires`,
   and prints above it whether the contract held, broke or stopped on a

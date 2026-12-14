@@ -1349,7 +1349,7 @@ test "an unknown item is passed on" {
 - A guard's condition and error are pure (@purity), read the state `requires` sees, and MUST NOT use `old(…)` or `result` (`SOL-PARSE-017`) or call anything that can fail (`SOL-FAIL-008`). The condition MUST have type `Bool`.
 - When a `fails` block is present, every error the body raises, by `fail` or by a propagating `try`, MUST match one of its pattern lines. A guard's own error needs no pattern line and is never checked against them, so a block with only guards forbids the body to fail.
 - A block needs at least one line (`SOL-PARSE-017`). Lines are separated by a newline or a comma; a new line that has a `when` starts the next guard even when it begins with `(` or `-`.
-- Functions and capability operations with a body may have a `fails` block. Trait and implementation methods carry no contract clauses, so they may declare `fails<E>` but have no `fails` block.
+- Every declaration with a body may have a `fails` block: a function, a capability operation with a body, and an implementation method (@abstraction-contracts). A trait's method declarations take no clauses yet.
 
 *Checking.* On every call the order is: `requires`; then the guards in written order, each condition and, if it holds, that guard's error; then the `old(…)` snapshots; then the body; then `ensures`. The first guard whose condition holds makes the function fail with its error: later guards are not evaluated, so a condition may rely on every earlier one being false, and no snapshot is taken, the body does not run, `ensures` is not checked and nothing is written back to `inout` arguments. A runtime error while evaluating a guard (a division by zero, overflow, a violated refinement while building the error) is that runtime error, on entry. When the body fails, `ensures` is skipped, nothing is written back, and the error is checked against the pattern lines. An error no line allows is a defect, not a failure: it cannot be recovered. It is reported with code `SOL-RUNTIME-FAILS-VIOLATION` and the message `fails contract was not satisfied: the function failed with an error that no line of its fails clause allows`, at the place the error was raised: the `fail` statement, or, for an error that came in through a `try`, the `fail` statement or guard line in the callee that raised it.
 
@@ -1497,9 +1497,11 @@ Contracts are always checked at run time, in the interpreter and in WebAssembly,
 
 There is no mode in which accepted clauses are skipped. Loop clauses are checked as @loops describes, and recursion measures as @recursion does.
 
-== Contracts on abstractions
+== Contracts on abstractions <abstraction-contracts>
 
-Capability operations carry `requires`, `ensures` and `fails` today. Trait methods do not; contracts on trait members and on capability-interface operations are planned, so an abstraction has a contract that callers and implementations can work from.
+Every declaration with a body takes the same clauses as a top-level function, `requires`, `ensures`, `fails` and `decreases`, and they are checked the same way, in both back ends: a capability operation with a body, and a method of an `implementation`. A method's clauses are checked whichever way it is called, directly or through a generic call such as `item.price()` that reaches it. An operation the host provides has no body: it takes `requires`, `ensures` and `fails`, and no `decreases` (`SOL-PARSE-019`).
+
+A trait's method declarations take no clauses yet (`SOL-PARSE-019`). Agreed with the owner and planned next: a trait method's clauses are a contract that binds every implementation, checked on entry to and exit from whichever implementation a call reaches; an implementation may add `ensures`, `fails` lines and `decreases`, but not `requires`, since a caller that sees only the trait cannot know about an extra requirement. Until then an implementation method's own `requires` is its whole precondition. Contracts on capability-interface operations come with capability interfaces.
 
 == Quantifiers <quantifiers>
 
@@ -1641,7 +1643,7 @@ A function is _recursive_ when it lies on a cycle of calls. The compiler finds t
 
 So a function that passes itself, or anything that calls it, as a value is recursive even when no call names it directly.
 
-Every recursive function MUST declare a measure, `decreases { e }`, or the `diverge` effect (`SOL-CONTRACT-006`), with one exception below. The measure follows the `requires`, `ensures` and `fails` clauses and comes before the body. It is a single pure `Int64` expression over the parameters; it cannot name `result` or use `old`. Only a top-level function declares one; a trait or implementation method, or a capability operation, on a cycle needs `diverge` unless the exception applies.
+Every recursive function MUST declare a measure, `decreases { e }`, or the `diverge` effect (`SOL-CONTRACT-006`), with one exception below. The measure follows the `requires`, `ensures` and `fails` clauses and comes before the body. It is a single pure `Int64` expression over the parameters; it cannot name `result` or use `old`. A method of an `implementation` and a capability operation with a body declare one in the same place, and the same rules apply to them (@abstraction-contracts).
 
 #listing([A measure for recursion.], ```sol
 module sums
@@ -1691,7 +1693,7 @@ Every clause the compiler accepts is checked as the program runs, in both back e
 
 A violation stops the run with the code for its kind of clause (@runtime-errors).
 
-`sol contracts --evidence` (@sol-contracts) also shows what running a function showed about its contract. Above each function that states a `requires`, `ensures` or `fails` clause it prints one line. The line starts `runtime-checked` and says what happened when the function was run, with every contract checked, on the calls the package's tests make to it and on inputs generated from its parameter types that its `requires` admits (the inputs `sol diff` uses, @sol-diff):
+`sol contracts --evidence` (@sol-contracts) also shows what running a function showed about its contract. Above each function that states a `requires`, `ensures` or `fails` clause it prints one line. The line starts `runtime-checked` and says what happened when the function was run, with every contract checked, on the calls the package's tests make to it and on inputs generated from its parameter types that its `requires` admits (the inputs `sol diff` uses, @sol-diff). Methods of implementations are not run yet and get no line:
 
 ```text
 // evidence: runtime-checked; held on 1 test call and 200 generated inputs
@@ -1712,7 +1714,9 @@ None of these has settled syntax.
   ([`requires`, `ensures`, `result`, `old`, purity rules], [Implemented]),
   ([Runtime checking in both back ends, always on], [Implemented]),
   ([Contracts on capability operations], [Implemented]),
-  ([Contracts on trait and interface members], [Planned]),
+  ([Contracts, including `decreases`, on implementation methods and capability operations with a body], [Implemented]),
+  ([Contracts on trait method declarations, binding every implementation], [Planned (agreed)]),
+  ([Contracts on capability-interface operations], [Planned]),
   ([`invariant`, `decreases`, checked at run time in both back ends], [Implemented]),
   ([Measures for recursion, checked at run time in both back ends], [Implemented]),
   ([`test` declarations, `sol test`], [Implemented]),
@@ -2263,9 +2267,9 @@ type_decl       := "type" NAME type_params? "="
 type_params     := "<" NAME ("," NAME)* ","? ">"
 
 trait           := "trait" NAME "{" signature* "}"
-implementation  := "implementation" NAME "for" type "{" (signature block)* "}"
+implementation  := "implementation" NAME "for" type "{" (signature contract* measure? block)* "}"
 capability      := "capability" NAME ("derives_from" NAME ":" "capability" NAME)?
-                   "{" (signature contract* block?)* "}"
+                   "{" (signature contract* (measure? block)?)* "}"
 
 function        := signature authority? contract* measure? block
                  | signature contract*                      (intrinsic only)
@@ -2348,7 +2352,7 @@ binary_op       := "||" | "&&" | "==" | "!=" | "<" | "<=" | ">" | ">="
                  | "+" | "-" | "*" | "/" | "%"
 ```
 
-Notes. Clauses appear in the order `authority`, `effects`, `requires`, `ensures`, `fails`, each at most once; capability operations may carry `requires`, `ensures` and `fails`, trait methods may not. `try` binds to the call alone, so `try f(x) == 5` compares the call's result. The patterns of a `recover` arm or a `fails` line may also be a bare type name. A `fails` line is a `pattern` when it has that shape and no `when`, and otherwise a guard; in a guard the first expression is the error. In a `recover` arm, `NAME ":" type` binds a whole value of that type and `"(" ")"` names the unit type; either, or a bare type name, is the success arm when the type is the call's result type (Chapter 7). `result` is valid only in `ensures`, and `old` only in `ensures`. `in`, `all`, `any`, `count` and `sum` are contextual words: they are read as written above only in the header of a `for` loop or a quantifier and are otherwise identifiers. `..` is valid only in a `source` and binds more loosely than every other operator. The `[` of an index is on the same line as the expression before it; a `[` that begins a line starts a literal. `@intrinsic`, a `type` without `=` and a function without a body are accepted only in the prelude. In an expression, `<…>` is read as type arguments only directly after a name or field and only when it closes before `(`, `.` or `{`; otherwise `<` is a comparison. A payloadless variant inside another pattern is written `name()`. As an expression, `if` requires `else`. A zero-arm `match` is valid only on an enum with no variants. A test's expression is usually a block.
+Notes. Clauses appear in the order `authority`, `effects`, `requires`, `ensures`, `fails`, each at most once; capability operations and implementation methods may carry `requires`, `ensures` and `fails`, and with a body `decreases`; the method declarations of a trait may not. `try` binds to the call alone, so `try f(x) == 5` compares the call's result. The patterns of a `recover` arm or a `fails` line may also be a bare type name. A `fails` line is a `pattern` when it has that shape and no `when`, and otherwise a guard; in a guard the first expression is the error. In a `recover` arm, `NAME ":" type` binds a whole value of that type and `"(" ")"` names the unit type; either, or a bare type name, is the success arm when the type is the call's result type (Chapter 7). `result` is valid only in `ensures`, and `old` only in `ensures`. `in`, `all`, `any`, `count` and `sum` are contextual words: they are read as written above only in the header of a `for` loop or a quantifier and are otherwise identifiers. `..` is valid only in a `source` and binds more loosely than every other operator. The `[` of an index is on the same line as the expression before it; a `[` that begins a line starts a literal. `@intrinsic`, a `type` without `=` and a function without a body are accepted only in the prelude. In an expression, `<…>` is read as type arguments only directly after a name or field and only when it closes before `(`, `.` or `{`; otherwise `<` is a comparison. A payloadless variant inside another pattern is written `name()`. As an expression, `if` requires `else`. A zero-arm `match` is valid only on an enum with no variants. A test's expression is usually a block.
 
 = Not part of Sol <not-part>
 

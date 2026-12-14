@@ -1160,7 +1160,7 @@ static void test_recursion_measures(void) {
         "function inner(v: Int64) -> Bool effects { pure } requires { outer(v) } "
         "decreases { v } { return true }\n",
         "SOL-CONTRACT-006");
-    /* Only a top-level function declares a measure. */
+    /* An operation the host provides has no body to measure. */
     check_rejected(
         "module recursion\n"
         "capability Counter {\n"
@@ -1194,6 +1194,59 @@ static void test_recursion_measures(void) {
         "test \"measured\" count(5) == 5\n"
         "test \"diverging\" spin(5) == 0\n"
         "test \"structural\" sum(Chain.link(2, Chain.link(3, Chain.end))) == 5\n", 3);
+    /* A recursive implementation method needs a measure like a function. */
+    check_rejected(
+        "module recursion\n"
+        "trait Counter { function count(self: Self) -> Int64 effects { pure } }\n"
+        "implementation Counter for Int64 {\n"
+        "    function count(self: Self) -> Int64 effects { pure } {\n"
+        "        if self <= 0 { return 0 }\n"
+        "        let next = self - 1\n"
+        "        return 1 + next.count()\n"
+        "    }\n"
+        "}\n",
+        "SOL-CONTRACT-006");
+    check_tests_pass(
+        "module recursion\n"
+        "trait Counter { function count(self: Self) -> Int64 effects { pure } }\n"
+        "implementation Counter for Int64 {\n"
+        "    function count(self: Self) -> Int64 effects { pure } decreases { self } {\n"
+        "        if self <= 0 { return 0 }\n"
+        "        let next = self - 1\n"
+        "        return 1 + next.count()\n"
+        "    }\n"
+        "}\n"
+        "test \"method measure\" 5.count() == 5\n", 1);
+}
+
+/* Implementation methods take the clauses a function takes; a trait's
+   method declarations take none yet. */
+static void test_method_contracts(void) {
+    check_rejected(
+        "module methods\n"
+        "trait Priced {\n"
+        "    function price(self: Self) -> Int64 effects { pure } ensures { result >= 0 }\n"
+        "}\n",
+        "SOL-PARSE-019");
+    check_rejected(
+        "module methods\n"
+        "trait Priced { function price(self: Self) -> Int64 effects { pure } }\n"
+        "implementation Priced for Int64 {\n"
+        "    function price(self: Self) -> Int64 effects { pure } ensures { result } {\n"
+        "        return self\n"
+        "    }\n"
+        "}\n",
+        "SOL-CONTRACT-001");
+    check_tests_pass(
+        "module methods\n"
+        "trait Priced { function price(self: Self) -> Int64 effects { pure } }\n"
+        "implementation Priced for Int64 {\n"
+        "    function price(self: Self) -> Int64 effects { pure }\n"
+        "    requires { self >= 0 }\n"
+        "    ensures { result == self * 2 }\n"
+        "    { return self * 2 }\n"
+        "}\n"
+        "test \"priced\" 4.price() == 8\n", 1);
 }
 
 /* Text operators, the prelude's text functions, `.value`, and refined
@@ -1472,6 +1525,7 @@ int main(void) {
     test_data_layer();
     test_collections_and_iteration();
     test_recursion_measures();
+    test_method_contracts();
     if (failures != 0) {
         fprintf(stderr, "%d compilation test%s failed\n",
             failures, failures == 1 ? "" : "s");

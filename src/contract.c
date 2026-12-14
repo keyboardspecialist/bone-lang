@@ -1529,6 +1529,12 @@ static SolType sol_contract_owner_result(
     if (clause->owner_kind == SOL_CONTRACT_OWNER_TYPE) {
         return (SolType){.kind = SOL_TYPE_ERROR};
     }
+    if (clause->owner_kind == SOL_CONTRACT_OWNER_TRAIT_METHOD) {
+        const SolTraitMethod *method = &lowerer->syntax->trait_methods[clause->owner];
+        SolType declared = lowerer->types->declared_types[method->return_type_id];
+        return declared.kind == SOL_TYPE_SELF
+            ? lowerer->types->implementation_targets[method->owner_item] : declared;
+    }
     const SolCapabilityMember *member
         = &lowerer->syntax->capability_members[clause->owner];
     return lowerer->types->declared_types[member->return_type_id];

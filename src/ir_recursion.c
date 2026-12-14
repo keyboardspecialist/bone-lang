@@ -235,7 +235,8 @@ static void collect(void *context, SolIrExpressionId id) {
 }
 
 static SolIrCallableId obligation_callable(const SolIr *ir, const SolIrObligation *obligation) {
-    if (obligation->owner_kind == SOL_CONTRACT_OWNER_CAPABILITY_MEMBER) return obligation->owner;
+    if (obligation->owner_kind == SOL_CONTRACT_OWNER_CAPABILITY_MEMBER
+        || obligation->owner_kind == SOL_CONTRACT_OWNER_TRAIT_METHOD) return obligation->owner;
     if (obligation->owner_kind == SOL_CONTRACT_OWNER_ITEM
         && obligation->owner < ir->definition_count) {
         return ir->definitions[obligation->owner].callable;
@@ -593,16 +594,12 @@ bool sol_ir_check_recursion(SolIr *ir, SolDiagnostics *diagnostics) {
                 const SolIrCallable *callable = &ir->callables[members[member]];
                 bool measured = sol_ir_callable_measure(ir, members[member]) != NULL;
                 if (diverges(ir, callable) || (measured && !through_contract)) continue;
-                bool function = callable->kind == SOL_IR_CALLABLE_FUNCTION;
                 if (!sol_diagnostics_add(diagnostics, "SOL-CONTRACT-006", SOL_SEVERITY_ERROR,
                     callable->span, through_contract
                         ? "a function that a contract calls back into must recurse only on "
                           "parts of a parameter: a measure does not bound calls from contracts"
-                        : function
-                        ? "a recursive function needs 'decreases' unless it declares the "
-                          "'diverge' effect"
-                        : "a recursive method or operation needs the 'diverge' effect "
-                          "unless it recurses only on parts of a parameter")) {
+                        : "a recursive function needs 'decreases' unless it declares the "
+                          "'diverge' effect")) {
                     failed = true;
                 }
             }
