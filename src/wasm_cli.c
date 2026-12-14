@@ -226,13 +226,15 @@ bool sol_wasm_cli_compile_tests(const SolValidatedIr *validated, bool json,
     const SolIr *ir = &validated->ir;
     size_t count = 0;
     for (size_t index = 0; index < ir->definition_count; ++index) {
-        if (ir->definitions[index].kind == SOL_IR_DEFINITION_TEST) ++count;
+        if (ir->definitions[index].kind == SOL_IR_DEFINITION_TEST
+            && !ir->definitions[index].in_dependency) ++count;
     }
     /* One spare slot so a program without tests still has an array. */
     SolIrCallableId *entries = malloc((count + 1) * sizeof(*entries));
     size_t used = 0;
     for (size_t index = 0; entries != NULL && index < ir->definition_count; ++index) {
-        if (ir->definitions[index].kind == SOL_IR_DEFINITION_TEST) {
+        if (ir->definitions[index].kind == SOL_IR_DEFINITION_TEST
+            && !ir->definitions[index].in_dependency) {
             entries[used++] = ir->definitions[index].callable;
         }
     }

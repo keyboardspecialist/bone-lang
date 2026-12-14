@@ -20,6 +20,8 @@
 typedef struct {
     char *path;
     SolSourceIdentity identity;
+    /* The package the file belongs to, an index into SolPackage.packages. */
+    size_t package;
 } SolDiscoveredPath;
 
 typedef struct {
@@ -116,6 +118,32 @@ static char *sol_package_join_path(const char *directory, const char *name) {
     return path;
 }
 
+/* Flags that open a directory, never through a symbolic link. */
+static int sol_package_directory_flags(void) {
+    int flags = O_RDONLY;
+#ifdef O_CLOEXEC
+    flags |= O_CLOEXEC;
+#endif
+#ifdef O_DIRECTORY
+    flags |= O_DIRECTORY;
+#endif
+#ifdef O_NOFOLLOW
+    flags |= O_NOFOLLOW;
+#endif
+    return flags;
+}
+
+/* Whether the directory entry name of the open directory has a manifest:
+   then it is a package of its own. */
+static bool sol_package_has_manifest(int directory, const char *name) {
+    char *manifest = sol_package_join_path(name, SOL_PACKAGE_MANIFEST);
+    struct stat status;
+    bool found = manifest != NULL
+        && fstatat(directory, manifest, &status, AT_SYMLINK_NOFOLLOW) == 0;
+    free(manifest);
+    return found;
+}
+
 static bool sol_package_discover(
     int descriptor,
     const char *directory,
@@ -176,18 +204,10 @@ static bool sol_package_discover(
             complete = false;
             break;
         }
-        if (S_ISDIR(status.st_mode)) {
-            int flags = O_RDONLY;
-#ifdef O_CLOEXEC
-            flags |= O_CLOEXEC;
-#endif
-#ifdef O_DIRECTORY
-            flags |= O_DIRECTORY;
-#endif
-#ifdef O_NOFOLLOW
-            flags |= O_NOFOLLOW;
-#endif
-            int child = openat(dirfd(handle), entry->d_name, flags);
+        if (S_ISDIR(status.st_mode) && sol_package_has_manifest(dirfd(handle), entry->d_name)) {
+            free(path);
+        } else if (S_ISDIR(status.st_mode)) {
+            int child = openat(dirfd(handle), entry->d_name, sol_package_directory_flags());
             if (child < 0) {
                 if (error != NULL && error_size != 0) {
                     snprintf(error, error_size, "cannot open directory '%s': %s",
@@ -255,11 +275,23 @@ void sol_package_init(SolPackage *package) {
 }
 
 void sol_package_free(SolPackage *package) {
-    for (size_t index = 0; index < package->file_count; ++index) {
+    for (size_t index = 0;
+        index < package->file_count + package->dependency_file_count;
+        ++index) {
         sol_source_free(&package->files[index].source);
         free(package->files[index].path);
     }
     free(package->files);
+    for (size_t index = 0; index < package->package_count; ++index) {
+        SolPackageUnit *unit = &package->packages[index];
+        for (size_t dependency = 0; dependency < unit->dependency_count; ++dependency) {
+            free(unit->dependencies[dependency].name);
+        }
+        free(unit->dependencies);
+        free(unit->directory);
+        free(unit->qualifier);
+    }
+    free(package->packages);
     if (package->has_prelude) {
         sol_source_free(&package->prelude.source);
         free(package->prelude.path);
@@ -850,7 +882,8 @@ static bool sol_package_aggregate(
     size_t error_size
 ) {
     size_t aggregate_length = 0;
-    for (size_t index = 0; index < package->file_count; ++index) {
+    size_t total = package->file_count + package->dependency_file_count;
+    for (size_t index = 0; index < total; ++index) {
         SolPackageFile *file = &package->files[index];
         if (memchr(file->source.text, '\0', file->source.length) != NULL) {
             sol_package_error(error, error_size, "source contains an embedded NUL byte: '%s'", file->path);
@@ -862,7 +895,7 @@ static bool sol_package_aggregate(
             return false;
         }
         file->aggregate_end = aggregate_length;
-        if (index + 1 < package->file_count
+        if (index + 1 < total
             && !sol_package_add_size(aggregate_length, 1, &aggregate_length)) {
             sol_package_error(error, error_size, "package source is too large at '%s'", file->path);
             return false;
@@ -904,11 +937,11 @@ static bool sol_package_aggregate(
         return false;
     }
     size_t cursor = 0;
-    for (size_t index = 0; index < package->file_count; ++index) {
+    for (size_t index = 0; index < total; ++index) {
         const SolSource *source = &package->files[index].source;
         memcpy(text + cursor, source->text, source->length);
         cursor += source->length;
-        if (index + 1 < package->file_count) text[cursor++] = '\n';
+        if (index + 1 < total) text[cursor++] = '\n';
     }
     if (with_prelude) {
         text[cursor++] = '\n';
@@ -936,7 +969,7 @@ static bool sol_package_aggregate(
         }
         return diagnosed;
     }
-    for (size_t index = 0; index < package->file_count; ++index) {
+    for (size_t index = 0; index < total; ++index) {
         if (!sol_package_parse_file(
             package, &package->files[index], diagnostics, error, error_size
         )) return false;
@@ -963,6 +996,469 @@ static bool sol_package_aggregate(
     return true;
 }
 
+/*
+ * Loads the sources of paths, in order, after the files already loaded. The
+ * root package's files come first, so they stay contiguous.
+ */
+static bool sol_package_append_sources(
+    SolPackage *package,
+    SolPathList *paths,
+    SolDiagnostics *diagnostics,
+    char *error,
+    size_t error_size
+) {
+    size_t loaded = package->file_count + package->dependency_file_count;
+    if (paths->count > SIZE_MAX / sizeof(*package->files) - loaded) {
+        diagnostics->allocation_failed = true;
+        sol_package_error(error, error_size, "out of memory while loading '%s'", package->path);
+        return false;
+    }
+    size_t needed = loaded + paths->count;
+    if (needed > package->file_capacity) {
+        SolPackageFile *files = realloc(package->files, needed * sizeof(*files));
+        if (files == NULL) {
+            diagnostics->allocation_failed = true;
+            sol_package_error(error, error_size, "out of memory while loading '%s'",
+                package->path);
+            return false;
+        }
+        memset(files + loaded, 0, (needed - loaded) * sizeof(*files));
+        package->files = files;
+        package->file_capacity = needed;
+    }
+    for (size_t index = 0; index < paths->count; ++index) {
+        SolPackageFile *file = &package->files[loaded + index];
+        file->path = paths->items[index].path;
+        file->package = paths->items[index].package;
+        paths->items[index].path = NULL;
+        if (file->package == 0) ++package->file_count;
+        else ++package->dependency_file_count;
+        SolSourceLoadOutcome source_outcome = sol_source_load_expected(
+            &file->source, file->path, &paths->items[index].identity,
+            error, error_size);
+        if (source_outcome != SOL_SOURCE_LOAD_SUCCEEDED) {
+            if (source_outcome == SOL_SOURCE_LOAD_RESOURCE_FAILED) {
+                diagnostics->allocation_failed = true;
+            }
+            return false;
+        }
+    }
+    return true;
+}
+
+/* The path of to relative to from, both absolute and without symbolic links. */
+static char *sol_package_relative_path(const char *from, const char *to) {
+    size_t common = 0;
+    for (size_t index = 0;; ++index) {
+        char left = from[index];
+        char right = to[index];
+        bool left_end = left == '\0' || left == '/';
+        bool right_end = right == '\0' || right == '/';
+        if (left_end && right_end) {
+            common = index;
+            if (left == '\0' || right == '\0') break;
+            continue;
+        }
+        if (left != right) break;
+    }
+    size_t ups = 0;
+    for (const char *cursor = from + common; *cursor != '\0'; ++cursor) {
+        if (*cursor != '/' && (cursor[-1] == '/')) ++ups;
+    }
+    const char *rest = to + common;
+    while (*rest == '/') ++rest;
+    size_t rest_length = strlen(rest);
+    if (ups > (SIZE_MAX - rest_length - 2) / 3) return NULL;
+    char *relative = malloc(ups * 3 + rest_length + 2);
+    if (relative == NULL) return NULL;
+    size_t cursor = 0;
+    for (size_t up = 0; up < ups; ++up) {
+        if (cursor != 0) relative[cursor++] = '/';
+        relative[cursor++] = '.';
+        relative[cursor++] = '.';
+    }
+    if (rest_length != 0 && cursor != 0) relative[cursor++] = '/';
+    memcpy(relative + cursor, rest, rest_length);
+    cursor += rest_length;
+    if (cursor == 0) relative[cursor++] = '.';
+    relative[cursor] = '\0';
+    return relative;
+}
+
+/*
+ * Joins a manifest's relative path to the directory of the manifest and
+ * removes "." segments and the segments ".." cancels, so the files of a
+ * dependency are named as a reader would name them. An absolute path is kept.
+ */
+static char *sol_package_dependency_path(const char *directory, const char *relative) {
+    char *joined = relative[0] == '/' ? sol_package_copy_string(relative)
+        : sol_package_join_path(directory, relative);
+    if (joined == NULL) return NULL;
+    bool absolute = joined[0] == '/';
+    size_t length = absolute ? 1 : 0;
+    /* Segments are copied left to right into the same buffer; kept counts the
+       segments written that a later ".." may cancel. */
+    size_t kept = 0;
+    const char *cursor = joined;
+    while (*cursor != '\0') {
+        while (*cursor == '/') ++cursor;
+        const char *end = cursor;
+        while (*end != '\0' && *end != '/') ++end;
+        size_t size = (size_t)(end - cursor);
+        if (size == 0 || (size == 1 && cursor[0] == '.')) {
+            cursor = end;
+            continue;
+        }
+        if (size == 2 && cursor[0] == '.' && cursor[1] == '.' && kept != 0) {
+            while (length > (absolute ? 1u : 0u) && joined[length - 1] != '/') --length;
+            if (length > (absolute ? 1u : 0u)) --length;
+            --kept;
+            cursor = end;
+            continue;
+        }
+        bool parent = size == 2 && cursor[0] == '.' && cursor[1] == '.';
+        if (parent && absolute) {
+            cursor = end;
+            continue;
+        }
+        if (length > (absolute ? 1u : 0u)) joined[length++] = '/';
+        memmove(joined + length, cursor, size);
+        length += size;
+        if (!parent) ++kept;
+        cursor = end;
+    }
+    if (length == 0) joined[length++] = '.';
+    joined[length] = '\0';
+    return joined;
+}
+
+typedef struct {
+    SolPackage *package;
+    SolPathList *paths;
+    bool allocation_failed;
+    char *error;
+    size_t error_size;
+} SolDependencyLoader;
+
+/* A manifest's lines: `dependency name = "path"`, or blank. */
+typedef struct {
+    const char *name;
+    size_t name_length;
+    const char *path;
+    size_t path_length;
+} SolManifestLine;
+
+static const char *sol_manifest_skip_blanks(const char *cursor, const char *end) {
+    while (cursor < end && (*cursor == ' ' || *cursor == '\t')) ++cursor;
+    return cursor;
+}
+
+/* Parses one line; false when it is malformed. A blank line has no name. */
+static bool sol_manifest_parse_line(const char *line, const char *end, SolManifestLine *parsed) {
+    *parsed = (SolManifestLine){0};
+    if (end > line && end[-1] == '\r') --end;
+    const char *cursor = sol_manifest_skip_blanks(line, end);
+    if (cursor == end) return true;
+    static const char keyword[] = "dependency";
+    size_t keyword_length = sizeof(keyword) - 1;
+    if ((size_t)(end - cursor) <= keyword_length
+        || memcmp(cursor, keyword, keyword_length) != 0
+        || (cursor[keyword_length] != ' ' && cursor[keyword_length] != '\t')) return false;
+    cursor = sol_manifest_skip_blanks(cursor + keyword_length, end);
+    parsed->name = cursor;
+    while (cursor < end && (*cursor == '_' || (*cursor >= 'a' && *cursor <= 'z')
+            || (*cursor >= 'A' && *cursor <= 'Z')
+            || (cursor != parsed->name && *cursor >= '0' && *cursor <= '9'))) ++cursor;
+    parsed->name_length = (size_t)(cursor - parsed->name);
+    cursor = sol_manifest_skip_blanks(cursor, end);
+    if (parsed->name_length == 0 || cursor == end || *cursor != '=') return false;
+    cursor = sol_manifest_skip_blanks(cursor + 1, end);
+    if (cursor == end || *cursor != '"') return false;
+    parsed->path = ++cursor;
+    while (cursor < end && *cursor != '"') ++cursor;
+    parsed->path_length = (size_t)(cursor - parsed->path);
+    if (cursor == end || parsed->path_length == 0
+        || memchr(parsed->path, '\0', parsed->path_length) != NULL) return false;
+    return sol_manifest_skip_blanks(cursor + 1, end) == end;
+}
+
+/* Reads a whole manifest; NULL with *missing set when there is none. */
+static char *sol_manifest_read(const char *path, size_t *length, bool *missing) {
+    *missing = false;
+    FILE *stream = fopen(path, "rb");
+    if (stream == NULL) {
+        *missing = errno == ENOENT;
+        return NULL;
+    }
+    size_t capacity = 256;
+    size_t used = 0;
+    char *text = malloc(capacity);
+    while (text != NULL) {
+        used += fread(text + used, 1, capacity - used, stream);
+        if (used < capacity) break;
+        char *grown = capacity > SIZE_MAX / 2 ? NULL : realloc(text, capacity * 2);
+        if (grown == NULL) {
+            free(text);
+            text = NULL;
+            break;
+        }
+        text = grown;
+        capacity *= 2;
+    }
+    if (text != NULL && ferror(stream)) {
+        free(text);
+        text = NULL;
+    }
+    fclose(stream);
+    *length = used;
+    return text;
+}
+
+static size_t sol_package_add_unit(
+    SolDependencyLoader *loader,
+    const char *directory,
+    const char *manifest,
+    size_t line,
+    const char *name
+);
+
+/* Loads the packages the manifest of unit, in directory, depends on. */
+static bool sol_package_load_manifest(
+    SolDependencyLoader *loader,
+    size_t unit,
+    const char *directory
+) {
+    char *manifest = sol_package_join_path(directory, SOL_PACKAGE_MANIFEST);
+    if (manifest == NULL) {
+        loader->allocation_failed = true;
+        sol_package_error(loader->error, loader->error_size,
+            "out of memory while loading '%s'", directory);
+        return false;
+    }
+    size_t length = 0;
+    bool missing = false;
+    char *text = sol_manifest_read(manifest, &length, &missing);
+    if (text == NULL) {
+        if (!missing && loader->error != NULL && loader->error_size != 0) {
+            snprintf(loader->error, loader->error_size, "cannot read '%s'", manifest);
+        }
+        free(manifest);
+        return missing;
+    }
+    bool complete = true;
+    size_t number = 0;
+    for (const char *line = text; complete && line < text + length; ) {
+        const char *end = memchr(line, '\n', (size_t)(text + length - line));
+        if (end == NULL) end = text + length;
+        ++number;
+        SolManifestLine parsed;
+        if (!sol_manifest_parse_line(line, end, &parsed)) {
+            if (loader->error != NULL && loader->error_size != 0) {
+                snprintf(loader->error, loader->error_size,
+                    "%s:%zu: expected 'dependency NAME = \"PATH\"'", manifest, number);
+            }
+            complete = false;
+            break;
+        }
+        line = end + 1;
+        if (parsed.name == NULL) continue;
+        char *name = malloc(parsed.name_length + 1);
+        char *relative = malloc(parsed.path_length + 1);
+        char *target = NULL;
+        if (name != NULL && relative != NULL) {
+            memcpy(name, parsed.name, parsed.name_length);
+            name[parsed.name_length] = '\0';
+            memcpy(relative, parsed.path, parsed.path_length);
+            relative[parsed.path_length] = '\0';
+            target = sol_package_dependency_path(directory, relative);
+        }
+        SolPackageUnit *owner = &loader->package->packages[unit];
+        bool duplicate = false;
+        for (size_t index = 0; name != NULL && index < owner->dependency_count; ++index) {
+            duplicate = duplicate || strcmp(owner->dependencies[index].name, name) == 0;
+        }
+        SolPackageDependency *grown = NULL;
+        if (target == NULL) {
+            loader->allocation_failed = true;
+            sol_package_error(loader->error, loader->error_size,
+                "out of memory while loading '%s'", manifest);
+            complete = false;
+        } else if (duplicate) {
+            if (loader->error != NULL && loader->error_size != 0) {
+                snprintf(loader->error, loader->error_size,
+                    "%s:%zu: dependency '%s' is declared twice", manifest, number, name);
+            }
+            complete = false;
+        } else {
+            size_t target_unit = sol_package_add_unit(loader, target, manifest, number, name);
+            owner = &loader->package->packages[unit];
+            if (target_unit == SIZE_MAX) {
+                complete = false;
+            } else if (owner->dependency_count < SIZE_MAX / sizeof(*grown) - 1) {
+                grown = realloc(owner->dependencies,
+                    (owner->dependency_count + 1) * sizeof(*grown));
+            }
+            if (complete && grown == NULL) {
+                loader->allocation_failed = true;
+                sol_package_error(loader->error, loader->error_size,
+                    "out of memory while loading '%s'", manifest);
+                complete = false;
+            } else if (complete) {
+                owner->dependencies = grown;
+                owner->dependencies[owner->dependency_count++] = (SolPackageDependency){
+                    .name = name, .package = target_unit,
+                };
+                name = NULL;
+            }
+        }
+        free(name);
+        free(relative);
+        free(target);
+    }
+    free(text);
+    free(manifest);
+    return complete;
+}
+
+/* Finds the source files of a dependency in directory, in path order. */
+static bool sol_package_discover_unit(
+    SolDependencyLoader *loader,
+    size_t unit,
+    const char *directory,
+    const char *manifest,
+    size_t line,
+    const char *name
+) {
+    struct stat status;
+    int descriptor = -1;
+    if (lstat(directory, &status) == 0 && S_ISDIR(status.st_mode)) {
+        descriptor = open(directory, sol_package_directory_flags());
+    }
+    if (descriptor < 0) {
+        if (loader->error != NULL && loader->error_size != 0) {
+            snprintf(loader->error, loader->error_size,
+                "%s:%zu: dependency '%s' at '%s' is not a directory",
+                manifest, line, name, directory);
+        }
+        return false;
+    }
+    size_t first = loader->paths->count;
+    if (!sol_package_discover(descriptor, directory, &status, 1, loader->paths,
+            &loader->allocation_failed, loader->error, loader->error_size)) {
+        return false;
+    }
+    if (loader->paths->count == first) {
+        if (loader->error != NULL && loader->error_size != 0) {
+            snprintf(loader->error, loader->error_size,
+                "%s:%zu: dependency '%s' at '%s' contains no .sol source files",
+                manifest, line, name, directory);
+        }
+        return false;
+    }
+    qsort(loader->paths->items + first, loader->paths->count - first,
+        sizeof(*loader->paths->items), sol_package_compare_paths);
+    for (size_t index = first; index < loader->paths->count; ++index) {
+        loader->paths->items[index].package = unit;
+    }
+    return true;
+}
+
+/*
+ * Adds the package in directory, unless it is already part of the build, and
+ * everything it depends on; its index, or SIZE_MAX after an error. manifest,
+ * line and name say where it was named, and are NULL for the root package.
+ */
+static size_t sol_package_add_unit(
+    SolDependencyLoader *loader,
+    const char *directory,
+    const char *manifest,
+    size_t line,
+    const char *name
+) {
+    SolPackage *package = loader->package;
+    char *canonical = realpath(directory, NULL);
+    if (canonical == NULL) {
+        if (errno == ENOMEM) loader->allocation_failed = true;
+        if (loader->error != NULL && loader->error_size != 0 && manifest == NULL) {
+            snprintf(loader->error, loader->error_size, "cannot resolve '%s': %s",
+                directory, strerror(errno));
+        } else if (loader->error != NULL && loader->error_size != 0) {
+            snprintf(loader->error, loader->error_size,
+                "%s:%zu: cannot find dependency '%s' at '%s': %s",
+                manifest, line, name, directory, strerror(errno));
+        }
+        return SIZE_MAX;
+    }
+    for (size_t index = 0; index < package->package_count; ++index) {
+        if (strcmp(package->packages[index].directory, canonical) != 0) continue;
+        free(canonical);
+        if (!package->packages[index].loading) return index;
+        if (loader->error != NULL && loader->error_size != 0) {
+            snprintf(loader->error, loader->error_size,
+                "%s:%zu: dependency '%s' at '%s' forms a cycle: "
+                "that package depends on this one",
+                manifest, line, name, directory);
+        }
+        return SIZE_MAX;
+    }
+    SolPackageUnit *grown = package->package_count < SIZE_MAX / sizeof(*grown) - 1
+        ? realloc(package->packages, (package->package_count + 1) * sizeof(*grown))
+        : NULL;
+    if (grown == NULL) {
+        free(canonical);
+        loader->allocation_failed = true;
+        sol_package_error(loader->error, loader->error_size,
+            "out of memory while loading '%s'", directory);
+        return SIZE_MAX;
+    }
+    package->packages = grown;
+    size_t unit = package->package_count++;
+    package->packages[unit] = (SolPackageUnit){.directory = canonical, .loading = true};
+    if (unit != 0) {
+        package->packages[unit].qualifier
+            = sol_package_relative_path(package->packages[0].directory, canonical);
+        if (package->packages[unit].qualifier == NULL) {
+            loader->allocation_failed = true;
+            sol_package_error(loader->error, loader->error_size,
+                "out of memory while loading '%s'", directory);
+            return SIZE_MAX;
+        }
+        if (!sol_package_discover_unit(loader, unit, directory, manifest, line, name)) {
+            return SIZE_MAX;
+        }
+    }
+    if (!sol_package_load_manifest(loader, unit, directory)) return SIZE_MAX;
+    package->packages[unit].loading = false;
+    return unit;
+}
+
+/*
+ * Reads the manifest of the directory package at root and adds the files of
+ * every package it depends on to paths. A root that is not a directory on
+ * disk, as for in-memory sources, has no manifest.
+ */
+static bool sol_package_load_dependencies(
+    SolPackage *package,
+    const char *root,
+    SolPathList *paths,
+    SolDiagnostics *diagnostics,
+    char *error,
+    size_t error_size
+) {
+    if (!package->is_directory) return true;
+    struct stat status;
+    if (stat(root, &status) != 0 || !S_ISDIR(status.st_mode)) return true;
+    SolDependencyLoader loader = {
+        .package = package,
+        .paths = paths,
+        .error = error,
+        .error_size = error_size,
+    };
+    bool complete = sol_package_add_unit(&loader, root, NULL, 0, NULL) != SIZE_MAX;
+    if (loader.allocation_failed) diagnostics->allocation_failed = true;
+    return complete;
+}
+
 static bool sol_package_load_paths(
     SolPackage *package,
     const char *root,
@@ -977,29 +1473,8 @@ static bool sol_package_load_paths(
         sol_package_error(error, error_size, "out of memory while loading '%s'", root);
         return false;
     }
-    package->files = calloc(paths->count, sizeof(*package->files));
-    if (paths->count != 0 && package->files == NULL) {
-        diagnostics->allocation_failed = true;
-        sol_package_error(error, error_size, "out of memory while loading '%s'", root);
-        return false;
-    }
-    package->file_capacity = paths->count;
-    for (size_t index = 0; index < paths->count; ++index) {
-        SolPackageFile *file = &package->files[index];
-        file->path = paths->items[index].path;
-        paths->items[index].path = NULL;
-        package->file_count = index + 1;
-        SolSourceLoadOutcome source_outcome = sol_source_load_expected(
-            &file->source, file->path, &paths->items[index].identity,
-            error, error_size);
-        if (source_outcome != SOL_SOURCE_LOAD_SUCCEEDED) {
-            if (source_outcome == SOL_SOURCE_LOAD_RESOURCE_FAILED) {
-                diagnostics->allocation_failed = true;
-            }
-            return false;
-        }
-    }
-    return sol_package_aggregate(package, root, diagnostics, error, error_size);
+    return sol_package_append_sources(package, paths, diagnostics, error, error_size)
+        && sol_package_aggregate(package, root, diagnostics, error, error_size);
 }
 
 bool sol_package_load_texts(
@@ -1049,7 +1524,12 @@ bool sol_package_load_texts(
             return false;
         }
     }
-    return sol_package_aggregate(package, root, diagnostics, error, error_size);
+    SolPathList dependencies = {0};
+    bool complete = sol_package_load_dependencies(
+            package, root, &dependencies, diagnostics, error, error_size)
+        && sol_package_append_sources(package, &dependencies, diagnostics, error, error_size);
+    sol_path_list_free(&dependencies);
+    return complete && sol_package_aggregate(package, root, diagnostics, error, error_size);
 }
 
 static bool sol_package_load_kind(
@@ -1075,17 +1555,7 @@ static bool sol_package_load_kind(
     bool complete;
     if (S_ISDIR(status.st_mode)) {
         package->is_directory = true;
-        int flags = O_RDONLY;
-#ifdef O_CLOEXEC
-        flags |= O_CLOEXEC;
-#endif
-#ifdef O_DIRECTORY
-        flags |= O_DIRECTORY;
-#endif
-#ifdef O_NOFOLLOW
-        flags |= O_NOFOLLOW;
-#endif
-        int descriptor = open(path, flags);
+        int descriptor = open(path, sol_package_directory_flags());
         if (descriptor < 0) {
             if (error != NULL && error_size != 0) {
                 snprintf(error, error_size, "cannot open directory '%s': %s",
@@ -1117,6 +1587,10 @@ static bool sol_package_load_kind(
     if (allocation_failed) diagnostics->allocation_failed = true;
     if (complete) {
         qsort(paths.items, paths.count, sizeof(*paths.items), sol_package_compare_paths);
+        complete = sol_package_load_dependencies(
+            package, path, &paths, diagnostics, error, error_size);
+    }
+    if (complete) {
         complete = sol_package_load_paths(package, path, &paths, diagnostics, error, error_size);
     }
     sol_path_list_free(&paths);
@@ -1145,7 +1619,7 @@ bool sol_package_load_directory(
 
 const SolPackageFile *sol_package_file_at(const SolPackage *package, size_t aggregate_offset) {
     size_t low = 0;
-    size_t high = package->file_count;
+    size_t high = package->file_count + package->dependency_file_count;
     while (low < high) {
         size_t middle = low + (high - low) / 2;
         const SolPackageFile *file = &package->files[middle];

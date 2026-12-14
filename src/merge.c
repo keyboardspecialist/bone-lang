@@ -1812,7 +1812,9 @@ int sol_merge_packages(
         paths[index] = owned_paths[index];
         texts[index] = kept[index]->text;
     }
-    const char *compile_root = is_directory ? label_root
+    /* The manifest is not merged: a directory package is checked with the
+       dependencies that ours's manifest names. */
+    const char *compile_root = is_directory ? ours
         : kept_count != 0 ? paths[0] : label_root;
     merged = sol_compilation_create();
     if (merged == NULL) {

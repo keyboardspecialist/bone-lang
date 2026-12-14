@@ -54,7 +54,8 @@ typedef struct {
     /* Declarations in the package's own files. */
     size_t declaration_count;
     /* Declarations of the standard prelude compiled with the package; the
-       table sizes below count the package's and the prelude's together. */
+       table sizes below count the package's, its dependencies' and the
+       prelude's together. */
     size_t prelude_declaration_count;
     size_t diagnostic_count;
     size_t hir_definition_count;
@@ -96,6 +97,8 @@ typedef struct {
     /* Borrowed from the validated handle and valid until that handle is freed. */
     const char *name;
     bool is_entrypoint;
+    /* Declared by a package the root package depends on. */
+    bool in_dependency;
 } SolValidatedDefinitionView;
 
 typedef enum {

@@ -1504,6 +1504,7 @@ static void test_package_diagnostic_mapping(void) {
             package.files[index].import_count,
             package.files[index].item_start,
             package.files[index].item_count,
+            package.files[index].package,
         };
     }
     CHECK(sol_hir_lower_scoped(&package.source, &package.syntax, scopes,

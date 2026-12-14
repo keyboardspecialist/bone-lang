@@ -722,6 +722,8 @@ public function render<T: Display>(value: T) -> Text effects { pure } {
 
 Traits are not generic, have no default methods, and each bound names one trait.
 
+*Coherence.* An implementation is declared in the package that declares the trait or in the package that declares the type (`SOL-TYPE-040`); a builtin type, a tuple and a type of the prelude belong to no package, so their implementations go with the trait. Two packages therefore never implement one trait for one type, and a program can always tell which implementation a call reaches (@packages). (Agreed with the owner on December 14, 2026.)
+
 An implementation method may declare fewer effects than the trait's method, never more (`SOL-EFFECT-009`). A call through a bound is charged the trait's effects, whichever implementation it reaches; a call on a value of the concrete type is charged the implementation's own effects. Capability operations follow the same rule against their interface (@interfaces).
 
 == Pattern matching <patterns>
@@ -1832,11 +1834,28 @@ A grouped import names several public declarations of one module: `use bank.acco
 
 == Visibility
 
-A declaration is `private` (the default), visible in its own module, or `public`, importable from any module of the package.
+A declaration is `private` (the default), visible in its own module, or `public`, importable from any module of the package and of the packages that depend on it (@packages).
 
-== Packages
+== Packages <packages>
 
-A directory is a package: every `.sol` file under it, recursively, is compiled together. A single file is also a package. Packages have no manifest yet; dependencies between packages by path are planned, and with them the rules for which package may implement a trait for a type.
+A directory is a package: every `.sol` file under it, recursively, is compiled together, except a subdirectory that has a manifest of its own, which is another package. A single file is also a package, with no manifest.
+
+*Manifest.* A file `sol.package` at the root of a package's directory declares the packages it depends on, one per line:
+
+```
+dependency ledger = "../ledger"
+dependency money = "vendor/money"
+```
+
+The name is an identifier; the path, in double quotes, is the dependency's directory relative to the manifest (an absolute path is allowed). Blank lines are allowed; nothing else is, not even a comment. The manifest is not Sol source. A package with no manifest has no dependencies, which is how single files and plain directories work. A manifest that cannot be read, a malformed line, a name declared twice, a path that is not a directory or holds no `.sol` file, and a cycle of dependencies stop the load with a message naming the manifest and line, like any other package that cannot be loaded (a `sol.cli-error` of kind `load` in JSON).
+
+*Naming.* A module of a dependency is reached with the dependency's name as the first segment of a `use` path: `use ledger.book.Account`, or grouped, `use ledger.book.{Account, Entry}`. As within a package, only `public` declarations can be imported (`SOL-RESOLVE-010`). Each package's module paths are its own, so a dependency may have a module of the same name as one of the root's. A path whose first segment names no dependency is a path within the importing package; when it names no module there either, it is `SOL-RESOLVE-008`. A module path that begins with the name of one of its package's dependencies would make such imports ambiguous and is `SOL-RESOLVE-015`.
+
+*Transitive dependencies.* A package names only its direct dependencies: if `app` depends on `ledger` and `ledger` on `money`, all three are compiled into the program, but `app` cannot write `use money.coin.Money` until its own manifest names `money`. Dependencies may not form a cycle.
+
+*One package, reached twice.* A package is the directory its path resolves to, after symbolic links. When it is reached by several paths --- `app` and `ledger` both depend on `money`, perhaps under different names --- it is loaded and compiled once, so its types are the same type everywhere and its declarations have one identity.
+
+*What belongs to the root.* The package a command is given is the root; the others are compiled in. Only the root's `@entry` is the program's entry point: a dependency's entry point is checked but is an ordinary public function. `sol test` runs only the root's tests, `sol fmt` formats only the root's files, `sol contracts`, `sol show`, `sol diff` and `sol patch` show and change only the root's declarations, and `sol inspect` lists every compiled file. `sol merge` merges the root's source files only: the manifest is not merged, the merged package is checked with the dependencies `ours` names, and a merge written to a new directory does not copy the manifest. A module built by `sol build` holds the root's source and reads its dependencies from disk again when it is run. (Agreed with the owner on December 14, 2026.)
 
 == Declaration identity <identity>
 
@@ -1853,6 +1872,8 @@ requires { amount >= 0 }
     return amount / 10
 }
 ```)
+
+*Identities across packages.* A dependency's identities are derived as above with one more input: the dependency's directory relative to the root package's, such as `ledger` or `../money`. So a dependency's module `coin` and the root's own module `coin` declare distinct identities, and `@stable` tokens are unique within a package, not across packages; the root package's identities depend only on its own source, wherever it is. A dependency's identities are stable as long as it stays at the same place relative to the root.
 
 Identities are what the contract tools match declarations by (Chapter 11). Private declarations cannot carry `@stable`, so renaming one is a removal plus an addition. Fields, variants, trait and capability members, and locals have no identity of their own and are matched by name.
 
@@ -1969,7 +1990,7 @@ ensures { length(result) == length(map) }
   ([`module`, multi-file modules, `use` of one declaration or a group, import cycles], [Implemented]),
   ([`public` and `private`], [Implemented]),
   ([Directory packages], [Implemented]),
-  ([Path dependencies between packages], [Planned]),
+  ([Path dependencies between packages: `sol.package` manifest, `use dependency.module.Name`, coherence of implementations], [Implemented]),
   ([Semantic identities, `@stable`], [Implemented]),
   ([Prelude written in Sol, providing `Option`], [Implemented]),
   ([Text functions, `List` and `Map` in the prelude; `@intrinsic`; several declarations of `length` and `get`], [Implemented]),
@@ -2079,7 +2100,7 @@ In WebAssembly a list is an object `[owner][length][capacity][elements…]` with
   (
     ([`sol check`], [Parse and check a file or package; report diagnostics.]),
     ([`sol run`], [Run the entry point in the interpreter or, with `--wasm`, in WebAssembly.]),
-    ([`sol test`], [Run every `test` (`--wasm` for WebAssembly); JSON results with `--diagnostic-format=json`.]),
+    ([`sol test`], [Run every `test` of the package, not of its dependencies (`--wasm` for WebAssembly); JSON results with `--diagnostic-format=json`.]),
     ([`sol build`], [Write a WebAssembly module.]),
     ([`sol fmt`], [Format to the canonical form (@canonical).]),
     ([`sol contracts`, `sol diff`, `sol show`, `sol patch`, `sol merge`, `sol merge-file`], [Contract tooling (Chapter 11).]),
@@ -2542,7 +2563,7 @@ Every diagnostic has a code of the form `SOL-AREA-NNN` (for example `SOL-PARSE-0
                 "end":{"line":2,"column":65},"role":"primary"}]}]
 ```
 
-Among the type checker's codes, `SOL-TYPE-030` reports named arguments out of declaration order, `SOL-TYPE-031` a record or enum that contains itself, `SOL-TYPE-032` a type argument that is or holds a capability or a function, `SOL-TYPE-033` a type name used as a value, and `SOL-TYPE-039` an `inout` marker missing where an argument or receiver is `inout`, or written where it is not. `SOL-PARSE-031` reports `inout` written somewhere other than before a call argument or a method call. Among the contract codes, `SOL-CONTRACT-002` reports an impure predicate, including one that calls a function or operation that takes an `inout` argument.
+Among the type checker's codes, `SOL-TYPE-030` reports named arguments out of declaration order, `SOL-TYPE-031` a record or enum that contains itself, `SOL-TYPE-032` a type argument that is or holds a capability or a function, `SOL-TYPE-033` a type name used as a value, `SOL-TYPE-039` an `inout` marker missing where an argument or receiver is `inout`, or written where it is not, and `SOL-TYPE-040` an implementation declared in neither the package of its trait nor the package of its type (@packages). `SOL-RESOLVE-015` reports a module path that begins with the name of a dependency of its package. `SOL-PARSE-031` reports `inout` written somewhere other than before a call argument or a method call. Among the contract codes, `SOL-CONTRACT-002` reports an impure predicate, including one that calls a function or operation that takes an `inout` argument.
 
 Failure as an effect has its own family of codes:
 

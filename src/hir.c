@@ -35,6 +35,9 @@ typedef struct {
     size_t file_scope_count;
     /* Index of the prelude's scope in scopes, or SOL_AST_NONE. */
     size_t prelude_scope;
+    /* The packages scopes belong to; none for a single package. */
+    const SolPackageUnit *packages;
+    size_t package_count;
     SolDefId *import_targets;
     SolSpan *import_names;
     bool package_aware;
@@ -210,6 +213,18 @@ static SolSemanticId sol_resolver_semantic_id(
         UINT64_C(7809847782465536322),
     };
     sol_semantic_hash_text(&hash, version, sizeof(version) - 1);
+    /* A dependency's identities are derived with its directory relative to
+       the root package's, so they never collide with the root's; the root's
+       own identities do not depend on where it is. */
+    size_t file = resolver->module->item_files[item_index];
+    size_t package = resolver->scopes[file].package;
+    if (package != 0 && package < resolver->package_count
+        && resolver->packages[package].qualifier != NULL) {
+        static const char domain[] = "package";
+        const char *qualifier = resolver->packages[package].qualifier;
+        sol_semantic_hash_text(&hash, domain, sizeof(domain) - 1);
+        sol_semantic_hash_text(&hash, qualifier, strlen(qualifier));
+    }
     if (item->stable_identity.start != item->stable_identity.end) {
         static const char domain[] = "stable";
         sol_semantic_hash_text(&hash, domain, sizeof(domain) - 1);
@@ -222,7 +237,6 @@ static SolSemanticId sol_resolver_semantic_id(
     }
     static const char domain[] = "current";
     sol_semantic_hash_text(&hash, domain, sizeof(domain) - 1);
-    size_t file = resolver->module->item_files[item_index];
     sol_semantic_hash_path(&hash, resolver->source, resolver->scopes[file].module_name);
     unsigned char kind = (unsigned char)item->kind;
     sol_semantic_hash_byte(&hash, kind);
@@ -1109,7 +1123,9 @@ static bool sol_resolver_validate_scopes(SolResolver *resolver) {
             || scope->item_count > syntax->item_count - scope->item_start
             || scope->import_start != next_import
             || scope->import_start > syntax->import_count
-            || scope->import_count > syntax->import_count - scope->import_start) {
+            || scope->import_count > syntax->import_count - scope->import_start
+            || (index != resolver->prelude_scope && scope->package != 0
+                && scope->package >= resolver->package_count)) {
             sol_resolver_malformed(resolver);
             return false;
         }
@@ -1348,11 +1364,46 @@ static bool sol_resolver_same_module(
     size_t right_file
 ) {
     return left_file < resolver->scope_count && right_file < resolver->scope_count
+        && resolver->scopes[left_file].package == resolver->scopes[right_file].package
         && sol_path_span_equal(
             resolver->source,
             resolver->scopes[left_file].module_name,
             resolver->scopes[right_file].module_name
         );
+}
+
+/*
+ * The package that the first segment of path names among the dependencies of
+ * file's package, or SOL_AST_NONE; rest receives the path after that segment,
+ * empty when there is nothing after it.
+ */
+static size_t sol_resolver_dependency(
+    const SolResolver *resolver,
+    size_t file,
+    SolSpan path,
+    SolSpan *rest
+) {
+    size_t package = resolver->scopes[file].package;
+    if (file == resolver->prelude_scope || package >= resolver->package_count) {
+        return SOL_AST_NONE;
+    }
+    const SolPackageUnit *unit = &resolver->packages[package];
+    for (size_t index = 0; index < unit->dependency_count; ++index) {
+        const char *name = unit->dependencies[index].name;
+        size_t cursor = path.start;
+        size_t matched = 0;
+        int byte;
+        bool equal = true;
+        while ((byte = sol_path_next_byte(resolver->source, path, &cursor)) >= 0
+            && byte != '.') {
+            equal = equal && (unsigned char)name[matched] == byte;
+            if (equal) ++matched;
+        }
+        if (!equal || name[matched] != '\0') continue;
+        *rest = (SolSpan){byte < 0 ? path.end : cursor, path.end};
+        return unit->dependencies[index].package;
+    }
+    return SOL_AST_NONE;
 }
 
 static SolResolution sol_resolver_visible_definition(
@@ -1872,8 +1923,11 @@ static void sol_resolver_collect_definitions(SolResolver *resolver) {
                     "@entry requires a public nongeneric function with a body and an explicit closed effects clause"
                 );
             }
-            for (size_t previous = 0; previous < index; ++previous) {
-                if (resolver->syntax->items[previous].is_entrypoint) {
+            /* Only the root package's entry point is the program's. */
+            size_t package = resolver->scopes[resolver->module->item_files[index]].package;
+            for (size_t previous = 0; package == 0 && previous < index; ++previous) {
+                if (resolver->syntax->items[previous].is_entrypoint
+                    && resolver->scopes[resolver->module->item_files[previous]].package == 0) {
                     sol_diagnostics_add(
                         resolver->diagnostics,
                         "SOL-ENTRY-002",
@@ -1933,19 +1987,29 @@ static void sol_resolver_resolve_imports(SolResolver *resolver) {
             size_t public_count = 0;
             bool module_found = false;
             bool private_found = false;
+            /* `use dependency.module.Name` reaches a module of a dependency;
+               any other path, a module of the importing file's package. */
+            SolSpan module = written.module;
+            size_t package = sol_resolver_dependency(resolver, file, written.module, &module);
+            bool dependency = package != SOL_AST_NONE;
+            if (!dependency) package = scope->package;
             for (size_t target_file = 0;
                 target_file < resolver->scope_count;
                 ++target_file) {
-                if (sol_path_span_equal(
-                    resolver->source, resolver->scopes[target_file].module_name, written.module
+                bool reachable = target_file == resolver->prelude_scope ? !dependency
+                    : resolver->scopes[target_file].package == package;
+                if (reachable && sol_path_span_equal(
+                    resolver->source, resolver->scopes[target_file].module_name, module
                 )) module_found = true;
             }
             for (size_t definition = 0;
                 definition < resolver->module->definition_count;
                 ++definition) {
                 size_t target_file = resolver->module->item_files[definition];
-                if (!sol_path_span_equal(resolver->source,
-                        resolver->scopes[target_file].module_name, written.module)
+                bool reachable = target_file == resolver->prelude_scope ? !dependency
+                    : resolver->scopes[target_file].package == package;
+                if (!reachable || !sol_path_span_equal(resolver->source,
+                        resolver->scopes[target_file].module_name, module)
                     || !sol_path_span_equal(resolver->source,
                         resolver->module->definitions[definition].name, written.name)) continue;
                 if (!resolver->syntax->items[definition].is_public) {
@@ -2507,11 +2571,15 @@ static bool sol_hir_lower_impl(
     const SolSyntaxTree *syntax,
     const SolHirFileScope *scopes,
     size_t scope_count,
+    const SolPackageUnit *packages,
+    size_t package_count,
     bool package_aware,
     SolHirModule *module,
     SolDiagnostics *diagnostics
 ) {
     SolResolver resolver = {
+        .packages = packages,
+        .package_count = packages == NULL ? 0 : package_count,
         .source = source,
         .syntax = syntax,
         .module = module,
@@ -2546,6 +2614,7 @@ static bool sol_hir_lower_impl(
             .import_count = 0,
             .item_start = syntax->item_count - syntax->prelude_item_count,
             .item_count = syntax->prelude_item_count,
+            .package = SOL_AST_NONE,
         };
         resolver.scopes = extended;
         resolver.scope_count = scope_count + 1;
@@ -2573,11 +2642,22 @@ static bool sol_hir_lower_impl(
     }
 
     for (size_t file = 0; file < resolver.file_scope_count; ++file) {
-        if (sol_resolver_same_module(&resolver, file, resolver.prelude_scope)) {
+        if (resolver.prelude_scope != SOL_AST_NONE && sol_path_span_equal(
+                source, resolver.scopes[file].module_name,
+                resolver.scopes[resolver.prelude_scope].module_name)) {
             sol_diagnostics_add(
                 diagnostics, "SOL-RESOLVE-013", SOL_SEVERITY_ERROR,
                 resolver.scopes[file].module_name,
                 "module name is reserved for the standard prelude"
+            );
+        }
+        SolSpan rest;
+        if (sol_resolver_dependency(
+                &resolver, file, resolver.scopes[file].module_name, &rest) != SOL_AST_NONE) {
+            sol_diagnostics_add(
+                diagnostics, "SOL-RESOLVE-015", SOL_SEVERITY_ERROR,
+                resolver.scopes[file].module_name,
+                "module path begins with the name of a dependency of its package"
             );
         }
     }
@@ -2625,7 +2705,23 @@ bool sol_hir_lower_scoped(
     SolDiagnostics *diagnostics
 ) {
     return sol_hir_lower_impl(
-        source, syntax, scopes, scope_count, true, module, diagnostics
+        source, syntax, scopes, scope_count, NULL, 0, true, module, diagnostics
+    );
+}
+
+bool sol_hir_lower_packages(
+    const SolSource *source,
+    const SolSyntaxTree *syntax,
+    const SolHirFileScope *scopes,
+    size_t scope_count,
+    const SolPackageUnit *packages,
+    size_t package_count,
+    SolHirModule *module,
+    SolDiagnostics *diagnostics
+) {
+    return sol_hir_lower_impl(
+        source, syntax, scopes, scope_count, packages, package_count, true, module,
+        diagnostics
     );
 }
 
@@ -2645,6 +2741,6 @@ bool sol_hir_lower(
             ? syntax->item_count - syntax->prelude_item_count : 0,
     };
     return sol_hir_lower_impl(
-        source, syntax, &scope, 1, false, module, diagnostics
+        source, syntax, &scope, 1, NULL, 0, false, module, diagnostics
     );
 }
