@@ -39,6 +39,11 @@ case.json:
 Programs run with this directory as the working directory and are named by
 their path relative to it, so diagnostics are the same on every machine.
 
+In the Wasm modes each program is built once per mode (`sol build`, with -O
+for the optimized mode) and its `run` runs execute the module, which reports
+exactly as `sol run --wasm` on the program would; a program that does not
+build is run from source each time, so its runs report the build failure.
+
 wasm-unsupported.txt lists the cases the Wasm backend cannot compile yet. Each
 must be rejected with SOL-WASM-001; a listed case that now works fails the run
 until it is removed from the list, so the list can only shrink.
@@ -50,6 +55,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 UNSUPPORTED_LIST = os.path.join(ROOT, "wasm-unsupported.txt")
@@ -89,11 +95,30 @@ def load_unsupported():
 WASM_MODES = {"wasm": ["--wasm"], "wasm -O": ["--wasm", "-O"]}
 
 
-def command(sol, case, run, mode):
+def program_path(case, run):
     program = run.get("program", case.get("program", "."))
-    path = case["name"] if program == "." else f"{case['name']}/{program}"
+    return case["name"] if program == "." else f"{case['name']}/{program}"
+
+
+def build(sol, path, mode, directory):
+    """Builds path for mode into directory; the module's path, or None."""
+    module = os.path.join(directory, path.replace("/", "_") + ".wasm")
+    argv = [sol, "build", *(["-O"] if mode == "wasm -O" else []), path, "-o", module]
+    try:
+        done = subprocess.run(argv, cwd=ROOT, stdin=subprocess.DEVNULL,
+                              capture_output=True, timeout=TIMEOUT_SECONDS)
+    except subprocess.TimeoutExpired:
+        return None
+    return module if done.returncode == 0 else None
+
+
+def command(sol, case, run, mode, module=None):
+    path = program_path(case, run)
     argv = [sol, run.get("command", "run")]
-    argv += WASM_MODES.get(mode, [])
+    if module is not None:
+        path = module
+    else:
+        argv += WASM_MODES.get(mode, [])
     if run.get("json"):
         argv.append("--diagnostic-format=json")
     if "max_depth" in run:
@@ -107,9 +132,9 @@ def command(sol, case, run, mode):
     return argv
 
 
-def execute(sol, case, run, mode=None):
+def execute(sol, case, run, mode=None, module=None):
     try:
-        done = subprocess.run(command(sol, case, run, mode), cwd=ROOT,
+        done = subprocess.run(command(sol, case, run, mode, module), cwd=ROOT,
                               stdin=subprocess.DEVNULL, capture_output=True,
                               timeout=TIMEOUT_SECONDS)
     except subprocess.TimeoutExpired:
@@ -187,10 +212,11 @@ def rejected_as_unsupported(outcome):
         UNSUPPORTED_CODE in outcome["stderr"] or UNSUPPORTED_CODE in outcome["stdout"])
 
 
-def check_case(sol, case, modes, unsupported, update):
+def check_case(sol, case, modes, unsupported, update, directory=None):
     """Returns a list of failure descriptions for one case."""
     failures = []
     rejected = 0
+    modules = {}
     for run in case["runs"]:
         interpreted = execute(sol, case, run)
         if update:
@@ -202,7 +228,13 @@ def check_case(sol, case, modes, unsupported, update):
         if run.get("interpreter_only"):
             continue
         for mode in modes:
-            compiled = execute(sol, case, run, mode)
+            module = None
+            if run.get("command", "run") == "run" and directory is not None:
+                key = (program_path(case, run), mode)
+                if key not in modules:
+                    modules[key] = build(sol, key[0], mode, directory)
+                module = modules[key]
+            compiled = execute(sol, case, run, mode, module)
             if compiled == interpreted:
                 continue
             if unsupported and rejected_as_unsupported(compiled):
@@ -242,9 +274,11 @@ def main():
                          + ", ".join(sorted(stale)))
 
     failed = 0
-    with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, options.jobs)) as pool:
+    built = tempfile.TemporaryDirectory(prefix="sol-programs-")
+    with built, concurrent.futures.ThreadPoolExecutor(max_workers=max(1, options.jobs)) as pool:
         futures = [pool.submit(check_case, sol, case, modes,
-                               case["name"] in unsupported, options.update)
+                               case["name"] in unsupported, options.update,
+                               built.name if modes else None)
                    for case in cases]
         for case, future in zip(cases, futures):
             failures = future.result()
