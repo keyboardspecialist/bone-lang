@@ -50,7 +50,7 @@ Every Sol value is one Wasm `i64`.
 | record, tuple | pointer to one 8-byte slot per field, in declaration order |
 | enum (`Option` is an ordinary one) | pointer to `[tag: i64][payload slots…]`; the tag is the variant's ordinal in its declaration (`none`=0, `some`=1) |
 | distinct, refined | the representation of the underlying type |
-| capability | a root capability is an opaque handle (entry capability parameters are numbered from 1 in parameter order); a derived capability is a pointer to `[root handle][source capability]` |
+| capability | pointer to `[definition][payload]`: the definition is the capability the value was built as; the payload is the host's opaque handle for a capability the host supplied (entry capability parameters are numbered from 1 in parameter order), the source capability of a wrapper, or `0` for a capability built from nothing |
 | function value | pointer to `[function-table index][bound receiver, or 0]`; a plain function's value is one shared static object |
 
 Records, tuples and enum values are immutable once constructed, so copies,
@@ -427,17 +427,16 @@ handling, as a *pending failure* that a failed call leaves behind:
   lines, so a guard's failure skips the `old(...)` snapshots, the body,
   `ensures`, the `inout` write-back and the pattern-line check, leaves the
   call depth and returns `0` with the failure pending, exactly like a body
-  failure after its check. In the dispatch unit of a capability operation (a
-  handled operation or a host operation), which has entered no call depth, a
-  guard returns `0` directly with the failure pending.
+  failure after its check. In the dispatch unit of a host operation, which
+  has entered no call depth, a guard returns `0` directly with the failure
+  pending.
 - After every call that can fail the caller tests `sol.pending` before it
   reads the result or copies any `inout` cell back to its argument place,
   which is what leaves the arguments of a failed call unchanged. A call can
   fail when a `try` marks it, when its effect row has a `fails<E>`, or when
   that row is open (a callback of a function with an effect-row parameter).
   A pending failure branches to the `recover` arms of the `try` covering the
-  call, or else to the caller's own failure exit, first restoring the handler
-  list of any `handle` body it leaves.
+  call, or else to the caller's own failure exit.
 - `try call recover { arms }` takes the failure off (`sol.pending` is cleared,
   tag and value are kept in locals) and tries the arms in order: an arm
   applies when the tag is that of its pattern's error type, its pattern
@@ -517,7 +516,7 @@ imported, so a pure program has no imports.
 
 The entry point is exported under its Sol name (for example `launch`). The
 export takes one `i64` per capability parameter, its handle, in parameter
-order. Data parameters are not export parameters: after the heap reset, the
+order, and boxes each into a capability value `[definition][handle]`. Data parameters are not export parameters: after the heap reset, the
 exported wrapper gets each one by calling the import `sol:argument` with the
 parameter's position (counting every parameter from 0), which returns the value
 in the representation above, built in the module's heap through `sol_alloc`.
@@ -528,16 +527,15 @@ for v0.1: the representation above is the only contract, and there is no
 helper for it.
 
 Each capability operation that is called gets one dispatch function, which
-does what the interpreter's `invoke_operation` does: the innermost installed
-handler for this operation and this receiver's root wins; otherwise the
-operation's body runs as an ordinary call, or the import is called. Installed
-handlers form a linked list of heap nodes `[outer][source operation][root]
-[provider][provider dispatch index]` headed by a global. A `handle` expression
-pushes a node for the dynamic extent of its body and pops it on every way out
-(`return`, `fail`, a failed call, `break` and `continue` restore the list
-before branching). When
-a handler or the host serves an operation, the dispatch function checks the
-operation's own `requires` and `ensures` around it.
+does what the interpreter's `run_operation` does. An operation with a body
+runs that body as an ordinary call. An interface's operation compares the
+receiver's definition word with each capability that implements the
+interface and calls that implementation's dispatch function, whose contract
+list checks the interface's clauses before its own; a receiver the host
+supplied calls the import, and the dispatch function checks the interface
+operation's `requires` and `ensures` around it. An interface the entry point
+takes no parameter of is never served by the host, so its dispatch function
+ends in `unreachable` rather than an import.
 
 A host function reports failure by trapping. Before calling an import the
 dispatch function stores the call's span in the failure span globals, so the

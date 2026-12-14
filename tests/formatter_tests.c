@@ -177,7 +177,7 @@ static void test_angle_canonicality(void) {
         "function sample<T,effects E>(left:Int64,right:Int64,clock:capability Clock,provider:capability Provider,pair:Pair/* type */<T,Pair<T,Int64>/* nested */>)->Bool effects { clock.read<clock> } {\n"
         "let value=identity<Pair<T,Int64>>(pair)\n"
         "let compared=left/* lhs */</* rhs */right&&right>left\n"
-        "return handle clock.read<clock> with provider { compared }\n"
+        "return compared\n"
         "}\n";
     static const char spaced[] =
         "module angles\n"
@@ -188,7 +188,7 @@ static void test_angle_canonicality(void) {
         "function sample < T , effects E > ( left : Int64 , right : Int64 , clock : capability Clock , provider : capability Provider , pair : Pair /* type */ < T , Pair < T , Int64 > /* nested */ > ) -> Bool effects { clock.read < clock > } {\n"
         "let value = identity < Pair < T , Int64 > > ( pair )\n"
         "let compared = left /* lhs */ < /* rhs */ right && right > left\n"
-        "return handle clock.read < clock > with provider { compared }\n"
+        "return compared\n"
         "}\n";
     static const char expected[] =
         "module angles\n"
@@ -199,7 +199,7 @@ static void test_angle_canonicality(void) {
         "function sample<T, effects E>(left: Int64, right: Int64, clock: capability Clock, provider: capability Provider, pair: Pair /* type */ <T, Pair<T, Int64> /* nested */ >) -> Bool effects { clock.read<clock> } {\n"
         "    let value = identity<Pair<T, Int64>>(pair)\n"
         "    let compared = left /* lhs */ < /* rhs */ right && right > left\n"
-        "    return handle clock.read<clock> with provider { compared }\n"
+        "    return compared\n"
         "}\n";
     SolFormatted first;
     SolFormatted second;

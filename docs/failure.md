@@ -70,13 +70,13 @@ fails {
   `recover` block on a call into such a cycle cannot be checked until the cycle
   is settled and is rejected with `SOL-FAIL-010`, which asks for an `effects`
   clause on the callee.
-- A capability operation with a body may declare `fails<E>` like a function.
-  An operation the host provides, or one that is the source of a `handle`,
-  is still recognized by having exactly its one own effect, so in this
-  version it cannot also declare `fails<E>`: `sol run` does not accept it as
-  a host operation (`SOL-RUN-003`) and `handle` does not accept it as a
-  source (`SOL-HANDLER-001`). A handler's provider operation must be pure,
-  as before. Neither a handler nor the host can therefore raise an error.
+- A capability operation may declare `fails<E>` like a function, with or
+  without a body. An interface's operation that declares it lets each
+  implementation written in Sol fail with that error; an implementation may
+  declare fewer errors, not more (`SOL-EFFECT-011`). The host cannot raise an
+  error: the operations `sol run` provides declare none, and an embedding host
+  recognizes an operation it provides by its having exactly its one own
+  effect.
 
 ## Raising: `fail`
 
@@ -87,8 +87,7 @@ like `panic`, and may appear wherever `return` may, including a
 the same way, on entry (see Contracts).
 
 *Settled.* Like `panic`, `fail` is not allowed in a contract or refinement
-predicate (`SOL-PARSE-022`). A `fail` inside a `handle` body leaves it as a
-`return` there does. In a test body `fail` may raise any
+predicate (`SOL-PARSE-022`). In a test body `fail` may raise any
 error type: a test has no effect row to declare it in.
 
 ## Calling: `try`

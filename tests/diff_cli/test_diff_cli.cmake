@@ -59,7 +59,10 @@ foreach(line
     "diffs.failure::guard_removed  \\(public\\)\n    fails removed:[^\n]*\n    failure:             fails less \\(compatible for callers\\)"
     "diffs.failure::guard_changed  \\(public\\)\n    fails added:[^\n]*\n    fails removed:[^\n]*\n    failure:             changed \\(unknown\\)"
     "diffs.failure::guards_reordered  \\(public\\)\n    fails order:         guards reordered\n    failure:             changed \\(unknown\\)"
-    "diffs.failure::guard_exposed  \\(public\\)\n    fails removed:[^\n]*\n    failure:             changed \\(unknown\\)")
+    "diffs.failure::guard_exposed  \\(public\\)\n    fails removed:[^\n]*\n    failure:             changed \\(unknown\\)"
+    # A capability's implements clause, added and removed.
+    "diffs.types::FixedTimer  \\(public\\)\n    implements added:    Timer\n"
+    "diffs.types::ZeroTimer  \\(public\\)\n    implements removed:  Timer\n")
     if(NOT last_report MATCHES "${line}")
         message(FATAL_ERROR "full report lacks: ${line}")
     endif()

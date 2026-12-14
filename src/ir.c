@@ -94,7 +94,6 @@ void sol_ir_free(SolIr *ir) {
     for (size_t index = 0; index < ir->expression_count; ++index) {
         SolIrExpression *expression = &ir->expressions[index];
         if (expression->kind == SOL_IR_EXPR_STRING) free(expression->as.string);
-        if (expression->kind == SOL_IR_EXPR_HANDLE) free(expression->as.handler.effect_name);
     }
     for (size_t index = 0; index < ir->effect_count; ++index) free(ir->effects[index].name);
     for (size_t index = 0; index < ir->generic_parameter_count; ++index) {
@@ -745,7 +744,6 @@ static bool sol_ir_frontend_shape_valid(SolIrLowerer *lowerer) {
         || types->declared_type_count != syntax->type_count
         || types->representation_count != syntax->item_count
         || types->implementation_target_count != syntax->item_count
-        || types->handler_count != syntax->expression_count
         || types->call_instantiation_count != syntax->expression_count
         || types->method_resolution_count != syntax->expression_count
         || types->member_resolution_count != syntax->expression_count
@@ -764,7 +762,7 @@ static bool sol_ir_frontend_shape_valid(SolIrLowerer *lowerer) {
             && (types->expressions == NULL
                 || types->expression_capability_origins == NULL
                 || types->expression_operation_origins == NULL
-                || types->handlers == NULL || types->call_instantiations == NULL
+                || types->call_instantiations == NULL
                 || types->method_resolutions == NULL || types->field_resolutions == NULL
                 || types->variant_resolutions == NULL || types->constructions == NULL))
         || (types->local_count != 0 && (types->locals == NULL
@@ -853,14 +851,6 @@ static bool sol_ir_frontend_shape_valid(SolIrLowerer *lowerer) {
                     || method->method >= syntax->trait_method_count
                     || (method->kind == SOL_METHOD_RESOLUTION_IMPLEMENTATION
                         && method->implementation >= syntax->item_count)))) return false;
-    }
-    for (size_t index = 0; index < types->handler_count; ++index) {
-        const SolHandler *handler = &types->handlers[index];
-        bool is_handler = syntax->expressions[index].kind == SOL_EXPR_HANDLE;
-        if (is_handler != (handler->source_member != SOL_AST_NONE)) return false;
-        if (is_handler && (handler->source_member >= syntax->capability_member_count
-                || handler->provider_member >= syntax->capability_member_count
-                || handler->root >= syntax->parameter_count)) return false;
     }
     for (size_t index = 0; index < types->representation_count; ++index) {
         if (syntax->items[index].kind == SOL_ITEM_TYPE
@@ -1373,6 +1363,10 @@ static bool sol_ir_lower_declarations(SolIrLowerer *lowerer) {
             definition->implementation_target = sol_ir_type(
                 lowerer, lowerer->types->implementation_targets[index]
             );
+        } else if (source->kind == SOL_ITEM_CAPABILITY
+            && lowerer->hir->trait_resolutions[index].kind == SOL_RESOLUTION_DEFINITION) {
+            definition->implementation_trait = lowerer->hir->trait_resolutions[index].target;
+            definition->implementation_target = SOL_IR_NONE;
         } else {
             definition->implementation_trait = SOL_IR_NONE;
             definition->implementation_target = SOL_IR_NONE;
@@ -1459,10 +1453,13 @@ static bool sol_ir_lower_declarations(SolIrLowerer *lowerer) {
             lowerer->ir->callables[callable].result = result;
         }
     }
-    /* Each implementation method implements the trait method of its name. */
-    for (size_t index = 0; index < lowerer->syntax->trait_method_count; ++index) {
-        SolIrCallable *method = &lowerer->ir->callables[lowerer->method_callables[index]];
-        if (method->kind != SOL_IR_CALLABLE_TRAIT_IMPLEMENTATION) continue;
+    /* Each implementation method implements the trait method of its name,
+       and each operation of a capability that implements an interface the
+       interface's operation of its name. */
+    for (size_t index = 0; index < lowerer->ir->callable_count; ++index) {
+        SolIrCallable *method = &lowerer->ir->callables[index];
+        if (method->kind != SOL_IR_CALLABLE_TRAIT_IMPLEMENTATION
+            && method->kind != SOL_IR_CALLABLE_CAPABILITY) continue;
         SolIrDefinitionId trait = lowerer->ir->definitions[method->owner].implementation_trait;
         if (trait >= lowerer->ir->definition_count) continue;
         SolIrSlice requirements = lowerer->ir->definitions[trait].members;
@@ -1841,8 +1838,9 @@ static bool sol_ir_append_effect_provenance(
     SolProvenanceId provenance_id
 ) {
     SolProvenance provenance;
-    if (!sol_type_provenance(lowerer->types, provenance_id, &provenance)
-        || provenance.count == 0) return false;
+    /* No roots: the capability was built from nothing and holds no
+       authority, so the effect is on nothing. */
+    if (!sol_type_provenance(lowerer->types, provenance_id, &provenance)) return false;
     for (size_t index = 0; index < provenance.count; ++index) {
         SolIrLocalId root = sol_ir_local_for_parameter(lowerer, provenance.roots[index]);
         if (root == SOL_IR_NONE || !sol_ir_append_instantiated_effect(lowerer, slice,
@@ -2407,26 +2405,6 @@ static bool sol_ir_lower_expressions(SolIrLowerer *lowerer) {
                 }
                 break;
             }
-            case SOL_EXPR_HANDLE: {
-                output->kind = SOL_IR_EXPR_HANDLE;
-                const SolHandler *handler = &lowerer->types->handlers[id];
-                if (handler->source_member >= lowerer->syntax->capability_member_count
-                    || handler->provider_member >= lowerer->syntax->capability_member_count
-                    || handler->root >= lowerer->syntax->parameter_count) return false;
-                output->as.handler.effect_name = sol_ir_copy_span(
-                    lowerer->source, source->as.handle.effect_name
-                );
-                output->as.handler.authority = source->as.handle.authority;
-                output->as.handler.provider = source->as.handle.provider;
-                output->as.handler.body = source->as.handle.body;
-                output->as.handler.source = lowerer->member_callables[handler->source_member];
-                output->as.handler.provider_callable
-                    = lowerer->member_callables[handler->provider_member];
-                output->as.handler.root = lowerer->parameter_locals[handler->root];
-                if (output->as.handler.effect_name == NULL
-                    || output->as.handler.root == SOL_IR_NONE) return false;
-                break;
-            }
             case SOL_EXPR_RESULT: output->kind = SOL_IR_EXPR_RESULT; break;
             case SOL_EXPR_OLD: {
                 SolSnapshotId snapshot = lowerer->contracts->expression_snapshots[id];
@@ -2741,7 +2719,8 @@ static SolIrCallableId sol_ir_obligation_callable(const SolIr *ir,
 }
 
 /* Every callable's obligations in checking order: an implementation method's
-   trait method's clauses, then its own. */
+   trait method's clauses, or an operation's interface operation's clauses,
+   then its own. */
 static bool sol_ir_list_contracts(SolIrLowerer *lowerer) {
     SolIr *ir = lowerer->ir;
     size_t capacity = 0;
@@ -2749,7 +2728,6 @@ static bool sol_ir_list_contracts(SolIrLowerer *lowerer) {
         SolIrCallableId owner = sol_ir_obligation_callable(ir, &ir->obligations[index]);
         if (owner == SOL_IR_NONE) continue;
         ++capacity;
-        if (ir->callables[owner].kind != SOL_IR_CALLABLE_TRAIT_REQUIREMENT) continue;
         for (size_t callable = 0; callable < ir->callable_count; ++callable) {
             if (ir->callables[callable].requirement == owner) ++capacity;
         }
@@ -3055,6 +3033,11 @@ static bool sol_ir_type_assignable(
     SolIrTypeId self_type
 ) {
     return sol_ir_type_is(ir, actual, SOL_IR_TYPE_NEVER)
+        || (actual < ir->type_count && expected < ir->type_count
+            && ir->types[actual].kind == SOL_IR_TYPE_NOMINAL
+            && ir->types[expected].kind == SOL_IR_TYPE_NOMINAL
+            && sol_ir_capability_accepts(ir, ir->types[expected].definition,
+                ir->types[actual].definition))
         || sol_ir_type_matches_instantiation(ir, actual, expected, generic_parameters,
             type_arguments, self_type, 0);
 }
@@ -3196,43 +3179,14 @@ static bool sol_ir_expression_capability_definition(
     return true;
 }
 
-static bool sol_ir_callable_effect_has_self(
-    const SolIr *ir, SolIrCallableId callable, const char *name
-) {
-    if (callable >= ir->callable_count || name == NULL) return false;
-    SolIrSlice effects = ir->callables[callable].effects;
-    for (size_t index = 0; index < effects.count; ++index) {
-        const SolIrEffect *effect = &ir->effects[effects.offset + index];
-        if (effect->authority_kind == SOL_IR_AUTHORITY_SELF
-            && strcmp(effect->name, name) == 0) return true;
-    }
-    return false;
-}
-
-static bool sol_ir_callable_shapes_equal(
-    const SolIr *ir, SolIrCallableId left_id, SolIrCallableId right_id
-) {
-    if (left_id >= ir->callable_count || right_id >= ir->callable_count) return false;
-    const SolIrCallable *left = &ir->callables[left_id];
-    const SolIrCallable *right = &ir->callables[right_id];
-    bool bodyful_capability_provider = left->kind == SOL_IR_CALLABLE_CAPABILITY
-        && right->kind == SOL_IR_CALLABLE_CAPABILITY
-        && left->body == SOL_IR_NONE && right->body != SOL_IR_NONE
-        && left->receiver == SOL_IR_NONE && right->receiver != SOL_IR_NONE
-        && left->receiver_access == SOL_ACCESS_OWNED
-        && right->receiver_access == SOL_ACCESS_SHARED;
-    if (left->parameters.count != right->parameters.count
-        || left->result != right->result
-        || (left->receiver_access != right->receiver_access
-            && !bodyful_capability_provider)) return false;
-    for (size_t index = 0; index < left->parameters.count; ++index) {
-        SolIrLocalId left_local = ir->roots[left->parameters.offset + index];
-        SolIrLocalId right_local = ir->roots[right->parameters.offset + index];
-        if (left_local >= ir->local_count || right_local >= ir->local_count
-            || ir->locals[left_local].type != ir->locals[right_local].type) return false;
-        if (ir->locals[left_local].access != ir->locals[right_local].access) return false;
-    }
-    return true;
+/* A capability of type `actual` is accepted where one of type `expected` is
+   expected: the same capability, or one that implements it. */
+bool sol_ir_capability_accepts(const SolIr *ir, SolIrDefinitionId expected,
+    SolIrDefinitionId actual) {
+    return expected == actual
+        || (actual < ir->definition_count
+            && ir->definitions[actual].kind == SOL_IR_DEFINITION_CAPABILITY
+            && ir->definitions[actual].implementation_trait == expected);
 }
 
 static bool sol_ir_callable_matches_requirement(
@@ -3873,11 +3827,6 @@ static bool sol_ir_expression_types_valid(
             }
             return success_found;
         }
-        case SOL_IR_EXPR_HANDLE:
-            return expression->as.handler.body < ir->expression_count
-                && sol_ir_type_assignable(ir,
-                    ir->expressions[expression->as.handler.body].type, expression->type,
-                    (SolIrSlice){0}, (SolIrSlice){0}, SOL_IR_NONE);
         case SOL_IR_EXPR_SNAPSHOT_READ:
             return expression->as.snapshot < ir->snapshot_count
                 && expression->type == ir->snapshots[expression->as.snapshot].type;
@@ -4269,10 +4218,6 @@ static bool sol_ir_executable_expression(
             }
             break;
             }
-        case SOL_IR_EXPR_HANDLE:
-            SOL_IR_EXEC(expression->as.handler.authority);
-            SOL_IR_EXEC(expression->as.handler.provider);
-            SOL_IR_EXEC(expression->as.handler.body);
             break;
         default: break;
     }
@@ -4542,7 +4487,6 @@ static bool sol_ir_guard_expression_pure(const SolIr *ir,
             }
             break;
         case SOL_IR_EXPR_TRY:
-        case SOL_IR_EXPR_HANDLE:
         case SOL_IR_EXPR_RESULT:
         case SOL_IR_EXPR_SNAPSHOT_READ:
         case SOL_IR_EXPR_REFINEMENT_SELF:
@@ -4656,10 +4600,6 @@ static bool sol_ir_expression_reaches(
                 SOL_IR_REACHES(ir->arms[arm].body);
             }
             break;
-        case SOL_IR_EXPR_HANDLE:
-            SOL_IR_REACHES(expression->as.handler.authority);
-            SOL_IR_REACHES(expression->as.handler.provider);
-            SOL_IR_REACHES(expression->as.handler.body);
             break;
         case SOL_IR_EXPR_SNAPSHOT_READ:
             if (expression->as.snapshot < ir->snapshot_count) {
@@ -4833,7 +4773,6 @@ static bool sol_ir_proof_expression_non_executable(
             }
             break;
         case SOL_IR_EXPR_TRY:
-        case SOL_IR_EXPR_HANDLE:
         case SOL_IR_EXPR_COMPILE_TIME_HEAD:
             return false;
         case SOL_IR_EXPR_RESULT:
@@ -5458,8 +5397,11 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
                 && (definition->implementation_trait >= ir->definition_count
                     || definition->implementation_target >= ir->type_count))
             || (definition->kind != SOL_IR_DEFINITION_IMPLEMENTATION
-                && (definition->implementation_trait != SOL_IR_NONE
-                    || definition->implementation_target != SOL_IR_NONE))
+                && definition->implementation_target != SOL_IR_NONE)
+            || (definition->kind != SOL_IR_DEFINITION_IMPLEMENTATION
+                && definition->implementation_trait != SOL_IR_NONE
+                && (definition->kind != SOL_IR_DEFINITION_CAPABILITY
+                    || definition->implementation_trait >= ir->definition_count))
             || !sol_ir_slice_valid(definition->fields, ir->field_count)
             || !sol_ir_slice_valid(definition->variants, ir->variant_count)
             || !sol_ir_slice_valid(definition->members, ir->member_count)
@@ -6315,16 +6257,15 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
                         definition->capability_source
                     ].type].definition;
                 }
-                if (operands.count != 1
-                    || definition->capability_source == SOL_IR_NONE
-                    || ir->operands[operands.offset].formal != 0
-                    || ir->operands[operands.offset].access != SOL_ACCESS_OWNED
-                    || ir->operands[operands.offset].value >= ir->expression_count
-                    || !sol_ir_expression_capability_definition(ir,
-                        ir->operands[operands.offset].value, NULL)
-                    || ir->types[ir->expressions[ir->operands[
-                        operands.offset
-                    ].value].type].definition != source_definition) {
+                SolIrDefinitionId actual = SOL_IR_NONE;
+                if (operands.count != (definition->capability_source == SOL_IR_NONE ? 0 : 1)
+                    || (operands.count == 1
+                        && (ir->operands[operands.offset].formal != 0
+                            || ir->operands[operands.offset].access != SOL_ACCESS_OWNED
+                            || ir->operands[operands.offset].value >= ir->expression_count
+                            || !sol_ir_expression_capability_definition(ir,
+                                ir->operands[operands.offset].value, &actual)
+                            || !sol_ir_capability_accepts(ir, source_definition, actual)))) {
                     return sol_ir_error(diagnostics,
                         "IR capability construction source is malformed");
                 }
@@ -6360,46 +6301,6 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
                     return sol_ir_error(diagnostics,
                         "IR tuple operands are not complete and canonical");
                 }
-            }
-        } else if (expression->kind == SOL_IR_EXPR_HANDLE) {
-            SolIrDefinitionId authority_definition = SOL_IR_NONE;
-            SolIrDefinitionId provider_definition = SOL_IR_NONE;
-            if (expression->as.handler.effect_name == NULL
-                || expression->as.handler.authority >= ir->expression_count
-                || expression->as.handler.provider >= ir->expression_count
-                || expression->as.handler.body >= ir->expression_count
-                || expression->as.handler.source >= ir->callable_count
-                || expression->as.handler.provider_callable >= ir->callable_count
-                || expression->as.handler.root >= ir->local_count
-                || (validate_ownership
-                    && (!sol_ir_local_place(ir,
-                            expression->as.handler.authority, NULL)
-                        || !sol_ir_local_place(ir,
-                            expression->as.handler.provider, NULL)))
-                || ir->callables[expression->as.handler.source].kind
-                    != SOL_IR_CALLABLE_CAPABILITY
-                || ir->callables[expression->as.handler.provider_callable].kind
-                    != SOL_IR_CALLABLE_CAPABILITY
-                || !sol_ir_expression_capability_definition(ir,
-                    expression->as.handler.authority, &authority_definition)
-                || !sol_ir_expression_capability_definition(ir,
-                    expression->as.handler.provider, &provider_definition)
-                || ir->callables[expression->as.handler.source].owner
-                    != authority_definition
-                || ir->callables[expression->as.handler.provider_callable].owner
-                    != provider_definition
-                || !sol_ir_callable_shapes_equal(ir,
-                    expression->as.handler.source,
-                    expression->as.handler.provider_callable)
-                || ir->locals[expression->as.handler.root].type >= ir->type_count
-                || ir->types[ir->locals[expression->as.handler.root].type].kind
-                    != SOL_IR_TYPE_NOMINAL
-                || ir->types[ir->locals[expression->as.handler.root].type].definition
-                    != authority_definition
-                || !sol_ir_callable_effect_has_self(ir,
-                    expression->as.handler.source,
-                    expression->as.handler.effect_name)) {
-                return sol_ir_error(diagnostics, "IR handler is malformed");
             }
         } else if (expression->kind == SOL_IR_EXPR_SNAPSHOT_READ
             && expression->as.snapshot >= ir->snapshot_count) {

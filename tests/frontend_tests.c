@@ -100,12 +100,6 @@ static void check_ast_links(const SolSyntaxTree *tree) {
                 CHECK(expression->as.try_expr.has_recover
                     || expression->as.try_expr.first_arm == SOL_AST_NONE);
                 break;
-            case SOL_EXPR_HANDLE:
-                CHECK(expression->as.handle.authority < tree->expression_count);
-                CHECK(expression->as.handle.provider < tree->expression_count);
-                CHECK(expression->as.handle.body < tree->expression_count);
-                CHECK(tree->expressions[expression->as.handle.body].kind == SOL_EXPR_BLOCK);
-                break;
             case SOL_EXPR_OLD:
                 CHECK(expression->as.old_expression < tree->expression_count);
                 break;
@@ -1288,7 +1282,7 @@ static void test_derived_capability_syntax(void) {
         "capability FileSystem {\n"
         "    function read(path: Text) -> Text effects { filesystem.read<Self> }\n"
         "}\n"
-        "capability ReadFileSystem derives_from source: capability FileSystem {\n"
+        "capability ReadFileSystem from source: capability FileSystem {\n"
         "    function read(path: Text) -> Text effects { filesystem.read<Self> } {\n"
         "        return source.read(path)\n"
         "    }\n"
@@ -1321,7 +1315,7 @@ static void test_derived_capability_requires_member_bodies(void) {
     static const char source_text[] =
         "module malformed_derived_capability\n"
         "capability FileSystem {}\n"
-        "capability ReadFileSystem derives_from source: capability FileSystem {\n"
+        "capability ReadFileSystem from source: capability FileSystem {\n"
         "    function read(path: Text) -> Text effects { pure }\n"
         "}\n"
         "function recovered() -> Int64 { return 1 }\n";
@@ -1511,13 +1505,13 @@ static void test_function_type_recovery_skips_nested_function(void) {
     sol_source_free(&source);
 }
 
-static void test_handle_expression_syntax(void) {
+/* The removed `handle … with` handlers: `handle` and `with` are ordinary names. */
+static void test_handle_is_an_identifier(void) {
     static const char source_text[] =
-        "module handle_syntax\n"
-        "capability Clock { function read() -> Int64 effects { clock.read<Self> } }\n"
-        "capability TestClock { function read() -> Int64 effects { pure } }\n"
-        "function sample(clock: capability Clock, provider: capability TestClock) -> Int64 {\n"
-        "    return handle clock.read<clock> with provider { clock.read() }\n"
+        "module handle_name\n"
+        "function sample(with: Int64) -> Int64 {\n"
+        "    let handle = with + 1\n"
+        "    return handle\n"
         "}\n";
     SolSource source;
     SolTokens tokens;
@@ -1531,27 +1525,6 @@ static void test_handle_expression_syntax(void) {
     CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
     CHECK(!sol_diagnostics_has_errors(&diagnostics));
     check_ast_links(&tree);
-    size_t handlers = 0;
-    for (size_t index = 0; index < tree.expression_count; ++index) {
-        if (tree.expressions[index].kind != SOL_EXPR_HANDLE) continue;
-        const SolExpr *handler = &tree.expressions[index];
-        CHECK(sol_token_text_equal(
-            &source,
-            (SolToken){.span = handler->as.handle.effect_name},
-            "clock.read"
-        ));
-        CHECK(tree.expressions[handler->as.handle.body].kind == SOL_EXPR_BLOCK);
-        ++handlers;
-    }
-    CHECK(handlers == 1);
-    bool saw_handle = false;
-    bool saw_with = false;
-    for (size_t index = 0; index < tokens.count; ++index) {
-        saw_handle = saw_handle || tokens.items[index].kind == SOL_TOKEN_HANDLE;
-        saw_with = saw_with || tokens.items[index].kind == SOL_TOKEN_WITH;
-    }
-    CHECK(saw_handle);
-    CHECK(saw_with);
     sol_syntax_tree_free(&tree);
     sol_diagnostics_free(&diagnostics);
     sol_tokens_free(&tokens);
@@ -1560,6 +1533,10 @@ static void test_handle_expression_syntax(void) {
 
 static void test_malformed_handle_expressions(void) {
     static const char *cases[] = {
+        "module malformed_handle\ncapability Clock { function read() -> Int64 effects { clock.read<Self> } }\n"
+        "capability Fixed { function read() -> Int64 effects { pure } { return 1 } }\n"
+        "function bad(clock: capability Clock, fixed: capability Fixed) -> Int64 {\n"
+        "    return handle clock.read<clock> with fixed { clock.read() }\n}\n",
         "module malformed_handle\nfunction bad(a: Int64) -> Int64 { return handle clock.read with a { 1 } }\n",
         "module malformed_handle\nfunction bad(a: Int64) -> Int64 { return handle clock.read<a> a { 1 } }\n",
         "module malformed_handle\nfunction bad(a: Int64) -> Int64 { return handle clock.read<a> with a 1 }\n",
@@ -2140,7 +2117,7 @@ static void test_callable_access_syntax(void) {
         "type BadAlias = distinct borrow Text\n"
         "record BadGeneric { field: Option<borrow Text> }\n"
         "capability Parent { function read() -> Int64 effects { pure } }\n"
-        "capability Child derives_from source: borrow capability Parent "
+        "capability Child from source: borrow capability Parent "
         "{ function read() -> Int64 effects { pure } { return source.read() } }\n"
         "function bad(value: Text, callback: function() -> borrow Text "
         "effects { pure }) -> inout Text effects { pure } { value }\n";
@@ -3981,7 +3958,7 @@ int main(void) {
     test_function_types();
     test_function_type_requires_effects();
     test_function_type_recovery_skips_nested_function();
-    test_handle_expression_syntax();
+    test_handle_is_an_identifier();
     test_malformed_handle_expressions();
     test_trait_and_implementation_syntax();
     test_malformed_trait_method_recovery();

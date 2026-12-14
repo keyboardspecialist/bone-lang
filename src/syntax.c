@@ -796,31 +796,6 @@ static bool sol_structure_expression(
                     true
                 );
             break;
-        case SOL_EXPR_HANDLE:
-            valid = valid
-                && sol_structure_name_valid(validator, expression->as.handle.effect_name)
-                && expression->as.handle.body < validator->tree->expression_count
-                && validator->tree->expressions[expression->as.handle.body].kind
-                    == SOL_EXPR_BLOCK
-                && sol_structure_expression(
-                    validator,
-                    expression->as.handle.authority,
-                    context,
-                    depth + 1
-                )
-                && sol_structure_expression(
-                    validator,
-                    expression->as.handle.provider,
-                    context,
-                    depth + 1
-                )
-                && sol_structure_expression(
-                    validator,
-                    expression->as.handle.body,
-                    context,
-                    depth + 1
-                );
-            break;
         case SOL_EXPR_RESULT:
             valid = valid && context == SOL_EXPRESSION_CONTEXT_ENSURES;
             break;
@@ -1219,6 +1194,9 @@ bool sol_syntax_contracts_validate(const SolSource *source, const SolSyntaxTree 
                         item->first_parameter, item->result_authority_parameter)))
             || (item->kind == SOL_ITEM_IMPLEMENTATION
                 ? !sol_structure_name_valid(&validator, item->trait_name)
+                : item->kind == SOL_ITEM_CAPABILITY
+                ? (item->trait_name.start != item->trait_name.end
+                    && !sol_structure_name_valid(&validator, item->trait_name))
                 : item->trait_name.start != 0 || item->trait_name.end != 0)
             || (item->kind == SOL_ITEM_TYPE
                 && !sol_structure_type_declaration(&validator, item, index))

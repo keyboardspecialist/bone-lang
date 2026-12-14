@@ -329,16 +329,6 @@ static void test_effect_row_generic_instantiation(void) {
     CHECK(has_diagnostic(&compilation, "SOL-EFFECT-002"));
     free_compilation(&compilation);
 
-    static const char open_handler[] =
-        "module open_row_handler\n"
-        "capability Clock { function read() -> Int64 effects { clock.read<Self> } }\n"
-        "capability TestClock { function read() -> Int64 effects { pure } }\n"
-        "function bad<effects E>(clock: capability Clock, provider: capability TestClock, callback: function() -> Int64 effects E) -> Int64\n"
-        "effects { E } { return handle clock.read<clock> with provider { callback() } }\n";
-    CHECK(compile_source(&compilation, open_handler));
-    CHECK(has_diagnostic(&compilation, "SOL-EFFECT-008"));
-    free_compilation(&compilation);
-
     static const char nested_output[] =
         "module nested_output_row\n"
         "function bad<effects E>(callback: function() -> Int64 effects E) -> (function() -> Int64 effects E, Int64) effects { E } { return (callback, 1) }\n";
@@ -2074,7 +2064,7 @@ static void test_derived_capability_wrapper(void) {
         "capability FileSystem {\n"
         "    function read(path: Text) -> Text effects { filesystem.read<Self> }\n"
         "}\n"
-        "capability ReadFileSystem derives_from source: capability FileSystem {\n"
+        "capability ReadFileSystem from source: capability FileSystem {\n"
         "    function read(path: Text) -> Text effects { filesystem.read<Self> } {\n"
         "        return source.read(path)\n"
         "    }\n"
@@ -2123,7 +2113,7 @@ static void test_derived_capability_body_effect_checked(void) {
         "capability FileSystem {\n"
         "    function read(path: Text) -> Text effects { filesystem.read<Self> }\n"
         "}\n"
-        "capability ReadFileSystem derives_from source: capability FileSystem {\n"
+        "capability ReadFileSystem from source: capability FileSystem {\n"
         "    function read(path: Text) -> Text effects { pure } {\n"
         "        return source.read(path)\n"
         "    }\n"
@@ -2131,133 +2121,6 @@ static void test_derived_capability_body_effect_checked(void) {
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
     CHECK(diagnostic_count(&compilation, "SOL-EFFECT-002") == 1);
-    free_compilation(&compilation);
-}
-
-static void test_exact_effect_handlers(void) {
-    static const char text[] =
-        "module exact_effect_handlers\n"
-        "capability Clock {\n"
-        "    function read(value: Int64) -> Int64 effects { clock.read<Self> }\n"
-        "}\n"
-        "capability TestClock {\n"
-        "    function read(value: Int64) -> Int64 effects { pure }\n"
-        "}\n"
-        "function evaluate(provider: capability TestClock) -> capability TestClock\n"
-        "authority { result derives_from provider }\n"
-        "effects { provider.evaluate<provider> } { return provider }\n"
-        "function read(clock: capability Clock) -> Int64\n"
-        "effects { clock.read<clock> } { return clock.read(1) }\n"
-        "function mixed(clock: capability Clock) -> Int64\n"
-        "effects { clock.read<clock>, service.log<clock> } { return clock.read(1) }\n"
-        "function handled(\n"
-        "    clock: capability Clock, other: capability Clock, provider: capability TestClock,\n"
-        ") -> Int64 {\n"
-        "    return handle clock.read<clock> with evaluate(provider) {\n"
-        "        mixed(clock) + other.read(1)\n"
-        "    }\n"
-        "}\n"
-        "function transitive(clock: capability Clock, provider: capability TestClock) -> Int64 {\n"
-        "    return handle clock.read<clock> with provider { read(clock) }\n"
-        "}\n"
-        "function recursive(\n"
-        "    clock: capability Clock, provider: capability TestClock, depth: Int64,\n"
-        ") -> Int64 {\n"
-        "    return handle clock.read<clock> with provider {\n"
-        "        if depth == 0 { clock.read(1) } else { recursive(clock, provider, depth - 1) }\n"
-        "    }\n"
-        "}\n";
-    TestCompilation compilation;
-    CHECK(compile_source(&compilation, text));
-    if (sol_diagnostics_has_errors(&compilation.diagnostics)) {
-        sol_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
-    }
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
-    if (compilation.effects.functions == NULL) {
-        free_compilation(&compilation);
-        return;
-    }
-    const SolSyntaxItem *handled_item = &compilation.syntax.items[5];
-    SolParameterId handled_clock = handled_item->first_parameter;
-    SolParameterId handled_other = compilation.syntax.parameters[handled_clock].next;
-    const SolEffectRow *handled = &compilation.effects.functions[5];
-    CHECK(handled->inferred);
-    CHECK(handled->count == 3);
-    CHECK(row_has_effect(&compilation, handled, "provider.evaluate"));
-    CHECK(row_has_effect(&compilation, handled, "service.log"));
-    CHECK(row_has_parameter_effect(
-        &compilation,
-        handled,
-        "clock.read",
-        handled_other
-    ));
-    CHECK(!row_has_parameter_effect(
-        &compilation,
-        handled,
-        "clock.read",
-        handled_clock
-    ));
-    CHECK(compilation.effects.functions[6].inferred);
-    CHECK(compilation.effects.functions[6].count == 0);
-    CHECK(compilation.effects.functions[7].inferred);
-    CHECK(compilation.effects.functions[7].count == 0);
-
-    size_t handler_count = 0;
-    for (size_t index = 0; index < compilation.syntax.expression_count; ++index) {
-        if (compilation.syntax.expressions[index].kind != SOL_EXPR_HANDLE) continue;
-        const SolHandler *handler = &compilation.types.handlers[index];
-        CHECK(handler->source_member == 0);
-        CHECK(handler->provider_member == 1);
-        CHECK(handler->root != SOL_AST_NONE);
-        ++handler_count;
-    }
-    CHECK(handler_count == 3);
-    free_compilation(&compilation);
-}
-
-static void test_mixed_handler_boundary(void) {
-    static const char safe_text[] =
-        "module mixed_handler_boundary\n"
-        "capability Clock { function read() -> Int64 effects { clock.read<Self> } }\n"
-        "capability TestClock { function read() -> Int64 effects { pure } }\n"
-        "function safe_provider(\n"
-        "    flag: Bool, clock: capability Clock,\n"
-        "    first: capability TestClock, second: capability TestClock,\n"
-        ") -> Int64 {\n"
-        "    return handle clock.read<clock> with if flag { first } else { second } {\n"
-        "        clock.read()\n"
-        "    }\n"
-        "}\n";
-    TestCompilation compilation;
-    CHECK(compile_source(&compilation, safe_text));
-    if (sol_diagnostics_has_errors(&compilation.diagnostics)) {
-        sol_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
-    }
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
-    CHECK(compilation.effects.functions[2].inferred);
-    CHECK(compilation.effects.functions[2].count == 0);
-    free_compilation(&compilation);
-
-    static const char dynamic_text[] =
-        "module dynamic_handler_target\n"
-        "capability Clock { function read() -> Int64 effects { clock.read<Self> } }\n"
-        "capability TestClock { function read() -> Int64 effects { pure } }\n"
-        "function dynamic_target(\n"
-        "    flag: Bool, first: capability Clock, second: capability Clock,\n"
-        "    provider: capability TestClock,\n"
-        ") -> Int64 {\n"
-        "    return handle clock.read<if flag { first } else { second }> with provider { 1 }\n"
-        "}\n";
-    CHECK(!compile_source(&compilation, dynamic_text));
-    CHECK(diagnostic_count(&compilation, "SOL-HANDLER-001") == 1);
-    bool specific = false;
-    for (size_t index = 0; index < compilation.diagnostics.count; ++index) {
-        specific = specific || strstr(
-            compilation.diagnostics.items[index].message,
-            "dynamic authority matching is unsupported"
-        ) != NULL;
-    }
-    CHECK(specific);
     free_compilation(&compilation);
 }
 
@@ -2270,7 +2133,7 @@ static void test_malformed_provenance_sets_rejected(void) {
         "    function restrict() -> capability Restricted\n"
         "    authority { result derives_from Self } effects { pure }\n"
         "}\n"
-        "capability Wrapped derives_from source: capability Clock {}\n"
+        "capability Wrapped from source: capability Clock {}\n"
         "function mixed(flag: Bool, first: capability Clock, second: capability Clock)\n"
         "-> Int64 effects { pure } {\n"
         "    let selected = if flag { first } else { second }\n"
@@ -2378,56 +2241,6 @@ static void test_malformed_provenance_sets_rejected(void) {
             &compilation.diagnostics
         ));
         set->root_count = count;
-    }
-    free_compilation(&compilation);
-}
-
-static void test_handler_provider_constraints(void) {
-    static const char text[] =
-        "module handler_provider_constraints\n"
-        "capability Clock { function read(value: Int64) -> Int64 effects { clock.read<Self> } }\n"
-        "capability ImpureClock {\n"
-        "    function read(value: Int64) -> Int64 effects { service.fake<Self> }\n"
-        "}\n"
-        "function invalid(clock: capability Clock, provider: capability ImpureClock) -> Int64 {\n"
-        "    return handle clock.read<clock> with provider { clock.read(1) }\n"
-        "}\n";
-    TestCompilation compilation;
-    CHECK(!compile_source(&compilation, text));
-    CHECK(has_diagnostic(&compilation, "SOL-HANDLER-001"));
-    free_compilation(&compilation);
-}
-
-static void test_forged_handler_metadata_rejected(void) {
-    static const char text[] =
-        "module forged_handler_metadata\n"
-        "capability Clock { function read() -> Int64 effects { clock.read<Self> } }\n"
-        "capability TestClock { function read() -> Int64 effects { pure } }\n"
-        "function sample(clock: capability Clock, provider: capability TestClock) -> Int64 {\n"
-        "    return handle clock.read<clock> with provider { clock.read() }\n"
-        "}\n";
-    TestCompilation compilation;
-    CHECK(compile_source(&compilation, text));
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
-    SolExprId handler = SOL_AST_NONE;
-    for (size_t index = 0; index < compilation.syntax.expression_count; ++index) {
-        if (compilation.syntax.expressions[index].kind == SOL_EXPR_HANDLE) handler = index;
-    }
-    CHECK(handler != SOL_AST_NONE);
-    if (handler != SOL_AST_NONE) {
-        sol_effect_table_free(&compilation.effects);
-        SolParameterId root = compilation.types.handlers[handler].root;
-        compilation.types.handlers[handler].root = compilation.syntax.parameters[root].next;
-        CHECK(!sol_effect_check(
-            &compilation.source,
-            &compilation.syntax,
-            &compilation.hir,
-            &compilation.types,
-            &compilation.effects,
-            &compilation.diagnostics
-        ));
-        CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-004"));
-        compilation.types.handlers[handler].root = root;
     }
     free_compilation(&compilation);
 }
@@ -2778,10 +2591,6 @@ int main(void) {
     test_restricted_capability_return_authority();
     test_derived_capability_wrapper();
     test_derived_capability_body_effect_checked();
-    test_exact_effect_handlers();
-    test_mixed_handler_boundary();
-    test_handler_provider_constraints();
-    test_forged_handler_metadata_rejected();
     test_malformed_provenance_sets_rejected();
     test_trait_method_effects_and_metadata();
     test_distinct_implementation_and_function_representation();

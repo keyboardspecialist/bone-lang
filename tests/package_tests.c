@@ -170,7 +170,7 @@ static void test_package_reuse(void) {
     CHECK(package.source.length
         == package.files[0].source.length + 1 + package.prelude.source.length);
     CHECK(package.syntax.import_count == 1);
-    CHECK(package.syntax.item_count == 24 + package.syntax.prelude_item_count);
+    CHECK(package.syntax.item_count == 25 + package.syntax.prelude_item_count);
     CHECK(strcmp(package.path, SINGLE_FILE) == 0);
     CHECK(strcmp(package.files[0].path, SINGLE_FILE) == 0);
     CHECK(package.files[0].aggregate_start == 0);
@@ -532,10 +532,6 @@ static void test_composite_relocation(void) {
             children[0] = expression->as.try_expr.call;
             CHECK(expression->as.try_expr.first_arm != SOL_AST_NONE
                 && expression->as.try_expr.first_arm != 0);
-        } else if (expression->kind == SOL_EXPR_HANDLE) {
-            children[0] = expression->as.handle.authority;
-            children[1] = expression->as.handle.provider;
-            children[2] = expression->as.handle.body;
         } else if (expression->kind == SOL_EXPR_OLD) {
             children[0] = expression->as.old_expression;
         }
@@ -560,7 +556,6 @@ static void test_composite_relocation(void) {
     CHECK(kinds[SOL_EXPR_MATCH]);
     CHECK(kinds[SOL_EXPR_BLOCK]);
     CHECK(kinds[SOL_EXPR_TRY]);
-    CHECK(kinds[SOL_EXPR_HANDLE]);
     CHECK(kinds[SOL_EXPR_RESULT]);
     CHECK(kinds[SOL_EXPR_OLD]);
 

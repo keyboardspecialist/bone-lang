@@ -125,7 +125,8 @@ typedef struct {
     size_t effect_resolution_count;
     SolEffectResolution *type_effect_resolutions;
     size_t type_effect_resolution_count;
-    /* Implementation trait heads and free-function inline bounds. */
+    /* Indexed by item: the trait an implementation implements, or the
+       interface a capability implements. */
     SolResolution *trait_resolutions;
     size_t trait_resolution_count;
     SolResolution *bound_resolutions;

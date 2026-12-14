@@ -32,6 +32,9 @@ typedef struct {
     /* The declaration being parsed is annotated @intrinsic: the compiler
        supplies its implementation, so a function has no body. */
     bool intrinsic_declaration;
+    /* Inside a capability that implements an interface: its operations
+       take no `requires`, since the interface's is the whole precondition. */
+    bool implementing_interface;
     bool allocation_failed;
 } SolParser;
 
@@ -932,52 +935,6 @@ static bool sol_parser_type(SolParser *parser, SolSpan *span, SolTypeId *type_id
 
 static SolExprId sol_parser_expression(SolParser *parser, unsigned int minimum_precedence);
 static SolExprId sol_parser_block_expression(SolParser *parser);
-
-static SolExprId sol_parser_handle_expression(SolParser *parser) {
-    SolToken handle = sol_parser_advance(parser);
-    SolSpan effect_name = {0};
-    bool valid = sol_parser_path(parser, &effect_name, "expected an effect name after 'handle'");
-    valid = sol_parser_expect(
-        parser,
-        SOL_TOKEN_LESS,
-        "handled effects require an exact capability argument"
-    ) && valid;
-    SolExprId authority = sol_parser_expression(parser, 5);
-    valid = sol_parser_expect(
-        parser,
-        SOL_TOKEN_GREATER,
-        "expected '>' after handled effect authority"
-    ) && valid;
-    valid = sol_parser_expect(parser, SOL_TOKEN_WITH, "expected 'with' after handled effect")
-        && valid;
-    bool previous_suppression = parser->suppress_record_literal;
-    parser->suppress_record_literal = true;
-    SolExprId provider = sol_parser_expression(parser, 1);
-    parser->suppress_record_literal = previous_suppression;
-    valid = sol_parser_kind(parser) == SOL_TOKEN_LEFT_BRACE && valid;
-    if (sol_parser_kind(parser) != SOL_TOKEN_LEFT_BRACE) {
-        sol_parser_error(
-            parser,
-            "SOL-PARSE-001",
-            sol_parser_current(parser),
-            "expected a handler body"
-        );
-    }
-    SolExprId body = sol_parser_block_expression(parser);
-    size_t end = body < parser->tree->expression_count
-        ? parser->tree->expressions[body].span.end
-        : handle.span.end;
-    return sol_parser_add_expression(parser, (SolExpr){
-        .kind = valid ? SOL_EXPR_HANDLE : SOL_EXPR_ERROR,
-        .span = {.start = handle.span.start, .end = end},
-        .as.handle = {
-            .effect_name = effect_name,
-            .authority = authority,
-            .provider = provider,
-            .body = body,
-        },
-    });
-}
 
 typedef struct {
     SolArgumentId first;
@@ -2128,9 +2085,6 @@ static SolExprId sol_parser_primary_expression(SolParser *parser) {
     }
     if (token.kind == SOL_TOKEN_MATCH) {
         return sol_parser_match_expression(parser);
-    }
-    if (token.kind == SOL_TOKEN_HANDLE) {
-        return sol_parser_handle_expression(parser);
     }
 
     sol_parser_error(parser, "SOL-PARSE-011", token, "expected an expression");
@@ -3619,25 +3573,31 @@ static bool sol_parser_function(
             )) return false;
         } else {
             if (clause == 2 && member && member_has_body
-                && member_effect_owner == SOL_EFFECT_OWNER_TRAIT_METHOD) {
-                /* A caller that sees only the trait cannot know about an
-                   extra requirement: the trait method's `requires` is the
+                && (member_effect_owner == SOL_EFFECT_OWNER_TRAIT_METHOD
+                    || parser->implementing_interface)) {
+                /* A caller that sees only the trait or the interface cannot
+                   know about an extra requirement: its `requires` is the
                    whole precondition of every implementation. */
                 sol_parser_error(
                     parser,
                     "SOL-PARSE-019",
                     clause_token,
-                    "an implementation method cannot declare requires; "
-                    "state the precondition on the trait method"
+                    member_effect_owner == SOL_EFFECT_OWNER_TRAIT_METHOD
+                        ? "an implementation method cannot declare requires; "
+                          "state the precondition on the trait method"
+                        : "an operation of a capability that implements an interface "
+                          "cannot declare requires; state the precondition on the "
+                          "interface's operation"
                 );
                 if (!sol_parser_balanced_block(parser, "expected a requires clause")) {
                     return false;
                 }
                 continue;
             }
-            if (clause == 5 && member && !member_has_body) {
-                /* A measure bounds recursion through a body; an operation
-                   the host provides has none. */
+            if (clause == 5 && member && !member_has_body
+                && member_effect_owner == SOL_EFFECT_OWNER_TRAIT_METHOD) {
+                /* A measure bounds recursion through a body; a trait's
+                   declaration has none. */
                 sol_parser_error(
                     parser,
                     "SOL-PARSE-019",
@@ -3680,10 +3640,16 @@ static bool sol_parser_function(
             parser,
             "SOL-PARSE-001",
             sol_parser_current(parser),
-            member ? "derived capability members must define function bodies"
+            member ? "an operation of a capability that implements an interface or is "
+                     "built on a source must have a body"
                    : "expected a function body"
         );
         return false;
+    } else if (member && seen[5] && member_effect_owner != SOL_EFFECT_OWNER_TRAIT_METHOD) {
+        /* A measure bounds recursion through a body; an operation of an
+           interface has none. */
+        sol_parser_error(parser, "SOL-PARSE-019", function_token,
+            "only a declaration with a body can declare decreases");
     }
 
     SolToken previous = parser->tokens->items[parser->cursor - 1];
@@ -3961,11 +3927,13 @@ static bool sol_parser_capability(
     SolParser *parser,
     SolSpan *name,
     SolSpan *whole,
+    SolSpan *interface_name,
     SolCapabilityMemberId *first_member,
     SolParameterId *source_parameter
 ) {
     *first_member = SOL_AST_NONE;
     *source_parameter = SOL_AST_NONE;
+    *interface_name = (SolSpan){0};
     SolCapabilityMemberId last_member = SOL_AST_NONE;
     SolToken opening = sol_parser_advance(parser);
     SolToken name_token = sol_parser_current(parser);
@@ -3978,17 +3946,27 @@ static bool sol_parser_capability(
     if (!sol_parser_generic_parameters(
         parser, false, false, &unsupported_parameters, &unsupported_effect
     )) return false;
+    /* `capability Name: Interface from source: capability Type { … }`, both
+       parts optional: the interface it implements, and the capability it is
+       built on. */
+    if (sol_parser_kind(parser) == SOL_TOKEN_COLON) {
+        sol_parser_advance(parser);
+        SolToken declared = sol_parser_current(parser);
+        if (!sol_parser_expect(parser, SOL_TOKEN_IDENTIFIER,
+            "expected the name of the interface the capability implements")) return false;
+        *interface_name = declared.span;
+    }
     bool derived = false;
-    SolToken derives = sol_parser_current(parser);
-    if (derives.kind == SOL_TOKEN_IDENTIFIER
-        && sol_token_text_equal(parser->source, derives, "derives_from")) {
+    SolToken from = sol_parser_current(parser);
+    if (from.kind == SOL_TOKEN_IDENTIFIER
+        && sol_token_text_equal(parser->source, from, "from")) {
         derived = true;
         sol_parser_advance(parser);
         SolToken source_name = sol_parser_current(parser);
         if (!sol_parser_expect(
                 parser,
                 SOL_TOKEN_IDENTIFIER,
-                "expected a source name after 'derives_from'"
+                "expected a source name after 'from'"
             )
             || !sol_parser_expect(
                 parser,
@@ -4006,8 +3984,8 @@ static bool sol_parser_capability(
             sol_parser_error(
                 parser,
                 "SOL-PARSE-016",
-                derives,
-                "a derived capability source must have a direct capability type"
+                from,
+                "a capability's source must have a direct capability type"
             );
         }
         *source_parameter = sol_parser_add_parameter(parser, (SolParameter){
@@ -4018,6 +3996,8 @@ static bool sol_parser_capability(
         });
         if (*source_parameter == SOL_AST_NONE) return false;
     }
+    bool implementation = derived || interface_name->end != interface_name->start;
+    parser->implementing_interface = interface_name->end != interface_name->start;
     if (!sol_parser_expect(parser, SOL_TOKEN_LEFT_BRACE, "expected '{' after the capability name")) {
         return false;
     }
@@ -4053,7 +4033,7 @@ static bool sol_parser_capability(
         if (!sol_parser_function(
             parser,
             true,
-            derived,
+            implementation,
             SOL_EFFECT_OWNER_CAPABILITY_MEMBER,
             parser->tree->capability_member_count,
             &member_name,
@@ -4113,8 +4093,22 @@ static bool sol_parser_capability(
             last_member = member;
         }
     }
+    parser->implementing_interface = false;
     if (!sol_parser_expect(parser, SOL_TOKEN_RIGHT_BRACE, "expected '}' after capability members")) {
         return false;
+    }
+    /* A capability is an interface, whose operations have no bodies, or an
+       implementation, whose operations all have one. */
+    bool bodies = false;
+    bool bodiless = false;
+    for (SolCapabilityMemberId member = *first_member; member != SOL_AST_NONE;
+        member = parser->tree->capability_members[member].next) {
+        if (parser->tree->capability_members[member].body == SOL_AST_NONE) bodiless = true;
+        else bodies = true;
+    }
+    if (bodies && bodiless) {
+        sol_parser_error(parser, "SOL-PARSE-019", name_token,
+            "a capability's operations either all have bodies or none has one");
     }
     SolToken previous = parser->tokens->items[parser->cursor - 1];
     *whole = (SolSpan){.start = opening.span.start, .end = previous.span.end};
@@ -4502,6 +4496,7 @@ static void sol_parser_declaration(SolParser *parser) {
             parser,
             &name,
             &whole,
+            &trait_name,
             &first_member,
             &capability_source
         );

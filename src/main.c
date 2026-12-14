@@ -973,11 +973,13 @@ static void sol_run_render_runtime_error(
     fprintf(stdout, ",\"offset\":%zu}}\n", result->diagnostic.file_offset);
 }
 
-/* The host serves the prelude's Console and Configuration, and nothing else. */
+/* The host serves the prelude's Console and Configuration, and nothing else:
+   any other capability is built by the program, from these or from nothing. */
 static bool sol_run_wire_host(
     const SolValidatedIr *validated,
     SolHostRegistry *registry,
-    SolRunHost *host
+    SolRunHost *host,
+    const char **message
 ) {
     SolEntrypointView entrypoint;
     if (!sol_validated_ir_entrypoint(validated, &entrypoint)) return false;
@@ -988,6 +990,11 @@ static bool sol_run_wire_host(
         SolEntrypointParameterView parameter;
         if (!sol_validated_ir_entrypoint_parameter_at(validated, index, &parameter)) return false;
         if (parameter.capability == NULL) continue;
+        if (parameter.capability_definition != console
+            && parameter.capability_definition != configuration) {
+            *message = "the host supplies only the capabilities Console and Configuration";
+            return false;
+        }
         if (!sol_host_registry_bind_root(registry, index)) return false;
         if (parameter.capability_definition == console
             && !sol_host_registry_allow(
@@ -1067,9 +1074,12 @@ static int sol_run_program(const char *path, bool json, SolRunHost *host,
         return 1;
     }
     SolHostRegistry *registry = sol_host_registry_create(validated);
-    if (registry == NULL || !sol_run_wire_host(validated, registry, host)) {
-        const char *message = registry == NULL ? "cannot create bounded host registry"
-            : sol_host_registry_error(registry);
+    const char *message = NULL;
+    if (registry == NULL || !sol_run_wire_host(validated, registry, host, &message)) {
+        if (message == NULL) {
+            message = registry == NULL ? "cannot create bounded host registry"
+                : sol_host_registry_error(registry);
+        }
         sol_run_render_application_error(json, "SOL-RUN-003",
             message == NULL ? "entrypoint requires an unsupported host operation" : message,
             path, host);

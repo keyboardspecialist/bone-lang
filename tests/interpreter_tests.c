@@ -1431,7 +1431,7 @@ static void test_capability_policy_and_malformed(void) {
         "ensures { result == 41 } }\n"
         "capability Write { function write(value: inout Int64) -> () "
         "effects { service.write<Self> } }\n"
-        "capability Wrapped derives_from private_source: capability Read { "
+        "capability Wrapped from private_source: capability Read { "
         "function read() -> Int64 effects { service.read<Self> } "
         "{ return private_source.read() } }\n"
         "capability Wrong {}\n"
@@ -1625,128 +1625,6 @@ static void test_capability_policy_and_malformed(void) {
     sol_interpreter_result_free(&result);
     compilation.ir.callables[callable(&compilation.ir, "invoke_read")].body = saved;
     sol_interpreter_value_free(&argument);
-    free_compilation(&compilation);
-}
-
-static void test_deep_handler(void) {
-    Compilation compilation;
-    CHECK(compile(&compilation,
-        "module handlers\n"
-        "capability Read { function read() -> Int64 effects { service.read<Self> } }\n"
-        "capability Mock { function read() -> Int64 effects { pure } }\n"
-        "function helper(source: borrow capability Read) -> Int64 effects { service.read<source> } "
-        "{ return source.read() }\n"
-        "function handled(source: capability Read, mock: capability Mock) -> Int64 "
-        "effects { pure } { return handle service.read<source> with mock { helper(source) } }\n"
-        "function other_root(source: capability Read, other: capability Read, "
-        "mock: capability Mock) -> Int64 effects { service.read<other> } "
-        "{ return handle service.read<source> with mock { helper(other) } }\n"
-        "function nested(source: capability Read, outer: capability Mock, "
-        "inner: capability Mock) -> Int64 effects { pure } "
-        "{ return handle service.read<source> with outer { "
-        "handle service.read<source> with inner { helper(source) } } }\n"
-        "capability Guarded { function read() -> Int64 "
-        "effects { guard.read<Self> } requires { false } }\n"
-        "function guarded(source: capability Guarded, mock: capability Mock) -> Int64 "
-        "effects { pure } { return handle guard.read<source> with mock "
-        "{ source.read() } }\n"));
-    SolIrDefinitionId read_definition = SOL_IR_NONE;
-    SolIrDefinitionId mock_definition = SOL_IR_NONE;
-    SolIrDefinitionId guarded_definition = SOL_IR_NONE;
-    for (size_t index = 0; index < compilation.ir.definition_count; ++index) {
-        if (strcmp(compilation.ir.definitions[index].name, "Read") == 0) {
-            read_definition = index;
-        } else if (strcmp(compilation.ir.definitions[index].name, "Mock") == 0) {
-            mock_definition = index;
-        } else if (strcmp(compilation.ir.definitions[index].name, "Guarded") == 0) {
-            guarded_definition = index;
-        }
-    }
-    int read_root;
-    int mock_root;
-    SolInterpreterValue arguments[2];
-    CHECK(sol_interpreter_value_capability(&arguments[0], read_definition,
-        &read_root, NULL));
-    CHECK(sol_interpreter_value_capability(&arguments[1], mock_definition,
-        &mock_root, NULL));
-    Host host = {0};
-    SolInterpreterResult result;
-    CHECK(run(&compilation.ir, "handled", arguments, 2,
-        (SolInterpreterLimits){0},
-        host_read, &host, &result));
-    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64
-        && result.value.as.integer == 99 && host.calls == 1);
-    sol_interpreter_result_free(&result);
-    int guarded_root;
-    SolInterpreterValue guarded_arguments[2];
-    CHECK(sol_interpreter_value_capability(&guarded_arguments[0],
-        guarded_definition, &guarded_root, NULL));
-    CHECK(sol_interpreter_value_clone(&guarded_arguments[1], &arguments[1]));
-    CHECK(!run(&compilation.ir, "guarded", guarded_arguments, 2,
-        (SolInterpreterLimits){0},
-        host_read, &host, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_REQUIRE_VIOLATION
-        && host.calls == 1);
-    sol_interpreter_result_free(&result);
-    sol_interpreter_value_free(&guarded_arguments[0]);
-    sol_interpreter_value_free(&guarded_arguments[1]);
-    SolIrExpression *handler_expression = NULL;
-    for (size_t index = 0; index < compilation.ir.expression_count; ++index) {
-        if (compilation.ir.expressions[index].kind == SOL_IR_EXPR_HANDLE) {
-            handler_expression = &compilation.ir.expressions[index];
-            break;
-        }
-    }
-    CHECK(handler_expression != NULL);
-    if (handler_expression != NULL) {
-        SolIrCallableId saved_provider
-            = handler_expression->as.handler.provider_callable;
-        handler_expression->as.handler.provider_callable
-            = handler_expression->as.handler.source;
-        SolDiagnostics malformed;
-        sol_diagnostics_init(&malformed);
-        CHECK(!sol_ir_validate(&compilation.ir, &malformed));
-        sol_diagnostics_free(&malformed);
-        CHECK(!run(&compilation.ir, "handled", arguments, 2,
-            (SolInterpreterLimits){0},
-            host_read, &host, &result));
-        CHECK(result.diagnostic.code == SOL_INTERPRETER_INVALID_IR);
-        CHECK(host.calls == 1);
-        sol_interpreter_result_free(&result);
-        handler_expression->as.handler.provider_callable = saved_provider;
-    }
-    int other_root;
-    SolInterpreterValue other_arguments[3];
-    CHECK(sol_interpreter_value_clone(&other_arguments[0], &arguments[0]));
-    CHECK(sol_interpreter_value_capability(&other_arguments[1], read_definition,
-        &other_root, NULL));
-    CHECK(sol_interpreter_value_clone(&other_arguments[2], &arguments[1]));
-    CHECK(run(&compilation.ir, "other_root", other_arguments, 3,
-        (SolInterpreterLimits){0},
-        host_read, &host, &result));
-    CHECK(result.value.as.integer == 41 && host.calls == 2);
-    sol_interpreter_result_free(&result);
-    for (size_t index = 0; index < 3; ++index) {
-        sol_interpreter_value_free(&other_arguments[index]);
-    }
-    int inner_root;
-    SolInterpreterValue nested_arguments[3];
-    CHECK(sol_interpreter_value_clone(&nested_arguments[0], &arguments[0]));
-    CHECK(sol_interpreter_value_clone(&nested_arguments[1], &arguments[1]));
-    CHECK(sol_interpreter_value_capability(&nested_arguments[2], mock_definition,
-        &inner_root, NULL));
-    host.special_root = &inner_root;
-    host.special_value = 77;
-    CHECK(run(&compilation.ir, "nested", nested_arguments, 3,
-        (SolInterpreterLimits){0},
-        host_read, &host, &result));
-    CHECK(result.value.as.integer == 77 && host.calls == 3);
-    sol_interpreter_result_free(&result);
-    for (size_t index = 0; index < 3; ++index) {
-        sol_interpreter_value_free(&nested_arguments[index]);
-    }
-    sol_interpreter_value_free(&arguments[0]);
-    sol_interpreter_value_free(&arguments[1]);
     free_compilation(&compilation);
 }
 
@@ -2870,7 +2748,6 @@ int main(void) {
     test_borrowed_host_results();
     test_computed_bound_operations();
     test_capability_policy_and_malformed();
-    test_deep_handler();
     test_package_diagnostic_mapping();
     test_copy_and_move_reads();
     test_callable_borrow_execution();

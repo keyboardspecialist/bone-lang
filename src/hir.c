@@ -505,7 +505,7 @@ static bool sol_resolver_validate(SolResolver *resolver) {
         bool implementation = item->kind == SOL_ITEM_IMPLEMENTATION;
         if ((implementation
                 && item->trait_name.start == item->trait_name.end)
-            || (!implementation
+            || (!implementation && item->kind != SOL_ITEM_CAPABILITY
                 && (item->trait_name.start != 0 || item->trait_name.end != 0))) {
             sol_resolver_malformed(resolver);
             return false;
@@ -1118,16 +1118,6 @@ static bool sol_resolver_validate(SolResolver *resolver) {
                     && expression->as.try_expr.call < syntax->expression_count
                     && (expression->as.try_expr.first_arm == SOL_AST_NONE
                         || expression->as.try_expr.first_arm < syntax->match_arm_count);
-                break;
-            case SOL_EXPR_HANDLE:
-                valid = valid
-                    && sol_span_valid(resolver->source, expression->as.handle.effect_name)
-                    && expression->as.handle.effect_name.start
-                        < expression->as.handle.effect_name.end
-                    && expression->as.handle.authority < syntax->expression_count
-                    && expression->as.handle.provider < syntax->expression_count
-                    && expression->as.handle.body < syntax->expression_count
-                    && syntax->expressions[expression->as.handle.body].kind == SOL_EXPR_BLOCK;
                 break;
             case SOL_EXPR_OLD:
                 valid = valid && expression->as.old_expression < syntax->expression_count;
@@ -1799,11 +1789,6 @@ static void sol_resolver_expression(SolResolver *resolver, SolExprId expression_
             sol_resolver_expression(resolver, expression->as.try_expr.call);
             sol_resolver_arms(resolver, expression->as.try_expr.first_arm);
             break;
-        case SOL_EXPR_HANDLE:
-            sol_resolver_expression(resolver, expression->as.handle.authority);
-            sol_resolver_expression(resolver, expression->as.handle.provider);
-            sol_resolver_expression(resolver, expression->as.handle.body);
-            break;
         case SOL_EXPR_RESULT:
             break;
         case SOL_EXPR_COLLECTION:
@@ -2228,20 +2213,26 @@ static void sol_resolver_resolve_types(SolResolver *resolver) {
     }
     for (size_t item = 0; item < resolver->syntax->item_count; ++item) {
         const SolSyntaxItem *entry = &resolver->syntax->items[item];
-        if (entry->kind == SOL_ITEM_IMPLEMENTATION) {
+        /* The trait an implementation implements, or the interface a
+           capability implements. */
+        bool capability = entry->kind == SOL_ITEM_CAPABILITY
+            && entry->trait_name.start != entry->trait_name.end;
+        if (entry->kind == SOL_ITEM_IMPLEMENTATION || capability) {
             SolResolution resolution = sol_resolver_visible_definition(
                 resolver, item, entry->trait_name
             );
             if (resolution.kind == SOL_RESOLUTION_DEFINITION
                 && resolver->module->definitions[resolution.target].kind
-                    != SOL_ITEM_TRAIT) {
+                    != (capability ? SOL_ITEM_CAPABILITY : SOL_ITEM_TRAIT)) {
                 resolution = (SolResolution){SOL_RESOLUTION_ERROR, SOL_AST_NONE};
             }
             resolver->module->trait_resolutions[item] = resolution;
             if (resolution.kind == SOL_RESOLUTION_ERROR) {
                 sol_diagnostics_add(
                     resolver->diagnostics, "SOL-RESOLVE-007", SOL_SEVERITY_ERROR,
-                    entry->trait_name, "unresolved trait in implementation"
+                    entry->trait_name, capability
+                        ? "unresolved capability interface"
+                        : "unresolved trait in implementation"
                 );
             }
         }

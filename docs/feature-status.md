@@ -25,6 +25,7 @@ order of work.
 | Value semantics: copies, initialized `var` and place assignment, `borrow` and `inout` parameters, move-only capabilities and bound operations (no partial moves) | yes | yes |
 | Generics over data, traits, copyable function values | yes | yes (monomorphized) |
 | Capabilities, effect rows, capability wrappers | yes | yes |
+| Capability interfaces: implementations in Sol, dispatch on the capability a value was built as, contracts binding every implementation | yes | yes |
 | Contracts: `requires`, `ensures`, `old`, `fails` guards (`error when condition`, checked on entry) and error patterns, refinement predicates, contracts on capability operations, implementation methods and trait methods (binding every implementation), checked at run time | yes | yes |
 | `invariant` and `decreases` on `while` and `loop`, and `decreases` on recursive functions and methods, checked at run time | yes | yes |
 | Hosting: console output, `--config` values, program arguments bound to typed entry parameters | yes | yes (arguments parsed by the host, passed through the `sol:argument` import) |
@@ -32,15 +33,10 @@ order of work.
 | Build artifact | none | `sol build` writes a module; ABI in [wasm-backend.md](wasm-backend.md) |
 | Optimization | none | `-O` on `sol build`, `sol run --wasm` and `sol test --wasm` runs Binaryen's optimizer; same behavior |
 
-Planned: capability interfaces.
-
 Not implemented, and left out of the data layer
 ([data-layer.md](data-layer.md), "Not in this step"): text slicing,
 searching and splitting, interpolation, bytes, sets, sorting and other library
 algorithms, closures, methods called with a dot, floating point.
-
-Still accepted by both back ends but scheduled for removal once capability
-interfaces exist (specification, Appendix B): exact `handle … with` handlers.
 
 ## Differences
 

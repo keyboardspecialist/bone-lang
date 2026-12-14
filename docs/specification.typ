@@ -176,7 +176,7 @@ The words MUST, MUST NOT, SHOULD and MAY have their usual normative meaning. Eve
     ([Implemented], [The compiler accepts it, the reference interpreter executes it, and the WebAssembly backend compiles it with the same observable behavior (the program corpus checks this). Exceptions are stated where they apply.]),
     ([Agreed, not yet implemented], [The design is decided and written here; the implementation is in progress. No feature has this status at present.]),
     ([Planned], [The intent is decided; the syntax and details are not. This document says what is intended and does not invent syntax.]),
-    ([Scheduled for removal], [The current compiler accepts it, but it is not part of the language. Only exact `handle … with` handlers have this status; Appendix B says what replaces them.]),
+    ([Scheduled for removal], [The current compiler accepts it, but it is not part of the language. No feature has this status at present; Appendix B lists what was removed and what replaced it.]),
     ([Later], [Not designed and not planned for now. Chapter 12 lists these with what each waits on.]),
   ),
 )
@@ -327,7 +327,7 @@ A source file is UTF-8 text with the extension `.sol`. It begins with a `module`
 == Lexical rules
 
 - *Identifiers* are ASCII: a letter or `_`, then letters, digits and `_`. Non-ASCII characters are allowed only in text literals and comments. By convention types and capabilities use `UpperCamelCase`; functions, fields, variants, modules and effect names use `snake_case`. The convention is not enforced.
-- *Keywords* are reserved: `module use public private record enum type distinct refined where capability trait implementation for function borrow inout test effects requires ensures fails when pure require panic unreachable fail try recover let var return if else match true false loop while invariant decreases break continue`. The words `result`, `old`, `Self`, `authority` and `derives_from` have special meaning only in the positions described below.
+- *Keywords* are reserved: `module use public private record enum type distinct refined where capability trait implementation for function borrow inout test effects requires ensures fails when pure require panic unreachable fail try recover let var return if else match true false loop while invariant decreases break continue`. The words `result`, `old`, `Self`, `authority`, `derives_from` and `from` have special meaning only in the positions described below.
 - *Contextual words.* `in`, `all`, `any`, `count` and `sum` are not reserved. They are read specially only in the header of a `for` loop (`for x in`) and of a quantifier (`all x in`, `all (k, v) in`, …, @quantifiers); everywhere else they are ordinary identifiers, so a variable may be named `count` or `sum`.
 - *Integer literals* are decimal and may use `_` between digits: `1_000_000`. A literal must fit in `Int64`.
 - *Text literals* are written in double quotes. The escapes are `\n`, `\r`, `\t`, `\\` and `\"`; any other escape is an error. Braces in a text literal are ordinary characters.
@@ -351,7 +351,7 @@ A file declares any of the following, each optionally preceded by `public` or `p
     ([`type … = distinct …`], [A new type with the representation of another (@distinct).]),
     ([`type … = refined … where …`], [A type whose values satisfy a predicate (@refined).]),
     ([`trait`, `implementation`], [Operations on data, with static dispatch (@traits).]),
-    ([`capability`], [A source of authority and its operations (@capabilities).]),
+    ([`capability`], [A source of authority and its operations, an interface or an implementation of one, with dynamic dispatch (@capabilities).]),
     ([`function`], [A function with its signature, effects and contract.]),
     ([`test`], [A named Boolean check run by `sol test` (@tests).]),
   ),
@@ -1035,14 +1035,14 @@ A public function MUST declare its row. A private function's row is inferred fro
 
 == Capabilities <capabilities>
 
-An effect row says what may happen; a capability value says which authority enables it. A capability declaration lists operations:
+An effect row says what may happen; a capability value says which authority enables it. A capability declaration lists operations. Either none of them has a body or all of them have one (`SOL-PARSE-019`):
 
-- An operation without a body is provided by the host. `sol run` provides the operations of the prelude's `Console` and `Configuration` (@host); an embedding host may provide others.
-- An operation with a body is ordinary Sol code that may use other capabilities it holds.
+- A capability whose operations have no bodies is an _interface_. The host provides the operations of an interface it knows: `sol run` provides the prelude's `Console` and `Configuration` (@host); an embedding host may provide others. Any capability may also implement an interface in Sol (@interfaces).
+- A capability whose operations have bodies is ordinary Sol code. It may use the capabilities it holds: its source, when it is a wrapper (@wrappers).
 
-A function receives a capability as a parameter, `console: capability Console`, and calls its operations, `console.write("…")`. Capabilities come into a program only as parameters of the entry point; nothing else can create one from nothing. Capability operations may carry `requires` and `ensures` clauses, which are checked around every call, including calls served by the host.
+A function receives a capability as a parameter, `console: capability Console`, and calls its operations, `console.write("…")`. Authority comes into a program only through the entry point: the host supplies a capability for each of its capability parameters. A capability whose operations are Sol code and that has no source holds no authority and is built from nothing, `FixedClock {}`; its operations can reach no host operation. An interface cannot be built (`SOL-TYPE-015`). Capability operations may carry `requires` and `ensures` clauses, which are checked around every call, including calls served by the host.
 
-#listing([A capability whose operation is served by the host, and one written in Sol.], ```sol
+#listing([An interface, a function written against it, and an implementation of it in Sol.], ```sol
 module clocks
 
 capability Clock {
@@ -1050,7 +1050,7 @@ capability Clock {
     ensures { result >= 0 }
 }
 
-capability FixedClock {
+capability FixedClock: Clock {
     function now() -> Int64 effects { pure } {
         return 1_700_000_000
     }
@@ -1061,15 +1061,55 @@ effects { clock.read<clock> }
 {
     return clock.now() - start
 }
+
+function fixed_elapsed(start: Int64) -> Int64 effects { pure } {
+    let clock = FixedClock {}
+    return elapsed(clock, start)
+}
 ```)
 
-== Restricting and returning capabilities
+== Capability interfaces <interfaces>
 
-A capability wrapper declares a new capability built from exactly one source capability; its operations are Sol code that uses the source. It restricts authority without inventing any: `Self` effects of the wrapper count as effects on the original source.
+`capability FixedClock: Clock { … }` declares that `FixedClock` implements the interface `Clock`. Decided with the owner on 2026-12-14; there is no new keyword, and the handler mechanism this replaces is removed (Appendix B).
+
+- *Conformance.* The implementation provides every operation of the interface, by name, with the same parameter types, modes and result type, and with a body (`SOL-TYPE-023`). Parameters bind by position, so their names may differ. It may have further operations, which only a caller that knows the implementation can call. The name after the colon must be an interface: a capability whose operations have no bodies (`SOL-RESOLVE-007` when it names no capability, `SOL-TYPE-023` when it names one with bodies).
+- *Substitution.* A parameter, field or result of type `capability Clock` accepts a `Clock` the host supplies or any capability that implements `Clock`. Nothing else converts: one implementation does not stand in for another.
+- *Effects.* An implementation's operation may declare fewer effects than the interface's, never more (`SOL-EFFECT-011`). Both rows are compared with `Self` standing for the implementing capability and the parameters matched by position. A call through the interface is charged the interface's row: `elapsed` above performs `clock.read<clock>` whichever implementation it is given.
+- *Contracts.* The interface's `requires`, `ensures` and `fails` bind every implementation, as a trait's clauses bind its implementations (@abstraction-contracts). They are checked at whichever implementation a call reaches, before the implementation's own. An implementation may add `ensures` and `fails` lines, which a caller that knows the implementation can rely on, but not `requires` (`SOL-PARSE-019`).
+- *Dispatch.* A capability value carries the capability it was built as, and a call through an interface runs that capability's operation, decided at run time. A capability the host supplied runs the host's operation. Both back ends do this the same way (@wasm).
+
+The host recognizes its capabilities by type (@host). A Sol implementation of `Console` is an ordinary capability of the program: it can be passed wherever a `Console` is expected, and `sol run` never supplies one.
+
+#listing([Substituting behavior by passing a different capability. `chatter` is written once, against `Console`.], ```sol
+module quiet
+
+capability QuietConsole: Console {
+    function write(value: Text) -> () effects { pure } {
+        return ()
+    }
+}
+
+function chatter(console: borrow capability Console) -> ()
+effects { console.write<console> }
+{
+    console.write("loud\n")
+}
+
+@entry
+public function launch(console: capability Console) -> () effects { console.write<console> } {
+    let quiet = QuietConsole {}
+    chatter(quiet)
+    chatter(console)
+}
+```)
+
+== Restricting and returning capabilities <wrappers>
+
+A capability wrapper is built from exactly one source capability, named after `from`; its operations are Sol code that uses the source. It restricts authority without inventing any: `Self` effects of the wrapper count as effects on the source it was built from. A wrapper may implement an interface, `capability ReadOnlyFiles: ReadFiles from source: capability Files { … }`, or none, `capability Logged from source: capability Files { … }`. The source may be given as the interface's type, in which case any implementation of it may be passed.
 
 A function that returns a capability states where it comes from with `authority { result derives_from p }`, and the checker verifies that the returned value derives from exactly that parameter.
 
-#listing([A read-only view of a file capability.], ```sol
+#listing([A read-only view of a file capability, as an implementation of a read-only interface.], ```sol
 module files
 
 capability Files {
@@ -1077,7 +1117,11 @@ capability Files {
     function write(path: Text, data: Text) -> () effects { filesystem.write<Self> }
 }
 
-capability ReadOnlyFiles derives_from source: capability Files {
+capability ReadFiles {
+    function read(path: Text) -> Text effects { filesystem.read<Self> }
+}
+
+capability ReadOnlyFiles: ReadFiles from source: capability Files {
     function read(path: Text) -> Text effects { filesystem.read<Self> } {
         return source.read(path)
     }
@@ -1090,14 +1134,6 @@ effects { pure }
     return ReadOnlyFiles { source = files }
 }
 ```)
-
-Wrappers and the `authority` clause are implemented and kept for now. They will be revisited together with capability interfaces, which will express "this capability implements that interface from that source".
-
-== Capability interfaces
-
-Planned. A capability interface will let one capability stand in for another --- a fixed clock for a real clock, an in-memory store for a database --- by implementing the same operations. Substituting behavior in a test then means passing a different capability; no handler mechanism is needed. Interface operations will carry `requires` and `ensures`, so an abstraction has a contract to work from. The syntax is not settled.
-
-#status("SCHEDULED FOR REMOVAL", [The current compiler accepts exact capability-backed handlers, `handle clock.read<clock> with fixed { … }`, which redirect one operation on one capability to a provider within a block. They are removed when capability interfaces exist.])
 
 == Callbacks and the effect-row parameter
 
@@ -1133,9 +1169,9 @@ Today the row parameter can carry `panic`, `diverge` and `fails<E>`; a call thro
   ([`fails<E>`], [Implemented]),
   ([Declared public rows, inferred private rows], [Implemented]),
   ([Capabilities, host and Sol operations, contracts on operations], [Implemented]),
-  ([Wrappers, `authority { result derives_from p }`], [Implemented; revisited with capability interfaces]),
-  ([Capability interfaces], [Planned]),
-  ([Exact `handle … with` handlers], [Scheduled for removal]),
+  ([Capability interfaces, implementations in Sol, dynamic dispatch], [Implemented]),
+  ([Wrappers (`from`), with or without an interface; `authority { result derives_from p }`], [Implemented]),
+  ([Exact `handle … with` handlers], [Removed (Appendix B)]),
   ([One effect-row parameter (`panic`, `diverge`, `fails<E>`)], [Implemented]),
   ([Row parameter carrying capability effects], [Planned]),
 ))
@@ -1447,7 +1483,7 @@ function sign(value: Int64) -> Int64 effects { pure } {
 
 == Known gaps
 
-- A capability operation that the host provides, or that is the source of a `handle` block, is recognized by having exactly its one own effect, so it cannot also declare `fails<E>`: `sol run` does not accept it as a host operation (`SOL-RUN-003`) and `handle` does not accept it as a source (`SOL-HANDLER-001`). A handler's provider operation must be pure. Neither the host nor a handler can therefore raise an error.
+- The host cannot raise an error. The operations `sol run` provides declare no `fails<E>`, and an embedding host recognizes an operation it provides by its having exactly its one own effect. An interface's operation may declare `fails<E>`; the implementations written in Sol raise those errors.
 
 == Not in this version
 
@@ -1457,7 +1493,7 @@ A block that recovers from several calls at once; deriving the effect row from t
   ([`fails<E>`, `fail`, `try`, `recover`, `fails` guards and error patterns, unhandled-failure reporting], [Implemented]),
   ([Whole-error bindings and the success arm in `recover`], [Implemented]),
   ([Inferred errors for private functions], [Implemented]),
-  ([`fails<E>` on host-provided and handler-source operations], [Not supported (known gap)]),
+  ([`fails<E>` raised by the host], [Not supported (known gap)]),
   ([Refined types that fail with an error when constructed with `try`], [Implemented]),
   ([Prelude `Option<T>` enum], [Implemented]),
   ([`panic`, `require … else`, runtime errors as defects], [Implemented]),
@@ -1540,7 +1576,7 @@ implementation Stock for Shelf {
 }
 ```)
 
-Contracts on capability-interface operations come with capability interfaces.
+*Capability interfaces.* An interface's operations take `requires`, `ensures` and `fails` and bind every implementation the same way: they are checked at whichever implementation a call reaches, before its own clauses, and an implementation may add `ensures` and `fails` lines but not `requires` (@interfaces). A call the host serves checks the interface's clauses around the host operation.
 
 == Quantifiers <quantifiers>
 
@@ -1699,7 +1735,7 @@ decreases { n }
 
 The measure is checked at run time, in both back ends, as a loop's is. It is evaluated on entry, after `requires` and the `fails` guards hold. When the function was called from the body of a function on the same cycle that has a measure, that caller's measure must have been non-negative, and the new measure must be smaller than it. Otherwise the program stops with `SOL-RUNTIME-DECREASES-VIOLATION` and the message `decreases measure was negative` or `decreases measure did not get smaller`, located at the callee's measure. Functions on one cycle compare their measures on one scale, so mutually recursive functions choose measures that agree. A call that recurses no further is not held to the bound: as with a loop, the last call may begin with a negative measure. Calls made while a function's contracts are evaluated, and calls from a function without a measure, are not compared.
 
-*Recursion on parts of a parameter needs no measure.* A cycle needs none when one parameter of each function on it can be chosen so that every call along the cycle passes, for the callee's chosen parameter, a strict part of the caller's: a field or element of it (`tree.left`, `pair.0`, `items[i]`, `wrapped.value`), a name a `match` on it binds inside a variant, record or tuple pattern, an element a `for` over it binds, or a part of any of those. The chosen parameter must not be `inout` or assigned to. Values are finite (@records), so such a cycle ends. A call through a function value, or a function named as a value, never satisfies the rule.
+*Recursion on parts of a parameter needs no measure.* A cycle needs none when one parameter of each function on it can be chosen so that every call along the cycle passes, for the callee's chosen parameter, a strict part of the caller's: a field or element of it (`tree.left`, `pair.0`, `items[i]`, `wrapped.value`), a name a `match` on it binds inside a variant, record or tuple pattern, an element a `for` over it binds, or a part of any of those. The chosen parameter must not be `inout` or assigned to. Values are finite (@records), so such a cycle ends. A call through a function value, or a function named as a value, never satisfies the rule. A call through a capability interface is not yet followed by this check: a cycle that passes through one, such as a wrapper whose operation calls the same interface on its source, needs no measure and is bounded only by the call-depth limit.
 
 ```sol
 enum Chain { end, link(value: Int64, rest: Chain) }
@@ -1755,7 +1791,7 @@ None of these has settled syntax.
   ([Contracts on capability operations], [Implemented]),
   ([Contracts, including `decreases`, on implementation methods and capability operations with a body], [Implemented]),
   ([Contracts on trait method declarations, binding every implementation], [Implemented]),
-  ([Contracts on capability-interface operations], [Planned]),
+  ([Contracts on capability-interface operations, binding every implementation], [Implemented]),
   ([`invariant`, `decreases`, checked at run time in both back ends], [Implemented]),
   ([Measures for recursion, checked at run time in both back ends], [Implemented]),
   ([`test` declarations, `sol test`], [Implemented]),
@@ -1954,7 +1990,7 @@ effects { console.write<console> } {
 
 == Host profile <host>
 
-`sol run` supplies these capabilities, and the program arguments as the entry point's data parameters (@entry). The standard prelude declares `Console` and `Configuration` with exactly these operations (@prelude), so a program uses them without declaring them. The host recognizes an entry point's capability parameter by its type: a parameter of the prelude's `Console` or `Configuration` gets that capability. A program that declares its own capability named `Console` hides the prelude's, as a module's own `Option` does; it is an ordinary capability of that program, which `sol run` does not supply, whatever its operations. An entry point whose effects need an operation the host does not supply does not start (`SOL-RUN-003`). The host checks every grant and reads every argument before any Sol code runs.
+`sol run` supplies these capabilities, and the program arguments as the entry point's data parameters (@entry). The standard prelude declares `Console` and `Configuration` with exactly these operations (@prelude), so a program uses them without declaring them. The host recognizes an entry point's capability parameter by its type: a parameter of the prelude's `Console` or `Configuration` gets that capability. A program that declares its own capability named `Console` hides the prelude's, as a module's own `Option` does; it is an ordinary capability of that program, which `sol run` does not supply, whatever its operations. An entry point that takes a capability parameter of any other type does not start (`SOL-RUN-003`): the program builds the capabilities it implements itself (@interfaces). The host checks every grant and reads every argument before any Sol code runs.
 
 #spec-table(
   (1.5fr, 2fr),
@@ -1987,9 +2023,10 @@ The WebAssembly backend compiles the same typed representation the interpreter e
 - *Mutation.* `var` locals are Wasm locals; assigning through a place rebuilds the records and tuples along the path and writes lists and maps in place when the local owns them; an `inout` argument is passed through a cell that is written back when the call returns.
 - *Memory.* One exported linear memory with a bump allocator. Nothing is freed during an entry call and the heap is reset at the start of each one. Exhausting memory is a runtime error.
 - *Contracts* are checked exactly where the interpreter checks them.
+- *Capabilities.* A capability value is a two-word object: the capability it was built as, and its payload, which is the host's handle, the wrapper's source or nothing. A call through an interface compares the first word with each implementation's and calls that implementation's operation, or the host import when the program's entry point takes a parameter of that interface (@interfaces).
 - *Failure as an effect.* `fail`, and a guard whose condition holds, record the error in internal globals and return; after every call that can fail the caller tests them before reading the result or writing back `inout` arguments, and branches to the `recover` arms or to its own failure exit. No Wasm exception handling is used.
 - *Runtime errors.* A runtime error stores its code, source span and message in exported globals and traps; the host reads them and reports the same error the interpreter would.
-- *Host.* A host-provided capability operation is an import in module `sol` named `Capability.operation`; only reachable operations are imported. `sol run --wasm` serves them with the same host profile and admission checks as the interpreter. The exported entry point takes the handles of its capability parameters; it gets each data parameter from the import `sol:argument`, which `sol run --wasm` serves with the values it read from the program arguments, as for the interpreter. How another host builds structured values for it is not yet specified.
+- *Host.* A host-provided capability operation is an import in module `sol` named `Capability.operation`; only reachable operations are imported. `sol run --wasm` serves them with the same host profile and admission checks as the interpreter. The exported entry point takes the handles of its capability parameters and boxes each into a capability value; it gets each data parameter from the import `sol:argument`, which `sol run --wasm` serves with the values it read from the program arguments, as for the interpreter. How another host builds structured values for it is not yet specified.
 - *Differences.* The step limit is enforced with engine fuel, so a runaway program stops at a different point; the interpreter's value and text limits correspond to the memory limit. Equality and the rendering of an unhandled failure make one call per level of a value's nesting on a stack sized from the call-depth limit, so a value that a loop nests several hundred thousand levels deep can exhaust it, which is reported as an internal error.
 
 `sol build [-O] <package> -o out.wasm` writes a module; `sol run --wasm` and `sol test --wasm` compile in memory and execute, and `sol run out.wasm` runs a module that `sol build` wrote. Besides its code, such a module has a custom section named `sol` that records the identity of the compiler that built it, what running it needs (its imports and its stack frame size) and the program's source; `sol run` refuses a module another build of `sol` wrote. `-O` runs Binaryen's optimizer without changing behavior. The backend is present in builds configured with `SOL_ENABLE_WASM_BACKEND=ON`. The module interface is not yet a stable interface; stable export names and failure codes are planned with packaging.
@@ -2065,7 +2102,7 @@ Showing one declaration together with what it depends on is planned. Doc comment
 
 == `sol diff` <sol-diff>
 
-`sol diff [--source|--no-source] [--no-behavior] <old> <new>` compares two checked packages and reports, for each declaration matched by identity, whether it was added, removed or changed, with one line per facet that differs: signature, name, visibility, attributes, effects added and removed, capability parameters added and removed, `requires` and `ensures` clauses added and removed, type shape (fields, variants, representation, predicate), documentation, tests, and whether the implementation changed. Contract changes are classified for callers:
+`sol diff [--source|--no-source] [--no-behavior] <old> <new>` compares two checked packages and reports, for each declaration matched by identity, whether it was added, removed or changed, with one line per facet that differs: signature, name, visibility, attributes, effects added and removed, capability parameters added and removed, `requires` and `ensures` clauses added and removed, type shape (fields, variants, representation, predicate), the interface a capability implements, added and removed, documentation, tests, and whether the implementation changed. Contract changes are classified for callers:
 
 #spec-table(
   (1.6fr, 1.6fr),
@@ -2292,7 +2329,7 @@ These are neither designed nor planned for now. Each line says what the item is 
 
 = Grammar
 
-The grammar of the language described here, as implemented. Exact `handle … with` handlers, which are scheduled for removal, are not included. Terminals are in quotes; `NAME` is an identifier, `TEXT` a text literal, `INTEGER` an integer literal, `NL` a newline. Where a rule writes `","` between items, only a comma separates them. The statements of a block are separated by newlines; the entries of an effect row, contract conditions, `fails` lines, invariant conditions and `match` and `recover` arms, written below without separators, by a newline or a comma.
+The grammar of the language described here, as implemented. Terminals are in quotes; `NAME` is an identifier, `TEXT` a text literal, `INTEGER` an integer literal, `NL` a newline. Where a rule writes `","` between items, only a comma separates them. The statements of a block are separated by newlines; the entries of an effect row, contract conditions, `fails` lines, invariant conditions and `match` and `recover` arms, written below without separators, by a newline or a comma.
 
 ```text
 file            := "module" path NL use* declaration*
@@ -2318,8 +2355,9 @@ type_params     := "<" NAME ("," NAME)* ","? ">"
 
 trait           := "trait" NAME "{" signature* "}"
 implementation  := "implementation" NAME "for" type "{" (signature contract* measure? block)* "}"
-capability      := "capability" NAME ("derives_from" NAME ":" "capability" NAME)?
+capability      := "capability" NAME (":" NAME)? ("from" NAME ":" "capability" NAME)?
                    "{" (signature contract* (measure? block)?)* "}"
+                                         (all operations have a block, or none)
 
 function        := signature authority? contract* measure? block
                  | signature contract*                      (intrinsic only)
@@ -2423,7 +2461,7 @@ These features are familiar from other languages or have been proposed for Sol, 
     ([Ghost state, lemmas, proof terms, proof modes, solver configuration and proof caches, dependent typing, symbolic execution and model checking as discharge methods, separation logic and atomicity verification, static discharge of refinements], [No prover is planned. Contracts are checked at run time; proof is listed under Later only as a possibility.]),
     ([Integer types other than `Int64`, pointer-sized integers, `BigInt`; units of measure and currency in types; fixed arrays `Array<T, N>`; growable `Vector<T>`; `Stream<T, E>`; lazy and streaming sequence kinds], [No pointers and one 64-bit slot per value; distinct types and a library `Money` give domain safety; the `List` value covers sequences with one eager model, and appending to it in a `var` is already amortized constant time.]),
     ([Associated types, constants and effects; trait objects (`dynamic Trait`); multiple bounds, variance, higher-kinded and const parameters; extension methods; overloading], [None makes a contract shorter or stronger; monomorphization and function values cover dynamic dispatch; one name, one declaration keeps identity and lookup trivial. The prelude's `length` and `get` are the one exception, chosen by the type of the first argument, and no program can declare another (@prelude).]),
-    ([General algebraic handlers and resumptions; exact capability-backed handlers (once capability interfaces exist)], [The stated use, substituting behavior in tests, is served by passing a different capability.]),
+    ([General algebraic handlers and resumptions; exact capability-backed handlers (removed)], [The stated use, substituting behavior in tests, is served by passing a different capability that implements the same interface (@interfaces).]),
     ([Inline refinements on parameters and fields; refinement by named predicate (`using`); frame clauses (`preserves`); a separate `spec` block for examples and properties], [`requires` states facts about a call and refined types facts about a type; under value semantics the frame is the `inout` parameters and the effect row; tests plus contract-driven generation replace `spec` blocks.]),
     ([Refined, protocol-state and reference patterns], [They need a prover, linear resources, or references.]),
     ([Actors, mailboxes, channels, supervision, race-safety analysis, lock ordering, protocol typestate, transactions, commit-coupled outbox events (`emit`), durable workflows and sagas, timeouts, cancellation and retry], [No shared mutable state and no threads; call-order rules are an enum state plus `requires`; transactions and workflows belong to capabilities and frameworks, not the language.]),
@@ -2445,15 +2483,16 @@ These features are familiar from other languages or have been proposed for Sol, 
   ),
 )
 
-== Accepted today, scheduled for removal
+== Removed forms
 
-The current compiler still accepts this form. Programs SHOULD NOT use it; it will be removed as shown.
+These forms were accepted by earlier compilers and are now errors. Nothing is scheduled for removal at present.
 
 #spec-table(
   (1.4fr, 2.2fr),
-  ([Accepted today], [Replaced by]),
+  ([Removed], [Replaced by]),
   (
-    ([`handle effect<c> with provider { … }`], [Passing a different capability through a capability interface, once interfaces exist.]),
+    ([`handle effect<c> with provider { … }`], [Passing a different capability that implements the same interface (@interfaces). `handle` and `with` are ordinary identifiers again.]),
+    ([`capability W derives_from source: capability S { … }`], [`capability W from source: capability S { … }`, optionally implementing an interface: `capability W: I from source: capability S { … }`.]),
   ),
 )
 

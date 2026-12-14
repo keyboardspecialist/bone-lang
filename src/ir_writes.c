@@ -90,10 +90,6 @@ static bool expression_assigns(const SolIr *ir, SolIrExpressionId id, SolIrLocal
         case SOL_IR_EXPR_TRY:
             return ASSIGNS(expression->as.try_expr.call)
                 || arms_assign(ir, expression->as.try_expr.arms, local, depth + 1);
-        case SOL_IR_EXPR_HANDLE:
-            return ASSIGNS(expression->as.handler.authority)
-                || ASSIGNS(expression->as.handler.provider)
-                || ASSIGNS(expression->as.handler.body);
         case SOL_IR_EXPR_ITERATION:
             return ASSIGNS(expression->as.iteration.source)
                 || (expression->as.iteration.range_end != SOL_IR_NONE

@@ -80,7 +80,7 @@ capability Clock {
     }
 }
 
-capability TimestampClock derives_from source: capability Clock {
+capability TimestampClock from source: capability Clock {
     function now() -> Int64
     effects {
         clock.read<Self>
@@ -96,10 +96,12 @@ capability Random {
     }
 }
 
-capability FixedRandom {
+capability FixedRandom: Random {
     function next() -> Int64
     effects {
         pure
+    } {
+        return 4
     }
 }
 
@@ -135,14 +137,17 @@ effects {
     return restricted.now()
 }
 
-function fixed_random(
-    random: capability Random,
-    provider: capability FixedRandom,
-) -> Int64
+function next_random(random: borrow capability Random) -> Int64
+effects {
+    random.read<random>
+} {
+    return random.next()
+}
+
+function fixed_random() -> Int64
 effects {
     pure
 } {
-    return handle random.read<random> with provider {
-        random.next()
-    }
+    let random = FixedRandom {}
+    return next_random(random)
 }

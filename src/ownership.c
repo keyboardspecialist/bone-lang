@@ -384,14 +384,6 @@ static bool validate_borrow_places(Ownership *analysis) {
                         "borrowed arguments must be direct local places");
                 }
             }
-        } else if (expression->kind == SOL_IR_EXPR_HANDLE
-            && (!local_place(analysis->ir,
-                    expression->as.handler.authority, NULL)
-                || !local_place(analysis->ir,
-                    expression->as.handler.provider, NULL))) {
-            return ownership_error_code(analysis, expression->span,
-                "SOL-OWNERSHIP-004",
-                "handler authority and provider must be direct local places");
         }
     }
     return true;
@@ -827,17 +819,6 @@ static bool analyze_expression_inner(Ownership *analysis, SolIrExpressionId id,
                         moved, reachable)) return false;
             }
             return true;
-        case SOL_IR_EXPR_HANDLE: {
-            size_t loan_base = analysis->loan_count;
-            bool valid = begin_loan(analysis, expression->as.handler.authority, moved,
-                    SOL_ACCESS_SHARED)
-                && begin_loan(analysis, expression->as.handler.provider, moved,
-                    SOL_ACCESS_SHARED)
-                && analyze_expression(analysis, expression->as.handler.body,
-                    moved, SOL_ACCESS_OWNED, reachable);
-            analysis->loan_count = loan_base;
-            return valid;
-        }
         default:
             return true;
     }

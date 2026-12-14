@@ -107,6 +107,8 @@ typedef struct {
     SolIrCallableId callable;
     SolIrTypeId declared_type;
     SolIrTypeId representation;
+    /* The trait an implementation implements, or the interface a capability
+       implements; SOL_IR_NONE otherwise. */
     SolIrDefinitionId implementation_trait;
     SolIrTypeId implementation_target;
     SolIrSlice fields;
@@ -147,8 +149,9 @@ typedef struct {
     SolIrLocalId capability_source;
     SolIrAuthorityKind result_authority_kind;
     SolIrLocalId result_authority;
-    /* For a method of an implementation, the trait method it implements;
-       SOL_IR_NONE otherwise. */
+    /* For a method of an implementation, the trait method it implements; for
+       an operation of a capability that implements an interface, the
+       interface's operation; SOL_IR_NONE otherwise. */
     SolIrCallableId requirement;
     /* The obligations a call to the callable checks, in the order they are
        checked (indices into SolIr.obligation_ids): for an implementation
@@ -261,7 +264,6 @@ typedef enum {
     SOL_IR_EXPR_MATCH,
     SOL_IR_EXPR_BLOCK,
     SOL_IR_EXPR_TRY,
-    SOL_IR_EXPR_HANDLE,
     SOL_IR_EXPR_RESULT,
     SOL_IR_EXPR_SNAPSHOT_READ,
     SOL_IR_EXPR_COMPILE_TIME_HEAD,
@@ -375,15 +377,6 @@ typedef struct {
             SolIrSlice arms;
             SolIrArmId success;
         } try_expr;
-        struct {
-            char *effect_name;
-            SolIrExpressionId authority;
-            SolIrExpressionId provider;
-            SolIrExpressionId body;
-            SolIrCallableId source;
-            SolIrCallableId provider_callable;
-            SolIrLocalId root;
-        } handler;
         SolIrSnapshotId snapshot;
     } as;
 } SolIrExpression;
@@ -641,5 +634,16 @@ const SolIrObligation *sol_ir_callable_measure(const SolIr *ir, SolIrCallableId 
    that implements `requirement`. SOL_IR_NONE when there is none. */
 SolIrCallableId sol_ir_self_method(const SolIr *ir, SolIrCallableId callable,
     SolIrCallableId requirement);
+
+/* The operation that runs when `operation` is called on a capability whose
+   value is of definition `capability`: the operation itself, or the one that
+   implements it when `operation` is an interface's. SOL_IR_NONE otherwise. */
+SolIrCallableId sol_ir_capability_operation(const SolIr *ir,
+    SolIrDefinitionId capability, SolIrCallableId operation);
+
+/* A capability of definition `actual` is accepted where one of `expected` is
+   expected: the same capability, or one that implements it. */
+bool sol_ir_capability_accepts(const SolIr *ir, SolIrDefinitionId expected,
+    SolIrDefinitionId actual);
 
 #endif

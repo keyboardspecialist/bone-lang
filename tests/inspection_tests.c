@@ -45,8 +45,7 @@ static bool compile_fixture(TestCompilation *compilation) {
         "let tuple = (text, 7,)\nlet projected = tuple.1\n"
         "let pair = Pair { left = 1, right = 2 }\n"
         "let selected = if true { match false { true => 1, false => -pair.left } } "
-        "else { 0 }\nreturn identity<Int64>(handle service.read<source> with mock "
-        "{ source.read() }) + selected }\n"
+        "else { 0 }\nreturn identity<Int64>({ selected }) + selected }\n"
         "function patterns(value: (Choice, Bool)) -> Int64 { return match value { "
         "(yes(Pair { left = item }), true) if item > 0 => item, "
         "(yes(Pair { left = _ }), true) => 0, (_, false) => 0, (no(), true) => 0 } }\n"
@@ -88,7 +87,7 @@ static void test_expression_kind_spellings(TestCompilation *compilation) {
     static const char *const spellings[] = {
         "error", "integer", "string", "bool", "unit", "path", "unary",
         "binary", "call", "field", "tuple", "record", "if", "match", "block",
-        "try", "handle", "result", "old", "type_application",
+        "try", "result", "old", "type_application",
     };
     size_t census[sizeof(spellings) / sizeof(spellings[0])] = {0};
     for (size_t index = 0; index < compilation->package.syntax.expression_count; ++index) {
