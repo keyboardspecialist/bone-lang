@@ -29,7 +29,7 @@
       "name": "no_words_violates_requires",
       "status": 1,
       "stdout": "distinct: 0\n",
-      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] map_word_count/main.sol:41:12: requires contract was not satisfied\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] map_word_count/main.sol:37:12: requires contract was not satisfied\n"
     }
   ]
 }

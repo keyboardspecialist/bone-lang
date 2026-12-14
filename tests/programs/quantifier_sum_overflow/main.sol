@@ -22,10 +22,6 @@ public function launch(scenario: Int64, n: Int64) -> Int64 effects { pure } {
     return sum (k, v) in [1: big, 2: n] { v }
 }
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 @entry
 public function main(console: capability Console, scenario: Int64, n: Int64) -> Int64
 effects { console.write<console> } {

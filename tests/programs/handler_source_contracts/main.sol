@@ -1,9 +1,5 @@
 module programs.handler_source_contracts
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 capability Source {
     function read(low: Int64) -> Int64 effects { source.read<Self> }
     requires { low >= 0 }

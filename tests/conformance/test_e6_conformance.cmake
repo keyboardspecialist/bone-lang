@@ -18,7 +18,7 @@ if(NOT format_output STREQUAL "" OR NOT format_error STREQUAL "")
 endif()
 
 run_case(check check "${PACKAGE_DIR}")
-if(NOT check_output MATCHES "checked .*: 3 files, 22 declarations"
+if(NOT check_output MATCHES "checked .*: 3 files, 20 declarations"
     OR NOT check_error STREQUAL "")
     message(FATAL_ERROR "check output mismatch: ${check_output}${check_error}")
 endif()

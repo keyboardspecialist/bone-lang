@@ -29,10 +29,6 @@ public function launch(selector: Int64) -> Int64 effects { pure } {
     return count(selector)
 }
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 @entry
 public function main(console: capability Console, selector: Int64) -> Int64
 effects { console.write<console> } {

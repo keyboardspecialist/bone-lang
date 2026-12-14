@@ -115,10 +115,6 @@ effects { panic, fails<Summary> } {
     return attempt_code(kind)
 }
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 @entry
 public function main(console: capability Console, group: Int64, kind: Int64) -> Int64
 effects { console.write<console>, panic, fails<Summary> } {

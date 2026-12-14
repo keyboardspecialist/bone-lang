@@ -45,10 +45,6 @@ public function launch(a: Int64, b: Int64) -> Int64 effects { pure } {
     return total + count_equal((a, "t"), (b, "t"), (a, "u")) * 1000000
 }
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 @entry
 public function main(console: capability Console, a: Int64, b: Int64) -> Int64
 effects { console.write<console> } {

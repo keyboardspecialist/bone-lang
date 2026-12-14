@@ -49,10 +49,6 @@ public function launch(scenario: Int64, n: Int64) -> Int64 effects { pure } {
     return length(Sorted(empty).value) + length(Naturals(empty).value)
 }
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 @entry
 public function main(console: capability Console, scenario: Int64, n: Int64) -> Int64
 effects { console.write<console> } {

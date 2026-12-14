@@ -1,9 +1,5 @@
 module programs.text_concat
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 function bracket(text: Text) -> Text effects { pure } {
     return "[" + text + "]"
 }

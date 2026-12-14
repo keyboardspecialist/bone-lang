@@ -1,9 +1,5 @@
 module programs.collections_parse_and_summarize_arguments
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 record Summary { count: Int64, total: Int64, smallest: Int64, largest: Int64, rejected: List<Text> }
 
 function summarized(numbers: List<Int64>, rejected: List<Text>) -> Summary

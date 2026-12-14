@@ -23,7 +23,7 @@
       "name": "failure_leaves_handle_unhandled",
       "args": ["x", "x", "x"],
       "status": 1,
-      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_handlers/main.sol:33:24: unhandled failure: ProbeError.too_high(7)\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_handlers/main.sol:29:24: unhandled failure: ProbeError.too_high(7)\n"
     }
   ]
 }

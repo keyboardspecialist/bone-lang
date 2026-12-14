@@ -1,9 +1,5 @@
 module programs.bound_operation_value
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 capability Counter {
     function next(value: Int64) -> Int64 effects { pure } { return value + 1 }
 }

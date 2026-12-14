@@ -2,11 +2,6 @@ module contracts.main
 
 use contracts.orders.Count
 
-capability Console {
-    function write(value: Text) -> ()
-    effects { console.write<Self> }
-}
-
 capability QuietConsole derives_from source: capability Console {
     function write(value: Text) -> ()
     effects { console.write<Self> } {

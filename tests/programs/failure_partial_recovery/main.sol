@@ -43,10 +43,6 @@ effects { fails<NetworkError>, fails<DiskError>, fails<Text> } {
     return try with_retry(source) recover { Text => 0 - 6 }
 }
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 @entry
 public function main(console: capability Console, mode: Int64, source: Int64) -> Int64
 effects { console.write<console>, fails<NetworkError>, fails<DiskError>, fails<Text> } {

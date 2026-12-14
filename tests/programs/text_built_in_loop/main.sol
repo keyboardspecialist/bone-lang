@@ -1,13 +1,5 @@
 module programs.text_built_in_loop
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
-capability Configuration {
-    function read(key: Text) -> Option<Text> effects { configuration.read<Self> }
-}
-
 // "1, 2, ..., count" built one piece at a time.
 function counting(count: Int64) -> Text effects { pure }
 requires { count >= 0 }

@@ -24,10 +24,6 @@ public function launch(value: Int64) -> Int64 effects { pure } {
     return 0
 }
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 @entry
 public function main(console: capability Console, value: Int64) -> Int64
 effects { console.write<console> } {

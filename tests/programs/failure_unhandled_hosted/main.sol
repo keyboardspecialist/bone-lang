@@ -1,9 +1,5 @@
 module programs.failure_unhandled_hosted
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 record Rejected {
     code: Int64,
     reason: Text,

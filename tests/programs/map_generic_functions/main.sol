@@ -1,9 +1,5 @@
 module programs.map_generic_functions
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 record Point { x: Int64, y: Int64 }
 
 // The keys whose value equals target, in insertion order.

@@ -1,9 +1,5 @@
 module programs.list_generic_functions
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 record Point { x: Int64, y: Int64 }
 
 function reversed<T>(xs: List<T>) -> List<T> effects { pure }

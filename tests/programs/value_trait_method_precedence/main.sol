@@ -33,10 +33,6 @@ public function launch(input: Int64) -> Int64 effects { pure } {
     return cents.value() + score.value() + total(cents) + Plain(input).value
 }
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 @entry
 public function main(console: capability Console, input: Int64) -> Int64
 effects { console.write<console> } {

@@ -56,10 +56,6 @@ public function launch(a: Int64, b: Int64) -> Int64 effects { panic } {
     return board.left.count * 1000000 + first * 100000 + second * 1000 + third * 100 + fourth
 }
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 @entry
 public function main(console: capability Console, a: Int64, b: Int64) -> Int64
 effects { console.write<console>, panic } {

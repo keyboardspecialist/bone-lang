@@ -5,6 +5,18 @@ public enum Option<T> {
     some(value: T),
 }
 
+/// Standard output, supplied by the host to an entry point that takes it.
+public capability Console {
+    /// Writes value to standard output, with no added newline.
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+/// The host's configuration values, given with `--config=KEY=VALUE`.
+public capability Configuration {
+    /// The value given for key, or none.
+    function read(key: Text) -> Option<Text> effects { configuration.read<Self> }
+}
+
 /// The number of characters in text.
 @stable("sol.prelude.length.text")
 @intrinsic("text.length")

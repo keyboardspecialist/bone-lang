@@ -36,10 +36,6 @@ public function launch(value: Int64, maximum: Int64) -> Int64 effects { pure } {
     return clamped * 10 + try reject_negative(value) recover { _ => 1 }
 }
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 @entry
 public function main(console: capability Console, value: Int64, maximum: Int64) -> Int64
 effects { console.write<console> } {

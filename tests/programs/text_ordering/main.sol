@@ -1,9 +1,5 @@
 module programs.text_ordering
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 function mark(holds: Bool, name: Text) -> Text effects { pure } {
     if holds { return " " + name }
     return ""

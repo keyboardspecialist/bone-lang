@@ -1,9 +1,5 @@
 module programs.text_in_data
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 record Person {
     first: Text,
     last: Text,

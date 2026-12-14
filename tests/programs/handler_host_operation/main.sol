@@ -1,9 +1,5 @@
 module programs.handler_host_operation
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 capability Quiet {
     function write(value: Text) -> () effects { pure } { return () }
 }

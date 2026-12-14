@@ -9,10 +9,6 @@ public function launch(n: Int64) -> Int64 effects { pure } {
     return pick([n, 2], 1)
 }
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 @entry
 public function main(console: capability Console, n: Int64) -> Int64
 effects { console.write<console> } {

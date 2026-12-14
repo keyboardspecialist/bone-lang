@@ -1,9 +1,5 @@
 module examples.game_of_life
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 // The fixed 5x5 board is packed row by row, least significant cell first.
 // A cell's weight is 2^(5 * y + x); division and remainder read its bit.
 function cell(board: Int64, weight: Int64) -> Int64 effects { pure } {

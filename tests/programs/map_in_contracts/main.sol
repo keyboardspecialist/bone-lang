@@ -64,10 +64,6 @@ public function launch(scenario: Int64, amount: Int64) -> Int64 effects { pure }
     return length(accounts)
 }
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 @entry
 public function main(console: capability Console, scenario: Int64, amount: Int64) -> Int64
 effects { console.write<console> } {

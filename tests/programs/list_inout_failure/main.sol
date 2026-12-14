@@ -3,10 +3,6 @@ module programs.list_inout_failure
 // A function that changes an inout list and then fails leaves the caller's
 // list as it was before the call; a call that succeeds keeps every change.
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 enum Problem {
     too_big(at: Int64),
 }

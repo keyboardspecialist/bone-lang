@@ -1,9 +1,5 @@
 module programs.text_append_places
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 record Log {
     title: Text,
     lines: Int64,

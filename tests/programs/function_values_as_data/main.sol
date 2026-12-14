@@ -1,9 +1,5 @@
 module programs.function_values_as_data
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 record Rule {
     name: Text,
     apply: function(Int64) -> Int64 effects { pure },

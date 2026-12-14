@@ -1,9 +1,5 @@
 module programs.text_in_contracts
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 // Three to eight characters, starting at or after "a" and before "{" (lowercase).
 type Username = refined Text where length(self) >= 3 && length(self) <= 8 && self >= "a" && self < "{"
 

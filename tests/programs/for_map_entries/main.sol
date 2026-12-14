@@ -3,10 +3,6 @@ module programs.for_map_entries
 // for (key, value) in map visits entries in insertion order; either name may
 // be _; the map is a snapshot taken when the loop begins.
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 @entry
 public function launch(console: capability Console) -> ()
 effects { console.write<console> }

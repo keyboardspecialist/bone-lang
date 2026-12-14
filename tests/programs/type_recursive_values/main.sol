@@ -49,10 +49,6 @@ public function launch(a: Int64, b: Int64) -> Int64 effects { pure } {
     return sum(list) * 1000 + total(tree)
 }
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 @entry
 public function main(console: capability Console, a: Int64, b: Int64) -> Int64
 effects { console.write<console> } {

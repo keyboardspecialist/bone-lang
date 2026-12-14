@@ -3,14 +3,6 @@ module programs.for_return_fail_try
 // return and fail leave a for loop from anywhere in its body; try ... recover
 // handles a failure inside the body and the loop goes on.
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
-capability Configuration {
-    function read(key: Text) -> Option<Text> effects { configuration.read<Self> }
-}
-
 enum ParseError {
     not_a_number(position: Int64),
 }

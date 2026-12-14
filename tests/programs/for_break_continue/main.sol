@@ -2,10 +2,6 @@ module programs.for_break_continue
 
 // break leaves the innermost loop; continue goes on with its next element.
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 @entry
 public function launch(console: capability Console) -> ()
 effects { console.write<console> }

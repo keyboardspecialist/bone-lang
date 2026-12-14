@@ -71,10 +71,6 @@ effects { fails<ConvertError>, fails<RangeError> } {
     return try direct.to_kelvin() recover { ConvertError => 0 - 1 }
 }
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 @entry
 public function main(console: capability Console, mode: Int64, value: Int64) -> Int64
 effects { console.write<console>, fails<ConvertError>, fails<RangeError> } {

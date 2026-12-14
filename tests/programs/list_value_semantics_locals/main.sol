@@ -3,10 +3,6 @@ module programs.list_value_semantics_locals
 // A list is a value: every other holder keeps the value it was given, however
 // the list it came from changes afterwards.
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 record Holder { items: List<Int64>, tag: Text }
 record Pair { a: List<Int64>, b: List<Int64> }
 

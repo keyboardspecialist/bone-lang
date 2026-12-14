@@ -51,10 +51,6 @@ public function launch(selector: Int64, doublings: Int64) -> Int64 effects { pur
     return parsed("1" + zeros)
 }
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 @entry
 public function main(console: capability Console, selector: Int64, doublings: Int64) -> Int64
 effects { console.write<console> } {

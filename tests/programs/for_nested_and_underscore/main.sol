@@ -1,9 +1,5 @@
 module programs.for_nested_and_underscore
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 @entry
 public function launch(console: capability Console) -> ()
 effects { console.write<console> }

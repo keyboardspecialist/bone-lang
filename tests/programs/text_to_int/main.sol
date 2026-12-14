@@ -1,9 +1,5 @@
 module programs.text_to_int
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 function describe(text: Text) -> Text effects { pure } {
     return match to_int(text) {
         some(value) => "some(" + to_text(value) + ")"

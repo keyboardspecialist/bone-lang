@@ -1,9 +1,5 @@
 module programs.entry_arguments
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 record Point {
     x: Int64,
     y: Int64,

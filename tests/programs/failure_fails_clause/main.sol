@@ -106,10 +106,6 @@ public function launch(rule: Int64, input: Int64) -> Int64 effects { pure } {
     return level * 1000 + filled
 }
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 @entry
 public function main(console: capability Console, rule: Int64, input: Int64) -> Int64
 effects { console.write<console> } {

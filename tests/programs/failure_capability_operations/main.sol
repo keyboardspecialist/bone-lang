@@ -1,9 +1,5 @@
 module programs.failure_capability_operations
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 enum FundsError {
     insufficient(short: Int64),
 }

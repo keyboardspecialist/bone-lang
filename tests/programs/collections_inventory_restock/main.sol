@@ -1,9 +1,5 @@
 module programs.collections_inventory_restock
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 record Rule { minimum: Int64, batch: Int64 }
 
 function sold(stock: inout Map<Text, Int64>, item: Text, quantity: Int64) -> ()

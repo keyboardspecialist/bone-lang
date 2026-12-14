@@ -51,10 +51,6 @@ test "guard failure recovered" try validate(4) recover {
     message: Text => { if message == "unlucky" { 44 } else { 0 } }
 } == 44
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 @entry
 public function main(console: capability Console, kind: Int64, value: Int64) -> Int64
 effects { console.write<console>, fails<LaunchError>, fails<Rejected>, fails<Text>, fails<Int64> } {

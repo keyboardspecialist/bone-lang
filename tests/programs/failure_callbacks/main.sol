@@ -50,10 +50,6 @@ public function launch(mode: Int64, units: Int64) -> Int64 effects { fails<Quota
     return apply(units, discount)
 }
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 @entry
 public function main(console: capability Console, mode: Int64, units: Int64) -> Int64
 effects { console.write<console>, fails<QuotaError> } {

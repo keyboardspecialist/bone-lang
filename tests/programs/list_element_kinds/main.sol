@@ -3,10 +3,6 @@ module programs.list_element_kinds
 // Lists of every kind of data: records, enums, tuples, text, Option,
 // distinct and refined values, and lists of them.
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 type UserId = distinct Int64
 type Percent = refined Int64 where self >= 0 && self <= 100
 

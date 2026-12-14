@@ -975,6 +975,7 @@ static void sol_run_render_runtime_error(
     fprintf(stdout, ",\"offset\":%zu}}\n", result->diagnostic.file_offset);
 }
 
+/* The host serves the prelude's Console and Configuration, and nothing else. */
 static bool sol_run_wire_host(
     const SolValidatedIr *validated,
     SolHostRegistry *registry,
@@ -982,19 +983,18 @@ static bool sol_run_wire_host(
 ) {
     SolEntrypointView entrypoint;
     if (!sol_validated_ir_entrypoint(validated, &entrypoint)) return false;
+    SolIrDefinitionId console = sol_ir_prelude_definition(&validated->ir, "Console");
+    SolIrDefinitionId configuration
+        = sol_ir_prelude_definition(&validated->ir, "Configuration");
     for (size_t index = 0; index < entrypoint.parameter_count; ++index) {
         SolEntrypointParameterView parameter;
         if (!sol_validated_ir_entrypoint_parameter_at(validated, index, &parameter)) return false;
         if (parameter.capability == NULL) continue;
         if (!sol_host_registry_bind_root(registry, index)) return false;
-        if (strcmp(parameter.capability, "Console") == 0
-            && sol_host_registry_profile_required(
-                registry, index, SOL_HOST_PROFILE_CONSOLE_WRITE)
+        if (parameter.capability_definition == console
             && !sol_host_registry_allow(
                 registry, index, "write", sol_run_console_write, host)) return false;
-        if (strcmp(parameter.capability, "Configuration") == 0
-            && sol_host_registry_profile_required(
-                registry, index, SOL_HOST_PROFILE_CONFIGURATION_READ)
+        if (parameter.capability_definition == configuration
             && !sol_host_registry_allow(
                 registry, index, "read", sol_run_configuration_read, host)) return false;
     }

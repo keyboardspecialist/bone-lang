@@ -1,9 +1,5 @@
 module run.unsupported
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 capability FileSystem {
     function read(path: Text) -> Text effects { filesystem.read<Self> }
 }

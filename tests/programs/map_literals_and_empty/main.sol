@@ -1,9 +1,5 @@
 module programs.map_literals_and_empty
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 record Shelf { name: Text, stock: Map<Text, Int64> }
 
 enum Holder {

@@ -1,9 +1,5 @@
 module programs.map_value_semantics_recursion_and_loops
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 function show(m: Map<Text, Int64>) -> Text effects { pure } {
     var out = "["
     for (k, v) in m {

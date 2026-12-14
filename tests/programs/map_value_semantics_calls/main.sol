@@ -1,9 +1,5 @@
 module programs.map_value_semantics_calls
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 record Box { m: Map<Text, Int64>, n: Int64 }
 
 function show(m: Map<Text, Int64>) -> Text effects { pure } {

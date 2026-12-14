@@ -15,10 +15,6 @@ effects { fails<InventoryError> } {
     return try take_or_none(sku, quantity)
 }
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 @entry
 public function main(console: capability Console, sku: Int64, quantity: Int64) -> Int64
 effects { console.write<console>, fails<InventoryError> } {

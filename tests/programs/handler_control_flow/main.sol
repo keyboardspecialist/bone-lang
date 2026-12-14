@@ -1,9 +1,5 @@
 module programs.handler_control_flow
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 capability Source {
     function read() -> Int64 effects { source.read<Self> } { return 1000 }
 }

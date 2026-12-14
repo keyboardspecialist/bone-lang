@@ -1,9 +1,5 @@
 module examples.game_of_life
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 // A board is a list of rows; a cell is 1 when it is alive and 0 when it is
 // dead. A well-formed board has at least one row, every row as long as the
 // first, and only 0 and 1 in its cells.

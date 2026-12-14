@@ -98,10 +98,6 @@ public function launch(rule: Int64, value: Int64) -> Int64 effects { pure } {
     return recovered_price(rule, 1000, value)
 }
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 @entry
 public function main(console: capability Console, rule: Int64, value: Int64) -> Int64
 effects { console.write<console> } {

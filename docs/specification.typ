@@ -233,17 +233,13 @@ test "a withdrawal lowers the balance" {
 }
 ```)
 
-#listing([`bank/main.sol`: the entry point. Console output needs the `Console` capability.], ```sol
+#listing([`bank/main.sol`: the entry point. Console output needs the `Console` capability, which the standard prelude declares (@prelude).], ```sol
 module bank.main
 
 use bank.account.Account
 use bank.account.State
 use bank.account.can_withdraw
 use bank.account.withdraw
-
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
 
 @entry
 public function launch(console: capability Console) -> ()
@@ -1039,7 +1035,7 @@ A public function MUST declare its row. A private function's row is inferred fro
 
 An effect row says what may happen; a capability value says which authority enables it. A capability declaration lists operations:
 
-- An operation without a body is provided by the host (@host).
+- An operation without a body is provided by the host. `sol run` provides the operations of the prelude's `Console` and `Configuration` (@host); an embedding host may provide others.
 - An operation with a body is ordinary Sol code that may use other capabilities it holds.
 
 A function receives a capability as a parameter, `console: capability Console`, and calls its operations, `console.write("…")`. Capabilities come into a program only as parameters of the entry point; nothing else can create one from nothing. Capability operations may carry `requires` and `ensures` clauses, which are checked around every call, including calls served by the host.
@@ -1258,10 +1254,6 @@ module bank.main
 
 use bank.accounts.Account
 use bank.accounts.withdraw
-
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
 
 @entry
 public function launch(console: capability Console) -> Int64
@@ -1754,7 +1746,7 @@ Identities are what the contract tools match declarations by (Chapter 11). Priva
 
 == The prelude and the standard library <prelude>
 
-There is one prelude, a Sol source file (module `sol.prelude`, `src/prelude.sol` in the compiler) compiled with every package. Its public declarations are visible in every module without `use`, after the module's own declarations and its imports, so a module that declares its own `Option`, `List` or `length` uses that one. The module name `sol.prelude` is reserved (`SOL-RESOLVE-013`). The prelude declares `Option` (@option), the text functions (@text), `List` (@lists) and `Map` (@maps). Host capability declarations are not in it yet: programs declare the host capabilities they use (@host).
+There is one prelude, a Sol source file (module `sol.prelude`, `src/prelude.sol` in the compiler) compiled with every package. Its public declarations are visible in every module without `use`, after the module's own declarations and its imports, so a module that declares its own `Option`, `List` or `length` uses that one. The module name `sol.prelude` is reserved (`SOL-RESOLVE-013`). The prelude declares `Option` (@option), the host capabilities `Console` and `Configuration` (@host), the text functions (@text), `List` (@lists) and `Map` (@maps).
 
 *Intrinsics.* What cannot be written in Sol is declared in the prelude as an ordinary declaration marked `@intrinsic("name")`, which the compiler implements once in the interpreter and once in WebAssembly. An intrinsic type, such as `List<T>`, is declared without a body; an intrinsic function has a signature, an effect row and contracts but no body. Its contracts are checked like any other function's, and a call to it counts toward the call depth. `@intrinsic` applies only to a function or a type (`SOL-PARSE-028`) and only in the prelude (`SOL-RESOLVE-014`). Everything else in the prelude is ordinary Sol: `get` on a list and `keys` are written in Sol on top of the intrinsics. The operators and syntax of the data layer --- `+`, `+=` and ordering on texts, `+` on lists, literals, indexing, `for` and quantifiers --- are compiled directly, not as calls.
 
@@ -1768,6 +1760,18 @@ module sol.prelude
 public enum Option<T> {
     none,
     some(value: T),
+}
+
+/// Standard output, supplied by the host to an entry point that takes it.
+public capability Console {
+    /// Writes value to standard output, with no added newline.
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+/// The host's configuration values, given with `--config=KEY=VALUE`.
+public capability Configuration {
+    /// The value given for key, or none.
+    function read(key: Text) -> Option<Text> effects { configuration.read<Self> }
 }
 
 /// The number of characters in text.
@@ -1858,7 +1862,7 @@ ensures { length(result) == length(map) }
   ([Semantic identities, `@stable`], [Implemented]),
   ([Prelude written in Sol, providing `Option`], [Implemented]),
   ([Text functions, `List` and `Map` in the prelude; `@intrinsic`; several declarations of `length` and `get`], [Implemented]),
-  ([Host capability declarations in the prelude], [Planned]),
+  ([Host capability declarations in the prelude], [Implemented]),
 ))
 
 = Execution
@@ -1885,10 +1889,6 @@ The entry point's parameters are the program's inputs, and every one is owned. A
 #listing([An entry point with data parameters. `sol run invoice.sol -- 7200 500 "Customer { name = \"Ada\", vip = true }"` prints `6700`; with `x` as the second argument it exits with status 2 and `sol: argument 2 ('x') for 'discount: Int64': expected an Int64 at offset 0`.], ```sol
 module invoice
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 record Customer {
     name: Text,
     vip: Bool,
@@ -1903,7 +1903,7 @@ effects { console.write<console> } {
 
 == Host profile <host>
 
-`sol run` supplies these capabilities, and the program arguments as the entry point's data parameters (@entry). A program declares the capabilities with exactly these operations, names and effects; the host grants each one only if the declaration matches exactly, and checks every grant and reads every argument before any Sol code runs.
+`sol run` supplies these capabilities, and the program arguments as the entry point's data parameters (@entry). The standard prelude declares `Console` and `Configuration` with exactly these operations (@prelude), so a program uses them without declaring them. The host recognizes an entry point's capability parameter by its type: a parameter of the prelude's `Console` or `Configuration` gets that capability. A program that declares its own capability named `Console` hides the prelude's, as a module's own `Option` does; it is an ordinary capability of that program, which `sol run` does not supply, whatever its operations. An entry point whose effects need an operation the host does not supply does not start (`SOL-RUN-003`). The host checks every grant and reads every argument before any Sol code runs.
 
 #spec-table(
   (1.5fr, 2fr),

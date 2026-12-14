@@ -1,9 +1,5 @@
 module programs.capability_console_control_flow
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 function digit(value: Int64) -> Text effects { pure } {
     if value == 0 { return "0" }
     if value == 1 { return "1" }

@@ -1,9 +1,5 @@
 module programs.map_value_semantics_inout_and_old
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 record Inv { items: Map<Text, Int64>, log: List<Map<Text, Int64>> }
 
 function show(m: Map<Text, Int64>) -> Text effects { pure } {

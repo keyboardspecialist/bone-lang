@@ -1,9 +1,5 @@
 module programs.for_list_basic
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 record Item { name: Text, price: Int64 }
 
 function squares(n: Int64) -> List<Int64> effects { pure } {

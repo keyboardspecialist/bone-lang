@@ -1,9 +1,5 @@
 module programs.map_equality
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 record Bag { items: Map<Text, Int64> }
 
 function check(console: borrow capability Console, label: Text, condition: Bool) -> ()

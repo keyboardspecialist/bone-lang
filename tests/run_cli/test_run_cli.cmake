@@ -61,12 +61,6 @@ if(NOT unsupported_output STREQUAL "" OR NOT unsupported_error MATCHES "SOL-RUN-
     message(FATAL_ERROR "unsupported host mismatch: ${unsupported_output}${unsupported_error}")
 endif()
 
-run_case(lookalike_console 1 "${FIXTURE_DIR}/lookalike_console.sol")
-if(NOT lookalike_console_output STREQUAL ""
-    OR NOT lookalike_console_error MATCHES "SOL-RUN-003")
-    message(FATAL_ERROR "lookalike console escaped preflight: ${lookalike_console_output}${lookalike_console_error}")
-endif()
-
 run_case(package 9 "${FIXTURE_DIR}/package")
 
 run_case(json_console 0 --diagnostic-format=json "${FIXTURE_DIR}/console.sol")

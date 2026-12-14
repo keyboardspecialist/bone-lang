@@ -1,9 +1,5 @@
 module programs.capability_depth_limit
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 capability Walker {
     function probe(remaining: Int64) -> Int64 effects { pure } {
         if remaining == 0 { return 0 }

@@ -1,9 +1,5 @@
 module programs.collections_group_words_by_length
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 function grouped(words: List<Text>) -> Map<Int64, List<Text>>
 effects { pure }
 ensures {

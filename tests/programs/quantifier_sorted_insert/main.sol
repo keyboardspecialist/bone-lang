@@ -1,9 +1,5 @@
 module programs.quantifier_sorted_insert
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 function sorted(xs: List<Int64>) -> Bool effects { pure } {
     return all i in 1 .. length(xs) { xs[i - 1] <= xs[i] }
 }

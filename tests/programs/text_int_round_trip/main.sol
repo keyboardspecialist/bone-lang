@@ -45,10 +45,6 @@ public function launch(mode: Int64, value: Int64) -> Int64 effects { pure } {
     return times_ten(value)
 }
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 @entry
 public function main(console: capability Console, mode: Int64, value: Int64) -> Int64
 effects { console.write<console> } {

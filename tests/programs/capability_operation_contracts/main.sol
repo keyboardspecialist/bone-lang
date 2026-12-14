@@ -1,9 +1,5 @@
 module programs.capability_operation_contracts
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 capability Meter derives_from sink: capability Console {
     function report(level: Int64) -> Int64 effects { console.write<Self> }
     requires { level >= 0 }

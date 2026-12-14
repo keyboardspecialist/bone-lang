@@ -3,10 +3,6 @@ module programs.list_value_semantics_calls
 // Lists crossing calls: arguments, results, inout parameters and old(...)
 // never share changes with another holder.
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 function show(xs: List<Int64>) -> Text effects { pure } {
     var out = "["
     for i in 0 .. length(xs) {

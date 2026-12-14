@@ -9,10 +9,6 @@ public function launch(a: Int64, b: Int64) -> Int64 effects { pure } {
     return pick(first = 9223372036854775807 + b, second = 100 / a)
 }
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 @entry
 public function main(console: capability Console, a: Int64, b: Int64) -> Int64
 effects { console.write<console> } {

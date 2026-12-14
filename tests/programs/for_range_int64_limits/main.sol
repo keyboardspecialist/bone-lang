@@ -3,10 +3,6 @@ module programs.for_range_int64_limits
 // Ranges at the ends of Int64 do not overflow: the loop stops before the
 // high bound, which is never reached by the loop variable.
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 function first_above(limit: Int64) -> Int64 effects { pure } {
     for i in -9223372036854775807 - 1 .. 9223372036854775807 {
         if i > limit { return i }

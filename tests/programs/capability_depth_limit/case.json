@@ -6,7 +6,7 @@
       "max_depth": 100,
       "status": 1,
       "stdout": "within limit\n",
-      "stderr": "sol: runtime error [SOL-RUNTIME-CALL-DEPTH-LIMIT] capability_depth_limit/main.sol:15:8: call depth limit exceeded\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-CALL-DEPTH-LIMIT] capability_depth_limit/main.sol:11:8: call depth limit exceeded\n"
     },
     {
       "name": "default_depth",

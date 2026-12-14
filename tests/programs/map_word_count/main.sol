@@ -1,9 +1,5 @@
 module programs.map_word_count
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 function words(arguments: borrow List<Text>) -> List<Text>
 effects { pure }
 {
