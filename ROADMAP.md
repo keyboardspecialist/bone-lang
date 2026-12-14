@@ -459,6 +459,13 @@ source files as a rendering of that history rather than the thing being merged.
 - **The backend compiles the typed IR directly.** The MIR pipeline is removed
   rather than maintained (step 5), with no tag or archive kept for it or for
   the BR1 work; see step 6 for when a mid-level IR returns.
+- **WebAssembly is the first target, not the only one.** Native back ends for
+  ARM and x86 are left open. LLVM is ruled out as a dependency. No route is
+  chosen; the candidates are ahead-of-time compilation of built modules with
+  a Wasm engine (works today), emitting C, a small code-generation library
+  such as QBE, or back ends of our own. Adding a second back end is the point
+  at which a shared lowered form between the typed IR and the emitters is
+  introduced, so each construct is not lowered twice.
 - **Failure is an effect, not a value.** `Result` and the compiler-known
   `Option` are replaced as designed in [docs/failure.md](docs/failure.md);
   implemented in both back ends (step 7).
@@ -484,7 +491,8 @@ source files as a rendering of that history rather than the thing being merged.
 ## Not in v0.1
 
 Solver-backed proofs, ghost state, units, concurrency, protocols, transactions,
-durable workflows, unsafe/FFI, a native backend, memory reclamation within an
+durable workflows, unsafe/FFI, a native back end (left open for later, see
+"Decisions taken"), memory reclamation within an
 entry call, closures, edits anchored inside function bodies, and the later
 stages of the workflow in the notes: change contracts, evidence bundles,
 architecture policy and runtime effect tracing. The specification
