@@ -296,13 +296,15 @@ ensures {
 }
 ```) <contracts-view>
 
-If a later version adds the precondition `amount <= 1_000` to `withdraw`, `sol diff` reports the change as a contract delta, not as changed lines, and shows a call that the old version accepted and the new one refuses:
+If a later version adds the precondition `amount <= 1_000` to `withdraw`, `sol diff` reports the change as a contract delta, not as changed lines, says that the body honors the new contract on the inputs it tried, and shows a call that the old version accepted and the new one refuses:
 
 #listing([`sol diff bank bank-new`.], ```text
 changed  function       bank.account::withdraw  (public)
     requires added:      amount <= 1_000
     contract:            guarantees less / demands more (may break callers)
+    contract honored:    on 119 generated inputs
     behavior:            differs on 1 of 120 generated inputs
+      of these:          1 refused by the new version
       with:              account = Account { balance = 1001, state = State.active }, amount = 1001
       was:               returned (); account = Account { balance = 0, state = State.active }
       now:               refused: its requires does not hold
@@ -316,7 +318,8 @@ summary
   implementation:  unchanged
   documentation:   unchanged
   tests:           unchanged
-  behavior:        1 function differs, 1 same on generated inputs, 1 not compared
+  honored:         1 function honors its contract on generated inputs, 0 break one, 0 not checked
+  behavior:        1 function differs (0 only where the contract is silent), 1 same on generated inputs, 1 not compared
 ```)
 
 = Source text and syntax
@@ -1915,7 +1918,7 @@ Showing one declaration together with what it depends on is planned. Doc comment
 
 == `sol diff`
 
-`sol diff [--no-source] [--no-behavior] <old> <new>` compares two checked packages and reports, for each declaration matched by identity, whether it was added, removed or changed, with one line per facet that differs: signature, name, visibility, attributes, effects added and removed, capability parameters added and removed, `requires` and `ensures` clauses added and removed, type shape (fields, variants, representation, predicate), documentation, tests, and whether the implementation changed. Contract changes are classified for callers:
+`sol diff [--source|--no-source] [--no-behavior] <old> <new>` compares two checked packages and reports, for each declaration matched by identity, whether it was added, removed or changed, with one line per facet that differs: signature, name, visibility, attributes, effects added and removed, capability parameters added and removed, `requires` and `ensures` clauses added and removed, type shape (fields, variants, representation, predicate), documentation, tests, and whether the implementation changed. Contract changes are classified for callers:
 
 #spec-table(
   (1.6fr, 1.6fr),
@@ -1929,11 +1932,66 @@ Showing one declaration together with what it depends on is planned. Doc comment
 
 Error types and `fails` lines added and removed, compared as text, are reported as a facet of their own, `failure:`: a change that only removes them is `fails less (compatible for callers)`, one that only adds them is `fails more (may break callers)`, and any other is `changed (unknown)`. Guards are tried in order, so two more changes are `changed (unknown)`: the guards both versions have are in a different order (reported as `fails order: guards reordered`), or a guard was removed from before a guard that stays, which now takes the cases the removed guard took.
 
-The facet lines say everything about a change to a contract, and nothing about a change to a body. So a changed declaration whose implementation, documentation or comments changed is followed by a `source:` block with its changed lines: a removed line is marked `-`, an added line `+`, and up to three unchanged lines are kept on each side of a change, a longer unchanged run being replaced by its length. An added declaration is followed by its whole source, every line marked `+`. Lines are compared within one declaration, in its formatted text, so moving a declaration or changing its neighbors shows nothing. `--no-source` leaves the `source:` blocks out. @diff-source is the report for a change to one body.
+The facet lines say how a contract changed. They do not say whether the code honors it, and they say nothing about a change to a body. The rest of an entry is there for those two questions, in this order: the new version run against its own contract, the two versions run against each other, and, where neither settles the matter, the changed lines.
 
-#listing([`sol diff --no-behavior` for a change to a body.], ```text
+=== The contract on generated inputs
+
+Every `requires`, `ensures` and `fails` clause and every refinement is checked as a program runs (Chapter 8), so running a function is a test of its contract. When any declaration differs, each changed or added top-level function is run in the new version on generated inputs that its `requires` admits, up to 200 of them. The entry then says one of:
+
+- `contract honored: on n generated inputs`: the function returned, or failed with an error its contract allows, on every one of them.
+- `contract broken: on b of n generated inputs`, with an input and what happened. Broken means that the run stopped on a contract: the function's `ensures` or `fails` clause, a refinement, or the `requires` or `ensures` of something it calls, which is then named, as in `stopped: requires contract was not satisfied (in pay_for)`.
+- `contract check: no ensures to check (ran on n generated inputs)` for a function that states no `ensures`. Nothing is said to be honored, because nothing about the result was promised.
+- `contract check: not run`, with the reason.
+
+Where the function also stopped on a defect that no contract describes, such as an overflow, the line says on how many inputs.
+
+Where the old version has the same function with the same signature, each input the new version stops on is given to the old version too. What the old version also stopped on, in the same way, is reported as `as before the change`: it is a hole in the contract, usually a `requires` that admits values the body cannot handle, and not the work of the change under review. @diff-honored shows an unchanged function stopped by what it calls, the body that breaks its postcondition, and a function whose contract was already broken.
+
+#listing([Contracts checked on generated inputs (the entries of `sol diff --no-source`).], ```text
+affected function       shop.prices::checkout  (public)
+    contract broken:     on 100 of 200 generated inputs
+      with:              price = 12
+      result:            stopped: ensures contract was not satisfied (in discount)
+    behavior:            differs on 100 of 200 generated inputs
+      of these:          100 break a contract
+      with:              price = 12
+      was:               returned 12
+      now:               stopped: ensures contract was not satisfied (in discount)
+changed  function       shop.prices::discount  (public)
+    implementation:      changed (contract unchanged)
+    contract broken:     on 107 of 200 generated inputs
+      with:              price = 11
+      result:            stopped: ensures contract was not satisfied
+    behavior:            differs on 107 of 200 generated inputs
+      of these:          107 break a contract
+      with:              price = 11
+      was:               returned 10
+      now:               stopped: ensures contract was not satisfied
+changed  function       shop.prices::ratio  (public)
+    implementation:      changed (contract unchanged)
+    contract broken:     on 69 of 200 generated inputs, as before the change
+      with:              part = 2, whole = 1
+      result:            stopped: ensures contract was not satisfied
+    behavior:            same on 200 generated inputs, 131 of which returned
+```) <diff-honored>
+
+=== Behavior on generated inputs
+
+A contract can be honored by two bodies that do different things. So every top-level function that both versions have with the same signature is also run in both versions on the same generated inputs, up to 200 of them, and what each call did is compared: the value it returned together with what each `inout` argument holds afterward, the error it failed with, or the defect that stopped it.
+
+A changed function gets a `behavior:` line: `differs on d of n generated inputs` with one input and what each version did with it (an input on which both returned, when there is one, and the shortest of those); `same on n generated inputs`, followed by how many of them returned when not all did, since a comparison in which nearly every call failed says little about the calls that succeed; or `not compared` with the reason. A function whose text is unchanged is listed, as `affected`, only when it was seen to behave differently, which happens when something it calls changed.
+
+Under a difference, an `of these:` line says what the contract makes of it. The differing inputs are counted by what the new version did: it broke a contract, it refused the input (its `requires`, or a refined type the input no longer satisfies), it stopped on a defect, or it did something its contract allows. The last kind is the one the contract cannot see: `all allowed by the contract, which is silent on the difference`, or, for a function without `ensures`, `none against a contract: it states no ensures to tell the versions apart`. Such a difference is either wanted, or it shows what the contract should state and does not. @diff-behavior is a boundary that moved under a postcondition too weak to notice.
+
+#listing([`sol diff` for a change to one body.], ```text
 changed  function       payroll.pay::overtime_minutes  (public)
     implementation:      changed (contract unchanged)
+    contract honored:    on 200 generated inputs
+    behavior:            differs on 18 of 200 generated inputs
+      of these:          all allowed by the contract, which is silent on the difference
+      with:              minutes = 2400
+      was:               returned 0
+      now:               returned 30
     source:
       (3 unchanged lines)
       requires { minutes >= 0 }
@@ -1945,43 +2003,38 @@ changed  function       payroll.pay::overtime_minutes  (public)
           }
           return 0
       }
-```) <diff-source>
-
-=== Behavior on generated inputs
-
-Whether two versions of a function behave the same cannot be read off their text. `sol diff` does not decide it; it looks for evidence. When any declaration differs, every top-level function that both versions have with the same signature is run in both versions on the same generated inputs, up to 200 of them, and what each call did is compared: the value it returned together with what each `inout` argument holds afterward, the error it failed with, or the defect that stopped it.
-
-Inputs are generated from the parameter types of the old version:
-
-- Integers and texts are drawn from small values, from the literals written in the function, in the functions it calls and in both programs, each integer also one more and one less, and from values the input already holds. So the boundaries the code tests are likely to be tried, and the parts of an input are related: a key that is in the map, an id that one of the records has.
-- A record, an enum value or a distinct value is built field by field, repeats one the input already holds, or is the result of calling a function of the old version that returns the type. A value of a refined type always satisfies its predicate.
-- An input that the old version's `requires` refuses is discarded: it is outside the contract. An input that only the new version refuses counts as a difference.
-
-The inputs are the same on every run, so a report is repeatable. A call may take 100,000 steps; an input on which the old version does not finish is discarded.
-
-A changed function gets a `behavior:` line, as in @diff-behavior: `differs on d of n generated inputs` with one input and what each version did with it (an input on which both returned, when there is one, and the shortest of those); `same on n generated inputs`, followed by how many of them returned when not all did, since a comparison in which nearly every call failed says little about the calls that succeed; or `not compared` with the reason. A function whose text is unchanged is listed, as `affected`, only when it was seen to behave differently, which happens when something it calls changed.
-
-#listing([`sol diff --no-source` for the same change.], ```text
-changed  function       payroll.pay::overtime_minutes  (public)
-    implementation:      changed (contract unchanged)
-    behavior:            differs on 18 of 200 generated inputs
-      with:              minutes = 2400
-      was:               returned 0
-      now:               returned 30
 affected function       payroll.pay::overtime_pay  (public)
+    contract check:      no ensures to check (ran on 200 generated inputs)
     behavior:            differs on 19 of 200 generated inputs
+      of these:          none against a contract: it states no ensures to tell the versions apart
       with:              minutes = 2400, rate = 5
       was:               returned 0
       now:               returned 150
 ```) <diff-behavior>
 
-Not compared are a function that takes a capability or a function, one with a type parameter that has a trait bound (other type parameters are given `Int64`), one whose signature or parameter types changed, and one for which no generated input satisfied `requires`. Methods of implementations and tests are not run.
+=== How inputs are generated
 
-`same` means that no generated input told the versions apart. It is evidence, not proof: a difference that shows only on inputs the generator does not reach is not found. `differs` is a fact about the input shown, and says nothing about whether the difference is wanted; a change that adds a feature differs on purpose. `--no-behavior` leaves the comparison out, and `sol patch` and `sol merge` do not run it.
+Inputs are generated from the parameter types: of the new version for the check of its contract, of the old version for the comparison.
+
+- Integers and texts are drawn from small values, from the literals written in the function, in the functions it calls and in both programs, each integer also one more and one less, and from values the input already holds. So the boundaries the code tests are likely to be tried, and the parts of an input are related: a key that is in the map, an id that one of the records has.
+- A record, an enum value or a distinct value is built field by field, repeats one the input already holds, or is the result of calling a function of the same program that returns the type. A value of a refined type always satisfies its predicate.
+- An input that `requires` refuses is discarded: it is outside the contract. In the comparison that is the `requires` of the old version, and an input that only the new version refuses counts as a difference.
+
+The inputs are the same on every run, so a report is repeatable. A call may take 100,000 steps; an input on which the function does not finish is discarded.
+
+Not run are a function that takes a capability or a function, one with a type parameter that has a trait bound (other type parameters are given `Int64`), and one for which no generated input satisfied `requires`. A function whose signature or parameter types changed is checked against its contract and not compared. Methods of implementations and tests are not run.
+
+All of this is evidence, not proof. `honored` and `same` mean that no generated input showed otherwise; a contract broken, or a difference, only on inputs the generator does not reach is not found. `broken` and `differs` are facts about the input shown. `differs` says nothing about whether the difference is wanted; a change that adds a feature differs on purpose. `--no-behavior` leaves both the check and the comparison out, and `sol patch` and `sol merge` do not run them.
+
+=== Source
+
+Source is what is left when the contract and the runs do not settle a change. A changed declaration whose implementation, documentation or comments changed is followed by a `source:` block with its changed lines: a removed line is marked `-`, an added line `+`, and up to three unchanged lines are kept on each side of a change, a longer unchanged run being replaced by its length. An added declaration is followed by its whole source, every line marked `+`. Lines are compared within one declaration, in its formatted text, so moving a declaration or changing its neighbors shows nothing.
+
+The block is left out for a function when all that the facet lines do not spell out is its body, the two versions behaved the same on the generated inputs, and no contract was broken that the old version did not break as well. The entry then ends in `source: not shown: the behavior is the same and no contract newly broken (--source shows it)`. `--source` prints every block, `--no-source` none; with `--no-behavior` there is no evidence to go by and every block is printed.
 
 === Summary
 
-A summary ends the report: public API, effects, authority, contracts and failure (each as compatible, may break callers, unknown), implementation (how many declarations changed their implementation, and how many of those changed nothing else), documentation, tests, and behavior: how many functions differ, are the same and were not compared on generated inputs, or `unknown (not analyzed)` when nothing was run. Anything the tool cannot decide is reported as unknown, never as compatible.
+A summary ends the report: public API, effects, authority, contracts and failure (each as compatible, may break callers, unknown), implementation (how many declarations changed their implementation, and how many of those changed nothing else), documentation, tests, and two lines about the runs. `honored:` counts the changed, added and affected functions that honor their contracts on generated inputs, that break one, that break one only as before the change, that state no `ensures`, that stop on a defect, and that were not checked. `behavior:` counts the functions that differ, how many of those differ only where the contract is silent, and the functions that are the same and that were not compared. Without the runs the summary says `behavior: unknown (not analyzed)`. Anything the tool cannot decide is reported as unknown, never as compatible.
 
 == `sol show`
 

@@ -105,3 +105,71 @@ effects { console.write<console> }
 public function widened(amount: Int64, extra: Int64) -> Int64 effects { pure } {
     return amount + extra
 }
+
+/// Rewritten; its postcondition holds before and after.
+public function clamp(amount: Int64) -> Int64
+effects { pure }
+ensures { result >= 0 && result <= 100 }
+{
+    var kept = amount
+    if kept < 0 {
+        kept = 0
+    }
+    if kept > 100 {
+        kept = 100
+    }
+    return kept
+}
+
+/// The new body breaks the postcondition.
+public function discount(price: Int64) -> Int64
+effects { pure }
+requires { price >= 0 && price <= 1000000 }
+ensures { result <= price }
+{
+    return price + price / 10
+}
+
+/// Its text is the same in both versions; `discount`, which it calls, is not.
+public function checkout(price: Int64) -> Int64
+effects { pure }
+requires { price >= 0 && price <= 1000000 }
+{
+    return discount(price) + 1
+}
+
+/// Both versions satisfy the postcondition and return different values.
+public function rounded(amount: Int64) -> Int64
+effects { pure }
+requires { amount >= 0 && amount <= 1000000 }
+ensures { result >= 0 }
+{
+    return (amount + 5) / 10 * 10
+}
+
+/// The postcondition does not hold when part exceeds whole, in either version.
+public function ratio(part: Int64, whole: Int64) -> Int64
+effects { pure }
+requires { part >= 0 && part <= 1000000 && whole > 0 }
+ensures { result <= 100 }
+{
+    return 100 * part / whole
+}
+
+/// New, with a postcondition its body keeps.
+public function bonus(hours: Int64) -> Int64
+effects { pure }
+requires { hours >= 0 && hours <= 1000 }
+ensures { result >= hours }
+{
+    return hours + hours / 4
+}
+
+/// New, with a postcondition its body does not keep.
+public function penalty(hours: Int64) -> Int64
+effects { pure }
+requires { hours >= 0 && hours <= 1000 }
+ensures { result > hours }
+{
+    return hours + hours / 4
+}

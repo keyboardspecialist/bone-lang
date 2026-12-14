@@ -8,24 +8,29 @@
 #include <stddef.h>
 
 /*
- * Compares what one function does in two versions of a program by running
- * both on the same generated inputs.
+ * Evidence about a change that comes from running it: whether a function of
+ * the new version of a program honors its contract (sol_behavior_check), and
+ * whether it does what the old version did (sol_behavior_compare), on
+ * generated inputs.
  *
- * Inputs are generated from the parameter types of the old version. Integers
- * and texts are drawn from small values, from the literals of the function
- * and of both programs, so that the boundaries the code tests are likely to
- * be hit, and from the values the input already holds, so that its parts are
- * related. A record, an enum or a distinct value is built field by field,
- * repeats one the input already holds, or is returned by a function of the
- * old program called with generated arguments. An input the old version's
- * `requires` refuses is discarded. Each remaining
- * input is given to both versions and what they do is compared: the value
- * returned and what every `inout` parameter holds at the end, the error a
- * call fails with, or the defect that stops it.
+ * Inputs are generated from the parameter types: of the new version for the
+ * check, of the old version for the comparison. Integers and texts are drawn
+ * from small values, from the literals of the function and of both programs,
+ * so that the boundaries the code tests are likely to be hit, and from the
+ * values the input already holds, so that its parts are related. A record,
+ * an enum or a distinct value is built field by field, repeats one the input
+ * already holds, or is returned by a function of the same program called
+ * with generated arguments. An input the function's `requires` refuses is
+ * discarded.
  *
- * The same generator state is used on every run, so a comparison is
- * repeatable. "Same" means that no generated input told the versions apart,
- * not that they are equivalent.
+ * What a call does is the value returned and what every `inout` parameter
+ * holds at the end, the error the call fails with, or what stops it: a
+ * contract that is checked as the program runs, or a defect no contract
+ * describes.
+ *
+ * The same generator state is used on every run, so a result is repeatable.
+ * "Honored" and "same" mean that no generated input showed otherwise, not
+ * that none can.
  */
 typedef struct SolBehavior SolBehavior;
 
@@ -44,6 +49,15 @@ typedef struct {
        failing or stopping on a defect. */
     size_t returned;
     bool takes_arguments;
+    /* What the new version did on the differing inputs: on how many it
+       stopped on a contract that is checked as it runs, on how many it
+       refused the input (its `requires`, or a refined type the input no
+       longer satisfies), and on how many it stopped on a defect no contract
+       describes. On the rest it returned or failed as its contract allows,
+       so the contract does not tell the two versions apart there. */
+    size_t breaking;
+    size_t refused;
+    size_t stopped;
     /* SOL_BEHAVIOR_NOT_COMPARED: why. */
     char reason[96];
     /* SOL_BEHAVIOR_DIFFERS: an input that told the versions apart and what
@@ -67,5 +81,53 @@ void sol_behavior_close(SolBehavior *behavior);
 bool sol_behavior_compare(SolBehavior *behavior, SolSemanticId old_function,
     SolSemanticId new_function, SolBehaviorResult *result);
 void sol_behavior_result_free(SolBehaviorResult *result);
+
+typedef enum {
+    SOL_BEHAVIOR_NOT_CHECKED,
+    SOL_BEHAVIOR_HONORED,
+    SOL_BEHAVIOR_BROKEN,
+} SolBehaviorCheckVerdict;
+
+typedef struct {
+    SolBehaviorCheckVerdict verdict;
+    /* Generated inputs the function's `requires` admits that it was run on;
+       on how many of them it stopped on a contract that is checked as the
+       program runs (its `ensures` or `fails` clause, a refinement, the
+       `requires` of something it calls); and on how many it stopped on a
+       defect no contract describes, such as an overflow. */
+    size_t inputs;
+    size_t broken;
+    size_t stopped;
+    /* Whether an old version was there to run on the inputs the new one
+       stopped on, and on how many of them it stopped in the same way: those
+       are not the change's doing. */
+    bool compared;
+    size_t broken_before;
+    size_t stopped_before;
+    bool takes_arguments;
+    /* Whether it states an `ensures`: without one, "honored" says only that
+       it did not stop. */
+    bool has_ensures;
+    /* SOL_BEHAVIOR_NOT_CHECKED: why. */
+    char reason[96];
+    /* An input on which it broke a contract, or else one on which it stopped
+       on a defect, and what happened; one on which the old version did not do
+       the same, when there is one. Owned; NULL when there is none. input is
+       also NULL for a function without parameters. */
+    char *input;
+    char *outcome;
+} SolBehaviorCheck;
+
+/*
+ * Runs the top-level function with this identity in the new program on
+ * inputs generated from its parameter types that its `requires` admits, with
+ * every contract checked as it runs. "Honored" means that no generated input
+ * broke a contract, not that none can. old_function is the identity of the
+ * function in the old program, or NULL when it has none to be compared with.
+ * False only when memory runs out.
+ */
+bool sol_behavior_check(SolBehavior *behavior, const SolSemanticId *old_function,
+    SolSemanticId function, SolBehaviorCheck *check);
+void sol_behavior_check_free(SolBehaviorCheck *check);
 
 #endif

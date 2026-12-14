@@ -77,38 +77,57 @@ if(NOT source_lines EQUAL -1)
     message(FATAL_ERROR "--no-source prints source lines:\n${last_report}")
 endif()
 
-# Behavior: functions both versions have are run on generated inputs. The
-# verdicts are checked, and an example only where one input alone tells the
-# versions apart.
+# Contracts and behavior on generated inputs. A changed or added function is
+# run in the new version against its contract, and functions both versions
+# have are run in both. The verdicts are checked, and an example only where
+# one input alone tells the versions apart.
 set(behavior_old "${FIXTURE_DIR}/behavior/old")
 set(behavior_new "${FIXTURE_DIR}/behavior/new")
 run_sol(behavior diff --no-source "${behavior_old}" "${behavior_new}")
 if(NOT behavior_result EQUAL 0 OR NOT behavior_error STREQUAL "")
     message(FATAL_ERROR "behavior: exit ${behavior_result}\n${behavior_output}${behavior_error}")
 endif()
-set(entry "  \\(public\\)\n    implementation:      changed \\(contract unchanged\\)\n    behavior:            ")
+set(changed "  \\(public\\)\n    implementation:      changed \\(contract unchanged\\)\n")
+# A function without an `ensures` is not said to honor anything.
+set(entry "${changed}    contract check:      no ensures to check \\([^\n]*\\)\n    behavior:            ")
 set(counted "[0-9]+ of [0-9]+ generated inputs\n")
+set(unstated "      of these:          none against a contract: it states no ensures to tell the versions apart\n")
+set(broken "stopped: ensures contract was not satisfied")
 foreach(line
     # A boundary that moved, found with the one input that shows it, and the
     # unchanged function that calls it.
-    "rules::overtime${entry}differs on ${counted}      with:              hours = 40\n      was:               returned 0\n      now:               returned 40\n"
-    "\naffected function       behavior.rules::overtime_pay  \\(public\\)\n    behavior:            differs on ${counted}      with:              hours = 40, rate = "
+    "rules::overtime${entry}differs on ${counted}${unstated}      with:              hours = 40\n      was:               returned 0\n      now:               returned 40\n"
+    "\naffected function       behavior.rules::overtime_pay  \\(public\\)\n    contract check:      no ensures to check \\(ran on 200 generated inputs\\)\n    behavior:            differs on ${counted}${unstated}      with:              hours = 40, rate = "
     # Rewrites that change nothing, one of them under a precondition.
     "rules::total${entry}same on 200 generated inputs\n"
-    "rules::half${entry}same on 200 generated inputs\n"
+    "rules::half${changed}    contract check:      no ensures to check \\(ran on 200 generated inputs\\)\n    behavior:            same on 200 generated inputs\n"
     # No parameters: the one call there is.
-    "rules::limit${entry}differs \\(it takes no arguments\\)\n      was:               returned 10\n      now:               returned 12\n"
+    "rules::limit${changed}    contract check:      no ensures to check \\(ran once; it takes no arguments\\)\n    behavior:            differs \\(it takes no arguments\\)\n${unstated}      was:               returned 10\n      now:               returned 12\n"
     # What an `inout` argument holds at the end is part of the outcome.
-    "rules::take${entry}differs on ${counted}      with:              shelf = [^\n]*\n      was:               returned [0-9]+; shelf = Shelf [^\n]*\n      now:               returned [0-9]+; shelf = Shelf "
+    "rules::take${entry}differs on ${counted}      of these:[^\n]*\n      with:              shelf = [^\n]*\n      was:               returned [0-9]+; shelf = Shelf [^\n]*\n      now:               returned [0-9]+; shelf = Shelf "
     # The error a call fails with.
-    "rules::parse${entry}differs on ${counted}      with:              text = \"\"\n      was:               failed with ParseError.not_a_number\\(\"\"\\)\n      now:               failed with ParseError.empty\n"
+    "rules::parse${entry}differs on ${counted}${unstated}      with:              text = \"\"\n      was:               failed with ParseError.not_a_number\\(\"\"\\)\n      now:               failed with ParseError.empty\n"
     # A refined parameter only takes values that satisfy its predicate.
-    "rules::scale${entry}differs on ${counted}      with:              share = Percent\\((100|[0-9][0-9]?)\\), amount = "
-    # What cannot be compared says why.
-    "rules::announce${entry}not compared \\(takes a capability\\)\n"
-    "rules::particular${entry}not compared \\(no generated input satisfied its requires\\)\n"
-    "    implementation:      also changed\n    behavior:            not compared \\(its signature changed\\)\n"
-    "\n  behavior:        6 functions differ, 2 same on generated inputs, 3 not compared\n$")
+    "rules::scale${entry}differs on ${counted}${unstated}      with:              share = Percent\\((100|[0-9][0-9]?)\\), amount = "
+    # What cannot be run says why.
+    "rules::announce${changed}    contract check:      not run \\(takes a capability\\)\n    behavior:            not compared \\(takes a capability\\)\n"
+    "rules::particular${changed}    contract check:      not run \\(no generated input satisfied its requires\\)\n    behavior:            not compared \\(no generated input satisfied its requires\\)\n"
+    # A changed signature is checked against its contract and not compared.
+    "    implementation:      also changed\n    contract check:      no ensures to check \\(ran on 200 generated inputs\\)\n    behavior:            not compared \\(its signature changed\\)\n"
+    # A rewrite that keeps its postcondition and its behavior.
+    "rules::clamp${changed}    contract honored:    on 200 generated inputs\n    behavior:            same on 200 generated inputs\n"
+    # A body that breaks its postcondition, and the unchanged caller it stops.
+    "rules::discount${changed}    contract broken:     on ${counted}      with:              price = [0-9]+\n      result:            ${broken}\n    behavior:            differs on ${counted}      of these:          [0-9]+ break a contract\n"
+    "\naffected function       behavior.rules::checkout  \\(public\\)\n    contract broken:     on ${counted}      with:              price = [0-9]+\n      result:            ${broken} \\(in discount\\)\n    behavior:            differs on "
+    # A difference the postcondition allows: the contract does not tell the
+    # versions apart.
+    "rules::rounded${changed}    contract honored:    on 200 generated inputs\n    behavior:            differs on ${counted}      of these:          all allowed by the contract, which is silent on the difference\n"
+    # A postcondition the old version broke on the same inputs.
+    "rules::ratio${changed}    contract broken:     on [0-9]+ of 200 generated inputs, as before the change\n      with:              part = [0-9]+, whole = [0-9]+\n      result:            ${broken}\n    behavior:            same on 200 generated inputs, [0-9]+ of which returned\n"
+    # Added functions have nothing to be compared with and a contract to keep.
+    "\nadded    function       behavior.rules::bonus  \\(public\\)\n    contract honored:    on 200 generated inputs\n"
+    "\nadded    function       behavior.rules::penalty  \\(public\\)\n    contract broken:     on ${counted}      with:              hours = [0-9]+\n      result:            ${broken}\n"
+    "\n  honored:         3 functions honor their contracts on generated inputs, 3 break one, 1 breaks one as before, 7 state no ensures, [^\n]*2 not checked\n  behavior:        9 functions differ \\(6 only where the contract is silent\\), 4 same on generated inputs, 3 not compared\n$")
     if(NOT behavior_output MATCHES "${line}")
         message(FATAL_ERROR "behavior report lacks: ${line}\n${behavior_output}")
     endif()
@@ -118,15 +137,38 @@ if(NOT behavior_again_output STREQUAL behavior_output)
     message(FATAL_ERROR "the comparison of behavior is not deterministic")
 endif()
 run_sol(behavior_off diff --no-behavior --no-source "${behavior_old}" "${behavior_new}")
-if(NOT behavior_off_result EQUAL 0 OR behavior_off_output MATCHES "\n    behavior:"
+if(NOT behavior_off_result EQUAL 0 OR behavior_off_output MATCHES "\n    (behavior|contract [a-z]+):"
+    OR behavior_off_output MATCHES "\n  honored:"
     OR NOT behavior_off_output MATCHES "\n  behavior:        unknown \\(not analyzed\\)\n$")
-    message(FATAL_ERROR "--no-behavior still compares behavior:\n${behavior_off_output}")
+    message(FATAL_ERROR "--no-behavior still runs the functions:\n${behavior_off_output}")
 endif()
-# The main fixture with everything on: source lines and behavior together.
+# Source is shown where the evidence leaves a question: not for a changed body
+# that was seen to behave as before without newly breaking a contract.
+set(withheld "    source:              not shown: the behavior is the same and no contract newly broken \\(--source shows it\\)\n")
+run_sol(needed diff "${behavior_old}" "${behavior_new}")
+foreach(line
+    "rules::clamp${changed}    contract honored:[^\n]*\n    behavior:            same[^\n]*\n${withheld}"
+    "rules::ratio${changed}    contract broken:[^\n]*\n      with:[^\n]*\n      result:[^\n]*\n    behavior:            same[^\n]*\n${withheld}"
+    "rules::discount${changed}    contract broken:[^\n]*\n      with:[^\n]*\n      result:[^\n]*\n    behavior:[^\n]*\n      of these:[^\n]*\n      with:[^\n]*\n      was:[^\n]*\n      now:[^\n]*\n    source:\n"
+    "rules::rounded${changed}    contract honored:[^\n]*\n    behavior:            differs[^\n]*\n      of these:[^\n]*\n      with:[^\n]*\n      was:[^\n]*\n      now:[^\n]*\n    source:\n"
+    "\nadded    function       behavior.rules::bonus  \\(public\\)\n    contract honored:[^\n]*\n    source:\n    \\+ ")
+    if(NOT needed_result EQUAL 0 OR NOT needed_output MATCHES "${line}")
+        message(FATAL_ERROR "report with source where needed lacks: ${line}\n${needed_output}")
+    endif()
+endforeach()
+run_sol(all_source diff --source "${behavior_old}" "${behavior_new}")
+if(NOT all_source_result EQUAL 0 OR all_source_output MATCHES "not shown"
+    OR NOT all_source_output MATCHES "rules::clamp${changed}    contract honored:[^\n]*\n    behavior:            same[^\n]*\n    source:\n")
+    message(FATAL_ERROR "--source leaves source out:\n${all_source_output}")
+endif()
+# The main fixture with everything on. One of its functions drops a `requires`
+# and keeps an `ensures` its body only met under it: the versions do the same
+# on every input the old one took, and the new contract is broken.
 run_sol(everything diff "${old}" "${new}")
 if(NOT everything_result EQUAL 0 OR NOT everything_error STREQUAL ""
     OR NOT everything_output MATCHES "\n    behavior:            [^\n]*\n    source:\n"
-    OR NOT everything_output MATCHES "\n  behavior:        [0-9]+ functions? differs?, ")
+    OR NOT everything_output MATCHES "api::stronger  \\(public\\)\n    requires removed:    a > 0\n[^\n]*\n[^\n]*\n    contract broken:     on [0-9]+ of 200 generated inputs\n      with:              a = (0|-[0-9]+)\n      result:            ${broken}\n    behavior:            same on 200 generated inputs\n"
+    OR NOT everything_output MATCHES "\n  behavior:        [0-9]+ functions? differs? ")
     message(FATAL_ERROR "full report with behavior: exit ${everything_result}\n${everything_output}${everything_error}")
 endif()
 

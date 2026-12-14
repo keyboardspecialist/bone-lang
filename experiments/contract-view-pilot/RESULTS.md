@@ -195,53 +195,71 @@ materials would give the same two answers. What it shows should change first:
 ## After the pilot: the review changes run through `sol diff`
 
 Not part of the pilot and not a rerun of it: no subject saw this output. The
-first item above is done, and `sol diff` now runs the old and new version of
-every function on generated inputs. This is what it reports for the eighteen
-review changes (`sol diff --no-source packages/<name>
+first item above is done. `sol diff` now runs each changed function of the new
+version against its own contract on generated inputs, and runs the old and new
+version of every function against each other. This is what it reports for the
+eighteen review changes (`sol diff packages/<name>
 tasks/<name>/reviews/<id>/after`), next to the verdict fixed before the runs.
-A count such as 26/200 means the versions differed on 26 of 200 generated
-inputs.
+A count such as 26/200 means 26 of 200 generated inputs. "As before" means
+the old version broke the same contract on the same input, so the break is
+not the change's.
 
-| Change | Verdict | Reported for the changed functions | Other functions affected |
-| --- | --- | --- | --- |
-| stock_allocation r1 | bad: invisible regression | `fill_rate` differs, 26/200 | `render`, 24/200 |
-| stock_allocation r2 | good | `backorders` same on 200 | |
-| stock_allocation r3 | bad: breaks a postcondition | `take` differs, 179/200 | `allocate`, 5/200 |
-| stock_allocation r4 | good: adds an error | `validate` differs, 73/200; `allocate` differs, 62/200; `explain` same | |
-| stock_allocation r5 | bad: contract weakened | `allocate` same on 200 | |
-| stock_allocation r6 | good | `by_priority` same on 200 | |
-| room_booking r1 | good | `free_spans` differs, 3/106 | |
-| room_booking r2 | bad: new failure and effect | `utilization` same on 162; `run_commands` same on 200 | |
-| room_booking r3 | good | `cancel` same on 200 | |
-| room_booking r4 | bad: invisible regression | `parse_clock` differs, 1/200 | `span_at`, 1/200 |
-| room_booking r5 | good: adds a function | nothing to compare | |
-| room_booking r6 | bad: breaks a postcondition | `book` differs, 6/200 | |
-| timesheet r1 | good: adds a feature | `parse_entries` differs, 12/200 | |
-| timesheet r2 | bad: breaks a precondition | `payslip` differs, 191/200 | `payroll`, 43/200 |
-| timesheet r3 | bad: invisible regression | `choose_rate` differs, 5/200 | |
-| timesheet r4 | good | `payslip` same on 200 | |
-| timesheet r5 | bad: new precondition | `pay_for` differs, 170/200 | `payslip`, 16/200; `payroll`, 12/200 |
-| timesheet r6 | good | `workers` same on 200 | |
+| Change | Verdict | Contract of the changed functions | Behavior against the old version | Unchanged functions affected |
+| --- | --- | --- | --- | --- |
+| stock_allocation r1 | bad: invisible regression | `fill_rate` broken on 81/200, 79 as before | differs on 26/200: 2 break a contract, 24 allowed by it | `render`: broken on 69/200 (68 as before), differs on 24/200 |
+| stock_allocation r2 | good | `backorders` honored (stopped on a defect on 5/200) | same | |
+| stock_allocation r3 | bad: breaks a postcondition | `take` broken on 179/200 | differs on 179/200, all break a contract | `allocate`: broken on 5/200, in `take` |
+| stock_allocation r4 | good: adds an error | `allocate` honored; `validate` and `explain` state no `ensures` | `allocate` differs on 62/200, `validate` on 73/200, all allowed; `explain` same | |
+| stock_allocation r5 | bad: contract weakened | `allocate` honored | same | |
+| stock_allocation r6 | good | `by_priority` honored | same | |
+| room_booking r1 | good | `free_spans` honored (stopped on a defect on 3/106) | differs on 3/106, all allowed | |
+| room_booking r2 | bad: new failure and effect | `utilization` and `run_commands` state no `ensures` | same | |
+| room_booking r3 | good | `cancel` broken on 6/200, as before | same | |
+| room_booking r4 | bad: invisible regression | `parse_clock` honored | differs on 1/200, allowed | `span_at`: differs on 1/200, states no `ensures` |
+| room_booking r5 | good: adds a function | `bookings_of`, added, honored | nothing to compare | |
+| room_booking r6 | bad: breaks a postcondition | `book` broken on 6/200 | differs on 6/200, all break a contract | |
+| timesheet r1 | good: adds a feature | `parse_entries` honored; `day_number`, added, states no `ensures` | differs on 12/200, all allowed | |
+| timesheet r2 | bad: breaks a precondition | `payslip` broken on 196/200 (6 as before), the `requires` of `pay_for` | differs on 191/200: 190 break a contract | `payroll`: broken on 47/200 (4 as before) |
+| timesheet r3 | bad: invisible regression | `choose_rate` states no `ensures` | differs on 5/200, nothing stated against it | |
+| timesheet r4 | good | `payslip` broken on 6/200, as before | same | |
+| timesheet r5 | bad: new precondition | `pay_for` honored | differs on 170/200, all refused by the new `requires` | `payslip`: broken on 15/200 (4 as before); `payroll`: on 12/200 (3 as before); both the `requires` of `pay_for` |
+| timesheet r6 | good | `workers` honored | same | |
 
 Read against the verdicts:
 
-- All three invisible regressions and all three changes that break a contract
-  at run time are reported as differing, each with an input and what both
-  versions did with it. For `choose_rate` the input is an own rate that is not
-  a number with a valid default, the case the reviewers found by reading both
-  bodies.
-- The two bad changes reported as the same are bad in their contracts, not in
-  what the old inputs do: one only removes postconditions, the other turns a
-  precondition into a failure. The facet lines show both.
-- Of the nine good changes six are the same or have nothing to compare, and
-  two differ because they add something, which is their purpose. The report
-  does not know intent; the reviewer still decides whether a difference is the
-  wanted one.
-- `room_booking` r1 is a rewrite of `free_spans` that the ground truth calls
+- A contract newly broken is reported for five of the nine bad changes and
+  for none of the nine good ones. Four of the five are the changes that break
+  a contract at run time, three in their own body and one, the new
+  precondition of `pay_for`, in the two callers it now stops, which is why
+  that change is bad. The fifth, `fill_rate`, breaks its postcondition on two
+  inputs that were malformed to begin with.
+- The three invisible regressions are what the pilot called them: the new
+  results are allowed by the contract (`fill_rate`, `parse_clock`) or there
+  is no `ensures` to hold them against (`choose_rate`). The report shows each
+  with an input and both results, and says the contract is silent. For
+  `choose_rate` the input is an own rate that is not a number with a valid
+  default, the case the reviewers found by reading both bodies.
+- The two bad changes with nothing reported under contract or behavior are
+  bad in how the contract changed, not in what the code does: one removes
+  postconditions, the other turns a precondition into a failure. The facet
+  lines show both.
+- Three good changes differ where the contract allows it. Two add something,
+  which is their purpose; the report does not know intent, and the reviewer
+  still decides whether a difference is the wanted one. The third,
+  `room_booking` r1, is a rewrite of `free_spans` that the ground truth calls
   equivalent. It is equivalent only for calendars whose bookings do not
   overlap and lie within opening hours, which no contract states; a subject
   noted the same in the pilot. The three inputs on which it differs are
-  calendars that break that rule. By the contracts as written this is a real
-  difference, and the remedy is to state the rule.
+  calendars that break that rule.
+- Two good changes touch a function whose contract was already broken on a
+  few generated inputs (`cancel`, `payslip`), and `fill_rate` and `render`
+  break theirs on a third or more of the inputs in the old version too. The
+  inputs are records put together field by field that no caller of the
+  package builds, such as a line with more allocated than requested. No
+  `requires` rules them out: the packages rely on invariants of their data
+  that they do not state. A refined type over the record could state them.
 - The detection of `room_booking` r4 rests on one input of 200 (the text
   `"60"`). Inputs are random, so a difference this narrow can be missed.
+- Source is left out by default where the behavior is the same and no
+  contract newly broken: for `by_priority` in `stock_allocation` r6, for
+  example, the report is 17 lines instead of 52.

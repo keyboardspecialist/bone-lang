@@ -30,7 +30,7 @@ static void sol_print_usage(FILE *stream) {
         "usage: sol check [--diagnostic-format=human|json] <file.sol|package-directory>\n"
         "       sol inspect <file.sol|package-directory>\n"
         "       sol contracts [--all] [--stats] [--targets] [--diagnostic-format=human|json] <file.sol|package-directory>\n"
-        "       sol diff [--no-source] [--no-behavior] <old-file.sol|old-package> <new-file.sol|new-package>\n"
+        "       sol diff [--source|--no-source] [--no-behavior] <old-file.sol|old-package> <new-file.sol|new-package>\n"
         "       sol show <file.sol|package-directory> <target>\n"
         "       sol patch [--dry-run] <file.sol|package-directory> <patch-file|->\n"
         "       sol merge [--dry-run] <base> <ours> <theirs> -o <output-directory>\n"
@@ -1478,13 +1478,13 @@ static SolCompilationSession *sol_compile_checked(const char *path, const char *
     return NULL;
 }
 
-static int sol_diff_command(const char *old_path, const char *new_path, bool show_source,
-    bool compare_behavior) {
+static int sol_diff_command(const char *old_path, const char *new_path,
+    SolContractDiffSource source, bool compare_behavior) {
     SolCompilationSession *old_session = sol_compile_checked(old_path, "old");
     SolCompilationSession *new_session = sol_compile_checked(new_path, "new");
     int result = 1;
     if (old_session != NULL && new_session != NULL) {
-        if (sol_compilation_contract_diff_render(stdout, old_session, new_session, show_source,
+        if (sol_compilation_contract_diff_render(stdout, old_session, new_session, source,
             compare_behavior)) result = 0;
         else fputs("sol: cannot construct contract delta\n", stderr);
     }
@@ -1863,21 +1863,22 @@ static int sol_main(int argc, char **argv) {
     }
 
     if (strcmp(argv[1], "diff") == 0) {
-        bool show_source = true;
+        SolContractDiffSource source = SOL_DIFF_SOURCE_WHERE_NEEDED;
         bool compare_behavior = true;
         int first = 2;
         for (; first < argc; ++first) {
-            if (strcmp(argv[first], "--no-source") == 0) show_source = false;
+            if (strcmp(argv[first], "--no-source") == 0) source = SOL_DIFF_SOURCE_NONE;
+            else if (strcmp(argv[first], "--source") == 0) source = SOL_DIFF_SOURCE_ALL;
             else if (strcmp(argv[first], "--no-behavior") == 0) compare_behavior = false;
             else break;
         }
         if (argc != first + 2 || (argv[first][0] == '-' && argv[first][1] != '\0')
             || argv[first + 1][0] == '-') {
-            fputs("sol: diff accepts --no-source, --no-behavior and exactly an old and a new "
+            fputs("sol: diff accepts --source, --no-source, --no-behavior and exactly an old and a new "
                 "source file or package directory\n", stderr);
             return 2;
         }
-        return sol_diff_command(argv[first], argv[first + 1], show_source, compare_behavior);
+        return sol_diff_command(argv[first], argv[first + 1], source, compare_behavior);
     }
 
     if (strcmp(argv[1], "show") == 0) {

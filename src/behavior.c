@@ -41,12 +41,14 @@ struct SolBehavior {
     const char *texts[SOL_BEHAVIOR_POOL];
     size_t text_count;
     /* For each definition of the old program the one with the same identity
-       in the new program, SOL_IR_NONE, or SOL_BEHAVIOR_UNMAPPED. */
-    SolIrDefinitionId *definitions;
-    /* Functions of the old program that return a record, an enum or a
-       distinct type: a value of such a type can be had by calling one. */
-    struct Factory *factories;
-    size_t factory_count;
+       in the new program, SOL_IR_NONE, or SOL_BEHAVIOR_UNMAPPED; and the same
+       for each definition of the new program. */
+    SolIrDefinitionId *definitions[2];
+    /* Functions of the old program, and of the new one, that return a
+       record, an enum or a distinct type: a value of such a type can be had
+       by calling one. */
+    struct Factory *factories[2];
+    size_t factory_counts[2];
     SolInterpreterRequest budget;
 };
 
@@ -165,6 +167,9 @@ typedef struct {
     SolBehavior *behavior;
     const SolValidatedIr *program;
     const SolIr *ir;
+    /* The functions of that program values can be had from. */
+    struct Factory *factories;
+    size_t factory_count;
     Random random;
     size_t nodes;
     /* The literals of the function under comparison, in both versions. */
@@ -324,7 +329,10 @@ static bool generate_text(Generator *generator, bool smallest, SolInterpreterVal
     } else if (choice < 55) {
         /* A number as text, sometimes written unusually. */
         static const char *const forms[] = {"%lld", "%lld", "%lld", "0%lld", "+%lld", " %lld"};
-        int written = snprintf(built, sizeof(built), forms[random_below(random, 6)],
+        /* One draw per statement: the order in which the arguments of a call
+           are evaluated is not fixed, and the inputs must not depend on it. */
+        const char *form = forms[random_below(random, 6)];
+        int written = snprintf(built, sizeof(built), form,
             (long long)generate_integer(generator, false));
         bytes = built;
         length = written < 0 ? 0 : (size_t)written;
@@ -367,8 +375,8 @@ static bool generate_by_call(Generator *generator, SolIrDefinitionId definition,
     if (generator->factory_depth >= SOL_BEHAVIOR_FACTORY_DEPTH) return false;
     Factory *candidates[16];
     size_t count = 0;
-    for (size_t index = 0; index < behavior->factory_count && count < 16; ++index) {
-        Factory *factory = &behavior->factories[index];
+    for (size_t index = 0; index < generator->factory_count && count < 16; ++index) {
+        Factory *factory = &generator->factories[index];
         if (factory->result == definition && !factory->unusable) candidates[count++] = factory;
     }
     if (count == 0) return false;
@@ -690,13 +698,16 @@ static bool same_identity(SolSemanticId left, SolSemanticId right) {
     return left.high == right.high && left.low == right.low;
 }
 
-static SolIrDefinitionId new_definition(SolBehavior *behavior, SolIrDefinitionId old_id) {
-    const SolIr *old_ir = &behavior->old_program->ir;
-    const SolIr *new_ir = &behavior->new_program->ir;
+/* The definition of the other program that has the identity and the name of
+   this one: of the new program for one of the old, or, with to_old, of the
+   old program for one of the new. */
+static SolIrDefinitionId new_definition(SolBehavior *behavior, bool to_old,
+    SolIrDefinitionId old_id) {
+    const SolIr *old_ir = to_old ? &behavior->new_program->ir : &behavior->old_program->ir;
+    const SolIr *new_ir = to_old ? &behavior->old_program->ir : &behavior->new_program->ir;
+    SolIrDefinitionId *known = behavior->definitions[to_old ? 1 : 0];
     if (old_id >= old_ir->definition_count) return SOL_IR_NONE;
-    if (behavior->definitions[old_id] != SOL_BEHAVIOR_UNMAPPED) {
-        return behavior->definitions[old_id];
-    }
+    if (known[old_id] != SOL_BEHAVIOR_UNMAPPED) return known[old_id];
     const SolIrDefinition *old_definition = &old_ir->definitions[old_id];
     SolIrDefinitionId found = SOL_IR_NONE;
     for (size_t index = 0; found == SOL_IR_NONE && index < new_ir->definition_count; ++index) {
@@ -705,12 +716,15 @@ static SolIrDefinitionId new_definition(SolBehavior *behavior, SolIrDefinitionId
             && candidate->name != NULL && old_definition->name != NULL
             && strcmp(candidate->name, old_definition->name) == 0) found = index;
     }
-    behavior->definitions[old_id] = found;
+    known[old_id] = found;
     return found;
 }
 
 typedef struct {
     SolBehavior *behavior;
+    /* The value is one of the new program and is wanted in the old one. In
+       what follows "old" is then the new program and "new" the old one. */
+    bool to_old;
     /* The refined type of the new program a value no longer satisfies. */
     const char *invalid;
     /* The value has no counterpart: a type it is built from changed shape. */
@@ -755,8 +769,11 @@ static bool same_fields(const SolIr *old_ir, SolIrSlice old_fields, const SolIr 
 static bool translate(Translation *translation, const SolInterpreterValue *source,
     SolInterpreterValue *target) {
     SolBehavior *behavior = translation->behavior;
-    const SolIr *old_ir = &behavior->old_program->ir;
-    const SolIr *new_ir = &behavior->new_program->ir;
+    const SolValidatedIr *new_program = translation->to_old ? behavior->old_program
+        : behavior->new_program;
+    const SolIr *old_ir = translation->to_old ? &behavior->new_program->ir
+        : &behavior->old_program->ir;
+    const SolIr *new_ir = &new_program->ir;
     switch (source->kind) {
         case SOL_INTERPRETER_VALUE_INT64:
         case SOL_INTERPRETER_VALUE_BOOL:
@@ -776,7 +793,7 @@ static bool translate(Translation *translation, const SolInterpreterValue *sourc
         case SOL_INTERPRETER_VALUE_RECORD:
         case SOL_INTERPRETER_VALUE_ENUM: {
             SolIrDefinitionId old_id = source->as.aggregate.definition;
-            SolIrDefinitionId new_id = new_definition(behavior, old_id);
+            SolIrDefinitionId new_id = new_definition(behavior, translation->to_old, old_id);
             translation->changed = true;
             if (new_id == SOL_IR_NONE) return false;
             const SolIrDefinition *was = &old_ir->definitions[old_id];
@@ -807,7 +824,7 @@ static bool translate(Translation *translation, const SolInterpreterValue *sourc
             return translate_fields(translation, source, target);
         }
         case SOL_INTERPRETER_VALUE_DISTINCT: {
-            SolIrDefinitionId new_id = new_definition(behavior,
+            SolIrDefinitionId new_id = new_definition(behavior, translation->to_old,
                 source->as.distinct.definition);
             if (new_id == SOL_IR_NONE
                 || (new_ir->definitions[new_id].kind != SOL_IR_DEFINITION_DISTINCT
@@ -827,7 +844,7 @@ static bool translate(Translation *translation, const SolInterpreterValue *sourc
             if (!translate(translation, source->as.distinct.value, inside)) return false;
             if (new_ir->definitions[new_id].kind == SOL_IR_DEFINITION_REFINED) {
                 SolInterpreterResult check;
-                bool holds = sol_validated_ir_refinement_holds(behavior->new_program, new_id,
+                bool holds = sol_validated_ir_refinement_holds(new_program, new_id,
                     inside, &behavior->budget, &check);
                 bool violated = check.diagnostic.code == SOL_INTERPRETER_REFINEMENT_VIOLATION;
                 sol_interpreter_result_free(&check);
@@ -944,6 +961,12 @@ typedef enum {
 typedef struct {
     OutcomeKind kind;
     bool returned;
+    /* It stopped on a contract that is checked as the program runs: an
+       `ensures`, a `fails` clause, a refinement, or the `requires` of
+       something it called. */
+    bool broke_contract;
+    /* It stopped on a defect no contract describes, such as an overflow. */
+    bool defect;
     Text text;
 } Outcome;
 
@@ -953,6 +976,24 @@ typedef struct {
     SolIrTypeId type_arguments[SOL_BEHAVIOR_TYPE_ARGUMENTS];
     size_t type_argument_count;
 } Function;
+
+/* Names the function a contract was broken in, when it is not the one that
+   was called: " (in take)". */
+static void text_append_place(Text *text, const SolIr *ir, SolSpan span,
+    SolIrCallableId called) {
+    size_t own = ir->definition_count - (ir->prelude_definition_count <= ir->definition_count
+        ? ir->prelude_definition_count : ir->definition_count);
+    for (size_t index = 0; index < own; ++index) {
+        const SolIrDefinition *definition = &ir->definitions[index];
+        if (definition->kind != SOL_IR_DEFINITION_FUNCTION || definition->name == NULL
+            || span.start < definition->span.start || span.end > definition->span.end) continue;
+        if (index == ir->callables[called].owner) return;
+        text_append_string(text, " (in ");
+        text_append_string(text, definition->name);
+        text_append_string(text, ")");
+        return;
+    }
+}
 
 static void run(SolBehavior *behavior, const Function *function,
     const SolInterpreterValue *arguments, SolInterpreterValue *writebacks, Outcome *outcome) {
@@ -1015,7 +1056,17 @@ static void run(SolBehavior *behavior, const Function *function,
                     break;
                 }
                 /* fall through */
+            case SOL_INTERPRETER_REQUIRE_FALLBACK_RETURNED:
+            case SOL_INTERPRETER_ENSURE_VIOLATION:
+            case SOL_INTERPRETER_FAILS_VIOLATION:
+            case SOL_INTERPRETER_REFINEMENT_VIOLATION:
+                outcome->broke_contract = true;
+                text_append_string(text, "stopped: ");
+                text_append_string(text, result.diagnostic.message);
+                text_append_place(text, ir, result.diagnostic.span, function->callable);
+                break;
             default:
+                outcome->defect = true;
                 text_append_string(text, "stopped: ");
                 text_append_string(text, result.diagnostic.message);
                 break;
@@ -1115,6 +1166,8 @@ bool sol_behavior_compare(SolBehavior *behavior, SolSemanticId old_function,
         .behavior = behavior,
         .program = behavior->old_program,
         .ir = old_ir,
+        .factories = behavior->factories[0],
+        .factory_count = behavior->factory_counts[0],
         .local = &local,
         .random = {old_function.high ^ (old_function.low * UINT64_C(0x9E3779B97F4A7C15))},
     };
@@ -1186,6 +1239,9 @@ bool sol_behavior_compare(SolBehavior *behavior, SolSemanticId old_function,
         if (old_outcome.returned) ++result->returned;
         if (strcmp(old_outcome.text.bytes, new_outcome.text.bytes) != 0) {
             ++result->differing;
+            if (new_outcome.broke_contract) ++result->breaking;
+            else if (new_outcome.kind == OUTCOME_REFUSED || !carried) ++result->refused;
+            else if (new_outcome.defect) ++result->stopped;
             /* The example shown is one where both versions returned, when
                there is one, and among those the shortest input. */
             size_t abnormal = (old_outcome.returned ? 0u : 1u) + (new_outcome.returned ? 0u : 1u);
@@ -1215,9 +1271,7 @@ bool sol_behavior_compare(SolBehavior *behavior, SolSemanticId old_function,
     }
     if (stopped != NULL) {
         sol_behavior_result_free(result);
-        result->inputs = 0;
-        result->differing = 0;
-        result->returned = 0;
+        memset(result, 0, sizeof(*result));
         not_compared(result, stopped);
     } else if (result->inputs == 0) {
         not_compared(result, refused != 0 ? "no generated input satisfied its requires"
@@ -1227,6 +1281,196 @@ bool sol_behavior_compare(SolBehavior *behavior, SolSemanticId old_function,
         result->verdict = result->differing != 0 ? SOL_BEHAVIOR_DIFFERS : SOL_BEHAVIOR_SAME;
     }
     return true;
+}
+
+static void not_checked(SolBehaviorCheck *check, const char *reason) {
+    check->verdict = SOL_BEHAVIOR_NOT_CHECKED;
+    snprintf(check->reason, sizeof(check->reason), "%s", reason);
+}
+
+bool sol_behavior_check(SolBehavior *behavior, const SolSemanticId *old_identity,
+    SolSemanticId function_identity, SolBehaviorCheck *check) {
+    memset(check, 0, sizeof(*check));
+    const SolIr *ir = &behavior->new_program->ir;
+    SolIrDefinitionId definition = function_with_identity(ir, function_identity);
+    if (definition == SOL_IR_NONE) {
+        not_checked(check, "is not a function");
+        return true;
+    }
+    Function function;
+    const char *obstacle = function_prepare(&function, behavior->new_program, definition);
+    if (obstacle != NULL) {
+        not_checked(check, obstacle);
+        return true;
+    }
+    for (size_t index = 0; index < ir->obligation_count; ++index) {
+        const SolIrObligation *obligation = &ir->obligations[index];
+        if (obligation->kind == SOL_CONTRACT_ENSURES
+            && obligation->owner_kind == SOL_CONTRACT_OWNER_ITEM
+            && obligation->owner == definition) check->has_ensures = true;
+    }
+    const SolIrCallable *callable = &ir->callables[function.callable];
+    size_t count = callable->parameters.count;
+    check->takes_arguments = count != 0;
+    /* The old version, when there is one that takes the same parameters: an
+       input the new version stops on is given to it too, to tell what the
+       change brought from what was there before. */
+    Function was;
+    if (old_identity != NULL) {
+        const SolIr *old_ir = &behavior->old_program->ir;
+        SolIrDefinitionId old_definition = function_with_identity(old_ir, *old_identity);
+        check->compared = old_definition != SOL_IR_NONE
+            && function_prepare(&was, behavior->old_program, old_definition) == NULL
+            && old_ir->callables[was.callable].parameters.count == count
+            && was.type_argument_count == function.type_argument_count;
+    }
+    SolInterpreterValue *values = calloc(3 * (count == 0 ? 1 : count), sizeof(*values));
+    if (values == NULL) return false;
+    SolInterpreterValue *arguments = values;
+    SolInterpreterValue *writebacks = values + count;
+    SolInterpreterValue *translated = values + 2 * count;
+    TypeScope scope = {
+        .offset = callable->generic_parameters.offset,
+        .count = function.type_argument_count,
+    };
+    memcpy(scope.arguments, function.type_arguments, sizeof(scope.arguments));
+    Literals local = {0};
+    collect_local_literals(&local, ir, definition);
+    Generator generator = {
+        .behavior = behavior,
+        .program = behavior->new_program,
+        .ir = ir,
+        .factories = behavior->factories[1],
+        .factory_count = behavior->factory_counts[1],
+        .local = &local,
+        .random = {function_identity.high
+            ^ (function_identity.low * UINT64_C(0x9E3779B97F4A7C15))},
+    };
+    size_t wanted = count == 0 ? 1 : SOL_BEHAVIOR_INPUTS;
+    size_t attempts = count == 0 ? 1 : SOL_BEHAVIOR_ATTEMPTS;
+    size_t refused = 0;
+    size_t unfinished = 0;
+    size_t shortest = SIZE_MAX;
+    unsigned shown = 0;
+    bool complete = true;
+    const char *stopped = NULL;
+    for (size_t attempt = 0; attempt < attempts && check->inputs < wanted
+        && stopped == NULL && complete; ++attempt) {
+        generator.nodes = 0;
+        generator.seen_count = 0;
+        generator.rejected = false;
+        bool generated = true;
+        for (size_t index = 0; generated && index < count; ++index) {
+            generated = generate(&generator, ir->locals[ir->roots[
+                callable->parameters.offset + index]].type, &scope, 0, &arguments[index]);
+        }
+        Outcome outcome = {0};
+        Outcome old_outcome = {0};
+        Text input = {0};
+        bool before = false;
+        unsigned rank = 0;
+        if (!generated) {
+            if (generator.exhausted) complete = false;
+            else if (generator.rejected) ++refused;
+            else stopped = generator.unsupported != NULL ? generator.unsupported
+                : "takes a type that cannot be generated";
+            goto next;
+        }
+        run(behavior, &function, arguments, writebacks, &outcome);
+        if (outcome.kind == OUTCOME_REFUSED) ++refused;
+        if (outcome.kind == OUTCOME_UNFINISHED
+            && ++unfinished >= SOL_BEHAVIOR_UNFINISHED) attempts = attempt;
+        if (outcome.kind == OUTCOME_INVALID) stopped = "could not be run";
+        if (outcome.kind != OUTCOME_OBSERVED) goto next;
+        if (outcome.text.failed || outcome.text.bytes == NULL) {
+            complete = false;
+            goto next;
+        }
+        ++check->inputs;
+        if (!outcome.broke_contract && !outcome.defect) goto next;
+        if (check->compared) {
+            Translation translation = {.behavior = behavior, .to_old = true};
+            bool carried = true;
+            for (size_t index = 0; carried && index < count; ++index) {
+                carried = translate(&translation, &arguments[index], &translated[index]);
+            }
+            if (translation.exhausted) {
+                complete = false;
+                goto next;
+            }
+            if (carried) {
+                run(behavior, &was, translated, writebacks, &old_outcome);
+                before = old_outcome.text.bytes != NULL && !old_outcome.text.failed
+                    && strcmp(old_outcome.text.bytes, outcome.text.bytes) == 0;
+            }
+        }
+        if (outcome.broke_contract) {
+            ++check->broken;
+            if (before) ++check->broken_before;
+        } else {
+            ++check->stopped;
+            if (before) ++check->stopped_before;
+        }
+        /* The example shown is a broken contract rather than a defect, one
+           the change brought rather than one that was there before, and
+           among those the shortest input. */
+        rank = (outcome.broke_contract ? 3u : 1u) + (before ? 0u : 1u);
+        if (rank < shown) goto next;
+        for (size_t index = 0; index < count; ++index) {
+            if (index != 0) text_append_string(&input, ", ");
+            text_append_string(&input, ir->locals[ir->roots[
+                callable->parameters.offset + index]].name);
+            text_append_string(&input, " = ");
+            text_append_value(&input, ir, &arguments[index]);
+        }
+        if (input.failed) {
+            complete = false;
+            goto next;
+        }
+        if (rank > shown || input.length < shortest) {
+            shown = rank;
+            shortest = input.length;
+            sol_behavior_check_free(check);
+            check->input = count == 0 ? NULL : text_shown(&input);
+            check->outcome = text_shown(&outcome.text);
+            if ((count != 0 && check->input == NULL) || check->outcome == NULL) complete = false;
+        }
+    next:
+        free(input.bytes);
+        free(outcome.text.bytes);
+        free(old_outcome.text.bytes);
+        free_values(arguments, count);
+        free_values(translated, count);
+    }
+    free(values);
+    if (!complete) {
+        sol_behavior_check_free(check);
+        return false;
+    }
+    if (stopped != NULL) {
+        sol_behavior_check_free(check);
+        bool has_ensures = check->has_ensures;
+        bool compared = check->compared;
+        memset(check, 0, sizeof(*check));
+        check->has_ensures = has_ensures;
+        check->compared = compared;
+        not_checked(check, stopped);
+    } else if (check->inputs == 0) {
+        not_checked(check, refused != 0 ? "no generated input satisfied its requires"
+            : unfinished != 0 ? "it did not finish on any generated input"
+            : "no input could be generated");
+    } else {
+        check->verdict = check->broken != 0 ? SOL_BEHAVIOR_BROKEN : SOL_BEHAVIOR_HONORED;
+    }
+    return true;
+}
+
+void sol_behavior_check_free(SolBehaviorCheck *check) {
+    if (check == NULL) return;
+    free(check->input);
+    free(check->outcome);
+    check->input = NULL;
+    check->outcome = NULL;
 }
 
 void sol_behavior_result_free(SolBehaviorResult *result) {
@@ -1250,12 +1494,11 @@ static void collect_literals(SolBehavior *behavior, const SolIr *ir) {
    itself that take no type parameter and return a record, an enum or a
    distinct type. One that turns out to need a capability or a function is
    dropped when it is first tried. */
-static bool collect_factories(SolBehavior *behavior) {
-    const SolIr *ir = &behavior->old_program->ir;
+static bool collect_factories(const SolIr *ir, Factory **factories, size_t *factory_count) {
     size_t own = ir->definition_count - (ir->prelude_definition_count <= ir->definition_count
         ? ir->prelude_definition_count : ir->definition_count);
-    behavior->factories = calloc(own == 0 ? 1 : own, sizeof(*behavior->factories));
-    if (behavior->factories == NULL) return false;
+    *factories = calloc(own == 0 ? 1 : own, sizeof(**factories));
+    if (*factories == NULL) return false;
     for (size_t index = 0; index < own; ++index) {
         const SolIrDefinition *definition = &ir->definitions[index];
         if (definition->kind != SOL_IR_DEFINITION_FUNCTION
@@ -1279,7 +1522,7 @@ static bool collect_factories(SolBehavior *behavior) {
                 == SOL_ACCESS_EXCLUSIVE) callable_directly = false;
         }
         if (!callable_directly) continue;
-        behavior->factories[behavior->factory_count++] = (Factory){
+        (*factories)[(*factory_count)++] = (Factory){
             .result = result->definition, .callable = definition->callable,
         };
     }
@@ -1293,22 +1536,26 @@ SolBehavior *sol_behavior_open(const SolValidatedIr *old_program,
     if (behavior == NULL) return NULL;
     behavior->old_program = old_program;
     behavior->new_program = new_program;
-    size_t definitions = old_program->ir.definition_count;
-    behavior->definitions = malloc((definitions == 0 ? 1 : definitions)
-        * sizeof(*behavior->definitions));
-    if (behavior->definitions == NULL) {
-        free(behavior);
-        return NULL;
-    }
-    for (size_t index = 0; index < definitions; ++index) {
-        behavior->definitions[index] = SOL_BEHAVIOR_UNMAPPED;
+    for (size_t side = 0; side < 2; ++side) {
+        size_t definitions = (side == 0 ? old_program : new_program)->ir.definition_count;
+        behavior->definitions[side] = malloc((definitions == 0 ? 1 : definitions)
+            * sizeof(*behavior->definitions[side]));
+        if (behavior->definitions[side] == NULL) {
+            sol_behavior_close(behavior);
+            return NULL;
+        }
+        for (size_t index = 0; index < definitions; ++index) {
+            behavior->definitions[side][index] = SOL_BEHAVIOR_UNMAPPED;
+        }
     }
     /* The old program's literals first: the pools are filled in this order. */
     collect_literals(behavior, &old_program->ir);
     collect_literals(behavior, &new_program->ir);
-    if (!collect_factories(behavior)) {
-        free(behavior->definitions);
-        free(behavior);
+    if (!collect_factories(&old_program->ir, &behavior->factories[0],
+            &behavior->factory_counts[0])
+        || !collect_factories(&new_program->ir, &behavior->factories[1],
+            &behavior->factory_counts[1])) {
+        sol_behavior_close(behavior);
         return NULL;
     }
     behavior->budget = (SolInterpreterRequest){
@@ -1326,7 +1573,9 @@ SolBehavior *sol_behavior_open(const SolValidatedIr *old_program,
 
 void sol_behavior_close(SolBehavior *behavior) {
     if (behavior == NULL) return;
-    free(behavior->definitions);
-    free(behavior->factories);
+    free(behavior->definitions[0]);
+    free(behavior->definitions[1]);
+    free(behavior->factories[0]);
+    free(behavior->factories[1]);
     free(behavior);
 }

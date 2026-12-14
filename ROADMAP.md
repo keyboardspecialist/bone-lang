@@ -382,8 +382,9 @@ stderr). Not yet done: selecting one declaration and its dependencies.
 - Contract-driven testing: generate inputs that satisfy `requires` and check
   `ensures`, as an evidence tier between hand-written tests and proof.
   Boundary values from refinements, shrinking and seeds come after the first
-  version (CON-16). The input generator this needs exists: `sol diff` uses it
-  to compare two versions (`src/behavior.c`).
+  version (CON-16). A first version runs inside `sol diff`, on the functions
+  a change touches (C3, `src/behavior.c`); running it on a whole package and
+  showing the result in the contract view is still to do.
 - Report contracts that say nothing (for example a postcondition that follows
   from the result type alone) and public functions with no postcondition.
 
@@ -394,50 +395,79 @@ identity: declarations added, removed or changed; signature, effect and
 capability changes; contracts strengthened, weakened or changed in a way the
 tool cannot classify. Anything it cannot decide is reported as unknown.
 
-The facet lines cover contracts. For what they do not cover, the report shows
-source: the changed lines of a declaration whose implementation, documentation
-or comments changed, compared line by line within that declaration, and the
-whole source of an added declaration.
+The facet lines say how a contract changed. The rest of an entry answers, in
+this order, whether the new code honors the contract, whether it behaves as
+the old code did, and, only where those leave a question, what the changed
+lines are.
 
-Behavior is compared by running. When any declaration differs, every top-level
-function both versions have with the same signature is run in both on the same
-generated inputs (up to 200, the same on every run), and a changed function is
+Honored: when any declaration differs, each changed or added top-level
+function is run in the new version on generated inputs its `requires` admits
+(up to 200, the same on every run), with every contract checked as it runs.
+The entry says `contract honored on n generated inputs`, `contract broken on
+b of n` with an input and the contract that stopped it (naming the function
+when it is one it calls), or, for a function without `ensures`, that there
+was nothing to check. An input the new version stops on is given to the old
+version too, and what the old version also broke is reported as `as before
+the change`: a hole in the contract, not the work of the change.
+
+Behavior: every top-level function both versions have with the same signature
+is run in both on the same generated inputs, and a changed function is
 reported as `differs`, with an input and what each version did with it, `same
 on n generated inputs`, or `not compared` with the reason; an unchanged
 function that behaves differently because of what it calls is listed as
-`affected`. Inputs come from the parameter types, the literals of the function
-and what it calls, values already in the input, and functions of the old
-version that return the type; inputs outside the old `requires` are dropped.
-"Same" is evidence, not proof. `--no-source` and `--no-behavior` leave these
-out; `sol patch` and `sol merge` print the facet lines and summary alone.
+`affected`. Under a difference the report says what the contract makes of it:
+on how many inputs the new version broke a contract, refused the input or
+stopped on a defect, and on how many it did something its contract allows.
+A difference of the last kind is one the contract is silent on: wanted, or a
+sign of what the contract should state.
 
-On the eighteen review changes of the contract-view pilot, the comparison
-reported a difference with a concrete input for all three regressions that
-neither the contracts nor the visible tests showed, and for all three that
-broke a contract at run time. Of the nine good changes it reported six as the
-same or with nothing to compare, two as different where a feature was added
-on purpose, and one as different on inputs that break an invariant no
-contract states (a calendar with overlapping bookings). The table is in
+Source: the changed lines of a declaration whose implementation,
+documentation or comments changed, and the whole source of an added one. For
+a function whose body is all that changed, they are left out when the
+behavior was the same and no contract newly broken; `--source` shows every
+block, `--no-source` none. `--no-behavior` turns the runs off, and `sol
+patch` and `sol merge` print the facet lines and summary alone.
+
+Inputs come from the parameter types, the literals of the function and what
+it calls, values already in the input, and functions of the same program that
+return the type. All of it is evidence, not proof.
+
+On the eighteen review changes of the contract-view pilot, a newly broken
+contract was reported for five of the nine bad changes and for none of the
+nine good ones: the three whose body breaks a contract, the new precondition
+that stops two callers, and one regression that breaks a postcondition on two
+malformed inputs. The three regressions the pilot called invisible are
+reported as differences the contract is silent on, each with an input; the
+two remaining bad changes are bad in how the contract changed, which the
+facet lines show. Three good changes differ where the contract allows it: two
+add a feature, and one differs only on calendars that break an invariant no
+contract states. Several functions of the pilot packages break their own
+contracts on generated inputs in both versions, because the packages rely on
+invariants of their records that no `requires` states. The table is in
 [the pilot's results](experiments/contract-view-pilot/RESULTS.md).
 
 Limits: a function that takes a capability or a function value is not run;
 methods and tests are not run; inputs are random, not derived from the code's
-branches, so a difference on a rare input can be missed (one of the pilot's
-regressions showed on 1 input of 200); there is no shrinking of the input
-shown beyond preferring the shortest.
+branches, so a broken contract or a difference on a rare input can be missed
+(one of the pilot's regressions showed on 1 input of 200); there is no
+shrinking of the input shown beyond preferring the shortest; "honored" for a
+weak `ensures` says little, and the report does not yet say when an `ensures`
+is weak (C2).
 
-Next: the comparison answers "did the behavior move", which is not the
-reviewer's question. The question is whether the new code honors the new
-contract, and that is the generated check of C2 run on the changed functions
-and on what calls them. The report should then read in this order: how the
-contract changed; whether it is honored (`honored on n generated inputs`, or
-the input that breaks it — today that shows only as a difference whose new
-side stopped on an `ensures`); and last, behavior that moved while the
-contract stayed silent, presented as a gap in the contract to close or accept,
-since a difference the contract allows is not a defect. The pilot had both
-cases: three regressions the contracts let through because none stated the
-property, and one rewrite that differs only on calendars an unstated
-invariant rules out.
+Next:
+
+- No subject has reviewed with this report. The second experiment (C5) is
+  where it is measured.
+- State the invariants of data in the packages measured next. A refined type
+  over a record (`refined Line where self.allocated <= self.requested`) says
+  once what every function otherwise has to repeat in `requires`, and the
+  generator then builds only values that satisfy it. The pilot packages did
+  not, which is why their contracts break on generated records.
+- Run the check on its own, outside a diff (`sol contracts` showing for each
+  function whether its contract held on generated inputs), which is the
+  evidence tier of C2.
+- Give `sol patch` and `sol merge` the same lines for the declarations they
+  touch.
 
 ### C4. Stronger contracts over data — done
 
@@ -468,9 +498,10 @@ What the pilot says to do before measuring again:
 - `sol diff` reports "behavior: unknown" for every changed body, so no change
   to a body can be reviewed from the delta. Done since: the delta shows the
   changed lines of a declaration whose implementation or documentation
-  changed, and the source of an added one, and it runs the old and new
-  versions of every function on generated inputs and reports where they
-  differ (C3).
+  changed, and the source of an added one; it runs each changed function
+  against its contract and the old and new versions of every function
+  against each other on generated inputs; and it shows source only where
+  those leave a question (C3).
 - Target and fingerprint lines are 38% of the `--targets` view. Leave them out
   of the default view and fetch them for the declarations a patch touches.
 - Show each file's `use` lines and the values of constants in the view; let

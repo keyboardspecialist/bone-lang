@@ -19,19 +19,29 @@
  * out; out is then left unchanged apart from its failed flag.
  *
  * options may be NULL, which is the report with neither of these:
- * - show_source: an added declaration is followed by its source, and a
- *   changed one whose implementation, documentation or comments changed by
- *   its changed lines;
- * - behavior, a comparison opened on the programs the two indexes were built
- *   from: when any declaration differs, every function both versions have
- *   with the same signature is run on generated inputs in both. A changed
+ * - source: SOL_DIFF_SOURCE_ALL follows an added declaration by its source,
+ *   and a changed one whose implementation, documentation or comments changed
+ *   by its changed lines. SOL_DIFF_SOURCE_WHERE_NEEDED leaves out the changed
+ *   lines of a function when all that the facet lines do not spell out is its
+ *   body, and the body was seen to honor its contract and to behave as the
+ *   old one did; without behavior it is the same as SOL_DIFF_SOURCE_ALL;
+ * - behavior, opened on the programs the two indexes were built from: when
+ *   any declaration differs, a changed or added function is run in the new
+ *   version on generated inputs with its contracts checked (`contract
+ *   honored:` or `contract broken:`), and every function both versions have
+ *   with the same signature is run in both on the same inputs. A changed
  *   function gets a `behavior:` line, a function whose text is unchanged is
  *   reported, as `affected`, only when it was seen to behave differently, and
- *   the summary counts the functions that differ, are the same and could not
- *   be compared.
+ *   the summary counts both.
  */
+typedef enum {
+    SOL_DIFF_SOURCE_NONE,
+    SOL_DIFF_SOURCE_WHERE_NEEDED,
+    SOL_DIFF_SOURCE_ALL,
+} SolContractDiffSource;
+
 typedef struct {
-    bool show_source;
+    SolContractDiffSource source;
     SolBehavior *behavior;
 } SolContractDiffOptions;
 
@@ -45,7 +55,7 @@ bool sol_contract_diff_render(
 /*
  * Appends the facet lines `sol diff` prints under a "changed" entry for one
  * declaration of old_index compared with one of new_index, without the entry
- * header, the behavior and source lines or the summary. Returns false only when memory runs out.
+ * header, the contract check, behavior and source lines or the summary. Returns false only when memory runs out.
  */
 bool sol_contract_diff_render_declaration(
     SolText *out,
@@ -61,7 +71,7 @@ bool sol_compilation_contract_diff_render(
     FILE *stream,
     const SolCompilationSession *old_session,
     const SolCompilationSession *new_session,
-    bool show_source,
+    SolContractDiffSource source,
     bool compare_behavior
 );
 
