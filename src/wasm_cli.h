@@ -32,10 +32,12 @@ bool sol_wasm_cli_enabled(const char *command);
 int sol_wasm_cli_build(int argc, char **argv, size_t call_depth_limit);
 
 /*
- * Compiles the validated program's entry point; call_depth_limit becomes the
- * module's built-in limit, and optimize runs Binaryen's optimizer (`-O`). On
- * failure the diagnostics have been rendered
- * (human on stderr, JSON on stdout) and false is returned.
+ * Compiles the validated program's entry point into the module `sol build`
+ * would write, and opens that module as `sol run` opens a built one, so `sol
+ * run --wasm` exercises exactly what a built module does. call_depth_limit
+ * becomes the module's built-in limit, and optimize runs Binaryen's optimizer
+ * (`-O`). On failure the diagnostics have been rendered (human on stderr,
+ * JSON on stdout) and false is returned.
  */
 bool sol_wasm_cli_compile(
     const SolValidatedIr *validated,
@@ -54,40 +56,46 @@ bool sol_wasm_cli_compile_tests(
 );
 void sol_wasm_cli_program_free(SolWasmCliProgram *program);
 
-/*
- * A module `sol build` wrote carries, in a custom section named "sol", the
- * compiler's build identity, what running the module needs besides its code
- * (its imports and stack frame size) and the program it was built from. `sol
- * run <module.wasm>` compiles that program's front end again (no Wasm is
- * emitted) to get the IR the run needs, and runs the module as built.
- */
-typedef struct {
-    char *root;
-    bool is_directory;
-    size_t count;
-    char **paths;
-    char **texts;
-} SolWasmCliSource;
-
 /* Whether `sol run` should treat path as a built module: it ends in ".wasm". */
 bool sol_wasm_cli_is_module(const char *path);
 /*
- * Reads a built module and the program it carries. On failure *reason says
- * why (a static string) and false is returned.
+ * Reads a module `sol build` wrote: its code and, in its custom section
+ * "sol", the description of its program (see "Module interface" in
+ * docs/wasm-backend.md). On failure *reason says why (a static string) and
+ * false is returned.
  */
 bool sol_wasm_cli_open_module(const char *path, SolWasmCliProgram **program,
-    SolWasmCliSource *source, const char **reason);
-void sol_wasm_cli_source_free(SolWasmCliSource *source);
-/* Matches the module's entry point with the recompiled program's. */
-bool sol_wasm_cli_bind_module(SolWasmCliProgram *program, const SolValidatedIr *validated);
+    const char **reason);
+/* The program path the module was built from, for messages. */
+const char *sol_wasm_cli_program_path(const SolWasmCliProgram *program);
+/* Whether the module's entry point returns an Int64 exit status. */
+bool sol_wasm_cli_returns_status(const SolWasmCliProgram *program);
 
-/* Counterpart of sol_validated_ir_interpret_entrypoint. */
-bool sol_wasm_cli_run_entrypoint(
+/* The host operations `sol run` supplies: the callbacks it gives the interpreter. */
+typedef struct {
+    SolHostOperation console_write;
+    SolHostOperation configuration_read;
+    void *context;
+} SolWasmCliHost;
+
+/*
+ * Counterpart of reading the program arguments and then calling
+ * sol_validated_ir_interpret_entrypoint: reads the arguments as values of the
+ * entry's data parameters (refined values are checked by the module), then
+ * calls the entry. SOL_ARGUMENTS_REJECTED means the entry was not called and
+ * error says why; on SOL_ARGUMENTS_BOUND, result holds the outcome and
+ * *returned whether the entry returned.
+ */
+SolArgumentsOutcome sol_wasm_cli_run_entrypoint(
     const SolWasmCliProgram *program,
-    const SolValidatedIr *validated,
-    const SolHostRegistry *registry,
-    const SolInterpreterRequest *request,
-    SolInterpreterResult *result
+    const SolWasmCliHost *host,
+    const char *const *arguments,
+    size_t argument_count,
+    const SolInterpreterLimits *limits,
+    SolInterpreterResult *result,
+    bool *returned,
+    char *error,
+    size_t capacity
 );
 
 /*

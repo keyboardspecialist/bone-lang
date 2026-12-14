@@ -400,16 +400,21 @@ Known smaller issues, to fix alongside:
   public declarations, a package reached twice is loaded once, cycles are
   refused, implementations stay in the package of their trait or type
   (`SOL-TYPE-040`), and a dependency's identities are qualified by its
-  directory relative to the root. Still to do: a built module reads its
-  dependencies from disk again when run (the self-describing module below
-  removes that), and `sol merge` does not merge manifests.
+  directory relative to the root. A built module no longer reads any
+  source, the root's or a dependency's (the self-describing module below).
+  Still to do: `sol merge` does not merge manifests.
 - A JavaScript host shim so built modules run in Node and browsers.
 - Stable, documented export names and failure codes for built modules.
-- A built module that describes itself. Today `sol build` stores the
-  program's source in the module and `sol run` compiles it again for the
-  entry's parameter types, the host wiring and the locations in messages;
-  record just those instead, so a module needs no front end and does not
-  ship its source.
+  Done: docs/wasm-backend.md, "Module interface" (version 1): entry export,
+  memory and `sol_alloc`, failure globals and numbered codes, `check:<n>`
+  predicate checks, the imports `sol:argument`, `Console.write` and
+  `Configuration.read`; no WASI needed.
+- A built module that describes itself. Done: the custom section `sol` holds
+  a description (entry parameters and their types, file and line tables,
+  frame size) instead of the source and compiler identity; `sol run
+  module.wasm` needs no front end, and `sol run --wasm` runs the same
+  module the same way. `sol build` refuses entry points taking capabilities
+  the host does not supply.
 
 ### 10. Workspace cleanup and merge
 

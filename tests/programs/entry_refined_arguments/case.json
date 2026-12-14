@@ -1,0 +1,41 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "holds",
+      "args": ["Split { second = Share(20), first = Share(30) }", "Share(1)", "Share(100)"],
+      "status": 0,
+      "stdout": "total: 151\n",
+      "stderr": ""
+    },
+    {
+      "name": "first_written_field_rejected",
+      "args": ["Split { second = Share(200), first = Share(0) }"],
+      "status": 2,
+      "stdout": "",
+      "stderr": "sol: argument 1 ('Split { second = Share(200), first = Share(0) }') for 'split: Split': 200 is not a valid Share\n"
+    },
+    {
+      "name": "predicate_fails",
+      "args": ["Split { first = Share(0), second = Share(200) }"],
+      "status": 2,
+      "stdout": "",
+      "stderr": "sol: argument 1 ('Split { first = Share(0), second = Share(200) }') for 'split: Split': the predicate of Share could not be checked on 0: integer division by zero\n"
+    },
+    {
+      "name": "rest_item_rejected",
+      "args": ["Split { first = Share(1), second = Share(2) }", "Share(3)", "Share(101)", "Share(0)"],
+      "status": 2,
+      "stdout": "",
+      "stderr": "sol: argument 3 ('Share(101)') for 'rest: Share': 101 is not a valid Share\n"
+    },
+    {
+      "name": "rest_item_rejected_json",
+      "args": ["Split { first = Share(1), second = Share(2) }", "Share(101)"],
+      "json": true,
+      "status": 2,
+      "stdout": "{\"schema\":\"sol.cli-error/1\",\"kind\":\"usage\",\"message\":\"argument 2 ('Share(101)') for 'rest: Share': 101 is not a valid Share\",\"path\":\"entry_refined_arguments/main.sol\"}\n",
+      "stderr": ""
+    }
+  ]
+}

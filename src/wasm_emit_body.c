@@ -2704,3 +2704,10 @@ SolWasmExpr sol_wasm_lower_function_value(SolWasmFunction *function) {
     free(values);
     return BinaryenBlock(module, NULL, children, 2, I64);
 }
+
+SolWasmExpr sol_wasm_lower_refinement(SolWasmFunction *function,
+    SolIrDefinitionId definition) {
+    const SolIrDefinition *refined = &function->emitter->ir->definitions[definition];
+    return refined_value(function, definition, refined->declared_type, refined->span,
+        get(function, 0), false);
+}

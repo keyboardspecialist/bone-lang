@@ -113,6 +113,7 @@ set(SOL_COMPILER_SOURCES
     src/package.c
     src/parser.c
     src/patch.c
+    src/program_description.c
     src/resource.c
     src/sha256.c
     src/source.c
@@ -171,22 +172,7 @@ if(SOL_ENABLE_WASM_BACKEND)
     )
     target_link_libraries(sol_wasm_emit PRIVATE sol_compiler sol_binaryen_dependency)
     sol_configure_target(sol_wasm_emit STRICT)
-    # The compiler's identity, recorded in every module `sol build` writes.
-    file(GLOB SOL_BUILD_ID_INPUTS CONFIGURE_DEPENDS
-        src/*.c src/*.h src/*.sol include/sol/*.h)
-    set(SOL_BUILD_ID_GENERATED ${CMAKE_CURRENT_BINARY_DIR}/generated/sol_build_id.c)
-    add_custom_command(
-        OUTPUT ${SOL_BUILD_ID_GENERATED}
-        COMMAND ${CMAKE_COMMAND}
-            -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
-            -DOUTPUT=${SOL_BUILD_ID_GENERATED}
-            -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/SolBuildId.cmake
-        DEPENDS ${SOL_BUILD_ID_INPUTS} ${CMAKE_CURRENT_SOURCE_DIR}/cmake/SolBuildId.cmake
-        COMMENT "Computing the compiler's build identity"
-        VERBATIM
-    )
-    target_sources(sol PRIVATE src/wasm_host.c src/wasm_emit_loader.c
-        ${SOL_BUILD_ID_GENERATED})
+    target_sources(sol PRIVATE src/wasm_host.c src/wasm_emit_loader.c)
     target_link_libraries(sol PRIVATE sol_wasmtime_dependency ${CMAKE_DL_LIBS})
     target_compile_definitions(sol PRIVATE SOL_CLI_HAS_WASM=1
         SOL_WASM_EMIT_MODULE="$<TARGET_FILE_NAME:sol_wasm_emit>")

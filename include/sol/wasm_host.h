@@ -43,6 +43,14 @@ typedef struct {
     const char *entry;
     const int64_t *arguments;
     size_t argument_count;
+    /*
+     * Optional: called on the engine's thread just before the export, to
+     * build the arguments in guest memory instead (argument_count of them;
+     * `arguments` is then unused). Returning false abandons the call, as a
+     * failing host function does.
+     */
+    bool (*prepare)(void *context, SolWasmHostCall *call, int64_t *arguments);
+    void *prepare_context;
     const SolWasmHostImport *imports;
     size_t import_count;
     /* Written to the module's sol_call_depth_limit before the call. */

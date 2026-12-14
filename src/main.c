@@ -1005,26 +1005,89 @@ static bool sol_run_wire_host(
     return true;
 }
 
-/* Runs the program at path; with a built module (which it frees), the program
-   is built's files, compiled again only for the IR the run needs. */
+/* Reports how an entry call ended and returns the exit status. */
+static int sol_run_finish(bool json, const char *path, const SolRunHost *host,
+    bool executed, const SolInterpreterResult *result, bool returns_status) {
+    int status = 1;
+    if (!executed && result->diagnostic.code == SOL_INTERPRETER_INVALID_REQUEST) {
+        sol_run_render_application_error(json, "SOL-RUN-003",
+            result->diagnostic.message, path, host);
+        return 1;
+    }
+    if (!executed) {
+        sol_run_render_runtime_error(json, result, host);
+        return 1;
+    }
+    if (!returns_status && result->value.kind == SOL_INTERPRETER_VALUE_UNIT) {
+        status = 0;
+    } else if (returns_status && result->value.kind == SOL_INTERPRETER_VALUE_INT64
+        && result->value.as.integer >= 0 && result->value.as.integer <= 255) {
+        status = (int)result->value.as.integer;
+    } else {
+        sol_run_render_application_error(json, "SOL-RUN-002",
+            "entrypoint Int64 result is outside 0 through 255", path, host);
+        return 1;
+    }
+    if (json) {
+        sol_run_json_prefix(stdout, "returned", host);
+        fprintf(stdout, ",\"exit_status\":%d,\"diagnostic\":null}\n", status);
+    }
+    return status;
+}
+
+/* Says why the program arguments do not fit; the program does not start. */
+static int sol_run_reject_arguments(SolArgumentsOutcome bound, const char *message,
+    const char *path, bool json) {
+    if (bound == SOL_ARGUMENTS_EXHAUSTED) {
+        return sol_cli_infrastructure_failure(path, json,
+            "cannot read the program arguments: out of memory");
+    }
+    if (json) sol_render_cli_error(stdout, "usage", message, path);
+    else fprintf(stderr, "sol: %s\n", message);
+    return 2;
+}
+
+/* Runs a module as built (and frees it): it reports as the program it was
+   built from, as `sol run --wasm` on that program would. */
+static int sol_run_module(SolWasmCliProgram *program, bool json, SolRunHost *host,
+    const SolRunLimits *limits) {
+    const char *path = sol_wasm_cli_program_path(program);
+    SolInterpreterRequest request = {0};
+    sol_run_apply_limits(&request, limits);
+    SolWasmCliHost wasm_host = {
+        .console_write = sol_run_console_write,
+        .configuration_read = sol_run_configuration_read,
+        .context = host,
+    };
+    SolInterpreterResult result;
+    sol_interpreter_result_init(&result);
+    bool returned = false;
+    char error[512] = "";
+    SolArgumentsOutcome bound = sol_wasm_cli_run_entrypoint(program, &wasm_host,
+        host->arguments, host->argument_count, &request.limits, &result, &returned,
+        error, sizeof(error));
+    int status = bound != SOL_ARGUMENTS_BOUND
+        ? sol_run_reject_arguments(bound, error, path, json)
+        : sol_run_finish(json, path, host, returned, &result,
+            sol_wasm_cli_returns_status(program));
+    sol_interpreter_result_free(&result);
+    sol_wasm_cli_program_free(program);
+    return status;
+}
+
+/* Runs the program at path, in the interpreter or, with --wasm, as the module
+   `sol build` would write for it. */
 static int sol_run_program(const char *path, bool json, SolRunHost *host,
-    const SolRunLimits *limits, SolWasmCliProgram *wasm_program,
-    const SolWasmCliSource *built) {
+    const SolRunLimits *limits) {
     SolCompilationSession *session = sol_compilation_create();
     if (session == NULL) {
-        sol_wasm_cli_program_free(wasm_program);
         return sol_cli_infrastructure_failure(path, json,
             "compilation stopped because the compiler ran out of memory");
     }
-    SolCompilationOutcome outcome = built == NULL
-        ? sol_compilation_compile_path(session, path)
-        : sol_compilation_compile_files(session, built->root, built->is_directory,
-            built->count, (const char *const *)built->paths,
-            (const char *const *)built->texts);
+    SolCompilationOutcome outcome = sol_compilation_compile_path(session, path);
     SolCompilationSummary summary;
     if (!sol_compilation_summary(session, &summary)) {
         sol_compilation_free(session);
-        sol_wasm_cli_program_free(wasm_program);
         return sol_cli_infrastructure_failure(path, json, "compilation result is unavailable");
     }
     if (outcome != SOL_COMPILATION_SUCCEEDED) {
@@ -1042,7 +1105,6 @@ static int sol_run_program(const char *path, bool json, SolRunHost *host,
             sol_render_resource_failure(session, path, false);
         }
         sol_compilation_free(session);
-        sol_wasm_cli_program_free(wasm_program);
         return 1;
     }
     if (!json && summary.diagnostic_count != 0) {
@@ -1053,7 +1115,6 @@ static int sol_run_program(const char *path, bool json, SolRunHost *host,
     sol_compilation_free(session);
     if (transfer != SOL_COMPILATION_SUCCEEDED || validated == NULL) {
         sol_validated_ir_free(validated);
-        sol_wasm_cli_program_free(wasm_program);
         return sol_cli_infrastructure_failure(path, json,
             "validated compilation result is unavailable");
     }
@@ -1062,14 +1123,6 @@ static int sol_run_program(const char *path, bool json, SolRunHost *host,
         sol_run_render_application_error(json, "SOL-RUN-001",
             "package declares no @entry function", path, host);
         sol_validated_ir_free(validated);
-        sol_wasm_cli_program_free(wasm_program);
-        return 1;
-    }
-    if (wasm_program != NULL && !sol_wasm_cli_bind_module(wasm_program, validated)) {
-        sol_run_render_application_error(json, "SOL-RUN-001",
-            "the module's entry point is not the program's", path, host);
-        sol_validated_ir_free(validated);
-        sol_wasm_cli_program_free(wasm_program);
         return 1;
     }
     SolHostRegistry *registry = sol_host_registry_create(validated);
@@ -1084,82 +1137,49 @@ static int sol_run_program(const char *path, bool json, SolRunHost *host,
             path, host);
         sol_host_registry_free(registry);
         sol_validated_ir_free(validated);
-        sol_wasm_cli_program_free(wasm_program);
         return 1;
+    }
+    if (host->wasm) {
+        sol_host_registry_free(registry);
+        SolWasmCliProgram *program = NULL;
+        bool compiled = sol_wasm_cli_compile(validated, json, limits->max_depth,
+            host->optimize, &program);
+        sol_validated_ir_free(validated);
+        return compiled ? sol_run_module(program, json, host, limits) : 1;
     }
     SolArgumentsOutcome bound = sol_host_registry_bind_arguments(registry,
         host->arguments, host->argument_count);
     if (bound != SOL_ARGUMENTS_BOUND) {
-        /* Arguments that do not fit are a usage error: the program does not start. */
-        int status = 1;
-        if (bound == SOL_ARGUMENTS_EXHAUSTED) {
-            (void)sol_cli_infrastructure_failure(path, json,
-                "cannot read the program arguments: out of memory");
-        } else if (json) {
-            sol_render_cli_error(stdout, "usage", sol_host_registry_error(registry), path);
-            status = 2;
-        } else {
-            fprintf(stderr, "sol: %s\n", sol_host_registry_error(registry));
-            status = 2;
-        }
+        int status = sol_run_reject_arguments(bound, sol_host_registry_error(registry),
+            path, json);
         sol_host_registry_free(registry);
         sol_validated_ir_free(validated);
-        sol_wasm_cli_program_free(wasm_program);
         return status;
-    }
-    if (host->wasm && wasm_program == NULL && !sol_wasm_cli_compile(validated, json,
-            limits->max_depth,
-            host->optimize, &wasm_program)) {
-        sol_host_registry_free(registry);
-        sol_validated_ir_free(validated);
-        return 1;
     }
     SolInterpreterRequest request = {0};
     sol_run_apply_limits(&request, limits);
     SolInterpreterResult result;
-    bool executed = host->wasm
-        ? sol_wasm_cli_run_entrypoint(wasm_program, validated, registry, &request, &result)
-        : sol_validated_ir_interpret_entrypoint(validated, registry, &request, &result);
-    int status = 1;
-    if (!executed && result.diagnostic.code == SOL_INTERPRETER_INVALID_REQUEST) {
-        sol_run_render_application_error(json, "SOL-RUN-003",
-            result.diagnostic.message, path, host);
-    } else if (!executed) {
-        sol_run_render_runtime_error(json, &result, host);
-    } else if (!sol_validated_ir_entrypoint_exit_status(validated, &result, &status)) {
-        sol_run_render_application_error(json, "SOL-RUN-002",
-            "entrypoint Int64 result is outside 0 through 255", path, host);
-        status = 1;
-    } else if (json) {
-        sol_run_json_prefix(stdout, "returned", host);
-        fprintf(stdout, ",\"exit_status\":%d,\"diagnostic\":null}\n", status);
-    }
+    bool executed = sol_validated_ir_interpret_entrypoint(validated, registry, &request,
+        &result);
+    int status = sol_run_finish(json, path, host, executed, &result,
+        entrypoint.result == SOL_ENTRYPOINT_RESULT_INT64);
     sol_interpreter_result_free(&result);
     sol_host_registry_free(registry);
-    sol_wasm_cli_program_free(wasm_program);
     sol_validated_ir_free(validated);
     return status;
 }
 
-/* A module `sol build` wrote runs as built and reports as the program it was
-   built from, as `sol run --wasm` on that program would. */
 static int sol_run_path(const char *path, bool json, SolRunHost *host,
     const SolRunLimits *limits) {
-    if (!sol_wasm_cli_is_module(path)) {
-        return sol_run_program(path, json, host, limits, NULL, NULL);
-    }
+    if (!sol_wasm_cli_is_module(path)) return sol_run_program(path, json, host, limits);
     SolWasmCliProgram *program = NULL;
-    SolWasmCliSource built = {0};
     const char *reason = NULL;
-    if (!sol_wasm_cli_open_module(path, &program, &built, &reason)) {
+    if (!sol_wasm_cli_open_module(path, &program, &reason)) {
         if (json) sol_render_cli_error(stdout, "load", reason, path);
         else fprintf(stderr, "sol: %s: %s\n", path, reason);
         return 1;
     }
-    host->wasm = true;
-    int status = sol_run_program(built.root, json, host, limits, program, &built);
-    sol_wasm_cli_source_free(&built);
-    return status;
+    return sol_run_module(program, json, host, limits);
 }
 
 static int sol_test_path(const char *path, bool json, const SolRunLimits *limits,

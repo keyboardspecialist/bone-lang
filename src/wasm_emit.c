@@ -23,10 +23,6 @@ static void sol_wasm_module_init(SolWasmModule *module) {
 
 void sol_wasm_module_free(SolWasmModule *module) {
     if (module == NULL) return;
-    for (size_t index = 0; index < module->import_count; ++index) {
-        free(module->imports[index].name);
-    }
-    free(module->imports);
     for (size_t index = 0; index < module->export_count; ++index) {
         free(module->exports[index]);
     }
@@ -199,7 +195,7 @@ static const char *unit(SolWasmEmitter *emitter, SolWasmUnitKind kind,
     size_t type_argument_count, const SolWasmEvidence *evidence, size_t evidence_count) {
     static const char *const prefixes[] = {
         [SOL_WASM_UNIT_BODY] = "", [SOL_WASM_UNIT_OPERATION] = "op.",
-        [SOL_WASM_UNIT_VALUE] = "fn.",
+        [SOL_WASM_UNIT_VALUE] = "fn.", [SOL_WASM_UNIT_REFINEMENT] = "check.",
     };
     for (size_t index = 0; index < emitter->instance_count; ++index) {
         const SolWasmInstance *instance = &emitter->instances[index];
@@ -246,7 +242,8 @@ static const char *unit(SolWasmEmitter *emitter, SolWasmUnitKind kind,
     instance->type_argument_count = type_argument_count;
     instance->evidence_count = evidence_count;
     (void)snprintf(instance->name, sizeof(instance->name), "%s%.26s#%zu", prefixes[kind],
-        emitter->ir->callables[callable].name, emitter->instance_count);
+        kind == SOL_WASM_UNIT_REFINEMENT ? emitter->ir->definitions[callable].name
+            : emitter->ir->callables[callable].name, emitter->instance_count);
     ++emitter->instance_count;
     /* Binaryen interns names, so the caller may use this before any regrowth. */
     return instance->name;
@@ -345,7 +342,7 @@ const char *sol_wasm_import(SolWasmEmitter *emitter, SolIrCallableId operation,
         BinaryenTypeCreate(types, (BinaryenIndex)parameter_count), BinaryenTypeInt64());
     free(types);
     emitter->imports[emitter->import_count] = (SolWasmImport){
-        .operation = operation, .name = name, .parameter_count = parameter_count,
+        .operation = operation, .name = name,
     };
     return emitter->imports[emitter->import_count++].name;
 }
@@ -374,7 +371,7 @@ static const char *argument_import(SolWasmEmitter *emitter) {
     BinaryenAddFunctionImport(emitter->module, name, SOL_WASM_IMPORT_MODULE, name,
         BinaryenTypeCreate(&position, 1), BinaryenTypeInt64());
     emitter->imports[emitter->import_count] = (SolWasmImport){
-        .operation = SOL_IR_NONE, .name = name, .parameter_count = 1,
+        .operation = SOL_IR_NONE, .name = name,
     };
     return emitter->imports[emitter->import_count++].name;
 }
@@ -383,11 +380,18 @@ static void emit_unit(SolWasmEmitter *emitter, size_t index) {
     /* The unit array may move while this function's callees are queued. */
     SolWasmInstance instance = emitter->instances[index];
     const SolIr *ir = emitter->ir;
-    const SolIrCallable *callable = &ir->callables[instance.callable];
-    bool dispatch = instance.kind != SOL_WASM_UNIT_BODY;
+    /* A predicate check belongs to no callable; it takes one value. */
+    bool refinement = instance.kind == SOL_WASM_UNIT_REFINEMENT;
+    static const SolIrCallable checked = {
+        .receiver = SOL_IR_NONE, .body = SOL_IR_NONE, .requirement = SOL_IR_NONE,
+        .owner = SOL_IR_NONE, .capability_source = SOL_IR_NONE,
+    };
+    const SolIrCallable *callable = refinement ? &checked : &ir->callables[instance.callable];
+    bool dispatch = instance.kind == SOL_WASM_UNIT_OPERATION
+        || instance.kind == SOL_WASM_UNIT_VALUE;
     /* Dispatch units always have a leading receiver slot and a trailing span. */
     BinaryenIndex first = dispatch || callable->receiver != SOL_IR_NONE ? 1 : 0;
-    BinaryenIndex values = first + (BinaryenIndex)callable->parameters.count;
+    BinaryenIndex values = refinement ? 1 : first + (BinaryenIndex)callable->parameters.count;
     SolWasmFunction function = {
         .emitter = emitter,
         .instance = &instance,
@@ -448,7 +452,9 @@ static void emit_unit(SolWasmEmitter *emitter, size_t index) {
         ? sol_wasm_lower_function(&function)
         : instance.kind == SOL_WASM_UNIT_OPERATION
             ? sol_wasm_lower_operation(&function)
-            : sol_wasm_lower_function_value(&function);
+            : instance.kind == SOL_WASM_UNIT_VALUE
+                ? sol_wasm_lower_function_value(&function)
+                : sol_wasm_lower_refinement(&function, instance.callable);
 
     BinaryenType *local_types = function.local_count == 0 ? NULL
         : malloc(function.local_count * sizeof(*local_types));
@@ -593,6 +599,35 @@ static void define_entry(SolWasmEmitter *emitter, SolIrCallableId callable_id,
     if (*export_name != NULL) (void)BinaryenAddFunctionExport(module, name, *export_name);
     free(types);
     free(arguments);
+}
+
+/*
+ * The exported check of a refined definition's predicate: from a clean call
+ * depth and failure state, but on the heap as it is, since the host placed
+ * the value there.
+ */
+static void define_check(SolWasmEmitter *emitter, SolIrDefinitionId definition) {
+    BinaryenModuleRef module = emitter->module;
+    const BinaryenType i64 = BinaryenTypeInt64();
+    SolWasmExpr value = BinaryenLocalGet(module, 0, i64);
+    SolWasmExpr body[8] = {
+        BinaryenGlobalSet(module, GLOBAL_DEPTH, sol_wasm_i64(emitter, 0)),
+        BinaryenGlobalSet(module, SOL_WASM_GLOBAL_MEASURE_CYCLE, sol_wasm_i64(emitter, 0)),
+        BinaryenGlobalSet(module, SOL_WASM_EXPORT_FAILURE_CODE, sol_wasm_i32(emitter, 0)),
+        BinaryenGlobalSet(module, SOL_WASM_EXPORT_FAILURE_SPAN_START, sol_wasm_i32(emitter, 0)),
+        BinaryenGlobalSet(module, SOL_WASM_EXPORT_FAILURE_SPAN_END, sol_wasm_i32(emitter, 0)),
+        BinaryenGlobalSet(module, SOL_WASM_EXPORT_FAILURE_MESSAGE, sol_wasm_i64(emitter, 0)),
+        emitter->failure_used
+            ? BinaryenGlobalSet(module, SOL_WASM_GLOBAL_PENDING, sol_wasm_i64(emitter, 0))
+            : BinaryenNop(module),
+        BinaryenCall(module, sol_wasm_unit(emitter, SOL_WASM_UNIT_REFINEMENT, definition),
+            &value, 1, i64),
+    };
+    char name[48];
+    (void)snprintf(name, sizeof(name), "check:%zu", definition);
+    (void)BinaryenAddFunction(module, name, BinaryenTypeCreate((BinaryenType[]){i64}, 1),
+        i64, NULL, 0, BinaryenBlock(module, NULL, body, 8, i64));
+    (void)BinaryenAddFunctionExport(module, name, name);
 }
 
 /* Module assembly */
@@ -776,6 +811,16 @@ bool sol_wasm_emit(
     BinaryenModuleSetFeatures(emitter.module,
         BinaryenFeatureMVP() | BinaryenFeatureMutableGlobals());
 
+    for (size_t index = 0; index < request->check_count; ++index) {
+        SolIrDefinitionId definition = request->checks[index];
+        if (definition >= request->ir->definition_count
+            || request->ir->definitions[definition].kind != SOL_IR_DEFINITION_REFINED
+            || request->ir->definitions[definition].generic_parameters.count != 0) {
+            (void)sol_wasm_internal_error(&emitter, "a check of no plain refined type");
+        } else {
+            (void)sol_wasm_unit(&emitter, SOL_WASM_UNIT_REFINEMENT, definition);
+        }
+    }
     for (size_t index = 0; index < request->entry_count; ++index) {
         if (entry_supported(&emitter,
                 &request->ir->callables[request->entries[index]])) {
@@ -808,6 +853,9 @@ bool sol_wasm_emit(
         define_entry(&emitter, request->entries[index], heap_base, &output->exports[index]);
         output->export_count = index + 1;
     }
+    for (size_t index = 0; !emitter.failed && index < request->check_count; ++index) {
+        define_check(&emitter, request->checks[index]);
+    }
 
     if (!emitter.failed && !BinaryenModuleValidate(emitter.module)) {
         (void)sol_wasm_internal_error(&emitter, "the generated module failed validation");
@@ -832,10 +880,6 @@ bool sol_wasm_emit(
             output->bytes = written.binary;
             output->length = written.binaryBytes;
             output->frame_bytes = frames * (128 + 16 * emitter.frame_slots);
-            output->imports = emitter.imports;
-            output->import_count = emitter.import_count;
-            emitter.imports = NULL;
-            emitter.import_count = 0;
         }
     }
     bool succeeded = !emitter.failed;
