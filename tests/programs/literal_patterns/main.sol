@@ -5,7 +5,7 @@ type Id = distinct Int64
 function size(count: Int64) -> Text effects { pure } {
     return match count {
         0 => "none"
-        1 => "one",
+        1 => "one"
         -1 => "minus one"
         1_000 => "a thousand"
         _ if count < 0 => "negative"
@@ -21,6 +21,20 @@ function command(word: Text) -> Int64 effects { pure } {
         "tab\tline\n" => 4
         "" => 5
         _ => 0
+    }
+}
+
+function offset(count: Int64) -> Int64 effects { pure } {
+    return match count {
+        0 => count
+        + (10
+            - 1)
+        -2 => 20
+        -3 => { let base = 40
+            base
+            - 10 }
+        _ => (count
+            - 100)
     }
 }
 
@@ -53,6 +67,8 @@ public function main(console: capability Console) -> Int64 effects { console.wri
     for count in [0, 1, -1, 1000, -5, 42] {
         console.write(size(count) + "\n")
     }
+    console.write(to_text(offset(0)) + " " + to_text(offset(-2)) + " "
+        + to_text(offset(-3)) + " " + to_text(offset(5)) + "\n")
     for word in ["add", "remove", "größe", "groesse", "tab\tline\n", "", "x"] {
         console.write(to_text(command(word)) + "\n")
     }
