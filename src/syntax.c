@@ -795,8 +795,10 @@ static bool sol_structure_expression(
         case SOL_EXPR_TRY:
             valid = valid
                 && expression->as.try_expr.call < validator->tree->expression_count
-                && validator->tree->expressions[expression->as.try_expr.call].kind
-                    == SOL_EXPR_CALL
+                && (validator->tree->expressions[expression->as.try_expr.call].kind
+                        == SOL_EXPR_CALL
+                    || validator->tree->expressions[expression->as.try_expr.call].kind
+                        == SOL_EXPR_RECORD_UPDATE)
                 && (expression->as.try_expr.has_recover
                     ? expression->as.try_expr.first_arm != SOL_AST_NONE
                     : expression->as.try_expr.first_arm == SOL_AST_NONE)

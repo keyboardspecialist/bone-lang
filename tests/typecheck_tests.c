@@ -2495,6 +2495,81 @@ static void test_refined_construction_failure(void) {
     CHECK(compiled_code_count(text, "SOL-FAIL-003") == 1);
 }
 
+/* Compiles text and expects exactly one diagnostic, with `code`, whose span
+   is `span` and whose message contains `message`. */
+static void check_single_error(
+    const char *text, const char *code, const char *span, const char *message
+) {
+    TestCompilation compilation;
+    CHECK(compile_source(&compilation, text));
+    CHECK(compilation.diagnostics.count == 1);
+    if (compilation.diagnostics.count == 1) {
+        const SolDiagnostic *diagnostic = &compilation.diagnostics.items[0];
+        CHECK(strcmp(diagnostic->code, code) == 0);
+        CHECK(span_text_equal(&compilation.source, diagnostic->span, span));
+        CHECK(strstr(diagnostic->message, message) != NULL);
+    } else {
+        for (size_t index = 0; index < compilation.diagnostics.count; ++index) {
+            fprintf(stderr, "%s: %s\n", compilation.diagnostics.items[index].code,
+                compilation.diagnostics.items[index].message);
+        }
+    }
+    free_compilation(&compilation);
+}
+
+static void test_record_update_try(void) {
+    static const char prefix[] =
+        "enum BankError { overdrawn }\n"
+        "enum LoadError { missing }\n"
+        "record Ledger { balance: Int64, }\n"
+        "type Account = refined Ledger where self.balance >= 0 fails BankError.overdrawn\n"
+        "type Plain = refined Ledger where self.balance >= 0\n"
+        "type Tagged = distinct Ledger\n"
+        "function load() -> Account effects { fails<LoadError> } "
+        "{ return Account(Ledger { balance = 1 }) }\n";
+    char text[2048];
+    /* Declared, inferred, recovered, and with its own `try` on the base. */
+    (void)snprintf(text, sizeof(text), "module update_try\n%s%s", prefix,
+        "function declared(a: Account) -> Account effects { fails<BankError> } "
+        "{ return try a with { balance = -1 } }\n"
+        "function inferred(a: Account) -> Account { return try a with { balance = -1 } }\n"
+        "function caller(a: Account) -> Account effects { fails<BankError> } "
+        "{ return try inferred(a) }\n"
+        "function recovered(a: Account) -> Account effects { pure } "
+        "{ return try a with { balance = -1 } recover { overdrawn => a } }\n"
+        "function loaded() -> Account effects { fails<LoadError>, fails<BankError> } "
+        "{ return try (try load()) with { balance = 2 } }\n"
+        "function unchecked(a: Account) -> Account effects { pure } "
+        "{ return a with { balance = 2 } }\n");
+    CHECK(compiles_cleanly(text));
+
+    /* `try` on an update that cannot fail. */
+    static const char *const cannot_fail[] = {
+        "function f(p: Plain) -> Plain { return try p with { balance = 1 } }\n",
+        "function f(t: Tagged) -> Tagged { return try t with { balance = 1 } }\n",
+        "function f(l: Ledger) -> Ledger { return try l with { balance = 1 } }\n",
+    };
+    for (size_t index = 0; index < sizeof(cannot_fail) / sizeof(*cannot_fail); ++index) {
+        (void)snprintf(text, sizeof(text), "module update_cannot_fail\n%s%s", prefix,
+            cannot_fail[index]);
+        check_single_error(text, "SOL-FAIL-002", "try",
+            "this record update cannot fail");
+    }
+
+    /* The `try` covers the update, not the failing call that is its base. */
+    (void)snprintf(text, sizeof(text), "module update_inner_call\n%s%s", prefix,
+        "function f() -> Account effects { fails<LoadError>, fails<BankError> } "
+        "{ return try load() with { balance = 2 } }\n");
+    check_single_error(text, "SOL-FAIL-001", "load()",
+        "mark it with its own 'try'; the 'try' before the update covers only the update");
+
+    /* The update's error must be declared or recovered from. */
+    (void)snprintf(text, sizeof(text), "module update_undeclared\n%s%s", prefix,
+        "function f(a: Account) -> Account effects { pure } "
+        "{ return try a with { balance = 2 } }\n");
+    CHECK(compiled_code_count(text, "SOL-FAIL-003") == 1);
+}
+
 static void test_declared_constructor_requires_definition_head(void) {
     static const char text[] =
         "module constructor_head\n"
@@ -3524,6 +3599,7 @@ int main(void) {
     test_text_operators();
     test_underlying_value_projection();
     test_refined_construction_failure();
+    test_record_update_try();
     test_declared_constructor_requires_definition_head();
     test_invalid_type_representations_and_constructors();
     test_generic_representation_safety();

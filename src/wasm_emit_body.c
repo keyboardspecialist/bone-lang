@@ -1514,10 +1514,16 @@ static SolWasmExpr lower_called(SolWasmFunction *function,
 }
 
 /* `base with { ... }`: the base, then the new values in declaration order,
-   then a fresh record holding each new value or the base's field. */
+   then a fresh record holding each new value or the base's field. A refined
+   one is checked as its construction is, under `try` as well. */
 static SolWasmExpr lower_record_update(SolWasmFunction *function,
     const SolIrExpression *expression) {
     const SolIr *ir = function->emitter->ir;
+    /* A `try` covers the update alone, not its base or new values. */
+    bool tried = function->try_call;
+    const char *failure_label = function->try_label;
+    function->try_call = false;
+    function->try_label = NULL;
     SolIrSlice fields = ir->definitions[expression->as.record.definition].fields;
     SolIrSlice operands = expression->as.record.fields;
     SolWasmExpr *slots = calloc(fields.count + 1, sizeof(*slots));
@@ -1538,9 +1544,12 @@ static SolWasmExpr lower_record_update(SolWasmFunction *function,
     SolWasmExpr record = allocate(function, slots, fields.count);
     free(slots);
     /* A distinct or refined value is the record it wraps. */
+    const char *outer_label = function->call_failure_label;
+    function->call_failure_label = failure_label;
     push(function, &list, expression->as.record.wrapper == SOL_IR_NONE ? record
         : refined_value(function, expression->as.record.wrapper, expression->type,
-            expression->span, record, false));
+            expression->span, record, tried));
+    function->call_failure_label = outer_label;
     return sequence(function, &list, I64);
 }
 
