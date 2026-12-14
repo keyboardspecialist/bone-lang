@@ -37,7 +37,7 @@ static void sol_print_usage(FILE *stream) {
         "       sol merge [--dry-run] <base> <ours> <theirs> -o <output-directory>\n"
         "       sol merge-file <base.sol> <ours.sol> <theirs.sol> [<path-label>]\n"
         "       sol test [--wasm [-O]] [--diagnostic-format=human|json] [--max-steps=N] [--max-depth=N] <file.sol|package-directory>\n"
-        "       sol run [--wasm [-O]] [--diagnostic-format=human|json] [--max-steps=N] [--max-depth=N] [--config=KEY=VALUE ...] <file.sol|package-directory> [-- arguments...]\n"
+        "       sol run [--wasm [-O]] [--diagnostic-format=human|json] [--max-steps=N] [--max-depth=N] [--config=KEY=VALUE ...] <file.sol|package-directory|module.wasm> [-- arguments...]\n"
         "       sol build [-O] <file.sol|package-directory> -o <out.wasm>\n"
         "       sol fmt [--check|--stdout] <file.sol|package-directory>\n"
         "       sol --version\n",
@@ -999,15 +999,26 @@ static bool sol_run_wire_host(
     return true;
 }
 
-static int sol_run_path(const char *path, bool json, SolRunHost *host,
-    const SolRunLimits *limits) {
+/* Runs the program at path; with a built module (which it frees), the program
+   is built's files, compiled again only for the IR the run needs. */
+static int sol_run_program(const char *path, bool json, SolRunHost *host,
+    const SolRunLimits *limits, SolWasmCliProgram *wasm_program,
+    const SolWasmCliSource *built) {
     SolCompilationSession *session = sol_compilation_create();
-    if (session == NULL) return sol_cli_infrastructure_failure(path, json,
-        "compilation stopped because the compiler ran out of memory");
-    SolCompilationOutcome outcome = sol_compilation_compile_path(session, path);
+    if (session == NULL) {
+        sol_wasm_cli_program_free(wasm_program);
+        return sol_cli_infrastructure_failure(path, json,
+            "compilation stopped because the compiler ran out of memory");
+    }
+    SolCompilationOutcome outcome = built == NULL
+        ? sol_compilation_compile_path(session, path)
+        : sol_compilation_compile_files(session, built->root, built->is_directory,
+            built->count, (const char *const *)built->paths,
+            (const char *const *)built->texts);
     SolCompilationSummary summary;
     if (!sol_compilation_summary(session, &summary)) {
         sol_compilation_free(session);
+        sol_wasm_cli_program_free(wasm_program);
         return sol_cli_infrastructure_failure(path, json, "compilation result is unavailable");
     }
     if (outcome != SOL_COMPILATION_SUCCEEDED) {
@@ -1025,6 +1036,7 @@ static int sol_run_path(const char *path, bool json, SolRunHost *host,
             sol_render_resource_failure(session, path, false);
         }
         sol_compilation_free(session);
+        sol_wasm_cli_program_free(wasm_program);
         return 1;
     }
     if (!json && summary.diagnostic_count != 0) {
@@ -1035,6 +1047,7 @@ static int sol_run_path(const char *path, bool json, SolRunHost *host,
     sol_compilation_free(session);
     if (transfer != SOL_COMPILATION_SUCCEEDED || validated == NULL) {
         sol_validated_ir_free(validated);
+        sol_wasm_cli_program_free(wasm_program);
         return sol_cli_infrastructure_failure(path, json,
             "validated compilation result is unavailable");
     }
@@ -1043,6 +1056,14 @@ static int sol_run_path(const char *path, bool json, SolRunHost *host,
         sol_run_render_application_error(json, "SOL-RUN-001",
             "package declares no @entry function", path, host);
         sol_validated_ir_free(validated);
+        sol_wasm_cli_program_free(wasm_program);
+        return 1;
+    }
+    if (wasm_program != NULL && !sol_wasm_cli_bind_module(wasm_program, validated)) {
+        sol_run_render_application_error(json, "SOL-RUN-001",
+            "the module's entry point is not the program's", path, host);
+        sol_validated_ir_free(validated);
+        sol_wasm_cli_program_free(wasm_program);
         return 1;
     }
     SolHostRegistry *registry = sol_host_registry_create(validated);
@@ -1054,6 +1075,7 @@ static int sol_run_path(const char *path, bool json, SolRunHost *host,
             path, host);
         sol_host_registry_free(registry);
         sol_validated_ir_free(validated);
+        sol_wasm_cli_program_free(wasm_program);
         return 1;
     }
     SolArgumentsOutcome bound = sol_host_registry_bind_arguments(registry,
@@ -1073,10 +1095,11 @@ static int sol_run_path(const char *path, bool json, SolRunHost *host,
         }
         sol_host_registry_free(registry);
         sol_validated_ir_free(validated);
+        sol_wasm_cli_program_free(wasm_program);
         return status;
     }
-    SolWasmCliProgram *wasm_program = NULL;
-    if (host->wasm && !sol_wasm_cli_compile(validated, json, limits->max_depth,
+    if (host->wasm && wasm_program == NULL && !sol_wasm_cli_compile(validated, json,
+            limits->max_depth,
             host->optimize, &wasm_program)) {
         sol_host_registry_free(registry);
         sol_validated_ir_free(validated);
@@ -1106,6 +1129,27 @@ static int sol_run_path(const char *path, bool json, SolRunHost *host,
     sol_host_registry_free(registry);
     sol_wasm_cli_program_free(wasm_program);
     sol_validated_ir_free(validated);
+    return status;
+}
+
+/* A module `sol build` wrote runs as built and reports as the program it was
+   built from, as `sol run --wasm` on that program would. */
+static int sol_run_path(const char *path, bool json, SolRunHost *host,
+    const SolRunLimits *limits) {
+    if (!sol_wasm_cli_is_module(path)) {
+        return sol_run_program(path, json, host, limits, NULL, NULL);
+    }
+    SolWasmCliProgram *program = NULL;
+    SolWasmCliSource built = {0};
+    const char *reason = NULL;
+    if (!sol_wasm_cli_open_module(path, &program, &built, &reason)) {
+        if (json) sol_render_cli_error(stdout, "load", reason, path);
+        else fprintf(stderr, "sol: %s: %s\n", path, reason);
+        return 1;
+    }
+    host->wasm = true;
+    int status = sol_run_program(built.root, json, host, limits, program, &built);
+    sol_wasm_cli_source_free(&built);
     return status;
 }
 

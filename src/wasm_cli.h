@@ -54,6 +54,33 @@ bool sol_wasm_cli_compile_tests(
 );
 void sol_wasm_cli_program_free(SolWasmCliProgram *program);
 
+/*
+ * A module `sol build` wrote carries, in a custom section named "sol", the
+ * compiler's build identity, what running the module needs besides its code
+ * (its imports and stack frame size) and the program it was built from. `sol
+ * run <module.wasm>` compiles that program's front end again (no Wasm is
+ * emitted) to get the IR the run needs, and runs the module as built.
+ */
+typedef struct {
+    char *root;
+    bool is_directory;
+    size_t count;
+    char **paths;
+    char **texts;
+} SolWasmCliSource;
+
+/* Whether `sol run` should treat path as a built module: it ends in ".wasm". */
+bool sol_wasm_cli_is_module(const char *path);
+/*
+ * Reads a built module and the program it carries. On failure *reason says
+ * why (a static string) and false is returned.
+ */
+bool sol_wasm_cli_open_module(const char *path, SolWasmCliProgram **program,
+    SolWasmCliSource *source, const char **reason);
+void sol_wasm_cli_source_free(SolWasmCliSource *source);
+/* Matches the module's entry point with the recompiled program's. */
+bool sol_wasm_cli_bind_module(SolWasmCliProgram *program, const SolValidatedIr *validated);
+
 /* Counterpart of sol_validated_ir_interpret_entrypoint. */
 bool sol_wasm_cli_run_entrypoint(
     const SolWasmCliProgram *program,

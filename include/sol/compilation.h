@@ -276,6 +276,16 @@ const char *sol_compilation_resource_limit(const SolCompilationSession *session)
    NULL before that and once sol_compilation_take_ir has taken it. */
 const SolValidatedIr *sol_compilation_program(const SolCompilationSession *session);
 /*
+ * The package a compiled session loaded, until its IR is taken: the root it
+ * was loaded from, whether that is a directory, and each source file's path
+ * and text (not the prelude). Borrowed from the session. False when the
+ * session holds no loaded package or index is out of range.
+ */
+bool sol_compilation_package(const SolCompilationSession *session, const char **root,
+    bool *is_directory, size_t *file_count);
+bool sol_compilation_package_file(const SolCompilationSession *session, size_t index,
+    const char **path, const char **text, size_t *length);
+/*
  * On entry, validated must be non-null and *validated must be NULL. On failure
  * caller storage is unchanged. The returned handle owns immutable validated IR.
  */

@@ -142,6 +142,7 @@ With the Wasm backend enabled (here in `build-wasm`):
 
 ```sh
 ./build-wasm/sol build examples/game_of_life -o life.wasm   # write a Wasm module
+./build-wasm/sol run life.wasm                              # run the module as built
 ./build-wasm/sol run --wasm examples/game_of_life           # compile and run it
 ./build-wasm/sol run --wasm -O examples/game_of_life        # the same, optimized by Binaryen
 ./build-wasm/sol test --wasm examples/expense_policy        # authored tests in Wasm

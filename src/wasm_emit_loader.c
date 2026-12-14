@@ -10,10 +10,8 @@
 #include <string.h>
 
 typedef bool (*EmitFunction)(const SolWasmEmitRequest *, SolWasmModule *, SolDiagnostics *);
-typedef void (*FreeFunction)(SolWasmModule *);
 
 static EmitFunction emit_function;
-static FreeFunction free_function;
 /* An object in this executable, to find the directory it was loaded from. */
 static const char anchor = 0;
 
@@ -38,14 +36,12 @@ bool sol_wasm_emitter_load(void) {
     if (handle != NULL) {
         /* POSIX's sanctioned way to turn dlsym's result into a function pointer. */
         *(void **)&emit_function = dlsym(handle, "sol_wasm_emit");
-        *(void **)&free_function = dlsym(handle, "sol_wasm_module_free");
     }
-    if (handle == NULL || emit_function == NULL || free_function == NULL) {
+    if (handle == NULL || emit_function == NULL) {
         const char *reason = dlerror();
         fprintf(stderr, "sol: cannot load the Wasm emitter %s: %s\n", path,
-            reason != NULL ? reason : "it lacks the emitter's functions");
+            reason != NULL ? reason : "it lacks the emitter");
         emit_function = NULL;
-        free_function = NULL;
         free(path);
         return false;
     }
@@ -56,8 +52,4 @@ bool sol_wasm_emitter_load(void) {
 bool sol_wasm_emitter_emit(const SolWasmEmitRequest *request, SolWasmModule *module,
     SolDiagnostics *diagnostics) {
     return emit_function(request, module, diagnostics);
-}
-
-void sol_wasm_emitter_module_free(SolWasmModule *module) {
-    if (free_function != NULL) free_function(module);
 }

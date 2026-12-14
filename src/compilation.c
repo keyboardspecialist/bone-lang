@@ -521,6 +521,29 @@ SolCompilationOutcome sol_compilation_take_ir(
     return SOL_COMPILATION_SUCCEEDED;
 }
 
+bool sol_compilation_package(const SolCompilationSession *session, const char **root,
+    bool *is_directory, size_t *file_count) {
+    if (session == NULL || !session->frontend_live || session->package.path == NULL) {
+        return false;
+    }
+    *root = session->package.path;
+    *is_directory = session->package.is_directory;
+    *file_count = session->package.file_count;
+    return true;
+}
+
+bool sol_compilation_package_file(const SolCompilationSession *session, size_t index,
+    const char **path, const char **text, size_t *length) {
+    if (session == NULL || !session->frontend_live || index >= session->package.file_count) {
+        return false;
+    }
+    const SolPackageFile *file = &session->package.files[index];
+    *path = file->path;
+    *text = file->source.text;
+    *length = file->source.length;
+    return true;
+}
+
 void sol_compilation_free(SolCompilationSession *session) {
     if (session == NULL) return;
     sol_compilation_frontend_free(session);

@@ -56,6 +56,30 @@ bool sol_wasm_cli_run_test(SolWasmCliProgram *program,
     return false;
 }
 
+bool sol_wasm_cli_is_module(const char *path) {
+    size_t length = strlen(path);
+    return length > 5 && strcmp(path + length - 5, ".wasm") == 0;
+}
+
+bool sol_wasm_cli_open_module(const char *path, SolWasmCliProgram **program,
+    SolWasmCliSource *source, const char **reason) {
+    (void)path;
+    (void)program;
+    (void)source;
+    *reason = "running a built module needs the Wasm backend (SOL_ENABLE_WASM_BACKEND=OFF)";
+    return false;
+}
+
+void sol_wasm_cli_source_free(SolWasmCliSource *source) {
+    (void)source;
+}
+
+bool sol_wasm_cli_bind_module(SolWasmCliProgram *program, const SolValidatedIr *validated) {
+    (void)program;
+    (void)validated;
+    return false;
+}
+
 bool sol_wasm_cli_run_entrypoint(const SolWasmCliProgram *program,
     const SolValidatedIr *validated, const SolHostRegistry *registry,
     const SolInterpreterRequest *request, SolInterpreterResult *result) {
@@ -216,10 +240,24 @@ bool sol_wasm_cli_compile_tests(const SolValidatedIr *validated, bool json,
     return *program != NULL;
 }
 
+/* A module is plain allocated memory, whether emitted or read from a file. */
+static void module_free(SolWasmModule *module) {
+    for (size_t index = 0; index < module->import_count; ++index) {
+        free(module->imports[index].name);
+    }
+    free(module->imports);
+    for (size_t index = 0; index < module->export_count; ++index) {
+        free(module->exports[index]);
+    }
+    free(module->exports);
+    free(module->bytes);
+    memset(module, 0, sizeof(*module));
+}
+
 void sol_wasm_cli_program_free(SolWasmCliProgram *program) {
     if (program == NULL) return;
     sol_wasm_host_close(program->instance);
-    sol_wasm_emitter_module_free(&program->module);
+    module_free(&program->module);
     free(program->entries);
     free(program);
 }
@@ -722,6 +760,355 @@ bool sol_wasm_cli_run_test(SolWasmCliProgram *program,
     return reject(result, "test request must select a test callable");
 }
 
+/* Built modules */
+
+extern const char sol_build_id[];
+
+#define SECTION_NAME "sol"
+#define FORMAT_VERSION 1u
+
+typedef struct {
+    uint8_t *data;
+    size_t length;
+    size_t capacity;
+    bool failed;
+} Bytes;
+
+static void bytes_put(Bytes *bytes, const void *data, size_t length) {
+    if (bytes->failed) return;
+    if (length > bytes->capacity - bytes->length) {
+        size_t capacity = bytes->capacity == 0 ? 256 : bytes->capacity;
+        while (length > capacity - bytes->length) {
+            if (capacity > SIZE_MAX / 2) {
+                bytes->failed = true;
+                return;
+            }
+            capacity *= 2;
+        }
+        uint8_t *grown = realloc(bytes->data, capacity);
+        if (grown == NULL) {
+            bytes->failed = true;
+            return;
+        }
+        bytes->data = grown;
+        bytes->capacity = capacity;
+    }
+    if (length != 0) memcpy(bytes->data + bytes->length, data, length);
+    bytes->length += length;
+}
+
+static void bytes_u64(Bytes *bytes, uint64_t value) {
+    uint8_t encoded[8];
+    for (size_t index = 0; index < 8; ++index) {
+        encoded[index] = (uint8_t)(value >> (8 * index));
+    }
+    bytes_put(bytes, encoded, sizeof(encoded));
+}
+
+static void bytes_text(Bytes *bytes, const char *text, size_t length) {
+    bytes_u64(bytes, length);
+    bytes_put(bytes, text, length);
+}
+
+/* Unsigned LEB128, as the Wasm binary format writes sizes. */
+static void bytes_leb(Bytes *bytes, size_t value) {
+    do {
+        uint8_t byte = (uint8_t)(value & 0x7f);
+        value >>= 7;
+        if (value != 0) byte = (uint8_t)(byte | 0x80);
+        bytes_put(bytes, &byte, 1);
+    } while (value != 0);
+}
+
+/* The module's bytes followed by the "sol" custom section. */
+static bool built_module_bytes(const SolWasmCliProgram *program,
+    const SolWasmCliSource *source, Bytes *out) {
+    Bytes payload = {0};
+    uint8_t version = FORMAT_VERSION;
+    bytes_put(&payload, &version, 1);
+    bytes_text(&payload, sol_build_id, strlen(sol_build_id));
+    bytes_u64(&payload, program->call_depth_limit);
+    bytes_u64(&payload, program->module.frame_bytes);
+    const char *entry = program->module.export_count == 1 ? program->module.exports[0] : "";
+    bytes_text(&payload, entry, strlen(entry));
+    bytes_u64(&payload, program->module.import_count);
+    for (size_t index = 0; index < program->module.import_count; ++index) {
+        const SolWasmImport *import = &program->module.imports[index];
+        bytes_u64(&payload, import->operation == SOL_IR_NONE ? UINT64_MAX : import->operation);
+        bytes_u64(&payload, import->parameter_count);
+        bytes_text(&payload, import->name, strlen(import->name));
+    }
+    bytes_text(&payload, source->root, strlen(source->root));
+    uint8_t directory = source->is_directory ? 1u : 0u;
+    bytes_put(&payload, &directory, 1);
+    bytes_u64(&payload, source->count);
+    for (size_t index = 0; index < source->count; ++index) {
+        bytes_text(&payload, source->paths[index], strlen(source->paths[index]));
+        bytes_text(&payload, source->texts[index], strlen(source->texts[index]));
+    }
+    bytes_put(out, program->module.bytes, program->module.length);
+    uint8_t custom = 0;
+    bytes_put(out, &custom, 1);
+    size_t name_length = strlen(SECTION_NAME);
+    Bytes size = {0};
+    bytes_leb(&size, name_length);
+    bytes_leb(out, size.length + name_length + payload.length);
+    bytes_put(out, size.data, size.length);
+    bytes_put(out, SECTION_NAME, name_length);
+    bytes_put(out, payload.data, payload.length);
+    bool written = !payload.failed && !size.failed && !out->failed;
+    free(payload.data);
+    free(size.data);
+    return written;
+}
+
+typedef struct {
+    const uint8_t *data;
+    size_t length;
+    size_t offset;
+    bool failed;
+} Reader;
+
+static bool reader_take(Reader *reader, size_t length, const uint8_t **data) {
+    if (reader->failed || length > reader->length - reader->offset) {
+        reader->failed = true;
+        return false;
+    }
+    *data = reader->data + reader->offset;
+    reader->offset += length;
+    return true;
+}
+
+static uint64_t reader_u64(Reader *reader) {
+    const uint8_t *data;
+    if (!reader_take(reader, 8, &data)) return 0;
+    uint64_t value = 0;
+    for (size_t index = 0; index < 8; ++index) value |= (uint64_t)data[index] << (8 * index);
+    return value;
+}
+
+static size_t reader_leb(Reader *reader) {
+    size_t value = 0;
+    for (unsigned shift = 0; shift < 64; shift += 7) {
+        const uint8_t *byte;
+        if (!reader_take(reader, 1, &byte)) return 0;
+        value |= (size_t)(*byte & 0x7f) << shift;
+        if ((*byte & 0x80) == 0) return value;
+    }
+    reader->failed = true;
+    return 0;
+}
+
+/* An owned, NUL-terminated copy of the next text. */
+static char *reader_text(Reader *reader) {
+    uint64_t length = reader_u64(reader);
+    const uint8_t *data;
+    if (length >= SIZE_MAX || !reader_take(reader, (size_t)length, &data)) return NULL;
+    char *text = malloc((size_t)length + 1);
+    if (text == NULL) {
+        reader->failed = true;
+        return NULL;
+    }
+    memcpy(text, data, (size_t)length);
+    text[length] = '\0';
+    return text;
+}
+
+static bool read_file(const char *path, uint8_t **bytes, size_t *length) {
+    FILE *file = fopen(path, "rb");
+    if (file == NULL) return false;
+    Bytes read = {0};
+    uint8_t chunk[65536];
+    size_t got;
+    while ((got = fread(chunk, 1, sizeof(chunk), file)) != 0) bytes_put(&read, chunk, got);
+    bool complete = !ferror(file) && !read.failed;
+    fclose(file);
+    if (!complete) {
+        free(read.data);
+        return false;
+    }
+    *bytes = read.data;
+    *length = read.length;
+    return true;
+}
+
+bool sol_wasm_cli_is_module(const char *path) {
+    size_t length = strlen(path);
+    return length > 5 && strcmp(path + length - 5, ".wasm") == 0;
+}
+
+static char *copy_text(const char *text, size_t length) {
+    char *copy = malloc(length + 1);
+    if (copy == NULL) return NULL;
+    memcpy(copy, text, length);
+    copy[length] = '\0';
+    return copy;
+}
+
+/* Copies the package a compiled session loaded; false when memory runs out. */
+static bool copy_package(const SolCompilationSession *session, SolWasmCliSource *source) {
+    const char *root;
+    size_t count;
+    if (!sol_compilation_package(session, &root, &source->is_directory, &count)) return false;
+    source->root = copy_text(root, strlen(root));
+    source->paths = calloc(count == 0 ? 1 : count, sizeof(*source->paths));
+    source->texts = calloc(count == 0 ? 1 : count, sizeof(*source->texts));
+    if (source->root == NULL || source->paths == NULL || source->texts == NULL) return false;
+    source->count = count;
+    for (size_t index = 0; index < count; ++index) {
+        const char *path;
+        const char *text;
+        size_t length;
+        if (!sol_compilation_package_file(session, index, &path, &text, &length)) return false;
+        source->paths[index] = copy_text(path, strlen(path));
+        source->texts[index] = copy_text(text, length);
+        if (source->paths[index] == NULL || source->texts[index] == NULL) return false;
+    }
+    return true;
+}
+
+void sol_wasm_cli_source_free(SolWasmCliSource *source) {
+    if (source == NULL) return;
+    for (size_t index = 0; index < source->count; ++index) {
+        if (source->paths != NULL) free(source->paths[index]);
+        if (source->texts != NULL) free(source->texts[index]);
+    }
+    free(source->paths);
+    free(source->texts);
+    free(source->root);
+    memset(source, 0, sizeof(*source));
+}
+
+/* Reads the "sol" section's payload into program and source. */
+static const char *read_section(Reader *reader, SolWasmCliProgram *program,
+    SolWasmCliSource *source) {
+    const uint8_t *version;
+    if (!reader_take(reader, 1, &version) || *version != FORMAT_VERSION) {
+        return "the module was written by a different version of sol build";
+    }
+    char *build = reader_text(reader);
+    bool same = build != NULL && strcmp(build, sol_build_id) == 0;
+    free(build);
+    if (!same) return "the module was built by a different sol; build it again";
+    uint64_t depth = reader_u64(reader);
+    uint64_t frame = reader_u64(reader);
+    program->call_depth_limit = depth > SIZE_MAX ? SIZE_MAX : (size_t)depth;
+    program->module.frame_bytes = frame == 0 || frame > SIZE_MAX ? 1 : (size_t)frame;
+    program->module.exports = calloc(1, sizeof(*program->module.exports));
+    if (program->module.exports == NULL) return "out of memory";
+    program->module.exports[0] = reader_text(reader);
+    program->module.export_count = program->module.exports[0] != NULL ? 1 : 0;
+    uint64_t imports = reader_u64(reader);
+    if (reader->failed || imports > reader->length) return "the module's sol section is malformed";
+    program->module.imports = imports == 0 ? NULL
+        : calloc((size_t)imports, sizeof(*program->module.imports));
+    if (imports != 0 && program->module.imports == NULL) return "out of memory";
+    for (size_t index = 0; index < imports && !reader->failed; ++index) {
+        SolWasmImport *import = &program->module.imports[index];
+        uint64_t operation = reader_u64(reader);
+        import->operation = operation == UINT64_MAX || operation > SIZE_MAX
+            ? SOL_IR_NONE : (size_t)operation;
+        uint64_t parameters = reader_u64(reader);
+        import->parameter_count = parameters > SIZE_MAX ? SIZE_MAX : (size_t)parameters;
+        import->name = reader_text(reader);
+        program->module.import_count = index + 1;
+    }
+    source->root = reader_text(reader);
+    const uint8_t *directory;
+    if (reader_take(reader, 1, &directory)) source->is_directory = *directory != 0;
+    uint64_t files = reader_u64(reader);
+    if (reader->failed || files == 0 || files > reader->length) {
+        return "the module's sol section is malformed";
+    }
+    source->paths = calloc((size_t)files, sizeof(*source->paths));
+    source->texts = calloc((size_t)files, sizeof(*source->texts));
+    if (source->paths == NULL || source->texts == NULL) return "out of memory";
+    source->count = (size_t)files;
+    for (size_t index = 0; index < source->count && !reader->failed; ++index) {
+        source->paths[index] = reader_text(reader);
+        source->texts[index] = reader_text(reader);
+    }
+    if (reader->failed || reader->offset != reader->length) {
+        return "the module's sol section is malformed";
+    }
+    return NULL;
+}
+
+bool sol_wasm_cli_open_module(const char *path, SolWasmCliProgram **program,
+    SolWasmCliSource *source, const char **reason) {
+    *program = NULL;
+    memset(source, 0, sizeof(*source));
+    uint8_t *bytes = NULL;
+    size_t length = 0;
+    if (!read_file(path, &bytes, &length)) {
+        *reason = "cannot read the module";
+        return false;
+    }
+    /* Walk the sections for the last "sol" custom section. */
+    static const uint8_t header[8] = {0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00};
+    Reader walker = {.data = bytes, .length = length, .offset = sizeof(header)};
+    const uint8_t *section = NULL;
+    size_t section_length = 0;
+    if (length < sizeof(header) || memcmp(bytes, header, sizeof(header)) != 0) {
+        walker.failed = true;
+    }
+    while (!walker.failed && walker.offset < walker.length) {
+        const uint8_t *id;
+        if (!reader_take(&walker, 1, &id)) break;
+        size_t size = reader_leb(&walker);
+        const uint8_t *contents;
+        if (!reader_take(&walker, size, &contents)) break;
+        if (*id != 0) continue;
+        Reader named = {.data = contents, .length = size};
+        size_t name_length = reader_leb(&named);
+        const uint8_t *name;
+        if (reader_take(&named, name_length, &name) && name_length == strlen(SECTION_NAME)
+            && memcmp(name, SECTION_NAME, name_length) == 0) {
+            section = contents + named.offset;
+            section_length = size - named.offset;
+        }
+    }
+    if (walker.failed) {
+        free(bytes);
+        *reason = "the file is not a WebAssembly module";
+        return false;
+    }
+    if (section == NULL) {
+        free(bytes);
+        *reason = "the module was not built by sol build";
+        return false;
+    }
+    SolWasmCliProgram *loaded = calloc(1, sizeof(*loaded));
+    if (loaded == NULL) {
+        free(bytes);
+        *reason = "out of memory";
+        return false;
+    }
+    Reader reader = {.data = section, .length = section_length};
+    const char *failure = read_section(&reader, loaded, source);
+    loaded->module.bytes = bytes;
+    loaded->module.length = length;
+    if (failure != NULL) {
+        sol_wasm_cli_program_free(loaded);
+        sol_wasm_cli_source_free(source);
+        *reason = failure;
+        return false;
+    }
+    *program = loaded;
+    return true;
+}
+
+bool sol_wasm_cli_bind_module(SolWasmCliProgram *program, const SolValidatedIr *validated) {
+    if (program == NULL || validated == NULL || program->module.export_count != 1
+        || !sol_validated_ir_entrypoint(validated, &program->entry)
+        || strcmp(program->entry.name, program->module.exports[0]) != 0) return false;
+    program->entries = malloc(sizeof(*program->entries));
+    if (program->entries == NULL) return false;
+    program->entries[0] = program->entry.callable;
+    program->entry_count = 1;
+    return true;
+}
+
 /* sol build */
 
 static bool write_file(const char *path, const uint8_t *bytes, size_t length) {
@@ -780,8 +1167,11 @@ int sol_wasm_cli_build(int argc, char **argv, size_t call_depth_limit) {
         }
     }
     SolEntrypointView entry;
+    SolWasmCliSource source = {0};
     if (outcome != SOL_COMPILATION_SUCCEEDED) {
         /* Reported above. */
+    } else if (!copy_package(session, &source)) {
+        fputs("sol: compilation stopped because the compiler ran out of memory\n", stderr);
     } else if (sol_compilation_take_ir(session, &validated) != SOL_COMPILATION_SUCCEEDED
         || validated == NULL) {
         fputs("sol: validated compilation result is unavailable\n", stderr);
@@ -789,12 +1179,19 @@ int sol_wasm_cli_build(int argc, char **argv, size_t call_depth_limit) {
         fprintf(stderr, "sol: build: %s: package declares no @entry function\n", path);
     } else if (!sol_wasm_cli_compile(validated, false, call_depth_limit, optimize, &program)) {
         /* Reported by the compile step. */
-    } else if (!write_file(output, program->module.bytes, program->module.length)) {
-        fprintf(stderr, "sol: build: cannot write '%s': %s\n", output, strerror(errno));
     } else {
-        status = 0;
+        Bytes built = {0};
+        if (!built_module_bytes(program, &source, &built)) {
+            fputs("sol: compilation stopped because the compiler ran out of memory\n", stderr);
+        } else if (!write_file(output, built.data, built.length)) {
+            fprintf(stderr, "sol: build: cannot write '%s': %s\n", output, strerror(errno));
+        } else {
+            status = 0;
+        }
+        free(built.data);
     }
     sol_wasm_cli_program_free(program);
+    sol_wasm_cli_source_free(&source);
     sol_validated_ir_free(validated);
     sol_compilation_free(session);
     return status;

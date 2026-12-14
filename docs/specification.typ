@@ -1924,8 +1924,10 @@ There is no console input, file system, network, clock or randomness in the host
 
 ```text
 sol run [--wasm [-O]] [--diagnostic-format=human|json] [--max-steps=N] [--max-depth=N]
-        [--config=KEY=VALUE ...] <file.sol|package> [-- arguments...]
+        [--config=KEY=VALUE ...] <file.sol|package|module.wasm> [-- arguments...]
 ```
+
+Given a module that `sol build` wrote, `sol run` runs it as built, with the same arguments, limits, output, exit status and diagnostics as `sol run --wasm` on the program it was built from. Diagnostics name that program, whose source the module carries.
 
 == Runtime errors <runtime-errors>
 
@@ -1945,7 +1947,7 @@ The WebAssembly backend compiles the same typed representation the interpreter e
 - *Host.* A host-provided capability operation is an import in module `sol` named `Capability.operation`; only reachable operations are imported. `sol run --wasm` serves them with the same host profile and admission checks as the interpreter. The exported entry point takes the handles of its capability parameters; it gets each data parameter from the import `sol:argument`, which `sol run --wasm` serves with the values it read from the program arguments, as for the interpreter. How another host builds structured values for it is not yet specified.
 - *Differences.* The step limit is enforced with engine fuel, so a runaway program stops at a different point; the interpreter's value and text limits correspond to the memory limit.
 
-`sol build [-O] <package> -o out.wasm` writes a module; `sol run --wasm` and `sol test --wasm` compile in memory and execute. `-O` runs Binaryen's optimizer without changing behavior. The backend is present in builds configured with `SOL_ENABLE_WASM_BACKEND=ON`. The module interface is not yet a stable interface; stable export names and failure codes are planned with packaging.
+`sol build [-O] <package> -o out.wasm` writes a module; `sol run --wasm` and `sol test --wasm` compile in memory and execute, and `sol run out.wasm` runs a module that `sol build` wrote. Besides its code, such a module has a custom section named `sol` that records the identity of the compiler that built it, what running it needs (its imports and its stack frame size) and the program's source; `sol run` refuses a module another build of `sol` wrote. `-O` runs Binaryen's optimizer without changing behavior. The backend is present in builds configured with `SOL_ENABLE_WASM_BACKEND=ON`. The module interface is not yet a stable interface; stable export names and failure codes are planned with packaging.
 
 == Representation and in-place update <runtime-representation>
 
