@@ -170,7 +170,7 @@ static bool text_to_int(Interpreter *interpreter, const SolInterpreterText *text
     }
     if (valid && !negative && value == INT64_MIN) valid = false;
     SolInterpreterValue payload;
-    sol_interpreter_value_int64(&payload, negative ? value : -value);
+    sol_interpreter_value_int64(&payload, !valid ? 0 : negative ? value : -value);
     if (!sol_interpreter_charge_values(interpreter, span, valid ? 2 : 1)) return false;
     if (!sol_interpreter_value_option(result, ir, valid ? &payload : NULL)) {
         return allocation_failed(interpreter, span);
@@ -252,6 +252,13 @@ static bool collection_reserve(Interpreter *interpreter, SolInterpreterCollectio
     collection->items = grown;
     collection->capacity = capacity;
     return true;
+}
+
+/* Where item `offset` of a storage is, or would go. A storage with no room
+   has no items, and then no item to point at either. */
+static SolInterpreterValue *items_at(const SolInterpreterCollection *collection,
+    size_t offset) {
+    return collection->items == NULL ? NULL : collection->items + offset;
 }
 
 /* Copies `count` items for the program to hold, charged as built values. */
@@ -349,7 +356,7 @@ bool sol_interpreter_list_concat(Interpreter *interpreter, const SolInterpreterV
     SolInterpreterCollection *joined = collection_new(a->count + b->count);
     if (joined == NULL) return allocation_failed(interpreter, span);
     if (!items_copy(interpreter, joined->items, a->items, a->count, span)
-        || !items_copy(interpreter, joined->items + a->count, b->items, b->count, span)) {
+        || !items_copy(interpreter, items_at(joined, a->count), b->items, b->count, span)) {
         joined->count = a->count + b->count;
         sol_interpreter_collection_release(joined, false);
         return false;
@@ -379,7 +386,7 @@ static bool list_append(Interpreter *interpreter, SolInterpreterValue *list,
             memset(source->items, 0, added * sizeof(*source->items));
         }
         source->count = 0;
-    } else if (!items_copy(interpreter, target->items + target->count, source->items,
+    } else if (!items_copy(interpreter, items_at(target, target->count), source->items,
             added, span)) {
         return false;
     }
@@ -941,7 +948,7 @@ static bool map_remove(Interpreter *interpreter, const SolInterpreterValue *map,
         return false;
     }
     rest->count = entry;
-    if (!items_copy(interpreter, rest->items + 2 * entry, source->items + 2 * entry + 2,
+    if (!items_copy(interpreter, items_at(rest, 2 * entry), source->items + 2 * entry + 2,
             2 * (source->count - 1 - entry), span)) {
         sol_interpreter_value_free(result);
         return false;
