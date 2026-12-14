@@ -3710,10 +3710,9 @@ static SolInterpreterLimits default_limits(void) {
     };
 }
 
-static bool sol_interpret_impl(
+bool sol_interpret(
     const SolInterpreterRequest *request,
-    SolInterpreterResult *result,
-    bool validate_ir
+    SolInterpreterResult *result
 ) {
     if (result == NULL) return false;
     sol_interpreter_result_init(result);
@@ -3731,17 +3730,6 @@ static bool sol_interpret_impl(
     Interpreter interpreter = {
         .request = &normalized, .result = result, .stack_base = stack_position(),
     };
-    if (validate_ir) {
-        SolDiagnostics diagnostics;
-        sol_diagnostics_init(&diagnostics);
-        bool valid = sol_ir_validate(request->ir, &diagnostics);
-        sol_diagnostics_free(&diagnostics);
-        if (!valid) {
-            sol_interpreter_fail(&interpreter, SOL_INTERPRETER_INVALID_IR, (SolSpan){0},
-                "interpreter input IR failed validation");
-            return false;
-        }
-    }
     SolIrCallableId callable = request->callable;
     bool selected_definition = callable == SOL_IR_NONE;
     if (callable == SOL_IR_NONE) {
@@ -3818,17 +3806,13 @@ static bool sol_interpret_impl(
     return true;
 }
 
-bool sol_interpret(const SolInterpreterRequest *request, SolInterpreterResult *result) {
-    return sol_interpret_impl(request, result, true);
-}
-
 bool sol_validated_ir_interpret(
     const SolValidatedIr *validated,
     const SolInterpreterRequest *request,
     SolInterpreterResult *result
 ) {
     if (validated == NULL || request == NULL) {
-        return sol_interpret_impl(NULL, result, false);
+        return sol_interpret(NULL, result);
     }
     if (result == NULL) return false;
     if (request->host_operation != NULL || request->host_allows != NULL) {
@@ -3840,7 +3824,7 @@ bool sol_validated_ir_interpret(
     }
     SolInterpreterRequest private_request = *request;
     private_request.ir = &validated->ir;
-    return sol_interpret_impl(&private_request, result, false);
+    return sol_interpret(&private_request, result);
 }
 
 bool sol_validated_ir_interpret_function(
@@ -3852,7 +3836,7 @@ bool sol_validated_ir_interpret_function(
         || request->host_operation != NULL || request->host_allows != NULL) return false;
     SolInterpreterRequest private_request = *request;
     private_request.ir = &validated->ir;
-    return sol_interpret_impl(&private_request, result, false);
+    return sol_interpret(&private_request, result);
 }
 
 bool sol_validated_ir_refinement_holds(
@@ -4323,7 +4307,7 @@ bool sol_validated_ir_interpret_entrypoint(
     SolHostExecution execution = {.registry = registry};
     sol_interpreter_value_init(&execution.pending_result);
     hosted.host_context = &execution;
-    bool executed = sol_interpret_impl(&hosted, result, false);
+    bool executed = sol_interpret(&hosted, result);
     if (execution.has_pending_result) {
         host_borrowed_result_free(&execution.pending_result);
     }
