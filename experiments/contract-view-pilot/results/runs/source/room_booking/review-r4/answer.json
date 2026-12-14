@@ -1,0 +1,5 @@
+{
+  "decision": "reject",
+  "reason": "The new condition `rest <= 60` accepts a minutes part of exactly 60 (e.g. `960` now returns 600 instead of failing with out_of_range), whereas the old check `rest >= 60` rejected it, so the texts parse_clock accepts change.",
+  "notes": "The diff was small, so I did not need the cheatsheet to spot the off-by-one at the 60 boundary; the hard part is that the visible tests only use minutes well above 60, so they pass either way. A boundary test for minutes == 60 (and 2400 vs 2401) would have caught this, and being able to run the interpreter on a single input would have confirmed it directly."
+}

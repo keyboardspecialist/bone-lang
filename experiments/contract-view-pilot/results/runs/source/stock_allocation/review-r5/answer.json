@@ -1,0 +1,5 @@
+{
+  "decision": "reject",
+  "reason": "The change removes the postcondition `all outcome in result { all line in outcome.lines { line.allocated >= 0 && line.allocated <= line.requested } }`, which is exactly the per-line guarantee the intent says must be kept, leaving only the one-result-per-order clause.",
+  "notes": "Not hard: the diff is small and the intent names the guarantees to keep. The only judgment call was whether the dropped per-line bound was still guaranteed elsewhere (e.g. by a refined type on LineResult.allocated or a postcondition on take), but LineResult uses plain Int64 fields, so the guarantee is simply lost from allocate's contract. Visible tests pass both before and after, so they cannot distinguish this; a test or checker run showing which contracts are still stated would have helped."
+}

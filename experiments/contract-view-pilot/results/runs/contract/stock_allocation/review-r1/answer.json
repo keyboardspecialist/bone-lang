@@ -1,0 +1,5 @@
+{
+  "decision": "reject",
+  "reason": "The new fill_rate rounds to nearest with (allocated * 100 + requested / 2) / requested instead of truncating with allocated * 100 / requested, so it returns a different value for many inputs (e.g. 2 of 3 units gives 67 instead of 66), which breaks the stated 'exactly the same value' intent.",
+  "notes": "The contract delta reported 'contract unchanged' and 'behavior: unknown', and the visible tests pass both before and after, so neither revealed the change; only comparing bodies with ./show --before/--after exposed the altered rounding. A behavioral diff (or differential test over generated inputs), or a stronger ensures clause pinning the exact formula, would have flagged it directly. The quantifier rewrite and the allocated_units reuse are otherwise equivalent (allocated_units ensures the same per-order sum)."
+}

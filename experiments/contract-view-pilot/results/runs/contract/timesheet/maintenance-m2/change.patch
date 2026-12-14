@@ -1,0 +1,106 @@
+sol-patch 1
+
+replace payroll.pay::overtime_threshold
+base fp:9b76cfdd1e5c70af
+<<<
+/// The most regular weekday minutes in a week; regular minutes beyond them
+/// are overtime.
+public function overtime_threshold() -> Int64
+effects { pure }
+ensures { result > 0 }
+{
+    return 2400
+}
+>>>
+
+add payroll.pay
+after payroll.pay::overtime_threshold
+<<<
+/// The weekday minutes on one day paid at the regular rate; minutes beyond
+/// them on that day are overtime.
+public function daily_overtime_threshold() -> Int64
+effects { pure }
+ensures { result > 0 }
+{
+    return 600
+}
+>>>
+
+replace payroll.pay::payslip
+base fp:9d942d72a1565b79
+<<<
+/// worker's payslip at rate_cents an hour. A worker's minutes on one weekday
+/// (days 1 to 5), over all their entries for that day, beyond
+/// daily_overtime_threshold() are overtime; of the remaining weekday minutes,
+/// those beyond overtime_threshold() in the week are overtime as well.
+/// Overtime is paid at 150%; minutes on days 6 and 7 are weekend minutes,
+/// paid at 125%, and are never overtime.
+public function payslip(entries: List<Entry>, worker: Text, rate_cents: Int64) -> Payslip
+effects { pure }
+requires { rate_cents > 0 }
+ensures {
+    result.worker == worker
+    result.regular_minutes + result.overtime_minutes + result.weekend_minutes == sum entry in entries { if entry.worker == worker { entry.minutes } else { 0 } }
+    result.weekend_minutes == sum entry in entries { if entry.worker == worker && entry.day >= 6 { entry.minutes } else { 0 } }
+    result.regular_minutes >= 0 && result.overtime_minutes >= 0
+    result.regular_minutes <= overtime_threshold()
+    result.gross_cents >= 0
+}
+{
+    var by_day: Map<Int64, Int64> = [:]
+    var weekend = 0
+    for entry in entries {
+        if entry.worker == worker {
+            if entry.day >= 6 {
+                weekend += entry.minutes
+            } else {
+                by_day[entry.day] = match get(by_day, entry.day) {
+                    some(minutes) => minutes + entry.minutes
+                    none => entry.minutes
+                }
+            }
+        }
+    }
+    var remaining = 0
+    var daily_overtime = 0
+    for (_, minutes) in by_day {
+        if minutes > daily_overtime_threshold() {
+            remaining += daily_overtime_threshold()
+            daily_overtime += minutes - daily_overtime_threshold()
+        } else {
+            remaining += minutes
+        }
+    }
+    var regular = remaining
+    if regular > overtime_threshold() {
+        regular = overtime_threshold()
+    }
+    let overtime = daily_overtime + (remaining - regular)
+    let gross = pay_for(regular, rate_cents, 100) + pay_for(overtime, rate_cents, 150) + pay_for(weekend, rate_cents, 125)
+    return Payslip {
+        worker = worker,
+        regular_minutes = regular,
+        overtime_minutes = overtime,
+        weekend_minutes = weekend,
+        gross_cents = gross,
+    }
+}
+>>>
+
+add payroll.tests
+<<<
+test "daily overtime beyond ten hours" {
+    let slip = payslip([entry("ann", 1, 700), entry("ann", 2, 600)], "ann", 1000)
+    slip == Payslip { worker = "ann", regular_minutes = 1200, overtime_minutes = 100, weekend_minutes = 0, gross_cents = 22500 }
+}
+
+test "entries on one day add up for daily overtime" {
+    let slip = payslip([entry("ann", 3, 400), entry("ann", 3, 300), entry("ann", 6, 700)], "ann", 1000)
+    slip.regular_minutes == 600 && slip.overtime_minutes == 100 && slip.weekend_minutes == 700
+}
+
+test "daily and weekly overtime combine" {
+    let slip = payslip([entry("ann", 1, 650), entry("ann", 2, 650), entry("ann", 3, 650), entry("ann", 4, 650), entry("ann", 5, 650)], "ann", 1000)
+    slip.regular_minutes == 2400 && slip.overtime_minutes == 850 && slip.weekend_minutes == 0
+}
+>>>

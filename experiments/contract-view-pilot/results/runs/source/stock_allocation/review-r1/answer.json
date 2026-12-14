@@ -1,0 +1,5 @@
+{
+  "decision": "reject",
+  "reason": "Besides the quantifier rewrite (which is equivalent), the change replaces truncating division `allocated * 100 / requested` with rounding `(allocated * 100 + requested / 2) / requested`, so fill_rate now returns different values for some inputs (e.g. 2 of 3 units allocated gives 67 instead of 66), violating the stated 'exactly the same value' intent.",
+  "notes": "Easy once the last diff line was noticed; the visible tests do not exercise fill_rate with a non-exact ratio, so both test runs pass and give no signal. It would have helped to have a test or example call of fill_rate with a fractional percentage, and the ability to run `sol` to compare before/after outputs directly."
+}

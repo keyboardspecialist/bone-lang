@@ -1,0 +1,5 @@
+{
+  "decision": "reject",
+  "reason": "Instead of returning 0 for an unknown room and staying pure, the change drops the `pure` effect and makes `utilization` fail with BookingError.unknown_room, so callers must now use `try` and handle the error, which is exactly what the intent forbids.",
+  "notes": "Easy to decide from delta.txt alone: it shows 'effects removed: pure' and 'fails added' next to 'failure: may break callers', and one ./show --after call confirmed the body. The summary line 'contracts: 1 compatible' could mislead a hasty reader, because the incompatibility shows up only on the separate failure/effects lines. The visible tests pass both before and after, so they do not cover utilization on an unknown room. It would have helped to see which callers of utilization exist and how they changed (run_commands changed its implementation but nothing more is said about it), and to have a test for the unknown-room case."
+}

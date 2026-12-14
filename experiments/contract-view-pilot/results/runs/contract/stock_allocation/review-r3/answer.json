@@ -1,0 +1,5 @@
+{
+  "decision": "reject",
+  "reason": "The new take always returns quantity even when less is on hand (it should return smaller(quantity, on_hand)), and it now writes stock[sku] even when nothing is taken, inserting a 0 entry for an absent sku, so it violates its unchanged ensures clause (two visible tests now fail with an ensures violation at stock.sol:59) and does not behave exactly as before.",
+  "notes": "Easy here: the visible tests after the change already showed ensures failures, and ./show on the one changed declaration made the bug plain. The delta said only 'implementation changed, behavior unknown'; a delta that showed a body diff, or that flagged a changed return expression, would have saved a step. It would also help to see the source of helpers like on_hand and valid_stock alongside, to judge side cases such as inserting a 0 entry for an absent sku without extra calls."
+}

@@ -1,0 +1,5 @@
+{"tool": "show", "time": "2026-12-13T23:45:17", "version": "before", "target": "payroll.pay::payslip", "ok": true, "bytes": 1511}
+{"tool": "show", "time": "2026-12-13T23:45:17", "version": "after", "target": "payroll.pay::payslip", "ok": true, "bytes": 1443}
+{"tool": "show", "time": "2026-12-13T23:45:20", "version": "after", "target": "payroll.sheet::minutes_by_day", "ok": true, "bytes": 746}
+{"tool": "show", "time": "2026-12-13T23:45:20", "version": "before", "target": "payroll.pay::payroll", "ok": true, "bytes": 848}
+{"tool": "show", "time": "2026-12-13T23:45:20", "version": "after", "target": "payroll.pay::overtime_threshold", "ok": true, "bytes": 314}

@@ -1,0 +1,380 @@
+{
+ "contract/room_booking/comprehension": {
+  "final_context": 38051,
+  "first_input": 20881,
+  "output_sum": 4153,
+  "tool_uses": 13,
+  "turns": 12
+ },
+ "contract/room_booking/maintenance-m1": {
+  "final_context": 36504,
+  "first_input": 20890,
+  "output_sum": 5861,
+  "tool_uses": 11,
+  "turns": 11
+ },
+ "contract/room_booking/maintenance-m2": {
+  "final_context": 38597,
+  "first_input": 20890,
+  "output_sum": 8060,
+  "tool_uses": 11,
+  "turns": 14
+ },
+ "contract/room_booking/review-r1": {
+  "final_context": 36236,
+  "first_input": 20881,
+  "output_sum": 4445,
+  "tool_uses": 11,
+  "turns": 11
+ },
+ "contract/room_booking/review-r2": {
+  "final_context": 28072,
+  "first_input": 20881,
+  "output_sum": 2383,
+  "tool_uses": 9,
+  "turns": 8
+ },
+ "contract/room_booking/review-r3": {
+  "final_context": 33460,
+  "first_input": 20881,
+  "output_sum": 2704,
+  "tool_uses": 7,
+  "turns": 9
+ },
+ "contract/room_booking/review-r4": {
+  "final_context": 28276,
+  "first_input": 20881,
+  "output_sum": 2636,
+  "tool_uses": 9,
+  "turns": 8
+ },
+ "contract/room_booking/review-r5": {
+  "final_context": 31530,
+  "first_input": 20881,
+  "output_sum": 2715,
+  "tool_uses": 8,
+  "turns": 10
+ },
+ "contract/room_booking/review-r6": {
+  "final_context": 27837,
+  "first_input": 20881,
+  "output_sum": 1284,
+  "tool_uses": 5,
+  "turns": 6
+ },
+ "contract/stock_allocation/comprehension": {
+  "final_context": 38252,
+  "first_input": 20887,
+  "output_sum": 4090,
+  "tool_uses": 13,
+  "turns": 12
+ },
+ "contract/stock_allocation/maintenance-m1": {
+  "final_context": 42186,
+  "first_input": 20896,
+  "output_sum": 10956,
+  "tool_uses": 20,
+  "turns": 18
+ },
+ "contract/stock_allocation/maintenance-m2": {
+  "final_context": 39351,
+  "first_input": 20896,
+  "output_sum": 9592,
+  "tool_uses": 22,
+  "turns": 17
+ },
+ "contract/stock_allocation/review-r1": {
+  "final_context": 33188,
+  "first_input": 20887,
+  "output_sum": 2242,
+  "tool_uses": 7,
+  "turns": 8
+ },
+ "contract/stock_allocation/review-r2": {
+  "final_context": 34472,
+  "first_input": 20887,
+  "output_sum": 4020,
+  "tool_uses": 11,
+  "turns": 12
+ },
+ "contract/stock_allocation/review-r3": {
+  "final_context": 28342,
+  "first_input": 20887,
+  "output_sum": 2868,
+  "tool_uses": 9,
+  "turns": 9
+ },
+ "contract/stock_allocation/review-r4": {
+  "final_context": 34546,
+  "first_input": 20887,
+  "output_sum": 3773,
+  "tool_uses": 11,
+  "turns": 12
+ },
+ "contract/stock_allocation/review-r5": {
+  "final_context": 27467,
+  "first_input": 20887,
+  "output_sum": 3416,
+  "tool_uses": 10,
+  "turns": 11
+ },
+ "contract/stock_allocation/review-r6": {
+  "final_context": 33864,
+  "first_input": 20887,
+  "output_sum": 2972,
+  "tool_uses": 10,
+  "turns": 9
+ },
+ "contract/timesheet/comprehension": {
+  "final_context": 37182,
+  "first_input": 20881,
+  "output_sum": 3682,
+  "tool_uses": 12,
+  "turns": 10
+ },
+ "contract/timesheet/maintenance-m1": {
+  "final_context": 36724,
+  "first_input": 20890,
+  "output_sum": 4995,
+  "tool_uses": 7,
+  "turns": 9
+ },
+ "contract/timesheet/maintenance-m2": {
+  "final_context": 39505,
+  "first_input": 20890,
+  "output_sum": 7981,
+  "tool_uses": 12,
+  "turns": 13
+ },
+ "contract/timesheet/review-r1": {
+  "final_context": 31684,
+  "first_input": 20881,
+  "output_sum": 3595,
+  "tool_uses": 13,
+  "turns": 11
+ },
+ "contract/timesheet/review-r2": {
+  "final_context": 30149,
+  "first_input": 20881,
+  "output_sum": 1938,
+  "tool_uses": 6,
+  "turns": 7
+ },
+ "contract/timesheet/review-r3": {
+  "final_context": 28627,
+  "first_input": 20881,
+  "output_sum": 2211,
+  "tool_uses": 7,
+  "turns": 8
+ },
+ "contract/timesheet/review-r4": {
+  "final_context": 34903,
+  "first_input": 20881,
+  "output_sum": 3104,
+  "tool_uses": 8,
+  "turns": 10
+ },
+ "contract/timesheet/review-r5": {
+  "final_context": 35492,
+  "first_input": 20881,
+  "output_sum": 3169,
+  "tool_uses": 6,
+  "turns": 9
+ },
+ "contract/timesheet/review-r6": {
+  "final_context": 27915,
+  "first_input": 20881,
+  "output_sum": 3473,
+  "tool_uses": 14,
+  "turns": 10
+ },
+ "source/room_booking/comprehension": {
+  "final_context": 33913,
+  "first_input": 20878,
+  "output_sum": 3169,
+  "tool_uses": 8,
+  "turns": 9
+ },
+ "source/room_booking/maintenance-m1": {
+  "final_context": 32918,
+  "first_input": 20887,
+  "output_sum": 5068,
+  "tool_uses": 9,
+  "turns": 13
+ },
+ "source/room_booking/maintenance-m2": {
+  "final_context": 35896,
+  "first_input": 20887,
+  "output_sum": 8758,
+  "tool_uses": 22,
+  "turns": 16
+ },
+ "source/room_booking/review-r1": {
+  "final_context": 31842,
+  "first_input": 20878,
+  "output_sum": 3771,
+  "tool_uses": 8,
+  "turns": 10
+ },
+ "source/room_booking/review-r2": {
+  "final_context": 27372,
+  "first_input": 20878,
+  "output_sum": 1818,
+  "tool_uses": 6,
+  "turns": 7
+ },
+ "source/room_booking/review-r3": {
+  "final_context": 30943,
+  "first_input": 20878,
+  "output_sum": 3991,
+  "tool_uses": 11,
+  "turns": 11
+ },
+ "source/room_booking/review-r4": {
+  "final_context": 25244,
+  "first_input": 20878,
+  "output_sum": 2643,
+  "tool_uses": 7,
+  "turns": 10
+ },
+ "source/room_booking/review-r5": {
+  "final_context": 31379,
+  "first_input": 20878,
+  "output_sum": 4328,
+  "tool_uses": 17,
+  "turns": 14
+ },
+ "source/room_booking/review-r6": {
+  "final_context": 27040,
+  "first_input": 20878,
+  "output_sum": 1858,
+  "tool_uses": 8,
+  "turns": 7
+ },
+ "source/stock_allocation/comprehension": {
+  "final_context": 35487,
+  "first_input": 20884,
+  "output_sum": 4531,
+  "tool_uses": 19,
+  "turns": 12
+ },
+ "source/stock_allocation/maintenance-m1": {
+  "final_context": 33517,
+  "first_input": 20893,
+  "output_sum": 4884,
+  "tool_uses": 13,
+  "turns": 14
+ },
+ "source/stock_allocation/maintenance-m2": {
+  "final_context": 31970,
+  "first_input": 20893,
+  "output_sum": 3979,
+  "tool_uses": 7,
+  "turns": 9
+ },
+ "source/stock_allocation/review-r1": {
+  "final_context": 28216,
+  "first_input": 20884,
+  "output_sum": 2487,
+  "tool_uses": 10,
+  "turns": 9
+ },
+ "source/stock_allocation/review-r2": {
+  "final_context": 32453,
+  "first_input": 20884,
+  "output_sum": 5171,
+  "tool_uses": 15,
+  "turns": 14
+ },
+ "source/stock_allocation/review-r3": {
+  "final_context": 29105,
+  "first_input": 20884,
+  "output_sum": 3637,
+  "tool_uses": 16,
+  "turns": 11
+ },
+ "source/stock_allocation/review-r4": {
+  "final_context": 36279,
+  "first_input": 20884,
+  "output_sum": 6433,
+  "tool_uses": 20,
+  "turns": 15
+ },
+ "source/stock_allocation/review-r5": {
+  "final_context": 29522,
+  "first_input": 20884,
+  "output_sum": 2425,
+  "tool_uses": 7,
+  "turns": 9
+ },
+ "source/stock_allocation/review-r6": {
+  "final_context": 28165,
+  "first_input": 20884,
+  "output_sum": 2932,
+  "tool_uses": 9,
+  "turns": 9
+ },
+ "source/timesheet/comprehension": {
+  "final_context": 34356,
+  "first_input": 20878,
+  "output_sum": 3210,
+  "tool_uses": 10,
+  "turns": 8
+ },
+ "source/timesheet/maintenance-m1": {
+  "final_context": 36004,
+  "first_input": 20887,
+  "output_sum": 5836,
+  "tool_uses": 16,
+  "turns": 17
+ },
+ "source/timesheet/maintenance-m2": {
+  "final_context": 38319,
+  "first_input": 20887,
+  "output_sum": 8535,
+  "tool_uses": 22,
+  "turns": 15
+ },
+ "source/timesheet/review-r1": {
+  "final_context": 30319,
+  "first_input": 20878,
+  "output_sum": 3591,
+  "tool_uses": 10,
+  "turns": 11
+ },
+ "source/timesheet/review-r2": {
+  "final_context": 27969,
+  "first_input": 20878,
+  "output_sum": 1819,
+  "tool_uses": 8,
+  "turns": 9
+ },
+ "source/timesheet/review-r3": {
+  "final_context": 27794,
+  "first_input": 20878,
+  "output_sum": 2369,
+  "tool_uses": 7,
+  "turns": 8
+ },
+ "source/timesheet/review-r4": {
+  "final_context": 29945,
+  "first_input": 20878,
+  "output_sum": 2432,
+  "tool_uses": 5,
+  "turns": 6
+ },
+ "source/timesheet/review-r5": {
+  "final_context": 34202,
+  "first_input": 20878,
+  "output_sum": 3978,
+  "tool_uses": 10,
+  "turns": 10
+ },
+ "source/timesheet/review-r6": {
+  "final_context": 29442,
+  "first_input": 20878,
+  "output_sum": 3011,
+  "tool_uses": 9,
+  "turns": 8
+ }
+}

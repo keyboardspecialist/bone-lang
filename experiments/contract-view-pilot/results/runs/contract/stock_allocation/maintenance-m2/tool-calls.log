@@ -1,0 +1,6 @@
+{"tool": "show", "time": "2026-12-13T23:44:35", "version": "base", "target": "allocation.stock::by_priority", "ok": true, "bytes": 828}
+{"tool": "show", "time": "2026-12-13T23:44:35", "version": "base", "target": "allocation.plan::allocate", "ok": true, "bytes": 1559}
+{"tool": "show", "time": "2026-12-13T23:44:35", "version": "base", "target": "allocation.tests::\"higher priority is served first\"", "ok": true, "bytes": 326}
+{"tool": "show", "time": "2026-12-13T23:44:36", "version": "base", "target": "allocation.tests::order", "ok": true, "bytes": 318}
+{"tool": "try-patch", "time": "2026-12-13T23:44:55", "patch": "change.patch", "applied": true, "checked": true, "tests_passed": true}
+{"tool": "try-patch", "time": "2026-12-13T23:44:59", "patch": "change.patch", "applied": true, "checked": true, "tests_passed": true}

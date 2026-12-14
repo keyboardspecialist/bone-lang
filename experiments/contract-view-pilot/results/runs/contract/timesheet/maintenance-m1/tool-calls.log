@@ -1,0 +1,6 @@
+{"tool": "show", "time": "2026-12-13T23:45:19", "version": "base", "target": "payroll.sheet::parse_entries", "ok": true, "bytes": 1259}
+{"tool": "show", "time": "2026-12-13T23:45:19", "version": "base", "target": "payroll.cli::explain", "ok": true, "bytes": 721}
+{"tool": "show", "time": "2026-12-13T23:45:19", "version": "base", "target": "payroll.cli::launch", "ok": true, "bytes": 1895}
+{"tool": "show", "time": "2026-12-13T23:45:19", "version": "base", "target": "payroll.sheet::SheetError", "ok": true, "bytes": 395}
+{"tool": "show", "time": "2026-12-13T23:45:19", "version": "base", "target": "payroll.tests::\"a day outside the week is reported\"", "ok": true, "bytes": 360}
+{"tool": "try-patch", "time": "2026-12-13T23:45:30", "patch": "change.patch", "applied": true, "checked": true, "tests_passed": true}

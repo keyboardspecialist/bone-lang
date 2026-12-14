@@ -1,0 +1,5 @@
+{
+  "decision": "reject",
+  "reason": "The rewrite changes behavior: the old check rejected minutes >= 60, but the new `minute_in_hour` uses `rest <= 60`, so texts such as `960` or `1260` that used to fail with out_of_range are now accepted (returning 600 and 780), which breaks the stated intent that accepted texts must not change.",
+  "notes": "The contract delta said 'contract unchanged' and 'behavior: unknown (not analyzed)', and the visible tests all still pass (they only test a minute value well above 60), so the bug was only visible by reading both bodies with ./show and comparing the conditions boundary by boundary. A behavior-equivalence check or a boundary test (e.g. minutes == 60, 2400, 2401) in the visible tests would have made this obvious."
+}

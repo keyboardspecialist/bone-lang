@@ -1,0 +1,6 @@
+{"tool": "show", "time": "2026-12-13T23:43:19", "version": "base", "target": "booking.calendar::book", "ok": true, "bytes": 1124}
+{"tool": "show", "time": "2026-12-13T23:43:20", "version": "base", "target": "booking.calendar::cancel", "ok": true, "bytes": 736}
+{"tool": "show", "time": "2026-12-13T23:43:20", "version": "base", "target": "booking.tests::\"an overlapping booking is refused\"", "ok": true, "bytes": 447}
+{"tool": "show", "time": "2026-12-13T23:43:20", "version": "base", "target": "booking.tests::office", "ok": true, "bytes": 227}
+{"tool": "try-patch", "time": "2026-12-13T23:43:34", "patch": "change.patch", "applied": false}
+{"tool": "try-patch", "time": "2026-12-13T23:43:38", "patch": "change.patch", "applied": true, "checked": true, "tests_passed": true}

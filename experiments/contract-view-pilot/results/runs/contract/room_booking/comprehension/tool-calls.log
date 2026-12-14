@@ -1,0 +1,12 @@
+{"tool": "show", "time": "2026-12-13T23:43:20", "version": "base", "target": "booking.calendar::book", "ok": true, "bytes": 1124}
+{"tool": "show", "time": "2026-12-13T23:43:20", "version": "base", "target": "booking.calendar::cancel", "ok": true, "bytes": 736}
+{"tool": "show", "time": "2026-12-13T23:43:20", "version": "base", "target": "booking.calendar::utilization", "ok": true, "bytes": 533}
+{"tool": "show", "time": "2026-12-13T23:43:20", "version": "base", "target": "booking.calendar::shortest_booking", "ok": true, "bytes": 261}
+{"tool": "show", "time": "2026-12-13T23:43:20", "version": "base", "target": "booking.time::parse_clock", "ok": true, "bytes": 811}
+{"tool": "show", "time": "2026-12-13T23:43:21", "version": "base", "target": "booking.cli::run_commands", "ok": true, "bytes": 2431}
+{"tool": "show", "time": "2026-12-13T23:43:21", "version": "base", "target": "booking.cli::launch", "ok": true, "bytes": 966}
+{"tool": "show", "time": "2026-12-13T23:43:21", "version": "base", "target": "booking.cli::reason", "ok": true, "bytes": 534}
+{"tool": "show", "time": "2026-12-13T23:43:21", "version": "base", "target": "booking.cli::word_at", "ok": true, "bytes": 383}
+{"tool": "show", "time": "2026-12-13T23:43:25", "version": "base", "target": "booking.calendar::new_calendar", "ok": true, "bytes": 460}
+{"tool": "show", "time": "2026-12-13T23:43:25", "version": "base", "target": "booking.tests::\"clock times are read and written\"", "ok": true, "bytes": 269}
+{"tool": "show", "time": "2026-12-13T23:43:25", "version": "base", "target": "booking.tests::\"bookings get increasing ids\"", "ok": true, "bytes": 384}

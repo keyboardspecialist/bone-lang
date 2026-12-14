@@ -1,0 +1,9 @@
+{"tool": "show", "time": "2026-12-13T23:45:21", "version": "before", "target": "payroll.pay::pay_for", "ok": true, "bytes": 504}
+{"tool": "show", "time": "2026-12-13T23:45:21", "version": "before", "target": "payroll.pay::payslip", "ok": true, "bytes": 1511}
+{"tool": "show", "time": "2026-12-13T23:45:21", "version": "before", "target": "payroll.pay::payroll", "ok": true, "bytes": 848}
+{"tool": "show", "time": "2026-12-13T23:45:21", "version": "before", "target": "payroll.pay::overtime_threshold", "ok": true, "bytes": 314}
+{"tool": "show", "time": "2026-12-13T23:45:21", "version": "before", "target": "payroll.sheet::daily_limit", "ok": true, "bytes": 255}
+{"tool": "show", "time": "2026-12-13T23:45:21", "version": "before", "target": "payroll.cli::choose_rate", "ok": true, "bytes": 633}
+{"tool": "show", "time": "2026-12-13T23:45:21", "version": "before", "target": "payroll.cli::launch", "ok": true, "bytes": 1895}
+{"tool": "show", "time": "2026-12-13T23:45:21", "version": "before", "target": "payroll.sheet::check_daily_limit", "ok": true, "bytes": 561}
+{"tool": "show", "time": "2026-12-13T23:45:21", "version": "after", "target": "payroll.pay::pay_for", "ok": true, "bytes": 569}

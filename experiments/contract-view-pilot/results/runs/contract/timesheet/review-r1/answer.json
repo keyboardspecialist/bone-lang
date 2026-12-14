@@ -1,0 +1,5 @@
+{
+  "decision": "approve",
+  "reason": "The new day_number maps mon..sun to 1..7 (matching Entry's documented 1 = Monday, 7 = Sunday), keeps numeric days on the identical to_int 1..7 check, returns none for any other text so parse_entries still fails with the same bad_day(position, text), and leaves contracts, effects, failure and other declarations unchanged.",
+  "notes": "The delta alone says only 'implementation changed (contract unchanged)' and 'behavior: unknown', so the decision rested on reading the before/after bodies of parse_entries and day_number with ./show and on checking the Entry documentation for the Monday-first numbering. What I would have wanted: a behavioral diff of the changed function (e.g. old vs new outcome over a sample of inputs such as '0', '8', '07', '+3', 'Mon', ''), and the before/after body diff shown inline in delta.txt instead of needing two show calls."
+}

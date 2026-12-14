@@ -1,0 +1,2 @@
+{"tool": "show", "time": "2026-12-13T23:43:20", "version": "before", "target": "booking.calendar::book", "ok": true, "bytes": 1124}
+{"tool": "show", "time": "2026-12-13T23:43:21", "version": "after", "target": "booking.calendar::book", "ok": true, "bytes": 1126}

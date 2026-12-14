@@ -1,0 +1,5 @@
+{
+  "decision": "reject",
+  "reason": "The change removes the ensures clause `all outcome in result { all line in outcome.lines { line.allocated >= 0 && line.allocated <= line.requested } }`, which is exactly the per-line guarantee the intent says callers rely on and must be kept (and no LineResult invariant replaces it), so it drops more than the expensive stock clauses.",
+  "notes": "Easy with the contract delta: it lists the three removed ensures clauses, and comparing them with the stated intent shows the per-line bound was dropped too; the body is unchanged (implementation: unchanged), so the allocation itself is fine. One judgment call: the per-line clause is also a walk over every result, so it is arguably 'expensive', but the intent explicitly names it as a kept guarantee. It would help to have a cost estimate per clause, or a way to tell whether a guarantee is still implied by other contracts (e.g. take's ensures) after a clause is removed."
+}

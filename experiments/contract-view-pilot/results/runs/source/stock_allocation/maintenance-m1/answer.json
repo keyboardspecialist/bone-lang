@@ -1,0 +1,3 @@
+{
+  "notes": "Not hard: the change was local (enum variant, a check in validate right after the duplicate-id check, the variant added to the fails blocks of validate and allocate, and an arm in the CLI's explain match). The only uncertainty was whether the CLI's number parser accepts a leading minus sign (to_int on \"-3\"), which the cheat sheet does not say; a note on to_int's accepted syntax, and a way to run the CLI with arguments from try-work, would have let me confirm the end-to-end exit status 2 directly."
+}

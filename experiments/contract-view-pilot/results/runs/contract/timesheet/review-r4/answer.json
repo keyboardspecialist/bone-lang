@@ -1,0 +1,5 @@
+{
+  "decision": "approve",
+  "reason": "minutes_by_day (unchanged) sums the same worker's entries per day, so splitting its per-day totals into weekday (day < 6) and weekend (day >= 6) gives exactly the old weekday/weekend sums, and the if expression computes the same min(weekday, overtime_threshold()), so payslips are unchanged and the contract is untouched.",
+  "notes": "The delta only says 'implementation changed, behavior unknown', so I had to read both bodies of payslip and the body of minutes_by_day to check equivalence; its contract only constrains the total, not the per-day split, so the contract view alone was not enough. The only theoretical difference is the order of Int64 additions (per-day subtotals first), which could only matter for overflow on absurd inputs with mixed-sign minutes, and those already violate pay_for's requires either way. A per-declaration behavioral equivalence check, or a contract on minutes_by_day stating each day's value, would have made this a contract-only review."
+}

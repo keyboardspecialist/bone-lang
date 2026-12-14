@@ -1,0 +1,3 @@
+{
+  "notes": "The contract view made it easy to find the clause the new rule breaks (payslip's 'overtime_minutes == 0 || regular_minutes == overtime_threshold()'); I removed it and added true clauses (weekend minutes equal the day 6-7 sum, regular and overtime are non-negative). What was hard: the patch cannot add `use` lines, and contracts.txt does not show each file's imports, so I could not tell whether pay.sol imports minutes_by_day (I aggregated per day inline) and only learned from a failed try-patch that tests.sol does not import daily_overtime_threshold. Wanted: each module's `use` lines in the contract view, and a way to state the per-day overtime rule exactly as a postcondition (e.g. min/max in contracts) without writing a helper function."
+}

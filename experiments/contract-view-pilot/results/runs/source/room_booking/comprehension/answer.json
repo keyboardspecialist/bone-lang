@@ -1,0 +1,15 @@
+{
+  "answers": {
+    "q1": "D",
+    "q2": "A",
+    "q3": "B",
+    "q4": "C",
+    "q5": "C",
+    "q6": "D",
+    "q7": "B",
+    "q8": "A",
+    "q9": "C",
+    "q10": "B"
+  },
+  "notes": "Mostly straightforward from the source and cheat sheet; guard ordering in fails blocks and capability-based authority made several answers direct. Uncertain: whether to_int accepts a leading zero (q9, assumed \"0905\" -> 905 -> 545), since the cheat sheet does not specify to_int's accepted syntax. Would have wanted a precise spec of to_int (leading zeros, signs, whitespace) and of integer division/modulo rounding for negatives."
+}

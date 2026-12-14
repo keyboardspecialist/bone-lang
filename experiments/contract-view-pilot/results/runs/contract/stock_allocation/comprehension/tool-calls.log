@@ -1,0 +1,10 @@
+{"tool": "show", "time": "2026-12-13T23:44:36", "version": "base", "target": "allocation.stock::by_priority", "ok": true, "bytes": 828}
+{"tool": "show", "time": "2026-12-13T23:44:36", "version": "base", "target": "allocation.plan::fill_rate", "ok": true, "bytes": 600}
+{"tool": "show", "time": "2026-12-13T23:44:36", "version": "base", "target": "allocation.cli::number_at", "ok": true, "bytes": 484}
+{"tool": "show", "time": "2026-12-13T23:44:36", "version": "base", "target": "allocation.cli::parse_request", "ok": true, "bytes": 1804}
+{"tool": "show", "time": "2026-12-13T23:44:36", "version": "base", "target": "allocation.plan::validate", "ok": true, "bytes": 1100}
+{"tool": "show", "time": "2026-12-13T23:44:37", "version": "base", "target": "allocation.cli::render", "ok": true, "bytes": 1134}
+{"tool": "show", "time": "2026-12-13T23:44:37", "version": "base", "target": "allocation.cli::launch", "ok": true, "bytes": 1565}
+{"tool": "show", "time": "2026-12-13T23:44:37", "version": "base", "target": "allocation.plan::allocate", "ok": true, "bytes": 1559}
+{"tool": "show", "time": "2026-12-13T23:44:40", "version": "base", "target": "allocation.stock::take", "ok": true, "bytes": 780}
+{"tool": "show", "time": "2026-12-13T23:44:40", "version": "base", "target": "allocation.stock::on_hand", "ok": true, "bytes": 356}

@@ -1,0 +1,5 @@
+{
+  "decision": "approve",
+  "reason": "minutes_by_day keeps exactly the worker's entries and sums them per day, so splitting its per-day totals into weekday and weekend gives the same weekday and weekend sums as the old loop, and the if expression gives the same capped regular value, so every payslip field is unchanged.",
+  "notes": "The hard part was making sure nothing changes: map iteration order does not matter because only sums are taken, rounding in pay_for still applies to the same totals, and minutes_by_day is pure. A spec of the map's for-loop semantics (each key visited once, with its final value) and a way to run sol test or compare payslips on extra inputs before and after would have helped; the visible tests did not change between the two versions."
+}

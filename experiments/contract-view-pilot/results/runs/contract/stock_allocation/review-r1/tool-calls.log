@@ -1,0 +1,3 @@
+{"tool": "show", "time": "2026-12-13T23:44:33", "version": "before", "target": "allocation.plan::fill_rate", "ok": true, "bytes": 600}
+{"tool": "show", "time": "2026-12-13T23:44:33", "version": "after", "target": "allocation.plan::fill_rate", "ok": true, "bytes": 577}
+{"tool": "show", "time": "2026-12-13T23:44:33", "version": "before", "target": "allocation.plan::allocated_units", "ok": true, "bytes": 375}

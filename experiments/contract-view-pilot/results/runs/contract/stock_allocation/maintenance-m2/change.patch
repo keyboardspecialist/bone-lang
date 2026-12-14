@@ -1,0 +1,77 @@
+sol-patch 1
+
+add allocation.stock
+after allocation.stock::take
+<<<
+/// The units an order requests over all its lines.
+function order_units(order: Order) -> Int64
+effects { pure }
+ensures { result == sum line in order.lines { line.quantity } }
+{
+    var units = 0
+    for line in order.lines { units += line.quantity }
+    return units
+}
+
+/// Whether first is served before second: a higher priority first, and
+/// among equal priorities the order requesting fewer units first.
+function served_before(first: Order, second: Order) -> Bool
+effects { pure }
+{
+    if first.priority != second.priority {
+        return first.priority > second.priority
+    }
+    return order_units(first) < order_units(second)
+}
+>>>
+
+replace allocation.stock::by_priority
+base fp:9be1df2131753786
+<<<
+/// The orders, highest priority first. Among orders with the same priority,
+/// the order that requests fewer units over all its lines comes first; orders
+/// with the same priority and the same number of units keep their input order.
+public function by_priority(orders: List<Order>) -> List<Order>
+effects { pure }
+ensures {
+    length(result) == length(orders)
+    all index in 1 .. length(result) { result[index - 1].priority >= result[index].priority }
+    all index in 1 .. length(result) { result[index - 1].priority > result[index].priority || order_units(result[index - 1]) <= order_units(result[index]) }
+}
+{
+    var ordered: List<Order> = []
+    for order in orders {
+        var placed: List<Order> = []
+        var inserted = false
+        for other in ordered {
+            if !inserted && served_before(order, other) {
+                placed += [order]
+                inserted = true
+            }
+            placed += [other]
+        }
+        if !inserted {
+            placed += [order]
+        }
+        ordered = placed
+    }
+    return ordered
+}
+>>>
+
+add allocation.tests
+<<<
+test "smaller orders go first among equal priorities" {
+    let ordered = by_priority([order("a", 1, false, [line("w", 2)]), order("b", 2, false, [line("w", 3), line("x", 4)]), order("c", 1, false, [line("w", 1)]), order("d", 2, false, [line("w", 7)]), order("e", 2, false, [line("w", 1), line("x", 2)])])
+    length(ordered) == 5 && ordered[0].id == "e" && ordered[1].id == "b" && ordered[2].id == "d" && ordered[3].id == "c" && ordered[4].id == "a"
+}
+
+test "allocate serves the smaller of two equal-priority orders first" {
+    var stock: Map<Text, Int64> = ["w": 3]
+    let results = try allocate([order("big", 1, false, [line("w", 3)]), order("small", 1, false, [line("w", 2)])], stock) recover {
+        r: List<OrderResult> => r
+        other: OrderError => []
+    }
+    length(results) == 2 && results[0].id == "small" && results[0].lines[0].allocated == 2 && results[1].id == "big" && results[1].lines[0].allocated == 1
+}
+>>>

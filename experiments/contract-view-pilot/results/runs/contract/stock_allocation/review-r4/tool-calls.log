@@ -1,0 +1,10 @@
+{"tool": "show", "time": "2026-12-13T23:44:35", "version": "before", "target": "allocation.plan::validate", "ok": true, "bytes": 1100}
+{"tool": "show", "time": "2026-12-13T23:44:35", "version": "after", "target": "allocation.plan::validate", "ok": true, "bytes": 1203}
+{"tool": "show", "time": "2026-12-13T23:44:35", "version": "before", "target": "allocation.plan::allocate", "ok": true, "bytes": 1559}
+{"tool": "show", "time": "2026-12-13T23:44:35", "version": "after", "target": "allocation.plan::allocate", "ok": true, "bytes": 1572}
+{"tool": "show", "time": "2026-12-13T23:44:35", "version": "before", "target": "allocation.cli::explain", "ok": true, "bytes": 533}
+{"tool": "show", "time": "2026-12-13T23:44:35", "version": "after", "target": "allocation.cli::explain", "ok": true, "bytes": 580}
+{"tool": "show", "time": "2026-12-13T23:44:35", "version": "before", "target": "allocation.plan::OrderError", "ok": true, "bytes": 325}
+{"tool": "show", "time": "2026-12-13T23:44:35", "version": "after", "target": "allocation.plan::OrderError", "ok": true, "bytes": 339}
+{"tool": "show", "time": "2026-12-13T23:44:35", "version": "after", "target": "allocation.tests::\"an order without an id is rejected\"", "ok": true, "bytes": 404}
+{"tool": "show", "time": "2026-12-13T23:44:41", "version": "after", "target": "allocation.cli::launch", "ok": true, "bytes": 1565}

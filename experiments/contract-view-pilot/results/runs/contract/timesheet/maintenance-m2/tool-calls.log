@@ -1,0 +1,7 @@
+{"tool": "show", "time": "2026-12-13T23:45:21", "version": "base", "target": "payroll.pay::payslip", "ok": true, "bytes": 1511}
+{"tool": "show", "time": "2026-12-13T23:45:21", "version": "base", "target": "payroll.pay::overtime_threshold", "ok": true, "bytes": 314}
+{"tool": "show", "time": "2026-12-13T23:45:22", "version": "base", "target": "payroll.sheet::minutes_by_day", "ok": true, "bytes": 746}
+{"tool": "show", "time": "2026-12-13T23:45:22", "version": "base", "target": "payroll.tests::\"a short week has no overtime\"", "ok": true, "bytes": 368}
+{"tool": "show", "time": "2026-12-13T23:45:22", "version": "base", "target": "payroll.tests::\"weekend minutes are paid at a premium\"", "ok": true, "bytes": 298}
+{"tool": "try-patch", "time": "2026-12-13T23:45:40", "patch": "change.patch", "applied": false}
+{"tool": "try-patch", "time": "2026-12-13T23:45:43", "patch": "change.patch", "applied": true, "checked": true, "tests_passed": true}

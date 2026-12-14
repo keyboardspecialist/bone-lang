@@ -1,0 +1,15 @@
+{
+  "answers": {
+    "q1": "D",
+    "q2": "A",
+    "q3": "B",
+    "q4": "C",
+    "q5": "C",
+    "q6": "D",
+    "q7": "B",
+    "q8": "A",
+    "q9": "C",
+    "q10": "B"
+  },
+  "notes": "The contract view answered the effect, guard and failure questions (q1-q4) directly. The rest needed bodies via ./show: the conflict order in book, next_id starting at 1, the rounding in utilization, run_commands/reason/launch for the CLI output and exit status. The one uncertainty was whether to_int accepts leading zeros (\"0905\"); the cheat sheet does not say, so I assumed it does. A precise spec of to_int, and contracts that state which conflict is reported and how utilization rounds, would have helped."
+}

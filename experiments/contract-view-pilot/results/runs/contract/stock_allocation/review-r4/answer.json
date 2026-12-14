@@ -1,0 +1,5 @@
+{
+  "decision": "approve",
+  "reason": "validate now fails with OrderError.blank_id for an order whose id is empty text, and does so before that order's duplicate, line and quantity checks; allocate and explain gain the new variant and a message, launch already prints any OrderError through explain, and orders with non-empty ids go through exactly the same code paths as before.",
+  "notes": "The delta pointed straight at the four changed declarations, and ./show before/after made the diff easy to check. The hard part was confirming that nothing else had changed: the delta says 'behavior: unknown (not analyzed)', so I had to check launch by hand to confirm it handles every OrderError with a catch-all and calls explain, and I had to reason about ordering myself. For example, an earlier order's error still wins over a later blank id, which fits 'before every other check of that order'. A unified body diff per declaration and a list of the callers or recover sites affected by a new enum variant would have helped."
+}

@@ -1,0 +1,5 @@
+{
+  "decision": "approve",
+  "reason": "Both the old insertion loop (a new order goes in front of the first order with strictly lower priority, so after any with equal priority) and the new selection sort (it picks the first order with strictly highest priority among those left) give a stable sort by descending priority, so the output order, ties included, is unchanged; the loop always terminates and stays pure.",
+  "notes": "Hard part: showing by reasoning alone that the two algorithms order equal-priority orders the same way, because the ensures clause only checks length and descending priority, and the visible tests do not appear to cover ties. I assumed `a .. b` is half-open and empty when a >= b, which the cheat sheet implies but does not state. It would have helped to have a test with several equal-priority orders, or a way to run both versions on random inputs and compare them."
+}

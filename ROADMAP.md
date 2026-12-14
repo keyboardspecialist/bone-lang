@@ -74,7 +74,7 @@ tooling, not the back end.
 | C2 | Trustworthy contracts | next |
 | C3 | Contract delta between two versions | done |
 | C4 | Stronger contracts over data | done (with step 7) |
-| C5 | Measure the thesis | after C1 and step 7 |
+| C5 | Measure the thesis | pilot run: inconclusive; second experiment after C2 |
 | C6 | Semantic patches | first version done |
 | C7 | Declaration-level merge | first version done |
 
@@ -399,6 +399,32 @@ Run maintenance tasks and review decisions with agents given only the contract
 view against agents given the full source, on the example programs and on
 purpose-built tasks. Record correctness, tokens consumed, and how often the
 implementation had to be opened. Negative results count.
+
+Status: a pilot has been run, 54 runs on three purpose-built packages, with the
+protocol fixed in advance
+([experiments/contract-view-pilot](experiments/contract-view-pilot/RESULTS.md)).
+By its own rule the result is inconclusive. Both arms got every question,
+review and maintenance task right, so the pilot could not measure a difference
+in accuracy. The Contract arm used 7% more tokens than the Source arm, not
+fewer: the packages were too small for the view to matter, the view with
+target lines was about 70% of the source, and every Contract-arm run opened at
+least one implementation (about 9% of a package's declarations per run).
+
+What the pilot says to do before measuring again:
+
+- `sol diff` reports "behavior: unknown" for every changed body, so no change
+  to a body can be reviewed from the delta. Show the old and new body of a
+  changed declaration in the delta, and compare the two versions on generated
+  inputs (C2).
+- Target and fingerprint lines are 38% of the `--targets` view. Leave them out
+  of the default view and fetch them for the declarations a patch touches.
+- Show each file's `use` lines and the values of constants in the view; let
+  `sol patch` add a `use` line; add a query for every `match` and `recover`
+  on an enum.
+- The second experiment needs packages of thousands of lines, tasks the Source
+  arm gets wrong some of the time, a weaker subject model next to Opus, several
+  runs per cell, and a token threshold worked out from the sizes of the
+  materials.
 
 ### C6. Semantic patches
 

@@ -1,0 +1,5 @@
+{
+  "decision": "reject",
+  "reason": "The new `overtime = weekday - overtime_threshold()` is not clamped at zero, so any week at or under the threshold gets negative overtime, which violates `pay_for`'s `requires { minutes >= 0 }` and stops payroll (three visible tests now fail at pay.sol:35), so payslips do change.",
+  "notes": "Easy once the after-test output was available; the failing contract location pointed straight at pay_for. Without the test output I would have needed to read pay_for's contract to notice the missing max(0, ...); a max function in the cheatsheet or a note on whether one exists would have helped suggest the fix."
+}

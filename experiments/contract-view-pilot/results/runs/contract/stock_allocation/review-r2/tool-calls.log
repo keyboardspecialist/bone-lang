@@ -1,0 +1,3 @@
+{"tool": "show", "time": "2026-12-13T23:44:34", "version": "before", "target": "allocation.plan::backorders", "ok": true, "bytes": 598}
+{"tool": "show", "time": "2026-12-13T23:44:34", "version": "after", "target": "allocation.plan::backorders", "ok": true, "bytes": 787}
+{"tool": "show", "time": "2026-12-13T23:44:37", "version": "after", "target": "allocation.stock::on_hand", "ok": true, "bytes": 356}

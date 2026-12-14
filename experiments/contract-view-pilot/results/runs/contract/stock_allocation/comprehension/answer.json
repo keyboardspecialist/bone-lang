@@ -1,0 +1,15 @@
+{
+  "answers": {
+    "q1": "C",
+    "q2": "B",
+    "q3": "A",
+    "q4": "D",
+    "q5": "C",
+    "q6": "B",
+    "q7": "A",
+    "q8": "D",
+    "q9": "B",
+    "q10": "A"
+  },
+  "notes": "The contract view answered q1-q4 directly (effects, allocate's ensures, take's ensures, on_hand's doc). The rest needed bodies: by_priority's contract does not say the sort is stable (q6), fill_rate's does not say it rounds down (q7), parse_request's does not say negative order quantities are accepted (q8), validate's fails block lists patterns but not the order in which checks run (q9), and take's contract does not say whether an unstocked sku gets a key added (q10). It would help to have contract clauses for stability, rounding and check order, and a way to say which keys a map keeps."
+}

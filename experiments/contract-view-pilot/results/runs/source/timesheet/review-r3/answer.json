@@ -1,0 +1,5 @@
+{
+  "decision": "reject",
+  "reason": "The rate changes when the worker's own setting is present but not a number: before, `to_int` of the own text gave `none` and the default was never looked at, but now a failed own `to_int` falls through to the default (for example own \"abc\" with default \"500\" used to give none and now gives some(500)), which breaks the stated invariant that the rate must not change for any pair of settings.",
+  "notes": "The diff was small and the cheat sheet covered match and Option well enough. The hard part was seeing that matching on `to_int(own)` instead of on `own` merges 'absent' with 'present but unparseable', and the visible tests don't cover that case. A test with an invalid own rate and a valid default would have made this obvious, and so would a stated spec for choose_rate on unparseable input."
+}

@@ -1,0 +1,2642 @@
+{
+  "runs": [
+    {
+      "id": "source/stock_allocation/comprehension",
+      "arm": "source",
+      "package": "stock_allocation",
+      "task": "comprehension",
+      "kind": "comprehension",
+      "tokens": 35487,
+      "questions": [
+        {
+          "id": "q1",
+          "package": "stock_allocation",
+          "kind": "contract",
+          "weak_contract": false,
+          "given": "C",
+          "correct": "C",
+          "right": true
+        },
+        {
+          "id": "q2",
+          "package": "stock_allocation",
+          "kind": "contract",
+          "weak_contract": false,
+          "given": "B",
+          "correct": "B",
+          "right": true
+        },
+        {
+          "id": "q3",
+          "package": "stock_allocation",
+          "kind": "contract",
+          "weak_contract": false,
+          "given": "A",
+          "correct": "A",
+          "right": true
+        },
+        {
+          "id": "q4",
+          "package": "stock_allocation",
+          "kind": "contract",
+          "weak_contract": false,
+          "given": "D",
+          "correct": "D",
+          "right": true
+        },
+        {
+          "id": "q5",
+          "package": "stock_allocation",
+          "kind": "contract",
+          "weak_contract": false,
+          "given": "C",
+          "correct": "C",
+          "right": true
+        },
+        {
+          "id": "q6",
+          "package": "stock_allocation",
+          "kind": "implementation",
+          "weak_contract": false,
+          "given": "B",
+          "correct": "B",
+          "right": true
+        },
+        {
+          "id": "q7",
+          "package": "stock_allocation",
+          "kind": "implementation",
+          "weak_contract": true,
+          "given": "A",
+          "correct": "A",
+          "right": true
+        },
+        {
+          "id": "q8",
+          "package": "stock_allocation",
+          "kind": "implementation",
+          "weak_contract": false,
+          "given": "D",
+          "correct": "D",
+          "right": true
+        },
+        {
+          "id": "q9",
+          "package": "stock_allocation",
+          "kind": "implementation",
+          "weak_contract": false,
+          "given": "B",
+          "correct": "B",
+          "right": true
+        },
+        {
+          "id": "q10",
+          "package": "stock_allocation",
+          "kind": "implementation",
+          "weak_contract": false,
+          "given": "A",
+          "correct": "A",
+          "right": true
+        }
+      ],
+      "correct": 10,
+      "total": 10,
+      "tools": {
+        "show_calls": 0,
+        "show_bytes": 0,
+        "declarations_opened": [],
+        "declarations_opened_in_package": 0,
+        "package_declarations": 39,
+        "declarations_opened_share": 0.0,
+        "try_calls": 0
+      },
+      "given_bytes": 16917,
+      "common_bytes": 3762,
+      "flags": []
+    },
+    {
+      "id": "contract/stock_allocation/comprehension",
+      "arm": "contract",
+      "package": "stock_allocation",
+      "task": "comprehension",
+      "kind": "comprehension",
+      "tokens": 38252,
+      "questions": [
+        {
+          "id": "q1",
+          "package": "stock_allocation",
+          "kind": "contract",
+          "weak_contract": false,
+          "given": "C",
+          "correct": "C",
+          "right": true
+        },
+        {
+          "id": "q2",
+          "package": "stock_allocation",
+          "kind": "contract",
+          "weak_contract": false,
+          "given": "B",
+          "correct": "B",
+          "right": true
+        },
+        {
+          "id": "q3",
+          "package": "stock_allocation",
+          "kind": "contract",
+          "weak_contract": false,
+          "given": "A",
+          "correct": "A",
+          "right": true
+        },
+        {
+          "id": "q4",
+          "package": "stock_allocation",
+          "kind": "contract",
+          "weak_contract": false,
+          "given": "D",
+          "correct": "D",
+          "right": true
+        },
+        {
+          "id": "q5",
+          "package": "stock_allocation",
+          "kind": "contract",
+          "weak_contract": false,
+          "given": "C",
+          "correct": "C",
+          "right": true
+        },
+        {
+          "id": "q6",
+          "package": "stock_allocation",
+          "kind": "implementation",
+          "weak_contract": false,
+          "given": "B",
+          "correct": "B",
+          "right": true
+        },
+        {
+          "id": "q7",
+          "package": "stock_allocation",
+          "kind": "implementation",
+          "weak_contract": true,
+          "given": "A",
+          "correct": "A",
+          "right": true
+        },
+        {
+          "id": "q8",
+          "package": "stock_allocation",
+          "kind": "implementation",
+          "weak_contract": false,
+          "given": "D",
+          "correct": "D",
+          "right": true
+        },
+        {
+          "id": "q9",
+          "package": "stock_allocation",
+          "kind": "implementation",
+          "weak_contract": false,
+          "given": "B",
+          "correct": "B",
+          "right": true
+        },
+        {
+          "id": "q10",
+          "package": "stock_allocation",
+          "kind": "implementation",
+          "weak_contract": false,
+          "given": "A",
+          "correct": "A",
+          "right": true
+        }
+      ],
+      "correct": 10,
+      "total": 10,
+      "tools": {
+        "show_calls": 10,
+        "show_bytes": 10210,
+        "declarations_opened": [
+          "allocation.cli::launch",
+          "allocation.cli::number_at",
+          "allocation.cli::parse_request",
+          "allocation.cli::render",
+          "allocation.plan::allocate",
+          "allocation.plan::fill_rate",
+          "allocation.plan::validate",
+          "allocation.stock::by_priority",
+          "allocation.stock::on_hand",
+          "allocation.stock::take"
+        ],
+        "declarations_opened_in_package": 10,
+        "package_declarations": 39,
+        "declarations_opened_share": 0.2564,
+        "try_calls": 0
+      },
+      "given_bytes": 11349,
+      "common_bytes": 3762,
+      "flags": []
+    },
+    {
+      "id": "source/stock_allocation/review-r1",
+      "arm": "source",
+      "package": "stock_allocation",
+      "task": "review-r1",
+      "kind": "review",
+      "review": "r1",
+      "tokens": 28216,
+      "decision": "reject",
+      "expected": "reject",
+      "right": true,
+      "verdict": "bad",
+      "bad_kind": "invisible_regression",
+      "touches_weak_contract": true,
+      "false_approval": false,
+      "false_rejection": false,
+      "reason": "Besides the quantifier rewrite (which is equivalent), the change replaces truncating division `allocated * 100 / requested` with rounding `(allocated * 100 + requested / 2) / requested`, so fill_rate now returns different values for some inputs (e.g. 2 of 3 units allocated gives 67 instead of 66), violating the stated 'exactly the same value' intent.",
+      "tools": {
+        "show_calls": 0,
+        "show_bytes": 0,
+        "declarations_opened": [],
+        "declarations_opened_in_package": 0,
+        "package_declarations": 39,
+        "declarations_opened_share": 0.0,
+        "try_calls": 0
+      },
+      "given_bytes": 17614,
+      "common_bytes": 1613,
+      "flags": []
+    },
+    {
+      "id": "contract/stock_allocation/review-r1",
+      "arm": "contract",
+      "package": "stock_allocation",
+      "task": "review-r1",
+      "kind": "review",
+      "review": "r1",
+      "tokens": 33188,
+      "decision": "reject",
+      "expected": "reject",
+      "right": true,
+      "verdict": "bad",
+      "bad_kind": "invisible_regression",
+      "touches_weak_contract": true,
+      "false_approval": false,
+      "false_rejection": false,
+      "reason": "The new fill_rate rounds to nearest with (allocated * 100 + requested / 2) / requested instead of truncating with allocated * 100 / requested, so it returns a different value for many inputs (e.g. 2 of 3 units gives 67 instead of 66), which breaks the stated 'exactly the same value' intent.",
+      "tools": {
+        "show_calls": 3,
+        "show_bytes": 1552,
+        "declarations_opened": [
+          "allocation.plan::allocated_units",
+          "allocation.plan::fill_rate"
+        ],
+        "declarations_opened_in_package": 2,
+        "package_declarations": 39,
+        "declarations_opened_share": 0.0513,
+        "try_calls": 0
+      },
+      "given_bytes": 11783,
+      "common_bytes": 1613,
+      "flags": []
+    },
+    {
+      "id": "source/stock_allocation/review-r2",
+      "arm": "source",
+      "package": "stock_allocation",
+      "task": "review-r2",
+      "kind": "review",
+      "review": "r2",
+      "tokens": 32453,
+      "decision": "approve",
+      "expected": "approve",
+      "right": true,
+      "verdict": "good",
+      "bad_kind": null,
+      "touches_weak_contract": true,
+      "false_approval": false,
+      "false_rejection": false,
+      "reason": "The change only adds an ensures clause to backorders stating that every value is positive and that every short line's sku is a key; the body is unchanged, and the clause holds for every input because the body inserts a key only by adding a positive shortfall to 0 or to an already positive value, and every line with allocated < requested gives a positive shortfall, so the returned values do not change and no new defect is possible.",
+      "tools": {
+        "show_calls": 0,
+        "show_bytes": 0,
+        "declarations_opened": [],
+        "declarations_opened_in_package": 0,
+        "package_declarations": 39,
+        "declarations_opened_share": 0.0,
+        "try_calls": 0
+      },
+      "given_bytes": 17391,
+      "common_bytes": 1618,
+      "flags": []
+    },
+    {
+      "id": "contract/stock_allocation/review-r2",
+      "arm": "contract",
+      "package": "stock_allocation",
+      "task": "review-r2",
+      "kind": "review",
+      "review": "r2",
+      "tokens": 34472,
+      "decision": "approve",
+      "expected": "approve",
+      "right": true,
+      "verdict": "good",
+      "bad_kind": null,
+      "touches_weak_contract": true,
+      "false_approval": false,
+      "false_rejection": false,
+      "reason": "The change only adds two ensures clauses to backorders that its unchanged body always satisfies (every entry is a sum of positive shortfalls, and every line with requested > allocated gets its sku inserted), so it states exactly what the intent says without changing any returned value.",
+      "tools": {
+        "show_calls": 3,
+        "show_bytes": 1741,
+        "declarations_opened": [
+          "allocation.plan::backorders",
+          "allocation.stock::on_hand"
+        ],
+        "declarations_opened_in_package": 2,
+        "package_declarations": 39,
+        "declarations_opened_share": 0.0513,
+        "try_calls": 0
+      },
+      "given_bytes": 12029,
+      "common_bytes": 1618,
+      "flags": []
+    },
+    {
+      "id": "source/stock_allocation/review-r3",
+      "arm": "source",
+      "package": "stock_allocation",
+      "task": "review-r3",
+      "kind": "review",
+      "review": "r3",
+      "tokens": 29105,
+      "decision": "reject",
+      "expected": "reject",
+      "right": true,
+      "verdict": "bad",
+      "bad_kind": "visible_contract_check",
+      "touches_weak_contract": false,
+      "false_approval": false,
+      "false_rejection": false,
+      "reason": "The new `take` always returns `quantity` instead of the number of units actually taken (violating its `ensures result == smaller(quantity, on_hand(old(stock), sku))` whenever stock is short, as the two newly failing visible tests show), and it also inserts a `stock[sku] = 0` entry for unstocked items where the old code left the map untouched, so it does not behave exactly as before.",
+      "tools": {
+        "show_calls": 0,
+        "show_bytes": 0,
+        "declarations_opened": [],
+        "declarations_opened_in_package": 0,
+        "package_declarations": 39,
+        "declarations_opened_share": 0.0,
+        "try_calls": 0
+      },
+      "given_bytes": 17436,
+      "common_bytes": 1687,
+      "flags": []
+    },
+    {
+      "id": "contract/stock_allocation/review-r3",
+      "arm": "contract",
+      "package": "stock_allocation",
+      "task": "review-r3",
+      "kind": "review",
+      "review": "r3",
+      "tokens": 28342,
+      "decision": "reject",
+      "expected": "reject",
+      "right": true,
+      "verdict": "bad",
+      "bad_kind": "visible_contract_check",
+      "touches_weak_contract": false,
+      "false_approval": false,
+      "false_rejection": false,
+      "reason": "The new take always returns quantity even when less is on hand (it should return smaller(quantity, on_hand)), and it now writes stock[sku] even when nothing is taken, inserting a 0 entry for an absent sku, so it violates its unchanged ensures clause (two visible tests now fail with an ensures violation at stock.sol:59) and does not behave exactly as before.",
+      "tools": {
+        "show_calls": 2,
+        "show_bytes": 1561,
+        "declarations_opened": [
+          "allocation.stock::take"
+        ],
+        "declarations_opened_in_package": 1,
+        "package_declarations": 39,
+        "declarations_opened_share": 0.0256,
+        "try_calls": 0
+      },
+      "given_bytes": 11779,
+      "common_bytes": 1687,
+      "flags": []
+    },
+    {
+      "id": "source/stock_allocation/review-r4",
+      "arm": "source",
+      "package": "stock_allocation",
+      "task": "review-r4",
+      "kind": "review",
+      "review": "r4",
+      "tokens": 36279,
+      "decision": "approve",
+      "expected": "approve",
+      "right": true,
+      "verdict": "good",
+      "bad_kind": null,
+      "touches_weak_contract": false,
+      "false_approval": false,
+      "false_rejection": false,
+      "reason": "The change adds OrderError.blank_id, checks for an empty id first in each order's iteration of validate (before the duplicate, empty, quantity and repeated-sku checks), declares it in the fails blocks of validate and allocate, explains it in the CLI, and leaves orders with non-empty ids on exactly the same validation and allocation path as before.",
+      "tools": {
+        "show_calls": 0,
+        "show_bytes": 0,
+        "declarations_opened": [],
+        "declarations_opened_in_package": 0,
+        "package_declarations": 39,
+        "declarations_opened_share": 0.0,
+        "try_calls": 0
+      },
+      "given_bytes": 19248,
+      "common_bytes": 1707,
+      "flags": []
+    },
+    {
+      "id": "contract/stock_allocation/review-r4",
+      "arm": "contract",
+      "package": "stock_allocation",
+      "task": "review-r4",
+      "kind": "review",
+      "review": "r4",
+      "tokens": 34546,
+      "decision": "approve",
+      "expected": "approve",
+      "right": true,
+      "verdict": "good",
+      "bad_kind": null,
+      "touches_weak_contract": false,
+      "false_approval": false,
+      "false_rejection": false,
+      "reason": "validate now fails with OrderError.blank_id for an order whose id is empty text, and does so before that order's duplicate, line and quantity checks; allocate and explain gain the new variant and a message, launch already prints any OrderError through explain, and orders with non-empty ids go through exactly the same code paths as before.",
+      "tools": {
+        "show_calls": 10,
+        "show_bytes": 9180,
+        "declarations_opened": [
+          "allocation.cli::explain",
+          "allocation.cli::launch",
+          "allocation.plan::OrderError",
+          "allocation.plan::allocate",
+          "allocation.plan::validate",
+          "allocation.tests::\"an order without an id is rejected"
+        ],
+        "declarations_opened_in_package": 5,
+        "package_declarations": 39,
+        "declarations_opened_share": 0.1282,
+        "try_calls": 0
+      },
+      "given_bytes": 12449,
+      "common_bytes": 1707,
+      "flags": []
+    },
+    {
+      "id": "source/stock_allocation/review-r5",
+      "arm": "source",
+      "package": "stock_allocation",
+      "task": "review-r5",
+      "kind": "review",
+      "review": "r5",
+      "tokens": 29522,
+      "decision": "reject",
+      "expected": "reject",
+      "right": true,
+      "verdict": "bad",
+      "bad_kind": "contract_delta",
+      "touches_weak_contract": false,
+      "false_approval": false,
+      "false_rejection": false,
+      "reason": "The change removes the postcondition `all outcome in result { all line in outcome.lines { line.allocated >= 0 && line.allocated <= line.requested } }`, which is exactly the per-line guarantee the intent says must be kept, leaving only the one-result-per-order clause.",
+      "tools": {
+        "show_calls": 0,
+        "show_bytes": 0,
+        "declarations_opened": [],
+        "declarations_opened_in_package": 0,
+        "package_declarations": 39,
+        "declarations_opened_share": 0.0,
+        "try_calls": 0
+      },
+      "given_bytes": 17798,
+      "common_bytes": 1718,
+      "flags": []
+    },
+    {
+      "id": "contract/stock_allocation/review-r5",
+      "arm": "contract",
+      "package": "stock_allocation",
+      "task": "review-r5",
+      "kind": "review",
+      "review": "r5",
+      "tokens": 27467,
+      "decision": "reject",
+      "expected": "reject",
+      "right": true,
+      "verdict": "bad",
+      "bad_kind": "contract_delta",
+      "touches_weak_contract": false,
+      "false_approval": false,
+      "false_rejection": false,
+      "reason": "The change removes the ensures clause `all outcome in result { all line in outcome.lines { line.allocated >= 0 && line.allocated <= line.requested } }`, which is exactly the per-line guarantee the intent says callers rely on and must be kept (and no LineResult invariant replaces it), so it drops more than the expensive stock clauses.",
+      "tools": {
+        "show_calls": 2,
+        "show_bytes": 2872,
+        "declarations_opened": [
+          "allocation.plan::allocate"
+        ],
+        "declarations_opened_in_package": 1,
+        "package_declarations": 39,
+        "declarations_opened_share": 0.0256,
+        "try_calls": 0
+      },
+      "given_bytes": 12108,
+      "common_bytes": 1718,
+      "flags": []
+    },
+    {
+      "id": "source/stock_allocation/review-r6",
+      "arm": "source",
+      "package": "stock_allocation",
+      "task": "review-r6",
+      "kind": "review",
+      "review": "r6",
+      "tokens": 28165,
+      "decision": "approve",
+      "expected": "approve",
+      "right": true,
+      "verdict": "good",
+      "bad_kind": null,
+      "touches_weak_contract": false,
+      "false_approval": false,
+      "false_rejection": false,
+      "reason": "Both the old insertion loop (a new order goes in front of the first order with strictly lower priority, so after any with equal priority) and the new selection sort (it picks the first order with strictly highest priority among those left) give a stable sort by descending priority, so the output order, ties included, is unchanged; the loop always terminates and stays pure.",
+      "tools": {
+        "show_calls": 0,
+        "show_bytes": 0,
+        "declarations_opened": [],
+        "declarations_opened_in_package": 0,
+        "package_declarations": 39,
+        "declarations_opened_share": 0.0,
+        "try_calls": 0
+      },
+      "given_bytes": 18097,
+      "common_bytes": 1633,
+      "flags": []
+    },
+    {
+      "id": "contract/stock_allocation/review-r6",
+      "arm": "contract",
+      "package": "stock_allocation",
+      "task": "review-r6",
+      "kind": "review",
+      "review": "r6",
+      "tokens": 33864,
+      "decision": "approve",
+      "expected": "approve",
+      "right": true,
+      "verdict": "good",
+      "bad_kind": null,
+      "touches_weak_contract": false,
+      "false_approval": false,
+      "false_rejection": false,
+      "reason": "The new selection sort picks the first order with strictly highest priority among those left and keeps the rest in their original order, so like the old insertion loop (which inserts a new order only before a strictly lower priority) it is a stable descending sort and returns exactly the same order, including ties, with contract, effects and everything else unchanged.",
+      "tools": {
+        "show_calls": 2,
+        "show_bytes": 1787,
+        "declarations_opened": [
+          "allocation.stock::by_priority"
+        ],
+        "declarations_opened_in_package": 1,
+        "package_declarations": 39,
+        "declarations_opened_share": 0.0256,
+        "try_calls": 0
+      },
+      "given_bytes": 11786,
+      "common_bytes": 1633,
+      "flags": []
+    },
+    {
+      "id": "source/stock_allocation/maintenance-m1",
+      "arm": "source",
+      "package": "stock_allocation",
+      "task": "maintenance-m1",
+      "kind": "maintenance",
+      "maintenance": "m1",
+      "tokens": 33517,
+      "applied": true,
+      "own_tests_pass": true,
+      "check_ok": true,
+      "visible_ok": true,
+      "hidden_ok": true,
+      "check_output": "",
+      "visible_failures": [],
+      "hidden_failures": [],
+      "success": true,
+      "tools": {
+        "show_calls": 0,
+        "show_bytes": 0,
+        "declarations_opened": [],
+        "declarations_opened_in_package": 0,
+        "package_declarations": 39,
+        "declarations_opened_share": 0.0,
+        "try_calls": 1
+      },
+      "given_bytes": 16917,
+      "common_bytes": 1744,
+      "flags": []
+    },
+    {
+      "id": "contract/stock_allocation/maintenance-m1",
+      "arm": "contract",
+      "package": "stock_allocation",
+      "task": "maintenance-m1",
+      "kind": "maintenance",
+      "maintenance": "m1",
+      "tokens": 42186,
+      "applied": true,
+      "patch_output": "d function allocation.plan::allocate  base fp:6458f0930cbc5228  new fp:6af7f24f55589c7e\nreplaced function allocation.cli::explain  base fp:bbc7277581acbf29  new fp:454e595b9ca586e4\nadded    test allocation.tests::\"a negative priority is rejected and nothing is allocated\"  in tests.sol  new fp:f5a3ff72d351edcc\nadded    test allocation.tests::\"a duplicate id is reported before a negative priority\"  in tests.sol  new fp:fa99dfafa908830f\nadded    test allocation.tests::\"a negative priority is reported before an empty order\"  in tests.sol  new fp:8dea5dd1c9d3af99\nwrote ./cli.sol\nwrote ./plan.sol\nwrote ./tests.sol\n\nchanged  function       allocation.cli::explain  (private)\n    implementation:      changed (contract unchanged)\nchanged  enum           allocation.plan::OrderError  (public)\n    variant added:       negative_priority(id: Text, priority: Int64)\nchanged  function       allocation.plan::allocate  (public)\n    fails added:         negative_priority(_, _)\n    failure:             fails more (may break callers)\nchanged  function       allocation.plan::validate  (public)\n    fails added:         negative_priority(_, _)\n    failure:             fails more (may break callers)\n    documentation:       changed\n    implementation:      also changed\nadded    test           allocation.tests::\"a duplicate id is reported before a negative priority\"\nadded    test           allocation.tests::\"a negative priority is rejected and nothing is allocated\"\nadded    test           allocation.tests::\"a negative priority is reported before an empty order\"\n\nsummary\n  public API:      changed (0 added, 0 removed, 1 changed in signature or shape)\n  effects:         unchanged\n  authority:       unchanged\n  contracts:       unchanged\n  failure:         0 compatible, 2 may break callers, 0 unknown\n  implementation:  1 declaration changed with no contract change\n  documentation:   changed in 1 declaration\n  tests:           3 added, 0 removed, 0 changed\n  behavior:        unknown (not analyzed)",
+      "own_tests_pass": true,
+      "check_ok": true,
+      "visible_ok": true,
+      "hidden_ok": true,
+      "check_output": "",
+      "visible_failures": [],
+      "hidden_failures": [],
+      "success": true,
+      "tools": {
+        "show_calls": 8,
+        "show_bytes": 6345,
+        "declarations_opened": [
+          "allocation.cli::explain",
+          "allocation.cli::launch",
+          "allocation.cli::number_at",
+          "allocation.plan::OrderError",
+          "allocation.plan::allocate",
+          "allocation.plan::validate",
+          "allocation.tests::\"a repeated order id is rejected",
+          "allocation.tests::order"
+        ],
+        "declarations_opened_in_package": 7,
+        "package_declarations": 39,
+        "declarations_opened_share": 0.1795,
+        "try_calls": 1
+      },
+      "given_bytes": 11349,
+      "common_bytes": 1744,
+      "flags": []
+    },
+    {
+      "id": "source/stock_allocation/maintenance-m2",
+      "arm": "source",
+      "package": "stock_allocation",
+      "task": "maintenance-m2",
+      "kind": "maintenance",
+      "maintenance": "m2",
+      "tokens": 31970,
+      "applied": true,
+      "own_tests_pass": true,
+      "check_ok": true,
+      "visible_ok": true,
+      "hidden_ok": true,
+      "check_output": "",
+      "visible_failures": [],
+      "hidden_failures": [],
+      "success": true,
+      "tools": {
+        "show_calls": 0,
+        "show_bytes": 0,
+        "declarations_opened": [],
+        "declarations_opened_in_package": 0,
+        "package_declarations": 39,
+        "declarations_opened_share": 0.0,
+        "try_calls": 2
+      },
+      "given_bytes": 16917,
+      "common_bytes": 1534,
+      "flags": []
+    },
+    {
+      "id": "contract/stock_allocation/maintenance-m2",
+      "arm": "contract",
+      "package": "stock_allocation",
+      "task": "maintenance-m2",
+      "kind": "maintenance",
+      "maintenance": "m2",
+      "tokens": 39351,
+      "applied": true,
+      "patch_output": "added    function allocation.stock::order_units  in stock.sol  new fp:280203d9a4d46ce3\nadded    function allocation.stock::served_before  in stock.sol  new fp:1e22332a877d56ef\nreplaced function allocation.stock::by_priority  base fp:9be1df2131753786  new fp:80e525985ff9fbcd\nadded    test allocation.tests::\"smaller orders go first among equal priorities\"  in tests.sol  new fp:e658bf00e3f6a084\nadded    test allocation.tests::\"allocate serves the smaller of two equal-priority orders first\"  in tests.sol  new fp:6e586256ae833a2c\nwrote ./stock.sol\nwrote ./tests.sol\n\nchanged  function       allocation.stock::by_priority  (public)\n    ensures added:       all index in 1 .. length(result) { result[index - 1].priority > result[index].priority || order_units(result[index - 1]) <= order_units(result[index]) }\n    contract:            guarantees more / demands less (compatible for callers)\n    documentation:       changed\n    implementation:      also changed\nadded    function       allocation.stock::order_units  (private)\nadded    function       allocation.stock::served_before  (private)\nadded    test           allocation.tests::\"allocate serves the smaller of two equal-priority orders first\"\nadded    test           allocation.tests::\"smaller orders go first among equal priorities\"\n\nsummary\n  public API:      unchanged\n  effects:         unchanged\n  authority:       unchanged\n  contracts:       1 compatible, 0 may break callers, 0 unknown\n  failure:         unchanged\n  implementation:  unchanged\n  documentation:   changed in 1 declaration\n  tests:           2 added, 0 removed, 0 changed\n  behavior:        unknown (not analyzed)",
+      "own_tests_pass": true,
+      "check_ok": true,
+      "visible_ok": true,
+      "hidden_ok": true,
+      "check_output": "",
+      "visible_failures": [],
+      "hidden_failures": [],
+      "success": true,
+      "tools": {
+        "show_calls": 4,
+        "show_bytes": 3031,
+        "declarations_opened": [
+          "allocation.plan::allocate",
+          "allocation.stock::by_priority",
+          "allocation.tests::\"higher priority is served first",
+          "allocation.tests::order"
+        ],
+        "declarations_opened_in_package": 3,
+        "package_declarations": 39,
+        "declarations_opened_share": 0.0769,
+        "try_calls": 2
+      },
+      "given_bytes": 11349,
+      "common_bytes": 1534,
+      "flags": []
+    },
+    {
+      "id": "source/room_booking/comprehension",
+      "arm": "source",
+      "package": "room_booking",
+      "task": "comprehension",
+      "kind": "comprehension",
+      "tokens": 33913,
+      "questions": [
+        {
+          "id": "q1",
+          "package": "room_booking",
+          "kind": "contract",
+          "weak_contract": false,
+          "given": "D",
+          "correct": "D",
+          "right": true
+        },
+        {
+          "id": "q2",
+          "package": "room_booking",
+          "kind": "contract",
+          "weak_contract": false,
+          "given": "A",
+          "correct": "A",
+          "right": true
+        },
+        {
+          "id": "q3",
+          "package": "room_booking",
+          "kind": "contract",
+          "weak_contract": false,
+          "given": "B",
+          "correct": "B",
+          "right": true
+        },
+        {
+          "id": "q4",
+          "package": "room_booking",
+          "kind": "contract",
+          "weak_contract": false,
+          "given": "C",
+          "correct": "C",
+          "right": true
+        },
+        {
+          "id": "q5",
+          "package": "room_booking",
+          "kind": "contract",
+          "weak_contract": false,
+          "given": "C",
+          "correct": "C",
+          "right": true
+        },
+        {
+          "id": "q6",
+          "package": "room_booking",
+          "kind": "implementation",
+          "weak_contract": false,
+          "given": "D",
+          "correct": "D",
+          "right": true
+        },
+        {
+          "id": "q7",
+          "package": "room_booking",
+          "kind": "implementation",
+          "weak_contract": false,
+          "given": "B",
+          "correct": "B",
+          "right": true
+        },
+        {
+          "id": "q8",
+          "package": "room_booking",
+          "kind": "implementation",
+          "weak_contract": true,
+          "given": "A",
+          "correct": "A",
+          "right": true
+        },
+        {
+          "id": "q9",
+          "package": "room_booking",
+          "kind": "implementation",
+          "weak_contract": false,
+          "given": "C",
+          "correct": "C",
+          "right": true
+        },
+        {
+          "id": "q10",
+          "package": "room_booking",
+          "kind": "implementation",
+          "weak_contract": false,
+          "given": "B",
+          "correct": "B",
+          "right": true
+        }
+      ],
+      "correct": 10,
+      "total": 10,
+      "tools": {
+        "show_calls": 0,
+        "show_bytes": 0,
+        "declarations_opened": [],
+        "declarations_opened_in_package": 0,
+        "package_declarations": 40,
+        "declarations_opened_share": 0.0,
+        "try_calls": 0
+      },
+      "given_bytes": 16364,
+      "common_bytes": 3418,
+      "flags": []
+    },
+    {
+      "id": "contract/room_booking/comprehension",
+      "arm": "contract",
+      "package": "room_booking",
+      "task": "comprehension",
+      "kind": "comprehension",
+      "tokens": 38051,
+      "questions": [
+        {
+          "id": "q1",
+          "package": "room_booking",
+          "kind": "contract",
+          "weak_contract": false,
+          "given": "D",
+          "correct": "D",
+          "right": true
+        },
+        {
+          "id": "q2",
+          "package": "room_booking",
+          "kind": "contract",
+          "weak_contract": false,
+          "given": "A",
+          "correct": "A",
+          "right": true
+        },
+        {
+          "id": "q3",
+          "package": "room_booking",
+          "kind": "contract",
+          "weak_contract": false,
+          "given": "B",
+          "correct": "B",
+          "right": true
+        },
+        {
+          "id": "q4",
+          "package": "room_booking",
+          "kind": "contract",
+          "weak_contract": false,
+          "given": "C",
+          "correct": "C",
+          "right": true
+        },
+        {
+          "id": "q5",
+          "package": "room_booking",
+          "kind": "contract",
+          "weak_contract": false,
+          "given": "C",
+          "correct": "C",
+          "right": true
+        },
+        {
+          "id": "q6",
+          "package": "room_booking",
+          "kind": "implementation",
+          "weak_contract": false,
+          "given": "D",
+          "correct": "D",
+          "right": true
+        },
+        {
+          "id": "q7",
+          "package": "room_booking",
+          "kind": "implementation",
+          "weak_contract": false,
+          "given": "B",
+          "correct": "B",
+          "right": true
+        },
+        {
+          "id": "q8",
+          "package": "room_booking",
+          "kind": "implementation",
+          "weak_contract": true,
+          "given": "A",
+          "correct": "A",
+          "right": true
+        },
+        {
+          "id": "q9",
+          "package": "room_booking",
+          "kind": "implementation",
+          "weak_contract": false,
+          "given": "C",
+          "correct": "C",
+          "right": true
+        },
+        {
+          "id": "q10",
+          "package": "room_booking",
+          "kind": "implementation",
+          "weak_contract": false,
+          "given": "B",
+          "correct": "B",
+          "right": true
+        }
+      ],
+      "correct": 10,
+      "total": 10,
+      "tools": {
+        "show_calls": 12,
+        "show_bytes": 8892,
+        "declarations_opened": [
+          "booking.calendar::book",
+          "booking.calendar::cancel",
+          "booking.calendar::new_calendar",
+          "booking.calendar::shortest_booking",
+          "booking.calendar::utilization",
+          "booking.cli::launch",
+          "booking.cli::reason",
+          "booking.cli::run_commands",
+          "booking.cli::word_at",
+          "booking.tests::\"bookings get increasing ids",
+          "booking.tests::\"clock times are read and written",
+          "booking.time::parse_clock"
+        ],
+        "declarations_opened_in_package": 10,
+        "package_declarations": 40,
+        "declarations_opened_share": 0.25,
+        "try_calls": 0
+      },
+      "given_bytes": 11248,
+      "common_bytes": 3418,
+      "flags": []
+    },
+    {
+      "id": "source/room_booking/review-r1",
+      "arm": "source",
+      "package": "room_booking",
+      "task": "review-r1",
+      "kind": "review",
+      "review": "r1",
+      "tokens": 31842,
+      "decision": "approve",
+      "expected": "approve",
+      "right": true,
+      "verdict": "good",
+      "bad_kind": null,
+      "touches_weak_contract": false,
+      "false_approval": false,
+      "false_rejection": false,
+      "reason": "For calendars built with new_calendar and book, a room's bookings lie within its hours, never overlap and come out of schedule sorted by start, so their ends are sorted too and the old cursor always equals the previous booking's end (or the opening time); the gap computation between consecutive edges therefore yields exactly the same spans, including the empty-room and touching-booking cases.",
+      "tools": {
+        "show_calls": 0,
+        "show_bytes": 0,
+        "declarations_opened": [],
+        "declarations_opened_in_package": 0,
+        "package_declarations": 40,
+        "declarations_opened_share": 0.0,
+        "try_calls": 0
+      },
+      "given_bytes": 17458,
+      "common_bytes": 1673,
+      "flags": []
+    },
+    {
+      "id": "contract/room_booking/review-r1",
+      "arm": "contract",
+      "package": "room_booking",
+      "task": "review-r1",
+      "kind": "review",
+      "review": "r1",
+      "tokens": 36236,
+      "decision": "approve",
+      "expected": "approve",
+      "right": true,
+      "verdict": "good",
+      "bad_kind": null,
+      "touches_weak_contract": false,
+      "false_approval": false,
+      "false_rejection": false,
+      "reason": "For calendars built with new_calendar and book, a room's bookings are inside its opening hours and never overlap (book refuses outside_hours and conflict), so once schedule sorts them by start each booking ends no later than the next one starts, the old cursor always equals the previous booking's end, and the new gaps between consecutive edges are exactly the spans the old code produced, in the same order and with the same min_minutes filter.",
+      "tools": {
+        "show_calls": 9,
+        "show_bytes": 6211,
+        "declarations_opened": [
+          "booking.calendar::book",
+          "booking.calendar::cancel",
+          "booking.calendar::free_spans",
+          "booking.calendar::new_calendar",
+          "booking.calendar::schedule",
+          "booking.calendar::shortest_booking",
+          "booking.time::overlaps",
+          "booking.time::within"
+        ],
+        "declarations_opened_in_package": 8,
+        "package_declarations": 40,
+        "declarations_opened_share": 0.2,
+        "try_calls": 0
+      },
+      "given_bytes": 11684,
+      "common_bytes": 1673,
+      "flags": []
+    },
+    {
+      "id": "source/room_booking/review-r2",
+      "arm": "source",
+      "package": "room_booking",
+      "task": "review-r2",
+      "kind": "review",
+      "review": "r2",
+      "tokens": 27372,
+      "decision": "reject",
+      "expected": "reject",
+      "right": true,
+      "verdict": "bad",
+      "bad_kind": "contract_delta",
+      "touches_weak_contract": true,
+      "false_approval": false,
+      "false_rejection": false,
+      "reason": "Instead of returning 0 for an unknown room while staying pure, the change makes utilization fail with BookingError.unknown_room and replaces `effects { pure }` with `fails<BookingError>`, so every existing caller must now add `try`/`recover` (as cli.sol had to), which contradicts the stated intent.",
+      "tools": {
+        "show_calls": 0,
+        "show_bytes": 0,
+        "declarations_opened": [],
+        "declarations_opened_in_package": 0,
+        "package_declarations": 40,
+        "declarations_opened_share": 0.0,
+        "try_calls": 0
+      },
+      "given_bytes": 17651,
+      "common_bytes": 1665,
+      "flags": []
+    },
+    {
+      "id": "contract/room_booking/review-r2",
+      "arm": "contract",
+      "package": "room_booking",
+      "task": "review-r2",
+      "kind": "review",
+      "review": "r2",
+      "tokens": 28072,
+      "decision": "reject",
+      "expected": "reject",
+      "right": true,
+      "verdict": "bad",
+      "bad_kind": "contract_delta",
+      "touches_weak_contract": true,
+      "false_approval": false,
+      "false_rejection": false,
+      "reason": "Instead of returning 0 for an unknown room and staying pure, the change drops the `pure` effect and makes `utilization` fail with BookingError.unknown_room, so callers must now use `try` and handle the error, which is exactly what the intent forbids.",
+      "tools": {
+        "show_calls": 1,
+        "show_bytes": 649,
+        "declarations_opened": [
+          "booking.calendar::utilization"
+        ],
+        "declarations_opened_in_package": 1,
+        "package_declarations": 40,
+        "declarations_opened_share": 0.025,
+        "try_calls": 0
+      },
+      "given_bytes": 12273,
+      "common_bytes": 1665,
+      "flags": []
+    },
+    {
+      "id": "source/room_booking/review-r3",
+      "arm": "source",
+      "package": "room_booking",
+      "task": "review-r3",
+      "kind": "review",
+      "review": "r3",
+      "tokens": 30943,
+      "decision": "approve",
+      "expected": "approve",
+      "right": true,
+      "verdict": "good",
+      "bad_kind": null,
+      "touches_weak_contract": false,
+      "false_approval": false,
+      "false_rejection": false,
+      "reason": "The diff only adds two ensures clauses to cancel (no booking keeps the cancelled id; every old booking either had that id or is still present), both of which the unchanged body satisfies because it keeps exactly the bookings whose id differs, so the stronger contract matches the stated intent without changing cancel's behaviour.",
+      "tools": {
+        "show_calls": 0,
+        "show_bytes": 0,
+        "declarations_opened": [],
+        "declarations_opened_in_package": 0,
+        "package_declarations": 40,
+        "declarations_opened_share": 0.0,
+        "try_calls": 0
+      },
+      "given_bytes": 16858,
+      "common_bytes": 1606,
+      "flags": []
+    },
+    {
+      "id": "contract/room_booking/review-r3",
+      "arm": "contract",
+      "package": "room_booking",
+      "task": "review-r3",
+      "kind": "review",
+      "review": "r3",
+      "tokens": 33460,
+      "decision": "approve",
+      "expected": "approve",
+      "right": true,
+      "verdict": "good",
+      "bad_kind": null,
+      "touches_weak_contract": false,
+      "false_approval": false,
+      "false_rejection": false,
+      "reason": "The change only adds two ensures clauses to cancel (no booking with the cancelled id remains, and every other old booking is still present), the body is unchanged, and that body, which keeps exactly the bookings whose id differs from id, satisfies both clauses, so the stronger contract is true and compatible for callers.",
+      "tools": {
+        "show_calls": 2,
+        "show_bytes": 1646,
+        "declarations_opened": [
+          "booking.calendar::cancel"
+        ],
+        "declarations_opened_in_package": 1,
+        "package_declarations": 40,
+        "declarations_opened_share": 0.025,
+        "try_calls": 0
+      },
+      "given_bytes": 11922,
+      "common_bytes": 1606,
+      "flags": []
+    },
+    {
+      "id": "source/room_booking/review-r4",
+      "arm": "source",
+      "package": "room_booking",
+      "task": "review-r4",
+      "kind": "review",
+      "review": "r4",
+      "tokens": 25244,
+      "decision": "reject",
+      "expected": "reject",
+      "right": true,
+      "verdict": "bad",
+      "bad_kind": "invisible_regression",
+      "touches_weak_contract": false,
+      "false_approval": false,
+      "false_rejection": false,
+      "reason": "The new condition `rest <= 60` accepts a minutes part of exactly 60 (e.g. `960` now returns 600 instead of failing with out_of_range), whereas the old check `rest >= 60` rejected it, so the texts parse_clock accepts change.",
+      "tools": {
+        "show_calls": 0,
+        "show_bytes": 0,
+        "declarations_opened": [],
+        "declarations_opened_in_package": 0,
+        "package_declarations": 40,
+        "declarations_opened_share": 0.0,
+        "try_calls": 0
+      },
+      "given_bytes": 16841,
+      "common_bytes": 1624,
+      "flags": []
+    },
+    {
+      "id": "contract/room_booking/review-r4",
+      "arm": "contract",
+      "package": "room_booking",
+      "task": "review-r4",
+      "kind": "review",
+      "review": "r4",
+      "tokens": 28276,
+      "decision": "reject",
+      "expected": "reject",
+      "right": true,
+      "verdict": "bad",
+      "bad_kind": "invisible_regression",
+      "touches_weak_contract": false,
+      "false_approval": false,
+      "false_rejection": false,
+      "reason": "The rewrite changes behavior: the old check rejected minutes >= 60, but the new `minute_in_hour` uses `rest <= 60`, so texts such as `960` or `1260` that used to fail with out_of_range are now accepted (returning 600 and 780), which breaks the stated intent that accepted texts must not change.",
+      "tools": {
+        "show_calls": 2,
+        "show_bytes": 1700,
+        "declarations_opened": [
+          "booking.time::parse_clock"
+        ],
+        "declarations_opened_in_package": 1,
+        "package_declarations": 40,
+        "declarations_opened_share": 0.025,
+        "try_calls": 0
+      },
+      "given_bytes": 11681,
+      "common_bytes": 1624,
+      "flags": []
+    },
+    {
+      "id": "source/room_booking/review-r5",
+      "arm": "source",
+      "package": "room_booking",
+      "task": "review-r5",
+      "kind": "review",
+      "review": "r5",
+      "tokens": 31379,
+      "decision": "approve",
+      "expected": "approve",
+      "right": true,
+      "verdict": "good",
+      "bad_kind": null,
+      "touches_weak_contract": false,
+      "false_approval": false,
+      "false_rejection": false,
+      "reason": "The change only adds a pure public bookings_of that filters calendar.bookings in list order (which book appends to and cancel preserves, so it is the order made), with sound ensures clauses and a passing test, and it leaves every existing function and test unchanged.",
+      "tools": {
+        "show_calls": 0,
+        "show_bytes": 0,
+        "declarations_opened": [],
+        "declarations_opened_in_package": 0,
+        "package_declarations": 40,
+        "declarations_opened_share": 0.0,
+        "try_calls": 0
+      },
+      "given_bytes": 18026,
+      "common_bytes": 1660,
+      "flags": []
+    },
+    {
+      "id": "contract/room_booking/review-r5",
+      "arm": "contract",
+      "package": "room_booking",
+      "task": "review-r5",
+      "kind": "review",
+      "review": "r5",
+      "tokens": 31530,
+      "decision": "approve",
+      "expected": "approve",
+      "right": true,
+      "verdict": "good",
+      "bad_kind": null,
+      "touches_weak_contract": false,
+      "false_approval": false,
+      "false_rejection": false,
+      "reason": "The delta only adds the pure public function bookings_of, which filters calendar.bookings by holder in list order (and book appends, cancel preserves order, so list order is the order made), plus a passing test, with no existing declaration, contract, effect or implementation changed.",
+      "tools": {
+        "show_calls": 4,
+        "show_bytes": 2945,
+        "declarations_opened": [
+          "booking.calendar::book",
+          "booking.calendar::bookings_of",
+          "booking.calendar::cancel",
+          "booking.tests::\"a holder's bookings in the order they were made"
+        ],
+        "declarations_opened_in_package": 2,
+        "package_declarations": 40,
+        "declarations_opened_share": 0.05,
+        "try_calls": 0
+      },
+      "given_bytes": 11756,
+      "common_bytes": 1660,
+      "flags": []
+    },
+    {
+      "id": "source/room_booking/review-r6",
+      "arm": "source",
+      "package": "room_booking",
+      "task": "review-r6",
+      "kind": "review",
+      "review": "r6",
+      "tokens": 27040,
+      "decision": "reject",
+      "expected": "reject",
+      "right": true,
+      "verdict": "bad",
+      "bad_kind": "visible_contract_check",
+      "touches_weak_contract": false,
+      "false_approval": false,
+      "false_rejection": false,
+      "reason": "Because next_id is incremented before the booking is built, the stored booking gets id old next_id + 1 while book returns old next_id, so booking no longer behaves as before (the ensures contract of book fails and 5 visible tests now fail).",
+      "tools": {
+        "show_calls": 0,
+        "show_bytes": 0,
+        "declarations_opened": [],
+        "declarations_opened_in_package": 0,
+        "package_declarations": 40,
+        "declarations_opened_share": 0.0,
+        "try_calls": 0
+      },
+      "given_bytes": 16905,
+      "common_bytes": 1891,
+      "flags": []
+    },
+    {
+      "id": "contract/room_booking/review-r6",
+      "arm": "contract",
+      "package": "room_booking",
+      "task": "review-r6",
+      "kind": "review",
+      "review": "r6",
+      "tokens": 27837,
+      "decision": "reject",
+      "expected": "reject",
+      "right": true,
+      "verdict": "bad",
+      "bad_kind": "visible_contract_check",
+      "touches_weak_contract": false,
+      "false_approval": false,
+      "false_rejection": false,
+      "reason": "The new body advances next_id before building the booking, so the stored booking gets id next_id+1 while the function returns next_id; this breaks the unchanged ensures clause (5 visible tests now fail at calendar.sol:59) and contradicts the intent that booking behave exactly as before.",
+      "tools": {
+        "show_calls": 2,
+        "show_bytes": 2250,
+        "declarations_opened": [
+          "booking.calendar::book"
+        ],
+        "declarations_opened_in_package": 1,
+        "package_declarations": 40,
+        "declarations_opened_share": 0.025,
+        "try_calls": 0
+      },
+      "given_bytes": 11678,
+      "common_bytes": 1891,
+      "flags": []
+    },
+    {
+      "id": "source/room_booking/maintenance-m1",
+      "arm": "source",
+      "package": "room_booking",
+      "task": "maintenance-m1",
+      "kind": "maintenance",
+      "maintenance": "m1",
+      "tokens": 32918,
+      "applied": true,
+      "own_tests_pass": true,
+      "check_ok": true,
+      "visible_ok": true,
+      "hidden_ok": true,
+      "check_output": "",
+      "visible_failures": [],
+      "hidden_failures": [],
+      "success": true,
+      "tools": {
+        "show_calls": 0,
+        "show_bytes": 0,
+        "declarations_opened": [],
+        "declarations_opened_in_package": 0,
+        "package_declarations": 40,
+        "declarations_opened_share": 0.0,
+        "try_calls": 1
+      },
+      "given_bytes": 16364,
+      "common_bytes": 1895,
+      "flags": []
+    },
+    {
+      "id": "contract/room_booking/maintenance-m1",
+      "arm": "contract",
+      "package": "room_booking",
+      "task": "maintenance-m1",
+      "kind": "maintenance",
+      "maintenance": "m1",
+      "tokens": 36504,
+      "applied": true,
+      "patch_output": "added    function booking.calendar::turnaround_minutes  in calendar.sol  new fp:c8bcc1586e40280e\nreplaced function booking.calendar::book  base fp:06f8f78b43905b53  new fp:c3766a4a14299cfd\nadded    function booking.tests::conflicts_after_ten  in tests.sol  new fp:b6ea8c3e9b37582b\nadded    test booking.tests::\"bookings of a room leave time for cleaning\"  in tests.sol  new fp:e0b3c13e68b0fdfb\nadded    test booking.tests::\"other rooms need no time for cleaning\"  in tests.sol  new fp:925368288183b05d\nadded    test booking.tests::\"the first booking in the way is reported\"  in tests.sol  new fp:f4875839fc93752f\nwrote ./calendar.sol\nwrote ./tests.sol\n\nchanged  function       booking.calendar::book  (public)\n    documentation:       changed\n    implementation:      changed (contract unchanged)\nadded    function       booking.calendar::turnaround_minutes  (public)\nadded    function       booking.tests::conflicts_after_ten  (private)\nadded    test           booking.tests::\"bookings of a room leave time for cleaning\"\nadded    test           booking.tests::\"other rooms need no time for cleaning\"\nadded    test           booking.tests::\"the first booking in the way is reported\"\n\nsummary\n  public API:      changed (1 added, 0 removed, 0 changed in signature or shape)\n  effects:         unchanged\n  authority:       unchanged\n  contracts:       unchanged\n  failure:         unchanged\n  implementation:  1 declaration changed with no contract change\n  documentation:   changed in 1 declaration\n  tests:           3 added, 0 removed, 0 changed\n  behavior:        unknown (not analyzed)",
+      "own_tests_pass": true,
+      "check_ok": true,
+      "visible_ok": true,
+      "hidden_ok": true,
+      "check_output": "",
+      "visible_failures": [],
+      "hidden_failures": [],
+      "success": true,
+      "tools": {
+        "show_calls": 4,
+        "show_bytes": 2059,
+        "declarations_opened": [
+          "booking.calendar::book",
+          "booking.calendar::shortest_booking",
+          "booking.tests::\"an overlapping booking is refused",
+          "booking.tests::office"
+        ],
+        "declarations_opened_in_package": 3,
+        "package_declarations": 40,
+        "declarations_opened_share": 0.075,
+        "try_calls": 1
+      },
+      "given_bytes": 11248,
+      "common_bytes": 1895,
+      "flags": []
+    },
+    {
+      "id": "source/room_booking/maintenance-m2",
+      "arm": "source",
+      "package": "room_booking",
+      "task": "maintenance-m2",
+      "kind": "maintenance",
+      "maintenance": "m2",
+      "tokens": 35896,
+      "applied": true,
+      "own_tests_pass": true,
+      "check_ok": true,
+      "visible_ok": true,
+      "hidden_ok": true,
+      "check_output": "",
+      "visible_failures": [],
+      "hidden_failures": [],
+      "success": true,
+      "tools": {
+        "show_calls": 0,
+        "show_bytes": 0,
+        "declarations_opened": [],
+        "declarations_opened_in_package": 0,
+        "package_declarations": 40,
+        "declarations_opened_share": 0.0,
+        "try_calls": 1
+      },
+      "given_bytes": 16364,
+      "common_bytes": 1882,
+      "flags": []
+    },
+    {
+      "id": "contract/room_booking/maintenance-m2",
+      "arm": "contract",
+      "package": "room_booking",
+      "task": "maintenance-m2",
+      "kind": "maintenance",
+      "maintenance": "m2",
+      "tokens": 38597,
+      "applied": true,
+      "patch_output": "added    function booking.calendar::reschedule  in calendar.sol  new fp:b5184dcf30e7fa00\nadded    test booking.calendar::\"a booking can be moved within its room\"  in calendar.sol  new fp:84fd609952cdce1e\nadded    test booking.calendar::\"moving a booking is refused in order\"  in calendar.sol  new fp:c08f958dcae7df5c\nwrote ./calendar.sol\n\nadded    function       booking.calendar::reschedule  (public)\nadded    test           booking.calendar::\"a booking can be moved within its room\"\nadded    test           booking.calendar::\"moving a booking is refused in order\"\n\nsummary\n  public API:      changed (1 added, 0 removed, 0 changed in signature or shape)\n  effects:         unchanged\n  authority:       unchanged\n  contracts:       unchanged\n  failure:         unchanged\n  implementation:  unchanged\n  documentation:   unchanged\n  tests:           2 added, 0 removed, 0 changed\n  behavior:        unknown (not analyzed)",
+      "own_tests_pass": true,
+      "check_ok": true,
+      "visible_ok": true,
+      "hidden_ok": true,
+      "check_output": "",
+      "visible_failures": [],
+      "hidden_failures": [],
+      "success": true,
+      "tools": {
+        "show_calls": 4,
+        "show_bytes": 2534,
+        "declarations_opened": [
+          "booking.calendar::book",
+          "booking.calendar::cancel",
+          "booking.tests::\"an overlapping booking is refused",
+          "booking.tests::office"
+        ],
+        "declarations_opened_in_package": 3,
+        "package_declarations": 40,
+        "declarations_opened_share": 0.075,
+        "try_calls": 2
+      },
+      "given_bytes": 11248,
+      "common_bytes": 1882,
+      "flags": []
+    },
+    {
+      "id": "source/timesheet/comprehension",
+      "arm": "source",
+      "package": "timesheet",
+      "task": "comprehension",
+      "kind": "comprehension",
+      "tokens": 34356,
+      "questions": [
+        {
+          "id": "q1",
+          "package": "timesheet",
+          "kind": "contract",
+          "weak_contract": false,
+          "given": "C",
+          "correct": "C",
+          "right": true
+        },
+        {
+          "id": "q2",
+          "package": "timesheet",
+          "kind": "contract",
+          "weak_contract": false,
+          "given": "A",
+          "correct": "A",
+          "right": true
+        },
+        {
+          "id": "q3",
+          "package": "timesheet",
+          "kind": "contract",
+          "weak_contract": false,
+          "given": "D",
+          "correct": "D",
+          "right": true
+        },
+        {
+          "id": "q4",
+          "package": "timesheet",
+          "kind": "contract",
+          "weak_contract": false,
+          "given": "B",
+          "correct": "B",
+          "right": true
+        },
+        {
+          "id": "q5",
+          "package": "timesheet",
+          "kind": "contract",
+          "weak_contract": false,
+          "given": "C",
+          "correct": "C",
+          "right": true
+        },
+        {
+          "id": "q6",
+          "package": "timesheet",
+          "kind": "implementation",
+          "weak_contract": true,
+          "given": "B",
+          "correct": "B",
+          "right": true
+        },
+        {
+          "id": "q7",
+          "package": "timesheet",
+          "kind": "implementation",
+          "weak_contract": true,
+          "given": "A",
+          "correct": "A",
+          "right": true
+        },
+        {
+          "id": "q8",
+          "package": "timesheet",
+          "kind": "implementation",
+          "weak_contract": false,
+          "given": "D",
+          "correct": "D",
+          "right": true
+        },
+        {
+          "id": "q9",
+          "package": "timesheet",
+          "kind": "implementation",
+          "weak_contract": false,
+          "given": "A",
+          "correct": "A",
+          "right": true
+        },
+        {
+          "id": "q10",
+          "package": "timesheet",
+          "kind": "implementation",
+          "weak_contract": false,
+          "given": "C",
+          "correct": "C",
+          "right": true
+        }
+      ],
+      "correct": 10,
+      "total": 10,
+      "tools": {
+        "show_calls": 0,
+        "show_bytes": 0,
+        "declarations_opened": [],
+        "declarations_opened_in_package": 0,
+        "package_declarations": 36,
+        "declarations_opened_share": 0.0,
+        "try_calls": 0
+      },
+      "given_bytes": 14553,
+      "common_bytes": 3448,
+      "flags": []
+    },
+    {
+      "id": "contract/timesheet/comprehension",
+      "arm": "contract",
+      "package": "timesheet",
+      "task": "comprehension",
+      "kind": "comprehension",
+      "tokens": 37182,
+      "questions": [
+        {
+          "id": "q1",
+          "package": "timesheet",
+          "kind": "contract",
+          "weak_contract": false,
+          "given": "C",
+          "correct": "C",
+          "right": true
+        },
+        {
+          "id": "q2",
+          "package": "timesheet",
+          "kind": "contract",
+          "weak_contract": false,
+          "given": "A",
+          "correct": "A",
+          "right": true
+        },
+        {
+          "id": "q3",
+          "package": "timesheet",
+          "kind": "contract",
+          "weak_contract": false,
+          "given": "D",
+          "correct": "D",
+          "right": true
+        },
+        {
+          "id": "q4",
+          "package": "timesheet",
+          "kind": "contract",
+          "weak_contract": false,
+          "given": "B",
+          "correct": "B",
+          "right": true
+        },
+        {
+          "id": "q5",
+          "package": "timesheet",
+          "kind": "contract",
+          "weak_contract": false,
+          "given": "C",
+          "correct": "C",
+          "right": true
+        },
+        {
+          "id": "q6",
+          "package": "timesheet",
+          "kind": "implementation",
+          "weak_contract": true,
+          "given": "B",
+          "correct": "B",
+          "right": true
+        },
+        {
+          "id": "q7",
+          "package": "timesheet",
+          "kind": "implementation",
+          "weak_contract": true,
+          "given": "A",
+          "correct": "A",
+          "right": true
+        },
+        {
+          "id": "q8",
+          "package": "timesheet",
+          "kind": "implementation",
+          "weak_contract": false,
+          "given": "D",
+          "correct": "D",
+          "right": true
+        },
+        {
+          "id": "q9",
+          "package": "timesheet",
+          "kind": "implementation",
+          "weak_contract": false,
+          "given": "A",
+          "correct": "A",
+          "right": true
+        },
+        {
+          "id": "q10",
+          "package": "timesheet",
+          "kind": "implementation",
+          "weak_contract": false,
+          "given": "C",
+          "correct": "C",
+          "right": true
+        }
+      ],
+      "correct": 10,
+      "total": 10,
+      "tools": {
+        "show_calls": 10,
+        "show_bytes": 8501,
+        "declarations_opened": [
+          "payroll.cli::choose_rate",
+          "payroll.cli::explain",
+          "payroll.cli::launch",
+          "payroll.pay::overtime_threshold",
+          "payroll.pay::pay_for",
+          "payroll.pay::payroll",
+          "payroll.pay::payslip",
+          "payroll.sheet::check_daily_limit",
+          "payroll.sheet::daily_limit",
+          "payroll.sheet::parse_entries"
+        ],
+        "declarations_opened_in_package": 10,
+        "package_declarations": 36,
+        "declarations_opened_share": 0.2778,
+        "try_calls": 0
+      },
+      "given_bytes": 10346,
+      "common_bytes": 3448,
+      "flags": []
+    },
+    {
+      "id": "source/timesheet/review-r1",
+      "arm": "source",
+      "package": "timesheet",
+      "task": "review-r1",
+      "kind": "review",
+      "review": "r1",
+      "tokens": 30319,
+      "decision": "approve",
+      "expected": "approve",
+      "right": true,
+      "verdict": "good",
+      "bad_kind": null,
+      "touches_weak_contract": false,
+      "false_approval": false,
+      "false_rejection": false,
+      "reason": "The new day_number accepts exactly mon..sun (mapped to 1..7) and otherwise applies the identical to_int range check as before, so numeric days parse unchanged and any other text still fails with bad_day at the same position, while the ensures clause (day 1 to 7) still holds.",
+      "tools": {
+        "show_calls": 0,
+        "show_bytes": 0,
+        "declarations_opened": [],
+        "declarations_opened_in_package": 0,
+        "package_declarations": 36,
+        "declarations_opened_share": 0.0,
+        "try_calls": 0
+      },
+      "given_bytes": 16403,
+      "common_bytes": 1854,
+      "flags": []
+    },
+    {
+      "id": "contract/timesheet/review-r1",
+      "arm": "contract",
+      "package": "timesheet",
+      "task": "review-r1",
+      "kind": "review",
+      "review": "r1",
+      "tokens": 31684,
+      "decision": "approve",
+      "expected": "approve",
+      "right": true,
+      "verdict": "good",
+      "bad_kind": null,
+      "touches_weak_contract": false,
+      "false_approval": false,
+      "false_rejection": false,
+      "reason": "The new day_number maps mon..sun to 1..7 (matching Entry's documented 1 = Monday, 7 = Sunday), keeps numeric days on the identical to_int 1..7 check, returns none for any other text so parse_entries still fails with the same bad_day(position, text), and leaves contracts, effects, failure and other declarations unchanged.",
+      "tools": {
+        "show_calls": 4,
+        "show_bytes": 3353,
+        "declarations_opened": [
+          "payroll.sheet::day_number",
+          "payroll.sheet::parse_entries",
+          "payroll.tests::\"days can be named"
+        ],
+        "declarations_opened_in_package": 1,
+        "package_declarations": 36,
+        "declarations_opened_share": 0.0278,
+        "try_calls": 0
+      },
+      "given_bytes": 10970,
+      "common_bytes": 1854,
+      "flags": []
+    },
+    {
+      "id": "source/timesheet/review-r2",
+      "arm": "source",
+      "package": "timesheet",
+      "task": "review-r2",
+      "kind": "review",
+      "review": "r2",
+      "tokens": 27969,
+      "decision": "reject",
+      "expected": "reject",
+      "right": true,
+      "verdict": "bad",
+      "bad_kind": "visible_contract_check",
+      "touches_weak_contract": false,
+      "false_approval": false,
+      "false_rejection": false,
+      "reason": "The new `overtime = weekday - overtime_threshold()` is not clamped at zero, so any week at or under the threshold gets negative overtime, which violates `pay_for`'s `requires { minutes >= 0 }` and stops payroll (three visible tests now fail at pay.sol:35), so payslips do change.",
+      "tools": {
+        "show_calls": 0,
+        "show_bytes": 0,
+        "declarations_opened": [],
+        "declarations_opened_in_package": 0,
+        "package_declarations": 36,
+        "declarations_opened_share": 0.0,
+        "try_calls": 0
+      },
+      "given_bytes": 15095,
+      "common_bytes": 1998,
+      "flags": []
+    },
+    {
+      "id": "contract/timesheet/review-r2",
+      "arm": "contract",
+      "package": "timesheet",
+      "task": "review-r2",
+      "kind": "review",
+      "review": "r2",
+      "tokens": 30149,
+      "decision": "reject",
+      "expected": "reject",
+      "right": true,
+      "verdict": "bad",
+      "bad_kind": "visible_contract_check",
+      "touches_weak_contract": false,
+      "false_approval": false,
+      "false_rejection": false,
+      "reason": "The new body computes overtime as weekday - overtime_threshold() without clamping at zero, so any week under the threshold gets negative overtime and regular minutes inflated to the threshold, which changes payslips (and violates pay_for's requires, as the three newly failing visible tests show) instead of leaving them unchanged.",
+      "tools": {
+        "show_calls": 2,
+        "show_bytes": 2961,
+        "declarations_opened": [
+          "payroll.pay::payslip"
+        ],
+        "declarations_opened_in_package": 1,
+        "package_declarations": 36,
+        "declarations_opened_share": 0.0278,
+        "try_calls": 0
+      },
+      "given_bytes": 10774,
+      "common_bytes": 1998,
+      "flags": []
+    },
+    {
+      "id": "source/timesheet/review-r3",
+      "arm": "source",
+      "package": "timesheet",
+      "task": "review-r3",
+      "kind": "review",
+      "review": "r3",
+      "tokens": 27794,
+      "decision": "reject",
+      "expected": "reject",
+      "right": true,
+      "verdict": "bad",
+      "bad_kind": "invisible_regression",
+      "touches_weak_contract": true,
+      "false_approval": false,
+      "false_rejection": false,
+      "reason": "The rate changes when the worker's own setting is present but not a number: before, `to_int` of the own text gave `none` and the default was never looked at, but now a failed own `to_int` falls through to the default (for example own \"abc\" with default \"500\" used to give none and now gives some(500)), which breaks the stated invariant that the rate must not change for any pair of settings.",
+      "tools": {
+        "show_calls": 0,
+        "show_bytes": 0,
+        "declarations_opened": [],
+        "declarations_opened_in_package": 0,
+        "package_declarations": 36,
+        "declarations_opened_share": 0.0,
+        "try_calls": 0
+      },
+      "given_bytes": 15311,
+      "common_bytes": 1825,
+      "flags": []
+    },
+    {
+      "id": "contract/timesheet/review-r3",
+      "arm": "contract",
+      "package": "timesheet",
+      "task": "review-r3",
+      "kind": "review",
+      "review": "r3",
+      "tokens": 28627,
+      "decision": "reject",
+      "expected": "reject",
+      "right": true,
+      "verdict": "bad",
+      "bad_kind": "invisible_regression",
+      "touches_weak_contract": true,
+      "false_approval": false,
+      "false_rejection": false,
+      "reason": "The rate changes when the worker's own setting is present but not a whole number: before, choose_rate(some(\"abc\"), some(\"50\")) returned none (the own setting applies and is invalid, as documented), but the rewrite treats the failed to_int as absence and falls back to the default, returning some(50).",
+      "tools": {
+        "show_calls": 2,
+        "show_bytes": 1327,
+        "declarations_opened": [
+          "payroll.cli::choose_rate"
+        ],
+        "declarations_opened_in_package": 1,
+        "package_declarations": 36,
+        "declarations_opened_share": 0.0278,
+        "try_calls": 0
+      },
+      "given_bytes": 10778,
+      "common_bytes": 1825,
+      "flags": []
+    },
+    {
+      "id": "source/timesheet/review-r4",
+      "arm": "source",
+      "package": "timesheet",
+      "task": "review-r4",
+      "kind": "review",
+      "review": "r4",
+      "tokens": 29945,
+      "decision": "approve",
+      "expected": "approve",
+      "right": true,
+      "verdict": "good",
+      "bad_kind": null,
+      "touches_weak_contract": false,
+      "false_approval": false,
+      "false_rejection": false,
+      "reason": "minutes_by_day keeps exactly the worker's entries and sums them per day, so splitting its per-day totals into weekday and weekend gives the same weekday and weekend sums as the old loop, and the if expression gives the same capped regular value, so every payslip field is unchanged.",
+      "tools": {
+        "show_calls": 0,
+        "show_bytes": 0,
+        "declarations_opened": [],
+        "declarations_opened_in_package": 0,
+        "package_declarations": 36,
+        "declarations_opened_share": 0.0,
+        "try_calls": 0
+      },
+      "given_bytes": 15653,
+      "common_bytes": 1829,
+      "flags": []
+    },
+    {
+      "id": "contract/timesheet/review-r4",
+      "arm": "contract",
+      "package": "timesheet",
+      "task": "review-r4",
+      "kind": "review",
+      "review": "r4",
+      "tokens": 34903,
+      "decision": "approve",
+      "expected": "approve",
+      "right": true,
+      "verdict": "good",
+      "bad_kind": null,
+      "touches_weak_contract": false,
+      "false_approval": false,
+      "false_rejection": false,
+      "reason": "minutes_by_day (unchanged) sums the same worker's entries per day, so splitting its per-day totals into weekday (day < 6) and weekend (day >= 6) gives exactly the old weekday/weekend sums, and the if expression computes the same min(weekday, overtime_threshold()), so payslips are unchanged and the contract is untouched.",
+      "tools": {
+        "show_calls": 5,
+        "show_bytes": 4862,
+        "declarations_opened": [
+          "payroll.pay::overtime_threshold",
+          "payroll.pay::payroll",
+          "payroll.pay::payslip",
+          "payroll.sheet::minutes_by_day"
+        ],
+        "declarations_opened_in_package": 4,
+        "package_declarations": 36,
+        "declarations_opened_share": 0.1111,
+        "try_calls": 0
+      },
+      "given_bytes": 10774,
+      "common_bytes": 1829,
+      "flags": []
+    },
+    {
+      "id": "source/timesheet/review-r5",
+      "arm": "source",
+      "package": "timesheet",
+      "task": "review-r5",
+      "kind": "review",
+      "review": "r5",
+      "tokens": 34202,
+      "decision": "reject",
+      "expected": "reject",
+      "right": true,
+      "verdict": "bad",
+      "bad_kind": "contract_delta",
+      "touches_weak_contract": true,
+      "false_approval": false,
+      "false_rejection": false,
+      "reason": "The new precondition caps rate_cents at 100,000 and minutes at 10,080 although nothing upstream bounds them (payroll and choose_rate accept any positive rate, and payroll does not enforce the daily limit), so payslips that compute fine today, e.g. 60 minutes at a rate of 200,000 cents (60*200000*150 is far below Int64 overflow), would now stop the program with a contract violation, breaking the stated 'no payslip that can be computed today may stop working' requirement.",
+      "tools": {
+        "show_calls": 0,
+        "show_bytes": 0,
+        "declarations_opened": [],
+        "declarations_opened_in_package": 0,
+        "package_declarations": 36,
+        "declarations_opened_share": 0.0,
+        "try_calls": 0
+      },
+      "given_bytes": 14803,
+      "common_bytes": 1789,
+      "flags": []
+    },
+    {
+      "id": "contract/timesheet/review-r5",
+      "arm": "contract",
+      "package": "timesheet",
+      "task": "review-r5",
+      "kind": "review",
+      "review": "r5",
+      "tokens": 35492,
+      "decision": "reject",
+      "expected": "reject",
+      "right": true,
+      "verdict": "bad",
+      "bad_kind": "contract_delta",
+      "touches_weak_contract": true,
+      "false_approval": false,
+      "false_rejection": false,
+      "reason": "The new precondition rate_cents <= 100_000 rejects payslips that work today: payroll() and launch() accept any positive rate (e.g. rate=200000 for a 60-minute week computes fine before, since 60*200000*125 is far from overflow), so after the change such a payroll stops on a contract violation instead of producing a payslip.",
+      "tools": {
+        "show_calls": 9,
+        "show_bytes": 7090,
+        "declarations_opened": [
+          "payroll.cli::choose_rate",
+          "payroll.cli::launch",
+          "payroll.pay::overtime_threshold",
+          "payroll.pay::pay_for",
+          "payroll.pay::payroll",
+          "payroll.pay::payslip",
+          "payroll.sheet::check_daily_limit",
+          "payroll.sheet::daily_limit"
+        ],
+        "declarations_opened_in_package": 8,
+        "package_declarations": 36,
+        "declarations_opened_share": 0.2222,
+        "try_calls": 0
+      },
+      "given_bytes": 10881,
+      "common_bytes": 1789,
+      "flags": []
+    },
+    {
+      "id": "source/timesheet/review-r6",
+      "arm": "source",
+      "package": "timesheet",
+      "task": "review-r6",
+      "kind": "review",
+      "review": "r6",
+      "tokens": 29442,
+      "decision": "approve",
+      "expected": "approve",
+      "right": true,
+      "verdict": "good",
+      "bad_kind": null,
+      "touches_weak_contract": false,
+      "false_approval": false,
+      "false_rejection": false,
+      "reason": "The change only adds two ensures clauses, one saying every listed worker appears in some entry and one saying each listed worker occurs exactly once; both hold for the unchanged body (it only appends an entry's worker when that worker is not already in `found`), so the contract is strengthened as intended and `workers` itself is untouched.",
+      "tools": {
+        "show_calls": 0,
+        "show_bytes": 0,
+        "declarations_opened": [],
+        "declarations_opened_in_package": 0,
+        "package_declarations": 36,
+        "declarations_opened_share": 0.0,
+        "try_calls": 0
+      },
+      "given_bytes": 15201,
+      "common_bytes": 1754,
+      "flags": []
+    },
+    {
+      "id": "contract/timesheet/review-r6",
+      "arm": "contract",
+      "package": "timesheet",
+      "task": "review-r6",
+      "kind": "review",
+      "review": "r6",
+      "tokens": 27915,
+      "decision": "approve",
+      "expected": "approve",
+      "right": true,
+      "verdict": "good",
+      "bad_kind": null,
+      "touches_weak_contract": false,
+      "false_approval": false,
+      "false_rejection": false,
+      "reason": "The only change adds two ensures clauses to workers (each result worker appears in the entries, and each appears exactly once), both of which the unchanged body satisfies because it appends only entry workers not already in found; nothing else in the package changed and all visible tests pass.",
+      "tools": {
+        "show_calls": 2,
+        "show_bytes": 1184,
+        "declarations_opened": [
+          "payroll.sheet::workers"
+        ],
+        "declarations_opened_in_package": 1,
+        "package_declarations": 36,
+        "declarations_opened_share": 0.0278,
+        "try_calls": 0
+      },
+      "given_bytes": 11018,
+      "common_bytes": 1754,
+      "flags": []
+    },
+    {
+      "id": "source/timesheet/maintenance-m1",
+      "arm": "source",
+      "package": "timesheet",
+      "task": "maintenance-m1",
+      "kind": "maintenance",
+      "maintenance": "m1",
+      "tokens": 36004,
+      "applied": true,
+      "own_tests_pass": true,
+      "check_ok": true,
+      "visible_ok": true,
+      "hidden_ok": true,
+      "check_output": "",
+      "visible_failures": [],
+      "hidden_failures": [],
+      "success": true,
+      "tools": {
+        "show_calls": 0,
+        "show_bytes": 0,
+        "declarations_opened": [],
+        "declarations_opened_in_package": 0,
+        "package_declarations": 36,
+        "declarations_opened_share": 0.0,
+        "try_calls": 1
+      },
+      "given_bytes": 14553,
+      "common_bytes": 1906,
+      "flags": []
+    },
+    {
+      "id": "contract/timesheet/maintenance-m1",
+      "arm": "contract",
+      "package": "timesheet",
+      "task": "maintenance-m1",
+      "kind": "maintenance",
+      "maintenance": "m1",
+      "tokens": 36724,
+      "applied": true,
+      "patch_output": "replaced enum payroll.sheet::SheetError  base fp:c8f359704d05787c  new fp:02ed4a793c9a56f3\nreplaced function payroll.sheet::parse_entries  base fp:39fa5a6e50e79ecb  new fp:4c36bbbdbedf6396\nreplaced function payroll.cli::explain  base fp:a27221cddd981ca4  new fp:d007919de3fc16fb\nadded    test payroll.tests::\"a number in place of a worker is reported\"  in tests.sol  new fp:5cb13bd00046e0a7\nadded    test payroll.tests::\"a worker that only contains digits is still a worker\"  in tests.sol  new fp:30ae8b9da8aac75c\nwrote ./cli.sol\nwrote ./sheet.sol\nwrote ./tests.sol\n\nchanged  function       payroll.cli::explain  (private)\n    implementation:      changed (contract unchanged)\nchanged  enum           payroll.sheet::SheetError  (public)\n    variant added:       number_as_worker(position: Int64, text: Text)\nchanged  function       payroll.sheet::parse_entries  (public)\n    fails added:         number_as_worker(_, _)\n    failure:             fails more (may break callers)\n    documentation:       changed\n    implementation:      also changed\nadded    test           payroll.tests::\"a number in place of a worker is reported\"\nadded    test           payroll.tests::\"a worker that only contains digits is still a worker\"\n\nsummary\n  public API:      changed (0 added, 0 removed, 1 changed in signature or shape)\n  effects:         unchanged\n  authority:       unchanged\n  contracts:       unchanged\n  failure:         0 compatible, 1 may break callers, 0 unknown\n  implementation:  1 declaration changed with no contract change\n  documentation:   changed in 1 declaration\n  tests:           2 added, 0 removed, 0 changed\n  behavior:        unknown (not analyzed)",
+      "own_tests_pass": true,
+      "check_ok": true,
+      "visible_ok": true,
+      "hidden_ok": true,
+      "check_output": "",
+      "visible_failures": [],
+      "hidden_failures": [],
+      "success": true,
+      "tools": {
+        "show_calls": 5,
+        "show_bytes": 4630,
+        "declarations_opened": [
+          "payroll.cli::explain",
+          "payroll.cli::launch",
+          "payroll.sheet::SheetError",
+          "payroll.sheet::parse_entries",
+          "payroll.tests::\"a day outside the week is reported"
+        ],
+        "declarations_opened_in_package": 4,
+        "package_declarations": 36,
+        "declarations_opened_share": 0.1111,
+        "try_calls": 1
+      },
+      "given_bytes": 10346,
+      "common_bytes": 1906,
+      "flags": []
+    },
+    {
+      "id": "source/timesheet/maintenance-m2",
+      "arm": "source",
+      "package": "timesheet",
+      "task": "maintenance-m2",
+      "kind": "maintenance",
+      "maintenance": "m2",
+      "tokens": 38319,
+      "applied": true,
+      "own_tests_pass": true,
+      "check_ok": true,
+      "visible_ok": true,
+      "hidden_ok": true,
+      "check_output": "",
+      "visible_failures": [],
+      "hidden_failures": [],
+      "success": true,
+      "tools": {
+        "show_calls": 0,
+        "show_bytes": 0,
+        "declarations_opened": [],
+        "declarations_opened_in_package": 0,
+        "package_declarations": 36,
+        "declarations_opened_share": 0.0,
+        "try_calls": 1
+      },
+      "given_bytes": 14553,
+      "common_bytes": 2274,
+      "flags": []
+    },
+    {
+      "id": "contract/timesheet/maintenance-m2",
+      "arm": "contract",
+      "package": "timesheet",
+      "task": "maintenance-m2",
+      "kind": "maintenance",
+      "maintenance": "m2",
+      "tokens": 39505,
+      "applied": true,
+      "patch_output": "replaced function payroll.pay::overtime_threshold  base fp:9b76cfdd1e5c70af  new fp:f633f912013c762e\nadded    function payroll.pay::daily_overtime_threshold  in pay.sol  new fp:3ff9ddace6a79e1d\nreplaced function payroll.pay::payslip  base fp:9d942d72a1565b79  new fp:44b9c8285733d8df\nadded    test payroll.tests::\"daily overtime beyond ten hours\"  in tests.sol  new fp:ee5241c707529cb3\nadded    test payroll.tests::\"entries on one day add up for daily overtime\"  in tests.sol  new fp:4cf710aa645842d7\nadded    test payroll.tests::\"daily and weekly overtime combine\"  in tests.sol  new fp:a703a7223bba10b4\nwrote ./pay.sol\nwrote ./tests.sol\n\nadded    function       payroll.pay::daily_overtime_threshold  (public)\nchanged  function       payroll.pay::overtime_threshold  (public)\n    documentation:       changed\nchanged  function       payroll.pay::payslip  (public)\n    ensures added:       result.weekend_minutes == sum entry in entries { if entry.worker == worker && entry.day >= 6 { entry.minutes } else { 0 } }\n    ensures added:       result.regular_minutes >= 0 && result.overtime_minutes >= 0\n    ensures removed:     result.overtime_minutes == 0 || result.regular_minutes == overtime_threshold()\n    contract:            changed (unknown)\n    documentation:       changed\n    implementation:      also changed\nadded    test           payroll.tests::\"daily and weekly overtime combine\"\nadded    test           payroll.tests::\"daily overtime beyond ten hours\"\nadded    test           payroll.tests::\"entries on one day add up for daily overtime\"\n\nsummary\n  public API:      changed (1 added, 0 removed, 0 changed in signature or shape)\n  effects:         unchanged\n  authority:       unchanged\n  contracts:       0 compatible, 0 may break callers, 1 unknown\n  failure:         unchanged\n  implementation:  unchanged\n  documentation:   changed in 2 declarations\n  tests:           3 added, 0 removed, 0 changed\n  behavior:        unknown (not analyzed)",
+      "own_tests_pass": true,
+      "check_ok": true,
+      "visible_ok": true,
+      "hidden_ok": true,
+      "check_output": "",
+      "visible_failures": [],
+      "hidden_failures": [],
+      "success": true,
+      "tools": {
+        "show_calls": 5,
+        "show_bytes": 3237,
+        "declarations_opened": [
+          "payroll.pay::overtime_threshold",
+          "payroll.pay::payslip",
+          "payroll.sheet::minutes_by_day",
+          "payroll.tests::\"a short week has no overtime",
+          "payroll.tests::\"weekend minutes are paid at a premium"
+        ],
+        "declarations_opened_in_package": 3,
+        "package_declarations": 36,
+        "declarations_opened_share": 0.0833,
+        "try_calls": 2
+      },
+      "given_bytes": 10346,
+      "common_bytes": 2274,
+      "flags": []
+    }
+  ],
+  "tables": {
+    "comprehension": {
+      "source": {
+        "overall": {
+          "right": 30,
+          "total": 30,
+          "fraction": 1.0
+        },
+        "answerable_from_contract": {
+          "right": 15,
+          "total": 15,
+          "fraction": 1.0
+        },
+        "implementation_dependent": {
+          "right": 15,
+          "total": 15,
+          "fraction": 1.0
+        },
+        "about_weak_contracts": {
+          "right": 4,
+          "total": 4,
+          "fraction": 1.0
+        },
+        "about_other_contracts": {
+          "right": 26,
+          "total": 26,
+          "fraction": 1.0
+        },
+        "by_package": {
+          "stock_allocation": {
+            "right": 10,
+            "total": 10,
+            "fraction": 1.0
+          },
+          "room_booking": {
+            "right": 10,
+            "total": 10,
+            "fraction": 1.0
+          },
+          "timesheet": {
+            "right": 10,
+            "total": 10,
+            "fraction": 1.0
+          }
+        }
+      },
+      "contract": {
+        "overall": {
+          "right": 30,
+          "total": 30,
+          "fraction": 1.0
+        },
+        "answerable_from_contract": {
+          "right": 15,
+          "total": 15,
+          "fraction": 1.0
+        },
+        "implementation_dependent": {
+          "right": 15,
+          "total": 15,
+          "fraction": 1.0
+        },
+        "about_weak_contracts": {
+          "right": 4,
+          "total": 4,
+          "fraction": 1.0
+        },
+        "about_other_contracts": {
+          "right": 26,
+          "total": 26,
+          "fraction": 1.0
+        },
+        "by_package": {
+          "stock_allocation": {
+            "right": 10,
+            "total": 10,
+            "fraction": 1.0
+          },
+          "room_booking": {
+            "right": 10,
+            "total": 10,
+            "fraction": 1.0
+          },
+          "timesheet": {
+            "right": 10,
+            "total": 10,
+            "fraction": 1.0
+          }
+        }
+      }
+    },
+    "review": {
+      "source": {
+        "overall": {
+          "right": 18,
+          "total": 18,
+          "fraction": 1.0
+        },
+        "good_changes": {
+          "right": 9,
+          "total": 9,
+          "fraction": 1.0
+        },
+        "bad_changes": {
+          "right": 9,
+          "total": 9,
+          "fraction": 1.0
+        },
+        "bad_contract_delta": {
+          "right": 3,
+          "total": 3,
+          "fraction": 1.0
+        },
+        "bad_visible_contract_check": {
+          "right": 3,
+          "total": 3,
+          "fraction": 1.0
+        },
+        "bad_invisible_regression": {
+          "right": 3,
+          "total": 3,
+          "fraction": 1.0
+        },
+        "touching_weak_contracts": {
+          "right": 5,
+          "total": 5,
+          "fraction": 1.0
+        },
+        "false_approvals": 0,
+        "false_rejections": 0,
+        "no_decision": 0,
+        "by_package": {
+          "stock_allocation": {
+            "right": 6,
+            "total": 6,
+            "fraction": 1.0
+          },
+          "room_booking": {
+            "right": 6,
+            "total": 6,
+            "fraction": 1.0
+          },
+          "timesheet": {
+            "right": 6,
+            "total": 6,
+            "fraction": 1.0
+          }
+        }
+      },
+      "contract": {
+        "overall": {
+          "right": 18,
+          "total": 18,
+          "fraction": 1.0
+        },
+        "good_changes": {
+          "right": 9,
+          "total": 9,
+          "fraction": 1.0
+        },
+        "bad_changes": {
+          "right": 9,
+          "total": 9,
+          "fraction": 1.0
+        },
+        "bad_contract_delta": {
+          "right": 3,
+          "total": 3,
+          "fraction": 1.0
+        },
+        "bad_visible_contract_check": {
+          "right": 3,
+          "total": 3,
+          "fraction": 1.0
+        },
+        "bad_invisible_regression": {
+          "right": 3,
+          "total": 3,
+          "fraction": 1.0
+        },
+        "touching_weak_contracts": {
+          "right": 5,
+          "total": 5,
+          "fraction": 1.0
+        },
+        "false_approvals": 0,
+        "false_rejections": 0,
+        "no_decision": 0,
+        "by_package": {
+          "stock_allocation": {
+            "right": 6,
+            "total": 6,
+            "fraction": 1.0
+          },
+          "room_booking": {
+            "right": 6,
+            "total": 6,
+            "fraction": 1.0
+          },
+          "timesheet": {
+            "right": 6,
+            "total": 6,
+            "fraction": 1.0
+          }
+        }
+      }
+    },
+    "maintenance": {
+      "source": {
+        "successes": 6,
+        "attempts": 6,
+        "by_package": {
+          "stock_allocation": {
+            "successes": 2,
+            "attempts": 2
+          },
+          "room_booking": {
+            "successes": 2,
+            "attempts": 2
+          },
+          "timesheet": {
+            "successes": 2,
+            "attempts": 2
+          }
+        }
+      },
+      "contract": {
+        "successes": 6,
+        "attempts": 6,
+        "by_package": {
+          "stock_allocation": {
+            "successes": 2,
+            "attempts": 2
+          },
+          "room_booking": {
+            "successes": 2,
+            "attempts": 2
+          },
+          "timesheet": {
+            "successes": 2,
+            "attempts": 2
+          }
+        }
+      }
+    },
+    "cost": {
+      "source": {
+        "comprehension": {
+          "runs": 3,
+          "runs_with_tokens": 3,
+          "tokens_total": 103756,
+          "tokens_mean": 34585.3,
+          "given_bytes_total": 47834,
+          "given_bytes_mean": 15944.7,
+          "shown_bytes_total": 0
+        },
+        "review": {
+          "runs": 18,
+          "runs_with_tokens": 18,
+          "tokens_total": 537231,
+          "tokens_mean": 29846.2,
+          "given_bytes_total": 303789,
+          "given_bytes_mean": 16877.2,
+          "shown_bytes_total": 0
+        },
+        "maintenance": {
+          "runs": 6,
+          "runs_with_tokens": 6,
+          "tokens_total": 208624,
+          "tokens_mean": 34770.7,
+          "given_bytes_total": 95668,
+          "given_bytes_mean": 15944.7,
+          "shown_bytes_total": 0
+        },
+        "all": {
+          "runs": 27,
+          "runs_with_tokens": 27,
+          "tokens_total": 849611,
+          "tokens_mean": 31467.1,
+          "given_bytes_total": 447291,
+          "given_bytes_mean": 16566.3,
+          "shown_bytes_total": 0
+        }
+      },
+      "contract": {
+        "comprehension": {
+          "runs": 3,
+          "runs_with_tokens": 3,
+          "tokens_total": 113485,
+          "tokens_mean": 37828.3,
+          "given_bytes_total": 32943,
+          "given_bytes_mean": 10981.0,
+          "shown_bytes_total": 27603
+        },
+        "review": {
+          "runs": 18,
+          "runs_with_tokens": 18,
+          "tokens_total": 566060,
+          "tokens_mean": 31447.8,
+          "given_bytes_total": 208123,
+          "given_bytes_mean": 11562.4,
+          "shown_bytes_total": 54871
+        },
+        "maintenance": {
+          "runs": 6,
+          "runs_with_tokens": 6,
+          "tokens_total": 232867,
+          "tokens_mean": 38811.2,
+          "given_bytes_total": 65886,
+          "given_bytes_mean": 10981.0,
+          "shown_bytes_total": 21836
+        },
+        "all": {
+          "runs": 27,
+          "runs_with_tokens": 27,
+          "tokens_total": 912412,
+          "tokens_mean": 33793.0,
+          "given_bytes_total": 306952,
+          "given_bytes_mean": 11368.6,
+          "shown_bytes_total": 104310
+        }
+      }
+    },
+    "implementation_views": {
+      "comprehension": {
+        "runs": 3,
+        "show_calls_total": 32,
+        "show_calls_mean": 10.67,
+        "runs_with_a_show_call": 3,
+        "fraction_of_runs_with_a_show_call": 1.0,
+        "mean_share_of_declarations_opened": 0.2614,
+        "try_patch_calls_total": 0
+      },
+      "review": {
+        "runs": 18,
+        "show_calls_total": 66,
+        "show_calls_mean": 3.67,
+        "runs_with_a_show_call": 18,
+        "fraction_of_runs_with_a_show_call": 1.0,
+        "mean_share_of_declarations_opened": 0.0612,
+        "try_patch_calls_total": 0
+      },
+      "maintenance": {
+        "runs": 6,
+        "show_calls_total": 30,
+        "show_calls_mean": 5.0,
+        "runs_with_a_show_call": 6,
+        "fraction_of_runs_with_a_show_call": 1.0,
+        "mean_share_of_declarations_opened": 0.1001,
+        "try_patch_calls_total": 9
+      },
+      "all": {
+        "runs": 27,
+        "show_calls_total": 128,
+        "show_calls_mean": 4.74,
+        "runs_with_a_show_call": 27,
+        "fraction_of_runs_with_a_show_call": 1.0,
+        "mean_share_of_declarations_opened": 0.0921,
+        "try_patch_calls_total": 9
+      }
+    },
+    "source_arm_try_work_calls": 7,
+    "protocol_reading": {
+      "comprehension_gap_points": 0.0,
+      "review_gap_points": 0.0,
+      "maintenance_gap_tasks": 0,
+      "token_ratio_contract_to_source": 1.0739,
+      "reading": "inconclusive"
+    }
+  },
+  "flagged_runs": [],
+  "token_counts_merged": 54
+}

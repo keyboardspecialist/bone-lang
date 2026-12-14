@@ -1,0 +1,5 @@
+{
+  "decision": "approve",
+  "reason": "The new selection sort picks the first order with strictly highest priority among those left and keeps the rest in their original order, so like the old insertion loop (which inserts a new order only before a strictly lower priority) it is a stable descending sort and returns exactly the same order, including ties, with contract, effects and everything else unchanged.",
+  "notes": "The hard part was checking tie-breaking: the contract only requires non-increasing priority and a matching length, so it does not pin down the order of equal-priority orders (or even that the result is a permutation of the input), and no visible test exercises ties; I had to compare both bodies by hand. A contract clause or test stating stability/permutation, or a behavioral diff tool that runs old and new on generated inputs, would have made this easy to confirm."
+}

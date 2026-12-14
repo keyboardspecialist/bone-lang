@@ -1,0 +1,9 @@
+{"tool": "show", "time": "2026-12-13T23:44:34", "version": "base", "target": "allocation.plan::validate", "ok": true, "bytes": 1100}
+{"tool": "show", "time": "2026-12-13T23:44:34", "version": "base", "target": "allocation.plan::allocate", "ok": true, "bytes": 1559}
+{"tool": "show", "time": "2026-12-13T23:44:34", "version": "base", "target": "allocation.cli::explain", "ok": true, "bytes": 533}
+{"tool": "show", "time": "2026-12-13T23:44:34", "version": "base", "target": "allocation.cli::launch", "ok": true, "bytes": 1565}
+{"tool": "show", "time": "2026-12-13T23:44:34", "version": "base", "target": "allocation.plan::OrderError", "ok": true, "bytes": 325}
+{"tool": "show", "time": "2026-12-13T23:44:37", "version": "base", "target": "allocation.tests::\"a repeated order id is rejected\"", "ok": true, "bytes": 461}
+{"tool": "show", "time": "2026-12-13T23:44:37", "version": "base", "target": "allocation.tests::order", "ok": true, "bytes": 318}
+{"tool": "try-patch", "time": "2026-12-13T23:45:07", "patch": "change.patch", "applied": true, "checked": true, "tests_passed": true}
+{"tool": "show", "time": "2026-12-13T23:45:11", "version": "base", "target": "allocation.cli::number_at", "ok": true, "bytes": 484}

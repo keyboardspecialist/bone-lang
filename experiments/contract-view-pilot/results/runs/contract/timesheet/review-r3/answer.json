@@ -1,0 +1,5 @@
+{
+  "decision": "reject",
+  "reason": "The rate changes when the worker's own setting is present but not a whole number: before, choose_rate(some(\"abc\"), some(\"50\")) returned none (the own setting applies and is invalid, as documented), but the rewrite treats the failed to_int as absence and falls back to the default, returning some(50).",
+  "notes": "The contract view alone could not catch this: choose_rate has no ensures clause, the delta only says 'implementation changed (contract unchanged)' with behavior 'unknown', and the visible tests pass both before and after, so I had to read both bodies with ./show and compare them by hand. An ensures clause encoding the doc comment (own present => result == to_int(own)), a test with an invalid own setting plus a valid default, or a behavioral-equivalence check in sol diff would have made this immediate."
+}

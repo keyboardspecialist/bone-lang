@@ -1,0 +1,2 @@
+{"tool": "show", "time": "2026-12-13T23:45:19", "version": "before", "target": "payroll.sheet::workers", "ok": true, "bytes": 503}
+{"tool": "show", "time": "2026-12-13T23:45:19", "version": "after", "target": "payroll.sheet::workers", "ok": true, "bytes": 681}

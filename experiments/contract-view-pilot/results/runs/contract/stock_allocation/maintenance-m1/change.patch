@@ -1,0 +1,151 @@
+sol-patch 1
+
+replace allocation.plan::OrderError
+base fp:efa474cf6976f944
+<<<
+/// Why a list of orders cannot be allocated.
+public enum OrderError {
+    duplicate_id(id: Text),
+    negative_priority(id: Text, priority: Int64),
+    empty_order(id: Text),
+    bad_quantity(id: Text, sku: Text, quantity: Int64),
+    repeated_sku(id: Text, sku: Text),
+}
+>>>
+
+replace allocation.plan::validate
+base fp:6181f1595c1d6ba5
+<<<
+/// Checks that every order id is used once, no order has a negative
+/// priority, every order has at least one line, every quantity is positive,
+/// and no order names an item twice.
+public function validate(orders: List<Order>) -> ()
+effects { fails<OrderError> }
+fails {
+    duplicate_id(_)
+    negative_priority(_, _)
+    empty_order(_)
+    bad_quantity(_, _, _)
+    repeated_sku(_, _)
+}
+{
+    var seen: List<Text> = []
+    for order in orders {
+        if any id in seen { id == order.id } {
+            fail OrderError.duplicate_id(order.id)
+        }
+        seen += [order.id]
+        if order.priority < 0 {
+            fail OrderError.negative_priority(order.id, order.priority)
+        }
+        if length(order.lines) == 0 {
+            fail OrderError.empty_order(order.id)
+        }
+        var skus: List<Text> = []
+        for line in order.lines {
+            if line.quantity <= 0 {
+                fail OrderError.bad_quantity(order.id, line.sku, line.quantity)
+            }
+            if any sku in skus { sku == line.sku } {
+                fail OrderError.repeated_sku(order.id, line.sku)
+            }
+            skus += [line.sku]
+        }
+    }
+}
+>>>
+
+replace allocation.plan::allocate
+base fp:6458f0930cbc5228
+<<<
+/// Allocates stock to orders, highest priority first, and returns one result
+/// per order in the order they were served. An all-or-nothing order takes
+/// stock only when every one of its lines can be filled in full; any other
+/// order takes what there is. What is not allocated stays in stock.
+public function allocate(orders: List<Order>, stock: inout Map<Text, Int64>) -> List<OrderResult>
+effects { fails<OrderError> }
+requires { valid_stock(stock) }
+ensures {
+    length(result) == length(orders)
+    valid_stock(stock)
+    total_units(stock) == total_units(old(stock)) - sum outcome in result { allocated_units(outcome) }
+    all outcome in result { all line in outcome.lines { line.allocated >= 0 && line.allocated <= line.requested } }
+}
+fails {
+    duplicate_id(_)
+    negative_priority(_, _)
+    empty_order(_)
+    bad_quantity(_, _, _)
+    repeated_sku(_, _)
+}
+{
+    try validate(orders)
+    var results: List<OrderResult> = []
+    for order in by_priority(orders) {
+        var lines: List<LineResult> = []
+        let ship = !order.all_or_nothing || can_fill(order, stock)
+        for line in order.lines {
+            var allocated = 0
+            if ship {
+                allocated = take(stock, line.sku, line.quantity)
+            }
+            lines += [LineResult { sku = line.sku, requested = line.quantity, allocated = allocated }]
+        }
+        results += [OrderResult { id = order.id, fill = fill_of(lines), lines = lines }]
+    }
+    return results
+}
+>>>
+
+replace allocation.cli::explain
+base fp:bbc7277581acbf29
+<<<
+/// What to print for an error.
+function explain(error: OrderError) -> Text
+effects { pure }
+{
+    return match error {
+        duplicate_id(id) => "order " + id + " appears twice"
+        negative_priority(id, priority) => "order " + id + " has negative priority " + to_text(priority)
+        empty_order(id) => "order " + id + " has no lines"
+        bad_quantity(id, sku, quantity) => "order " + id + " asks for " + to_text(quantity) + " of " + sku
+        repeated_sku(id, sku) => "order " + id + " names " + sku + " twice"
+    }
+}
+>>>
+
+add allocation.tests
+after allocation.tests::"a repeated order id is rejected"
+<<<
+test "a negative priority is rejected and nothing is allocated" {
+    var stock = ["widget": 4]
+    let orders = [order("a", 0, false, [line("widget", 1)]), order("b", -3, false, [line("widget", 1)])]
+    let rejected = try allocate(orders, stock) recover {
+        results: List<OrderResult> => false
+        negative_priority(id, priority) => id == "b" && priority == -3
+        OrderError => false
+    }
+    rejected && stock["widget"] == 4
+}
+
+test "a duplicate id is reported before a negative priority" {
+    var stock = ["widget": 4]
+    let orders = [order("a", 1, false, [line("widget", 1)]), order("a", -1, false, [line("widget", 1)])]
+    try allocate(orders, stock) recover {
+        results: List<OrderResult> => false
+        duplicate_id(id) => id == "a"
+        OrderError => false
+    }
+}
+
+test "a negative priority is reported before an empty order" {
+    var stock = ["widget": 4]
+    let empty: List<OrderLine> = []
+    let orders = [order("a", -1, false, empty)]
+    try allocate(orders, stock) recover {
+        results: List<OrderResult> => false
+        negative_priority(id, priority) => id == "a" && priority == -1
+        OrderError => false
+    }
+}
+>>>

@@ -1,0 +1,3 @@
+{
+  "notes": "Mostly straightforward: the contract view plus ./show of book and cancel gave the style to follow. Hard parts: (1) the order of failures mixes entry guards with body failures; not_found and too_short fit as guards, but outside_hours needs the booking's room, which a pure guard cannot easily look up, so it and conflict are raised in the body. (2) My first tests went into booking.tests and failed to resolve reschedule, because a patch cannot add a `use` line; I moved the tests into booking.calendar. It would help to see each module's `use` lines in contracts.txt, to have a pure 'find' helper (e.g. index of first matching item) in the prelude so guards could name the booking's room, and to have the patch format allow adding imports."
+}

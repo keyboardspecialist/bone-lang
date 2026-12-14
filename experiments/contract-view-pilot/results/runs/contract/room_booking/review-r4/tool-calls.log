@@ -1,0 +1,2 @@
+{"tool": "show", "time": "2026-12-13T23:43:22", "version": "before", "target": "booking.time::parse_clock", "ok": true, "bytes": 811}
+{"tool": "show", "time": "2026-12-13T23:43:22", "version": "after", "target": "booking.time::parse_clock", "ok": true, "bytes": 889}

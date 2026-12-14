@@ -1,0 +1,5 @@
+{
+  "decision": "approve",
+  "reason": "The change only adds an ensures clause to backorders stating that every value is positive and that every short line's sku is a key; the body is unchanged, and the clause holds for every input because the body inserts a key only by adding a positive shortfall to 0 or to an already positive value, and every line with allocated < requested gives a positive shortfall, so the returned values do not change and no new defect is possible.",
+  "notes": "The hard part was proving that the postcondition holds for all inputs, not just validated allocate output, since a false ensures would become a new defect that changes behaviour; that meant checking that on_hand returns 0 for missing keys and that lines with allocated > requested are skipped. I would have wanted the cheatsheet to say explicitly that separate lines in an ensures block are joined with 'and', and that quantifiers can destructure map entries as (k, v) (stock.sol shows this, but the cheatsheet does not). A test that calls backorders on edge inputs (over-allocated lines, a repeated sku across orders) would also have helped."
+}

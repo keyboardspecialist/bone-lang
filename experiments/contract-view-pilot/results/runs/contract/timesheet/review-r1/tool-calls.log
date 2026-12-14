@@ -1,0 +1,4 @@
+{"tool": "show", "time": "2026-12-13T23:45:20", "version": "before", "target": "payroll.sheet::parse_entries", "ok": true, "bytes": 1259}
+{"tool": "show", "time": "2026-12-13T23:45:20", "version": "after", "target": "payroll.sheet::parse_entries", "ok": true, "bytes": 1278}
+{"tool": "show", "time": "2026-12-13T23:45:20", "version": "after", "target": "payroll.sheet::day_number", "ok": true, "bytes": 542}
+{"tool": "show", "time": "2026-12-13T23:45:20", "version": "after", "target": "payroll.tests::\"days can be named\"", "ok": true, "bytes": 274}

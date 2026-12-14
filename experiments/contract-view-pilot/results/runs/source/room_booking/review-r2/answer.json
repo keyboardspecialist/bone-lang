@@ -1,0 +1,5 @@
+{
+  "decision": "reject",
+  "reason": "Instead of returning 0 for an unknown room while staying pure, the change makes utilization fail with BookingError.unknown_room and replaces `effects { pure }` with `fails<BookingError>`, so every existing caller must now add `try`/`recover` (as cli.sol had to), which contradicts the stated intent.",
+  "notes": "The diff alone was enough: the intent (return 0, stay pure) and the new signature (fails<BookingError>, no longer pure) disagree directly. The visible tests pass before and after, but none of them asks about an unknown room. A test calling utilization on an unknown room, and a list of every caller of utilization, would have made the review more certain. I did not run sol check or sol test."
+}

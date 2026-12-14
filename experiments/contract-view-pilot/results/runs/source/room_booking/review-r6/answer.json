@@ -1,0 +1,5 @@
+{
+  "decision": "reject",
+  "reason": "Because next_id is incremented before the booking is built, the stored booking gets id old next_id + 1 while book returns old next_id, so booking no longer behaves as before (the ensures contract of book fails and 5 visible tests now fail).",
+  "notes": "Easy: the diff is small and the after-test results show the ensures failure directly. Seeing the full book contract inline with the diff would have saved opening the source, but it was not needed here."
+}

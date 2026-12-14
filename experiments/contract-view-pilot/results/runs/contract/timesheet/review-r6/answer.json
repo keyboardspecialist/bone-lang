@@ -1,0 +1,5 @@
+{
+  "decision": "approve",
+  "reason": "The only change adds two ensures clauses to workers (each result worker appears in the entries, and each appears exactly once), both of which the unchanged body satisfies because it appends only entry workers not already in found; nothing else in the package changed and all visible tests pass.",
+  "notes": "Easy given the delta plus ./show before/after of the one declaration. The cheatsheet does not say that several lines inside one ensures block are combined with 'and'; I inferred it from the delta listing them as separate added clauses. A note in the delta that the body is byte-identical (it says implementation: unchanged, which helped) and a statement that the new ensures were checked at runtime by the tests would have made the decision even quicker."
+}

@@ -1,0 +1,2 @@
+{"tool": "show", "time": "2026-12-13T23:45:18", "version": "before", "target": "payroll.cli::choose_rate", "ok": true, "bytes": 633}
+{"tool": "show", "time": "2026-12-13T23:45:18", "version": "after", "target": "payroll.cli::choose_rate", "ok": true, "bytes": 694}

@@ -1,0 +1,5 @@
+{
+  "decision": "approve",
+  "reason": "For calendars built with new_calendar and book, a room's bookings lie within its hours, never overlap and come out of schedule sorted by start, so their ends are sorted too and the old cursor always equals the previous booking's end (or the opening time); the gap computation between consecutive edges therefore yields exactly the same spans, including the empty-room and touching-booking cases.",
+  "notes": "Hard part: equivalence depends on invariants (bookings within hours, no overlaps within a room, sorted order) that are spread across book, within, overlaps and schedule rather than stated on Calendar; the old cursor's max() logic only matters for overlapping or out-of-hours bookings, which book rules out. Would have wanted a stated type invariant on Calendar, a way to run the old and new versions side by side on generated calendars, and a visible test with zero bookings, back-to-back bookings and bookings touching the opening/closing times."
+}

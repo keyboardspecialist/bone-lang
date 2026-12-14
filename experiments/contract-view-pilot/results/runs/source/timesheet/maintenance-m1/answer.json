@@ -1,0 +1,3 @@
+{
+  "notes": "Not hard: the cheat sheet plus the existing bad_day/bad_minutes code made the pattern clear. Minor uncertainties I resolved by testing: whether the fails block needed a pattern line for the new variant (I added number_as_worker(_, _)), and whether to_int(\"\") is none and to_int(\"007\")/to_int(\"-5\") are some (confirmed by tests). Would have liked a short reference on to_int's exact accepted syntax and a way to run the CLI entry point with arguments from try-work to check the exit status 2 path end to end."
+}

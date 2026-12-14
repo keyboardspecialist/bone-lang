@@ -1,0 +1,3 @@
+{
+  "notes": "Added reschedule to booking.calendar (guards for not_found and too_short; outside_hours and conflict raised from the body because they depend on the booking's room), plus three tests. Mostly straightforward thanks to book/cancel as models. Hard/unclear: whether a guard can refer to a value computed from the inout argument (the booking's room) without a helper, whether pattern lines in a fails block need the type prefix, and whether recover on a () function needs the () arm. Would have wanted: a short reference on fails-block grammar, a way to bind a local in guards, and a list-index-of/find builtin."
+}

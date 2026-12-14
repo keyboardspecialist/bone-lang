@@ -1,0 +1,97 @@
+sol-patch 1
+
+replace payroll.sheet::SheetError
+base fp:c8f359704d05787c
+<<<
+/// Why a list of arguments is not a timesheet. Positions count arguments
+/// from 1.
+public enum SheetError {
+    incomplete(count: Int64),
+    bad_day(position: Int64, text: Text),
+    bad_minutes(position: Int64, text: Text),
+    over_daily_limit(worker: Text, day: Int64, minutes: Int64),
+    number_as_worker(position: Int64, text: Text),
+}
+>>>
+
+replace payroll.sheet::parse_entries
+base fp:39fa5a6e50e79ecb
+<<<
+/// Reads `WORKER DAY MINUTES` triples, as in `ann 1 480 bob 6 90`. A day is
+/// 1 to 7 and the minutes of one entry are 1 to daily_limit(). A worker
+/// that is an integer, such as `480`, is refused.
+public function parse_entries(words: List<Text>) -> List<Entry>
+effects { fails<SheetError> }
+ensures {
+    length(result) * 3 == length(words)
+    all entry in result { entry.day >= 1 && entry.day <= 7 && entry.minutes > 0 }
+}
+fails {
+    SheetError.incomplete(length(words)) when length(words) % 3 != 0
+    number_as_worker(_, _)
+    bad_day(_, _)
+    bad_minutes(_, _)
+}
+{
+    var entries: List<Entry> = []
+    for triple in 0 .. length(words) / 3 {
+        let at = triple * 3
+        match to_int(words[at]) {
+            some(_) => {
+                fail SheetError.number_as_worker(at + 1, words[at])
+            }
+            none => {}
+        }
+        let day = match to_int(words[at + 1]) {
+            some(value) if value >= 1 && value <= 7 => value
+            _ => {
+                fail SheetError.bad_day(at + 2, words[at + 1])
+            }
+        }
+        let minutes = match to_int(words[at + 2]) {
+            some(value) if value >= 1 && value <= daily_limit() => value
+            _ => {
+                fail SheetError.bad_minutes(at + 3, words[at + 2])
+            }
+        }
+        entries += [Entry { worker = words[at], day = day, minutes = minutes }]
+    }
+    return entries
+}
+>>>
+
+replace payroll.cli::explain
+base fp:a27221cddd981ca4
+<<<
+/// What to print for a timesheet that cannot be paid.
+function explain(error: SheetError) -> Text
+effects { pure }
+{
+    return match error {
+        incomplete(count) => "expected worker, day and minutes triples, but got " + to_text(count) + " arguments"
+        bad_day(position, text) => "argument " + to_text(position) + " should be a day from 1 to 7, not " + text
+        bad_minutes(position, text) => "argument " + to_text(position) + " should be a number of minutes, not " + text
+        over_daily_limit(worker, day, minutes) => worker + " logged " + to_text(minutes) + " minutes on day " + to_text(day)
+        number_as_worker(position, text) => "argument " + to_text(position) + " should be a worker, not the number " + text
+    }
+}
+>>>
+
+add payroll.tests
+after payroll.tests::"a day outside the week is reported"
+<<<
+test "a number in place of a worker is reported" {
+    try parse_entries(["ann", "1", "60", "480", "8", "x"]) recover {
+        entries: List<Entry> => false
+        number_as_worker(position, text) => position == 4 && text == "480"
+        SheetError => false
+    }
+}
+
+test "a worker that only contains digits is still a worker" {
+    try parse_entries(["ann2", "1", "60"]) recover {
+        entries: List<Entry> => length(entries) == 1
+        SheetError => false
+    }
+}
+>>>

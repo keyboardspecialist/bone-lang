@@ -2,8 +2,9 @@
 
 This directory holds everything needed to run the pilot described in
 [PROTOCOL.md](PROTOCOL.md): the materials subjects see, the ground truth they
-are scored against, and the scripts that prepare and score the 54 runs. No
-subject has been run.
+are scored against, and the scripts that prepare and score the 54 runs. The
+pilot has been run; the outcome is in [RESULTS.md](RESULTS.md) and the data in
+`results/`.
 
 ## What is here
 

@@ -1,0 +1,2 @@
+{"tool": "show", "time": "2026-12-13T23:44:34", "version": "before", "target": "allocation.plan::allocate", "ok": true, "bytes": 1559}
+{"tool": "show", "time": "2026-12-13T23:44:34", "version": "after", "target": "allocation.plan::allocate", "ok": true, "bytes": 1313}

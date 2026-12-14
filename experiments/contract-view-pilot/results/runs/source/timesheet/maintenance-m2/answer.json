@@ -1,0 +1,3 @@
+{
+  "notes": "Straightforward once the cheat sheet was read. The main judgment call was how to correct the postcondition 'overtime_minutes == 0 || regular_minutes == overtime_threshold()', which daily overtime makes false; I weakened it to also allow a weekday whose total (via minutes_by_day) exceeds daily_overtime_threshold(), and added 'overtime_minutes >= 0'. I was unsure whether quantifiers accept a tuple pattern over a map (only 'sum (_, m) in map' was shown); it checked. Would have liked: a statement of whether contracts are checked during tests, and a way to see contract-violation messages for a single test."
+}

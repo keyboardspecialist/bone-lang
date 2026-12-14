@@ -1,0 +1,5 @@
+{
+  "decision": "approve",
+  "reason": "The delta only adds the pure public function bookings_of, which filters calendar.bookings by holder in list order (and book appends, cancel preserves order, so list order is the order made), plus a passing test, with no existing declaration, contract, effect or implementation changed.",
+  "notes": "The contract view alone could not establish 'in the order they were made': neither the Calendar documentation nor book's ensures says bookings are appended, so I had to read the bodies of book and cancel with ./show. The new ensures also does not state the ordering (only the holder filter and the count). A contract clause on book/cancel about ordering, or an ordering clause in bookings_of's ensures, would have made this checkable from contracts alone."
+}

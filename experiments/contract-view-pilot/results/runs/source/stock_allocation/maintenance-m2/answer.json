@@ -1,0 +1,3 @@
+{
+  "notes": "Straightforward once the cheatsheet was read: replaced the priority comparison in by_priority's stable insertion sort with a serves_before predicate (higher priority, then fewer total units) and strengthened its ensures accordingly. Hard part: no way to see the language's full standard library (e.g. whether a sort-by exists) or the hidden tests' exact expectations; a full reference of built-ins and a way to state stability in a contract would have helped."
+}

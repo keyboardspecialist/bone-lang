@@ -1,0 +1,15 @@
+{
+  "answers": {
+    "q1": "C",
+    "q2": "A",
+    "q3": "D",
+    "q4": "B",
+    "q5": "C",
+    "q6": "B",
+    "q7": "A",
+    "q8": "D",
+    "q9": "A",
+    "q10": "C"
+  },
+  "notes": "The contract view answered the effect and failure questions directly (q1, q2, q4). Questions about rounding, ordering and exact messages needed bodies via ./show (pay_for rounding, workers order in check_daily_limit and payroll, explain text, launch's handling of missing rates). It would help if the contract view showed constant values (overtime_threshold, daily_limit) and ensures clauses that pin down rounding and which error comes first."
+}

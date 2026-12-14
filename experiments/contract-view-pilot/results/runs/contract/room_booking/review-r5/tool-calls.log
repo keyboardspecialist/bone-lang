@@ -1,0 +1,4 @@
+{"tool": "show", "time": "2026-12-13T23:43:20", "version": "after", "target": "booking.calendar::bookings_of", "ok": true, "bytes": 588}
+{"tool": "show", "time": "2026-12-13T23:43:20", "version": "after", "target": "booking.tests::\"a holder's bookings in the order they were made\"", "ok": true, "bytes": 497}
+{"tool": "show", "time": "2026-12-13T23:43:23", "version": "before", "target": "booking.calendar::book", "ok": true, "bytes": 1124}
+{"tool": "show", "time": "2026-12-13T23:43:23", "version": "before", "target": "booking.calendar::cancel", "ok": true, "bytes": 736}

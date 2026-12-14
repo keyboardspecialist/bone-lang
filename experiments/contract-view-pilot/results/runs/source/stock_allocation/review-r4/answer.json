@@ -1,0 +1,5 @@
+{
+  "decision": "approve",
+  "reason": "The change adds OrderError.blank_id, checks for an empty id first in each order's iteration of validate (before the duplicate, empty, quantity and repeated-sku checks), declares it in the fails blocks of validate and allocate, explains it in the CLI, and leaves orders with non-empty ids on exactly the same validation and allocation path as before.",
+  "notes": "The hard part was deciding what 'before every other check of that order' means: validate checks orders in input order, so an error in an earlier order still wins over a blank id in a later one. I read that as intended, since the check is per order. I also had to confirm that adding a variant breaks no existing match or recover: explain is updated, the CLI recovers with a catch-all, and the existing test ends with a bare OrderError arm. It would have helped to have the after/ files to run sol check myself, a CLI-level test that passes an empty argument as an order id, and a test where an empty id is combined with another defect in the same order."
+}

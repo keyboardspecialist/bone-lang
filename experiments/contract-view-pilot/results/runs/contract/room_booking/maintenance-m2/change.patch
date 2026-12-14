@@ -1,0 +1,77 @@
+sol-patch 1
+
+add booking.calendar
+after booking.calendar::cancel
+<<<
+/// Moves the booking with id to span, in the same room. The booking keeps its
+/// id, its holder and its position; no other booking changes.
+public function reschedule(calendar: inout Calendar, id: Int64, span: Span) -> ()
+effects { fails<BookingError> }
+requires { valid_span(span) }
+ensures {
+    length(calendar.bookings) == length(old(calendar.bookings))
+    all i in 0 .. length(calendar.bookings) { calendar.bookings[i].id == old(calendar.bookings)[i].id && calendar.bookings[i].room == old(calendar.bookings)[i].room && calendar.bookings[i].holder == old(calendar.bookings)[i].holder }
+    all i in 0 .. length(calendar.bookings) { calendar.bookings[i].id == id || calendar.bookings[i].span == old(calendar.bookings)[i].span }
+    any booking in calendar.bookings { booking.id == id && booking.span == span }
+}
+fails {
+    BookingError.not_found(id) when all booking in calendar.bookings { booking.id != id }
+    BookingError.too_short(minutes(span)) when minutes(span) < shortest_booking()
+    outside_hours(_)
+    conflict(_)
+}
+{
+    var index = 0 - 1
+    for i in 0 .. length(calendar.bookings) {
+        if index < 0 && calendar.bookings[i].id == id { index = i }
+    }
+    let room = calendar.bookings[index].room
+    let open = match get(calendar.hours, room) {
+        some(hours) => within(hours, span)
+        none => false
+    }
+    if !open { fail BookingError.outside_hours(room) }
+    for i in 0 .. length(calendar.bookings) {
+        let other = calendar.bookings[i]
+        if i != index && other.room == room && overlaps(other.span, span) {
+            fail BookingError.conflict(other.id)
+        }
+    }
+    calendar.bookings[index].span = span
+}
+
+test "a booking can be moved within its room" {
+    var calendar = new_calendar(["alpha": Span { start = 540, end = 1020 }, "beta": Span { start = 480, end = 720 }])
+    let first = try book(calendar, "alpha", Span { start = 540, end = 600 }, "ann")
+    let second = try book(calendar, "alpha", Span { start = 600, end = 660 }, "bob")
+    try reschedule(calendar, first, Span { start = 560, end = 600 })
+    calendar.bookings[0].id == first && calendar.bookings[0].span == Span { start = 560, end = 600 } && calendar.bookings[0].holder == "ann" && calendar.bookings[1].id == second && calendar.bookings[1].span == Span { start = 600, end = 660 }
+}
+
+test "moving a booking is refused in order" {
+    var calendar = new_calendar(["alpha": Span { start = 540, end = 1020 }, "beta": Span { start = 480, end = 720 }])
+    let first = try book(calendar, "alpha", Span { start = 540, end = 600 }, "ann")
+    let second = try book(calendar, "alpha", Span { start = 600, end = 660 }, "bob")
+    let missing = try reschedule(calendar, 99, Span { start = 1, end = 2 }) recover {
+        () => false
+        not_found(n) => n == 99
+        BookingError => false
+    }
+    let short = try reschedule(calendar, first, Span { start = 300, end = 301 }) recover {
+        () => false
+        too_short(m) => m == 1
+        BookingError => false
+    }
+    let outside = try reschedule(calendar, first, Span { start = 1000, end = 1100 }) recover {
+        () => false
+        outside_hours(r) => r == "alpha"
+        BookingError => false
+    }
+    let clash = try reschedule(calendar, first, Span { start = 590, end = 650 }) recover {
+        () => false
+        conflict(other) => other == second
+        BookingError => false
+    }
+    missing && short && outside && clash && calendar.bookings[0].span == Span { start = 540, end = 600 }
+}
+>>>

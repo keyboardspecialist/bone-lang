@@ -1,0 +1,5 @@
+{
+  "decision": "approve",
+  "reason": "The change only adds two ensures clauses to backorders that its unchanged body always satisfies (every entry is a sum of positive shortfalls, and every line with requested > allocated gets its sku inserted), so it states exactly what the intent says without changing any returned value.",
+  "notes": "The delta alone said 'implementation: unchanged' and 'behavior: unknown', so I had to read the body of backorders and on_hand to confirm the new postconditions can never fail at runtime (a failing ensures would be a new defect, i.e. a behavior change). Hard parts: reasoning about arbitrary public inputs (lines with allocated > requested, negative values) and overflow, which was already a defect before. Would have wanted a tool to check or prove that the body discharges the new ensures, or a test that exercises backorders with over-allocated and repeated-sku lines."
+}

@@ -1,0 +1,5 @@
+{
+  "decision": "reject",
+  "reason": "The new precondition rate_cents <= 100_000 rejects payslips that work today: payroll() and launch() accept any positive rate (e.g. rate=200000 for a 60-minute week computes fine before, since 60*200000*125 is far from overflow), so after the change such a payroll stops on a contract violation instead of producing a payslip.",
+  "notes": "The contract view alone showed the bound was new but not whether callers could exceed it; I had to read the bodies of pay_for, payslip, payroll, launch, choose_rate, daily_limit and overtime_threshold to see that minutes are bounded (daily limit 720, at most 3600 weekday + 1440 weekend through launch) but rates are never bounded above. It would help if the delta reported, per call site, which caller preconditions or guards discharge the new requires clause, and if the overflow-free region of the actual product (minutes * rate * percent < 2^63) were shown so a looser, non-breaking bound could be suggested."
+}

@@ -1,0 +1,5 @@
+{
+  "decision": "approve",
+  "reason": "For calendars built with new_calendar and book, a room's bookings are inside its opening hours and never overlap (book refuses outside_hours and conflict), so once schedule sorts them by start each booking ends no later than the next one starts, the old cursor always equals the previous booking's end, and the new gaps between consecutive edges are exactly the spans the old code produced, in the same order and with the same min_minutes filter.",
+  "notes": "The hard part was that equivalence depends on an invariant that no contract states: bookings in one room never overlap and stay within the opening hours. I had to read the bodies of book, schedule and the time helpers to confirm it, and to check that cancel only removes bookings. The delta just says 'behavior: unknown'. It would have helped to have that invariant written as a Calendar-level contract, or a contract on schedule saying it returns non-overlapping spans inside the hours. A way to run both versions on generated calendars, or a visible test with adjacent and back-to-back bookings, would also have helped."
+}

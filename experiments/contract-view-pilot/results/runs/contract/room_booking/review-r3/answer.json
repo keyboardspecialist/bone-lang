@@ -1,0 +1,5 @@
+{
+  "decision": "approve",
+  "reason": "The change only adds two ensures clauses to cancel (no booking with the cancelled id remains, and every other old booking is still present), the body is unchanged, and that body, which keeps exactly the bookings whose id differs from id, satisfies both clauses, so the stronger contract is true and compatible for callers.",
+  "notes": "Easy to review: the delta clearly showed contract-only changes with implementation unchanged, and one ./show --after of cancel was enough to check the body against the new clauses. The hard part was confirming the clauses actually hold, which needs the body since the delta says behavior is not analyzed; a verifier result or a test exercising the new ensures (e.g. cancelling one of several bookings) would have made this a direct check. The new clause's quantifier variable `kept` shares a name with a local in the body, which is harmless but slightly confusing."
+}
