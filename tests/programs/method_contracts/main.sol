@@ -79,10 +79,6 @@ implementation Counter for Stall {
     }
 }
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 function priced(mode: Int64, n: Int64) -> Int64 effects { pure } {
     let outcome = if mode == 1 {
         try total(Item { cents = 3, limit = 10 }, n) recover {
