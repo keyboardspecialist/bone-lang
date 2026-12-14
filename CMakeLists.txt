@@ -117,7 +117,6 @@ set(SOL_COMPILER_SOURCES
     src/resource.c
     src/sha256.c
     src/source.c
-    src/syntax.c
     src/typecheck.c
 )
 

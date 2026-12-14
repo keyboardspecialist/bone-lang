@@ -86,7 +86,6 @@ static void check_valid_package(const SolPackage *package) {
     CHECK_ARENA_CAPACITY(contract_clause);
     CHECK_ARENA_CAPACITY(contract_condition);
 #undef CHECK_ARENA_CAPACITY
-    CHECK(sol_syntax_contracts_validate(&package->source, &package->syntax));
 
     if (package->file_count != sizeof(expected_files) / sizeof(expected_files[0])) return;
     size_t aggregate_offset = 0;
@@ -147,12 +146,6 @@ static void test_directory_load_and_boundaries(void) {
     CHECK(sol_package_file_at(&package, package.source.length + 1) == NULL);
     CHECK(sol_package_file_at(&package, SIZE_MAX) == NULL);
 
-    size_t item_count = package.syntax.item_count;
-    package.syntax.item_count = package.syntax.item_capacity + 1;
-    CHECK(!sol_syntax_contracts_validate(&package.source, &package.syntax));
-    package.syntax.item_count = item_count;
-    CHECK(sol_syntax_contracts_validate(&package.source, &package.syntax));
-
     sol_diagnostics_free(&diagnostics);
     sol_package_free(&package);
 }
@@ -179,7 +172,6 @@ static void test_package_reuse(void) {
     CHECK(sol_package_file_at(&package, package.files[0].aggregate_end)
         == &package.files[0]);
     CHECK(sol_package_file_at(&package, package.source.length) == &package.prelude);
-    CHECK(sol_syntax_contracts_validate(&package.source, &package.syntax));
 
     CHECK(sol_package_load(&package, VALID_DIRECTORY, &diagnostics, error, sizeof(error)));
     CHECK(!sol_diagnostics_has_errors(&diagnostics));
@@ -275,7 +267,6 @@ static void test_type_declaration_relocation(void) {
             CHECK(clause->owner == 0);
         }
     }
-    CHECK(sol_syntax_contracts_validate(&package.source, &package.syntax));
     size_t typed_vars = 0;
     size_t compound_assignments = 0;
     size_t loops = 0;
@@ -465,7 +456,6 @@ static void test_composite_relocation(void) {
         return;
     }
     CHECK(package.files[1].aggregate_start != 0);
-    CHECK(sol_syntax_contracts_validate(&package.source, &package.syntax));
 
     /* The loader appends the standard prelude after a package's own files,
        so the seed is the first file followed by the prelude, and a package

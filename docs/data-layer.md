@@ -452,8 +452,8 @@ corpus cases `list_large_build_and_update`, `map_large_build_and_update` and
   limit at run time.
 - Nesting `for`, `while` and quantifiers about 20 deep makes compilation very
   slow (already so for `while`).
-- An expression with thousands of `+` terms is `SOL-INTERNAL-002`, the
-  compiler's nesting limit (already so for other operators).
+- A chain of more than about 250 `+` terms exceeds the compiler's semantic
+  traversal limit (`SOL-RESOLVE-004`), as for other operators.
 - A `(` at the start of a line continues the previous expression as a call
   (pre-existing), and the `[` of an index must be on the same line as what it
   indexes.

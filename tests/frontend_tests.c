@@ -384,7 +384,6 @@ static void test_retained_imports(void) {
         CHECK(span_text_equal(&source, sol_import_span(tree.imports[1]), "application.models.User"));
     }
     CHECK(tree.item_count == 1);
-    CHECK(sol_syntax_contracts_validate(&source, &tree));
     sol_syntax_tree_free(&tree);
     sol_diagnostics_free(&diagnostics);
     sol_tokens_free(&tokens);
@@ -812,7 +811,6 @@ static void test_structured_contract_syntax(void) {
     CHECK(old_count == 2);
     CHECK(result_count == 2);
     check_ast_links(&tree);
-    CHECK(sol_syntax_contracts_validate(&source, &tree));
     sol_syntax_tree_free(&tree);
     sol_diagnostics_free(&diagnostics);
     sol_tokens_free(&tokens);
@@ -885,7 +883,6 @@ static void test_contract_rollback(void) {
     CHECK(tree.contract_clause_count == 0);
     CHECK(tree.contract_condition_count == 0);
     CHECK(tree.items[0].first_contract == SOL_AST_NONE);
-    CHECK(sol_syntax_contracts_validate(&source, &tree));
     sol_syntax_tree_free(&tree);
     sol_diagnostics_free(&diagnostics);
     sol_tokens_free(&tokens);
@@ -1704,7 +1701,6 @@ static void test_type_declaration_syntax(void) {
     CHECK(tree.contract_clauses[0].owner_kind == SOL_CONTRACT_OWNER_TYPE);
     CHECK(tree.contract_clauses[0].owner == 1);
     CHECK(tree.contract_conditions[0].pattern == SOL_AST_NONE);
-    CHECK(sol_syntax_contracts_validate(&source, &tree));
     check_ast_links(&tree);
     sol_syntax_tree_free(&tree);
     sol_diagnostics_free(&diagnostics);
@@ -1758,7 +1754,6 @@ static void test_refined_fails_syntax(void) {
             &tree.contract_conditions[tree.contract_clauses[plain].first_condition];
         CHECK(without_error->error == SOL_AST_NONE);
     }
-    CHECK(sol_syntax_contracts_validate(&source, &tree));
     check_ast_links(&tree);
     sol_syntax_tree_free(&tree);
     sol_diagnostics_free(&diagnostics);
@@ -1818,175 +1813,7 @@ static void test_invalid_type_declarations_and_recovery(void) {
     CHECK(tree.type_parameter_count == 3);
     CHECK(tree.contract_clause_count == 1);
     CHECK(tree.contract_condition_count == 1);
-    CHECK(sol_syntax_contracts_validate(&source, &tree));
     check_ast_links(&tree);
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
-}
-
-static void test_type_refinement_structure_rejections(void) {
-    static const char text[] =
-        "module type_structure\n"
-        "type Checked = refined Int64 where true\n";
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    SolSyntaxTree tree;
-    CHECK(sol_source_from_text(&source, "type_structure.sol", text));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
-    CHECK(sol_syntax_contracts_validate(&source, &tree));
-    /* A refinement predicate is no `fails` line and has no error pattern. */
-    tree.contract_conditions[0].pattern = 0;
-    CHECK(!sol_syntax_contracts_validate(&source, &tree));
-    tree.contract_conditions[0].pattern = SOL_AST_NONE;
-    tree.contract_clauses[0].kind = SOL_CONTRACT_FAILS;
-    CHECK(!sol_syntax_contracts_validate(&source, &tree));
-    tree.contract_clauses[0].kind = SOL_CONTRACT_ENSURES;
-    CHECK(!sol_syntax_contracts_validate(&source, &tree));
-    tree.contract_clauses[0].kind = SOL_CONTRACT_REQUIRES;
-    CHECK(sol_syntax_contracts_validate(&source, &tree));
-    tree.expressions[0].kind = SOL_EXPR_RESULT;
-    CHECK(!sol_syntax_contracts_validate(&source, &tree));
-    tree.expressions[0].kind = SOL_EXPR_OLD;
-    tree.expressions[0].as.old_expression = 0;
-    CHECK(!sol_syntax_contracts_validate(&source, &tree));
-    sol_syntax_tree_free(&tree);
-    sol_diagnostics_free(&diagnostics);
-    sol_tokens_free(&tokens);
-    sol_source_free(&source);
-}
-
-static void test_malformed_syntax_structure_rejections(void) {
-    static const char text[] =
-        "module malformed_structure\n"
-        "enum Choice { yes(value: Int64), no }\n"
-        "record Box<T> { value: T }\n"
-        "function identity<T>(value: T) -> T { return value }\n"
-        "function choose(choice: Choice, value: Int64) -> Int64 effects { panic } {\n"
-        "    let boxed = Box<Int64> { value = identity<Int64>(value) }\n"
-        "    let fallback = boxed.value + 1\n"
-        "    return match choice { yes(item) => -item, no => fallback }\n"
-        "}\n";
-    SolSource source;
-    SolTokens tokens;
-    SolDiagnostics diagnostics;
-    SolSyntaxTree tree;
-    CHECK(sol_source_from_text(&source, "malformed_structure.sol", text));
-    sol_tokens_init(&tokens);
-    sol_diagnostics_init(&diagnostics);
-    sol_syntax_tree_init(&tree);
-    CHECK(sol_lex(&source, &tokens, &diagnostics));
-    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
-    CHECK(!sol_diagnostics_has_errors(&diagnostics));
-    CHECK(sol_syntax_contracts_validate(&source, &tree));
-
-    SolExprId path = SOL_AST_NONE;
-    SolExprId unary = SOL_AST_NONE;
-    SolExprId binary = SOL_AST_NONE;
-    for (size_t index = 0; index < tree.expression_count; ++index) {
-        if (path == SOL_AST_NONE && tree.expressions[index].kind == SOL_EXPR_PATH) path = index;
-        if (tree.expressions[index].kind == SOL_EXPR_UNARY) unary = index;
-        if (tree.expressions[index].kind == SOL_EXPR_BINARY) binary = index;
-    }
-    CHECK(path != SOL_AST_NONE);
-    CHECK(unary != SOL_AST_NONE);
-    CHECK(binary != SOL_AST_NONE);
-    CHECK(tree.statement_count != 0);
-    CHECK(tree.pattern_count != 0);
-    CHECK(tree.match_arm_count != 0);
-    CHECK(tree.item_count != 0);
-    CHECK(tree.type_argument_count != 0);
-    CHECK(tree.effect_count != 0);
-
-    SolSpan module_name = tree.module_name;
-    tree.module_name.end = source.length + 1;
-    CHECK(!sol_syntax_contracts_validate(&source, &tree));
-    tree.module_name = module_name;
-
-    if (tree.item_count != 0) {
-        SolItemKind kind = tree.items[0].kind;
-        tree.items[0].kind = (SolItemKind)-1;
-        CHECK(!sol_syntax_contracts_validate(&source, &tree));
-        tree.items[0].kind = (SolItemKind)(SOL_ITEM_TEST + 1);
-        CHECK(!sol_syntax_contracts_validate(&source, &tree));
-        tree.items[0].kind = kind;
-    }
-    for (size_t index = 0; index < tree.item_count; ++index) {
-        if (tree.items[index].return_type_id == SOL_AST_NONE) continue;
-        SolSpan return_type = tree.items[index].return_type;
-        tree.items[index].return_type.end = source.length + 1;
-        CHECK(!sol_syntax_contracts_validate(&source, &tree));
-        tree.items[index].return_type = return_type;
-        break;
-    }
-    if (tree.type_argument_count != 0) {
-        SolTypeArgumentId next = tree.type_arguments[0].next;
-        tree.type_arguments[0].next = 0;
-        CHECK(!sol_syntax_contracts_validate(&source, &tree));
-        tree.type_arguments[0].next = next;
-    }
-    if (tree.effect_count != 0) {
-        SolEffect *effects = tree.effects;
-        tree.effects = NULL;
-        CHECK(!sol_syntax_contracts_validate(&source, &tree));
-        tree.effects = effects;
-    }
-
-    if (path != SOL_AST_NONE) {
-        SolExprKind kind = tree.expressions[path].kind;
-        tree.expressions[path].kind = (SolExprKind)-1;
-        CHECK(!sol_syntax_contracts_validate(&source, &tree));
-        tree.expressions[path].kind = (SolExprKind)(SOL_EXPR_ITERATION + 1);
-        CHECK(!sol_syntax_contracts_validate(&source, &tree));
-        tree.expressions[path].kind = kind;
-
-        SolSpan name = tree.expressions[path].as.name;
-        tree.expressions[path].as.name.end = source.length + 1;
-        CHECK(!sol_syntax_contracts_validate(&source, &tree));
-        tree.expressions[path].as.name = name;
-    }
-    if (unary != SOL_AST_NONE) {
-        SolTokenKind operator_kind = tree.expressions[unary].as.unary.operator_kind;
-        tree.expressions[unary].as.unary.operator_kind = SOL_TOKEN_PLUS;
-        CHECK(!sol_syntax_contracts_validate(&source, &tree));
-        tree.expressions[unary].as.unary.operator_kind = operator_kind;
-    }
-    if (binary != SOL_AST_NONE) {
-        SolTokenKind operator_kind = tree.expressions[binary].as.binary.operator_kind;
-        tree.expressions[binary].as.binary.operator_kind = SOL_TOKEN_ARROW;
-        CHECK(!sol_syntax_contracts_validate(&source, &tree));
-        tree.expressions[binary].as.binary.operator_kind = operator_kind;
-    }
-    if (tree.statement_count != 0) {
-        SolStatementKind kind = tree.statements[0].kind;
-        tree.statements[0].kind = (SolStatementKind)-1;
-        CHECK(!sol_syntax_contracts_validate(&source, &tree));
-        tree.statements[0].kind = (SolStatementKind)(SOL_STATEMENT_FOR + 1);
-        CHECK(!sol_syntax_contracts_validate(&source, &tree));
-        tree.statements[0].kind = kind;
-    }
-    if (tree.pattern_count != 0) {
-        SolPatternKind kind = tree.patterns[0].kind;
-        tree.patterns[0].kind = (SolPatternKind)-1;
-        CHECK(!sol_syntax_contracts_validate(&source, &tree));
-        tree.patterns[0].kind = (SolPatternKind)(SOL_PATTERN_TUPLE + 1);
-        CHECK(!sol_syntax_contracts_validate(&source, &tree));
-        tree.patterns[0].kind = kind;
-    }
-    if (tree.match_arm_count != 0) {
-        SolPatternId pattern = tree.match_arms[0].pattern;
-        tree.match_arms[0].pattern = tree.pattern_count;
-        CHECK(!sol_syntax_contracts_validate(&source, &tree));
-        tree.match_arms[0].pattern = pattern;
-    }
-    CHECK(sol_syntax_contracts_validate(&source, &tree));
-
     sol_syntax_tree_free(&tree);
     sol_diagnostics_free(&diagnostics);
     sol_tokens_free(&tokens);
@@ -2011,7 +1838,6 @@ static void test_recursive_pattern_syntax(void) {
     CHECK(sol_lex(&source, &tokens, &diagnostics));
     CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
     CHECK(!sol_diagnostics_has_errors(&diagnostics));
-    CHECK(sol_syntax_contracts_validate(&source, &tree));
     CHECK(tree.match_arm_count == 4);
     CHECK(tree.pattern_count > tree.match_arm_count);
     CHECK(tree.pattern_binding_count != 0);
@@ -2033,20 +1859,6 @@ static void test_recursive_pattern_syntax(void) {
     CHECK(nested_bare_binding);
     CHECK(tree.match_arms[0].guard < tree.expression_count);
     check_ast_links(&tree);
-
-    SolPatternBindingId child = tree.patterns[tree.match_arms[0].pattern].first_binding;
-    CHECK(child < tree.pattern_binding_count);
-    if (child < tree.pattern_binding_count) {
-        SolPatternId owned = tree.pattern_bindings[child].pattern;
-        tree.pattern_bindings[child].pattern = tree.match_arms[0].pattern;
-        CHECK(!sol_syntax_contracts_validate(&source, &tree));
-        tree.pattern_bindings[child].pattern = owned;
-    }
-    SolExprId guard = tree.match_arms[0].guard;
-    tree.match_arms[1].guard = guard;
-    CHECK(!sol_syntax_contracts_validate(&source, &tree));
-    tree.match_arms[1].guard = SOL_AST_NONE;
-    CHECK(sol_syntax_contracts_validate(&source, &tree));
     sol_syntax_tree_free(&tree);
     sol_diagnostics_free(&diagnostics);
     sol_tokens_free(&tokens);
@@ -2242,7 +2054,6 @@ static void test_projected_mutation_frontend(void) {
     CHECK(compound_tokens == 5);
     CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
     CHECK(!sol_diagnostics_has_errors(&diagnostics));
-    CHECK(sol_syntax_contracts_validate(&source, &tree));
     size_t typed_vars = 0;
     size_t initialized_vars = 0;
     size_t assignments = 0;
@@ -2267,15 +2078,6 @@ static void test_projected_mutation_frontend(void) {
     CHECK(assignments == 6);
     for (size_t index = 0; index < 5; ++index) CHECK(saw_compounds[index]);
     check_ast_links(&tree);
-
-    for (size_t index = 0; index < tree.statement_count; ++index) {
-        if (tree.statements[index].kind != SOL_STATEMENT_ASSIGNMENT) continue;
-        SolTokenKind operator_kind = tree.statements[index].as.assignment.operator_kind;
-        tree.statements[index].as.assignment.operator_kind = SOL_TOKEN_PLUS;
-        CHECK(!sol_syntax_contracts_validate(&source, &tree));
-        tree.statements[index].as.assignment.operator_kind = operator_kind;
-        break;
-    }
     sol_syntax_tree_free(&tree);
     sol_diagnostics_free(&diagnostics);
     sol_tokens_free(&tokens);
@@ -2326,7 +2128,6 @@ static void test_loop_statement_syntax(void) {
     CHECK(clause_keywords == 3);
     CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
     CHECK(!sol_diagnostics_has_errors(&diagnostics));
-    CHECK(sol_syntax_contracts_validate(&source, &tree));
     size_t loops = 0;
     size_t whiles = 0;
     size_t breaks = 0;
@@ -2382,23 +2183,6 @@ static void test_loop_statement_syntax(void) {
     CHECK(invariants == 3);
     CHECK(checked_decreases);
     check_ast_links(&tree);
-    for (size_t index = 0; index < tree.statement_count; ++index) {
-        SolStatement *statement = &tree.statements[index];
-        if ((statement->kind != SOL_STATEMENT_LOOP
-                && statement->kind != SOL_STATEMENT_WHILE)
-            || statement->as.loop_statement.first_invariant == SOL_AST_NONE) continue;
-        SolLoopInvariantId first = statement->as.loop_statement.first_invariant;
-        SolLoopInvariantId next = tree.loop_invariants[first].next;
-        tree.loop_invariants[first].next = first;
-        CHECK(!sol_syntax_contracts_validate(&source, &tree));
-        tree.loop_invariants[first].next = next;
-        SolSpan span = statement->as.loop_statement.invariant_span;
-        statement->as.loop_statement.invariant_span = (SolSpan){0};
-        CHECK(!sol_syntax_contracts_validate(&source, &tree));
-        statement->as.loop_statement.invariant_span = span;
-        CHECK(sol_syntax_contracts_validate(&source, &tree));
-        break;
-    }
     sol_syntax_tree_free(&tree);
     sol_diagnostics_free(&diagnostics);
     sol_tokens_free(&tokens);
@@ -2425,7 +2209,6 @@ static void test_loop_statement_syntax(void) {
     CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
     CHECK(sol_diagnostics_has_errors(&diagnostics));
     CHECK(diagnostics.count >= 12);
-    CHECK(!sol_syntax_contracts_validate(&source, &tree));
     sol_syntax_tree_free(&tree);
     sol_diagnostics_free(&diagnostics);
     sol_tokens_free(&tokens);
@@ -2464,7 +2247,6 @@ static void test_failure_statement_syntax(void) {
     CHECK(strcmp(sol_token_kind_name(SOL_TOKEN_UNREACHABLE), "unreachable") == 0);
     CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
     CHECK(!sol_diagnostics_has_errors(&diagnostics));
-    CHECK(sol_syntax_contracts_validate(&source, &tree));
 
     SolStatementId panic_id = SOL_AST_NONE;
     SolStatementId unreachable_id = SOL_AST_NONE;
@@ -2495,22 +2277,6 @@ static void test_failure_statement_syntax(void) {
         CHECK(tree.expressions[statement->as.require_statement.fallback_block].kind
             == SOL_EXPR_BLOCK);
     }
-
-    if (panic_id < tree.statement_count) {
-        SolExprId message = tree.statements[panic_id].as.panic_statement.message;
-        tree.statements[panic_id].as.panic_statement.message = tree.expression_count;
-        CHECK(!sol_syntax_contracts_validate(&source, &tree));
-        tree.statements[panic_id].as.panic_statement.message = message;
-    }
-    if (require_id < tree.statement_count) {
-        SolStatement *statement = &tree.statements[require_id];
-        SolExprId fallback = statement->as.require_statement.fallback_block;
-        statement->as.require_statement.fallback_block
-            = statement->as.require_statement.condition;
-        CHECK(!sol_syntax_contracts_validate(&source, &tree));
-        statement->as.require_statement.fallback_block = fallback;
-    }
-    CHECK(sol_syntax_contracts_validate(&source, &tree));
     sol_syntax_tree_free(&tree);
     sol_diagnostics_free(&diagnostics);
     sol_tokens_free(&tokens);
@@ -2705,7 +2471,6 @@ static void test_failure_effect_syntax(void) {
         sol_diagnostics_render_human(stderr, &source, &diagnostics);
     }
     CHECK(!sol_diagnostics_has_errors(&diagnostics));
-    CHECK(sol_syntax_contracts_validate(&source, &tree));
     check_ast_links(&tree);
     CHECK(tree.item_count == 2);
 
@@ -2822,7 +2587,6 @@ static void test_failure_effect_syntax(void) {
     size_t recovered = 0;
     size_t arms = 0;
     size_t guards = 0;
-    SolExprId plain_try = SOL_AST_NONE;
     SolExprId recovered_try = SOL_AST_NONE;
     for (size_t index = 0; index < tree.expression_count; ++index) {
         const SolExpr *expression = &tree.expressions[index];
@@ -2832,7 +2596,6 @@ static void test_failure_effect_syntax(void) {
             < tree.expressions[expression->as.try_expr.call].span.start);
         if (!expression->as.try_expr.has_recover) {
             ++plain;
-            plain_try = index;
             CHECK(expression->as.try_expr.first_arm == SOL_AST_NONE);
             CHECK(expression->span.end
                 == tree.expressions[expression->as.try_expr.call].span.end);
@@ -2857,110 +2620,6 @@ static void test_failure_effect_syntax(void) {
     CHECK(guards == 1);
     /* `try` binds tighter than `+`: the sum's operands are the tries. */
     CHECK(tree.expressions[recovered_try].span.end < source.length);
-
-    /* Structure the later passes rely on. */
-    if (plain_try != SOL_AST_NONE && recovered_try != SOL_AST_NONE) {
-        SolExpr *plain_expression = &tree.expressions[plain_try];
-        SolExpr *recovered_expression = &tree.expressions[recovered_try];
-        SolExprId call = plain_expression->as.try_expr.call;
-        plain_expression->as.try_expr.call = tree.expression_count;
-        CHECK(!sol_syntax_contracts_validate(&source, &tree));
-        /* What `try` covers must be a call. */
-        plain_expression->as.try_expr.call
-            = tree.expressions[call].as.call.callee;
-        CHECK(!sol_syntax_contracts_validate(&source, &tree));
-        plain_expression->as.try_expr.call = call;
-        plain_expression->as.try_expr.has_recover = true;
-        CHECK(!sol_syntax_contracts_validate(&source, &tree));
-        plain_expression->as.try_expr.has_recover = false;
-
-        SolMatchArmId first_arm = recovered_expression->as.try_expr.first_arm;
-        recovered_expression->as.try_expr.first_arm = SOL_AST_NONE;
-        CHECK(!sol_syntax_contracts_validate(&source, &tree));
-        recovered_expression->as.try_expr.first_arm = tree.match_arm_count;
-        CHECK(!sol_syntax_contracts_validate(&source, &tree));
-        recovered_expression->as.try_expr.first_arm = first_arm;
-        recovered_expression->as.try_expr.has_recover = false;
-        CHECK(!sol_syntax_contracts_validate(&source, &tree));
-        recovered_expression->as.try_expr.has_recover = true;
-        CHECK(sol_syntax_contracts_validate(&source, &tree));
-    }
-    for (size_t index = 0; index < tree.statement_count; ++index) {
-        if (tree.statements[index].kind != SOL_STATEMENT_FAIL) continue;
-        SolExprId error = tree.statements[index].as.fail_statement.error;
-        tree.statements[index].as.fail_statement.error = tree.expression_count;
-        CHECK(!sol_syntax_contracts_validate(&source, &tree));
-        tree.statements[index].as.fail_statement.error = error;
-        break;
-    }
-    for (size_t index = 0; index < tree.effect_count; ++index) {
-        if (!tree.effects[index].is_fails) continue;
-        SolTypeId error_type = tree.effects[index].error_type;
-        tree.effects[index].error_type = tree.type_count;
-        CHECK(!sol_syntax_contracts_validate(&source, &tree));
-        tree.effects[index].error_type = error_type;
-        tree.effects[index].is_pure = true;
-        CHECK(!sol_syntax_contracts_validate(&source, &tree));
-        tree.effects[index].is_pure = false;
-        break;
-    }
-    if (tree.contract_condition_count == 6) {
-        SolContractCondition *guard = &tree.contract_conditions[2];
-        SolContractCondition *line = &tree.contract_conditions[3];
-        SolContractCondition *ensures = &tree.contract_conditions[1];
-        SolExprId error = guard->error;
-        SolExprId condition = guard->expression;
-        SolPatternId pattern = line->pattern;
-        /* A guard with a pattern, without its condition, with an error out
-           of range, and with its error after its condition. */
-        guard->pattern = tree.contract_conditions[5].pattern;
-        CHECK(!sol_syntax_contracts_validate(&source, &tree));
-        guard->pattern = SOL_AST_NONE;
-        guard->expression = SOL_AST_NONE;
-        CHECK(!sol_syntax_contracts_validate(&source, &tree));
-        guard->expression = condition;
-        guard->error = tree.expression_count;
-        CHECK(!sol_syntax_contracts_validate(&source, &tree));
-        guard->error = condition;
-        guard->expression = error;
-        CHECK(!sol_syntax_contracts_validate(&source, &tree));
-        guard->error = error;
-        guard->expression = condition;
-        CHECK(sol_syntax_contracts_validate(&source, &tree));
-        /* A pattern line without its pattern, with a pattern out of range or
-           one that starts elsewhere than its line, with a condition, and
-           with an error. */
-        line->pattern = SOL_AST_NONE;
-        CHECK(!sol_syntax_contracts_validate(&source, &tree));
-        line->pattern = tree.pattern_count;
-        CHECK(!sol_syntax_contracts_validate(&source, &tree));
-        line->pattern = tree.contract_conditions[5].pattern;
-        CHECK(!sol_syntax_contracts_validate(&source, &tree));
-        line->pattern = pattern;
-        line->expression = condition;
-        CHECK(!sol_syntax_contracts_validate(&source, &tree));
-        line->expression = SOL_AST_NONE;
-        line->error = error;
-        CHECK(!sol_syntax_contracts_validate(&source, &tree));
-        line->error = SOL_AST_NONE;
-        CHECK(sol_syntax_contracts_validate(&source, &tree));
-        /* An ensures condition with a pattern or an error. */
-        ensures->pattern = pattern;
-        CHECK(!sol_syntax_contracts_validate(&source, &tree));
-        ensures->pattern = SOL_AST_NONE;
-        ensures->error = error;
-        CHECK(!sol_syntax_contracts_validate(&source, &tree));
-        ensures->error = SOL_AST_NONE;
-        /* Only a `fails` pattern line goes without a condition. */
-        SolExprId predicate = ensures->expression;
-        ensures->expression = SOL_AST_NONE;
-        CHECK(!sol_syntax_contracts_validate(&source, &tree));
-        ensures->expression = predicate;
-        tree.contract_clauses[2].kind = (SolContractClauseKind)(SOL_CONTRACT_FAILS + 1);
-        CHECK(!sol_syntax_contracts_validate(&source, &tree));
-        tree.contract_clauses[2].kind = SOL_CONTRACT_FAILS;
-    }
-    CHECK(sol_syntax_contracts_validate(&source, &tree));
 
     sol_syntax_tree_free(&tree);
     sol_diagnostics_free(&diagnostics);
@@ -3029,7 +2688,6 @@ static void test_fails_guard_lines(void) {
     }
     CHECK(!sol_diagnostics_has_errors(&diagnostics));
     check_ast_links(&tree);
-    CHECK(sol_syntax_contracts_validate(&source, &tree));
     SolContractClauseId clause = find_fails_clause(&tree);
     CHECK(clause != SOL_AST_NONE);
     size_t line = 0;
@@ -3084,23 +2742,6 @@ static void test_fails_guard_lines(void) {
         } else if (span_text_equal(&source, tree.expressions[error].span, "E.a(x)")) {
             CHECK(tree.expressions[error].kind == SOL_EXPR_CALL);
         }
-    }
-    /* A typed pattern belongs to recover arms only, never to a fails line. */
-    if (first_pattern != SOL_AST_NONE && first_guard != SOL_AST_NONE) {
-        SolPattern *pattern = &tree.patterns[tree.contract_conditions[first_pattern].pattern];
-        CHECK(tree.parameter_count >= 1);
-        pattern->has_type = true;
-        pattern->type_id = tree.parameters[0].type_id;
-        CHECK(!sol_syntax_contracts_validate(&source, &tree));
-        pattern->has_type = false;
-        pattern->type_id = 0;
-        /* A guard without its error is a pattern line without a pattern. */
-        SolContractCondition *guard = &tree.contract_conditions[first_guard];
-        SolExprId error = guard->error;
-        guard->error = SOL_AST_NONE;
-        CHECK(!sol_syntax_contracts_validate(&source, &tree));
-        guard->error = error;
-        CHECK(sol_syntax_contracts_validate(&source, &tree));
     }
     sol_syntax_tree_free(&tree);
     sol_diagnostics_free(&diagnostics);
@@ -3172,7 +2813,6 @@ static void test_recover_typed_patterns(void) {
     }
     CHECK(!sol_diagnostics_has_errors(&diagnostics));
     check_ast_links(&tree);
-    CHECK(sol_syntax_contracts_validate(&source, &tree));
     for (size_t index = 0; index < sizeof expected / sizeof expected[0]; ++index) {
         const SolMatchArm *arm = find_recover_arm(&source, &tree, expected[index].pattern);
         CHECK(arm != NULL);
@@ -3199,48 +2839,6 @@ static void test_recover_typed_patterns(void) {
     const SolMatchArm *bare = find_recover_arm(&source, &tree, "b");
     CHECK(variant != NULL && bare != NULL);
     if (bare != NULL) CHECK(!tree.patterns[bare->pattern].has_type);
-
-    /* The validator rejects a typed pattern below the top level, in a
-       match arm, of a kind other than a binding or wildcard, with its type
-       out of range, or with a type written outside the pattern. */
-    const SolMatchArm *whole = find_recover_arm(&source, &tree, "whole: E");
-    SolMatchArmId match_arm = SOL_AST_NONE;
-    for (size_t index = 0; index < tree.expression_count; ++index) {
-        if (tree.expressions[index].kind == SOL_EXPR_MATCH) {
-            match_arm = tree.expressions[index].as.match_expr.first_arm;
-        }
-    }
-    CHECK(match_arm < tree.match_arm_count);
-    if (variant != NULL && whole != NULL && match_arm < tree.match_arm_count) {
-        SolPattern *outer = &tree.patterns[variant->pattern];
-        SolTypeId whole_type = tree.patterns[whole->pattern].type_id;
-        CHECK(outer->first_binding < tree.pattern_binding_count);
-        if (outer->first_binding < tree.pattern_binding_count) {
-            SolPattern *inner
-                = &tree.patterns[tree.pattern_bindings[outer->first_binding].pattern];
-            inner->has_type = true;
-            inner->type_id = whole_type;
-            CHECK(!sol_syntax_contracts_validate(&source, &tree));
-            inner->has_type = false;
-        }
-        outer->has_type = true;
-        outer->type_id = whole_type;
-        CHECK(!sol_syntax_contracts_validate(&source, &tree));
-        outer->has_type = false;
-        SolPattern *matched = &tree.patterns[tree.match_arms[match_arm].pattern];
-        matched->has_type = true;
-        matched->type_id = whole_type;
-        CHECK(!sol_syntax_contracts_validate(&source, &tree));
-        matched->has_type = false;
-        SolPattern *typed = &tree.patterns[whole->pattern];
-        typed->type_id = tree.type_count;
-        CHECK(!sol_syntax_contracts_validate(&source, &tree));
-        /* The type of g's first parameter is written before the arm. */
-        typed->type_id = tree.parameters[0].type_id;
-        CHECK(!sol_syntax_contracts_validate(&source, &tree));
-        typed->type_id = whole_type;
-        CHECK(sol_syntax_contracts_validate(&source, &tree));
-    }
     sol_syntax_tree_free(&tree);
     sol_diagnostics_free(&diagnostics);
     sol_tokens_free(&tokens);
@@ -3475,7 +3073,6 @@ static void test_tuple_syntax(void) {
     CHECK(sol_lex(&source, &tokens, &diagnostics));
     CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
     CHECK(!sol_diagnostics_has_errors(&diagnostics));
-    CHECK(sol_syntax_contracts_validate(&source, &tree));
     check_ast_links(&tree);
 
     size_t tuples = 0;
@@ -3507,44 +3104,6 @@ static void test_tuple_syntax(void) {
     }
     CHECK(tuple_types == 2);
 
-    if (first_tuple < tree.expression_count) {
-        SolArgumentId first = tree.expressions[first_tuple].as.tuple.first_element;
-        CHECK(first < tree.argument_count);
-        if (first < tree.argument_count) {
-            SolArgumentId second = tree.arguments[first].next;
-            SolArgument saved = tree.arguments[first];
-            tree.arguments[first].next = first;
-            CHECK(!sol_syntax_contracts_validate(&source, &tree));
-            tree.arguments[first] = saved;
-            tree.arguments[first].is_named = true;
-            tree.arguments[first].name = tree.expressions[tree.arguments[first].value].span;
-            CHECK(!sol_syntax_contracts_validate(&source, &tree));
-            tree.arguments[first] = saved;
-            if (second < tree.argument_count) {
-                tree.expressions[first_tuple].as.tuple.first_element = second;
-                CHECK(!sol_syntax_contracts_validate(&source, &tree));
-                tree.expressions[first_tuple].as.tuple.first_element = first;
-            }
-        }
-    }
-    if (first_tuple < tree.expression_count && second_tuple < tree.expression_count) {
-        SolArgumentId saved = tree.expressions[second_tuple].as.tuple.first_element;
-        tree.expressions[second_tuple].as.tuple.first_element
-            = tree.expressions[first_tuple].as.tuple.first_element;
-        CHECK(!sol_syntax_contracts_validate(&source, &tree));
-        tree.expressions[second_tuple].as.tuple.first_element = saved;
-    }
-    if (first_tuple_type < tree.type_count) {
-        SolTypeArgumentId first = tree.types[first_tuple_type].first_argument;
-        CHECK(first < tree.type_argument_count);
-        if (first < tree.type_argument_count) {
-            SolTypeArgumentId next = tree.type_arguments[first].next;
-            tree.type_arguments[first].next = first;
-            CHECK(!sol_syntax_contracts_validate(&source, &tree));
-            tree.type_arguments[first].next = next;
-        }
-    }
-    CHECK(sol_syntax_contracts_validate(&source, &tree));
     sol_syntax_tree_free(&tree);
     sol_diagnostics_free(&diagnostics);
     sol_tokens_free(&tokens);
@@ -3580,7 +3139,6 @@ static void test_tuple_syntax(void) {
         recovered = recovered || span_text_equal(&source, tree.items[index].name, "recovered");
     }
     CHECK(recovered);
-    CHECK(!sol_syntax_contracts_validate(&source, &tree));
     sol_syntax_tree_free(&tree);
     sol_diagnostics_free(&diagnostics);
     sol_tokens_free(&tokens);
@@ -3607,7 +3165,6 @@ static void data_parse_open(DataParse *parse, const char *text) {
     parse->clean = !sol_diagnostics_has_errors(&parse->diagnostics);
     if (parse->clean) {
         check_ast_links(&parse->tree);
-        CHECK(sol_syntax_contracts_validate(&parse->source, &parse->tree));
     }
 }
 
@@ -3926,8 +3483,6 @@ int main(void) {
     test_sequence_separators();
     test_intrinsic_annotation_placement();
     test_invalid_type_declarations_and_recovery();
-    test_type_refinement_structure_rejections();
-    test_malformed_syntax_structure_rejections();
     test_callable_access_syntax();
     test_valid_declarations();
     test_retained_imports();

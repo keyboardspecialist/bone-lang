@@ -107,8 +107,8 @@ SolInterpreterValue *sol_interpreter_place_part(Interpreter *interpreter,
     SolInterpreterValue *base, const SolIrProjection *projection);
 /* Stores a value, which is taken, in a local or in a part of one reached
    through fields alone. */
-bool sol_interpreter_update_place(Interpreter *interpreter, const SolIrPlace *place,
-    SolInterpreterValue *value, SolSpan span);
+void sol_interpreter_update_place(Interpreter *interpreter, const SolIrPlace *place,
+    SolInterpreterValue *value);
 /* One step per projection of a place that is about to be written. */
 bool sol_interpreter_charge_place(Interpreter *interpreter, const SolIrPlace *place,
     SolSpan span);
@@ -156,7 +156,7 @@ bool sol_interpreter_text_binary(Interpreter *interpreter, SolTokenKind operator
  * run failed; the failure is then recorded.
  */
 bool sol_interpreter_intrinsic(Interpreter *interpreter, SolIntrinsic intrinsic,
-    const SolInterpreterValue *arguments, size_t argument_count, SolSpan span,
+    const SolInterpreterValue *arguments, SolSpan span,
     SolInterpreterValue *result);
 
 #endif

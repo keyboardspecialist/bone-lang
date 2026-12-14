@@ -22,10 +22,9 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
     sol_diagnostics_init(&diagnostics);
     sol_syntax_tree_init(&syntax);
     bool loaded = sol_source_from_text(&source, "fuzz.sol", text);
-    bool parsed = loaded && sol_lex(&source, &tokens, &diagnostics)
-        && sol_parse(&source, &tokens, &syntax, &diagnostics);
-    if (parsed && !sol_diagnostics_has_errors(&diagnostics)
-        && !sol_syntax_contracts_validate(&source, &syntax)) abort();
+    if (loaded && sol_lex(&source, &tokens, &diagnostics)) {
+        (void)sol_parse(&source, &tokens, &syntax, &diagnostics);
+    }
     sol_syntax_tree_free(&syntax);
     sol_diagnostics_free(&diagnostics);
     sol_tokens_free(&tokens);

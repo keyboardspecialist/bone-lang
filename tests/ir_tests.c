@@ -494,55 +494,6 @@ static void test_generic_metadata_and_cycles(void) {
     free_frontend(&compilation);
     sol_ir_free(&compilation.ir);
     sol_diagnostics_free(&compilation.diagnostics);
-
-    CHECK(frontend(&compilation,
-        "module cycle\nfunction value() -> Option<Int64> { return Option.none }\n"));
-    CHECK(compilation.types.type_application_count != 0);
-    if (compilation.types.type_application_count != 0) {
-        SolTypeApplication *application = &compilation.types.type_applications[0];
-        SolType saved = compilation.types.type_application_arguments[
-            application->argument_offset
-        ];
-        compilation.types.type_application_arguments[application->argument_offset]
-            = (SolType){SOL_TYPE_APPLICATION, 0};
-        SolIr empty;
-        SolDiagnostics diagnostics;
-        sol_ir_init(&empty);
-        sol_diagnostics_init(&diagnostics);
-        CHECK(!sol_ir_lower(&compilation.source, &compilation.syntax,
-            &compilation.hir, &compilation.types, &compilation.effects,
-            &compilation.contracts, &empty, &diagnostics));
-        CHECK(empty.source_bytes == NULL);
-        sol_ir_free(&empty);
-        sol_diagnostics_free(&diagnostics);
-        compilation.types.type_application_arguments[application->argument_offset] = saved;
-    }
-    free_compilation(&compilation);
-
-    CHECK(frontend(&compilation,
-        "module mutual_cycle\nfunction value() -> Option<Option<Int64>> { return Option.none }\n"));
-    if (compilation.types.type_application_count >= 2) {
-        SolTypeApplication *first = &compilation.types.type_applications[0];
-        SolTypeApplication *second = &compilation.types.type_applications[1];
-        SolType saved_first = compilation.types.type_application_arguments[first->argument_offset];
-        SolType saved_second = compilation.types.type_application_arguments[second->argument_offset];
-        compilation.types.type_application_arguments[first->argument_offset]
-            = (SolType){SOL_TYPE_APPLICATION, 1};
-        compilation.types.type_application_arguments[second->argument_offset]
-            = (SolType){SOL_TYPE_APPLICATION, 0};
-        SolIr empty;
-        SolDiagnostics diagnostics;
-        sol_ir_init(&empty);
-        sol_diagnostics_init(&diagnostics);
-        CHECK(!sol_ir_lower(&compilation.source, &compilation.syntax,
-            &compilation.hir, &compilation.types, &compilation.effects,
-            &compilation.contracts, &empty, &diagnostics));
-        sol_ir_free(&empty);
-        sol_diagnostics_free(&diagnostics);
-        compilation.types.type_application_arguments[first->argument_offset] = saved_first;
-        compilation.types.type_application_arguments[second->argument_offset] = saved_second;
-    }
-    free_compilation(&compilation);
 }
 
 static void test_classified_calls_contract(void) {

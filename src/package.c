@@ -980,19 +980,6 @@ static bool sol_package_aggregate(
     package->syntax.prelude_item_count = package->prelude.item_count;
     package->syntax.prelude_module_name = package->prelude.module_name;
     package->syntax.module_name = package->files[0].module_name;
-    if (!sol_diagnostics_has_errors(diagnostics)
-        && !sol_syntax_contracts_validate(&package->source, &package->syntax)) {
-        if (!sol_diagnostics_add(
-            diagnostics,
-            "SOL-INTERNAL-002",
-            SOL_SEVERITY_ERROR,
-            (SolSpan){0},
-            "aggregated syntax tree failed structural validation"
-        )) {
-            sol_package_error(error, error_size, "out of memory while validating '%s'", root);
-            return false;
-        }
-    }
     return true;
 }
 

@@ -66,14 +66,6 @@ bool sol_effect_call_row(
     const SolEffectAtom **atoms,
     size_t *count
 );
-bool sol_effect_call_instantiation_valid(
-    const SolSource *source,
-    const SolSyntaxTree *syntax,
-    const SolHirModule *hir,
-    const SolTypeTable *types,
-    const SolEffectTable *effects,
-    SolExprId call
-);
 
 bool sol_effect_check(
     const SolSource *source,

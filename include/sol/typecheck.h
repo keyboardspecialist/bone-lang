@@ -270,12 +270,6 @@ bool sol_type_call_instantiation_arguments(
     const SolType **arguments,
     size_t *count
 );
-bool sol_type_call_instantiation_valid(
-    const SolSource *source,
-    const SolSyntaxTree *syntax,
-    const SolTypeTable *table,
-    SolExprId expression
-);
 const SolVariantConstructor *sol_type_variant_constructor(
     const SolTypeTable *table,
     SolType type
@@ -288,20 +282,10 @@ const SolTypeConstruction *sol_type_construction(
     const SolTypeTable *table,
     SolExprId expression
 );
-bool sol_type_exact_reference_valid(
-    const SolSyntaxTree *syntax,
-    const SolTypeTable *table,
-    SolType type
-);
 bool sol_type_provenance(
     const SolTypeTable *table,
     SolProvenanceId id,
     SolProvenance *provenance
-);
-bool sol_type_resolution_metadata_valid(
-    const SolSource *source,
-    const SolSyntaxTree *syntax,
-    const SolTypeTable *table
 );
 bool sol_type_check(
     const SolSource *source,

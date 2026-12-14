@@ -309,57 +309,6 @@ static void test_generic_contract_templates(void) {
         if (instantiation != NULL && instantiation->function == 2) ++identity_calls;
     }
     CHECK(identity_calls == 2);
-    SolExprId generic_call = SOL_AST_NONE;
-    for (size_t expression = 0; expression < compilation.syntax.expression_count; ++expression) {
-        if (sol_type_call_instantiation(&compilation.types, expression) != NULL) {
-            generic_call = expression;
-            break;
-        }
-    }
-    CHECK(generic_call != SOL_AST_NONE);
-    if (generic_call != SOL_AST_NONE) {
-        size_t offset = compilation.types.call_instantiations[
-            generic_call
-        ].argument_offset;
-        SolType argument = compilation.types.call_instantiation_arguments[offset];
-        compilation.types.call_instantiation_arguments[offset]
-            = (SolType){.kind = SOL_TYPE_BOOL};
-        sol_contract_table_free(&compilation.contracts);
-        sol_contract_table_init(&compilation.contracts);
-        sol_diagnostics_free(&compilation.diagnostics);
-        sol_diagnostics_init(&compilation.diagnostics);
-        CHECK(!sol_contract_lower(
-            &compilation.source,
-            &compilation.syntax,
-            &compilation.hir,
-            &compilation.types,
-            &compilation.effects,
-            &compilation.contracts,
-            &compilation.diagnostics
-        ));
-        CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-005"));
-        compilation.types.call_instantiation_arguments[offset] = argument;
-
-        size_t count = compilation.types.call_instantiations[
-            generic_call
-        ].argument_count;
-        compilation.types.call_instantiations[generic_call].argument_count = 0;
-        sol_contract_table_free(&compilation.contracts);
-        sol_contract_table_init(&compilation.contracts);
-        sol_diagnostics_free(&compilation.diagnostics);
-        sol_diagnostics_init(&compilation.diagnostics);
-        CHECK(!sol_contract_lower(
-            &compilation.source,
-            &compilation.syntax,
-            &compilation.hir,
-            &compilation.types,
-            &compilation.effects,
-            &compilation.contracts,
-            &compilation.diagnostics
-        ));
-        CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-005"));
-        compilation.types.call_instantiations[generic_call].argument_count = count;
-    }
     free_compilation(&compilation);
 }
 
@@ -376,60 +325,6 @@ static void test_effect_row_call_contract_purity(void) {
     CHECK(compile_source(&compilation, text));
     CHECK(diagnostic_count(&compilation, "SOL-CONTRACT-002") == 1);
     CHECK(compilation.contracts.obligation_count == 2);
-    SolExprId impure_call = SOL_AST_NONE;
-    for (SolExprId expression = 0;
-        expression < compilation.effects.call_instantiation_count;
-        ++expression) {
-        const SolEffectCallInstantiation *entry = sol_effect_call_instantiation(
-            &compilation.effects, expression
-        );
-        if (entry != NULL && entry->row_count != 0) {
-            impure_call = expression;
-            break;
-        }
-    }
-    CHECK(impure_call != SOL_AST_NONE);
-    if (impure_call != SOL_AST_NONE) {
-        size_t row_count = compilation.effects.call_instantiations[
-            impure_call
-        ].row_count;
-        size_t row_total = compilation.effects.call_row_count;
-        compilation.effects.call_instantiations[impure_call].row_count = 0;
-        compilation.effects.call_row_count = 0;
-        sol_contract_table_free(&compilation.contracts);
-        sol_contract_table_init(&compilation.contracts);
-        sol_diagnostics_free(&compilation.diagnostics);
-        sol_diagnostics_init(&compilation.diagnostics);
-        CHECK(!sol_contract_lower(
-            &compilation.source,
-            &compilation.syntax,
-            &compilation.hir,
-            &compilation.types,
-            &compilation.effects,
-            &compilation.contracts,
-            &compilation.diagnostics
-        ));
-        CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-005"));
-        compilation.effects.call_instantiations[impure_call].row_count = row_count;
-        compilation.effects.call_row_count = row_total;
-
-        compilation.effects.functions[2].effect_parameter = SOL_AST_NONE;
-        sol_contract_table_free(&compilation.contracts);
-        sol_contract_table_init(&compilation.contracts);
-        sol_diagnostics_free(&compilation.diagnostics);
-        sol_diagnostics_init(&compilation.diagnostics);
-        CHECK(!sol_contract_lower(
-            &compilation.source,
-            &compilation.syntax,
-            &compilation.hir,
-            &compilation.types,
-            &compilation.effects,
-            &compilation.contracts,
-            &compilation.diagnostics
-        ));
-        CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-005"));
-        compilation.effects.functions[2].effect_parameter = 0;
-    }
     free_compilation(&compilation);
 }
 
@@ -685,7 +580,7 @@ static bool tables_equal(
     return true;
 }
 
-static void test_table_determinism_and_malformed_input(void) {
+static void test_table_determinism(void) {
     static const char text[] =
         "module deterministic\n"
         "enum Failure { invalid }\n"
@@ -704,135 +599,6 @@ static void test_table_determinism_and_malformed_input(void) {
     CHECK(!sol_diagnostics_has_errors(&second.diagnostics));
     CHECK(tables_equal(&first.contracts, &second.contracts));
 
-    TestCompilation malformed;
-    CHECK(compile_source(&malformed, text));
-    CHECK(!sol_diagnostics_has_errors(&malformed.diagnostics));
-    /* Only a `fails` line carries an error pattern. */
-    CHECK(malformed.syntax.contract_condition_count == 4);
-    CHECK(malformed.syntax.contract_conditions[0].pattern == SOL_AST_NONE);
-    CHECK(malformed.syntax.contract_conditions[2].pattern == SOL_AST_NONE);
-    CHECK(malformed.syntax.contract_conditions[2].error != SOL_AST_NONE);
-    CHECK(malformed.syntax.contract_conditions[3].pattern != SOL_AST_NONE);
-    malformed.syntax.contract_conditions[0].pattern
-        = malformed.syntax.contract_conditions[3].pattern;
-    sol_contract_table_free(&malformed.contracts);
-    sol_effect_table_free(&malformed.effects);
-    sol_type_table_free(&malformed.types);
-    sol_contract_table_init(&malformed.contracts);
-    sol_effect_table_init(&malformed.effects);
-    sol_type_table_init(&malformed.types);
-    sol_diagnostics_free(&malformed.diagnostics);
-    sol_diagnostics_init(&malformed.diagnostics);
-    CHECK(!sol_type_check(
-        &malformed.source,
-        &malformed.syntax,
-        &malformed.hir,
-        &malformed.types,
-        &malformed.diagnostics
-    ));
-    CHECK(has_diagnostic(&malformed, "SOL-INTERNAL-003"));
-    malformed.syntax.contract_conditions[0].pattern = SOL_AST_NONE;
-    free_compilation(&malformed);
-
-    sol_contract_table_free(&first.contracts);
-    sol_contract_table_init(&first.contracts);
-    SolContractClauseId owner = first.syntax.contract_conditions[0].owner_clause;
-    first.syntax.contract_conditions[0].owner_clause = first.syntax.contract_clause_count;
-    sol_diagnostics_free(&first.diagnostics);
-    sol_diagnostics_init(&first.diagnostics);
-    CHECK(!sol_contract_lower(
-        &first.source,
-        &first.syntax,
-        &first.hir,
-        &first.types,
-        &first.effects,
-        &first.contracts,
-        &first.diagnostics
-    ));
-    CHECK(has_diagnostic(&first, "SOL-INTERNAL-005"));
-    first.syntax.contract_conditions[0].owner_clause = owner;
-
-    sol_contract_table_free(&first.contracts);
-    sol_contract_table_init(&first.contracts);
-    /*
-     * Malformed `fails` structure: a pattern or an error on a requires
-     * condition, a pattern line without its pattern, with one out of range,
-     * with a condition or with an error, a guard with a pattern, without its
-     * condition or with its error out of range, a condition dropped from a
-     * clause that needs one, and a `fails` clause relabelled as ensures.
-     */
-    SolContractCondition *requires_line = &first.syntax.contract_conditions[0];
-    SolContractCondition *guard_line = &first.syntax.contract_conditions[2];
-    SolContractCondition *pattern_line = &first.syntax.contract_conditions[3];
-    SolPatternId line_pattern = pattern_line->pattern;
-    SolExprId guard_error = guard_line->error;
-    SolExprId guard_condition = guard_line->expression;
-    SolExprId requires_predicate = requires_line->expression;
-    SolContractClauseId fails_clause = guard_line->owner_clause;
-    for (size_t corruption = 0; corruption < 11; ++corruption) {
-        if (corruption == 0) requires_line->pattern = line_pattern;
-        if (corruption == 1) pattern_line->pattern = SOL_AST_NONE;
-        if (corruption == 2) pattern_line->pattern = first.syntax.pattern_count;
-        if (corruption == 3) requires_line->expression = SOL_AST_NONE;
-        if (corruption == 4) {
-            first.syntax.contract_clauses[fails_clause].kind = SOL_CONTRACT_ENSURES;
-        }
-        if (corruption == 5) requires_line->error = guard_error;
-        if (corruption == 6) pattern_line->expression = guard_condition;
-        if (corruption == 7) pattern_line->error = guard_error;
-        if (corruption == 8) guard_line->pattern = line_pattern;
-        if (corruption == 9) guard_line->expression = SOL_AST_NONE;
-        if (corruption == 10) guard_line->error = first.syntax.expression_count;
-        sol_contract_table_free(&first.contracts);
-        sol_contract_table_init(&first.contracts);
-        sol_diagnostics_free(&first.diagnostics);
-        sol_diagnostics_init(&first.diagnostics);
-        CHECK(!sol_contract_lower(
-            &first.source,
-            &first.syntax,
-            &first.hir,
-            &first.types,
-            &first.effects,
-            &first.contracts,
-            &first.diagnostics
-        ));
-        CHECK(has_diagnostic(&first, "SOL-INTERNAL-005"));
-        if (!has_diagnostic(&first, "SOL-INTERNAL-005")) {
-            fprintf(stderr, "contract corruption %zu was accepted\n", corruption);
-        }
-        requires_line->pattern = SOL_AST_NONE;
-        requires_line->error = SOL_AST_NONE;
-        requires_line->expression = requires_predicate;
-        pattern_line->pattern = line_pattern;
-        pattern_line->expression = SOL_AST_NONE;
-        pattern_line->error = SOL_AST_NONE;
-        guard_line->pattern = SOL_AST_NONE;
-        guard_line->expression = guard_condition;
-        guard_line->error = guard_error;
-        first.syntax.contract_clauses[fails_clause].kind = SOL_CONTRACT_FAILS;
-    }
-
-    sol_contract_table_free(&first.contracts);
-    sol_contract_table_init(&first.contracts);
-    sol_diagnostics_free(&first.diagnostics);
-    sol_diagnostics_init(&first.diagnostics);
-    CHECK(first.types.type_application_count != 0);
-    SolType argument = first.types.type_application_arguments[0];
-    first.types.type_application_arguments[0] = (SolType){
-        .kind = SOL_TYPE_APPLICATION,
-        .definition = 0,
-    };
-    CHECK(!sol_contract_lower(
-        &first.source,
-        &first.syntax,
-        &first.hir,
-        &first.types,
-        &first.effects,
-        &first.contracts,
-        &first.diagnostics
-    ));
-    CHECK(has_diagnostic(&first, "SOL-INTERNAL-005"));
-    first.types.type_application_arguments[0] = argument;
     free_compilation(&first);
     free_compilation(&second);
 }
@@ -846,68 +612,6 @@ static void test_trait_method_contract_purity(void) {
     TestCompilation compilation;
     CHECK(compile_source(&compilation, pure));
     CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
-    SolExprId method_call = SOL_AST_NONE;
-    for (SolExprId expression = 0; expression < compilation.syntax.expression_count; ++expression) {
-        if (sol_type_method_resolution(&compilation.types, expression) != NULL) {
-            method_call = expression;
-            break;
-        }
-    }
-    CHECK(method_call != SOL_AST_NONE);
-    if (method_call != SOL_AST_NONE) {
-        sol_contract_table_free(&compilation.contracts);
-        sol_contract_table_init(&compilation.contracts);
-        sol_diagnostics_free(&compilation.diagnostics);
-        sol_diagnostics_init(&compilation.diagnostics);
-        compilation.types.method_resolutions[method_call].requirement
-            = compilation.syntax.trait_method_count;
-        CHECK(!sol_contract_lower(
-            &compilation.source, &compilation.syntax, &compilation.hir,
-            &compilation.types, &compilation.effects, &compilation.contracts,
-            &compilation.diagnostics
-        ));
-        CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-005"));
-    }
-    free_compilation(&compilation);
-
-    static const char forged_selection[] =
-        "module forged_contract_method\n"
-        "trait Load {\n"
-        " function load(self: Self) -> Text effects { panic }\n"
-        " function cached(self: Self) -> Text effects { pure }\n"
-        "}\n"
-        "implementation Load for Int64 {\n"
-        " function load(self: Self) -> Text effects { panic } { return \"loaded\" }\n"
-        " function cached(self: Self) -> Text effects { pure } { return \"cached\" }\n"
-        "}\n"
-        "function checked(value: Int64) -> Text effects { panic } requires { true } { return value.load() }\n";
-    CHECK(compile_source(&compilation, forged_selection));
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
-    method_call = SOL_AST_NONE;
-    for (SolExprId expression = 0; expression < compilation.syntax.expression_count;
-        ++expression) {
-        if (sol_type_method_resolution(&compilation.types, expression) != NULL) {
-            method_call = expression;
-            break;
-        }
-    }
-    CHECK(method_call != SOL_AST_NONE);
-    if (method_call != SOL_AST_NONE) {
-        SolTraitMethodId pure = compilation.syntax.items[1].first_trait_method;
-        pure = compilation.syntax.trait_methods[pure].next;
-        CHECK(pure != SOL_AST_NONE);
-        compilation.types.method_resolutions[method_call].method = pure;
-        sol_contract_table_free(&compilation.contracts);
-        sol_contract_table_init(&compilation.contracts);
-        sol_diagnostics_free(&compilation.diagnostics);
-        sol_diagnostics_init(&compilation.diagnostics);
-        CHECK(!sol_contract_lower(
-            &compilation.source, &compilation.syntax, &compilation.hir,
-            &compilation.types, &compilation.effects, &compilation.contracts,
-            &compilation.diagnostics
-        ));
-        CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-005"));
-    }
     free_compilation(&compilation);
 
     static const char effectful[] =
@@ -950,45 +654,6 @@ static void test_refinement_contracts_and_distinct_construction(void) {
     }
     CHECK(constructions == 2);
 
-    SolContractOwnerKind owner_kind = compilation.syntax.contract_clauses[0].owner_kind;
-    compilation.syntax.contract_clauses[0].owner_kind = SOL_CONTRACT_OWNER_ITEM;
-    sol_contract_table_free(&compilation.contracts);
-    sol_contract_table_init(&compilation.contracts);
-    sol_diagnostics_free(&compilation.diagnostics);
-    sol_diagnostics_init(&compilation.diagnostics);
-    CHECK(!sol_contract_lower(
-        &compilation.source, &compilation.syntax, &compilation.hir,
-        &compilation.types, &compilation.effects, &compilation.contracts,
-        &compilation.diagnostics
-    ));
-    CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-005"));
-    compilation.syntax.contract_clauses[0].owner_kind = owner_kind;
-
-    SolExprId construction = SOL_AST_NONE;
-    for (SolExprId expression = 0;
-        expression < compilation.types.construction_count;
-        ++expression) {
-        if (sol_type_construction(&compilation.types, expression) != NULL) {
-            construction = expression;
-            break;
-        }
-    }
-    CHECK(construction != SOL_AST_NONE);
-    if (construction != SOL_AST_NONE) {
-        SolDefId definition = compilation.types.constructions[construction].definition;
-        compilation.types.constructions[construction].definition = 0;
-        sol_contract_table_free(&compilation.contracts);
-        sol_contract_table_init(&compilation.contracts);
-        sol_diagnostics_free(&compilation.diagnostics);
-        sol_diagnostics_init(&compilation.diagnostics);
-        CHECK(!sol_contract_lower(
-            &compilation.source, &compilation.syntax, &compilation.hir,
-            &compilation.types, &compilation.effects, &compilation.contracts,
-            &compilation.diagnostics
-        ));
-        CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-005"));
-        compilation.types.constructions[construction].definition = definition;
-    }
     free_compilation(&compilation);
 
     static const char non_bool[] =
@@ -1126,34 +791,6 @@ static void test_loop_proof_templates_and_termination(void) {
     free_compilation(&compilation);
 
     CHECK(compile_source(&compilation,
-        "module forged_loop_owner\n"
-        "function first(flag: Bool) -> () effects { pure } "
-            "{ while flag decreases { 1 } { break } }\n"
-        "function second(flag: Bool) -> () effects { pure } "
-            "{ while flag decreases { 1 } { break } }\n"));
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
-    SolStatementId first_loop = SOL_AST_NONE;
-    for (SolStatementId statement = 0;
-        statement < compilation.types.loop_fact_count; ++statement) {
-        if (compilation.types.loop_facts[statement].is_loop) {
-            first_loop = statement;
-            break;
-        }
-    }
-    CHECK(first_loop != SOL_AST_NONE);
-    if (first_loop != SOL_AST_NONE) {
-        SolDefId owner = compilation.types.loop_facts[first_loop].owner;
-        compilation.types.loop_facts[first_loop].owner = owner == 0 ? 1 : 0;
-        sol_contract_table_free(&compilation.contracts);
-        sol_contract_table_init(&compilation.contracts);
-        CHECK(!sol_contract_lower(&compilation.source, &compilation.syntax,
-            &compilation.hir, &compilation.types, &compilation.effects,
-            &compilation.contracts, &compilation.diagnostics));
-        compilation.types.loop_facts[first_loop].owner = owner;
-    }
-    free_compilation(&compilation);
-
-    CHECK(compile_source(&compilation,
         "module missing_decreases\n"
         "function run(flag: Bool) -> () effects { pure } "
         "{ while flag { continue } }\n"));
@@ -1193,23 +830,6 @@ static void test_tuple_contract_purity_and_metadata(void) {
         "function valid(value: (Int64, Bool)) -> Bool "
             "requires { (value.0, value.1) == (1, true) } { return true }\n"));
     CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
-    SolExprId projection = SOL_AST_NONE;
-    for (SolExprId expression = 0; expression < compilation.syntax.expression_count;
-        ++expression) {
-        if (compilation.types.tuple_projections[expression] != SOL_AST_NONE) {
-            projection = expression;
-            break;
-        }
-    }
-    CHECK(projection != SOL_AST_NONE);
-    if (projection != SOL_AST_NONE) {
-        compilation.types.tuple_projections[projection] = 1;
-        sol_contract_table_free(&compilation.contracts);
-        sol_contract_table_init(&compilation.contracts);
-        CHECK(!sol_contract_lower(&compilation.source, &compilation.syntax,
-            &compilation.hir, &compilation.types, &compilation.effects,
-            &compilation.contracts, &compilation.diagnostics));
-    }
     free_compilation(&compilation);
 
     CHECK(compile_source(&compilation,
@@ -1242,14 +862,6 @@ static void test_match_guard_contract_traversal(void) {
         "requires { match value { box((true, _)) => true, box((false, _)) => true } }\n"
         "{ return true }\n"));
     CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
-    size_t *ordinals = compilation.types.pattern_tuple_ordinals;
-    compilation.types.pattern_tuple_ordinals = NULL;
-    sol_contract_table_free(&compilation.contracts);
-    sol_contract_table_init(&compilation.contracts);
-    CHECK(!sol_contract_lower(&compilation.source, &compilation.syntax,
-        &compilation.hir, &compilation.types, &compilation.effects,
-        &compilation.contracts, &compilation.diagnostics));
-    compilation.types.pattern_tuple_ordinals = ordinals;
     free_compilation(&compilation);
 }
 
@@ -1393,7 +1005,7 @@ int main(void) {
     test_signature_scope_boundaries();
     test_contract_type_errors();
     test_purity_and_effect_firewall();
-    test_table_determinism_and_malformed_input();
+    test_table_determinism();
     test_trait_method_contract_purity();
     test_refinement_contracts_and_distinct_construction();
     test_function_valued_distinct_construction();

@@ -22,8 +22,6 @@ typedef struct {
     SolDiagnostics *diagnostics;
     SolIrTypeId *application_types;
     SolIrTypeId *function_types;
-    unsigned char *application_states;
-    unsigned char *function_states;
     SolIrGenericParameterId *generic_parameters;
     SolIrCallableId *definition_callables;
     SolIrCallableId *member_callables;
@@ -31,7 +29,6 @@ typedef struct {
     SolIrLocalId *parameter_locals;
     SolIrLocalId *binding_locals;
     SolIrLocalId *pattern_locals;
-    unsigned char *pattern_states;
     size_t type_capacity;
     size_t type_id_capacity;
     size_t access_capacity;
@@ -133,11 +130,6 @@ static bool sol_ir_empty(const SolIr *ir) {
     return true;
 }
 
-static bool sol_ir_span_valid(const SolSource *source, SolSpan span) {
-    return source != NULL && source->text != NULL
-        && span.start <= span.end && span.end <= source->length;
-}
-
 static char *sol_ir_copy_text(const char *text, size_t length) {
     if (length == SIZE_MAX) return NULL;
     char *copy = malloc(length + 1);
@@ -155,7 +147,6 @@ static void *sol_ir_allocate(size_t count, size_t size, bool zeroed) {
 }
 
 static char *sol_ir_copy_span(const SolSource *source, SolSpan span) {
-    if (!sol_ir_span_valid(source, span)) return NULL;
     return sol_ir_copy_text(source->text + span.start, span.end - span.start);
 }
 
@@ -287,9 +278,7 @@ static SolIrSlice sol_ir_provenance(SolIrLowerer *lowerer, SolProvenanceId id) {
     }
     for (size_t index = 0; index < provenance.count; ++index) {
         SolParameterId parameter = provenance.roots[index];
-        if (parameter >= lowerer->syntax->parameter_count
-            || lowerer->parameter_locals[parameter] == SOL_IR_NONE
-            || !sol_ir_append_root(lowerer, lowerer->parameter_locals[parameter])) {
+        if (!sol_ir_append_root(lowerer, lowerer->parameter_locals[parameter])) {
             lowerer->failed = true;
             return slice;
         }
@@ -378,21 +367,11 @@ static SolIrTypeId sol_ir_type(SolIrLowerer *lowerer, SolType type) {
         case SOL_TYPE_NEVER: candidate.kind = SOL_IR_TYPE_NEVER; break;
         case SOL_TYPE_NOMINAL:
         case SOL_TYPE_FUNCTION:
-            if (type.definition >= lowerer->hir->definition_count) {
-                lowerer->failed = true;
-                return SOL_IR_NONE;
-            }
             candidate.kind = type.kind == SOL_TYPE_FUNCTION
                 ? SOL_IR_TYPE_FUNCTION : SOL_IR_TYPE_NOMINAL;
             candidate.definition = type.definition;
             break;
         case SOL_TYPE_PARAMETER:
-            if (type.definition >= lowerer->syntax->type_parameter_count
-                || lowerer->generic_parameters == NULL
-                || lowerer->generic_parameters[type.definition] == SOL_IR_NONE) {
-                lowerer->failed = true;
-                return SOL_IR_NONE;
-            }
             candidate.kind = SOL_IR_TYPE_PARAMETER;
             candidate.definition = lowerer->generic_parameters[type.definition];
             break;
@@ -401,19 +380,9 @@ static SolIrTypeId sol_ir_type(SolIrLowerer *lowerer, SolType type) {
             candidate.definition = type.definition;
             break;
         case SOL_TYPE_APPLICATION: {
-            if (type.definition >= lowerer->types->type_application_count
-                || lowerer->application_types == NULL) {
-                lowerer->failed = true;
-                return SOL_IR_NONE;
-            }
             if (lowerer->application_types[type.definition] != SOL_IR_NONE) {
                 return lowerer->application_types[type.definition];
             }
-            if (lowerer->application_states[type.definition] == 1) {
-                lowerer->failed = true;
-                return SOL_IR_NONE;
-            }
-            lowerer->application_states[type.definition] = 1;
             const SolTypeApplication *application
                 = &lowerer->types->type_applications[type.definition];
             const SolType *arguments = NULL;
@@ -454,23 +423,12 @@ static SolIrTypeId sol_ir_type(SolIrLowerer *lowerer, SolType type) {
             free(lowered_arguments);
             SolIrTypeId result = sol_ir_add_type(lowerer, candidate);
             lowerer->application_types[type.definition] = result;
-            lowerer->application_states[type.definition] = 2;
             return result;
         }
         case SOL_TYPE_FUNCTION_SIGNATURE: {
-            if (type.definition >= lowerer->types->function_type_count
-                || lowerer->function_types == NULL) {
-                lowerer->failed = true;
-                return SOL_IR_NONE;
-            }
             if (lowerer->function_types[type.definition] != SOL_IR_NONE) {
                 return lowerer->function_types[type.definition];
             }
-            if (lowerer->function_states[type.definition] == 1) {
-                lowerer->failed = true;
-                return SOL_IR_NONE;
-            }
-            lowerer->function_states[type.definition] = 1;
             const SolFunctionType *function = &lowerer->types->function_types[type.definition];
             candidate.kind = SOL_IR_TYPE_FUNCTION;
             candidate.parameter_count = function->parameter_count;
@@ -508,27 +466,16 @@ static SolIrTypeId sol_ir_type(SolIrLowerer *lowerer, SolType type) {
             free(lowered_parameters);
             SolIrTypeId result = sol_ir_add_type(lowerer, candidate);
             lowerer->function_types[type.definition] = result;
-            lowerer->function_states[type.definition] = 2;
             return result;
         }
         case SOL_TYPE_CAPABILITY_OPERATION: {
-            if (type.definition >= lowerer->syntax->capability_member_count) {
-                lowerer->failed = true;
-                return SOL_IR_NONE;
-            }
             const SolCapabilityMember *member
                 = &lowerer->syntax->capability_members[type.definition];
             candidate.kind = SOL_IR_TYPE_FUNCTION;
             candidate.parameter_offset = lowerer->ir->type_id_count;
             candidate.parameter_access_offset = lowerer->ir->access_count;
             SolParameterId parameter = member->first_parameter;
-            size_t traversed = 0;
             while (parameter != SOL_AST_NONE) {
-                if (parameter >= lowerer->syntax->parameter_count
-                    || traversed++ >= lowerer->syntax->parameter_count) {
-                    lowerer->failed = true;
-                    return SOL_IR_NONE;
-                }
                 const SolParameter *entry = &lowerer->syntax->parameters[parameter];
                 SolIrTypeId parameter_type = sol_ir_type(
                     lowerer, lowerer->types->declared_types[entry->type_id]);
@@ -559,8 +506,7 @@ static SolIrTypeId sol_ir_type(SolIrLowerer *lowerer, SolType type) {
 static SolIrLocalId sol_ir_local_for_parameter(
     const SolIrLowerer *lowerer, SolParameterId parameter
 ) {
-    return parameter < lowerer->syntax->parameter_count
-        ? lowerer->parameter_locals[parameter] : SOL_IR_NONE;
+    return lowerer->parameter_locals[parameter];
 }
 
 static int sol_ir_effect_compare(const void *left_pointer, const void *right_pointer) {
@@ -598,11 +544,6 @@ static SolIrSlice sol_ir_effect_row(
     }
     for (size_t index = 0; index < count; ++index) {
         const SolEffectAtom *atom = &atoms[index];
-        if (!sol_ir_span_valid(lowerer->source, atom->name)
-            || !sol_ir_span_valid(lowerer->source, atom->argument)) {
-            lowerer->failed = true;
-            return slice;
-        }
         entries[index].name = atom->argument_kind == SOL_EFFECT_ATOM_ERROR
             ? sol_ir_copy_text("fails", 5)
             : sol_ir_copy_span(lowerer->source, atom->name);
@@ -640,12 +581,8 @@ static SolIrSlice sol_ir_parameter_slice(
     if (skip_first && parameter != SOL_AST_NONE) {
         parameter = lowerer->syntax->parameters[parameter].next;
     }
-    size_t traversed = 0;
     while (parameter != SOL_AST_NONE) {
-        if (parameter >= lowerer->syntax->parameter_count
-            || traversed++ >= lowerer->syntax->parameter_count
-            || lowerer->parameter_locals[parameter] == SOL_IR_NONE
-            || !sol_ir_append_root(lowerer, lowerer->parameter_locals[parameter])) {
+        if (!sol_ir_append_root(lowerer, lowerer->parameter_locals[parameter])) {
             lowerer->failed = true;
             break;
         }
@@ -674,29 +611,12 @@ static bool sol_ir_allocate_maps(SolIrLowerer *lowerer) {
     SOL_IR_MAP(binding_locals, lowerer->syntax->statement_count);
     SOL_IR_MAP(pattern_locals, lowerer->syntax->pattern_count);
 #undef SOL_IR_MAP
-    if (lowerer->types->type_application_count != 0) {
-        lowerer->application_states = sol_ir_allocate(
-            lowerer->types->type_application_count, 1, true);
-        if (lowerer->application_states == NULL) return false;
-    }
-    if (lowerer->types->function_type_count != 0) {
-        lowerer->function_states = sol_ir_allocate(
-            lowerer->types->function_type_count, 1, true);
-        if (lowerer->function_states == NULL) return false;
-    }
-    if (lowerer->syntax->pattern_count != 0) {
-        lowerer->pattern_states = sol_ir_allocate(
-            lowerer->syntax->pattern_count, 1, true);
-        if (lowerer->pattern_states == NULL) return false;
-    }
     return true;
 }
 
 static void sol_ir_free_maps(SolIrLowerer *lowerer) {
     free(lowerer->application_types);
     free(lowerer->function_types);
-    free(lowerer->application_states);
-    free(lowerer->function_states);
     free(lowerer->generic_parameters);
     free(lowerer->definition_callables);
     free(lowerer->member_callables);
@@ -704,7 +624,6 @@ static void sol_ir_free_maps(SolIrLowerer *lowerer) {
     free(lowerer->parameter_locals);
     free(lowerer->binding_locals);
     free(lowerer->pattern_locals);
-    free(lowerer->pattern_states);
 }
 
 static bool sol_ir_lower_locals(SolIrLowerer *lowerer) {
@@ -730,25 +649,18 @@ static bool sol_ir_lower_locals(SolIrLowerer *lowerer) {
         local->access = source->access;
         local->mutable = source->mutable;
         SolSpan name = {0};
-        if (source->kind == SOL_LOCAL_PARAMETER
-            && source->syntax_id < lowerer->syntax->parameter_count) {
+        if (source->kind == SOL_LOCAL_PARAMETER) {
             local->kind = SOL_IR_LOCAL_PARAMETER;
             name = lowerer->syntax->parameters[source->syntax_id].name;
             lowerer->parameter_locals[source->syntax_id] = index;
-        } else if (source->kind == SOL_LOCAL_BINDING
-            && source->syntax_id < lowerer->syntax->statement_count) {
+        } else if (source->kind == SOL_LOCAL_BINDING) {
             local->kind = SOL_IR_LOCAL_BINDING;
             name = lowerer->syntax->statements[source->syntax_id].as.let_statement.name;
             lowerer->binding_locals[source->syntax_id] = index;
-        } else if (source->kind == SOL_LOCAL_PATTERN
-            && source->syntax_id < lowerer->syntax->pattern_count
-            && lowerer->syntax->patterns[source->syntax_id].kind
-                == SOL_PATTERN_BINDING) {
+        } else {
             local->kind = SOL_IR_LOCAL_PATTERN;
             name = lowerer->syntax->patterns[source->syntax_id].name;
             lowerer->pattern_locals[source->syntax_id] = index;
-        } else {
-            return false;
         }
         local->name = sol_ir_copy_span(lowerer->source, name);
         if (local->name == NULL) return false;
@@ -772,12 +684,6 @@ static bool sol_ir_lower_locals(SolIrLowerer *lowerer) {
    the exact receiver before the declared private source and parameters. */
 static SolIrLocalId sol_ir_add_capability_receiver(SolIrLowerer *lowerer,
     SolIrDefinitionId owner) {
-    if (owner >= lowerer->ir->definition_count
-        || lowerer->ir->local_count >= lowerer->hir->local_count
-            + lowerer->syntax->capability_member_count) {
-        sol_ir_error(lowerer->diagnostics, "capability receiver local capacity is invalid");
-        return SOL_IR_NONE;
-    }
     SolIrLocal *local = &lowerer->ir->locals[lowerer->ir->local_count];
     local->owner = owner;
     local->kind = SOL_IR_LOCAL_PARAMETER;
@@ -821,7 +727,7 @@ static bool sol_ir_lower_fields_variants(SolIrLowerer *lowerer) {
             ? field_count : source->first_field;
         SolFieldId field = source->first_field;
         while (field != SOL_AST_NONE) {
-            if (field >= field_count || variant->fields.count++ >= field_count) return false;
+            ++variant->fields.count;
             field = lowerer->syntax->fields[field].next;
         }
         if (variant->name == NULL) return false;
@@ -829,18 +735,14 @@ static bool sol_ir_lower_fields_variants(SolIrLowerer *lowerer) {
     for (size_t definition = 0; definition < lowerer->syntax->item_count; ++definition) {
         const SolSyntaxItem *item = &lowerer->syntax->items[definition];
         SolFieldId field = item->kind == SOL_ITEM_RECORD ? item->first_field : SOL_AST_NONE;
-        size_t traversed = 0;
         while (field != SOL_AST_NONE) {
-            if (field >= field_count || traversed++ >= field_count) return false;
             lowerer->ir->fields[field].owner = definition;
             field = lowerer->syntax->fields[field].next;
         }
     }
     for (size_t variant = 0; variant < variant_count; ++variant) {
         SolFieldId field = lowerer->syntax->variants[variant].first_field;
-        size_t traversed = 0;
         while (field != SOL_AST_NONE) {
-            if (field >= field_count || traversed++ >= field_count) return false;
             lowerer->ir->fields[field].owner = lowerer->syntax->variants[variant].owner_item;
             field = lowerer->syntax->fields[field].next;
         }
@@ -867,10 +769,6 @@ static SolIrTypeId sol_ir_replace_self(
     SolIrLowerer *lowerer, SolIrTypeId type_id, SolIrTypeId target, size_t depth
 ) {
     if (type_id == SOL_IR_NONE) return SOL_IR_NONE;
-    if (type_id >= lowerer->ir->type_count || depth > lowerer->ir->type_count) {
-        lowerer->failed = true;
-        return SOL_IR_NONE;
-    }
     SolIrType candidate = lowerer->ir->types[type_id];
     if (candidate.kind == SOL_IR_TYPE_SELF) return target;
     size_t count = candidate.argument_count + candidate.parameter_count;
@@ -965,7 +863,7 @@ static SolIrCallableId sol_ir_add_callable(
     entry->body = body == SOL_AST_NONE ? SOL_IR_NONE : body;
     entry->effects = sol_ir_effect_row(lowerer, effects->atoms, effects->count);
     entry->effect_parameter = effects->effect_parameter;
-    if (owner < lowerer->ir->definition_count) {
+    {
         entry->generic_parameters = lowerer->ir->definitions[owner].generic_parameters;
         entry->effect_parameters = lowerer->ir->definitions[owner].effect_parameters;
         entry->capability_source = lowerer->ir->definitions[owner].capability_source;
@@ -979,7 +877,6 @@ static SolIrCallableId sol_ir_add_callable(
 static SolIrTypeId sol_ir_callable_type(
     SolIrLowerer *lowerer, SolIrCallableId callable_id
 ) {
-    if (callable_id >= lowerer->ir->callable_count) return SOL_IR_NONE;
     const SolIrCallable *callable = &lowerer->ir->callables[callable_id];
     SolIrType candidate = {
         .kind = SOL_IR_TYPE_FUNCTION,
@@ -993,8 +890,7 @@ static SolIrTypeId sol_ir_callable_type(
     };
     for (size_t index = 0; index < callable->parameters.count; ++index) {
         SolIrLocalId local = lowerer->ir->roots[callable->parameters.offset + index];
-        if (local >= lowerer->ir->local_count
-            || !sol_ir_append_type_id(lowerer, lowerer->ir->locals[local].type)) {
+        if (!sol_ir_append_type_id(lowerer, lowerer->ir->locals[local].type)) {
             lowerer->failed = true;
             return SOL_IR_NONE;
         }
@@ -1005,7 +901,6 @@ static SolIrTypeId sol_ir_callable_type(
 }
 
 static bool sol_ir_lower_generic_metadata(SolIrLowerer *lowerer) {
-    size_t definition_count = lowerer->syntax->item_count;
     if (lowerer->syntax->type_parameter_count != 0) {
         lowerer->ir->generic_parameters = sol_ir_allocate(
             lowerer->syntax->type_parameter_count,
@@ -1015,7 +910,6 @@ static bool sol_ir_lower_generic_metadata(SolIrLowerer *lowerer) {
     lowerer->ir->generic_parameter_count = lowerer->syntax->type_parameter_count;
     for (size_t index = 0; index < lowerer->syntax->type_parameter_count; ++index) {
         const SolTypeParameter *source = &lowerer->syntax->type_parameters[index];
-        if (source->owner_item >= definition_count) return false;
         SolIrGenericParameter *parameter = &lowerer->ir->generic_parameters[index];
         parameter->owner = source->owner_item;
         parameter->name = sol_ir_copy_span(lowerer->source, source->name);
@@ -1026,8 +920,7 @@ static bool sol_ir_lower_generic_metadata(SolIrLowerer *lowerer) {
         SolTypeParameterId current
             = lowerer->syntax->items[source->owner_item].first_type_parameter;
         while (current != index) {
-            if (current == SOL_AST_NONE || current >= lowerer->syntax->type_parameter_count
-                || ordinal++ >= lowerer->syntax->type_parameter_count) return false;
+            ++ordinal;
             current = lowerer->syntax->type_parameters[current].next;
         }
         parameter->ordinal = ordinal;
@@ -1043,7 +936,6 @@ static bool sol_ir_lower_generic_metadata(SolIrLowerer *lowerer) {
     lowerer->ir->effect_parameter_count = lowerer->syntax->effect_parameter_count;
     for (size_t index = 0; index < lowerer->syntax->effect_parameter_count; ++index) {
         const SolEffectParameter *source = &lowerer->syntax->effect_parameters[index];
-        if (source->owner_item >= definition_count) return false;
         lowerer->ir->effect_parameters[index] = (SolIrEffectParameter){
             .owner = source->owner_item,
             .name = sol_ir_copy_span(lowerer->source, source->name),
@@ -1052,8 +944,7 @@ static bool sol_ir_lower_generic_metadata(SolIrLowerer *lowerer) {
         SolEffectParameterId current
             = lowerer->syntax->items[source->owner_item].first_effect_parameter;
         while (current != index) {
-            if (current == SOL_AST_NONE || current >= lowerer->syntax->effect_parameter_count
-                || ordinal++ >= lowerer->syntax->effect_parameter_count) return false;
+            ++ordinal;
             current = lowerer->syntax->effect_parameters[current].next;
         }
         lowerer->ir->effect_parameters[index].ordinal = ordinal;
@@ -1093,7 +984,6 @@ static bool sol_ir_lower_declarations(SolIrLowerer *lowerer) {
         if (source->capability_source != SOL_AST_NONE) {
             definition->capability_source = sol_ir_local_for_parameter(
                 lowerer, source->capability_source);
-            if (definition->capability_source == SOL_IR_NONE) return false;
         }
         definition->fields.offset = source->first_field == SOL_AST_NONE
             ? lowerer->syntax->field_count : source->first_field;
@@ -1106,28 +996,22 @@ static bool sol_ir_lower_declarations(SolIrLowerer *lowerer) {
             ? lowerer->ir->effect_parameter_count : source->first_effect_parameter;
         SolTypeParameterId generic = source->first_type_parameter;
         while (generic != SOL_AST_NONE) {
-            if (generic >= lowerer->syntax->type_parameter_count
-                || definition->generic_parameters.count++
-                    >= lowerer->syntax->type_parameter_count) return false;
+            ++definition->generic_parameters.count;
             generic = lowerer->syntax->type_parameters[generic].next;
         }
         SolEffectParameterId effect_parameter = source->first_effect_parameter;
         while (effect_parameter != SOL_AST_NONE) {
-            if (effect_parameter >= lowerer->syntax->effect_parameter_count
-                || definition->effect_parameters.count++
-                    >= lowerer->syntax->effect_parameter_count) return false;
+            ++definition->effect_parameters.count;
             effect_parameter = lowerer->syntax->effect_parameters[effect_parameter].next;
         }
         SolFieldId field = source->first_field;
         while (field != SOL_AST_NONE) {
-            if (field >= lowerer->syntax->field_count
-                || definition->fields.count++ >= lowerer->syntax->field_count) return false;
+            ++definition->fields.count;
             field = lowerer->syntax->fields[field].next;
         }
         SolVariantId variant = source->first_variant;
         while (variant != SOL_AST_NONE) {
-            if (variant >= lowerer->syntax->variant_count
-                || definition->variants.count++ >= lowerer->syntax->variant_count) return false;
+            ++definition->variants.count;
             variant = lowerer->syntax->variants[variant].next;
         }
         if (source->kind == SOL_ITEM_TYPE) {
@@ -1139,14 +1023,9 @@ static bool sol_ir_lower_declarations(SolIrLowerer *lowerer) {
             definition->intrinsic = sol_intrinsic_named(
                 lowerer->source->text + source->intrinsic.start + 1,
                 source->intrinsic.end - source->intrinsic.start - 2);
-            /* The type checker rejected a name that selects nothing. */
-            if (definition->intrinsic == SOL_INTRINSIC_NONE) return false;
         }
         if (source->kind == SOL_ITEM_IMPLEMENTATION) {
-            SolResolution trait = lowerer->hir->trait_resolutions[index];
-            if (trait.kind != SOL_RESOLUTION_DEFINITION
-                || trait.target >= lowerer->syntax->item_count) return false;
-            definition->implementation_trait = trait.target;
+            definition->implementation_trait = lowerer->hir->trait_resolutions[index].target;
             definition->implementation_target = sol_ir_type(
                 lowerer, lowerer->types->implementation_targets[index]
             );
@@ -1192,7 +1071,6 @@ static bool sol_ir_lower_declarations(SolIrLowerer *lowerer) {
                 = SOL_IR_AUTHORITY_LOCAL;
             lowerer->ir->callables[callable].result_authority
                 = sol_ir_local_for_parameter(lowerer, item->result_authority_parameter);
-            if (lowerer->ir->callables[callable].result_authority == SOL_IR_NONE) return false;
         }
     }
     for (size_t index = 0; index < lowerer->syntax->capability_member_count; ++index) {
@@ -1248,7 +1126,7 @@ static bool sol_ir_lower_declarations(SolIrLowerer *lowerer) {
         if (method->kind != SOL_IR_CALLABLE_TRAIT_IMPLEMENTATION
             && method->kind != SOL_IR_CALLABLE_CAPABILITY) continue;
         SolIrDefinitionId trait = lowerer->ir->definitions[method->owner].implementation_trait;
-        if (trait >= lowerer->ir->definition_count) continue;
+        if (trait == SOL_IR_NONE) continue;
         SolIrSlice requirements = lowerer->ir->definitions[trait].members;
         for (size_t member = 0; member < requirements.count; ++member) {
             SolIrCallableId requirement
@@ -1276,10 +1154,8 @@ static SolIrSlice sol_ir_method_evidence(
 ) {
     SolIrSlice slice = {.offset = lowerer->ir->evidence_count};
     if (method->kind == SOL_METHOD_RESOLUTION_IMPLEMENTATION) {
-        SolIrTypeId target = method->implementation < lowerer->types->implementation_target_count
-            ? sol_ir_type(lowerer,
-                lowerer->types->implementation_targets[method->implementation])
-            : SOL_IR_NONE;
+        SolIrTypeId target = sol_ir_type(lowerer,
+            lowerer->types->implementation_targets[method->implementation]);
         if (target == SOL_IR_NONE || !sol_ir_append_evidence(lowerer,
             (SolIrDispatchEvidence){
                 .trait = method->trait,
@@ -1294,10 +1170,6 @@ static SolIrSlice sol_ir_method_evidence(
             return slice;
         }
         slice.count = 1;
-        return slice;
-    }
-    if (receiver >= lowerer->types->expression_count) {
-        lowerer->failed = true;
         return slice;
     }
     SolType type = lowerer->types->expressions[receiver];
@@ -1320,10 +1192,7 @@ static SolIrSlice sol_ir_method_evidence(
         slice.count = 1;
         return slice;
     }
-    if (type.kind != SOL_TYPE_PARAMETER
-        || type.definition >= lowerer->syntax->type_parameter_count
-        || lowerer->generic_parameters[type.definition] == SOL_IR_NONE
-        || !sol_ir_append_evidence(lowerer, (SolIrDispatchEvidence){
+    if (!sol_ir_append_evidence(lowerer, (SolIrDispatchEvidence){
             .trait = method->trait,
             .requirement = lowerer->method_callables[method->requirement],
             .implementation = SOL_IR_NONE,
@@ -1356,7 +1225,6 @@ static bool sol_ir_append_bound_evidence(
         SolIrTypeId type_id = lowerer->ir->type_ids[
             call->as.call.type_arguments.offset + ordinal
         ];
-        if (type_id >= lowerer->ir->type_count) return false;
         const SolIrType *type = &lowerer->ir->types[type_id];
         SolIrSlice requirements = lowerer->ir->definitions[trait].members;
         for (size_t member = 0; member < requirements.count; ++member) {
@@ -1374,9 +1242,6 @@ static bool sol_ir_append_bound_evidence(
             if (type->kind == SOL_IR_TYPE_PARAMETER) {
                 evidence.forwarded = true;
                 evidence.parameter = type->definition;
-                if (evidence.parameter >= lowerer->ir->generic_parameter_count
-                    || lowerer->ir->generic_parameters[evidence.parameter].trait_bound
-                        != trait) return false;
             } else {
                 for (SolIrDefinitionId definition = 0;
                     definition < lowerer->ir->definition_count; ++definition) {
@@ -1400,7 +1265,6 @@ static bool sol_ir_append_bound_evidence(
                     }
                     if (evidence.method != SOL_IR_NONE) break;
                 }
-                if (evidence.method == SOL_IR_NONE) return false;
             }
             if (!sol_ir_append_evidence(lowerer, evidence)) return false;
             ++call->as.call.evidence.count;
@@ -1412,12 +1276,8 @@ static bool sol_ir_append_bound_evidence(
 static SolResolution sol_ir_callee_resolution(
     const SolIrLowerer *lowerer, SolExprId expression
 ) {
-    while (expression < lowerer->syntax->expression_count
-        && lowerer->syntax->expressions[expression].kind == SOL_EXPR_TYPE_APPLICATION) {
+    while (lowerer->syntax->expressions[expression].kind == SOL_EXPR_TYPE_APPLICATION) {
         expression = lowerer->syntax->expressions[expression].as.type_application.base;
-    }
-    if (expression >= lowerer->hir->resolution_count) {
-        return (SolResolution){SOL_RESOLUTION_ERROR, SOL_AST_NONE};
     }
     return sol_type_path_resolution(lowerer->hir, lowerer->types, expression);
 }
@@ -1445,11 +1305,8 @@ static SolIrSlice sol_ir_parameter_arguments(
 ) {
     SolIrSlice slice = {.offset = lowerer->ir->operand_count};
     size_t traversed = 0;
-    while (argument != SOL_AST_NONE || parameter != SOL_AST_NONE) {
-        if (argument >= lowerer->syntax->argument_count
-            || parameter >= lowerer->syntax->parameter_count
-            || traversed >= lowerer->syntax->argument_count
-            || !sol_ir_append_operand(lowerer, traversed,
+    while (argument != SOL_AST_NONE) {
+        if (!sol_ir_append_operand(lowerer, traversed,
                 lowerer->syntax->arguments[argument].value)) {
             lowerer->failed = true;
             return slice;
@@ -1468,16 +1325,9 @@ static SolIrSlice sol_ir_field_arguments(
     SolIrLowerer *lowerer, SolArgumentId argument
 ) {
     SolIrSlice slice = {.offset = lowerer->ir->operand_count};
-    size_t traversed = 0;
     while (argument != SOL_AST_NONE) {
-        if (argument >= lowerer->syntax->argument_count
-            || traversed++ >= lowerer->syntax->argument_count) {
-            lowerer->failed = true;
-            return slice;
-        }
         SolFieldId field = lowerer->types->argument_field_resolutions[argument];
-        if (field >= lowerer->syntax->field_count
-            || !sol_ir_append_operand(
+        if (!sol_ir_append_operand(
                 lowerer, field, lowerer->syntax->arguments[argument].value
             )) {
             lowerer->failed = true;
@@ -1499,9 +1349,7 @@ static SolIrSlice sol_ir_positional_arguments(
     SolIrSlice slice = {.offset = lowerer->ir->operand_count};
     size_t traversed = 0;
     while (argument != SOL_AST_NONE) {
-        if (argument >= lowerer->syntax->argument_count
-            || traversed >= lowerer->syntax->argument_count
-            || !sol_ir_append_operand(lowerer, traversed,
+        if (!sol_ir_append_operand(lowerer, traversed,
                 lowerer->syntax->arguments[argument].value)) {
             lowerer->failed = true;
             return slice;
@@ -1532,19 +1380,15 @@ static bool sol_ir_compile_time_head_used(
 static SolCapabilityMemberId sol_ir_bound_member(
     const SolIrLowerer *lowerer, const SolExpr *field
 ) {
-    if (field->kind != SOL_EXPR_FIELD
-        || field->as.field.base >= lowerer->types->expression_count) return SOL_AST_NONE;
+    if (field->kind != SOL_EXPR_FIELD) return SOL_AST_NONE;
     SolType base = lowerer->types->expressions[field->as.field.base];
-    if (base.kind != SOL_TYPE_NOMINAL || base.definition >= lowerer->syntax->item_count
+    if (base.kind != SOL_TYPE_NOMINAL
         || lowerer->syntax->items[base.definition].kind != SOL_ITEM_CAPABILITY) {
         return SOL_AST_NONE;
     }
     SolCapabilityMemberId member
         = lowerer->syntax->items[base.definition].first_member;
-    size_t traversed = 0;
     while (member != SOL_AST_NONE) {
-        if (member >= lowerer->syntax->capability_member_count
-            || traversed++ >= lowerer->syntax->capability_member_count) return SOL_AST_NONE;
         const SolCapabilityMember *candidate
             = &lowerer->syntax->capability_members[member];
         size_t left = candidate->name.end - candidate->name.start;
@@ -1559,9 +1403,6 @@ static SolCapabilityMemberId sol_ir_bound_member(
 static bool sol_ir_decode_string(
     SolIrLowerer *lowerer, SolSpan span, char **output
 ) {
-    if (!sol_ir_span_valid(lowerer->source, span) || span.end - span.start < 2
-        || lowerer->source->text[span.start] != '"'
-        || lowerer->source->text[span.end - 1] != '"') return false;
     size_t capacity = span.end - span.start - 1;
     char *decoded = sol_ir_allocate(capacity, 1, false);
     if (decoded == NULL) return false;
@@ -1655,21 +1496,19 @@ static bool sol_ir_instantiate_call_effects(
             continue;
         }
         if (effect->authority_kind == SOL_IR_AUTHORITY_SELF) {
-            if (source->as.call.callee >= lowerer->types->expression_count
-                || !sol_ir_append_effect_provenance(lowerer, &instantiated, effect->name,
+            if (!sol_ir_append_effect_provenance(lowerer, &instantiated, effect->name,
                     lowerer->types->expression_operation_origins[
                         source->as.call.callee])) goto failed;
             continue;
         }
         bool substituted = false;
-        if (target != SOL_IR_NONE && target < lowerer->ir->callable_count) {
+        if (target != SOL_IR_NONE) {
             const SolIrCallable *callable = &lowerer->ir->callables[target];
             for (size_t formal = 0; formal < callable->parameters.count; ++formal) {
                 if (lowerer->ir->roots[callable->parameters.offset + formal]
                     != effect->authority) continue;
                 SolIrExpressionId actual;
                 if (!sol_ir_call_actual(lowerer, call, formal, &actual)
-                    || actual >= lowerer->types->expression_count
                     || !sol_ir_append_effect_provenance(lowerer, &instantiated,
                         effect->name,
                         lowerer->types->expression_capability_origins[actual])) goto failed;
@@ -1722,15 +1561,9 @@ static bool sol_ir_lower_call(
     const SolTypeConstruction *construction = &lowerer->types->constructions[id];
     SolType callee_type = lowerer->types->expressions[source->as.call.callee];
     if (method->kind != SOL_METHOD_RESOLUTION_NONE) {
-        if (method->method >= lowerer->syntax->trait_method_count
-            || method->requirement >= lowerer->syntax->trait_method_count) {
-            return false;
-        }
         output->as.call.kind = SOL_IR_CALL_METHOD;
         output->as.call.callable = lowerer->method_callables[method->requirement];
-        if (output->as.call.callable == SOL_IR_NONE) return false;
         const SolExpr *callee = &lowerer->syntax->expressions[source->as.call.callee];
-        if (callee->kind != SOL_EXPR_FIELD) return false;
         output->as.call.receiver = callee->as.field.base;
         output->as.call.receiver_access
             = lowerer->syntax->parameters[
@@ -1754,7 +1587,6 @@ static bool sol_ir_lower_call(
         const SolVariantConstructor *variant = sol_type_variant_constructor(
             lowerer->types, callee_type
         );
-        if (variant == NULL || variant->variant >= lowerer->syntax->variant_count) return false;
         output->as.call.kind = SOL_IR_CALL_ENUM_CONSTRUCTOR;
         output->as.call.variant = variant->variant;
         output->as.call.definition = lowerer->syntax->variants[variant->variant].owner_item;
@@ -1770,17 +1602,14 @@ static bool sol_ir_lower_call(
         output->as.call.operands.offset = lowerer->ir->operand_count;
         SolArgumentId argument = source->as.call.first_argument;
         for (size_t formal = 0; formal < function->parameter_count; ++formal) {
-            if (argument == SOL_AST_NONE || argument >= lowerer->syntax->argument_count
-                || !sol_ir_append_operand(lowerer, formal,
+            if (!sol_ir_append_operand(lowerer, formal,
                     lowerer->syntax->arguments[argument].value)) return false;
             lowerer->ir->operands[lowerer->ir->operand_count - 1].access
                 = function->accesses[formal];
             ++output->as.call.operands.count;
             argument = lowerer->syntax->arguments[argument].next;
         }
-        if (argument != SOL_AST_NONE) return false;
     } else if (callee_type.kind == SOL_TYPE_CAPABILITY_OPERATION) {
-        if (callee_type.definition >= lowerer->syntax->capability_member_count) return false;
         output->as.call.kind = SOL_IR_CALL_CAPABILITY;
         output->as.call.receiver_access = SOL_ACCESS_SHARED;
         output->as.call.callable = lowerer->member_callables[callee_type.definition];
@@ -1790,8 +1619,6 @@ static bool sol_ir_lower_call(
     } else {
         SolDefId function = resolution.kind == SOL_RESOLUTION_DEFINITION
             ? resolution.target : callee_type.definition;
-        if (function >= lowerer->syntax->item_count
-            || lowerer->syntax->items[function].kind != SOL_ITEM_FUNCTION) return false;
         output->as.call.kind = SOL_IR_CALL_FUNCTION;
         output->as.call.callable = lowerer->definition_callables[function];
         output->as.call.operands = sol_ir_parameter_arguments(lowerer,
@@ -1800,11 +1627,6 @@ static bool sol_ir_lower_call(
     const SolCallInstantiation *instantiation
         = &lowerer->types->call_instantiations[id];
     if (instantiation->function != SOL_AST_NONE) {
-        if (instantiation->argument_offset
-                > lowerer->types->call_instantiation_argument_count
-            || instantiation->argument_count
-                > lowerer->types->call_instantiation_argument_count
-                    - instantiation->argument_offset) return false;
         SolIrTypeId *arguments = instantiation->argument_count == 0 ? NULL
             : sol_ir_allocate(instantiation->argument_count, sizeof(*arguments), false);
         if (instantiation->argument_count != 0 && arguments == NULL) return false;
@@ -1834,10 +1656,6 @@ static bool sol_ir_lower_call(
     const SolEffectCallInstantiation *effect
         = sol_effect_call_instantiation(lowerer->effects, id);
     if (effect != NULL) {
-        if (effect->row_offset > lowerer->effects->call_row_count
-            || effect->row_count > lowerer->effects->call_row_count - effect->row_offset) {
-            return false;
-        }
         output->as.call.effects = sol_ir_effect_row(lowerer,
             lowerer->effects->call_rows + effect->row_offset, effect->row_count);
         output->as.call.effect_parameter = effect->parameter;
@@ -1859,7 +1677,6 @@ static bool sol_ir_lower_call(
 /* Whether the expression selects a part of its base: a record field, a tuple
    element, the underlying value of a distinct value, or `base[index]`. */
 static bool sol_ir_is_projection(const SolIrLowerer *lowerer, SolExprId id) {
-    if (id >= lowerer->syntax->expression_count) return false;
     const SolExpr *expression = &lowerer->syntax->expressions[id];
     if (expression->kind == SOL_EXPR_BINARY) {
         return expression->as.binary.operator_kind == SOL_TOKEN_LEFT_BRACKET;
@@ -1884,17 +1701,9 @@ static bool sol_ir_lower_place(
     SolExprId *chain = sol_ir_allocate(expression_count, sizeof(*chain), false);
     if (chain == NULL) return false;
     while (sol_ir_is_projection(lowerer, current)) {
-        if (chain_count >= expression_count) {
-            free(chain);
-            return false;
-        }
         chain[chain_count++] = current;
         const SolExpr *step = &lowerer->syntax->expressions[current];
         current = step->kind == SOL_EXPR_FIELD ? step->as.field.base : step->as.binary.left;
-    }
-    if (current >= expression_count) {
-        free(chain);
-        return false;
     }
     SolIrPlace place = {
         .root_kind = SOL_IR_PLACE_ROOT_TEMPORARY,
@@ -1906,7 +1715,7 @@ static bool sol_ir_lower_place(
     };
     if (lowerer->syntax->expressions[current].kind == SOL_EXPR_PATH) {
         SolResolution root = lowerer->hir->resolutions[current];
-        if (root.kind == SOL_RESOLUTION_LOCAL && root.target < lowerer->ir->local_count) {
+        if (root.kind == SOL_RESOLUTION_LOCAL) {
             place.root_kind = SOL_IR_PLACE_ROOT_LOCAL;
             place.local = root.target;
             place.temporary = SOL_IR_NONE;
@@ -1932,11 +1741,9 @@ static bool sol_ir_lower_place(
         } else if (lowerer->types->tuple_projections[step_id] != SOL_AST_NONE) {
             lowered.kind = SOL_IR_PROJECTION_TUPLE_FIELD;
             lowered.ordinal = lowerer->types->tuple_projections[step_id];
-            valid = valid && lowerer->types->field_resolutions[step_id] == SOL_AST_NONE;
         } else {
             lowered.kind = SOL_IR_PROJECTION_FIELD;
             lowered.field = lowerer->types->field_resolutions[step_id];
-            valid = valid && lowered.field < lowerer->syntax->field_count;
         }
         if (!valid || !sol_ir_append_projection(lowerer, lowered)) {
             free(chain);
@@ -2000,7 +1807,6 @@ static bool sol_ir_lower_expressions(SolIrLowerer *lowerer) {
                 SolResolution resolution = sol_type_path_resolution(
                     lowerer->hir, lowerer->types, id);
                 if (resolution.kind == SOL_RESOLUTION_LOCAL) {
-                    if (resolution.target >= lowerer->ir->local_count) return false;
                     output->kind = SOL_IR_EXPR_PLACE;
                     if (output->type == SOL_IR_NONE) {
                         output->type = lowerer->ir->locals[resolution.target].type;
@@ -2035,7 +1841,6 @@ static bool sol_ir_lower_expressions(SolIrLowerer *lowerer) {
                 SolExprId operand = source->as.unary.operand;
                 int64_t value = 0;
                 if (source->as.unary.operator_kind == SOL_TOKEN_MINUS
-                    && operand < lowerer->syntax->expression_count
                     && lowerer->syntax->expressions[operand].kind == SOL_EXPR_INTEGER
                     && !sol_integer_literal_value(lowerer->source,
                         lowerer->syntax->expressions[operand].span, &value)
@@ -2080,16 +1885,12 @@ static bool sol_ir_lower_expressions(SolIrLowerer *lowerer) {
                 if (sol_ir_is_projection(lowerer, id)) {
                     if (!sol_ir_lower_place(lowerer, id, output)) return false;
                 } else if (lowerer->types->variant_resolutions[id] != SOL_AST_NONE
-                    && lowerer->types->variant_resolutions[id]
-                        < lowerer->syntax->variant_count
                     && lowerer->syntax->variants[
                         lowerer->types->variant_resolutions[id]
                     ].first_field == SOL_AST_NONE) {
                     output->kind = SOL_IR_EXPR_VARIANT;
                     output->as.variant.variant = lowerer->types->variant_resolutions[id];
-                } else if ((frontend_type.kind == SOL_TYPE_CAPABILITY_OPERATION
-                        && frontend_type.definition
-                            < lowerer->syntax->capability_member_count)
+                } else if (frontend_type.kind == SOL_TYPE_CAPABILITY_OPERATION
                     || bound_member != SOL_AST_NONE) {
                     SolCapabilityMemberId member
                         = frontend_type.kind == SOL_TYPE_CAPABILITY_OPERATION
@@ -2114,8 +1915,7 @@ static bool sol_ir_lower_expressions(SolIrLowerer *lowerer) {
                 output->kind = SOL_IR_EXPR_RECORD;
                 output->as.record.definition = lowerer->ir->types[ir_type].definition;
                 output->as.record.fields
-                    = output->as.record.definition < lowerer->syntax->item_count
-                        && lowerer->syntax->items[output->as.record.definition].kind
+                    = lowerer->syntax->items[output->as.record.definition].kind
                             == SOL_ITEM_CAPABILITY
                     ? sol_ir_positional_arguments(lowerer, source->as.record.first_field)
                     : sol_ir_field_arguments(lowerer, source->as.record.first_field);
@@ -2136,7 +1936,6 @@ static bool sol_ir_lower_expressions(SolIrLowerer *lowerer) {
                             == SOL_IR_DEFINITION_REFINED)) {
                     SolIrTypeId wrapped
                         = lowerer->ir->definitions[definition].representation;
-                    if (wrapped >= lowerer->ir->type_count) return false;
                     output->as.record.wrapper = definition;
                     definition = lowerer->ir->types[wrapped].definition;
                 }
@@ -2163,10 +1962,8 @@ static bool sol_ir_lower_expressions(SolIrLowerer *lowerer) {
                 output->as.match_expr.arms.offset = lowerer->ir->arm_id_count;
                 SolMatchArmId arm = source->as.match_expr.first_arm;
                 while (arm != SOL_AST_NONE) {
-                    if (arm >= lowerer->syntax->match_arm_count
-                        || output->as.match_expr.arms.count++
-                            >= lowerer->syntax->match_arm_count
-                        || !sol_ir_append_arm_id(lowerer, arm)) return false;
+                    if (!sol_ir_append_arm_id(lowerer, arm)) return false;
+                    ++output->as.match_expr.arms.count;
                     arm = lowerer->syntax->match_arms[arm].next;
                 }
                 break;
@@ -2177,19 +1974,14 @@ static bool sol_ir_lower_expressions(SolIrLowerer *lowerer) {
                 output->as.block.cleanup.offset = lowerer->ir->cleanup_local_count;
                 SolStatementId statement = source->as.block.first_statement;
                 while (statement != SOL_AST_NONE) {
-                    if (statement >= lowerer->syntax->statement_count
-                        || output->as.block.statements.count++
-                            >= lowerer->syntax->statement_count
-                        || !sol_ir_append_statement_id(lowerer, statement)) {
-                        return false;
-                    }
+                    if (!sol_ir_append_statement_id(lowerer, statement)) return false;
+                    ++output->as.block.statements.count;
                     if (lowerer->syntax->statements[statement].kind
                             == SOL_STATEMENT_LET
                         || lowerer->syntax->statements[statement].kind
                             == SOL_STATEMENT_VAR) {
                         SolIrLocalId local = lowerer->binding_locals[statement];
-                        if (local == SOL_IR_NONE
-                            || !sol_ir_append_cleanup_local(lowerer, local)) return false;
+                        if (!sol_ir_append_cleanup_local(lowerer, local)) return false;
                         ++output->as.block.cleanup.count;
                     }
                     statement = lowerer->syntax->statements[statement].next;
@@ -2203,14 +1995,10 @@ static bool sol_ir_lower_expressions(SolIrLowerer *lowerer) {
                 output->as.try_expr.success = SOL_IR_NONE;
                 SolMatchArmId arm = source->as.try_expr.first_arm;
                 while (arm != SOL_AST_NONE) {
-                    if (arm >= lowerer->syntax->match_arm_count
-                        || output->as.try_expr.arms.count++
-                            >= lowerer->syntax->match_arm_count
-                        || !sol_ir_append_arm_id(lowerer, arm)) return false;
+                    if (!sol_ir_append_arm_id(lowerer, arm)) return false;
+                    ++output->as.try_expr.arms.count;
                     SolPatternId pattern = lowerer->syntax->match_arms[arm].pattern;
-                    if (pattern < lowerer->types->pattern_result_count
-                        && lowerer->types->pattern_results[pattern]) {
-                        if (output->as.try_expr.success != SOL_IR_NONE) return false;
+                    if (lowerer->types->pattern_results[pattern]) {
                         output->as.try_expr.success = arm;
                     }
                     arm = lowerer->syntax->match_arms[arm].next;
@@ -2220,7 +2008,6 @@ static bool sol_ir_lower_expressions(SolIrLowerer *lowerer) {
             case SOL_EXPR_RESULT: output->kind = SOL_IR_EXPR_RESULT; break;
             case SOL_EXPR_OLD: {
                 SolSnapshotId snapshot = lowerer->contracts->expression_snapshots[id];
-                if (snapshot >= lowerer->contracts->snapshot_count) return false;
                 output->kind = SOL_IR_EXPR_SNAPSHOT_READ;
                 output->as.snapshot = snapshot;
                 break;
@@ -2259,15 +2046,11 @@ static bool sol_ir_lower_expressions(SolIrLowerer *lowerer) {
 static bool sol_ir_lower_pattern(
     SolIrLowerer *lowerer, SolPatternId source_id, SolIrPatternId *result
 ) {
-    if (source_id >= lowerer->syntax->pattern_count
-        || lowerer->pattern_states[source_id] != 0) return false;
-    lowerer->pattern_states[source_id] = 1;
     const SolPattern *source = &lowerer->syntax->patterns[source_id];
     SolIrPattern *pattern = &lowerer->ir->patterns[source_id];
     /* An error pattern that names a whole error type matches every error of
        that type: its type is the test, the pattern itself a wildcard. */
-    bool type_test = source_id < lowerer->types->pattern_type_test_count
-        && lowerer->types->pattern_type_tests[source_id];
+    bool type_test = lowerer->types->pattern_type_tests[source_id];
     switch (source->kind) {
         case SOL_PATTERN_WILDCARD: pattern->kind = SOL_IR_PATTERN_WILDCARD; break;
         case SOL_PATTERN_BOOL: pattern->kind = SOL_IR_PATTERN_BOOL; break;
@@ -2279,7 +2062,6 @@ static bool sol_ir_lower_pattern(
         case SOL_PATTERN_TUPLE: pattern->kind = SOL_IR_PATTERN_TUPLE; break;
         case SOL_PATTERN_INTEGER: pattern->kind = SOL_IR_PATTERN_INTEGER; break;
         case SOL_PATTERN_TEXT: pattern->kind = SOL_IR_PATTERN_TEXT; break;
-        default: return false;
     }
     pattern->type = sol_ir_type(lowerer, lowerer->types->pattern_types[source_id]);
     pattern->span = source->span;
@@ -2287,58 +2069,33 @@ static bool sol_ir_lower_pattern(
     pattern->definition = SOL_IR_NONE;
     pattern->binding = SOL_IR_NONE;
     pattern->children.offset = lowerer->ir->pattern_child_count;
-    if (pattern->type == SOL_IR_NONE || !sol_ir_span_valid(lowerer->source, source->span)
-        || (int)source->kind < SOL_PATTERN_WILDCARD
-        || source->kind > SOL_PATTERN_TEXT) return false;
+    if (pattern->type == SOL_IR_NONE) return false;
 
     size_t child_count = 0;
     SolPatternBindingId child = source->first_binding;
     while (child != SOL_AST_NONE) {
-        if (child >= lowerer->syntax->pattern_binding_count
-            || child_count++ >= lowerer->syntax->pattern_binding_count) return false;
+        ++child_count;
         child = lowerer->syntax->pattern_bindings[child].next;
     }
-    bool aggregate = source->kind == SOL_PATTERN_VARIANT
-        || source->kind == SOL_PATTERN_RECORD || source->kind == SOL_PATTERN_TUPLE;
-    if (!aggregate && child_count != 0) return false;
     SolIrPatternChild *edges = NULL;
     if (!sol_ir_grow((void **)&lowerer->ir->pattern_children,
         &lowerer->ir->pattern_child_count, &lowerer->pattern_child_capacity,
         child_count, sizeof(*edges), (void **)&edges)) return false;
     pattern->children.count = child_count;
 
-    const SolIrType *type = &lowerer->ir->types[pattern->type];
     if (source->kind == SOL_PATTERN_BINDING) {
         pattern->binding = lowerer->pattern_locals[source_id];
-        if (pattern->binding == SOL_IR_NONE) return false;
     } else if (source->kind == SOL_PATTERN_BOOL) {
-        if (type->kind != SOL_IR_TYPE_BOOL) return false;
         pattern->boolean = source->bool_value;
     } else if (source->kind == SOL_PATTERN_INTEGER) {
-        if (type->kind != SOL_IR_TYPE_INT64 || !sol_integer_pattern_value(
+        if (!sol_integer_pattern_value(
             lowerer->source, source->span, &pattern->integer)) return false;
     } else if (source->kind == SOL_PATTERN_TEXT) {
-        if (type->kind != SOL_IR_TYPE_TEXT
-            || !sol_ir_decode_string(lowerer, source->span, &pattern->text)) return false;
-    } else if (source->kind == SOL_PATTERN_VARIANT && type_test) {
-        if (child_count != 0) return false;
-    } else if (source->kind == SOL_PATTERN_VARIANT) {
+        if (!sol_ir_decode_string(lowerer, source->span, &pattern->text)) return false;
+    } else if (source->kind == SOL_PATTERN_VARIANT && !type_test) {
         pattern->variant = lowerer->types->pattern_variant_resolutions[source_id];
-        if (pattern->variant >= lowerer->ir->variant_count
-            || type->kind != SOL_IR_TYPE_NOMINAL
-            || lowerer->ir->variants[pattern->variant].owner != type->definition
-            || lowerer->ir->variants[pattern->variant].fields.count != child_count) {
-            return false;
-        }
     } else if (source->kind == SOL_PATTERN_RECORD) {
-        if (type->kind != SOL_IR_TYPE_NOMINAL
-            || type->definition >= lowerer->ir->definition_count
-            || lowerer->ir->definitions[type->definition].kind
-                != SOL_IR_DEFINITION_RECORD) return false;
-        pattern->definition = type->definition;
-    } else if (source->kind == SOL_PATTERN_TUPLE) {
-        if (type->kind != SOL_IR_TYPE_TUPLE
-            || type->argument_count != child_count) return false;
+        pattern->definition = lowerer->ir->types[pattern->type].definition;
     }
 
     child = source->first_binding;
@@ -2351,20 +2108,9 @@ static bool sol_ir_lower_pattern(
         if (source->kind == SOL_PATTERN_RECORD) {
             lowerer->ir->pattern_children[edge_index].field
                 = lowerer->types->pattern_field_resolutions[child];
-            if (lowerer->ir->pattern_children[edge_index].field
-                    >= lowerer->ir->field_count
-                || lowerer->ir->fields[
-                    lowerer->ir->pattern_children[edge_index].field].owner
-                    != pattern->definition) return false;
-            for (size_t previous = 0; previous < index; ++previous) {
-                if (lowerer->ir->pattern_children[
-                        pattern->children.offset + previous].field
-                    == lowerer->ir->pattern_children[edge_index].field) return false;
-            }
         } else if (source->kind == SOL_PATTERN_TUPLE) {
             lowerer->ir->pattern_children[edge_index].ordinal
                 = lowerer->types->pattern_tuple_ordinals[child];
-            if (lowerer->ir->pattern_children[edge_index].ordinal != index) return false;
         } else if (source->kind == SOL_PATTERN_VARIANT) {
             lowerer->ir->pattern_children[edge_index].ordinal = index;
         }
@@ -2374,15 +2120,13 @@ static bool sol_ir_lower_pattern(
         lowerer->ir->pattern_children[edge_index].pattern = child_pattern;
         child = source_edge->next;
     }
-    lowerer->pattern_states[source_id] = 2;
     *result = source_id;
     return true;
 }
 
 static bool sol_ir_collect_pattern_bindings(
-    SolIrLowerer *lowerer, SolIrPatternId id, SolIrArm *arm, size_t depth
+    SolIrLowerer *lowerer, SolIrPatternId id, SolIrArm *arm
 ) {
-    if (id >= lowerer->ir->pattern_count || depth >= 64) return false;
     const SolIrPattern *pattern = &lowerer->ir->patterns[id];
     if (pattern->kind == SOL_IR_PATTERN_BINDING) {
         if (!sol_ir_append_root(lowerer, pattern->binding)
@@ -2393,7 +2137,7 @@ static bool sol_ir_collect_pattern_bindings(
     for (size_t index = 0; index < pattern->children.count; ++index) {
         if (!sol_ir_collect_pattern_bindings(lowerer,
             lowerer->ir->pattern_children[pattern->children.offset + index].pattern,
-            arm, depth + 1)) return false;
+            arm)) return false;
     }
     return true;
 }
@@ -2431,7 +2175,6 @@ static bool sol_ir_lower_statements_arms(SolIrLowerer *lowerer) {
             output->kind = SOL_IR_STATEMENT_LET;
             output->expression = source->as.let_statement.value;
             output->local = lowerer->binding_locals[index];
-            if (output->local == SOL_IR_NONE) return false;
         } else if (source->kind == SOL_STATEMENT_ASSIGNMENT) {
             output->kind = SOL_IR_STATEMENT_ASSIGNMENT;
             output->target = source->as.assignment.target;
@@ -2478,7 +2221,7 @@ static bool sol_ir_lower_statements_arms(SolIrLowerer *lowerer) {
         output->cleanup.offset = lowerer->ir->cleanup_local_count;
         if (!sol_ir_lower_pattern(lowerer, source->pattern, &output->pattern)
             || !sol_ir_collect_pattern_bindings(lowerer, output->pattern,
-                output, 0)) return false;
+                output)) return false;
         for (size_t left = 0; left < output->cleanup.count / 2; ++left) {
             size_t right = output->cleanup.count - 1 - left;
             SolIrLocalId temporary = lowerer->ir->cleanup_locals[
@@ -2500,7 +2243,7 @@ static bool sol_ir_lower_statements_arms(SolIrLowerer *lowerer) {
         if (!sol_ir_lower_pattern(lowerer, source->as.iteration.pattern,
                 &output->as.iteration.pattern)
             || !sol_ir_collect_pattern_bindings(lowerer, output->as.iteration.pattern,
-                &bound, 0)) return false;
+                &bound)) return false;
         /* Released in the reverse of the order they were bound in. */
         for (size_t left = 0; left < bound.cleanup.count / 2; ++left) {
             size_t right = bound.cleanup.count - 1 - left;
@@ -2520,9 +2263,6 @@ static bool sol_ir_lower_statements_arms(SolIrLowerer *lowerer) {
         if (pattern != SOL_AST_NONE
             && !sol_ir_lower_pattern(lowerer, pattern, &lowered)) return false;
     }
-    for (size_t index = 0; index < lowerer->ir->pattern_count; ++index) {
-        if (lowerer->pattern_states[index] != 2) return false;
-    }
     return true;
 }
 
@@ -2531,8 +2271,7 @@ static SolIrCallableId sol_ir_obligation_callable(const SolIr *ir,
     const SolIrObligation *obligation) {
     if (obligation->owner_kind == SOL_CONTRACT_OWNER_CAPABILITY_MEMBER
         || obligation->owner_kind == SOL_CONTRACT_OWNER_TRAIT_METHOD) return obligation->owner;
-    if (obligation->owner_kind == SOL_CONTRACT_OWNER_ITEM
-        && obligation->owner < ir->definition_count) {
+    if (obligation->owner_kind == SOL_CONTRACT_OWNER_ITEM) {
         return ir->definitions[obligation->owner].callable;
     }
     return SOL_IR_NONE;
@@ -2603,27 +2342,13 @@ static bool sol_ir_lower_contracts(SolIrLowerer *lowerer) {
            refined type with the error `try Type(value)` fails with. */
         bool guard = source->error != SOL_AST_NONE
             && (fails || source->owner_kind == SOL_CONTRACT_OWNER_TYPE);
-        if (source->id != (SolObligationId)index
-            || (source->predicate >= lowerer->syntax->expression_count
-                && !(fails && !guard && source->predicate == SOL_AST_NONE))
-            || (guard ? source->error >= lowerer->syntax->expression_count
-                : source->error != SOL_AST_NONE)
-            || (fails && !guard ? source->pattern >= lowerer->ir->pattern_count
-                : source->pattern != SOL_AST_NONE)
-            || source->first_snapshot > snapshot_count
-            || source->snapshot_count > snapshot_count - source->first_snapshot) return false;
         output->id = source->id;
         output->owner_kind = source->owner_kind;
         output->owner = source->owner;
         if (source->owner_kind == SOL_CONTRACT_OWNER_CAPABILITY_MEMBER) {
-            if (source->owner >= lowerer->syntax->capability_member_count) return false;
             output->owner = lowerer->member_callables[source->owner];
         } else if (source->owner_kind == SOL_CONTRACT_OWNER_TRAIT_METHOD) {
-            if (source->owner >= lowerer->syntax->trait_method_count) return false;
             output->owner = lowerer->method_callables[source->owner];
-        } else if (source->owner_kind != SOL_CONTRACT_OWNER_ITEM
-            && source->owner_kind != SOL_CONTRACT_OWNER_TYPE) {
-            return false;
         }
         output->kind = source->kind;
         output->predicate = source->predicate == SOL_AST_NONE
@@ -2642,9 +2367,6 @@ static bool sol_ir_lower_contracts(SolIrLowerer *lowerer) {
     for (size_t index = 0; index < snapshot_count; ++index) {
         const SolSnapshot *source = &lowerer->contracts->snapshots[index];
         SolIrSnapshot *output = &lowerer->ir->snapshots[index];
-        if (source->id != index || source->old_expression >= lowerer->syntax->expression_count
-            || source->operand >= lowerer->syntax->expression_count
-            || source->obligation >= obligation_count) return false;
         output->id = source->id;
         output->obligation = source->obligation;
         output->read = source->old_expression;
@@ -2656,26 +2378,13 @@ static bool sol_ir_lower_contracts(SolIrLowerer *lowerer) {
         const SolLoopObligation *source
             = &lowerer->contracts->loop_obligations[index];
         SolIrLoopObligation *output = &lowerer->ir->loop_obligations[index];
-        if (source->id != index || source->loop_statement >= lowerer->ir->statement_count
-            || source->expression >= lowerer->ir->expression_count) return false;
         SolIrCallableId callable = source->owner_member != SOL_AST_NONE
-            ? source->owner_member < lowerer->syntax->capability_member_count
-                ? lowerer->member_callables[source->owner_member] : SOL_IR_NONE
+            ? lowerer->member_callables[source->owner_member]
             : source->owner_trait_method != SOL_AST_NONE
-                ? source->owner_trait_method < lowerer->syntax->trait_method_count
-                    ? lowerer->method_callables[source->owner_trait_method] : SOL_IR_NONE
-                : source->owner < lowerer->syntax->item_count
-                    ? lowerer->definition_callables[source->owner] : SOL_IR_NONE;
-        if (callable == SOL_IR_NONE || callable >= lowerer->ir->callable_count) return false;
+                ? lowerer->method_callables[source->owner_trait_method]
+                : lowerer->definition_callables[source->owner];
         SolIrStatement *loop = &lowerer->ir->statements[source->loop_statement];
-        if (loop->kind != SOL_IR_STATEMENT_LOOP
-            && loop->kind != SOL_IR_STATEMENT_WHILE) return false;
-        if (loop->loop_obligations.count == 0) {
-            loop->loop_obligations.offset = index;
-        } else if (loop->loop_obligations.offset + loop->loop_obligations.count
-            != index) {
-            return false;
-        }
+        if (loop->loop_obligations.count == 0) loop->loop_obligations.offset = index;
         ++loop->loop_obligations.count;
         *output = (SolIrLoopObligation){
             .id = source->id,
@@ -2702,17 +2411,12 @@ static bool sol_ir_lower_files(SolIrLowerer *lowerer) {
         lowerer->ir->files[0].aggregate_end = lowerer->source->length;
         return lowerer->ir->files[0].path != NULL;
     }
-    size_t previous = 0;
     for (size_t index = 0; index < count; ++index) {
         const SolPackageFile *source = &lowerer->files[index];
-        if (source->path == NULL || source->aggregate_start < previous
-            || source->aggregate_start > source->aggregate_end
-            || source->aggregate_end > lowerer->source->length) return false;
         lowerer->ir->files[index].path = sol_ir_copy_text(source->path, strlen(source->path));
         lowerer->ir->files[index].aggregate_start = source->aggregate_start;
         lowerer->ir->files[index].aggregate_end = source->aggregate_end;
         if (lowerer->ir->files[index].path == NULL) return false;
-        previous = source->aggregate_end;
     }
     return true;
 }
