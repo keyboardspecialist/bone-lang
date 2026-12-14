@@ -155,6 +155,19 @@ With the Wasm backend enabled (here in `build-wasm`):
 ./build-wasm/sol test --wasm examples/expense_policy        # authored tests in Wasm
 ```
 
+A built module also runs in Node.js or a browser through
+[host/sol.mjs](host/sol.mjs), one dependency-free ES module:
+
+```js
+import { instantiate, SolFailure } from './host/sol.mjs';
+const program = await instantiate(bytes, { configuration: { mode: 'test' } });
+const status = program.run([42n, 'text']);   // Console output goes to stdout
+```
+
+`run` takes JavaScript values for the entry point's data parameters and throws
+a `SolFailure` with the code, message and source location `sol run` reports
+([docs/wasm-backend.md](docs/wasm-backend.md), "JavaScript host").
+
 A directory is a package: all `.sol` files in it are compiled together. A
 file imports public declarations of another module by name, one per line or
 grouped: `use bank.account.{Account, State, withdraw}`. A package depends on
@@ -190,7 +203,7 @@ Programs to read:
 | Contracts | `requires`, `ensures`, `old`, quantifiers (`all`, `any`, `count`, `sum`), `fails` guards (`error when condition`) and error patterns, refinement predicates, contracts on capability operations, implementation methods and trait methods (a trait method's clauses bind every implementation), loop `invariant` and `decreases` clauses, and `decreases` measures on recursive functions and methods, all checked at run time |
 | Hosting | console output, explicit configuration values, and program arguments as typed entry-point parameters of any data type |
 | Contract tools | `sol contracts`, `sol diff`, `sol show`, `sol patch`, `sol merge`, `sol merge-file` |
-| WebAssembly | the whole language above: `sol build` writes a module, `sol run --wasm` and `sol test --wasm` execute through it with the same output as the interpreter (optional backend; see [docs/feature-status.md](docs/feature-status.md) for the differences in limits) |
+| WebAssembly | the whole language above: `sol build` writes a module, `sol run --wasm` and `sol test --wasm` execute through it with the same output as the interpreter, and `host/sol.mjs` runs it in Node.js and browsers (optional backend; see [docs/feature-status.md](docs/feature-status.md) for the differences in limits) |
 
 Not implemented yet: closures, and text slicing, searching, splitting and
 interpolation. Contracts

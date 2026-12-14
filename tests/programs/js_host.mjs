@@ -1,0 +1,81 @@
+// Runs one corpus run's built module through host/sol.mjs and reports it the
+// way `sol run` does: output on stdout, a failure on stderr, the exit status.
+//
+//     node js_host.mjs <module.wasm> '{"key": "case/run", "args": [...], "config": {...}}'
+//
+// Arguments are the run's program arguments, converted by the entry's
+// parameter types where that is plain (Int64, Bool, Text); a run whose
+// arguments are written Sol values gives JavaScript values in VALUES instead.
+
+import fs from 'fs';
+import { instantiate, SolFailure } from '../../host/sol.mjs';
+
+const VALUES = (() => {
+    const every = [42n, true, 'Ada Lovelace', { x: 1n, y: 2n }, { circle: [2n] }, [1n, 2n, 3n],
+        new Map([['tea', 3n], ['cake', 5n]]), { some: ['Ada "the first" ☃'] }, 3n];
+    const replace = (at, value) => every.map((item, index) => (index === at ? value : item));
+    return {
+        'entry_arguments/every_kind': every,
+        'entry_arguments/other_forms': [-7, false, '', { y: -2n, x: 5n }, { rectangle: [2n, 3n] }, [],
+            new Map(), 'none', 10],
+        'entry_arguments/unicode_text': replace(2, '日本語 café ☃ "quoted"'),
+        'entry_arguments/payload_free_variant': replace(4, 'dot'),
+        'entry_arguments/rest_three': [...every, 'one', 'two words', '--three'],
+        'entry_arguments/refinement_lowest': replace(8, 1n),
+        'entry_arguments/refinement_rejected': replace(8, 11n),
+        'entry_arguments/refinement_rejected_zero': replace(8, 0n),
+        'entry_arguments/too_few': every.slice(0, 8),
+        'entry_arguments/missing_field': replace(3, { x: 1n }),
+        'entry_arguments/unknown_field': replace(3, { x: 1n, y: 2n, z: 3n }),
+        'entry_arguments/unknown_variant': replace(4, { hexagon: [2n] }),
+        'entry_refined_arguments/holds': [{ second: 20n, first: 30n }, 1n, 100n],
+        'entry_refined_arguments/first_written_field_rejected': [{ second: 200n, first: 0n }],
+        'entry_refined_arguments/predicate_fails': [{ first: 0n, second: 200n }],
+        'entry_refined_arguments/rest_item_rejected': [{ first: 1n, second: 2n }, 3n, 101n, 0n],
+    };
+})();
+
+function plain(description, args) {
+    const data = description.parameters.filter((parameter) =>
+        description.types[parameter.type].kind !== 11);
+    return args.map((text, at) => {
+        const parameter = data[Math.min(at, data.length - 1)];
+        let type = description.types[parameter.type];
+        if (type.kind === 5) type = description.types[type.members[0].type];
+        if (type.kind === 0 && /^-?[0-9]+$/.test(text)) return BigInt(text);
+        if (type.kind === 1 && (text === 'true' || text === 'false')) return text === 'true';
+        return text;
+    });
+}
+
+async function main() {
+    const [modulePath, specText] = process.argv.slice(2);
+    const spec = JSON.parse(specText);
+    const program = await instantiate(fs.readFileSync(modulePath), { configuration: spec.config || {} });
+    const { description } = program;
+    const args = VALUES[spec.key] || plain(description, spec.args || []);
+    let result;
+    try {
+        result = program.run(args);
+    } catch (error) {
+        if (error instanceof SolFailure) {
+            process.stderr.write(`${error}\n`);
+            return 1;
+        }
+        if (error instanceof TypeError) {
+            process.stderr.write(`sol: ${error.message}\n`);
+            return 2;
+        }
+        throw error;
+    }
+    if (result === undefined) return 0;
+    if (result >= 0n && result <= 255n) return Number(result);
+    process.stderr.write(`sol: application error [SOL-RUN-002] ${description.program}: ` +
+        'entrypoint Int64 result is outside 0 through 255\n');
+    return 1;
+}
+
+main().then((status) => { process.exitCode = status; }, (error) => {
+    process.stderr.write(`${error && error.stack || error}\n`);
+    process.exitCode = 99;
+});

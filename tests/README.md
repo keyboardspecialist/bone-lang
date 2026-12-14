@@ -84,6 +84,14 @@ uses one worker per logical core (`SOL_TEST_JOBS`) and tells CTest so through
 the test's `PROCESSORS` property, so `ctest -j` does not oversubscribe the
 machine.
 
+`programs_js_host` (labels `cli wasm`, registered when CMake finds `node`)
+runs some cases' built modules under Node through the JavaScript host
+`host/sol.mjs` and holds them to the same expectations
+(`tests/programs/js_host.py`, which lists the cases; `js_host.mjs` gives the
+JavaScript values for runs whose arguments are written Sol values). It also
+runs `examples/wasm_account`. Node before 16 is given
+`--experimental-wasm-bigint`.
+
 To add a case, create the directory with its `.sol` files and a `case.json`
 naming the runs (the format is described at the top of `run.py`), run
 `run.py --update <case>`, and review the recorded expectations.

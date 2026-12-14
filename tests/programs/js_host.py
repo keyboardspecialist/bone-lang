@@ -1,0 +1,113 @@
+#!/usr/bin/env python3
+"""Runs corpus programs' built modules through the JavaScript host shim.
+
+    js_host.py --sol build/sol --node node
+
+Each selected run's program is built with `sol build`, run under Node by
+js_host.mjs through host/sol.mjs, and must exit, print and fail as the run's
+expectation in case.json says `sol run` does. A rejected argument is compared
+without the argument text `sol run` quotes, since the shim is given JavaScript
+values rather than text. The account example's runner must also succeed.
+"""
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+
+import run
+
+ROOT = run.ROOT
+REPOSITORY = os.path.dirname(os.path.dirname(ROOT))
+
+# Cases whose runs are all checked, and cases of which only the named runs are
+# (the others are written Sol values whose parsing the shim does not do).
+WHOLE = ["arith_add", "capability_inputs", "capability_failure_after_output",
+         "capability_host_text_values", "cli_configuration", "cli_exit_negative"]
+SOME = {
+    "entry_arguments": [
+        "every_kind", "other_forms", "unicode_text", "payload_free_variant", "rest_three",
+        "refinement_lowest", "refinement_rejected", "refinement_rejected_zero", "too_few",
+        "none", "missing_field", "unknown_field", "unknown_variant", "int_min", "int_max",
+        "int_leading_zeros", "int_negative_zero", "int_two_values"],
+    "entry_refined_arguments": [
+        "holds", "first_written_field_rejected", "predicate_fails", "rest_item_rejected"],
+}
+QUOTED_ARGUMENT = re.compile(r"^(sol: argument \d+) \('.*'\)( for ')", re.MULTILINE)
+
+
+def node_command(node):
+    version = subprocess.run([node, "--version"], capture_output=True, text=True).stdout
+    major = int(version.lstrip("v").split(".")[0])
+    flags = ["--no-warnings"]
+    if major < 16:
+        flags += ["--experimental-modules", "--experimental-wasm-bigint"]
+    return [node, *flags]
+
+
+def selected(case, run_):
+    if run_.get("json") or run_.get("command", "run") != "run" or run_.get("interpreter_only") \
+            or "max_steps" in run_ or "max_depth" in run_:
+        return False
+    return case["name"] in WHOLE or run_["name"] in SOME.get(case["name"], [])
+
+
+def check(node, sol, directory):
+    failures = []
+    count = 0
+    modules = {}
+    for case in run.load_cases(WHOLE + list(SOME)):
+        for run_ in case["runs"]:
+            if not selected(case, run_):
+                continue
+            count += 1
+            path = run.program_path(case, run_)
+            if path not in modules:
+                modules[path] = run.build(sol, path, "wasm", directory)
+            module = modules[path]
+            if module is None:
+                failures.append(f"{case['name']}/{run_['name']}: {path} does not build")
+                continue
+            spec = {"key": f"{case['name']}/{run_['name']}", "args": run_.get("args", []),
+                    "config": run_.get("config", {})}
+            done = subprocess.run([*node, os.path.join(ROOT, "js_host.mjs"), module,
+                                   json.dumps(spec)], cwd=ROOT, capture_output=True,
+                                  timeout=run.TIMEOUT_SECONDS)
+            got = {"status": done.returncode,
+                   "stdout": done.stdout.decode("utf-8", "backslashreplace"),
+                   "stderr": done.stderr.decode("utf-8", "backslashreplace")}
+            want = run.expected(case, run_)
+            want["stderr"] = QUOTED_ARGUMENT.sub(r"\1\2", want["stderr"])
+            if got != want:
+                failures.append(run.describe(f"{case['name']}/{run_['name']} (JavaScript host)",
+                                             want, got))
+
+    example = os.path.join(REPOSITORY, "examples", "wasm_account")
+    module = os.path.join(directory, "account.wasm")
+    built = subprocess.run([sol, "build", example, "-o", module], capture_output=True)
+    done = subprocess.run([*node, os.path.join(example, "run.mjs"), module],
+                          capture_output=True) if built.returncode == 0 else built
+    if done.returncode != 0:
+        failures.append("examples/wasm_account: " + done.stderr.decode("utf-8", "backslashreplace"))
+    return count, failures
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
+    parser.add_argument("--sol", required=True, help="path to a Wasm-enabled sol executable")
+    parser.add_argument("--node", required=True, help="path to node")
+    options = parser.parse_args()
+    with tempfile.TemporaryDirectory(prefix="sol-js-host-") as directory:
+        count, failures = check(node_command(options.node), os.path.abspath(options.sol),
+                                directory)
+    for failure in failures:
+        print(failure)
+    print(f"{count + 1 - len(failures)}/{count + 1} runs passed through the JavaScript host")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

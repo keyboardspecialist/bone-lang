@@ -554,7 +554,8 @@ the compiler's front end. A JavaScript host can implement it with the standard
 `WebAssembly` API and no WASI: the module uses WebAssembly 1.0 with exported
 mutable globals, and every value at the boundary is an `i64`, which
 JavaScript sees as a `BigInt` (the BigInt integration, in Node.js 16 and
-later and in current browsers).
+later and in current browsers). `host/sol.mjs` is such a host (see JavaScript
+host below).
 
 ### Exports
 
@@ -715,6 +716,70 @@ one more than the number of line starts after the file's start and at or
 before the offset; the column is one more than the offset's distance from the
 last of those line starts (or from the file's start). JSON output reports the
 offset from the file's start.
+
+### JavaScript host
+
+[host/sol.mjs](../host/sol.mjs) is a host of this interface for Node.js and
+browsers: one ES module with no dependencies, using the standard
+`WebAssembly` API. It is a top-level directory of its own because it is not
+part of the compiler: a program that embeds a built module copies or imports
+this one file.
+
+```js
+import { instantiate, SolFailure } from './host/sol.mjs';
+
+const program = await instantiate(bytes, {
+    write: (bytes) => { /* a Uint8Array: one Console.write */ },
+    configuration: { mode: 'test' },          // or a Map
+});
+try {
+    const result = program.run([42n, 'Ada', { x: 1n, y: 2n }]);
+} catch (error) {
+    if (error instanceof SolFailure) console.error(String(error));
+}
+```
+
+- `instantiate(source, options)` compiles and instantiates the module (its
+  bytes or a `WebAssembly.Module`) and reads its description. It resolves to
+  `{ description, instance, run }`; `description` is the decoded custom
+  section, with the fields named as above (`entryOffset`, `frameBytes`, and
+  `lines` as absolute offsets). An instance serves any number of calls.
+- `options.write(bytes)` receives the bytes of each `Console.write`. Without
+  it output goes to `process.stdout` in Node and to `console.log`, a line at a
+  time, elsewhere. A `write` that throws fails the call with
+  `SOL-RUNTIME-HOST-ERROR` and the exception's message.
+- `options.configuration` answers `Configuration.read`: a `Map` or plain
+  object from keys to texts (strings, or `Uint8Array`s of bytes). An absent key
+  reads `Option.none`.
+- `run(args)` calls the entry. `args` holds one JavaScript value per data
+  parameter, in order; as with `sol run`, when the last data parameter is a
+  `List`, it takes every value left over, one item each. Values are converted
+  by the parameter's described type: `Int64` from a `BigInt` or a safe-integer
+  number, `Bool` from a boolean, `Text` from a string (encoded as UTF-8) or a
+  `Uint8Array`, `()` from `null`, a tuple and a `List` from an array, a `Map`
+  from a `Map`, an array of pairs, or (for `Text` keys) a plain object, a
+  record from an object with every field, an enum from its variant's name
+  (`'none'`) or a one-key object holding the payload (`{ some: [5n] }`), and a
+  distinct or refined value from its representation. A refined value is
+  checked by the type's `check:<n>` export as the shim converts it. `run`
+  returns the result as a `BigInt` for `-> Int64` and `undefined` for `-> ()`.
+- A value that does not fit throws a `TypeError` with `sol run`'s message
+  less the argument text it quotes (`argument 9 for 'count: Count': 11 is not
+  a valid Count`, or `launch takes 2 arguments, but 1 was given (a: Int64, b:
+  Int64)`).
+- A failure throws a `SolFailure`, an `Error` with `code` (the name, such as
+  `SOL-RUNTIME-INTEGER-OVERFLOW`), `message`, `file`, `line`, `column` and
+  `offset` (from the file's start), located through the description as above.
+  `String(failure)` is the line `sol run` prints, without the newline. An
+  engine trap that is not a Sol failure (a stack overflow, for example) is
+  rethrown as the engine reported it.
+
+The shim does not enforce a step or host-call budget, and runs on the
+engine's own stack, so it reports deep recursion as the engine's stack
+overflow rather than `SOL-RUNTIME-CALL-DEPTH-LIMIT` when the engine's stack
+is the smaller limit; `instance.exports.sol_call_depth_limit` can be lowered.
+The `programs_js_host` test runs corpus programs through it under Node and
+compares them with `sol run`'s expected output.
 
 ## Optimization
 

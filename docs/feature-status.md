@@ -66,5 +66,8 @@ algorithms, closures, methods called with a dot, floating point.
   hundred thousand levels deep that a loop built can exhaust it, reported as
   an internal error ([wasm-backend.md](wasm-backend.md), "Limits").
 
-See also the [account example](../examples/wasm_account/README.md), which
-calls a built module from Node, and [Wasm toolchain setup](wasm-toolchain.md).
+Built modules run in Node.js and browsers through the JavaScript host
+`host/sol.mjs` ([wasm-backend.md](wasm-backend.md), "JavaScript host"), which
+has no step or host-call budget. See also the
+[account example](../examples/wasm_account/README.md), which calls a built
+module from Node through it, and [Wasm toolchain setup](wasm-toolchain.md).
