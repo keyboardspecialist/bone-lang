@@ -404,10 +404,9 @@ both back ends:
 | enum value | `AccountError.frozen`, `AccountError.overdrawn(10)` |
 | distinct or refined value | `Cents(250)` |
 
-Type arguments are not shown (`Option.some(3)`). The whole message is cut off
-at 191 bytes. In `sol test` the failed test is reported with the same
-location and message. The cut is made at a byte, as for a `panic` message,
-so it can split a multi-byte character or an escape.
+Type arguments are not shown (`Option.some(3)`). The message is printed
+whole, however long, as a `panic` message is. In `sol test` the failed test
+is reported with the same location and message.
 - `panic`, contract violations, overflow and the other runtime errors are not
   failures in this sense: they cannot be recovered and are not declared with
   `fails`.

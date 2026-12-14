@@ -1159,8 +1159,7 @@ typedef struct {
     bool fail;
     bool empty_failure;
     bool embedded_failure;
-    bool maximum_failure;
-    size_t failure_length;
+    bool long_failure;
     bool malformed_cycle;
     void *special_root;
     int64_t special_value;
@@ -1179,19 +1178,20 @@ static bool host_read(void *context, const SolIr *ir,
     ++host->calls;
     if (host->fail) {
         static const char message[] = "fixture host failure";
+        static char long_message[1000];
         if (!host->empty_failure) {
-            memcpy(failure->bytes, message, sizeof(message) - 1);
+            failure->bytes = message;
             failure->length = sizeof(message) - 1;
         }
         if (host->embedded_failure) {
-            memcpy(failure->bytes, "bad\0text", 8);
+            failure->bytes = "bad\0text";
             failure->length = 8;
         }
-        if (host->maximum_failure) {
-            memset(failure->bytes, 'x', sizeof(failure->bytes));
-            failure->length = sizeof(failure->bytes);
+        if (host->long_failure) {
+            memset(long_message, 'x', sizeof(long_message));
+            failure->bytes = long_message;
+            failure->length = sizeof(long_message);
         }
-        if (host->failure_length != 0) failure->length = host->failure_length;
         return false;
     }
     if (host->malformed_cycle) {
@@ -1597,23 +1597,15 @@ static void test_capability_policy_and_malformed(void) {
             "host operation returned invalid failure text") == 0);
     sol_interpreter_result_free(&result);
     host.embedded_failure = false;
-    host.maximum_failure = true;
+    host.long_failure = true;
     CHECK(!run(&compilation.ir, "invoke_read", &argument, 1,
         (SolInterpreterLimits){0},
         host_read, &host, &result));
+    /* A host's failure text is reported whole. */
     CHECK(result.diagnostic.code == SOL_INTERPRETER_HOST_ERROR
-        && strlen(result.diagnostic.message) == SOL_INTERPRETER_HOST_FAILURE_CAPACITY);
+        && strlen(result.diagnostic.message) == 1000);
     sol_interpreter_result_free(&result);
-    host.maximum_failure = false;
-    host.failure_length = SOL_INTERPRETER_HOST_FAILURE_CAPACITY + 1;
-    CHECK(!run(&compilation.ir, "invoke_read", &argument, 1,
-        (SolInterpreterLimits){0},
-        host_read, &host, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_HOST_ERROR
-        && strcmp(result.diagnostic.message,
-            "host operation returned an invalid failure length") == 0);
-    sol_interpreter_result_free(&result);
-    host.failure_length = 0;
+    host.long_failure = false;
     host.fail = false;
     CHECK(run(&compilation.ir, "invoke_read", &argument, 1,
         (SolInterpreterLimits){0},

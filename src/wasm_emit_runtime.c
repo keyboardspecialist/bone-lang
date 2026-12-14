@@ -397,10 +397,10 @@ static void define_with_slot(SolWasmEmitter *emitter) {
 
 /*
  * Rendering an error as text. The routines append to the Text in the global
- * `sol.render`, whose length is its first slot; bytes past the capacity a
- * failure message has (the interpreter's diagnostic buffer) are dropped.
+ * `sol.render`, whose length is its first slot. That Text is the last thing
+ * allocated, and rendering allocates nothing else, so it grows by allocating
+ * past its end.
  */
-#define RENDER_CAPACITY (sizeof(((SolInterpreterDiagnostic *)0)->message) - 1)
 
 static SolWasmExpr render_buffer(SolWasmEmitter *emitter) {
     return BinaryenGlobalGet(emitter->module, SOL_WASM_GLOBAL_RENDER, BinaryenTypeInt64());
@@ -412,12 +412,25 @@ static SolWasmExpr render_byte_call(SolWasmEmitter *emitter, SolWasmExpr byte) {
         BinaryenTypeNone());
 }
 
-/* (byte): appends one byte unless the text is full. */
+/* (byte): appends one byte, first allocating 8 more bytes when the text
+   has filled the storage it has. */
 static void define_render_byte(SolWasmEmitter *emitter) {
     BinaryenModuleRef module = emitter->module;
     const BinaryenType i64 = BinaryenTypeInt64();
     enum { BYTE, LENGTH };
-    SolWasmExpr append[2] = {
+    SolWasmExpr more = sol_wasm_i64(emitter, 8);
+    SolWasmExpr body[4] = {
+        BinaryenLocalSet(module, LENGTH, sol_wasm_load(emitter, render_buffer(emitter), 0)),
+        BinaryenIf(module,
+            binary(emitter, BinaryenGeUInt64(),
+                binary(emitter, BinaryenAddInt64(),
+                    binary(emitter, BinaryenAddInt64(), render_buffer(emitter),
+                        sol_wasm_i64(emitter, 8)),
+                    local_get(emitter, LENGTH, i64)),
+                BinaryenGlobalGet(module, GLOBAL_HEAP, i64)),
+            BinaryenDrop(module, BinaryenCall(module,
+                sol_wasm_runtime(emitter, SOL_WASM_RUNTIME_ALLOC), &more, 1, i64)),
+            NULL),
         BinaryenStore(module, 1, 8, 0,
             BinaryenUnary(module, BinaryenWrapInt64(),
                 binary(emitter, BinaryenAddInt64(), render_buffer(emitter),
@@ -428,16 +441,9 @@ static void define_render_byte(SolWasmEmitter *emitter) {
             binary(emitter, BinaryenAddInt64(), local_get(emitter, LENGTH, i64),
                 sol_wasm_i64(emitter, 1))),
     };
-    SolWasmExpr body[2] = {
-        BinaryenLocalSet(module, LENGTH, sol_wasm_load(emitter, render_buffer(emitter), 0)),
-        BinaryenIf(module,
-            binary(emitter, BinaryenLtUInt64(), local_get(emitter, LENGTH, i64),
-                sol_wasm_i64(emitter, (int64_t)RENDER_CAPACITY)),
-            BinaryenBlock(module, NULL, append, 2, BinaryenTypeNone()), NULL),
-    };
     (void)BinaryenAddFunction(module, runtime_names[SOL_WASM_RUNTIME_RENDER_BYTE],
         type_of((BinaryenType[]){i64}, 1), BinaryenTypeNone(),
-        (BinaryenType[]){i64}, 1, BinaryenBlock(module, NULL, body, 2, BinaryenTypeNone()));
+        (BinaryenType[]){i64}, 1, BinaryenBlock(module, NULL, body, 4, BinaryenTypeNone()));
 }
 
 static SolWasmExpr byte_at(SolWasmEmitter *emitter, BinaryenIndex text, BinaryenIndex index);

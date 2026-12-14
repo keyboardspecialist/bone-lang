@@ -356,14 +356,53 @@ bool sol_interpreter_value_capability(SolInterpreterValue *value,
     return true;
 }
 
+/* The messages a diagnostic holds without owning them. */
+static const char no_message[] = "";
+static const char no_memory_message[] = "out of memory while recording a failure message";
+
+static void diagnostic_message_release(SolInterpreterDiagnostic *diagnostic) {
+    if (diagnostic->message != no_message && diagnostic->message != no_memory_message) {
+        free((char *)diagnostic->message);
+    }
+    diagnostic->message = no_message;
+}
+
+static void diagnostic_message_vformat(SolInterpreterDiagnostic *diagnostic,
+    const char *format, va_list arguments) {
+    diagnostic_message_release(diagnostic);
+    va_list copy;
+    va_copy(copy, arguments);
+    int length = vsnprintf(NULL, 0, format, copy);
+    va_end(copy);
+    char *message = length < 0 ? NULL : malloc((size_t)length + 1);
+    if (message == NULL) {
+        diagnostic->message = no_memory_message;
+        return;
+    }
+    (void)vsnprintf(message, (size_t)length + 1, format, arguments);
+    diagnostic->message = message;
+}
+
+void sol_interpreter_diagnostic_message(SolInterpreterDiagnostic *diagnostic,
+    const char *format, ...) {
+    if (diagnostic == NULL) return;
+    va_list arguments;
+    va_start(arguments, format);
+    diagnostic_message_vformat(diagnostic, format, arguments);
+    va_end(arguments);
+}
+
 void sol_interpreter_result_init(SolInterpreterResult *result) {
-    if (result != NULL) memset(result, 0, sizeof(*result));
+    if (result == NULL) return;
+    memset(result, 0, sizeof(*result));
+    result->diagnostic.message = no_message;
 }
 
 void sol_interpreter_result_free(SolInterpreterResult *result) {
     if (result == NULL) return;
     sol_interpreter_value_free(&result->value);
-    memset(result, 0, sizeof(*result));
+    diagnostic_message_release(&result->diagnostic);
+    sol_interpreter_result_init(result);
 }
 
 static Flow flow_new(FlowKind kind) {
@@ -416,11 +455,10 @@ void sol_interpreter_diagnostic_locate(const SolIr *ir, SolSpan span,
 const char *sol_interpreter_host_failure_message(const SolInterpreterHostFailure *failure,
     size_t *length) {
     const char *message;
-    if (failure->length > sizeof(failure->bytes)) {
-        message = "host operation returned an invalid failure length";
-    } else if (failure->length == 0) {
+    if (failure->length == 0) {
         message = "host operation failed";
-    } else if (memchr(failure->bytes, '\0', failure->length) != NULL) {
+    } else if (failure->bytes == NULL
+        || memchr(failure->bytes, '\0', failure->length) != NULL) {
         message = "host operation returned invalid failure text";
     } else {
         *length = failure->length;
@@ -439,7 +477,7 @@ void sol_interpreter_fail(Interpreter *interpreter, SolInterpreterCode code,
     sol_interpreter_diagnostic_locate(interpreter->request->ir, span, output);
     va_list arguments;
     va_start(arguments, format);
-    (void)vsnprintf(output->message, sizeof(output->message), format, arguments);
+    diagnostic_message_vformat(output, format, arguments);
     va_end(arguments);
 }
 
@@ -3216,118 +3254,136 @@ static Flow evaluate(Interpreter *interpreter, SolIrExpressionId expression_id) 
  * with `\"`, `\\`, `\n`, `\r` and `\t` escaped, a tuple as `(a, b)`, a record
  * as `Name { field = value, ... }`, an enum value as `Name.variant` or
  * `Name.variant(a, b)`, and a distinct or refined value as `Name(value)`.
- * Type arguments are not shown. Output past `capacity` bytes is dropped.
+ * Type arguments are not shown.
  */
-static void render_bytes(char *buffer, size_t capacity, size_t *length,
-    const char *bytes, size_t count) {
-    for (size_t index = 0; index < count && *length < capacity; ++index) {
-        buffer[(*length)++] = bytes[index];
+typedef struct {
+    char *bytes;
+    size_t length;
+    size_t capacity;
+    bool failed;
+} Rendering;
+
+static void render_bytes(Rendering *out, const char *bytes, size_t count) {
+    if (out->failed) return;
+    if (count >= out->capacity - out->length) {
+        size_t capacity = out->capacity == 0 ? 64 : out->capacity;
+        while (count >= capacity - out->length) {
+            if (capacity > SIZE_MAX / 2) {
+                out->failed = true;
+                return;
+            }
+            capacity *= 2;
+        }
+        char *grown = realloc(out->bytes, capacity);
+        if (grown == NULL) {
+            out->failed = true;
+            return;
+        }
+        out->bytes = grown;
+        out->capacity = capacity;
     }
+    memcpy(out->bytes + out->length, bytes, count);
+    out->length += count;
+    out->bytes[out->length] = '\0';
 }
 
-static void render_text(char *buffer, size_t capacity, size_t *length, const char *text) {
-    render_bytes(buffer, capacity, length, text, strlen(text));
+static void render_text(Rendering *out, const char *text) {
+    render_bytes(out, text, strlen(text));
 }
 
 static void render_error(const SolIr *ir, const SolInterpreterValue *value,
-    char *buffer, size_t capacity, size_t *length, size_t depth) {
+    Rendering *out, size_t depth) {
     if (value == NULL || depth >= 256) return;
     switch (value->kind) {
         case SOL_INTERPRETER_VALUE_INT64: {
             char digits[32];
             snprintf(digits, sizeof(digits), "%lld", (long long)value->as.integer);
-            render_text(buffer, capacity, length, digits);
+            render_text(out, digits);
             return;
         }
         case SOL_INTERPRETER_VALUE_BOOL:
-            render_text(buffer, capacity, length, value->as.boolean ? "true" : "false");
+            render_text(out, value->as.boolean ? "true" : "false");
             return;
         case SOL_INTERPRETER_VALUE_UNIT:
-            render_text(buffer, capacity, length, "()");
+            render_text(out, "()");
             return;
         case SOL_INTERPRETER_VALUE_TEXT:
-            render_text(buffer, capacity, length, "\"");
+            render_text(out, "\"");
             for (size_t index = 0; index < value->as.text.length; ++index) {
                 char byte = value->as.text.bytes[index];
                 const char *escape = byte == '"' ? "\\\"" : byte == '\\' ? "\\\\"
                     : byte == '\n' ? "\\n" : byte == '\r' ? "\\r"
                     : byte == '\t' ? "\\t" : NULL;
-                if (escape != NULL) render_text(buffer, capacity, length, escape);
-                else render_bytes(buffer, capacity, length, &byte, 1);
+                if (escape != NULL) render_text(out, escape);
+                else render_bytes(out, &byte, 1);
             }
-            render_text(buffer, capacity, length, "\"");
+            render_text(out, "\"");
             return;
         case SOL_INTERPRETER_VALUE_TUPLE:
-            render_text(buffer, capacity, length, "(");
+            render_text(out, "(");
             for (size_t index = 0; index < value->as.aggregate.field_count; ++index) {
-                if (index != 0) render_text(buffer, capacity, length, ", ");
+                if (index != 0) render_text(out, ", ");
                 render_error(ir, &value->as.aggregate.fields[index],
-                    buffer, capacity, length, depth + 1);
+                    out, depth + 1);
             }
-            render_text(buffer, capacity, length, ")");
+            render_text(out, ")");
             return;
         case SOL_INTERPRETER_VALUE_RECORD: {
             if (value->as.aggregate.definition >= ir->definition_count) return;
             const SolIrDefinition *definition
                 = &ir->definitions[value->as.aggregate.definition];
-            render_text(buffer, capacity, length, definition->name);
-            render_text(buffer, capacity, length,
-                value->as.aggregate.field_count == 0 ? " {" : " { ");
+            render_text(out, definition->name);
+            render_text(out, value->as.aggregate.field_count == 0 ? " {" : " { ");
             for (size_t index = 0; index < value->as.aggregate.field_count
                 && index < definition->fields.count; ++index) {
-                if (index != 0) render_text(buffer, capacity, length, ", ");
-                render_text(buffer, capacity, length,
-                    ir->fields[definition->fields.offset + index].name);
-                render_text(buffer, capacity, length, " = ");
+                if (index != 0) render_text(out, ", ");
+                render_text(out, ir->fields[definition->fields.offset + index].name);
+                render_text(out, " = ");
                 render_error(ir, &value->as.aggregate.fields[index],
-                    buffer, capacity, length, depth + 1);
+                    out, depth + 1);
             }
-            render_text(buffer, capacity, length,
-                value->as.aggregate.field_count == 0 ? "}" : " }");
+            render_text(out, value->as.aggregate.field_count == 0 ? "}" : " }");
             return;
         }
         case SOL_INTERPRETER_VALUE_ENUM:
             if (value->as.aggregate.definition >= ir->definition_count
                 || value->as.aggregate.variant >= ir->variant_count) return;
-            render_text(buffer, capacity, length,
-                ir->definitions[value->as.aggregate.definition].name);
-            render_text(buffer, capacity, length, ".");
-            render_text(buffer, capacity, length,
-                ir->variants[value->as.aggregate.variant].name);
+            render_text(out, ir->definitions[value->as.aggregate.definition].name);
+            render_text(out, ".");
+            render_text(out, ir->variants[value->as.aggregate.variant].name);
             if (value->as.aggregate.field_count == 0) return;
-            render_text(buffer, capacity, length, "(");
+            render_text(out, "(");
             for (size_t index = 0; index < value->as.aggregate.field_count; ++index) {
-                if (index != 0) render_text(buffer, capacity, length, ", ");
+                if (index != 0) render_text(out, ", ");
                 render_error(ir, &value->as.aggregate.fields[index],
-                    buffer, capacity, length, depth + 1);
+                    out, depth + 1);
             }
-            render_text(buffer, capacity, length, ")");
+            render_text(out, ")");
             return;
         case SOL_INTERPRETER_VALUE_DISTINCT:
             if (value->as.distinct.definition >= ir->definition_count) return;
-            render_text(buffer, capacity, length,
-                ir->definitions[value->as.distinct.definition].name);
-            render_text(buffer, capacity, length, "(");
-            render_error(ir, value->as.distinct.value, buffer, capacity, length, depth + 1);
-            render_text(buffer, capacity, length, ")");
+            render_text(out, ir->definitions[value->as.distinct.definition].name);
+            render_text(out, "(");
+            render_error(ir, value->as.distinct.value, out, depth + 1);
+            render_text(out, ")");
             return;
         case SOL_INTERPRETER_VALUE_LIST:
         case SOL_INTERPRETER_VALUE_MAP: {
             /* As written in source: `[a, b]`, `[k: v]`, `[]` and `[:]`. */
             bool map = value->kind == SOL_INTERPRETER_VALUE_MAP;
             const SolInterpreterCollection *collection = value->as.collection;
-            render_text(buffer, capacity, length, "[");
-            if (map && collection->count == 0) render_text(buffer, capacity, length, ":");
+            render_text(out, "[");
+            if (map && collection->count == 0) render_text(out, ":");
             for (size_t index = 0; index < collection->count; ++index) {
-                if (index != 0) render_text(buffer, capacity, length, ", ");
+                if (index != 0) render_text(out, ", ");
                 render_error(ir, &collection->items[map ? 2 * index : index],
-                    buffer, capacity, length, depth + 1);
+                    out, depth + 1);
                 if (!map) continue;
-                render_text(buffer, capacity, length, ": ");
+                render_text(out, ": ");
                 render_error(ir, &collection->items[2 * index + 1],
-                    buffer, capacity, length, depth + 1);
+                    out, depth + 1);
             }
-            render_text(buffer, capacity, length, "]");
+            render_text(out, "]");
             return;
         }
         default:
@@ -3335,11 +3391,17 @@ static void render_error(const SolIr *ir, const SolInterpreterValue *value,
     }
 }
 
-size_t sol_interpreter_value_render(const SolIr *ir, const SolInterpreterValue *value,
-    char *buffer, size_t capacity) {
-    size_t length = 0;
-    if (ir != NULL && buffer != NULL) render_error(ir, value, buffer, capacity, &length, 0);
-    return length;
+char *sol_interpreter_value_render(const SolIr *ir, const SolInterpreterValue *value,
+    size_t *length) {
+    Rendering out = {0};
+    render_bytes(&out, "", 0);
+    if (ir != NULL) render_error(ir, value, &out, 0);
+    if (out.failed) {
+        free(out.bytes);
+        return NULL;
+    }
+    if (length != NULL) *length = out.length;
+    return out.bytes;
 }
 
 /* What interpreter_data.c uses of the evaluator. */
@@ -3415,7 +3477,7 @@ static bool sol_interpret_impl(
     sol_interpreter_result_init(result);
     if (request == NULL || request->ir == NULL) {
         result->diagnostic.code = SOL_INTERPRETER_INVALID_REQUEST;
-        (void)snprintf(result->diagnostic.message, sizeof(result->diagnostic.message),
+        sol_interpreter_diagnostic_message(&result->diagnostic,
             "interpreter request and owning IR are required");
         return false;
     }
@@ -3502,12 +3564,11 @@ static bool sol_interpret_impl(
     }
     if (flow.kind == FLOW_FAIL) {
         /* Nothing recovered the failure: the run ends with it. */
-        char rendered[sizeof(result->diagnostic.message)];
         size_t length = 0;
-        render_error(request->ir, &flow.value, rendered, sizeof(rendered) - 1, &length, 0);
-        rendered[length] = '\0';
+        char *rendered = sol_interpreter_value_render(request->ir, &flow.value, &length);
         sol_interpreter_fail(&interpreter, SOL_INTERPRETER_UNHANDLED_FAILURE, flow.fail_span,
-            "unhandled failure: %s", rendered);
+            "unhandled failure: %s", rendered == NULL ? no_memory_message : rendered);
+        free(rendered);
         result->value = flow.value;
         return false;
     }
@@ -3531,8 +3592,7 @@ bool sol_validated_ir_interpret(
     if (request->host_operation != NULL || request->host_allows != NULL) {
         sol_interpreter_result_init(result);
         result->diagnostic.code = SOL_INTERPRETER_INVALID_REQUEST;
-        (void)snprintf(result->diagnostic.message,
-            sizeof(result->diagnostic.message),
+        sol_interpreter_diagnostic_message(&result->diagnostic,
             "validated IR handles do not expose raw IR host callbacks; use a host registry");
         return false;
     }
@@ -3840,18 +3900,19 @@ static bool host_entry_effect_matches(
     return false;
 }
 
+static bool host_invalid_result(SolInterpreterResult *result, const char *format, ...)
+    __attribute__((format(printf, 2, 3)));
+
 static bool host_registry_preflight(
     const SolHostRegistry *registry,
     const SolIrCallable *entry,
-    char *error,
-    size_t error_capacity
+    SolInterpreterResult *result
 ) {
     const SolIr *ir = &registry->validated->ir;
     for (size_t index = 0; index < registry->root_count; ++index) {
         if (registry->roots[index].capability != SOL_IR_NONE && !registry->roots[index].bound) {
-            (void)snprintf(error, error_capacity,
+            return host_invalid_result(result,
                 "entrypoint capability parameter %zu has no bound host root", index);
-            return false;
         }
     }
     for (size_t index = 0; index < registry->grant_count; ++index) {
@@ -3859,19 +3920,17 @@ static bool host_registry_preflight(
         const SolIrCallable *operation = &ir->callables[grant->callable];
         const SolIrEffect *effect = &ir->effects[operation->effects.offset];
         if (!host_entry_effect_matches(ir, entry, grant->parameter, effect)) {
-            (void)snprintf(error, error_capacity,
+            return host_invalid_result(result,
                 "allowed host operation '%s' is not declared by the entrypoint",
                 operation->name);
-            return false;
         }
     }
     for (size_t effect_index = 0; effect_index < entry->effects.count; ++effect_index) {
         const SolIrEffect *effect = &ir->effects[entry->effects.offset + effect_index];
         if (effect->authority_kind == SOL_IR_AUTHORITY_NONE) continue;
         if (effect->authority_kind != SOL_IR_AUTHORITY_LOCAL) {
-            (void)snprintf(error, error_capacity,
+            return host_invalid_result(result,
                 "entrypoint effect authority is not a registered root");
-            return false;
         }
         size_t parameter = SIZE_MAX;
         for (size_t index = 0; index < entry->parameters.count; ++index) {
@@ -3881,9 +3940,8 @@ static bool host_registry_preflight(
             }
         }
         if (parameter == SIZE_MAX) {
-            (void)snprintf(error, error_capacity,
+            return host_invalid_result(result,
                 "entrypoint effect refers to undeclared authority");
-            return false;
         }
         const SolIrDefinition *capability
             = &ir->definitions[registry->roots[parameter].capability];
@@ -3897,41 +3955,39 @@ static bool host_registry_preflight(
                 = &ir->effects[operation->effects.offset];
             if (strcmp(effect->name, operation_effect->name) != 0) continue;
             if (!sol_host_operation_supported_internal(ir, callable)) {
-                (void)snprintf(error, error_capacity,
+                return host_invalid_result(result,
                     "entrypoint effect '%s' names an unsupported host operation",
                     effect->name);
-                return false;
             }
             if (required != SOL_IR_NONE) {
-                (void)snprintf(error, error_capacity,
+                return host_invalid_result(result,
                     "entrypoint effect '%s' ambiguously names multiple host operations",
                     effect->name);
-                return false;
             }
             required = callable;
         }
         if (required == SOL_IR_NONE) {
-            (void)snprintf(error, error_capacity,
+            return host_invalid_result(result,
                 "entrypoint effect '%s' names no host operation", effect->name);
-            return false;
         }
         if (host_registry_grant(
                 registry, (void *)&registry->roots[parameter], required
             ) == NULL) {
-            (void)snprintf(error, error_capacity,
+            return host_invalid_result(result,
                 "entrypoint host operation '%s' is not allowed", ir->callables[required].name);
-            return false;
         }
     }
     return true;
 }
 
-static bool host_invalid_result(SolInterpreterResult *result, const char *message) {
+static bool host_invalid_result(SolInterpreterResult *result, const char *format, ...) {
     if (result == NULL) return false;
     sol_interpreter_result_init(result);
     result->diagnostic.code = SOL_INTERPRETER_INVALID_REQUEST;
-    (void)snprintf(result->diagnostic.message,
-        sizeof(result->diagnostic.message), "%s", message);
+    va_list arguments;
+    va_start(arguments, format);
+    diagnostic_message_vformat(&result->diagnostic, format, arguments);
+    va_end(arguments);
     return false;
 }
 
@@ -3946,25 +4002,28 @@ bool sol_validated_ir_entrypoint_admit(
             "entrypoint execution requires a matching validated host registry");
     }
     if (!sol_validated_ir_entrypoint(validated, &entrypoint)) {
-        return host_invalid_result(result, "application declares no entrypoint");
+        return host_invalid_result(result,
+                "application declares no entrypoint");
     }
     if (registry->root_count != entrypoint.parameter_count)
-        return host_invalid_result(result, "entrypoint host registry root count mismatch");
+        return host_invalid_result(result,
+                "entrypoint host registry root count mismatch");
     for (size_t index = 0; index < entrypoint.parameter_count; ++index) {
         SolEntrypointParameterView parameter;
         if (!sol_validated_ir_entrypoint_parameter_at(validated, index, &parameter)
             || registry->roots == NULL
             || registry->roots[index].capability != (parameter.capability == NULL
                 ? SOL_IR_NONE : parameter.capability_definition))
-            return host_invalid_result(result, "entrypoint host registry root mismatch");
+            return host_invalid_result(result,
+                "entrypoint host registry root mismatch");
         if (parameter.capability == NULL
             && registry->roots[index].input.kind == SOL_INTERPRETER_VALUE_INVALID)
-            return host_invalid_result(result, "entrypoint data parameter has no argument");
+            return host_invalid_result(result,
+                "entrypoint data parameter has no argument");
     }
-    char error[192];
     if (!host_registry_preflight(registry, &validated->ir.callables[entrypoint.callable],
-            error, sizeof(error))) {
-        return host_invalid_result(result, error);
+            result)) {
+        return false;
     }
     if (result != NULL) sol_interpreter_result_init(result);
     return true;
@@ -3987,7 +4046,8 @@ bool sol_validated_ir_interpret_entrypoint(
     SolInterpreterValue *arguments = entrypoint.parameter_count == 0
         ? NULL : calloc(entrypoint.parameter_count, sizeof(*arguments));
     if (arguments == NULL && entrypoint.parameter_count != 0) {
-        return host_invalid_result(result, "entrypoint argument allocation failed");
+        return host_invalid_result(result,
+                "entrypoint argument allocation failed");
     }
     bool initialized = true;
     for (size_t index = 0; index < entrypoint.parameter_count; ++index) {
@@ -4003,7 +4063,8 @@ bool sol_validated_ir_interpret_entrypoint(
     }
     if (!initialized) {
         free_values(arguments, entrypoint.parameter_count);
-        return host_invalid_result(result, "entrypoint argument construction failed");
+        return host_invalid_result(result,
+                "entrypoint argument construction failed");
     }
     SolInterpreterRequest hosted = {
         .ir = ir,

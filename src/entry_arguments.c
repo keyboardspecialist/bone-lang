@@ -403,16 +403,17 @@ static bool read_nominal(Reader *reader, SolIrTypeId type_id, const TypeScope *s
             bool holds = sol_validated_ir_refinement_holds(reader->validated, type->definition,
                 value->as.distinct.value, NULL, &check);
             if (!holds) {
-                char shown[96];
-                size_t shown_length = sol_interpreter_value_render(ir,
-                    value->as.distinct.value, shown, sizeof(shown) - 1);
-                shown[shown_length] = '\0';
-                if (check.diagnostic.code == SOL_INTERPRETER_REFINEMENT_VIOLATION) {
+                char *shown = sol_interpreter_value_render(ir, value->as.distinct.value,
+                    NULL);
+                if (shown == NULL) {
+                    (void)exhausted(reader);
+                } else if (check.diagnostic.code == SOL_INTERPRETER_REFINEMENT_VIOLATION) {
                     (void)reject(reader, "%s is not a valid %s", shown, definition->name);
                 } else {
                     (void)reject(reader, "the predicate of %s could not be checked on %s: %s",
                         definition->name, shown, check.diagnostic.message);
                 }
+                free(shown);
             }
             sol_interpreter_result_free(&check);
             return holds;

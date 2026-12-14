@@ -1402,7 +1402,7 @@ An entry point may declare `fails<E>`. A failure that reaches the host ends the 
   ),
 )
 
-The whole message is cut off at 191 bytes, as a `panic` message is, so the cut can split a multi-byte character or an escape.
+The message is printed whole, however long the value's text (@runtime-errors).
 
 == `Option` <option>
 
@@ -1433,7 +1433,7 @@ test "absence is a value" {
 
 A defect stops the program with a structured runtime error that names its cause and source location (@runtime-errors). Defects are never recovered and never declared with `fails`. The statements for stopping deliberately are:
 
-- `panic "message"` stops with a message and adds `panic` to the function's row.
+- `panic "message"` stops with a message, printed whole, and adds `panic` to the function's row.
 - `require condition else { … }` continues when the condition holds; otherwise it runs the block, which MUST NOT complete normally (it ends with `return`, `fail`, `panic`, `break` or `continue`).
 - `unreachable` marks a point the author believes cannot be reached. It has the never type and adds nothing to the function's row; reaching it is a runtime error.
 
@@ -1927,7 +1927,7 @@ sol run [--wasm [-O]] [--diagnostic-format=human|json] [--max-steps=N] [--max-de
 
 == Runtime errors <runtime-errors>
 
-A defect (@defects) or an exhausted limit stops the run: nothing is caught, unwound into user code or retried. `sol run` prints the error, with its code and `file:line:column`, to standard error and exits with status 1. Codes include precondition, postcondition, `fails`, refinement, loop invariant and loop measure violations, `panic`, overflow, division by zero, an index out of range (`SOL-RUNTIME-INDEX-OUT-OF-RANGE`), a missing map key (`SOL-RUNTIME-KEY-NOT-FOUND`), an unmatched case, reaching `unreachable`, and each exhausted limit. A failure that reaches the host is reported the same way (@unhandled).
+A defect (@defects) or an exhausted limit stops the run: nothing is caught, unwound into user code or retried. `sol run` prints the error, with its code and `file:line:column`, to standard error and exits with status 1. Codes include precondition, postcondition, `fails`, refinement, loop invariant and loop measure violations, `panic`, overflow, division by zero, an index out of range (`SOL-RUNTIME-INDEX-OUT-OF-RANGE`), a missing map key (`SOL-RUNTIME-KEY-NOT-FOUND`), an unmatched case, reaching `unreachable`, and each exhausted limit. A failure that reaches the host is reported the same way (@unhandled). The message is printed whole in both back ends: a `panic` message, the rendering of an unhandled failure and every other message that includes program text are never shortened, so a multi-byte character is never split. With `--diagnostic-format=json` the message is one JSON string.
 
 == WebAssembly <wasm>
 

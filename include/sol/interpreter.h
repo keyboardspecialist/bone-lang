@@ -143,7 +143,10 @@ typedef struct {
     /* Owned, truncated source path. Empty when no source path is available. */
     char file[SOL_INTERPRETER_DIAGNOSTIC_FILE_CAPACITY];
     size_t file_offset;
-    char message[192];
+    /* The failure's message, whole. Never NULL after sol_interpreter_result_init:
+       empty until a failure is recorded. Owned by the result; set it with
+       sol_interpreter_diagnostic_message. */
+    const char *message;
     /* One-based position of file_offset in that file; zero when the owning IR
        carries no source text. */
     size_t line;
@@ -160,11 +163,10 @@ typedef struct {
     size_t count;
 } SolInterpreterEvidence;
 
-#define SOL_INTERPRETER_HOST_FAILURE_CAPACITY 191
-
 typedef struct SolInterpreterHostFailure {
-    /* Interpreter-owned text storage. length is authoritative; NUL is forbidden. */
-    char bytes[SOL_INTERPRETER_HOST_FAILURE_CAPACITY];
+    /* Host-owned text that stays valid until the enclosing interpretation call
+       returns. length is authoritative; NUL is forbidden. */
+    const char *bytes;
     size_t length;
 } SolInterpreterHostFailure;
 
@@ -176,9 +178,9 @@ typedef struct SolInterpreterHostFailure {
  * The callback writes a borrowed value view to result. Its storage remains
  * host-owned, may alias callback inputs, and must remain valid until the
  * enclosing interpretation call returns. The interpreter validates and
- * deep-clones it synchronously after the callback. On failure, the callback may write bounded
- * bytes into the interpreter-owned failure buffer; length zero selects the
- * default failure message.
+ * deep-clones it synchronously after the callback. On failure, the callback may
+ * point failure at its message, which the interpreter copies whole; length zero
+ * selects the default failure message.
  */
 typedef bool (*SolInterpreterHostOperation)(
     void *context,
@@ -265,13 +267,12 @@ bool sol_interpreter_value_capability(SolInterpreterValue *value,
     SolIrDefinitionId definition, void *root,
     const SolInterpreterValue *private_source);
 /*
- * Writes a value as the diagnostics show it, close to how it is written in
- * source (see the unhandled-failure message), into buffer, and returns the
- * number of bytes written. Output past capacity bytes is dropped, so a return
- * value equal to capacity may be a truncated rendering.
+ * A value as the diagnostics show it, close to how it is written in source
+ * (see the unhandled-failure message): an owned NUL-terminated string the
+ * caller frees, with its length in *length. NULL when memory runs out.
  */
-size_t sol_interpreter_value_render(const SolIr *ir, const SolInterpreterValue *value,
-    char *buffer, size_t capacity);
+char *sol_interpreter_value_render(const SolIr *ir, const SolInterpreterValue *value,
+    size_t *length);
 void sol_interpreter_result_init(SolInterpreterResult *result);
 void sol_interpreter_result_free(SolInterpreterResult *result);
 /*
@@ -281,6 +282,13 @@ void sol_interpreter_result_free(SolInterpreterResult *result);
  */
 void sol_interpreter_diagnostic_locate(const SolIr *ir, SolSpan span,
     SolInterpreterDiagnostic *diagnostic);
+/*
+ * Replaces the diagnostic's message with the formatted text, whole. When
+ * memory runs out the message says so instead.
+ */
+__attribute__((format(printf, 2, 3)))
+void sol_interpreter_diagnostic_message(SolInterpreterDiagnostic *diagnostic,
+    const char *format, ...);
 /*
  * The message a failed host operation is reported with: the host's failure
  * text, or fixed wording when it supplied none or an invalid one. The text is

@@ -429,8 +429,7 @@ static void define_index_failure(E e) {
     X length = local(e, LENGTH);
     X buffer = BinaryenGlobalGet(e->module, SOL_WASM_GLOBAL_RENDER, I64);
     X body[7] = {
-        BinaryenGlobalSet(e->module, SOL_WASM_GLOBAL_RENDER, alloc(e, k(e,
-            8 + (int64_t)sizeof(((SolInterpreterDiagnostic *)0)->message)))),
+        BinaryenGlobalSet(e->module, SOL_WASM_GLOBAL_RENDER, alloc(e, k(e, 8))),
         store(e, buffer, 0, k(e, 0)),
         call(e, SOL_WASM_RUNTIME_RENDER_TEXT, &text[0], 1, NONE),
         call(e, SOL_WASM_RUNTIME_RENDER_INT, &index, 1, NONE),

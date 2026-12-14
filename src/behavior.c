@@ -136,22 +136,14 @@ static void text_append_string(Text *text, const char *string) {
 }
 
 static void text_append_value(Text *text, const SolIr *ir, const SolInterpreterValue *value) {
-    size_t capacity = 256;
-    for (;;) {
-        char *buffer = malloc(capacity);
-        if (buffer == NULL) {
-            text->failed = true;
-            return;
-        }
-        size_t length = sol_interpreter_value_render(ir, value, buffer, capacity);
-        if (length < capacity || capacity > SIZE_MAX / 2) {
-            text_append(text, buffer, length);
-            free(buffer);
-            return;
-        }
-        free(buffer);
-        capacity *= 2;
+    size_t length = 0;
+    char *rendered = sol_interpreter_value_render(ir, value, &length);
+    if (rendered == NULL) {
+        text->failed = true;
+        return;
     }
+    text_append(text, rendered, length);
+    free(rendered);
 }
 
 /* An owned copy of text, cut to what a result shows. */

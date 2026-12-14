@@ -531,15 +531,6 @@ static void define_renderer(SolWasmEmitter *emitter, SolWasmTypeId id) {
     SolWasmType type = emitter->types[id];
     SolWasmExprList list = {0};
     BinaryenIndex local_count = 0;
-    /* Nothing more fits in a full text, so a deeply nested value is not
-       walked further than the text is long. */
-    (void)sol_wasm_list_push(emitter, &list, BinaryenIf(module,
-        BinaryenBinary(module, BinaryenGeUInt64(),
-            sol_wasm_load(emitter, BinaryenGlobalGet(module, SOL_WASM_GLOBAL_RENDER,
-                BinaryenTypeInt64()), 0),
-            sol_wasm_i64(emitter,
-                (int64_t)sizeof(((SolInterpreterDiagnostic *)0)->message) - 1)),
-        BinaryenReturn(module, NULL), NULL));
     if (type.kind == SOL_IR_TYPE_TUPLE) {
         (void)sol_wasm_list_push(emitter, &list, render_literal(emitter, "("));
         for (size_t index = 0; index < type.argument_count; ++index) {
@@ -695,8 +686,8 @@ void sol_wasm_define_unhandled(SolWasmEmitter *emitter) {
     BinaryenModuleRef module = emitter->module;
     const BinaryenType i64 = BinaryenTypeInt64();
     SolWasmExprList list = {0};
-    SolWasmExpr size = sol_wasm_i64(emitter,
-        8 + (int64_t)sizeof(((SolInterpreterDiagnostic *)0)->message));
+    /* The length slot; the text grows as it is rendered. */
+    SolWasmExpr size = sol_wasm_i64(emitter, 8);
     (void)sol_wasm_list_push(emitter, &list, BinaryenGlobalSet(module,
         SOL_WASM_GLOBAL_RENDER, BinaryenCall(module,
             sol_wasm_runtime(emitter, SOL_WASM_RUNTIME_ALLOC), &size, 1, i64)));
