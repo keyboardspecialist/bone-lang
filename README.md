@@ -47,8 +47,11 @@ capability.
 - **Effects and capabilities** — effects are inferred locally and declared on
   public functions; imports grant names, never authority.
 - **Failure as an effect** — a function declares `fails<E>`, raises with
-  `fail`, and callers mark the call with `try` and may `recover`; a
-  `fails { … when … }` contract states when it fails
+  `fail`, and callers mark the call with `try` and may `recover`, by error
+  pattern, by binding a whole error (`other: AccountError`), or with an arm
+  for the call's result. The guards of a `fails { … when … }` contract
+  (`AccountError.frozen when account.frozen`) say when it fails and make it
+  fail on entry, so the body does not repeat them
   ([docs/failure.md](docs/failure.md)):
 
   ```sol
@@ -119,11 +122,11 @@ Programs to read:
 | --- | --- |
 | Values | `Int64`, `Bool`, `Text` (literals and equality only), `()`, records, enums, tuples, distinct and refined types; `Option` as an ordinary enum in the prelude |
 | Control | `if`, `match` with exhaustive nested patterns and guards, `while`, `loop`, `panic`, `require … else`, `unreachable` |
-| Failure | `fails<E>` effects, `fail`, `try`, `recover`, inferred errors for private functions, unhandled-failure reporting |
+| Failure | `fails<E>` effects, `fail`, `try`, `recover` with error patterns, whole-error bindings and a success arm, inferred errors for private functions, unhandled-failure reporting |
 | Abstraction | first-order generics over data, traits with one bound per parameter, function values as callbacks |
 | Mutation | `var` locals, field assignment, `borrow` and `inout` parameters; capabilities and function values are move-only |
 | Effects | inferred and declared effect rows, capabilities, capability wrappers |
-| Contracts | `requires`, `ensures`, `old`, `fails { … when … }`, refinement predicates and contracts on capability operations, all checked at run time; `invariant` and `decreases` are accepted but not yet checked |
+| Contracts | `requires`, `ensures`, `old`, `fails` guards (`error when condition`) and error patterns, refinement predicates and contracts on capability operations, all checked at run time; `invariant` and `decreases` are accepted but not yet checked |
 | Hosting | console output, program arguments, explicit configuration values, `--i64` scalar entry points |
 | Contract tools | `sol contracts`, `sol diff`, `sol show`, `sol patch`, `sol merge`, `sol merge-file` |
 | WebAssembly | the whole language above: `sol build` writes a module, `sol run --wasm` and `sol test --wasm` execute through it with the same output as the interpreter (optional backend; see [docs/feature-status.md](docs/feature-status.md) for the differences in limits) |

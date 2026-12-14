@@ -14,12 +14,12 @@ order of work.
 | --- | --- | --- |
 | Values: `Int64`, `Bool`, `Text` (literals and equality), `()`, records, tuples, enums, distinct and refined types | yes | yes |
 | Control: `if`, `match` with nested patterns and guards, `while`, `loop`, `panic`, `require … else`, `unreachable` | yes | yes |
-| Failure: `fails<E>`, `fail`, `try`, `recover`, unhandled-failure reporting ([failure.md](failure.md)) | yes | yes |
+| Failure: `fails<E>`, `fail`, `try`, `recover` (error patterns, whole-error bindings, a success arm), unhandled-failure reporting ([failure.md](failure.md)) | yes | yes |
 | `Option` as an ordinary enum in the prelude | yes | yes |
 | Value semantics: copies, initialized `var` and place assignment, `borrow` and `inout` parameters, move-only capabilities and function values (no partial moves) | yes | yes |
 | Generics over data, traits, function values | yes | yes (monomorphized) |
 | Capabilities, effect rows, capability wrappers | yes | yes |
-| Contracts: `requires`, `ensures`, `old`, `fails { … when … }`, refinement predicates, contracts on capability operations, checked at run time | yes | yes |
+| Contracts: `requires`, `ensures`, `old`, `fails` guards (`error when condition`, checked on entry) and error patterns, refinement predicates, contracts on capability operations, checked at run time | yes | yes |
 | `invariant` and `decreases` | declared, not checked | declared, not checked |
 | Hosting: console output, program arguments, `--config` values, `--i64` entry values | yes | yes |
 | Authored tests | `sol test` | `sol test --wasm` |

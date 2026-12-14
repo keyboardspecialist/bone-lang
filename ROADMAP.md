@@ -278,27 +278,16 @@ Left over:
   SYN-19); a grouped import of several declarations from one module (MOD-3).
   The syntax of each is agreed with the owner first.
 
-Failure, next revision (design and syntax agreed with the owner; written in
-[docs/failure.md](docs/failure.md) under "Next revision"; built after step 11,
-which rewrites the same files):
-
-- Conditioned `fails` lines become guards: `<error> when <condition>` makes
-  the function fail on entry, in written order, so the body no longer restates
-  the condition and a later condition may rely on the earlier ones being
-  false.
-- A `recover` arm may bind a whole error by type (`other: InventoryError`),
-  which makes re-raising the rest of an enum one line and scalar errors
-  readable.
-- A `recover` block may have a success arm on the call's result type, so a
-  failing call can be turned into a value of another type without a sentinel.
+- **Done: failure, second revision.** A `fails` line with `when` is a guard
+  that makes the function fail on entry, in written order, so the body no
+  longer restates it; a `recover` arm may bind a whole error by type or take
+  the call's result in a success arm ([docs/failure.md](docs/failure.md)).
 
 Failure, known gaps ([docs/failure.md](docs/failure.md)):
 
 - A host-provided capability operation, or one that is the source of a
   `handle`, cannot declare `fails<E>`, so neither the host nor a handler can
   raise an error.
-- Two instances of one generic error type (`fails<Option<Int64>>`,
-  `fails<Option<Text>>`) cannot be told apart in `recover`.
 
 Known smaller issues, to fix alongside:
 

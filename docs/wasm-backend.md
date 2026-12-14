@@ -92,10 +92,11 @@ Each instance becomes one Wasm function taking and returning `i64` values
 first for methods). The body is compiled inside a result block so `return`
 branches to a single epilogue where postconditions are checked.
 
-Contracts follow the interpreter: `requires` is checked on entry, then each
-`fails` condition is evaluated into a local, `old(...)` snapshots are captured
-after that, `ensures` is checked on every normal exit, and a refined type's
-predicate is checked at construction.
+Contracts follow the interpreter: `requires` is checked on entry, then the
+guards of a `fails` clause are tried in written order (a guard that holds
+fails the call at once), `old(...)` snapshots are captured after that,
+`ensures` is checked on every normal exit, and a refined type's predicate is
+checked at construction.
 `invariant` and `decreases` are not executed. The interpreter evaluates
 contracts against a copy of the arguments taken on entry (refreshed for `inout`
 parameters after the body); the function keeps entry copies of its other
@@ -117,15 +118,25 @@ handling, as a *pending failure* that a failed call leaves behind:
 |---|---|
 | `sol.pending` (`i64`) | `0`, or one more than the id of the error's concrete type |
 | `sol.pending.value` (`i64`) | the error value |
-| `sol.pending.start`, `sol.pending.end` (`i32`) | the span of the `fail` statement |
+| `sol.pending.start`, `sol.pending.end` (`i32`) | the span of the `fail` statement or guard line |
 
 - `fail e` evaluates `e`, sets the four globals and branches to the function's
-  failure exit. That exit checks the function's `fails` lines against the
-  pending error (the tag selects the lines about its type, the patterns are
-  matched like `match` patterns, and each matched line's entry-time condition
-  local must be set), leaves the call depth, and returns `0` with the failure
-  still pending. The normal epilogue is skipped: no `ensures` check and no
-  write to an `inout` cell.
+  failure exit (`$failed`). That exit checks the pending error against the
+  pattern lines of the function's `fails` clause (the tag selects the lines
+  about its type and the patterns are matched like `match` patterns), leaves
+  the call depth, and returns `0` with the failure still pending. The normal
+  epilogue is skipped: no `ensures` check and no write to an `inout` cell.
+- Guards are tested after the `requires` checks, in written order:
+  `if (condition) { evaluate the error into a local; set sol.pending.value,
+  sol.pending.start/.end (the span of the guard line) and sol.pending (the
+  tag of the error's concrete type); br $guarded }`. `$guarded` is a block
+  around the whole body and around the failure exit's check of the pattern
+  lines, so a guard's failure skips the `old(...)` snapshots, the body,
+  `ensures`, the `inout` write-back and the pattern-line check, leaves the
+  call depth and returns `0` with the failure pending, exactly like a body
+  failure after its check. In the dispatch unit of a capability operation (a
+  handled operation or a host operation), which has entered no call depth, a
+  guard returns `0` directly with the failure pending.
 - After every call that can fail the caller tests `sol.pending` before it
   reads the result or copies any `inout` cell back to its argument place,
   which is what leaves the arguments of a failed call unchanged. A call can
@@ -139,8 +150,10 @@ handling, as a *pending failure* that a failed call leaves behind:
   applies when the tag is that of its pattern's error type, its pattern
   matches the value and its guard holds. If no arm is for the error's type,
   the failure is made pending again and propagates.
-- A normal return checks, after `ensures`, that no `fails` condition local is
-  set.
+- With a success arm, the call's value goes to a local when the call returns;
+  the success arm's pattern binds it (or ignores it) and the arm's body is the
+  value of the expression. The success arm is skipped when the error arms are
+  tried, whatever its pattern's type is in a generic instance.
 - The exported entry clears `sol.pending` before the call. If a failure is
   still pending afterwards it calls `sol:unhandled`, which builds the text
   `unhandled failure: …` and reports a runtime failure with code
