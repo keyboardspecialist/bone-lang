@@ -25,6 +25,7 @@ static const char *const names[SOL_WASM_RUNTIME_COUNT] = {
     [SOL_WASM_RUNTIME_TEXT_LENGTH] = "sol:text_length",
     [SOL_WASM_RUNTIME_INT_TO_TEXT] = "sol:int_to_text",
     [SOL_WASM_RUNTIME_TEXT_TO_INT] = "sol:text_to_int",
+    [SOL_WASM_RUNTIME_TEXT_APPEND] = "sol:text_append",
     [SOL_WASM_RUNTIME_INDEX_FAILURE] = "sol:index_failure",
     [SOL_WASM_RUNTIME_LIST_SLOT] = "sol:list_slot",
     [SOL_WASM_RUNTIME_LIST_OWN] = "sol:list_own",
@@ -191,6 +192,48 @@ static void define_text_concat(E e) {
     };
     X all[2] = {block(e, NULL, body, 8, NONE), local(e, RESULT)};
     define(e, SOL_WASM_RUNTIME_TEXT_CONCAT, 2, 3, I64, block(e, NULL, all, 2, I64));
+}
+
+/*
+ * (text, more, spare) -> the text with the bytes of `more` after its own, for
+ * `text += more` through a variable that is the text's only holder. `spare`
+ * is the address the variable's text may grow to, when the variable allocated
+ * it with room; then the bytes are written after the text's own and its
+ * length is updated where it is. Otherwise the result is a new text with as
+ * much room again as it holds, so that appending piece by piece copies each
+ * byte a bounded number of times. The address the result may grow to is left
+ * in `sol.text.spare`.
+ */
+static void define_text_append(E e) {
+    enum { TEXT, MORE, SPARE, LENGTH, ADDED, TOTAL, ROOM, RESULT };
+    X in_place[4] = {
+        copy_bytes(e, add(e, add(e, local(e, TEXT), k(e, 8)), local(e, LENGTH)),
+            add(e, local(e, MORE), k(e, 8)), local(e, ADDED)),
+        store(e, local(e, TEXT), 0, local(e, TOTAL)),
+        BinaryenGlobalSet(e->module, SOL_WASM_GLOBAL_SPARE, local(e, SPARE)),
+        give(e, local(e, TEXT)),
+    };
+    X body[11] = {
+        set(e, LENGTH, load(e, local(e, TEXT), 0)),
+        set(e, ADDED, load(e, local(e, MORE), 0)),
+        set(e, TOTAL, add(e, local(e, LENGTH), local(e, ADDED))),
+        when(e, op(e, BinaryenLeUInt64(),
+                add(e, add(e, local(e, TEXT), k(e, 8)), local(e, TOTAL)), local(e, SPARE)),
+            block(e, NULL, in_place, 4, UNREACHABLE)),
+        set(e, ROOM, BinaryenSelect(e->module, lt_u(e, local(e, TOTAL), k(e, 8)),
+            k(e, 16), op(e, BinaryenShlInt64(), local(e, TOTAL), k(e, 1)))),
+        set(e, RESULT, alloc(e, add(e, k(e, 8), local(e, ROOM)))),
+        store(e, local(e, RESULT), 0, local(e, TOTAL)),
+        copy_bytes(e, add(e, local(e, RESULT), k(e, 8)), add(e, local(e, TEXT), k(e, 8)),
+            local(e, LENGTH)),
+        copy_bytes(e, add(e, add(e, local(e, RESULT), k(e, 8)), local(e, LENGTH)),
+            add(e, local(e, MORE), k(e, 8)), local(e, ADDED)),
+        BinaryenGlobalSet(e->module, SOL_WASM_GLOBAL_SPARE,
+            add(e, add(e, local(e, RESULT), k(e, 8)), local(e, ROOM))),
+        local(e, RESULT),
+    };
+    e->spare_used = true;
+    define(e, SOL_WASM_RUNTIME_TEXT_APPEND, 3, 5, I64, block(e, NULL, body, 11, I64));
 }
 
 /* The byte `index` of the text `text`. */
@@ -679,6 +722,7 @@ void sol_wasm_define_data_runtime(SolWasmEmitter *emitter, SolWasmRuntime routin
         case SOL_WASM_RUNTIME_TEXT_LENGTH: define_text_length(emitter); break;
         case SOL_WASM_RUNTIME_INT_TO_TEXT: define_int_to_text(emitter); break;
         case SOL_WASM_RUNTIME_TEXT_TO_INT: define_text_to_int(emitter); break;
+        case SOL_WASM_RUNTIME_TEXT_APPEND: define_text_append(emitter); break;
         default:
             (void)sol_wasm_internal_error(emitter, "an undefined runtime routine is used");
             break;

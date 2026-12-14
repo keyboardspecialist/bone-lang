@@ -112,53 +112,52 @@ bool sol_wasm_type_is_map(const SolWasmEmitter *emitter, SolWasmTypeId type) {
     return type_is_intrinsic(emitter, type, SOL_INTRINSIC_MAP);
 }
 
-static bool fields_hold_collection(SolWasmEmitter *emitter, const SolWasmTypeEnv *env,
-    SolIrSlice fields) {
+static bool fields_hold(SolWasmEmitter *emitter, const SolWasmTypeEnv *env,
+    SolIrSlice fields, SolWasmHeld held) {
     SolSpan nowhere = {0, 0};
     for (size_t index = 0; index < fields.count; ++index) {
-        if (sol_wasm_type_holds_collection(emitter, sol_wasm_type(emitter, env,
-                emitter->ir->fields[fields.offset + index].type, nowhere))) return true;
+        if (sol_wasm_type_holds(emitter, sol_wasm_type(emitter, env,
+                emitter->ir->fields[fields.offset + index].type, nowhere), held)) {
+            return true;
+        }
     }
     return false;
 }
 
-bool sol_wasm_type_holds_collection(SolWasmEmitter *emitter, SolWasmTypeId id) {
+bool sol_wasm_type_holds(SolWasmEmitter *emitter, SolWasmTypeId id, SolWasmHeld held) {
     const SolIr *ir = emitter->ir;
-    if (emitter->types[id].holds_collection >= 2) {
-        return emitter->types[id].holds_collection == 3;
-    }
+    if (emitter->types[id].holds[held] >= 2) return emitter->types[id].holds[held] == 3;
     /* A type met again while it is being decided adds nothing of its own. */
-    if (emitter->types[id].holds_collection == 1) return false;
-    emitter->types[id].holds_collection = 1;
+    if (emitter->types[id].holds[held] == 1) return false;
+    emitter->types[id].holds[held] = 1;
     /* Copied: looking at nested types may move the type table. */
     SolWasmType type = emitter->types[id];
-    bool holds = false;
-    if (type.kind == SOL_IR_TYPE_TUPLE) {
+    bool holds = type.kind == SOL_IR_TYPE_TEXT && held == SOL_WASM_HELD_TEXT;
+    bool collection = sol_wasm_type_is_list(emitter, id) || sol_wasm_type_is_map(emitter, id);
+    if (collection && held == SOL_WASM_HELD_COLLECTION) holds = true;
+    if (type.kind == SOL_IR_TYPE_TUPLE || collection) {
+        /* The elements of a tuple, list or map. */
         for (size_t index = 0; !holds && index < type.argument_count; ++index) {
-            holds = sol_wasm_type_holds_collection(emitter,
-                emitter->types[id].arguments[index]);
+            holds = sol_wasm_type_holds(emitter, emitter->types[id].arguments[index], held);
         }
     } else if (type.kind == SOL_IR_TYPE_NOMINAL && type.definition < ir->definition_count) {
         const SolIrDefinition *definition = &ir->definitions[type.definition];
         SolWasmTypeEnv env = sol_wasm_nominal_env(emitter, id);
         SolSpan nowhere = {0, 0};
-        if (definition->intrinsic == SOL_INTRINSIC_LIST
-            || definition->intrinsic == SOL_INTRINSIC_MAP) {
-            holds = true;
-        } else if (definition->kind == SOL_IR_DEFINITION_RECORD) {
-            holds = fields_hold_collection(emitter, &env, definition->fields);
+        if (definition->kind == SOL_IR_DEFINITION_RECORD) {
+            holds = fields_hold(emitter, &env, definition->fields, held);
         } else if (definition->kind == SOL_IR_DEFINITION_ENUM) {
             for (size_t index = 0; !holds && index < definition->variants.count; ++index) {
-                holds = fields_hold_collection(emitter, &env,
-                    ir->variants[definition->variants.offset + index].fields);
+                holds = fields_hold(emitter, &env,
+                    ir->variants[definition->variants.offset + index].fields, held);
             }
         } else if (definition->kind == SOL_IR_DEFINITION_DISTINCT
             || definition->kind == SOL_IR_DEFINITION_REFINED) {
-            holds = sol_wasm_type_holds_collection(emitter,
-                sol_wasm_type(emitter, &env, definition->representation, nowhere));
+            holds = sol_wasm_type_holds(emitter,
+                sol_wasm_type(emitter, &env, definition->representation, nowhere), held);
         }
     }
-    emitter->types[id].holds_collection = holds ? 3 : 2;
+    emitter->types[id].holds[held] = holds ? 3 : 2;
     return holds;
 }
 

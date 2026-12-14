@@ -100,6 +100,30 @@ bool sol_interpreter_text_binary(Interpreter *interpreter, SolTokenKind operator
     return false;
 }
 
+/*
+ * Extends a text with the bytes of another where it is, for `place += more`
+ * when nothing else can hold or change what the place holds. The allocation
+ * grows by doubling, so building a text piece by piece copies each byte a
+ * bounded number of times. Only the bytes added are charged.
+ */
+static bool text_append(Interpreter *interpreter, SolInterpreterText *text,
+    const SolInterpreterText *more, SolSpan span) {
+    if (more->length >= SIZE_MAX / 2 - text->length - 1
+        || !sol_interpreter_charge_text(interpreter, span, more->length)) return false;
+    size_t needed = text->length + more->length + 1;
+    if (needed > text->capacity) {
+        size_t capacity = needed < 16 ? 16 : needed * 2;
+        char *bytes = realloc(text->bytes, capacity);
+        if (bytes == NULL) return allocation_failed(interpreter, span);
+        text->bytes = bytes;
+        text->capacity = capacity;
+    }
+    if (more->length != 0) memcpy(text->bytes + text->length, more->bytes, more->length);
+    text->length += more->length;
+    text->bytes[text->length] = '\0';
+    return true;
+}
+
 /* The number of characters: bytes that do not continue one. */
 static int64_t text_length(const SolInterpreterText *text) {
     int64_t count = 0;
@@ -592,9 +616,39 @@ static void slot_store(SolInterpreterValue *slot, SolInterpreterValue *value) {
 }
 
 /*
+ * `place += right` for a text place whose right-hand side cannot change what
+ * the local holds: the text the place holds when the right-hand side has run
+ * is the text it held before, and is extended where it is.
+ */
+static bool assign_text_append(Interpreter *interpreter, const SolIrStatement *statement,
+    const SolIrPlace *place, const PlaceKeys *keys, Flow *interrupted) {
+    SolSpan span = statement->span;
+    Flow right = sol_interpreter_evaluate(interpreter, statement->expression);
+    if (right.kind != FLOW_VALUE) {
+        *interrupted = right;
+        return false;
+    }
+    SolInterpreterValue *root = sol_interpreter_local(interpreter, place->local);
+    SolInterpreterValue *slot = root == NULL
+            || !sol_interpreter_charge_place(interpreter, place, span) ? NULL
+        : place_slot(interpreter, root, place, keys, PLACE_WRITE);
+    bool stored = slot != NULL;
+    if (stored && (slot->kind != SOL_INTERPRETER_VALUE_TEXT
+            || right.value.kind != SOL_INTERPRETER_VALUE_TEXT)) {
+        sol_interpreter_fail(interpreter, SOL_INTERPRETER_TYPE_INVARIANT, span,
+            "compound assignment operand runtime types are invalid");
+        stored = false;
+    }
+    stored = stored && text_append(interpreter, &slot->as.text, &right.value.as.text, span);
+    sol_interpreter_value_free(&right.value);
+    return stored;
+}
+
+/*
  * `place op= right`, which means `place = place op right` with the place read
  * before the right-hand side runs. `+=` on a list appends in place when the
- * right-hand side left the list as it was read.
+ * right-hand side left the list as it was read, and on a text when the
+ * right-hand side cannot change the place.
  */
 static bool assign_compound(Interpreter *interpreter, const SolIrStatement *statement,
     const SolIrPlace *place, const PlaceKeys *keys, Flow *interrupted) {
@@ -602,6 +656,11 @@ static bool assign_compound(Interpreter *interpreter, const SolIrStatement *stat
     SolInterpreterValue *root = sol_interpreter_local(interpreter, place->local);
     SolInterpreterValue *slot = root == NULL ? NULL
         : place_slot(interpreter, root, place, keys, PLACE_READ);
+    if (slot != NULL && slot->kind == SOL_INTERPRETER_VALUE_TEXT
+        && !sol_ir_expression_assigns(interpreter->request->ir, statement->expression,
+            place->local)) {
+        return assign_text_append(interpreter, statement, place, keys, interrupted);
+    }
     SolInterpreterValue before;
     sol_interpreter_value_init(&before);
     if (slot == NULL || !sol_interpreter_value_clone(&before, slot)) return false;

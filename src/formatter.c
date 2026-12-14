@@ -148,6 +148,20 @@ static bool sol_format_begins_collection(const SolSyntaxTree *tree, SolToken tok
     return false;
 }
 
+/* Whether a `(` begins the `(key, value)` of a `for` loop or a quantifier,
+   which a space sets off from the word before it: `all (k, v) in m`. */
+static bool sol_format_begins_iteration_pattern(const SolSyntaxTree *tree, SolToken token) {
+    if (token.kind != SOL_TOKEN_LEFT_PAREN) return false;
+    for (size_t index = 0; index < tree->expression_count; ++index) {
+        const SolExpr *expression = &tree->expressions[index];
+        if (expression->kind == SOL_EXPR_ITERATION
+            && expression->as.iteration.pattern < tree->pattern_count
+            && tree->patterns[expression->as.iteration.pattern].span.start
+                == token.span.start) return true;
+    }
+    return false;
+}
+
 static bool sol_format_is_left_delimiter(SolTokenKind kind) {
     return kind == SOL_TOKEN_LEFT_PAREN || kind == SOL_TOKEN_LEFT_BRACKET;
 }
@@ -375,7 +389,8 @@ static bool sol_format_render_raw(
                 previous_unary,
                 current_unary
             ) || (sol_format_is_word(previous)
-                && sol_format_begins_collection(tree, token)))) {
+                && (sol_format_begins_collection(tree, token)
+                    || sol_format_begins_iteration_pattern(tree, token))))) {
             if (!sol_format_append_byte(&writer, ' ')) goto failure;
         }
 

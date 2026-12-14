@@ -45,6 +45,7 @@ typedef enum {
     SOL_WASM_RUNTIME_TEXT_LENGTH,
     SOL_WASM_RUNTIME_INT_TO_TEXT,
     SOL_WASM_RUNTIME_TEXT_TO_INT,
+    SOL_WASM_RUNTIME_TEXT_APPEND,
     SOL_WASM_RUNTIME_INDEX_FAILURE,
     SOL_WASM_RUNTIME_LIST_SLOT,
     SOL_WASM_RUNTIME_LIST_OWN,
@@ -78,9 +79,10 @@ typedef struct {
     /* The helpers of a map type (see SolWasmMapHelper): wanted, and defined. */
     bool map_requested;
     bool map_defined;
-    /* Whether a value of the type can hold a list or a map: 0 while unknown,
-       1 while being decided, 2 for no and 3 for yes. */
-    unsigned char holds_collection;
+    /* Whether a value of the type can hold a list or a map, and whether it
+       can hold a text: 0 while unknown, 1 while being decided, 2 for no and
+       3 for yes. Indexed by SolWasmHeld. */
+    unsigned char holds[2];
 } SolWasmType;
 
 /* What the type parameters in scope stand for. */
@@ -186,6 +188,8 @@ typedef struct {
     bool render_used;
     /* Some emitted code hands out owner tokens. */
     bool owner_used;
+    /* Some emitted code appends to a text in place. */
+    bool spare_used;
 } SolWasmEmitter;
 
 /* A growable list of expressions, used to build blocks. */
@@ -227,6 +231,10 @@ typedef struct {
     /* Wasm local holding the owner token of each Sol local that can write a
        list or map in place, or SOL_WASM_NO_LOCAL; indexed by SolIrLocalId. */
     BinaryenIndex *token_slots;
+    /* Wasm local holding, for each Sol local that can append to a text in
+       place, the address its text may grow to (0 or 1: it may not), or
+       SOL_WASM_NO_LOCAL; indexed by SolIrLocalId. */
+    BinaryenIndex *spare_slots;
     /* Wasm local of each `old(...)` snapshot; indexed by SolIrSnapshotId. */
     BinaryenIndex *snapshot_slots;
     /* Local holding what `result` names inside the ensures clause being lowered. */
@@ -257,8 +265,9 @@ typedef struct {
        give up the lists and maps it owns. Taken by that operand. */
     bool lend;
     /* For the call whose arguments are about to be lowered: whether it only
-       looks at what it takes by value; see call_lends. */
-    bool call_lends;
+       looks at the lists and maps, and at the texts, it takes by value; see
+       call_lends. Indexed by SolWasmHeld. */
+    bool call_lends[2];
     /* The body branches to SOL_WASM_FAILED_LABEL somewhere. */
     bool fails;
     /* A `fails` guard branches to SOL_WASM_GUARDED_LABEL. */
@@ -283,6 +292,8 @@ enum {
 };
 /* Source of owner tokens: the last one handed out. */
 #define SOL_WASM_GLOBAL_OWNER "sol.owner"
+/* Second result of sol:text_append: the address the text may grow to. */
+#define SOL_WASM_GLOBAL_SPARE "sol.text.spare"
 
 #define SOL_WASM_NO_LOCAL UINT32_MAX
 #define SOL_WASM_STATIC_BASE 8u
@@ -412,9 +423,14 @@ SolWasmTypeEnv sol_wasm_nominal_env(const SolWasmEmitter *emitter, SolWasmTypeId
 /* Whether the type is the standard prelude's List, or its Map. */
 bool sol_wasm_type_is_list(const SolWasmEmitter *emitter, SolWasmTypeId type);
 bool sol_wasm_type_is_map(const SolWasmEmitter *emitter, SolWasmTypeId type);
-/* Whether a value of the type is, or holds somewhere inside it, a list or a
-   map: the only heap objects that are ever written in place. */
-bool sol_wasm_type_holds_collection(SolWasmEmitter *emitter, SolWasmTypeId type);
+/* The heap objects that are ever written in place: lists and maps, by the
+   variable that owns them, and a text a variable is appending to. */
+typedef enum {
+    SOL_WASM_HELD_COLLECTION,
+    SOL_WASM_HELD_TEXT,
+} SolWasmHeld;
+/* Whether a value of the type is, or holds somewhere inside it, one of those. */
+bool sol_wasm_type_holds(SolWasmEmitter *emitter, SolWasmTypeId type, SolWasmHeld held);
 /* `left == right` for two values of the type, as a Wasm condition (i32). */
 SolWasmExpr sol_wasm_equal(SolWasmEmitter *emitter, SolWasmTypeId type,
     SolWasmExpr left, SolWasmExpr right, SolSpan span);

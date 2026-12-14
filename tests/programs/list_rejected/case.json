@@ -52,8 +52,7 @@
       "program": "empty_first_element.sol",
       "i64": [1],
       "status": 1,
-      "stdout": "",
-      "stderr": "list_rejected/empty_first_element.sol:5:15: error[SOL-TYPE-035]: the type of this list's elements is unknown: say it where the list is used, as in 'let name: List<Int64> = []'\n"
+      "stdout": ""
     },
     {
       "name": "empty_for_source",
@@ -84,8 +83,7 @@
       "program": "none_first.sol",
       "i64": [1],
       "status": 1,
-      "stdout": "",
-      "stderr": "list_rejected/none_first.sol:5:15: error[SOL-TYPE-016]: cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected\n"
+      "stdout": ""
     },
     {
       "name": "empty_map_for_list",

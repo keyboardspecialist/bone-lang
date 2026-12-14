@@ -29,6 +29,9 @@ typedef struct SolInterpreterValue SolInterpreterValue;
 typedef struct {
     char *bytes;
     size_t length;
+    /* Bytes allocated, when the text was given room to grow where it is;
+       0 when the allocation holds exactly the text and its terminator. */
+    size_t capacity;
 } SolInterpreterText;
 
 typedef struct {

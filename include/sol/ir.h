@@ -575,6 +575,12 @@ bool sol_ir_type_list_element(const SolIr *ir, SolIrTypeId type, SolIrTypeId *el
 bool sol_ir_type_map_entry(const SolIr *ir, SolIrTypeId type, SolIrTypeId *key,
     SolIrTypeId *value);
 
+/* Whether evaluating the expression can change what the local holds: it can
+   run an assignment to a place in the local, or pass one as `inout`. Static,
+   and errs toward yes. */
+bool sol_ir_expression_assigns(const SolIr *ir, SolIrExpressionId expression,
+    SolIrLocalId local);
+
 void sol_ir_init(SolIr *ir);
 void sol_ir_free(SolIr *ir);
 bool sol_ir_lower(

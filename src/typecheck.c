@@ -6095,6 +6095,18 @@ static SolType sol_type_block(SolTypeChecker *checker, const SolExpr *block) {
                 SOL_LOCAL_BINDING,
                 statement_id
             );
+            /* A generic function has no one type to be a value of. */
+            if (value.kind == SOL_TYPE_FUNCTION
+                && value.definition < checker->syntax->item_count
+                && (sol_type_parameter_count(checker, value.definition) != 0
+                    || checker->syntax->items[value.definition].first_effect_parameter
+                        != SOL_AST_NONE)) {
+                sol_type_error(checker, "SOL-TYPE-020",
+                    checker->syntax->expressions[initializer].span,
+                    "a generic function is not a value: call it, or wrap the call in "
+                    "a function with concrete types");
+                value = (SolType){.kind = SOL_TYPE_ERROR};
+            }
             /* A `var` initialized with a named function holds any function of
                that signature, so that another one can be assigned to it. */
             if (local != SOL_AST_NONE && (statement->kind == SOL_STATEMENT_VAR
@@ -9392,6 +9404,22 @@ static SolType sol_type_collection(SolTypeChecker *checker, const SolExpr *expre
     bool valid = true;
     size_t position = 0;
     size_t traversed = 0;
+    /* Without an expected type, the first element whose own type does not
+       depend on context fixes it, so `[[], [1]]` is a list of lists of Int64
+       as `[[1], []]` is. Elements are still evaluated in written order. */
+    for (SolArgumentId element = expression->as.collection.first_element;
+        !expected && element != SOL_AST_NONE && element < checker->syntax->argument_count
+            && traversed++ < checker->syntax->argument_count;
+        element = checker->syntax->arguments[element].next, ++position) {
+        SolExprId value = checker->syntax->arguments[element].value;
+        SolType *part = &parts[position % part_count];
+        if (part->kind != SOL_TYPE_UNKNOWN
+            || sol_type_expression_needs_context(checker, value, 0)) continue;
+        SolType actual = sol_type_expression(checker, value);
+        if (actual.kind != SOL_TYPE_ERROR && actual.kind != SOL_TYPE_NEVER) *part = actual;
+    }
+    position = 0;
+    traversed = 0;
     for (SolArgumentId element = expression->as.collection.first_element;
         element != SOL_AST_NONE && element < checker->syntax->argument_count
             && traversed++ < checker->syntax->argument_count;

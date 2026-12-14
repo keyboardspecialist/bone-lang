@@ -1,0 +1,26 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "empty",
+      "i64": [0],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-KEY-NOT-FOUND] map_large_build_and_update/main.sol:64:52: the map has no entry for this key\n"
+    },
+    {
+      "name": "small",
+      "i64": [80],
+      "status": 0,
+      "stdout": "5079\n",
+      "stderr": ""
+    },
+    {
+      "name": "four_thousand",
+      "i64": [4000],
+      "status": 0,
+      "stdout": "465251\n",
+      "stderr": ""
+    }
+  ]
+}

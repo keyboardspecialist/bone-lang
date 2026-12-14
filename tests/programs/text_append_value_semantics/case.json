@@ -1,0 +1,10 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "run",
+      "status": 0,
+      "stderr": ""
+    }
+  ]
+}
