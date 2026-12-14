@@ -211,3 +211,19 @@ Recorded before any subject run.
 5. **Token counts.** "Context net of the first request" is measured as the
    context of the run's last request plus its output, less the context of its
    first request, read from each agent's transcript.
+
+6. **An answer the harness refused to write** (decided after the first 41
+   runs had finished, when one was found; before any scoring). The agent
+   runner refuses to overwrite a file the agent has not opened with its
+   file-reading tool, and a subject that had read `answer.json` another way
+   and reported done in the same step left the template untouched. Where
+   `answer.json` holds no decision and the transcript holds the complete
+   answer the subject tried to write, that answer is scored, in both arms,
+   and the run is listed in the results. A run with no decision anywhere
+   counts as wrong. No run is repeated for this.
+
+7. **What subjects are given besides their directory.** The agent runner
+   puts this repository's `AGENTS.md` and its git status at the start of
+   the session (branch, recent commit subjects, untracked paths) into every
+   agent's context. Neither holds a verdict, and both arms get the same, but
+   subjects can tell that they are part of an experiment on `sol diff`.
