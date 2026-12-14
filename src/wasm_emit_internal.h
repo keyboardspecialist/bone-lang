@@ -38,6 +38,13 @@ typedef enum {
     SOL_WASM_RUNTIME_RENDER_QUOTED,
     SOL_WASM_RUNTIME_RENDER_DIGITS,
     SOL_WASM_RUNTIME_RENDER_INT,
+    /* Text and collections; defined in wasm_emit_data.c. */
+    SOL_WASM_RUNTIME_COPY_BYTES,
+    SOL_WASM_RUNTIME_TEXT_CONCAT,
+    SOL_WASM_RUNTIME_TEXT_COMPARE,
+    SOL_WASM_RUNTIME_TEXT_LENGTH,
+    SOL_WASM_RUNTIME_INT_TO_TEXT,
+    SOL_WASM_RUNTIME_TEXT_TO_INT,
     SOL_WASM_RUNTIME_COUNT,
 } SolWasmRuntime;
 
@@ -158,6 +165,7 @@ typedef struct {
     size_t handler_nesting;
 
     bool runtime_used[SOL_WASM_RUNTIME_COUNT];
+    bool runtime_defined[SOL_WASM_RUNTIME_COUNT];
     /* Largest frame, in i64 slots, of any function emitted so far. */
     size_t frame_slots;
     /* Some emitted code raises, checks for or handles a failure. */
@@ -313,6 +321,17 @@ SolWasmExpr sol_wasm_fail_at(SolWasmEmitter *emitter, SolInterpreterCode code,
 /* With both the span and the message (a Text) computed at run time. */
 SolWasmExpr sol_wasm_fail_at_text(SolWasmEmitter *emitter, SolInterpreterCode code,
     SolWasmExpr start, SolWasmExpr end, SolWasmExpr message);
+
+/* wasm_emit_data.c */
+/* The name of a text or collection routine. */
+const char *sol_wasm_data_runtime_name(SolWasmRuntime routine);
+/* Defines one text or collection routine; it may mark others as used. */
+void sol_wasm_define_data_runtime(SolWasmEmitter *emitter, SolWasmRuntime routine);
+/* `left op right` for two texts: `+`, or one of the ordering operators. */
+SolWasmExpr sol_wasm_text_binary(SolWasmEmitter *emitter, SolTokenKind operator_kind,
+    SolWasmExpr left, SolWasmExpr right);
+/* The body of an intrinsic function, applied to the function's parameters. */
+SolWasmExpr sol_wasm_lower_intrinsic(SolWasmFunction *function);
 
 /* wasm_emit_types.c */
 /* The concrete type an IR type denotes under env (NULL: no parameters in scope). */

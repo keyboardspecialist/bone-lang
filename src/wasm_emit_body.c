@@ -99,6 +99,12 @@ static SolWasmTypeId concrete(SolWasmFunction *function, SolIrTypeId type, SolSp
     return sol_wasm_type(function->emitter, &function->env, type, span);
 }
 
+static bool is_text(SolWasmFunction *function, SolIrTypeId type, SolSpan span) {
+    /* Interning may move the type table, so the id comes first. */
+    SolWasmTypeId id = concrete(function, type, span);
+    return function->emitter->types[id].kind == SOL_IR_TYPE_TEXT;
+}
+
 /* Heap values */
 
 /* `[slot 0][slot 1]...`: a fresh object holding the given values, in order. */
@@ -186,7 +192,7 @@ static bool comparison_op(SolTokenKind operator_kind, BinaryenOp *op) {
 
 /* Places */
 
-/* The slot a projection selects in its base object, or SIZE_MAX if unsupported. */
+/* The slot a field or tuple projection selects in its base object, or SIZE_MAX. */
 static size_t projection_slot(SolWasmFunction *function, const SolIrProjection *projection) {
     const SolIr *ir = function->emitter->ir;
     if (projection->kind == SOL_IR_PROJECTION_TUPLE_FIELD) return projection->ordinal;
@@ -194,7 +200,7 @@ static size_t projection_slot(SolWasmFunction *function, const SolIrProjection *
         return projection->field
             - ir->definitions[ir->fields[projection->field].owner].fields.offset;
     }
-    (void)unsupported(function, projection->span, "index and dereference projections");
+    (void)unsupported(function, projection->span, "this projection");
     return SIZE_MAX;
 }
 
@@ -205,8 +211,11 @@ static SolWasmExpr read_place(SolWasmFunction *function, const SolIrPlace *place
         ? get(function, local_slot(function, place->local))
         : lower_expression(function, place->temporary);
     for (size_t index = 0; index < place->projections.count; ++index) {
-        size_t slot = projection_slot(function,
-            &ir->projections[place->projections.offset + index]);
+        const SolIrProjection *projection
+            = &ir->projections[place->projections.offset + index];
+        /* A distinct or refined value is its underlying value. */
+        if (projection->kind == SOL_IR_PROJECTION_VALUE) continue;
+        size_t slot = projection_slot(function, projection);
         if (slot != SIZE_MAX) value = load(function, value, slot);
     }
     return value;
@@ -304,6 +313,11 @@ static SolWasmExpr lower_binary(SolWasmFunction *function, const SolIrExpression
     }
     if (operator_kind == SOL_TOKEN_PIPE_PIPE) {
         return BinaryenIf(module, truthy(function, left), constant(function, 1), right);
+    }
+    if (operator_kind != SOL_TOKEN_EQUAL_EQUAL && operator_kind != SOL_TOKEN_BANG_EQUAL
+        && is_text(function, ir->expressions[expression->as.binary.left].type,
+            expression->span)) {
+        return sol_wasm_text_binary(function->emitter, operator_kind, left, right);
     }
     SolWasmRuntime routine;
     if (arithmetic_routine(operator_kind, &routine)) {
@@ -565,7 +579,8 @@ static SolWasmExpr lower_function_call(SolWasmFunction *function,
         return sol_wasm_internal_error(function->emitter,
             "a generic call does not supply every type argument");
     }
-    if (callee->body == SOL_IR_NONE) {
+    if (callee->body == SOL_IR_NONE
+        && ir->definitions[callee->owner].intrinsic == SOL_INTRINSIC_NONE) {
         return unsupported(function, expression->span, "a call to a bodyless callable");
     }
     CallArguments arguments;
@@ -859,9 +874,15 @@ static SolWasmExpr check_predicate(SolWasmFunction *function,
         NULL);
 }
 
+static void raise_failure(SolWasmFunction *function, SolWasmExprList *list,
+    SolIrExpressionId error, SolSpan span);
+
 /*
  * A distinct or refined value is its underlying value. Constructing a refined
- * one first checks the type's predicate with `self` bound to that value.
+ * one first checks the type's predicate with `self` bound to that value. A
+ * predicate that does not hold is a defect, unless the construction is marked
+ * with `try` and the type names an error: then it fails with that error, as a
+ * call whose guard held does.
  */
 static SolWasmExpr lower_distinct_constructor(SolWasmFunction *function,
     const SolIrExpression *expression) {
@@ -885,10 +906,23 @@ static SolWasmExpr lower_distinct_constructor(SolWasmFunction *function,
         concrete(function, expression->type, expression->span));
     function->refinement_self = self;
     for (size_t index = 0; index < ir->obligation_count; ++index) {
-        if (!refinement_owned(&ir->obligations[index], definition)) continue;
-        push(function, &list, check_predicate(function, &ir->obligations[index],
-            SOL_INTERPRETER_REFINEMENT_VIOLATION,
-            "refined type predicate was not satisfied"));
+        const SolIrObligation *obligation = &ir->obligations[index];
+        if (!refinement_owned(obligation, definition)) continue;
+        if (!function->call_may_fail || obligation->error == SOL_IR_NONE) {
+            push(function, &list, check_predicate(function, obligation,
+                SOL_INTERPRETER_REFINEMENT_VIOLATION,
+                "refined type predicate was not satisfied"));
+            continue;
+        }
+        SolWasmExpr holds = truthy(function,
+            lower_expression(function, obligation->predicate));
+        SolWasmExprList raised = {0};
+        raise_failure(function, &raised, obligation->error, obligation->span);
+        push(function, &raised, function->call_failure_label != NULL
+            ? BinaryenBreak(module_of(function), function->call_failure_label, NULL, NULL)
+            : leave_failed(function));
+        push(function, &list, BinaryenIf(module_of(function), negated(function, holds),
+            sequence(function, &raised, BinaryenTypeUnreachable()), NULL));
     }
     function->refinement_self = outer_self;
     function->env = outer_env;
@@ -1240,8 +1274,12 @@ static SolWasmExpr lower_assignment(SolWasmFunction *function,
     }
     /* The target is read before the right-hand side runs. */
     SolWasmExpr current = read_place(function, place);
-    return assign_place(function, place, checked_binary(function, routine, current,
-        lower_expression(function, statement->expression), statement->span),
+    SolWasmExpr value = lower_expression(function, statement->expression);
+    return assign_place(function, place,
+        is_text(function, target->type, statement->span)
+            ? sol_wasm_text_binary(function->emitter, statement->operator_kind,
+                current, value)
+            : checked_binary(function, routine, current, value, statement->span),
         statement->span);
 }
 
@@ -1635,7 +1673,10 @@ SolWasmExpr sol_wasm_lower_function(SolWasmFunction *function) {
     lower_preconditions(function, &list, true);
 
     BinaryenIndex result = new_local(function);
-    SolWasmExpr body = lower_expression(function, callable->body);
+    /* An intrinsic's body is the compiler's; everything around it is not. */
+    SolWasmExpr body = callable->body == SOL_IR_NONE
+        ? sol_wasm_lower_intrinsic(function)
+        : lower_expression(function, callable->body);
     push(function, &list, set(function, result,
         BinaryenBlock(module, SOL_WASM_RETURN_LABEL, &body, 1, I64)));
 

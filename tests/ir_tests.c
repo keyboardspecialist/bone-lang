@@ -1838,7 +1838,7 @@ static void test_place_representation_and_validation(void) {
     SolIrExpressionId temporary_if = SOL_IR_NONE;
     bool generic_path = false;
     bool root_kinds[SOL_IR_PLACE_ROOT_TEMPORARY + 1] = {false};
-    bool projection_kinds[SOL_IR_PROJECTION_DEREFERENCE + 1] = {false};
+    bool projection_kinds[SOL_IR_PROJECTION_VALUE + 1] = {false};
     for (size_t index = 0; index < compilation.ir.expression_count; ++index) {
         SolIrExpression *expression = &compilation.ir.expressions[index];
         if (expression->kind != SOL_IR_EXPR_PLACE) continue;
@@ -1852,8 +1852,8 @@ static void test_place_representation_and_validation(void) {
         for (size_t projection = 0; projection < place->projections.count; ++projection) {
             SolIrProjectionKind kind = compilation.ir.projections[
                 place->projections.offset + projection].kind;
-            CHECK((int)kind >= 0 && kind <= SOL_IR_PROJECTION_DEREFERENCE);
-            if ((int)kind >= 0 && kind <= SOL_IR_PROJECTION_DEREFERENCE) {
+            CHECK((int)kind >= 0 && kind <= SOL_IR_PROJECTION_VALUE);
+            if ((int)kind >= 0 && kind <= SOL_IR_PROJECTION_VALUE) {
                 projection_kinds[kind] = true;
             }
         }
@@ -1893,7 +1893,7 @@ static void test_place_representation_and_validation(void) {
     CHECK(root_kinds[SOL_IR_PLACE_ROOT_TEMPORARY]);
     CHECK(projection_kinds[SOL_IR_PROJECTION_FIELD]);
     CHECK(!projection_kinds[SOL_IR_PROJECTION_INDEX]);
-    CHECK(!projection_kinds[SOL_IR_PROJECTION_DEREFERENCE]);
+    CHECK(!projection_kinds[SOL_IR_PROJECTION_VALUE]);
     if (nested_local != SOL_IR_NONE) {
         const SolIrPlace *place = &compilation.ir.places[
             compilation.ir.expressions[nested_local].as.place];
@@ -2086,7 +2086,7 @@ static void test_place_representation_and_validation(void) {
         projection->index = 0;
         CHECK(validate_rejected(&compilation.ir));
         *projection = saved;
-        projection->kind = SOL_IR_PROJECTION_DEREFERENCE;
+        projection->kind = SOL_IR_PROJECTION_VALUE;
         projection->field = SOL_IR_NONE;
         CHECK(validate_rejected(&compilation.ir));
         *projection = saved;

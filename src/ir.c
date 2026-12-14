@@ -1356,6 +1356,13 @@ static bool sol_ir_lower_declarations(SolIrLowerer *lowerer) {
                 lowerer, lowerer->types->representations[index].representation
             );
         }
+        if (source->intrinsic.end > source->intrinsic.start + 1) {
+            definition->intrinsic = sol_intrinsic_named(
+                lowerer->source->text + source->intrinsic.start + 1,
+                source->intrinsic.end - source->intrinsic.start - 2);
+            /* The type checker rejected a name that selects nothing. */
+            if (definition->intrinsic == SOL_INTRINSIC_NONE) return false;
+        }
         if (source->kind == SOL_ITEM_IMPLEMENTATION) {
             SolResolution trait = lowerer->hir->trait_resolutions[index];
             if (trait.kind != SOL_RESOLUTION_DEFINITION
@@ -2153,7 +2160,8 @@ static bool sol_ir_lower_expressions(SolIrLowerer *lowerer) {
                 {
                 SolCapabilityMemberId bound_member = sol_ir_bound_member(lowerer, source);
                 if (lowerer->types->field_resolutions[id] != SOL_AST_NONE
-                    || lowerer->types->tuple_projections[id] != SOL_AST_NONE) {
+                    || lowerer->types->tuple_projections[id] != SOL_AST_NONE
+                    || lowerer->types->value_projections[id]) {
                     size_t chain_count = 0;
                     SolExprId current = id;
                     SolExprId *chain = lowerer->syntax->expression_count == 0 ? NULL
@@ -2163,7 +2171,8 @@ static bool sol_ir_lower_expressions(SolIrLowerer *lowerer) {
                     while (current < lowerer->syntax->expression_count
                         && lowerer->syntax->expressions[current].kind == SOL_EXPR_FIELD
                         && (lowerer->types->field_resolutions[current] != SOL_AST_NONE
-                            || lowerer->types->tuple_projections[current] != SOL_AST_NONE)) {
+                            || lowerer->types->tuple_projections[current] != SOL_AST_NONE
+                            || lowerer->types->value_projections[current])) {
                         if (chain_count >= lowerer->syntax->expression_count) {
                             free(chain);
                             return false;
@@ -2202,14 +2211,17 @@ static bool sol_ir_lower_expressions(SolIrLowerer *lowerer) {
                         SolIrTypeId type = sol_ir_type(lowerer,
                             lowerer->types->expressions[field_expression]);
                         bool tuple = ordinal != SOL_AST_NONE;
-                        if ((!tuple && field >= lowerer->syntax->field_count)
-                            || (tuple && field != SOL_AST_NONE)
+                        bool underlying
+                            = lowerer->types->value_projections[field_expression];
+                        if ((!tuple && !underlying && field >= lowerer->syntax->field_count)
+                            || ((tuple || underlying) && field != SOL_AST_NONE)
                             || type == SOL_IR_NONE
                             || !sol_ir_append_projection(lowerer, (SolIrProjection){
-                                .kind = tuple ? SOL_IR_PROJECTION_TUPLE_FIELD
+                                .kind = underlying ? SOL_IR_PROJECTION_VALUE
+                                    : tuple ? SOL_IR_PROJECTION_TUPLE_FIELD
                                     : SOL_IR_PROJECTION_FIELD,
                                 .type = type,
-                                .field = field,
+                                .field = underlying ? SOL_IR_NONE : field,
                                 .ordinal = tuple ? ordinal : SOL_IR_NONE,
                                 .index = SOL_IR_NONE,
                                 .span = lowerer->syntax->expressions[field_expression].span,
@@ -2637,7 +2649,10 @@ static bool sol_ir_lower_contracts(SolIrLowerer *lowerer) {
         const SolObligation *source = &lowerer->contracts->obligations[index];
         SolIrObligation *output = &lowerer->ir->obligations[index];
         bool fails = source->kind == SOL_CONTRACT_FAILS;
-        bool guard = fails && source->error != SOL_AST_NONE;
+        /* A line that names an error: a `fails` guard, or the predicate of a
+           refined type with the error `try Type(value)` fails with. */
+        bool guard = source->error != SOL_AST_NONE
+            && (fails || source->owner_kind == SOL_CONTRACT_OWNER_TYPE);
         if (source->id != (SolObligationId)index
             || (source->predicate >= lowerer->syntax->expression_count
                 && !(fails && !guard && source->predicate == SOL_AST_NONE))
@@ -3171,16 +3186,18 @@ static bool sol_ir_type_is_capability(const SolIr *ir, SolIrTypeId type_id) {
 }
 
 /*
- * Whether values of a type can hold a capability or a function. Type
- * parameters stand for data, so a generic type is judged by its declared
- * fields alone; `active` holds the definitions being examined.
+ * Whether values of a type can hold a capability. A function value that is
+ * not a bound operation is data, and a bound operation is tracked by its
+ * roots, not by its type. Type parameters stand for data, so a generic type
+ * is judged by its declared fields alone; `active` holds the definitions
+ * being examined.
  */
 static bool sol_ir_type_may_carry_authority_inner(
     const SolIr *ir, SolIrTypeId type_id, SolIrDefinitionId *active, size_t depth
 ) {
     if (type_id >= ir->type_count || depth >= 64) return true;
     const SolIrType *type = &ir->types[type_id];
-    if (type->kind == SOL_IR_TYPE_FUNCTION || type->kind == SOL_IR_TYPE_SELF) return true;
+    if (type->kind == SOL_IR_TYPE_SELF) return true;
     if (type->kind == SOL_IR_TYPE_TUPLE) {
         for (size_t index = 0; index < type->argument_count; ++index) {
             if (sol_ir_type_may_carry_authority_inner(ir,
@@ -3221,6 +3238,11 @@ static bool sol_ir_type_may_carry_authority_inner(
 static bool sol_ir_type_may_carry_authority(const SolIr *ir, SolIrTypeId type_id) {
     SolIrDefinitionId active[64];
     return sol_ir_type_may_carry_authority_inner(ir, type_id, active, 0);
+}
+
+/* Whether `+` joins two values of the type rather than adding them. */
+static bool sol_ir_type_joinable(const SolIr *ir, SolIrTypeId type_id) {
+    return sol_ir_type_is(ir, type_id, SOL_IR_TYPE_TEXT);
 }
 
 static bool sol_ir_roots_equal(const SolIr *ir, SolIrSlice left, SolIrSlice right) {
@@ -3306,7 +3328,7 @@ static bool sol_ir_place_types_valid(
         const SolIrProjection *projection
             = &ir->projections[place->projections.offset + index];
         if ((int)projection->kind < 0
-            || projection->kind > SOL_IR_PROJECTION_DEREFERENCE
+            || projection->kind > SOL_IR_PROJECTION_VALUE
             || projection->type >= ir->type_count) return false;
         if (projection->kind == SOL_IR_PROJECTION_TUPLE_FIELD) {
             if (projection->field != SOL_IR_NONE || projection->index != SOL_IR_NONE
@@ -3318,6 +3340,22 @@ static bool sol_ir_place_types_valid(
                     != ir->type_ids[tuple->argument_offset + projection->ordinal]) {
                 return false;
             }
+            current = projection->type;
+            continue;
+        }
+        if (projection->kind == SOL_IR_PROJECTION_VALUE) {
+            if (projection->field != SOL_IR_NONE || projection->index != SOL_IR_NONE
+                || projection->ordinal != SOL_IR_NONE || current >= ir->type_count
+                || ir->types[current].kind != SOL_IR_TYPE_NOMINAL
+                || ir->types[current].definition >= ir->definition_count) return false;
+            const SolIrType *wrapper = &ir->types[current];
+            const SolIrDefinition *wrapped = &ir->definitions[wrapper->definition];
+            if ((wrapped->kind != SOL_IR_DEFINITION_DISTINCT
+                    && wrapped->kind != SOL_IR_DEFINITION_REFINED)
+                || !sol_ir_type_matches_instantiation(ir, projection->type,
+                    wrapped->representation, wrapped->generic_parameters,
+                    (SolIrSlice){wrapper->argument_offset, wrapper->argument_count},
+                    SOL_IR_NONE, 0)) return false;
             current = projection->type;
             continue;
         }
@@ -3510,12 +3548,19 @@ static bool sol_ir_expression_types_valid(
                 return left == right
                     && sol_ir_type_is(ir, expression->type, SOL_IR_TYPE_BOOL);
             }
-            if (!sol_ir_type_is(ir, left, SOL_IR_TYPE_INT64)
-                || !sol_ir_type_is(ir, right, SOL_IR_TYPE_INT64)) return false;
             bool comparison = operator_kind == SOL_TOKEN_LESS
                 || operator_kind == SOL_TOKEN_LESS_EQUAL
                 || operator_kind == SOL_TOKEN_GREATER
                 || operator_kind == SOL_TOKEN_GREATER_EQUAL;
+            /* `+` and the ordering operators also apply to two texts. */
+            if (sol_ir_type_is(ir, left, SOL_IR_TYPE_TEXT)
+                && sol_ir_type_is(ir, right, SOL_IR_TYPE_TEXT)) {
+                return comparison ? sol_ir_type_is(ir, expression->type, SOL_IR_TYPE_BOOL)
+                    : operator_kind == SOL_TOKEN_PLUS
+                        && sol_ir_type_is(ir, expression->type, SOL_IR_TYPE_TEXT);
+            }
+            if (!sol_ir_type_is(ir, left, SOL_IR_TYPE_INT64)
+                || !sol_ir_type_is(ir, right, SOL_IR_TYPE_INT64)) return false;
             return sol_ir_type_is(ir, expression->type,
                 comparison ? SOL_IR_TYPE_BOOL : SOL_IR_TYPE_INT64);
         }
@@ -5607,7 +5652,7 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
     for (size_t index = 0; index < ir->projection_count; ++index) {
         const SolIrProjection *projection = &ir->projections[index];
         if ((int)projection->kind < 0
-            || projection->kind > SOL_IR_PROJECTION_DEREFERENCE
+            || projection->kind > SOL_IR_PROJECTION_VALUE
             || projection->type >= ir->type_count
             || projection->span.start > projection->span.end
             || projection->span.end > ir->source_length) {
@@ -5641,10 +5686,8 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
                 || projection->ordinal != SOL_IR_NONE
                 || projection->index != SOL_IR_NONE) {
                 return sol_ir_error(diagnostics,
-                    "malformed canonical IR dereference projection");
+                    "malformed canonical IR value projection");
             }
-            return sol_ir_error(diagnostics,
-                "dereference projections are not canonical in the current IR");
         }
     }
     for (size_t index = 0; index < ir->place_count; ++index) {
@@ -6282,14 +6325,17 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
                     && value->operation_roots.count == 0
                     && (sol_ir_type_may_carry_authority(ir, target->type)
                         || sol_ir_type_may_carry_authority(ir, value->type)))
-                || (compound && (!sol_ir_type_is(ir, target->type,
-                        SOL_IR_TYPE_INT64)
-                    || (!sol_ir_type_is(ir, value->type, SOL_IR_TYPE_INT64)
-                        && !sol_ir_type_is(ir, value->type, SOL_IR_TYPE_NEVER))))
+                /* Arithmetic on Int64; `+=` also joins what `+` joins. */
+                || (compound && !sol_ir_type_is(ir, target->type, SOL_IR_TYPE_INT64)
+                    && !(statement->operator_kind == SOL_TOKEN_PLUS_EQUAL
+                        && sol_ir_type_joinable(ir, target->type)))
                 || target->kind != SOL_IR_EXPR_PLACE
                 || place == NULL || target->type != place->type
+                /* A named function may be stored where its signature is
+                   the declared type. */
                 || (value->type != target->type
-                    && ir->types[value->type].kind != SOL_IR_TYPE_NEVER)
+                    && !sol_ir_type_assignable(ir, value->type, target->type,
+                        (SolIrSlice){0, 0}, (SolIrSlice){0, 0}, SOL_IR_NONE))
                 || target->capability_roots.count != local->capability_roots.count
                 || target->operation_roots.count != local->operation_roots.count
                 || (place->projections.count != 0
@@ -6584,7 +6630,7 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
            guard, with a condition and an error, or an error pattern. */
         bool fails = obligation->kind == SOL_CONTRACT_FAILS;
         bool requires = obligation->kind == SOL_CONTRACT_REQUIRES || fails;
-        bool guard = fails && obligation->error != SOL_IR_NONE;
+        bool guard = obligation->error != SOL_IR_NONE && (fails || type_owner);
         bool unconditional = fails && !guard;
         if (obligation->id != index
             || (unconditional && obligation->predicate != SOL_IR_NONE)

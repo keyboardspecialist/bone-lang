@@ -26,6 +26,9 @@ typedef struct {
     size_t statement_if;
     SolParserContractContext contract_context;
     bool suppress_record_literal;
+    /* The declaration being parsed is annotated @intrinsic: the compiler
+       supplies its implementation, so a function has no body. */
+    bool intrinsic_declaration;
     bool allocation_failed;
 } SolParser;
 
@@ -3379,6 +3382,8 @@ static bool sol_parser_function(
         if (*body == SOL_AST_NONE) {
             return false;
         }
+    } else if (!member && parser->intrinsic_declaration) {
+        /* The compiler supplies the implementation. */
     } else if (!member || member_has_body) {
         sol_parser_error(
             parser,
@@ -3456,6 +3461,29 @@ static bool sol_parser_type_declaration(
             return false;
         }
         end = parser->tree->expressions[predicate].span.end;
+        /* `fails error`: what `try Type(value)` fails with when the
+           predicate does not hold. */
+        SolExprId error = SOL_AST_NONE;
+        if (sol_parser_match(parser, SOL_TOKEN_FAILS)) {
+            if (sol_parser_is_declaration_start(sol_parser_kind(parser))
+                || sol_parser_kind(parser) == SOL_TOKEN_EOF) {
+                sol_parser_error(
+                    parser,
+                    "SOL-PARSE-011",
+                    sol_parser_current(parser),
+                    "expected the error a failed refinement fails with"
+                );
+                return false;
+            }
+            parser->contract_context = SOL_PARSER_CONTRACT_REQUIRES;
+            error = sol_parser_expression(parser, 1);
+            parser->contract_context = previous_context;
+            if (error == SOL_AST_NONE
+                || parser->tree->expressions[error].kind == SOL_EXPR_ERROR) {
+                return false;
+            }
+            end = parser->tree->expressions[error].span.end;
+        }
         SolContractClauseId clause = sol_parser_add_contract_clause(
             parser,
             (SolContractClause){
@@ -3472,8 +3500,11 @@ static bool sol_parser_type_declaration(
             parser,
             (SolContractCondition){
                 .pattern = SOL_AST_NONE,
-                .error = SOL_AST_NONE,
-                .span = parser->tree->expressions[predicate].span,
+                .error = error,
+                .span = {
+                    .start = parser->tree->expressions[predicate].span.start,
+                    .end = end,
+                },
                 .expression = predicate,
                 .next = SOL_AST_NONE,
                 .owner_clause = clause,
@@ -3503,6 +3534,27 @@ static bool sol_parser_type_declaration(
         return false;
     }
     *whole = (SolSpan){.start = opening.span.start, .end = end};
+    return true;
+}
+
+/* `type Name<T, ...>` under @intrinsic: a type whose values the compiler
+   builds. It has no fields a program can name. */
+static bool sol_parser_intrinsic_type(
+    SolParser *parser,
+    SolSpan *name,
+    SolSpan *whole,
+    SolTypeParameterId *first_type_parameter
+) {
+    SolEffectParameterId unsupported_effect;
+    SolToken opening = sol_parser_advance(parser);
+    SolToken name_token = sol_parser_current(parser);
+    if (!sol_parser_expect(parser, SOL_TOKEN_IDENTIFIER, "expected a type name")) return false;
+    *name = name_token.span;
+    if (!sol_parser_generic_parameters(
+        parser, true, false, first_type_parameter, &unsupported_effect
+    )) return false;
+    SolToken previous = parser->tokens->items[parser->cursor - 1];
+    *whole = (SolSpan){.start = opening.span.start, .end = previous.span.end};
     return true;
 }
 
@@ -3949,6 +4001,7 @@ typedef enum {
     SOL_ANNOTATION_OTHER,
     SOL_ANNOTATION_STABLE,
     SOL_ANNOTATION_ENTRY,
+    SOL_ANNOTATION_INTRINSIC,
 } SolAnnotationKind;
 
 typedef struct {
@@ -3993,7 +4046,9 @@ static SolParsedAnnotation sol_parser_annotation(SolParser *parser) {
     }
     return (SolParsedAnnotation){
         .kind = sol_token_text_equal(parser->source, name, "stable")
-            ? SOL_ANNOTATION_STABLE : SOL_ANNOTATION_OTHER,
+            ? SOL_ANNOTATION_STABLE
+            : sol_token_text_equal(parser->source, name, "intrinsic")
+                ? SOL_ANNOTATION_INTRINSIC : SOL_ANNOTATION_OTHER,
         .argument = argument.span,
         .span = name.span,
     };
@@ -4042,6 +4097,7 @@ static void sol_parser_declaration(SolParser *parser) {
     size_t contract_condition_mark = parser->tree->contract_condition_count;
     size_t start = sol_parser_current(parser).span.start;
     SolSpan stable_identity = {0};
+    SolSpan intrinsic = {0};
     bool is_entrypoint = false;
     while (sol_parser_kind(parser) == SOL_TOKEN_AT) {
         SolParsedAnnotation annotation = sol_parser_annotation(parser);
@@ -4068,8 +4124,21 @@ static void sol_parser_declaration(SolParser *parser) {
                 );
             }
             is_entrypoint = true;
+        } else if (annotation.kind == SOL_ANNOTATION_INTRINSIC) {
+            if (intrinsic.start != intrinsic.end) {
+                sol_diagnostics_add(
+                    parser->diagnostics,
+                    "SOL-PARSE-020",
+                    SOL_SEVERITY_ERROR,
+                    annotation.argument,
+                    "a declaration may have only one @intrinsic annotation"
+                );
+            } else {
+                intrinsic = annotation.argument;
+            }
         }
     }
+    parser->intrinsic_declaration = intrinsic.start != intrinsic.end;
     bool is_public = sol_parser_match(parser, SOL_TOKEN_PUBLIC);
     bool has_modifier = is_public;
     if (!is_public) {
@@ -4101,7 +4170,10 @@ static void sol_parser_declaration(SolParser *parser) {
     SolTraitMethodId first_trait_method = SOL_AST_NONE;
     bool parsed = false;
     SolTokenKind kind = sol_parser_kind(parser);
-    if (kind == SOL_TOKEN_TYPE) {
+    if (kind == SOL_TOKEN_TYPE && parser->intrinsic_declaration) {
+        item_kind = SOL_ITEM_RECORD;
+        parsed = sol_parser_intrinsic_type(parser, &name, &whole, &first_type_parameter);
+    } else if (kind == SOL_TOKEN_TYPE) {
         item_kind = SOL_ITEM_TYPE;
         parsed = sol_parser_type_declaration(
             parser,
@@ -4210,6 +4282,18 @@ static void sol_parser_declaration(SolParser *parser) {
         );
     }
 
+    if (parsed && parser->intrinsic_declaration
+        && item_kind != SOL_ITEM_FUNCTION && kind != SOL_TOKEN_TYPE) {
+        sol_diagnostics_add(
+            parser->diagnostics,
+            "SOL-PARSE-028",
+            SOL_SEVERITY_ERROR,
+            intrinsic,
+            "@intrinsic applies only to a function or to a type the compiler provides"
+        );
+        intrinsic = (SolSpan){0};
+    }
+    parser->intrinsic_declaration = false;
     if (parsed) {
         whole.start = start;
         sol_parser_add_item(parser, (SolSyntaxItem){
@@ -4218,6 +4302,7 @@ static void sol_parser_declaration(SolParser *parser) {
             .name = name,
             .span = whole,
             .stable_identity = stable_identity,
+            .intrinsic = intrinsic,
             .is_public = is_public,
             .is_entrypoint = is_entrypoint,
             .body = body,

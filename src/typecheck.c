@@ -94,6 +94,9 @@ typedef struct {
     /* The call a `try` is being checked for, and that `try`. */
     SolExprId try_call;
     SolExprId try_expression;
+    /* The path being checked as the callee of a call, or SOL_AST_NONE: only
+       there may it name a prelude function declared for several types. */
+    SolExprId callee_path;
     /* What the code being checked is when it must be pure ("a contract
        predicate", "a guard", ...); NULL in ordinary code. */
     const char *pure_context;
@@ -1320,6 +1323,8 @@ void sol_type_table_free(SolTypeTable *table) {
     free(table->field_resolutions);
     free(table->variant_resolutions);
     free(table->tuple_projections);
+    free(table->value_projections);
+    free(table->overloads);
     free(table->pattern_variant_resolutions);
     free(table->pattern_types);
     free(table->pattern_field_resolutions);
@@ -1536,6 +1541,23 @@ const SolCallInstantiation *sol_type_call_instantiation(
         return NULL;
     }
     return &table->call_instantiations[expression];
+}
+
+SolResolution sol_type_path_resolution(
+    const SolHirModule *hir,
+    const SolTypeTable *table,
+    SolExprId expression
+) {
+    if (hir == NULL || expression >= hir->resolution_count) {
+        return (SolResolution){.kind = SOL_RESOLUTION_ERROR};
+    }
+    SolResolution resolution = hir->resolutions[expression];
+    if (table != NULL && expression < table->overload_count
+        && table->overloads[expression] != SOL_AST_NONE
+        && resolution.kind == SOL_RESOLUTION_DEFINITION) {
+        resolution.target = table->overloads[expression];
+    }
+    return resolution;
 }
 
 const SolMethodResolution *sol_type_method_resolution(
@@ -2086,6 +2108,13 @@ static SolProvenanceId sol_type_union_provenance(
 static bool sol_type_span_equal(const SolSource *source, SolSpan span, const char *text) {
     size_t length = span.end - span.start;
     return strlen(text) == length
+        && memcmp(source->text + span.start, text, length) == 0;
+}
+
+static bool sol_type_span_text_equal(const SolSource *source, SolSpan span, const char *text) {
+    size_t length = strlen(text);
+    return span.start <= span.end && span.end <= source->length
+        && span.end - span.start == length
         && memcmp(source->text + span.start, text, length) == 0;
 }
 
@@ -3846,6 +3875,14 @@ static bool sol_type_allocate(SolTypeChecker *checker) {
         expression_count,
         sizeof(*checker->types->constructions)
     );
+    checker->types->value_projections = calloc(
+        expression_count == 0 ? 1 : expression_count,
+        sizeof(*checker->types->value_projections)
+    );
+    checker->types->overloads = malloc(
+        (expression_count == 0 ? 1 : expression_count)
+            * sizeof(*checker->types->overloads)
+    );
     checker->types->loop_facts = calloc(
         checker->syntax->statement_count,
         sizeof(*checker->types->loop_facts)
@@ -3865,6 +3902,8 @@ static bool sol_type_allocate(SolTypeChecker *checker) {
                 || checker->types->field_resolutions == NULL
                 || checker->types->variant_resolutions == NULL
                 || checker->types->tuple_projections == NULL
+                || checker->types->value_projections == NULL
+                || checker->types->overloads == NULL
                 || checker->types->constructions == NULL
                 || checker->states == NULL))
         || (checker->syntax->statement_count != 0
@@ -3899,6 +3938,8 @@ static bool sol_type_allocate(SolTypeChecker *checker) {
     checker->types->method_resolution_count = expression_count;
     checker->types->member_resolution_count = expression_count;
     checker->types->tuple_projection_count = expression_count;
+    checker->types->value_projection_count = expression_count;
+    checker->types->overload_count = expression_count;
     checker->types->pattern_resolution_count = checker->syntax->pattern_count;
     checker->types->pattern_child_resolution_count
         = checker->syntax->pattern_binding_count;
@@ -3907,6 +3948,7 @@ static bool sol_type_allocate(SolTypeChecker *checker) {
         checker->types->field_resolutions[index] = SOL_AST_NONE;
         checker->types->variant_resolutions[index] = SOL_AST_NONE;
         checker->types->tuple_projections[index] = SOL_AST_NONE;
+        checker->types->overloads[index] = SOL_AST_NONE;
     }
     for (size_t index = 0; index < checker->syntax->pattern_count; ++index) {
         checker->types->pattern_variant_resolutions[index] = SOL_AST_NONE;
@@ -5160,10 +5202,11 @@ static bool sol_type_assignment_root(SolTypeChecker *checker, SolExprId expressi
 static bool sol_type_projected_assignment_has_authority(
     SolTypeChecker *checker, SolType type
 ) {
-    if (type.kind == SOL_TYPE_SELF || type.kind == SOL_TYPE_CAPABILITY_OPERATION
-        || type.kind == SOL_TYPE_FUNCTION || type.kind == SOL_TYPE_FUNCTION_SIGNATURE) return true;
+    if (type.kind == SOL_TYPE_SELF || type.kind == SOL_TYPE_CAPABILITY_OPERATION) return true;
+    /* A function value that is not a bound operation is data. */
+    if (type.kind == SOL_TYPE_FUNCTION || type.kind == SOL_TYPE_FUNCTION_SIGNATURE) return false;
     SolType expanded[256] = {0};
-    return sol_type_representation_has_capability(checker, type, 0, expanded, false, false);
+    return sol_type_representation_has_capability(checker, type, 0, expanded, false, true);
 }
 
 static SolType sol_type_closed_function_signature(SolTypeChecker *checker,
@@ -5582,11 +5625,24 @@ static void sol_type_value_failure(
  * for a callback parameter whose row is that parameter.
  */
 static void sol_type_call_failure(
-    SolTypeChecker *checker, SolExprId call_id, SolTypeList *known, SolDefList *pending
+    SolTypeChecker *checker, SolExprId call_id, bool tried,
+    SolTypeList *known, SolDefList *pending
 ) {
     const SolExpr *call = &checker->syntax->expressions[call_id];
     SolExprId callee = call->as.call.callee;
     if (callee >= checker->syntax->expression_count) return;
+    /* Constructing a refined type that names an error fails with it under
+       `try`; without `try` a failed predicate is a defect, not a failure. */
+    SolDefId constructed = checker->types->constructions[call_id].definition;
+    if (constructed != SOL_AST_NONE) {
+        if (tried && constructed < checker->types->representation_count
+            && checker->types->representations[constructed].error.kind
+                != SOL_TYPE_UNKNOWN) {
+            sol_type_list_add(checker, known,
+                checker->types->representations[constructed].error, NULL);
+        }
+        return;
+    }
     SolType callee_type = checker->types->expressions[callee];
     const SolMethodResolution *method = &checker->types->method_resolutions[call_id];
     if (method->kind != SOL_METHOD_RESOLUTION_NONE) {
@@ -5739,6 +5795,12 @@ static void sol_type_fail_statement(
             "the enclosing function does not declare this error: add fails<",
             error, "> to its effects");
     }
+}
+
+/* Whether `+` joins two values of the type rather than adding them. */
+static bool sol_type_joinable(const SolTypeChecker *checker, SolType type) {
+    (void)checker;
+    return type.kind == SOL_TYPE_TEXT;
 }
 
 static SolType sol_type_block(SolTypeChecker *checker, const SolExpr *block) {
@@ -5986,12 +6048,16 @@ static SolType sol_type_block(SolTypeChecker *checker, const SolExpr *block) {
                     "assignment target must be a mutable local or inout parameter place");
             }
             bool compound = statement->as.assignment.operator_kind != SOL_TOKEN_EQUAL;
-            SolType expected = compound
+            /* `p op= e` is `p = p op e`: arithmetic on Int64, and for `+=`
+               whatever else `+` joins. */
+            bool joined = statement->as.assignment.operator_kind == SOL_TOKEN_PLUS_EQUAL
+                && sol_type_joinable(checker, target_type);
+            SolType expected = compound && !joined
                 ? (SolType){.kind = SOL_TYPE_INT64} : target_type;
             SolType value = sol_type_expression_expected(checker, value_id, expected);
             bool assignable = valid_target
-                && (!compound || target_type.kind == SOL_TYPE_INT64)
-                && (!compound || value.kind == SOL_TYPE_INT64
+                && (!compound || joined || target_type.kind == SOL_TYPE_INT64)
+                && (!compound || joined || value.kind == SOL_TYPE_INT64
                     || value.kind == SOL_TYPE_NEVER
                     || value.kind == SOL_TYPE_ERROR)
                 && sol_type_assignable(checker, expected, value, value_id);
@@ -6148,7 +6214,7 @@ static SolResolution sol_type_callee_resolution(
         callee = &checker->syntax->expressions[callee_id];
     }
     if (callee->kind == SOL_EXPR_PATH) {
-        return checker->hir->resolutions[callee_id];
+        return sol_type_path_resolution(checker->hir, checker->types, callee_id);
     }
     return (SolResolution){.kind = SOL_RESOLUTION_NOT_APPLICABLE};
 }
@@ -6431,12 +6497,106 @@ static SolType sol_type_declared_constructor_call(
     return result;
 }
 
+/*
+ * Whether another function of the standard prelude shares this one's name.
+ * A call of such a name chooses among them by the type of its first
+ * argument; nothing outside the prelude can be declared this way.
+ */
+static bool sol_type_overloaded(const SolTypeChecker *checker, SolDefId function) {
+    const SolSyntaxTree *syntax = checker->syntax;
+    if (function >= syntax->item_count || syntax->prelude_item_count > syntax->item_count
+        || function < syntax->item_count - syntax->prelude_item_count
+        || syntax->items[function].kind != SOL_ITEM_FUNCTION) return false;
+    for (size_t other = syntax->item_count - syntax->prelude_item_count;
+        other < syntax->item_count; ++other) {
+        if (other != function && syntax->items[other].kind == SOL_ITEM_FUNCTION
+            && sol_type_name_equal(checker->source, syntax->items[other].name,
+                syntax->items[function].name)) return true;
+    }
+    return false;
+}
+
+/* Whether a value of type `actual` can be the first argument of `function`:
+   the two types are the same primitive or instances of the same type. */
+static bool sol_type_overload_accepts(
+    SolTypeChecker *checker, SolDefId function, SolType actual
+) {
+    SolParameterId parameter = checker->syntax->items[function].first_parameter;
+    if (parameter >= checker->syntax->parameter_count) return false;
+    SolType declared = sol_type_from_id(
+        checker, checker->syntax->parameters[parameter].type_id);
+    SolDefId declared_definition = sol_type_nominal_definition(checker, declared);
+    if (declared_definition != SOL_AST_NONE) {
+        return sol_type_nominal_definition(checker, actual) == declared_definition;
+    }
+    return declared.kind == actual.kind && sol_type_equal(declared, actual);
+}
+
+/*
+ * The function a call of an overloaded prelude name means: the one whose
+ * first parameter takes the call's first argument. SOL_AST_NONE, with a
+ * diagnostic, when there is none.
+ */
+static SolDefId sol_type_select_overload(
+    SolTypeChecker *checker, const SolExpr *call, SolDefId named
+) {
+    const SolSyntaxTree *syntax = checker->syntax;
+    SolSpan callee_span = syntax->expressions[call->as.call.callee].span;
+    if (call->as.call.first_argument >= syntax->argument_count) {
+        sol_type_error(checker, "SOL-TYPE-006", call->span,
+            "function call has the wrong number of arguments");
+        return SOL_AST_NONE;
+    }
+    SolType actual = sol_type_expression(
+        checker, syntax->arguments[call->as.call.first_argument].value);
+    if (actual.kind == SOL_TYPE_ERROR || actual.kind == SOL_TYPE_UNKNOWN) {
+        return SOL_AST_NONE;
+    }
+    for (size_t other = syntax->item_count - syntax->prelude_item_count;
+        other < syntax->item_count; ++other) {
+        if (syntax->items[other].kind == SOL_ITEM_FUNCTION
+            && sol_type_name_equal(checker->source, syntax->items[other].name,
+                syntax->items[named].name)
+            && sol_type_overload_accepts(checker, other, actual)) return other;
+    }
+    sol_type_error_named(checker, "SOL-TYPE-034", callee_span,
+        "no function of this name takes a first argument of type ", actual, "");
+    return SOL_AST_NONE;
+}
+
 static SolType sol_type_call(
     SolTypeChecker *checker,
     SolExprId call_id,
     const SolExpr *call
 ) {
+    SolExprId callee_path = call->as.call.callee;
+    while (callee_path < checker->syntax->expression_count
+        && checker->syntax->expressions[callee_path].kind == SOL_EXPR_TYPE_APPLICATION) {
+        callee_path = checker->syntax->expressions[callee_path].as.type_application.base;
+    }
+    SolExprId enclosing_callee = checker->callee_path;
+    checker->callee_path = callee_path;
     SolType callee_type = sol_type_expression(checker, call->as.call.callee);
+    checker->callee_path = enclosing_callee;
+    if (callee_path < checker->hir->resolution_count
+        && checker->syntax->expressions[callee_path].kind == SOL_EXPR_PATH
+        && checker->hir->resolutions[callee_path].kind == SOL_RESOLUTION_DEFINITION
+        && sol_type_overloaded(checker, checker->hir->resolutions[callee_path].target)) {
+        SolDefId selected = sol_type_select_overload(
+            checker, call, checker->hir->resolutions[callee_path].target);
+        if (selected == SOL_AST_NONE) {
+            sol_type_arguments(checker, call->as.call.first_argument);
+            return (SolType){.kind = SOL_TYPE_ERROR};
+        }
+        checker->types->overloads[callee_path] = selected;
+        callee_type = (SolType){.kind = SOL_TYPE_FUNCTION, .definition = selected};
+        checker->types->expressions[callee_path] = callee_type;
+        if (callee_path != call->as.call.callee) {
+            /* Explicit type arguments are those of the chosen function. */
+            checker->states[call->as.call.callee] = 0;
+            callee_type = sol_type_expression(checker, call->as.call.callee);
+        }
+    }
     if (callee_type.kind == SOL_TYPE_TRAIT_METHOD) {
         return sol_type_method_call(checker, call_id, call, callee_type.definition);
     }
@@ -8761,7 +8921,7 @@ static SolType sol_type_try(
     }
     SolTypeList known = {0};
     SolDefList pending = {0};
-    sol_type_call_failure(checker, call_id, &known, &pending);
+    sol_type_call_failure(checker, call_id, true, &known, &pending);
     /* One mistake is reported once: a call into a function whose own errors
        are in doubt is not judged, and passes the doubt on. */
     bool doubted = sol_type_call_doubted(checker, call_id);
@@ -9183,7 +9343,19 @@ static SolType sol_type_expression_contextual(
                 type = checker->types->locals[resolution.target];
             } else if (resolution.kind == SOL_RESOLUTION_DEFINITION
                 && resolution.target < checker->types->definition_count) {
-                type = checker->syntax->items[resolution.target].kind == SOL_ITEM_FUNCTION
+                bool function
+                    = checker->syntax->items[resolution.target].kind == SOL_ITEM_FUNCTION;
+                if (function && expression_id != checker->callee_path
+                    && (sol_type_overloaded(checker, resolution.target)
+                        || checker->syntax->items[resolution.target].body
+                            == SOL_AST_NONE)) {
+                    sol_type_error(checker, "SOL-TYPE-034", expression->span,
+                        "this function of the standard prelude is not a value: "
+                        "it can only be called");
+                    type = (SolType){.kind = SOL_TYPE_ERROR};
+                    break;
+                }
+                type = function
                     ? (SolType){
                         .kind = SOL_TYPE_FUNCTION,
                         .definition = resolution.target,
@@ -9249,6 +9421,11 @@ static SolType sol_type_expression_contextual(
                     : sol_type_expression(checker, expression->as.binary.right);
             }
             bool equal_types = sol_type_equal(left, right);
+            /* `+` also joins two texts, and the ordering operators also
+               compare two texts. */
+            bool textual = (comparison || operator_kind == SOL_TOKEN_PLUS)
+                && left.kind == SOL_TYPE_TEXT && right.kind == SOL_TYPE_TEXT;
+            if (textual) expected = left;
             if ((equality && !equal_types)
                 || (!equality
                     && (!sol_type_equal(left, expected) || !sol_type_equal(right, expected)))) {
@@ -9271,7 +9448,7 @@ static SolType sol_type_expression_contextual(
             }
             type = logical || equality || comparison
                 ? (SolType){.kind = SOL_TYPE_BOOL}
-                : (SolType){.kind = SOL_TYPE_INT64};
+                : textual ? left : (SolType){.kind = SOL_TYPE_INT64};
             break;
         }
         case SOL_EXPR_CALL: {
@@ -9287,7 +9464,7 @@ static SolType sol_type_expression_contextual(
                    doubt. */
                 SolTypeList known = {0};
                 SolDefList pending = {0};
-                sol_type_call_failure(checker, expression_id, &known, &pending);
+                sol_type_call_failure(checker, expression_id, false, &known, &pending);
                 if (known.count != 0 || sol_type_call_doubted(checker, expression_id)) {
                     sol_type_failure_doubted(checker);
                 }
@@ -9451,6 +9628,24 @@ static SolType sol_type_expression_contextual(
                     SolTraitMethodId method = sol_type_resolve_method(
                         checker, base, expression->as.field.name, &trait, &implementation
                     );
+                    /* `.value` reads the underlying value of a distinct or
+                       refined value, unless the type has a trait method of
+                       that name. */
+                    const SolTypeRepresentation *underlying
+                        = method != SOL_AST_NONE || base_definition == SOL_AST_NONE
+                            || base_definition >= checker->syntax->item_count
+                            || checker->syntax->items[base_definition].kind != SOL_ITEM_TYPE
+                            || !sol_type_span_text_equal(checker->source,
+                                expression->as.field.name, "value")
+                        ? NULL : sol_type_representation(checker->types, base_definition);
+                    if (underlying != NULL) {
+                        checker->types->value_projections[expression_id] = true;
+                        type = base.kind == SOL_TYPE_APPLICATION
+                            ? sol_type_member_template(
+                                checker, base, underlying->representation)
+                            : underlying->representation;
+                        break;
+                    }
                     if (method == SOL_AST_NONE) {
                         sol_type_error(checker, "SOL-TYPE-021", expression->span,
                             "no trait method candidate for receiver type");
@@ -9622,6 +9817,29 @@ static void sol_type_fails_guard(
     }
 }
 
+/*
+ * The error a refined type names with `fails`: what `try Type(value)` fails
+ * with when the predicate does not hold. It is pure and may read `self`.
+ */
+static void sol_type_refinement_error(
+    SolTypeChecker *checker, SolDefId definition, const SolContractCondition *condition
+) {
+    checker->pure_context = "the error of a refined type";
+    SolType error = sol_type_expression(checker, condition->error);
+    checker->pure_context = NULL;
+    if (error.kind == SOL_TYPE_ERROR || error.kind == SOL_TYPE_UNKNOWN
+        || error.kind == SOL_TYPE_NEVER
+        || definition >= checker->types->representation_count) return;
+    if (!sol_type_valid_error_type(checker, error)) {
+        sol_type_error(checker, "SOL-FAIL-009",
+            checker->syntax->expressions[condition->error].span,
+            "an error must be a concrete data value that can be copied: "
+            "it cannot hold a function, a capability or a type parameter");
+        return;
+    }
+    checker->types->representations[definition].error = error;
+}
+
 static void sol_type_contracts(
     SolTypeChecker *checker,
     SolContractClauseId clause_id,
@@ -9657,7 +9875,11 @@ static void sol_type_contracts(
                 0,
                 checker->syntax->expression_count * sizeof(*checker->states)
             );
-            if (condition->error != SOL_AST_NONE) sol_type_fails_guard(checker, condition);
+            if (condition->error != SOL_AST_NONE && owner_is_type) {
+                sol_type_refinement_error(checker, clause->owner, condition);
+            } else if (condition->error != SOL_AST_NONE) {
+                sol_type_fails_guard(checker, condition);
+            }
             /* A `fails` line without `when` has no predicate. */
             checker->pure_context = owner_is_type
                 ? "a refinement predicate" : "a contract predicate";
@@ -9991,7 +10213,8 @@ static void sol_type_settle_failures(SolTypeChecker *checker) {
         const SolExpr *call = &syntax->expressions[site->call];
         SolTypeList known = {0};
         SolDefList pending = {0};
-        sol_type_call_failure(checker, site->call, &known, &pending);
+        sol_type_call_failure(checker, site->call,
+            site->try_expression != SOL_AST_NONE, &known, &pending);
         types->expression_errors[site->call]
             = sol_type_store_errors(checker, known.items, known.count);
         const SolExpr *try_expression = site->try_expression == SOL_AST_NONE
@@ -10501,6 +10724,7 @@ bool sol_type_check(
         .negation = SOL_AST_NONE,
         .try_call = SOL_AST_NONE,
         .try_expression = SOL_AST_NONE,
+        .callee_path = SOL_AST_NONE,
     };
     if (types->expressions != NULL || types->error_types != NULL
         || types->function_errors != NULL || types->member_errors != NULL

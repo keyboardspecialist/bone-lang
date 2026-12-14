@@ -824,7 +824,12 @@ static bool sol_structure_clause_list(
                         != entry->span.end) {
                     return false;
                 }
-            } else if (entry->pattern != SOL_AST_NONE || entry->error != SOL_AST_NONE
+            } else if (entry->pattern != SOL_AST_NONE
+                /* Only a refinement predicate names the error it fails with. */
+                || (entry->error != SOL_AST_NONE
+                    && (owner_kind != SOL_CONTRACT_OWNER_TYPE
+                        || !sol_structure_expression(
+                            validator, entry->error, context, 0)))
                 || !sol_structure_expression(
                     validator,
                     entry->expression,
@@ -1083,6 +1088,7 @@ bool sol_syntax_contracts_validate(const SolSource *source, const SolSyntaxTree 
             || !sol_structure_name_valid(&validator, item->name)
             || !sol_structure_span_valid(&validator, item->span)
             || !sol_structure_span_valid(&validator, item->stable_identity)
+            || !sol_structure_span_valid(&validator, item->intrinsic)
             || (item->return_type_id != SOL_AST_NONE
                 && (item->return_type_id >= tree->type_count
                     || !sol_structure_name_valid(&validator, item->return_type)))

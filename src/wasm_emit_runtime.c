@@ -35,7 +35,8 @@ static const char *const runtime_names[SOL_WASM_RUNTIME_COUNT] = {
 
 const char *sol_wasm_runtime(SolWasmEmitter *emitter, SolWasmRuntime routine) {
     emitter->runtime_used[routine] = true;
-    return runtime_names[routine];
+    return runtime_names[routine] != NULL ? runtime_names[routine]
+        : sol_wasm_data_runtime_name(routine);
 }
 
 static SolWasmExpr fail_call(SolWasmEmitter *emitter, SolInterpreterCode code,
@@ -554,8 +555,11 @@ void sol_wasm_define_runtime(SolWasmEmitter *emitter) {
         || emitter->runtime_used[SOL_WASM_RUNTIME_RENDER_QUOTED]) {
         emitter->runtime_used[SOL_WASM_RUNTIME_RENDER_BYTE] = true;
     }
+    /* Defining a routine may mark others as used, so this runs until every
+       used routine is defined. */
     for (int routine = 0; routine < SOL_WASM_RUNTIME_COUNT; ++routine) {
-        if (!emitter->runtime_used[routine]) continue;
+        if (!emitter->runtime_used[routine] || emitter->runtime_defined[routine]) continue;
+        emitter->runtime_defined[routine] = true;
         switch ((SolWasmRuntime)routine) {
             case SOL_WASM_RUNTIME_FAIL: define_fail(emitter); break;
             case SOL_WASM_RUNTIME_ENTER: define_enter(emitter); break;
@@ -578,7 +582,12 @@ void sol_wasm_define_runtime(SolWasmEmitter *emitter) {
             case SOL_WASM_RUNTIME_RENDER_DIGITS: define_render_digits(emitter); break;
             case SOL_WASM_RUNTIME_RENDER_INT: define_render_int(emitter); break;
             case SOL_WASM_RUNTIME_COUNT: break;
+            default:
+                sol_wasm_define_data_runtime(emitter, (SolWasmRuntime)routine);
+                break;
         }
+        /* Start over: an earlier routine may have become used. */
+        routine = -1;
     }
 }
 

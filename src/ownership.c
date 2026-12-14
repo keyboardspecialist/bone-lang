@@ -7,11 +7,13 @@
 
 /*
  * Value semantics: data is copied, so only two things are checked here.
- * Capabilities and function values, and the records, enums and tuples that
- * hold one in a field declared with such a type, are move-only: using one by
- * value moves it out of its local, and the local cannot be used again until
- * it is assigned. And the places passed to one call must not overlap when
- * one of them is `inout`.
+ * Capabilities, and the records, enums and tuples that hold one in a field
+ * declared with such a type, are move-only, and so is a bound capability
+ * operation (`console.write` taken as a value), which carries the authority
+ * of its receiver: using one by value moves it out of its local, and the
+ * local cannot be used again. A function value that is not bound to a
+ * capability is data like any other. And the places passed to one call must
+ * not overlap when one of them is `inout`.
  */
 
 typedef struct OwnershipLoop OwnershipLoop;
@@ -83,9 +85,10 @@ static bool type_move_only(const SolIr *ir, SolIrTypeId id,
         case SOL_IR_TYPE_NEVER:
         case SOL_IR_TYPE_PARAMETER:
         case SOL_IR_TYPE_SELF:
-            return false;
+        /* Whether a function value is a bound operation is a fact about the
+           value, not its type; see value_is_move_only. */
         case SOL_IR_TYPE_FUNCTION:
-            return true;
+            return false;
         case SOL_IR_TYPE_TUPLE:
             if (type->argument_offset > ir->type_id_count
                 || type->argument_count > ir->type_id_count - type->argument_offset) {
@@ -152,8 +155,12 @@ static bool compute_move_only(const SolIr *ir, bool *types) {
     return true;
 }
 
-static bool type_is_move_only(Ownership *analysis, SolIrTypeId id) {
-    return id >= analysis->ir->type_count || analysis->move_only[id];
+/* A value is move-only when its type is, or when it is a bound operation:
+   one whose receiver the compiler tracks. */
+static bool value_is_move_only(Ownership *analysis, const SolIrExpression *expression) {
+    return expression->type >= analysis->ir->type_count
+        || analysis->move_only[expression->type]
+        || expression->operation_roots.count != 0;
 }
 
 static bool analyze_expression_inner(Ownership *analysis, SolIrExpressionId id,
@@ -507,7 +514,7 @@ static bool analyze_arms(Ownership *analysis, const SolIrExpression *expression,
                     valid = ownership_error_code(analysis,
                         analysis->ir->expressions[arm->guard].span,
                         "SOL-OWNERSHIP-005",
-                        "a capability or function value cannot be moved in a guard");
+                        "a capability or bound operation cannot be moved in a guard");
                 }
             }
             branch_reachable = true;
@@ -658,7 +665,7 @@ static bool analyze_expression_inner(Ownership *analysis, SolIrExpressionId id,
             if (moved[local]) return used_after_move(analysis, local, place->root_span);
             /* Moving a field out moves the whole local: there are no partly
                moved values. */
-            bool move = type_is_move_only(analysis, expression->type);
+            bool move = value_is_move_only(analysis, expression);
             analysis->uses[id] = move ? SOL_IR_LOCAL_USE_MOVE : SOL_IR_LOCAL_USE_COPY;
             if (loan_conflicts(analysis, id,
                     move ? SOL_ACCESS_EXCLUSIVE : SOL_ACCESS_SHARED)) {
@@ -668,7 +675,7 @@ static bool analyze_expression_inner(Ownership *analysis, SolIrExpressionId id,
             if (move && analysis->ir->locals[local].access != SOL_ACCESS_OWNED) {
                 return ownership_error_code(analysis, place->root_span,
                     "SOL-OWNERSHIP-004",
-                    "a capability or function value cannot be moved out of a "
+                    "a capability or bound operation cannot be moved out of a "
                     "borrow or inout parameter");
             }
             if (move) moved[local] = true;

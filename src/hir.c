@@ -1813,6 +1813,13 @@ static void sol_resolver_collect_definitions(SolResolver *resolver) {
                 && resolver->syntax->items[previous].kind == SOL_ITEM_TEST;
             bool declarations = item->kind != SOL_ITEM_TEST
                 && resolver->syntax->items[previous].kind != SOL_ITEM_TEST;
+            /* The standard prelude may declare several functions of one
+               name; a call chooses among them by its first argument. */
+            if (declarations && item->kind == SOL_ITEM_FUNCTION
+                && resolver->syntax->items[previous].kind == SOL_ITEM_FUNCTION
+                && resolver->module->item_files[index] == resolver->prelude_scope) {
+                continue;
+            }
             if (sol_resolver_same_module(
                     resolver,
                     resolver->module->item_files[previous],
@@ -1845,6 +1852,16 @@ static void sol_resolver_collect_definitions(SolResolver *resolver) {
             .syntax_item = index,
             .is_entrypoint = item->is_entrypoint,
         };
+        if (item->intrinsic.start != item->intrinsic.end
+            && resolver->module->item_files[index] != resolver->prelude_scope) {
+            sol_diagnostics_add(
+                resolver->diagnostics,
+                "SOL-RESOLVE-014",
+                SOL_SEVERITY_ERROR,
+                item->intrinsic,
+                "@intrinsic is reserved for the standard prelude"
+            );
+        }
         if (item->is_entrypoint) {
             if (item->kind != SOL_ITEM_FUNCTION || !item->is_public
                 || item->body == SOL_AST_NONE
@@ -2408,6 +2425,13 @@ static void sol_resolver_type_declaration(
                 resolver,
                 resolver->syntax->contract_conditions[condition_id].expression
             );
+            /* The error a failed refinement fails with may read `self`. */
+            if (resolver->syntax->contract_conditions[condition_id].error != SOL_AST_NONE) {
+                sol_resolver_expression(
+                    resolver,
+                    resolver->syntax->contract_conditions[condition_id].error
+                );
+            }
             resolver->refinement_self_definition = SOL_AST_NONE;
             condition_id = resolver->syntax->contract_conditions[condition_id].next;
         }

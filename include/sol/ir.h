@@ -2,6 +2,7 @@
 #define SOL_IR_H
 
 #include "sol/contract.h"
+#include "sol/intrinsic.h"
 #include "sol/package.h"
 
 #include <stdbool.h>
@@ -115,6 +116,10 @@ typedef struct {
     SolIrSlice effect_parameters;
     SolIrLocalId capability_source;
     bool is_entrypoint;
+    /* What the compiler supplies for a prelude declaration marked @intrinsic:
+       the body of a function, whose callable then has none, or the values of
+       a type, which is a record without fields. SOL_INTRINSIC_NONE otherwise. */
+    SolIntrinsic intrinsic;
 } SolIrDefinition;
 
 typedef enum {
@@ -198,8 +203,11 @@ typedef enum {
 typedef enum {
     SOL_IR_PROJECTION_FIELD,
     SOL_IR_PROJECTION_TUPLE_FIELD,
+    /* `base[index]`: an element of a list or the value a map holds for a
+       key; `index` is the expression for the index or key. */
     SOL_IR_PROJECTION_INDEX,
-    SOL_IR_PROJECTION_DEREFERENCE,
+    /* `base.value`: the underlying value of a distinct or refined value. */
+    SOL_IR_PROJECTION_VALUE,
 } SolIrProjectionKind;
 
 typedef struct {
@@ -412,7 +420,9 @@ typedef struct {
     /* The error of a `fails` guard line, `<error> when <predicate>`: on
        entry, after `requires`, the guards are tried in order and the first
        whose predicate holds makes the callable fail with its error before
-       the body runs. SOL_IR_NONE for every other line. */
+       the body runs. Also the error a refined type names with `fails`: a
+       construction under `try` whose predicate does not hold fails with it.
+       SOL_IR_NONE for every other line. */
     SolIrExpressionId error;
     /* The whole line: where a guard's failure is located. */
     SolSpan span;
