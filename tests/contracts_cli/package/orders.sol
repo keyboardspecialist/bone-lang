@@ -75,12 +75,20 @@ ensures {
     }
 }
 
+/// Moves a pending order on; any other status is a caller's error.
+public function settle(status: Status) -> Status
+effects { pure }
+requires { status is pending }
+{
+    return Status.settled
+}
+
 function scratch_value(scratch: Scratch) -> Int64 effects { pure } {
     return scratch.value
 }
 
 test "discount never makes a total negative" line_total(Line {
-    order = OrderId(1),
-    quantity = 2,
-    price_cents = 300,
-}, 900) == 0
+        order = OrderId(1),
+        quantity = 2,
+        price_cents = 300,
+    }, 900) == 0

@@ -8716,6 +8716,10 @@ static SolType sol_type_match(SolTypeChecker *checker, const SolExpr *match_expr
                         checker->syntax->patterns[arm->pattern].span,
                         "nested match analysis exceeds the deterministic complexity limit");
                     overflow_reported = true;
+                } else if (!overflow && !useful && match_expression->as.match_expr.is_test) {
+                    /* Only the `_` arm can be unreachable. */
+                    sol_type_error(checker, "SOL-MATCH-001", match_expression->span,
+                        "'is' test always holds: its pattern matches every value");
                 } else if (!overflow && !useful) {
                     sol_type_error(checker, "SOL-MATCH-001",
                         checker->syntax->patterns[arm->pattern].span,

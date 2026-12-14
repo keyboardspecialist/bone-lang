@@ -3349,7 +3349,48 @@ static void test_collection_and_iteration_diagnostics(void) {
 #undef DATA_REJECTS
 }
 
+/* `value is pattern` takes the patterns of `match` but binds no names. */
+static void test_variant_test_diagnostics(void) {
+    const char *prefix =
+        "module variant_test\n"
+        "enum Shape { circle(radius: Int64), empty }\n";
+    char text[512];
+    /* A name in the pattern would be bound. */
+    snprintf(text, sizeof(text), "%s%s", prefix,
+        "function f(shape: Shape) -> Bool { return shape is circle(radius) }\n");
+    check_diagnostic(text, "SOL-PARSE-016", 1, "radius");
+    /* So would a payloadless variant written bare inside another pattern. */
+    snprintf(text, sizeof(text), "%s%s", prefix,
+        "function f(shape: Option<Shape>) -> Bool { return shape is some(empty) }\n");
+    check_diagnostic(text, "SOL-PARSE-016", 1, "empty");
+    /* The pattern must fit the value's type. */
+    snprintf(text, sizeof(text), "%s%s", prefix,
+        "function f(shape: Shape) -> Bool { return shape is some(_) }\n");
+    check_diagnostic(text, "SOL-MATCH-001", 1, "some");
+    snprintf(text, sizeof(text), "%s%s", prefix,
+        "function f(count: Int64) -> Bool { return count is true }\n");
+    check_diagnostic(text, "SOL-MATCH-001", 1, NULL);
+    /* A pattern that matches everything makes a test that always holds. */
+    snprintf(text, sizeof(text), "%s%s", prefix,
+        "function f(shape: Shape) -> Bool { return shape is _ }\n");
+    check_diagnostic(text, "SOL-MATCH-001", 1, "shape is _");
+    /* `is` does not chain with another comparison. */
+    snprintf(text, sizeof(text), "%s%s", prefix,
+        "function f(shape: Shape) -> Bool { return shape is empty is true }\n");
+    check_diagnostic(text, "SOL-PARSE-001", 1, "is");
+    /* The test is a Bool. */
+    snprintf(text, sizeof(text), "%s%s", prefix,
+        "function f(shape: Shape) -> Int64 { return shape is empty }\n");
+    check_diagnostic(text, "SOL-TYPE-004", 1, NULL);
+    snprintf(text, sizeof(text), "%s%s", prefix,
+        "function f(shape: Option<Shape>) -> Bool {\n"
+        "    return !(shape is some(circle(_))) && shape is none\n"
+        "}\n");
+    check_diagnostic(text, "SOL-MATCH-001", 0, NULL);
+}
+
 int main(void) {
+    test_variant_test_diagnostics();
     test_tuple_types_expressions_and_projections();
     test_callable_field_restore_accepted();
     test_type_arguments_must_be_data();

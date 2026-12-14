@@ -327,7 +327,7 @@ A source file is UTF-8 text with the extension `.sol`. It begins with a `module`
 == Lexical rules
 
 - *Identifiers* are ASCII: a letter or `_`, then letters, digits and `_`. Non-ASCII characters are allowed only in text literals and comments. By convention types and capabilities use `UpperCamelCase`; functions, fields, variants, modules and effect names use `snake_case`. The convention is not enforced.
-- *Keywords* are reserved: `module use public private record enum type distinct refined where capability trait implementation for function borrow inout test effects requires ensures fails when pure require panic unreachable fail try recover let var return if else match true false loop while invariant decreases break continue`. The words `result`, `old`, `Self`, `authority` and `derives_from` have special meaning only in the positions described below.
+- *Keywords* are reserved: `module use public private record enum type distinct refined where capability trait implementation for function borrow inout test effects requires ensures fails when is pure require panic unreachable fail try recover let var return if else match true false loop while invariant decreases break continue`. The words `result`, `old`, `Self`, `authority` and `derives_from` have special meaning only in the positions described below.
 - *Contextual words.* `in`, `all`, `any`, `count` and `sum` are not reserved. They are read specially only in the header of a `for` loop (`for x in`) and of a quantifier (`all x in`, `all (k, v) in`, …, @quantifiers); everywhere else they are ordinary identifiers, so a variable may be named `count` or `sum`.
 - *Integer literals* are decimal and may use `_` between digits: `1_000_000`. A literal must fit in `Int64`.
 - *Text literals* are written in double quotes. The escapes are `\n`, `\r`, `\t`, `\\` and `\"`; any other escape is an error. Braces in a text literal are ordinary characters.
@@ -404,6 +404,7 @@ Arguments are positional or named. Named arguments MUST be written in declaratio
     ([`p = e`, `p += e` (`-=`, `*=`, `/=`, `%=`)], [Assignment to a place: a `var` local or `inout` parameter, or a path of fields, tuple elements and indexes rooted in one (@mutation). Compound assignment is checked `Int64` arithmetic; `+=` also appends to a `Text` or a list.]),
     ([`if c { … } else { … }`], [Expression; without `else` it is a statement.]),
     ([`match e { pattern => e … }`], [Exhaustive match (@patterns).]),
+    ([`e is pattern`], [Whether a value matches a pattern, as a `Bool` (@patterns).]),
     ([`while c { … }`, `loop { … }`], [Loops, with optional `invariant` and `decreases` clauses (@loops); `break` and `continue` apply to the innermost loop.]),
     ([`for x in xs { … }`, `for (k, v) in m { … }`, `for i in a .. b { … }`], [A loop over a list, a map or a range, which always ends (@for).]),
     ([`xs[i]`, `m[k]`], [Indexing a list by position or a map by key (@lists, @maps); also a place.]),
@@ -415,7 +416,7 @@ Arguments are positional or named. Named arguments MUST be written in declaratio
   ),
 )
 
-Operators, from loosest to tightest binding: `..`, which only separates the bounds of a range in a `for` loop or a quantifier, so `0 .. length(xs) - 1` needs no parentheses; `||`; `&&`; the comparisons `== != < <= > >=`, which do not chain; `+ -`; `* / %`; unary `!` and `-`; then the postfix forms: calls, field access `.name` and `.0`, and indexing `[e]`. `&&` and `||` evaluate their right operand only when needed. Arithmetic is on `Int64` and is checked: overflow, division by zero and remainder by zero are runtime errors. Every result outside the range of `Int64`, whatever the operator (including `-` of the smallest `Int64` and the smallest `Int64` divided by or taken the remainder of by `-1`), stops with `SOL-RUNTIME-INTEGER-OVERFLOW` and the message `checked Int64 arithmetic overflow`; a zero divisor for `/` or `%` stops with `SOL-RUNTIME-DIVISION-BY-ZERO` and the message `integer division by zero`. `+` also joins two texts (@text) and two lists of one type (@lists). `<`, `<=`, `>` and `>=` apply to `Int64` and `Text`; `==` and `!=` apply to every type with structural equality (@equality).
+Operators, from loosest to tightest binding: `..`, which only separates the bounds of a range in a `for` loop or a quantifier, so `0 .. length(xs) - 1` needs no parentheses; `||`; `&&`; the comparisons `== != < <= > >=` and the variant test `is`, which do not chain (`is` beside another comparison, as in `a is p == b` or `a < b is true`, is `SOL-PARSE-001`; add parentheses); `+ -`; `* / %`; unary `!` and `-`; then the postfix forms: calls, field access `.name` and `.0`, and indexing `[e]`. `&&` and `||` evaluate their right operand only when needed. Arithmetic is on `Int64` and is checked: overflow, division by zero and remainder by zero are runtime errors. Every result outside the range of `Int64`, whatever the operator (including `-` of the smallest `Int64` and the smallest `Int64` divided by or taken the remainder of by `-1`), stops with `SOL-RUNTIME-INTEGER-OVERFLOW` and the message `checked Int64 arithmetic overflow`; a zero divisor for `/` or `%` stops with `SOL-RUNTIME-DIVISION-BY-ZERO` and the message `integer division by zero`. `+` also joins two texts (@text) and two lists of one type (@lists). `<`, `<=`, `>` and `>=` apply to `Int64` and `Text`; `==` and `!=` apply to every type with structural equality (@equality).
 
 == `for` loops <for>
 
@@ -586,7 +587,7 @@ public function origin_circle(radius: Int64) -> Placed effects { pure } {
 }
 ```)
 
-A variant test of the form "this value is that variant" is planned, so that a state precondition is one line instead of a `match`. Its syntax is not settled.
+`shape is circle(_)` tests whether a value is a variant, so that a state precondition is one line instead of a `match`: `requires { order.status is pending }` (@patterns).
 
 == Tuples
 
@@ -725,6 +726,8 @@ Traits are not generic, have no default methods, and each bound names one trait.
 Arms are separated by a newline or a comma; two arms on one line without a comma, `match b { true => false false => true }`, are `SOL-PARSE-001`. A line that begins with `(` continues the arm value before it, so a tuple pattern after an arm value on the line above needs the comma.
 
 An arm may have a guard, `pattern if condition => value`. Guards are pure (@purity) and do not count toward exhaustiveness. A `match` MUST be exhaustive; an arm that can never be reached is an error. A `match` with no arms is allowed on an enum with no variants and has the never type. If a binding inside a pattern has the same name as a variant of the enum it would match, the compiler reports the collision instead of silently binding. The arms of a `recover` block use the same patterns, a bare type name, and `name: Type`, which binds a whole value of the type written (Chapter 7).
+
+*Variant tests.* `e is pattern` is a `Bool`: true when the value of `e` matches the pattern, which is written as at the top of a `match` arm. It is the `match` `match e { pattern => true, _ => false }`: `e` is evaluated once, the pattern is checked against its type the same way, and it works on everything `match` can scrutinize --- enums, `Option`, tuples, records and `Bool`. The pattern binds no names: `_`, `true`, `false` and nested patterns are allowed, as in `shape is circle(_)`, `wrapped is some(empty())` and `flag is some(true)`, and a name that would be bound, such as `radius` in `shape is circle(radius)` or `none` in `value is some(none)`, is `SOL-PARSE-016`; use a `match` to bind. A pattern that matches every value makes a test that always holds, which is `SOL-MATCH-001`. `is` binds like `==`, so `!(shape is empty)` needs its parentheses and `a is p && b is q` does not. Where a `{` would begin a block --- the condition of an `if` or `while`, a `match` value --- a record pattern after `is` is parenthesized, as a record literal is: `if (order is Order { status = pending() }) { … }`. Variant tests are pure and may appear in contracts. Decided with the owner on 2026-12-14.
 
 #listing([Nested patterns and a guard.], ```sol
 module packets
@@ -868,7 +871,7 @@ Parameters, results and the fields of records and enums always have declared typ
   ([Text slicing, searching, splitting, characters, bytes], [Later (Chapter 12)]),
   ([Records, enums, tuples, structural equality], [Implemented]),
   ([Rejecting a record, or an enum with no base case, that contains itself], [Implemented]),
-  ([Variant test], [Planned]),
+  ([Variant test `is`], [Implemented]),
   ([Distinct and refined types; checked construction], [Implemented]),
   ([`.value`; refined `fails` and construction with `try`], [Implemented]),
   ([Generics over data, traits with one bound, static dispatch], [Implemented]),
@@ -2383,6 +2386,7 @@ expression      := literal | NAME | path | block | "(" expression ")"
                  | quantifier
                  | NAME type_args? "{" (field_value ("," field_value)* ","?)? "}"
                  | unary_op expression | expression binary_op expression
+                 | expression "is" pattern
                  | "old" "(" expression ")" | "result"
                  | "try" call ("recover" "{" recover_arm+ "}")?
 call            := expression type_args? "(" (argument ("," argument)* ","?)? ")"
@@ -2404,7 +2408,7 @@ binary_op       := "||" | "&&" | "==" | "!=" | "<" | "<=" | ">" | ">="
                  | "+" | "-" | "*" | "/" | "%"
 ```
 
-Notes. Clauses appear in the order `authority`, `effects`, `requires`, `ensures`, `fails`, each at most once; capability operations and the method declarations of a trait may carry `requires`, `ensures` and `fails`, a capability operation with a body also `decreases`, and an implementation method `ensures`, `fails` and `decreases` but not `requires`. `try` binds to the call alone, so `try f(x) == 5` compares the call's result. The patterns of a `recover` arm or a `fails` line may also be a bare type name. A `fails` line is a `pattern` when it has that shape and no `when`, and otherwise a guard; in a guard the first expression is the error. In a `recover` arm, `NAME ":" type` binds a whole value of that type and `"(" ")"` names the unit type; either, or a bare type name, is the success arm when the type is the call's result type (Chapter 7). `result` is valid only in `ensures`, and `old` only in `ensures`. `in`, `all`, `any`, `count` and `sum` are contextual words: they are read as written above only in the header of a `for` loop or a quantifier and are otherwise identifiers. `..` is valid only in a `source` and binds more loosely than every other operator. The `[` of an index is on the same line as the expression before it; a `[` that begins a line starts a literal. `@intrinsic`, a `type` without `=` and a function without a body are accepted only in the prelude. In an expression, `<…>` is read as type arguments only directly after a name or field and only when it closes before `(`, `.` or `{`; otherwise `<` is a comparison. A payloadless variant inside another pattern is written `name()`. As an expression, `if` requires `else`. A zero-arm `match` is valid only on an enum with no variants. A test's expression is usually a block.
+Notes. Clauses appear in the order `authority`, `effects`, `requires`, `ensures`, `fails`, each at most once; capability operations and the method declarations of a trait may carry `requires`, `ensures` and `fails`, a capability operation with a body also `decreases`, and an implementation method `ensures`, `fails` and `decreases` but not `requires`. `try` binds to the call alone, so `try f(x) == 5` compares the call's result. The patterns of a `recover` arm or a `fails` line may also be a bare type name. A `fails` line is a `pattern` when it has that shape and no `when`, and otherwise a guard; in a guard the first expression is the error. In a `recover` arm, `NAME ":" type` binds a whole value of that type and `"(" ")"` names the unit type; either, or a bare type name, is the success arm when the type is the call's result type (Chapter 7). `result` is valid only in `ensures`, and `old` only in `ensures`. `in`, `all`, `any`, `count` and `sum` are contextual words: they are read as written above only in the header of a `for` loop or a quantifier and are otherwise identifiers. `..` is valid only in a `source` and binds more loosely than every other operator. The `[` of an index is on the same line as the expression before it; a `[` that begins a line starts a literal. `@intrinsic`, a `type` without `=` and a function without a body are accepted only in the prelude. In an expression, `<…>` is read as type arguments only directly after a name or field and only when it closes before `(`, `.` or `{`; otherwise `<` is a comparison. A payloadless variant inside another pattern is written `name()`. The pattern after `is` binds no names, and `is` does not chain with another comparison. As an expression, `if` requires `else`. A zero-arm `match` is valid only on an enum with no variants. A test's expression is usually a block.
 
 = Not part of Sol <not-part>
 

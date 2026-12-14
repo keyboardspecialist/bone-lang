@@ -166,7 +166,7 @@ Programs to read:
 | --- | --- |
 | Values | `Int64`, `Bool`, `Text`, `()`, records, enums, tuples, distinct and refined types (`.value`, `fails E` for a validating `try`); `Option` as an ordinary enum in the prelude |
 | Data | text `+`, `+=`, ordering, `length`, `to_text`, `to_int`; `List<T>` and `Map<K, V>` in the prelude with literals, indexing, `get`, `remove`, `keys`, `length` and value equality, updated in place when that cannot be observed |
-| Control | `if`, `match` with exhaustive nested patterns and guards, `while`, `loop`, `for` over lists, maps and ranges, `panic`, `require … else`, `unreachable` |
+| Control | `if`, `match` with exhaustive nested patterns and guards, variant tests (`shape is circle(_)`), `while`, `loop`, `for` over lists, maps and ranges, `panic`, `require … else`, `unreachable` |
 | Failure | `fails<E>` effects, `fail`, `try`, `recover` with error patterns, whole-error bindings and a success arm, inferred errors for private functions, unhandled-failure reporting |
 | Abstraction | first-order generics over data, traits with one bound per parameter, copyable function values |
 | Mutation | `var` locals, assignment to fields, elements and map entries, `borrow` and `inout` parameters; capabilities and bound capability operations are move-only |

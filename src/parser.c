@@ -26,6 +26,9 @@ typedef struct {
     size_t statement_if;
     SolParserContractContext contract_context;
     bool suppress_record_literal;
+    /* Parsing the pattern of an `is` test where a record literal is
+       suppressed: a `{` after its name is the block that follows. */
+    bool suppress_record_pattern;
     /* Parsing the body of a quantifier, which is as pure as a contract
        predicate: the statements that stop or repeat are not allowed there. */
     bool quantifier_body;
@@ -993,16 +996,20 @@ static SolExprId sol_parser_nested_expression(SolParser *parser, unsigned int mi
     return expression;
 }
 
+/* The levels of `==`, `!=` and `is`, and of `<`, `<=`, `>` and `>=`. */
+#define SOL_PARSER_EQUALITY_PRECEDENCE 3u
+#define SOL_PARSER_ORDER_PRECEDENCE 4u
+
 static unsigned int sol_parser_binary_precedence(SolTokenKind kind) {
     switch (kind) {
         case SOL_TOKEN_PIPE_PIPE: return 1;
         case SOL_TOKEN_AMP_AMP: return 2;
         case SOL_TOKEN_EQUAL_EQUAL:
-        case SOL_TOKEN_BANG_EQUAL: return 3;
+        case SOL_TOKEN_BANG_EQUAL: return SOL_PARSER_EQUALITY_PRECEDENCE;
         case SOL_TOKEN_LESS:
         case SOL_TOKEN_LESS_EQUAL:
         case SOL_TOKEN_GREATER:
-        case SOL_TOKEN_GREATER_EQUAL: return 4;
+        case SOL_TOKEN_GREATER_EQUAL: return SOL_PARSER_ORDER_PRECEDENCE;
         case SOL_TOKEN_PLUS:
         case SOL_TOKEN_MINUS: return 5;
         case SOL_TOKEN_STAR:
@@ -1499,7 +1506,8 @@ static SolPatternId sol_parser_pattern_depth(
             .first_binding = SOL_AST_NONE,
         });
     }
-    if (sol_parser_match(parser, SOL_TOKEN_LEFT_BRACE)) {
+    if (!(depth == 0 && parser->suppress_record_pattern)
+        && sol_parser_match(parser, SOL_TOKEN_LEFT_BRACE)) {
         while (!sol_parser_match(parser, SOL_TOKEN_RIGHT_BRACE)) {
             SolToken field = sol_parser_current(parser);
             if (!sol_parser_expect(parser, SOL_TOKEN_IDENTIFIER,
@@ -2365,6 +2373,85 @@ static SolExprId sol_parser_unary_expression(SolParser *parser) {
     });
 }
 
+/*
+ * `value is pattern`, at the cursor's `is`: a match whose first arm is the
+ * pattern with the value true and whose second is `_` with false. The
+ * pattern binds no names.
+ */
+static SolExprId sol_parser_is_test(SolParser *parser, SolExprId value) {
+    SolToken is_token = sol_parser_advance(parser);
+    size_t start = value == SOL_AST_NONE
+        ? is_token.span.start : parser->tree->expressions[value].span.start;
+    size_t pattern_mark = parser->tree->pattern_count;
+    bool previous_suppression = parser->suppress_record_pattern;
+    parser->suppress_record_pattern = parser->suppress_record_literal;
+    SolPatternId pattern = sol_parser_pattern(parser);
+    parser->suppress_record_pattern = previous_suppression;
+    if (pattern == SOL_AST_NONE || value == SOL_AST_NONE) {
+        return sol_parser_add_expression(parser, (SolExpr){
+            .kind = SOL_EXPR_ERROR,
+            .span = {.start = start, .end = is_token.span.end},
+        });
+    }
+    for (size_t index = pattern_mark; index < parser->tree->pattern_count; ++index) {
+        const SolPattern *binding = &parser->tree->patterns[index];
+        if (binding->kind != SOL_PATTERN_BINDING) continue;
+        int length = (int)(binding->name.end - binding->name.start);
+        sol_diagnostics_add(
+            parser->diagnostics,
+            "SOL-PARSE-016",
+            SOL_SEVERITY_ERROR,
+            binding->span,
+            "an 'is' pattern cannot bind '%.*s'; use 'match' to bind names "
+            "(a payloadless variant inside a pattern is written 'name()')",
+            length, parser->source->text + binding->name.start
+        );
+        return sol_parser_add_expression(parser, (SolExpr){
+            .kind = SOL_EXPR_ERROR,
+            .span = {.start = start, .end = parser->tree->patterns[pattern].span.end},
+        });
+    }
+    SolSpan pattern_span = parser->tree->patterns[pattern].span;
+    SolExprId matched = sol_parser_add_expression(parser, (SolExpr){
+        .kind = SOL_EXPR_BOOL,
+        .span = pattern_span,
+        .as.bool_value = true,
+    });
+    SolExprId unmatched = sol_parser_add_expression(parser, (SolExpr){
+        .kind = SOL_EXPR_BOOL,
+        .span = is_token.span,
+        .as.bool_value = false,
+    });
+    SolPatternId otherwise = sol_parser_add_pattern(parser, (SolPattern){
+        .kind = SOL_PATTERN_WILDCARD,
+        .span = is_token.span,
+        .first_binding = SOL_AST_NONE,
+    });
+    if (matched == SOL_AST_NONE || unmatched == SOL_AST_NONE
+        || otherwise == SOL_AST_NONE) return SOL_AST_NONE;
+    SolMatchArmId first_arm = sol_parser_add_match_arm(parser, (SolMatchArm){
+        .pattern = pattern,
+        .guard = SOL_AST_NONE,
+        .value = matched,
+        .span = pattern_span,
+        .next = SOL_AST_NONE,
+    });
+    SolMatchArmId second_arm = sol_parser_add_match_arm(parser, (SolMatchArm){
+        .pattern = otherwise,
+        .guard = SOL_AST_NONE,
+        .value = unmatched,
+        .span = is_token.span,
+        .next = SOL_AST_NONE,
+    });
+    if (first_arm == SOL_AST_NONE || second_arm == SOL_AST_NONE) return SOL_AST_NONE;
+    parser->tree->match_arms[first_arm].next = second_arm;
+    return sol_parser_add_expression(parser, (SolExpr){
+        .kind = SOL_EXPR_MATCH,
+        .span = {.start = start, .end = pattern_span.end},
+        .as.match_expr = {.scrutinee = value, .first_arm = first_arm, .is_test = true},
+    });
+}
+
 static SolExprId sol_parser_expression(SolParser *parser, unsigned int minimum_precedence) {
     if (parser->expression_depth >= 256) {
         sol_diagnostics_add(
@@ -2383,11 +2470,28 @@ static SolExprId sol_parser_expression(SolParser *parser, unsigned int minimum_p
     ++parser->expression_depth;
 
     SolExprId left = sol_parser_unary_expression(parser);
+    /* The last comparison that produced left, SOL_TOKEN_EOF when none did:
+       `is` does not chain with any comparison, itself included. */
+    SolTokenKind comparison = SOL_TOKEN_EOF;
     for (;;) {
         SolToken operator_token = sol_parser_current(parser);
-        unsigned int precedence = sol_parser_binary_precedence(operator_token.kind);
+        unsigned int precedence = operator_token.kind == SOL_TOKEN_IS
+            ? SOL_PARSER_EQUALITY_PRECEDENCE
+            : sol_parser_binary_precedence(operator_token.kind);
         if (precedence < minimum_precedence || precedence == 0) {
             break;
+        }
+        bool compares = precedence == SOL_PARSER_EQUALITY_PRECEDENCE
+            || precedence == SOL_PARSER_ORDER_PRECEDENCE;
+        if (compares && comparison != SOL_TOKEN_EOF
+            && (operator_token.kind == SOL_TOKEN_IS || comparison == SOL_TOKEN_IS)) {
+            sol_parser_error(parser, "SOL-PARSE-001", operator_token,
+                "'is' does not chain with another comparison; add parentheses");
+        }
+        if (compares) comparison = operator_token.kind;
+        if (operator_token.kind == SOL_TOKEN_IS) {
+            left = sol_parser_is_test(parser, left);
+            continue;
         }
         if (operator_token.kind == SOL_TOKEN_MINUS && left != SOL_AST_NONE
             && sol_parser_at_next_fails_guard(

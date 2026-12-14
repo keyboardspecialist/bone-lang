@@ -117,9 +117,13 @@ typedef struct {
             SolExprId then_branch;
             SolExprId else_branch;
         } if_expr;
+        /* `value is pattern` is a match with is_test set and two arms:
+           the pattern, which binds no names, with the value true, then `_`
+           with false. */
         struct {
             SolExprId scrutinee;
             SolMatchArmId first_arm;
+            bool is_test;
         } match_expr;
         struct {
             SolStatementId first_statement;
