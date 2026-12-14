@@ -30,6 +30,14 @@
 #define SOL_BEHAVIOR_SHOWN 240
 #define SOL_BEHAVIOR_STACK_BYTES ((size_t)4 * 1024 * 1024)
 
+/* How many calls of one function are kept from the tests, how many values of
+   one type, and how many steps one test may take. */
+#define SOL_BEHAVIOR_TEST_CALLS 40
+#define SOL_BEHAVIOR_WITNESSES 24
+#define SOL_BEHAVIOR_TEST_STEPS 2000000
+/* Room to remember every input tried for one function; more than the
+   attempts there can be. */
+#define SOL_BEHAVIOR_TRIED 2048
 #define SOL_BEHAVIOR_UNMAPPED (SIZE_MAX - 1)
 
 struct SolBehavior {
@@ -49,8 +57,32 @@ struct SolBehavior {
        by calling one. */
     struct Factory *factories[2];
     size_t factory_counts[2];
+    /* What the tests of each program show: for each of its callables the
+       arguments its tests call it with, directly or through other functions,
+       and for each of its definitions values of the type found among those
+       arguments. Filled in when the first function is run. */
+    struct Calls *calls[2];
+    struct Witnesses *witnesses[2];
+    bool harvested;
     SolInterpreterRequest budget;
 };
+
+/* The arguments of one call. */
+typedef struct {
+    SolInterpreterValue *arguments;
+    size_t count;
+} Call;
+
+typedef struct Calls {
+    Call calls[SOL_BEHAVIOR_TEST_CALLS];
+    size_t count;
+} Calls;
+
+/* Values of one type, borrowed from the calls. */
+typedef struct Witnesses {
+    const SolInterpreterValue *values[SOL_BEHAVIOR_WITNESSES];
+    size_t count;
+} Witnesses;
 
 typedef struct Factory {
     SolIrDefinitionId result;
@@ -170,6 +202,8 @@ typedef struct {
     /* The functions of that program values can be had from. */
     struct Factory *factories;
     size_t factory_count;
+    /* Values the tests of that program built, by definition; may be NULL. */
+    const struct Witnesses *witnesses;
     Random random;
     size_t nodes;
     /* The literals of the function under comparison, in both versions. */
@@ -541,6 +575,17 @@ static bool generate_nominal(Generator *generator, SolIrTypeId type_id,
             || definition->kind == SOL_IR_DEFINITION_ENUM
             || definition->kind == SOL_IR_DEFINITION_DISTINCT
             || definition->kind == SOL_IR_DEFINITION_REFINED)) {
+        /* A value the program's tests built: for a type with an invariant
+           often the only kind that is well formed. */
+        const Witnesses *known = generator->witnesses == NULL ? NULL
+            : &generator->witnesses[type->definition];
+        if (known != NULL && known->count != 0
+            && random_below(&generator->random, 100) < 35) {
+            if (sol_interpreter_value_clone(value,
+                known->values[random_below(&generator->random, known->count)])) return true;
+            generator->exhausted = true;
+            return false;
+        }
         if (random_below(&generator->random, 100) < 30) {
             const SolInterpreterValue *seen = seen_value(generator, kind, type->definition);
             if (seen != NULL) {
@@ -618,6 +663,16 @@ static bool generate_nominal(Generator *generator, SolIrTypeId type_id,
             if (!found) {
                 free(inside);
                 generator->seen_count = seen;
+                const Witnesses *known = generator->witnesses == NULL ? NULL
+                    : &generator->witnesses[type->definition];
+                if (known != NULL && known->count != 0) {
+                    if (sol_interpreter_value_clone(value,
+                        known->values[random_below(&generator->random, known->count)])) {
+                        return true;
+                    }
+                    generator->exhausted = true;
+                    return false;
+                }
                 generator->rejected = true;
                 return false;
             }
@@ -1114,6 +1169,207 @@ static const char *function_prepare(Function *function, const SolValidatedIr *pr
     return NULL;
 }
 
+/* ---- What the tests show ---------------------------------------------------- */
+
+typedef struct {
+    const SolIr *ir;
+    Calls *calls;
+    bool failed;
+} Harvest;
+
+/* Whether a value can be given to a function again: it holds no capability
+   and no function. */
+static bool plain_value(const SolInterpreterValue *value, size_t depth) {
+    if (depth > 64) return false;
+    switch (value->kind) {
+        case SOL_INTERPRETER_VALUE_INT64:
+        case SOL_INTERPRETER_VALUE_BOOL:
+        case SOL_INTERPRETER_VALUE_TEXT:
+        case SOL_INTERPRETER_VALUE_UNIT:
+            return true;
+        case SOL_INTERPRETER_VALUE_TUPLE:
+        case SOL_INTERPRETER_VALUE_RECORD:
+        case SOL_INTERPRETER_VALUE_ENUM:
+            for (size_t index = 0; index < value->as.aggregate.field_count; ++index) {
+                if (!plain_value(&value->as.aggregate.fields[index], depth + 1)) return false;
+            }
+            return true;
+        case SOL_INTERPRETER_VALUE_DISTINCT:
+            return plain_value(value->as.distinct.value, depth + 1);
+        case SOL_INTERPRETER_VALUE_LIST:
+        case SOL_INTERPRETER_VALUE_MAP: {
+            size_t items = value->kind == SOL_INTERPRETER_VALUE_MAP
+                ? 2 * value->as.collection->count : value->as.collection->count;
+            for (size_t index = 0; index < items; ++index) {
+                if (!plain_value(&value->as.collection->items[index], depth + 1)) return false;
+            }
+            return true;
+        }
+        default:
+            return false;
+    }
+}
+
+/* Keeps the arguments of a call a test makes, while there is room and no
+   call with the same arguments is kept already. */
+static void observe_call(void *context, SolIrCallableId callable,
+    const SolInterpreterValue *arguments, size_t count) {
+    Harvest *harvest = context;
+    if (harvest->failed || count == 0 || callable >= harvest->ir->callable_count) return;
+    Calls *calls = &harvest->calls[callable];
+    if (calls->count >= SOL_BEHAVIOR_TEST_CALLS) return;
+    for (size_t index = 0; index < count; ++index) {
+        if (!plain_value(&arguments[index], 0)) return;
+    }
+    for (size_t earlier = 0; earlier < calls->count; ++earlier) {
+        bool same = true;
+        for (size_t index = 0; same && index < count; ++index) {
+            bool supported = true;
+            same = sol_interpreter_values_equal(&calls->calls[earlier].arguments[index],
+                &arguments[index], &supported) && supported;
+        }
+        if (same) return;
+    }
+    SolInterpreterValue *kept = calloc(count, sizeof(*kept));
+    if (kept == NULL) {
+        harvest->failed = true;
+        return;
+    }
+    for (size_t index = 0; index < count; ++index) {
+        if (!sol_interpreter_value_clone(&kept[index], &arguments[index])) {
+            free_values(kept, count);
+            free(kept);
+            harvest->failed = true;
+            return;
+        }
+    }
+    calls->calls[calls->count++] = (Call){.arguments = kept, .count = count};
+}
+
+/* Notes a value and the values it is built from under their types. */
+static void note_witnesses(Witnesses *witnesses, const SolIr *ir,
+    const SolInterpreterValue *value, size_t depth) {
+    if (depth > 64) return;
+    SolIrDefinitionId definition = SOL_IR_NONE;
+    switch (value->kind) {
+        case SOL_INTERPRETER_VALUE_RECORD:
+        case SOL_INTERPRETER_VALUE_ENUM:
+            definition = value->as.aggregate.definition;
+            /* fall through */
+        case SOL_INTERPRETER_VALUE_TUPLE:
+            for (size_t index = 0; index < value->as.aggregate.field_count; ++index) {
+                note_witnesses(witnesses, ir, &value->as.aggregate.fields[index], depth + 1);
+            }
+            break;
+        case SOL_INTERPRETER_VALUE_DISTINCT:
+            definition = value->as.distinct.definition;
+            note_witnesses(witnesses, ir, value->as.distinct.value, depth + 1);
+            break;
+        case SOL_INTERPRETER_VALUE_LIST:
+        case SOL_INTERPRETER_VALUE_MAP: {
+            size_t items = value->kind == SOL_INTERPRETER_VALUE_MAP
+                ? 2 * value->as.collection->count : value->as.collection->count;
+            for (size_t index = 0; index < items; ++index) {
+                note_witnesses(witnesses, ir, &value->as.collection->items[index], depth + 1);
+            }
+            return;
+        }
+        default:
+            return;
+    }
+    if (definition >= ir->definition_count) return;
+    Witnesses *known = &witnesses[definition];
+    if (known->count >= SOL_BEHAVIOR_WITNESSES) return;
+    for (size_t index = 0; index < known->count; ++index) {
+        bool supported = true;
+        if (sol_interpreter_values_equal(known->values[index], value, &supported)
+            && supported) return;
+    }
+    known->values[known->count++] = value;
+}
+
+/*
+ * Runs the tests of both programs once and keeps the calls they make: inputs
+ * that a person chose, and the only well-formed values of many types with
+ * invariants. A test that fails or does not finish still shows the calls it
+ * made. False when memory runs out.
+ */
+static bool harvest_tests(SolBehavior *behavior) {
+    if (behavior->harvested) return true;
+    behavior->harvested = true;
+    for (size_t side = 0; side < 2; ++side) {
+        const SolValidatedIr *program = side == 0 ? behavior->old_program
+            : behavior->new_program;
+        const SolIr *ir = &program->ir;
+        behavior->calls[side] = calloc(ir->callable_count == 0 ? 1 : ir->callable_count,
+            sizeof(*behavior->calls[side]));
+        behavior->witnesses[side] = calloc(ir->definition_count == 0 ? 1
+            : ir->definition_count, sizeof(*behavior->witnesses[side]));
+        if (behavior->calls[side] == NULL || behavior->witnesses[side] == NULL) return false;
+        Harvest harvest = {.ir = ir, .calls = behavior->calls[side]};
+        for (size_t index = 0; index < ir->definition_count && !harvest.failed; ++index) {
+            const SolIrDefinition *definition = &ir->definitions[index];
+            if (definition->kind != SOL_IR_DEFINITION_TEST
+                || definition->callable >= ir->callable_count) continue;
+            SolInterpreterRequest request = behavior->budget;
+            request.limits.steps = SOL_BEHAVIOR_TEST_STEPS;
+            request.limits.value_nodes = SOL_BEHAVIOR_TEST_STEPS;
+            request.callable = definition->callable;
+            request.definition = SOL_IR_NONE;
+            request.test_entry = true;
+            request.observe_call = observe_call;
+            request.observe_context = &harvest;
+            SolInterpreterResult result;
+            (void)sol_validated_ir_interpret_function(program, &request, &result);
+            sol_interpreter_result_free(&result);
+        }
+        if (harvest.failed) return false;
+        for (size_t callable = 0; callable < ir->callable_count; ++callable) {
+            const Calls *calls = &behavior->calls[side][callable];
+            for (size_t call = 0; call < calls->count; ++call) {
+                for (size_t index = 0; index < calls->calls[call].count; ++index) {
+                    note_witnesses(behavior->witnesses[side], ir,
+                        &calls->calls[call].arguments[index], 0);
+                }
+            }
+        }
+    }
+    return true;
+}
+
+/* Copies the arguments of the call into arguments. False when memory runs out. */
+static bool take_call(const Call *call, SolInterpreterValue *arguments) {
+    for (size_t index = 0; index < call->count; ++index) {
+        if (!sol_interpreter_value_clone(&arguments[index], &call->arguments[index])) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/* The inputs a function was given already, by a hash of how they print. */
+typedef struct {
+    uint64_t slots[SOL_BEHAVIOR_TRIED];
+} Tried;
+
+/* Whether the input was given before; it counts as given from now on. */
+static bool tried_before(Tried *tried, const Text *input) {
+    uint64_t hash = UINT64_C(0xCBF29CE484222325);
+    for (size_t index = 0; index < input->length; ++index) {
+        hash = (hash ^ (unsigned char)input->bytes[index]) * UINT64_C(0x100000001B3);
+    }
+    if (hash == 0) hash = 1;
+    for (size_t probe = 0; probe < SOL_BEHAVIOR_TRIED; ++probe) {
+        uint64_t *slot = &tried->slots[(hash + probe) % SOL_BEHAVIOR_TRIED];
+        if (*slot == hash) return true;
+        if (*slot == 0) {
+            *slot = hash;
+            return false;
+        }
+    }
+    return false;
+}
+
 static void not_compared(SolBehaviorResult *result, const char *reason) {
     result->verdict = SOL_BEHAVIOR_NOT_COMPARED;
     snprintf(result->reason, sizeof(result->reason), "%s", reason);
@@ -1148,8 +1404,17 @@ bool sol_behavior_compare(SolBehavior *behavior, SolSemanticId old_function,
         return true;
     }
     result->takes_arguments = count != 0;
+    if (!harvest_tests(behavior)) return false;
+    /* The calls the old version's tests make come first, then generated
+       inputs. */
+    const Calls *tested = &behavior->calls[0][was.callable];
     SolInterpreterValue *values = calloc(4 * (count == 0 ? 1 : count), sizeof(*values));
-    if (values == NULL) return false;
+    Tried *tried = calloc(1, sizeof(*tried));
+    if (values == NULL || tried == NULL) {
+        free(values);
+        free(tried);
+        return false;
+    }
     SolInterpreterValue *arguments = values;
     SolInterpreterValue *translated = values + count;
     SolInterpreterValue *old_writebacks = values + 2 * count;
@@ -1168,24 +1433,32 @@ bool sol_behavior_compare(SolBehavior *behavior, SolSemanticId old_function,
         .ir = old_ir,
         .factories = behavior->factories[0],
         .factory_count = behavior->factory_counts[0],
+        .witnesses = behavior->witnesses[0],
         .local = &local,
         .random = {old_function.high ^ (old_function.low * UINT64_C(0x9E3779B97F4A7C15))},
     };
+    size_t from_tests = count == 0 ? 0 : tested->count;
     size_t wanted = count == 0 ? 1 : SOL_BEHAVIOR_INPUTS;
-    size_t attempts = count == 0 ? 1 : SOL_BEHAVIOR_ATTEMPTS;
+    size_t attempts = count == 0 ? 1 : from_tests + SOL_BEHAVIOR_ATTEMPTS;
     size_t refused = 0;
     size_t unfinished = 0;
     size_t shortest = SIZE_MAX;
     size_t fewest_abnormal = SIZE_MAX;
     bool complete = true;
     const char *stopped = NULL;
-    for (size_t attempt = 0; attempt < attempts && result->inputs < wanted
+    for (size_t attempt = 0; attempt < attempts
+        && result->inputs - result->from_tests < wanted
         && stopped == NULL && complete; ++attempt) {
         generator.nodes = 0;
         generator.seen_count = 0;
         generator.rejected = false;
         bool generated = true;
-        for (size_t index = 0; generated && index < count; ++index) {
+        bool tested_call = attempt < from_tests;
+        if (tested_call) {
+            if (!take_call(&tested->calls[attempt], arguments)) generator.exhausted = true;
+            generated = !generator.exhausted;
+        }
+        for (size_t index = 0; !tested_call && generated && index < count; ++index) {
             generated = generate(&generator, old_ir->locals[old_ir->roots[
                 callable->parameters.offset + index]].type, &scope, 0, &arguments[index]);
         }
@@ -1201,14 +1474,27 @@ bool sol_behavior_compare(SolBehavior *behavior, SolSemanticId old_function,
                 : "takes a type that cannot be generated";
             goto next;
         }
+        for (size_t index = 0; index < count; ++index) {
+            if (index != 0) text_append_string(&input, ", ");
+            text_append_string(&input, old_ir->locals[old_ir->roots[
+                callable->parameters.offset + index]].name);
+            text_append_string(&input, " = ");
+            text_append_value(&input, old_ir, &arguments[index]);
+        }
+        if (input.failed) {
+            complete = false;
+            goto next;
+        }
+        /* An input is tried once: what is counted is distinct inputs. */
+        if (count != 0 && tried_before(tried, &input)) goto next;
         run(behavior, &was, arguments, old_writebacks, &old_outcome);
         if (old_outcome.kind == OUTCOME_REFUSED) ++refused;
         if (old_outcome.kind == OUTCOME_UNFINISHED) {
             /* A function that keeps running out of budget is not worth the
                time of every attempt. */
-            if (++unfinished >= SOL_BEHAVIOR_UNFINISHED) attempts = attempt;
+            if (!tested_call && ++unfinished >= SOL_BEHAVIOR_UNFINISHED) attempts = attempt;
         }
-        if (old_outcome.kind == OUTCOME_INVALID) stopped = "could not be run";
+        if (old_outcome.kind == OUTCOME_INVALID && !tested_call) stopped = "could not be run";
         if (old_outcome.kind != OUTCOME_OBSERVED) goto next;
         for (size_t index = 0; carried && index < count; ++index) {
             carried = translate(&translation, &arguments[index], &translated[index]);
@@ -1223,19 +1509,13 @@ bool sol_behavior_compare(SolBehavior *behavior, SolSemanticId old_function,
         if (translation.exhausted) complete = false;
         else if (translation.changed) stopped = "the types of its parameters changed";
         if (!complete || stopped != NULL) goto next;
-        for (size_t index = 0; index < count; ++index) {
-            if (index != 0) text_append_string(&input, ", ");
-            text_append_string(&input, old_ir->locals[old_ir->roots[
-                callable->parameters.offset + index]].name);
-            text_append_string(&input, " = ");
-            text_append_value(&input, old_ir, &arguments[index]);
-        }
         if (input.failed || old_outcome.text.failed || new_outcome.text.failed
             || old_outcome.text.bytes == NULL || new_outcome.text.bytes == NULL) {
             complete = false;
             goto next;
         }
         ++result->inputs;
+        if (tested_call) ++result->from_tests;
         if (old_outcome.returned) ++result->returned;
         if (strcmp(old_outcome.text.bytes, new_outcome.text.bytes) != 0) {
             ++result->differing;
@@ -1265,6 +1545,7 @@ bool sol_behavior_compare(SolBehavior *behavior, SolSemanticId old_function,
         free_values(translated, count);
     }
     free(values);
+    free(tried);
     if (!complete) {
         sol_behavior_result_free(result);
         return false;
@@ -1324,8 +1605,17 @@ bool sol_behavior_check(SolBehavior *behavior, const SolSemanticId *old_identity
             && old_ir->callables[was.callable].parameters.count == count
             && was.type_argument_count == function.type_argument_count;
     }
+    if (!harvest_tests(behavior)) return false;
+    /* The calls the tests of the new version make come first, then generated
+       inputs. */
+    const Calls *tested = &behavior->calls[1][function.callable];
     SolInterpreterValue *values = calloc(3 * (count == 0 ? 1 : count), sizeof(*values));
-    if (values == NULL) return false;
+    Tried *tried = calloc(1, sizeof(*tried));
+    if (values == NULL || tried == NULL) {
+        free(values);
+        free(tried);
+        return false;
+    }
     SolInterpreterValue *arguments = values;
     SolInterpreterValue *writebacks = values + count;
     SolInterpreterValue *translated = values + 2 * count;
@@ -1342,25 +1632,33 @@ bool sol_behavior_check(SolBehavior *behavior, const SolSemanticId *old_identity
         .ir = ir,
         .factories = behavior->factories[1],
         .factory_count = behavior->factory_counts[1],
+        .witnesses = behavior->witnesses[1],
         .local = &local,
         .random = {function_identity.high
             ^ (function_identity.low * UINT64_C(0x9E3779B97F4A7C15))},
     };
+    size_t from_tests = count == 0 ? 0 : tested->count;
     size_t wanted = count == 0 ? 1 : SOL_BEHAVIOR_INPUTS;
-    size_t attempts = count == 0 ? 1 : SOL_BEHAVIOR_ATTEMPTS;
+    size_t attempts = count == 0 ? 1 : from_tests + SOL_BEHAVIOR_ATTEMPTS;
     size_t refused = 0;
     size_t unfinished = 0;
     size_t shortest = SIZE_MAX;
     unsigned shown = 0;
     bool complete = true;
     const char *stopped = NULL;
-    for (size_t attempt = 0; attempt < attempts && check->inputs < wanted
+    for (size_t attempt = 0; attempt < attempts
+        && check->inputs - check->from_tests < wanted
         && stopped == NULL && complete; ++attempt) {
         generator.nodes = 0;
         generator.seen_count = 0;
         generator.rejected = false;
         bool generated = true;
-        for (size_t index = 0; generated && index < count; ++index) {
+        bool tested_call = attempt < from_tests;
+        if (tested_call) {
+            if (!take_call(&tested->calls[attempt], arguments)) generator.exhausted = true;
+            generated = !generator.exhausted;
+        }
+        for (size_t index = 0; !tested_call && generated && index < count; ++index) {
             generated = generate(&generator, ir->locals[ir->roots[
                 callable->parameters.offset + index]].type, &scope, 0, &arguments[index]);
         }
@@ -1376,17 +1674,30 @@ bool sol_behavior_check(SolBehavior *behavior, const SolSemanticId *old_identity
                 : "takes a type that cannot be generated";
             goto next;
         }
+        for (size_t index = 0; index < count; ++index) {
+            if (index != 0) text_append_string(&input, ", ");
+            text_append_string(&input, ir->locals[ir->roots[
+                callable->parameters.offset + index]].name);
+            text_append_string(&input, " = ");
+            text_append_value(&input, ir, &arguments[index]);
+        }
+        if (input.failed) {
+            complete = false;
+            goto next;
+        }
+        if (count != 0 && tried_before(tried, &input)) goto next;
         run(behavior, &function, arguments, writebacks, &outcome);
         if (outcome.kind == OUTCOME_REFUSED) ++refused;
-        if (outcome.kind == OUTCOME_UNFINISHED
+        if (outcome.kind == OUTCOME_UNFINISHED && !tested_call
             && ++unfinished >= SOL_BEHAVIOR_UNFINISHED) attempts = attempt;
-        if (outcome.kind == OUTCOME_INVALID) stopped = "could not be run";
+        if (outcome.kind == OUTCOME_INVALID && !tested_call) stopped = "could not be run";
         if (outcome.kind != OUTCOME_OBSERVED) goto next;
         if (outcome.text.failed || outcome.text.bytes == NULL) {
             complete = false;
             goto next;
         }
         ++check->inputs;
+        if (tested_call) ++check->from_tests;
         if (!outcome.broke_contract && !outcome.defect) goto next;
         if (check->compared) {
             Translation translation = {.behavior = behavior, .to_old = true};
@@ -1416,17 +1727,6 @@ bool sol_behavior_check(SolBehavior *behavior, const SolSemanticId *old_identity
            among those the shortest input. */
         rank = (outcome.broke_contract ? 3u : 1u) + (before ? 0u : 1u);
         if (rank < shown) goto next;
-        for (size_t index = 0; index < count; ++index) {
-            if (index != 0) text_append_string(&input, ", ");
-            text_append_string(&input, ir->locals[ir->roots[
-                callable->parameters.offset + index]].name);
-            text_append_string(&input, " = ");
-            text_append_value(&input, ir, &arguments[index]);
-        }
-        if (input.failed) {
-            complete = false;
-            goto next;
-        }
         if (rank > shown || input.length < shortest) {
             shown = rank;
             shortest = input.length;
@@ -1443,6 +1743,7 @@ bool sol_behavior_check(SolBehavior *behavior, const SolSemanticId *old_identity
         free_values(translated, count);
     }
     free(values);
+    free(tried);
     if (!complete) {
         sol_behavior_check_free(check);
         return false;
@@ -1577,5 +1878,18 @@ void sol_behavior_close(SolBehavior *behavior) {
     free(behavior->definitions[1]);
     free(behavior->factories[0]);
     free(behavior->factories[1]);
+    for (size_t side = 0; side < 2; ++side) {
+        const SolIr *ir = side == 0 ? &behavior->old_program->ir : &behavior->new_program->ir;
+        for (size_t callable = 0; behavior->calls[side] != NULL
+            && callable < ir->callable_count; ++callable) {
+            Calls *calls = &behavior->calls[side][callable];
+            for (size_t call = 0; call < calls->count; ++call) {
+                free_values(calls->calls[call].arguments, calls->calls[call].count);
+                free(calls->calls[call].arguments);
+            }
+        }
+        free(behavior->calls[side]);
+        free(behavior->witnesses[side]);
+    }
     free(behavior);
 }

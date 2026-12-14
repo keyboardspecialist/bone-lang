@@ -592,6 +592,8 @@ typedef struct {
     size_t honored_not_checked;
     size_t behavior_differing;
     size_t behavior_silent;
+    /* Whether any function was run on a call the tests make. */
+    bool inputs_from_tests;
     size_t behavior_same;
     size_t behavior_not_compared;
     bool failed;
@@ -1127,13 +1129,20 @@ static const char *sol_diff_plural(size_t count, const char *one, const char *ma
     return count == 1 ? one : many;
 }
 
-static void sol_diff_inputs(char *line, size_t capacity, size_t count, size_t of) {
-    if (count == of) {
-        snprintf(line, capacity, "on %zu generated %s", of,
-            sol_diff_plural(of, "input", "inputs"));
-    } else {
-        snprintf(line, capacity, "on %zu of %zu generated %s", count, of,
-            sol_diff_plural(of, "input", "inputs"));
+/*
+ * "on 3 of 200 generated inputs"; with inputs that are calls the tests make,
+ * "on 3 of 212 inputs (12 from the tests)".
+ */
+static void sol_diff_inputs(char *line, size_t capacity, size_t count, size_t of,
+    size_t from_tests) {
+    int written = count == of
+        ? snprintf(line, capacity, "on %zu %s%s", of, from_tests == 0 ? "generated " : "",
+            sol_diff_plural(of, "input", "inputs"))
+        : snprintf(line, capacity, "on %zu of %zu %s%s", count, of,
+            from_tests == 0 ? "generated " : "", sol_diff_plural(of, "input", "inputs"));
+    if (from_tests != 0 && written > 0 && (size_t)written < capacity) {
+        snprintf(line + written, capacity - (size_t)written, " (%zu from the tests)",
+            from_tests);
     }
 }
 
@@ -1170,8 +1179,9 @@ static SolDiffChecked sol_diff_honored(SolDiffReport *report,
         return checked;
     }
     checked.has_ensures = check.has_ensures;
+    if (check.from_tests != 0) report->inputs_from_tests = true;
     char line[224];
-    char inputs[64];
+    char inputs[96];
     bool example = show_defect;
     if (check.verdict == SOL_BEHAVIOR_NOT_CHECKED) {
         ++report->honored_not_checked;
@@ -1187,7 +1197,7 @@ static SolDiffChecked sol_diff_honored(SolDiffReport *report,
         if (!check.takes_arguments) {
             snprintf(line, sizeof(line), "when run (it takes no arguments)");
         } else {
-            sol_diff_inputs(line, sizeof(line), check.broken, check.inputs);
+            sol_diff_inputs(line, sizeof(line), check.broken, check.inputs, check.from_tests);
         }
         length = strlen(line);
         if (checked.kept) {
@@ -1218,14 +1228,14 @@ static SolDiffChecked sol_diff_honored(SolDiffReport *report,
                 : "ran once; it takes no arguments");
         } else if (check.stopped != 0 && check.has_ensures) {
             sol_diff_inputs(inputs, sizeof(inputs), check.inputs - check.stopped,
-                check.inputs);
+                check.inputs, check.from_tests);
             snprintf(said, sizeof(said), "%s; stopped on a defect on the other %zu", inputs,
                 check.stopped);
         } else if (check.stopped != 0) {
-            sol_diff_inputs(inputs, sizeof(inputs), check.stopped, check.inputs);
+            sol_diff_inputs(inputs, sizeof(inputs), check.stopped, check.inputs, check.from_tests);
             snprintf(said, sizeof(said), "stopped on a defect %s", inputs);
         } else {
-            sol_diff_inputs(inputs, sizeof(inputs), check.inputs, check.inputs);
+            sol_diff_inputs(inputs, sizeof(inputs), check.inputs, check.inputs, check.from_tests);
             snprintf(said, sizeof(said), "%s%s", check.has_ensures ? "" : "ran ", inputs);
         }
         snprintf(line, sizeof(line), check.has_ensures ? "%s" : "no ensures to check (%s)",
@@ -1268,6 +1278,7 @@ static bool sol_diff_behavior(
         report->failed = true;
         return false;
     }
+    if (result.from_tests != 0) report->inputs_from_tests = true;
     if (!in_entry && result.verdict != SOL_BEHAVIOR_DIFFERS) {
         if (result.verdict == SOL_BEHAVIOR_SAME) ++report->behavior_same;
         else ++report->behavior_not_compared;
@@ -1297,13 +1308,15 @@ static bool sol_diff_behavior(
             if (!result.takes_arguments) {
                 snprintf(line, sizeof(line), "same (it takes no arguments)");
             } else {
-                int written = snprintf(line, sizeof(line), "same on %zu generated %s",
-                    result.inputs, sol_diff_plural(result.inputs, "input", "inputs"));
+                char inputs[96];
+                sol_diff_inputs(inputs, sizeof(inputs), result.inputs, result.inputs,
+                    result.from_tests);
                 /* How much of the evidence is about calls that succeed. */
-                if (result.returned != result.inputs && written > 0
-                    && (size_t)written < sizeof(line)) {
-                    snprintf(line + written, sizeof(line) - (size_t)written,
-                        ", %zu of which returned", result.returned);
+                if (result.returned != result.inputs) {
+                    snprintf(line, sizeof(line), "same %s, %zu of which returned", inputs,
+                        result.returned);
+                } else {
+                    snprintf(line, sizeof(line), "same %s", inputs);
                 }
             }
             sol_diff_line(out, "behavior:", line);
@@ -1313,9 +1326,10 @@ static bool sol_diff_behavior(
             if (!result.takes_arguments) {
                 snprintf(line, sizeof(line), "differs (it takes no arguments)");
             } else {
-                snprintf(line, sizeof(line), "differs on %zu of %zu generated %s",
-                    result.differing, result.inputs,
-                    sol_diff_plural(result.inputs, "input", "inputs"));
+                char inputs[96];
+                sol_diff_inputs(inputs, sizeof(inputs), result.differing, result.inputs,
+                    result.from_tests);
+                snprintf(line, sizeof(line), "differs %s", inputs);
             }
             sol_diff_line(out, "behavior:", line);
             /* What the contract says about the differences: where the new
@@ -1498,10 +1512,12 @@ static void sol_diff_summary(SolDiffReport *report) {
         return;
     }
     /* The functions that were changed, added or affected. */
-    sol_text_appendf(out, "  honored:         %zu %s on generated inputs, %zu %s",
+    const char *inputs = report->inputs_from_tests ? "test and generated inputs"
+        : "generated inputs";
+    sol_text_appendf(out, "  honored:         %zu %s on %s, %zu %s",
         report->honored,
         sol_diff_plural(report->honored, "function honors its contract",
-            "functions honor their contracts"),
+            "functions honor their contracts"), inputs,
         report->honored_broken,
         sol_diff_plural(report->honored_broken, "breaks one", "break one"));
     if (report->honored_broken_before != 0) {
@@ -1523,8 +1539,8 @@ static void sol_diff_summary(SolDiffReport *report) {
         sol_text_appendf(out, " (%zu only where the contract is silent)",
             report->behavior_silent);
     }
-    sol_text_appendf(out, ", %zu same on generated inputs, %zu not compared\n",
-        report->behavior_same, report->behavior_not_compared);
+    sol_text_appendf(out, ", %zu same on %s, %zu not compared\n",
+        report->behavior_same, inputs, report->behavior_not_compared);
 }
 
 bool sol_contract_diff_render(

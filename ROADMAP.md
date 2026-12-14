@@ -401,8 +401,10 @@ the old code did, and, only where those leave a question, what the changed
 lines are.
 
 Honored: when any declaration differs, each changed or added top-level
-function is run in the new version on generated inputs its `requires` admits
-(up to 200, the same on every run), with every contract checked as it runs.
+function is run in the new version on inputs its `requires` admits, with
+every contract checked as it runs: the calls the package's own tests make to
+it, and up to 200 generated inputs, the same on every run. Each distinct
+input counts once, and the line says how many came from the tests.
 The entry says `contract honored on n generated inputs`, `contract broken on
 b of n` with an input and the contract that stopped it (naming the function
 when it is one it calls), or, for a function without `ensures`, that there
@@ -411,7 +413,8 @@ version too, and what the old version also broke is reported as `as before
 the change`: a hole in the contract, not the work of the change.
 
 Behavior: every top-level function both versions have with the same signature
-is run in both on the same generated inputs, and a changed function is
+is run in both on the same inputs (test calls first, then generated ones),
+and a changed function is
 reported as `differs`, with an input and what each version did with it, `same
 on n generated inputs`, or `not compared` with the reason; an unchanged
 function that behaves differently because of what it calls is listed as
@@ -446,10 +449,19 @@ contracts on generated inputs in both versions, because the packages rely on
 invariants of their records that no `requires` states. The table is in
 [the pilot's results](experiments/contract-view-pilot/RESULTS.md).
 
+Inputs from the tests were added before the second experiment, when its two
+packages were written with their data invariants stated as refined records:
+generation alone ran 26 of their 261 comparable functions on fewer than 50
+inputs, several on none that returned, because a random record seldom
+satisfies an invariant such as "the total is the sum of the lines". The values
+the tests build are well formed, and with them no function is short of inputs
+except those whose whole domain is smaller (an enum's names).
+
 Limits: a function that takes a capability or a function value is not run;
-methods and tests are not run; inputs are random, not derived from the code's
+methods are not run; generated inputs are random, not derived from the code's
 branches, so a broken contract or a difference on a rare input can be missed
-(one of the pilot's regressions showed on 1 input of 200); there is no
+(one of the pilot's regressions showed on 1 input of 200); a full report for a
+3,500-line package takes about a minute, because every function is compared; there is no
 shrinking of the input shown beyond preferring the shortest; "honored" for a
 weak `ensures` says little, and the report does not yet say when an `ensures`
 is weak (C2).

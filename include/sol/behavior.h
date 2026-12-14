@@ -10,8 +10,13 @@
 /*
  * Evidence about a change that comes from running it: whether a function of
  * the new version of a program honors its contract (sol_behavior_check), and
- * whether it does what the old version did (sol_behavior_compare), on
- * generated inputs.
+ * whether it does what the old version did (sol_behavior_compare), on the
+ * calls the program's tests make and on generated inputs.
+ *
+ * The tests of both programs are run once and the arguments of the calls
+ * they make to top-level functions are kept, as inputs and, by type, as
+ * values for the generator: of a type with an invariant they are often the
+ * only well-formed values there are. An input is run and counted once.
  *
  * Inputs are generated from the parameter types: of the new version for the
  * check, of the old version for the comparison. Integers and texts are drawn
@@ -19,8 +24,8 @@
  * so that the boundaries the code tests are likely to be hit, and from the
  * values the input already holds, so that its parts are related. A record,
  * an enum or a distinct value is built field by field, repeats one the input
- * already holds, or is returned by a function of the same program called
- * with generated arguments. An input the function's `requires` refuses is
+ * already holds, is one the tests built, or is returned by a function of the
+ * same program called with generated arguments. An input the function's `requires` refuses is
  * discarded.
  *
  * What a call does is the value returned and what every `inout` parameter
@@ -29,8 +34,8 @@
  * describes.
  *
  * The same generator state is used on every run, so a result is repeatable.
- * "Honored" and "same" mean that no generated input showed otherwise, not
- * that none can.
+ * "Honored" and "same" mean that no input tried showed otherwise, not that
+ * none can.
  */
 typedef struct SolBehavior SolBehavior;
 
@@ -42,8 +47,11 @@ typedef enum {
 
 typedef struct {
     SolBehaviorVerdict verdict;
-    /* Inputs both versions were run on, and on how many they differed. */
+    /* Inputs both versions were run on, how many of them are calls the old
+       version's tests make rather than generated, and on how many the
+       versions differed. */
     size_t inputs;
+    size_t from_tests;
     size_t differing;
     /* On how many of the inputs the old version returned, as opposed to
        failing or stopping on a defect. */
@@ -90,12 +98,14 @@ typedef enum {
 
 typedef struct {
     SolBehaviorCheckVerdict verdict;
-    /* Generated inputs the function's `requires` admits that it was run on;
+    /* Inputs the function's `requires` admits that it was run on; how many
+       of them are calls the new version's tests make rather than generated;
        on how many of them it stopped on a contract that is checked as the
        program runs (its `ensures` or `fails` clause, a refinement, the
        `requires` of something it calls); and on how many it stopped on a
        defect no contract describes, such as an overflow. */
     size_t inputs;
+    size_t from_tests;
     size_t broken;
     size_t stopped;
     /* Whether an old version was there to run on the inputs the new one

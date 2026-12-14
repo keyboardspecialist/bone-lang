@@ -97,10 +97,10 @@ foreach(line
     # A boundary that moved, found with the one input that shows it, and the
     # unchanged function that calls it.
     "rules::overtime${entry}differs on ${counted}${unstated}      with:              hours = 40\n      was:               returned 0\n      now:               returned 40\n"
-    "\naffected function       behavior.rules::overtime_pay  \\(public\\)\n    contract check:      no ensures to check \\(ran on 200 generated inputs\\)\n    behavior:            differs on ${counted}${unstated}      with:              hours = 40, rate = "
+    "\naffected function       behavior.rules::overtime_pay  \\(public\\)\n    contract check:      no ensures to check \\([^\n]*\\)\n    behavior:            differs on ${counted}${unstated}      with:              hours = 40, rate = "
     # Rewrites that change nothing, one of them under a precondition.
-    "rules::total${entry}same on 200 generated inputs\n"
-    "rules::half${changed}    contract check:      no ensures to check \\(ran on 200 generated inputs\\)\n    behavior:            same on 200 generated inputs\n"
+    "rules::total${entry}same on [0-9]+ generated inputs\n"
+    "rules::half${changed}    contract check:      no ensures to check \\(ran on [0-9]+ generated inputs\\)\n    behavior:            same on [0-9]+ generated inputs\n"
     # No parameters: the one call there is.
     "rules::limit${changed}    contract check:      no ensures to check \\(ran once; it takes no arguments\\)\n    behavior:            differs \\(it takes no arguments\\)\n${unstated}      was:               returned 10\n      now:               returned 12\n"
     # What an `inout` argument holds at the end is part of the outcome.
@@ -113,21 +113,21 @@ foreach(line
     "rules::announce${changed}    contract check:      not run \\(takes a capability\\)\n    behavior:            not compared \\(takes a capability\\)\n"
     "rules::particular${changed}    contract check:      not run \\(no generated input satisfied its requires\\)\n    behavior:            not compared \\(no generated input satisfied its requires\\)\n"
     # A changed signature is checked against its contract and not compared.
-    "    implementation:      also changed\n    contract check:      no ensures to check \\(ran on 200 generated inputs\\)\n    behavior:            not compared \\(its signature changed\\)\n"
+    "    implementation:      also changed\n    contract check:      no ensures to check \\(ran on [0-9]+ generated inputs\\)\n    behavior:            not compared \\(its signature changed\\)\n"
     # A rewrite that keeps its postcondition and its behavior.
-    "rules::clamp${changed}    contract honored:    on 200 generated inputs\n    behavior:            same on 200 generated inputs\n"
+    "rules::clamp${changed}    contract honored:    on [0-9]+ generated inputs\n    behavior:            same on [0-9]+ generated inputs\n"
     # A body that breaks its postcondition, and the unchanged caller it stops.
     "rules::discount${changed}    contract broken:     on ${counted}      with:              price = [0-9]+\n      result:            ${broken}\n    behavior:            differs on ${counted}      of these:          [0-9]+ break a contract\n"
     "\naffected function       behavior.rules::checkout  \\(public\\)\n    contract broken:     on ${counted}      with:              price = [0-9]+\n      result:            ${broken} \\(in discount\\)\n    behavior:            differs on "
     # A difference the postcondition allows: the contract does not tell the
     # versions apart.
-    "rules::rounded${changed}    contract honored:    on 200 generated inputs\n    behavior:            differs on ${counted}      of these:          all allowed by the contract, which is silent on the difference\n"
+    "rules::rounded${changed}    contract honored:    on [0-9]+ generated inputs\n    behavior:            differs on ${counted}      of these:          all allowed by the contract, which is silent on the difference\n"
     # A postcondition the old version broke on the same inputs.
-    "rules::ratio${changed}    contract broken:     on [0-9]+ of 200 generated inputs, as before the change\n      with:              part = [0-9]+, whole = [0-9]+\n      result:            ${broken}\n    behavior:            same on 200 generated inputs, [0-9]+ of which returned\n"
+    "rules::ratio${changed}    contract broken:     on [0-9]+ of [0-9]+ generated inputs, as before the change\n      with:              part = [0-9]+, whole = [0-9]+\n      result:            ${broken}\n    behavior:            same on [0-9]+ generated inputs, [0-9]+ of which returned\n"
     # Added functions have nothing to be compared with and a contract to keep.
-    "\nadded    function       behavior.rules::bonus  \\(public\\)\n    contract honored:    on 200 generated inputs\n"
+    "\nadded    function       behavior.rules::bonus  \\(public\\)\n    contract honored:    on [0-9]+ generated inputs\n"
     "\nadded    function       behavior.rules::penalty  \\(public\\)\n    contract broken:     on ${counted}      with:              hours = [0-9]+\n      result:            ${broken}\n"
-    "\n  honored:         3 functions honor their contracts on generated inputs, 3 break one, 1 breaks one as before, 7 state no ensures, [^\n]*2 not checked\n  behavior:        9 functions differ \\(6 only where the contract is silent\\), 4 same on generated inputs, 3 not compared\n$")
+    "\n  honored:         3 functions honor their contracts on generated inputs, 3 break one, 1 breaks one as before, 6 state no ensures, 3 stop on a defect, 2 not checked\n  behavior:        9 functions differ \\(6 only where the contract is silent\\), 4 same on generated inputs, 3 not compared\n$")
     if(NOT behavior_output MATCHES "${line}")
         message(FATAL_ERROR "behavior report lacks: ${line}\n${behavior_output}")
     endif()
@@ -142,6 +142,21 @@ if(NOT behavior_off_result EQUAL 0 OR behavior_off_output MATCHES "\n    (behavi
     OR NOT behavior_off_output MATCHES "\n  behavior:        unknown \\(not analyzed\\)\n$")
     message(FATAL_ERROR "--no-behavior still runs the functions:\n${behavior_off_output}")
 endif()
+# The calls a program's tests make are inputs too, and the values those calls
+# hold are the well-formed values of a type no generated value satisfies: here
+# a difference shows on an entry that the test of another function built.
+run_sol(tested diff --no-source "${FIXTURE_DIR}/tested/old" "${FIXTURE_DIR}/tested/new")
+if(NOT tested_result EQUAL 0 OR NOT tested_error STREQUAL "")
+    message(FATAL_ERROR "tested: exit ${tested_result}\n${tested_output}${tested_error}")
+endif()
+foreach(line
+    "ledger::before_tax${changed}    contract honored:    on 3 inputs \\(2 from the tests\\)\n    behavior:            same on 3 inputs \\(2 from the tests\\)\n"
+    "ledger::tax_share${changed}    contract honored:    on 3 inputs \\(2 from the tests\\)\n    behavior:            differs on 1 of 3 inputs \\(2 from the tests\\)\n      of these:          allowed by the contract, which is silent on the difference\n      with:              entry = Posted\\(Entry { net = 60, tax = 4, total = 472 }\\)\n      was:               returned 11\n      now:               returned 12\n"
+    "\n  honored:         2 functions honor their contracts on test and generated inputs, 0 break one, 0 not checked\n  behavior:        1 function differs \\(1 only where the contract is silent\\), 2 same on test and generated inputs, 0 not compared\n$")
+    if(NOT tested_output MATCHES "${line}")
+        message(FATAL_ERROR "tested report lacks: ${line}\n${tested_output}")
+    endif()
+endforeach()
 # Source is shown where the evidence leaves a question: not for a changed body
 # that was seen to behave as before without newly breaking a contract.
 set(withheld "    source:              not shown: the behavior is the same and no contract newly broken \\(--source shows it\\)\n")
@@ -167,7 +182,7 @@ endif()
 run_sol(everything diff "${old}" "${new}")
 if(NOT everything_result EQUAL 0 OR NOT everything_error STREQUAL ""
     OR NOT everything_output MATCHES "\n    behavior:            [^\n]*\n    source:\n"
-    OR NOT everything_output MATCHES "api::stronger  \\(public\\)\n    requires removed:    a > 0\n[^\n]*\n[^\n]*\n    contract broken:     on [0-9]+ of 200 generated inputs\n      with:              a = (0|-[0-9]+)\n      result:            ${broken}\n    behavior:            same on 200 generated inputs\n"
+    OR NOT everything_output MATCHES "api::stronger  \\(public\\)\n    requires removed:    a > 0\n[^\n]*\n[^\n]*\n    contract broken:     on [0-9]+ of [0-9]+ generated inputs\n      with:              a = (0|-[0-9]+)\n      result:            ${broken}\n    behavior:            same on [0-9]+ generated inputs\n"
     OR NOT everything_output MATCHES "\n  behavior:        [0-9]+ functions? differs? ")
     message(FATAL_ERROR "full report with behavior: exit ${everything_result}\n${everything_output}${everything_error}")
 endif()

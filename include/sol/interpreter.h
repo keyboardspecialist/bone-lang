@@ -195,6 +195,16 @@ typedef bool (*SolInterpreterHostAllows)(
     void *root
 );
 
+/* Told of each call of a top-level function without type parameters that the
+   run makes, once its `requires` holds, with the arguments it was given. The
+   arguments are only valid during the call. */
+typedef void (*SolInterpreterCallObserver)(
+    void *context,
+    SolIrCallableId callable,
+    const SolInterpreterValue *arguments,
+    size_t argument_count
+);
+
 typedef struct SolInterpreterRequest {
     const SolIr *ir;
     SolIrCallableId callable;
@@ -215,6 +225,9 @@ typedef struct SolInterpreterRequest {
     void *host_context;
     /* Required to select a TEST callable; forbidden for ordinary functions. */
     bool test_entry;
+    /* Optional; see SolInterpreterCallObserver. */
+    SolInterpreterCallObserver observe_call;
+    void *observe_context;
     /* Optional C stack budget in bytes for the interpreter's own recursion,
        measured from the interpret call. Exceeding it reports
        SOL_INTERPRETER_CALL_DEPTH_LIMIT instead of overflowing the native stack.

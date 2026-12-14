@@ -302,9 +302,9 @@ If a later version adds the precondition `amount <= 1_000` to `withdraw`, `sol d
 changed  function       bank.account::withdraw  (public)
     requires added:      amount <= 1_000
     contract:            guarantees less / demands more (may break callers)
-    contract honored:    on 119 generated inputs
-    behavior:            differs on 1 of 120 generated inputs
-      of these:          1 refused by the new version
+    contract honored:    on 90 inputs (1 from the tests)
+    behavior:            differs on 3 of 93 inputs (1 from the tests)
+      of these:          3 refused by the new version
       with:              account = Account { balance = 1001, state = State.active }, amount = 1001
       was:               returned (); account = Account { balance = 0, state = State.active }
       now:               refused: its requires does not hold
@@ -318,8 +318,8 @@ summary
   implementation:  unchanged
   documentation:   unchanged
   tests:           unchanged
-  honored:         1 function honors its contract on generated inputs, 0 break one, 0 not checked
-  behavior:        1 function differs (0 only where the contract is silent), 1 same on generated inputs, 1 not compared
+  honored:         1 function honors its contract on test and generated inputs, 0 break one, 0 not checked
+  behavior:        1 function differs (0 only where the contract is silent), 1 same on test and generated inputs, 1 not compared
 ```)
 
 = Source text and syntax
@@ -1934,11 +1934,11 @@ Error types and `fails` lines added and removed, compared as text, are reported 
 
 The facet lines say how a contract changed. They do not say whether the code honors it, and they say nothing about a change to a body. The rest of an entry is there for those two questions, in this order: the new version run against its own contract, the two versions run against each other, and, where neither settles the matter, the changed lines.
 
-=== The contract on generated inputs
+=== The contract on test and generated inputs
 
-Every `requires`, `ensures` and `fails` clause and every refinement is checked as a program runs (Chapter 8), so running a function is a test of its contract. When any declaration differs, each changed or added top-level function is run in the new version on generated inputs that its `requires` admits, up to 200 of them. The entry then says one of:
+Every `requires`, `ensures` and `fails` clause and every refinement is checked as a program runs (Chapter 8), so running a function is a test of its contract. When any declaration differs, each changed or added top-level function is run in the new version on inputs that its `requires` admits: the calls the tests of the new version make to it, and up to 200 generated inputs. Each distinct input is run and counted once. The entry then says one of:
 
-- `contract honored: on n generated inputs`: the function returned, or failed with an error its contract allows, on every one of them.
+- `contract honored: on n generated inputs`: the function returned, or failed with an error its contract allows, on every one of them. When some of the inputs are calls the tests make, the line reads `on n inputs (t from the tests)`, here and in the lines below.
 - `contract broken: on b of n generated inputs`, with an input and what happened. Broken means that the run stopped on a contract: the function's `ensures` or `fails` clause, a refinement, or the `requires` or `ensures` of something it calls, which is then named, as in `stopped: requires contract was not satisfied (in pay_for)`.
 - `contract check: no ensures to check (ran on n generated inputs)` for a function that states no `ensures`. Nothing is said to be honored, because nothing about the result was promised.
 - `contract check: not run`, with the reason.
@@ -1947,37 +1947,37 @@ Where the function also stopped on a defect that no contract describes, such as 
 
 Where the old version has the same function with the same signature, each input the new version stops on is given to the old version too. What the old version also stopped on, in the same way, is reported as `as before the change`: it is a hole in the contract, usually a `requires` that admits values the body cannot handle, and not the work of the change under review. @diff-honored shows an unchanged function stopped by what it calls, the body that breaks its postcondition, and a function whose contract was already broken.
 
-#listing([Contracts checked on generated inputs (the entries of `sol diff --no-source`).], ```text
+#listing([Contracts checked on generated inputs, in a package without tests (the entries of `sol diff --no-source`).], ```text
 affected function       shop.prices::checkout  (public)
-    contract broken:     on 100 of 200 generated inputs
+    contract broken:     on 121 of 131 generated inputs
       with:              price = 12
       result:            stopped: ensures contract was not satisfied (in discount)
-    behavior:            differs on 100 of 200 generated inputs
-      of these:          100 break a contract
+    behavior:            differs on 121 of 131 generated inputs
+      of these:          121 break a contract
       with:              price = 12
       was:               returned 12
       now:               stopped: ensures contract was not satisfied (in discount)
 changed  function       shop.prices::discount  (public)
     implementation:      changed (contract unchanged)
-    contract broken:     on 107 of 200 generated inputs
+    contract broken:     on 125 of 135 generated inputs
       with:              price = 11
       result:            stopped: ensures contract was not satisfied
-    behavior:            differs on 107 of 200 generated inputs
-      of these:          107 break a contract
+    behavior:            differs on 125 of 135 generated inputs
+      of these:          125 break a contract
       with:              price = 11
       was:               returned 10
       now:               stopped: ensures contract was not satisfied
 changed  function       shop.prices::ratio  (public)
     implementation:      changed (contract unchanged)
-    contract broken:     on 69 of 200 generated inputs, as before the change
+    contract broken:     on 74 of 200 generated inputs, as before the change
       with:              part = 2, whole = 1
       result:            stopped: ensures contract was not satisfied
-    behavior:            same on 200 generated inputs, 131 of which returned
+    behavior:            same on 200 generated inputs, 126 of which returned
 ```) <diff-honored>
 
-=== Behavior on generated inputs
+=== Behavior on test and generated inputs
 
-A contract can be honored by two bodies that do different things. So every top-level function that both versions have with the same signature is also run in both versions on the same generated inputs, up to 200 of them, and what each call did is compared: the value it returned together with what each `inout` argument holds afterward, the error it failed with, or the defect that stopped it.
+A contract can be honored by two bodies that do different things. So every top-level function that both versions have with the same signature is also run in both versions on the same inputs, the calls the tests of the old version make to it and up to 200 generated inputs, and what each call did is compared: the value it returned together with what each `inout` argument holds afterward, the error it failed with, or the defect that stopped it.
 
 A changed function gets a `behavior:` line: `differs on d of n generated inputs` with one input and what each version did with it (an input on which both returned, when there is one, and the shortest of those); `same on n generated inputs`, followed by how many of them returned when not all did, since a comparison in which nearly every call failed says little about the calls that succeed; or `not compared` with the reason. A function whose text is unchanged is listed, as `affected`, only when it was seen to behave differently, which happens when something it calls changed.
 
@@ -1986,9 +1986,9 @@ Under a difference, an `of these:` line says what the contract makes of it. The 
 #listing([`sol diff` for a change to one body.], ```text
 changed  function       payroll.pay::overtime_minutes  (public)
     implementation:      changed (contract unchanged)
-    contract honored:    on 200 generated inputs
-    behavior:            differs on 18 of 200 generated inputs
-      of these:          all allowed by the contract, which is silent on the difference
+    contract honored:    on 129 generated inputs
+    behavior:            differs on 1 of 129 generated inputs
+      of these:          allowed by the contract, which is silent on the difference
       with:              minutes = 2400
       was:               returned 0
       now:               returned 30
@@ -2004,33 +2004,35 @@ changed  function       payroll.pay::overtime_minutes  (public)
           return 0
       }
 affected function       payroll.pay::overtime_pay  (public)
-    contract check:      no ensures to check (ran on 200 generated inputs)
-    behavior:            differs on 19 of 200 generated inputs
+    contract check:      no ensures to check (stopped on a defect on 1 of 200 generated inputs)
+    behavior:            differs on 16 of 200 generated inputs
       of these:          none against a contract: it states no ensures to tell the versions apart
       with:              minutes = 2400, rate = 5
       was:               returned 0
       now:               returned 150
 ```) <diff-behavior>
 
-=== How inputs are generated
+=== Where inputs come from
 
-Inputs are generated from the parameter types: of the new version for the check of its contract, of the old version for the comparison.
+The tests of both versions are run once, and the arguments of every call they make to a top-level function, directly or through other functions, are kept: up to 40 distinct calls of each function. These are inputs a person chose. The values inside them are kept too, by type, and serve the generator: for a type with an invariant that no value put together at random satisfies, the values the tests built are the well-formed ones there are. A test that fails or does not finish still shows the calls it made before that. Calls of generic functions and calls that pass a capability or a function are not kept.
+
+The other inputs are generated from the parameter types: of the new version for the check of its contract, of the old version for the comparison.
 
 - Integers and texts are drawn from small values, from the literals written in the function, in the functions it calls and in both programs, each integer also one more and one less, and from values the input already holds. So the boundaries the code tests are likely to be tried, and the parts of an input are related: a key that is in the map, an id that one of the records has.
-- A record, an enum value or a distinct value is built field by field, repeats one the input already holds, or is the result of calling a function of the same program that returns the type. A value of a refined type always satisfies its predicate.
+- A record, an enum value or a distinct value is built field by field, repeats one the input already holds, is one the tests built, or is the result of calling a function of the same program that returns the type. A value of a refined type always satisfies its predicate; when none can be built that does, one the tests built is used.
 - An input that `requires` refuses is discarded: it is outside the contract. In the comparison that is the `requires` of the old version, and an input that only the new version refuses counts as a difference.
 
-The inputs are the same on every run, so a report is repeatable. A call may take 100,000 steps; an input on which the function does not finish is discarded.
+The inputs are the same on every run, so a report is repeatable. An input that was tried already is not tried or counted again, so a function over a small domain, such as one that takes an enum, is run on as many inputs as there are. A call may take 100,000 steps; an input on which the function does not finish is discarded.
 
-Not run are a function that takes a capability or a function, one with a type parameter that has a trait bound (other type parameters are given `Int64`), and one for which no generated input satisfied `requires`. A function whose signature or parameter types changed is checked against its contract and not compared. Methods of implementations and tests are not run.
+Not run are a function that takes a capability or a function, one with a type parameter that has a trait bound (other type parameters are given `Int64`), and one for which no input satisfied `requires`. A function whose signature or parameter types changed is checked against its contract and not compared. Methods of implementations are not run, and a test is run only for the calls it makes: whether it passes is for `sol test` to say.
 
-All of this is evidence, not proof. `honored` and `same` mean that no generated input showed otherwise; a contract broken, or a difference, only on inputs the generator does not reach is not found. `broken` and `differs` are facts about the input shown. `differs` says nothing about whether the difference is wanted; a change that adds a feature differs on purpose. `--no-behavior` leaves both the check and the comparison out, and `sol patch` and `sol merge` do not run them.
+All of this is evidence, not proof. `honored` and `same` mean that no input tried showed otherwise; a contract broken, or a difference, only on inputs that neither the tests nor the generator reach is not found. `broken` and `differs` are facts about the input shown. `differs` says nothing about whether the difference is wanted; a change that adds a feature differs on purpose. `--no-behavior` leaves both the check and the comparison out, and `sol patch` and `sol merge` do not run them.
 
 === Source
 
 Source is what is left when the contract and the runs do not settle a change. A changed declaration whose implementation, documentation or comments changed is followed by a `source:` block with its changed lines: a removed line is marked `-`, an added line `+`, and up to three unchanged lines are kept on each side of a change, a longer unchanged run being replaced by its length. An added declaration is followed by its whole source, every line marked `+`. Lines are compared within one declaration, in its formatted text, so moving a declaration or changing its neighbors shows nothing.
 
-The block is left out for a function when all that the facet lines do not spell out is its body, the two versions behaved the same on the generated inputs, and no contract was broken that the old version did not break as well. The entry then ends in `source: not shown: the behavior is the same and no contract newly broken (--source shows it)`. `--source` prints every block, `--no-source` none; with `--no-behavior` there is no evidence to go by and every block is printed.
+The block is left out for a function when all that the facet lines do not spell out is its body, the two versions behaved the same on the inputs tried, and no contract was broken that the old version did not break as well. The entry then ends in `source: not shown: the behavior is the same and no contract newly broken (--source shows it)`. `--source` prints every block, `--no-source` none; with `--no-behavior` there is no evidence to go by and every block is printed.
 
 === Summary
 

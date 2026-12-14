@@ -1902,6 +1902,12 @@ static Flow invoke(Interpreter *interpreter, SolIrCallableId callable_id,
             }
         }
     }
+    if (bound && interpreter->request->observe_call != NULL
+        && callable->kind == SOL_IR_CALLABLE_FUNCTION && receiver == NULL
+        && type_argument_count == 0) {
+        interpreter->request->observe_call(interpreter->request->observe_context,
+            callable_id, arguments, argument_count);
+    }
     /* A guard that holds fails the call here: the body does not run and the
        `old(...)` snapshots, which only `ensures` reads, are not taken. */
     Flow guard = error;
