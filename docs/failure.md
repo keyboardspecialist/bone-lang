@@ -228,7 +228,8 @@ let worked = try parse(text) recover {
   `SOL-FAIL-011`, with or without a binding. A bare name that names the result
   type and also fits an error type another way (a variant of an error enum
   with that name, or another instance of the same generic type) is
-  `SOL-FAIL-007`; `name: Type` says which is meant.
+  `SOL-FAIL-007`; `name: Type` says which type is meant, and `variant()`
+  names the variant.
 - A result that cannot be bound (a capability or a function value) can only
   be taken by the bare type name, which is possible for named types only.
 
