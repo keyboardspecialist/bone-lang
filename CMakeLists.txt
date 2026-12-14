@@ -119,16 +119,6 @@ set(SOL_COMPILER_SOURCES
     src/syntax.c
     src/typecheck.c
 )
-if(SOL_ENABLE_WASM_BACKEND)
-    list(APPEND SOL_COMPILER_SOURCES
-        src/wasm_emit.c
-        src/wasm_emit_body.c
-        src/wasm_emit_data.c
-        src/wasm_emit_runtime.c
-        src/wasm_emit_types.c
-        src/wasm_host.c
-    )
-endif()
 
 # The standard prelude is Sol source embedded in the compiler library.
 set(SOL_PRELUDE_SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/src/prelude.sol)
@@ -150,8 +140,8 @@ list(APPEND SOL_COMPILER_SOURCES ${SOL_PRELUDE_GENERATED})
 add_library(sol_compiler STATIC ${SOL_COMPILER_SOURCES})
 target_include_directories(sol_compiler PUBLIC include)
 if(SOL_ENABLE_WASM_BACKEND)
-    target_link_libraries(sol_compiler PRIVATE
-        sol_binaryen_dependency sol_wasmtime_dependency)
+    # Also linked into the emitter module below.
+    set_target_properties(sol_compiler PROPERTIES POSITION_INDEPENDENT_CODE ON)
 endif()
 if(SOL_BUILD_FUZZERS)
     target_compile_options(sol_compiler PRIVATE
@@ -168,14 +158,31 @@ find_package(Threads REQUIRED)
 add_executable(sol src/main.c src/wasm_cli.c)
 target_link_libraries(sol PRIVATE sol_compiler Threads::Threads)
 if(SOL_ENABLE_WASM_BACKEND)
-    target_compile_definitions(sol PRIVATE SOL_CLI_HAS_WASM=1)
+    # The emitter, which links Binaryen, is a module `sol` loads only when it
+    # emits Wasm: loading Binaryen costs about 150 ms, which every other
+    # command (check, run without --wasm, running a built module) then skips.
+    # Running a module needs only Wasmtime, linked into `sol` itself.
+    add_library(sol_wasm_emit MODULE
+        src/wasm_emit.c
+        src/wasm_emit_body.c
+        src/wasm_emit_data.c
+        src/wasm_emit_runtime.c
+        src/wasm_emit_types.c
+    )
+    target_link_libraries(sol_wasm_emit PRIVATE sol_compiler sol_binaryen_dependency)
+    sol_configure_target(sol_wasm_emit STRICT)
+    target_sources(sol PRIVATE src/wasm_host.c src/wasm_emit_loader.c)
+    target_link_libraries(sol PRIVATE sol_wasmtime_dependency ${CMAKE_DL_LIBS})
+    target_compile_definitions(sol PRIVATE SOL_CLI_HAS_WASM=1
+        SOL_WASM_EMIT_MODULE="$<TARGET_FILE_NAME:sol_wasm_emit>")
+    add_dependencies(sol sol_wasm_emit)
 endif()
 if(SOL_BUILD_FUZZERS)
     target_link_options(sol PRIVATE -fsanitize=address,undefined)
 endif()
 sol_configure_target(sol)
 if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
-    set_source_files_properties(src/wasm_cli.c PROPERTIES
+    set_source_files_properties(src/wasm_cli.c src/wasm_host.c src/wasm_emit_loader.c PROPERTIES
         COMPILE_OPTIONS "-Wshadow;-Wconversion")
 endif()
 

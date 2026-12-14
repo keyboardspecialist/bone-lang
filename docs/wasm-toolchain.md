@@ -44,3 +44,12 @@ Rules enforced by `cmake/SolWasmDependencies.cmake`:
 
 Without `SOL_ENABLE_WASM_BACKEND=ON` the compiler builds without either
 library, and the Wasm commands report that the backend is disabled.
+
+With it, the emitter (`src/wasm_emit*.c`, the only code that calls Binaryen)
+is built as a separate module, `libsol_wasm_emit.so`, next to the `sol`
+executable, and `sol` loads it only when it emits Wasm (`sol build`,
+`--wasm`). Loading Binaryen takes about 150 ms when it is linked into an
+executable, so this keeps `sol check`, interpreter runs and runs of a built
+module (which need only Wasmtime, linked into `sol`) as fast as in a build
+without the backend. Keep the module next to `sol`; without it the Wasm
+commands that emit say they cannot load it.

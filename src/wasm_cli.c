@@ -73,6 +73,8 @@ bool sol_wasm_cli_run_entrypoint(const SolWasmCliProgram *program,
 #include "sol/wasm_emit.h"
 #include "sol/wasm_host.h"
 
+#include "wasm_emit_loader.h"
+
 #include "host_internal.h"
 #include "validated_ir_internal.h"
 
@@ -148,6 +150,10 @@ static void render_diagnostics(const SolIr *ir, const SolDiagnostics *diagnostic
 /* Takes ownership of entries; reports failures itself and returns NULL. */
 static SolWasmCliProgram *compile_program(const SolValidatedIr *validated, bool json,
     size_t call_depth_limit, bool optimize, SolIrCallableId *entries, size_t entry_count) {
+    if (!sol_wasm_emitter_load()) {
+        free(entries);
+        return NULL;
+    }
     SolWasmCliProgram *program = calloc(1, sizeof(*program));
     if (program == NULL || (entry_count != 0 && entries == NULL)) {
         fputs("sol: cannot prepare the Wasm backend\n", stderr);
@@ -168,7 +174,7 @@ static SolWasmCliProgram *compile_program(const SolValidatedIr *validated, bool 
     };
     SolDiagnostics diagnostics;
     sol_diagnostics_init(&diagnostics);
-    bool emitted = sol_wasm_emit(&request, &program->module, &diagnostics);
+    bool emitted = sol_wasm_emitter_emit(&request, &program->module, &diagnostics);
     if (!emitted) {
         if (diagnostics.count != 0) render_diagnostics(&validated->ir, &diagnostics, json);
         else fputs("sol: the Wasm backend ran out of memory\n", stderr);
@@ -213,7 +219,7 @@ bool sol_wasm_cli_compile_tests(const SolValidatedIr *validated, bool json,
 void sol_wasm_cli_program_free(SolWasmCliProgram *program) {
     if (program == NULL) return;
     sol_wasm_host_close(program->instance);
-    sol_wasm_module_free(&program->module);
+    sol_wasm_emitter_module_free(&program->module);
     free(program->entries);
     free(program);
 }
