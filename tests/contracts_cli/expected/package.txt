@@ -61,3 +61,8 @@ ensures {
     result >= 0
     result <= line.quantity * line.price_cents
 }
+
+/// Moves a pending order on; any other status is a caller's error.
+public function settle(status: Status) -> Status
+effects { pure }
+requires { status is pending }

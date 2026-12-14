@@ -62,6 +62,7 @@ typedef enum {
     SOL_TOKEN_TRY,
     SOL_TOKEN_RECOVER,
     SOL_TOKEN_FAILS,
+    SOL_TOKEN_IS,
     /* The last keyword: word tokens are SOL_TOKEN_IDENTIFIER..SOL_TOKEN_WHEN. */
     SOL_TOKEN_WHEN,
 

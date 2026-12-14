@@ -3,6 +3,7 @@
 "record"
 "enum"
 "match"
+"is"
 "effects"
 "requires"
 "ensures"
