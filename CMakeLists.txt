@@ -302,6 +302,36 @@ if(BUILD_TESTING)
     sol_add_check_invalid_test(cli_package_private_import packages/private_import SOL-RESOLVE-010)
     sol_add_check_invalid_test(cli_package_missing_import packages/missing_import SOL-RESOLVE-008)
     sol_add_check_invalid_test(cli_package_duplicate packages/duplicate SOL-RESOLVE-001)
+    # Path dependencies between packages: tests/packages/dependencies.
+    sol_add_test(cli_dependency_transitive_build LABELS cli
+        COMMAND sol check ${SOL_TESTS_DIR}/packages/dependencies/middle)
+    sol_add_check_invalid_test(cli_dependency_private
+        packages/dependencies/private SOL-RESOLVE-010)
+    sol_add_check_invalid_test(cli_dependency_unknown_name
+        packages/dependencies/unknown_name SOL-RESOLVE-008)
+    sol_add_check_invalid_test(cli_dependency_not_transitive
+        packages/dependencies/transitive SOL-RESOLVE-008)
+    sol_add_check_invalid_test(cli_dependency_module_collision
+        packages/dependencies/module_collision SOL-RESOLVE-015)
+    sol_add_check_invalid_test(cli_dependency_coherence
+        packages/dependencies/coherence SOL-TYPE-040)
+    # sol_add_load_error_test(<name> <package under tests/packages/dependencies> <message regex>)
+    function(sol_add_load_error_test name package expected_message)
+        sol_add_test(${name} LABELS cli
+            COMMAND ${CMAKE_COMMAND}
+                -DSOL_EXECUTABLE=$<TARGET_FILE:sol>
+                -DSOL_SOURCE=${SOL_TESTS_DIR}/packages/dependencies/${package}
+                "-DEXPECTED_MESSAGE=${expected_message}"
+                -P ${SOL_TESTS_DIR}/packages/check_load_error.cmake)
+    endfunction()
+    sol_add_load_error_test(cli_dependency_missing missing
+        "[^\n]*/missing/sol.package:1: cannot find dependency 'lib' at '[^']*/nowhere'")
+    sol_add_load_error_test(cli_dependency_cycle cycle
+        "[^\n]*/cycle_back/sol.package:1: dependency 'start' at '[^']*/cycle' forms a cycle")
+    sol_add_load_error_test(cli_dependency_malformed malformed
+        "[^\n]*/malformed/sol.package:2: expected 'dependency NAME = \"PATH\"'")
+    sol_add_load_error_test(cli_dependency_duplicate_name duplicate_name
+        "[^\n]*/duplicate_name/sol.package:2: dependency 'lib' is declared twice")
     sol_add_check_invalid_test(cli_invalid invalid.sol SOL-PARSE-004)
     sol_add_check_invalid_test(cli_unresolved unresolved.sol SOL-RESOLVE-002)
     sol_add_check_invalid_test(cli_type_error invalid_type.sol SOL-TYPE-002)

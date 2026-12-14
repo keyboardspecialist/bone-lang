@@ -118,6 +118,9 @@ typedef struct {
     SolIrSlice effect_parameters;
     SolIrLocalId capability_source;
     bool is_entrypoint;
+    /* Declared by a package the root package depends on: its tests are not
+       the root's, and its @entry is not the program's. */
+    bool in_dependency;
     /* What the compiler supplies for a prelude declaration marked @intrinsic:
        the body of a function, whose callable then has none, or the values of
        a type, which is a record without fields. SOL_INTRINSIC_NONE otherwise. */
@@ -633,7 +636,6 @@ bool sol_ir_lower_scoped(
     SolIr *ir,
     SolDiagnostics *diagnostics
 );
-bool sol_ir_validate(const SolIr *ir, SolDiagnostics *diagnostics);
 
 /*
  * Finds the recursive callables, numbers their cycles (SolIrCallable.cycle),

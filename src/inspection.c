@@ -378,8 +378,10 @@ static void sol_inspection_base64(
 static void sol_inspection_syntax(SolInspector *inspector) {
     SolInspectionBuffer *out = inspector->output;
     sol_inspection_text(out, "\"syntax\":{\"files\":[");
-    /* The package's own files, then the standard prelude compiled with them. */
-    size_t file_count = inspector->package->is_directory ? inspector->package->file_count : 1;
+    /* The package's own files, its dependencies', then the standard prelude
+       compiled with them. */
+    size_t file_count = inspector->package->is_directory
+        ? inspector->package->file_count + inspector->package->dependency_file_count : 1;
     size_t listed = file_count + (inspector->package->has_prelude ? 1u : 0u);
     for (size_t index = 0; index < listed; ++index) {
         bool prelude = index == file_count;

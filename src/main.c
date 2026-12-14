@@ -1245,7 +1245,7 @@ static int sol_test_path(const char *path, bool json, const SolRunLimits *limits
             return sol_cli_infrastructure_failure(path, json,
                 "validated definition is unavailable");
         }
-        if (test.kind != SOL_VALIDATED_DEFINITION_TEST) continue;
+        if (test.kind != SOL_VALIDATED_DEFINITION_TEST || test.in_dependency) continue;
         SolInterpreterRequest request = {
             .ir = NULL, .callable = test.callable, .definition = SOL_IR_NONE,
             .test_entry = true,

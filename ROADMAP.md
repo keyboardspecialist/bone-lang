@@ -68,8 +68,8 @@ v0.1 is done when:
 | 6 | Turn on the Binaryen optimizer | done |
 | 7 | Data layer | done |
 | 11 | Apply the specification review to the compiler | done |
-| 8 | Remaining language friction | after 7 |
-| 9 | Packaging | after 7 |
+| 8 | Remaining language friction | design items done; smaller issues open |
+| 9 | Packaging | path dependencies done; host shim, export names, self-describing module open |
 | 10 | Workspace cleanup and merge to `master` | last |
 
 The contract track runs alongside the steps above; it touches the front end and
@@ -337,8 +337,8 @@ Left over:
 - Capability provenance that remains, because declared capabilities still
   need it: the origin of each capability and bound operation (sets of entry
   parameters, joined across `if`/`match` and tuples), wrapper sources,
-  `authority { result derives_from p }`, and the copies of these checks in
-  the effect checker and the IR validator. A capability read back out of a
+  `authority { result derives_from p }`, and the copy of these checks in
+  the effect checker. A capability read back out of a
   record field has no known origin, so its operations cannot be called.
 
 ### 8. Remaining language friction
@@ -395,7 +395,14 @@ Known smaller issues, to fix alongside:
 
 ### 9. Packaging
 
-- Path dependencies between packages.
+- Path dependencies between packages. Done: a `sol.package` manifest names
+  dependencies by path, `use ledger.book.Account` reaches a dependency's
+  public declarations, a package reached twice is loaded once, cycles are
+  refused, implementations stay in the package of their trait or type
+  (`SOL-TYPE-040`), and a dependency's identities are qualified by its
+  directory relative to the root. A built module no longer reads any
+  source, the root's or a dependency's (the self-describing module below).
+  Still to do: `sol merge` does not merge manifests.
 - A JavaScript host shim so built modules run in Node and browsers.
 - Stable, documented export names and failure codes for built modules.
   Done: docs/wasm-backend.md, "Module interface" (version 1): entry export,
@@ -634,13 +641,9 @@ and are rejected when the code they were written against has changed.
 The first version is in: `sol show`, `sol patch`, and `sol contracts --targets`
 for obtaining targets and fingerprints without opening bodies. Known limits:
 
-- `sol patch` checks the patched package but does not run its tests, so a
-  strengthened contract that the body does not satisfy is accepted and only
-  fails at run time. Next step: give the patch report the behavior lines of
-  `sol diff` (C3) for the declarations it touches: whether each one's
-  contract is honored on its test calls and generated inputs, and whether it
-  behaves as before. The engine exists (`src/behavior.c`); this is wiring,
-  with no design decision. Queued after the approved language cleanups.
+- Done: `sol patch` reports the behavior lines of `sol diff` (C3) for the
+  declarations it touches, and rejects a patch that newly breaks a contract
+  unless given `--accept-broken`. `sol merge` does not run the check yet.
 - Not yet measured: both review experiments (C5) used `sol diff` and the
   contract view; none has tested whether writing changes as patches by
   identity helps a writer.

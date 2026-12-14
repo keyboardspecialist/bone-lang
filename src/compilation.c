@@ -118,25 +118,28 @@ static SolCompilationOutcome sol_compilation_run(SolCompilationSession *session)
         completed = sol_hir_lower(
             &package->source, &package->syntax, &session->hir, diagnostics);
     } else if (completed) {
+        /* The root package's files, then its dependencies'. */
+        size_t file_count = package->file_count + package->dependency_file_count;
         SolHirFileScope *scopes = NULL;
-        if (package->file_count <= SIZE_MAX / sizeof(*scopes)) {
-            scopes = malloc(package->file_count * sizeof(*scopes));
+        if (file_count <= SIZE_MAX / sizeof(*scopes)) {
+            scopes = malloc(file_count * sizeof(*scopes));
         }
-        if (scopes == NULL && package->file_count != 0) {
+        if (scopes == NULL && file_count != 0) {
             completed = false;
         } else {
-            for (size_t index = 0; index < package->file_count; ++index) {
+            for (size_t index = 0; index < file_count; ++index) {
                 scopes[index] = (SolHirFileScope){
-                    package->files[index].module_name,
-                    package->files[index].import_start,
-                    package->files[index].import_count,
-                    package->files[index].item_start,
-                    package->files[index].item_count,
+                    .module_name = package->files[index].module_name,
+                    .import_start = package->files[index].import_start,
+                    .import_count = package->files[index].import_count,
+                    .item_start = package->files[index].item_start,
+                    .item_count = package->files[index].item_count,
+                    .package = package->files[index].package,
                 };
             }
-            completed = sol_hir_lower_scoped(
-                &package->source, &package->syntax, scopes, package->file_count,
-                &session->hir, diagnostics);
+            completed = sol_hir_lower_packages(
+                &package->source, &package->syntax, scopes, file_count,
+                package->packages, package->package_count, &session->hir, diagnostics);
             free(scopes);
         }
     }
@@ -161,7 +164,7 @@ static SolCompilationOutcome sol_compilation_run(SolCompilationSession *session)
         &package->source, &package->syntax, &session->hir, &session->types,
         &session->effects, &session->contracts,
         package->is_directory ? package->files : NULL,
-        package->is_directory ? package->file_count : 0,
+        package->is_directory ? package->file_count + package->dependency_file_count : 0,
         &session->validated->ir, diagnostics);
     return sol_compilation_phase_outcome(session, completed);
 }
@@ -363,12 +366,15 @@ bool sol_compilation_summary(
     SolCompilationSummary *summary
 ) {
     if (!sol_compilation_frontend_available(session) || summary == NULL) return false;
+    size_t declaration_count = 0;
+    for (size_t index = 0; index < session->package.file_count; ++index) {
+        declaration_count += session->package.files[index].item_count;
+    }
     *summary = (SolCompilationSummary){
         .path = session->package.path,
         .is_directory = session->package.is_directory,
         .file_count = session->package.file_count,
-        .declaration_count = session->package.syntax.item_count
-            - session->package.syntax.prelude_item_count,
+        .declaration_count = declaration_count,
         .prelude_declaration_count = session->package.syntax.prelude_item_count,
         .diagnostic_count = session->diagnostics.count,
         .hir_definition_count = session->hir.definition_count,
@@ -573,6 +579,7 @@ bool sol_validated_ir_definition_at(
         .span = {entry->span.start, entry->span.end},
         .name = entry->name,
         .is_entrypoint = entry->is_entrypoint,
+        .in_dependency = entry->in_dependency,
     };
     return true;
 }

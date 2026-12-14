@@ -3,17 +3,22 @@ import fs from 'fs';
 
 assert.strictEqual(process.argv.length, 3, 'usage: node run.mjs <account.wasm>');
 
-// Failure codes are the numeric values of SolInterpreterCode
-// (include/sol/interpreter.h).
+// Failure codes are listed in docs/wasm-backend.md, "Module interface".
 const INTEGER_OVERFLOW = 7;
 const ENSURE_VIOLATION = 19;
 
+// The entry's data parameters come through the import sol:argument, which
+// is called with each parameter's position once the call has started.
+let callArguments = [];
 const module_ = new WebAssembly.Module(fs.readFileSync(process.argv[2]));
-assert.strictEqual(WebAssembly.Module.imports(module_).length, 0);
-const instance = new WebAssembly.Instance(module_);
+assert.deepStrictEqual(WebAssembly.Module.imports(module_).map((item) => item.name),
+    ['sol:argument']);
+const instance = new WebAssembly.Instance(module_, {
+    sol: { 'sol:argument': (position) => callArguments[Number(position)] },
+});
 const { launch, memory } = instance.exports;
 assert.strictEqual(typeof launch, 'function');
-assert.strictEqual(launch.length, 2);
+assert.strictEqual(launch.length, 0);
 
 // Spans are byte offsets into the package source; this package is one file.
 const source = fs.readFileSync(new URL('main.sol', import.meta.url));
@@ -40,7 +45,8 @@ function failure() {
 // The host owns each balance and commits a result only when the call succeeds.
 function apply(account, credit) {
     try {
-        account.balance = launch(account.balance, credit);
+        callArguments = [account.balance, credit];
+        account.balance = launch();
         return null;
     } catch (error) {
         assert.ok(error instanceof WebAssembly.RuntimeError);

@@ -150,45 +150,6 @@ static void test_pipeline_and_entry(void) {
     CHECK(result.diagnostic.code == SOL_INTERPRETER_INVALID_REQUEST);
     sol_interpreter_result_free(&result);
 
-    SolIrCallableId callable = ir.definitions[1].callable;
-    SolIrExpressionId test_body = ir.callables[callable].body;
-    SolIrExpression saved_body = ir.expressions[test_body];
-    ir.expressions[test_body].kind = SOL_IR_EXPR_DEFINITION;
-    ir.expressions[test_body].as.definition = 1;
-    SolDiagnostics diagnostics;
-    sol_diagnostics_init(&diagnostics);
-    CHECK(!sol_ir_validate(&ir, &diagnostics));
-    sol_diagnostics_free(&diagnostics);
-    ir.expressions[test_body] = saved_body;
-
-    ir.callables[callable].parameters.count = 1;
-    sol_diagnostics_init(&diagnostics);
-    CHECK(!sol_ir_validate(&ir, &diagnostics));
-    sol_diagnostics_free(&diagnostics);
-    ir.callables[callable].parameters.count = 0;
-
-    SolIrCallableId function_callable = ir.definitions[0].callable;
-    ir.definitions[0].callable = callable;
-    sol_diagnostics_init(&diagnostics);
-    CHECK(!sol_ir_validate(&ir, &diagnostics));
-    sol_diagnostics_free(&diagnostics);
-    request.definition = 0;
-    CHECK(!sol_interpret(&request, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_INVALID_IR);
-    sol_interpreter_result_free(&result);
-    ir.definitions[0].callable = function_callable;
-
-    ir.definitions[1].callable = function_callable;
-    sol_diagnostics_init(&diagnostics);
-    CHECK(!sol_ir_validate(&ir, &diagnostics));
-    sol_diagnostics_free(&diagnostics);
-    ir.definitions[1].callable = callable;
-
-    ir.callables[callable].owner = 0;
-    sol_diagnostics_init(&diagnostics);
-    CHECK(!sol_ir_validate(&ir, &diagnostics));
-    sol_diagnostics_free(&diagnostics);
-    ir.callables[callable].owner = 1;
     sol_ir_free(&ir);
 }
 
@@ -201,7 +162,6 @@ static void test_ordinary_function_value(void) {
         "-> Int64 { return callback(1) }\n"
         "test \"ordinary function value\" apply(identity) == 1\n"));
     bool found = false;
-    SolIrExpressionId function_value = SOL_IR_NONE;
     for (size_t expression = 0; expression < compilation.ir.expression_count;
         ++expression) {
         const SolIrExpression *entry = &compilation.ir.expressions[expression];
@@ -210,7 +170,6 @@ static void test_ordinary_function_value(void) {
         if (definition < compilation.ir.definition_count
             && strcmp(compilation.ir.definitions[definition].name, "identity") == 0) {
             found = true;
-            function_value = expression;
             CHECK(compilation.ir.definitions[definition].kind
                 == SOL_IR_DEFINITION_FUNCTION);
             CHECK(entry->type < compilation.ir.type_count);
@@ -218,51 +177,6 @@ static void test_ordinary_function_value(void) {
         }
     }
     CHECK(found);
-    SolDiagnostics diagnostics;
-    sol_diagnostics_init(&diagnostics);
-    CHECK(sol_ir_validate(&compilation.ir, &diagnostics));
-    sol_diagnostics_free(&diagnostics);
-    if (function_value != SOL_IR_NONE) {
-        SolIrTypeId saved = compilation.ir.expressions[function_value].type;
-        compilation.ir.expressions[function_value].type
-            = compilation.ir.callables[compilation.ir.definitions[2].callable].result;
-        sol_diagnostics_init(&diagnostics);
-        CHECK(!sol_ir_validate(&compilation.ir, &diagnostics));
-        sol_diagnostics_free(&diagnostics);
-        compilation.ir.expressions[function_value].type = saved;
-    }
-    compilation_free(&compilation);
-}
-
-static void test_nonfunction_definition_value_rejected(void) {
-    Compilation compilation;
-    CHECK(compile(&compilation,
-        "module nonfunction_value\n"
-        "record Marker { value: Bool }\n"
-        "test \"entry\" true\n"));
-    SolIrDefinitionId record = SOL_IR_NONE;
-    SolIrDefinitionId test = SOL_IR_NONE;
-    for (size_t index = 0; index < compilation.ir.definition_count; ++index) {
-        if (compilation.ir.definitions[index].kind == SOL_IR_DEFINITION_RECORD) {
-            record = index;
-        } else if (compilation.ir.definitions[index].kind == SOL_IR_DEFINITION_TEST) {
-            test = index;
-        }
-    }
-    CHECK(record != SOL_IR_NONE);
-    CHECK(test != SOL_IR_NONE);
-    if (record != SOL_IR_NONE && test != SOL_IR_NONE) {
-        SolIrExpressionId body
-            = compilation.ir.callables[compilation.ir.definitions[test].callable].body;
-        SolIrExpression saved = compilation.ir.expressions[body];
-        compilation.ir.expressions[body].kind = SOL_IR_EXPR_DEFINITION;
-        compilation.ir.expressions[body].as.definition = record;
-        SolDiagnostics diagnostics;
-        sol_diagnostics_init(&diagnostics);
-        CHECK(!sol_ir_validate(&compilation.ir, &diagnostics));
-        sol_diagnostics_free(&diagnostics);
-        compilation.ir.expressions[body] = saved;
-    }
     compilation_free(&compilation);
 }
 
@@ -364,7 +278,6 @@ static void test_complete_test_shape_validation(void) {
 int main(void) {
     test_pipeline_and_entry();
     test_ordinary_function_value();
-    test_nonfunction_definition_value_rejected();
     test_non_addressable_and_duplicates();
     test_parser_recovery_and_restrictions();
     test_complete_test_shape_validation();

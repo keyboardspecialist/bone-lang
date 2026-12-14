@@ -71,6 +71,28 @@ if(NOT found EQUAL -1)
     message(FATAL_ERROR "the module carries its program's source")
 endif()
 
+# The same for a package with dependencies: neither the root's nor a
+# dependency's source is read when the module runs, and a failure in a
+# dependency is still located in its file.
+file(COPY "${FIXTURE_DIR}/../programs/package_dependencies" DESTINATION "${TEST_DIR}/gone")
+set(package "${TEST_DIR}/gone/package_dependencies")
+set(module "${TEST_DIR}/dependencies.wasm")
+sol(build build "${package}" -o "${module}")
+sol(sum_source run --wasm "${package}" -- 150 250)
+sol(overflow_source run --wasm "${package}" -- 9223372036854775807 1)
+file(REMOVE_RECURSE "${TEST_DIR}/gone")
+sol(sum_built run "${module}" -- 150 250)
+sol(overflow_built run "${module}" -- 9223372036854775807 1)
+if(NOT build_result EQUAL 0 OR NOT sum_source_result EQUAL 0
+    OR NOT sum_source_output STREQUAL sum_built_output
+    OR NOT sum_source_result STREQUAL sum_built_result
+    OR NOT overflow_source_error STREQUAL overflow_built_error
+    OR NOT overflow_built_error MATCHES "money/coin.sol:[0-9]+:[0-9]+")
+    message(FATAL_ERROR "package module without its sources: ${build_error}\n"
+        "${sum_source_result} ${sum_source_output}${overflow_source_error}\n"
+        "${sum_built_result} ${sum_built_output}${overflow_built_error}")
+endif()
+
 # An entry point that takes a capability no host supplies does not build.
 sol(unsupported build "${FIXTURE_DIR}/unsupported.sol" -o "${TEST_DIR}/unsupported.wasm")
 if(NOT unsupported_result EQUAL 1 OR EXISTS "${TEST_DIR}/unsupported.wasm"

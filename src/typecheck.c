@@ -440,11 +440,21 @@ static bool sol_type_same_module(
     size_t left = hir->item_files[left_item];
     size_t right = hir->item_files[right_item];
     return left < hir->file_scope_count && right < hir->file_scope_count
+        && hir->file_scopes[left].package == hir->file_scopes[right].package
         && sol_type_path_equal(
             checker->source,
             hir->file_scopes[left].module_name,
             hir->file_scopes[right].module_name
         );
+}
+
+/* The package that declares item: 0 for the root package, SOL_AST_NONE for
+   the prelude. A single-file package is all root. */
+static size_t sol_type_item_package(const SolTypeChecker *checker, size_t item) {
+    const SolHirModule *hir = checker->hir;
+    if (hir->item_files == NULL) return 0;
+    size_t file = hir->item_files[item];
+    return file < hir->file_scope_count ? hir->file_scopes[file].package : SOL_AST_NONE;
 }
 
 static SolEffectId sol_type_effect_root(
@@ -10538,6 +10548,22 @@ static void sol_type_validate_traits(SolTypeChecker *checker) {
         if (trait_resolution.kind != SOL_RESOLUTION_DEFINITION) continue;
         SolDefId trait = trait_resolution.target;
         SolType target = checker->types->implementation_targets[item];
+        /* Coherence: an implementation belongs to the package of its trait
+           or of its type, so no two packages can implement one trait for one
+           type. A builtin or prelude type belongs to no package. */
+        SolDefId owner = target.kind == SOL_TYPE_NOMINAL ? target.definition
+            : target.kind == SOL_TYPE_APPLICATION
+                ? checker->types->type_applications[target.definition].definition
+                : SOL_AST_NONE;
+        size_t package = sol_type_item_package(checker, item);
+        if (target.kind != SOL_TYPE_ERROR && target.kind != SOL_TYPE_UNKNOWN
+            && package != sol_type_item_package(checker, trait)
+            && (owner >= checker->syntax->item_count
+                || package != sol_type_item_package(checker, owner))) {
+            sol_type_error(checker, "SOL-TYPE-040", entry->span,
+                "implementation must be in the package that declares the trait "
+                "or the one that declares the type");
+        }
         for (SolDefId previous = 0; previous < item; ++previous) {
             if (checker->syntax->items[previous].kind == SOL_ITEM_IMPLEMENTATION
                 && checker->hir->trait_resolutions[previous].kind
