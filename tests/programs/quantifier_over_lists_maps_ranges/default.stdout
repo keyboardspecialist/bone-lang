@@ -1,0 +1,6 @@
+list: all>0 true, all<9 false, any==9 true, any==7 false, count odd 5, sum 31, sum of squares 173
+records: total 11, any pad true
+map: all>=0 true, any empty true, count long names 1, sum 10, sum of name lengths 13, key and value 43
+range: sum 0..10 45, count even 0..10 5, all in range true, any adjacent equal false, negative bounds -5, ignored name 40
+text list: 1 6
+lists of lists: 15 true

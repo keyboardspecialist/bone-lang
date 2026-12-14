@@ -1,0 +1,2 @@
+map_rejected/maps_added.sol:5:13: error[SOL-TYPE-002]: invalid operand types for binary operator
+map_rejected/maps_added.sol:6:12: error[SOL-TYPE-034]: no function of this name takes a first argument of type Int64

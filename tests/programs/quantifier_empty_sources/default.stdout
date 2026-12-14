@@ -1,0 +1,4 @@
+list:  all true, any false, count 0, sum 0
+map:   all true, any false, count 0, sum 0
+range: all true, any false, count 0, sum 0
+literal: true 0

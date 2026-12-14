@@ -1,0 +1,14 @@
+same entries, other order: true
+not different: false
+one value differs: false
+one key differs: false
+one entry more: false
+one entry fewer: false
+differs by one value with !=: true
+built in another order: true
+keys lists differ in order: false
+empty maps: true
+in records: true
+in lists, order of entries ignored: true
+maps of maps: true
+maps of maps, inner differs: false

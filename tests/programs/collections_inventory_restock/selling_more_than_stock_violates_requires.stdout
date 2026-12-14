@@ -1,0 +1,3 @@
+start: tea=10 rice=4 salt=1 (total 15)
+sold 3 rice: tea=10 rice=1 salt=1 (total 12)
+restocked: tea=10 rice=3 salt=1 (total 14)

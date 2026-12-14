@@ -1,0 +1,49 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "from_a",
+      "args": ["a"],
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "from_e",
+      "args": ["e"],
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "from_d",
+      "args": ["d"],
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "new_edge_connects_everything",
+      "args": ["d", "d", "f"],
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "new_node",
+      "args": ["g", "g", "b"],
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "unknown_start_violates_requires",
+      "args": ["z"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] collections_graph_reachability/main.sol:22:5: requires contract was not satisfied\n"
+    },
+    {
+      "name": "dangling_edge_violates_requires",
+      "args": ["a", "b", "z"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] collections_graph_reachability/main.sol:21:5: requires contract was not satisfied\n"
+    }
+  ]
+}

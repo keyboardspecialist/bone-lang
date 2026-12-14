@@ -1,0 +1,10 @@
+pairs summing to 10: 3
+every row has an even: true
+some column all odd: false
+primes below 30: 10
+primes below 30 inline: 10
+source is a call: 20
+range bounds are quantifiers: 4
+literal source: 7
+map of lists: 6 true 3
+shadowing: 60

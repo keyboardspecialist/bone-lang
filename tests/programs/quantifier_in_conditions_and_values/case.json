@@ -1,0 +1,68 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "guard_equilateral",
+      "i64": [0, 3],
+      "status": 0,
+      "stdout": "1\n",
+      "stderr": ""
+    },
+    {
+      "name": "guard_nonpositive_side",
+      "i64": [0, 0],
+      "status": 0,
+      "stdout": "-1\n",
+      "stderr": ""
+    },
+    {
+      "name": "guard_falls_through",
+      "i64": [0, 4],
+      "status": 0,
+      "stdout": "3\n",
+      "stderr": ""
+    },
+    {
+      "name": "guard_square",
+      "i64": [1, 2],
+      "status": 0,
+      "stdout": "2\n",
+      "stderr": ""
+    },
+    {
+      "name": "guard_square_of_negatives",
+      "i64": [1, -2],
+      "status": 0,
+      "stdout": "-1\n",
+      "stderr": ""
+    },
+    {
+      "name": "arithmetic",
+      "i64": [2, 6],
+      "status": 0,
+      "stdout": "34\n",
+      "stderr": ""
+    },
+    {
+      "name": "while_condition",
+      "i64": [3, 7],
+      "status": 0,
+      "stdout": "7\n",
+      "stderr": ""
+    },
+    {
+      "name": "compared_booleans_equal",
+      "i64": [4, 6],
+      "status": 0,
+      "stdout": "1\n",
+      "stderr": ""
+    },
+    {
+      "name": "compared_booleans_differ",
+      "i64": [4, 2],
+      "status": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    }
+  ]
+}

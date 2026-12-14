@@ -1,0 +1,54 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "transfer_satisfies_contracts",
+      "i64": [0, 30],
+      "status": 0,
+      "stdout": "70030\n",
+      "stderr": ""
+    },
+    {
+      "name": "transfer_whole_balance",
+      "i64": [0, 100],
+      "status": 0,
+      "stdout": "100\n",
+      "stderr": ""
+    },
+    {
+      "name": "transfer_more_than_balance",
+      "i64": [0, 101],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] map_in_contracts/main.sol:10:5: requires contract was not satisfied\n"
+    },
+    {
+      "name": "transfer_to_absent_account",
+      "i64": [1, 5],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] map_in_contracts/main.sol:9:5: requires contract was not satisfied\n"
+    },
+    {
+      "name": "transfer_zero",
+      "i64": [0, 0],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] map_in_contracts/main.sol:7:5: requires contract was not satisfied\n"
+    },
+    {
+      "name": "leaky_transfer_to_itself_breaks_ensures",
+      "i64": [2, 5],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] map_in_contracts/main.sol:25:11: ensures contract was not satisfied\n"
+    },
+    {
+      "name": "opening_an_existing_account",
+      "i64": [3, 0],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] map_in_contracts/main.sol:34:12: requires contract was not satisfied\n"
+    }
+  ]
+}

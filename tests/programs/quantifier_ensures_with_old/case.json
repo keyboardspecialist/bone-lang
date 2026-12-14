@@ -1,0 +1,47 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "shifted",
+      "i64": [0, 5],
+      "status": 0,
+      "stdout": "608\n",
+      "stderr": ""
+    },
+    {
+      "name": "sloppy_small_shift_satisfies_ensures",
+      "i64": [1, 5],
+      "status": 0,
+      "stdout": "608\n",
+      "stderr": ""
+    },
+    {
+      "name": "sloppy_large_shift_violates_ensures",
+      "i64": [1, 500],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] quantifier_ensures_with_old/main.sol:17:11: ensures contract was not satisfied\n"
+    },
+    {
+      "name": "raised",
+      "i64": [2, 50],
+      "status": 0,
+      "stdout": "220055\n",
+      "stderr": ""
+    },
+    {
+      "name": "raised_requires_nonnegative_prices",
+      "i64": [2, -50],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] quantifier_ensures_with_old/main.sol:27:12: requires contract was not satisfied\n"
+    },
+    {
+      "name": "drained",
+      "i64": [3, 0],
+      "status": 0,
+      "stdout": "30\n",
+      "stderr": ""
+    }
+  ]
+}

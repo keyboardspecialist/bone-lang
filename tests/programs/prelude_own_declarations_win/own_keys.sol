@@ -1,0 +1,14 @@
+module programs.prelude_own_declarations_win.own_keys
+
+// The values instead of the keys.
+function keys(m: Map<Text, Int64>) -> List<Int64> effects { pure } {
+    var out: List<Int64> = []
+    for (_, v) in m { out += [v] }
+    return out
+}
+
+@entry
+public function launch(n: Int64) -> Int64 effects { pure } {
+    let found = keys(["a": n, "b": 2])
+    return found[0] * 10 + found[1]
+}

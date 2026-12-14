@@ -1,0 +1,2 @@
+map_rejected/function_key.sol:5:68: error[SOL-TYPE-032]: a type argument must be data, but function type is or holds a capability or a function
+map_rejected/function_key.sol:5:16: error[SOL-TYPE-032]: a type argument must be data, but function type is or holds a capability or a function
