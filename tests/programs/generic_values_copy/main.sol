@@ -26,7 +26,7 @@ public function launch(a: Int64, b: Int64) -> Int64 effects { pure } {
     let wrapped = Maybe.just(box)
     let option = Option.some(box)
     var changed = box
-    bump(changed)
+    bump(inout changed)
     changed.value += b
     let first = total(box, wrapped)
     let second = total(box, wrapped)

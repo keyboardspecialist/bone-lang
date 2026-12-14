@@ -945,6 +945,26 @@ static void test_data_layer_formatting(void) {
         "    }\n"
         "    return first + field\n"
         "}\n");
+    /* The `inout` marker before an argument and before a method call. */
+    check_formats_to(
+        "module markers\n"
+        "function f(a: inout Int64, b: Int64) -> () effects { pure } { a += b }\n"
+        "function g() -> Int64 {\n"
+        "    var x = 1\n"
+        "    f(  inout   x,2)\n"
+        "    f(a=inout x, b = 3)\n"
+        "    inout   x.bump()\n"
+        "    return try  inout x.take(1)\n"
+        "}\n",
+        "module markers\n"
+        "function f(a: inout Int64, b: Int64) -> () effects { pure } { a += b }\n"
+        "function g() -> Int64 {\n"
+        "    var x = 1\n"
+        "    f(inout x, 2)\n"
+        "    f(a = inout x, b = 3)\n"
+        "    inout x.bump()\n"
+        "    return try inout x.take(1)\n"
+        "}\n");
     /* Canonical text is already formatted. */
     static const char canonical[] =
         "module canonical\n"

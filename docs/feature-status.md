@@ -22,7 +22,7 @@ order of work.
 | Control: `if`, `match` with nested patterns and guards, `while`, `loop`, `panic`, `require … else`, `unreachable` | yes | yes |
 | Failure: `fails<E>`, `fail`, `try`, `recover` (error patterns, whole-error bindings, a success arm), unhandled-failure reporting ([failure.md](failure.md)) | yes | yes |
 | `Option` as an ordinary enum in the prelude | yes | yes |
-| Value semantics: copies, initialized `var` and place assignment, `borrow` and `inout` parameters, move-only capabilities and bound operations (no partial moves) | yes | yes |
+| Value semantics: copies, initialized `var` and place assignment, `borrow` and `inout` parameters with the `inout` call-site marker, move-only capabilities and bound operations (no partial moves) | yes | yes |
 | Generics over data, traits, copyable function values | yes | yes (monomorphized) |
 | Capabilities, effect rows, capability wrappers | yes | yes |
 | Contracts: `requires`, `ensures`, `old`, `fails` guards (`error when condition`, checked on entry) and error patterns, refinement predicates, contracts on capability operations, implementation methods and trait methods (binding every implementation), checked at run time | yes | yes |

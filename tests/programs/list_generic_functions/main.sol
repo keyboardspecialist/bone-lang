@@ -71,9 +71,9 @@ effects { console.write<console> }
         none => console.write(" none\n")
     }
     var copy = numbers
-    set_all(copy, 9)
+    set_all(inout copy, 9)
     var grid = [[1], [2]]
-    set_all(grid, [0, 0])
+    set_all(inout grid, [0, 0])
     grid[1][1] = 5
     console.write("set_all " + show(copy) + show(numbers) + show(grid[0]) + show(grid[1]) + "\n")
     let zipped = pairs(numbers, ["a", "b", "c"])

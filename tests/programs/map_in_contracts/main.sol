@@ -48,16 +48,16 @@ public function launch(scenario: Int64, amount: Int64) -> Int64 effects { pure }
     var accounts = ["ann": 100, "bob": 50]
     accounts = opened(accounts, "cy")
     if scenario == 0 {
-        transfer(accounts, "ann", "cy", amount)
+        transfer(inout accounts, "ann", "cy", amount)
         return accounts["ann"] * 1000 + accounts["cy"]
     }
     if scenario == 1 {
-        transfer(accounts, "ann", "dan", amount)
+        transfer(inout accounts, "ann", "dan", amount)
         return 0
     }
     if scenario == 2 {
-        leaky_transfer(accounts, "bob", "cy", amount)
-        leaky_transfer(accounts, "bob", "bob", amount)
+        leaky_transfer(inout accounts, "bob", "cy", amount)
+        leaky_transfer(inout accounts, "bob", "bob", amount)
         return accounts["bob"]
     }
     accounts = opened(accounts, "bob")

@@ -1550,7 +1550,7 @@ static void test_invalid_return_authority_contract(void) {
         "record Holder { token: capability Token }\n"
         "function replace(target: inout Holder, source: Holder) -> () { target = source }\n"
         "function swap(left: Holder, right: Holder) -> Holder "
-        "{ var slot = left\nreplace(slot, right)\nreturn slot }\n"));
+        "{ var slot = left\nreplace(inout slot, right)\nreturn slot }\n"));
     CHECK(has_diagnostic(&compilation, "SOL-AUTHORITY-001"));
     free_compilation(&compilation);
 
@@ -3349,6 +3349,101 @@ static void test_collection_and_iteration_diagnostics(void) {
 #undef DATA_REJECTS
 }
 
+/* The declarations every `inout` marker case below calls. */
+#define MARKER_DECLARATIONS \
+    "record Account { balance: Int64 }\n" \
+    "trait Counter {\n" \
+    "    function bump(self: inout Self) -> () effects { pure }\n" \
+    "    function read(self: borrow Self) -> Int64 effects { pure }\n" \
+    "}\n" \
+    "implementation Counter for Int64 {\n" \
+    "    function bump(self: inout Self) -> () effects { pure } { self += 1 }\n" \
+    "    function read(self: borrow Self) -> Int64 effects { pure } { return self }\n" \
+    "}\n" \
+    "function withdraw(account: inout Account, amount: Int64) -> () effects { pure } " \
+    "{ account.balance -= amount }\n" \
+    "function peek(account: borrow Account) -> Int64 effects { pure } " \
+    "{ return account.balance }\n" \
+    "function apply(change: function(inout Account, Int64) -> () effects { pure }, " \
+    "account: inout Account) -> () effects { pure } { change(inout account, 1) }\n"
+
+/* Compiles `body` as the statements of a function with a `var account` and
+   a `var count`, and expects exactly one diagnostic, with `code`, whose
+   message contains `message` and whose span is `span`. */
+static void check_marker_error(
+    const char *body, const char *code, const char *message, const char *span
+) {
+    char text[2048];
+    snprintf(text, sizeof(text), "module markers\n" MARKER_DECLARATIONS
+        "function run() -> Int64 effects { pure } {\n"
+        "    var account = Account { balance = 10 }\n"
+        "    var count = 0\n"
+        "    %s\n"
+        "    return account.balance + count\n"
+        "}\n", body);
+    TestCompilation compilation;
+    CHECK(compile_source(&compilation, text));
+    CHECK(compilation.diagnostics.count == 1);
+    if (compilation.diagnostics.count == 1) {
+        const SolDiagnostic *diagnostic = &compilation.diagnostics.items[0];
+        CHECK(strcmp(diagnostic->code, code) == 0);
+        CHECK(strstr(diagnostic->message, message) != NULL);
+        CHECK(span_text_equal(&compilation.source, diagnostic->span, span));
+    } else {
+        for (size_t index = 0; index < compilation.diagnostics.count; ++index) {
+            fprintf(stderr, "%s: %s\n", compilation.diagnostics.items[index].code,
+                compilation.diagnostics.items[index].message);
+        }
+    }
+    free_compilation(&compilation);
+}
+
+static void test_inout_call_marker(void) {
+    TestCompilation compilation;
+    CHECK(compile_source(&compilation, "module markers\n" MARKER_DECLARATIONS
+        "function run() -> Int64 effects { pure } {\n"
+        "    var account = Account { balance = 10 }\n"
+        "    withdraw(inout account, 2)\n"
+        "    withdraw(account = inout account, amount = 3)\n"
+        "    apply(withdraw, inout account)\n"
+        "    var count = peek(account)\n"
+        "    inout count.bump()\n"
+        "    return count.read() + account.balance\n"
+        "}\n"));
+    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
+    free_compilation(&compilation);
+
+    /* Missing: the message names the parameter. */
+    check_marker_error("withdraw(account, 2)", "SOL-TYPE-039",
+        "inout parameter 'account' must be written 'inout'", "account");
+    check_marker_error("withdraw(account = account, amount = 2)", "SOL-TYPE-039",
+        "inout parameter 'account' must be written 'inout'", "account");
+    check_marker_error("apply(withdraw, account)", "SOL-TYPE-039",
+        "inout parameter 'account' must be written 'inout'", "account");
+    check_marker_error("count.bump()", "SOL-TYPE-039",
+        "the receiver of 'bump' is inout", "count.bump()");
+    /* A function value's parameters are numbered. */
+    check_marker_error("let change = withdraw\n    change(account, 1)", "SOL-TYPE-039",
+        "inout parameter 1 must be written 'inout'", "account");
+
+    /* Written on a by-value or a borrow parameter, or a receiver that is
+       neither inout nor a trait method's. */
+    check_marker_error("withdraw(inout account, inout count)", "SOL-TYPE-039",
+        "parameter 'amount' is not inout", "inout");
+    check_marker_error("count = peek(inout account)", "SOL-TYPE-039",
+        "parameter 'account' is not inout", "inout");
+    check_marker_error("count = inout count.read()", "SOL-TYPE-039",
+        "the receiver of 'read' is not inout", "inout");
+    check_marker_error("let wrapped = Option.some(inout count)", "SOL-TYPE-039",
+        "a constructor has no inout parameters", "inout");
+
+    /* `inout` anywhere but before a whole argument or a method call. */
+    check_marker_error("count = inout count", "SOL-PARSE-031",
+        "before a call argument or a method call", "inout");
+    check_marker_error("withdraw(inout account, inout count + 1)", "SOL-PARSE-031",
+        "before a whole argument", "inout");
+}
+
 int main(void) {
     test_tuple_types_expressions_and_projections();
     test_callable_field_restore_accepted();
@@ -3428,6 +3523,7 @@ int main(void) {
     test_edition_removed();
     test_type_qualified_function_removed();
     test_named_argument_order();
+    test_inout_call_marker();
     test_fails_guard_diagnostics();
     test_recover_arm_diagnostics();
     test_recover_success_arm_types();

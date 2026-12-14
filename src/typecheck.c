@@ -6389,6 +6389,53 @@ static bool sol_type_record_call_instantiation(
     return true;
 }
 
+static bool sol_type_marked(SolSpan marker) {
+    return marker.end > marker.start;
+}
+
+/* An argument is written `inout` exactly when its parameter is inout. The
+   parameter is named, or for a function value numbered from 1 by position. */
+static void sol_type_argument_marker(
+    SolTypeChecker *checker,
+    const SolArgument *argument,
+    SolAccessMode access,
+    SolSpan name,
+    size_t position
+) {
+    bool marked = sol_type_marked(argument->inout_marker);
+    if (marked == (access == SOL_ACCESS_EXCLUSIVE)) return;
+    char parameter[160];
+    if (name.end > name.start) {
+        snprintf(parameter, sizeof(parameter), "parameter '%.*s'",
+            (int)(name.end - name.start), checker->source->text + name.start);
+    } else {
+        snprintf(parameter, sizeof(parameter), "parameter %zu", position + 1);
+    }
+    if (marked) {
+        sol_diagnostics_add(checker->diagnostics, "SOL-TYPE-039", SOL_SEVERITY_ERROR,
+            argument->inout_marker,
+            "%s is not inout, so its argument is not written 'inout'", parameter);
+    } else {
+        sol_diagnostics_add(checker->diagnostics, "SOL-TYPE-039", SOL_SEVERITY_ERROR,
+            checker->syntax->expressions[argument->value].span,
+            "the argument to inout %s must be written 'inout'", parameter);
+    }
+}
+
+/* A constructor has no inout parameters. */
+static void sol_type_unmarked_arguments(SolTypeChecker *checker, SolArgumentId argument) {
+    size_t traversed = 0;
+    while (argument != SOL_AST_NONE && argument < checker->syntax->argument_count
+        && traversed++ < checker->syntax->argument_count) {
+        const SolArgument *actual = &checker->syntax->arguments[argument];
+        if (sol_type_marked(actual->inout_marker)) {
+            sol_type_error(checker, "SOL-TYPE-039", actual->inout_marker,
+                "a constructor has no inout parameters, so no argument is written 'inout'");
+        }
+        argument = actual->next;
+    }
+}
+
 static SolType sol_type_method_call(
     SolTypeChecker *checker,
     SolExprId call_id,
@@ -6430,6 +6477,21 @@ static SolType sol_type_method_call(
     if (!sol_type_equal(self_type, receiver)) {
         sol_type_error(checker, "SOL-TYPE-021", callee->span,
             "method receiver does not match the implementation target");
+    }
+    bool receiver_inout = checker->syntax->parameters[parameter].access == SOL_ACCESS_EXCLUSIVE;
+    if (receiver_inout != sol_type_marked(call->as.call.receiver_marker)) {
+        int length = (int)(callee->as.field.name.end - callee->as.field.name.start);
+        const char *text = checker->source->text + callee->as.field.name.start;
+        if (receiver_inout) {
+            sol_diagnostics_add(checker->diagnostics, "SOL-TYPE-039", SOL_SEVERITY_ERROR,
+                call->span, "the receiver of '%.*s' is inout: write 'inout' before the call",
+                length, text);
+        } else {
+            sol_diagnostics_add(checker->diagnostics, "SOL-TYPE-039", SOL_SEVERITY_ERROR,
+                call->as.call.receiver_marker,
+                "the receiver of '%.*s' is not inout, so the call is not written 'inout'",
+                length, text);
+        }
     }
     parameter = checker->syntax->parameters[parameter].next;
     size_t parameter_count = 0;
@@ -6515,6 +6577,9 @@ static SolType sol_type_method_call(
                     "parameter is supplied more than once");
             } else {
                 used[matched] = true;
+                const SolParameter *formal
+                    = &checker->syntax->parameters[parameter_ids[matched]];
+                sol_type_argument_marker(checker, actual, formal->access, formal->name, matched);
                 if (!sol_type_assignable(checker, expected, actual_type, actual->value)) {
                     sol_type_error(checker, "SOL-TYPE-005",
                         checker->syntax->expressions[actual->value].span,
@@ -6711,6 +6776,11 @@ static SolType sol_type_call(
     if (callee_type.kind == SOL_TYPE_TRAIT_METHOD) {
         return sol_type_method_call(checker, call_id, call, callee_type.definition);
     }
+    if (sol_type_marked(call->as.call.receiver_marker)
+        && callee_type.kind != SOL_TYPE_ERROR && callee_type.kind != SOL_TYPE_UNKNOWN) {
+        sol_type_error(checker, "SOL-TYPE-039", call->as.call.receiver_marker,
+            "only a trait method call has a receiver to write 'inout'");
+    }
     SolResolution resolution = sol_type_callee_resolution(checker, call->as.call.callee);
     SolDefId declared_type = sol_type_nominal_definition(checker, callee_type);
     if (resolution.kind == SOL_RESOLUTION_DEFINITION
@@ -6731,6 +6801,7 @@ static SolType sol_type_call(
             );
             return (SolType){.kind = SOL_TYPE_ERROR};
         }
+        sol_type_unmarked_arguments(checker, call->as.call.first_argument);
         return sol_type_declared_constructor_call(
             checker, call_id, call, callee_type, declared_type
         );
@@ -6750,6 +6821,7 @@ static SolType sol_type_call(
         operation = callee_type.definition;
     }
     if (callee_type.kind == SOL_TYPE_VARIANT) {
+        sol_type_unmarked_arguments(checker, call->as.call.first_argument);
         return sol_type_variant_call(checker, callee_type, call);
     }
     if (callee_type.kind == SOL_TYPE_FUNCTION_SIGNATURE) {
@@ -6780,6 +6852,10 @@ static SolType sol_type_call(
                     argument->name,
                     "calls through function values require positional arguments"
                 );
+            }
+            if (argument_count < function->parameter_count) {
+                sol_type_argument_marker(checker, argument,
+                    function->accesses[argument_count], (SolSpan){0}, argument_count);
             }
             if (argument_count < function->parameter_count
                 && !sol_type_assignable(
@@ -6993,6 +7069,7 @@ static SolType sol_type_call(
             }
             used[matched] = true;
             const SolParameter *parameter = &checker->syntax->parameters[parameter_ids[matched]];
+            sol_type_argument_marker(checker, argument, parameter->access, parameter->name, matched);
             actual_types[matched] = actual;
             actual_expressions[matched] = argument->value;
             if (generic_count != 0 && !explicit_arguments) {

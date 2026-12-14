@@ -66,8 +66,10 @@ takes one program argument, given after `--`, as a value of its type
   }
   ```
 - **Value semantics** — data is copied and aggregates are immutable; mutation
-  is local to `var` bindings and `inout` parameters. There are no reference
-  values, lifetimes or destructors.
+  is local to `var` bindings and `inout` parameters, and a call marks each
+  argument it may change: `withdraw(inout account, 50)`, or
+  `inout counter.bump()` for a method whose receiver is `inout`. There are no
+  reference values, lifetimes or destructors.
 - **Effects and capabilities** — effects are inferred locally and declared on
   public functions; imports grant names, never authority.
 - **Failure as an effect** — a function declares `fails<E>`, raises with
@@ -79,7 +81,7 @@ takes one program argument, given after `--`, as a value of its type
   ([docs/failure.md](docs/failure.md)):
 
   ```sol
-  let paid = try withdraw(account, 50) recover {
+  let paid = try withdraw(inout account, 50) recover {
       frozen => 0
       overdrawn(short) => 50 - short
   }

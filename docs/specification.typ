@@ -228,7 +228,7 @@ ensures {
 
 test "a withdrawal lowers the balance" {
     var account = Account { balance = 100, state = State.active }
-    withdraw(account, 30)
+    withdraw(inout account, 30)
     account.balance == 70
 }
 ```)
@@ -247,7 +247,7 @@ effects { console.write<console> }
 {
     var account = Account { balance = 100, state = State.active }
     if can_withdraw(account, 30) {
-        withdraw(account, 30)
+        withdraw(inout account, 30)
         console.write("paid\n")
     }
 }
@@ -258,7 +258,7 @@ What the declarations say:
 - `withdraw` is `pure`: it performs no effects. It changes only its `inout` argument, and the caller sees the new value when it returns.
 - Its `requires` clause is the caller's obligation; its `ensures` clause is the implementation's. Both are checked every time it runs. `old(account.balance)` is the balance on entry.
 - `launch` can write to the console only because the host passed it a `Console` capability, and its effect row says exactly that: `console.write<console>`.
-- `sol test bank` runs the test; `sol run bank` prints `paid` and exits with status 0. Calling `withdraw(account, 300)` instead stops the program with `requires contract was not satisfied` at the failing clause.
+- `sol test bank` runs the test; `sol run bank` prints `paid` and exits with status 0. Calling `withdraw(inout account, 300)` instead stops the program with `requires contract was not satisfied` at the failing clause.
 
 `sol contracts bank` prints the contract surface: the same declarations with their bodies removed (@contracts-view shows the `bank.account` module). For these two files the view is 795 bytes against 1,342 bytes of source (59%); the view of `examples/expense_policy` is 32% of its source, that of `examples/ledger` 35%, and that of `examples/game_of_life`, which is mostly function bodies, 7%.
 
@@ -389,7 +389,7 @@ public function size_area(size: Size) -> Int64 effects { pure } {
 
 Arguments are positional or named. Named arguments MUST be written in declaration order, so that the written order is the evaluation order (`SOL-TYPE-030` otherwise). The rule applies to calls of functions, capability operations and trait methods and to enum variant payloads.
 
-*Method calls.* `value.name(arguments)` calls a trait method on `value` (@traits). A function's name is one identifier; there are no declarations of the form `function Type.name`. A dot call on an ordinary function whose first parameter is `self` of a type declared in the same module is planned.
+*Method calls.* `value.name(arguments)` calls a trait method on `value` (@traits); a method whose receiver is `inout` is called as `inout value.name(arguments)` (@mutation). A function's name is one identifier; there are no declarations of the form `function Type.name`. A dot call on an ordinary function whose first parameter is `self` of a type declared in the same module is planned.
 
 == Expressions and statements
 
@@ -839,8 +839,8 @@ ensures { length(stock) >= length(old(stock)) }
 
 test "a map keeps insertion order" {
     var stock = ["apple": 3, "pear": 0]
-    restock(stock, "plum", 7)
-    restock(stock, "apple", 2)
+    restock(inout stock, "plum", 7)
+    restock(inout stock, "apple", 2)
     stock = remove(stock, "pear")
     keys(stock) == ["apple", "plum"] && stock["apple"] == 5 && stock == ["plum": 7, "apple": 5]
 }
@@ -968,7 +968,7 @@ Record update --- a new record equal to an existing one except for the named fie
   ),
 )
 
-Two arguments of one call MUST NOT name overlapping places if either is `inout` (`SOL-OWNERSHIP-002`): `swap(pair.0, pair.1)` is allowed, `swap(pair.0, pair.0)` is not. A capability or bound capability operation cannot be moved out of a `borrow` or `inout` parameter (`SOL-OWNERSHIP-004`), nor in a `match` or `recover` guard (`SOL-OWNERSHIP-005`). An `inout` parameter is visible in the callee's `ensures` clause with its final value, and `old(…)` gives its value on entry.
+Two arguments of one call MUST NOT name overlapping places if either is `inout` (`SOL-OWNERSHIP-002`): `swap(inout pair.0, inout pair.1)` is allowed, `swap(inout pair.0, inout pair.0)` is not. A capability or bound capability operation cannot be moved out of a `borrow` or `inout` parameter (`SOL-OWNERSHIP-004`), nor in a `match` or `recover` guard (`SOL-OWNERSHIP-005`). An `inout` parameter is visible in the callee's `ensures` clause with its final value, and `old(…)` gives its value on entry.
 
 #listing([`inout` and disjoint places.], ```sol
 module swapping
@@ -988,14 +988,16 @@ ensures { a == old(b) && b == old(a) }
 
 function swapped() -> Pair effects { pure } {
     var pair = Pair { left = 1, right = 2 }
-    swap(pair.left, pair.right)
+    swap(inout pair.left, inout pair.right)
     return pair
 }
 
 test "swap exchanges the fields" swapped() == Pair { left = 2, right = 1 }
 ```)
 
-A marker at the call site that shows an argument is `inout` is planned; its syntax is not settled.
+*The `inout` marker.* An argument passed to an `inout` parameter is written with `inout` before it, at the call: `withdraw(inout account, 50)`, or with a name, `withdraw(account = inout savings, amount = 50)`. The marker is required exactly when the parameter is `inout`: a missing marker is `SOL-TYPE-039`, naming the parameter, and so is a marker before an argument to a by-value or `borrow` parameter. A `borrow` argument has no marker. The rule is the same for every call that can pass `inout`: functions, capability operations, trait methods, and calls through function values, whose type says which parameters are `inout` (`function(inout Account, Int64) -> () effects { pure }`). The marker shows, where the call is written, every place the call can change, as `try` shows every place a function can end early.
+
+*The receiver of a method.* A trait method whose receiver is `self: inout Self` is called with the marker before the call: `inout counter.bump()`, `let next = inout board.left.advance()`. Before a method call, `inout` marks the call's receiver, the value before the last dot; it is required exactly when the receiver is `inout` (`SOL-TYPE-039`). A call's result is never a place, so the two uses cannot be confused: `show(inout counter.bump())` passes the result of `bump` to `show` and marks `counter`. With `try`, `try` comes first: `try inout account.take(5)`. `inout` anywhere else, or before part of an argument (`f(inout x + 1)`), is `SOL-PARSE-031`.
 
 #status-table((
   ([Copying, immutable aggregates, local mutation], [Implemented]),
@@ -1005,7 +1007,7 @@ A marker at the call site that shows an argument is `inout` is planned; its synt
   ([Index places, nested places, evaluation order of assignment], [Implemented]),
   ([`borrow` and `inout`; overlap checking], [Implemented]),
   ([Record update], [Planned]),
-  ([Call-site marker for `inout`], [Planned]),
+  ([Call-site marker for `inout`], [Implemented]),
 ))
 
 = Effects and capabilities
@@ -1232,18 +1234,18 @@ public function withdraw_twice(account: inout Account, amount: Int64) -> Int64
 effects { fails<AccountError> }
 requires { amount > 0 }
 {
-    try withdraw(account, amount)
-    return try withdraw(account, amount)
+    try withdraw(inout account, amount)
+    return try withdraw(inout account, amount)
 }
 
 test "a withdrawal lowers the balance" {
     var account = Account { balance = 100, frozen = false }
-    try withdraw(account, 30) == 70 && account.balance == 70
+    try withdraw(inout account, 30) == 70 && account.balance == 70
 }
 
 test "a failed call leaves its inout argument unchanged" {
     var account = Account { balance = 50, frozen = false }
-    let short = try withdraw_twice(account, 30) recover {
+    let short = try withdraw_twice(inout account, 30) recover {
         overdrawn(short) => short
         frozen => 0
     }
@@ -1262,7 +1264,7 @@ public function launch(console: capability Console) -> Int64
 effects { console.write<console> }
 {
     var account = Account { balance = 20, frozen = false }
-    let remaining = try withdraw(account, 50) recover {
+    let remaining = try withdraw(inout account, 50) recover {
         frozen => 0
         overdrawn(short) => {
             console.write("short\n")
@@ -1601,7 +1603,7 @@ ensures {
 
 test "quantifiers in code and contracts" {
     var entries = [Entry { account = "cash", cents = 500 }, Entry { account = "bank", cents = -200 }]
-    doubled(entries)
+    doubled(inout entries)
     let positive = count e in entries { e.cents > 0 }
     let stock = ["apple": 3, "pear": 0]
     positive == 1 && balance(entries, "cash") == 1000 && any (_, n) in stock { n == 0 }
@@ -2385,9 +2387,11 @@ expression      := literal | NAME | path | block | "(" expression ")"
                  | unary_op expression | expression binary_op expression
                  | "old" "(" expression ")" | "result"
                  | "try" call ("recover" "{" recover_arm+ "}")?
+                 | "inout" method_call
 call            := expression type_args? "(" (argument ("," argument)* ","?)? ")"
-                 | "(" call ")"
-argument        := (NAME "=")? expression
+                 | "inout" method_call | "(" call ")"
+method_call     := expression "." NAME type_args? "(" (argument ("," argument)* ","?)? ")"
+argument        := (NAME "=")? "inout"? expression
 entry           := expression ":" expression
 field_value     := NAME ("=" expression)?
 quantifier      := ("all" | "any" | "count" | "sum") binder "in" source block
@@ -2470,7 +2474,7 @@ Every diagnostic has a code of the form `SOL-AREA-NNN` (for example `SOL-PARSE-0
                 "end":{"line":2,"column":65},"role":"primary"}]}]
 ```
 
-Among the type checker's codes, `SOL-TYPE-030` reports named arguments out of declaration order, `SOL-TYPE-031` a record or enum that contains itself, `SOL-TYPE-032` a type argument that is or holds a capability or a function, and `SOL-TYPE-033` a type name used as a value. Among the contract codes, `SOL-CONTRACT-002` reports an impure predicate, including one that calls a function or operation that takes an `inout` argument.
+Among the type checker's codes, `SOL-TYPE-030` reports named arguments out of declaration order, `SOL-TYPE-031` a record or enum that contains itself, `SOL-TYPE-032` a type argument that is or holds a capability or a function, `SOL-TYPE-033` a type name used as a value, and `SOL-TYPE-039` an `inout` marker missing where an argument or receiver is `inout`, or written where it is not. `SOL-PARSE-031` reports `inout` written somewhere other than before a call argument or a method call. Among the contract codes, `SOL-CONTRACT-002` reports an impure predicate, including one that calls a function or operation that takes an `inout` argument.
 
 Failure as an effect has its own family of codes:
 

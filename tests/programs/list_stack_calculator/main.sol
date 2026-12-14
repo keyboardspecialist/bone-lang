@@ -25,8 +25,8 @@ function evaluate(tokens: List<Text>) -> Int64 effects { fails<CalcError> } {
     var stack: List<Int64> = []
     for token in tokens {
         if token == "+" || token == "-" || token == "*" || token == "max" {
-            let right = try pop(stack, token)
-            let left = try pop(stack, token)
+            let right = try pop(inout stack, token)
+            let left = try pop(inout stack, token)
             var value = 0
             if token == "+" { value = left + right }
             if token == "-" { value = left - right }
@@ -36,7 +36,7 @@ function evaluate(tokens: List<Text>) -> Int64 effects { fails<CalcError> } {
             continue
         }
         if token == "dup" {
-            let top = try pop(stack, token)
+            let top = try pop(inout stack, token)
             stack += [top, top]
             continue
         }

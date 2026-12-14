@@ -32,6 +32,12 @@ typedef struct {
     /* The declaration being parsed is annotated @intrinsic: the compiler
        supplies its implementation, so a function has no body. */
     bool intrinsic_declaration;
+    /* The token that begins the call argument being parsed, and the operand
+       of an `inout` written there with its marker, which the argument takes
+       when the operand is the whole argument. */
+    size_t argument_start;
+    SolExprId marked_argument;
+    SolSpan argument_marker;
     bool allocation_failed;
 } SolParser;
 
@@ -1232,11 +1238,30 @@ static SolParsedArguments sol_parser_argument_list(SolParser *parser, SolTokenKi
             sol_parser_advance(parser);
         }
 
+        size_t enclosing_start = parser->argument_start;
+        SolExprId enclosing_marked = parser->marked_argument;
+        SolSpan enclosing_marker = parser->argument_marker;
+        parser->argument_start = sol_parser_significant_index(parser);
+        parser->marked_argument = SOL_AST_NONE;
         SolExprId value = sol_parser_nested_expression(parser, 1);
+        SolSpan marker = {0};
+        if (parser->marked_argument != SOL_AST_NONE) {
+            if (parser->marked_argument == value) {
+                marker = parser->argument_marker;
+            } else {
+                sol_diagnostics_add(parser->diagnostics, "SOL-PARSE-031",
+                    SOL_SEVERITY_ERROR, parser->argument_marker,
+                    "'inout' must be written before a whole argument");
+            }
+        }
+        parser->argument_start = enclosing_start;
+        parser->marked_argument = enclosing_marked;
+        parser->argument_marker = enclosing_marker;
         SolArgumentId argument = sol_parser_add_argument(parser, (SolArgument){
             .name = name,
             .value = value,
             .next = SOL_AST_NONE,
+            .inout_marker = marker,
             .is_named = is_named,
         });
         if (argument == SOL_AST_NONE) {
@@ -2302,11 +2327,36 @@ static SolExprId sol_parser_postfix_expression(SolParser *parser) {
     return expression;
 }
 
+/* `inout` before a call argument passes it to an inout parameter; before a
+   method call, `inout counter.bump()`, it marks the call's receiver. A call
+   result is never a place, so the two cannot be confused. */
+static SolExprId sol_parser_inout_expression(SolParser *parser) {
+    bool at_argument = sol_parser_significant_index(parser) == parser->argument_start;
+    SolToken marker = sol_parser_advance(parser);
+    SolExprId operand = sol_parser_postfix_expression(parser);
+    if (operand == SOL_AST_NONE) return operand;
+    SolExpr *expression = &parser->tree->expressions[operand];
+    if (expression->kind == SOL_EXPR_CALL
+        && parser->tree->expressions[expression->as.call.callee].kind == SOL_EXPR_FIELD) {
+        expression->as.call.receiver_marker = marker.span;
+        expression->span.start = marker.span.start;
+    } else if (at_argument) {
+        parser->marked_argument = operand;
+        parser->argument_marker = marker.span;
+    } else if (expression->kind != SOL_EXPR_ERROR) {
+        sol_diagnostics_add(parser->diagnostics, "SOL-PARSE-031", SOL_SEVERITY_ERROR,
+            marker.span, "'inout' must be written before a call argument or a method call");
+    }
+    return operand;
+}
+
 /* `try call` and `try call recover { arms }`. `try` covers exactly the one
    call it is written before. */
 static SolExprId sol_parser_try_expression(SolParser *parser) {
     SolToken try_token = sol_parser_advance(parser);
-    SolExprId call = sol_parser_postfix_expression(parser);
+    SolExprId call = sol_parser_kind(parser) == SOL_TOKEN_INOUT
+        ? sol_parser_inout_expression(parser)
+        : sol_parser_postfix_expression(parser);
     if (call == SOL_AST_NONE || parser->tree->expressions[call].kind != SOL_EXPR_CALL) {
         if (call == SOL_AST_NONE
             || parser->tree->expressions[call].kind != SOL_EXPR_ERROR) {
@@ -2350,6 +2400,7 @@ static SolExprId sol_parser_try_expression(SolParser *parser) {
 static SolExprId sol_parser_unary_expression(SolParser *parser) {
     SolToken operator_token = sol_parser_current(parser);
     if (operator_token.kind == SOL_TOKEN_TRY) return sol_parser_try_expression(parser);
+    if (operator_token.kind == SOL_TOKEN_INOUT) return sol_parser_inout_expression(parser);
     if (operator_token.kind != SOL_TOKEN_BANG && operator_token.kind != SOL_TOKEN_MINUS) {
         return sol_parser_postfix_expression(parser);
     }
@@ -4688,6 +4739,8 @@ bool sol_parse(
         .tokens = tokens,
         .tree = tree,
         .diagnostics = diagnostics,
+        .argument_start = SIZE_MAX,
+        .marked_argument = SOL_AST_NONE,
     };
     sol_parser_header(&parser);
     while (sol_parser_kind(&parser) != SOL_TOKEN_EOF && !parser.allocation_failed) {

@@ -39,20 +39,20 @@ implementation Advance for Int64 {
 }
 
 function advance_twice<T: Advance>(value: inout T) -> Int64 effects { pure } {
-    value.advance()
-    return value.advance()
+    inout value.advance()
+    return inout value.advance()
 }
 
 /// The value main prints.
 public function launch(a: Int64, b: Int64) -> Int64 effects { panic } {
     var board = Board { left = Counter { count = 0, step = a }, right = Counter { count = 10, step = 1 } }
-    let first = board.left.advance()
-    let second = advance_twice(board.left)
-    board.right.reset(b)
-    let third = board.right.advance()
+    let first = inout board.left.advance()
+    let second = advance_twice(inout board.left)
+    inout board.right.reset(b)
+    let third = inout board.right.advance()
     var plain = 40
-    plain.advance()
-    let fourth = advance_twice(plain)
+    inout plain.advance()
+    let fourth = advance_twice(inout plain)
     return board.left.count * 1000000 + first * 100000 + second * 1000 + third * 100 + fourth
 }
 

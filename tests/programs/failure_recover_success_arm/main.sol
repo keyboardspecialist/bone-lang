@@ -79,8 +79,8 @@ function tally(code: Int64, parsed: inout Int64, failed: inout Int64) -> () effe
 function tally_code(code: Int64) -> Int64 effects { pure } {
     var parsed = 0
     var failed = 0
-    tally(code, parsed, failed)
-    tally(code + 1, parsed, failed)
+    tally(code, inout parsed, inout failed)
+    tally(code + 1, inout parsed, inout failed)
     return parsed * 1000 + failed
 }
 

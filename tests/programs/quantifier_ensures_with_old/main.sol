@@ -52,19 +52,19 @@ ensures {
 public function launch(scenario: Int64, n: Int64) -> Int64 effects { pure } {
     var xs = [1, 2, 3]
     if scenario == 0 {
-        shifted(xs, n)
+        shifted(inout xs, n)
         return xs[0] * 100 + xs[2]
     }
     if scenario == 1 {
-        sloppy_shifted(xs, n)
+        sloppy_shifted(inout xs, n)
         return xs[0] * 100 + xs[2]
     }
     if scenario == 2 {
         var prices = ["tea": 200, "cake": n]
-        raised(prices, 10)
+        raised(inout prices, 10)
         return prices["tea"] * 1000 + prices["cake"]
     }
-    return drained(xs) * 10 + length(xs)
+    return drained(inout xs) * 10 + length(xs)
 }
 
 @entry

@@ -9,5 +9,5 @@ function bump(x: inout Int64) -> Int64 effects { pure } {
 public function launch(n: Int64) -> Int64 effects { pure } {
     var k = 0
     let xs = [n, 2, 3]
-    return count x in xs { bump(k) > x }
+    return count x in xs { bump(inout k) > x }
 }

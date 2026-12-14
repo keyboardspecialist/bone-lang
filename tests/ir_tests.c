@@ -1497,7 +1497,7 @@ static void test_affine_ownership(void) {
             "function clash(left: inout capability Token, "
             "right: borrow capability Token) -> Int64 { return 0 }\n"
             "function bad(value: capability Token) -> Int64 "
-            "{ var local = value\nreturn clash(local, local) }\n",
+            "{ var local = value\nreturn clash(inout local, local) }\n",
             "SOL-OWNERSHIP-002"
         },
         {
@@ -1513,7 +1513,7 @@ static void test_affine_ownership(void) {
             "module exclusive_copy\n"
             "function clash(left: inout Text, right: Text) -> Int64 { return 0 }\n"
             "function bad(value: Text) -> Int64 { var local = value\n"
-            "return clash(local, local) }\n",
+            "return clash(inout local, local) }\n",
             "SOL-OWNERSHIP-003"
         },
         {
@@ -1542,7 +1542,7 @@ static void test_affine_ownership(void) {
             "capability Token { function read() -> Int64 effects { pure } }\n"
             "function exclusive(value: inout capability Token) -> Int64 { return 0 }\n"
             "function bad(value: borrow capability Token) -> Int64 "
-            "{ return exclusive(value) }\n",
+            "{ return exclusive(inout value) }\n",
             "SOL-OWNERSHIP-004"
         },
     };
@@ -1801,7 +1801,7 @@ static void test_typed_var_and_compound_ir(void) {
         "function local() -> Int64 { var value = 10\nvalue += 2\n"
         "value -= 1\nvalue *= 3\nvalue /= 2\nvalue %= 8\nreturn value }\n"
         "function set(value: inout Int64) -> () { value = 9 }\n"
-        "function exclusive() -> Int64 { var value = 1\nset(value)\n"
+        "function exclusive() -> Int64 { var value = 1\nset(inout value)\n"
         "return value }\n"));
     size_t compounds = 0;
     for (size_t index = 0; index < compilation.ir.statement_count; ++index) {
@@ -2182,12 +2182,12 @@ static void test_projected_ownership(void) {
         "function both(left: inout Text, right: inout Text) -> () {}\n"
         "function read2(left: borrow Pair, right: borrow Text) -> () {}\n"
         "function apply(callback: function(inout Text) -> () effects { pure }, "
-        "value: inout Text) -> () effects { pure } { callback(value) }\n"
+        "value: inout Text) -> () effects { pure } { callback(inout value) }\n"
         "function set(value: inout Text) -> () effects { pure } { value = \"set\" }\n"
         "function good(callback: function(inout Text) -> () effects { pure }) -> () "
         "effects { pure } { var pair = Pair { left = \"a\", right = \"b\" }\n"
-        "both(pair.left, pair.right)\nread2(pair, pair.left)\ncallback(pair.left)\n"
-        "apply(set, pair.right) }\n",
+        "both(inout pair.left, inout pair.right)\nread2(pair, pair.left)\ncallback(inout pair.left)\n"
+        "apply(set, inout pair.right) }\n",
         "module terminated_move\ncapability Token {}\n"
         "record Pair { left: capability Token, right: capability Token }\n"
         "function keep(flag: Bool, value: Pair) -> capability Token { if flag { "
@@ -2240,15 +2240,15 @@ static void test_projected_ownership(void) {
         "let choice = flag && consume(value.left)\nreturn value.right }\n",
         "module prefix_loan\nrecord Box { value: Text }\n"
         "function clash(left: borrow Box, right: inout Text) -> () {}\n"
-        "function bad(value: Box) -> () { var local = value\nclash(local, local.value) }\n",
+        "function bad(value: Box) -> () { var local = value\nclash(local, inout local.value) }\n",
         "module computed_loan\nrecord Pair { value: Text }\n"
         "function make() -> Pair { return Pair { value = \"x\" } }\n"
         "function inspect(value: borrow Text) -> () {}\n"
         "function bad() -> () { inspect(make().value) }\n",
         "module immutable_inout\nfunction set(value: inout Text) -> () {}\n"
-        "function bad() -> () { let value = \"x\"\nset(value) }\n",
+        "function bad() -> () { let value = \"x\"\nset(inout value) }\n",
         "module owned_inout\nfunction set(value: inout Text) -> () {}\n"
-        "function bad(value: Text) -> () { set(value) }\n",
+        "function bad(value: Text) -> () { set(inout value) }\n",
     };
     for (size_t index = 0; index < sizeof(invalid) / sizeof(invalid[0]); ++index) {
         CHECK(frontend(&compilation, invalid[index]));
@@ -2341,7 +2341,7 @@ static void test_value_semantics_ownership(void) {
         "function run(token: capability Token) -> Int64 effects { pure } { "
         "let first = inspect(token)\nlet second = inspect(token)\nlet third = token.read()\n"
         "return first + second + third + consume(token) }\n",
-        "function good() -> Int64 { var pair = (1, 2)\nswap(pair.0, pair.1)\n"
+        "function good() -> Int64 { var pair = (1, 2)\nswap(inout pair.0, inout pair.1)\n"
         "return pair.0 }\n",
         /* A function value bound to no capability is copyable data: it can
            be called twice, used after a call through a field, read out of a
@@ -2367,7 +2367,7 @@ static void test_value_semantics_ownership(void) {
             "SOL-OWNERSHIP-005"},
         {"function bad(token: borrow capability Token) -> Int64 { "
             "return consume(token) }\n", "SOL-OWNERSHIP-004"},
-        {"function bad() -> Int64 { var pair = (1, 2)\nswap(pair.0, pair.0)\n"
+        {"function bad() -> Int64 { var pair = (1, 2)\nswap(inout pair.0, inout pair.0)\n"
             "return pair.0 }\n", "SOL-OWNERSHIP-002"},
     };
     TestCompilation compilation;

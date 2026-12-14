@@ -46,7 +46,7 @@ fails { Failure.invalid when failing }
 {
     let checked = Positive(value)
     var pair = Pair { left = identity(value), right = score(value) }
-    increment(pair.left)
+    increment(inout pair.left)
     {
         let disposable = Pair { left = pair.left, right = pair.right }
     }

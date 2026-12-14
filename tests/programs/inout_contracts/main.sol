@@ -18,8 +18,8 @@ ensures { balance == old(balance) - amount }
 /// The value main prints.
 public function launch(a: Int64, b: Int64) -> Int64 effects { pure } {
     var balance = a
-    let left = withdraw(balance, b)
-    if left > 100 { return broken(balance, 1) }
+    let left = withdraw(inout balance, b)
+    if left > 100 { return broken(inout balance, 1) }
     return balance * 1000 + left
 }
 
