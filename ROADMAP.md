@@ -97,8 +97,9 @@ one commit and is recorded in the specification when it lands.
    `decreases`, not `requires`. Implementation methods first, trait
    contracts second; running methods in `--evidence` and `sol diff` later.
    Done: implementation methods and capability operations with a body take
-   all four clauses, checked in both back ends. Still to do: trait
-   contracts.
+   all four clauses, and trait method clauses bind every implementation; an
+   implementation method may not declare `requires`. Still to do: a trait
+   clause cannot pass a `Self` value to a generic function.
 2. Host capabilities (`Console`, `Configuration`) declared once in the
    prelude, so the host no longer recognizes a program's own declaration
    by name. Done.
@@ -106,7 +107,7 @@ one commit and is recorded in the specification when it lands.
 4. The specification's separators enforced: a newline between statements,
    a newline or comma between `match` and `recover` arms. Done.
 5. One overflow message, including negating the smallest `Int64`. Done.
-6. The 12 remaining `legacy_*` programs renamed and tidied.
+6. The 12 remaining `legacy_*` programs renamed and tidied. Done.
 7. `sol patch` reports the behavior check of `sol diff` (C6). Done, and
    it rejects a patch that newly breaks a contract unless given
    `--accept-broken` (owner's decision). `sol merge` does not run the check
@@ -119,7 +120,14 @@ one commit and is recorded in the specification when it lands.
    once; the Wasm builds' suites went from about 130 s to 28 s. The cache
    was not needed.
 9. An error value nested more than 256 levels deep: the interpreter refuses
-   to build it, Wasm builds and prints it. Make the back ends agree.
+   to build it, Wasm builds and prints it. Make the back ends agree. Done in
+   the interpreter (every walk over a value is iterative; 100,000 levels
+   work). Still to do:
+   - Wasm's generated equality and failure rendering call once per level,
+     so a value some 200,000 levels deep exhausts its stack.
+   - The interpreter copies a data value whole when it reads it from a
+     variable, so building a chain in a loop is quadratic.
+   - An entry argument may be nested at most 64 levels.
 
 ### 1. Reset the repository — done
 
