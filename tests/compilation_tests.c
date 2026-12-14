@@ -418,7 +418,7 @@ static void test_rejections_and_failure_teardown(void) {
     check_rejected(
         "module derived_entry\n"
         "capability Root {}\n"
-        "capability Derived derives_from source: capability Root {}\n"
+        "capability Derived from source: capability Root {}\n"
         "@entry public function run(value: capability Derived) -> () "
         "effects { pure } { () }\n",
         "SOL-ENTRY-003");
@@ -1208,7 +1208,7 @@ static void test_recursion_measures(void) {
     check_rejected(
         "module recursion\n"
         "capability Counter {\n"
-        "    function next(n: Int64) -> Int64 effects { pure } decreases { n } { return n }\n"
+        "    function next(n: Int64) -> Int64 effects { pure } decreases { n }\n"
         "}\n",
         "SOL-PARSE-019");
     check_rejected(
@@ -1284,6 +1284,92 @@ static void check_rejected_with(const char *source, const char *code, const char
     (void)sol_compilation_compile_text(session, "rejected.sol", source);
     CHECK(has_message(session, code, text));
     sol_compilation_free(session);
+}
+
+#define CLOCK_INTERFACE \
+    "module interfaces\n" \
+    "capability Clock {\n" \
+    "    function now(offset: Int64) -> Int64 effects { clock.now<Self> }\n" \
+    "}\n"
+
+/* A capability implements an interface by providing each of its operations
+   with the same signature, no more effects and no extra `requires`. */
+static void test_capability_interfaces(void) {
+    check_rejected_with(
+        CLOCK_INTERFACE
+        "capability Fixed: Clock {\n"
+        "    function later(offset: Int64) -> Int64 effects { pure } { return offset }\n"
+        "}\n",
+        "SOL-TYPE-023", "missing an operation of the interface");
+    check_rejected_with(
+        CLOCK_INTERFACE
+        "capability Fixed: Clock {\n"
+        "    function now(offset: Bool) -> Int64 effects { pure } { return 1 }\n"
+        "}\n",
+        "SOL-TYPE-023", "does not match the interface's operation");
+    check_rejected_with(
+        CLOCK_INTERFACE
+        "capability Fixed: Clock {\n"
+        "    function now(offset: Int64) -> Int64 effects { panic } { return offset }\n"
+        "}\n",
+        "SOL-EFFECT-011", "the interface's operation does not declare");
+    check_rejected_with(
+        CLOCK_INTERFACE
+        "capability Logged: Clock from sink: capability Console {\n"
+        "    function now(offset: Int64) -> Int64 effects { console.write<Self> } {\n"
+        "        sink.write(\"now\")\n"
+        "        return offset\n"
+        "    }\n"
+        "}\n",
+        "SOL-EFFECT-011", "the interface's operation does not declare");
+    check_rejected_with(
+        CLOCK_INTERFACE
+        "capability Fixed: Clock {\n"
+        "    function now(offset: Int64) -> Int64 effects { pure } requires { offset > 0 } {\n"
+        "        return offset\n"
+        "    }\n"
+        "}\n",
+        "SOL-PARSE-019", "cannot declare requires");
+    check_rejected_with(
+        CLOCK_INTERFACE
+        "capability Fixed: Clock {\n"
+        "    function now(offset: Int64) -> Int64 effects { pure }\n"
+        "}\n",
+        "SOL-PARSE-001", "must have a body");
+    check_rejected_with(
+        CLOCK_INTERFACE
+        "capability Mixed {\n"
+        "    function now(offset: Int64) -> Int64 effects { pure }\n"
+        "    function later(offset: Int64) -> Int64 effects { pure } { return offset }\n"
+        "}\n",
+        "SOL-PARSE-019", "either all have bodies or none has one");
+    check_rejected_with(
+        CLOCK_INTERFACE
+        "record Plain { value: Int64 }\n"
+        "capability Fixed: Plain {\n"
+        "    function now(offset: Int64) -> Int64 effects { pure } { return offset }\n"
+        "}\n",
+        "SOL-RESOLVE-007", "unresolved capability interface");
+    check_rejected_with(
+        CLOCK_INTERFACE
+        "capability Fixed: Clock {\n"
+        "    function now(offset: Int64) -> Int64 effects { pure } { return offset }\n"
+        "}\n"
+        "capability Other: Fixed {\n"
+        "    function now(offset: Int64) -> Int64 effects { pure } { return offset }\n"
+        "}\n",
+        "SOL-TYPE-023", "a capability whose operations have no bodies");
+    check_rejected_with(
+        CLOCK_INTERFACE
+        "function make() -> capability Clock effects { pure } { return Clock {} }\n",
+        "SOL-TYPE-015", "an interface cannot be constructed");
+    check_rejected_with(
+        CLOCK_INTERFACE
+        "function read(clock: borrow capability Clock) -> Int64 effects { clock.now<clock> } {\n"
+        "    let value = handle clock.now<clock> with clock { clock.now(1) }\n"
+        "    return value\n"
+        "}\n",
+        "SOL-PARSE-001", "");
 }
 
 /* Implementation methods take the clauses a function takes, except
@@ -1624,6 +1710,7 @@ int main(void) {
     test_collections_and_iteration();
     test_recursion_measures();
     test_method_contracts();
+    test_capability_interfaces();
     if (failures != 0) {
         fprintf(stderr, "%d compilation test%s failed\n",
             failures, failures == 1 ? "" : "s");

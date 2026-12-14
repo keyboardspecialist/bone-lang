@@ -54,6 +54,8 @@ typedef struct {
     SolParameterId capability_source;
     SolTypeParameterId first_type_parameter;
     SolEffectParameterId first_effect_parameter;
+    /* The trait an implementation implements, or the interface a capability
+       implements (empty when it implements none). */
     SolSpan trait_name;
     SolTypeId implementation_type;
     SolTraitMethodId first_trait_method;

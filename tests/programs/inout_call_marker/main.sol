@@ -57,8 +57,9 @@ public function launch(bank: capability Bank, amount: Int64) -> Text effects { p
 }
 
 @entry
-public function main(console: capability Console, bank: capability Bank, amount: Int64) -> Int64
+public function main(console: capability Console, amount: Int64) -> Int64
 effects { console.write<console> } {
+    let bank = Bank {}
     console.write(launch(bank, amount) + "\n")
     return 0
 }

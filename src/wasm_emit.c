@@ -513,6 +513,15 @@ static void define_entry(SolWasmEmitter *emitter, SolIrCallableId callable_id,
     /* The export takes a handle for each capability parameter; a data
        parameter's value comes from the host once the heap is reset. */
     size_t handles = 0;
+    /* After the handles: the result, then the capability being boxed. */
+    BinaryenIndex boxed = 1;
+    for (size_t index = 0; index < count; ++index) {
+        const SolIrType *type = &ir->types[ir->locals[
+            ir->roots[callable->parameters.offset + index]].type];
+        boxed += type->kind == SOL_IR_TYPE_NOMINAL
+            && type->definition < ir->definition_count
+            && ir->definitions[type->definition].kind == SOL_IR_DEFINITION_CAPABILITY;
+    }
     for (size_t index = 0; index < count; ++index) {
         const SolIrType *type = &ir->types[ir->locals[
             ir->roots[callable->parameters.offset + index]].type];
@@ -520,8 +529,19 @@ static void define_entry(SolWasmEmitter *emitter, SolIrCallableId callable_id,
             && type->definition < ir->definition_count
             && ir->definitions[type->definition].kind == SOL_IR_DEFINITION_CAPABILITY;
         if (capability) {
+            /* The value is `[definition][handle]`, as for any capability. */
             types[handles] = i64;
-            arguments[index] = BinaryenLocalGet(module, (BinaryenIndex)handles++, i64);
+            SolWasmExpr size = sol_wasm_i64(emitter, 16);
+            SolWasmExpr box[4] = {
+                BinaryenLocalSet(module, boxed, BinaryenCall(module,
+                    sol_wasm_runtime(emitter, SOL_WASM_RUNTIME_ALLOC), &size, 1, i64)),
+                sol_wasm_store(emitter, BinaryenLocalGet(module, boxed, i64), 0,
+                    sol_wasm_i64(emitter, (int64_t)type->definition)),
+                sol_wasm_store(emitter, BinaryenLocalGet(module, boxed, i64), 1,
+                    BinaryenLocalGet(module, (BinaryenIndex)handles++, i64)),
+                BinaryenLocalGet(module, boxed, i64),
+            };
+            arguments[index] = BinaryenBlock(module, NULL, box, 4, i64);
         } else {
             SolWasmExpr position = sol_wasm_i64(emitter, (int64_t)index);
             arguments[index] = BinaryenCall(module, argument_import(emitter), &position, 1, i64);
@@ -532,10 +552,9 @@ static void define_entry(SolWasmEmitter *emitter, SolIrCallableId callable_id,
     };
     /* A failure nothing recovered from is still pending when the entry returns. */
     BinaryenIndex result = (BinaryenIndex)handles;
-    SolWasmExpr body[13] = {
+    SolWasmExpr body[12] = {
         BinaryenGlobalSet(module, GLOBAL_HEAP, sol_wasm_i64(emitter, (int64_t)heap_base)),
         BinaryenGlobalSet(module, GLOBAL_DEPTH, sol_wasm_i64(emitter, 0)),
-        BinaryenGlobalSet(module, SOL_WASM_GLOBAL_HANDLER, sol_wasm_i64(emitter, 0)),
         BinaryenGlobalSet(module, SOL_WASM_GLOBAL_MEASURE_CYCLE, sol_wasm_i64(emitter, 0)),
         BinaryenGlobalSet(module, SOL_WASM_EXPORT_FAILURE_CODE, sol_wasm_i32(emitter, 0)),
         BinaryenGlobalSet(module, SOL_WASM_EXPORT_FAILURE_SPAN_START, sol_wasm_i32(emitter, 0)),
@@ -570,7 +589,7 @@ static void define_entry(SolWasmEmitter *emitter, SolIrCallableId callable_id,
         (void)snprintf(*export_name, export_capacity, "%s", callable->name);
     }
     (void)BinaryenAddFunction(module, name, BinaryenTypeCreate(types, (BinaryenIndex)handles),
-        i64, (BinaryenType[]){i64}, 1, BinaryenBlock(module, NULL, body, 13, i64));
+        i64, (BinaryenType[]){i64, i64}, 2, BinaryenBlock(module, NULL, body, 12, i64));
     if (*export_name != NULL) (void)BinaryenAddFunctionExport(module, name, *export_name);
     free(types);
     free(arguments);
@@ -599,8 +618,6 @@ static void define_globals(SolWasmEmitter *emitter, size_t heap_base) {
     (void)BinaryenAddGlobalExport(module, SOL_WASM_EXPORT_CALL_DEPTH_LIMIT,
         SOL_WASM_EXPORT_CALL_DEPTH_LIMIT);
     (void)BinaryenAddGlobal(module, GLOBAL_DEPTH, BinaryenTypeInt64(), true,
-        sol_wasm_i64(emitter, 0));
-    (void)BinaryenAddGlobal(module, SOL_WASM_GLOBAL_HANDLER, BinaryenTypeInt64(), true,
         sol_wasm_i64(emitter, 0));
     (void)BinaryenAddGlobal(module, SOL_WASM_GLOBAL_MEASURE_CYCLE, BinaryenTypeInt64(), true,
         sol_wasm_i64(emitter, 0));
@@ -810,10 +827,10 @@ bool sol_wasm_emit(
             /*
              * One level of Sol call depth is one body frame, plus, where the
              * program uses capabilities or function values, the dispatch
-             * frames a call passes through: one of its own and one per handler
-             * that could redirect it.
+             * frames a call passes through: the operation's own and, through an
+             * interface, the implementing operation's.
              */
-            size_t frames = has_dispatch_units(&emitter) ? 2 + emitter.handler_nesting : 1;
+            size_t frames = has_dispatch_units(&emitter) ? 3 : 1;
             output->bytes = written.binary;
             output->length = written.binaryBytes;
             output->frame_bytes = frames * (128 + 16 * emitter.frame_slots);

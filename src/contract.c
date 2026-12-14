@@ -1402,17 +1402,6 @@ static void sol_contract_expression(
             }
             break;
         }
-        case SOL_EXPR_HANDLE:
-            sol_contract_error(
-                lowerer,
-                "SOL-CONTRACT-002",
-                expression->span,
-                "effect handlers are not allowed in a contract predicate"
-            );
-            sol_contract_expression(lowerer, expression->as.handle.authority, in_old);
-            sol_contract_expression(lowerer, expression->as.handle.provider, in_old);
-            sol_contract_expression(lowerer, expression->as.handle.body, in_old);
-            break;
         case SOL_EXPR_RESULT:
             if (lowerer->validating_guard) {
                 break;

@@ -515,20 +515,6 @@ static void sol_package_relocate_expressions(
                     expression->as.try_expr.first_arm, offsets.match_arms
                 );
                 break;
-            case SOL_EXPR_HANDLE:
-                expression->as.handle.effect_name = sol_relocate_span(
-                    expression->as.handle.effect_name, base
-                );
-                expression->as.handle.authority = sol_relocate_id(
-                    expression->as.handle.authority, offsets.expressions
-                );
-                expression->as.handle.provider = sol_relocate_id(
-                    expression->as.handle.provider, offsets.expressions
-                );
-                expression->as.handle.body = sol_relocate_id(
-                    expression->as.handle.body, offsets.expressions
-                );
-                break;
             case SOL_EXPR_OLD:
                 expression->as.old_expression = sol_relocate_id(
                     expression->as.old_expression, offsets.expressions

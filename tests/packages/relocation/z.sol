@@ -18,7 +18,7 @@ function composite(value: Option<Int64>, choice: Choice, source: capability Read
     let selected = if true {
         match choice { yes(Pair { left = item }) if item > 0 => item, no => 0 }
     } else { 0 }
-    let handled = handle service.read<source> with provider { source.read() }
+    let handled = { provider.read() }
     let propagated = try chosen(choice) recover {
         yes(Pair { left = item }) if item > 0 => item, other: Choice => 0
     }

@@ -1050,7 +1050,7 @@ static void test_derived_capability_resolution_and_malformed_body(void) {
     static const char text[] =
         "module derived_resolution\n"
         "capability Root {}\n"
-        "capability Wrapper derives_from source: capability Root {\n"
+        "capability Wrapper from source: capability Root {\n"
         "    function invalid() -> capability Root effects { pure } { return Self }\n"
         "}\n";
     TestCompilation compilation;
@@ -1061,7 +1061,7 @@ static void test_derived_capability_resolution_and_malformed_body(void) {
     static const char valid_text[] =
         "module malformed_derived_body\n"
         "capability Root {}\n"
-        "capability Wrapper derives_from source: capability Root {\n"
+        "capability Wrapper from source: capability Root {\n"
         "    function root() -> capability Root\n"
         "    authority { result derives_from Self }\n"
         "    effects { pure } { return source }\n"
@@ -1082,40 +1082,6 @@ static void test_derived_capability_resolution_and_malformed_body(void) {
     ));
     CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-002"));
     compilation.syntax.capability_members[0].body = body;
-    free_compilation(&compilation);
-}
-
-static void test_malformed_handler_ast_rejected(void) {
-    static const char text[] =
-        "module malformed_handler_ast\n"
-        "capability Clock { function read() -> Int64 effects { clock.read<Self> } }\n"
-        "capability TestClock { function read() -> Int64 effects { pure } }\n"
-        "function sample(clock: capability Clock, provider: capability TestClock) -> Int64 {\n"
-        "    return handle clock.read<clock> with provider { clock.read() }\n"
-        "}\n";
-    TestCompilation compilation;
-    CHECK(compile_source(&compilation, text));
-    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
-    SolExprId handler = SOL_AST_NONE;
-    for (size_t index = 0; index < compilation.syntax.expression_count; ++index) {
-        if (compilation.syntax.expressions[index].kind == SOL_EXPR_HANDLE) handler = index;
-    }
-    CHECK(handler != SOL_AST_NONE);
-    if (handler != SOL_AST_NONE) {
-        compilation.syntax.expressions[handler].as.handle.body
-            = compilation.syntax.expression_count;
-        sol_hir_module_free(&compilation.hir);
-        sol_hir_module_init(&compilation.hir);
-        sol_diagnostics_free(&compilation.diagnostics);
-        sol_diagnostics_init(&compilation.diagnostics);
-        CHECK(!sol_hir_lower(
-            &compilation.source,
-            &compilation.syntax,
-            &compilation.hir,
-            &compilation.diagnostics
-        ));
-        CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-002"));
-    }
     free_compilation(&compilation);
 }
 
@@ -1256,7 +1222,6 @@ int main(void) {
     test_scoped_builtin_type_precedence();
     test_effectcheck_rejects_forged_scoped_metadata();
     test_derived_capability_resolution_and_malformed_body();
-    test_malformed_handler_ast_rejected();
     test_contract_resolution_and_cycles();
     test_trait_resolution_and_malformed_metadata();
     test_malformed_implementation_trait_span();

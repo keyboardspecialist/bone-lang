@@ -129,11 +129,6 @@ static void walk(const SolIr *ir, SolIrExpressionId id, Visit visit, void *conte
             walk(ir, expression->as.try_expr.call, visit, context, depth);
             walk_arms(ir, expression->as.try_expr.arms, visit, context, depth);
             break;
-        case SOL_IR_EXPR_HANDLE:
-            walk(ir, expression->as.handler.authority, visit, context, depth);
-            walk(ir, expression->as.handler.provider, visit, context, depth);
-            walk(ir, expression->as.handler.body, visit, context, depth);
-            break;
         case SOL_IR_EXPR_ITERATION:
             walk(ir, expression->as.iteration.source, visit, context, depth);
             walk(ir, expression->as.iteration.range_end, visit, context, depth);
@@ -263,6 +258,20 @@ SolIrCallableId sol_ir_self_method(const SolIr *ir, SolIrCallableId callable,
     for (size_t index = 0; index < members.count; ++index) {
         SolIrCallableId method = ir->members[members.offset + index].callable;
         if (ir->callables[method].requirement == requirement) return method;
+    }
+    return SOL_IR_NONE;
+}
+
+SolIrCallableId sol_ir_capability_operation(const SolIr *ir,
+    SolIrDefinitionId capability, SolIrCallableId operation) {
+    if (capability >= ir->definition_count || operation >= ir->callable_count) {
+        return SOL_IR_NONE;
+    }
+    if (ir->callables[operation].owner == capability) return operation;
+    SolIrSlice members = ir->definitions[capability].members;
+    for (size_t index = 0; index < members.count; ++index) {
+        SolIrCallableId member = ir->members[members.offset + index].callable;
+        if (ir->callables[member].requirement == operation) return member;
     }
     return SOL_IR_NONE;
 }

@@ -53,7 +53,6 @@ typedef enum {
     SOL_EXPR_MATCH,
     SOL_EXPR_BLOCK,
     SOL_EXPR_TRY,
-    SOL_EXPR_HANDLE,
     SOL_EXPR_RESULT,
     SOL_EXPR_OLD,
     SOL_EXPR_TYPE_APPLICATION,
@@ -163,12 +162,6 @@ typedef struct {
             SolExprId range_end;
             SolExprId body;
         } iteration;
-        struct {
-            SolSpan effect_name;
-            SolExprId authority;
-            SolExprId provider;
-            SolExprId body;
-        } handle;
     } as;
 } SolExpr;
 

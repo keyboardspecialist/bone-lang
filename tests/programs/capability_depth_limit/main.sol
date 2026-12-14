@@ -13,8 +13,9 @@ function walk(walker: borrow capability Walker, remaining: Int64) -> Int64 effec
 }
 
 @entry
-public function launch(console: capability Console, walker: capability Walker) -> ()
+public function launch(console: capability Console) -> ()
 effects { console.write<console> } {
+    let walker = Walker {}
     if walk(walker, 20) == 20 { console.write("within limit\n") }
     if walk(walker, 200) == 200 { console.write("deeper\n") }
 }

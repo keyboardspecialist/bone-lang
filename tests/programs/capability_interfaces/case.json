@@ -1,0 +1,29 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "implementations",
+      "status": 7,
+      "stderr": ""
+    },
+    {
+      "name": "interface_ensures",
+      "args": ["1"],
+      "status": 1,
+      "stdout": "fixed clock\n",
+      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] capability_interfaces/main.sol:10:15: ensures contract was not satisfied\n"
+    },
+    {
+      "name": "interface_requires",
+      "args": ["1", "2"],
+      "status": 1,
+      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] capability_interfaces/main.sol:25:16: requires contract was not satisfied\n"
+    },
+    {
+      "name": "failure_through_interface",
+      "args": ["1", "2", "3"],
+      "status": 1,
+      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] capability_interfaces/main.sol:33:24: unhandled failure: ProbeError.too_high(9)\n"
+    }
+  ]
+}

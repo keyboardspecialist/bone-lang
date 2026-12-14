@@ -1,6 +1,6 @@
 module programs.capability_operation_contracts
 
-capability Meter derives_from sink: capability Console {
+capability Meter from sink: capability Console {
     function report(level: Int64) -> Int64 effects { console.write<Self> }
     requires { level >= 0 }
     ensures { result == old(level) * 2 }
@@ -21,9 +21,9 @@ capability Scale {
 }
 
 @entry
-public function launch(console: capability Console, arguments: List<Text>,
-    scale: capability Scale) -> Int64
+public function launch(console: capability Console, arguments: List<Text>) -> Int64
 effects { console.write<console> } {
+    let scale = Scale {}
     let meter = Meter { sink = console }
     let count = length(arguments)
     let first = meter.report(3)

@@ -1,6 +1,6 @@
 module programs.capability_wrapper
 
-capability Logger derives_from sink: capability Console {
+capability Logger from sink: capability Console {
     function info(message: Text) -> () effects { console.write<Self> } {
         sink.write("[info] ")
         sink.write(message)
@@ -18,7 +18,7 @@ capability Logger derives_from sink: capability Console {
     }
 }
 
-capability Audit derives_from logger: capability Logger {
+capability Audit from logger: capability Logger {
     function note(message: Text) -> () effects { console.write<Self> } {
         logger.info("audit")
         logger.info(message)

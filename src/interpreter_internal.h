@@ -28,7 +28,6 @@ typedef struct {
 } Flow;
 
 typedef struct Frame Frame;
-typedef struct Handler Handler;
 
 struct Frame {
     Frame *parent;
@@ -53,20 +52,10 @@ struct Frame {
     bool *contract_snapshot_bound;
 };
 
-struct Handler {
-    Handler *parent;
-    SolIrCallableId source;
-    SolIrCallableId provider_callable;
-    const char *effect_name;
-    void *root;
-    SolInterpreterValue provider;
-};
-
 typedef struct {
     const SolInterpreterRequest *request;
     SolInterpreterResult *result;
     Frame *frame;
-    Handler *handler;
     size_t depth;
     uintptr_t stack_base;
     /* The call a `try` is about to evaluate; the call takes the mark when it

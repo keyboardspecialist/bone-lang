@@ -456,7 +456,7 @@ static void test_signature_scope_boundaries(void) {
     static const char private_source[] =
         "module private_source\n"
         "capability Root {}\n"
-        "capability Wrapper derives_from source: capability Root {\n"
+        "capability Wrapper from source: capability Root {\n"
         "    function value(argument: Int64) -> Int64 effects { pure }\n"
         "    requires { source == source }\n"
         "    { return argument }\n"
@@ -648,19 +648,6 @@ static void test_purity_and_effect_firewall(void) {
         "{ return true }\n";
     CHECK(compile_source(&compilation, fail_in_predicate));
     CHECK(has_diagnostic(&compilation, "SOL-PARSE-022"));
-    free_compilation(&compilation);
-
-    static const char handler[] =
-        "module contract_handler\n"
-        "capability Source { function read() -> Bool effects { service.read<Self> } }\n"
-        "capability Provider { function read() -> Bool effects { pure } }\n"
-        "function sample(\n"
-        "    source: capability Source, provider: capability Provider,\n"
-        ") -> Bool effects { pure }\n"
-        "requires { handle service.read<source> with provider { true } }\n"
-        "{ return true }\n";
-    CHECK(compile_source(&compilation, handler));
-    CHECK(diagnostic_count(&compilation, "SOL-CONTRACT-002") == 1);
     free_compilation(&compilation);
 }
 

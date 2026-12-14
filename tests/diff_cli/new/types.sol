@@ -23,3 +23,15 @@ public type Identifier = distinct Text
 public record Same {
     value: Int64,
 }
+
+public capability Timer {
+    function elapsed() -> Int64 effects { timer.elapsed<Self> }
+}
+
+public capability FixedTimer: Timer {
+    function elapsed() -> Int64 effects { pure } { return 1 }
+}
+
+public capability ZeroTimer {
+    function elapsed() -> Int64 effects { pure } { return 0 }
+}

@@ -319,7 +319,7 @@ static void instantiate(Run *run) {
 
 /*
  * Calls one export of the instance. The module resets its heap, call depth,
- * handlers and failure globals at every exported call, so calls do not see
+ * and failure globals at every exported call, so calls do not see
  * one another's state; the host resets its own and the call's limits here.
  */
 static void call_entry(Run *run) {

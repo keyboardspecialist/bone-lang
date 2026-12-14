@@ -5,7 +5,7 @@
       "name": "unhosted_capability",
       "status": 1,
       "stdout": "",
-      "stderr": "sol: application error [SOL-RUN-003] cli_unsupported/unsupported.sol: entrypoint host operation 'read' is not allowed\n"
+      "stderr": "sol: application error [SOL-RUN-003] cli_unsupported/unsupported.sol: the host supplies only the capabilities Console and Configuration\n"
     }
   ]
 }

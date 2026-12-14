@@ -6,7 +6,7 @@
       "program": "own_console.sol",
       "status": 1,
       "stdout": "",
-      "stderr": "sol: application error [SOL-RUN-003] prelude_own_declarations_win/own_console.sol: entrypoint host operation 'write' is not allowed\n"
+      "stderr": "sol: application error [SOL-RUN-003] prelude_own_declarations_win/own_console.sol: the host supplies only the capabilities Console and Configuration\n"
     },
     {
       "name": "own_generic_length",

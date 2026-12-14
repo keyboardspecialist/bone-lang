@@ -73,7 +73,10 @@ takes one program argument, given after `--`, as a value of its type
   `inout counter.bump()` for a method whose receiver is `inout`. There are no
   reference values, lifetimes or destructors.
 - **Effects and capabilities** — effects are inferred locally and declared on
-  public functions; imports grant names, never authority.
+  public functions; imports grant names, never authority. A capability whose
+  operations have no bodies is an interface, and `capability FixedClock: Clock
+  { … }` implements it in Sol, so a test substitutes behavior by passing a
+  different capability.
 - **Failure as an effect** — a function declares `fails<E>`, raises with
   `fail`, and callers mark the call with `try` and may `recover`, by error
   pattern, by binding a whole error (`other: AccountError`), or with an arm
@@ -177,17 +180,14 @@ Programs to read:
 | Modules | multi-file modules, `public` and `private`, `use` of one declaration or a group of one module's declarations, import cycles |
 | Abstraction | first-order generics over data, traits with one bound per parameter, copyable function values |
 | Mutation | `var` locals, assignment to fields, elements and map entries, `borrow` and `inout` parameters; capabilities and bound capability operations are move-only |
-| Effects | inferred and declared effect rows, capabilities, capability wrappers |
+| Effects | inferred and declared effect rows, capabilities, capability interfaces implemented in Sol (dynamic dispatch, contracts binding every implementation), capability wrappers |
 | Contracts | `requires`, `ensures`, `old`, quantifiers (`all`, `any`, `count`, `sum`), `fails` guards (`error when condition`) and error patterns, refinement predicates, contracts on capability operations, implementation methods and trait methods (a trait method's clauses bind every implementation), loop `invariant` and `decreases` clauses, and `decreases` measures on recursive functions and methods, all checked at run time |
 | Hosting | console output, explicit configuration values, and program arguments as typed entry-point parameters of any data type |
 | Contract tools | `sol contracts`, `sol diff`, `sol show`, `sol patch`, `sol merge`, `sol merge-file` |
 | WebAssembly | the whole language above: `sol build` writes a module, `sol run --wasm` and `sol test --wasm` execute through it with the same output as the interpreter (optional backend; see [docs/feature-status.md](docs/feature-status.md) for the differences in limits) |
 
-Not implemented yet: capability interfaces, package dependencies,
-closures, and text slicing, searching, splitting and interpolation. The
-current compiler also
-still accepts exact `handle … with` handlers, which the specification removes
-once capability interfaces exist (its Appendix B). Contracts
+Not implemented yet: package dependencies, closures, and text slicing,
+searching, splitting and interpolation. Contracts
 are checked at run time, so they establish a property for the executions that
 ran, not for all executions; static proof is not planned.
 

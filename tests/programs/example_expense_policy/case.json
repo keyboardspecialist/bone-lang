@@ -5,7 +5,7 @@
       "name": "unhosted_capabilities",
       "status": 1,
       "stdout": "",
-      "stderr": "sol: application error [SOL-RUN-003] example_expense_policy: entrypoint host operation 'amount_cents' is not allowed\n"
+      "stderr": "sol: application error [SOL-RUN-003] example_expense_policy: the host supplies only the capabilities Console and Configuration\n"
     },
     {
       "name": "tests",

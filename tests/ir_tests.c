@@ -548,7 +548,7 @@ static void test_generic_metadata_and_cycles(void) {
     free_compilation(&compilation);
 }
 
-static void test_classified_calls_handler_contract(void) {
+static void test_classified_calls_contract(void) {
     static const char text[] =
         "module metadata\n"
         "trait Show { function show(self: Self) -> Text effects { pure } }\n"
@@ -558,13 +558,12 @@ static void test_classified_calls_handler_contract(void) {
         "function render(value: Int64) -> Text effects { pure } ensures { result == result } { return value.show() }\n"
         "function retained(value: Int64) -> Int64 "
         "ensures { result == old(value) } { return value }\n"
-        "function handled(source: capability Read, mock: capability Mock) -> Int64 effects { pure } "
-        "{ return handle service.read<source> with mock { source.read() } }\n";
+        "function read(source: capability Read) -> Int64 effects { service.read<source> } "
+        "{ return source.read() }\n";
     TestCompilation compilation;
     CHECK(compile_ir(&compilation, text));
     bool method = false;
     bool capability = false;
-    bool handler = false;
     for (size_t index = 0; index < compilation.ir.expression_count; ++index) {
         const SolIrExpression *expression = &compilation.ir.expressions[index];
         method = method || (expression->kind == SOL_IR_EXPR_CALL
@@ -572,13 +571,9 @@ static void test_classified_calls_handler_contract(void) {
             && expression->as.call.callable != SOL_IR_NONE);
         capability = capability || (expression->kind == SOL_IR_EXPR_CALL
             && expression->as.call.kind == SOL_IR_CALL_CAPABILITY);
-        handler = handler || (expression->kind == SOL_IR_EXPR_HANDLE
-            && expression->as.handler.source != SOL_IR_NONE
-            && expression->as.handler.provider_callable != SOL_IR_NONE);
     }
     CHECK(method);
     CHECK(capability);
-    CHECK(handler);
     CHECK(compilation.ir.obligation_count == 2);
     CHECK(compilation.ir.snapshot_count == 1);
     if (compilation.ir.obligation_count == 2) {
@@ -1238,7 +1233,7 @@ static void test_release_gate_domains(void) {
         "enum Choice { yes(value: Int64), no }\n"
         "type Meter = distinct Int64\n"
         "capability Root { function read(value: Int64) -> Int64 effects { pure } }\n"
-        "capability Wrapper derives_from source: capability Root {}\n"
+        "capability Wrapper from source: capability Root {}\n"
         "trait Show { function show(self: Self, prefix: Text) -> Text effects { pure } }\n"
         "implementation Show for Int64 { function show(self: Self, renamed: Text) -> Text "
         "effects { pure } { return renamed } }\n"
@@ -1779,16 +1774,6 @@ static void test_mutable_assignment_ir_and_ownership(void) {
     }
     CHECK(block == NULL || block->as.block.cleanup.count == 1);
     CHECK(sol_ir_validate(&compilation.ir, NULL));
-    free_compilation(&compilation);
-
-    CHECK(!compile_ir(&compilation,
-        "module loan_update\n"
-        "capability Read { function read() -> Int64 effects { service.read<Self> } }\n"
-        "capability Mock { function read() -> Int64 effects { pure } }\n"
-        "function bad(source: capability Read, mock: capability Mock) -> Int64 "
-        "effects { pure } { var slot = source\nreturn handle service.read<slot> "
-        "with mock { slot = slot\n1 } }\n"));
-    CHECK(has_code(&compilation, "SOL-OWNERSHIP-003"));
     free_compilation(&compilation);
 }
 
@@ -2421,7 +2406,7 @@ static void test_exhaustive_validation_domains(void) {
         "function metadata(value: Int64, source: capability Read, mock: capability Mock) "
         "-> Int64 effects { pure } "
         "{ let text = \"metadata\"\nlet unit = ()\n1\n"
-        "return handle service.read<source> with mock { source.read() } }\n"
+        "return { value } }\n"
         "function cover(flag: Bool) -> Int64 effects { panic } { var value = 1\n"
         "var pending: Int64 = 0\npending = 1\nvar fixed = 4\nfixed += 1\n"
         "value = identity(-value + 2)\nlet pair = Pair { left = value, right = 3 }\n"
@@ -3892,7 +3877,7 @@ static void test_entrypoint_metadata_validation(void) {
     CHECK(compile_ir(&compilation,
         "module derived_entry_ir\n"
         "capability Root {}\n"
-        "capability Derived derives_from source: capability Root {}\n"
+        "capability Derived from source: capability Root {}\n"
         "public function launch(value: capability Derived) -> () "
         "effects { pure } { () }\n"));
     compilation.ir.definitions[2].is_entrypoint = true;
@@ -3905,7 +3890,7 @@ static void test_entrypoint_metadata_validation(void) {
 int main(void) {
     test_geometric_growth();
     test_complete_ir_and_lifetime();
-    test_classified_calls_handler_contract();
+    test_classified_calls_contract();
     test_variants_nested_arenas_and_evidence();
     test_context_probes_and_escapes();
     test_generic_metadata_and_cycles();

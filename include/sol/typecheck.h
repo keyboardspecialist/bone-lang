@@ -75,6 +75,9 @@ typedef struct {
 typedef size_t SolProvenanceId;
 
 #define SOL_PROVENANCE_NONE SIZE_MAX
+/* The provenance of a capability built from nothing, such as `Fixed {}` for
+   a capability without a source: it holds no authority. */
+#define SOL_PROVENANCE_EMPTY (SIZE_MAX - 1)
 
 typedef struct {
     size_t root_offset;
@@ -85,12 +88,6 @@ typedef struct {
     const SolParameterId *roots;
     size_t count;
 } SolProvenance;
-
-typedef struct {
-    SolCapabilityMemberId source_member;
-    SolCapabilityMemberId provider_member;
-    SolParameterId root;
-} SolHandler;
 
 typedef enum {
     SOL_METHOD_RESOLUTION_NONE,
@@ -147,9 +144,6 @@ typedef struct {
     SolParameterId *provenance_roots;
     size_t provenance_root_count;
     size_t provenance_root_capacity;
-    /* Indexed by SolExprId; non-handler entries contain SOL_AST_NONE fields. */
-    SolHandler *handlers;
-    size_t handler_count;
     /* Indexed by SolExprId; non-call entries have function == SOL_AST_NONE. */
     SolCallInstantiation *call_instantiations;
     size_t call_instantiation_count;

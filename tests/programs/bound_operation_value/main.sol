@@ -5,8 +5,9 @@ capability Counter {
 }
 
 @entry
-public function launch(console: capability Console, counter: capability Counter) -> Int64
+public function launch(console: capability Console) -> Int64
 effects { console.write<console> } {
+    let counter = Counter {}
     let write = console.write
     write("bound operation\n")
     let next = counter.next

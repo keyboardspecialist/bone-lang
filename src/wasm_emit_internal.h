@@ -109,8 +109,7 @@ typedef enum {
     SOL_WASM_UNIT_BODY,
     /*
      * Dispatch of a capability operation: (receiver, parameters..., call span)
-     * -> result. Consults the installed handlers, then runs the operation's
-     * body or calls the host import.
+     * -> result. Runs the operation's body or calls the host import.
      */
     SOL_WASM_UNIT_OPERATION,
     /* A function used as a value: (unused, parameters..., call span) -> result. */
@@ -175,9 +174,6 @@ typedef struct {
     size_t import_count;
     size_t import_capacity;
 
-    /* Deepest lexical nesting of handlers in any one function. */
-    size_t handler_nesting;
-
     bool runtime_used[SOL_WASM_RUNTIME_COUNT];
     bool runtime_defined[SOL_WASM_RUNTIME_COUNT];
     /* Largest frame, in i64 slots, of any function emitted so far. */
@@ -199,18 +195,10 @@ typedef struct {
     size_t capacity;
 } SolWasmExprList;
 
-/* A `handle` expression being lowered; `saved` holds the handler list to restore. */
-typedef struct SolWasmHandler {
-    struct SolWasmHandler *outer;
-    BinaryenIndex saved;
-} SolWasmHandler;
-
 typedef struct SolWasmLoop {
     struct SolWasmLoop *outer;
     char break_label[24];
     char continue_label[24];
-    /* The innermost handler enclosing the loop; inner ones end at break/continue. */
-    SolWasmHandler *handler;
 } SolWasmLoop;
 
 /* State for lowering one instance into one Wasm function. */
@@ -248,8 +236,6 @@ typedef struct {
     BinaryenIndex cells;
     size_t cell_count;
     SolWasmLoop *loop;
-    SolWasmHandler *handler;
-    size_t handler_depth;
     size_t label_count;
     /* Set by a `try` for the call it covers, and taken by the next call
        lowered: the call is marked, and a failure of it branches to this label
@@ -326,8 +312,6 @@ enum {
 #define SOL_WASM_GLOBAL_MEASURE "sol.measure"
 /* Next free heap address; see sol.alloc. */
 #define SOL_WASM_GLOBAL_HEAP "sol.heap"
-/* Innermost installed handler node, or 0; see lower_handle. */
-#define SOL_WASM_GLOBAL_HANDLER "sol.handler"
 #define SOL_WASM_MEMORY "memory"
 #define SOL_WASM_TABLE "table"
 

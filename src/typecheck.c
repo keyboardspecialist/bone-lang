@@ -1056,19 +1056,6 @@ static bool sol_type_validate(SolTypeChecker *checker) {
                     && (expression->as.try_expr.first_arm == SOL_AST_NONE
                         || expression->as.try_expr.first_arm < syntax->match_arm_count);
                 break;
-            case SOL_EXPR_HANDLE:
-                valid = valid
-                    && sol_type_span_valid(
-                        checker->source,
-                        expression->as.handle.effect_name
-                    )
-                    && expression->as.handle.effect_name.start
-                        < expression->as.handle.effect_name.end
-                    && expression->as.handle.authority < syntax->expression_count
-                    && expression->as.handle.provider < syntax->expression_count
-                    && expression->as.handle.body < syntax->expression_count
-                    && syntax->expressions[expression->as.handle.body].kind == SOL_EXPR_BLOCK;
-                break;
             case SOL_EXPR_OLD:
                 valid = valid && expression->as.old_expression < syntax->expression_count;
                 break;
@@ -1277,18 +1264,6 @@ static bool sol_type_validate(SolTypeChecker *checker) {
             return false;
         }
     }
-    for (size_t index = 0; index < hir->trait_resolution_count; ++index) {
-        SolResolution resolution = hir->trait_resolutions[index];
-        bool implementation = syntax->items[index].kind == SOL_ITEM_IMPLEMENTATION;
-        if ((!implementation && (resolution.kind != SOL_RESOLUTION_NOT_APPLICABLE
-                || resolution.target != SOL_AST_NONE))
-            || (implementation && (resolution.kind != SOL_RESOLUTION_DEFINITION
-                || resolution.target >= syntax->item_count
-                || syntax->items[resolution.target].kind != SOL_ITEM_TRAIT))) {
-            sol_type_malformed(checker);
-            return false;
-        }
-    }
     for (size_t index = 0; index < hir->bound_resolution_count; ++index) {
         SolResolution resolution = hir->bound_resolutions[index];
         bool bounded = syntax->type_parameters[index].bound.start
@@ -1333,7 +1308,6 @@ void sol_type_table_free(SolTypeTable *table) {
     free(table->function_coercions);
     free(table->provenances);
     free(table->provenance_roots);
-    free(table->handlers);
     free(table->call_instantiations);
     free(table->call_instantiation_arguments);
     free(table->variant_constructors);
@@ -1594,6 +1568,7 @@ bool sol_type_provenance(
     SolProvenance *provenance
 ) {
     if (provenance != NULL) *provenance = (SolProvenance){0};
+    if (table != NULL && provenance != NULL && id == SOL_PROVENANCE_EMPTY) return true;
     if (table == NULL || provenance == NULL
         || table->provenance_count > table->provenance_capacity
         || table->provenance_root_count > table->provenance_root_capacity
@@ -1988,7 +1963,8 @@ static SolProvenanceId sol_type_intern_provenance(
     const SolParameterId *roots,
     size_t count
 ) {
-    if (count == 0 || roots == NULL) return SOL_PROVENANCE_NONE;
+    if (count == 0) return SOL_PROVENANCE_EMPTY;
+    if (roots == NULL) return SOL_PROVENANCE_NONE;
     for (size_t index = 0; index < checker->types->provenance_count; ++index) {
         SolProvenance existing;
         if (!sol_type_provenance(checker->types, index, &existing)) {
@@ -2109,6 +2085,8 @@ static SolProvenanceId sol_type_union_provenance(
         }
         return SOL_PROVENANCE_NONE;
     }
+    if (left.count == 0) return right_id;
+    if (right.count == 0) return left_id;
     size_t capacity = left.count + right.count;
     SolParameterId *roots = malloc(capacity * sizeof(*roots));
     if (roots == NULL) {
@@ -3716,12 +3694,54 @@ static bool sol_type_record_coercion(
     return true;
 }
 
+/* The interface a capability implements, or SOL_AST_NONE. */
+static SolDefId sol_type_capability_interface(
+    const SolTypeChecker *checker,
+    SolDefId capability
+) {
+    if (capability >= checker->syntax->item_count
+        || checker->syntax->items[capability].kind != SOL_ITEM_CAPABILITY
+        || capability >= checker->hir->trait_resolution_count
+        || checker->hir->trait_resolutions[capability].kind != SOL_RESOLUTION_DEFINITION) {
+        return SOL_AST_NONE;
+    }
+    return checker->hir->trait_resolutions[capability].target;
+}
+
+/*
+ * A capability is an interface when it is built on no source, implements no
+ * interface and none of its operations has a body: the host provides it, or
+ * a capability that implements it stands in for it.
+ */
+static bool sol_type_capability_is_interface(
+    const SolTypeChecker *checker,
+    SolDefId capability
+) {
+    if (capability >= checker->syntax->item_count) return false;
+    const SolSyntaxItem *item = &checker->syntax->items[capability];
+    if (item->kind != SOL_ITEM_CAPABILITY || item->capability_source != SOL_AST_NONE
+        || item->trait_name.start != item->trait_name.end) return false;
+    for (SolCapabilityMemberId member = item->first_member; member != SOL_AST_NONE;
+        member = checker->syntax->capability_members[member].next) {
+        if (checker->syntax->capability_members[member].body != SOL_AST_NONE) return false;
+    }
+    return true;
+}
+
 static bool sol_type_assignable(
     SolTypeChecker *checker,
     SolType expected,
     SolType actual,
     SolExprId expression
 ) {
+    /* A capability that implements an interface is accepted wherever the
+       interface is expected. */
+    if (expected.kind == SOL_TYPE_NOMINAL && actual.kind == SOL_TYPE_NOMINAL
+        && expected.definition != SOL_AST_NONE
+        && sol_type_capability_interface(checker, actual.definition)
+            == expected.definition) {
+        return true;
+    }
     if (expected.kind != SOL_TYPE_FUNCTION_SIGNATURE) return sol_type_equal(expected, actual);
     if (expected.definition >= checker->types->function_type_count) {
         sol_type_malformed(checker);
@@ -3796,7 +3816,6 @@ static bool sol_type_allocate(SolTypeChecker *checker) {
             / sizeof(*checker->types->expression_capability_origins)
         || expression_count > SIZE_MAX
             / sizeof(*checker->types->expression_operation_origins)
-        || expression_count > SIZE_MAX / sizeof(*checker->types->handlers)
         || expression_count > SIZE_MAX / sizeof(*checker->types->call_instantiations)
         || expression_count > SIZE_MAX / sizeof(*checker->types->method_resolutions)
         || expression_count > SIZE_MAX / sizeof(*checker->types->field_resolutions)
@@ -3858,7 +3877,6 @@ static bool sol_type_allocate(SolTypeChecker *checker) {
         checker->syntax->type_count,
         sizeof(*checker->types->declared_types)
     );
-    checker->types->handlers = malloc(expression_count * sizeof(*checker->types->handlers));
     checker->types->call_instantiations = calloc(
         expression_count,
         sizeof(*checker->types->call_instantiations)
@@ -3928,7 +3946,6 @@ static bool sol_type_allocate(SolTypeChecker *checker) {
             && (checker->types->expressions == NULL
                 || checker->types->expression_capability_origins == NULL
                 || checker->types->expression_operation_origins == NULL
-                || checker->types->handlers == NULL
                 || checker->types->call_instantiations == NULL
                 || checker->types->method_resolutions == NULL
                 || checker->types->field_resolutions == NULL
@@ -3965,7 +3982,6 @@ static bool sol_type_allocate(SolTypeChecker *checker) {
     checker->types->local_count = local_count;
     checker->types->definition_count = definition_count;
     checker->types->declared_type_count = checker->syntax->type_count;
-    checker->types->handler_count = expression_count;
     checker->types->call_instantiation_count = expression_count;
     checker->types->method_resolution_count = expression_count;
     checker->types->member_resolution_count = expression_count;
@@ -3999,11 +4015,6 @@ static bool sol_type_allocate(SolTypeChecker *checker) {
     for (size_t index = 0; index < expression_count; ++index) {
         checker->types->expression_capability_origins[index] = SOL_PROVENANCE_NONE;
         checker->types->expression_operation_origins[index] = SOL_PROVENANCE_NONE;
-        checker->types->handlers[index] = (SolHandler){
-            .source_member = SOL_AST_NONE,
-            .provider_member = SOL_AST_NONE,
-            .root = SOL_AST_NONE,
-        };
         checker->types->call_instantiations[index].function = SOL_AST_NONE;
         checker->types->constructions[index].definition = SOL_AST_NONE;
         checker->types->method_resolutions[index] = (SolMethodResolution){
@@ -5184,6 +5195,11 @@ static SolProvenanceId sol_type_expression_origin(
             && resolution.target < checker->syntax->item_count) {
             const SolSyntaxItem *item = &checker->syntax->items[resolution.target];
             if (item->kind == SOL_ITEM_CAPABILITY
+                && item->capability_source == SOL_AST_NONE
+                && expression->as.record.first_field == SOL_AST_NONE) {
+                return SOL_PROVENANCE_EMPTY;
+            }
+            if (item->kind == SOL_ITEM_CAPABILITY
                 && item->capability_source != SOL_AST_NONE) {
                 SolArgumentId field = expression->as.record.first_field;
                 if (field < checker->syntax->argument_count) {
@@ -5196,12 +5212,6 @@ static SolProvenanceId sol_type_expression_origin(
     }
     if (expression->kind == SOL_EXPR_PATH) {
         return sol_type_path_origin(checker, expression_id, local_origins);
-    }
-    if (expression->kind == SOL_EXPR_HANDLE) {
-        SolExprId body = expression->as.handle.body;
-        return body < checker->types->expression_count
-            ? expression_origins[body]
-            : SOL_PROVENANCE_NONE;
     }
     if (expression->kind == SOL_EXPR_BLOCK) {
         return sol_type_block_origin(checker, expression, expression_origins);
@@ -7307,241 +7317,6 @@ static SolCapabilityMemberId sol_type_find_capability_member(
     return SOL_AST_NONE;
 }
 
-static bool sol_type_member_is_effect_family(
-    SolTypeChecker *checker,
-    SolCapabilityMemberId member_id,
-    SolSpan effect_name
-) {
-    if (member_id >= checker->syntax->capability_member_count) {
-        sol_type_malformed(checker);
-        return false;
-    }
-    const SolCapabilityMember *member = &checker->syntax->capability_members[member_id];
-    SolEffectId effect_id = member->first_effect;
-    if (effect_id == SOL_AST_NONE || effect_id >= checker->syntax->effect_count) {
-        return false;
-    }
-    const SolEffect *effect = &checker->syntax->effects[effect_id];
-    return effect->owner_kind == SOL_EFFECT_OWNER_CAPABILITY_MEMBER
-        && effect->owner == member_id
-        && effect->next == SOL_AST_NONE
-        && !effect->is_pure
-        && effect->has_argument
-        && sol_type_effect_span_equal(checker->source, effect->name, effect_name)
-        && sol_type_span_equal(checker->source, effect->argument, "Self");
-}
-
-static SolCapabilityMemberId sol_type_find_effect_family(
-    SolTypeChecker *checker,
-    SolSpan effect_name,
-    size_t *matches
-) {
-    SolCapabilityMemberId result = SOL_AST_NONE;
-    *matches = 0;
-    for (size_t member_id = 0;
-        member_id < checker->syntax->capability_member_count;
-        ++member_id) {
-        const SolCapabilityMember *member
-            = &checker->syntax->capability_members[member_id];
-        if (member->owner_item >= checker->syntax->item_count) {
-            sol_type_malformed(checker);
-            break;
-        }
-        if (sol_type_member_is_effect_family(checker, member_id, effect_name)) {
-            result = member_id;
-            ++*matches;
-        }
-    }
-    return result;
-}
-
-static bool sol_type_member_is_pure(
-    SolTypeChecker *checker,
-    SolCapabilityMemberId member_id
-) {
-    const SolCapabilityMember *member = &checker->syntax->capability_members[member_id];
-    SolEffectId effect = member->first_effect;
-    size_t traversed = 0;
-    while (effect != SOL_AST_NONE) {
-        if (effect >= checker->syntax->effect_count
-            || traversed++ >= checker->syntax->effect_count) {
-            sol_type_malformed(checker);
-            return false;
-        }
-        const SolEffect *entry = &checker->syntax->effects[effect];
-        if (entry->owner_kind != SOL_EFFECT_OWNER_CAPABILITY_MEMBER
-            || entry->owner != member_id || !entry->is_pure || entry->has_argument) {
-            return false;
-        }
-        effect = entry->next;
-    }
-    return member->has_effect_clause;
-}
-
-static bool sol_type_member_signature_equal(
-    SolTypeChecker *checker,
-    SolCapabilityMemberId left_id,
-    SolCapabilityMemberId right_id
-) {
-    const SolCapabilityMember *left = &checker->syntax->capability_members[left_id];
-    const SolCapabilityMember *right = &checker->syntax->capability_members[right_id];
-    SolParameterId left_parameter = left->first_parameter;
-    SolParameterId right_parameter = right->first_parameter;
-    size_t traversed = 0;
-    while (left_parameter != SOL_AST_NONE && right_parameter != SOL_AST_NONE) {
-        if (left_parameter >= checker->syntax->parameter_count
-            || right_parameter >= checker->syntax->parameter_count
-            || traversed++ >= checker->syntax->parameter_count) {
-            sol_type_malformed(checker);
-            return false;
-        }
-        SolType left_type = sol_type_from_id(
-            checker,
-            checker->syntax->parameters[left_parameter].type_id
-        );
-        SolType right_type = sol_type_from_id(
-            checker,
-            checker->syntax->parameters[right_parameter].type_id
-        );
-        if (!sol_type_name_equal(
-                checker->source,
-                checker->syntax->parameters[left_parameter].name,
-                checker->syntax->parameters[right_parameter].name
-            )
-            || checker->syntax->parameters[left_parameter].access
-                != checker->syntax->parameters[right_parameter].access
-            || !sol_type_equal(left_type, right_type)) return false;
-        left_parameter = checker->syntax->parameters[left_parameter].next;
-        right_parameter = checker->syntax->parameters[right_parameter].next;
-    }
-    return left_parameter == SOL_AST_NONE && right_parameter == SOL_AST_NONE
-        && sol_type_equal(
-            sol_type_from_id(checker, left->return_type_id),
-            sol_type_from_id(checker, right->return_type_id)
-        );
-}
-
-static SolType sol_type_handle(
-    SolTypeChecker *checker,
-    SolExprId expression_id,
-    const SolExpr *expression
-) {
-    SolType authority = sol_type_expression(checker, expression->as.handle.authority);
-    SolType provider = sol_type_expression(checker, expression->as.handle.provider);
-    SolType body = sol_type_expression(checker, expression->as.handle.body);
-    SolProvenanceId authority_provenance = checker->types->expression_capability_origins[
-        expression->as.handle.authority
-    ];
-    SolProvenanceId provider_provenance = checker->types->expression_capability_origins[
-        expression->as.handle.provider
-    ];
-    SolProvenance authority_roots = {0};
-    SolProvenance provider_roots = {0};
-    bool known_authority = sol_type_provenance(
-        checker->types,
-        authority_provenance,
-        &authority_roots
-    );
-    bool known_provider = sol_type_provenance(
-        checker->types,
-        provider_provenance,
-        &provider_roots
-    );
-    bool valid = true;
-    if (!sol_type_is_capability(checker, authority) || !known_authority) {
-        sol_type_error(
-            checker,
-            "SOL-HANDLER-001",
-            checker->syntax->expressions[expression->as.handle.authority].span,
-            "handled effect authority must be a capability value with a known root"
-        );
-        valid = false;
-    } else if (authority_roots.count != 1) {
-        sol_type_error(
-            checker,
-            "SOL-HANDLER-001",
-            checker->syntax->expressions[expression->as.handle.authority].span,
-            "handled effect authority has mixed roots; dynamic authority matching is unsupported"
-        );
-        valid = false;
-    }
-    if (!sol_type_is_capability(checker, provider) || !known_provider) {
-        sol_type_error(
-            checker,
-            "SOL-HANDLER-001",
-            checker->syntax->expressions[expression->as.handle.provider].span,
-            "effect handler provider must be a capability value with a known root"
-        );
-        valid = false;
-    }
-
-    size_t matches = 0;
-    SolCapabilityMemberId source_member = sol_type_find_effect_family(
-        checker,
-        expression->as.handle.effect_name,
-        &matches
-    );
-    if (matches != 1) {
-        sol_type_error(
-            checker,
-            "SOL-HANDLER-001",
-            expression->as.handle.effect_name,
-            matches == 0
-                ? "handled effect has no module-local source capability operation"
-                : "handled effect family is not unique in this module"
-        );
-        valid = false;
-    }
-    SolCapabilityMemberId provider_member = SOL_AST_NONE;
-    if (matches == 1) {
-        const SolCapabilityMember *source
-            = &checker->syntax->capability_members[source_member];
-        if (!sol_type_is_capability(checker, authority)
-            || authority.definition != source->owner_item) {
-            sol_type_error(
-                checker,
-                "SOL-HANDLER-001",
-                checker->syntax->expressions[expression->as.handle.authority].span,
-                "handled effect authority does not expose the source operation"
-            );
-            valid = false;
-        }
-        if (sol_type_is_capability(checker, provider)) {
-            provider_member = sol_type_find_capability_member(
-                checker,
-                provider.definition,
-                source->name
-            );
-        }
-        if (provider_member == SOL_AST_NONE
-            || !sol_type_member_signature_equal(checker, source_member, provider_member)) {
-            sol_type_error(
-                checker,
-                "SOL-HANDLER-001",
-                checker->syntax->expressions[expression->as.handle.provider].span,
-                "effect handler provider must expose a compatible operation"
-            );
-            valid = false;
-        } else if (!sol_type_member_is_pure(checker, provider_member)) {
-            sol_type_error(
-                checker,
-                "SOL-HANDLER-001",
-                checker->syntax->capability_members[provider_member].span,
-                "effect handler provider operation must have a pure effect row"
-            );
-            valid = false;
-        }
-    }
-    if (valid) {
-        checker->types->handlers[expression_id] = (SolHandler){
-            .source_member = source_member,
-            .provider_member = provider_member,
-            .root = authority_roots.roots[0],
-        };
-    }
-    return body;
-}
-
 static SolDefId sol_type_variant_owner(SolTypeChecker *checker, SolVariantId variant_id) {
     if (variant_id >= checker->syntax->variant_count) return SOL_AST_NONE;
     return checker->syntax->variants[variant_id].owner_item;
@@ -7900,12 +7675,22 @@ static SolType sol_type_record(SolTypeChecker *checker, const SolExpr *record) {
         const SolSyntaxItem *wrapper = &checker->syntax->items[resolution.target];
         SolArgumentId field_id = record->as.record.first_field;
         if (wrapper->capability_source == SOL_AST_NONE) {
+            /* A capability built on no source holds no authority: its
+               operations are ordinary code, so it is constructed with no
+               fields. An interface has no operations to run. */
+            bool interface = sol_type_capability_is_interface(checker, resolution.target);
+            if (!interface && field_id == SOL_AST_NONE) {
+                return (SolType){.kind = SOL_TYPE_NOMINAL, .definition = resolution.target};
+            }
             sol_type_arguments(checker, field_id);
             sol_type_error(
                 checker,
                 "SOL-TYPE-015",
                 record->span,
-                "ordinary capabilities cannot be constructed"
+                interface
+                    ? "an interface cannot be constructed; construct a capability that "
+                      "implements it"
+                    : "a capability without a source is constructed with no fields"
             );
             return (SolType){.kind = SOL_TYPE_ERROR};
         }
@@ -7928,7 +7713,7 @@ static SolType sol_type_record(SolTypeChecker *checker, const SolExpr *record) {
                 valid = false;
             } else {
                 SolType expected = sol_type_from_id(checker, source->type_id);
-                if (!sol_type_equal(expected, actual)) {
+                if (!sol_type_assignable(checker, expected, actual, field->value)) {
                     sol_type_error(
                         checker,
                         "SOL-TYPE-015",
@@ -10338,9 +10123,6 @@ static SolType sol_type_expression_contextual(
         case SOL_EXPR_BLOCK:
             type = sol_type_block(checker, expression);
             break;
-        case SOL_EXPR_HANDLE:
-            type = sol_type_handle(checker, expression_id, expression);
-            break;
         case SOL_EXPR_COLLECTION:
             type = sol_type_collection(checker, expression);
             break;
@@ -10569,9 +10351,68 @@ static bool sol_type_method_signature_equal(
         && sol_type_exact_equal(left_result, right_result);
 }
 
+/*
+ * An operation implements the interface's operation of its name when it
+ * takes the same parameters, by position and mode (their names may differ),
+ * and returns the same type.
+ */
+static bool sol_type_operation_signature_equal(
+    SolTypeChecker *checker,
+    const SolCapabilityMember *required,
+    const SolCapabilityMember *provided
+) {
+    SolParameterId left = required->first_parameter;
+    SolParameterId right = provided->first_parameter;
+    while (left != SOL_AST_NONE && right != SOL_AST_NONE) {
+        const SolParameter *expected = &checker->syntax->parameters[left];
+        const SolParameter *actual = &checker->syntax->parameters[right];
+        if (expected->access != actual->access
+            || !sol_type_exact_equal(sol_type_from_id(checker, expected->type_id),
+                sol_type_from_id(checker, actual->type_id))) return false;
+        left = expected->next;
+        right = actual->next;
+    }
+    return left == SOL_AST_NONE && right == SOL_AST_NONE
+        && required->result_authority_from_self == provided->result_authority_from_self
+        && sol_type_exact_equal(sol_type_from_id(checker, required->return_type_id),
+            sol_type_from_id(checker, provided->return_type_id));
+}
+
+/* A capability that names an interface provides each of its operations. */
+static void sol_type_validate_capability_interface(SolTypeChecker *checker, SolDefId item) {
+    SolDefId interface = sol_type_capability_interface(checker, item);
+    if (interface == SOL_AST_NONE) return;
+    const SolSyntaxItem *entry = &checker->syntax->items[item];
+    if (!sol_type_capability_is_interface(checker, interface)) {
+        sol_type_error(checker, "SOL-TYPE-023", entry->trait_name,
+            "a capability implements an interface: a capability whose operations "
+            "have no bodies");
+        return;
+    }
+    for (SolCapabilityMemberId member = checker->syntax->items[interface].first_member;
+        member != SOL_AST_NONE; member = checker->syntax->capability_members[member].next) {
+        const SolCapabilityMember *required = &checker->syntax->capability_members[member];
+        SolCapabilityMemberId found
+            = sol_type_find_capability_member(checker, item, required->name);
+        if (found == SOL_AST_NONE) {
+            sol_type_error(checker, "SOL-TYPE-023", entry->name,
+                "capability is missing an operation of the interface it implements");
+        } else if (!sol_type_operation_signature_equal(
+            checker, required, &checker->syntax->capability_members[found])) {
+            sol_type_error(checker, "SOL-TYPE-023",
+                checker->syntax->capability_members[found].span,
+                "operation signature does not match the interface's operation");
+        }
+    }
+}
+
 static void sol_type_validate_traits(SolTypeChecker *checker) {
     for (SolDefId item = 0; item < checker->syntax->item_count; ++item) {
         const SolSyntaxItem *entry = &checker->syntax->items[item];
+        if (entry->kind == SOL_ITEM_CAPABILITY) {
+            sol_type_validate_capability_interface(checker, item);
+            continue;
+        }
         if (entry->kind != SOL_ITEM_TRAIT && entry->kind != SOL_ITEM_IMPLEMENTATION) continue;
         SolTraitMethodId method = entry->first_trait_method;
         while (method != SOL_AST_NONE) {
@@ -11412,7 +11253,6 @@ bool sol_type_check(
         || types->declared_types != NULL || types->function_types != NULL
         || types->type_applications != NULL || types->function_coercions != NULL
         || types->provenances != NULL || types->provenance_roots != NULL
-        || types->handlers != NULL
         || types->call_instantiations != NULL
         || types->type_application_arguments != NULL
         || types->call_instantiation_arguments != NULL
@@ -11438,7 +11278,7 @@ bool sol_type_check(
         || types->function_coercion_capacity != 0
         || types->provenance_count != 0 || types->provenance_capacity != 0
         || types->provenance_root_count != 0 || types->provenance_root_capacity != 0
-        || types->handler_count != 0 || types->call_instantiation_count != 0
+        || types->call_instantiation_count != 0
         || types->call_instantiation_argument_count != 0
         || types->call_instantiation_argument_capacity != 0
         || types->variant_constructor_count != 0

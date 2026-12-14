@@ -258,7 +258,7 @@ static const char *sol_inspection_expr_kind(SolExprKind kind) {
     static const char *const names[] = {
         "error", "integer", "string", "bool", "unit", "path", "unary",
         "binary", "call", "field", "tuple", "record", "if", "match", "block",
-        "try", "handle", "result", "old", "type_application", "collection",
+        "try", "result", "old", "type_application", "collection",
         "iteration", "record_update"
     };
     return (size_t)kind < sizeof(names) / sizeof(names[0]) ? names[kind] : "unknown";
@@ -278,6 +278,13 @@ static const char *sol_inspection_type_kind(SolTypeKind kind) {
         "variant", "never", "parameter", "self", "trait_method"
     };
     return (size_t)kind < sizeof(names) / sizeof(names[0]) ? names[kind] : "unknown";
+}
+
+/* A capability built from nothing holds the empty provenance: no authority. */
+static void sol_inspection_provenance(SolInspectionBuffer *out, SolProvenanceId id) {
+    if (id == SOL_PROVENANCE_NONE) sol_inspection_text(out, "null");
+    else if (id == SOL_PROVENANCE_EMPTY) sol_inspection_text(out, "\"provenance:empty\"");
+    else sol_inspection_format(out, "\"provenance:%zu\"", id);
 }
 
 static bool sol_inspection_type_has_semantic_definition(SolType type) {
@@ -757,17 +764,8 @@ static void sol_inspection_types(SolInspector *inspector) {
         sol_inspection_format(out, "{\"expression\":\"expr:%zu\",\"expected\":", coercion->expression);
         sol_inspection_type(inspector, coercion->expected); sol_inspection_text(out, "}");
     }
-    sol_inspection_text(out, "],\"handlers\":[");
     size_t emitted = 0;
-    for (size_t index = 0; index < inspector->types->handler_count; ++index) {
-        const SolHandler *handler = &inspector->types->handlers[index];
-        if (handler->source_member == SOL_AST_NONE) continue;
-        if (emitted++ != 0) sol_inspection_text(out, ",");
-        sol_inspection_format(out, "{\"expression\":\"expr:%zu\",\"sourceMember\":%zu,"
-            "\"providerMember\":%zu,\"rootParameter\":%zu}", index,
-            handler->source_member, handler->provider_member, handler->root);
-    }
-    sol_inspection_text(out, "],\"methodResolutions\":["); emitted = 0;
+    sol_inspection_text(out, "],\"methodResolutions\":[");
     for (size_t index = 0; index < inspector->types->method_resolution_count; ++index) {
         const SolMethodResolution *method = &inspector->types->method_resolutions[index];
         if (method->kind == SOL_METHOD_RESOLUTION_NONE) continue;
@@ -831,29 +829,25 @@ static void sol_inspection_types(SolInspector *inspector) {
     for (size_t index = 0; index < inspector->types->expression_count; ++index) {
         if (index != 0) sol_inspection_text(out, ",");
         SolProvenanceId id = inspector->types->expression_capability_origins[index];
-        if (id == SOL_PROVENANCE_NONE) sol_inspection_text(out, "null");
-        else sol_inspection_format(out, "\"provenance:%zu\"", id);
+        sol_inspection_provenance(out, id);
     }
     sol_inspection_text(out, "],\"expressionOperation\":[");
     for (size_t index = 0; index < inspector->types->expression_count; ++index) {
         if (index != 0) sol_inspection_text(out, ",");
         SolProvenanceId id = inspector->types->expression_operation_origins[index];
-        if (id == SOL_PROVENANCE_NONE) sol_inspection_text(out, "null");
-        else sol_inspection_format(out, "\"provenance:%zu\"", id);
+        sol_inspection_provenance(out, id);
     }
     sol_inspection_text(out, "],\"localCapability\":[");
     for (size_t index = 0; index < inspector->types->local_count; ++index) {
         if (index != 0) sol_inspection_text(out, ",");
         SolProvenanceId id = inspector->types->local_capability_origins[index];
-        if (id == SOL_PROVENANCE_NONE) sol_inspection_text(out, "null");
-        else sol_inspection_format(out, "\"provenance:%zu\"", id);
+        sol_inspection_provenance(out, id);
     }
     sol_inspection_text(out, "],\"localOperation\":[");
     for (size_t index = 0; index < inspector->types->local_count; ++index) {
         if (index != 0) sol_inspection_text(out, ",");
         SolProvenanceId id = inspector->types->local_operation_origins[index];
-        if (id == SOL_PROVENANCE_NONE) sol_inspection_text(out, "null");
-        else sol_inspection_format(out, "\"provenance:%zu\"", id);
+        sol_inspection_provenance(out, id);
     }
     sol_inspection_text(out, "]},\"variantConstructors\":[");
     for (size_t index = 0; index < inspector->types->variant_constructor_count; ++index) {
@@ -1541,7 +1535,6 @@ static bool sol_inspection_preflight(SolInspector *inspector) {
         || types->representation_count != syntax->item_count
         || types->construction_count != syntax->expression_count
         || types->loop_fact_count != syntax->statement_count
-        || types->handler_count != syntax->expression_count
         || types->call_instantiation_count != syntax->expression_count
         || types->method_resolution_count != syntax->expression_count
         || types->type_application_count > types->type_application_capacity
@@ -1568,7 +1561,6 @@ static bool sol_inspection_preflight(SolInspector *inspector) {
             types->call_instantiation_count)
         || !SOL_INSPECTION_TABLE_SLICE(types->call_instantiation_arguments,
             types->call_instantiation_argument_count)
-        || !SOL_INSPECTION_TABLE_SLICE(types->handlers, types->handler_count)
         || !SOL_INSPECTION_TABLE_SLICE(types->method_resolutions, types->method_resolution_count)
         || !SOL_INSPECTION_TABLE_SLICE(types->field_resolutions, types->member_resolution_count)
         || !SOL_INSPECTION_TABLE_SLICE(types->variant_resolutions, types->member_resolution_count)
@@ -1663,20 +1655,6 @@ static bool sol_inspection_preflight(SolInspector *inspector) {
         if (!sol_inspection_slice(types->provenances[index].root_offset,
                 types->provenances[index].root_count, types->provenance_root_count)) return false;
     }
-    for (size_t index = 0; index < types->expression_count; ++index) {
-        SolProvenanceId capability = types->expression_capability_origins[index];
-        SolProvenanceId operation = types->expression_operation_origins[index];
-        if ((capability != SOL_PROVENANCE_NONE && capability >= types->provenance_count)
-            || (operation != SOL_PROVENANCE_NONE
-                && operation >= types->provenance_count)) return false;
-    }
-    for (size_t index = 0; index < types->local_count; ++index) {
-        SolProvenanceId capability = types->local_capability_origins[index];
-        SolProvenanceId operation = types->local_operation_origins[index];
-        if ((capability != SOL_PROVENANCE_NONE && capability >= types->provenance_count)
-            || (operation != SOL_PROVENANCE_NONE
-                && operation >= types->provenance_count)) return false;
-    }
     for (size_t index = 0; index < types->call_instantiation_count; ++index) {
         const SolCallInstantiation *entry = &types->call_instantiations[index];
         if (entry->function != SOL_AST_NONE
@@ -1693,13 +1671,6 @@ static bool sol_inspection_preflight(SolInspector *inspector) {
         if (types->variant_constructors[index].variant >= syntax->variant_count
             || !sol_inspection_type_valid(inspector,
                 types->variant_constructors[index].owner)) return false;
-    }
-    for (size_t index = 0; index < types->handler_count; ++index) {
-        const SolHandler *entry = &types->handlers[index];
-        if (entry->source_member != SOL_AST_NONE
-            && (entry->source_member >= syntax->capability_member_count
-                || entry->provider_member >= syntax->capability_member_count
-                || entry->root >= syntax->parameter_count)) return false;
     }
     for (size_t index = 0; index < types->method_resolution_count; ++index) {
         const SolMethodResolution *entry = &types->method_resolutions[index];

@@ -9,7 +9,7 @@ enum LockError {
 }
 
 // The body writes "withdraw": no output means a guard failed before it ran.
-capability Ledger derives_from sink: capability Console {
+capability Ledger from sink: capability Console {
     function withdraw(balance: Int64, amount: Int64) -> Int64
     effects { console.write<Self>, fails<FundsError>, fails<LockError> }
     requires { amount > 0 }
@@ -24,7 +24,7 @@ capability Ledger derives_from sink: capability Console {
 }
 
 // pay has a guard of its own and lets insufficient from the ledger through.
-capability Teller derives_from ledger: capability Ledger {
+capability Teller from ledger: capability Ledger {
     function pay(balance: Int64, amount: Int64) -> Int64
     effects { console.write<Self>, fails<FundsError> }
     fails {

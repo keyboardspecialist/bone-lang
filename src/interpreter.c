@@ -1039,7 +1039,6 @@ static bool capability_value_valid(
     const SolIr *ir, const SolInterpreterValue *value, size_t depth
 ) {
     if (value == NULL || value->kind != SOL_INTERPRETER_VALUE_CAPABILITY
-        || value->as.capability.root == NULL
         || value->as.capability.definition >= ir->definition_count
         || depth > ir->definition_count) return false;
     const SolIrDefinition *definition
@@ -1054,8 +1053,8 @@ static bool capability_value_valid(
         || ir->types[source_type].kind != SOL_IR_TYPE_NOMINAL
         || value->as.capability.source == NULL
         || value->as.capability.source->kind != SOL_INTERPRETER_VALUE_CAPABILITY
-        || value->as.capability.source->as.capability.definition
-            != ir->types[source_type].definition
+        || !sol_ir_capability_accepts(ir, ir->types[source_type].definition,
+            value->as.capability.source->as.capability.definition)
         || value->as.capability.source->as.capability.root
             != value->as.capability.root) return false;
     return capability_value_valid(ir, value->as.capability.source, depth + 1);
@@ -1068,10 +1067,9 @@ static bool bound_operation_value_valid(
         || value->as.callable.callable >= ir->callable_count
         || value->as.callable.receiver == NULL
         || !capability_value_valid(ir, value->as.callable.receiver, 0)) return false;
-    const SolIrCallable *callable = &ir->callables[value->as.callable.callable];
-    return callable->kind == SOL_IR_CALLABLE_CAPABILITY
-        && callable->owner
-            == value->as.callable.receiver->as.capability.definition;
+    return sol_ir_capability_operation(ir,
+        value->as.callable.receiver->as.capability.definition,
+        value->as.callable.callable) != SOL_IR_NONE;
 }
 
 /* A part of a value still to be checked against its type. */
@@ -1204,7 +1202,8 @@ static bool type_check_node(Interpreter *interpreter, SolValueWalk *checks,
             }
             if (definition->kind == SOL_IR_DEFINITION_CAPABILITY) {
                 return value->kind == SOL_INTERPRETER_VALUE_CAPABILITY
-                    && value->as.capability.definition == type->definition
+                    && sol_ir_capability_accepts(ir, type->definition,
+                        value->as.capability.definition)
                     && capability_value_valid(ir, value, 0);
             }
             if (definition->intrinsic == SOL_INTRINSIC_LIST
@@ -1825,58 +1824,19 @@ static Flow run_operation(Interpreter *interpreter,
     SolInterpreterValue *argument_writebacks, SolSpan span) {
     Flow error = flow_new(FLOW_ERROR);
     const SolIr *ir = interpreter->request->ir;
+    /* A call through an interface runs the operation of the capability the
+       receiver is. */
+    if (capability_value_valid(ir, receiver, 0)) {
+        callable = sol_ir_capability_operation(ir, receiver->as.capability.definition,
+            callable);
+    }
     if (callable >= ir->callable_count || !capability_value_valid(ir, receiver, 0)
-        || ir->callables[callable].kind != SOL_IR_CALLABLE_CAPABILITY
-        || ir->callables[callable].owner != receiver->as.capability.definition) {
+        || ir->callables[callable].kind != SOL_IR_CALLABLE_CAPABILITY) {
         sol_interpreter_fail(interpreter, SOL_INTERPRETER_TYPE_INVARIANT, span,
             "capability operation receiver and callable domains do not match");
         return error;
     }
     const SolIrCallable *operation = &ir->callables[callable];
-    for (Handler *handler = interpreter->handler; handler != NULL; handler = handler->parent) {
-        bool effect = false;
-        for (size_t index = 0; index < operation->effects.count; ++index) {
-            const SolIrEffect *atom = &interpreter->request->ir->effects[
-                operation->effects.offset + index
-            ];
-            if (strcmp(atom->name, handler->effect_name) == 0) effect = true;
-        }
-        if (handler->source == callable && handler->root == receiver->as.capability.root
-            && effect) {
-            Frame source_frame;
-            Frame source_contract;
-            Flow guard = error;
-            bool guarded = false;
-            if (!prepare_operation_contracts(interpreter, callable,
-                receiver, arguments, argument_count, span,
-                &source_frame, &source_contract, &guard, &guarded)) return error;
-            if (guarded) {
-                release_operation_contracts(interpreter,
-                    &source_frame, &source_contract);
-                return guard;
-            }
-            Handler *saved = interpreter->handler;
-            interpreter->handler = handler->parent;
-            Flow result = invoke_operation(interpreter, &handler->provider,
-                handler->provider_callable, arguments, argument_count,
-                argument_writebacks, span);
-            interpreter->handler = saved;
-            if (result.kind == FLOW_FAIL) {
-                if (!check_fails_failed(interpreter, callable, &result)) {
-                    sol_interpreter_value_free(&result.value);
-                    result.kind = FLOW_ERROR;
-                }
-            } else if (result.kind != FLOW_ERROR
-                && !check_postconditions(interpreter, &source_contract,
-                    callable, &result.value)) {
-                sol_interpreter_value_free(&result.value);
-                result.kind = FLOW_ERROR;
-            }
-            release_operation_contracts(interpreter,
-                &source_frame, &source_contract);
-            return result;
-        }
-    }
     if (operation->body != SOL_IR_NONE) {
         return invoke(interpreter, callable, receiver, arguments, argument_count,
             NULL, 0, NULL, 0, NULL, argument_writebacks, span);
@@ -3249,11 +3209,8 @@ static Flow evaluate(Interpreter *interpreter, SolIrExpressionId expression_id) 
             Flow receiver = evaluate(interpreter, expression->as.operation.receiver);
             if (receiver.kind != FLOW_VALUE) return receiver;
             bool capability = capability_value_valid(ir, &receiver.value, 0)
-                && expression->as.operation.callable < ir->callable_count
-                && ir->callables[expression->as.operation.callable].kind
-                    == SOL_IR_CALLABLE_CAPABILITY
-                && ir->callables[expression->as.operation.callable].owner
-                    == receiver.value.as.capability.definition;
+                && sol_ir_capability_operation(ir, receiver.value.as.capability.definition,
+                    expression->as.operation.callable) != SOL_IR_NONE;
             if (!capability || !new_value(interpreter, expression->span)) {
                 sol_interpreter_value_free(&receiver.value);
                 if (!capability) sol_interpreter_fail(
@@ -3323,14 +3280,21 @@ static Flow evaluate(Interpreter *interpreter, SolIrExpressionId expression_id) 
             }
             if (ir->definitions[expression->as.record.definition].kind
                 == SOL_IR_DEFINITION_CAPABILITY) {
+                /* A capability built on no source holds no authority root. */
+                output.value.kind = SOL_INTERPRETER_VALUE_CAPABILITY;
+                output.value.as.capability.definition = expression->as.record.definition;
+                if (count == 0) {
+                    output.value.as.capability.root = NULL;
+                    output.value.as.capability.source = NULL;
+                    return output;
+                }
                 if (count != 1 || fields[0].kind != SOL_INTERPRETER_VALUE_CAPABILITY) {
                     free_values(fields, count);
+                    sol_interpreter_value_init(&output.value);
                     sol_interpreter_fail(interpreter, SOL_INTERPRETER_TYPE_INVARIANT,
                         expression->span, "capability wrapper source is invalid");
                     return flow_new(FLOW_ERROR);
                 }
-                output.value.kind = SOL_INTERPRETER_VALUE_CAPABILITY;
-                output.value.as.capability.definition = expression->as.record.definition;
                 output.value.as.capability.root = fields[0].as.capability.root;
                 output.value.as.capability.source = malloc(
                     sizeof(*output.value.as.capability.source));
@@ -3436,43 +3400,6 @@ static Flow evaluate(Interpreter *interpreter, SolIrExpressionId expression_id) 
             return selected ? value : call;
         }
         case SOL_IR_EXPR_BLOCK: return evaluate_block(interpreter, expression);
-        case SOL_IR_EXPR_HANDLE: {
-            Flow authority = evaluate(interpreter, expression->as.handler.authority);
-            if (authority.kind != FLOW_VALUE) return authority;
-            Flow provider = evaluate(interpreter, expression->as.handler.provider);
-            if (provider.kind != FLOW_VALUE) {
-                sol_interpreter_value_free(&authority.value);
-                return provider;
-            }
-            if (!capability_value_valid(ir, &authority.value, 0)
-                || !capability_value_valid(ir, &provider.value, 0)
-                || expression->as.handler.source >= ir->callable_count
-                || expression->as.handler.provider_callable >= ir->callable_count
-                || ir->callables[expression->as.handler.source].owner
-                    != authority.value.as.capability.definition
-                || ir->callables[expression->as.handler.provider_callable].owner
-                    != provider.value.as.capability.definition) {
-                sol_interpreter_value_free(&authority.value);
-                sol_interpreter_value_free(&provider.value);
-                sol_interpreter_fail(interpreter, SOL_INTERPRETER_TYPE_INVARIANT,
-                    expression->span, "handler authority/provider domains are invalid");
-                return flow_new(FLOW_ERROR);
-            }
-            Handler handler = {
-                .parent = interpreter->handler,
-                .source = expression->as.handler.source,
-                .provider_callable = expression->as.handler.provider_callable,
-                .effect_name = expression->as.handler.effect_name,
-                .root = authority.value.as.capability.root,
-                .provider = provider.value,
-            };
-            interpreter->handler = &handler;
-            Flow body = evaluate(interpreter, expression->as.handler.body);
-            interpreter->handler = handler.parent;
-            sol_interpreter_value_free(&authority.value);
-            sol_interpreter_value_free(&handler.provider);
-            return body;
-        }
         case SOL_IR_EXPR_RESULT:
             if (interpreter->frame == NULL
                 || interpreter->frame->contract_obligation == NULL

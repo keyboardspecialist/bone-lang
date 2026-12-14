@@ -17,6 +17,8 @@ typedef struct {
 /* The comparable facets of one declaration, all normalized single-line text. */
 typedef struct {
     char *header;
+    /* The interface a capability implements, or empty. */
+    char *implements;
     char *signature;
     char *attributes;
     char *representation;
@@ -92,6 +94,7 @@ static bool sol_strings_same_sequence(const SolStrings *left, const SolStrings *
 
 static void sol_surface_free(SolSurface *surface) {
     free(surface->header);
+    free(surface->implements);
     free(surface->signature);
     free(surface->attributes);
     free(surface->representation);
@@ -518,9 +521,17 @@ static bool sol_surface_build(
             &equal) ? sol_diff_collapse(&builder, item->name.end, equal.span.start, false)
             : sol_diff_copy("", 0);
     } else {
+        /* A capability's `: Interface` is its own facet; the header is the
+           rest, such as a wrapper's source. */
+        size_t header_start = item->name.end;
+        if (item->kind == SOL_ITEM_CAPABILITY && item->trait_name.end > item->trait_name.start) {
+            surface->implements = sol_diff_copy(builder.file->source.text + item->trait_name.start,
+                item->trait_name.end - item->trait_name.start);
+            header_start = item->trait_name.end;
+        }
         SolToken brace;
-        surface->header = sol_diff_find(&builder, item->name.end, end, SOL_TOKEN_LEFT_BRACE,
-            false, &brace) ? sol_diff_collapse(&builder, item->name.end, brace.span.start, false)
+        surface->header = sol_diff_find(&builder, header_start, end, SOL_TOKEN_LEFT_BRACE,
+            false, &brace) ? sol_diff_collapse(&builder, header_start, brace.span.start, false)
             : sol_diff_copy("", 0);
     }
     if (item->kind == SOL_ITEM_CAPABILITY || item->kind == SOL_ITEM_TRAIT
@@ -530,6 +541,7 @@ static bool sol_surface_build(
     sol_diff_type_shape(&builder);
     if (surface->signature == NULL) surface->signature = sol_diff_copy("", 0);
     if (surface->header == NULL) surface->header = sol_diff_copy("", 0);
+    if (surface->implements == NULL) surface->implements = sol_diff_copy("", 0);
     if (surface->representation == NULL) surface->representation = sol_diff_copy("", 0);
     if (surface->predicate == NULL) surface->predicate = sol_diff_copy("", 0);
     surface->docs = sol_diff_docs(&builder);
@@ -537,6 +549,7 @@ static bool sol_surface_build(
         item->kind == SOL_ITEM_TEST ? item->name.end : end, true);
     surface->body = sol_diff_body(&builder);
     if (surface->attributes == NULL || surface->signature == NULL || surface->header == NULL
+        || surface->implements == NULL
         || surface->representation == NULL || surface->predicate == NULL
         || surface->docs == NULL || surface->surface == NULL || surface->body == NULL) {
         surface->failed = true;
@@ -1001,6 +1014,13 @@ static void sol_diff_changed(
     }
     if (strcmp(was->header, now->header) != 0) {
         sol_diff_was_now(out, "header", was->header, now->header);
+        shape_changed = true;
+    }
+    /* Implementing an interface makes the capability usable where the
+       interface is expected, and binds it to the interface's contracts. */
+    if (strcmp(was->implements, now->implements) != 0) {
+        if (was->implements[0] != '\0') sol_diff_line(out, "implements removed:", was->implements);
+        if (now->implements[0] != '\0') sol_diff_line(out, "implements added:", now->implements);
         shape_changed = true;
     }
     if (strcmp(was->signature, now->signature) != 0) {
