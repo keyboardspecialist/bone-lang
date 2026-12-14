@@ -27,7 +27,7 @@
       "args": ["-9223372036854775808", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] arith_neg/main.sol:5:12: invalid unary operation\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] arith_neg/main.sol:5:12: checked Int64 arithmetic overflow\n"
     },
     {
       "name": "max",
