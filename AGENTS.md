@@ -49,6 +49,7 @@ both the default and the Wasm-enabled build before committing.
 | Path | Contents |
 | --- | --- |
 | `src/`, `include/sol/` | Compiler: lexer, parser, checks, typed IR, interpreter, Wasm backend, CLI |
+| `host/` | JavaScript host for built modules (`sol.mjs`) |
 | `tests/` | C unit tests, CLI tests, program corpus |
 | `examples/` | Complete Sol programs |
 | `docs/` | Language specification source and backend documentation |

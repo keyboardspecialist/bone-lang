@@ -443,6 +443,14 @@ if(BUILD_TESTING)
             COMMAND "${Python3_EXECUTABLE}" ${SOL_TESTS_DIR}/programs/run.py
                 --sol $<TARGET_FILE:sol> --jobs ${SOL_TEST_JOBS})
     endif()
+    # The JavaScript host (host/sol.mjs) runs some corpus programs' built modules
+    # under Node, when Node is installed.
+    find_program(SOL_NODE_EXECUTABLE node)
+    if(SOL_ENABLE_WASM_BACKEND AND SOL_NODE_EXECUTABLE)
+        sol_add_test(programs_js_host LABELS cli wasm
+            COMMAND "${Python3_EXECUTABLE}" ${SOL_TESTS_DIR}/programs/js_host.py
+                --sol $<TARGET_FILE:sol> --node ${SOL_NODE_EXECUTABLE})
+    endif()
     # Its time grows with every new case; give it room beyond the unit-test limit.
     set_tests_properties(${SOL_CORPUS_TESTS} PROPERTIES
         PROCESSORS ${SOL_TEST_JOBS} TIMEOUT 900)

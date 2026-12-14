@@ -14,37 +14,32 @@ sol build examples/wasm_account -o account.wasm
 node examples/wasm_account/run.mjs account.wasm
 ```
 
-For the pinned Node 12, add both experimental flags:
+For Node 12, add the experimental flags:
 
 ```sh
 node --experimental-modules --experimental-wasm-bigint examples/wasm_account/run.mjs account.wasm
 ```
 
-Node 12 also prints an experimental modules warning.
-
-The module follows the stable module interface in
-[docs/wasm-backend.md](../../docs/wasm-backend.md) ("Module interface"). The
-entry point is exported under its Sol name, `launch`; it takes no Wasm
-parameters, because the entry has no capability parameters, and asks for its
-two `Int64` data parameters through the one import, `sol:argument`, which the
-runner answers with BigInts. A failed call traps; the runner catches the
-`WebAssembly.RuntimeError` and reads the exported `sol_failure_code` global,
-the `sol_failure_span_start` / `sol_failure_span_end` globals (byte offsets
-into the package source, used here to show the failing expression) and
-`sol_failure_message` (a pointer to the message text in the exported
-`memory`). The heap and the failure globals are reset at the start of every
-call, so the instance stays usable after a failure.
+The runner uses the JavaScript host [host/sol.mjs](../../host/sol.mjs),
+which implements the stable module interface in
+[docs/wasm-backend.md](../../docs/wasm-backend.md) ("Module interface" and
+"JavaScript host"). `program.run([balance, credit])` passes the two `Int64`
+data parameters as BigInts and returns the result as one. A failed call
+throws a `SolFailure` carrying the failure's code, message and source
+location, read from the module's own description; the runner catches it and
+leaves the host balance unchanged. Each call starts from a fresh heap, so the
+instance stays usable after a failure.
 
 Output:
 
 ```text
-debit rejected: code=19 at `result >= old(balance)`: ensures contract was not satisfied; balance=500
+debit rejected: SOL-RUNTIME-ENSURE-VIOLATION at examples/wasm_account/main.sol:5:15: ensures contract was not satisfied; balance=500
 zero credit: balance=500
 credit: balance=625
-overflow rejected: code=7 at `balance + credit`: checked Int64 arithmetic overflow; balance=9223372036854775807
+overflow rejected: SOL-RUNTIME-INTEGER-OVERFLOW at examples/wasm_account/main.sol:6:12: checked Int64 arithmetic overflow; balance=9223372036854775807
 recovery: balance=9223372036854775807
 ```
 
 Assertions enforce these outcomes and make Node exit unsuccessfully on a
-mismatch. This example is not a production account or capability
-adapter.
+mismatch; the `programs_js_host` test runs this example in a Wasm build.
+This example is not a production account or capability adapter.

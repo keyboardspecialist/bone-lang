@@ -403,7 +403,12 @@ Known smaller issues, to fix alongside:
   directory relative to the root. A built module no longer reads any
   source, the root's or a dependency's (the self-describing module below).
   Still to do: `sol merge` does not merge manifests.
-- A JavaScript host shim so built modules run in Node and browsers.
+- A JavaScript host shim so built modules run in Node and browsers. Done:
+  `host/sol.mjs`, one dependency-free ES module (docs/wasm-backend.md,
+  "JavaScript host"): it reads the description, converts JavaScript values to
+  the entry's parameter types, serves `Console` and `Configuration`, and
+  throws failures with `sol run`'s code, message and location;
+  `programs_js_host` checks corpus programs through it under Node.
 - Stable, documented export names and failure codes for built modules.
   Done: docs/wasm-backend.md, "Module interface" (version 1): entry export,
   memory and `sol_alloc`, failure globals and numbered codes, `check:<n>`
