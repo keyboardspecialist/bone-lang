@@ -114,7 +114,10 @@ one commit and is recorded in the specification when it lands.
 8. The test suite's cost: measure compiling against running; `sol run` of a
    built module; build each corpus program once per Wasm mode; Wasmtime's
    compilation cache; corpus tests that count their workers against
-   `ctest -j`.
+   `ctest -j`. Done: Binaryen is loaded only to emit Wasm (startup 146 ms
+   to 5 ms), `sol run` runs a built module, the corpus builds each program
+   once; the Wasm builds' suites went from about 130 s to 28 s. The cache
+   was not needed.
 9. An error value nested more than 256 levels deep: the interpreter refuses
    to build it, Wasm builds and prints it. Make the back ends agree.
 
@@ -372,6 +375,11 @@ Known smaller issues, to fix alongside:
 - Path dependencies between packages.
 - A JavaScript host shim so built modules run in Node and browsers.
 - Stable, documented export names and failure codes for built modules.
+- A built module that describes itself. Today `sol build` stores the
+  program's source in the module and `sol run` compiles it again for the
+  entry's parameter types, the host wiring and the locations in messages;
+  record just those instead, so a module needs no front end and does not
+  ship its source.
 
 ### 10. Workspace cleanup and merge
 
