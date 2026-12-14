@@ -5236,7 +5236,8 @@ static bool sol_type_local_needs_callback_signature(const SolTypeChecker *checke
  * A function, capability operation or trait method that can fail lists the
  * error types in its effect row (`fails<E>`). A function without an effects
  * clause has its error types inferred from its body: the types of its `fail`
- * statements and the errors its `try` calls let propagate. Function bodies
+ * statements, of the errors of its `fails` guard lines, and the errors its
+ * `try` calls let propagate. Function bodies
  * are checked callee first, so the errors of a callee are known where it is
  * called, except between functions of a recursive group that have no effects
  * clause; there a `try` records a dependency that is resolved once every
@@ -8701,7 +8702,8 @@ static size_t sol_type_error_pattern(
         } else {
             sol_type_error(checker, "SOL-FAIL-007", pattern->span,
                 "this name is ambiguous: it names the result type of this call and "
-                "also matches one of its error types; write 'name: Type' to say which");
+                "also matches one of its error types; write 'name: Type' for a type "
+                "or 'variant()' for a variant");
         }
         sol_type_pattern_poison(checker, pattern_id, 0);
         return SIZE_MAX;

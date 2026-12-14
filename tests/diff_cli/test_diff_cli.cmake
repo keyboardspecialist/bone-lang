@@ -33,7 +33,7 @@ endfunction()
 set(old "${FIXTURE_DIR}/old")
 set(new "${FIXTURE_DIR}/new")
 
-# Every facet, each contract classification, added and removed declarations,
+# Every facet, each contract and failure classification, added and removed declarations,
 # an implementation-only change, a rename that keeps its @stable token, and
 # added, removed and changed tests.
 expect_report(full full.txt "${old}" "${new}")
@@ -45,7 +45,14 @@ foreach(line
     "changed  function       diffs.api::body_only  \\(public\\)\n    implementation:      changed \\(contract unchanged\\)\n"
     "\nadded    function       diffs.api::added_function  \\(public\\)\n"
     "\nremoved  function       diffs.api::removed_function  \\(public\\)\n"
-    "\nadded    test           diffs.api::\"added test\"\n")
+    "\nadded    test           diffs.api::\"added test\"\n"
+    # Failure: lines of a `fails` clause added, removed and changed, and the
+    # two cases only ordered guards have.
+    "diffs.failure::guard_added  \\(public\\)\n    fails added:[^\n]*\n    failure:             fails more \\(may break callers\\)"
+    "diffs.failure::guard_removed  \\(public\\)\n    fails removed:[^\n]*\n    failure:             fails less \\(compatible for callers\\)"
+    "diffs.failure::guard_changed  \\(public\\)\n    fails added:[^\n]*\n    fails removed:[^\n]*\n    failure:             changed \\(unknown\\)"
+    "diffs.failure::guards_reordered  \\(public\\)\n    fails order:         guards reordered\n    failure:             changed \\(unknown\\)"
+    "diffs.failure::guard_exposed  \\(public\\)\n    fails removed:[^\n]*\n    failure:             changed \\(unknown\\)")
     if(NOT last_report MATCHES "${line}")
         message(FATAL_ERROR "full report lacks: ${line}")
     endif()

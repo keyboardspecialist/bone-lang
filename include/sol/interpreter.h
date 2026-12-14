@@ -96,9 +96,8 @@ typedef enum {
     SOL_INTERPRETER_ENSURE_VIOLATION,
     SOL_INTERPRETER_REFINEMENT_VIOLATION,
     SOL_INTERPRETER_INTERNAL_INVARIANT,
-    /* A `fails` clause did not hold: the function returned although one of
-       its conditions held on entry, or failed with an error the clause does
-       not allow or whose condition did not hold. */
+    /* A `fails` clause did not hold: the body of the function failed with
+       an error that no line of the clause allows. */
     SOL_INTERPRETER_FAILS_VIOLATION,
     /* A failure (`fail`) reached the entry point without being recovered. */
     SOL_INTERPRETER_UNHANDLED_FAILURE,

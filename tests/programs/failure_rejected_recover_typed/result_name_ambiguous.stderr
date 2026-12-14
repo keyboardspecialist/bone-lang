@@ -1,2 +1,2 @@
-failure_rejected_recover_typed/result_name_ambiguous.sol:21:9: error[SOL-FAIL-007]: this name is ambiguous: it names the result type of this call and also matches one of its error types; write 'name: Type' to say which
-failure_rejected_recover_typed/result_name_ambiguous.sol:34:9: error[SOL-FAIL-007]: this name is ambiguous: it names the result type of this call and also matches one of its error types; write 'name: Type' to say which
+failure_rejected_recover_typed/result_name_ambiguous.sol:21:9: error[SOL-FAIL-007]: this name is ambiguous: it names the result type of this call and also matches one of its error types; write 'name: Type' for a type or 'variant()' for a variant
+failure_rejected_recover_typed/result_name_ambiguous.sol:34:9: error[SOL-FAIL-007]: this name is ambiguous: it names the result type of this call and also matches one of its error types; write 'name: Type' for a type or 'variant()' for a variant

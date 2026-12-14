@@ -208,7 +208,8 @@ typedef struct {
     SolErrorSet *expression_errors;
     size_t expression_error_count;
     /* Indexed by SolPatternId: the top-level pattern of a recover arm or
-       `fails` line that names a whole error type rather than a variant. */
+       `fails` line that is a bare name naming a whole type rather than a
+       variant: an error type, or in a recover arm the call's result type. */
     bool *pattern_type_tests;
     size_t pattern_type_test_count;
     /* Indexed by SolPatternId: the top-level pattern of the recover arm that
