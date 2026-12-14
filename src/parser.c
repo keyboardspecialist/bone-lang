@@ -25,6 +25,9 @@ typedef struct {
        and may therefore omit 'else'; zero when there is none. */
     size_t statement_if;
     SolParserContractContext contract_context;
+    /* One past the index of the token that begins the value of the `match`
+       or `recover` arm being parsed; zero outside an arm value. */
+    size_t arm_value_start;
     bool suppress_record_literal;
     /* Parsing the pattern of an `is` test where a record literal is
        suppressed: a `{` after its name is the block that follows. */
@@ -1334,6 +1337,34 @@ static SolPatternId sol_parser_pattern_depth(
  * otherwise be read as a call or a subtraction (`(1, "low") when …` and
  * `-1 when …` are guards whose errors are a tuple and a negative number).
  */
+static bool sol_parser_at_next_fails_guard(SolParser *parser, size_t previous_end);
+
+/*
+ * In the value of a `match` or `recover` arm, whether the `-` at the cursor
+ * begins the next arm rather than continuing the value that ended at
+ * `previous_end`: it starts a new line outside any bracket the value opened.
+ * The arm `-1 => …` would otherwise be read as a subtraction.
+ */
+static bool sol_parser_at_next_arm(SolParser *parser, size_t previous_end) {
+    if (parser->arm_value_start == 0) return false;
+    if (!sol_parser_has_line_break(
+            parser, previous_end, sol_parser_current(parser).span.start)) {
+        return false;
+    }
+    size_t depth = 0;
+    for (size_t index = parser->arm_value_start - 1; index < parser->cursor; ++index) {
+        SolTokenKind kind = parser->tokens->items[index].kind;
+        if (kind == SOL_TOKEN_LEFT_PAREN || kind == SOL_TOKEN_LEFT_BRACE
+            || kind == SOL_TOKEN_LEFT_BRACKET) {
+            ++depth;
+        } else if ((kind == SOL_TOKEN_RIGHT_PAREN || kind == SOL_TOKEN_RIGHT_BRACE
+                || kind == SOL_TOKEN_RIGHT_BRACKET) && depth != 0) {
+            --depth;
+        }
+    }
+    return depth == 0;
+}
+
 static bool sol_parser_at_next_fails_guard(SolParser *parser, size_t previous_end) {
     if (parser->contract_context != SOL_PARSER_CONTRACT_FAILS) return false;
     SolToken first = sol_parser_current(parser);
@@ -1692,7 +1723,10 @@ static SolMatchArmId sol_parser_arms(SolParser *parser, bool recover) {
             sol_parser_synchronize_match_arm(parser);
             continue;
         }
+        size_t outer_arm_value = parser->arm_value_start;
+        parser->arm_value_start = parser->cursor + 1;
         SolExprId value = sol_parser_nested_expression(parser, 1);
+        parser->arm_value_start = outer_arm_value;
         SolSpan arm_span = {
             .start = parser->tree->patterns[pattern].span.start,
             .end = value == SOL_AST_NONE
@@ -2538,8 +2572,9 @@ static SolExprId sol_parser_expression(SolParser *parser, unsigned int minimum_p
             continue;
         }
         if (operator_token.kind == SOL_TOKEN_MINUS && left != SOL_AST_NONE
-            && sol_parser_at_next_fails_guard(
-                parser, parser->tree->expressions[left].span.end)) {
+            && (sol_parser_at_next_arm(parser, parser->tree->expressions[left].span.end)
+                || sol_parser_at_next_fails_guard(
+                    parser, parser->tree->expressions[left].span.end))) {
             break;
         }
         sol_parser_advance(parser);
