@@ -470,6 +470,11 @@ bool sol_compilation_declaration_index(
         && sol_declaration_index_build(index, &session->package, &session->hir);
 }
 
+const SolValidatedIr *sol_compilation_program(const SolCompilationSession *session) {
+    return session == NULL || session->state != SOL_SESSION_COMPILED
+        ? NULL : session->validated;
+}
+
 const char *sol_compilation_error(const SolCompilationSession *session) {
     return session == NULL || session->error[0] == '\0' ? NULL : session->error;
 }

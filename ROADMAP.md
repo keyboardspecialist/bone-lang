@@ -375,7 +375,8 @@ stderr). Not yet done: selecting one declaration and its dependencies.
 - Contract-driven testing: generate inputs that satisfy `requires` and check
   `ensures`, as an evidence tier between hand-written tests and proof.
   Boundary values from refinements, shrinking and seeds come after the first
-  version (CON-16).
+  version (CON-16). The input generator this needs exists: `sol diff` uses it
+  to compare two versions (`src/behavior.c`).
 - Report contracts that say nothing (for example a postcondition that follows
   from the result type alone) and public functions with no postcondition.
 
@@ -389,8 +390,34 @@ tool cannot classify. Anything it cannot decide is reported as unknown.
 The facet lines cover contracts. For what they do not cover, the report shows
 source: the changed lines of a declaration whose implementation, documentation
 or comments changed, compared line by line within that declaration, and the
-whole source of an added declaration. `--no-source` gives the facet lines and
-summary alone, which is what `sol patch` and `sol merge` print.
+whole source of an added declaration.
+
+Behavior is compared by running. When any declaration differs, every top-level
+function both versions have with the same signature is run in both on the same
+generated inputs (up to 200, the same on every run), and a changed function is
+reported as `differs`, with an input and what each version did with it, `same
+on n generated inputs`, or `not compared` with the reason; an unchanged
+function that behaves differently because of what it calls is listed as
+`affected`. Inputs come from the parameter types, the literals of the function
+and what it calls, values already in the input, and functions of the old
+version that return the type; inputs outside the old `requires` are dropped.
+"Same" is evidence, not proof. `--no-source` and `--no-behavior` leave these
+out; `sol patch` and `sol merge` print the facet lines and summary alone.
+
+On the eighteen review changes of the contract-view pilot, the comparison
+reported a difference with a concrete input for all three regressions that
+neither the contracts nor the visible tests showed, and for all three that
+broke a contract at run time. Of the nine good changes it reported six as the
+same or with nothing to compare, two as different where a feature was added
+on purpose, and one as different on inputs that break an invariant no
+contract states (a calendar with overlapping bookings). The table is in
+[the pilot's results](experiments/contract-view-pilot/RESULTS.md).
+
+Limits: a function that takes a capability or a function value is not run;
+methods and tests are not run; inputs are random, not derived from the code's
+branches, so a difference on a rare input can be missed (one of the pilot's
+regressions showed on 1 input of 200); there is no shrinking of the input
+shown beyond preferring the shortest.
 
 ### C4. Stronger contracts over data — done
 
@@ -421,8 +448,9 @@ What the pilot says to do before measuring again:
 - `sol diff` reports "behavior: unknown" for every changed body, so no change
   to a body can be reviewed from the delta. Done since: the delta shows the
   changed lines of a declaration whose implementation or documentation
-  changed, and the source of an added one. Still to do: compare the two
-  versions on generated inputs (C2).
+  changed, and the source of an added one, and it runs the old and new
+  versions of every function on generated inputs and reports where they
+  differ (C3).
 - Target and fingerprint lines are 38% of the `--targets` view. Leave them out
   of the default view and fetch them for the declarations a patch touches.
 - Show each file's `use` lines and the values of constants in the view; let
@@ -466,9 +494,10 @@ for obtaining targets and fingerprints without opening bodies. Known limits:
   matched by name.
 
 Later, once the above is in use: structured operations that need no new body
-(rename, add or remove a contract clause, change an effect row), and evidence
-that behavior is preserved by running the old and new versions on generated
-inputs. Edits anchored inside a function body are not planned; replacing the
+(rename, add or remove a contract clause, change an effect row). Evidence that
+behavior is preserved, by running the old and new versions on generated
+inputs, is in `sol diff` (C3) but not yet in the report of `sol patch`. Edits
+anchored inside a function body are not planned; replacing the
 whole declaration covers them.
 
 Needs: identities for private declarations that are usable as targets (they

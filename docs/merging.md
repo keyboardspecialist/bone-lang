@@ -58,8 +58,8 @@ command names it, shows its diagnostics and exits 1.
 When no declaration conflicts, the merged files are formatted and the merged
 package is compiled from memory. If it checks, it is written to the output
 directory and the command prints one line per declaration taken from theirs,
-added, removed or moved, the files written, and the `sol diff --no-source`
-report from base to the merged package. The output directory must not exist yet, be empty, or be
+added, removed or moved, the files written, and the `sol diff --no-source
+--no-behavior` report from base to the merged package. The output directory must not exist yet, be empty, or be
 ours' own package directory; in the last case only the files that change are
 rewritten, all of them or none. `--dry-run` reports the same without writing
 (and `-o` may then be omitted).

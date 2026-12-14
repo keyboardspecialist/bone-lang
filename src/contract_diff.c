@@ -578,6 +578,13 @@ typedef struct {
     size_t entries;
     /* Print the changed lines of declarations and the source of added ones. */
     bool show_source;
+    /* Set by sol_diff_changed: the facet lines do not spell the change out. */
+    bool source_wanted;
+    /* Runs functions of both versions on generated inputs; may be NULL. */
+    SolBehavior *behavior;
+    size_t behavior_differing;
+    size_t behavior_same;
+    size_t behavior_not_compared;
     bool failed;
 } SolDiffReport;
 
@@ -1099,13 +1106,86 @@ static void sol_diff_changed(
     }
     /* Source lines show what the facet lines do not spell out: a changed
        body, changed documentation or comments, and an unclassified change. */
-    if (report->show_source && (body_changed || unexplained)) {
-        sol_diff_source_changes(report, old_declaration, new_declaration);
-    }
+    report->source_wanted = body_changed || unexplained;
     if (is_test) ++report->tests_changed;
     if (shape_changed && is_public && old_declaration->is_public == new_declaration->is_public) {
         ++report->public_changed;
     }
+}
+
+static const char *sol_diff_plural(size_t count, const char *one, const char *many) {
+    return count == 1 ? one : many;
+}
+
+/*
+ * Runs a function both versions have on generated inputs. In the entry of a
+ * changed function every verdict gets a line; a function whose text is
+ * unchanged gets an entry of its own, `affected`, only when it was seen to
+ * behave differently.
+ */
+static void sol_diff_behavior(
+    SolDiffReport *report,
+    const SolIndexDeclaration *old_declaration,
+    const SolIndexDeclaration *new_declaration,
+    bool in_entry,
+    bool same_signature
+) {
+    if (report->behavior == NULL || old_declaration->kind != SOL_ITEM_FUNCTION
+        || new_declaration->kind != SOL_ITEM_FUNCTION) return;
+    SolText *out = report->out;
+    SolBehaviorResult result = {0};
+    if (!same_signature) {
+        snprintf(result.reason, sizeof(result.reason), "its signature changed");
+    } else if (!old_declaration->has_id || !new_declaration->has_id) {
+        snprintf(result.reason, sizeof(result.reason), "it has no identity");
+    } else if (!sol_behavior_compare(report->behavior, old_declaration->id,
+        new_declaration->id, &result)) {
+        report->failed = true;
+        return;
+    }
+    char line[160];
+    switch (result.verdict) {
+        case SOL_BEHAVIOR_NOT_COMPARED:
+            ++report->behavior_not_compared;
+            snprintf(line, sizeof(line), "not compared (%s)", result.reason);
+            if (in_entry) sol_diff_line(out, "behavior:", line);
+            break;
+        case SOL_BEHAVIOR_SAME:
+            ++report->behavior_same;
+            if (!result.takes_arguments) {
+                snprintf(line, sizeof(line), "same (it takes no arguments)");
+            } else {
+                int written = snprintf(line, sizeof(line), "same on %zu generated %s",
+                    result.inputs, sol_diff_plural(result.inputs, "input", "inputs"));
+                /* How much of the evidence is about calls that succeed. */
+                if (result.returned != result.inputs && written > 0
+                    && (size_t)written < sizeof(line)) {
+                    snprintf(line + written, sizeof(line) - (size_t)written,
+                        ", %zu of which returned", result.returned);
+                }
+            }
+            if (in_entry) sol_diff_line(out, "behavior:", line);
+            break;
+        case SOL_BEHAVIOR_DIFFERS:
+            ++report->behavior_differing;
+            if (!in_entry) {
+                sol_diff_entry_header(out, "affected", new_declaration);
+                ++report->entries;
+            }
+            if (!result.takes_arguments) {
+                snprintf(line, sizeof(line), "differs (it takes no arguments)");
+            } else {
+                snprintf(line, sizeof(line), "differs on %zu of %zu generated %s",
+                    result.differing, result.inputs,
+                    sol_diff_plural(result.inputs, "input", "inputs"));
+            }
+            sol_diff_line(out, "behavior:", line);
+            if (result.input != NULL) sol_diff_line(out, "  with:", result.input);
+            sol_diff_line(out, "  was:", result.was);
+            sol_diff_line(out, "  now:", result.now);
+            break;
+    }
+    sol_behavior_result_free(&result);
 }
 
 static void sol_diff_pair(SolDiffReport *report, const SolDiffPair *pair) {
@@ -1134,7 +1214,11 @@ static void sol_diff_pair(SolDiffReport *report, const SolDiffPair *pair) {
             old_declaration->text_length) == 0
         && old_declaration->kind == new_declaration->kind
         && strcmp(old_declaration->module, new_declaration->module) == 0
-        && strcmp(old_declaration->name, new_declaration->name) == 0) return;
+        && strcmp(old_declaration->name, new_declaration->name) == 0) {
+        /* Its text is the same; what it calls may not be. */
+        sol_diff_behavior(report, old_declaration, new_declaration, false, true);
+        return;
+    }
     SolSurface was;
     SolSurface now;
     bool built = sol_surface_build(&was, report->old_index, old_declaration);
@@ -1142,16 +1226,17 @@ static void sol_diff_pair(SolDiffReport *report, const SolDiffPair *pair) {
     if (built) {
         sol_diff_entry_header(out, "changed", new_declaration);
         sol_diff_changed(report, old_declaration, new_declaration, &was, &now);
+        sol_diff_behavior(report, old_declaration, new_declaration, true,
+            strcmp(was.signature, now.signature) == 0);
+        if (report->show_source && report->source_wanted && !report->failed) {
+            sol_diff_source_changes(report, old_declaration, new_declaration);
+        }
         ++report->entries;
     } else {
         report->failed = true;
     }
     sol_surface_free(&was);
     sol_surface_free(&now);
-}
-
-static const char *sol_diff_plural(size_t count, const char *one, const char *many) {
-    return count == 1 ? one : many;
 }
 
 static void sol_diff_summary(SolDiffReport *report) {
@@ -1226,14 +1311,24 @@ static void sol_diff_summary(SolDiffReport *report) {
         sol_text_appendf(out, "  tests:           %zu added, %zu removed, %zu changed\n",
             report->tests_added, report->tests_removed, report->tests_changed);
     }
-    sol_text_append_string(out, "  behavior:        unknown (not analyzed)\n");
+    if (report->behavior_differing + report->behavior_same
+        + report->behavior_not_compared == 0) {
+        sol_text_append_string(out, "  behavior:        unknown (not analyzed)\n");
+    } else {
+        sol_text_appendf(out,
+            "  behavior:        %zu %s, %zu same on generated inputs, %zu not compared\n",
+            report->behavior_differing,
+            sol_diff_plural(report->behavior_differing, "function differs",
+                "functions differ"),
+            report->behavior_same, report->behavior_not_compared);
+    }
 }
 
 bool sol_contract_diff_render(
     SolText *out,
     const SolDeclarationIndex *old_index,
     const SolDeclarationIndex *new_index,
-    bool show_source
+    const SolContractDiffOptions *options
 ) {
     if (out == NULL || old_index == NULL || new_index == NULL) return false;
     size_t capacity = old_index->declaration_count + new_index->declaration_count;
@@ -1273,8 +1368,21 @@ bool sol_contract_diff_render(
         .old_index = old_index,
         .new_index = new_index,
         .out = out,
-        .show_source = show_source,
+        .show_source = options != NULL && options->show_source,
     };
+    /* Two programs with the same declarations are not run against each
+       other. */
+    for (size_t index = 0; options != NULL && report.behavior == NULL && index < count;
+        ++index) {
+        const SolIndexDeclaration *was = pairs[index].old_index == SOL_DIFF_NONE
+            ? NULL : &old_index->declarations[pairs[index].old_index];
+        const SolIndexDeclaration *now = pairs[index].new_index == SOL_DIFF_NONE
+            ? NULL : &new_index->declarations[pairs[index].new_index];
+        if (was == NULL || now == NULL || was->text_length != now->text_length
+            || memcmp(was->text, now->text, was->text_length) != 0) {
+            report.behavior = options->behavior;
+        }
+    }
     if (count > 1) qsort(pairs, count, sizeof(*pairs), sol_diff_compare_pairs);
     for (size_t index = 0; index < count && !report.failed; ++index) {
         sol_diff_pair(&report, &pairs[index]);
@@ -1315,18 +1423,26 @@ bool sol_compilation_contract_diff_render(
     FILE *stream,
     const SolCompilationSession *old_session,
     const SolCompilationSession *new_session,
-    bool show_source
+    bool show_source,
+    bool compare_behavior
 ) {
     SolDeclarationIndex old_index;
     SolDeclarationIndex new_index;
     sol_declaration_index_init(&old_index);
     sol_declaration_index_init(&new_index);
     SolText out = {0};
-    bool complete = sol_compilation_declaration_index(old_session, &old_index)
+    SolContractDiffOptions options = {.show_source = show_source};
+    if (compare_behavior) {
+        options.behavior = sol_behavior_open(sol_compilation_program(old_session),
+            sol_compilation_program(new_session));
+    }
+    bool complete = (!compare_behavior || options.behavior != NULL)
+        && sol_compilation_declaration_index(old_session, &old_index)
         && sol_compilation_declaration_index(new_session, &new_index)
-        && sol_contract_diff_render(&out, &old_index, &new_index, show_source)
+        && sol_contract_diff_render(&out, &old_index, &new_index, &options)
         && sol_text_finish(&out);
     if (complete) (void)fwrite(out.text, 1, out.length, stream);
+    sol_behavior_close(options.behavior);
     sol_text_free(&out);
     sol_declaration_index_free(&old_index);
     sol_declaration_index_free(&new_index);

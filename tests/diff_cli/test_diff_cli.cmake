@@ -35,8 +35,9 @@ set(new "${FIXTURE_DIR}/new")
 
 # Every facet, each contract and failure classification, added and removed declarations,
 # an implementation-only change, a rename that keeps its @stable token, and
-# added, removed and changed tests.
-expect_report(full full.txt "${old}" "${new}")
+# added, removed and changed tests. The comparison of behavior has a fixture
+# of its own below.
+expect_report(full full.txt "${old}" "${new}" --no-behavior)
 foreach(line
     "changed  function       diffs.api::new_name  \\(public\\)\n    name was:            diffs.api::old_name\n"
     "contract:            guarantees more / demands less \\(compatible for callers\\)"
@@ -70,10 +71,63 @@ if(NOT unchanged_test EQUAL -1 OR NOT unchanged_record EQUAL -1)
 endif()
 
 # Without source lines the report is the facet lines and the summary alone.
-expect_report(no_source full_no_source.txt "${old}" "${new}" --no-source)
+expect_report(no_source full_no_source.txt "${old}" "${new}" --no-behavior --no-source)
 string(FIND "${last_report}" "source:" source_lines)
 if(NOT source_lines EQUAL -1)
     message(FATAL_ERROR "--no-source prints source lines:\n${last_report}")
+endif()
+
+# Behavior: functions both versions have are run on generated inputs. The
+# verdicts are checked, and an example only where one input alone tells the
+# versions apart.
+set(behavior_old "${FIXTURE_DIR}/behavior/old")
+set(behavior_new "${FIXTURE_DIR}/behavior/new")
+run_sol(behavior diff --no-source "${behavior_old}" "${behavior_new}")
+if(NOT behavior_result EQUAL 0 OR NOT behavior_error STREQUAL "")
+    message(FATAL_ERROR "behavior: exit ${behavior_result}\n${behavior_output}${behavior_error}")
+endif()
+set(entry "  \\(public\\)\n    implementation:      changed \\(contract unchanged\\)\n    behavior:            ")
+set(counted "[0-9]+ of [0-9]+ generated inputs\n")
+foreach(line
+    # A boundary that moved, found with the one input that shows it, and the
+    # unchanged function that calls it.
+    "rules::overtime${entry}differs on ${counted}      with:              hours = 40\n      was:               returned 0\n      now:               returned 40\n"
+    "\naffected function       behavior.rules::overtime_pay  \\(public\\)\n    behavior:            differs on ${counted}      with:              hours = 40, rate = "
+    # Rewrites that change nothing, one of them under a precondition.
+    "rules::total${entry}same on 200 generated inputs\n"
+    "rules::half${entry}same on 200 generated inputs\n"
+    # No parameters: the one call there is.
+    "rules::limit${entry}differs \\(it takes no arguments\\)\n      was:               returned 10\n      now:               returned 12\n"
+    # What an `inout` argument holds at the end is part of the outcome.
+    "rules::take${entry}differs on ${counted}      with:              shelf = [^\n]*\n      was:               returned [0-9]+; shelf = Shelf [^\n]*\n      now:               returned [0-9]+; shelf = Shelf "
+    # The error a call fails with.
+    "rules::parse${entry}differs on ${counted}      with:              text = \"\"\n      was:               failed with ParseError.not_a_number\\(\"\"\\)\n      now:               failed with ParseError.empty\n"
+    # A refined parameter only takes values that satisfy its predicate.
+    "rules::scale${entry}differs on ${counted}      with:              share = Percent\\((100|[0-9][0-9]?)\\), amount = "
+    # What cannot be compared says why.
+    "rules::announce${entry}not compared \\(takes a capability\\)\n"
+    "rules::particular${entry}not compared \\(no generated input satisfied its requires\\)\n"
+    "    implementation:      also changed\n    behavior:            not compared \\(its signature changed\\)\n"
+    "\n  behavior:        6 functions differ, 2 same on generated inputs, 3 not compared\n$")
+    if(NOT behavior_output MATCHES "${line}")
+        message(FATAL_ERROR "behavior report lacks: ${line}\n${behavior_output}")
+    endif()
+endforeach()
+run_sol(behavior_again diff --no-source "${behavior_old}" "${behavior_new}")
+if(NOT behavior_again_output STREQUAL behavior_output)
+    message(FATAL_ERROR "the comparison of behavior is not deterministic")
+endif()
+run_sol(behavior_off diff --no-behavior --no-source "${behavior_old}" "${behavior_new}")
+if(NOT behavior_off_result EQUAL 0 OR behavior_off_output MATCHES "\n    behavior:"
+    OR NOT behavior_off_output MATCHES "\n  behavior:        unknown \\(not analyzed\\)\n$")
+    message(FATAL_ERROR "--no-behavior still compares behavior:\n${behavior_off_output}")
+endif()
+# The main fixture with everything on: source lines and behavior together.
+run_sol(everything diff "${old}" "${new}")
+if(NOT everything_result EQUAL 0 OR NOT everything_error STREQUAL ""
+    OR NOT everything_output MATCHES "\n    behavior:            [^\n]*\n    source:\n"
+    OR NOT everything_output MATCHES "\n  behavior:        [0-9]+ functions? differs?, ")
+    message(FATAL_ERROR "full report with behavior: exit ${everything_result}\n${everything_output}${everything_error}")
 endif()
 
 # Identical packages, and a package against itself.

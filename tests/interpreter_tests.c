@@ -898,7 +898,9 @@ static void test_data_callbacks_generics_and_traits(void) {
             NULL, NULL, &result));
         check_diagnostic(&result, SOL_INTERPRETER_UNHANDLED_FAILURE, raised,
             "unhandled failure: Failure.bad");
-        CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INVALID);
+        /* The result holds the error the run failed with. */
+        CHECK(result.value.kind == SOL_INTERPRETER_VALUE_ENUM
+            && result.value.as.aggregate.field_count == 0);
         sol_interpreter_result_free(&result);
     }
     CHECK(run(&compilation.ir, "recovered", &sum, 1,

@@ -435,6 +435,7 @@ void sol_interpreter_fail(Interpreter *interpreter, SolInterpreterCode code,
     SolInterpreterDiagnostic *output = &interpreter->result->diagnostic;
     if (output->code != SOL_INTERPRETER_OK) return;
     output->code = code;
+    output->call_depth = interpreter->depth;
     sol_interpreter_diagnostic_locate(interpreter->request->ir, span, output);
     va_list arguments;
     va_start(arguments, format);
@@ -1345,13 +1346,12 @@ static bool refresh_contract_writebacks(Interpreter *interpreter, Frame *contrac
  * `*failed` is set. False when the construction cannot produce a value.
  */
 static bool check_refinement(Interpreter *interpreter,
-    const SolIrExpression *construction, const SolInterpreterValue *value,
-    bool tried, Flow *failure, bool *failed) {
+    SolIrDefinitionId definition_id, SolIrTypeId type, SolSpan span,
+    const SolInterpreterValue *value, bool tried, Flow *failure, bool *failed) {
     const SolIr *ir = interpreter->request->ir;
-    SolIrDefinitionId definition_id = construction->as.call.definition;
     const SolIrDefinition *definition = &ir->definitions[definition_id];
     if (definition->kind != SOL_IR_DEFINITION_REFINED) return true;
-    const SolIrType *nominal = &ir->types[construction->type];
+    const SolIrType *nominal = &ir->types[type];
     Frame refinement;
     memset(&refinement, 0, sizeof(refinement));
     refinement.parent = interpreter->frame;
@@ -1360,7 +1360,7 @@ static bool check_refinement(Interpreter *interpreter,
     refinement.type_argument_count = nominal->argument_count;
     refinement.type_parameter_offset = definition->generic_parameters.offset;
     refinement.contract_self = value;
-    if (!frame_allocate(interpreter, &refinement, construction->span)) return false;
+    if (!frame_allocate(interpreter, &refinement, span)) return false;
     Frame *saved = interpreter->frame;
     interpreter->frame = &refinement;
     bool satisfied = true;
@@ -1410,7 +1410,7 @@ static bool check_refinement(Interpreter *interpreter,
         }
     }
     if (satisfied && predicates != 1) {
-        sol_interpreter_fail(interpreter, SOL_INTERPRETER_INVALID_IR, construction->span,
+        sol_interpreter_fail(interpreter, SOL_INTERPRETER_INVALID_IR, span,
             "refined type does not own exactly one runtime predicate");
         satisfied = false;
     }
@@ -2212,7 +2212,8 @@ static Flow evaluate_call(Interpreter *interpreter,
             break;
         case SOL_IR_CALL_DISTINCT_CONSTRUCTOR: {
             bool failed = false;
-            if (!check_refinement(interpreter, expression, &arguments[0], tried,
+            if (!check_refinement(interpreter, expression->as.call.definition,
+                    expression->type, expression->span, &arguments[0], tried,
                     &output, &failed)) {
                 /* A defect, or a failure under `try`, which `output` holds. */
             } else if (new_value(interpreter, expression->span)) {
@@ -3157,6 +3158,13 @@ static void render_error(const SolIr *ir, const SolInterpreterValue *value,
     }
 }
 
+size_t sol_interpreter_value_render(const SolIr *ir, const SolInterpreterValue *value,
+    char *buffer, size_t capacity) {
+    size_t length = 0;
+    if (ir != NULL && buffer != NULL) render_error(ir, value, buffer, capacity, &length, 0);
+    return length;
+}
+
 /* What interpreter_data.c uses of the evaluator. */
 
 Flow sol_interpreter_evaluate(Interpreter *interpreter, SolIrExpressionId expression) {
@@ -3302,7 +3310,8 @@ static bool sol_interpret_impl(
     const SolIrCallable *entry = &request->ir->callables[callable];
     for (size_t index = 0; index < entry->parameters.count; ++index) {
         SolIrLocalId local = request->ir->roots[entry->parameters.offset + index];
-        if (request->ir->locals[local].access == SOL_ACCESS_EXCLUSIVE) {
+        if (request->ir->locals[local].access == SOL_ACCESS_EXCLUSIVE
+            && request->argument_writebacks == NULL) {
             sol_interpreter_fail(&interpreter, SOL_INTERPRETER_INVALID_REQUEST,
                 entry->span,
                 "top-level exclusive parameters require a mutable argument ABI");
@@ -3311,8 +3320,8 @@ static bool sol_interpret_impl(
     }
     Flow flow = invoke(&interpreter, callable, NULL, request->arguments,
         request->argument_count, request->type_arguments, request->type_argument_count,
-        request->evidence.items, request->evidence.count, NULL, NULL,
-        request->ir->callables[callable].span);
+        request->evidence.items, request->evidence.count, NULL,
+        request->argument_writebacks, request->ir->callables[callable].span);
     if (flow.kind == FLOW_ERROR) {
         if (result->diagnostic.code == SOL_INTERPRETER_OK) {
             sol_interpreter_fail(&interpreter, SOL_INTERPRETER_INTERNAL_INVARIANT,
@@ -3329,7 +3338,7 @@ static bool sol_interpret_impl(
         rendered[length] = '\0';
         sol_interpreter_fail(&interpreter, SOL_INTERPRETER_UNHANDLED_FAILURE, flow.fail_span,
             "unhandled failure: %s", rendered);
-        sol_interpreter_value_free(&flow.value);
+        result->value = flow.value;
         return false;
     }
     result->value = flow.value;
@@ -3360,6 +3369,51 @@ bool sol_validated_ir_interpret(
     SolInterpreterRequest private_request = *request;
     private_request.ir = &validated->ir;
     return sol_interpret_impl(&private_request, result, false, false);
+}
+
+bool sol_validated_ir_interpret_function(
+    const SolValidatedIr *validated,
+    const SolInterpreterRequest *request,
+    SolInterpreterResult *result
+) {
+    if (validated == NULL || request == NULL || result == NULL
+        || request->host_operation != NULL || request->host_allows != NULL) return false;
+    SolInterpreterRequest private_request = *request;
+    private_request.ir = &validated->ir;
+    return sol_interpret_impl(&private_request, result, false, true);
+}
+
+bool sol_validated_ir_refinement_holds(
+    const SolValidatedIr *validated,
+    SolIrDefinitionId definition,
+    const SolInterpreterValue *value,
+    const SolInterpreterRequest *budget,
+    SolInterpreterResult *result
+) {
+    if (result == NULL) return false;
+    sol_interpreter_result_init(result);
+    if (validated == NULL || value == NULL
+        || definition >= validated->ir.definition_count
+        || validated->ir.definitions[definition].kind != SOL_IR_DEFINITION_REFINED
+        || validated->ir.definitions[definition].generic_parameters.count != 0
+        || validated->ir.definitions[definition].declared_type
+            >= validated->ir.type_count) {
+        result->diagnostic.code = SOL_INTERPRETER_INVALID_REQUEST;
+        return false;
+    }
+    SolInterpreterRequest request = {.ir = &validated->ir, .limits = default_limits()};
+    if (budget != NULL) {
+        request.limits = budget->limits;
+        request.stack_bytes = budget->stack_bytes;
+    }
+    Interpreter interpreter = {
+        .request = &request, .result = result, .stack_base = stack_position(),
+    };
+    const SolIrDefinition *refined = &validated->ir.definitions[definition];
+    Flow failure = flow_new(FLOW_ERROR);
+    bool failed = false;
+    return check_refinement(&interpreter, definition, refined->declared_type,
+        refined->span, value, false, &failure, &failed);
 }
 
 static const SolHostGrant *host_registry_grant(

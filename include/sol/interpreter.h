@@ -143,6 +143,11 @@ typedef struct {
        carries no source text. */
     size_t line;
     size_t column;
+    /* How many calls were in progress when the failure was recorded: 1 for
+       the entry call itself, so that a `requires` clause of the entry that
+       the arguments do not satisfy has code SOL_INTERPRETER_REQUIRE_VIOLATION
+       and call_depth 1. */
+    size_t call_depth;
 } SolInterpreterDiagnostic;
 
 typedef struct {
@@ -196,6 +201,11 @@ typedef struct SolInterpreterRequest {
     SolIrDefinitionId definition;
     const SolInterpreterValue *arguments;
     size_t argument_count;
+    /* Optional: argument_count initialized values. With it the entry may take
+       `inout` parameters, and a call that returns stores what each of them
+       holds at the end in the value of the same position, which the caller
+       frees. Without it an entry with an `inout` parameter is rejected. */
+    SolInterpreterValue *argument_writebacks;
     const SolIrTypeId *type_arguments;
     size_t type_argument_count;
     SolInterpreterEvidence evidence;
@@ -214,6 +224,8 @@ typedef struct SolInterpreterRequest {
 } SolInterpreterRequest;
 
 typedef struct SolInterpreterResult {
+    /* What the entry returned; or, when the run ended with
+       SOL_INTERPRETER_UNHANDLED_FAILURE, the error it failed with. */
     SolInterpreterValue value;
     SolInterpreterDiagnostic diagnostic;
     SolInterpreterLimits used;
@@ -234,6 +246,14 @@ bool sol_interpreter_value_option(SolInterpreterValue *value, const SolIr *ir,
 bool sol_interpreter_value_capability(SolInterpreterValue *value,
     SolIrDefinitionId definition, void *root,
     const SolInterpreterValue *private_source);
+/*
+ * Writes a value as the diagnostics show it, close to how it is written in
+ * source (see the unhandled-failure message), into buffer, and returns the
+ * number of bytes written. Output past capacity bytes is dropped, so a return
+ * value equal to capacity may be a truncated rendering.
+ */
+size_t sol_interpreter_value_render(const SolIr *ir, const SolInterpreterValue *value,
+    char *buffer, size_t capacity);
 void sol_interpreter_result_init(SolInterpreterResult *result);
 void sol_interpreter_result_free(SolInterpreterResult *result);
 /*

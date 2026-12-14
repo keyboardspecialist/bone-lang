@@ -7,9 +7,10 @@ pilot has been run; the outcome is in [RESULTS.md](RESULTS.md) and the data in
 `results/`.
 
 The runs used the compiler at commit `af1f8fb`. `sol diff` has changed since:
-it now shows the changed lines of changed bodies, which the harness turns off
-with `--no-source` so that the delta it prepares is the one the subjects saw,
-and one summary line is worded differently. The recorded `delta.txt` files are
+it now shows the changed lines of changed bodies and compares the behavior of
+the two versions on generated inputs. The harness turns both off (`--no-source
+--no-behavior`) so that the delta it prepares is the one the subjects saw; one
+summary line is worded differently. The recorded `delta.txt` files are
 kept as they were at the run.
 
 ## What is here

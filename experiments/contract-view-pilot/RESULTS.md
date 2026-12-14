@@ -191,3 +191,57 @@ materials would give the same two answers. What it shows should change first:
    Source arm makes mistakes, a weaker subject model alongside Opus, several
    runs per cell, and a token measure taken net of overhead with a threshold
    worked out from the materials' sizes before the runs.
+
+## After the pilot: the review changes run through `sol diff`
+
+Not part of the pilot and not a rerun of it: no subject saw this output. The
+first item above is done, and `sol diff` now runs the old and new version of
+every function on generated inputs. This is what it reports for the eighteen
+review changes (`sol diff --no-source packages/<name>
+tasks/<name>/reviews/<id>/after`), next to the verdict fixed before the runs.
+A count such as 26/200 means the versions differed on 26 of 200 generated
+inputs.
+
+| Change | Verdict | Reported for the changed functions | Other functions affected |
+| --- | --- | --- | --- |
+| stock_allocation r1 | bad: invisible regression | `fill_rate` differs, 26/200 | `render`, 24/200 |
+| stock_allocation r2 | good | `backorders` same on 200 | |
+| stock_allocation r3 | bad: breaks a postcondition | `take` differs, 179/200 | `allocate`, 5/200 |
+| stock_allocation r4 | good: adds an error | `validate` differs, 73/200; `allocate` differs, 62/200; `explain` same | |
+| stock_allocation r5 | bad: contract weakened | `allocate` same on 200 | |
+| stock_allocation r6 | good | `by_priority` same on 200 | |
+| room_booking r1 | good | `free_spans` differs, 3/106 | |
+| room_booking r2 | bad: new failure and effect | `utilization` same on 162; `run_commands` same on 200 | |
+| room_booking r3 | good | `cancel` same on 200 | |
+| room_booking r4 | bad: invisible regression | `parse_clock` differs, 1/200 | `span_at`, 1/200 |
+| room_booking r5 | good: adds a function | nothing to compare | |
+| room_booking r6 | bad: breaks a postcondition | `book` differs, 6/200 | |
+| timesheet r1 | good: adds a feature | `parse_entries` differs, 12/200 | |
+| timesheet r2 | bad: breaks a precondition | `payslip` differs, 191/200 | `payroll`, 43/200 |
+| timesheet r3 | bad: invisible regression | `choose_rate` differs, 5/200 | |
+| timesheet r4 | good | `payslip` same on 200 | |
+| timesheet r5 | bad: new precondition | `pay_for` differs, 170/200 | `payslip`, 16/200; `payroll`, 12/200 |
+| timesheet r6 | good | `workers` same on 200 | |
+
+Read against the verdicts:
+
+- All three invisible regressions and all three changes that break a contract
+  at run time are reported as differing, each with an input and what both
+  versions did with it. For `choose_rate` the input is an own rate that is not
+  a number with a valid default, the case the reviewers found by reading both
+  bodies.
+- The two bad changes reported as the same are bad in their contracts, not in
+  what the old inputs do: one only removes postconditions, the other turns a
+  precondition into a failure. The facet lines show both.
+- Of the nine good changes six are the same or have nothing to compare, and
+  two differ because they add something, which is their purpose. The report
+  does not know intent; the reviewer still decides whether a difference is the
+  wanted one.
+- `room_booking` r1 is a rewrite of `free_spans` that the ground truth calls
+  equivalent. It is equivalent only for calendars whose bookings do not
+  overlap and lie within opening hours, which no contract states; a subject
+  noted the same in the pilot. The three inputs on which it differs are
+  calendars that break that rule. By the contracts as written this is a real
+  difference, and the remedy is to state the rule.
+- The detection of `room_booking` r4 rests on one input of 200 (the text
+  `"60"`). Inputs are random, so a difference this narrow can be missed.

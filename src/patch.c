@@ -1068,7 +1068,7 @@ SolPatchStatus sol_patch_apply(
             package->files[index].path);
     }
     sol_text_append_string(&out, "\n");
-    if (!sol_contract_diff_render(&out, &old_index, &new_index, false) || !sol_text_finish(&out)) {
+    if (!sol_contract_diff_render(&out, &old_index, &new_index, NULL) || !sol_text_finish(&out)) {
         status = SOL_PATCH_NO_MEMORY;
         goto finish;
     }

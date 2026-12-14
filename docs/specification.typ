@@ -296,12 +296,16 @@ ensures {
 }
 ```) <contracts-view>
 
-If a later version adds the precondition `amount <= 1_000` to `withdraw`, `sol diff` reports the change as a contract delta, not as changed lines:
+If a later version adds the precondition `amount <= 1_000` to `withdraw`, `sol diff` reports the change as a contract delta, not as changed lines, and shows a call that the old version accepted and the new one refuses:
 
 #listing([`sol diff bank bank-new`.], ```text
 changed  function       bank.account::withdraw  (public)
     requires added:      amount <= 1_000
     contract:            guarantees less / demands more (may break callers)
+    behavior:            differs on 1 of 120 generated inputs
+      with:              account = Account { balance = 1001, state = State.active }, amount = 1001
+      was:               returned (); account = Account { balance = 0, state = State.active }
+      now:               refused: its requires does not hold
 
 summary
   public API:      unchanged
@@ -312,7 +316,7 @@ summary
   implementation:  unchanged
   documentation:   unchanged
   tests:           unchanged
-  behavior:        unknown (not analyzed)
+  behavior:        1 function differs, 1 same on generated inputs, 1 not compared
 ```)
 
 = Source text and syntax
@@ -1911,7 +1915,7 @@ Showing one declaration together with what it depends on is planned. Doc comment
 
 == `sol diff`
 
-`sol diff [--no-source] <old> <new>` compares two checked packages and reports, for each declaration matched by identity, whether it was added, removed or changed, with one line per facet that differs: signature, name, visibility, attributes, effects added and removed, capability parameters added and removed, `requires` and `ensures` clauses added and removed, type shape (fields, variants, representation, predicate), documentation, tests, and whether the implementation changed. Contract changes are classified for callers:
+`sol diff [--no-source] [--no-behavior] <old> <new>` compares two checked packages and reports, for each declaration matched by identity, whether it was added, removed or changed, with one line per facet that differs: signature, name, visibility, attributes, effects added and removed, capability parameters added and removed, `requires` and `ensures` clauses added and removed, type shape (fields, variants, representation, predicate), documentation, tests, and whether the implementation changed. Contract changes are classified for callers:
 
 #spec-table(
   (1.6fr, 1.6fr),
@@ -1927,7 +1931,7 @@ Error types and `fails` lines added and removed, compared as text, are reported 
 
 The facet lines say everything about a change to a contract, and nothing about a change to a body. So a changed declaration whose implementation, documentation or comments changed is followed by a `source:` block with its changed lines: a removed line is marked `-`, an added line `+`, and up to three unchanged lines are kept on each side of a change, a longer unchanged run being replaced by its length. An added declaration is followed by its whole source, every line marked `+`. Lines are compared within one declaration, in its formatted text, so moving a declaration or changing its neighbors shows nothing. `--no-source` leaves the `source:` blocks out. @diff-source is the report for a change to one body.
 
-#listing([`sol diff` for a change to a body.], ```text
+#listing([`sol diff --no-behavior` for a change to a body.], ```text
 changed  function       payroll.pay::overtime_minutes  (public)
     implementation:      changed (contract unchanged)
     source:
@@ -1937,13 +1941,47 @@ changed  function       payroll.pay::overtime_minutes  (public)
       {
     -     if minutes > threshold() {
     +     if minutes >= threshold() {
-              return minutes - threshold()
+              return minutes - threshold() + 30
           }
           return 0
       }
 ```) <diff-source>
 
-A summary ends the report: public API, effects, authority, contracts and failure (each as compatible, may break callers, unknown), implementation (how many declarations changed their implementation, and how many of those changed nothing else), documentation, tests, and `behavior: unknown (not analyzed)`. Anything the tool cannot decide is reported as unknown, never as compatible.
+=== Behavior on generated inputs
+
+Whether two versions of a function behave the same cannot be read off their text. `sol diff` does not decide it; it looks for evidence. When any declaration differs, every top-level function that both versions have with the same signature is run in both versions on the same generated inputs, up to 200 of them, and what each call did is compared: the value it returned together with what each `inout` argument holds afterward, the error it failed with, or the defect that stopped it.
+
+Inputs are generated from the parameter types of the old version:
+
+- Integers and texts are drawn from small values, from the literals written in the function, in the functions it calls and in both programs, each integer also one more and one less, and from values the input already holds. So the boundaries the code tests are likely to be tried, and the parts of an input are related: a key that is in the map, an id that one of the records has.
+- A record, an enum value or a distinct value is built field by field, repeats one the input already holds, or is the result of calling a function of the old version that returns the type. A value of a refined type always satisfies its predicate.
+- An input that the old version's `requires` refuses is discarded: it is outside the contract. An input that only the new version refuses counts as a difference.
+
+The inputs are the same on every run, so a report is repeatable. A call may take 100,000 steps; an input on which the old version does not finish is discarded.
+
+A changed function gets a `behavior:` line, as in @diff-behavior: `differs on d of n generated inputs` with one input and what each version did with it (an input on which both returned, when there is one, and the shortest of those); `same on n generated inputs`, followed by how many of them returned when not all did, since a comparison in which nearly every call failed says little about the calls that succeed; or `not compared` with the reason. A function whose text is unchanged is listed, as `affected`, only when it was seen to behave differently, which happens when something it calls changed.
+
+#listing([`sol diff --no-source` for the same change.], ```text
+changed  function       payroll.pay::overtime_minutes  (public)
+    implementation:      changed (contract unchanged)
+    behavior:            differs on 18 of 200 generated inputs
+      with:              minutes = 2400
+      was:               returned 0
+      now:               returned 30
+affected function       payroll.pay::overtime_pay  (public)
+    behavior:            differs on 19 of 200 generated inputs
+      with:              minutes = 2400, rate = 5
+      was:               returned 0
+      now:               returned 150
+```) <diff-behavior>
+
+Not compared are a function that takes a capability or a function, one with a type parameter that has a trait bound (other type parameters are given `Int64`), one whose signature or parameter types changed, and one for which no generated input satisfied `requires`. Methods of implementations and tests are not run.
+
+`same` means that no generated input told the versions apart. It is evidence, not proof: a difference that shows only on inputs the generator does not reach is not found. `differs` is a fact about the input shown, and says nothing about whether the difference is wanted; a change that adds a feature differs on purpose. `--no-behavior` leaves the comparison out, and `sol patch` and `sol merge` do not run it.
+
+=== Summary
+
+A summary ends the report: public API, effects, authority, contracts and failure (each as compatible, may break callers, unknown), implementation (how many declarations changed their implementation, and how many of those changed nothing else), documentation, tests, and behavior: how many functions differ, are the same and were not compared on generated inputs, or `unknown (not analyzed)` when nothing was run. Anything the tool cannot decide is reported as unknown, never as compatible.
 
 == `sol show`
 
@@ -1973,7 +2011,7 @@ remove <target>
 base fp:<16 hex digits>
 ```
 
-Applying a patch verifies every base fingerprint, splices the operations into the files by declaration span, formats the changed files, and checks the whole patched package. Files are written only if everything succeeds; otherwise nothing is written. The report lists each operation with its old and new fingerprints, the files written, and the contract delta of the change in the format of `sol diff --no-source`. `--dry-run` reports without writing. A stale fingerprint, an unknown target or a patched package that does not check rejects the patch (exit status 1); a malformed patch exits with 2. Two patches that touch different declarations do not conflict; a real conflict shows up as a stale fingerprint or a failed check.
+Applying a patch verifies every base fingerprint, splices the operations into the files by declaration span, formats the changed files, and checks the whole patched package. Files are written only if everything succeeds; otherwise nothing is written. The report lists each operation with its old and new fingerprints, the files written, and the contract delta of the change in the format of `sol diff --no-source --no-behavior`. `--dry-run` reports without writing. A stale fingerprint, an unknown target or a patched package that does not check rejects the patch (exit status 1); a malformed patch exits with 2. Two patches that touch different declarations do not conflict; a real conflict shows up as a stale fingerprint or a failed check.
 
 == `sol merge` and `sol merge-file`
 

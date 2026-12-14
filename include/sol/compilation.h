@@ -261,6 +261,9 @@ const char *sol_compilation_error(const SolCompilationSession *session);
 /* Names the SolCompilationLimits budget that stopped compilation, or NULL when
    no limit was exceeded. Static storage. */
 const char *sol_compilation_resource_limit(const SolCompilationSession *session);
+/* The program of a successfully compiled session, which keeps owning it;
+   NULL before that and once sol_compilation_take_ir has taken it. */
+const SolValidatedIr *sol_compilation_program(const SolCompilationSession *session);
 /*
  * On entry, validated must be non-null and *validated must be NULL. On failure
  * caller storage is unchanged. The returned handle owns immutable validated IR.
