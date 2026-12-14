@@ -690,15 +690,8 @@ static bool assign_compound(Interpreter *interpreter, const SolIrStatement *stat
 
 Flow sol_interpreter_assign(Interpreter *interpreter, const SolIrStatement *statement) {
     const SolIr *ir = interpreter->request->ir;
-    const SolIrExpression *target = &ir->expressions[statement->target];
     Flow error = sol_interpreter_flow(FLOW_ERROR);
-    if (target->kind != SOL_IR_EXPR_PLACE || target->as.place >= ir->place_count
-        || ir->places[target->as.place].root_kind != SOL_IR_PLACE_ROOT_LOCAL) {
-        sol_interpreter_fail(interpreter, SOL_INTERPRETER_INVALID_IR, statement->span,
-            "assignment target is not a local place");
-        return error;
-    }
-    const SolIrPlace *place = &ir->places[target->as.place];
+    const SolIrPlace *place = &ir->places[ir->expressions[statement->target].as.place];
     /* The indexes of the target are evaluated before the right-hand side. */
     PlaceKeys keys = {0};
     Flow evaluated = keys_evaluate(interpreter, place, &keys);
@@ -746,22 +739,16 @@ static bool iteration_bind(Interpreter *interpreter, const SolIrExpression *expr
     const SolIrPattern *pattern = &ir->patterns[expression->as.iteration.pattern];
     const SolInterpreterValue *leaves[2] = {NULL, NULL};
     size_t leaf_count = 0;
-    bool matched = bindings.count <= 2;
-    if (matched && value == NULL) {
-        matched = sol_interpreter_match(interpreter, expression->as.iteration.pattern,
-            element, leaves, &leaf_count, 2) == 1;
-    } else if (matched) {
-        matched = pattern->kind == SOL_IR_PATTERN_TUPLE && pattern->children.count == 2;
-        for (size_t part = 0; matched && part < 2; ++part) {
-            matched = sol_interpreter_match(interpreter,
-                ir->pattern_children[pattern->children.offset + part].pattern,
-                part == 0 ? element : value, leaves, &leaf_count, 2) == 1;
+    if (value == NULL) {
+        if (sol_interpreter_match(interpreter, expression->as.iteration.pattern,
+                element, leaves, &leaf_count, 2) < 0) return false;
+    } else {
+        /* A map entry's pattern is always `(key, value)`. */
+        for (size_t part = 0; part < 2; ++part) {
+            if (sol_interpreter_match(interpreter,
+                    ir->pattern_children[pattern->children.offset + part].pattern,
+                    part == 0 ? element : value, leaves, &leaf_count, 2) < 0) return false;
         }
-    }
-    if (!matched || leaf_count != bindings.count) {
-        sol_interpreter_fail(interpreter, SOL_INTERPRETER_INVALID_IR, pattern->span,
-            "the pattern of an iteration did not match its element");
-        return false;
     }
     for (size_t index = 0; index < leaf_count; ++index) {
         if (!sol_interpreter_bind(interpreter, ir->roots[bindings.offset + index],

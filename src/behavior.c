@@ -1089,7 +1089,6 @@ static void run(SolBehavior *behavior, const Function *function,
                 break;
             case SOL_INTERPRETER_OK:
             case SOL_INTERPRETER_INVALID_REQUEST:
-            case SOL_INTERPRETER_INVALID_IR:
             case SOL_INTERPRETER_TYPE_INVARIANT:
             case SOL_INTERPRETER_INTERNAL_INVARIANT:
             case SOL_INTERPRETER_UNBOUND_OPERATION:

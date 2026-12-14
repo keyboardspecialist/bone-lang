@@ -49,7 +49,6 @@ struct Frame {
     const SolInterpreterValue *contract_result;
     const SolInterpreterValue *contract_self;
     SolInterpreterValue *contract_snapshots;
-    bool *contract_snapshot_bound;
 };
 
 typedef struct {
