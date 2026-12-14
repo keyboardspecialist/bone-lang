@@ -1139,6 +1139,68 @@ static void test_front_end_regressions(void) {
         "SOL-CONTRACT-001");
 }
 
+/* Text operators, the prelude's text functions, `.value`, and refined
+   constructions that fail with their declared error, through the whole
+   pipeline with the standard prelude. */
+static void test_data_layer(void) {
+    check_tests_pass(
+        "module text\n"
+        "function shout(text: Text) -> Text effects { pure } "
+        "{ var result = text result += \"!\" return result }\n"
+        "function parsed(text: Text) -> Int64 effects { pure } "
+        "{ return match to_int(text) { some(n) => n, none => -1 } }\n"
+        "test \"join\" \"ab\" + \"c\" == \"abc\"\n"
+        "test \"append\" shout(\"hey\") == \"hey!\"\n"
+        "test \"order\" \"apple\" < \"banana\" && \"b\" > \"a\" && \"a\" <= \"a\" "
+        "&& \"ab\" >= \"a\"\n"
+        "test \"length\" length(\"hello\") == 5 && length(\"\") == 0\n"
+        "test \"to_text\" to_text(-42) == \"-42\" && to_text(0) == \"0\"\n"
+        "test \"to_int\" parsed(\"17\") == 17 && parsed(\"-3\") == -3 "
+        "&& parsed(\"x1\") == -1 && parsed(\"\") == -1\n", 6);
+
+    check_tests_pass(
+        "module money\n"
+        "enum MoneyError { negative(amount: Int64) }\n"
+        "type Cents = refined Int64 where self >= 0 fails MoneyError.negative(self)\n"
+        "type UserId = distinct Int64\n"
+        "function cents(value: Int64) -> Int64 effects { pure } {\n"
+        "    return try checked(value) recover { negative(amount) => amount * 10 }\n"
+        "}\n"
+        "function checked(value: Int64) -> Int64 effects { fails<MoneyError> } {\n"
+        "    let amount = try Cents(value)\n"
+        "    return amount.value\n"
+        "}\n"
+        "test \"accepted\" cents(5) == 5\n"
+        "test \"failed\" cents(-2) == -20\n"
+        "test \"distinct value\" UserId(7).value == 7\n", 3);
+
+    /* A module's own declarations take precedence over the prelude's. */
+    check_tests_pass(
+        "module own\n"
+        "function length(value: Int64) -> Int64 effects { pure } { return value * 2 }\n"
+        "function to_text(value: Bool) -> Int64 effects { pure } "
+        "{ return if value { 1 } else { 0 } }\n"
+        "test \"own length\" length(21) == 42\n"
+        "test \"own to_text\" to_text(true) == 1\n", 2);
+
+    /* A prelude intrinsic is only called, never taken as a value. */
+    check_rejected(
+        "module values\n"
+        "function f() -> Int64 effects { pure } { let f = length return 0 }\n",
+        "SOL-TYPE-034");
+    check_rejected(
+        "module values\n"
+        "function f() -> Int64 effects { pure } { let f = to_text return 0 }\n",
+        "SOL-TYPE-034");
+    /* @intrinsic is reserved for the standard prelude. */
+    check_rejected(
+        "module user\n"
+        "@intrinsic(\"text.length\")\n"
+        "function size(text: Text) -> Int64\n"
+        "effects { pure }\n",
+        "SOL-RESOLVE-014");
+}
+
 int main(void) {
     test_text_success_and_transfer();
     test_rejections_and_failure_teardown();
@@ -1151,6 +1213,7 @@ int main(void) {
     test_paths_and_scopes();
     test_resource_limits();
     test_front_end_regressions();
+    test_data_layer();
     if (failures != 0) {
         fprintf(stderr, "%d compilation test%s failed\n",
             failures, failures == 1 ? "" : "s");

@@ -1525,7 +1525,9 @@ static void test_invalid_return_authority_contract(void) {
         "record Holder { callback: function() -> Int64 effects { pure } }\n"
         "function replace(target: inout Holder, source: Holder) -> () { "
         "target = source }\n"));
-    CHECK(has_diagnostic(&compilation, "SOL-AUTHORITY-001"));
+    /* A function value bound to no capability is plain data: assigning a
+       record that holds one carries no authority. */
+    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
     free_compilation(&compilation);
 
     CHECK(compile_source(&compilation,
@@ -1533,7 +1535,7 @@ static void test_invalid_return_authority_contract(void) {
         "function callback() -> Int64 effects { pure } { return 1 }\n"
         "function run() -> Int64 effects { pure } { var value = callback "
         "value = callback return value() }\n"));
-    CHECK(has_diagnostic(&compilation, "SOL-AUTHORITY-001"));
+    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
     free_compilation(&compilation);
 
     CHECK(compile_source(&compilation,
@@ -1576,7 +1578,7 @@ static void test_invalid_return_authority_contract(void) {
         "record Holder { value: function() -> Int64 effects { pure } }\n"
         "function replace(target: inout Holder, source: Holder) -> () { "
         "target.value = source.value }\n"));
-    CHECK(has_diagnostic(&compilation, "SOL-AUTHORITY-001"));
+    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
     free_compilation(&compilation);
 
     CHECK(compile_source(&compilation,
@@ -2381,6 +2383,130 @@ static void test_refined_type_predicates_and_construction(void) {
     free_compilation(&compilation);
 }
 
+/* Compiles text and reports whether it has no errors; renders any it has. */
+static bool compiles_cleanly(const char *text) {
+    TestCompilation compilation;
+    bool compiled = compile_source(&compilation, text);
+    bool clean = compiled && !sol_diagnostics_has_errors(&compilation.diagnostics);
+    if (compiled && !clean) {
+        sol_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
+    }
+    free_compilation(&compilation);
+    return clean;
+}
+
+/* Compiles text and counts the diagnostics it reports with code. */
+static size_t compiled_code_count(const char *text, const char *code) {
+    TestCompilation compilation;
+    CHECK(compile_source(&compilation, text));
+    size_t count = diagnostic_count(&compilation, code);
+    free_compilation(&compilation);
+    return count;
+}
+
+static void test_text_operators(void) {
+    CHECK(compiles_cleanly(
+        "module text_operators\n"
+        "function join(a: Text, b: Text) -> Text effects { pure } { return a + b + \"!\" }\n"
+        "function ordered(a: Text, b: Text) -> Bool effects { pure } "
+        "{ return a < b || a <= b || a > b || a >= b }\n"
+        "function grow(a: Text) -> Text effects { pure } "
+        "{ var text = a text += \"?\" return text }\n"));
+    CHECK(compiled_code_count(
+        "module mixed_join\n"
+        "function f(a: Text) -> Text effects { pure } { return a + 1 }\n",
+        "SOL-TYPE-002") == 1);
+    CHECK(compiled_code_count(
+        "module mixed_join\n"
+        "function f(a: Text) -> Int64 effects { pure } { return 1 + a }\n",
+        "SOL-TYPE-002") == 1);
+    CHECK(compiled_code_count(
+        "module mixed_order\n"
+        "function f(a: Text) -> Bool effects { pure } { return a < 1 }\n",
+        "SOL-TYPE-002") == 1);
+    CHECK(compiled_code_count(
+        "module mixed_compound\n"
+        "function f(a: Text) -> Text effects { pure } { var text = a text += 1 return text }\n",
+        "SOL-TYPE-002") == 1);
+    /* Text has no arithmetic beyond joining. */
+    CHECK(compiled_code_count(
+        "module text_minus\n"
+        "function f(a: Text, b: Text) -> Text effects { pure } { return a - b }\n",
+        "SOL-TYPE-002") == 1);
+}
+
+static void test_underlying_value_projection(void) {
+    CHECK(compiles_cleanly(
+        "module underlying\n"
+        "type UserId = distinct Int64\n"
+        "type Cents = refined Int64 where self >= 0\n"
+        "type Wrapped<T> = distinct Option<T>\n"
+        "function raw(id: UserId) -> Int64 effects { pure } { return id.value }\n"
+        "function amount(cents: Cents) -> Int64 effects { pure } { return cents.value + 1 }\n"
+        "function unwrap(wrapped: Wrapped<Int64>) -> Option<Int64> effects { pure } "
+        "{ return wrapped.value }\n"
+        "function generic<T>(wrapped: Wrapped<T>) -> Option<T> effects { pure } "
+        "{ return wrapped.value }\n"));
+    /* `.value` is the underlying value, not the value itself. */
+    CHECK(compiled_code_count(
+        "module underlying_type\n"
+        "type UserId = distinct Int64\n"
+        "function same(id: UserId) -> UserId effects { pure } { return id.value }\n",
+        "SOL-TYPE-004") == 1);
+    /* Other types have no `.value`, apart from a field of that name. */
+    CHECK(compiled_code_count(
+        "module no_value\n"
+        "function f(x: Int64) -> Int64 effects { pure } { return x.value }\n",
+        "SOL-TYPE-021") == 1);
+    CHECK(compiled_code_count(
+        "module no_value\n"
+        "record Pair { left: Int64 }\n"
+        "function f(pair: Pair) -> Int64 effects { pure } { return pair.value }\n",
+        "SOL-TYPE-021") == 1);
+    CHECK(compiles_cleanly(
+        "module field_value\n"
+        "record Box { value: Int64 }\n"
+        "function f(box: Box) -> Int64 effects { pure } { return box.value }\n"));
+}
+
+static void test_refined_construction_failure(void) {
+    static const char prefix[] =
+        "enum MoneyError { negative(amount: Int64) }\n"
+        "type Cents = refined Int64 where self >= 0 fails MoneyError.negative(self)\n"
+        "type Plain = refined Int64 where self >= 0\n";
+    char text[1024];
+    /* Declared, recovered, and inferred; without `try` the predicate is a
+       runtime check as before. */
+    (void)snprintf(text, sizeof(text), "module refined_try\n%s%s", prefix,
+        "function declared(x: Int64) -> Cents effects { fails<MoneyError> } "
+        "{ return try Cents(x) }\n"
+        "function recovered(x: Int64) -> Int64 effects { pure } "
+        "{ return try amount(x) recover { _ => 0 } }\n"
+        "function amount(x: Int64) -> Int64 effects { fails<MoneyError> } "
+        "{ let cents = try Cents(x) return cents.value }\n"
+        "function inferred(x: Int64) -> Cents { return try Cents(x) }\n"
+        "function caller(x: Int64) -> Cents effects { fails<MoneyError> } "
+        "{ return try inferred(x) }\n"
+        "function unchecked(x: Int64) -> Cents effects { pure } { return Cents(x) }\n"
+        "function plain(x: Int64) -> Plain effects { pure } { return Plain(x) }\n");
+    CHECK(compiles_cleanly(text));
+
+    /* The inferred error reaches callers like any other failing call. */
+    (void)snprintf(text, sizeof(text), "module refined_inferred\n%s%s", prefix,
+        "function inferred(x: Int64) -> Cents { return try Cents(x) }\n"
+        "function caller(x: Int64) -> Cents effects { fails<MoneyError> } "
+        "{ return inferred(x) }\n");
+    CHECK(compiled_code_count(text, "SOL-FAIL-001") == 1);
+
+    (void)snprintf(text, sizeof(text), "module refined_no_error\n%s%s", prefix,
+        "function f(x: Int64) -> Plain { return try Plain(x) }\n");
+    CHECK(compiled_code_count(text, "SOL-FAIL-002") == 1);
+
+    (void)snprintf(text, sizeof(text), "module refined_pure\n%s%s", prefix,
+        "function f(x: Int64) -> Cents effects { pure } { return try Cents(x) }\n");
+    CHECK(compiled_code_count(text, "SOL-FAIL-003") == 1);
+}
+
 static void test_declared_constructor_requires_definition_head(void) {
     static const char text[] =
         "module constructor_head\n"
@@ -2883,7 +3009,9 @@ static void test_type_arguments_must_be_data(void) {
     free_compilation(&compilation);
 }
 
-static void test_callable_field_restore_rejected(void) {
+/* Plain function values are copyable data: a field that holds one can be
+   read and assigned back, also through a nested record. */
+static void test_callable_field_restore_accepted(void) {
     static const char text[] =
         "module callable_restore\n"
         "record Pair { left: function() -> Int64 effects { pure } }\n"
@@ -2895,7 +3023,7 @@ static void test_callable_field_restore_rejected(void) {
         "let saved = outer.inner.left outer.inner.left = saved }\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
-    CHECK(diagnostic_count(&compilation, "SOL-AUTHORITY-001") == 2);
+    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
     free_compilation(&compilation);
 }
 
@@ -3028,7 +3156,7 @@ static void test_named_argument_order(void) {
 
 int main(void) {
     test_tuple_types_expressions_and_projections();
-    test_callable_field_restore_rejected();
+    test_callable_field_restore_accepted();
     test_type_arguments_must_be_data();
     test_valid_types();
     test_invalid_operator();
@@ -3086,6 +3214,9 @@ int main(void) {
     test_method_named_arguments();
     test_distinct_type_identity_and_construction();
     test_refined_type_predicates_and_construction();
+    test_text_operators();
+    test_underlying_value_projection();
+    test_refined_construction_failure();
     test_declared_constructor_requires_definition_head();
     test_invalid_type_representations_and_constructors();
     test_generic_representation_safety();

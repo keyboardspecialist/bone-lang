@@ -258,10 +258,21 @@ static void check_ast_links(const SolSyntaxTree *tree) {
         CHECK(condition->owner_clause < tree->contract_clause_count);
         /* A `fails` line is either a guard (an error expression and a
            condition, no pattern) or an error pattern (no error, no
-           condition); every other condition is an expression alone. */
+           condition); a refined type's predicate may name the error a
+           failed construction fails with; every other condition is an
+           expression alone. */
         bool line = condition->owner_clause < tree->contract_clause_count
             && tree->contract_clauses[condition->owner_clause].kind == SOL_CONTRACT_FAILS;
-        if (line && condition->pattern == SOL_AST_NONE) {
+        bool refinement = condition->owner_clause < tree->contract_clause_count
+            && tree->contract_clauses[condition->owner_clause].kind == SOL_CONTRACT_REQUIRES
+            && tree->contract_clauses[condition->owner_clause].owner_kind
+                == SOL_CONTRACT_OWNER_TYPE;
+        if (refinement) {
+            CHECK(condition->pattern == SOL_AST_NONE);
+            CHECK(condition->error == SOL_AST_NONE
+                || condition->error < tree->expression_count);
+            CHECK(condition->expression < tree->expression_count);
+        } else if (line && condition->pattern == SOL_AST_NONE) {
             CHECK(condition->error < tree->expression_count);
             CHECK(condition->expression < tree->expression_count);
         } else if (line) {
@@ -1719,6 +1730,79 @@ static void test_type_declaration_syntax(void) {
     sol_diagnostics_free(&diagnostics);
     sol_tokens_free(&tokens);
     sol_source_free(&source);
+}
+
+static size_t parse_diagnostic_count(const char *text, const char *code);
+
+/* `fails error` after a refinement predicate stores the error expression on
+   the refinement's single condition; without it the condition has none. */
+static void test_refined_fails_syntax(void) {
+    static const char text[] =
+        "module refined_fails\n"
+        "enum MoneyError { negative(amount: Int64) }\n"
+        "type Cents = refined Int64 where self >= 0 fails MoneyError.negative(self)\n"
+        "type Plain = refined Int64 where self >= 0\n";
+    SolSource source;
+    SolTokens tokens;
+    SolDiagnostics diagnostics;
+    SolSyntaxTree tree;
+    CHECK(sol_source_from_text(&source, "refined_fails.sol", text));
+    sol_tokens_init(&tokens);
+    sol_diagnostics_init(&diagnostics);
+    sol_syntax_tree_init(&tree);
+    CHECK(sol_lex(&source, &tokens, &diagnostics));
+    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
+    if (sol_diagnostics_has_errors(&diagnostics)) {
+        sol_diagnostics_render_human(stderr, &source, &diagnostics);
+    }
+    CHECK(!sol_diagnostics_has_errors(&diagnostics));
+    CHECK(tree.item_count == 3);
+    CHECK(tree.items[1].flavor == SOL_TYPE_DECLARATION_REFINED);
+    CHECK(tree.items[2].flavor == SOL_TYPE_DECLARATION_REFINED);
+    SolContractClauseId cents = tree.items[1].first_contract;
+    SolContractClauseId plain = tree.items[2].first_contract;
+    CHECK(cents < tree.contract_clause_count && plain < tree.contract_clause_count);
+    if (cents < tree.contract_clause_count && plain < tree.contract_clause_count) {
+        CHECK(tree.contract_clauses[cents].kind == SOL_CONTRACT_REQUIRES);
+        CHECK(tree.contract_clauses[cents].owner_kind == SOL_CONTRACT_OWNER_TYPE);
+        const SolContractCondition *with_error =
+            &tree.contract_conditions[tree.contract_clauses[cents].first_condition];
+        CHECK(with_error->next == SOL_AST_NONE);
+        CHECK(with_error->error < tree.expression_count);
+        CHECK(with_error->expression < tree.expression_count);
+        if (with_error->error < tree.expression_count) {
+            CHECK(span_text_equal(&source, tree.expressions[with_error->error].span,
+                "MoneyError.negative(self)"));
+        }
+        const SolContractCondition *without_error =
+            &tree.contract_conditions[tree.contract_clauses[plain].first_condition];
+        CHECK(without_error->error == SOL_AST_NONE);
+    }
+    CHECK(sol_syntax_contracts_validate(&source, &tree));
+    check_ast_links(&tree);
+    sol_syntax_tree_free(&tree);
+    sol_diagnostics_free(&diagnostics);
+    sol_tokens_free(&tokens);
+    sol_source_free(&source);
+}
+
+/* @intrinsic applies to a function or to a `type`; on any other
+   declaration it is a syntax error (whether the name is allowed at all is
+   the resolver's business). */
+static void test_intrinsic_annotation_placement(void) {
+    CHECK(parse_diagnostic_count(
+        "module m\n@intrinsic(\"text.length\") record R { a: Int64 }\n",
+        "SOL-PARSE-028") == 1);
+    CHECK(parse_diagnostic_count(
+        "module m\n@intrinsic(\"text.length\") enum E { a }\n",
+        "SOL-PARSE-028") == 1);
+    CHECK(parse_diagnostic_count(
+        "module m\n@intrinsic(\"text.length\") type D = distinct Int64\n",
+        "SOL-PARSE-028") == 0);
+    CHECK(parse_diagnostic_count(
+        "module m\n@intrinsic(\"text.length\")\n"
+        "function length(text: Text) -> Int64 effects { pure }\n",
+        "SOL-PARSE-028") == 0);
 }
 
 static void test_invalid_type_declarations_and_recovery(void) {
@@ -3219,10 +3303,27 @@ static void test_failure_effect_diagnostics(void) {
         "module qualifiers\n"
         "function f(value: Int64) -> Int64 ensures { success => true } { return 1 }\n",
         "SOL-PARSE-017") >= 1);
+    /* A refinement's `fails` takes the error a failed construction fails
+       with; it cannot be left empty or run into the next declaration. */
     CHECK(parse_diagnostic_count(
         "module refinement\n"
-        "type P = refined Int64 where true fails { Int64 }\n",
-        "SOL-PARSE-003") == 1);
+        "type P = refined Int64 where true fails\n",
+        "SOL-PARSE-011") == 1);
+    CHECK(parse_diagnostic_count(
+        "module refinement\n"
+        "type P = refined Int64 where true fails\n"
+        "function f() -> Int64 { return 1 }\n",
+        "SOL-PARSE-011") == 1);
+    CHECK(parse_diagnostic_count(
+        "module refinement\n"
+        "type P = refined Int64 where true fails\n"
+        "type Q = distinct Int64\n",
+        "SOL-PARSE-011") == 1);
+    CHECK(parse_has_code(
+        "module refinement\n"
+        "enum E { negative }\n"
+        "type P = refined Int64 where self >= 0 fails E.negative\n",
+        NULL));
 
     /* `fails` needs its error type, and `fail` its error. */
     CHECK(parse_diagnostic_count(
@@ -3426,6 +3527,8 @@ static void test_tuple_syntax(void) {
 
 int main(void) {
     test_type_declaration_syntax();
+    test_refined_fails_syntax();
+    test_intrinsic_annotation_placement();
     test_invalid_type_declarations_and_recovery();
     test_type_refinement_structure_rejections();
     test_malformed_syntax_structure_rejections();

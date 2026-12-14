@@ -2343,6 +2343,18 @@ static void test_value_semantics_ownership(void) {
         "return first + second + third + consume(token) }\n",
         "function good() -> Int64 { var pair = (1, 2) swap(pair.0, pair.1) "
         "return pair.0 }\n",
+        /* A function value bound to no capability is copyable data: it can
+           be called twice, used after a call through a field, read out of a
+           record that is used again, and passed on in every iteration. */
+        "function twice(f: function(Int64) -> Int64 effects { pure }, x: Int64) -> Int64 "
+        "effects { pure } { return f(f(x)) }\n",
+        "function read_after_call(slot: Slot) -> Int64 effects { pure } { "
+        "let first = slot.callback() return first + slot.count }\n",
+        "function copy_out(slot: Slot) -> Int64 { let copied = slot.callback "
+        "return slot.count + copied() + slot.callback() }\n",
+        "function keep(f: function() -> Int64 effects { pure }) -> Int64 { return 0 }\n"
+        "function each(f: function() -> Int64 effects { pure }) -> Int64 { var n = 0 "
+        "while n < 2 decreases { 2 - n } { n += keep(f) + 1 } return n }\n",
     };
     static const struct {
         const char *body;
@@ -2350,17 +2362,6 @@ static void test_value_semantics_ownership(void) {
     } rejected[] = {
         {"function bad(token: capability Token) -> Int64 effects { pure } { "
             "let moved = token return token.read() }\n", "SOL-OWNERSHIP-001"},
-        {"function bad(f: function(Int64) -> Int64 effects { pure }, x: Int64) -> Int64 "
-            "effects { pure } { return f(f(x)) }\n", "SOL-OWNERSHIP-001"},
-        {"function bad(slot: Slot) -> Int64 effects { pure } { "
-            "let first = slot.callback() return first + slot.count }\n",
-            "SOL-OWNERSHIP-001"},
-        {"function bad(slot: Slot) -> Int64 { let moved = slot.callback "
-            "return slot.count }\n", "SOL-OWNERSHIP-001"},
-        {"function keep(f: function() -> Int64 effects { pure }) -> Int64 { return 0 }\n"
-            "function bad(f: function() -> Int64 effects { pure }) -> Int64 { var n = 0 "
-            "while n < 2 decreases { 2 - n } { n += keep(f) + 1 } return n }\n",
-            "SOL-OWNERSHIP-001"},
         {"function bad(flag: Bool, token: capability Token) -> Int64 { "
             "return match flag { true if consume(token) == 0 => 1 _ => 0 } }\n",
             "SOL-OWNERSHIP-005"},
