@@ -4,14 +4,6 @@ module programs.index_evaluation_order
 // place is checked and written. In `p op= e` the indexes run, the place is
 // read, then e runs, then the place is written.
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
-capability Configuration {
-    function read(key: Text) -> Option<Text> effects { configuration.read<Self> }
-}
-
 function note(console: borrow capability Console, label: Text, value: Int64) -> Int64
 effects { console.write<console> }
 {

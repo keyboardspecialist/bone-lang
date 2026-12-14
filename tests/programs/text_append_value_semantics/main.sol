@@ -1,9 +1,5 @@
 module programs.text_append_value_semantics
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 function keep(text: Text) -> Text
 effects { pure }
 {

@@ -1,9 +1,5 @@
 module programs.text_from_int
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 function line(console: borrow capability Console, value: Int64) -> ()
 effects { console.write<console> }
 {

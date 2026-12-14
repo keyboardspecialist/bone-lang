@@ -173,10 +173,6 @@ public function launch(rule: Int64, code: Int64) -> Int64 effects { pure } {
     return looked_up(code)
 }
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 @entry
 public function main(console: capability Console, rule: Int64, code: Int64) -> Int64
 effects { console.write<console> } {

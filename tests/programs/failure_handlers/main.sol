@@ -1,9 +1,5 @@
 module programs.failure_handlers
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 enum ProbeError {
     too_high(value: Int64),
     disabled,

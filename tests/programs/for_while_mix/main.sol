@@ -3,14 +3,6 @@ module programs.for_while_mix
 // A for loop inside a while loop and a while loop (with decreases) inside a
 // for loop. Collatz step counts for start .. start + count.
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
-capability Configuration {
-    function read(key: Text) -> Option<Text> effects { configuration.read<Self> }
-}
-
 function setting(configuration: borrow capability Configuration, key: Text, otherwise: Int64)
 -> Int64 effects { configuration.read<configuration> }
 {

@@ -4,10 +4,6 @@ module programs.for_source_changed_in_body
 // appending to, assigning into or replacing the variable it came from in the
 // body changes neither the elements visited nor their number.
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 record Queue { items: List<Int64>, name: Text }
 
 function show(xs: List<Int64>) -> Text effects { pure } {

@@ -22,10 +22,6 @@ behavior. See [ROADMAP.md](ROADMAP.md).
 ```sol
 module run.console
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 @entry
 public function launch(console: capability Console) -> ()
 effects { console.write<console> } {
@@ -35,7 +31,10 @@ effects { console.write<console> } {
 ```
 
 The entry point receives console authority as a parameter; nothing in the
-program can write to the console without being handed that capability. The
+program can write to the console without being handed that capability.
+`Console` and `Configuration`, the capabilities `sol run` supplies, are
+declared in the standard prelude, so programs use them without declaring
+them. The
 `effects` row says which operations the function may perform and on which
 capability. The entry point's other parameters are the program's inputs: each
 takes one program argument, given after `--`, as a value of its type

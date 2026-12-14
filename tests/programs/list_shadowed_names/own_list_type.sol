@@ -14,10 +14,6 @@ public function launch(a: Int64) -> Int64 effects { pure } {
     return own.n * 100 + total + xs[0]
 }
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 @entry
 public function main(console: capability Console, a: Int64) -> Int64
 effects { console.write<console> } {

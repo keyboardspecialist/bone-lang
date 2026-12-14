@@ -1,9 +1,5 @@
 module programs.quantifier_empty_sources
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 function yes(b: Bool) -> Text effects { pure } {
     if b { return "true" }
     return "false"

@@ -3,10 +3,6 @@ module programs.list_aliasing_inout
 // A caller keeps copies of a list (in variables, records and other lists)
 // and then passes the list as inout: only the passed variable changes.
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 record Snapshot { rows: List<List<Int64>>, label: Text }
 
 function show(xs: List<Int64>) -> Text effects { pure } {

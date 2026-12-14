@@ -1,2 +1,2 @@
-map_rejected/capability_value.sol:9:45: error[SOL-TYPE-032]: a type argument must be data, but Console is or holds a capability or a function
-map_rejected/capability_value.sol:9:23: error[SOL-TYPE-032]: a type argument must be data, but Console is or holds a capability or a function
+map_rejected/capability_value.sol:5:45: error[SOL-TYPE-032]: a type argument must be data, but Console is or holds a capability or a function
+map_rejected/capability_value.sol:5:23: error[SOL-TYPE-032]: a type argument must be data, but Console is or holds a capability or a function

@@ -1,9 +1,5 @@
 module programs.quantifier_reads_enclosing_names
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 record Limits { low: Int64, high: Int64 }
 
 function within(xs: List<Int64>, limits: Limits) -> Int64 effects { pure } {

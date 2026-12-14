@@ -1,9 +1,5 @@
 module programs.text_argument_summary
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 record Summary {
     first: Text,
     last: Text,

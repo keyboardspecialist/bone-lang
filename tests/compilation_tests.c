@@ -412,10 +412,6 @@ static void test_entrypoint_abi(void) {
 static void test_safe_host_registry(void) {
     static const char source[] =
         "module safe_host\n"
-        "capability Console { function write(value: Text) -> () "
-        "effects { console.write<Self> } }\n"
-        "capability Configuration { function read(key: Text) -> Option<Text> "
-        "effects { configuration.read<Self> } }\n"
         "@entry public function launch(console: capability Console, count: Int64, "
         "configuration: capability Configuration, names: List<Text>) "
         "-> Int64 effects { console.write<console> "
@@ -446,18 +442,6 @@ static void test_safe_host_registry(void) {
     CHECK(sol_host_registry_bind_root(registry, 2));
     CHECK(!sol_host_registry_bind_root(registry, 2));
     CHECK(sol_host_registry_error(registry) != NULL);
-    CHECK(sol_host_registry_operation_required(
-        registry, 0, "write", "console.write"));
-    CHECK(sol_host_registry_operation_required(
-        registry, 2, "read", "configuration.read"));
-    CHECK(!sol_host_registry_operation_required(
-        registry, 0, "write", "filesystem.write"));
-    CHECK(!sol_host_registry_operation_required(
-        registry, 0, "missing", "console.write"));
-    CHECK(sol_host_registry_profile_required(
-        registry, 0, SOL_HOST_PROFILE_CONSOLE_WRITE));
-    CHECK(sol_host_registry_profile_required(
-        registry, 2, SOL_HOST_PROFILE_CONFIGURATION_READ));
     CHECK(sol_host_registry_allow(registry, 0, "write", safe_console, &host));
     CHECK(sol_host_registry_allow(registry, 2, "read", safe_configuration, &host));
     CHECK(!sol_host_registry_allow(registry, 2, "read", safe_configuration, &host));

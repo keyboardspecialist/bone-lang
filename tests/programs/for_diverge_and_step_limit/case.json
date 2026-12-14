@@ -28,7 +28,7 @@
       "interpreter_only": true,
       "status": 1,
       "stdout": "counting\n",
-      "stderr": "sol: runtime error [SOL-RUNTIME-STEP-LIMIT] for_diverge_and_step_limit/main.sol:31:5: step limit exceeded\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-STEP-LIMIT] for_diverge_and_step_limit/main.sol:23:5: step limit exceeded\n"
     }
   ]
 }

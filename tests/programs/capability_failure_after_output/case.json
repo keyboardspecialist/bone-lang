@@ -4,13 +4,13 @@
     {
       "name": "output_then_failure",
       "status": 1,
-      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] capability_failure_after_output/main.sol:10:17: integer division by zero\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] capability_failure_after_output/main.sol:6:17: integer division by zero\n"
     },
     {
       "name": "json",
       "json": true,
       "status": 1,
-      "stdout": "{\"schema\":\"sol.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"YmVmb3JlCmFmdGVyCmZpcnN0IG9rCmJlZm9yZQo=\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"SOL-RUNTIME-DIVISION-BY-ZERO\",\"message\":\"integer division by zero\",\"path\":\"capability_failure_after_output/main.sol\",\"offset\":302}}\n",
+      "stdout": "{\"schema\":\"sol.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"YmVmb3JlCmFmdGVyCmZpcnN0IG9rCmJlZm9yZQo=\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"SOL-RUNTIME-DIVISION-BY-ZERO\",\"message\":\"integer division by zero\",\"path\":\"capability_failure_after_output/main.sol\",\"offset\":208}}\n",
       "stderr": ""
     }
   ]

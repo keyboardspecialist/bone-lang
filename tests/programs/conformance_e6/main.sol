@@ -5,16 +5,6 @@ use conformance.core.fail_runtime
 use conformance.core.increment_option
 use conformance.core.increment_checked
 
-capability Console {
-    function write(value: Text) -> ()
-    effects { console.write<Self> }
-}
-
-capability Configuration {
-    function read(key: Text) -> Option<Text>
-    effects { configuration.read<Self> }
-}
-
 test "contracted ownership core" try compute(4, false) == 9
 
 test "typed error path" {

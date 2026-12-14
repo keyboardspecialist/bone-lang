@@ -1,10 +1,5 @@
 module diffs.api
 
-capability Console {
-    function write(value: Text) -> ()
-    effects { console.write<Self> }
-}
-
 public capability Store {
     function put(value: Int64) -> ()
     effects { store.write<Self> }

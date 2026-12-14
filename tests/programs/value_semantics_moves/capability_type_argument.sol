@@ -1,9 +1,5 @@
 module programs.value_semantics_moves.capability_type_argument
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 record Box<T> {
     value: T,
 }

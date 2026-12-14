@@ -3,10 +3,6 @@ module programs.list_aliasing_loops
 // Snapshots taken inside loops keep their values while the loop goes on
 // changing the list they were taken from.
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 function show(xs: List<Int64>) -> Text effects { pure } {
     var out = "["
     for i in 0 .. length(xs) {

@@ -71,10 +71,6 @@ public function launch(quantity: Int64, unit_price: Int64) -> Int64 effects { pu
     return describe(quantity, unit_price)
 }
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 @entry
 public function main(console: capability Console, quantity: Int64, unit_price: Int64) -> Int64
 effects { console.write<console> } {

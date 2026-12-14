@@ -1,13 +1,5 @@
 module programs.map_assignment_evaluation_order
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
-capability Configuration {
-    function read(key: Text) -> Option<Text> effects { configuration.read<Self> }
-}
-
 function show(m: Map<Text, Int64>) -> Text effects { pure } {
     var out = "["
     for (key, value) in m {

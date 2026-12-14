@@ -10,10 +10,6 @@ public function launch(a: Int64, b: Int64) -> Int64 effects { pure } {
         + same("tab\there", "tab\there") * 10 + same("line\n", "line") + a + b
 }
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 @entry
 public function main(console: capability Console, a: Int64, b: Int64) -> Int64
 effects { console.write<console> } {

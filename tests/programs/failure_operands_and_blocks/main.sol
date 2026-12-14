@@ -51,10 +51,6 @@ effects { fails<InputError>, fails<Report> } {
     return try report(code)
 }
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 @entry
 public function main(console: capability Console, mode: Int64, code: Int64) -> Int64
 effects { console.write<console>, fails<InputError>, fails<Report> } {

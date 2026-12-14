@@ -17,13 +17,13 @@
       "config": {"extra": "101"},
       "status": 1,
       "stdout": "ada: low 88, high 95, mean 91 (A), passed 3 of 3\n",
-      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] collections_grade_statistics/main.sol:17:5: requires contract was not satisfied\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] collections_grade_statistics/main.sol:9:5: requires contract was not satisfied\n"
     },
     {
       "name": "student_without_scores_violates_requires",
       "config": {"extra": "absent"},
       "status": 1,
-      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] collections_grade_statistics/main.sol:16:5: requires contract was not satisfied\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] collections_grade_statistics/main.sol:8:5: requires contract was not satisfied\n"
     }
   ]
 }

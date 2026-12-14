@@ -1,9 +1,5 @@
 module programs.map_value_semantics_holders
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 enum Slot { empty, full(m: Map<Text, Int64>) }
 
 function show(m: Map<Text, Int64>) -> Text effects { pure } {

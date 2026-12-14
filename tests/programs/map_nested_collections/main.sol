@@ -1,9 +1,5 @@
 module programs.map_nested_collections
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 record Warehouse { name: Text, bins: Map<Text, List<Int64>> }
 
 enum Snapshot {

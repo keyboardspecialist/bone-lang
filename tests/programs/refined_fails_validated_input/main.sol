@@ -1,9 +1,5 @@
 module programs.refined_fails_validated_input
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 enum InputError {
     missing(position: Int64),
     not_a_number(text: Text),

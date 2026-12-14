@@ -1,9 +1,5 @@
 module programs.collections_graph_reachability
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 // Every edge leads to a node of the graph.
 function closed(graph: Map<Text, List<Text>>) -> Bool effects { pure } {
     return all (_, targets) in graph { all t in targets { get(graph, t) != Option.none } }

@@ -40,7 +40,7 @@
       "program": "effectful_call.sol",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/effectful_call.sol:17:22: error[SOL-EFFECT-010]: contract predicates may only call pure functions or operations\n"
+      "stderr": "quantifier_rejected/effectful_call.sol:13:22: error[SOL-EFFECT-010]: contract predicates may only call pure functions or operations\n"
     },
     {
       "name": "fail_inside",

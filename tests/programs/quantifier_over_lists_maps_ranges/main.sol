@@ -1,9 +1,5 @@
 module programs.quantifier_over_lists_maps_ranges
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 record Line { item: Text, quantity: Int64, price: Int64 }
 
 function yes(b: Bool) -> Text effects { pure } {

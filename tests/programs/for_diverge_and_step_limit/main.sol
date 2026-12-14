@@ -4,14 +4,6 @@ module programs.for_diverge_and_step_limit
 // no decreases. A for loop over the whole Int64 range ends by construction,
 // but the interpreter's step limit still stops a run that takes too long.
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
-capability Configuration {
-    function read(key: Text) -> Option<Text> effects { configuration.read<Self> }
-}
-
 function search(limit: Int64) -> Int64 effects { diverge } {
     var found = 0
     for start in 1 .. limit {

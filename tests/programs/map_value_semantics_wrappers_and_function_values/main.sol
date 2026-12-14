@@ -1,9 +1,5 @@
 module programs.map_value_semantics_wrappers_and_function_values
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 type Stock = refined Map<Text, Int64> where all (_, n) in self { n >= 0 }
 type Ledger = distinct Map<Text, Int64>
 

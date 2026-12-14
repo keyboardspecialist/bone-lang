@@ -1,9 +1,5 @@
 module programs.for_generic_functions
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 record Point { x: Int64, y: Int64 }
 
 function occurrences<T>(xs: List<T>, wanted: T) -> Int64 effects { pure } {

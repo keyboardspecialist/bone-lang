@@ -1,9 +1,5 @@
 module programs.quantifier_rejected.effectful_call
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 function noisy(console: borrow capability Console, x: Int64) -> Bool effects { console.write<console> } {
     console.write("seen\n")
     return x > 0

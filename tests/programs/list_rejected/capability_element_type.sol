@@ -1,9 +1,5 @@
 module programs.list_rejected.capability_element_type
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 function count(consoles: List<capability Console>) -> Int64 effects { pure } { return 0 }
 
 @entry

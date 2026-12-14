@@ -72,10 +72,6 @@ effects { pure }
     return (integers(count) + 3 * texts(count / 4) + 5 * removals(count / 8)) % 1000003
 }
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 @entry
 public function main(console: capability Console, count: Int64) -> Int64
 effects { console.write<console> } {

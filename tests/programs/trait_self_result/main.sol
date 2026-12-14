@@ -52,10 +52,6 @@ public function launch(a: Int64) -> Int64 effects { pure } {
     return twice(m, 2).size() * 10000 + twice(a, 3) * 100 + (if maybe_size(m) == Option.some(a) { 7 } else { 0 }) + p.0.size() + p.1
 }
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 @entry
 public function main(console: capability Console, a: Int64) -> Int64
 effects { console.write<console> } {

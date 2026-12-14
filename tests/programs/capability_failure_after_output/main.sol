@@ -1,9 +1,5 @@
 module programs.capability_failure_after_output
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 function risky(console: borrow capability Console, divisor: Int64) -> Int64
 effects { console.write<console> } {
     console.write("before\n")

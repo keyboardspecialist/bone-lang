@@ -28,7 +28,7 @@
       "name": "defect_in_body",
       "config": {"a": "4", "b": "0", "c": "6"},
       "status": 1,
-      "stderr": "sol: runtime error [SOL-RUNTIME-INDEX-OUT-OF-RANGE] for_return_fail_try/main.sol:76:40: index 3 is out of range for a list of length 3\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-INDEX-OUT-OF-RANGE] for_return_fail_try/main.sol:68:40: index 3 is out of range for a list of length 3\n"
     }
   ]
 }

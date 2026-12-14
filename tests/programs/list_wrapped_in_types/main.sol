@@ -51,10 +51,6 @@ public function launch(which: Int64, a: Int64) -> Int64 effects { pure } {
     return grid[0][0] * 100 + before[0][0] + length(words[0][0])
 }
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 @entry
 public function main(console: capability Console, which: Int64, a: Int64) -> Int64
 effects { console.write<console> } {

@@ -25,10 +25,6 @@ public function launch(a: Int64, b: Int64) -> Int64 effects { pure } {
     return wallet.coins * 1000000 + wallet.notes.0 * 10000 + wallet.notes.1 * 100 + coins * 10 + notes
 }
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 @entry
 public function main(console: capability Console, a: Int64, b: Int64) -> Int64
 effects { console.write<console> } {

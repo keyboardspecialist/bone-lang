@@ -1,9 +1,5 @@
 module programs.text_escapes_joined
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 @entry
 public function launch(console: capability Console) -> Int64
 effects { console.write<console> }

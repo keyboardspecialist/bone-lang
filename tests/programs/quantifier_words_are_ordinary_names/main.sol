@@ -1,9 +1,5 @@
 module programs.quantifier_words_are_ordinary_names
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 record Tally { count: Int64, sum: Int64, all: Bool, any: Bool, in: Text }
 
 enum Mode {

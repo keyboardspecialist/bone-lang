@@ -1,9 +1,5 @@
 module programs.prelude_functions_on_each_type
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 record Point { x: Int64, y: Int64 }
 
 enum Color {

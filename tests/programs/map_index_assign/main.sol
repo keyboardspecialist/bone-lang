@@ -1,13 +1,5 @@
 module programs.map_index_assign
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
-capability Configuration {
-    function read(key: Text) -> Option<Text> effects { configuration.read<Self> }
-}
-
 record Item { count: Int64, tags: List<Text> }
 
 function setting(configuration: borrow capability Configuration, key: Text) -> Text

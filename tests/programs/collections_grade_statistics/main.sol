@@ -1,13 +1,5 @@
 module programs.collections_grade_statistics
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
-capability Configuration {
-    function read(key: Text) -> Option<Text> effects { configuration.read<Self> }
-}
-
 record Stats { lowest: Int64, highest: Int64, mean: Int64, passed: Int64 }
 
 function statistics(scores: List<Int64>, pass_mark: Int64) -> Stats

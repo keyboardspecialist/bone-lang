@@ -1,9 +1,5 @@
 module programs.map_get_remove_length_keys
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 function show(m: Map<Text, Int64>) -> Text effects { pure } {
     var out = "["
     for (key, value) in m {

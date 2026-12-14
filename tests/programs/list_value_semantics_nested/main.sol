@@ -3,10 +3,6 @@ module programs.list_value_semantics_nested
 // Lists of lists and records holding lists: an element taken out, put back,
 // or shared between two positions is a separate value each time.
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 record Board { cells: List<List<Int64>>, name: Text }
 
 function show(xs: List<Int64>) -> Text effects { pure } {

@@ -1,13 +1,5 @@
 module programs.capability_host_text_values
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
-capability Configuration {
-    function read(key: Text) -> Option<Text> effects { configuration.read<Self> }
-}
-
 function emit(console: borrow capability Console, value: Option<Text>) -> Bool
 effects { console.write<console> } {
     if value == Option.none { return false }

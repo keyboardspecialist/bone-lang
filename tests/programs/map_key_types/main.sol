@@ -1,9 +1,5 @@
 module programs.map_key_types
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 record Point { x: Int64, y: Int64 }
 
 enum Suit {

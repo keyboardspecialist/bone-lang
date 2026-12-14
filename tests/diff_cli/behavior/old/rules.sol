@@ -12,10 +12,6 @@ public record Shelf {
     taken: Int64,
 }
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 /// The comparison moves from `>` to `>=`: 40 changes sides.
 public function overtime(hours: Int64) -> Int64 effects { pure } {
     if hours > 40 {

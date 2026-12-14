@@ -37,10 +37,6 @@ public function launch(units: Int64, mode: Int64) -> Int64 effects { fails<Quota
     return try pricing(units) recover { exceeded(by) => 0 - by }
 }
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 @entry
 public function main(console: capability Console, units: Int64, mode: Int64) -> Int64
 effects { console.write<console>, fails<QuotaError> } {

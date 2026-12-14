@@ -2,6 +2,13 @@
   "program": ".",
   "runs": [
     {
+      "name": "own_console",
+      "program": "own_console.sol",
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: application error [SOL-RUN-003] prelude_own_declarations_win/own_console.sol: entrypoint host operation 'write' is not allowed\n"
+    },
+    {
       "name": "own_generic_length",
       "program": "own_generic_length.sol",
       "args": ["37"],

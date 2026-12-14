@@ -1,9 +1,5 @@
 module programs.index_places
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 record Item { name: Text, count: Int64 }
 record Order { id: Int64, items: List<Item> }
 

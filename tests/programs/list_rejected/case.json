@@ -6,14 +6,14 @@
       "program": "capability_element.sol",
       "status": 1,
       "stdout": "",
-      "stderr": "list_rejected/capability_element.sol:9:20: error[SOL-TYPE-032]: a type argument must be data, but Console is or holds a capability or a function\n"
+      "stderr": "list_rejected/capability_element.sol:5:20: error[SOL-TYPE-032]: a type argument must be data, but Console is or holds a capability or a function\n"
     },
     {
       "name": "capability_element_type",
       "program": "capability_element_type.sol",
       "status": 1,
       "stdout": "",
-      "stderr": "list_rejected/capability_element_type.sol:7:31: error[SOL-TYPE-032]: a type argument must be data, but Console is or holds a capability or a function\n"
+      "stderr": "list_rejected/capability_element_type.sol:3:31: error[SOL-TYPE-032]: a type argument must be data, but Console is or holds a capability or a function\n"
     },
     {
       "name": "function_element",

@@ -41,7 +41,7 @@
       "program": "over_a_capability.sol",
       "status": 1,
       "stdout": "",
-      "stderr": "for_rejected/over_a_capability.sol:9:14: error[SOL-TYPE-037]: a 'for' loop goes through a list, a map or a range 'a .. b', but this value has type Console\n"
+      "stderr": "for_rejected/over_a_capability.sol:5:14: error[SOL-TYPE-037]: a 'for' loop goes through a list, a map or a range 'a .. b', but this value has type Console\n"
     },
     {
       "name": "pair_over_a_list",

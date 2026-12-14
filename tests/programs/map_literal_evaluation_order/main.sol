@@ -1,9 +1,5 @@
 module programs.map_literal_evaluation_order
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 function key_of(console: borrow capability Console, k: Text) -> Text effects { console.write<console> } {
     console.write("key " + k + "\n")
     return k

@@ -80,10 +80,6 @@ public function launch(case_number: Int64, argument: Int64) -> Int64 effects { p
     return overshoot(10, argument)
 }
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 @entry
 public function main(console: capability Console, case_number: Int64, argument: Int64) -> Int64
 effects { console.write<console> } {

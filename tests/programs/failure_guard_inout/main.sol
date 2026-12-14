@@ -102,10 +102,6 @@ public function launch(rule: Int64, amount: Int64) -> Int64 effects { pure } {
     return nested(true, amount)
 }
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 @entry
 public function main(console: capability Console, rule: Int64, amount: Int64) -> Int64
 effects { console.write<console> } {

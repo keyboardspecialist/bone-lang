@@ -1,9 +1,5 @@
 module programs.capability_wrapper
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 capability Logger derives_from sink: capability Console {
     function info(message: Text) -> () effects { console.write<Self> } {
         sink.write("[info] ")

@@ -3,10 +3,6 @@ module programs.list_stack_calculator
 // A postfix calculator over the program arguments, with a list as its stack:
 // `3 4 + 2 *` prints 14.
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 enum CalcError {
     missing_operand(token: Text),
     unknown(token: Text),

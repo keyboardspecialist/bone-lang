@@ -30,10 +30,6 @@ effects { pure }
     return total
 }
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 @entry
 public function main(console: capability Console, a: Int64) -> Int64
 effects { console.write<console> } {

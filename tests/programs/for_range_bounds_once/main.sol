@@ -3,10 +3,6 @@ module programs.for_range_bounds_once
 // The bounds of a range and the list of a for loop are evaluated exactly
 // once, low bound first, before the first iteration.
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 function note(console: borrow capability Console, label: Text, value: Int64) -> Int64
 effects { console.write<console> }
 {

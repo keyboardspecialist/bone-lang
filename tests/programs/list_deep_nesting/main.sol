@@ -3,10 +3,6 @@ module programs.list_deep_nesting
 // Lists of lists of lists, empty inner lists, indexes that are blocks and
 // calls, and a deeply nested literal.
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 function cube_total(cube: List<List<List<Int64>>>) -> Int64 effects { pure } {
     var sum = 0
     for layer in cube {

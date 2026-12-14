@@ -1,9 +1,5 @@
 module programs.value_semantics_moves.moved_from_borrow
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 function finish(console: capability Console) -> () effects { console.write<console> } {
     console.write("done\n")
 }

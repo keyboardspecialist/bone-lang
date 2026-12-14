@@ -11,11 +11,6 @@ ensures { result.x == point.x + dx }
 
 module contracts.main
 
-capability Console {
-    function write(value: Text) -> ()
-    effects { console.write<Self> }
-}
-
 @entry
 public function launch(console: capability Console) -> Int64
 effects { console.write<console> }

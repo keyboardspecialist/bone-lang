@@ -1,9 +1,5 @@
 module programs.list_concat_append
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 record Basket { owner: Text, items: List<Text> }
 
 function show(xs: List<Int64>) -> Text effects { pure } {

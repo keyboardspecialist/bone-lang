@@ -37,10 +37,6 @@ effects { fails<CatalogError> } {
     return try order(code, quantity)
 }
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 @entry
 public function main(console: capability Console, code: Int64, quantity: Int64) -> Int64
 effects { console.write<console>, fails<CatalogError> } {

@@ -36,10 +36,6 @@ public function launch(first: Int64, second: Int64) -> Int64 effects { fails<Mon
     return sum
 }
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 @entry
 public function main(console: capability Console, first: Int64, second: Int64) -> Int64
 effects { console.write<console>, fails<MoneyError> } {

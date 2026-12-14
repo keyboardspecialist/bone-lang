@@ -41,7 +41,7 @@
       "args": ["9223372036854775807", "1"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] text_argument_summary/main.sol:25:13: checked Int64 arithmetic overflow\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] text_argument_summary/main.sol:21:13: checked Int64 arithmetic overflow\n"
     }
   ]
 }

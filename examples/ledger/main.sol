@@ -5,14 +5,6 @@ use ledger.book.parse_entries
 use ledger.book.parse_limit
 use ledger.book.report
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
-capability Configuration {
-    function read(key: Text) -> Option<Text> effects { configuration.read<Self> }
-}
-
 /// What to print for input that is not a ledger.
 function explain(error: LedgerError) -> Text
 effects { pure }

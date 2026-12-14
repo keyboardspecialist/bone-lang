@@ -28,7 +28,7 @@
       "program": "moved_capability.sol",
       "status": 1,
       "stdout": "",
-      "stderr": "value_semantics_moves/moved_capability.sol:16:5: error[SOL-OWNERSHIP-001]: 'console' is used after it was moved\n"
+      "stderr": "value_semantics_moves/moved_capability.sol:12:5: error[SOL-OWNERSHIP-001]: 'console' is used after it was moved\n"
     },
     {
       "name": "function_value_called_twice_and_copied",
@@ -59,7 +59,7 @@
       "program": "moved_from_borrow.sol",
       "status": 1,
       "stdout": "",
-      "stderr": "value_semantics_moves/moved_from_borrow.sol:12:12: error[SOL-OWNERSHIP-004]: a capability or bound operation cannot be moved out of a borrow or inout parameter\n"
+      "stderr": "value_semantics_moves/moved_from_borrow.sol:8:12: error[SOL-OWNERSHIP-004]: a capability or bound operation cannot be moved out of a borrow or inout parameter\n"
     },
     {
       "name": "type_arguments_must_be_data",
@@ -72,28 +72,28 @@
       "program": "bound_called_twice.sol",
       "status": 1,
       "stdout": "",
-      "stderr": "value_semantics_moves/bound_called_twice.sol:14:5: error[SOL-OWNERSHIP-001]: 'write' is used after it was moved\n"
+      "stderr": "value_semantics_moves/bound_called_twice.sol:10:5: error[SOL-OWNERSHIP-001]: 'write' is used after it was moved\n"
     },
     {
       "name": "bound_operation_copied",
       "program": "bound_copied.sol",
       "status": 1,
       "stdout": "",
-      "stderr": "value_semantics_moves/bound_copied.sol:13:5: error[SOL-OWNERSHIP-001]: 'write' is used after it was moved\n"
+      "stderr": "value_semantics_moves/bound_copied.sol:9:5: error[SOL-OWNERSHIP-001]: 'write' is used after it was moved\n"
     },
     {
       "name": "bound_operation_called_in_a_loop",
       "program": "bound_in_loop.sol",
       "status": 1,
       "stdout": "",
-      "stderr": "value_semantics_moves/bound_in_loop.sol:14:9: error[SOL-OWNERSHIP-001]: 'write' is used after it was moved\n"
+      "stderr": "value_semantics_moves/bound_in_loop.sol:10:9: error[SOL-OWNERSHIP-001]: 'write' is used after it was moved\n"
     },
     {
       "name": "capability_used_after_binding_an_operation",
       "program": "capability_after_bound.sol",
       "status": 1,
       "stdout": "",
-      "stderr": "value_semantics_moves/capability_after_bound.sol:13:5: error[SOL-OWNERSHIP-001]: 'console' is used after it was moved\n"
+      "stderr": "value_semantics_moves/capability_after_bound.sol:9:5: error[SOL-OWNERSHIP-001]: 'console' is used after it was moved\n"
     }
   ]
 }

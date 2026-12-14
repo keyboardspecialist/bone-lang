@@ -1,13 +1,5 @@
 module programs.capability_inputs
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
-capability Configuration {
-    function read(key: Text) -> Option<Text> effects { configuration.read<Self> }
-}
-
 function first_or(arguments: borrow List<Text>, fallback: Text) -> Text
 effects { pure } {
     let first = get(arguments, 0)

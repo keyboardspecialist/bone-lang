@@ -24,10 +24,6 @@ public function launch(mode: Int64, depth: Int64) -> Int64 effects { pure } {
     return try dig_carefully(0, depth) recover { bedrock(level) => 0 - level }
 }
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 @entry
 public function main(console: capability Console, mode: Int64, depth: Int64) -> Int64
 effects { console.write<console> } {

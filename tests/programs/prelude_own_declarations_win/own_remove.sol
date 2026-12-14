@@ -11,10 +11,6 @@ public function launch(n: Int64) -> Int64 effects { pure } {
     return remove(m, "a") * 10 + length(m)
 }
 
-capability Console {
-    function write(value: Text) -> () effects { console.write<Self> }
-}
-
 @entry
 public function main(console: capability Console, n: Int64) -> Int64
 effects { console.write<console> } {
