@@ -77,6 +77,7 @@ bool sol_wasm_cli_run_entrypoint(const SolWasmCliProgram *program,
 #include "validated_ir_internal.h"
 
 #include <errno.h>
+#include <limits.h>
 #include <stdlib.h>
 
 struct SolWasmCliProgram {
@@ -420,13 +421,21 @@ static bool host_import(void *context, SolWasmHostCall *call, const int64_t *arg
     HostState *state = import->state;
     const SolIr *ir = state->ir;
     const SolIrCallable *operation = &ir->callables[import->operation];
-    char message[192];
     const SolHostGrant *grant = argument_count == operation->parameters.count + 1
         ? host_grant(state->registry, arguments[0], import->operation) : NULL;
     if (grant == NULL) {
-        (void)snprintf(message, sizeof(message),
-            "capability operation '%s' is not allowed for this root", operation->name);
-        return host_fail(call, SOL_INTERPRETER_UNBOUND_OPERATION, message);
+#define UNBOUND_MESSAGE "capability operation '%s' is not allowed for this root"
+        int length = snprintf(NULL, 0, UNBOUND_MESSAGE, operation->name);
+        char *message = length < 0 ? NULL : malloc((size_t)length + 1);
+        if (message == NULL) {
+            return host_fail(call, SOL_INTERPRETER_UNBOUND_OPERATION,
+                "capability operation is not allowed for this root");
+        }
+        (void)snprintf(message, (size_t)length + 1, UNBOUND_MESSAGE, operation->name);
+#undef UNBOUND_MESSAGE
+        (void)host_fail(call, SOL_INTERPRETER_UNBOUND_OPERATION, message);
+        free(message);
+        return false;
     }
     if (state->host_calls >= state->host_call_limit) {
         return host_fail(call, SOL_INTERPRETER_HOST_CALL_LIMIT, "host call limit exceeded");
@@ -551,8 +560,7 @@ static bool argument_import(void *context, SolWasmHostCall *call, const int64_t 
 
 static bool reject(SolInterpreterResult *result, const char *message) {
     result->diagnostic.code = SOL_INTERPRETER_INVALID_REQUEST;
-    (void)snprintf(result->diagnostic.message, sizeof(result->diagnostic.message),
-        "%s", message);
+    sol_interpreter_diagnostic_message(&result->diagnostic, "%s", message);
     return false;
 }
 
@@ -645,25 +653,21 @@ static bool execute(const SolWasmCliProgram *program, SolWasmHostInstance **inst
         sol_interpreter_diagnostic_locate(ir,
             (SolSpan){outcome.failure_span_start, outcome.failure_span_end},
             &result->diagnostic);
-        (void)snprintf(result->diagnostic.message, sizeof(result->diagnostic.message),
-            "%.*s", (int)(outcome.failure_message_length > 4096
-                ? 4096 : outcome.failure_message_length),
+        sol_interpreter_diagnostic_message(&result->diagnostic, "%.*s",
+            outcome.failure_message_length > INT_MAX
+                ? INT_MAX : (int)outcome.failure_message_length,
             outcome.failure_message == NULL ? "" : outcome.failure_message);
     } else if (outcome.status == SOL_WASM_HOST_OUT_OF_FUEL) {
         /* Fuel counts Wasm instructions, not interpreter steps, and the engine
            does not say where it ran out; the entry stands in for the location. */
         result->diagnostic.code = SOL_INTERPRETER_STEP_LIMIT;
         sol_interpreter_diagnostic_locate(ir, entry_span, &result->diagnostic);
-        (void)snprintf(result->diagnostic.message, sizeof(result->diagnostic.message),
-            "step limit exceeded");
+        sol_interpreter_diagnostic_message(&result->diagnostic, "step limit exceeded");
     } else {
         result->diagnostic.code = SOL_INTERPRETER_INTERNAL_INVARIANT;
         sol_interpreter_diagnostic_locate(ir, entry_span, &result->diagnostic);
-        /* The host's message can be longer than a diagnostic; cut it to fit. */
-        static const char prefix[] = "Wasm backend: ";
-        (void)snprintf(result->diagnostic.message, sizeof(result->diagnostic.message),
-            "%s%.*s", prefix,
-            (int)(sizeof(result->diagnostic.message) - sizeof(prefix)), outcome.error);
+        sol_interpreter_diagnostic_message(&result->diagnostic, "Wasm backend: %s",
+            outcome.error);
     }
     sol_wasm_host_outcome_free(&outcome);
     free(imports);

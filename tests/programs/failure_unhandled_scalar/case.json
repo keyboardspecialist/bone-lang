@@ -149,27 +149,6 @@
       "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_unhandled_scalar/main.sol:61:9: unhandled failure: Option.none\n"
     },
     {
-      "name": "long_text_cut",
-      "args": ["21"],
-      "status": 1,
-      "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_unhandled_scalar/main.sol:63:21: unhandled failure: \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n"
-    },
-    {
-      "name": "long_record_cut",
-      "args": ["22"],
-      "status": 1,
-      "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_unhandled_scalar/main.sol:64:21: unhandled failure: Rejected { code = 1, reason = \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbb\n"
-    },
-    {
-      "name": "long_text_cut_inside_escape",
-      "args": ["23"],
-      "status": 1,
-      "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_unhandled_scalar/main.sol:65:21: unhandled failure: \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\\n"
-    },
-    {
       "name": "record_json",
       "args": ["11"],
       "json": true,

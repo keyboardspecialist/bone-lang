@@ -440,8 +440,11 @@ handling, as a *pending failure* that a failed call leaves behind:
   so the text is compiled from the static error types: one `sol:render:<type>`
   helper per error type and each type nested in one, chosen by the pending
   tag, over a few shared routines that append bytes, text, quoted text and
-  decimal integers to a `Text` of the diagnostic buffer's size. The format is
-  the one in `docs/failure.md`, byte for byte the interpreter's.
+  decimal integers to a `Text`. That `Text` is the last allocation and
+  rendering allocates nothing else, so it grows by allocating past its end
+  and holds the whole message; running out of memory while it grows is the
+  usual `VALUE_LIMIT`. The format is the one in `docs/failure.md`, byte for
+  byte the interpreter's.
 
 The globals are ordinary internal mutable globals, written and read only by
 the module's own code, so the optimizer sees every use; nothing about a
@@ -463,8 +466,9 @@ entry call:
    `sol_failure_message` (`i64`, a `Text` pointer or `0`);
 2. it executes `unreachable`.
 
-The host sees a trap, reads the globals, and reports the failure. The instance
-stays usable: the next entry call resets the heap and the failure globals.
+The host sees a trap, reads the globals, and reports the failure with the whole
+message. The instance stays usable: the next entry call resets the heap and the
+failure globals.
 `sol run --wasm` renders the failure through the same code as `sol run`, so the
 message, location and exit status are identical.
 

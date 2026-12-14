@@ -791,10 +791,8 @@ static void sol_run_host_failure(
     SolInterpreterHostFailure *failure,
     const char *message
 ) {
-    size_t length = strlen(message);
-    if (length > sizeof(failure->bytes)) length = sizeof(failure->bytes);
-    memcpy(failure->bytes, message, length);
-    failure->length = length;
+    failure->bytes = message;
+    failure->length = strlen(message);
 }
 
 static bool sol_run_console_write(

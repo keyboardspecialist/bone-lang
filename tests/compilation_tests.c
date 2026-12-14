@@ -64,7 +64,7 @@ static bool safe_console(void *context, const SolHostValue *arguments,
     ++host->calls;
     if (host->fail_console) {
         static const char message[] = "console unavailable";
-        memcpy(failure->bytes, message, sizeof(message) - 1);
+        failure->bytes = message;
         failure->length = sizeof(message) - 1;
         return false;
     }
@@ -650,16 +650,12 @@ static void test_host_preflight_and_results(void) {
     const char *message = sol_interpreter_host_failure_message(&failure, &length);
     CHECK(length == strlen("host operation failed")
         && memcmp(message, "host operation failed", length) == 0);
-    failure.length = sizeof(failure.bytes) + 1;
-    message = sol_interpreter_host_failure_message(&failure, &length);
-    CHECK(strcmp(message, "host operation returned an invalid failure length") == 0
-        && length == strlen(message));
-    memcpy(failure.bytes, "a\0b", 3);
+    failure.bytes = "a\0b";
     failure.length = 3;
     message = sol_interpreter_host_failure_message(&failure, &length);
     CHECK(strcmp(message, "host operation returned invalid failure text") == 0
         && length == strlen(message));
-    memcpy(failure.bytes, "offline", 7);
+    failure.bytes = "offline";
     failure.length = 7;
     message = sol_interpreter_host_failure_message(&failure, &length);
     CHECK(message == failure.bytes && length == 7);
