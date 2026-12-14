@@ -10,21 +10,24 @@
  *   - a direct call, and a method call whose implementation is known;
  *   - a method call through a type parameter: every implementation of that
  *     trait method;
- *   - a capability operation with a body;
+ *   - a capability operation with a body, and a call through an interface:
+ *     every capability's operation that implements the interface's;
  *   - naming a function as a value;
  *   - a call through a function value: every function named as a value
  *     anywhere in the program.
  * A callable is recursive when it lies on a cycle of that graph. Every
  * callable on a cycle needs a `decreases` measure or the `diverge` effect,
  * unless the cycle recurses only on parts of a parameter: then each call
- * along the cycle passes a strictly smaller value, and values are finite.
+ * along the cycle passes a strictly smaller value, and values are finite. A
+ * wrapper's source is a strict part of the wrapper, so a wrapper's operation
+ * that calls an operation on its source recurses on a part of `Self`.
  */
 
 typedef struct {
     SolIrCallableId from;
     SolIrCallableId to;
     /* The call, when its arguments can be inspected; SOL_IR_NONE for a
-       function named as a value, a call through a value and an operation. */
+       function named as a value and a call through a value. */
     SolIrExpressionId call;
     /* Made by a contract (requires, ensures, fails): a measure does not
        bound it, since a measure is checked on calls from bodies. */
@@ -196,12 +199,21 @@ static void collect(void *context, SolIrExpressionId id) {
         case SOL_IR_CALL_CALLBACK:
             graph->calls_value = true;
             break;
-        case SOL_IR_CALL_CAPABILITY:
-            if (expression->as.call.callable < ir->callable_count
-                && ir->callables[expression->as.call.callable].body != SOL_IR_NONE) {
-                add_edge(graph, expression->as.call.callable, SOL_IR_NONE);
+        case SOL_IR_CALL_CAPABILITY: {
+            /* The operation itself, or through an interface: every
+               capability's operation that implements it. */
+            SolIrCallableId operation = expression->as.call.callable;
+            if (operation >= ir->callable_count) break;
+            if (ir->callables[operation].body != SOL_IR_NONE) add_edge(graph, operation, id);
+            for (SolIrCallableId other = 0; other < ir->callable_count; ++other) {
+                if (ir->callables[other].kind == SOL_IR_CALLABLE_CAPABILITY
+                    && ir->callables[other].requirement == operation
+                    && ir->callables[other].body != SOL_IR_NONE) {
+                    add_edge(graph, other, id);
+                }
             }
             break;
+        }
         case SOL_IR_CALL_METHOD: {
             SolIrCallableId requirement = expression->as.call.callable;
             for (size_t index = 0; index < expression->as.call.evidence.count; ++index) {
@@ -396,8 +408,12 @@ static SolIrExpressionId argument(const SolIr *ir, SolIrExpressionId call,
     const SolIrCallable *callee, size_t input) {
     const SolIrExpression *expression = &ir->expressions[call];
     if (input >= callee->parameters.count) {
-        return expression->as.call.kind == SOL_IR_CALL_METHOD
-            ? expression->as.call.receiver : SOL_IR_NONE;
+        if (expression->as.call.kind == SOL_IR_CALL_METHOD) return expression->as.call.receiver;
+        SolIrExpressionId callee_expression = expression->as.call.callee;
+        return expression->as.call.kind == SOL_IR_CALL_CAPABILITY
+            && callee_expression < ir->expression_count
+            && ir->expressions[callee_expression].kind == SOL_IR_EXPR_BOUND_OPERATION
+            ? ir->expressions[callee_expression].as.operation.receiver : SOL_IR_NONE;
     }
     SolIrSlice operands = expression->as.call.operands;
     for (size_t index = 0; index < operands.count; ++index) {
@@ -494,6 +510,12 @@ static bool structural(const SolIr *ir, const size_t *members, size_t member_cou
                 break;
             }
             mark[local] = 2;
+            /* A wrapper's source is a strict part of the wrapper. */
+            SolIrLocalId source = callable->capability_source;
+            if (local == callable->receiver && source < ir->local_count
+                && !sol_ir_expression_assigns(ir, callable->body, source)) {
+                mark[source] = 1;
+            }
             Parts parts = {.ir = ir, .marks = mark};
             walk(ir, callable->body, find_parts, &parts, 0);
             marks[input_offset[member] + input] = mark;
