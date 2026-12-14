@@ -1453,6 +1453,16 @@ static SolPatternId sol_parser_pattern_depth(
     SolPatternBindingId first_binding = SOL_AST_NONE;
     SolPatternBindingId last_binding = SOL_AST_NONE;
     size_t end = token.span.end;
+    /* A bare name ends a `fails` pattern line when the next line is a guard,
+       although that line begins with a bracket. */
+    if (depth == 0 && sol_parser_at_next_fails_guard(parser, token.span.end)) {
+        return sol_parser_add_pattern(parser, (SolPattern){
+            .kind = bare_binding ? SOL_PATTERN_BINDING : SOL_PATTERN_VARIANT,
+            .span = token.span,
+            .name = token.span,
+            .first_binding = SOL_AST_NONE,
+        });
+    }
     if (sol_parser_match(parser, SOL_TOKEN_LEFT_BRACE)) {
         while (!sol_parser_match(parser, SOL_TOKEN_RIGHT_BRACE)) {
             SolToken field = sol_parser_current(parser);
@@ -2598,7 +2608,8 @@ static bool sol_parser_at_fails_guard(SolParser *parser) {
         SolTokenKind opening = sol_parser_kind(parser);
         bool list = first.kind == SOL_TOKEN_LEFT_PAREN
             || (first.kind == SOL_TOKEN_IDENTIFIER
-                && (opening == SOL_TOKEN_LEFT_PAREN || opening == SOL_TOKEN_LEFT_BRACE));
+                && (opening == SOL_TOKEN_LEFT_PAREN || opening == SOL_TOKEN_LEFT_BRACE)
+                && !sol_parser_at_next_fails_guard(parser, first.span.end));
         size_t depth = 0;
         while (list) {
             SolToken token = sol_parser_current(parser);

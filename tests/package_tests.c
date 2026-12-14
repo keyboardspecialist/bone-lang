@@ -537,13 +537,42 @@ static void test_composite_relocation(void) {
         CHECK(arm->next == SOL_AST_NONE || arm->next >= seed.syntax.match_arm_count);
     }
     CHECK(package.syntax.pattern_count > seed.syntax.pattern_count);
+    size_t relocated_typed_patterns = 0;
     for (size_t index = seed.syntax.pattern_count;
         index < package.syntax.pattern_count; ++index) {
         const SolPattern *pattern = &package.syntax.patterns[index];
         CHECK(pattern->span.start >= package.files[1].aggregate_start);
         CHECK(pattern->first_binding == SOL_AST_NONE
             || pattern->first_binding >= seed.syntax.pattern_binding_count);
+        if (pattern->has_type) {
+            ++relocated_typed_patterns;
+            CHECK(pattern->type_id >= seed.syntax.type_count);
+            CHECK(pattern->type_id < package.syntax.type_count);
+            CHECK(span_text_equal(&package.source, pattern->span, "other: Choice"));
+        }
     }
+    CHECK(relocated_typed_patterns == 1);
+    /* The second file's fails clause: a guard, then an error pattern. */
+    size_t relocated_guards = 0;
+    size_t relocated_pattern_lines = 0;
+    for (size_t index = seed.syntax.contract_condition_count;
+        index < package.syntax.contract_condition_count; ++index) {
+        const SolContractCondition *condition = &package.syntax.contract_conditions[index];
+        CHECK(condition->span.start >= package.files[1].aggregate_start);
+        CHECK(condition->owner_clause >= seed.syntax.contract_clause_count);
+        if (condition->error != SOL_AST_NONE) {
+            ++relocated_guards;
+            CHECK(condition->error >= seed.syntax.expression_count);
+            CHECK(condition->expression >= seed.syntax.expression_count);
+            CHECK(condition->pattern == SOL_AST_NONE);
+        } else if (condition->pattern != SOL_AST_NONE) {
+            ++relocated_pattern_lines;
+            CHECK(condition->pattern >= seed.syntax.pattern_count);
+            CHECK(condition->expression == SOL_AST_NONE);
+        }
+    }
+    CHECK(relocated_guards == 1);
+    CHECK(relocated_pattern_lines == 1);
     CHECK(package.syntax.pattern_binding_count > seed.syntax.pattern_binding_count);
     bool relocated_record_pattern_field = false;
     for (size_t index = seed.syntax.pattern_binding_count;

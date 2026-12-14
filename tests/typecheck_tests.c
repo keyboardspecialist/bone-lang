@@ -1777,6 +1777,272 @@ static void test_contract_expression_types(void) {
     free_compilation(&compilation);
 }
 
+/* Compiles `text` and checks that it has `count` diagnostics with `code`,
+   the first of them over `span` when that is not NULL. */
+static void check_diagnostic(
+    const char *text,
+    const char *code,
+    size_t count,
+    const char *span
+) {
+    TestCompilation compilation;
+    CHECK(compile_source(&compilation, text));
+    size_t found = diagnostic_count(&compilation, code);
+    CHECK(found == count);
+    if (found != count) {
+        fprintf(stderr, "expected %zu %s:\n", count, code);
+        sol_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
+    }
+    if (span != NULL) {
+        for (size_t index = 0; index < compilation.diagnostics.count; ++index) {
+            if (strcmp(compilation.diagnostics.items[index].code, code) != 0) continue;
+            CHECK(span_text_equal(&compilation.source,
+                compilation.diagnostics.items[index].span, span));
+            break;
+        }
+    }
+    free_compilation(&compilation);
+}
+
+static SolDefId find_definition(const TestCompilation *compilation, const char *name) {
+    for (size_t index = 0; index < compilation->hir.definition_count; ++index) {
+        if (span_text_equal(&compilation->source,
+                compilation->hir.definitions[index].name, name)) return index;
+    }
+    return SOL_AST_NONE;
+}
+
+static void test_fails_guard_diagnostics(void) {
+    /* The error of a guard has one of the declared error types. */
+    check_diagnostic(
+        "module undeclared_guard\n"
+        "enum E { a }\n"
+        "enum F { b }\n"
+        "function f(x: Int64) -> Int64 effects { fails<E> }\n"
+        "fails { F.b when x < 0 } { return x }\n",
+        "SOL-FAIL-004", 1, "F.b");
+    /* A function that declares no fails<…> at all gets the same error. */
+    check_diagnostic(
+        "module guard_without_fails\n"
+        "enum E { a }\n"
+        "function f(x: Int64) -> Int64 effects { pure }\n"
+        "fails { E.a when x < 0 } { return x }\n",
+        "SOL-FAIL-004", 1, "E.a");
+    /* Neither the condition nor the error of a guard may fail. */
+    check_diagnostic(
+        "module failing_guard\n"
+        "enum E { a }\n"
+        "function h() -> Bool effects { fails<E> } { return true }\n"
+        "function k() -> E effects { fails<E> } { return E.a }\n"
+        "function f(x: Int64) -> Int64 effects { fails<E> }\n"
+        "fails { E.a when try h(), try k() when x > 0 } { return x }\n",
+        "SOL-FAIL-008", 2, "h()");
+    check_diagnostic(
+        "module failing_guard_error\n"
+        "enum E { a }\n"
+        "function k() -> E effects { fails<E> } { return E.a }\n"
+        "function f(x: Int64) -> Int64 effects { fails<E> }\n"
+        "fails { try k() when x > 0 } { return x }\n",
+        "SOL-FAIL-008", 1, "k()");
+    /* The old form, a variant name with a condition, is a guard whose error
+       is an unresolved name; a type name with a condition is a type name
+       used as a value. */
+    check_diagnostic(
+        "module old_form\n"
+        "enum E { a }\n"
+        "function f(x: Int64) -> Int64 effects { fails<E> }\n"
+        "fails { a when x < 0 } { return x }\n",
+        "SOL-RESOLVE-002", 1, "a");
+    check_diagnostic(
+        "module type_guard\n"
+        "enum E { a }\n"
+        "function f(x: Int64) -> Int64 effects { fails<E> }\n"
+        "fails { E when x < 0 } { return x }\n",
+        "SOL-TYPE-033", 1, "E");
+    check_diagnostic(
+        "module type_value\n"
+        "enum E { a }\n"
+        "function g() -> Int64 { let y = E return 1 }\n",
+        "SOL-TYPE-033", 1, "E");
+    check_diagnostic(
+        "module guard_condition\n"
+        "enum E { a }\n"
+        "function f(x: Int64) -> Int64 effects { fails<E> }\n"
+        "fails { E.a when x } { return x }\n",
+        "SOL-CONTRACT-001", 1, NULL);
+
+    /* A private function without an effects clause gains the error type of
+       its guard, so a caller needs `try`. */
+    static const char inferred[] =
+        "module inferred_guard\n"
+        "enum E { a }\n"
+        "function f(x: Int64) -> Int64\n"
+        "fails { E.a when x < 0 } { return x }\n"
+        "function caller(x: Int64) -> Int64 { return f(x) }\n"
+        "function handled(x: Int64) -> Int64 { return try f(x) recover { a => 0 } }\n";
+    TestCompilation compilation;
+    CHECK(compile_source(&compilation, inferred));
+    CHECK(diagnostic_count(&compilation, "SOL-FAIL-001") == 1);
+    CHECK(compilation.diagnostics.count == 1);
+    if (compilation.diagnostics.count == 1) {
+        CHECK(span_text_equal(&compilation.source,
+            compilation.diagnostics.items[0].span, "f(x)"));
+    }
+    SolDefId function = find_definition(&compilation, "f");
+    SolDefId error = find_definition(&compilation, "E");
+    CHECK(function != SOL_AST_NONE && error != SOL_AST_NONE);
+    if (function != SOL_AST_NONE && function < compilation.types.function_error_count) {
+        const SolType *types = NULL;
+        size_t count = 0;
+        CHECK(sol_type_error_set(&compilation.types,
+            compilation.types.function_errors[function], &types, &count));
+        CHECK(count == 1);
+        if (count == 1 && types != NULL) {
+            CHECK(types[0].kind == SOL_TYPE_NOMINAL && types[0].definition == error);
+        }
+    }
+    free_compilation(&compilation);
+}
+
+static void test_recover_arm_diagnostics(void) {
+    /* An arm naming a type that is both the result and an error type. */
+    check_diagnostic(
+        "module ambiguous\n"
+        "function h(x: Int64) -> Int64 effects { fails<Int64> } { return x }\n"
+        "function f(x: Int64) -> Int64 { return try h(x) recover { Int64 => 0 } }\n"
+        "function g(x: Int64) -> Int64 { return try h(x) recover { v: Int64 => v } }\n",
+        "SOL-FAIL-011", 2, "Int64");
+    /* The success arm takes every result: no guard. */
+    check_diagnostic(
+        "module guarded_success\n"
+        "enum E { a }\n"
+        "function h(x: Int64) -> Int64 effects { fails<E> } { return x }\n"
+        "function f(x: Int64) -> Bool {\n"
+        "    return try h(x) recover { v: Int64 if v > 0 => true, _ => false }\n"
+        "}\n",
+        "SOL-FAIL-012", 1, NULL);
+    /* A second success arm is unreachable. */
+    check_diagnostic(
+        "module second_success\n"
+        "enum E { a }\n"
+        "function h(x: Int64) -> Int64 effects { fails<E> } { return x }\n"
+        "function f(x: Int64) -> Bool {\n"
+        "    return try h(x) recover { v: Int64 => true, Int64 => false, a => false }\n"
+        "}\n",
+        "SOL-MATCH-001", 1, NULL);
+    /* A typed binding completes its type: a later arm for it is unreachable. */
+    check_diagnostic(
+        "module after_binding\n"
+        "enum E { a, b }\n"
+        "function h(x: Int64) -> Int64 effects { fails<E> } { return x }\n"
+        "function f(x: Int64) -> Int64 { return try h(x) recover { e: E => 0, a => 1 } }\n",
+        "SOL-MATCH-001", 1, NULL);
+    /* A guarded typed binding does not. */
+    check_diagnostic(
+        "module guarded_binding\n"
+        "enum E { a, b }\n"
+        "function h(x: Int64) -> Int64 effects { fails<E> } { return x }\n"
+        "function f(x: Int64) -> Int64 {\n"
+        "    return try h(x) recover { e: E if x > 0 => 0, a => 1, b => 2 }\n"
+        "}\n",
+        "SOL-MATCH-001", 0, NULL);
+    /* A typed arm naming neither the result nor an error type. */
+    check_diagnostic(
+        "module foreign_type\n"
+        "enum E { a }\n"
+        "function h(x: Int64) -> Int64 effects { fails<E> } { return x }\n"
+        "function f(x: Int64) -> Int64 { return try h(x) recover { t: Text => 0, a => 1 } }\n",
+        "SOL-FAIL-007", 1, "t: Text");
+    /* With a success arm every arm produces one common type. */
+    check_diagnostic(
+        "module mixed_arms\n"
+        "enum E { a }\n"
+        "function h(x: Int64) -> Int64 effects { fails<E> } { return x }\n"
+        "function f(x: Int64) -> Bool { return try h(x) recover { v: Int64 => true, a => 1 } }\n",
+        "SOL-FAIL-006", 1, NULL);
+    /* Arms that leave do not constrain the common type. */
+    check_diagnostic(
+        "module leaving_arm\n"
+        "enum E { a }\n"
+        "function h(x: Int64) -> Int64 effects { fails<E> } { return x }\n"
+        "function f(x: Int64) -> Bool {\n"
+        "    return try h(x) recover { v: Int64 => v > 0, a => { return false } }\n"
+        "}\n",
+        "SOL-FAIL-006", 0, NULL);
+}
+
+static void test_recover_success_arm_types(void) {
+    static const char text[] =
+        "module success_arms\n"
+        "enum E { a, b }\n"
+        "enum Level { low, high }\n"
+        "function h(x: Int64) -> Int64 effects { fails<E> } { return x }\n"
+        "function u(x: Int64) -> () effects { fails<E> } { return () }\n"
+        "function to_bool(x: Int64) -> Bool {\n"
+        "    return try h(x) recover { v: Int64 => v > 0, a => false, b => true }\n"
+        "}\n"
+        "function to_level(x: Int64) -> Level {\n"
+        "    return try h(x) recover { whole: E => Level.low, Int64 => Level.high }\n"
+        "}\n"
+        "function to_unit(x: Int64) -> () {\n"
+        "    return try u(x) recover { () => (), a => (), b => () }\n"
+        "}\n"
+        "function plain(x: Int64) -> Int64 { return try h(x) recover { other: E => 0 } }\n";
+    TestCompilation compilation;
+    CHECK(compile_source(&compilation, text));
+    if (sol_diagnostics_has_errors(&compilation.diagnostics)) {
+        sol_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
+    }
+    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
+    SolDefId level = find_definition(&compilation, "Level");
+    SolDefId error = find_definition(&compilation, "E");
+    CHECK(level != SOL_AST_NONE && error != SOL_AST_NONE);
+    /* The type of each `try … recover` in the order written. */
+    size_t tries = 0;
+    for (size_t index = 0; index < compilation.syntax.expression_count; ++index) {
+        if (compilation.syntax.expressions[index].kind != SOL_EXPR_TRY) continue;
+        SolType type = compilation.types.expressions[index];
+        if (tries == 0) CHECK(type.kind == SOL_TYPE_BOOL);
+        if (tries == 1) CHECK(type.kind == SOL_TYPE_NOMINAL && type.definition == level);
+        if (tries == 2) CHECK(type.kind == SOL_TYPE_UNIT);
+        /* Without a success arm the value is the call's. */
+        if (tries == 3) CHECK(type.kind == SOL_TYPE_INT64);
+        ++tries;
+    }
+    CHECK(tries == 4);
+    /* pattern_results marks exactly the three success arms. */
+    CHECK(compilation.types.pattern_results != NULL);
+    CHECK(compilation.types.pattern_result_count == compilation.syntax.pattern_count);
+    size_t results = 0;
+    for (size_t index = 0; index < compilation.syntax.pattern_count
+            && index < compilation.types.pattern_result_count; ++index) {
+        SolSpan span = compilation.syntax.patterns[index].span;
+        bool success = span_text_equal(&compilation.source, span, "v: Int64")
+            || span_text_equal(&compilation.source, span, "Int64")
+            || span_text_equal(&compilation.source, span, "()");
+        CHECK(compilation.types.pattern_results[index] == success);
+        results += compilation.types.pattern_results[index] ? 1 : 0;
+    }
+    CHECK(results == 3);
+    /* A success binding has the result type, a typed error binding the
+       error type. */
+    size_t bindings = 0;
+    for (size_t index = 0; index < compilation.hir.local_count; ++index) {
+        SolSpan name = compilation.hir.locals[index].name;
+        SolType type = compilation.types.locals[index];
+        if (span_text_equal(&compilation.source, name, "v")) {
+            CHECK(type.kind == SOL_TYPE_INT64);
+            ++bindings;
+        } else if (span_text_equal(&compilation.source, name, "whole")
+            || span_text_equal(&compilation.source, name, "other")) {
+            CHECK(type.kind == SOL_TYPE_NOMINAL && type.definition == error);
+            ++bindings;
+        }
+    }
+    CHECK(bindings == 3);
+    free_compilation(&compilation);
+}
+
 static void test_traits_bounds_and_method_metadata(void) {
     static const char valid[] =
         "module traits\n"
@@ -2836,6 +3102,9 @@ int main(void) {
     test_edition_removed();
     test_type_qualified_function_removed();
     test_named_argument_order();
+    test_fails_guard_diagnostics();
+    test_recover_arm_diagnostics();
+    test_recover_success_arm_types();
     if (failures != 0) {
         fprintf(stderr, "%d type-checking test failure(s)\n", failures);
         return 1;

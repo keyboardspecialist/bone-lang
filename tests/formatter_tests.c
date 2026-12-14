@@ -465,8 +465,8 @@ static void test_failure_effect_formatting(void) {
     static const char source[] =
         "module failing\nenum E{a(n:Int64),b}\n"
         "function f(x:inout Int64,y:Int64)->Int64 effects{fails<E>,fails<Int64>}\n"
-        "requires{y>0}\nfails{\na(n)when y>5\nb\nInt64 when y==3\n}\n{\n"
-        "if y>5{fail E.a(y)}\nif y==3{fail 3}\nx+=y\nreturn x\n}\n"
+        "requires{y>0}\nfails{\nE.a(y)when y>5\nb\n3 when y==3\nInt64\n}\n{\n"
+        "if y==4{fail E.b}\nif y==2{fail 2}\nx+=y\nreturn x\n}\n"
         "function g(y:Int64)->Int64 effects{fails<Int64>}{\nvar x=0\n"
         "let v=try f(x,y)recover{\na(n)=>n\nb=>{return 0}\n}\n"
         "return v+try f(x,y)recover{a(n)if n>2=>1,E=>2}\n}\n";
@@ -476,13 +476,14 @@ static void test_failure_effect_formatting(void) {
         "function f(x: inout Int64, y: Int64) -> Int64 effects { fails<E>, fails<Int64> }\n"
         "requires { y > 0 }\n"
         "fails {\n"
-        "    a(n) when y > 5\n"
+        "    E.a(y) when y > 5\n"
         "    b\n"
-        "    Int64 when y == 3\n"
+        "    3 when y == 3\n"
+        "    Int64\n"
         "}\n"
         "{\n"
-        "    if y > 5 { fail E.a(y) }\n"
-        "    if y == 3 { fail 3 }\n"
+        "    if y == 4 { fail E.b }\n"
+        "    if y == 2 { fail 2 }\n"
         "    x += y\n"
         "    return x\n"
         "}\n"
@@ -735,7 +736,7 @@ static void test_trailing_comma_leaves_clause_commas_and_groups(void) {
         "    x < 9,\n"
         "}\n"
         "ensures { result > 0, }\n"
-        "fails { Int64 when x == 3,\n"
+        "fails { 3 when x == 3,\n"
         "}\n"
         "{\n"
         "    let grouped = (\n"
@@ -752,6 +753,55 @@ static void test_trailing_comma_leaves_clause_commas_and_groups(void) {
         "    }\n"
         "}\n";
     check_formats_to(source, source);
+}
+
+static void test_guard_and_typed_arm_formatting(void) {
+    static const char source[] =
+        "module guards\nenum E{a(n:Int64),b}\nrecord R{code:Int64}\n"
+        "function f(x:Int64,y:Int64)->Int64 effects{fails<E>,fails<(Int64,Int64)>,fails<R>}\n"
+        "fails{\nb\nE.a(0-x)when x<0\n(x,y)when x>y\nR{code=x}when x==7\n"
+        "(E.b)when y==0,a(_)\n}\n{\nreturn x\n}\n"
+        "function u(x:Int64)->() effects{fails<E>}{return ()}\n"
+        "function g(x:Int64)->Bool{\n"
+        "let first=try f(x,1)recover{\nwhole:E=>false\nv:Int64=>v>0\n"
+        "pair:(Int64,Int64)=>true\n_:R=>false\n}\n"
+        "let second=try u(x)recover{()=>true,a(n)=>n>0,b=>false}\n"
+        "let third=try u(x)recover{\nnothing:()=>true\nother:E=>false\n}\n"
+        "return first&&second&&third\n}\n";
+    static const char expected[] =
+        "module guards\n"
+        "enum E { a(n: Int64), b }\n"
+        "record R { code: Int64 }\n"
+        "function f(x: Int64, y: Int64) -> Int64 "
+        "effects { fails<E>, fails<(Int64, Int64)>, fails<R> }\n"
+        "fails {\n"
+        "    b\n"
+        "    E.a(0 - x) when x < 0\n"
+        "    (x, y) when x > y\n"
+        "    R { code = x } when x == 7\n"
+        "    (E.b) when y == 0, a(_)\n"
+        "}\n"
+        "{\n"
+        "    return x\n"
+        "}\n"
+        "function u(x: Int64) -> () effects { fails<E> } { return () }\n"
+        "function g(x: Int64) -> Bool {\n"
+        "    let first = try f(x, 1) recover {\n"
+        "        whole: E => false\n"
+        "        v: Int64 => v > 0\n"
+        "        pair: (Int64, Int64) => true\n"
+        "        _: R => false\n"
+        "    }\n"
+        "    let second = try u(x) recover { () => true, a(n) => n > 0, b => false }\n"
+        "    let third = try u(x) recover {\n"
+        "        nothing: () => true\n"
+        "        other: E => false\n"
+        "    }\n"
+        "    return first && second && third\n"
+        "}\n";
+    check_formats_to(source, expected);
+    /* The canonical form is its own format. */
+    check_formats_to(expected, expected);
 }
 
 static void test_trailing_comma_precedes_comments(void) {
@@ -827,6 +877,7 @@ int main(void) {
     test_trailing_comma_leaves_clause_commas_and_groups();
     test_trailing_comma_precedes_comments();
     test_trailing_comma_on_unparsed_source_is_untouched();
+    test_guard_and_typed_arm_formatting();
 
     if (failures != 0) {
         fprintf(stderr, "%d formatter test(s) failed\n", failures);

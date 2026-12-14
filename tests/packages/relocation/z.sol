@@ -7,8 +7,8 @@ capability Read { function read() -> Int64 effects { service.read<Self> } }
 function identity<T>(value: T) -> T { return value }
 function tuple_type(value: (Int64, Bool,)) -> (Int64, Bool) { return value }
 function chosen(choice: Choice) -> Int64 effects { fails<Choice> }
-    fails { no when choice == Choice.no, yes(Pair { left = item }) } {
-    return match choice { yes(Pair { left = item }) => item no => { fail choice } }
+    fails { Choice.no when choice == Choice.no, yes(Pair { left = item }) } {
+    return match choice { yes(Pair { left = item }) if item > 0 => item _ => { fail choice } }
 }
 function composite(value: Option<Int64>, choice: Choice, source: capability Read,
     provider: capability Read) -> Option<Int64>
@@ -20,7 +20,7 @@ function composite(value: Option<Int64>, choice: Choice, source: capability Read
     } else { 0 }
     let handled = handle service.read<source> with provider { source.read() }
     let propagated = try chosen(choice) recover {
-        yes(Pair { left = item }) if item > 0 => item no => 0
+        yes(Pair { left = item }) if item > 0 => item other: Choice => 0
     }
     let tuple = (local, selected,)
     let projection = tuple.0

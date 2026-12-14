@@ -256,16 +256,21 @@ static void check_ast_links(const SolSyntaxTree *tree) {
     for (size_t index = 0; index < tree->contract_condition_count; ++index) {
         const SolContractCondition *condition = &tree->contract_conditions[index];
         CHECK(condition->owner_clause < tree->contract_clause_count);
-        /* A `fails` line is an error pattern with an optional condition;
-           every other condition is an expression without a pattern. */
+        /* A `fails` line is either a guard (an error expression and a
+           condition, no pattern) or an error pattern (no error, no
+           condition); every other condition is an expression alone. */
         bool line = condition->owner_clause < tree->contract_clause_count
             && tree->contract_clauses[condition->owner_clause].kind == SOL_CONTRACT_FAILS;
-        if (line) {
+        if (line && condition->pattern == SOL_AST_NONE) {
+            CHECK(condition->error < tree->expression_count);
+            CHECK(condition->expression < tree->expression_count);
+        } else if (line) {
             CHECK(condition->pattern < tree->pattern_count);
-            CHECK(condition->expression == SOL_AST_NONE
-                || condition->expression < tree->expression_count);
+            CHECK(condition->error == SOL_AST_NONE);
+            CHECK(condition->expression == SOL_AST_NONE);
         } else {
             CHECK(condition->pattern == SOL_AST_NONE);
+            CHECK(condition->error == SOL_AST_NONE);
             CHECK(condition->expression < tree->expression_count);
         }
         CHECK(tree->contract_conditions[index].next == SOL_AST_NONE
@@ -761,25 +766,33 @@ static void test_structured_contract_syntax(void) {
         CHECK(tree.contract_clauses[4].owner == 1);
         CHECK(tree.contract_clauses[4].next == SOL_AST_NONE);
         CHECK(tree.contract_clauses[4].first_condition == 6);
-        /* Only the lines of the `fails` clause have an error pattern, and
-           only they may lack a condition. */
+        /* Only the lines of the `fails` clause have an error or an error
+           pattern, and only a pattern line lacks a condition. */
         for (size_t index = 0; index < 6; ++index) {
             CHECK(tree.contract_conditions[index].pattern == SOL_AST_NONE);
+            CHECK(tree.contract_conditions[index].error == SOL_AST_NONE);
             CHECK(tree.contract_conditions[index].expression != SOL_AST_NONE);
         }
-        const SolContractCondition *conditioned = &tree.contract_conditions[6];
+        const SolContractCondition *guard = &tree.contract_conditions[6];
         const SolContractCondition *bare = &tree.contract_conditions[7];
-        CHECK(conditioned->owner_clause == 4 && conditioned->next == 7);
-        CHECK(conditioned->pattern < tree.pattern_count);
-        CHECK(conditioned->expression != SOL_AST_NONE);
-        CHECK(span_text_equal(&source, conditioned->span, "true when value > 9"));
+        CHECK(guard->owner_clause == 4 && guard->next == 7);
+        CHECK(guard->pattern == SOL_AST_NONE);
+        CHECK(guard->error < tree.expression_count);
+        CHECK(guard->expression < tree.expression_count);
+        CHECK(span_text_equal(&source, guard->span, "true when value > 9"));
+        if (guard->error < tree.expression_count
+            && guard->expression < tree.expression_count) {
+            CHECK(tree.expressions[guard->error].kind == SOL_EXPR_BOOL);
+            CHECK(span_text_equal(&source, tree.expressions[guard->error].span, "true"));
+            CHECK(span_text_equal(&source, tree.expressions[guard->expression].span,
+                "value > 9"));
+        }
         CHECK(bare->owner_clause == 4 && bare->next == SOL_AST_NONE);
         CHECK(bare->pattern < tree.pattern_count);
+        CHECK(bare->error == SOL_AST_NONE);
         CHECK(bare->expression == SOL_AST_NONE);
         CHECK(span_text_equal(&source, bare->span, "Bool"));
-        if (conditioned->pattern < tree.pattern_count && bare->pattern < tree.pattern_count) {
-            CHECK(tree.patterns[conditioned->pattern].kind == SOL_PATTERN_BOOL);
-            CHECK(span_text_equal(&source, tree.patterns[conditioned->pattern].span, "true"));
+        if (bare->pattern < tree.pattern_count) {
             CHECK(span_text_equal(&source, tree.patterns[bare->pattern].span, "Bool"));
         }
     }
@@ -2495,9 +2508,9 @@ static void test_failure_effect_syntax(void) {
         "requires { y > 0 }\n"
         "ensures { result == x }\n"
         "fails {\n"
-        "    a(n) when y > 5\n"
-        "    b\n"
-        "    Int64 when y == 3, _ when false\n"
+        "    E.a(y) when y > 5\n"
+        "    a(n)\n"
+        "    3 when y == 3, _\n"
         "}\n"
         "{\n"
         "    if y > 5 { fail E.a(y) }\n"
@@ -2531,7 +2544,7 @@ static void test_failure_effect_syntax(void) {
     CHECK(keywords[1] == 3);
     CHECK(keywords[2] == 2);
     CHECK(keywords[3] == 4);
-    CHECK(keywords[4] == 3);
+    CHECK(keywords[4] == 2);
     CHECK(strcmp(sol_token_kind_name(SOL_TOKEN_FAIL), "fail") == 0);
     CHECK(strcmp(sol_token_kind_name(SOL_TOKEN_TRY), "try") == 0);
     CHECK(strcmp(sol_token_kind_name(SOL_TOKEN_RECOVER), "recover") == 0);
@@ -2597,27 +2610,55 @@ static void test_failure_effect_syntax(void) {
         CHECK(tree.contract_clauses[1].kind == SOL_CONTRACT_ENSURES);
         CHECK(tree.contract_clauses[2].kind == SOL_CONTRACT_FAILS);
         CHECK(tree.contract_clauses[2].first_condition == 2);
+        /* Guards and error patterns alternate: a guard has an error and a
+           condition, a pattern line only its pattern. */
         static const char *const lines[4] = {
-            "a(n) when y > 5", "b", "Int64 when y == 3", "_ when false",
+            "E.a(y) when y > 5", "a(n)", "3 when y == 3", "_",
         };
-        static const char *const patterns[4] = {"a(n)", "b", "Int64", "_"};
+        static const char *const errors[4] = {"E.a(y)", NULL, "3", NULL};
+        static const char *const conditions[4] = {"y > 5", NULL, "y == 3", NULL};
+        static const char *const patterns[4] = {NULL, "a(n)", NULL, "_"};
         for (size_t line = 0; line < 4; ++line) {
             const SolContractCondition *condition = &tree.contract_conditions[2 + line];
             CHECK(condition->owner_clause == 2);
             CHECK(condition->next == (line == 3 ? SOL_AST_NONE : 3 + line));
             CHECK(span_text_equal(&source, condition->span, lines[line]));
-            CHECK((condition->expression == SOL_AST_NONE) == (line == 1));
-            CHECK(condition->pattern < tree.pattern_count);
-            if (condition->pattern < tree.pattern_count) {
-                CHECK(span_text_equal(&source,
-                    tree.patterns[condition->pattern].span, patterns[line]));
+            if (errors[line] != NULL) {
+                CHECK(condition->pattern == SOL_AST_NONE);
+                CHECK(condition->error < tree.expression_count);
+                CHECK(condition->expression < tree.expression_count);
+                if (condition->error < tree.expression_count
+                    && condition->expression < tree.expression_count) {
+                    CHECK(span_text_equal(&source,
+                        tree.expressions[condition->error].span, errors[line]));
+                    CHECK(span_text_equal(&source,
+                        tree.expressions[condition->expression].span, conditions[line]));
+                }
+            } else {
+                CHECK(condition->error == SOL_AST_NONE);
+                CHECK(condition->expression == SOL_AST_NONE);
+                CHECK(condition->pattern < tree.pattern_count);
+                if (condition->pattern < tree.pattern_count) {
+                    CHECK(span_text_equal(&source,
+                        tree.patterns[condition->pattern].span, patterns[line]));
+                }
             }
         }
-        const SolPattern *payload = &tree.patterns[tree.contract_conditions[2].pattern];
-        CHECK(payload->kind == SOL_PATTERN_VARIANT);
-        CHECK(payload->first_binding != SOL_AST_NONE);
-        CHECK(tree.patterns[tree.contract_conditions[5].pattern].kind
-            == SOL_PATTERN_WILDCARD);
+        if (tree.contract_conditions[2].error < tree.expression_count) {
+            CHECK(tree.expressions[tree.contract_conditions[2].error].kind
+                == SOL_EXPR_CALL);
+        }
+        if (tree.contract_conditions[3].pattern < tree.pattern_count) {
+            const SolPattern *payload
+                = &tree.patterns[tree.contract_conditions[3].pattern];
+            CHECK(payload->kind == SOL_PATTERN_VARIANT);
+            CHECK(payload->first_binding != SOL_AST_NONE);
+            CHECK(!payload->has_type);
+        }
+        if (tree.contract_conditions[5].pattern < tree.pattern_count) {
+            CHECK(tree.patterns[tree.contract_conditions[5].pattern].kind
+                == SOL_PATTERN_WILDCARD);
+        }
     }
 
     size_t fail_statements = 0;
@@ -2718,24 +2759,57 @@ static void test_failure_effect_syntax(void) {
         break;
     }
     if (tree.contract_condition_count == 6) {
-        /* A line without its pattern, a pattern that starts elsewhere than
-           its line, and a pattern on an ensures condition. */
-        SolPatternId pattern = tree.contract_conditions[2].pattern;
-        tree.contract_conditions[2].pattern = SOL_AST_NONE;
+        SolContractCondition *guard = &tree.contract_conditions[2];
+        SolContractCondition *line = &tree.contract_conditions[3];
+        SolContractCondition *ensures = &tree.contract_conditions[1];
+        SolExprId error = guard->error;
+        SolExprId condition = guard->expression;
+        SolPatternId pattern = line->pattern;
+        /* A guard with a pattern, without its condition, with an error out
+           of range, and with its error after its condition. */
+        guard->pattern = tree.contract_conditions[5].pattern;
         CHECK(!sol_syntax_contracts_validate(&source, &tree));
-        tree.contract_conditions[2].pattern = tree.pattern_count;
+        guard->pattern = SOL_AST_NONE;
+        guard->expression = SOL_AST_NONE;
         CHECK(!sol_syntax_contracts_validate(&source, &tree));
-        tree.contract_conditions[2].pattern = tree.contract_conditions[3].pattern;
+        guard->expression = condition;
+        guard->error = tree.expression_count;
         CHECK(!sol_syntax_contracts_validate(&source, &tree));
-        tree.contract_conditions[2].pattern = pattern;
-        tree.contract_conditions[1].pattern = pattern;
+        guard->error = condition;
+        guard->expression = error;
         CHECK(!sol_syntax_contracts_validate(&source, &tree));
-        tree.contract_conditions[1].pattern = SOL_AST_NONE;
-        /* Only a `fails` line may go without a condition. */
-        SolExprId predicate = tree.contract_conditions[1].expression;
-        tree.contract_conditions[1].expression = SOL_AST_NONE;
+        guard->error = error;
+        guard->expression = condition;
+        CHECK(sol_syntax_contracts_validate(&source, &tree));
+        /* A pattern line without its pattern, with a pattern out of range or
+           one that starts elsewhere than its line, with a condition, and
+           with an error. */
+        line->pattern = SOL_AST_NONE;
         CHECK(!sol_syntax_contracts_validate(&source, &tree));
-        tree.contract_conditions[1].expression = predicate;
+        line->pattern = tree.pattern_count;
+        CHECK(!sol_syntax_contracts_validate(&source, &tree));
+        line->pattern = tree.contract_conditions[5].pattern;
+        CHECK(!sol_syntax_contracts_validate(&source, &tree));
+        line->pattern = pattern;
+        line->expression = condition;
+        CHECK(!sol_syntax_contracts_validate(&source, &tree));
+        line->expression = SOL_AST_NONE;
+        line->error = error;
+        CHECK(!sol_syntax_contracts_validate(&source, &tree));
+        line->error = SOL_AST_NONE;
+        CHECK(sol_syntax_contracts_validate(&source, &tree));
+        /* An ensures condition with a pattern or an error. */
+        ensures->pattern = pattern;
+        CHECK(!sol_syntax_contracts_validate(&source, &tree));
+        ensures->pattern = SOL_AST_NONE;
+        ensures->error = error;
+        CHECK(!sol_syntax_contracts_validate(&source, &tree));
+        ensures->error = SOL_AST_NONE;
+        /* Only a `fails` pattern line goes without a condition. */
+        SolExprId predicate = ensures->expression;
+        ensures->expression = SOL_AST_NONE;
+        CHECK(!sol_syntax_contracts_validate(&source, &tree));
+        ensures->expression = predicate;
         tree.contract_clauses[2].kind = (SolContractClauseKind)(SOL_CONTRACT_FAILS + 1);
         CHECK(!sol_syntax_contracts_validate(&source, &tree));
         tree.contract_clauses[2].kind = SOL_CONTRACT_FAILS;
@@ -2746,6 +2820,291 @@ static void test_failure_effect_syntax(void) {
     sol_diagnostics_free(&diagnostics);
     sol_tokens_free(&tokens);
     sol_source_free(&source);
+}
+
+/* Finds the `fails` clause of the only function that has one. */
+static SolContractClauseId find_fails_clause(const SolSyntaxTree *tree) {
+    for (size_t index = 0; index < tree->contract_clause_count; ++index) {
+        if (tree->contract_clauses[index].kind == SOL_CONTRACT_FAILS) return index;
+    }
+    return SOL_AST_NONE;
+}
+
+static void test_fails_guard_lines(void) {
+    static const char source_text[] =
+        "module guards\n"
+        "enum E { a(n: Int64), b }\n"
+        "record R { code: Int64 }\n"
+        "function f(x: Int64, y: Int64) -> Int64\n"
+        "effects { fails<E>, fails<(Int64, Int64)>, fails<Int64>, fails<R> }\n"
+        "fails {\n"
+        "    b\n"
+        "    -1 when x < 0\n"
+        "    (x, y) when x > y\n"
+        "    -2 when x == 1\n"
+        "    R { code = x } when x == 7\n"
+        "    (E.b) when y == 0\n"
+        "    a(_)\n"
+        "    E.a(x) when y > 1, _\n"
+        "}\n"
+        "{ return x }\n";
+    /* Per line: its text, the error and condition of a guard, or the
+       pattern of a pattern line. */
+    static const struct {
+        const char *line;
+        const char *error;
+        const char *condition;
+        const char *pattern;
+    } expected[] = {
+        {"b", NULL, NULL, "b"},
+        {"-1 when x < 0", "-1", "x < 0", NULL},
+        {"(x, y) when x > y", "(x, y)", "x > y", NULL},
+        {"-2 when x == 1", "-2", "x == 1", NULL},
+        {"R { code = x } when x == 7", "R { code = x }", "x == 7", NULL},
+        /* Parentheses group the error; the expression is what they hold. */
+        {"(E.b) when y == 0", "E.b", "y == 0", NULL},
+        {"a(_)", NULL, NULL, "a(_)"},
+        {"E.a(x) when y > 1", "E.a(x)", "y > 1", NULL},
+        {"_", NULL, NULL, "_"},
+    };
+    static const size_t expected_count = sizeof expected / sizeof expected[0];
+    SolSource source;
+    SolTokens tokens;
+    SolDiagnostics diagnostics;
+    SolSyntaxTree tree;
+    CHECK(sol_source_from_text(&source, "guards.sol", source_text));
+    sol_tokens_init(&tokens);
+    sol_diagnostics_init(&diagnostics);
+    sol_syntax_tree_init(&tree);
+    CHECK(sol_lex(&source, &tokens, &diagnostics));
+    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
+    if (sol_diagnostics_has_errors(&diagnostics)) {
+        sol_diagnostics_render_human(stderr, &source, &diagnostics);
+    }
+    CHECK(!sol_diagnostics_has_errors(&diagnostics));
+    check_ast_links(&tree);
+    CHECK(sol_syntax_contracts_validate(&source, &tree));
+    SolContractClauseId clause = find_fails_clause(&tree);
+    CHECK(clause != SOL_AST_NONE);
+    size_t line = 0;
+    SolContractConditionId first_guard = SOL_AST_NONE;
+    SolContractConditionId first_pattern = SOL_AST_NONE;
+    for (SolContractConditionId condition_id = clause == SOL_AST_NONE
+            ? SOL_AST_NONE : tree.contract_clauses[clause].first_condition;
+        condition_id != SOL_AST_NONE && condition_id < tree.contract_condition_count
+            && line < expected_count;
+        condition_id = tree.contract_conditions[condition_id].next, ++line) {
+        const SolContractCondition *condition = &tree.contract_conditions[condition_id];
+        CHECK(span_text_equal(&source, condition->span, expected[line].line));
+        if (expected[line].error != NULL) {
+            if (first_guard == SOL_AST_NONE) first_guard = condition_id;
+            CHECK(condition->pattern == SOL_AST_NONE);
+            CHECK(condition->error < tree.expression_count);
+            CHECK(condition->expression < tree.expression_count);
+            if (condition->error < tree.expression_count
+                && condition->expression < tree.expression_count) {
+                CHECK(span_text_equal(&source,
+                    tree.expressions[condition->error].span, expected[line].error));
+                CHECK(span_text_equal(&source,
+                    tree.expressions[condition->expression].span,
+                    expected[line].condition));
+                CHECK(condition->span.start <= tree.expressions[condition->error].span.start);
+                CHECK(condition->span.end
+                    == tree.expressions[condition->expression].span.end);
+            }
+        } else {
+            if (first_pattern == SOL_AST_NONE) first_pattern = condition_id;
+            CHECK(condition->error == SOL_AST_NONE);
+            CHECK(condition->expression == SOL_AST_NONE);
+            CHECK(condition->pattern < tree.pattern_count);
+            if (condition->pattern < tree.pattern_count) {
+                CHECK(span_text_equal(&source,
+                    tree.patterns[condition->pattern].span, expected[line].pattern));
+                CHECK(!tree.patterns[condition->pattern].has_type);
+            }
+        }
+    }
+    CHECK(line == expected_count);
+    /* The kinds of the errors: a tuple, a record literal, a variant call. */
+    for (SolContractConditionId condition_id = first_guard;
+        condition_id != SOL_AST_NONE && condition_id < tree.contract_condition_count;
+        condition_id = tree.contract_conditions[condition_id].next) {
+        SolExprId error = tree.contract_conditions[condition_id].error;
+        if (error >= tree.expression_count) continue;
+        if (span_text_equal(&source, tree.expressions[error].span, "(x, y)")) {
+            CHECK(tree.expressions[error].kind == SOL_EXPR_TUPLE);
+        } else if (span_text_equal(&source, tree.expressions[error].span, "R { code = x }")) {
+            CHECK(tree.expressions[error].kind == SOL_EXPR_RECORD);
+        } else if (span_text_equal(&source, tree.expressions[error].span, "E.a(x)")) {
+            CHECK(tree.expressions[error].kind == SOL_EXPR_CALL);
+        }
+    }
+    /* A typed pattern belongs to recover arms only, never to a fails line. */
+    if (first_pattern != SOL_AST_NONE && first_guard != SOL_AST_NONE) {
+        SolPattern *pattern = &tree.patterns[tree.contract_conditions[first_pattern].pattern];
+        CHECK(tree.parameter_count >= 1);
+        pattern->has_type = true;
+        pattern->type_id = tree.parameters[0].type_id;
+        CHECK(!sol_syntax_contracts_validate(&source, &tree));
+        pattern->has_type = false;
+        pattern->type_id = 0;
+        /* A guard without its error is a pattern line without a pattern. */
+        SolContractCondition *guard = &tree.contract_conditions[first_guard];
+        SolExprId error = guard->error;
+        guard->error = SOL_AST_NONE;
+        CHECK(!sol_syntax_contracts_validate(&source, &tree));
+        guard->error = error;
+        CHECK(sol_syntax_contracts_validate(&source, &tree));
+    }
+    sol_syntax_tree_free(&tree);
+    sol_diagnostics_free(&diagnostics);
+    sol_tokens_free(&tokens);
+    sol_source_free(&source);
+}
+
+/* The arm of the only `try … recover` whose pattern starts with `text`. */
+static const SolMatchArm *find_recover_arm(
+    const SolSource *source,
+    const SolSyntaxTree *tree,
+    const char *text
+) {
+    for (size_t index = 0; index < tree->expression_count; ++index) {
+        const SolExpr *expression = &tree->expressions[index];
+        if (expression->kind != SOL_EXPR_TRY) continue;
+        for (SolMatchArmId arm = expression->as.try_expr.first_arm;
+            arm != SOL_AST_NONE && arm < tree->match_arm_count;
+            arm = tree->match_arms[arm].next) {
+            const SolPattern *pattern = &tree->patterns[tree->match_arms[arm].pattern];
+            if (span_text_equal(source, pattern->span, text)) return &tree->match_arms[arm];
+        }
+    }
+    return NULL;
+}
+
+static void test_recover_typed_patterns(void) {
+    static const char source_text[] =
+        "module typed\n"
+        "enum E { a(n: Int64), b }\n"
+        "function g(x: Int64) -> Int64 effects { fails<E>, fails<Text> } { return x }\n"
+        "function f(x: Int64) -> Int64 {\n"
+        "    let first = try g(x) recover {\n"
+        "        whole: E => 1\n"
+        "        _: Text => 2\n"
+        "        () => 3\n"
+        "        pair: (Int64, Text) => 4\n"
+        "        missing: Option<Int64> => 5\n"
+        "        b => 6\n"
+        "        a(n) => n\n"
+        "    }\n"
+        "    return match x { value => value }\n"
+        "}\n";
+    /* Per typed arm: its pattern, kind, name and written type. */
+    static const struct {
+        const char *pattern;
+        SolPatternKind kind;
+        const char *name;
+        const char *type;
+    } expected[] = {
+        {"whole: E", SOL_PATTERN_BINDING, "whole", "E"},
+        {"_: Text", SOL_PATTERN_BINDING, "_", "Text"},
+        {"()", SOL_PATTERN_WILDCARD, NULL, "()"},
+        {"pair: (Int64, Text)", SOL_PATTERN_BINDING, "pair", "(Int64, Text)"},
+        {"missing: Option<Int64>", SOL_PATTERN_BINDING, "missing", "Option<Int64>"},
+    };
+    SolSource source;
+    SolTokens tokens;
+    SolDiagnostics diagnostics;
+    SolSyntaxTree tree;
+    CHECK(sol_source_from_text(&source, "typed.sol", source_text));
+    sol_tokens_init(&tokens);
+    sol_diagnostics_init(&diagnostics);
+    sol_syntax_tree_init(&tree);
+    CHECK(sol_lex(&source, &tokens, &diagnostics));
+    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
+    if (sol_diagnostics_has_errors(&diagnostics)) {
+        sol_diagnostics_render_human(stderr, &source, &diagnostics);
+    }
+    CHECK(!sol_diagnostics_has_errors(&diagnostics));
+    check_ast_links(&tree);
+    CHECK(sol_syntax_contracts_validate(&source, &tree));
+    for (size_t index = 0; index < sizeof expected / sizeof expected[0]; ++index) {
+        const SolMatchArm *arm = find_recover_arm(&source, &tree, expected[index].pattern);
+        CHECK(arm != NULL);
+        if (arm == NULL) continue;
+        const SolPattern *pattern = &tree.patterns[arm->pattern];
+        CHECK(pattern->kind == expected[index].kind);
+        CHECK(pattern->has_type);
+        CHECK(pattern->first_binding == SOL_AST_NONE);
+        CHECK(arm->span.start == pattern->span.start);
+        if (expected[index].name != NULL) {
+            CHECK(span_text_equal(&source, pattern->name, expected[index].name));
+        } else {
+            CHECK(pattern->name.start == 0 && pattern->name.end == 0);
+        }
+        CHECK(pattern->type_id < tree.type_count);
+        if (pattern->type_id < tree.type_count) {
+            CHECK(span_text_equal(&source, tree.types[pattern->type_id].span,
+                expected[index].type));
+            CHECK(tree.types[pattern->type_id].span.end == pattern->span.end);
+        }
+    }
+    /* Untyped arms are as before. */
+    const SolMatchArm *variant = find_recover_arm(&source, &tree, "a(n)");
+    const SolMatchArm *bare = find_recover_arm(&source, &tree, "b");
+    CHECK(variant != NULL && bare != NULL);
+    if (bare != NULL) CHECK(!tree.patterns[bare->pattern].has_type);
+
+    /* The validator rejects a typed pattern below the top level, in a
+       match arm, of a kind other than a binding or wildcard, with its type
+       out of range, or with a type written outside the pattern. */
+    const SolMatchArm *whole = find_recover_arm(&source, &tree, "whole: E");
+    SolMatchArmId match_arm = SOL_AST_NONE;
+    for (size_t index = 0; index < tree.expression_count; ++index) {
+        if (tree.expressions[index].kind == SOL_EXPR_MATCH) {
+            match_arm = tree.expressions[index].as.match_expr.first_arm;
+        }
+    }
+    CHECK(match_arm < tree.match_arm_count);
+    if (variant != NULL && whole != NULL && match_arm < tree.match_arm_count) {
+        SolPattern *outer = &tree.patterns[variant->pattern];
+        SolTypeId whole_type = tree.patterns[whole->pattern].type_id;
+        CHECK(outer->first_binding < tree.pattern_binding_count);
+        if (outer->first_binding < tree.pattern_binding_count) {
+            SolPattern *inner
+                = &tree.patterns[tree.pattern_bindings[outer->first_binding].pattern];
+            inner->has_type = true;
+            inner->type_id = whole_type;
+            CHECK(!sol_syntax_contracts_validate(&source, &tree));
+            inner->has_type = false;
+        }
+        outer->has_type = true;
+        outer->type_id = whole_type;
+        CHECK(!sol_syntax_contracts_validate(&source, &tree));
+        outer->has_type = false;
+        SolPattern *matched = &tree.patterns[tree.match_arms[match_arm].pattern];
+        matched->has_type = true;
+        matched->type_id = whole_type;
+        CHECK(!sol_syntax_contracts_validate(&source, &tree));
+        matched->has_type = false;
+        SolPattern *typed = &tree.patterns[whole->pattern];
+        typed->type_id = tree.type_count;
+        CHECK(!sol_syntax_contracts_validate(&source, &tree));
+        /* The type of g's first parameter is written before the arm. */
+        typed->type_id = tree.parameters[0].type_id;
+        CHECK(!sol_syntax_contracts_validate(&source, &tree));
+        typed->type_id = whole_type;
+        CHECK(sol_syntax_contracts_validate(&source, &tree));
+    }
+    sol_syntax_tree_free(&tree);
+    sol_diagnostics_free(&diagnostics);
+    sol_tokens_free(&tokens);
+    sol_source_free(&source);
+
+    /* `name: Type` is not a pattern of a match arm. */
+    CHECK(parse_diagnostic_count(
+        "module typed_match\n"
+        "function f(x: Int64) -> Int64 { return match x { value: Int64 => value } }\n",
+        "SOL-PARSE-001") == 1);
 }
 
 static void test_failure_effect_diagnostics(void) {
@@ -2794,22 +3153,62 @@ static void test_failure_effect_diagnostics(void) {
         "function f(x: Int64) -> Int64 { return try f(x) recover { Int64 => } }\n",
         "SOL-PARSE-011") == 1);
 
-    /* The condition of a `fails` line sees the entry state only. */
+    /* The condition and the error of a guard see the entry state only. */
     CHECK(parse_diagnostic_count(
         "module entry_state\n"
         "function f(value: Int64) -> Int64 effects { fails<Int64> }\n"
-        "fails { Int64 when result == 1, Int64 when old(value) == 1 } { return 1 }\n",
+        "fails { 1 when result == 1, 2 when old(value) == 1 } { return 1 }\n",
+        "SOL-PARSE-017") == 2);
+    CHECK(parse_diagnostic_count(
+        "module entry_state\n"
+        "function f(value: Int64) -> Int64 effects { fails<Int64> }\n"
+        "fails { result when value > 1, old(value) when value > 2 } { return 1 }\n",
         "SOL-PARSE-017") == 2);
     CHECK(parse_diagnostic_count(
         "module separators\n"
         "function f(value: Int64) -> Int64 effects { fails<Int64> }\n"
-        "fails { Int64 Int64 } { return 1 }\n",
+        "fails { 1 when value > 0 Int64 } { return 1 }\n",
         "SOL-PARSE-017") == 1);
     CHECK(parse_diagnostic_count(
         "module missing_condition\n"
         "function f(value: Int64) -> Int64 effects { fails<Int64> }\n"
-        "fails { Int64 when } { return 1 }\n",
+        "fails { 1 when } { return 1 }\n",
         "SOL-PARSE-011") == 1);
+    /* A line that is not exactly a pattern is a guard and needs `when`. */
+    CHECK(parse_diagnostic_count(
+        "module missing_when\n"
+        "function f(value: Int64) -> Int64 effects { fails<Int64> }\n"
+        "fails { value + 1 } { return 1 }\n",
+        "SOL-PARSE-001") == 1);
+    CHECK(parse_diagnostic_count(
+        "module missing_when\n"
+        "enum E { a }\n"
+        "function f(value: Int64) -> Int64 effects { fails<E> }\n"
+        "fails { E.a } { return 1 }\n",
+        "SOL-PARSE-001") == 1);
+    CHECK(parse_diagnostic_count(
+        "module missing_when\n"
+        "function f(value: Int64) -> Int64 effects { fails<Int64> }\n"
+        "fails { Int64 Int64 } { return 1 }\n",
+        "SOL-PARSE-001") == 1);
+    /* A new line that has a `when` starts the next guard even when it
+       begins with `(`, also after a pattern line that is a bare name. */
+    CHECK(parse_diagnostic_count(
+        "module tuple_guard_after_name\n"
+        "enum E { b }\n"
+        "function f(x: Int64, y: Int64) -> Int64\n"
+        "effects { fails<E>, fails<(Int64, Int64)> }\n"
+        "fails {\n"
+        "    b\n"
+        "    (x, y) when x > y\n"
+        "} { return x }\n",
+        "SOL-PARSE-001") == 0);
+    CHECK(parse_diagnostic_count(
+        "module pattern_lines\n"
+        "enum E { a(n: Int64), b }\n"
+        "function f(value: Int64) -> Int64 effects { fails<E> }\n"
+        "fails { a(_), b } { return 1 }\n",
+        "SOL-PARSE-001") == 0);
     /* `when` belongs to `fails` lines; the removed outcome qualifiers are
        no longer contract syntax. */
     CHECK(parse_diagnostic_count(
@@ -3074,6 +3473,8 @@ int main(void) {
     test_failure_statement_syntax();
     test_failure_effect_syntax();
     test_failure_effect_diagnostics();
+    test_fails_guard_lines();
+    test_recover_typed_patterns();
     test_tuple_syntax();
     test_recursive_pattern_syntax();
     if (failures != 0) {

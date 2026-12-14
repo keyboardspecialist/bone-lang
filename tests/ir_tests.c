@@ -3172,13 +3172,13 @@ static void test_failure_ir_and_validation(void) {
         "requires { value < 100 }\n"
         "ensures { result == value }\n"
         "fails {\n"
-        "    low(by) when value < 0\n"
+        "    Problem.low(0 - value) when value < 0\n"
         "    odd\n"
-        "    Text when value == 7\n"
+        "    \"seven\" when value == 7\n"
+        "    Text\n"
         "}\n"
         "{\n"
-        "    if value < 0 { fail Problem.low(0 - value) }\n"
-        "    if value == 7 { fail \"seven\" }\n"
+        "    if value == 5 { fail \"five\" }\n"
         "    if value == 3 { fail Problem.odd }\n"
         "    return value\n"
         "}\n"
@@ -3187,7 +3187,10 @@ static void test_failure_ir_and_validation(void) {
         "{ return try check(value) recover { Problem => 0 } }\n"
         "function total(value: Int64) -> Int64 effects { pure } "
         "{ return try check(value) recover { low(by) if by > 9 => 9 low(by) => by "
-        "odd => 1 Text => 2 } }\n");
+        "odd => 1 Text => 2 } }\n"
+        "function settle(value: Int64) -> Bool effects { fails<Text> } "
+        "{ return try check(value) recover { odd => false, v: Int64 => v > 0, "
+        "Problem => true } }\n");
     CHECK(compiled);
     if (!compiled) {
         sol_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
@@ -3216,7 +3219,8 @@ static void test_failure_ir_and_validation(void) {
         if (strcmp(callable->name, "check") == 0
             || strcmp(callable->name, "forwards") == 0) {
             CHECK(count == 2 && text && problem);
-        } else if (strcmp(callable->name, "partial") == 0) {
+        } else if (strcmp(callable->name, "partial") == 0
+            || strcmp(callable->name, "settle") == 0) {
             CHECK(count == 1 && text && !problem);
         } else {
             CHECK(strcmp(callable->name, "total") == 0 && count == 0);
@@ -3224,10 +3228,12 @@ static void test_failure_ir_and_validation(void) {
     }
 
     /* Each `try` covers a call that carries both; its arms are for one
-       error type each, and a type test matches every error of its type. */
+       error type each, and a type test matches every error of its type.
+       Only the try in settle has an arm that takes the call's result. */
     size_t tries = 0;
+    SolIrExpression *settled = NULL;
     for (size_t index = 0; index < ir->expression_count; ++index) {
-        const SolIrExpression *expression = &ir->expressions[index];
+        SolIrExpression *expression = &ir->expressions[index];
         if (expression->kind != SOL_IR_EXPR_TRY) continue;
         ++tries;
         const SolIrExpression *call = &ir->expressions[expression->as.try_expr.call];
@@ -3235,6 +3241,11 @@ static void test_failure_ir_and_validation(void) {
         CHECK(call->kind == SOL_IR_EXPR_CALL
             && row_error_count(ir, call->as.call.effects, text_type, &text) == 2 && text);
         SolIrSlice arms = expression->as.try_expr.arms;
+        if (arms.count == 3) {
+            settled = expression;
+            continue;
+        }
+        CHECK(expression->as.try_expr.success == SOL_IR_NONE);
         CHECK(arms.count == 0 || arms.count == 1 || arms.count == 4);
         for (size_t arm = 0; arm < arms.count; ++arm) {
             const SolIrArm *entry = &ir->arms[ir->arm_ids[arms.offset + arm]];
@@ -3252,7 +3263,60 @@ static void test_failure_ir_and_validation(void) {
             }
         }
     }
-    CHECK(tries == 3);
+    CHECK(tries == 4);
+
+    /* settle: the second arm takes the result; the expression is Bool. */
+    CHECK(settled != NULL);
+    if (settled != NULL) {
+        SolIrSlice arms = settled->as.try_expr.arms;
+        SolIrArmId success = ir->arm_ids[arms.offset + 1];
+        SolIrExpressionId call = settled->as.try_expr.call;
+        CHECK(settled->as.try_expr.success == success);
+        CHECK(ir->types[settled->type].kind == SOL_IR_TYPE_BOOL);
+        CHECK(ir->types[ir->expressions[call].type].kind == SOL_IR_TYPE_INT64);
+        const SolIrPattern *taken = &ir->patterns[ir->arms[success].pattern];
+        CHECK(taken->kind == SOL_IR_PATTERN_BINDING);
+        CHECK(taken->type == ir->expressions[call].type);
+        CHECK(ir->arms[success].guard == SOL_IR_NONE);
+        CHECK(ir->patterns[ir->arms[ir->arm_ids[arms.offset]].pattern].type
+            == problem_type);
+        CHECK(ir->patterns[ir->arms[ir->arm_ids[arms.offset + 2]].pattern].type
+            == problem_type);
+        CHECK(sol_ir_validate(ir, NULL));
+        /* success names an arm that is not among the arms, or none at all
+           although the expression's type is not the call's. */
+        SolIrArmId outside = SOL_IR_NONE;
+        for (size_t arm = 0; arm < ir->arm_count; ++arm) {
+            bool listed = false;
+            for (size_t index = 0; index < arms.count; ++index) {
+                listed = listed || ir->arm_ids[arms.offset + index] == arm;
+            }
+            if (!listed) outside = arm;
+        }
+        CHECK(outside != SOL_IR_NONE);
+        settled->as.try_expr.success = SOL_IR_NONE;
+        CHECK(validate_rejected(ir));
+        settled->as.try_expr.success = ir->arm_count;
+        CHECK(validate_rejected(ir));
+        settled->as.try_expr.success = ir->arm_ids[arms.offset];
+        CHECK(validate_rejected(ir));
+        if (outside != SOL_IR_NONE) {
+            settled->as.try_expr.success = outside;
+            CHECK(validate_rejected(ir));
+        }
+        settled->as.try_expr.success = success;
+        /* The success arm cannot have a guard, and its pattern has the
+           call's type. */
+        SolIrArm saved_arm = ir->arms[success];
+        ir->arms[success].guard = ir->arms[ir->arm_ids[arms.offset]].body;
+        CHECK(validate_rejected(ir));
+        ir->arms[success] = saved_arm;
+        SolIrPattern saved_pattern = ir->patterns[saved_arm.pattern];
+        ir->patterns[saved_arm.pattern].type = problem_type;
+        CHECK(validate_rejected(ir));
+        ir->patterns[saved_arm.pattern] = saved_pattern;
+        CHECK(sol_ir_validate(ir, NULL));
+    }
 
     size_t fail_statements = 0;
     for (size_t index = 0; index < ir->statement_count; ++index) {
@@ -3263,11 +3327,12 @@ static void test_failure_ir_and_validation(void) {
         SolIrTypeId type = ir->expressions[statement->expression].type;
         CHECK(type == text_type || type == problem_type);
     }
-    CHECK(fail_statements == 3);
+    CHECK(fail_statements == 2);
 
-    /* requires, ensures, then one obligation per `fails` line. */
-    CHECK(ir->obligation_count == 5);
-    SolIrObligation *lines[3] = {NULL, NULL, NULL};
+    /* requires, ensures, then one obligation per `fails` line: a guard has
+       its condition and its error, a pattern line its pattern alone. */
+    CHECK(ir->obligation_count == 6);
+    SolIrObligation *lines[4] = {NULL, NULL, NULL, NULL};
     SolIrObligation *requirement = NULL;
     size_t line_count = 0;
     for (size_t index = 0; index < ir->obligation_count; ++index) {
@@ -3275,24 +3340,42 @@ static void test_failure_ir_and_validation(void) {
         if (obligation->kind == SOL_CONTRACT_REQUIRES) requirement = obligation;
         if (obligation->kind != SOL_CONTRACT_FAILS) {
             CHECK(obligation->pattern == SOL_IR_NONE);
+            CHECK(obligation->error == SOL_IR_NONE);
             continue;
         }
-        if (line_count < 3) lines[line_count] = obligation;
+        if (line_count < 4) lines[line_count] = obligation;
         ++line_count;
-        CHECK(obligation->pattern < ir->pattern_count);
         CHECK(!obligation->result_available && obligation->result_type == SOL_IR_NONE);
         CHECK(obligation->snapshots.count == 0);
     }
-    CHECK(line_count == 3 && requirement != NULL);
-    if (line_count == 3 && requirement != NULL) {
-        CHECK(lines[0]->predicate != SOL_IR_NONE && lines[1]->predicate == SOL_IR_NONE
-            && lines[2]->predicate != SOL_IR_NONE);
-        CHECK(ir->patterns[lines[0]->pattern].kind == SOL_IR_PATTERN_VARIANT
-            && ir->patterns[lines[0]->pattern].type == problem_type);
+    CHECK(line_count == 4 && requirement != NULL);
+    if (line_count == 4 && requirement != NULL) {
+        static const char *const texts[4] = {
+            "Problem.low(0 - value) when value < 0", "odd",
+            "\"seven\" when value == 7", "Text",
+        };
+        for (size_t line = 0; line < 4; ++line) {
+            SolSpan span = lines[line]->span;
+            CHECK(span.end - span.start == strlen(texts[line])
+                && memcmp(ir->source_bytes + span.start, texts[line],
+                    strlen(texts[line])) == 0);
+        }
+        for (size_t line = 0; line < 4; line += 2) {
+            CHECK(lines[line]->pattern == SOL_IR_NONE);
+            CHECK(lines[line]->predicate < ir->expression_count);
+            CHECK(lines[line]->error < ir->expression_count);
+            CHECK(lines[line + 1]->predicate == SOL_IR_NONE);
+            CHECK(lines[line + 1]->error == SOL_IR_NONE);
+            CHECK(lines[line + 1]->pattern < ir->pattern_count);
+        }
+        CHECK(ir->expressions[lines[0]->error].type == problem_type);
+        CHECK(ir->expressions[lines[2]->error].type == text_type);
+        CHECK(ir->types[ir->expressions[lines[0]->predicate].type].kind
+            == SOL_IR_TYPE_BOOL);
         CHECK(ir->patterns[lines[1]->pattern].kind == SOL_IR_PATTERN_VARIANT
             && ir->patterns[lines[1]->pattern].type == problem_type);
-        CHECK(ir->patterns[lines[2]->pattern].kind == SOL_IR_PATTERN_WILDCARD
-            && ir->patterns[lines[2]->pattern].type == text_type);
+        CHECK(ir->patterns[lines[3]->pattern].kind == SOL_IR_PATTERN_WILDCARD
+            && ir->patterns[lines[3]->pattern].type == text_type);
 
         /* The error type of a `fails` effect is a type, held without authority. */
         for (size_t index = 0; index < ir->effect_count; ++index) {
@@ -3307,11 +3390,22 @@ static void test_failure_ir_and_validation(void) {
             effect->authority_kind = SOL_IR_AUTHORITY_NONE;
         }
 
+        /* A guard with a pattern, without its error, with its error out of
+           range, or without its condition. */
         SolIrObligation saved = *lines[0];
-        lines[0]->pattern = SOL_IR_NONE;
+        lines[0]->pattern = lines[1]->pattern;
         CHECK(validate_rejected(ir));
         *lines[0] = saved;
-        lines[0]->pattern = ir->pattern_count;
+        lines[0]->error = SOL_IR_NONE;
+        CHECK(validate_rejected(ir));
+        *lines[0] = saved;
+        lines[0]->error = ir->expression_count;
+        CHECK(validate_rejected(ir));
+        *lines[0] = saved;
+        lines[0]->predicate = SOL_IR_NONE;
+        CHECK(validate_rejected(ir));
+        *lines[0] = saved;
+        lines[0]->span.end = ir->source_length + 1;
         CHECK(validate_rejected(ir));
         *lines[0] = saved;
         lines[0]->predicate = ir->expression_count;
@@ -3338,20 +3432,40 @@ static void test_failure_ir_and_validation(void) {
         lines[0]->kind = (SolContractClauseKind)(SOL_CONTRACT_FAILS + 1);
         CHECK(validate_rejected(ir));
         *lines[0] = saved;
-        /* Two lines cannot share a pattern, nor a line take an arm's. */
-        SolIrPatternId first_pattern = saved.pattern;
+        /* A pattern line without its pattern, with one out of range, with a
+           condition, or with an error. */
+        SolIrExpressionId guard_error = saved.error;
+        SolIrExpressionId guard_predicate = saved.predicate;
         saved = *lines[1];
-        lines[1]->pattern = first_pattern;
-        CHECK(validate_rejected(ir));
-        lines[1]->pattern = ir->arms[0].pattern;
+        lines[1]->pattern = SOL_IR_NONE;
         CHECK(validate_rejected(ir));
         *lines[1] = saved;
+        lines[1]->pattern = ir->pattern_count;
+        CHECK(validate_rejected(ir));
+        *lines[1] = saved;
+        lines[1]->predicate = guard_predicate;
+        CHECK(validate_rejected(ir));
+        *lines[1] = saved;
+        lines[1]->error = guard_error;
+        CHECK(validate_rejected(ir));
+        *lines[1] = saved;
+        /* Two lines cannot share a pattern, nor a line take an arm's. */
+        SolIrPatternId first_pattern = lines[1]->pattern;
+        saved = *lines[3];
+        lines[3]->pattern = first_pattern;
+        CHECK(validate_rejected(ir));
+        lines[3]->pattern = ir->arms[0].pattern;
+        CHECK(validate_rejected(ir));
+        *lines[3] = saved;
         /* Only a `fails` line may be unconditional. */
         saved = *requirement;
         requirement->predicate = SOL_IR_NONE;
         CHECK(validate_rejected(ir));
         *requirement = saved;
         requirement->pattern = lines[1]->pattern;
+        CHECK(validate_rejected(ir));
+        *requirement = saved;
+        requirement->error = guard_error;
         CHECK(validate_rejected(ir));
         *requirement = saved;
     }

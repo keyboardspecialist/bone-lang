@@ -1,6 +1,7 @@
 #include "sol/interpreter.h"
 #include "sol/lexer.h"
 
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -107,12 +108,6 @@ static SolSpan span_after(const SolIr *ir, const char *anchor, const char *needl
     return (SolSpan){start, start + needle_length};
 }
 
-/* The span of the condition of the first `fails` line after `anchor`. */
-static SolSpan condition_after(const SolIr *ir, const char *anchor) {
-    SolSpan span = span_after(ir, anchor, "when failing");
-    span.start += strlen("when ");
-    return span;
-}
 
 /* The run ended with exactly this diagnostic. */
 static void check_diagnostic(const SolInterpreterResult *result, SolInterpreterCode code,
@@ -2526,18 +2521,19 @@ static void test_runtime_callable_contracts(void) {
         "enum Other { odd(code: Int64) }\n"
         "function outcome(value: Int64, failing: Bool) -> Int64 "
         "effects { fails<Failure> } "
-        "ensures { result == old(value) } fails { bad when failing } "
-        "{ if failing { fail Failure.bad } return value }\n"
+        "ensures { result == old(value) } fails { Failure.bad when failing } "
+        "{ return value }\n"
         "function settled(value: Int64, failing: Bool) -> Int64 "
         "{ return try outcome(value, failing) recover { bad => 0 - value } }\n"
         "function bad_success(value: Int64) -> Int64 effects { fails<Failure> } "
         "ensures { result == old(value) } fails { bad } "
         "{ return value + 1 }\n"
         "function silent(value: Int64, failing: Bool) -> Int64 "
-        "effects { fails<Failure> } fails { bad when failing } { return value }\n"
+        "effects { fails<Failure> } fails { Failure.bad when failing } "
+        "{ return value / 0 }\n"
         "function eager(value: Int64, failing: Bool) -> Int64 "
-        "effects { fails<Failure> } ensures { 1 / 0 == 0 } fails { bad when failing } "
-        "{ fail Failure.bad }\n"
+        "effects { fails<Failure> } ensures { 1 / 0 == 0 } "
+        "fails { Failure.bad when failing } { return value }\n"
         "function unlisted(value: Int64) -> Int64 "
         "effects { fails<Failure>, fails<Other> } fails { bad } "
         "{ fail Other.odd(value) }\n"
@@ -2601,12 +2597,14 @@ static void test_runtime_callable_contracts(void) {
             && result.value.as.integer == 4);
         sol_interpreter_result_free(&result);
     }
+    /* A guard that holds fails the call on entry; the failure that reaches
+       the host is located at the guard line. */
     arguments[1].as.boolean = true;
     CHECK(!run(&compilation.ir, "outcome", arguments, 2,
         (SolInterpreterLimits){0},
         NULL, NULL, &result));
     check_diagnostic(&result, SOL_INTERPRETER_UNHANDLED_FAILURE,
-        span_after(&compilation.ir, "function outcome", "fail Failure.bad"),
+        span_after(&compilation.ir, "function outcome", "Failure.bad when failing"),
         "unhandled failure: Failure.bad");
     sol_interpreter_result_free(&result);
     CHECK(run(&compilation.ir, "settled", arguments, 2,
@@ -2621,37 +2619,35 @@ static void test_runtime_callable_contracts(void) {
     CHECK(result.diagnostic.code == SOL_INTERPRETER_ENSURE_VIOLATION);
     sol_interpreter_result_free(&result);
 
-    /* Returning although a condition held on entry. */
+    /* The guard fires before the body runs: the body of silent would
+       divide by zero. */
     CHECK(!run(&compilation.ir, "silent", arguments, 2,
         (SolInterpreterLimits){0},
         NULL, NULL, &result));
-    check_diagnostic(&result, SOL_INTERPRETER_FAILS_VIOLATION,
-        condition_after(&compilation.ir, "function silent"),
-        "fails contract was not satisfied: the function returned although "
-        "this condition held on entry");
+    check_diagnostic(&result, SOL_INTERPRETER_UNHANDLED_FAILURE,
+        span_after(&compilation.ir, "function silent", "Failure.bad when failing"),
+        "unhandled failure: Failure.bad");
     sol_interpreter_result_free(&result);
     arguments[1].as.boolean = false;
-    CHECK(run(&compilation.ir, "silent", arguments, 2,
+    CHECK(!run(&compilation.ir, "silent", arguments, 2,
         (SolInterpreterLimits){0},
         NULL, NULL, &result));
+    CHECK(result.diagnostic.code == SOL_INTERPRETER_DIVISION_BY_ZERO);
     sol_interpreter_result_free(&result);
 
-    /* Failing with an error whose condition did not hold on entry. The
-       `ensures` clause, which could not be evaluated, is not consulted. */
+    /* Nor is `ensures` checked after a guard held: eager's could not be
+       evaluated. */
     CHECK(!run(&compilation.ir, "eager", arguments, 2,
         (SolInterpreterLimits){0},
         NULL, NULL, &result));
-    check_diagnostic(&result, SOL_INTERPRETER_FAILS_VIOLATION,
-        condition_after(&compilation.ir, "function eager"),
-        "fails contract was not satisfied: the function failed with this "
-        "error although its condition did not hold on entry");
+    CHECK(result.diagnostic.code == SOL_INTERPRETER_DIVISION_BY_ZERO);
     sol_interpreter_result_free(&result);
-    SolSpan eager_site = span_after(&compilation.ir, "function eager", "fail Failure.bad");
     arguments[1].as.boolean = true;
     CHECK(!run(&compilation.ir, "eager", arguments, 2,
         (SolInterpreterLimits){0},
         NULL, NULL, &result));
-    check_diagnostic(&result, SOL_INTERPRETER_UNHANDLED_FAILURE, eager_site,
+    check_diagnostic(&result, SOL_INTERPRETER_UNHANDLED_FAILURE,
+        span_after(&compilation.ir, "function eager", "Failure.bad when failing"),
         "unhandled failure: Failure.bad");
     sol_interpreter_result_free(&result);
 
@@ -2698,6 +2694,200 @@ static void test_runtime_callable_contracts(void) {
     free_compilation(&compilation);
 }
 
+/* Runs `name` with one Int64 argument. */
+static bool run_int64(const SolIr *ir, const char *name, int64_t value,
+    SolInterpreterResult *result) {
+    SolInterpreterValue argument;
+    sol_interpreter_value_int64(&argument, value);
+    bool ran = run(ir, name, &argument, 1, (SolInterpreterLimits){0}, NULL, NULL, result);
+    sol_interpreter_value_free(&argument);
+    return ran;
+}
+
+/* `name(value)` returned the Int64 `expected`. */
+static void check_int64_call(const SolIr *ir, const char *name, int64_t value,
+    int64_t expected) {
+    SolInterpreterResult result;
+    bool ran = run_int64(ir, name, value, &result);
+    CHECK(ran);
+    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64
+        && result.value.as.integer == expected);
+    if (!ran || result.value.as.integer != expected) {
+        fprintf(stderr, "%s(%lld): %s\n", name, (long long)value,
+            ran ? "unexpected value" : result.diagnostic.message);
+    }
+    sol_interpreter_result_free(&result);
+}
+
+/* `name(value)` returned the Text `expected`. */
+static void check_text_call(const SolIr *ir, const char *name, int64_t value,
+    const char *expected) {
+    SolInterpreterResult result;
+    CHECK(run_int64(ir, name, value, &result));
+    CHECK(result.value.kind == SOL_INTERPRETER_VALUE_TEXT
+        && result.value.as.text.length == strlen(expected)
+        && memcmp(result.value.as.text.bytes, expected, strlen(expected)) == 0);
+    sol_interpreter_result_free(&result);
+}
+
+static void test_runtime_fails_guards(void) {
+    Compilation compilation;
+    CHECK(compile(&compilation,
+        "module runtime_guards\n"
+        "enum Failure { bad }\n"
+        "enum Other { odd(code: Int64) }\n"
+        /* Guards in order: a later condition relies on the earlier ones
+           being false, and the error is computed from the arguments. */
+        "function ordered(value: Int64) -> Int64 "
+        "effects { fails<Failure>, fails<Other> } "
+        "fails {\n"
+        "    Failure.bad when value == 0\n"
+        "    Other.odd(value * 2) when 100 / value > 1\n"
+        "} { return value }\n"
+        "function order_of(value: Int64) -> Int64 "
+        "{ return try ordered(value) recover { bad => -1, odd(code) => code } }\n"
+        /* requires is checked before the guards. */
+        "function gated(value: Int64) -> Int64 effects { fails<Failure> } "
+        "requires { value != 0 } fails { Failure.bad when 100 / value > 1 } "
+        "{ return value }\n"
+        /* The snapshots are taken after the guards. */
+        "function snapshot(value: Int64) -> Int64 effects { fails<Failure> } "
+        "ensures { result == old(100 / value) } fails { Failure.bad when value == 0 } "
+        "{ return 100 / value }\n"
+        /* An inout argument is untouched when a guard holds. */
+        "function take(balance: inout Int64, amount: Int64) -> Int64 "
+        "effects { fails<Failure> } fails { Failure.bad when amount > balance } "
+        "{ balance = balance - amount return balance }\n"
+        "function take_from_ten(amount: Int64) -> Int64 {\n"
+        "    var balance = 10\n"
+        "    let left = try take(balance, amount) recover { bad => -1 }\n"
+        "    return balance * 1000 + left\n"
+        "}\n"
+        /* The body may fail with what a pattern line allows. */
+        "function body_fail(value: Int64) -> Int64 "
+        "effects { fails<Failure>, fails<Other> } "
+        "fails { Failure.bad when value < 0, odd(_) } "
+        "{ if value == 7 { fail Other.odd(value) } return value }\n"
+        "function body_code(value: Int64) -> Int64 "
+        "{ return try body_fail(value) recover { bad => -1, odd(code) => code * 10 } }\n"
+        /* A clause with only guards forbids the body to fail. */
+        "function guards_only(value: Int64) -> Int64 effects { fails<Failure> } "
+        "fails { Failure.bad when value < 0 } "
+        "{ if value == 1 { fail Failure.bad } return value }\n"
+        /* A whole error bound by type and raised again. */
+        "function rethrow(value: Int64) -> Int64 effects { fails<Other> } "
+        "{ return try body_fail(value) recover { bad => 0, other: Other => { fail other } } }\n"
+        /* A success arm: every arm produces Text. */
+        "function classify(value: Int64) -> Text {\n"
+        "    return try body_fail(value) recover {\n"
+        "        bad => \"bad\"\n"
+        "        v: Int64 => if v > 5 { \"large\" } else { \"small\" }\n"
+        "        odd(_) => \"odd\"\n"
+        "    }\n"
+        "}\n"
+        /* With a success arm, an error type no arm mentions propagates. */
+        "function partial(value: Int64) -> Text effects { fails<Other> } "
+        "{ return try body_fail(value) recover { Int64 => \"value\", bad => \"bad\" } }\n"));
+    if (sol_diagnostics_has_errors(&compilation.diagnostics)) {
+        sol_diagnostics_render_human(stderr, &compilation.source,
+            &compilation.diagnostics);
+    }
+    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
+    const SolIr *ir = &compilation.ir;
+    SolInterpreterResult result;
+
+    /* The first guard that holds wins, and no later condition is
+       evaluated: for 0 the second would divide by zero. */
+    check_int64_call(ir, "order_of", 0, -1);
+    check_int64_call(ir, "order_of", 5, 10);
+    check_int64_call(ir, "order_of", 200, 200);
+    CHECK(!run_int64(ir, "ordered", 0, &result));
+    check_diagnostic(&result, SOL_INTERPRETER_UNHANDLED_FAILURE,
+        span_after(ir, "function ordered", "Failure.bad when value == 0"),
+        "unhandled failure: Failure.bad");
+    sol_interpreter_result_free(&result);
+    CHECK(!run_int64(ir, "ordered", 5, &result));
+    CHECK(result.diagnostic.code == SOL_INTERPRETER_UNHANDLED_FAILURE);
+    {
+        SolSpan line = span_after(ir, "function ordered",
+            "Other.odd(value * 2) when 100 / value > 1");
+        CHECK(result.diagnostic.span.start == line.start
+            && result.diagnostic.span.end == line.end);
+    }
+    sol_interpreter_result_free(&result);
+
+    /* requires comes first: 0 is a precondition violation, not a division
+       by zero in the guard's condition. */
+    CHECK(!run_int64(ir, "gated", 0, &result));
+    CHECK(result.diagnostic.code == SOL_INTERPRETER_REQUIRE_VIOLATION);
+    sol_interpreter_result_free(&result);
+    CHECK(!run_int64(ir, "gated", 4, &result));
+    CHECK(result.diagnostic.code == SOL_INTERPRETER_UNHANDLED_FAILURE);
+    sol_interpreter_result_free(&result);
+    check_int64_call(ir, "gated", 200, 200);
+
+    /* No snapshot is taken when a guard holds: old(100 / value) would
+       divide by zero. */
+    CHECK(!run_int64(ir, "snapshot", 0, &result));
+    check_diagnostic(&result, SOL_INTERPRETER_UNHANDLED_FAILURE,
+        span_after(ir, "function snapshot", "Failure.bad when value == 0"),
+        "unhandled failure: Failure.bad");
+    sol_interpreter_result_free(&result);
+    check_int64_call(ir, "snapshot", 4, 25);
+
+    /* The inout argument keeps its value when the guard holds. */
+    check_int64_call(ir, "take_from_ten", 15, 9999);
+    check_int64_call(ir, "take_from_ten", 3, 7007);
+
+    /* A body failure a pattern line allows reaches the caller. */
+    check_int64_call(ir, "body_code", 7, 70);
+    check_int64_call(ir, "body_code", -3, -1);
+    check_int64_call(ir, "body_code", 2, 2);
+
+    /* A body failure no line allows is a contract violation at the fail. */
+    CHECK(!run_int64(ir, "guards_only", 1, &result));
+    check_diagnostic(&result, SOL_INTERPRETER_FAILS_VIOLATION,
+        span_after(ir, "function guards_only", "fail Failure.bad"),
+        "fails contract was not satisfied: the function failed with an error "
+        "that no line of its fails clause allows");
+    sol_interpreter_result_free(&result);
+    CHECK(!run_int64(ir, "guards_only", -1, &result));
+    CHECK(result.diagnostic.code == SOL_INTERPRETER_UNHANDLED_FAILURE);
+    sol_interpreter_result_free(&result);
+    check_int64_call(ir, "guards_only", 2, 2);
+
+    /* A whole error bound by type and raised again keeps its value. */
+    check_int64_call(ir, "rethrow", -1, 0);
+    check_int64_call(ir, "rethrow", 3, 3);
+    CHECK(!run_int64(ir, "rethrow", 7, &result));
+    CHECK(result.diagnostic.code == SOL_INTERPRETER_UNHANDLED_FAILURE);
+    CHECK(strcmp(result.diagnostic.message, "unhandled failure: Other.odd(7)") == 0);
+    {
+        SolSpan site = span_after(ir, "function rethrow", "fail other");
+        CHECK(result.diagnostic.span.start == site.start
+            && result.diagnostic.span.end == site.end);
+    }
+    sol_interpreter_result_free(&result);
+
+    /* The success arm produces another type than the call's. */
+    check_text_call(ir, "classify", 9, "large");
+    check_text_call(ir, "classify", 2, "small");
+    check_text_call(ir, "classify", -2, "bad");
+    check_text_call(ir, "classify", 7, "odd");
+    check_text_call(ir, "partial", 3, "value");
+    check_text_call(ir, "partial", -3, "bad");
+    CHECK(!run_int64(ir, "partial", 7, &result));
+    CHECK(result.diagnostic.code == SOL_INTERPRETER_UNHANDLED_FAILURE);
+    CHECK(strcmp(result.diagnostic.message, "unhandled failure: Other.odd(7)") == 0);
+    {
+        SolSpan site = span_after(ir, "function body_fail", "fail Other.odd(value)");
+        CHECK(result.diagnostic.span.start == site.start
+            && result.diagnostic.span.end == site.end);
+    }
+    sol_interpreter_result_free(&result);
+    free_compilation(&compilation);
+}
+
 int main(void) {
     test_primitives_control_and_lifetime();
     test_place_projection_execution();
@@ -2721,6 +2911,7 @@ int main(void) {
     test_value_semantics_runtime();
     test_recursive_patterns_guards_and_cleanup();
     test_runtime_callable_contracts();
+    test_runtime_fails_guards();
     if (failures != 0) fprintf(stderr, "%d interpreter test failure(s)\n", failures);
     return failures == 0 ? 0 : 1;
 }
