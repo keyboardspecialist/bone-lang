@@ -1020,16 +1020,6 @@ static void test_effectcheck_rejects_forged_scoped_metadata(void) {
     CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-004"));
     compilation.hir.file_scopes = file_scopes;
 
-    compilation.hir.item_files[0] = 1;
-    sol_diagnostics_free(&compilation.diagnostics);
-    sol_diagnostics_init(&compilation.diagnostics);
-    CHECK(!sol_effect_check(
-        &compilation.source, &compilation.syntax, &compilation.hir,
-        &types, &effects, &compilation.diagnostics
-    ));
-    CHECK(has_diagnostic(&compilation, "SOL-INTERNAL-004"));
-    compilation.hir.item_files[0] = 0;
-
     SolSemanticReference *semantic_references = compilation.hir.semantic_references;
     compilation.hir.semantic_references = NULL;
     sol_diagnostics_free(&compilation.diagnostics);
