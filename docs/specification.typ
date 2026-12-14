@@ -264,7 +264,7 @@ What the declarations say:
 - `launch` can write to the console only because the host passed it a `Console` capability, and its effect row says exactly that: `console.write<console>`.
 - `sol test bank` runs the test; `sol run bank` prints `paid` and exits with status 0. Calling `withdraw(account, 300)` instead stops the program with `requires contract was not satisfied` at the failing clause.
 
-`sol contracts bank` prints the contract surface: the same declarations with their bodies removed (@contracts-view shows the `bank.account` module). For these two files the view is 795 bytes against 1,342 bytes of source (59%); the view of `examples/expense_policy` is 32% of its source, and that of `examples/game_of_life`, which is mostly function bodies, 9%.
+`sol contracts bank` prints the contract surface: the same declarations with their bodies removed (@contracts-view shows the `bank.account` module). For these two files the view is 795 bytes against 1,342 bytes of source (59%); the view of `examples/expense_policy` is 32% of its source, that of `examples/ledger` 35%, and that of `examples/game_of_life`, which is mostly function bodies, 7%.
 
 #listing([`sol contracts bank`, first module.], ```text
 module bank.account
@@ -325,14 +325,15 @@ A source file is UTF-8 text with the extension `.sol`. It begins with a `module`
 
 - *Identifiers* are ASCII: a letter or `_`, then letters, digits and `_`. Non-ASCII characters are allowed only in text literals and comments. By convention types and capabilities use `UpperCamelCase`; functions, fields, variants, modules and effect names use `snake_case`. The convention is not enforced.
 - *Keywords* are reserved: `module use public private record enum type distinct refined where capability trait implementation for function borrow inout test effects requires ensures fails when pure require panic unreachable fail try recover let var return if else match true false loop while invariant decreases break continue`. The words `result`, `old`, `Self`, `authority` and `derives_from` have special meaning only in the positions described below.
+- *Contextual words.* `in`, `all`, `any`, `count` and `sum` are not reserved. They are read specially only in the header of a `for` loop (`for x in`) and of a quantifier (`all x in`, `all (k, v) in`, …, @quantifiers); everywhere else they are ordinary identifiers, so a variable may be named `count` or `sum`.
 - *Integer literals* are decimal and may use `_` between digits: `1_000_000`. A literal must fit in `Int64`.
 - *Text literals* are written in double quotes. The escapes are `\n`, `\r`, `\t`, `\\` and `\"`; any other escape is an error. Braces in a text literal are ordinary characters.
 - *Comments* are `// …` to the end of the line and `/* … */`, which nests. A `///` comment directly above a declaration is its documentation; it travels with the declaration in the contract view, in patches and in merges.
-- Statements are separated by newlines. There are no semicolons.
+- Statements are separated by newlines. There are no semicolons. The `[` of an index MUST be on the same line as what it indexes; a `[` at the start of a line begins a list literal. Likewise a `(` at the start of a line continues the previous expression as a call.
 
 == Canonical form <canonical>
 
-`sol fmt` produces the one canonical spelling of a file: four-space indentation, normalized spacing around operators and delimiters, LF line endings, one final newline, and collapsed runs of blank lines. It keeps tokens, comments, declaration order and deliberate line breaks, and it never rewrites a file that does not parse. `sol fmt --check` reports files that are not canonical; `--stdout` prints one formatted file. Canonical text is what declaration fingerprints are computed from (Chapter 11), so formatting never changes a fingerprint. A list is _multi-line_ when a line break separates its last item from its closing delimiter. A multi-line list ends with exactly one trailing comma, directly after its last item and before any comment; any other list has none, and an empty list never has one. The rule applies to the fields of records, the variants and payload fields of enums, parameters, arguments, the fields of record literals and record patterns, tuple expressions, types and patterns, variant sub-patterns, type parameters and type arguments. Effect rows, contract conditions, `fails` lines and `match` and `recover` arms are left as written, since there a comma is an alternative to a newline. `sol fmt` adds and removes commas by this rule; it never moves line breaks.
+`sol fmt` produces the one canonical spelling of a file: four-space indentation, normalized spacing around operators and delimiters, LF line endings, one final newline, and collapsed runs of blank lines. It keeps tokens, comments, declaration order and deliberate line breaks, and it never rewrites a file that does not parse. `sol fmt --check` reports files that are not canonical; `--stdout` prints one formatted file. Canonical text is what declaration fingerprints are computed from (Chapter 11), so formatting never changes a fingerprint. A list is _multi-line_ when a line break separates its last item from its closing delimiter. A multi-line list ends with exactly one trailing comma, directly after its last item and before any comment; any other list has none, and an empty list never has one. The rule applies to the fields of records, the variants and payload fields of enums, parameters, arguments, the fields of record literals and record patterns, tuple expressions, types and patterns, variant sub-patterns, type parameters and type arguments, and the elements and entries of list and map literals. Effect rows, contract conditions, `fails` lines and `match` and `recover` arms are left as written, since there a comma is an alternative to a newline. `sol fmt` adds and removes commas by this rule; it never moves line breaks.
 
 == Declarations
 
@@ -353,7 +354,7 @@ A file declares any of the following, each optionally preceded by `public` or `p
   ),
 )
 
-Two annotations exist: `@entry` marks the application entry point (@entry), and `@stable("token")` gives a public declaration an identity that survives renaming and moving (@identity).
+Two annotations are available to programs: `@entry` marks the application entry point (@entry), and `@stable("token")` gives a public declaration an identity that survives renaming and moving (@identity). A third, `@intrinsic("name")`, marks the built-in types and bodiless functions of the prelude and is reserved to it (@prelude).
 
 == Functions and calls
 
@@ -397,17 +398,86 @@ Arguments are positional or named. Named arguments MUST be written in declaratio
   (
     ([`let x = e`, `let x: T = e`], [Immutable binding.]),
     ([`var x = e`, `var x: T = e`], [Mutable local (@bindings).]),
-    ([`p = e`, `p += e` (`-=`, `*=`, `/=`, `%=`)], [Assignment to a place: a `var` local or `inout` parameter, or a field or tuple element path rooted in one. Compound assignment is checked `Int64` arithmetic.]),
+    ([`p = e`, `p += e` (`-=`, `*=`, `/=`, `%=`)], [Assignment to a place: a `var` local or `inout` parameter, or a path of fields, tuple elements and indexes rooted in one (@mutation). Compound assignment is checked `Int64` arithmetic; `+=` also appends to a `Text` or a list.]),
     ([`if c { … } else { … }`], [Expression; without `else` it is a statement.]),
     ([`match e { pattern => e … }`], [Exhaustive match (@patterns).]),
     ([`while c { … }`, `loop { … }`], [Loops, with optional `invariant` and `decreases` clauses (@loops); `break` and `continue` apply to the innermost loop.]),
+    ([`for x in xs { … }`, `for (k, v) in m { … }`, `for i in a .. b { … }`], [A loop over a list, a map or a range, which always ends (@for).]),
+    ([`xs[i]`, `m[k]`], [Indexing a list by position or a map by key (@lists, @maps); also a place.]),
+    ([`[a, b]`, `[k: v]`, `[]`, `[:]`], [List and map literals (@literals).]),
+    ([`all x in s { c }`, `any`, `count`, `sum`], [Quantifiers over a list, a map or a range (@quantifiers).]),
     ([`return e`], [Ends the function with a result.]),
     ([`panic "message"`, `require c else { … }`, `unreachable`], [Defensive stops (@defects).]),
     ([`fail e`, `try f(…)`, `try f(…) recover { pattern => e … }`], [Raising, propagating and recovering from a failure (Chapter 7).]),
   ),
 )
 
-Operators, from loosest to tightest binding: `||`; `&&`; the comparisons `== != < <= > >=`, which do not chain; `+ -`; `* / %`; unary `!` and `-`. `&&` and `||` evaluate their right operand only when needed. Arithmetic is on `Int64` and is checked: overflow, division by zero and remainder by zero are runtime errors. `<`, `<=`, `>` and `>=` apply to `Int64`; `==` and `!=` apply to every type with structural equality (@equality).
+Operators, from loosest to tightest binding: `..`, which only separates the bounds of a range in a `for` loop or a quantifier, so `0 .. length(xs) - 1` needs no parentheses; `||`; `&&`; the comparisons `== != < <= > >=`, which do not chain; `+ -`; `* / %`; unary `!` and `-`; then the postfix forms: calls, field access `.name` and `.0`, and indexing `[e]`. `&&` and `||` evaluate their right operand only when needed. Arithmetic is on `Int64` and is checked: overflow, division by zero and remainder by zero are runtime errors. `+` also joins two texts (@text) and two lists of one type (@lists). `<`, `<=`, `>` and `>=` apply to `Int64` and `Text`; `==` and `!=` apply to every type with structural equality (@equality).
+
+== `for` loops <for>
+
+A `for` loop visits the elements of a finite source, one per iteration:
+
+- `for x in xs { … }` visits the elements of a list in order.
+- `for (k, v) in m { … }` visits the entries of a map in insertion order (@maps).
+- `for i in a .. b { … }` visits the `Int64` values from `a` up to but not including `b`; it visits nothing when `a >= b`.
+
+A list or a range is named by one name and a map entry by `(key, value)` (`SOL-TYPE-037` otherwise); `_` may stand for a name that is not needed, as in `for _ in 0 .. 3` or `for (k, _) in m`. Any other source after `in` --- an integer, a text, a tuple, an `Option`, a function, a capability --- is `SOL-TYPE-037`; a malformed header is `SOL-PARSE-030`. A list of tuples is not destructured in the header: write `for pair in pairs` and `match` on `pair`.
+
+- The source, and both bounds of a range, are evaluated exactly once, before the first iteration. Changing the variable the source came from inside the body does not change what the loop visits.
+- The loop variables are fresh immutable bindings in each iteration; assigning to one is `SOL-TYPE-025`. They are not visible after the loop.
+- `break` and `continue` apply to the innermost loop, as in `while`, and each MUST be the last statement of its block. `return`, `fail` and `try` work inside the body as anywhere else.
+- `for` is a statement. Its body is a block of type `()` (a body that ends in a value is `SOL-TYPE-002`), and a `for` cannot appear where an expression is expected, including in a contract or refinement predicate (`SOL-PARSE-011`, or `SOL-PARSE-022` inside a block there). Quantifiers (@quantifiers) are the expression form.
+- `a .. b` exists only in the header of a `for` loop and of a quantifier. It is not a value: it cannot be bound, passed or returned (`SOL-PARSE-011`).
+
+#listing([`for` over a list, a map and a range; `continue`; the source is evaluated once.], ```sol
+module tally
+
+function first_negative(values: List<Int64>) -> Option<Int64> effects { pure } {
+    for value in values {
+        if value < 0 { return Option.some(value) }
+    }
+    return Option.none
+}
+
+function total_stock(stock: Map<Text, Int64>) -> Int64 effects { pure } {
+    var total = 0
+    for (_, count) in stock {
+        total += count
+    }
+    return total
+}
+
+function even_squares(limit: Int64) -> List<Int64> effects { pure } {
+    var found: List<Int64> = []
+    for i in 0 .. limit {
+        if i % 2 == 1 { continue }
+        found += [i * i]
+    }
+    return found
+}
+
+test "for loops" {
+    var xs = [1, 2, 3]
+    for x in xs {
+        xs += [x]
+    }
+    let doubled = xs == [1, 2, 3, 1, 2, 3]
+    let found = first_negative([4, -2, -7]) == Option.some(-2)
+    doubled && found && total_stock(["a": 2, "b": 5]) == 7 && even_squares(5) == [0, 4, 16]
+}
+```)
+
+=== Why a `for` loop cannot run forever
+
+A `for` loop needs no `decreases` clause and does not make its function `diverge` (@loops). The exemption rests on its form, and the compiler enforces every rule it depends on:
+
+- What is iterated is a finite value: a list, a map, or a range between two `Int64` values. There is no other source; in particular a `for` loop cannot iterate a function, a capability, or anything produced step by step.
+- The source is evaluated exactly once, before the first iteration. Nothing the body does --- assigning to the variable it came from, appending to it, calling a function --- can add to what remains to be visited.
+- The loop variable is an immutable binding. The body cannot assign to it, so it cannot move a range backward or revisit an element.
+- The number of iterations is therefore fixed on entry: the length of the list or map, or `b - a` for a range when `a < b`, otherwise zero.
+
+What the body does is tracked as everywhere else: a `while` loop inside a `for` loop still needs `decreases` or `diverge` (`SOL-CONTRACT-006`), and a call to a function that may not terminate still requires `diverge`. So a function whose only loops are `for` loops, and which calls nothing that diverges, terminates, and its effect row may say so. (Recursion is the exception for now: it needs no measure yet, so a recursive function without `diverge` is not yet guaranteed to terminate, @loops.) A later feature that broke one of the rules above, such as an iterator protocol, would not get the exemption.
 
 #status-table((
   ([Files, modules, lexical rules, keywords, comments, doc comments, digit separators], [Implemented]),
@@ -415,6 +485,8 @@ Operators, from loosest to tightest binding: `||`; `&&`; the comparisons `== != 
   ([`sol fmt` canonical spacing, indentation and line endings], [Implemented]),
   ([Trailing-comma rule], [Implemented]),
   ([Expressions, statements and operators above], [Implemented]),
+  ([Contextual `in`, `all`, `any`, `count`, `sum`], [Implemented]),
+  ([`for` over lists, maps and ranges; `..`; `break` and `continue` in `for`], [Implemented]),
   ([Named arguments in declaration order only], [Implemented]),
   ([Dot call on ordinary functions], [Planned]),
 ))
@@ -429,17 +501,55 @@ Operators, from loosest to tightest binding: `||`; `&&`; the comparisons `== != 
   (
     ([`Int64`], [Signed 64-bit integers. Arithmetic is checked; overflow is a runtime error, never a wrap. This is the only integer type.]),
     ([`Bool`], [`true` and `false`, with `!`, `&&`, `||`.]),
-    ([`Text`], [Immutable Unicode text. Today: literals and equality only. Concatenation, length, conversion to and from `Int64`, and ordering are planned with the data layer.]),
+    ([`Text`], [Immutable Unicode text, encoded in UTF-8, with joining, ordering, length and conversion to and from `Int64` (@text).]),
     ([`()`], [The unit type, with the single value `()`.]),
     ([never], [The type of expressions that do not complete: `return`, `panic`, a `require` fallback, a `match` with no arms. It has no values and no source spelling.]),
   ),
 )
 
+== Text <text>
+
+A text is a value: an immutable sequence of Unicode characters encoded in UTF-8.
+
+- `a + b` joins two texts. `p += e` appends to a text held in a `var` local or an `inout` parameter, or in a field, element or entry of one.
+- `==` and `!=` compare texts exactly; `<`, `<=`, `>` and `>=` order them by Unicode code point.
+- `length(text)` is the number of Unicode scalar values (characters), not the number of bytes: `length("héllo")` is 5.
+- `to_text(n)` writes an `Int64` in decimal, with a leading `-` when it is negative. `to_int(text)` returns `Option<Int64>`: `Option.some` of the value when the text is an optional `-` followed by one or more ASCII digits and nothing else, and the value fits in `Int64`; otherwise `Option.none`. There is no leading `+`, no space and no other base.
+
+Text from the host is not validated. Every text operation is defined on the bytes, so a text that is not valid UTF-8 behaves identically in both back ends: equality and ordering compare bytes (for valid UTF-8 that is code point order), `length` counts the bytes that are not UTF-8 continuation bytes (`10xxxxxx`), and `+` joins the bytes.
+
+Building a text piece by piece with `+=` takes time in proportion to the bytes added; writing `text = text + more` builds a new text each time.
+
+#listing([Text operations.], ```sol
+module greetings
+
+function label(name: Text, count: Int64) -> Text effects { pure } {
+    var text = "hello, " + name
+    text += " (" + to_text(count) + ")"
+    return text
+}
+
+function parsed_or_zero(input: Text) -> Int64 effects { pure } {
+    return match to_int(input) {
+        some(value) => value
+        none => 0
+    }
+}
+
+test "text operations" {
+    let joined = label("Ada", 3) == "hello, Ada (3)"
+    let counted = length("héllo") == 5 && "apple" < "pear"
+    joined && counted && parsed_or_zero("-42") == -42 && parsed_or_zero("4x") == 0
+}
+```)
+
+Slices and substrings, searching, splitting, characters and bytes are not in this version; interpolation is listed under Later (Chapter 12).
+
 == Records <records>
 
 A record is a nominal product type with named fields. It is constructed with every field given, by name; `Point { x, y }` is shorthand for `Point { x = x, y = y }`. Fields are read with `.`. Records are values: copying a record copies its contents, and two records are equal when their fields are equal.
 
-A record MUST NOT contain itself, directly or through other records, tuples, distinct types or generic types that store their argument, since such a type has no finite values (`SOL-TYPE-031`). The same holds for an enum none of whose variants avoids containing it. Recursion through an enum that has another variant is allowed: `enum List { nil, cons(head: Int64, tail: List) }`, or a field `next: Option<Node>`.
+A record MUST NOT contain itself, directly or through other records, tuples, distinct types or generic types that store their argument, since such a type has no finite values (`SOL-TYPE-031`). The same holds for an enum none of whose variants avoids containing it. Recursion through an enum that has another variant is allowed: `enum Chain { end, link(head: Int64, tail: Chain) }`, or a field `next: Option<Node>`. A field `children: List<Node>` is allowed as well, since the empty list is a finite value.
 
 == Enums <enums>
 
@@ -495,11 +605,15 @@ public function first(pair: (Int64, Bool)) -> Int64 effects { pure } {
 
 `type UserId = distinct Int64` declares a new nominal type with the representation of `Int64`. A `UserId` is constructed explicitly, `UserId(7)`, and is never implicitly converted to or from `Int64`. Distinct types may be generic: `type Id<T> = distinct Int64`.
 
+`id.value` reads the underlying value of a distinct or refined value: for a `UserId` it is the `Int64`. It is read-only. Assigning to it (`id.value = 8`) is `SOL-TYPE-025` and passing it as an `inout` argument is `SOL-OWNERSHIP-004`; to change the value, construct a new one. `UserId.value`, on the type name, is `SOL-TYPE-033`.
+
 == Refined types <refined>
 
 `type Percent = refined Int64 where self >= 0 && self <= 100` declares a type whose values are exactly the values of the representation that satisfy the predicate. `self` names the value. The predicate is pure (@purity) and MUST have type `Bool`.
 
-Every construction `Percent(x)` evaluates the predicate; if it is false, the program stops with a refinement violation. Because the check happens at every construction, any `Percent` a function receives is known to satisfy it: a refined type is the most compact contract there is, stated once and checked everywhere.
+Every construction `Percent(x)` evaluates the predicate; if it is false, the program stops with a refinement violation (`SOL-RUNTIME-REFINEMENT-VIOLATION`). Because the check happens at every construction, any `Percent` a function receives is known to satisfy it: a refined type is the most compact contract there is, stated once and checked everywhere.
+
+*Validating construction.* A refined type may name an error after its predicate: `type Cents = refined Int64 where self >= 0 fails MoneyError.negative`. The error is an expression of an error type (Chapter 7) and may use `self`, as in `fails MoneyError.too_large(self)`; it is evaluated only when the predicate is false. Constructing such a type with `try`, `try Cents(input)`, is then a call that can fail: when the predicate is false it fails with that error, which the enclosing function declares with `fails<E>` (or has inferred) or handles with `recover`, exactly as for any other call that can fail. Without `try`, a false predicate is still a defect, so code that knows its input is valid is not forced to handle an error. `try` on the construction of a distinct type or of a refined type that names no error is `SOL-FAIL-002`.
 
 #listing([Distinct and refined types.], ```sol
 module identity
@@ -515,9 +629,35 @@ public function admin() -> UserId effects { pure } {
 public function full() -> Percent effects { pure } {
     return Percent(100)
 }
+
+public function next(id: UserId) -> UserId effects { pure } {
+    return UserId(id.value + 1)
+}
 ```)
 
-Planned with the data layer: reading the underlying value of a distinct or refined value, and a validating constructor that fails with an error (`fails<E>`, Chapter 7) instead of stopping. Their syntax is not settled.
+#listing([A refined type that fails with an error when constructed with `try`.], ```sol
+module money
+
+public enum MoneyError {
+    negative,
+}
+
+public type Cents = refined Int64 where self >= 0 fails MoneyError.negative
+
+public function parse_cents(input: Int64) -> Cents effects { fails<MoneyError> } {
+    return try Cents(input)
+}
+
+public function cents_or_zero(input: Int64) -> Cents effects { pure } {
+    return try Cents(input) recover {
+        negative => Cents(0)
+    }
+}
+
+test "construction with try can fail" {
+    cents_or_zero(-5).value == 0 && cents_or_zero(250).value == 250
+}
+```)
 
 == Generics <generics>
 
@@ -525,7 +665,7 @@ Records, enums, distinct and refined types, and functions may have type paramete
 
 A value of a generic record or enum may be written without type arguments: `Option.some(3)`, `Option.none`, `Box { value = 1 }`. Each type parameter is taken from the expected type when that is an instance of the same generic type; a parameter still unknown is fixed by the first field or payload argument, in source order, whose declared type mentions it; a parameter still unknown after that is an error (`SOL-TYPE-016`). The expected type comes from a `return` or a body's final expression, a declared parameter, field or payload type, the target of an assignment, an annotated `let name: Type = value`, the other operand of `==` or `!=`, the other branch of an `if`, or an earlier arm of a `match` or `recover`. So `let empty = Option.none` is an error and `let empty: Option<Int64> = Option.none` is not.
 
-*Type parameters range over data.* A type argument is a data type: a primitive, a record, an enum, a tuple, a distinct or refined type, or another type parameter. A capability type, or a type that holds one, is not a type argument, whether written or inferred (`SOL-TYPE-032`). Neither is a function type, or a type that holds one, until function values become copyable with the data layer. Generic code may therefore copy, compare with `==` and `!=`, use more than once and discard a value of type `T` like any other data.
+*Type parameters range over data.* A type argument is a data type: a primitive, a record, an enum, a tuple, a list, a map, a distinct or refined type, or another type parameter. A capability type, or a type that holds one, is not a type argument, whether written or inferred (`SOL-TYPE-032`). Neither is a function type, or a type that holds one: there is no `List<function(Int64) -> Int64 effects { pure }>`, although function values are copyable (@value-semantics). `List` and `Map` follow the same rule, so a list or a map holds only data. Generic code may therefore copy, compare with `==` and `!=`, use more than once and discard a value of type `T` like any other data.
 
 Capabilities obey different laws --- each is a unique token of authority, tracked by the name that holds it --- so code that is generic over both could only carry a capability around, and doing so would hide the authority from the signature. A capability is held where its type says so: in a parameter, or in a field declared with a capability type. Abstraction over _which_ capability is the job of capability interfaces (@capabilities), and abstraction over what a callback may do is the job of the effect-row parameter.
 
@@ -605,11 +745,113 @@ public function extract(value: Envelope) -> Int64 effects { pure } {
 
 == Equality <equality>
 
-`==` and `!=` are structural on `Int64`, `Bool`, `Text`, `()`, records, enums, tuples, and distinct and refined types whose representations have equality. Capabilities and function values have no equality.
+`==` and `!=` are structural on `Int64`, `Bool`, `Text`, `()`, records, enums, tuples, lists, maps, and distinct and refined types whose representations have equality. Two texts are equal when they have the same bytes. Two lists are equal when they have the same length and equal elements in the same positions. Two maps are equal when they have the same keys with equal values; their insertion order does not matter. Capabilities and function values have no equality.
 
-== Collections
+== Lists <lists>
 
-Planned with the data layer. `List<T>` will be an immutable list value: create an empty list, add an element, read the length, read an element (absent when out of range), replace an element, and iterate. `Map<K, V>` will be one immutable map with insertion-ordered iteration: empty, insert, look up, remove, length. A loop over the elements of a collection (`for x in xs`) is planned with them; it needs no `decreases` clause. Both types are written in Sol on a few compiler intrinsics. Their operations' syntax is not settled.
+`List<T>` is an ordered sequence of values of one data type `T`. It is a generic type of the prelude (@prelude), visible without `use`; the compiler knows it only where syntax needs it: literals, indexing, `+` and `for`.
+
+- `[a, b, c]` is a list literal and `[]` the empty list (@literals).
+- `xs + ys` is a new list with the elements of `xs` followed by those of `ys`; both have the same list type. `xs += ys` appends to a list held in a place (@mutation). There is no `+` of a list and a single element: write `xs += [x]`.
+- `xs[i]` is the element at position `i`, counting from 0; the index is an `Int64`. An index outside `0 .. length(xs) - 1`, including a negative one, is a defect: the program stops with `SOL-RUNTIME-INDEX-OUT-OF-RANGE` and the message `index N is out of range for a list of length M`, located at the `xs[i]` expression. Like overflow, it cannot be recovered.
+- `xs[i]` is also a place, so `xs[i] = v` and `xs[i] += 1` replace one element of a list in a `var` local or an `inout` parameter, and places nest: `grid[r][c] = v`, `order.items[i].count += 1`, `xs[i].name = n` (@mutation).
+- `get(xs, i)` is `Option.some` of the element, or `Option.none` when `i` is not a position in `xs`. `length(xs)` is the number of elements.
+- `==` and `!=` compare length and elements (@equality). Lists have no ordering.
+
+Indexing anything other than a list or a map, or a list by something other than an `Int64`, is `SOL-TYPE-036`. A list cannot hold a capability or a function (`SOL-TYPE-032`), cannot be written with record syntax (`List<Int64> {}`) or matched by a record pattern (`SOL-TYPE-038`), and cannot be matched by a list pattern: there are no list patterns.
+
+#listing([Lists: literals, appending, indexing and assigning by position, `get`, and a loop over the positions.], ```sol
+module scores
+
+function total(scores: List<Int64>) -> Int64 effects { pure } {
+    var running = 0
+    for score in scores {
+        running += score
+    }
+    return running
+}
+
+function curved(scores: List<Int64>, bonus: Int64) -> List<Int64> effects { pure } {
+    var adjusted = scores
+    for index in 0 .. length(adjusted) {
+        adjusted[index] += bonus
+    }
+    return adjusted
+}
+
+test "a list is a value" {
+    var scores = [70, 85, 90]
+    let before = scores
+    scores += [100]
+    scores[1] = 88
+    let shifted = curved(scores, 5)
+    let unchanged = before == [70, 85, 90] && scores == [70, 88, 90, 100]
+    unchanged && shifted[3] == 105 && get(scores, 9) == Option.none && total(scores) == 348
+}
+```)
+
+#listing([`bounds.sol`: an index taken from outside.], ```sol
+module bounds
+
+@entry
+public function launch(index: Int64) -> Int64 effects { pure } {
+    let values = [10, 20, 30]
+    return values[index]
+}
+```)
+
+#listing([`sol run --i64=3 bounds.sol`, and the same with `--wasm`: an index out of range is a defect, and the run exits with status 1.], ```text
+sol: runtime error [SOL-RUNTIME-INDEX-OUT-OF-RANGE] bounds.sol:6:12: index 3 is out of range for a list of length 3
+```)
+
+== Maps <maps>
+
+`Map<K, V>` associates keys of one data type `K` with values of one data type `V`, each key at most once. It is a generic type of the prelude like `List`.
+
+- `[k1: v1, k2: v2]` is a map literal and `[:]` the empty map (@literals). A key written twice in a literal keeps the position of its first occurrence and the value of its last.
+- A map remembers insertion order, and iteration (`for (k, v) in m`, quantifiers) and `keys(m)` follow it, so a program visits entries in the same order in every run and in both back ends. Replacing the value of a key keeps its position; removing a key keeps the order of the others; inserting a removed key again puts it at the end.
+- Keys are compared with `==`, so a key may be of any data type: `Int64`, `Text`, a record, an enum, a tuple, even a list. Looking up a key compares it with the keys in turn: lookup takes time linear in the number of entries.
+- `m[k]` is the value for key `k`. Reading a key the map does not hold is a defect: the program stops with `SOL-RUNTIME-KEY-NOT-FOUND` and the message `the map has no entry for this key`, located at the `m[k]` expression.
+- `m[k] = v` inserts the entry, or replaces its value, in a map held in a `var` local or an `inout` parameter. `m[k] += 1`, `m[k].field = v` and `m[k][i] = v` read the entry first, so they need the key to be present (a defect otherwise).
+- `get(m, k)` returns `Option<V>`; `remove(m, k)` returns the map without the key's entry (the same map when it has none); `length(m)` is the number of entries; `keys(m)` is a `List<K>` of the keys in insertion order.
+- `m1 == m2` holds when both maps have the same keys and equal values for each; insertion order does not matter for equality. Maps have no ordering and no `+`.
+
+A map indexed by a value that is not of its key type is `SOL-TYPE-036`; the restrictions on capabilities, functions and record syntax are those of lists.
+
+#listing([Maps: literals, insert or replace through an `inout` parameter, `get`, `remove`, `keys`, and equality that ignores insertion order.], ```sol
+module stock
+
+function restock(stock: inout Map<Text, Int64>, item: Text, amount: Int64) -> ()
+effects { pure }
+requires { amount > 0 }
+ensures { length(stock) >= length(old(stock)) }
+{
+    stock[item] = match get(stock, item) {
+        some(count) => count + amount
+        none => amount
+    }
+}
+
+test "a map keeps insertion order" {
+    var stock = ["apple": 3, "pear": 0]
+    restock(stock, "plum", 7)
+    restock(stock, "apple", 2)
+    stock = remove(stock, "pear")
+    keys(stock) == ["apple", "plum"] && stock["apple"] == 5 && stock == ["plum": 7, "apple": 5]
+}
+```)
+
+== Collection literals and their types <literals>
+
+A literal's element type (or key and value types) comes from the type the context expects, when there is one: the declared type of a `let` or `var`, a parameter, a return type, a field, the target of an assignment, or the other operand of `+`, `==` or `!=`, as for generic constructors (@generics). Otherwise it is the type of the first element (or entry) whose type can be told on its own, and every other element MUST have that type (`SOL-TYPE-035`). So `[[], [1]]`, `[Option.none, Option.some(a)]` and `[[:], ["q": 1]]` need no annotation, but `[[], []]` and `[Option.none, Option.none]` do.
+
+`[]` and `[:]` need an expected type: `let empty: List<Int64> = []` and `var stock: Map<Text, Int64> = [:]` are valid, `let empty = []` is `SOL-TYPE-035`, and so is `[:]` where a list is expected or `[]` where a map is expected. A literal that mixes elements and `key: value` entries is `SOL-PARSE-029`. The elements of a literal are evaluated from left to right. `sol fmt` gives a multi-line literal a trailing comma (@canonical).
+
+== Collections are values <collection-values>
+
+A list or a map is a value like a record (Chapter 5). Assigning, passing, returning or storing one gives an independent copy, and changing the copy never affects the original, at any depth of nesting: lists in records, records in lists, lists of lists, maps of lists, lists passed to a function or as `inout` arguments. Changing an element of a list in a `var` builds, as far as the program can observe, a new list and stores it in the variable.
+
+An implementation MAY update a list, a map or a text in place, without copying, when no other value can observe the change; it MUST NOT let two values share a change. Both back ends do this (@runtime-representation), and the language guarantees the cost it allows: in a `var` local, appending to a list with `+=` and assigning one element by index take amortized constant time per element, and appending to a text with `+=` takes time in proportion to the bytes added, in the interpreter and in WebAssembly. A list or map passed as an `inout` argument is copied once in each call that changes it, so a function that appends one element per call to an `inout` list takes quadratic time over many calls; build the list in one function, or return it (@data-gaps).
 
 == Type annotations
 
@@ -617,27 +859,32 @@ Parameters, results and the fields of records and enums always have declared typ
 
 #status-table((
   ([`Int64`, `Bool`, `Text` literals and equality, `()`, never], [Implemented]),
-  ([Text operations], [Planned (data layer)]),
+  ([Text `+`, `+=`, ordering, `length`, `to_text`, `to_int`], [Implemented]),
+  ([Text slicing, searching, splitting, characters, bytes], [Later (Chapter 12)]),
   ([Records, enums, tuples, structural equality], [Implemented]),
   ([Rejecting a record, or an enum with no base case, that contains itself], [Implemented]),
   ([Variant test], [Planned]),
   ([Distinct and refined types; checked construction], [Implemented]),
-  ([Reading the underlying value; validating constructor], [Planned (data layer)]),
+  ([`.value`; refined `fails` and construction with `try`], [Implemented]),
   ([Generics over data, traits with one bound, static dispatch], [Implemented]),
   ([Patterns, guards, exhaustiveness, zero-arm `match`], [Implemented]),
-  ([`List<T>`, `Map<K, V>`, `for x in xs`], [Planned (data layer)]),
+  ([`List<T>`, `Map<K, V>`: literals, `+`, `+=`, indexing and index places, `get`, `length`, `remove`, `keys`, equality], [Implemented]),
+  ([Element-type inference for collection literals], [Implemented]),
+  ([In-place update of unshared lists, maps and texts; amortized constant-time append and element assignment], [Implemented]),
+  ([Sets, sorting and other library algorithms], [Later (Chapter 12)]),
 ))
 
 = Values, mutation and parameter modes
 
-== Value semantics
+== Value semantics <value-semantics>
 
 This is the language's rule for data:
 
 - *Data is copied.* Assigning a value, passing it, returning it or storing it in a record produces an independent copy. No two variables ever observe each other's changes.
-- *Aggregates are immutable.* A record, enum value, tuple or text never changes once built. "Changing a field" of a `var` record builds a new record and stores it in that variable.
+- *Aggregates are immutable.* A record, enum value, tuple, text, list or map never changes once built. "Changing a field" of a `var` record, or an element of a `var` list, builds a new value and stores it in that variable. An implementation may do this in place when no other value can observe it (@collection-values).
 - *Mutation is local.* Only `var` bindings and `inout` parameters can be assigned, and only `inout` parameters carry a change back to the caller.
-- *Only capabilities and, for now, function values are move-only*, together with records, enums, tuples and distinct types that hold one in a field declared with such a type. Using a move-only value by value moves it out of its local, and any later use of that local is an error (`SOL-OWNERSHIP-001`). Moving a field or tuple element of capability or function type out of a local, including calling a function-valued field, moves the whole local: there are no partly moved values. Reading a data field before that copies it and moves nothing. A moved local cannot be given a value again, since no assignment replaces a capability or function value. Function values become freely copyable with the data layer.
+- *Only capabilities are move-only*, together with records, enums, tuples and distinct types that hold one in a field declared with a capability type, and bound capability operations: `console.write` taken as a value carries the authority of `console`, so it, and a tuple or record that holds it, is move-only too. Using a move-only value by value moves it out of its local, and any later use of that local is an error (`SOL-OWNERSHIP-001`). Moving a field or tuple element of capability type out of a local, including calling a bound operation held in a field, moves the whole local: there are no partly moved values. Reading a data field before that copies it and moves nothing. A moved local cannot be given a value again, since no assignment replaces a capability.
+- *Function values are data.* A function value that is not bound to a capability --- a named function, a function-typed parameter or field --- may be copied, stored, called any number of times and assigned again, like an `Int64`. It still has no equality and is not a type argument (@generics), so it cannot be an element of a list or a map. A generic function is not a value (`SOL-TYPE-020`: call it, or wrap the call in a function with concrete types), and neither are the prelude's intrinsic functions and the functions it declares several times (`SOL-TYPE-034`, @prelude).
 - *There is no memory management in the language.* There are no reference values, no lifetimes, no destructors and no user-visible allocation. The runtime owns memory; because aggregates are immutable it may share them freely, so a copy costs nothing observable.
 
 #listing([A copy is independent of the original.], ```sol
@@ -658,13 +905,49 @@ function independent() -> Bool effects { pure } {
 test "copies are independent" independent()
 ```)
 
+#listing([Function values are copied and called more than once.], ```sol
+module functions
+
+record Steps {
+    first: function(Int64) -> Int64 effects { pure },
+    second: function(Int64) -> Int64 effects { pure },
+}
+
+function increment(x: Int64) -> Int64 effects { pure } {
+    return x + 1
+}
+
+function double(x: Int64) -> Int64 effects { pure } {
+    return x * 2
+}
+
+function twice(f: function(Int64) -> Int64 effects { pure }, x: Int64) -> Int64 effects { pure } {
+    return f(f(x))
+}
+
+function run(steps: Steps, x: Int64) -> Int64 effects { pure } {
+    return steps.second(steps.first(x))
+}
+
+test "a function value is data" {
+    var steps = Steps { first = increment, second = double }
+    let saved = steps
+    steps.first = double
+    twice(increment, 1) == 3 && run(saved, 1) == 4 && run(steps, 1) == 4 && saved.first(0) == 1
+}
+```)
+
 == Bindings <bindings>
 
 `let` binds a name to a value for the rest of the block. `var` declares a mutable local, which MUST be initialized where it is declared (`var x: T` alone is a syntax error). Expression-valued `if` and `match` initialize a binding in one step when the value depends on a condition.
 
-== Mutation
+== Mutation <mutation>
 
-Assignment targets a _place_: a `var` local or an `inout` parameter, or a path of record fields and tuple elements rooted in one (`order.total = 0`, `pair.0 += 1`). Assigning to a place rebuilds the aggregates along the path and stores the new value in the local.
+Assignment targets a _place_: a `var` local or an `inout` parameter, or a path of record fields, tuple elements, list indexes and map keys rooted in one (`order.total = 0`, `pair.0 += 1`, `grid[r][c] = true`, `stock["plum"] = 7`, `order.items[i].count += 1`). Assigning to a place rebuilds the aggregates along the path, as far as the program can observe, and stores the new value in the local. A place rooted in a `let` binding, a by-value or `borrow` parameter, a loop variable, a call result or a literal is `SOL-TYPE-025`; so is a place that ends in `.value` (@distinct).
+
+*Evaluation order.* In `p = e`, the index expressions of `p` are evaluated first, from left to right, then `e`; then the place is checked (list bounds; map keys on the path) and written. In `p op= e`, the index expressions are evaluated, the place is read (bounds checked), then `e` is evaluated, and the place is written (bounds checked again). `p op= e` therefore means `p = p op e` with `p` read before `e` runs: if `e` itself changes `p`, the result is still the old `p` combined with `e`. A map place written with `=` inserts a missing key; every other step through a map needs the key to be present.
+
+An element of a list or map cannot be passed as an `inout` or `borrow` argument (`SOL-OWNERSHIP-004`): pass the whole collection, or assign the element afterwards. The underlying value of a distinct or refined value cannot be passed as `inout` either.
 
 Record update --- a new record equal to an existing one except for the named fields --- is planned. It is the compact way for an `ensures` clause to say "everything else is unchanged". Its syntax is not settled.
 
@@ -674,13 +957,13 @@ Record update --- a new record equal to an existing one except for the named fie
   (0.9fr, 2.6fr),
   ([Mode], [Meaning]),
   (
-    ([by value (no keyword)], [The callee receives a copy. For a capability or function value, the argument is moved.]),
+    ([by value (no keyword)], [The callee receives a copy. For a capability or a bound capability operation, the argument is moved.]),
     ([`borrow T`], [The callee may read the argument but not move it. For data this is the same as by value; for a capability it lets the caller keep using it after the call.]),
     ([`inout T`], [The argument MUST be a place. The callee works on a copy; when it returns normally, the final value is written back to the place. A call that fails or stops writes nothing back.]),
   ),
 )
 
-Two arguments of one call MUST NOT name overlapping places if either is `inout` (`SOL-OWNERSHIP-002`): `swap(pair.0, pair.1)` is allowed, `swap(pair.0, pair.0)` is not. A capability or function value cannot be moved out of a `borrow` or `inout` parameter (`SOL-OWNERSHIP-004`), nor in a `match` or `recover` guard (`SOL-OWNERSHIP-005`). An `inout` parameter is visible in the callee's `ensures` clause with its final value, and `old(…)` gives its value on entry.
+Two arguments of one call MUST NOT name overlapping places if either is `inout` (`SOL-OWNERSHIP-002`): `swap(pair.0, pair.1)` is allowed, `swap(pair.0, pair.0)` is not. A capability or bound capability operation cannot be moved out of a `borrow` or `inout` parameter (`SOL-OWNERSHIP-004`), nor in a `match` or `recover` guard (`SOL-OWNERSHIP-005`). An `inout` parameter is visible in the callee's `ensures` clause with its final value, and `old(…)` gives its value on entry.
 
 #listing([`inout` and disjoint places.], ```sol
 module swapping
@@ -711,9 +994,10 @@ A marker at the call site that shows an argument is `inout` is planned; its synt
 
 #status-table((
   ([Copying, immutable aggregates, local mutation], [Implemented]),
-  ([Move-only capabilities and function values; no partial moves], [Implemented]),
-  ([Function values usable more than once], [Planned (data layer)]),
+  ([Move-only capabilities and bound capability operations; no partial moves], [Implemented]),
+  ([Copyable function values], [Implemented]),
   ([`let`, initialized `var`, place assignment, compound assignment], [Implemented]),
+  ([Index places, nested places, evaluation order of assignment], [Implemented]),
   ([`borrow` and `inout`; overlap checking], [Implemented]),
   ([Record update], [Planned]),
   ([Call-site marker for `inout`], [Planned]),
@@ -730,7 +1014,7 @@ Every function type carries an effect row: the set of things the function may do
   ([Effect], [Meaning]),
   (
     ([`panic`], [May stop the program with a defect (@defects).]),
-    ([`diverge`], [May not terminate. A loop that can repeat needs a `decreases` clause unless its function declares `diverge` (@loops).]),
+    ([`diverge`], [May not terminate. A `while` or `loop` that can repeat needs a `decreases` clause unless its function declares `diverge` (@loops); a `for` loop needs neither (@for).]),
     ([`fails<E>`], [May fail with an error of type `E` (Chapter 7).]),
     ([`name<c>`], [Performs the operation `name` on capability `c`, for example `console.write<console>`. Inside a capability's own operations, `Self` names the capability: `console.write<Self>`.]),
   ),
@@ -856,14 +1140,14 @@ Today the row parameter can carry `panic`, `diverge` and `fails<E>`; a call thro
 A program can stop doing what it was doing in three different ways, and Sol keeps them apart:
 
 - *Failure* is an expected outcome that the caller can handle: an overdrawn account, a missing key, a rejected request. It is an effect, declared as `fails<E>`.
-- *Defects* are bugs: a `panic`, a violated contract or refinement, overflow, division by zero, an exhausted limit. They cannot be handled; the program reports and stops.
+- *Defects* are bugs: a `panic`, a violated contract or refinement, overflow, division by zero, a list index out of range, a missing map key, an exhausted limit. They cannot be handled; the program reports and stops.
 - *Absence* is not an error at all. A value that may be missing has type `Option<T>`, an ordinary enum (@option).
 
 == Declaring failure
 
 A function that can fail lists `fails<E>` in its row and returns its real result type. A function may list several error types, `effects { fails<ParseError>, fails<Rejected> }`; there is no wrapper type to unify them. Like `panic` and `diverge`, `fails<E>` needs no capability. A function that can fail is not `pure`.
 
-- *Error types.* `E` is concrete data that can be copied: `Int64`, `Bool`, `Text`, `()`, tuples, and records, enums, distinct and refined types built from those, including instances of generic types such as `Option<Int64>`. It MUST NOT hold a function or a capability or mention a type parameter (`SOL-FAIL-009`), so every error a program can raise has a type known when it is compiled. In practice it is an enum. Two `fails` atoms are the same effect exactly when their error types are the same type.
+- *Error types.* `E` is concrete data that can be copied: `Int64`, `Bool`, `Text`, `()`, tuples, lists, maps, and records, enums, distinct and refined types built from those, including instances of generic types such as `Option<Int64>`. It MUST NOT hold a function or a capability or mention a type parameter (`SOL-FAIL-009`), so every error a program can raise has a type known when it is compiled. In practice it is an enum. Two `fails` atoms are the same effect exactly when their error types are the same type.
 - *The declared row is the contract.* A function may declare `fails<E>` and never fail; its callers still write `try`.
 - *Inference.* The errors of a private function without an `effects` clause are inferred from its body and its guards: the types it `fail`s with, the types of the errors of its `fails` guard lines (@failure-contracts), and those its `try` calls let propagate. Functions that call each other in a cycle are inferred together; a `recover` block inside such a group on a call into it is rejected (`SOL-FAIL-010`) until the callee declares its effects.
 - *Where it appears.* Function types (`function(Text) -> Int64 effects { fails<ParseError> }`), capability operations with a body, and trait and implementation methods may declare `fails<E>`. A generic function's effect-row parameter carries it through callbacks. A scalar (`--i64`) entry point may have `panic` and `fails<E>` and no other effects.
@@ -878,7 +1162,8 @@ Every call to something whose row contains `fails<…>` is written `try f(…)` 
 
 - `try` is written directly before the call, which may be in parentheses, and binds to it alone: `try f(x) == 5` compares the result of `try f(x)`. Anything else after `try` is `SOL-PARSE-027`.
 - The operands of the call are evaluated first and are not covered: a call that can fail among them needs its own `try`, and its failure is never taken by the outer call's `recover` block.
-- A call in a context that must be pure --- a contract or refinement predicate, a `match` or `recover` guard, a loop clause --- cannot fail at all (`SOL-FAIL-008`).
+- A call in a context that must be pure --- a contract or refinement predicate, a `match` or `recover` guard, a loop clause, the body of a quantifier --- cannot fail at all (`SOL-FAIL-008`).
+- Constructing a refined type that names an error, `try Cents(x)`, is a call that can fail (@refined).
 - A call through a callback whose type has an open effect row (`function(Int64) -> Int64 effects R`) names no error type. Whatever `R` stands for is already in the calling function's row, so the call is written without `try` and a failure passes through it. This is the one place a function can end early without a marker; the call that supplies the failing callback, `try apply(risky, 2)`, is marked as usual.
 - When a call fails, its `inout` arguments are left as they were before the call: a failed call has no effect on the caller's values. Effects already performed through capabilities are not undone.
 
@@ -904,7 +1189,7 @@ A call can fail with several unrelated types, so each error arm's pattern concer
 
 - A pattern that fits none of the call's error types, or more than one (a variant name two error enums share, a name that is a variant of one error type and the name of another, or a bare type name with two instances of one generic type such as `fails<Option<Int64>>, fails<Option<Text>>`), is `SOL-FAIL-007`. A name that is both a variant of an enum and that enum's own name is the variant.
 - *Whole-error bindings.* `name: Type => …` matches every error of that type not matched by an earlier arm and binds it, so re-raising the rest of an enum is one arm (`other: InventoryError => { fail other }`) and an `Int64` or `Text` error can be read (`message: Text => …`). The type is written in full and compared exactly, so tuples, `()` and instances of generic types can be named, and two instances of one generic type are told apart. A bare name never binds. `_: Type` binds the name `_`, as in `let _ = …`. The bound value MUST be data (`SOL-TYPE-028`); the binding may have the name of a variant of the enum and is still a binding. A type that is neither one of the call's error types nor its result type is `SOL-FAIL-007`.
-- *The success arm.* An arm that names the call's result type --- `name: Type` with the exact type, the bare type name, or `()` for a unit result --- takes the value of a call that returned: `value: Int64 => …` binds it, `Int64 => …` ignores it. Destructuring patterns and `_` are always about errors. When a success arm is present, every arm, success and error, produces one common type, decided as in `match` (the type the context expects, else the type of the first arm that has one), and that is the type of the whole expression (`SOL-FAIL-006` on a mismatch). Arms that leave the function do not constrain it; if every arm leaves, the expression has the never type. The success arm may appear anywhere among the arms; there is at most one (a second is `SOL-MATCH-001`), and it MUST NOT have a guard (`SOL-FAIL-012`). A result that cannot be bound (a capability or function value) can only be taken by its bare type name.
+- *The success arm.* An arm that names the call's result type --- `name: Type` with the exact type, the bare type name, or `()` for a unit result --- takes the value of a call that returned: `value: Int64 => …` binds it, `Int64 => …` ignores it. Destructuring patterns and `_` are always about errors. When a success arm is present, every arm, success and error, produces one common type, decided as in `match` (the type the context expects, else the type of the first arm that has one), and that is the type of the whole expression (`SOL-FAIL-006` on a mismatch). Arms that leave the function do not constrain it; if every arm leaves, the expression has the never type. The success arm may appear anywhere among the arms; there is at most one (a second is `SOL-MATCH-001`), and it MUST NOT have a guard (`SOL-FAIL-012`). A result that cannot be bound (a capability) can only be taken by its bare type name.
 - *Ambiguity.* If the call's result type is also one of its error types, an arm naming that type, with or without a binding, is `SOL-FAIL-011`: give the error a type of its own. A bare name that names the result type and also fits an error type another way (a variant of an error enum with that name, another instance of the same generic type) is `SOL-FAIL-007`; `name: Type` says which type is meant, and `variant()` names the variant.
 - Arms are tried in order and may have guards; a guarded arm does not count toward exhaustiveness, and an arm no error can reach is `SOL-MATCH-001`. An unguarded whole-error binding completes its type.
 - The arms MUST be exhaustive for every error type they mention (`SOL-FAIL-005`); an error type no arm mentions propagates, with or without a success arm. To recover from one variant of an enum and pass the others on, a whole-error binding re-raises the rest with `fail`.
@@ -1106,6 +1391,7 @@ An entry point may declare `fails<E>`. A failure that reaches the host ends the 
     ([Tuple, record], [`(1, "a")`; `Rejected { code = 3, reason = "late" }`, `Empty {}`.]),
     ([Enum value], [`AccountError.frozen`, `AccountError.overdrawn(10)`; type arguments are not shown (`Option.some(3)`).]),
     ([Distinct or refined value], [`Cents(250)`.]),
+    ([List, map], [`[1, 2]`, `[]`; `["a": 1, "b": 2]`, `[:]`, in insertion order.]),
   ),
 )
 
@@ -1164,13 +1450,14 @@ function sign(value: Int64) -> Int64 effects { pure } {
 
 == Not in this version
 
-A block that recovers from several calls at once; converting a refinement violation at construction into a `fails` error; deriving the effect row from the `fails` block or the reverse.
+A block that recovers from several calls at once; deriving the effect row from the `fails` block or the reverse. Turning a failed refinement into an error is done by the refined type itself, with `fails` and `try` (@refined); a construction without `try` stays a defect.
 
 #status-table((
   ([`fails<E>`, `fail`, `try`, `recover`, `fails` guards and error patterns, unhandled-failure reporting], [Implemented]),
   ([Whole-error bindings and the success arm in `recover`], [Implemented]),
   ([Inferred errors for private functions], [Implemented]),
   ([`fails<E>` on host-provided and handler-source operations], [Not supported (known gap)]),
+  ([Refined types that fail with an error when constructed with `try`], [Implemented]),
   ([Prelude `Option<T>` enum], [Implemented]),
   ([`panic`, `require … else`, runtime errors as defects], [Implemented]),
   ([`unreachable`], [Implemented]),
@@ -1186,7 +1473,7 @@ In `ensures`, `result` is the returned value, an `inout` parameter has its final
 
 == Contract purity <purity>
 
-A contract condition, the condition and the error of a `fails` guard, a refinement predicate, a `match` or `recover` guard and a loop specification are _predicates_. A predicate MAY call only functions and capability operations whose rows are empty, MUST NOT call a function or operation that takes an `inout` argument (`SOL-CONTRACT-002`), and MUST NOT assign, loop, `return`, `panic`, `fail` or `try`. A predicate can still stop with a runtime error, for example overflow; that is reported as the runtime error, not as a false condition.
+A contract condition, the condition and the error of a `fails` guard, a refinement predicate, a `match` or `recover` guard, a loop specification and the body of a quantifier (@quantifiers) are _predicates_. A predicate MAY call only functions and capability operations whose rows are empty, MUST NOT call a function or operation that takes an `inout` argument (`SOL-CONTRACT-002`), and MUST NOT assign, loop, `return`, `panic`, `fail` or `try`. A predicate may use quantifiers, which are pure. A predicate can still stop with a runtime error, for example overflow; that is reported as the runtime error, not as a false condition.
 
 == Checking
 
@@ -1206,9 +1493,107 @@ There is no mode in which accepted clauses are skipped. The one gap today is loo
 
 Capability operations carry `requires`, `ensures` and `fails` today. Trait methods do not; contracts on trait members and on capability-interface operations are planned, so an abstraction has a contract that callers and implementations can work from.
 
+== Quantifiers <quantifiers>
+
+Quantifiers let a contract, and ordinary code, speak about every element of a list, a map or a range:
+
+#spec-table(
+  (1.3fr, 0.5fr, 2fr),
+  ([Form], [Type], [Value]),
+  (
+    ([`all x in s { condition }`], [`Bool`], [Whether the condition holds for every element; `true` over an empty source.]),
+    ([`any x in s { condition }`], [`Bool`], [Whether it holds for at least one; `false` over an empty source.]),
+    ([`count x in s { condition }`], [`Int64`], [The number of elements for which it holds; 0 over an empty source.]),
+    ([`sum x in s { expression }`], [`Int64`], [The sum of the `Int64` expression over the elements; 0 over an empty source. Overflow is the usual `SOL-RUNTIME-INTEGER-OVERFLOW` defect.]),
+  ),
+)
+
+- The source `s` is a list, a map (named `(k, v)`, as in `all (k, v) in m { … }`) or a range `a .. b`, with the same naming rules as `for` (@for, `SOL-TYPE-037`). It is evaluated once, and the elements are visited in order. The body of `all`, `any` and `count` has type `Bool`, and that of `sum` type `Int64` (`SOL-TYPE-037`).
+- *Short-circuit.* `all` stops at the first element for which the condition is false and `any` at the first for which it is true; the remaining elements are not visited, which is observable through defects: an element that would divide by zero after the deciding one is never reached. `count` and `sum` visit every element.
+- *Purity.* The body is one pure expression, a predicate (@purity): no effects, no assignment (`SOL-EFFECT-010`), no `var` (`SOL-EFFECT-010`), no `return`, no `fail`, `panic`, loops or `break` (`SOL-PARSE-022`), no call that takes an `inout` argument (`SOL-EFFECT-010`), and no call that can fail (`SOL-FAIL-008`). It may read the enclosing function's variables and parameters.
+- Quantifiers are expressions and may appear anywhere an expression may: in ordinary code, in `requires` and `ensures`, in the guards of a `fails` block, and in refinement predicates. Quantifiers nest.
+- *`old` and bound names.* In `ensures`, `old(…)` is evaluated once on entry, so it cannot mention a name a quantifier binds (`SOL-CONTRACT-003`): write `old(xs)[i]`, not `old(xs[i])`.
+
+Like every contract, a quantifier in a contract is evaluated at run time on every call; its cost is proportional to the size of its source.
+
+#listing([Quantifiers in a postcondition, a precondition, and ordinary code.], ```sol
+module journal
+
+public record Entry {
+    account: Text,
+    cents: Int64,
+}
+
+/// The sum of the entries of one account.
+public function balance(entries: List<Entry>, account: Text) -> Int64
+effects { pure }
+ensures { result == sum e in entries { if e.account == account { e.cents } else { 0 } } }
+{
+    var total = 0
+    for entry in entries {
+        if entry.account == account { total += entry.cents }
+    }
+    return total
+}
+
+/// Doubles the amount of every entry.
+public function doubled(entries: inout List<Entry>) -> ()
+effects { pure }
+requires { all e in entries { e.cents > -1_000_000 && e.cents < 1_000_000 } }
+ensures {
+    length(entries) == length(old(entries))
+    all i in 0 .. length(entries) { entries[i].cents == old(entries)[i].cents * 2 }
+}
+{
+    for i in 0 .. length(entries) {
+        entries[i].cents *= 2
+    }
+}
+
+test "quantifiers in code and contracts" {
+    var entries = [Entry { account = "cash", cents = 500 }, Entry { account = "bank", cents = -200 }]
+    doubled(entries)
+    let positive = count e in entries { e.cents > 0 }
+    let stock = ["apple": 3, "pear": 0]
+    positive == 1 && balance(entries, "cash") == 1000 && any (_, n) in stock { n == 0 }
+}
+```)
+
+#listing([A precondition and a postcondition over a list: `insert` keeps a sorted list sorted.], ```sol
+module sorting
+
+function sorted(xs: List<Int64>) -> Bool effects { pure } {
+    return all i in 1 .. length(xs) { xs[i - 1] <= xs[i] }
+}
+
+function insert(xs: List<Int64>, x: Int64) -> List<Int64>
+effects { pure }
+requires { sorted(xs) }
+ensures {
+    sorted(result)
+    length(result) == length(xs) + 1
+    count y in result { y == x } == count y in xs { y == x } + 1
+}
+{
+    var out: List<Int64> = []
+    var placed = false
+    for y in xs {
+        if !placed && x <= y {
+            out += [x]
+            placed = true
+        }
+        out += [y]
+    }
+    if !placed { out += [x] }
+    return out
+}
+
+test "insert keeps the list sorted" insert([1, 3, 5], 4) == [1, 3, 4, 5]
+```)
+
 == Loops <loops>
 
-A `while` or `loop` may carry an `invariant { … }` clause, a list of conditions that hold on entry to the loop and after every iteration, followed by a `decreases { e }` clause, an `Int64` measure that is non-negative and strictly smaller after every iteration. A loop that can repeat MUST have `decreases` unless its function declares `diverge`.
+A `for` loop always ends and takes no clauses (@for). A `while` or `loop` may carry an `invariant { … }` clause, a list of conditions that hold on entry to the loop and after every iteration, followed by a `decreases { e }` clause, an `Int64` measure that is non-negative and strictly smaller after every iteration. A loop that can repeat MUST have `decreases` unless its function declares `diverge`.
 
 #listing([A loop with an invariant and a measure.], ```sol
 module sums
@@ -1241,7 +1626,6 @@ Planned. Each clause in the contract view will carry an evidence status: _declar
 
 == Planned contract features
 
-- *Quantifiers and aggregates* over lists and maps in contract expressions ("every element satisfies…", sums, counts), with the data layer.
 - *Contract-driven testing:* generate inputs that satisfy `requires`, run the function, and check `ensures`, as an evidence tier between hand-written tests and proof.
 - *Reports of contracts that say nothing*, such as a postcondition that follows from the result type alone, and of public functions with no postcondition.
 
@@ -1255,7 +1639,8 @@ None of these has settled syntax.
   ([`invariant`, `decreases` accepted and typed], [Implemented]),
   ([Checking `invariant` and `decreases`; measures for recursion], [Planned]),
   ([`test` declarations, `sol test`], [Implemented]),
-  ([Evidence status, quantifiers, contract-driven testing], [Planned]),
+  ([Quantifiers `all`, `any`, `count`, `sum` in contracts and code], [Implemented]),
+  ([Evidence status, contract-driven testing], [Planned]),
 ))
 
 = Modules, packages and identity
@@ -1292,7 +1677,100 @@ Identities are what the contract tools match declarations by (Chapter 11). Priva
 
 == The prelude and the standard library <prelude>
 
-There is one prelude, a Sol source file (module `sol.prelude`) compiled with every package. Its public declarations are visible in every module without `use`, after the module's own declarations and its imports, so a module that declares its own `Option` uses that one. The module name `sol.prelude` is reserved (`SOL-RESOLVE-013`). Today the prelude declares only `Option` (@option). Text operations, `List` and `Map` will be added to it, written in Sol on a small set of compiler intrinsics, together with host capability declarations for what the host provides; until then programs declare the host capabilities they use (@host).
+There is one prelude, a Sol source file (module `sol.prelude`, `src/prelude.sol` in the compiler) compiled with every package. Its public declarations are visible in every module without `use`, after the module's own declarations and its imports, so a module that declares its own `Option`, `List` or `length` uses that one. The module name `sol.prelude` is reserved (`SOL-RESOLVE-013`). The prelude declares `Option` (@option), the text functions (@text), `List` (@lists) and `Map` (@maps). Host capability declarations are not in it yet: programs declare the host capabilities they use (@host).
+
+*Intrinsics.* What cannot be written in Sol is declared in the prelude as an ordinary declaration marked `@intrinsic("name")`, which the compiler implements once in the interpreter and once in WebAssembly. An intrinsic type, such as `List<T>`, is declared without a body; an intrinsic function has a signature, an effect row and contracts but no body. Its contracts are checked like any other function's, and a call to it counts toward the call depth. `@intrinsic` applies only to a function or a type (`SOL-PARSE-028`) and only in the prelude (`SOL-RESOLVE-014`). Everything else in the prelude is ordinary Sol: `get` on a list and `keys` are written in Sol on top of the intrinsics. The operators and syntax of the data layer --- `+`, `+=` and ordering on texts, `+` on lists, literals, indexing, `for` and quantifiers --- are compiled directly, not as calls.
+
+*One name, several declarations.* Only the prelude may declare a name more than once: `length` for `Text`, `List<T>` and `Map<K, V>`, and `get` for `List<T>` and `Map<K, V>`. Each declaration has its own `@stable` identity. A call chooses the declaration by the type of its first argument; a first argument of any other type is `SOL-TYPE-034`. A declaration of the same name in a module, function or local variable, shadows all of them. A prelude function that is intrinsic or declared several times is not a value: it can only be called (`SOL-TYPE-034`). A generic one, like `keys`, is not a value either, like any generic function (`SOL-TYPE-020`).
+
+`sol contracts` does not list the prelude: it is the same for every program, and this section documents it. The prelude, in full:
+
+#listing([`src/prelude.sol`, the standard prelude. It is compiled with every package; as a user package it would be rejected, since `sol.prelude` and `@intrinsic` are reserved.], ```sol
+module sol.prelude
+
+public enum Option<T> {
+    none,
+    some(value: T),
+}
+
+/// The number of characters in text.
+@stable("sol.prelude.length.text")
+@intrinsic("text.length")
+public function length(text: Text) -> Int64
+effects { pure }
+ensures { result >= 0 }
+
+/// value in decimal, with a leading `-` when it is negative.
+@intrinsic("int.to_text")
+public function to_text(value: Int64) -> Text
+effects { pure }
+
+/// The integer text spells: an optional `-` and decimal digits, nothing else.
+/// none for any other text and for a value outside Int64.
+@intrinsic("text.to_int")
+public function to_int(text: Text) -> Option<Int64>
+effects { pure }
+
+/// An ordered sequence of values of one type: `[a, b, c]`, `list[index]`,
+/// `list + other`, `for element in list { ... }`.
+@intrinsic("list")
+public type List<T>
+
+/// The number of elements in list.
+@stable("sol.prelude.length.list")
+@intrinsic("list.length")
+public function length<T>(list: List<T>) -> Int64
+effects { pure }
+ensures { result >= 0 }
+
+/// The element at index, or none when index is not a position in list.
+@stable("sol.prelude.get.list")
+public function get<T>(list: List<T>, index: Int64) -> Option<T>
+effects { pure }
+{
+    if index >= 0 && index < length(list) {
+        return Option.some(list[index])
+    }
+    return Option.none
+}
+
+/// Associations from keys to values, each key at most once, in the order
+/// the keys were first inserted: `[key: value]`, `map[key]`,
+/// `for (key, value) in map { ... }`. Keys are compared with `==`.
+@intrinsic("map")
+public type Map<K, V>
+
+/// The number of entries in map.
+@stable("sol.prelude.length.map")
+@intrinsic("map.length")
+public function length<K, V>(map: Map<K, V>) -> Int64
+effects { pure }
+ensures { result >= 0 }
+
+/// The value map holds for key, or none when it holds none.
+@stable("sol.prelude.get.map")
+@intrinsic("map.get")
+public function get<K, V>(map: Map<K, V>, key: K) -> Option<V>
+effects { pure }
+
+/// map without the entry for key; the other entries keep their order.
+@intrinsic("map.remove")
+public function remove<K, V>(map: Map<K, V>, key: K) -> Map<K, V>
+effects { pure }
+ensures { length(result) <= length(map) }
+
+/// The keys of map, in insertion order.
+public function keys<K, V>(map: Map<K, V>) -> List<K>
+effects { pure }
+ensures { length(result) == length(map) }
+{
+    var found: List<K> = []
+    for (key, _) in map {
+        found += [key]
+    }
+    return found
+}
+```)
 
 #status-table((
   ([`module`, multi-file modules, single-declaration `use`, import cycles], [Implemented]),
@@ -1302,7 +1780,8 @@ There is one prelude, a Sol source file (module `sol.prelude`) compiled with eve
   ([Path dependencies between packages], [Planned]),
   ([Semantic identities, `@stable`], [Implemented]),
   ([Prelude written in Sol, providing `Option`], [Implemented]),
-  ([Text operations, `List` and `Map` in the prelude], [Planned (data layer)]),
+  ([Text functions, `List` and `Map` in the prelude; `@intrinsic`; several declarations of `length` and `get`], [Implemented]),
+  ([Host capability declarations in the prelude], [Planned]),
 ))
 
 = Execution
@@ -1312,6 +1791,8 @@ There is one prelude, a Sol source file (module `sol.prelude`) compiled with eve
 The checked program is lowered to one typed intermediate representation. The reference interpreter executes it and defines the meaning of every program: where this document and the interpreter disagree, one of them has a bug, and the program corpus is the arbiter. The intermediate representation, the compilation API, the compiler's resource limits, and the analyses behind the checks (such as tracking which capability parameter a value may derive from, and the table of contract obligations) are internal to the compiler and documented with its code.
 
 Execution is bounded. The interpreter limits steps, call depth, the number of live values, text bytes and host calls; `sol run` and `sol test` accept `--max-steps=N` and `--max-depth=N`. Exceeding a limit is a runtime error.
+
+The data layer is charged against the same budgets. The storage of a list or map counts as one value; building or copying one counts one value and one step per item; a map lookup counts one step per key compared; each iteration of a `for` loop or a quantifier counts one step, plus its body. For texts, `a + b` counts the bytes of its result against the text budget, `+=` counts the bytes it adds (the whole result when the right-hand side itself assigns to the target), and reading a text out of a variable counts its bytes. The WebAssembly back end has no step or text budget: it has the call-depth limit and the memory limit (@wasm).
 
 == Entry points <entry>
 
@@ -1344,15 +1825,15 @@ sol run [--wasm [-O]] --i64=VALUE [--i64=VALUE] <file.sol|package>
 
 == Runtime errors <runtime-errors>
 
-A defect (@defects) or an exhausted limit stops the run: nothing is caught, unwound into user code or retried. `sol run` prints the error, with its code and `file:line:column`, to standard error and exits with status 1. Codes include precondition, postcondition, `fails` and refinement violations, `panic`, overflow, division by zero, an unmatched case, reaching `unreachable`, and each exhausted limit. A failure that reaches the host is reported the same way (@unhandled).
+A defect (@defects) or an exhausted limit stops the run: nothing is caught, unwound into user code or retried. `sol run` prints the error, with its code and `file:line:column`, to standard error and exits with status 1. Codes include precondition, postcondition, `fails` and refinement violations, `panic`, overflow, division by zero, an index out of range (`SOL-RUNTIME-INDEX-OUT-OF-RANGE`), a missing map key (`SOL-RUNTIME-KEY-NOT-FOUND`), an unmatched case, reaching `unreachable`, and each exhausted limit. A failure that reaches the host is reported the same way (@unhandled).
 
-== WebAssembly
+== WebAssembly <wasm>
 
 The WebAssembly backend compiles the same typed representation the interpreter executes and mirrors the interpreter construct by construct. It is correct when `sol run --wasm` produces the same standard output, standard error and exit status as `sol run` for every program; the program corpus, the examples and the conformance program check this. The model in brief (the design and module interface are in `docs/wasm-backend.md`):
 
 - *Instances.* Generic functions are monomorphized from the entry point; trait calls are resolved statically.
-- *Values.* Every Sol value is one Wasm `i64`: integers and Booleans directly, everything else as a pointer to an immutable heap object (text, records, tuples, enums, function values). Copying a value copies the `i64`.
-- *Mutation.* `var` locals are Wasm locals; assigning through a place rebuilds the objects along the path; an `inout` argument is passed through a cell that is written back when the call returns.
+- *Values.* Every Sol value is one Wasm `i64`: integers and Booleans directly, everything else as a pointer to a heap object (text, records, tuples, enums, function values, lists, maps). Copying a value copies the `i64`. Records, tuples, enum values and function values are immutable objects; texts, lists and maps may be extended or written in place under the rules of @runtime-representation.
+- *Mutation.* `var` locals are Wasm locals; assigning through a place rebuilds the records and tuples along the path and writes lists and maps in place when the local owns them; an `inout` argument is passed through a cell that is written back when the call returns.
 - *Memory.* One exported linear memory with a bump allocator. Nothing is freed during an entry call and the heap is reset at the start of each one. Exhausting memory is a runtime error.
 - *Contracts* are checked exactly where the interpreter checks them.
 - *Failure as an effect.* `fail`, and a guard whose condition holds, record the error in internal globals and return; after every call that can fail the caller tests them before reading the result or writing back `inout` arguments, and branches to the `recover` arms or to its own failure exit. No Wasm exception handling is used.
@@ -1361,6 +1842,21 @@ The WebAssembly backend compiles the same typed representation the interpreter e
 - *Differences.* The step limit is enforced with engine fuel, so a runaway program stops at a different point; the interpreter's value and text limits correspond to the memory limit.
 
 `sol build [-O] <package> -o out.wasm` writes a module; `sol run --wasm` and `sol test --wasm` compile in memory and execute. `-O` runs Binaryen's optimizer without changing behavior. The backend is present in builds configured with `SOL_ENABLE_WASM_BACKEND=ON`. The module interface is not yet a stable interface; stable export names and failure codes are planned with packaging.
+
+== Representation and in-place update <runtime-representation>
+
+Lists, maps and texts are values (@collection-values); the back ends avoid copying them when no copy can be observed. In the interpreter, which is the reference, a list or map value points to a shared, reference-counted storage, and copying the value adds a reference. A write through a place first makes every storage on the path exclusively held, copying it when it is shared, and then writes in place; `xs += more` appends in place when the place alone holds the storage, doubling its capacity as needed. A text is a byte buffer owned by its value, and `p += e` on a text extends the buffer in place when the right-hand side cannot assign to the variable the place is in (the compiler decides this statically; otherwise it builds a new text, so `p += e` is always the old `p` followed by `e`).
+
+In WebAssembly a list is an object `[owner][length][capacity][elements…]` with one 8-byte slot per element, and a map an object `[owner][count][capacity][key, value, …]` in insertion order. Every `var` local and `inout` parameter whose type can hold a list or map has a hidden owner token, and an object is written in place only when its owner field is the token of the local the write goes through; otherwise it is copied first and the copy is stamped with the token. When the value of such a local is read in a way that lets something else keep it --- `let b = xs`, storing it in a record, passing it to a function that may return or store it --- the local takes a fresh token, so both holders see the same unchanged objects and the next write through the local copies. Reads that only look (`==`, comparisons, `length(xs)`, a quantifier's source) keep the token. A `var` or `inout` text local has a similar hidden record of the room its text may grow into. The design is in `docs/wasm-backend.md`.
+
+== Limits of the data layer <data-gaps>
+
+- Looking up a map key is linear in the number of entries, so building a map of $n$ entries one key at a time takes time quadratic in $n$.
+- A list or map passed as an `inout` argument is copied once in each call that writes it, in both back ends: appending one element per call to an `inout` list is quadratic over many calls.
+- In WebAssembly a text held in a record field, a list element or a map value is rebuilt by `+=` instead of being extended in place (the interpreter extends it), and memory is never freed during an entry call, so a loop that produces texts or lists it does not keep still grows memory.
+- In the interpreter, reading a long text out of a variable copies it, so a loop that both appends to a long text and reads it is slow.
+- A refinement predicate that constructs a value of its own type is rejected by the WebAssembly back end (`SOL-WASM-001`); the interpreter stops at the call-depth limit when it runs.
+- Nesting `for` loops, `while` loops and quantifiers about 20 deep makes compilation very slow, as it already did for `while`. An expression with thousands of `+` terms exceeds the compiler's nesting limit (`SOL-INTERNAL-002`), as for other operators.
 
 == Commands
 
@@ -1383,6 +1879,9 @@ The WebAssembly backend compiles the same typed representation the interpreter e
   ([`@entry`, capability and `--i64` entry points, exit status], [Implemented]),
   ([Host profile: console, arguments, configuration], [Implemented]),
   ([WebAssembly backend, `sol build`, `--wasm`, `-O`], [Implemented (optional build)]),
+  ([Budgets for texts, lists, maps, `for` and quantifiers], [Implemented]),
+  ([In-place update of lists, maps and texts in both back ends], [Implemented]),
+  ([Map lookup faster than linear; no copy for `inout` collections], [Not supported (known gap, @data-gaps)]),
   ([Stable module interface], [Planned (packaging)]),
 ))
 
@@ -1402,7 +1901,7 @@ A declaration's text is its canonical source including the `///` comments direct
 
 == `sol contracts`
 
-`sol contracts <package>` prints the package with every implementation removed: type declarations in full; for every function, capability operation and trait method its documentation, signature, effects (including `fails<E>`), `authority`, `requires`, `ensures` and `fails`; refined types with their predicates. By default it shows public declarations and the private types they mention; `--all` shows everything. `--stats` reports the size of the view against the source and how many public functions state a postcondition or a `fails` block. `--targets` precedes every declaration with a comment giving its target, identity and fingerprint, so a patch can be written without opening bodies:
+`sol contracts <package>` prints the package with every implementation removed: type declarations in full; for every function, capability operation and trait method its documentation, signature, effects (including `fails<E>`), `authority`, `requires`, `ensures` and `fails`; refined types with their predicates. By default it shows public declarations and the private types they mention; `--all` shows everything. It never lists the prelude, which is the same for every program (@prelude). `--stats` reports the size of the view against the source and how many public functions state a postcondition or a `fails` block. `--targets` precedes every declaration with a comment giving its target, identity and fingerprint, so a patch can be written without opening bodies:
 
 ```text
 // function bank.account::withdraw  sem:1:3eabaf7c0d73dc38fa2b0bc8233aa013  base fp:8256822041afb648
@@ -1496,13 +1995,15 @@ These are neither designed nor planned for now. Each line says what the item is 
   (1.3fr, 2.4fr),
   ([Item], [What it is, and what it waits on]),
   (
-    ([Text interpolation], [Embedding values in text literals. Waits on text operations; whether `{` in a literal becomes special must be decided before then.]),
-    ([Lambda expressions], [Anonymous functions with captured values. Waits on a short design of capture under value semantics, after function values become copyable.]),
-    ([`Float64`], [One floating-point type with defined NaN behavior. Waits on the data layer and a real program that needs it.]),
-    ([Decimal numbers], [Fixed-scale decimals for money and measurements. Waits on the data layer.]),
-    ([`Bytes` and `Byte`], [Immutable byte strings and an 8-bit element type. Waits on the data layer and a host interface that produces bytes.]),
-    ([Characters and graphemes], [Unicode scalar and grapheme operations. Waits on text operations.]),
-    ([Record invariants], [A predicate over a record's fields, checked at construction, like a refined type. Waits on reading underlying values and the data layer.]),
+    ([Text interpolation], [Embedding values in text literals. Text operations exist (@text); waits on deciding whether `{` in a literal becomes special.]),
+    ([Text slicing, searching and splitting], [Substrings, search and split on `Text`. `length`, `+`, ordering and conversion exist (@text); waits on demand from real programs.]),
+    ([Sets, sorting and other library algorithms], [A set type, sorting and similar functions. They can be written in Sol over `List` and `Map`; waits on demand from real programs.]),
+    ([Lambda expressions], [Anonymous functions with captured values. Function values are copyable (@value-semantics); waits on a short design of capture under value semantics.]),
+    ([`Float64`], [One floating-point type with defined NaN behavior. Waits on a real program that needs it.]),
+    ([Decimal numbers], [Fixed-scale decimals for money and measurements. Waits on a real program that needs them.]),
+    ([`Bytes` and `Byte`], [Immutable byte strings and an 8-bit element type. Waits on a host interface that produces bytes.]),
+    ([Characters and graphemes], [Unicode scalar and grapheme operations. `length` counts scalar values; waits on text slicing and searching.]),
+    ([Record invariants], [A predicate over a record's fields, checked at construction, like a refined type. `.value` and refined `fails` exist; waits on a design for construction and field assignment.]),
     ([Or-patterns and range patterns], [Several alternatives in one arm; integer ranges. Waits on demand from real programs.]),
     ([Trait coherence rules], [Which package may implement a trait for a type. Waits on package dependencies.]),
     ([Effect aliases], [One name for a group of effects. Waits on signatures becoming long in real programs.]),
@@ -1516,7 +2017,7 @@ These are neither designed nor planned for now. Each line says what the item is 
     ([Reproducible builds], [Bit-identical outputs from identical inputs, stated as a guarantee. Waits on packaging.]),
     ([WebAssembly Component Model], [Interfaces and worlds as the host boundary. Waits on a stable module interface.]),
     ([Incremental compilation], [Recompiling only what changed. Waits on compile times that need it.]),
-    ([Validated deserialization], [Reading external data into typed values. Waits on validating constructors.]),
+    ([Validated deserialization], [Reading external data into typed values. Refined types that fail with an error exist (@refined); waits on a host boundary that delivers structured data.]),
     ([Memory reclamation], [Freeing memory within one entry call in WebAssembly. Waits on long-running entry calls that need it.]),
     ([Diagnostic repairs], [Machine-applicable repair candidates in diagnostics. Waits on stable diagnostic subjects.]),
     ([Approval policies], [Checks that flag new capabilities or weakened contracts in a change. Waits on use of `sol diff` in review.]),
@@ -1542,6 +2043,7 @@ path            := NAME ("." NAME)*
 declaration     := annotation* visibility? (record | enum | type_decl | trait
                    | implementation | capability | function | test)
 annotation      := "@entry" | "@stable" "(" TEXT ")"
+                 | "@intrinsic" "(" TEXT ")"                (prelude only)
 visibility      := "public" | "private"
 
 record          := "record" NAME type_params? "{" field_list? "}"
@@ -1550,7 +2052,9 @@ field           := NAME ":" type
 enum            := "enum" NAME type_params? "{" (variant ("," variant)* ","?)? "}"
 variant         := NAME ("(" field_list? ")")?
 type_decl       := "type" NAME type_params? "="
-                   ("distinct" type | "refined" type "where" expression)
+                   ("distinct" type
+                   | "refined" type "where" expression ("fails" expression)?)
+                 | "type" NAME type_params?                 (intrinsic only)
 type_params     := "<" NAME ("," NAME)* ","? ">"
 
 trait           := "trait" NAME "{" signature* "}"
@@ -1559,6 +2063,7 @@ capability      := "capability" NAME ("derives_from" NAME ":" "capability" NAME)
                    "{" (signature contract* block?)* "}"
 
 function        := signature authority? contract* block
+                 | signature contract*                      (intrinsic only)
 signature       := "function" NAME fn_params? "(" param_list? ")" "->" type effects
 fn_params       := "<" fn_param ("," fn_param)* ","? ">"
 fn_param        := NAME (":" NAME)? | "effects" NAME
@@ -1591,6 +2096,7 @@ statement       := "let" NAME (":" type)? "=" expression
                  | if_expr
                  | "while" expression loop_spec block
                  | "loop" loop_spec block
+                 | "for" binder "in" source block
                  | "break" | "continue"
                  | "panic" expression
                  | "require" expression "else" block
@@ -1599,15 +2105,22 @@ statement       := "let" NAME (":" type)? "=" expression
                  | expression
 if_expr         := "if" expression block ("else" (block | if_expr))?
 assign_op       := "=" | "+=" | "-=" | "*=" | "/=" | "%="
-place           := NAME ("." (NAME | INTEGER))*
+place           := NAME ("." (NAME | INTEGER) | "[" expression "]")*
 loop_spec       := ("invariant" "{" condition* "}")? ("decreases" "{" expression "}")?
+binder          := name_or_ | "(" name_or_ "," name_or_ ")"
+name_or_        := NAME | "_"
+source          := expression (".." expression)?
 
 expression      := literal | NAME | path | block | "(" expression ")"
                  | "(" expression ("," expression)+ ","? ")"
                  | if_expr
                  | "match" expression "{" arm* "}"
                  | expression "." (NAME | INTEGER)
+                 | expression "[" expression "]"
                  | expression type_args? "(" (argument ("," argument)* ","?)? ")"
+                 | "[" (expression ("," expression)* ","?)? "]"
+                 | "[" ":" "]" | "[" entry ("," entry)* ","? "]"
+                 | quantifier
                  | NAME type_args? "{" (NAME ("=" expression)?)* "}"
                  | unary_op expression | expression binary_op expression
                  | "old" "(" expression ")" | "result"
@@ -1615,6 +2128,8 @@ expression      := literal | NAME | path | block | "(" expression ")"
 call            := expression type_args? "(" (argument ("," argument)* ","?)? ")"
                  | "(" call ")"
 argument        := (NAME "=")? expression
+entry           := expression ":" expression
+quantifier      := ("all" | "any" | "count" | "sum") binder "in" source block
 arm             := pattern ("if" expression)? "=>" expression
 recover_arm     := (pattern | NAME ":" type | "(" ")") ("if" expression)? "=>" expression
 pattern         := "_" | "true" | "false" | NAME
@@ -1627,7 +2142,7 @@ binary_op       := "||" | "&&" | "==" | "!=" | "<" | "<=" | ">" | ">="
                  | "+" | "-" | "*" | "/" | "%"
 ```
 
-Notes. Clauses appear in the order `authority`, `effects`, `requires`, `ensures`, `fails`, each at most once; capability operations may carry `requires`, `ensures` and `fails`, trait methods may not. `try` binds to the call alone, so `try f(x) == 5` compares the call's result. The patterns of a `recover` arm or a `fails` line may also be a bare type name. A `fails` line is a `pattern` when it has that shape and no `when`, and otherwise a guard; in a guard the first expression is the error. In a `recover` arm, `NAME ":" type` binds a whole value of that type and `"(" ")"` names the unit type; either, or a bare type name, is the success arm when the type is the call's result type (Chapter 7). `result` is valid only in `ensures`, and `old` only in `ensures`. In an expression, `<…>` is read as type arguments only directly after a name or field and only when it closes before `(`, `.` or `{`; otherwise `<` is a comparison. A payloadless variant inside another pattern is written `name()`. As an expression, `if` requires `else`. A zero-arm `match` is valid only on an enum with no variants. A test's expression is usually a block.
+Notes. Clauses appear in the order `authority`, `effects`, `requires`, `ensures`, `fails`, each at most once; capability operations may carry `requires`, `ensures` and `fails`, trait methods may not. `try` binds to the call alone, so `try f(x) == 5` compares the call's result. The patterns of a `recover` arm or a `fails` line may also be a bare type name. A `fails` line is a `pattern` when it has that shape and no `when`, and otherwise a guard; in a guard the first expression is the error. In a `recover` arm, `NAME ":" type` binds a whole value of that type and `"(" ")"` names the unit type; either, or a bare type name, is the success arm when the type is the call's result type (Chapter 7). `result` is valid only in `ensures`, and `old` only in `ensures`. `in`, `all`, `any`, `count` and `sum` are contextual words: they are read as written above only in the header of a `for` loop or a quantifier and are otherwise identifiers. `..` is valid only in a `source` and binds more loosely than every other operator. The `[` of an index is on the same line as the expression before it; a `[` that begins a line starts a literal. `@intrinsic`, a `type` without `=` and a function without a body are accepted only in the prelude. In an expression, `<…>` is read as type arguments only directly after a name or field and only when it closes before `(`, `.` or `{`; otherwise `<` is a comparison. A payloadless variant inside another pattern is written `name()`. As an expression, `if` requires `else`. A zero-arm `match` is valid only on an enum with no variants. A test's expression is usually a block.
 
 = Not part of Sol <not-part>
 
@@ -1637,15 +2152,15 @@ These features are familiar from other languages or have been proposed for Sol, 
   (1.5fr, 2.2fr),
   ([Left out], [Why]),
   (
-    ([Affine-by-default values, moves of data, partial moves, deterministic destruction and observable cleanup order, the `Copy` trait, owned and reference-counted parameter modes, resource handles], [Aggregates are immutable values owned by the runtime; a copy is as safe as a move, destruction is unobservable, and copyability is structural. Only capabilities and function values need tracking.]),
+    ([Affine-by-default values, moves of data, partial moves, deterministic destruction and observable cleanup order, the `Copy` trait, owned and reference-counted parameter modes, resource handles], [Aggregates are immutable values owned by the runtime; a copy is as safe as a move, destruction is unobservable, and copyability is structural. Only capabilities, and the bound operations that carry their authority, need tracking.]),
     ([Lifetime and region parameters, inferred borrow regions, borrowed views and slices, interior-mutability cells, `Send`/`Share`], [There are no reference values to relate, alias or share; immutable values are always safe to share.]),
     ([Lexical regions and arenas, allocator capabilities, address pinning, `Drop` and `close`, scoped `using` bindings], [Memory belongs to the runtime, and host resources are capabilities; there is nothing for a program to release.]),
     ([`unsafe` blocks and effects, raw pointers, unchecked refinement (`assume_refined`), C FFI and `extern` declarations], [WebAssembly memory is sandboxed and the host import is the only trust boundary; an unchecked refinement would make every refinement untrustworthy.]),
     ([Native back ends (LLVM, Cranelift, C), a Sol VM, runtime profiles (native, embedded), `@repr` and a native ABI, a mid-level IR with explicit drops], [WebAssembly is the only target.]),
     ([Real-time and heap-free profiles, `resources { … }` clauses, cost contracts], [Embedded is not a target, every aggregate allocates, and such claims can be neither met nor checked at run time.]),
     ([Ghost state, lemmas, proof terms, proof modes, solver configuration and proof caches, dependent typing, symbolic execution and model checking as discharge methods, separation logic and atomicity verification, static discharge of refinements], [No prover is planned. Contracts are checked at run time; proof is listed under Later only as a possibility.]),
-    ([Integer types other than `Int64`, pointer-sized integers, `BigInt`; units of measure and currency in types; fixed arrays `Array<T, N>`; growable `Vector<T>`; `Stream<T, E>`; lazy and streaming sequence kinds], [No pointers and one 64-bit slot per value; distinct types and a library `Money` give domain safety; immutable `List` covers sequences with one eager model.]),
-    ([Associated types, constants and effects; trait objects (`dynamic Trait`); multiple bounds, variance, higher-kinded and const parameters; extension methods; overloading], [None makes a contract shorter or stronger; monomorphization and function values cover dynamic dispatch; one name, one declaration keeps identity and lookup trivial.]),
+    ([Integer types other than `Int64`, pointer-sized integers, `BigInt`; units of measure and currency in types; fixed arrays `Array<T, N>`; growable `Vector<T>`; `Stream<T, E>`; lazy and streaming sequence kinds], [No pointers and one 64-bit slot per value; distinct types and a library `Money` give domain safety; the `List` value covers sequences with one eager model, and appending to it in a `var` is already amortized constant time.]),
+    ([Associated types, constants and effects; trait objects (`dynamic Trait`); multiple bounds, variance, higher-kinded and const parameters; extension methods; overloading], [None makes a contract shorter or stronger; monomorphization and function values cover dynamic dispatch; one name, one declaration keeps identity and lookup trivial. The prelude's `length` and `get` are the one exception, chosen by the type of the first argument, and no program can declare another (@prelude).]),
     ([General algebraic handlers and resumptions; exact capability-backed handlers (once capability interfaces exist)], [The stated use, substituting behavior in tests, is served by passing a different capability.]),
     ([Inline refinements on parameters and fields; refinement by named predicate (`using`); frame clauses (`preserves`); a separate `spec` block for examples and properties], [`requires` states facts about a call and refined types facts about a type; under value semantics the frame is the `inout` parameters and the effect row; tests plus contract-driven generation replace `spec` blocks.]),
     ([Refined, protocol-state and reference patterns], [They need a prover, linear resources, or references.]),
@@ -1717,6 +2232,30 @@ Failure as an effect has its own family of codes:
     ([`SOL-RESOLVE-013`], [A module named `sol.prelude`.]),
     ([`SOL-RUNTIME-FAILS-VIOLATION`], [The body failed with an error no line of the `fails` block allows (runtime).]),
     ([`SOL-RUNTIME-UNHANDLED-FAILURE`], [A failure reached the host (runtime).]),
+  ),
+)
+
+Texts, lists, maps, `for` and quantifiers have these codes:
+
+#spec-table(
+  (1.25fr, 2.6fr),
+  ([Code], [Meaning]),
+  (
+    ([`SOL-PARSE-028`], [`@intrinsic` on something other than a function or a type.]),
+    ([`SOL-PARSE-029`], [A list or map literal that mixes elements and `key: value` entries.]),
+    ([`SOL-PARSE-030`], [A malformed `for` or quantifier header.]),
+    ([`SOL-RESOLVE-014`], [`@intrinsic` outside the prelude.]),
+    ([`SOL-TYPE-020`], [A generic function used as a value.]),
+    ([`SOL-TYPE-034`], [A prelude function that is intrinsic or declared several times used as a value; no declaration of `length` or `get` takes a first argument of the given type.]),
+    ([`SOL-TYPE-035`], [The element, key or value type of a literal cannot be told, an element does not have it, or `[]` and `[:]` are confused.]),
+    ([`SOL-TYPE-036`], [Indexing something other than a list or map, or with an index of the wrong type.]),
+    ([`SOL-TYPE-037`], [A `for` or quantifier source that is not a list, map or range; the wrong names for its elements; range bounds that are not `Int64`; a quantifier body of the wrong type.]),
+    ([`SOL-TYPE-038`], [A list or map written or matched as a record.]),
+    ([`SOL-TYPE-025`], [Also: assigning to a loop variable, through a place not rooted in a `var` or `inout` parameter, or to `.value`.]),
+    ([`SOL-OWNERSHIP-004`], [Also: an element of a list or map passed as `inout` or `borrow`, or the `.value` of a distinct or refined value passed as `inout`.]),
+    ([`SOL-CONTRACT-003`], [Also: `old(…)` that mentions a name a quantifier binds.]),
+    ([`SOL-RUNTIME-INDEX-OUT-OF-RANGE`], [A list index outside `0 .. length - 1` (runtime).]),
+    ([`SOL-RUNTIME-KEY-NOT-FOUND`], [Reading a map key that is absent (runtime).]),
   ),
 )
 

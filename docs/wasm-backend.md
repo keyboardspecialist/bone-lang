@@ -44,21 +44,30 @@ Every Sol value is one Wasm `i64`.
 | `Int64` | the integer |
 | `Bool` | `0` or `1` |
 | `()` | `0` |
-| `Text` | pointer to `[length: i64][bytes…]` |
+| `Text` | pointer to `[length: i64][bytes…]` (UTF-8, not validated) |
+| `List<T>` | pointer to `[owner: i64][length: i64][capacity: i64][elements…]`, one 8-byte slot per element |
+| `Map<K, V>` | pointer to `[owner: i64][count: i64][capacity: i64][key, value, key, value…]`, entries in insertion order |
 | record, tuple | pointer to one 8-byte slot per field, in declaration order |
 | enum (`Option` is an ordinary one) | pointer to `[tag: i64][payload slots…]`; the tag is the variant's ordinal in its declaration (`none`=0, `some`=1) |
 | distinct, refined | the representation of the underlying type |
 | capability | a root capability is an opaque handle (entry capability parameters are numbered from 1 in parameter order); a derived capability is a pointer to `[root handle][source capability]` |
 | function value | pointer to `[function-table index][bound receiver, or 0]`; a plain function's value is one shared static object |
 
-Heap objects are immutable once constructed, so copies, moves and shared
-borrows all pass the same `i64`. A value without a payload (`none`, a
+Records, tuples and enum values are immutable once constructed, so copies,
+moves and shared borrows all pass the same `i64`. Lists and maps are
+immutable to everyone except the one `var` or `inout` local that owns them,
+which may write them in place, and a text is immutable except while it is held
+by the one text variable that may grow it (see In-place update); to every
+other holder they behave as immutable values too. A value without a payload (`none`, a
 field-less enum variant) is one shared static object per tag. Mutation is
 expressed on locals:
 
 - `var` locals are Wasm locals.
-- Assigning through a place (`p.x = v`, `t.0 += 1`) rebuilds the objects along
-  the path and stores the new root in the local.
+- Assigning through a place (`p.x = v`, `t.0 += 1`, `xs[i] = v`,
+  `m[k].count += 1`) walks the path from the local: each list or map on it is
+  written in place once the local owns it, and each record or tuple on it is
+  replaced by a copy with one slot changed. The new root is stored in the
+  local.
 - An `inout` argument is passed as a pointer to an 8-byte cell. The caller
   stores the current value of the argument place in the cell, calls, then
   assigns the cell's value back to the place. If the call fails, nothing is
@@ -68,7 +77,244 @@ expressed on locals:
   `inout` call does not grow the heap.
 
 Equality is structural and type-directed: the backend emits one comparison
-helper per concrete type on demand.
+helper per concrete type on demand. Two lists are equal when they have the
+same length and equal elements in order; two maps are equal when they have
+the same number of entries and every key of the left one is in the right one
+with an equal value, whatever the order. Two pointers that are the same
+object are equal without looking further.
+
+## Text, lists and maps
+
+The data layer ([data-layer.md](data-layer.md)) is compiled from the same IR
+constructs the interpreter executes (`src/interpreter_data.c` defines what
+each operation means); the code is in `src/wasm_emit_data.c` (runtime
+routines and intrinsics), `src/wasm_emit_body.c` (literals, indexing, places,
+`for` and quantifiers) and `src/wasm_emit_types.c` (equality and the map
+helpers' key comparison).
+
+- **Text** keeps its representation. Every routine works on bytes, as the
+  interpreter does, so text from the host that is not valid UTF-8 behaves the
+  same in both back ends: `sol:text_compare` orders bytewise, `sol:text_length`
+  counts the bytes that are not continuation bytes, `sol:text_concat` joins
+  bytes and returns the other operand unchanged when one is empty.
+  `sol:int_to_text` and `sol:text_to_int` implement `to_text` and `to_int`.
+- **A list literal** `[a, b, c]` is one object with owner 0, length and
+  capacity equal to its element count. `xs + ys` (`sol:list_concat`) is a new
+  list with owner 0 and no spare capacity. `length` reads the length slot.
+  `xs[i]` calls `sol:list_slot`, which compares the index with the length
+  unsigned (so a negative index fails too) and returns the element's address;
+  a failure goes through `sol:index_failure`, which builds the message
+  `index N is out of range for a list of length M` and reports
+  `INDEX_OUT_OF_RANGE` at the `xs[i]` span.
+- **A map** stores its entries in insertion order. Each concrete map type gets
+  four helpers, emitted when the type is used: `sol:map_find:<type>` (the
+  position of a key, or -1), `sol:map_slot:<type>` (the address of a key's
+  value; an absent key reports `KEY_NOT_FOUND`, "the map has no entry for this
+  key", at the `m[k]` span), `sol:map_insert:<type>` (adds an entry for a
+  key that has none, at the end) and `sol:map_remove:<type>` (a new map
+  without the key, owner 0, the others in order; the map itself when the key
+  is absent). Keys are compared with the key type's `==` helper, one key
+  after another, so lookup is linear in the number of entries; there is no
+  hashing. A map literal allocates a map with room for every entry and inserts
+  the entries one by one, so a key written twice keeps its first position and
+  its last value. `get(m, k)` builds `Option.some(value)` or returns the
+  shared `none`; `remove` calls the remove helper; `keys` and `get` on a list
+  are ordinary Sol functions in the prelude.
+- **`for` and quantifiers** evaluate what they go through once, into locals,
+  before the first iteration, which fixes the number of iterations: the
+  length or count read at that point, or `end - start` for a non-empty range.
+  `all` and `any` leave the loop at the first element that decides them.
+
+## In-place update
+
+Value semantics says that changing a list in a `var` builds a new list. Built
+literally, `xs[i] = v` and `xs += [x]` would copy the whole list each time and
+a loop over them would be quadratic. The backend instead writes in place
+whenever no other holder of the object can see the write, and copies
+otherwise. Lists and maps are the only heap objects ever written in place; a
+text is grown in place in one case only (see Text growth). Records, tuples and
+enum values are never written after construction.
+
+### Owner tokens
+
+Every `var` local and every `inout` parameter whose type can hold a list or
+map (a list or map type, or a record, tuple, enum or distinct type with one
+somewhere inside) has a hidden Wasm local holding its *token*: a number taken
+from the global counter `sol.owner`, so no two locals ever hold the same
+token. Tokens start at 1; a new object that no local has taken yet has owner
+0. Declaring such a `var`, and entering a function for each such `inout`
+parameter, gives the local a fresh token, under which nothing is its to write
+yet.
+
+The rule: **an object may be written in place only through the local whose
+token is in the object's owner field.** A write `root.a[i].b[k] = v` walks the
+path from the local down to the written slot:
+
+- at each list or map on the path, `sol:list_own` or `sol:map_own` returns
+  the object itself when its owner is the local's token, and otherwise a
+  shallow copy (the element slots, not what they point to) stamped with the
+  token; the slot that pointed to the old object is updated on the way back
+  up;
+- each record or tuple on the path is rebuilt with the one slot changed,
+  unless the slot already holds what it held, in which case the record stays
+  the one it was;
+- the element (a list's, after its bounds check) or the map value is then
+  stored in place. `m[k] = v` with a key the map lacks first inserts the key
+  through the insert helper, which grows a full map into a copy the token
+  owns with twice the room.
+
+So the first write after a token change copies each list and map on the path
+once; the next writes through the same local find them owned and copy
+nothing.
+
+### Giving a value away
+
+Whenever a value that can hold a list or map is read out of such a local in a
+way that could let something else keep it (`let b = xs`, `r.items = xs`,
+`[xs]`, a `return`, passing it to a function that may return or store it,
+passing it as an `inout` argument, a `for` loop's source), the local takes a
+fresh token. Everything the local owned is thereby frozen: the old token is
+held by no local any more, so neither the local nor the new holder can ever
+write those objects in place again. Both see the same immutable objects, and
+the next write through either one copies first. A plain assignment of a new
+value to the local (`xs = ys`) needs no new token: the value came from
+somewhere else, and its objects carry another owner.
+
+### Lending
+
+A read that only looks at the value is *lent* and keeps the token, since the
+value cannot outlive the construct that reads it:
+
+- `==`, `!=` and the ordering operators;
+- list `+`, which always builds a new list and keeps neither operand;
+- the source of a quantifier, whose body is pure and cannot write the local;
+- an argument to a call that cannot keep it: one whose result type, error
+  types and `inout` arguments cannot hold a list or map (for example
+  `length(xs)`, or a predicate over a list). Enum and distinct constructors,
+  calls through an effect-row parameter, and method calls with an exclusive
+  receiver that can hold one are never lending calls. Functions have no state
+  of their own to keep a value in.
+
+A lend is not used when another operand evaluated alongside could assign to
+the same local (the IR answers that statically), since the lent value would
+then be read after a write. A `for` loop's source is not lent: the loop holds
+the list while the body may write the variable, so the first such write
+copies, once, and later writes in the body go to the copy.
+
+### Appending
+
+`xs += more` reads the list first, saves the token, and puts a fresh *marker*
+token in the local while the right-hand side runs. Afterwards the token is
+still the marker only if nothing in the right-hand side wrote through the
+local or kept the list; then the saved token is restored. If, in addition,
+the place still holds the list read before, `sol:list_append` extends it: in
+place when the local owns it and it has room, otherwise into a new list the
+local owns with twice the room it needs (at least 4 elements), so appending
+one element at a time copies each element a bounded number of times
+(amortized constant time). In every other case the result is
+`sol:list_concat` of the list read before and the new elements, which is
+exactly `p = p + more` with `p` read first.
+
+### Text growth
+
+A `var` local or `inout` parameter of type `Text` has a hidden local holding
+the address its text may grow to, or 0 when it may not. `name += more` calls
+`sol:text_append`, which writes the new bytes after the old ones when they fit
+below that address and updates the length in place; otherwise it allocates a
+new text with room for twice the resulting length (at least 16 bytes) and
+records the new limit (passed back in the global `sol.text.spare`). Any read
+of the variable that could let something keep the text, and any other
+assignment to it, resets the address to 0. Lending follows the rules above,
+except that the `+` of texts is not a lending construct, because joining with
+an empty text returns the other operand itself. When the right-hand side of
+`+=` can assign to the variable, nothing is done in place and a new text is
+built. A text in a field, list element or map value is not grown in place:
+`record.body += "x"` builds a new text each time.
+
+### Why in-place update is never observable
+
+The invariant is: *an object whose owner field equals a local's current token
+is reachable only through that local.* It holds when the object is stamped,
+because `own`, `append` and the insert helper stamp only an object they have
+just allocated, or one already owned by that token. It is kept, because every
+way a value leaves the local without being lent (a read that copies the
+pointer anywhere else, or an `inout` argument) first gives the local a fresh
+token, and no other local ever receives that old token, so it ceases to
+match any owner field anywhere. A lent read ends before anything can write
+through the local, and it was checked statically that nothing alongside it
+can. Objects built by literals, `+`, `remove` and the runtime routines start
+with owner 0, which no local holds.
+
+Texts follow the same argument with the spare-room address in place of the
+token: a text variable has a non-zero address only right after
+`sol:text_append` allocated or grew the text for that variable, and every read
+that could let the text be kept elsewhere, and every other assignment, resets
+the address before anything else can hold the text. Growing the text in place
+rewrites its length and writes bytes beyond it, which only that variable can
+see.
+
+So a write in place only ever changes an object that no other value refers
+to: no other variable, record field, list element, `old(...)` snapshot,
+contract copy of an argument or caller's value can see the change. Every
+other write goes to a copy. The result is exactly the semantics of immutable
+values, which is what the interpreter implements with reference-counted,
+copy-on-write storage, and the corpus checks the two against each other
+(`list_value_semantics_*`, `map_value_semantics_*`,
+`text_append_value_semantics`, among others).
+
+### What it costs
+
+- A list or map passed as an `inout` argument: the callee's parameter takes a
+  fresh token on entry, so the callee copies the list before its first write,
+  in every call; the caller receives the callee's object back, owned by the
+  callee's token, and copies it again before its own next write. A function
+  that appends one element per call to an `inout` list is therefore
+  quadratic; build the list inside one function, or return it. (The
+  interpreter also copies once per call.)
+- A `for` loop over a variable that the body writes copies that variable's
+  list once.
+- Records, tuples and enum values on a written path are rebuilt (they are
+  small); the lists and maps below them are not copied again once owned.
+
+### Runtime routines
+
+The data layer adds these routines to the module, each only when the program
+uses it (a routine may pull in the ones it calls): `sol:copy_bytes`,
+`sol:text_concat`, `sol:text_compare`, `sol:text_length`, `sol:text_append`,
+`sol:int_to_text`, `sol:text_to_int`, `sol:index_failure`, `sol:list_slot`,
+`sol:list_own`, `sol:list_append`, `sol:list_concat` and `sol:map_own`, plus
+the four helpers and the equality helper of each map type used, and the
+equality helper of each list type compared. The globals `sol.owner` and
+`sol.text.spare` exist only in modules that hand out tokens or grow texts. A
+program that uses none of the data layer gets none of this.
+
+### Measured
+
+macOS x86-64, Debug build of the compiler, time and peak resident memory of
+`sol run`, `sol run --wasm` and `sol run --wasm -O`:
+
+| Program | Interpreter | Wasm | Wasm `-O` |
+| --- | --- | --- | --- |
+| build a 200,000-element `List<Int64>` with `+=`, then rewrite every element by index twice | 1.87 s / 23 MB | 0.15 s / 28 MB | 0.17 s / 30 MB |
+| 4,000 `Int64` keys inserted and each value updated, plus 1,000 `Text` keys | 0.29 s / 8 MB | 0.18 s / 17 MB | 0.23 s / 19 MB |
+| 400,000 text `+=` building 2.2 MB | 0.92 s / 19 MB | 0.15 s / 25 MB | 0.16 s / 27 MB |
+
+With 400,000 list elements the first case takes 0.18 s in Wasm (3.5 s in the
+interpreter): linear. The map case is quadratic in the number of entries,
+because lookup is linear. The corpus cases `list_large_build_and_update`,
+`map_large_build_and_update` and `text_large_build` time out or exceed the
+memory limit if in-place update regresses.
+
+### Limits
+
+- Map lookup is linear; there is no hashing.
+- An `inout` list or map is copied on each call that writes it (above).
+- A text in a field, list element or map value is rebuilt by each `+=`.
+- Nothing is freed during an entry call (see Memory).
+- A refinement predicate that constructs a value of its own type is rejected
+  with `SOL-WASM-001`; the interpreter reports the call-depth limit at run
+  time. No corpus case is rejected by the backend
+  (`tests/programs/wasm-unsupported.txt` is empty).
 
 ## Memory
 
@@ -83,7 +329,29 @@ location, since the interpreter has no directly corresponding limit.
 
 This is deliberately simple. Reclaiming memory inside a long-running entry call
 is future work; ownership information in the IR makes that possible without a
-tracing collector.
+tracing collector. The default maximum is 16,384 pages (1 GiB).
+
+Since nothing is freed, what matters is how much a program allocates:
+
+- literals, list `+`, `remove`, `to_text`, `get` on a map (an
+  `Option.some`) and text `+` (unless one side is empty) allocate a new object
+  each time;
+- a write through a `var` or `inout` local allocates a shallow copy of each
+  list or map on the path that the local does not own yet (see In-place
+  update), and a new record or tuple for each one on the path whose slot
+  changes;
+- appending to a list, inserting into a map and `+=` on a text variable
+  allocate only when the object is full or not the local's, and then double
+  the room, so the total allocated stays within a constant factor of the final
+  size;
+- the abandoned objects stay allocated until the entry call ends, so a loop
+  that keeps producing new texts or lists (for example `text = text + piece`,
+  or `+=` on a text held in a record field) grows memory with every
+  iteration.
+
+The memory limit is the Wasm counterpart of the interpreter's value and text
+budgets; a program near the limit in Wasm need not be near those budgets in
+the interpreter, and the other way round.
 
 ## Functions and calls
 
@@ -171,7 +439,8 @@ only in modules whose program can fail.
 
 ## Failures
 
-A runtime failure (integer overflow, division by zero, `panic`, a failed
+A runtime failure (integer overflow, division by zero, `panic`, an index out
+of range, an absent map key, a failed
 `require`/`ensures`/`fails` clause/refinement, an unmatched `match`, reaching
 `unreachable`, an unhandled `fail`, call depth or memory limit) abandons the
 entry call:
@@ -265,12 +534,20 @@ again, and is then serialized; without it the module is written as emitted.
 - The output is deterministic: the same request always produces the same
   bytes.
 
-Modules get smaller when inlining has little to do (`tests/conformance/e6`:
-3,060 → 2,651 bytes) and somewhat larger when checked arithmetic dominates
-(`examples/game_of_life`: 2,187 → 2,468 bytes). A loop of 300 million checked
-additions takes 0.31 s instead of 1.08 s, a recursive Fibonacci of 35 takes
-0.25 s instead of 0.45 s, both including about 0.13 s of startup (see
-[ROADMAP.md](../ROADMAP.md), step 6).
+When step 6 turned the optimizer on, modules got smaller when inlining had
+little to do (`tests/conformance/e6`: 3,060 → 2,651 bytes) and somewhat larger
+when checked arithmetic dominated (`examples/game_of_life`, then written
+without lists: 2,187 → 2,468 bytes). A loop of 300 million checked additions
+takes 0.31 s instead of 1.08 s, a recursive Fibonacci of 35 takes 0.25 s
+instead of 0.45 s, both including about 0.13 s of startup (see
+[ROADMAP.md](../ROADMAP.md), step 6). With the data layer, module bytes
+without and with `-O` are 5,133 → 4,821 for `examples/game_of_life` (now over
+lists) and 13,393 → 12,587 for `examples/ledger`.
+
+`-O` keeps the in-place update and text growth described above unchanged: the
+owner tokens, the spare-room address and the global counter are ordinary
+locals and internal globals, so the optimizer sees every use. The corpus runs
+under both modes.
 
 ## Commands
 

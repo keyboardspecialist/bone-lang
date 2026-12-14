@@ -40,7 +40,29 @@ program can write to the console without being handed that capability. The
 capability.
 
 - **Domain types** — nominal records and enums, tuples, distinct types and
-  refined types with a checked predicate.
+  refined types with a checked predicate; `.value` reads the underlying
+  value, and a refined type can name the error a validating `try Type(x)`
+  fails with.
+- **Data** — text with concatenation, length, ordering and integer
+  conversion; `List<T>` and insertion-ordered `Map<K, V>` with literals,
+  indexing and `for` loops that need no termination measure
+  ([docs/data-layer.md](docs/data-layer.md)):
+
+  ```sol
+  function tally(words: List<Text>) -> Map<Text, Int64>
+  effects { pure }
+  ensures { sum (_, n) in result { n } == length(words) }
+  {
+      var counts: Map<Text, Int64> = [:]
+      for word in words {
+          counts[word] = match get(counts, word) {
+              some(n) => n + 1
+              none => 1
+          }
+      }
+      return counts
+  }
+  ```
 - **Value semantics** — data is copied and aggregates are immutable; mutation
   is local to `var` bindings and `inout` parameters. There are no reference
   values, lifetimes or destructors.
@@ -60,7 +82,23 @@ capability.
       overdrawn(short) => 50 - short
   }
   ```
-- **Contracts** — `requires`, `ensures` and `old(...)` are checked at run time.
+- **Contracts** — `requires`, `ensures` and `old(...)` are checked at run
+  time, and the quantifiers `all`, `any`, `count` and `sum` let them state
+  properties of whole lists and maps:
+
+  ```sol
+  function total(prices: List<Int64>) -> Int64
+  effects { pure }
+  requires { all price in prices { price >= 0 } }
+  ensures { result == sum price in prices { price } }
+  {
+      var running = 0
+      for price in prices {
+          running += price
+      }
+      return running
+  }
+  ```
 - **Tooling** — a canonical formatter, structured diagnostics, stable
   identities for top-level declarations, and contract tools: `sol contracts`,
   `sol diff`, `sol show`, `sol patch`, `sol merge` and `sol merge-file`.
@@ -111,7 +149,8 @@ driver ([docs/merging.md](docs/merging.md)).
 
 Programs to read:
 
-- [examples/game_of_life](examples/game_of_life) — loops, arithmetic, console output
+- [examples/game_of_life](examples/game_of_life) — a board as a list of lists, `for` loops, quantifiers in contracts, console output
+- [examples/ledger](examples/ledger) — text, lists, maps, `for` loops, quantifiers in contracts, and a `fails<E>` path for bad input that the entry point recovers from
 - [examples/expense_policy](examples/expense_policy) — records, enums, contracts, authored tests
 - [examples/unit_price_recovery](examples/unit_price_recovery) — refined types and failure
 - [tests/conformance/e6](tests/conformance/e6) — a three-module program using most of the language
@@ -120,20 +159,22 @@ Programs to read:
 
 | Area | Status |
 | --- | --- |
-| Values | `Int64`, `Bool`, `Text` (literals and equality only), `()`, records, enums, tuples, distinct and refined types; `Option` as an ordinary enum in the prelude |
-| Control | `if`, `match` with exhaustive nested patterns and guards, `while`, `loop`, `panic`, `require … else`, `unreachable` |
+| Values | `Int64`, `Bool`, `Text`, `()`, records, enums, tuples, distinct and refined types (`.value`, `fails E` for a validating `try`); `Option` as an ordinary enum in the prelude |
+| Data | text `+`, `+=`, ordering, `length`, `to_text`, `to_int`; `List<T>` and `Map<K, V>` in the prelude with literals, indexing, `get`, `remove`, `keys`, `length` and value equality, updated in place when that cannot be observed |
+| Control | `if`, `match` with exhaustive nested patterns and guards, `while`, `loop`, `for` over lists, maps and ranges, `panic`, `require … else`, `unreachable` |
 | Failure | `fails<E>` effects, `fail`, `try`, `recover` with error patterns, whole-error bindings and a success arm, inferred errors for private functions, unhandled-failure reporting |
-| Abstraction | first-order generics over data, traits with one bound per parameter, function values as callbacks |
-| Mutation | `var` locals, field assignment, `borrow` and `inout` parameters; capabilities and function values are move-only |
+| Abstraction | first-order generics over data, traits with one bound per parameter, copyable function values |
+| Mutation | `var` locals, assignment to fields, elements and map entries, `borrow` and `inout` parameters; capabilities and bound capability operations are move-only |
 | Effects | inferred and declared effect rows, capabilities, capability wrappers |
-| Contracts | `requires`, `ensures`, `old`, `fails` guards (`error when condition`) and error patterns, refinement predicates and contracts on capability operations, all checked at run time; `invariant` and `decreases` are accepted but not yet checked |
+| Contracts | `requires`, `ensures`, `old`, quantifiers (`all`, `any`, `count`, `sum`), `fails` guards (`error when condition`) and error patterns, refinement predicates and contracts on capability operations, all checked at run time; `invariant` and `decreases` are accepted but not yet checked |
 | Hosting | console output, program arguments, explicit configuration values, `--i64` scalar entry points |
 | Contract tools | `sol contracts`, `sol diff`, `sol show`, `sol patch`, `sol merge`, `sol merge-file` |
 | WebAssembly | the whole language above: `sol build` writes a module, `sol run --wasm` and `sol test --wasm` execute through it with the same output as the interpreter (optional backend; see [docs/feature-status.md](docs/feature-status.md) for the differences in limits) |
 
-Not implemented yet: text operations, `List` and `Map` with `for` loops,
-capability interfaces, run-time checking of `invariant` and `decreases`,
-evidence status per contract clause, package dependencies, closures. The current compiler also
+Not implemented yet: capability interfaces, run-time checking of `invariant`
+and `decreases`, evidence status per contract clause, package dependencies,
+closures, and text slicing, searching, splitting and interpolation. The
+current compiler also
 still accepts exact `handle … with` handlers, which the specification removes
 once capability interfaces exist (its Appendix B). Contracts
 are checked at run time, so they establish a property for the executions that
@@ -147,6 +188,7 @@ ran, not for all executions; static proof is not planned.
 | [docs/specification.typ](docs/specification.typ) | Language specification (Typst source; [PDF](Sol_Programming_Language_Design_Specification_v0.3.pdf)). Describes the language as decided and the implementation status of each feature |
 | [docs/ai-native-workflow-notes.pdf](docs/ai-native-workflow-notes.pdf) | The contract-centered development workflow Sol is aiming at |
 | [docs/failure.md](docs/failure.md) | Failure as an effect and the prelude `Option`, as implemented, with the settled rules and diagnostics |
+| [docs/data-layer.md](docs/data-layer.md) | Text operations, `List`, `Map`, `for`, quantifiers, `.value`, refined `fails` and copyable function values, as implemented, with the settled rules |
 | [docs/merging.md](docs/merging.md) | Declaration-level merging with `sol merge` and `sol merge-file` |
 | [docs/wasm-backend.md](docs/wasm-backend.md) | Design and ABI of the Wasm backend |
 | [docs/wasm-toolchain.md](docs/wasm-toolchain.md) | Binaryen and Wasmtime setup |
