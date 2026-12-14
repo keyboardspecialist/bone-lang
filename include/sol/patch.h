@@ -47,9 +47,14 @@ typedef struct {
     char **texts;
     size_t file_count;
     /* Owned report: one line per operation and per written file, then the
-       contract delta between the old and new package. */
+       contract delta between the old and new package as `sol diff
+       --no-source` prints it, or `sol diff --no-source --no-behavior`. */
     char *output;
     size_t output_length;
+    /* Owned: the functions, separated by ", ", that broke a contract on an
+       input the old version did not break it on in the same way; NULL when
+       there are none or the behavior was not checked. */
+    char *broken;
 } SolPatchResult;
 
 void sol_patch_result_init(SolPatchResult *result);
@@ -62,7 +67,11 @@ void sol_patch_result_free(SolPatchResult *result);
  * and checks the patched package. Nothing is written; on success result holds
  * the new file texts for the caller to write. Problems are reported on
  * errors, naming patch_name and line numbers. dry_run only changes the
- * wording of the file lines in the report.
+ * wording of the file lines in the report. check_behavior runs the functions
+ * the patch changes, adds or affects, as `sol diff` does: whether each one
+ * honors its contract and behaves as before is reported, and the functions
+ * that newly break a contract are named in result->broken for the caller to
+ * decide on.
  */
 SolPatchStatus sol_patch_apply(
     const SolPackage *package,
@@ -70,6 +79,7 @@ SolPatchStatus sol_patch_apply(
     size_t patch_length,
     const char *patch_name,
     bool dry_run,
+    bool check_behavior,
     SolPatchResult *result,
     FILE *errors
 );

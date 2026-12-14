@@ -134,7 +134,7 @@ The Wasm backend is optional and needs Binaryen and Wasmtime; see
 ./build/sol contracts --evidence examples/expense_policy # with whether each contract held when run
 ./build/sol diff old-package new-package         # how the contracts changed, whether the new code honors them and behaves as before on the calls the tests make and on generated inputs, and source where that leaves a question
 ./build/sol show examples/expense_policy expense_policy.policy::decide  # one declaration
-./build/sol patch --dry-run <package> change.patch      # apply a patch addressed to declarations
+./build/sol patch --dry-run <package> change.patch      # apply a patch addressed to declarations; reports the contract delta and whether the patched functions honor their contracts and behave as before, and rejects a patch that newly breaks a contract
 ./build/sol merge <base> <ours> <theirs> -o merged      # three-way merge by declaration
 ./build/sol inspect tests/valid.sol              # JSON view of the checked program (debugging aid)
 ```
