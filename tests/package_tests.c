@@ -25,6 +25,7 @@ static int failures = 0;
 #define RELOCATION_DIRECTORY SOL_TEST_SOURCE_DIR "/tests/packages/relocation"
 #define RELOCATION_SEED SOL_TEST_SOURCE_DIR "/tests/packages/relocation/a.sol"
 #define SINGLE_FILE SOL_TEST_SOURCE_DIR "/tests/valid.sol"
+#define DEPENDENCIES_DIRECTORY SOL_TEST_SOURCE_DIR "/tests/programs/package_dependencies"
 
 typedef struct {
     const char *relative_path;
@@ -710,12 +711,52 @@ static void test_composite_relocation(void) {
     sol_package_free(&package);
 }
 
+/* A package with path dependencies: the root's files come first and are the
+   only ones counted as its own; a package reached by two paths, under two
+   names, is loaded once; a subdirectory with a manifest is not root source. */
+static void test_path_dependencies(void) {
+    SolPackage package;
+    SolDiagnostics diagnostics;
+    char error[512] = {0};
+    sol_package_init(&package);
+    sol_diagnostics_init(&diagnostics);
+    CHECK(sol_package_load(&package, DEPENDENCIES_DIRECTORY, &diagnostics,
+        error, sizeof(error)));
+    CHECK(!sol_diagnostics_has_errors(&diagnostics));
+    CHECK(package.file_count == 2);
+    CHECK(package.dependency_file_count == 2);
+    CHECK(package.package_count == 3);
+    for (size_t index = 0; index < package.file_count; ++index) {
+        CHECK(package.files[index].package == 0);
+    }
+    CHECK(package.package_count == 3 && package.packages[0].qualifier == NULL
+        && package.packages[0].dependency_count == 2);
+    if (package.package_count == 3 && package.packages[0].dependency_count == 2) {
+        const SolPackageUnit *root = &package.packages[0];
+        size_t ledger = root->dependencies[0].package;
+        size_t money = root->dependencies[1].package;
+        CHECK(strcmp(root->dependencies[0].name, "ledger") == 0);
+        CHECK(strcmp(root->dependencies[1].name, "money") == 0);
+        CHECK(strcmp(package.packages[ledger].qualifier, "ledger") == 0);
+        CHECK(strcmp(package.packages[money].qualifier, "money") == 0);
+        CHECK(package.packages[ledger].dependency_count == 1
+            && strcmp(package.packages[ledger].dependencies[0].name, "cash") == 0
+            && package.packages[ledger].dependencies[0].package == money);
+        CHECK(sol_package_file_at(&package,
+            package.files[package.file_count].aggregate_start)
+            == &package.files[package.file_count]);
+    }
+    sol_diagnostics_free(&diagnostics);
+    sol_package_free(&package);
+}
+
 int main(void) {
     test_directory_load_and_boundaries();
     test_package_reuse();
     test_source_identity_boundaries();
     test_type_declaration_relocation();
     test_composite_relocation();
+    test_path_dependencies();
     if (failures != 0) {
         fprintf(stderr, "%d package test failure(s)\n", failures);
         return 1;

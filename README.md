@@ -157,7 +157,13 @@ With the Wasm backend enabled (here in `build-wasm`):
 
 A directory is a package: all `.sol` files in it are compiled together. A
 file imports public declarations of another module by name, one per line or
-grouped: `use bank.account.{Account, State, withdraw}`.
+grouped: `use bank.account.{Account, State, withdraw}`. A package depends on
+other packages by path in a manifest, `sol.package`, at its root, one line per
+dependency: `dependency ledger = "../ledger"`. Their modules are then reached
+with the dependency's name first: `use ledger.book.Account`. Only the root
+package's tests run and only its files are formatted; dependencies are compiled
+in ([tests/programs/package_dependencies](tests/programs/package_dependencies)
+is an example).
 `sol merge-file` is the single-file form of `sol merge`, for use as a git merge
 driver ([docs/merging.md](docs/merging.md)).
 
@@ -177,7 +183,7 @@ Programs to read:
 | Data | text `+`, `+=`, ordering, `length`, `to_text`, `to_int`; `List<T>` and `Map<K, V>` in the prelude with literals, indexing, `get`, `remove`, `keys`, `length` and value equality, updated in place when that cannot be observed |
 | Control | `if`, `match` with exhaustive nested patterns, `Int64` and `Text` literal patterns (`0`, `-1`, `"add"`) and guards, variant tests (`shape is circle(_)`, `command is "add"`), `while`, `loop`, `for` over lists, maps and ranges, `panic`, `require … else`, `unreachable` |
 | Failure | `fails<E>` effects, `fail`, `try`, `recover` with error patterns, whole-error bindings and a success arm, inferred errors for private functions, unhandled-failure reporting |
-| Modules | multi-file modules, `public` and `private`, `use` of one declaration or a group of one module's declarations, import cycles |
+| Modules | multi-file modules, `public` and `private`, `use` of one declaration or a group of one module's declarations, import cycles, path dependencies between packages (`sol.package`), with implementations kept in the package of their trait or type |
 | Abstraction | first-order generics over data, traits with one bound per parameter, copyable function values |
 | Mutation | `var` locals, assignment to fields, elements and map entries, `borrow` and `inout` parameters; capabilities and bound capability operations are move-only |
 | Effects | inferred and declared effect rows, capabilities, capability interfaces implemented in Sol (dynamic dispatch, contracts binding every implementation), capability wrappers |
@@ -186,8 +192,8 @@ Programs to read:
 | Contract tools | `sol contracts`, `sol diff`, `sol show`, `sol patch`, `sol merge`, `sol merge-file` |
 | WebAssembly | the whole language above: `sol build` writes a module, `sol run --wasm` and `sol test --wasm` execute through it with the same output as the interpreter (optional backend; see [docs/feature-status.md](docs/feature-status.md) for the differences in limits) |
 
-Not implemented yet: package dependencies, closures, and text slicing,
-searching, splitting and interpolation. Contracts
+Not implemented yet: closures, and text slicing, searching, splitting and
+interpolation. Contracts
 are checked at run time, so they establish a property for the executions that
 ran, not for all executions; static proof is not planned.
 

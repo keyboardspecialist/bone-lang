@@ -67,6 +67,10 @@ ours' own package directory; in the last case only the files that change are
 rewritten, all of them or none. `--dry-run` reports the same without writing
 (and `-o` may then be omitted).
 
+Only the package's `.sol` files are merged. Its manifest, `sol.package`, is
+not: the merged package is checked with the dependencies that ours' manifest
+names, and a merge written to a new directory does not copy the manifest.
+
 If the merged package does **not** check, that is a semantic conflict: nothing
 is written, the diagnostics are shown (their positions refer to the merged text,
 which exists only in memory), and for each error the command names the

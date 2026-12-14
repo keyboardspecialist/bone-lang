@@ -69,7 +69,7 @@ v0.1 is done when:
 | 7 | Data layer | done |
 | 11 | Apply the specification review to the compiler | done |
 | 8 | Remaining language friction | design items done; smaller issues open |
-| 9 | Packaging | after 7 |
+| 9 | Packaging | path dependencies done; host shim, export names, self-describing module open |
 | 10 | Workspace cleanup and merge to `master` | last |
 
 The contract track runs alongside the steps above; it touches the front end and
@@ -395,7 +395,14 @@ Known smaller issues, to fix alongside:
 
 ### 9. Packaging
 
-- Path dependencies between packages.
+- Path dependencies between packages. Done: a `sol.package` manifest names
+  dependencies by path, `use ledger.book.Account` reaches a dependency's
+  public declarations, a package reached twice is loaded once, cycles are
+  refused, implementations stay in the package of their trait or type
+  (`SOL-TYPE-040`), and a dependency's identities are qualified by its
+  directory relative to the root. Still to do: a built module reads its
+  dependencies from disk again when run (the self-describing module below
+  removes that), and `sol merge` does not merge manifests.
 - A JavaScript host shim so built modules run in Node and browsers.
 - Stable, documented export names and failure codes for built modules.
 - A built module that describes itself. Today `sol build` stores the

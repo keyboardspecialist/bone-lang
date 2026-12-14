@@ -2,7 +2,9 @@
 """Runs the Sol program corpus.
 
 Every directory next to this script that contains a case.json is one case: a
-Sol package plus the runs to make of it and what each run must print.
+Sol package plus the runs to make of it and what each run must print. A case
+may depend on packages in its own subdirectories through a sol.package
+manifest; a subdirectory with a manifest is not part of the case's package.
 
     run.py --sol build/sol            check `sol run` against the expectations
     run.py --sol build/sol --wasm     also require `sol run --wasm` to produce

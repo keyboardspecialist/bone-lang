@@ -2,6 +2,7 @@
 #define SOL_HIR_H
 
 #include "sol/diagnostic.h"
+#include "sol/package.h"
 #include "sol/parser.h"
 
 #include <stdbool.h>
@@ -105,6 +106,8 @@ typedef struct {
     size_t import_count;
     size_t item_start;
     size_t item_count;
+    /* The package the file belongs to, 0 for the root package. */
+    size_t package;
 } SolHirFileScope;
 
 typedef struct {
@@ -157,6 +160,22 @@ bool sol_hir_lower_scoped(
     const SolSyntaxTree *syntax,
     const SolHirFileScope *scopes,
     size_t scope_count,
+    SolHirModule *module,
+    SolDiagnostics *diagnostics
+);
+/*
+ * Behaves like sol_hir_lower_scoped for files of several packages: each
+ * scope's package indexes packages, which says what each package's
+ * dependencies are named. A `use` whose first segment names a dependency of
+ * the importing file's package reaches that package's modules.
+ */
+bool sol_hir_lower_packages(
+    const SolSource *source,
+    const SolSyntaxTree *syntax,
+    const SolHirFileScope *scopes,
+    size_t scope_count,
+    const SolPackageUnit *packages,
+    size_t package_count,
     SolHirModule *module,
     SolDiagnostics *diagnostics
 );

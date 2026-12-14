@@ -1295,7 +1295,11 @@ static bool sol_ir_lower_declarations(SolIrLowerer *lowerer) {
         SolIrDefinition *definition = &lowerer->ir->definitions[index];
         definition->kind = sol_ir_definition_kind(source);
         definition->semantic_id = lowerer->hir->definitions[index].semantic_id;
-        definition->is_entrypoint = source->is_entrypoint;
+        size_t file = lowerer->hir->item_files == NULL ? SOL_AST_NONE
+            : lowerer->hir->item_files[index];
+        definition->in_dependency = file < lowerer->hir->file_scope_count
+            && lowerer->hir->file_scopes[file].package != 0;
+        definition->is_entrypoint = source->is_entrypoint && !definition->in_dependency;
         definition->name = sol_ir_copy_span(lowerer->source, source->name);
         definition->span = source->span;
         definition->callable = SOL_IR_NONE;
