@@ -155,6 +155,21 @@ static SolIrCallableId callable(const SolValidatedIr *validated, const char *nam
     return SOL_IR_NONE;
 }
 
+/* The summary of a package that declares no contracts of its own, so that
+   counts that include the prelude can be compared without pinning them. */
+static SolCompilationSummary baseline_summary(void) {
+    SolCompilationSummary summary = {0};
+    SolCompilationSession *session = sol_compilation_create();
+    CHECK(session != NULL);
+    CHECK(sol_compilation_compile_text(session, "baseline.sol",
+        "module baseline\n"
+        "function zero() -> Int64 effects { pure } { return 0 }\n")
+        == SOL_COMPILATION_SUCCEEDED);
+    CHECK(sol_compilation_summary(session, &summary));
+    sol_compilation_free(session);
+    return summary;
+}
+
 static void test_text_success_and_transfer(void) {
     static const char source[] =
         "module compilation_api\n"
@@ -178,7 +193,10 @@ static void test_text_success_and_transfer(void) {
     CHECK(summary.hir_definition_count == compiled_declarations);
     CHECK(summary.type_definition_count == compiled_declarations);
     CHECK(summary.effect_function_count == compiled_declarations);
-    CHECK(summary.contract_obligation_count == 0);
+    /* The package itself adds no contract obligations; the prelude's own
+       contract clauses are counted in both summaries. */
+    CHECK(summary.contract_obligation_count
+        == baseline_summary().contract_obligation_count);
     CHECK(summary.diagnostic_count == 0);
     CHECK(sol_compilation_diagnostic_count(session) == 0);
     SolCompilationDiagnosticView diagnostic;

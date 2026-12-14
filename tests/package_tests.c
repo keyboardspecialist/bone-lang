@@ -230,6 +230,8 @@ static void test_source_identity_boundaries(void) {
     CHECK(rmdir(directory) == 0);
 }
 
+static bool load_prelude_only(SolPackage *package);
+
 static void test_type_declaration_relocation(void) {
     char directory[] = "/tmp/sol-package-types-XXXXXX";
     CHECK(mkdtemp(directory) != NULL);
@@ -278,8 +280,16 @@ static void test_type_declaration_relocation(void) {
     size_t loops = 0;
     size_t whiles = 0;
     size_t exits = 0;
-    for (size_t index = 0; index < package.syntax.statement_count; ++index) {
+    /* The files' statements precede the appended prelude's; count only theirs. */
+    SolPackage prelude;
+    sol_package_init(&prelude);
+    CHECK(load_prelude_only(&prelude));
+    CHECK(prelude.syntax.statement_count < package.syntax.statement_count);
+    size_t own_statements = package.syntax.statement_count - prelude.syntax.statement_count;
+    sol_package_free(&prelude);
+    for (size_t index = 0; index < own_statements; ++index) {
         const SolStatement *statement = &package.syntax.statements[index];
+        CHECK(statement->span.end <= package.files[1].aggregate_end);
         if (statement->kind == SOL_STATEMENT_VAR
             && statement->as.let_statement.type_id != SOL_AST_NONE) {
             ++typed_vars;
