@@ -3,7 +3,10 @@ module programs.legacy_qualified_failure_old_skipped_on_success
 enum Failure { failed }
 
 function checked(value: Int64) -> Int64 effects { fails<Failure> }
-fails { failed when value / 0 > 0 }
+fails {
+    Failure.failed when value / 0 > 0
+    failed
+}
 {
     if value < 0 { fail Failure.failed }
     return value + 1

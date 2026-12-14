@@ -3,7 +3,10 @@ module programs.legacy_qualified_failure_old_predicate_divides_by_zero
 enum Failure { failed }
 
 function checked(value: Int64, failing: Bool) -> Int64 effects { fails<Failure> }
-fails { failed when value == value / 0 }
+fails {
+    Failure.failed when value == value / 0
+    failed
+}
 {
     if failing { fail Failure.failed }
     return value + 1

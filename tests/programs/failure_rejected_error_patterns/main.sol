@@ -56,8 +56,8 @@ fails { Int64 }
 
 function undeclared_line(value: Int64) -> Int64 effects { fails<ParseError> }
 fails {
-    empty when value == 0
-    too_large when value > 100
+    empty
+    too_large
     RangeError
 }
 {

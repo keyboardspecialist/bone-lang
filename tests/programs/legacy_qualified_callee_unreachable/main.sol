@@ -8,7 +8,7 @@ function refuse() -> Int64 effects { pure } {
 
 function checked() -> Int64 effects { fails<Failure> }
 ensures { false }
-fails { failed when false }
+fails { Failure.failed when false }
 {
     return refuse()
 }

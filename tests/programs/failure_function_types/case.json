@@ -27,7 +27,7 @@
       "i64": [150, 2],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_function_types/main.sol:15:22: unhandled failure: QuotaError.exceeded(50)\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_function_types/main.sol:13:9: unhandled failure: QuotaError.exceeded(50)\n"
     }
   ]
 }

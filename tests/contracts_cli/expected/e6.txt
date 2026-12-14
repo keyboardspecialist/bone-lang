@@ -13,7 +13,7 @@ public function compute(value: Int64, failing: Bool) -> Int64
 effects { fails<Failure> }
 requires { value > 0 }
 ensures { result >= old(value) }
-fails { invalid when failing }
+fails { Failure.invalid when failing }
 
 public function fail_runtime() -> () effects { panic }
 

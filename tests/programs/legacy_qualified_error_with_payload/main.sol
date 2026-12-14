@@ -4,9 +4,8 @@ enum Failure { failed(code: Int64) }
 
 function checked(failing: Bool) -> Int64 effects { fails<Failure> }
 ensures { result == 42 }
-fails { failed(code) when failing }
+fails { Failure.failed(7) when failing }
 {
-    if failing { fail Failure.failed(7) }
     return 42
 }
 

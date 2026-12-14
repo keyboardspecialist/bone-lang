@@ -6,7 +6,7 @@ enum Failure {
 
 function settle(amount: Int64, mode: Int64) -> Int64 effects { fails<Failure> }
 ensures { result >= old(amount) }
-fails { rejected when mode >= 2 && amount < 100 }
+fails { Failure.rejected when mode >= 2 && amount < 100 }
 {
     if mode == 0 { return amount + 1 }
     if mode == 1 { return amount - 1 }

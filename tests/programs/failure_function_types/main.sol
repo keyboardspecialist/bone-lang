@@ -10,9 +10,8 @@ record Plan {
 }
 
 function metered(units: Int64) -> Int64 effects { fails<QuotaError> }
-fails { exceeded(by) when units > 100 }
+fails { QuotaError.exceeded(units - 100) when units > 100 }
 {
-    if units > 100 { fail QuotaError.exceeded(units - 100) }
     return units * 3
 }
 

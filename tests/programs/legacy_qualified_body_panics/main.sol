@@ -7,7 +7,7 @@ function refuse() -> Int64 effects { panic } {
 }
 
 function checked() -> Int64 effects { panic, fails<Failure> }
-fails { failed when false }
+fails { failed }
 {
     let ignored = refuse()
     if ignored == 0 { fail Failure.failed } else { fail Failure.failed }

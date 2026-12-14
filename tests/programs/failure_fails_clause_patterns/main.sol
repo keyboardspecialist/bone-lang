@@ -7,23 +7,21 @@ record Limit {
 function clamp(value: Int64, maximum: Int64) -> Int64
 effects { fails<Limit>, fails<(Int64, Bool)>, fails<Text> }
 fails {
-    Limit { maximum = m } when value > maximum,
-    (code, true) when value < 0,
-    (code, false) when value == 0
-    Text when maximum < 0
+    "negative maximum" when maximum < 0
+    Limit { maximum = maximum } when value > maximum,
+    (code, true),
+    (code, false)
 }
 {
-    if maximum < 0 { fail "negative maximum" }
-    if value > maximum { fail Limit { maximum = maximum } }
     if value < 0 { fail (value, true) }
     if value == 0 { fail (0, value == 1) }
     return value
 }
 
 function reject_negative(value: Int64) -> Int64 effects { fails<Int64> }
-fails { _ when value < 0 }
+fails { _ }
 {
-    if value < -5 { fail value }
+    if value < 0 { fail value }
     return value
 }
 

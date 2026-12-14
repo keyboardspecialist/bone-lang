@@ -1,0 +1,4 @@
+failure_rejected_guards/old_and_result.sol:9:21: error[SOL-PARSE-017]: 'old' is only available in ensures clauses; found identifier
+failure_rejected_guards/old_and_result.sol:16:21: error[SOL-PARSE-017]: 'result' is only available in ensures clauses; found identifier
+failure_rejected_guards/old_and_result.sol:23:33: error[SOL-PARSE-017]: 'old' is only available in ensures clauses; found identifier
+failure_rejected_guards/old_and_result.sol:30:33: error[SOL-PARSE-017]: 'result' is only available in ensures clauses; found identifier

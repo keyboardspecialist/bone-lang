@@ -1,0 +1,96 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "scalar_written_ensures_checked",
+      "i64": [1, 30],
+      "status": 0,
+      "stdout": "70\n",
+      "stderr": ""
+    },
+    {
+      "name": "scalar_exact_balance",
+      "i64": [1, 100],
+      "status": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    },
+    {
+      "name": "scalar_guard_leaves_variable_unchanged",
+      "i64": [1, 150],
+      "status": 0,
+      "stdout": "-50100\n",
+      "stderr": ""
+    },
+    {
+      "name": "record_written_ensures_checked",
+      "i64": [2, 30],
+      "status": 0,
+      "stdout": "70\n",
+      "stderr": ""
+    },
+    {
+      "name": "record_field_guard_leaves_record_unchanged",
+      "i64": [2, 130],
+      "status": 0,
+      "stdout": "-30100\n",
+      "stderr": ""
+    },
+    {
+      "name": "record_frozen_guard",
+      "i64": [3, 30],
+      "status": 0,
+      "stdout": "-500100\n",
+      "stderr": ""
+    },
+    {
+      "name": "record_frozen_guard_first_of_two_holding",
+      "i64": [3, 130],
+      "status": 0,
+      "stdout": "-500100\n",
+      "stderr": ""
+    },
+    {
+      "name": "wrapper_written",
+      "i64": [4, 30],
+      "status": 0,
+      "stdout": "69\n",
+      "stderr": ""
+    },
+    {
+      "name": "wrapper_exact_balance_after_fee",
+      "i64": [4, 99],
+      "status": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    },
+    {
+      "name": "wrapper_propagates_and_fee_rolled_back",
+      "i64": [4, 100],
+      "status": 0,
+      "stdout": "-1100\n",
+      "stderr": ""
+    },
+    {
+      "name": "wrapper_frozen_and_fee_rolled_back",
+      "i64": [5, 30],
+      "status": 0,
+      "stdout": "-500100\n",
+      "stderr": ""
+    },
+    {
+      "name": "wrong_ensures_checked_when_body_runs",
+      "i64": [6, 30],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] failure_guard_inout/main.sol:26:11: ensures contract was not satisfied\n"
+    },
+    {
+      "name": "wrong_ensures_not_checked_after_guard",
+      "i64": [6, 150],
+      "status": 0,
+      "stdout": "-50100\n",
+      "stderr": ""
+    }
+  ]
+}

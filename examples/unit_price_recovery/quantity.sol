@@ -10,9 +10,8 @@ type PositiveUnits = refined Int64 where accepts(self)
 
 function validate_units(units: Int64) -> PositiveUnits
 effects { fails<QuantityError> }
-fails { nonpositive when !accepts(units) }
+fails { QuantityError.nonpositive when !accepts(units) }
 {
-    require accepts(units) else { fail QuantityError.nonpositive }
     return PositiveUnits(units)
 }
 

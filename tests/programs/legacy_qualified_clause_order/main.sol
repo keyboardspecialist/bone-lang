@@ -11,12 +11,11 @@ ensures {
     result > 0
 }
 fails {
-    failed when failing
+    Failure.failed when failing
     failed
-    failed when value > 0 && failing
+    Failure.failed when value > 0 && failing
 }
 {
-    if failing { fail Failure.failed }
     return value
 }
 

@@ -5,7 +5,7 @@
       "name": "default",
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] legacy_qualified_failure_body_divides_by_zero/main.sol:8:18: integer division by zero\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] legacy_qualified_failure_body_divides_by_zero/main.sol:11:18: integer division by zero\n"
     }
   ]
 }

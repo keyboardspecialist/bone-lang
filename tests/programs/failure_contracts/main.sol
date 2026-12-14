@@ -15,10 +15,9 @@ ensures {
     balance > old(balance)
     result == balance
 }
-fails { declined(code) when amount < 0 }
+fails { PaymentError.declined(amount) when amount < 0 }
 {
     balance += amount
-    if amount < 0 { fail PaymentError.declined(amount) }
     if amount == 13 { return balance + 1 }
     return balance
 }
@@ -26,9 +25,8 @@ fails { declined(code) when amount < 0 }
 function average(total: Int64, count: Int64) -> Int64
 effects { fails<StatsError> }
 requires { count != 0 }
-fails { skewed when total / count > 100 }
+fails { StatsError.skewed when total / count > 100 }
 {
-    if total / count > 100 { fail StatsError.skewed }
     return total / count
 }
 
@@ -36,10 +34,9 @@ function ratio(total: Int64, count: Int64) -> Int64
 effects { fails<StatsError> }
 requires { count >= 0 }
 ensures { result <= old(total / (count - 1)) }
-fails { skewed when total / count > 100 }
+fails { StatsError.skewed when total / count > 100 }
 {
     if count <= 1 { return 0 }
-    if total / count > 100 { fail StatsError.skewed }
     return total / count
 }
 

@@ -1,0 +1,2 @@
+failure_rejected_recover_typed/result_is_error_type.sol:11:9: error[SOL-FAIL-011]: this arm is ambiguous: Int64 is both the result type of this call and one of its error types; give the error a type of its own
+failure_rejected_recover_typed/result_is_error_type.sol:17:9: error[SOL-FAIL-011]: this arm is ambiguous: Int64 is both the result type of this call and one of its error types; give the error a type of its own

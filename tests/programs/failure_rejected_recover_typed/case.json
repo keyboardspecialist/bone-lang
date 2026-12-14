@@ -1,0 +1,83 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "result_is_error_type",
+      "program": "result_is_error_type.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "guarded_success_arm",
+      "program": "guarded_success_arm.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "failure_rejected_recover_typed/guarded_success_arm.sol:16:32: error[SOL-FAIL-012]: the arm for the call's result cannot have a guard: it takes every result\n"
+    },
+    {
+      "name": "second_success_arm",
+      "program": "second_success_arm.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "failure_rejected_recover_typed/second_success_arm.sol:18:9: error[SOL-MATCH-001]: recover arm is structurally unreachable\n"
+    },
+    {
+      "name": "arm_after_typed_binding",
+      "program": "arm_after_typed_binding.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "failure_rejected_recover_typed/arm_after_typed_binding.sol:17:9: error[SOL-MATCH-001]: recover arm is structurally unreachable\n"
+    },
+    {
+      "name": "type_not_of_the_call",
+      "program": "type_not_of_the_call.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "failure_rejected_recover_typed/type_not_of_the_call.sol:17:9: error[SOL-FAIL-007]: Text is neither the result type of this call nor one of the error types it can fail with\n"
+    },
+    {
+      "name": "arm_types_differ_with_success_arm",
+      "program": "arm_types_differ_with_success_arm.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "failure_rejected_recover_typed/arm_types_differ_with_success_arm.sol:19:9: error[SOL-FAIL-006]: the arms of a recover block that takes the call's result must all produce the same type or leave the function\n"
+    },
+    {
+      "name": "arm_type_without_success_arm",
+      "program": "arm_type_without_success_arm.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "failure_rejected_recover_typed/arm_type_without_success_arm.sol:17:9: error[SOL-FAIL-006]: a recover arm must produce a value of the call's result type or leave the function\n"
+    },
+    {
+      "name": "guarded_binding_not_exhaustive",
+      "program": "guarded_binding_not_exhaustive.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "failure_rejected_recover_typed/guarded_binding_not_exhaustive.sol:16:12: error[SOL-FAIL-005]: recover arms are not exhaustive for the error type Problem\n"
+    },
+    {
+      "name": "result_name_ambiguous",
+      "program": "result_name_ambiguous.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "typed_binding_in_match",
+      "program": "typed_binding_in_match.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "failure_rejected_recover_typed/typed_binding_in_match.sol:6:15: error[SOL-PARSE-001]: expected '=>' after match pattern; found :\n"
+    }
+  ]
+}

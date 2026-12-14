@@ -5,9 +5,8 @@ enum Failure { failed }
 function checked(value: Int64, failing: Bool) -> Int64
 effects { fails<Failure> }
 ensures { result / 0 > 0 }
-fails { failed when failing }
+fails { Failure.failed when failing }
 {
-    if failing { fail Failure.failed }
     return value
 }
 

@@ -3,7 +3,10 @@ module programs.legacy_qualified_failure_old_false
 enum Failure { failed }
 
 function checked(first: inout Int64, second: Int64, failing: Bool) -> Int64 effects { fails<Failure> }
-fails { failed when first > second }
+fails {
+    Failure.failed when first > second
+    failed
+}
 {
     first = second + 1
     if failing { fail Failure.failed }
@@ -14,5 +17,5 @@ fails { failed when first > second }
 public function launch() -> Int64 effects { pure } {
     var first = 20
     let value = try checked(first, 22, true) recover { failed => 42 }
-    return if value == 42 { 42 } else { 0 }
+    return if value == 42 && first == 20 { 42 } else { 0 }
 }

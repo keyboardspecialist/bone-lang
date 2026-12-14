@@ -5,9 +5,8 @@ enum Failure { failed }
 function checked(value: Int64, failing: Bool) -> Int64
 effects { fails<Failure> }
 ensures { result == value }
-fails { failed when failing }
+fails { Failure.failed when failing }
 {
-    if failing { fail Failure.failed }
     return value
 }
 
@@ -28,10 +27,10 @@ ensures { result / 0 > 0 }
     fail Failure.failed
 }
 
-/* A line whose condition did not hold says nothing about a normal return. */
+/* A guard whose condition is false lets the body run and return. */
 function condition_not_held(value: Int64) -> Int64
 effects { fails<Failure> }
-fails { failed when value / 7 > 1 }
+fails { Failure.failed when value / 7 > 1 }
 {
     return value
 }
@@ -45,10 +44,10 @@ public function launch() -> Int64 effects { pure } {
     let skipped = try skipped_ensures() recover { failed => 0 - 1 }
     let returned = try condition_not_held(7) recover { failed => 0 - 1 }
     return if ok_value == 42
-        && err_value == 0 - 1
-        && ok_bool
-        && !err_bool
-        && skipped == 0 - 1
-        && returned == 7
+    && err_value == 0 - 1
+    && ok_bool
+    && !err_bool
+    && skipped == 0 - 1
+    && returned == 7
     { 42 } else { 0 }
 }

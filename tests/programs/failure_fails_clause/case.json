@@ -2,25 +2,18 @@
   "program": "main.sol",
   "runs": [
     {
-      "name": "no_condition_held_returns",
+      "name": "guard_did_not_fire_returns",
       "i64": [1, 30],
       "status": 0,
       "stdout": "70\n",
       "stderr": ""
     },
     {
-      "name": "failed_and_condition_held",
+      "name": "guard_fired",
       "i64": [1, 150],
       "status": 0,
       "stdout": "-50\n",
       "stderr": ""
-    },
-    {
-      "name": "failed_but_condition_did_not_hold",
-      "i64": [1, 100],
-      "status": 1,
-      "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-FAILS-VIOLATION] failure_fails_clause/main.sol:29:31: fails contract was not satisfied: the function failed with this error although its condition did not hold on entry\n"
     },
     {
       "name": "stock_available_returns",
@@ -30,18 +23,11 @@
       "stderr": ""
     },
     {
-      "name": "condition_held_and_failed",
+      "name": "sold_out_guard_fired",
       "i64": [2, 10],
       "status": 0,
       "stdout": "-1\n",
       "stderr": ""
-    },
-    {
-      "name": "condition_held_but_returned",
-      "i64": [2, 3],
-      "status": 1,
-      "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-FAILS-VIOLATION] failure_fails_clause/main.sol:37:23: fails contract was not satisfied: the function returned although this condition held on entry\n"
     },
     {
       "name": "fetched",
@@ -51,14 +37,14 @@
       "stderr": ""
     },
     {
-      "name": "conditioned_line_held",
+      "name": "guard_line_fired",
       "i64": [3, -1],
       "status": 0,
       "stdout": "-1\n",
       "stderr": ""
     },
     {
-      "name": "line_without_condition",
+      "name": "pattern_line_allows_body_failure",
       "i64": [3, 14],
       "status": 0,
       "stdout": "-2\n",
@@ -69,7 +55,7 @@
       "i64": [3, 13],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-FAILS-VIOLATION] failure_fails_clause/main.sol:52:20: fails contract was not satisfied: the function failed with an error that no line of its fails clause allows\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-FAILS-VIOLATION] failure_fails_clause/main.sol:49:20: fails contract was not satisfied: the function failed with an error that no line of its fails clause allows\n"
     },
     {
       "name": "shipped",
@@ -79,35 +65,28 @@
       "stderr": ""
     },
     {
-      "name": "several_lines_all_held",
+      "name": "first_guard_fired",
       "i64": [4, 2000005],
       "status": 0,
       "stdout": "-1\n",
       "stderr": ""
     },
     {
-      "name": "second_line_held",
+      "name": "second_guard_fired",
       "i64": [4, 52000],
       "status": 0,
       "stdout": "-2\n",
       "stderr": ""
     },
     {
-      "name": "several_lines_one_did_not_hold",
-      "i64": [4, 512000],
-      "status": 1,
-      "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-FAILS-VIOLATION] failure_fails_clause/main.sol:59:21: fails contract was not satisfied: the function failed with this error although its condition did not hold on entry\n"
-    },
-    {
-      "name": "several_lines_and_unmatched_line_held",
+      "name": "both_conditions_true_first_guard_wins",
       "i64": [4, 2002000],
       "status": 0,
       "stdout": "-1\n",
       "stderr": ""
     },
     {
-      "name": "emptied_without_violation_entry_state",
+      "name": "emptied_by_body",
       "i64": [5, 5],
       "status": 0,
       "stdout": "0\n",
@@ -128,14 +107,14 @@
       "stderr": ""
     },
     {
-      "name": "filled_without_violation_entry_state",
+      "name": "filled",
       "i64": [6, 60],
       "status": 0,
       "stdout": "90090\n",
       "stderr": ""
     },
     {
-      "name": "overflow_on_entry_rolled_back",
+      "name": "overflow_guard_leaves_inout_untouched",
       "i64": [6, 80],
       "status": 0,
       "stdout": "-81\n",

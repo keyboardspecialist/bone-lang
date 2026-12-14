@@ -1,0 +1,53 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "both_payments_run_the_operation",
+      "args": [],
+      "status": 50,
+      "stderr": ""
+    },
+    {
+      "name": "operation_guard_recovered_body_not_run",
+      "args": ["x"],
+      "status": 31,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "operation_first_guard_recovered",
+      "args": ["x", "x"],
+      "status": 99,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "operation_guard_propagates_through_wrapper",
+      "args": ["x", "x", "x"],
+      "status": 1,
+      "stdout": "paying\n",
+      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_guard_capability_operations/main.sol:27:9: unhandled failure: FundsError.insufficient(15)\n"
+    },
+    {
+      "name": "operation_guard_recovered_inside_wrapper",
+      "args": ["x", "x", "x", "x"],
+      "status": 7,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "wrapper_own_guard_recovered",
+      "args": ["x", "x", "x", "x", "x"],
+      "status": 45,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "requires_checked_before_operation_guards",
+      "args": ["x", "x", "x", "x", "x", "x"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] failure_guard_capability_operations/main.sol:24:16: requires contract was not satisfied\n"
+    }
+  ]
+}

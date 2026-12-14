@@ -20,7 +20,7 @@
       "i64": [1, 2],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] contract_qualified_ensures_result_discarded/main.sol:12:11: ensures contract was not satisfied\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] contract_qualified_ensures_result_discarded/main.sol:11:11: ensures contract was not satisfied\n"
     }
   ]
 }

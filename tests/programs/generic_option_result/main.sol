@@ -16,10 +16,9 @@ function both<A, B>(left: Option<A>, right: Option<B>) -> Option<(A, B)> effects
 
 function checked<T>(value: T, valid: Bool) -> T effects { fails<Text> }
 ensures { valid }
-fails { Text when !valid }
+fails { "invalid" when !valid }
 {
-    if valid { return value }
-    fail "invalid"
+    return value
 }
 
 function positive(value: Int64) -> Option<Int64> effects { pure } {

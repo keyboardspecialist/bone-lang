@@ -3,7 +3,7 @@ module programs.legacy_qualified_failure_clause_false
 enum Failure { failed }
 
 function checked() -> Int64 effects { fails<Failure> }
-fails { failed when false }
+fails { Failure.failed when false }
 {
     fail Failure.failed
 }

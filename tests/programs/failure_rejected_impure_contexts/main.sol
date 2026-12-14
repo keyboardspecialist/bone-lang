@@ -29,9 +29,8 @@ ensures { try risky(result) }
 }
 
 function in_fails_condition(value: Int64) -> Int64 effects { fails<Problem> }
-fails { bad when try risky(value) }
+fails { Problem.bad when try risky(value) }
 {
-    if value < 0 { fail Problem.bad }
     return value
 }
 

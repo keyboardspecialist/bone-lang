@@ -5,14 +5,14 @@ enum Problem {
 }
 
 function with_result(value: Int64) -> Int64 effects { fails<Problem> }
-fails { bad when result > 0 }
+fails { Problem.bad when result > 0 }
 {
     if value < 0 { fail Problem.bad }
     return value
 }
 
 function with_old(value: Int64) -> Int64 effects { fails<Problem> }
-fails { bad when old(value) > 0 }
+fails { Problem.bad when old(value) > 0 }
 {
     if value < 0 { fail Problem.bad }
     return value

@@ -78,21 +78,23 @@ function submit_code(kind: Int64) -> Int64 effects { pure } {
     }
 }
 
-function classify(kind: Int64) -> Int64
+function classify(kind: Int64) -> Bool
 effects { fails<Severity>, fails<Int64>, fails<Text> } {
     if kind == 1 { fail Severity.minor }
     if kind == 2 { fail Severity.major(5) }
     if kind == 3 { fail 77 }
     if kind == 4 { fail "unreadable" }
-    return 300
+    return true
 }
 
 function classify_code(kind: Int64) -> Int64 effects { pure } {
-    return try classify(kind) recover {
-        Severity => 1
-        Int64 => 2
-        Text => 3
+    let classified = try classify(kind) recover {
+        Severity => { return 1 }
+        Int64 => { return 2 }
+        Text => { return 3 }
     }
+    if classified { return 300 }
+    return 0
 }
 
 function attempt(kind: Int64) -> Int64 effects { fails<Int64> } {

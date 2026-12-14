@@ -11,35 +11,29 @@
       "name": "operation_failure_recovered",
       "args": ["x"],
       "status": 31,
-      "stdout": "withdraw\n",
+      "stdout": "",
       "stderr": ""
     },
     {
       "name": "propagates_through_wrapper",
       "args": ["x", "x"],
       "status": 1,
-      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_capability_operations/main.sol:31:31: unhandled failure: FundsError.insufficient(15)\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_capability_operations/main.sol:26:9: unhandled failure: FundsError.insufficient(15)\n",
+      "stdout": "paying\n"
     },
     {
-      "name": "wrapper_returned_although_condition_held",
+      "name": "wrapper_recovers_lock",
       "args": ["x", "x", "x"],
-      "status": 1,
-      "stdout": "withdraw\n",
-      "stderr": "sol: runtime error [SOL-RUNTIME-FAILS-VIOLATION] failure_capability_operations/main.sol:39:38: fails contract was not satisfied: the function returned although this condition held on entry\n"
-    },
-    {
-      "name": "wrapper_failed_although_condition_did_not_hold",
-      "args": ["x", "x", "x", "x"],
-      "status": 1,
-      "stdout": "withdraw\n",
-      "stderr": "sol: runtime error [SOL-RUNTIME-FAILS-VIOLATION] failure_capability_operations/main.sol:46:38: fails contract was not satisfied: the function failed with this error although its condition did not hold on entry\n"
+      "status": 0,
+      "stdout": "",
+      "stderr": ""
     },
     {
       "name": "wrapper_failed_with_error_no_line_allows",
-      "args": ["x", "x", "x", "x", "x"],
+      "args": ["x", "x", "x", "x"],
       "status": 1,
-      "stdout": "withdraw\n",
-      "stderr": "sol: runtime error [SOL-RUNTIME-FAILS-VIOLATION] failure_capability_operations/main.sol:30:26: fails contract was not satisfied: the function failed with an error that no line of its fails clause allows\n"
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-FAILS-VIOLATION] failure_capability_operations/main.sol:25:9: fails contract was not satisfied: the function failed with an error that no line of its fails clause allows\n"
     }
   ]
 }

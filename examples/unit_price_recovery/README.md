@@ -16,17 +16,18 @@ quantity is used for the quote. Zero and negative requests are rejected with
 a **separate standard ten-unit pack**.
 
 `validate_units` returns `PositiveUnits` and declares `fails<QuantityError>`:
-it ends with `fail QuantityError.nonpositive` instead of returning a wrapped
-error, and its `fails` clause states that this happens exactly when the
-predicate rejects the quantity. `quote` marks the call with `try` and recovers
-from `nonpositive` by returning the standard-pack quote. The authored tests
-check a `PositiveUnits(4)` result and that zero and negative quantities reach
-the `nonpositive` arm. On success the predicate is evaluated three times: once
-on entry for the `fails` clause, once by the explicit `require`, and again by
-the refined-type constructor. The quote retains the original copied input for
-division; it does not extract a backing value from the refinement. Only a
-false predicate produces the typed error: `recover` does not catch panics,
-arithmetic faults, or refinement-constructor failures.
+its `fails` clause line `QuantityError.nonpositive when !accepts(units)` is a
+guard, so the function fails with that error on entry, before its body runs,
+exactly when the predicate rejects the quantity, instead of returning a
+wrapped error. `quote` marks the call with `try` and recovers from
+`nonpositive` by returning the standard-pack quote. The authored tests check a
+`PositiveUnits(4)` result and that zero and negative quantities reach the
+`nonpositive` arm. On success the predicate is evaluated twice: once on entry
+for the guard, and again by the refined-type constructor. The quote retains
+the original copied input for division; it does not extract a backing value
+from the refinement. Only a false predicate produces the typed error:
+`recover` does not catch panics, arithmetic faults, or refinement-constructor
+failures.
 
 The package's `main.sol` supplies the scalar entrypoint and forwards to
 `quote` in `quantity.sol`. Test the entry-free file as shown above; testing

@@ -9,7 +9,7 @@
       "stderr": ""
     },
     {
-      "name": "ensures_skipped_on_failure",
+      "name": "guard_leaves_inout_untouched_and_skips_ensures",
       "i64": [1, -30],
       "status": 0,
       "stdout": "-100\n",
@@ -44,11 +44,11 @@
       "stderr": ""
     },
     {
-      "name": "requires_checked_before_condition",
+      "name": "requires_checked_before_guard",
       "i64": [2, 0],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] failure_contracts/main.sol:28:12: requires contract was not satisfied\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] failure_contracts/main.sol:27:12: requires contract was not satisfied\n"
     },
     {
       "name": "ratio_returns",
@@ -65,18 +65,18 @@
       "stderr": ""
     },
     {
-      "name": "condition_evaluated_on_entry_divides_by_zero",
+      "name": "guard_condition_divides_by_zero",
       "i64": [3, 0],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] failure_contracts/main.sol:39:21: integer division by zero\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] failure_contracts/main.sol:37:32: integer division by zero\n"
     },
     {
-      "name": "snapshot_after_condition_divides_by_zero",
+      "name": "guard_fires_before_snapshot",
       "i64": [3, 1],
-      "status": 1,
-      "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] failure_contracts/main.sol:38:25: integer division by zero\n"
+      "status": 0,
+      "stdout": "-1\n",
+      "stderr": ""
     },
     {
       "name": "square_returns",
@@ -97,7 +97,7 @@
       "i64": [4, 5000],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] failure_contracts/main.sol:48:23: value out of range\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] failure_contracts/main.sol:45:23: value out of range\n"
     },
     {
       "name": "square_returns_again",
@@ -111,7 +111,7 @@
       "i64": [5, -7],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] failure_contracts/main.sol:71:21: negative input\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] failure_contracts/main.sol:68:21: negative input\n"
     }
   ]
 }

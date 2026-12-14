@@ -11,13 +11,12 @@ ensures {
     result > 2
 }
 fails {
-    failed when value < 0
-    failed when value < 0 - 1
-    failed when value < 0 - 2
-    failed when value < 0 - 3
+    Failure.failed when value < 0
+    Failure.failed when value < 0 - 1
+    Failure.failed when value < 0 - 2
+    Failure.failed when value < 0 - 3
 }
 {
-    if value < 0 { fail Failure.failed }
     return value
 }
 
@@ -30,13 +29,12 @@ ensures {
     result > 2
 }
 fails {
-    failed when value < 0
-    failed when value < 0 - 1
-    failed when value < 0 - 2
-    failed when value < 0 - 3
+    Failure.failed when value < 0
+    Failure.failed when value < 0 - 1
+    Failure.failed when value < 0 - 2
+    Failure.failed when value < 0 - 3
 }
 {
-    if value < 0 { fail Failure.failed }
     return value
 }
 
@@ -49,13 +47,12 @@ ensures {
     result / 0 > 3
 }
 fails {
-    failed when value > 0
+    Failure.failed when value > 0
     failed
-    failed when value > 1
-    failed when value > 2
+    Failure.failed when value > 1
+    Failure.failed when value > 2
 }
 {
-    if value > 0 { fail Failure.failed }
     return value
 }
 
@@ -68,13 +65,12 @@ ensures {
     result / 0 > 3
 }
 fails {
-    failed when value > 0
+    Failure.failed when value > 0
     failed
-    failed when value > 1
-    failed when value > 2
+    Failure.failed when value > 1
+    Failure.failed when value > 2
 }
 {
-    if value > 0 { fail Failure.failed }
     return value
 }
 

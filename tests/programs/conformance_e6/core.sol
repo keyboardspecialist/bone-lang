@@ -42,7 +42,7 @@ public function compute(value: Int64, failing: Bool) -> Int64
 effects { fails<Failure> }
 requires { value > 0 }
 ensures { result >= old(value) }
-fails { invalid when failing }
+fails { Failure.invalid when failing }
 {
     let checked = Positive(value)
     var pair = Pair { left = identity(value), right = score(value) }
@@ -50,16 +50,12 @@ fails { invalid when failing }
     {
         let disposable = Pair { left = pair.left, right = pair.right }
     }
-    if failing {
-        fail Failure.invalid
-    } else {
-        let packet = Packet<Int64> {
-            ignored = false,
-            data = (pair.left, true),
-        }
-        let envelope = Envelope<Int64>.wrapped(packet = packet)
-        return extract(envelope) + pair.right
+    let packet = Packet<Int64> {
+        ignored = false,
+        data = (pair.left, true),
     }
+    let envelope = Envelope<Int64>.wrapped(packet = packet)
+    return extract(envelope) + pair.right
 }
 
 public function fail_runtime() -> () effects { panic } {

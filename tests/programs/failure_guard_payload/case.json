@@ -1,0 +1,131 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "length_within_limit",
+      "i64": [1, 5],
+      "status": 0,
+      "stdout": "5\n",
+      "stderr": ""
+    },
+    {
+      "name": "enum_payload_from_helper",
+      "i64": [1, 13],
+      "status": 0,
+      "stdout": "-3\n",
+      "stderr": ""
+    },
+    {
+      "name": "enum_payload_two_fields",
+      "i64": [1, -4],
+      "status": 0,
+      "stdout": "-4010\n",
+      "stderr": ""
+    },
+    {
+      "name": "record_within_limit",
+      "i64": [2, 20],
+      "status": 0,
+      "stdout": "30\n",
+      "stderr": ""
+    },
+    {
+      "name": "record_built_from_arguments",
+      "i64": [2, 70],
+      "status": 0,
+      "stdout": "-70050\n",
+      "stderr": ""
+    },
+    {
+      "name": "int64_no_failure",
+      "i64": [3, 2],
+      "status": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    },
+    {
+      "name": "int64_computed_from_argument",
+      "i64": [3, 7],
+      "status": 0,
+      "stdout": "700\n",
+      "stderr": ""
+    },
+    {
+      "name": "text_no_failure",
+      "i64": [4, 9],
+      "status": 0,
+      "stdout": "9\n",
+      "stderr": ""
+    },
+    {
+      "name": "text_literal",
+      "i64": [4, -3],
+      "status": 0,
+      "stdout": "-1\n",
+      "stderr": ""
+    },
+    {
+      "name": "text_parameter",
+      "i64": [4, 0],
+      "status": 0,
+      "stdout": "-2\n",
+      "stderr": ""
+    },
+    {
+      "name": "tuple_ordered",
+      "i64": [5, 2],
+      "status": 0,
+      "stdout": "3\n",
+      "stderr": ""
+    },
+    {
+      "name": "tuple_swapped_arguments",
+      "i64": [5, 8],
+      "status": 0,
+      "stdout": "-508\n",
+      "stderr": ""
+    },
+    {
+      "name": "text_guard_before_tuple_guard",
+      "i64": [5, 5],
+      "status": 0,
+      "stdout": "-1\n",
+      "stderr": ""
+    },
+    {
+      "name": "distinct_no_failure",
+      "i64": [6, 90],
+      "status": 0,
+      "stdout": "90\n",
+      "stderr": ""
+    },
+    {
+      "name": "distinct_from_argument",
+      "i64": [6, 125],
+      "status": 0,
+      "stdout": "-25\n",
+      "stderr": ""
+    },
+    {
+      "name": "distinct_other_value",
+      "i64": [6, 130],
+      "status": 0,
+      "stdout": "-1\n",
+      "stderr": ""
+    },
+    {
+      "name": "inferred_no_failure",
+      "i64": [7, 3],
+      "status": 0,
+      "stdout": "3\n",
+      "stderr": ""
+    },
+    {
+      "name": "inferred_error_type",
+      "i64": [7, 0],
+      "status": 0,
+      "stdout": "-1\n",
+      "stderr": ""
+    }
+  ]
+}

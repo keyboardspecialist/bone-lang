@@ -22,13 +22,11 @@ capability Ledger derives_from sink: capability Console {
     effects { console.write<Self>, fails<FundsError>, fails<LockError> }
     requires { amount > 0 }
     fails {
-        locked when balance < 0
-        insufficient(short) when balance >= 0 && balance < amount
+        LockError.locked when balance < 0
+        FundsError.insufficient(amount - balance) when balance < amount
     }
     {
         sink.write("withdraw\n")
-        if balance < 0 { fail LockError.locked }
-        if balance < amount { fail FundsError.insufficient(amount - balance) }
         return balance - amount
     }
 }
@@ -36,14 +34,14 @@ capability Ledger derives_from sink: capability Console {
 capability Teller derives_from ledger: capability Ledger {
     function pay(balance: Int64, amount: Int64) -> Int64
     effects { console.write<Self>, fails<FundsError> }
-    fails { insufficient(short) when balance < amount }
+    fails { insufficient(_) }
     {
         return try ledger.withdraw(balance, amount) recover { locked => 0 }
     }
 
     function pay_with_fee(balance: Int64, amount: Int64) -> Int64
     effects { console.write<Self>, fails<FundsError>, fails<LockError> }
-    fails { insufficient(short) when balance < amount }
+    fails { insufficient(_) }
     {
         return try ledger.withdraw(balance, amount + 1)
     }
@@ -78,6 +76,5 @@ effects {
     }
     let teller = Teller { ledger = Ledger { sink = console } }
     if scenario == 3 { return try teller.pay(0 - 5, 3) }
-    if scenario == 4 { return try teller.pay_with_fee(10, 10) }
     return try teller.pay_with_fee(0 - 5, 3)
 }

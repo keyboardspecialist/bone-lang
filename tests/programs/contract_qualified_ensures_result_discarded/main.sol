@@ -2,9 +2,8 @@ module programs.contract_qualified_ensures_result_discarded
 
 function checked(value: Int64) -> Int64 effects { fails<Text> }
 ensures { result == value }
-fails { Text when value < 0 }
+fails { "negative" when value < 0 }
 {
-    if value < 0 { fail "negative" }
     return value
 }
 
