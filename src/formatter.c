@@ -363,6 +363,8 @@ static bool sol_format_render_raw(
     bool previous_unary = false;
     SolFormatAngleRole previous_angle = SOL_FORMAT_ANGLE_NONE;
     SolTokenKind previous = SOL_TOKEN_EOF;
+    /* Inside the braces of `use a.b.{C, D}`, which hug their names. */
+    bool in_import_group = false;
 
     for (size_t index = 0; index < tokens->count; ++index) {
         SolToken token = tokens->items[index];
@@ -381,6 +383,8 @@ static bool sol_format_render_raw(
         if (pending_newlines != 0) {
             if (!sol_format_break(&writer, pending_newlines)) goto failure;
         } else if (have_previous && !sol_format_at_line_start(output)
+            && !(in_import_group
+                && (previous == SOL_TOKEN_LEFT_BRACE || token.kind == SOL_TOKEN_RIGHT_BRACE))
             && (sol_format_needs_space(
                 previous,
                 token.kind,
@@ -406,6 +410,11 @@ static bool sol_format_render_raw(
         }
         if (!sol_format_append_token_text(&writer, source, token)) goto failure;
 
+        if (token.kind == SOL_TOKEN_LEFT_BRACE && previous == SOL_TOKEN_DOT) {
+            in_import_group = true;
+        } else if (token.kind == SOL_TOKEN_RIGHT_BRACE) {
+            in_import_group = false;
+        }
         if (token.kind == SOL_TOKEN_LEFT_BRACE) {
             ++depth;
         } else if (token.kind == SOL_TOKEN_RIGHT_BRACE && depth != 0) {
@@ -485,6 +494,72 @@ static bool sol_format_tokens_equal(
     }
 }
 
+/* Whether the names at left and right are in byte order. */
+static bool sol_format_names_ordered(const char *text, SolSpan left, SolSpan right) {
+    size_t left_length = left.end - left.start;
+    size_t right_length = right.end - right.start;
+    int order = memcmp(text + left.start, text + right.start,
+        left_length < right_length ? left_length : right_length);
+    return order < 0 || (order == 0 && left_length <= right_length);
+}
+
+/*
+ * The text with the names of every import group, `use a.b.{C, D}`, in byte
+ * order. Each name takes the place of the one it replaces, so line breaks and
+ * commas stay where the author put them. A group with a comment in it is left
+ * as written. Returns NULL when out of memory.
+ */
+static char *sol_format_sort_imports(
+    const SolSource *source,
+    const SolTokens *tokens,
+    const SolSyntaxTree *tree
+) {
+    SolFormatted sorted;
+    sol_formatted_init(&sorted);
+    SolFormatWriter writer = {.output = &sorted};
+    SolSpan *names = calloc(tree->import_count == 0 ? 1 : tree->import_count, sizeof(*names));
+    if (names == NULL) return NULL;
+    size_t cursor = 0;
+    for (size_t first = 0; first < tree->import_count;) {
+        SolSpan group = tree->imports[first].group;
+        size_t end = first + 1;
+        while (group.end != group.start && end < tree->import_count
+            && tree->imports[end].group.start == group.start) ++end;
+        bool commented = false;
+        for (size_t index = 0; end - first > 1 && index < tokens->count; ++index) {
+            SolToken token = tokens->items[index];
+            if (token.span.start >= group.start && token.span.end <= group.end
+                && (token.kind == SOL_TOKEN_LINE_COMMENT
+                    || token.kind == SOL_TOKEN_BLOCK_COMMENT)) commented = true;
+        }
+        for (size_t index = first; index < end; ++index) {
+            SolSpan name = tree->imports[index].name;
+            size_t place = index - first;
+            while (!commented && place != 0
+                && !sol_format_names_ordered(source->text, names[place - 1], name)) {
+                names[place] = names[place - 1];
+                --place;
+            }
+            names[place] = name;
+        }
+        for (size_t index = first; index < end; ++index) {
+            SolSpan slot = tree->imports[index].name;
+            SolSpan name = names[index - first];
+            sol_format_append_bytes(&writer, source->text + cursor, slot.start - cursor);
+            sol_format_append_bytes(&writer, source->text + name.start, name.end - name.start);
+            cursor = slot.end;
+        }
+        first = end;
+    }
+    sol_format_append_bytes(&writer, source->text + cursor, source->length - cursor);
+    free(names);
+    if (writer.allocation_failed) {
+        sol_formatted_free(&sorted);
+        return NULL;
+    }
+    return sorted.text;
+}
+
 static bool sol_format_add_error(
     SolDiagnostics *diagnostics,
     const char *code,
@@ -526,6 +601,9 @@ bool sol_format_source(
     SolSyntaxTree original_tree;
     SolFormatted first;
     SolSource first_source;
+    SolSource sorted_source;
+    bool sorted_source_initialized = false;
+    char *sorted = NULL;
     SolTokens first_tokens;
     SolSyntaxTree first_tree;
     SolDiagnostics validation_diagnostics;
@@ -560,6 +638,40 @@ bool sol_format_source(
     if (sol_diagnostics_has_errors(diagnostics)) goto cleanup;
     if (!sol_parse(source, &original_tokens, &original_tree, diagnostics)) goto cleanup;
     if (sol_diagnostics_has_errors(diagnostics)) goto cleanup;
+
+    /* Formatting starts from the text with its import groups sorted. */
+    sorted = sol_format_sort_imports(source, &original_tokens, &original_tree);
+    if (sorted == NULL) {
+        sol_format_report_oom(diagnostics);
+        goto cleanup;
+    }
+    if (strcmp(sorted, source->text) != 0) {
+        bool loaded = sol_source_from_text(&sorted_source, source->path, sorted);
+        free(sorted);
+        if (!loaded) {
+            sol_format_report_oom(diagnostics);
+            goto cleanup;
+        }
+        sorted_source_initialized = true;
+        source = &sorted_source;
+        sol_tokens_free(&original_tokens);
+        sol_syntax_tree_free(&original_tree);
+        sol_tokens_init(&original_tokens);
+        sol_syntax_tree_init(&original_tree);
+        if (!sol_lex(source, &original_tokens, &validation_diagnostics)
+            || !sol_parse(source, &original_tokens, &original_tree, &validation_diagnostics)
+            || validation_diagnostics.allocation_failed) {
+            sol_format_report_oom(diagnostics);
+            goto cleanup;
+        }
+        if (sol_diagnostics_has_errors(&validation_diagnostics)) {
+            sol_format_add_error(diagnostics, "SOL-FMT-001",
+                "formatter produced source that does not parse");
+            goto cleanup;
+        }
+    } else {
+        free(sorted);
+    }
 
     original_edits = sol_format_plan_commas(source, &original_tokens, &original_tree);
     if (original_edits == NULL
@@ -658,6 +770,7 @@ cleanup:
     sol_syntax_tree_free(&original_tree);
     sol_formatted_free(&first);
     if (first_source_initialized) sol_source_free(&first_source);
+    if (sorted_source_initialized) sol_source_free(&sorted_source);
     sol_tokens_free(&first_tokens);
     sol_syntax_tree_free(&first_tree);
     sol_diagnostics_free(&validation_diagnostics);

@@ -1181,7 +1181,10 @@ bool sol_syntax_contracts_validate(const SolSource *source, const SolSyntaxTree 
         && (tree->contract_condition_count == 0 || validator.conditions != NULL);
     bool valid = allocated && sol_structure_types_valid(&validator);
     for (size_t index = 0; valid && index < tree->import_count; ++index) {
-        valid = sol_structure_span_valid(&validator, tree->imports[index].path);
+        const SolImport *import = &tree->imports[index];
+        valid = sol_structure_name_valid(&validator, import->module)
+            && sol_structure_name_valid(&validator, import->name)
+            && sol_structure_span_valid(&validator, import->group);
     }
     for (size_t index = 0; valid && index < tree->item_count; ++index) {
         const SolSyntaxItem *item = &tree->items[index];

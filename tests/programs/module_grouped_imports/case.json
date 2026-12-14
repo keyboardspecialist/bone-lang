@@ -1,0 +1,17 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "paid_out",
+      "args": ["100", "30"],
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "too_much",
+      "args": ["100", "130"],
+      "status": 0,
+      "stderr": ""
+    }
+  ]
+}

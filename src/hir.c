@@ -151,56 +151,6 @@ static bool sol_path_span_equal(const SolSource *source, SolSpan left, SolSpan r
     }
 }
 
-static bool sol_path_join_equal(
-    const SolSource *source,
-    SolSpan module_name,
-    SolSpan declaration,
-    SolSpan path
-) {
-    size_t module_cursor = module_name.start;
-    size_t declaration_cursor = declaration.start;
-    size_t path_cursor = path.start;
-    int byte;
-    while ((byte = sol_path_next_byte(source, module_name, &module_cursor)) >= 0) {
-        if (byte != sol_path_next_byte(source, path, &path_cursor)) return false;
-    }
-    if (sol_path_next_byte(source, path, &path_cursor) != '.') return false;
-    while ((byte = sol_path_next_byte(source, declaration, &declaration_cursor)) >= 0) {
-        if (byte != sol_path_next_byte(source, path, &path_cursor)) return false;
-    }
-    return sol_path_next_byte(source, path, &path_cursor) < 0;
-}
-
-static bool sol_path_module_equal(
-    const SolSource *source,
-    SolSpan module_name,
-    SolSpan path
-) {
-    size_t module_cursor = module_name.start;
-    size_t path_cursor = path.start;
-    int byte;
-    while ((byte = sol_path_next_byte(source, module_name, &module_cursor)) >= 0) {
-        if (byte != sol_path_next_byte(source, path, &path_cursor)) return false;
-    }
-    if (sol_path_next_byte(source, path, &path_cursor) != '.') return false;
-    bool has_symbol = false;
-    while ((byte = sol_path_next_byte(source, path, &path_cursor)) >= 0) {
-        if (byte == '.') return false;
-        has_symbol = true;
-    }
-    return has_symbol;
-}
-
-static SolSpan sol_path_final_component(const SolSource *source, SolSpan path) {
-    size_t cursor = path.start;
-    size_t component = path.start;
-    int byte;
-    while ((byte = sol_path_next_byte(source, path, &cursor)) >= 0) {
-        if (byte == '.') component = cursor;
-    }
-    return (SolSpan){component, path.end};
-}
-
 static void sol_semantic_hash_byte(SolSemanticId *hash, unsigned char byte) {
     hash->high ^= byte;
     hash->high *= UINT64_C(1099511628211);
@@ -1184,8 +1134,11 @@ static bool sol_resolver_validate_scopes(SolResolver *resolver) {
     for (size_t index = 0;
         resolver->package_aware && index < syntax->import_count;
         ++index) {
-        if (!sol_span_valid(resolver->source, syntax->imports[index].path)
-            || syntax->imports[index].path.start == syntax->imports[index].path.end) {
+        const SolImport *import = &syntax->imports[index];
+        if (!sol_span_valid(resolver->source, import->module)
+            || import->module.start == import->module.end
+            || !sol_span_valid(resolver->source, import->name)
+            || import->name.start == import->name.end) {
             sol_resolver_malformed(resolver);
             return false;
         }
@@ -1322,9 +1275,7 @@ static bool sol_resolver_allocate(SolResolver *resolver) {
     }
     for (size_t index = 0; index < import_count; ++index) {
         resolver->import_targets[index] = SOL_AST_NONE;
-        resolver->import_names[index] = sol_path_final_component(
-            resolver->source, syntax->imports[index].path
-        );
+        resolver->import_names[index] = syntax->imports[index].name;
     }
     for (size_t index = 0; index < syntax->expression_count; ++index) {
         resolver->module->expression_owners[index] = SOL_AST_NONE;
@@ -1983,7 +1934,7 @@ static void sol_resolver_resolve_imports(SolResolver *resolver) {
         const SolHirFileScope *scope = &resolver->scopes[file];
         for (size_t offset = 0; offset < scope->import_count; ++offset) {
             size_t import = scope->import_start + offset;
-            SolSpan path = resolver->syntax->imports[import].path;
+            SolImport written = resolver->syntax->imports[import];
             size_t target = SOL_AST_NONE;
             size_t public_count = 0;
             bool module_found = false;
@@ -1991,20 +1942,18 @@ static void sol_resolver_resolve_imports(SolResolver *resolver) {
             for (size_t target_file = 0;
                 target_file < resolver->scope_count;
                 ++target_file) {
-                if (sol_path_module_equal(
-                    resolver->source, resolver->scopes[target_file].module_name, path
+                if (sol_path_span_equal(
+                    resolver->source, resolver->scopes[target_file].module_name, written.module
                 )) module_found = true;
             }
             for (size_t definition = 0;
                 definition < resolver->module->definition_count;
                 ++definition) {
                 size_t target_file = resolver->module->item_files[definition];
-                if (!sol_path_join_equal(
-                        resolver->source,
-                        resolver->scopes[target_file].module_name,
-                        resolver->module->definitions[definition].name,
-                        path
-                    )) continue;
+                if (!sol_path_span_equal(resolver->source,
+                        resolver->scopes[target_file].module_name, written.module)
+                    || !sol_path_span_equal(resolver->source,
+                        resolver->module->definitions[definition].name, written.name)) continue;
                 if (!resolver->syntax->items[definition].is_public) {
                     private_found = true;
                     continue;
@@ -2014,9 +1963,17 @@ static void sol_resolver_resolve_imports(SolResolver *resolver) {
             }
             const char *code = NULL;
             const char *message = NULL;
+            SolSpan at = sol_import_span(written);
             if (!module_found) {
                 code = "SOL-RESOLVE-008";
                 message = "import refers to an unknown module";
+                /* Once for a group, at its module path. */
+                bool grouped = written.group.end != written.group.start;
+                if (grouped) at = written.module;
+                if (grouped && offset != 0 && resolver->syntax->imports[import - 1].group.start
+                        == written.group.start) {
+                    continue;
+                }
             } else if (public_count == 0 && private_found) {
                 code = "SOL-RESOLVE-010";
                 message = "imported declaration is private";
@@ -2026,7 +1983,7 @@ static void sol_resolver_resolve_imports(SolResolver *resolver) {
             }
             if (code != NULL) {
                 sol_diagnostics_add(
-                    resolver->diagnostics, code, SOL_SEVERITY_ERROR, path, "%s", message
+                    resolver->diagnostics, code, SOL_SEVERITY_ERROR, at, "%s", message
                 );
                 continue;
             }
