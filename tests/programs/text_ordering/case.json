@@ -1,0 +1,89 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "equal",
+      "args": ["apple", "apple"],
+      "status": 0,
+      "stdout": "\"apple\" vs \"apple\": <= == >=\n",
+      "stderr": ""
+    },
+    {
+      "name": "less",
+      "args": ["apple", "banana"],
+      "status": 0,
+      "stdout": "\"apple\" vs \"banana\": < <= !=\n",
+      "stderr": ""
+    },
+    {
+      "name": "greater",
+      "args": ["pear", "peach"],
+      "status": 0,
+      "stdout": "\"pear\" vs \"peach\": != >= >\n",
+      "stderr": ""
+    },
+    {
+      "name": "prefix_is_less",
+      "args": ["car", "carpet"],
+      "status": 0,
+      "stdout": "\"car\" vs \"carpet\": < <= !=\n",
+      "stderr": ""
+    },
+    {
+      "name": "longer_is_greater",
+      "args": ["carpet", "car"],
+      "status": 0,
+      "stdout": "\"carpet\" vs \"car\": != >= >\n",
+      "stderr": ""
+    },
+    {
+      "name": "empty_is_least",
+      "args": ["", "a"],
+      "status": 0,
+      "stdout": "\"\" vs \"a\": < <= !=\n",
+      "stderr": ""
+    },
+    {
+      "name": "both_empty",
+      "args": ["", ""],
+      "status": 0,
+      "stdout": "\"\" vs \"\": <= == >=\n",
+      "stderr": ""
+    },
+    {
+      "name": "shorter_but_greater",
+      "args": ["b", "abc"],
+      "status": 0,
+      "stdout": "\"b\" vs \"abc\": != >= >\n",
+      "stderr": ""
+    },
+    {
+      "name": "uppercase_before_lowercase",
+      "args": ["Zebra", "apple"],
+      "status": 0,
+      "stdout": "\"Zebra\" vs \"apple\": < <= !=\n",
+      "stderr": ""
+    },
+    {
+      "name": "digits_are_text_not_numbers",
+      "args": ["10", "9"],
+      "status": 0,
+      "stdout": "\"10\" vs \"9\": < <= !=\n",
+      "stderr": ""
+    },
+    {
+      "name": "space_before_letters",
+      "args": ["a b", "ab"],
+      "status": 0,
+      "stdout": "\"a b\" vs \"ab\": < <= !=\n",
+      "stderr": ""
+    },
+    {
+      "name": "case_differs",
+      "args": ["abc", "abC"],
+      "status": 0,
+      "stdout": "\"abc\" vs \"abC\": != >= >\n",
+      "stderr": ""
+    }
+  ]
+}

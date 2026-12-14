@@ -1,0 +1,50 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "formats",
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "digits_of_zero",
+      "program": "digits.sol",
+      "i64": [0],
+      "status": 0,
+      "stdout": "1\n",
+      "stderr": ""
+    },
+    {
+      "name": "digits_of_negative_one",
+      "program": "digits.sol",
+      "i64": [-1],
+      "status": 0,
+      "stdout": "2\n",
+      "stderr": ""
+    },
+    {
+      "name": "digits_of_largest",
+      "program": "digits.sol",
+      "i64": [9223372036854775807],
+      "status": 0,
+      "stdout": "19\n",
+      "stderr": ""
+    },
+    {
+      "name": "digits_of_least",
+      "program": "digits.sol",
+      "i64": [-9223372036854775808],
+      "status": 0,
+      "stdout": "20\n",
+      "stderr": ""
+    },
+    {
+      "name": "digits_of_power_of_ten",
+      "program": "digits.sol",
+      "i64": [1000000000000000000],
+      "status": 0,
+      "stdout": "19\n",
+      "stderr": ""
+    }
+  ]
+}

@@ -62,8 +62,11 @@ effects { console.write<console> }
     }
     if pick(true, pair) == pick(false, pair) { say(console, "generic values are data\n") }
     let step = Step { label = "double", run = double }
-    if step.label == "double" { say(console, "a data field of a move-only record\n") }
-    let result = step.run(21)
+    let copy = step
+    if step.run(1) == 2 && copy.run(2) == 4 && step.label == "double" {
+        say(console, "a record with a function field is copied\n")
+    }
+    let result = step.run(copy.run(21)) / 2
     finish(console)
     return result
 }

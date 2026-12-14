@@ -1,0 +1,75 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "valid",
+      "args": ["Ada", "2", "3"],
+      "status": 0,
+      "stdout": "Ada: 2 guests, 3 nights, 6 guest nights\n",
+      "stderr": ""
+    },
+    {
+      "name": "valid_limits",
+      "args": ["Al", "8", "30"],
+      "status": 0,
+      "stdout": "Al: 8 guests, 30 nights, 240 guest nights\n",
+      "stderr": ""
+    },
+    {
+      "name": "no_arguments",
+      "args": [],
+      "status": 1,
+      "stdout": "rejected: argument 0 is missing\n",
+      "stderr": ""
+    },
+    {
+      "name": "name_too_short",
+      "args": ["A", "2", "3"],
+      "status": 3,
+      "stdout": "rejected: \"A\" is not usable\n",
+      "stderr": ""
+    },
+    {
+      "name": "guests_not_a_number",
+      "args": ["Ada", "two", "3"],
+      "status": 3,
+      "stdout": "rejected: \"two\" is not usable\n",
+      "stderr": ""
+    },
+    {
+      "name": "guests_out_of_range",
+      "args": ["Ada", "9", "3"],
+      "status": 3,
+      "stdout": "rejected: guests cannot be 9\n",
+      "stderr": ""
+    },
+    {
+      "name": "guests_zero",
+      "args": ["Ada", "0", "31"],
+      "status": 30,
+      "stdout": "rejected: guests cannot be 0\n",
+      "stderr": ""
+    },
+    {
+      "name": "nights_missing",
+      "args": ["Ada", "2"],
+      "status": 1,
+      "stdout": "rejected: argument 2 is missing\n",
+      "stderr": ""
+    },
+    {
+      "name": "nights_out_of_range_fallback",
+      "args": ["Ada", "2", "45"],
+      "status": 30,
+      "stdout": "rejected: nights cannot be 45\n",
+      "stderr": ""
+    },
+    {
+      "name": "guests_huge",
+      "args": ["Ada", "99999999999999999999", "4"],
+      "status": 4,
+      "stdout": "rejected: \"99999999999999999999\" is not usable\n",
+      "stderr": ""
+    }
+  ]
+}

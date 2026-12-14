@@ -1,0 +1,96 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "empty",
+      "i64": [0],
+      "status": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    },
+    {
+      "name": "ascii",
+      "i64": [1],
+      "status": 0,
+      "stdout": "5\n",
+      "stderr": ""
+    },
+    {
+      "name": "two_byte_accent",
+      "i64": [2],
+      "status": 0,
+      "stdout": "5\n",
+      "stderr": ""
+    },
+    {
+      "name": "two_byte_umlauts",
+      "i64": [3],
+      "status": 0,
+      "stdout": "4\n",
+      "stderr": ""
+    },
+    {
+      "name": "three_byte_cjk",
+      "i64": [4],
+      "status": 0,
+      "stdout": "3\n",
+      "stderr": ""
+    },
+    {
+      "name": "three_byte_euro",
+      "i64": [5],
+      "status": 0,
+      "stdout": "1\n",
+      "stderr": ""
+    },
+    {
+      "name": "four_byte_emoji",
+      "i64": [6],
+      "status": 0,
+      "stdout": "1\n",
+      "stderr": ""
+    },
+    {
+      "name": "four_byte_pair",
+      "i64": [7],
+      "status": 0,
+      "stdout": "2\n",
+      "stderr": ""
+    },
+    {
+      "name": "combining_mark",
+      "i64": [8],
+      "status": 0,
+      "stdout": "2\n",
+      "stderr": ""
+    },
+    {
+      "name": "zero_width_joiner_sequence",
+      "i64": [9],
+      "status": 0,
+      "stdout": "5\n",
+      "stderr": ""
+    },
+    {
+      "name": "escapes",
+      "i64": [10],
+      "status": 0,
+      "stdout": "5\n",
+      "stderr": ""
+    },
+    {
+      "name": "regional_indicators",
+      "i64": [11],
+      "status": 0,
+      "stdout": "2\n",
+      "stderr": ""
+    },
+    {
+      "name": "one_of_each_width",
+      "i64": [12],
+      "status": 0,
+      "stdout": "4\n",
+      "stderr": ""
+    }
+  ]
+}

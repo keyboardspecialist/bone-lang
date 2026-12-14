@@ -1,0 +1,117 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "round_trip_zero",
+      "i64": [0, 0],
+      "status": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    },
+    {
+      "name": "round_trip_positive",
+      "i64": [0, 12345],
+      "status": 0,
+      "stdout": "12345\n",
+      "stderr": ""
+    },
+    {
+      "name": "round_trip_negative",
+      "i64": [0, -12345],
+      "status": 0,
+      "stdout": "-12345\n",
+      "stderr": ""
+    },
+    {
+      "name": "round_trip_largest",
+      "i64": [0, 9223372036854775807],
+      "status": 0,
+      "stdout": "9223372036854775807\n",
+      "stderr": ""
+    },
+    {
+      "name": "round_trip_least",
+      "i64": [0, -9223372036854775808],
+      "status": 0,
+      "stdout": "-9223372036854775808\n",
+      "stderr": ""
+    },
+    {
+      "name": "negate_positive",
+      "i64": [1, 42],
+      "status": 0,
+      "stdout": "-42\n",
+      "stderr": ""
+    },
+    {
+      "name": "negate_largest",
+      "i64": [1, 9223372036854775807],
+      "status": 0,
+      "stdout": "-9223372036854775807\n",
+      "stderr": ""
+    },
+    {
+      "name": "negate_zero",
+      "i64": [1, 0],
+      "status": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    },
+    {
+      "name": "negate_negative_is_rejected",
+      "i64": [1, -42],
+      "status": 0,
+      "stdout": "-1\n",
+      "stderr": ""
+    },
+    {
+      "name": "negate_least_is_rejected",
+      "i64": [1, -9223372036854775808],
+      "status": 0,
+      "stdout": "-1\n",
+      "stderr": ""
+    },
+    {
+      "name": "times_ten_small",
+      "i64": [2, 123],
+      "status": 0,
+      "stdout": "1230\n",
+      "stderr": ""
+    },
+    {
+      "name": "times_ten_negative",
+      "i64": [2, -123],
+      "status": 0,
+      "stdout": "-1230\n",
+      "stderr": ""
+    },
+    {
+      "name": "times_ten_just_fits",
+      "i64": [2, 922337203685477580],
+      "status": 0,
+      "stdout": "9223372036854775800\n",
+      "stderr": ""
+    },
+    {
+      "name": "times_ten_overflows",
+      "i64": [2, 922337203685477581],
+      "status": 0,
+      "stdout": "-1\n",
+      "stderr": ""
+    },
+    {
+      "name": "times_ten_least_negative_fits",
+      "i64": [2, -922337203685477580],
+      "status": 0,
+      "stdout": "-9223372036854775800\n",
+      "stderr": ""
+    },
+    {
+      "name": "times_ten_negative_overflows",
+      "i64": [2, -922337203685477581],
+      "status": 0,
+      "stdout": "-1\n",
+      "stderr": ""
+    }
+  ]
+}

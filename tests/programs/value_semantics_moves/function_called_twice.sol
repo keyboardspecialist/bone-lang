@@ -4,13 +4,16 @@ function double(value: Int64) -> Int64 effects { pure } {
     return value * 2
 }
 
+// A function value is data: the parameter is called twice and copied.
 function apply_twice(f: function(Int64) -> Int64 effects { pure }, value: Int64) -> Int64
 effects { pure }
 {
-    return f(f(value))
+    let g = f
+    return f(g(f(value)))
 }
 
 @entry
 public function launch(value: Int64) -> Int64 effects { pure } {
-    return apply_twice(double, value)
+    let h = double
+    return apply_twice(h, value) + h(0)
 }

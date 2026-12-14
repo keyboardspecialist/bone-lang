@@ -1,0 +1,149 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "error_calls_impure",
+      "program": "error_calls_impure.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "refined_fails_rejected/error_calls_impure.sol:16:47: error[SOL-CONTRACT-002]: contract predicates may only call pure functions or operations\n"
+    },
+    {
+      "name": "error_can_fail",
+      "program": "error_can_fail.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "refined_fails_rejected/error_can_fail.sol:12:73: error[SOL-FAIL-008]: the error of a refined type cannot fail, but this call can fail with MoneyError\n"
+    },
+    {
+      "name": "error_holds_a_function",
+      "program": "error_holds_a_function.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "refined_fails_rejected/error_holds_a_function.sol:20:47: error[SOL-FAIL-009]: an error must be a concrete data value that can be copied: it cannot hold a function, a capability or a type parameter\n"
+    },
+    {
+      "name": "error_is_a_type_name",
+      "program": "error_is_a_type_name.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "refined_fails_rejected/error_is_a_type_name.sol:12:47: error[SOL-TYPE-033]: a type name is not a value: write a value of the type, such as one of its variants or a record with its fields\n"
+    },
+    {
+      "name": "error_unknown_variant",
+      "program": "error_unknown_variant.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "refined_fails_rejected/error_unknown_variant.sol:12:58: error[SOL-TYPE-014]: enum type has no variant with this name\n"
+    },
+    {
+      "name": "error_uses_old",
+      "program": "error_uses_old.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "refined_fails_rejected/error_uses_old.sol:12:68: error[SOL-PARSE-017]: 'old' is only available in ensures clauses; found identifier\n"
+    },
+    {
+      "name": "error_uses_result",
+      "program": "error_uses_result.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "refined_fails_rejected/error_uses_result.sol:12:68: error[SOL-PARSE-017]: 'result' is only available in ensures clauses; found identifier\n"
+    },
+    {
+      "name": "fails_on_distinct",
+      "program": "fails_on_distinct.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "refined_fails_rejected/fails_on_distinct.sol:12:27: error[SOL-PARSE-003]: expected a declaration; found fails\n"
+    },
+    {
+      "name": "fails_without_error",
+      "program": "fails_without_error.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "refined_fails_rejected/fails_without_error.sol:14:1: error[SOL-PARSE-011]: expected the error a failed refinement fails with; found @\n"
+    },
+    {
+      "name": "other_error_declared",
+      "program": "other_error_declared.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "refined_fails_rejected/other_error_declared.sol:17:13: error[SOL-FAIL-003]: this call's error propagates, but the enclosing function does not declare it: add fails<MoneyError> to its effects, or recover from it\n"
+    },
+    {
+      "name": "recover_not_exhaustive",
+      "program": "recover_not_exhaustive.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "refined_fails_rejected/recover_not_exhaustive.sol:13:17: error[SOL-FAIL-005]: recover arms are not exhaustive for the error type MoneyError\n"
+    },
+    {
+      "name": "recover_wrong_variant",
+      "program": "recover_wrong_variant.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "refined_fails_rejected/recover_wrong_variant.sol:18:9: error[SOL-FAIL-007]: this pattern matches none of the error types this call can fail with\n"
+    },
+    {
+      "name": "try_in_predicate",
+      "program": "try_in_predicate.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "refined_fails_rejected/try_in_predicate.sol:12:41: error[SOL-FAIL-008]: a refinement predicate cannot fail, but this call can fail with MoneyError\n"
+    },
+    {
+      "name": "try_in_requires",
+      "program": "try_in_requires.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "refined_fails_rejected/try_in_requires.sol:13:17: error[SOL-FAIL-008]: a contract predicate cannot fail, but this call can fail with MoneyError\n"
+    },
+    {
+      "name": "try_on_distinct",
+      "program": "try_on_distinct.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "refined_fails_rejected/try_on_distinct.sol:13:13: error[SOL-FAIL-002]: this call cannot fail, so it must not be marked with 'try'\n"
+    },
+    {
+      "name": "try_without_fails",
+      "program": "try_without_fails.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "refined_fails_rejected/try_without_fails.sol:13:13: error[SOL-FAIL-002]: this call cannot fail, so it must not be marked with 'try'\n"
+    },
+    {
+      "name": "two_fails",
+      "program": "two_fails.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "refined_fails_rejected/two_fails.sol:12:67: error[SOL-PARSE-003]: expected a declaration; found fails\n"
+    },
+    {
+      "name": "undeclared_error",
+      "program": "undeclared_error.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "refined_fails_rejected/undeclared_error.sol:13:13: error[SOL-FAIL-003]: this call's error propagates, but the enclosing function does not declare it: add fails<MoneyError> to its effects, or recover from it\n"
+    }
+  ]
+}

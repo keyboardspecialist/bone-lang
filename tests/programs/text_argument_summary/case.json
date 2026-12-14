@@ -1,0 +1,47 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "words",
+      "args": ["pear", "apple", "fig", "banana"],
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "numbers_and_words",
+      "args": ["10", "-3", "nine", "007", "+1"],
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "unicode",
+      "args": ["été", "zebra", "Äpfel", "日本", "😀"],
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "empty_argument",
+      "args": ["b", "", "a"],
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "single",
+      "args": ["only"],
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "none",
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "sum_overflows",
+      "args": ["9223372036854775807", "1"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] text_argument_summary/main.sol:30:13: checked Int64 arithmetic overflow\n"
+    }
+  ]
+}

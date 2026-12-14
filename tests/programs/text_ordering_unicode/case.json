@@ -1,0 +1,75 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "ascii_before_two_byte",
+      "i64": [0],
+      "status": 0,
+      "stdout": "-1\n",
+      "stderr": ""
+    },
+    {
+      "name": "two_byte_before_three_byte",
+      "i64": [1],
+      "status": 0,
+      "stdout": "-1\n",
+      "stderr": ""
+    },
+    {
+      "name": "three_byte_before_four_byte",
+      "i64": [2],
+      "status": 0,
+      "stdout": "-1\n",
+      "stderr": ""
+    },
+    {
+      "name": "code_point_not_utf16_order",
+      "i64": [3],
+      "status": 0,
+      "stdout": "-1\n",
+      "stderr": ""
+    },
+    {
+      "name": "precomposed_vs_combining",
+      "i64": [4],
+      "status": 0,
+      "stdout": "1\n",
+      "stderr": ""
+    },
+    {
+      "name": "common_prefix",
+      "i64": [5],
+      "status": 0,
+      "stdout": "-1\n",
+      "stderr": ""
+    },
+    {
+      "name": "first_difference_decides",
+      "i64": [6],
+      "status": 0,
+      "stdout": "-1\n",
+      "stderr": ""
+    },
+    {
+      "name": "equal_texts",
+      "i64": [7],
+      "status": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    },
+    {
+      "name": "same_lead_byte",
+      "i64": [8],
+      "status": 0,
+      "stdout": "1\n",
+      "stderr": ""
+    },
+    {
+      "name": "emoji_neighbors",
+      "i64": [9],
+      "status": 0,
+      "stdout": "1\n",
+      "stderr": ""
+    }
+  ]
+}
