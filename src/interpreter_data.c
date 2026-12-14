@@ -92,12 +92,8 @@ bool sol_interpreter_text_binary(Interpreter *interpreter, SolTokenKind operator
         case SOL_TOKEN_LESS: return sol_interpreter_value_bool(output, order < 0);
         case SOL_TOKEN_LESS_EQUAL: return sol_interpreter_value_bool(output, order <= 0);
         case SOL_TOKEN_GREATER: return sol_interpreter_value_bool(output, order > 0);
-        case SOL_TOKEN_GREATER_EQUAL: return sol_interpreter_value_bool(output, order >= 0);
-        default: break;
+        default: return sol_interpreter_value_bool(output, order >= 0);
     }
-    sol_interpreter_fail(interpreter, SOL_INTERPRETER_TYPE_INVARIANT, span,
-        "binary operand runtime types are invalid");
-    return false;
 }
 
 /*
@@ -300,13 +296,7 @@ static bool map_find(Interpreter *interpreter, const SolInterpreterCollection *m
     *found = false;
     for (size_t index = 0; index < map->count; ++index) {
         bool supported = true;
-        bool equal = sol_interpreter_values_equal(&map->items[2 * index], key, &supported);
-        if (!supported) {
-            sol_interpreter_fail(interpreter, SOL_INTERPRETER_TYPE_INVARIANT, span,
-                "runtime-only values do not support structural equality");
-            return false;
-        }
-        if (equal) {
+        if (sol_interpreter_values_equal(&map->items[2 * index], key, &supported)) {
             *entry = index;
             *found = true;
             return sol_interpreter_charge_steps(interpreter, span, index + 1);
@@ -535,11 +525,6 @@ static SolInterpreterValue *place_slot(Interpreter *interpreter, SolInterpreterV
             return NULL;
         }
     }
-    if (slot == NULL || slot->kind == SOL_INTERPRETER_VALUE_INVALID) {
-        sol_interpreter_fail(interpreter, SOL_INTERPRETER_INTERNAL_INVARIANT,
-            place->root_span, "place does not select a value");
-        return NULL;
-    }
     return slot;
 }
 
@@ -566,13 +551,7 @@ Flow sol_interpreter_read_indexed(Interpreter *interpreter,
     SolInterpreterValue *root = place->root_kind == SOL_IR_PLACE_ROOT_TEMPORARY
         ? &base.value : sol_interpreter_local(interpreter, place->local);
     Flow output = sol_interpreter_flow(FLOW_VALUE);
-    SolInterpreterValue *slot = NULL;
-    if (root == NULL) {
-        sol_interpreter_fail(interpreter, SOL_INTERPRETER_INTERNAL_INVARIANT,
-            place->root_span, "local is not bound in the active frame");
-    } else {
-        slot = place_slot(interpreter, root, place, &keys, PLACE_READ);
-    }
+    SolInterpreterValue *slot = place_slot(interpreter, root, place, &keys, PLACE_READ);
     if (slot == NULL
         || !sol_interpreter_clone(interpreter, expression->span, &output.value, slot)) {
         output.kind = FLOW_ERROR;
@@ -606,14 +585,8 @@ static bool assign_text_append(Interpreter *interpreter, const SolIrStatement *s
     SolInterpreterValue *slot = root == NULL
             || !sol_interpreter_charge_place(interpreter, place, span) ? NULL
         : place_slot(interpreter, root, place, keys, PLACE_WRITE);
-    bool stored = slot != NULL;
-    if (stored && (slot->kind != SOL_INTERPRETER_VALUE_TEXT
-            || right.value.kind != SOL_INTERPRETER_VALUE_TEXT)) {
-        sol_interpreter_fail(interpreter, SOL_INTERPRETER_TYPE_INVARIANT, span,
-            "compound assignment operand runtime types are invalid");
-        stored = false;
-    }
-    stored = stored && text_append(interpreter, &slot->as.text, &right.value.as.text, span);
+    bool stored = slot != NULL
+        && text_append(interpreter, &slot->as.text, &right.value.as.text, span);
     sol_interpreter_value_free(&right.value);
     return stored;
 }
@@ -649,21 +622,15 @@ static bool assign_compound(Interpreter *interpreter, const SolIrStatement *stat
     bool computed = false;
     bool append = false;
     int64_t integer = 0;
-    if (before.kind != right.value.kind) {
-        sol_interpreter_fail(interpreter, SOL_INTERPRETER_TYPE_INVARIANT, span,
-            "compound assignment operand runtime types are invalid");
-    } else if (before.kind == SOL_INTERPRETER_VALUE_INT64) {
+    if (before.kind == SOL_INTERPRETER_VALUE_INT64) {
         computed = sol_interpreter_compound_integer(interpreter, statement->operator_kind,
                 before.as.integer, right.value.as.integer, span, &integer)
             && sol_interpreter_value_int64(&result, integer);
     } else if (before.kind == SOL_INTERPRETER_VALUE_TEXT) {
         computed = sol_interpreter_text_binary(interpreter, SOL_TOKEN_PLUS,
             &before.as.text, &right.value.as.text, span, &result);
-    } else if (before.kind == SOL_INTERPRETER_VALUE_LIST) {
-        computed = append = true;
     } else {
-        sol_interpreter_fail(interpreter, SOL_INTERPRETER_TYPE_INVARIANT, span,
-            "compound assignment operand runtime types are invalid");
+        computed = append = true;
     }
     root = sol_interpreter_local(interpreter, place->local);
     slot = !computed || root == NULL
@@ -709,9 +676,8 @@ Flow sol_interpreter_assign(Interpreter *interpreter, const SolIrStatement *stat
             sol_interpreter_value_free(&value.value);
         } else if (!sol_interpreter_place_indexed(ir, place)) {
             /* A local or a part of one that no list or map lies on the way to. */
-            stored = sol_interpreter_update_place(interpreter, place, &value.value,
-                statement->span);
-            sol_interpreter_value_free(&value.value);
+            sol_interpreter_update_place(interpreter, place, &value.value);
+            stored = true;
         } else {
             SolInterpreterValue *root = sol_interpreter_local(interpreter, place->local);
             SolInterpreterValue *slot = root == NULL ? NULL
@@ -787,13 +753,8 @@ Flow sol_interpreter_iteration(Interpreter *interpreter, const SolIrExpression *
             ? (uint64_t)end.value.as.integer - (uint64_t)first : 0;
         count = distance > (uint64_t)INT64_MAX ? INT64_MAX : (int64_t)distance;
         sol_interpreter_value_free(&end.value);
-    } else if (source.value.kind == SOL_INTERPRETER_VALUE_LIST || map) {
-        count = (int64_t)source.value.as.collection->count;
     } else {
-        sol_interpreter_value_free(&source.value);
-        sol_interpreter_fail(interpreter, SOL_INTERPRETER_TYPE_INVARIANT, expression->span,
-            "iteration source is not a list, a map or a range");
-        return sol_interpreter_flow(FLOW_ERROR);
+        count = (int64_t)source.value.as.collection->count;
     }
     Flow output = sol_interpreter_flow(FLOW_VALUE);
     bool decided = kind == SOL_ITERATION_ALL;
@@ -912,38 +873,26 @@ static bool map_remove(Interpreter *interpreter, const SolInterpreterValue *map,
 }
 
 bool sol_interpreter_intrinsic(Interpreter *interpreter, SolIntrinsic intrinsic,
-    const SolInterpreterValue *arguments, size_t argument_count, SolSpan span,
+    const SolInterpreterValue *arguments, SolSpan span,
     SolInterpreterValue *result) {
     switch (intrinsic) {
         case SOL_INTRINSIC_TEXT_LENGTH:
-            if (argument_count != 1 || arguments[0].kind != SOL_INTERPRETER_VALUE_TEXT) break;
             return sol_interpreter_charge_values(interpreter, span, 1)
                 && sol_interpreter_value_int64(result, text_length(&arguments[0].as.text));
         case SOL_INTRINSIC_INT_TO_TEXT:
-            if (argument_count != 1 || arguments[0].kind != SOL_INTERPRETER_VALUE_INT64) break;
             return sol_interpreter_charge_values(interpreter, span, 1)
                 && int_to_text(interpreter, arguments[0].as.integer, span, result);
         case SOL_INTRINSIC_TEXT_TO_INT:
-            if (argument_count != 1 || arguments[0].kind != SOL_INTERPRETER_VALUE_TEXT) break;
             return text_to_int(interpreter, &arguments[0].as.text, span, result);
         case SOL_INTRINSIC_LIST_LENGTH:
         case SOL_INTRINSIC_MAP_LENGTH:
-            if (argument_count != 1 || arguments[0].kind
-                != (intrinsic == SOL_INTRINSIC_LIST_LENGTH
-                    ? SOL_INTERPRETER_VALUE_LIST : SOL_INTERPRETER_VALUE_MAP)) break;
             return sol_interpreter_charge_values(interpreter, span, 1)
                 && sol_interpreter_value_int64(result,
                     (int64_t)arguments[0].as.collection->count);
         case SOL_INTRINSIC_MAP_GET:
-            if (argument_count != 2 || arguments[0].kind != SOL_INTERPRETER_VALUE_MAP) break;
             return map_get(interpreter, arguments[0].as.collection, &arguments[1], span,
                 result);
-        case SOL_INTRINSIC_MAP_REMOVE:
-            if (argument_count != 2 || arguments[0].kind != SOL_INTERPRETER_VALUE_MAP) break;
+        default:
             return map_remove(interpreter, &arguments[0], &arguments[1], span, result);
-        default: break;
     }
-    sol_interpreter_fail(interpreter, SOL_INTERPRETER_TYPE_INVARIANT, span,
-        "intrinsic arguments do not match its declaration");
-    return false;
 }
