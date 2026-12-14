@@ -25,6 +25,8 @@ record Bag {
 
 type Span = refined Point where self.x <= self.y
 
+type Corner = distinct Point
+
 public function settled(order: Order) -> Order effects { pure }
 ensures { result == old(order) with { status = Status.settled, total = 0 } } {
     return order with { status = Status.settled, total = 0 }
@@ -37,7 +39,7 @@ ensures { result == old(order) with { status = Status.settled, total = 0 } } {
 }
 
 function widened(span: Span, end: Int64) -> Span effects { pure } {
-    return Span(span.value with { y = end })
+    return span with { y = end }
 }
 
 function describe(order: Order) -> Text effects { pure } {
@@ -87,6 +89,10 @@ public function launch(scenario: Int64, amount: Int64) -> Text effects { pure } 
     }
     if scenario == 6 {
         return independent(amount)
+    }
+    if scenario == 7 {
+        let corner = Corner(Point { x = 1, y = 2 }) with { x = amount }
+        return to_text(corner.value.x) + " " + to_text(corner.value.y) + "\n"
     }
     let span = widened(Span(Point { x = 0, y = 5 }), amount)
     return to_text(span.value.y) + "\n"

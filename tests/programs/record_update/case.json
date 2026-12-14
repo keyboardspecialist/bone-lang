@@ -33,7 +33,7 @@
       "args": ["4", "5"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] record_update/main.sol:35:11: ensures contract was not satisfied\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] record_update/main.sol:37:11: ensures contract was not satisfied\n"
     },
     {
       "name": "ensures_held_already_zero",
@@ -61,6 +61,13 @@
       "args": ["6", "3"],
       "status": 0,
       "stdout": "ab a az 9127 3 same\n",
+      "stderr": ""
+    },
+    {
+      "name": "distinct_type",
+      "args": ["7", "4"],
+      "status": 0,
+      "stdout": "4 2\n",
       "stderr": ""
     }
   ]
