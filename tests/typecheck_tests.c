@@ -2382,6 +2382,17 @@ static void test_refined_type_predicates_and_construction(void) {
     CHECK(compile_source(&compilation, invalid));
     CHECK(has_diagnostic(&compilation, "SOL-CONTRACT-001"));
     free_compilation(&compilation);
+
+    /* Refined types are nominal: two refinements of Int64 do not compare. */
+    static const char across_types[] =
+        "module refined_across_types\n"
+        "type Left = refined Int64 where self > 0\n"
+        "type Right = refined Int64 where self > 0\n"
+        "function same(a: Left, b: Left) -> Bool effects { pure } { return a == b }\n"
+        "function mixed(a: Left, b: Right) -> Bool effects { pure } { return a == b }\n";
+    CHECK(compile_source(&compilation, across_types));
+    CHECK(diagnostic_count(&compilation, "SOL-TYPE-002") == 1);
+    free_compilation(&compilation);
 }
 
 /* Compiles text and reports whether it has no errors; renders any it has. */

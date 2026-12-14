@@ -1,0 +1,19 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "zero",
+      "args": ["0"],
+      "status": 1,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "seven",
+      "args": ["7"],
+      "status": 128,
+      "stdout": "",
+      "stderr": ""
+    }
+  ]
+}

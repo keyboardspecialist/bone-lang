@@ -1,0 +1,19 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "default",
+      "args": ["42"],
+      "status": 42,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "not_positive",
+      "args": ["0"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-REFINEMENT-VIOLATION] contract_ensures_constructs_refined_value/main.sol:3:37: refined type predicate was not satisfied\n"
+    }
+  ]
+}
