@@ -9417,6 +9417,16 @@ static SolType sol_type_collection(SolTypeChecker *checker, const SolExpr *expre
         }
     }
     if (!valid) return (SolType){.kind = SOL_TYPE_ERROR};
+    SolType other[2];
+    if (expression->as.collection.first_element == SOL_AST_NONE && (is_map
+            ? sol_type_list_element(checker, checker->contextual_expected, &other[0])
+            : sol_type_map_entry(checker, checker->contextual_expected, &other[0],
+                &other[1]))) {
+        sol_type_error(checker, "SOL-TYPE-035", expression->span,
+            is_map ? "'[:]' is the empty map, but a list is expected here: write '[]'"
+                : "'[]' is the empty list, but a map is expected here: write '[:]'");
+        return (SolType){.kind = SOL_TYPE_ERROR};
+    }
     for (size_t index = 0; index < part_count; ++index) {
         if (parts[index].kind == SOL_TYPE_UNKNOWN) {
             sol_type_error(checker, "SOL-TYPE-035", expression->span,
