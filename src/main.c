@@ -2,6 +2,7 @@
 
 #include "sol/compilation.h"
 #include "sol/contract_diff.h"
+#include "sol/contract_evidence.h"
 #include "sol/contract_view.h"
 #include "sol/diagnostic.h"
 #include "sol/formatter.h"
@@ -29,7 +30,7 @@ static void sol_print_usage(FILE *stream) {
     fputs(
         "usage: sol check [--diagnostic-format=human|json] <file.sol|package-directory>\n"
         "       sol inspect <file.sol|package-directory>\n"
-        "       sol contracts [--all] [--stats] [--targets] [--diagnostic-format=human|json] <file.sol|package-directory>\n"
+        "       sol contracts [--all] [--stats] [--targets] [--evidence] [--diagnostic-format=human|json] <file.sol|package-directory>\n"
         "       sol diff [--source|--no-source] [--no-behavior] <old-file.sol|old-package> <new-file.sol|new-package>\n"
         "       sol show <file.sol|package-directory> <target>\n"
         "       sol patch [--dry-run] <file.sol|package-directory> <patch-file|->\n"
@@ -1398,7 +1399,7 @@ static int sol_inspect_path(const char *path) {
 }
 
 static int sol_contracts_path(const char *path, bool json, bool all, bool stats,
-    bool targets) {
+    bool targets, bool evidence) {
     SolCompilationSession *session = sol_compilation_create();
     if (session == NULL) return sol_cli_infrastructure_failure(path, json,
         "compilation stopped because the compiler ran out of memory");
@@ -1430,7 +1431,10 @@ static int sol_contracts_path(const char *path, bool json, bool all, bool stats,
     }
     SolContractView view;
     sol_contract_view_init(&view);
-    bool rendered = sol_compilation_contract_view_render_targets(session, all, targets, &view);
+    SolContractEvidence found = {0};
+    bool rendered = evidence
+        ? sol_contract_evidence_render(session, all, targets, &view, &found)
+        : sol_compilation_contract_view_render_targets(session, all, targets, &view);
     sol_compilation_free(session);
     if (!rendered) return sol_cli_infrastructure_failure(path, json,
         "cannot construct contract view");
@@ -1446,6 +1450,14 @@ static int sol_contracts_path(const char *path, bool json, bool all, bool stats,
             view.public_functions == 1 ? "" : "s",
             view.public_functions_with_requires, view.public_functions_with_ensures,
             view.public_functions_with_fails);
+        if (evidence) {
+            fprintf(stderr,
+                "contracts: %zu function%s with a contract: %zu held (%zu without ensures), "
+                "%zu broken, %zu stopped on a defect, %zu not run; %zu not called by a test\n",
+                found.functions, found.functions == 1 ? "" : "s", found.held,
+                found.held_without_ensures, found.broken, found.stopped, found.not_run,
+                found.untested);
+        }
     }
     sol_contract_view_free(&view);
     return 0;
@@ -1819,11 +1831,13 @@ static int sol_main(int argc, char **argv) {
         bool all = false;
         bool stats = false;
         bool targets = false;
+        bool evidence = false;
         const char *path = NULL;
         for (int index = 2; index < argc; ++index) {
             if (strcmp(argv[index], "--all") == 0) all = true;
             else if (strcmp(argv[index], "--stats") == 0) stats = true;
             else if (strcmp(argv[index], "--targets") == 0) targets = true;
+            else if (strcmp(argv[index], "--evidence") == 0) evidence = true;
             else if (strcmp(argv[index], "--diagnostic-format=json") == 0) json = true;
             else if (strcmp(argv[index], "--diagnostic-format=human") == 0) json = false;
             else if (argv[index][0] == '-') {
@@ -1840,7 +1854,7 @@ static int sol_main(int argc, char **argv) {
             sol_print_usage(stderr);
             return 2;
         }
-        return sol_contracts_path(path, json, all, stats, targets);
+        return sol_contracts_path(path, json, all, stats, targets, evidence);
     }
 
     if (strcmp(argv[1], "patch") == 0) {

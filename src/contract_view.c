@@ -253,6 +253,10 @@ static void sol_view_append_normalized(SolText *view, const SolText *raw) {
     }
 }
 
+static bool sol_view_has_clauses(const SolSyntaxItem *item) {
+    return item->first_contract != SOL_AST_NONE;
+}
+
 static void sol_view_count_function(SolContractView *view, const SolSyntaxTree *tree,
     const SolSyntaxItem *item) {
     if (item->kind != SOL_ITEM_FUNCTION || !item->is_public) return;
@@ -275,7 +279,8 @@ static void sol_view_count_function(SolContractView *view, const SolSyntaxTree *
     if (fails) ++view->public_functions_with_fails;
 }
 
-static bool sol_view_assemble(const SolViewState *state, bool targets, SolContractView *view) {
+static bool sol_view_assemble(const SolViewState *state, bool targets,
+    SolContractViewNote note, void *context, SolContractView *view) {
     SolText out = {0};
     SolText raw = {0};
     size_t next = 0;
@@ -299,6 +304,13 @@ static bool sol_view_assemble(const SolViewState *state, bool targets, SolContra
             sol_view_emit_raw(state, next, &raw);
             sol_text_append(&out, "\n", 1);
             if (targets) sol_declaration_append_header(&out, &index->declarations[next]);
+            const char *line = note == NULL ? NULL : note(context, &index->declarations[next],
+                sol_view_has_clauses(sol_view_item(state, next)));
+            if (line != NULL) {
+                sol_text_append_string(&out, "// ");
+                sol_text_append_string(&out, line);
+                sol_text_append(&out, "\n", 1);
+            }
             sol_view_append_normalized(&out, &raw);
         }
     }
@@ -330,6 +342,18 @@ bool sol_contract_view_render_index(
     bool targets,
     SolContractView *view
 ) {
+    return sol_contract_view_render_noted(index, package, all, targets, NULL, NULL, view);
+}
+
+bool sol_contract_view_render_noted(
+    const SolDeclarationIndex *index,
+    const SolPackage *package,
+    bool all,
+    bool targets,
+    SolContractViewNote note,
+    void *context,
+    SolContractView *view
+) {
     if (index == NULL || package == NULL || view == NULL) return false;
     sol_contract_view_free(view);
     for (size_t position = 0; position < package->file_count; ++position) {
@@ -349,7 +373,7 @@ bool sol_contract_view_render_index(
     }
     if (complete) {
         sol_view_select(&state, all);
-        complete = sol_view_assemble(&state, targets, view);
+        complete = sol_view_assemble(&state, targets, note, context, view);
     }
     free(state.marks);
     if (!complete) sol_contract_view_free(view);

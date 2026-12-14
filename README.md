@@ -127,6 +127,7 @@ The Wasm backend is optional and needs Binaryen and Wasmtime; see
 ./build/sol fmt --check tests/valid.sol          # canonical formatting
 ./build/sol contracts examples/expense_policy    # declarations without bodies
 ./build/sol contracts --targets examples/expense_policy  # with identities and fingerprints
+./build/sol contracts --evidence examples/expense_policy # with whether each contract held when run
 ./build/sol diff old-package new-package         # how the contracts changed, whether the new code honors them and behaves as before on the calls the tests make and on generated inputs, and source where that leaves a question
 ./build/sol show examples/expense_policy expense_policy.policy::decide  # one declaration
 ./build/sol patch --dry-run <package> change.patch      # apply a patch addressed to declarations
@@ -171,8 +172,7 @@ Programs to read:
 | Contract tools | `sol contracts`, `sol diff`, `sol show`, `sol patch`, `sol merge`, `sol merge-file` |
 | WebAssembly | the whole language above: `sol build` writes a module, `sol run --wasm` and `sol test --wasm` execute through it with the same output as the interpreter (optional backend; see [docs/feature-status.md](docs/feature-status.md) for the differences in limits) |
 
-Not implemented yet: capability interfaces, run-time checking of `invariant`
-and `decreases`, evidence status per contract clause, package dependencies,
+Not implemented yet: capability interfaces, package dependencies,
 closures, and text slicing, searching, splitting and interpolation. The
 current compiler also
 still accepts exact `handle … with` handlers, which the specification removes

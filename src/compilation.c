@@ -451,12 +451,24 @@ bool sol_compilation_contract_view_render_targets(
     bool targets,
     SolContractView *view
 ) {
+    return sol_compilation_contract_view_render_noted(session, all, targets, NULL, NULL, view);
+}
+
+bool sol_compilation_contract_view_render_noted(
+    const SolCompilationSession *session,
+    bool all,
+    bool targets,
+    SolContractViewNote note,
+    void *context,
+    SolContractView *view
+) {
     if (view == NULL || session == NULL || session->state != SOL_SESSION_COMPILED
         || !session->frontend_live) return false;
     SolDeclarationIndex index;
     sol_declaration_index_init(&index);
     bool complete = sol_declaration_index_build(&index, &session->package, &session->hir)
-        && sol_contract_view_render_index(&index, &session->package, all, targets, view);
+        && sol_contract_view_render_noted(&index, &session->package, all, targets, note,
+            context, view);
     sol_declaration_index_free(&index);
     return complete;
 }

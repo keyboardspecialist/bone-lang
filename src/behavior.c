@@ -1308,6 +1308,9 @@ static bool harvest_tests(SolBehavior *behavior) {
         behavior->witnesses[side] = calloc(ir->definition_count == 0 ? 1
             : ir->definition_count, sizeof(*behavior->witnesses[side]));
         if (behavior->calls[side] == NULL || behavior->witnesses[side] == NULL) return false;
+        /* One program on both sides, as when a package's own contracts are
+           checked: its tests are run once, for the new side. */
+        if (side == 0 && behavior->old_program == behavior->new_program) continue;
         Harvest harvest = {.ir = ir, .calls = behavior->calls[side]};
         for (size_t index = 0; index < ir->definition_count && !harvest.failed; ++index) {
             const SolIrDefinition *definition = &ir->definitions[index];

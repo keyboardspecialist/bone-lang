@@ -78,7 +78,7 @@ tooling, not the back end.
 | # | Contract track | Status |
 | --- | --- | --- |
 | C1 | Compact contract view: `sol contracts` | done |
-| C2 | Trustworthy contracts | in progress: loop clauses checked |
+| C2 | Trustworthy contracts | in progress: loop clauses checked, evidence view done |
 | C3 | Contract delta between two versions | done |
 | C4 | Stronger contracts over data | done (with step 7) |
 | C5 | Measure the thesis | two experiments run, both inconclusive; review saved no context |
@@ -375,15 +375,12 @@ stderr). Not yet done: selecting one declaration and its dependencies.
   ends (specification, Loops). Still to do: a measure for recursion in
   functions that do not declare `diverge`. That needs syntax, agreed with
   the owner first.
-- Show the evidence status of each clause in the contract view, and define
-  what "checked" means for each kind of clause (precondition, postcondition,
-  refinement, loop clause, `fails` line).
-- Contract-driven testing: generate inputs that satisfy `requires` and check
-  `ensures`, as an evidence tier between hand-written tests and proof.
-  Boundary values from refinements, shrinking and seeds come after the first
-  version (CON-16). A first version runs inside `sol diff`, on the functions
-  a change touches (C3, `src/behavior.c`); running it on a whole package and
-  showing the result in the contract view is still to do.
+- Done: `sol contracts --evidence` runs every function that states a
+  contract on its test calls and on generated inputs that satisfy `requires`,
+  and prints above it whether the contract held, broke or stopped on a
+  defect, with an input that shows it. The specification (Evidence status)
+  defines what "checked" means for each kind of clause. Still to do:
+  boundary values from refinements, shrinking and seeds (CON-16).
 - Report contracts that say nothing (for example a postcondition that follows
   from the result type alone) and public functions with no postcondition.
 
@@ -480,9 +477,8 @@ Next:
   once what every function otherwise has to repeat in `requires`, and the
   generator then builds only values that satisfy it. The pilot packages did
   not, which is why their contracts break on generated records.
-- Run the check on its own, outside a diff (`sol contracts` showing for each
-  function whether its contract held on generated inputs), which is the
-  evidence tier of C2.
+- Done: the check runs on its own, outside a diff, as
+  `sol contracts --evidence` (C2).
 - Give `sol patch` and `sol merge` the same lines for the declarations they
   touch.
 

@@ -59,4 +59,23 @@ bool sol_contract_view_render_index(
     SolContractView *view
 );
 
+/*
+ * A line to print, as a `//` comment, above a shown declaration: NULL for
+ * none. has_clauses says whether the declaration states a `requires`,
+ * `ensures` or `fails` clause. The text is borrowed until the next call.
+ */
+typedef const char *(*SolContractViewNote)(void *context,
+    const SolIndexDeclaration *declaration, bool has_clauses);
+
+/* As sol_contract_view_render_index, with a note above each declaration. */
+bool sol_contract_view_render_noted(
+    const SolDeclarationIndex *index,
+    const SolPackage *package,
+    bool all,
+    bool targets,
+    SolContractViewNote note,
+    void *context,
+    SolContractView *view
+);
+
 #endif

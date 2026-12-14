@@ -1634,13 +1634,31 @@ ensures { result >= 0 }
 
 `test "label" expression` declares a test; the expression, often a block, has type `Bool`. Tests are private, take no parameters, and have their effects inferred. `sol test` runs every test in a package: `true` passes; `false`, a runtime error, a violated contract or an unhandled failure fails. A test has no row to declare errors in, so it may `fail` with, and let propagate, any error type. Tests receive no capabilities.
 
-== Evidence status
+== Evidence status <evidence-status>
 
-Planned. Each clause in the contract view will carry an evidence status: _declared_ (accepted, not checked), _runtime-checked_, _tested_ (exercised by tests that passed), _proved_, or _unknown_. The meaning of "checked" for each kind of clause (precondition, postcondition, refinement, loop clause, `fails` line) will be defined with it. The rule that matters now: an unchecked claim is never presented as checked.
+Every clause the compiler accepts is checked as the program runs, in both back ends; no clause is only declared. "Checked" means, for each kind of clause:
+
+- `requires`: on every call, before the body runs.
+- `ensures`: on every normal return, with `result` and `old` bound.
+- `fails`: each guard `error when condition` on entry, after `requires`; each error pattern when the function fails.
+- A refinement predicate: whenever a value of the refined type is constructed or converted to it.
+- `invariant` and `decreases`: as @loops describes.
+
+A violation stops the run with the code for its kind of clause (@runtime-errors).
+
+`sol contracts --evidence` (@sol-contracts) also shows what running a function showed about its contract. Above each function that states a `requires`, `ensures` or `fails` clause it prints one line. The line starts `runtime-checked` and says what happened when the function was run, with every contract checked, on the calls the package's tests make to it and on inputs generated from its parameter types that its `requires` admits (the inputs `sol diff` uses, @sol-diff):
+
+```text
+// evidence: runtime-checked; held on 1 test call and 200 generated inputs
+// evidence: runtime-checked; broken on 1 input, tried on 108 generated inputs; no test calls it; with value = 0: stopped: ensures contract was not satisfied
+// evidence: runtime-checked; stopped on a defect on 2 inputs, tried on 200 generated inputs; no test calls it; with point = Point { x = -41162, y = 3 }, dx = -9223372036854775807: stopped: checked Int64 arithmetic overflow
+```
+
+_held_ means that no input tried broke a contract or stopped the function; when the function states no `ensures`, the line says so, because then it says only that the function did not stop. _broken_ means some input broke a contract the function is held to: its own `ensures` or `fails`, a refinement, the `requires` of something it calls, or a loop clause. _stopped on a defect_ means some input stopped it on a fault no contract describes, such as an overflow. Either line shows one such input and what happened. _not run_ gives the reason, for example that no generated input satisfied its `requires`. _no test calls it_ marks a function whose evidence comes from generated inputs alone. Like `sol diff`, this is evidence, not proof: a contract broken only on inputs that neither the tests nor the generator reach is not found. Proof is not planned.
 
 == Planned contract features
 
-- *Contract-driven testing:* generate inputs that satisfy `requires`, run the function, and check `ensures`, as an evidence tier between hand-written tests and proof.
+- *Contract-driven testing beyond the first version:* boundary values from refinements, shrinking to the smallest failing input, and seeds.
 - *Reports of contracts that say nothing*, such as a postcondition that follows from the result type alone, and of public functions with no postcondition.
 
 None of these has settled syntax.
@@ -1654,7 +1672,7 @@ None of these has settled syntax.
   ([Measures for recursion], [Planned]),
   ([`test` declarations, `sol test`], [Implemented]),
   ([Quantifiers `all`, `any`, `count`, `sum` in contracts and code], [Implemented]),
-  ([Evidence status, contract-driven testing], [Planned]),
+  ([Evidence per function (`sol contracts --evidence`), contract-driven testing on generated inputs], [Implemented]),
 ))
 
 = Modules, packages and identity
@@ -1913,7 +1931,7 @@ A _target_ names one top-level declaration in one of these forms:
 
 A declaration's text is its canonical source including the `///` comments directly above it. Its _fingerprint_ is the first 16 hexadecimal digits of the SHA-256 of that text, printed as `fp:…`. Formatting never changes a fingerprint; any other edit does.
 
-== `sol contracts`
+== `sol contracts` <sol-contracts>
 
 `sol contracts <package>` prints the package with every implementation removed: type declarations in full; for every function, capability operation and trait method its documentation, signature, effects (including `fails<E>`), `authority`, `requires`, `ensures` and `fails`; refined types with their predicates. By default it shows public declarations and the private types they mention; `--all` shows everything. It never lists the prelude, which is the same for every program (@prelude). `--stats` reports the size of the view against the source and how many public functions state a postcondition or a `fails` block. `--targets` precedes every declaration with a comment giving its target, identity and fingerprint, so a patch can be written without opening bodies:
 
@@ -1921,9 +1939,11 @@ A declaration's text is its canonical source including the `///` comments direct
 // function bank.account::withdraw  sem:1:3eabaf7c0d73dc38fa2b0bc8233aa013  base fp:8256822041afb648
 ```
 
+`--evidence` runs each function that states a contract on its test calls and on generated inputs and precedes it with one `// evidence:` line saying whether its contract held (@evidence-status); with `--stats` it also counts the functions whose contract held, broke, stopped on a defect or could not be run, and those no test calls. The rest of the view is unchanged.
+
 Showing one declaration together with what it depends on is planned. Doc comments in the contract view are the package's documentation; there is no separate documentation generator.
 
-== `sol diff`
+== `sol diff` <sol-diff>
 
 `sol diff [--source|--no-source] [--no-behavior] <old> <new>` compares two checked packages and reports, for each declaration matched by identity, whether it was added, removed or changed, with one line per facet that differs: signature, name, visibility, attributes, effects added and removed, capability parameters added and removed, `requires` and `ensures` clauses added and removed, type shape (fields, variants, representation, predicate), documentation, tests, and whether the implementation changed. Contract changes are classified for callers:
 
@@ -2097,7 +2117,7 @@ Diagnostics have a stable code, a severity, a message and source locations, in h
 - Planned after these are in use: structured patch operations that need no new body (rename, add or remove a contract clause, change an effect row), and evidence that behavior is preserved by running old and new versions on generated inputs. Edits anchored inside a function body are not planned; replacing the declaration covers them.
 
 #status-table((
-  ([`sol contracts` with `--all`, `--stats`, `--targets`], [Implemented]),
+  ([`sol contracts` with `--all`, `--stats`, `--targets`, `--evidence`], [Implemented]),
   ([One declaration and its dependencies], [Planned]),
   ([`sol diff`, `sol show`, `sol patch`, `sol merge`, `sol merge-file`], [Implemented]),
   ([Running tests when applying a patch], [Planned]),

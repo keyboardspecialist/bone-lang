@@ -46,6 +46,21 @@ if(NOT stats_result EQUAL 0 OR NOT stats_output STREQUAL expected_package
     message(FATAL_ERROR "stats mismatch: ${stats_result}\n${stats_output}${stats_error}")
 endif()
 
+# --evidence puts one line above each function that states a contract, saying
+# whether running it, with its contract checked, broke the contract; the rest
+# of the view is what it is without the flag.
+set(evidence "${FIXTURE_DIR}/evidence")
+run_sol(evidence contracts --evidence --stats "${evidence}")
+run_sol(plain contracts "${evidence}")
+string(REGEX REPLACE "// evidence: [^\n]*\n" "" evidence_stripped "${evidence_output}")
+if(NOT evidence_result EQUAL 0 OR NOT evidence_stripped STREQUAL plain_output
+    OR NOT evidence_output MATCHES "// evidence: runtime-checked; held on 1 test call and [0-9]+ generated inputs\n/// The larger"
+    OR NOT evidence_output MATCHES "// evidence: runtime-checked; broken on [0-9]+ inputs?, tried on [0-9]+ generated inputs; no test calls it; with value = 0: stopped: ensures contract was not satisfied\n/// Claims"
+    OR evidence_output MATCHES "evidence:[^\n]*\n/// No contract"
+    OR NOT evidence_error MATCHES "\ncontracts: 2 functions with a contract: 1 held \\(0 without ensures\\), 1 broken, 0 stopped on a defect, 0 not run; 1 not called by a test\n$")
+    message(FATAL_ERROR "evidence mismatch: ${evidence_result}\n${evidence_output}${evidence_error}")
+endif()
+
 # A package that does not check prints exactly what `sol check` prints, and no view.
 set(invalid "${REPO_DIR}/tests/invalid_type.sol")
 foreach(format human json)

@@ -1,6 +1,8 @@
 #ifndef SOL_COMPILATION_H
 #define SOL_COMPILATION_H
 
+#include "sol/contract_view.h"
+
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -245,6 +247,15 @@ bool sol_compilation_contract_view_render_targets(
     const SolCompilationSession *session,
     bool all,
     bool targets,
+    SolContractView *view
+);
+/* As above, with a note above each declaration (see sol/contract_view.h). */
+bool sol_compilation_contract_view_render_noted(
+    const SolCompilationSession *session,
+    bool all,
+    bool targets,
+    SolContractViewNote note,
+    void *context,
     SolContractView *view
 );
 /*
