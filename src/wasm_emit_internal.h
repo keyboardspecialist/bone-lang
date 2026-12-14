@@ -50,6 +50,7 @@ typedef enum {
     SOL_WASM_RUNTIME_LIST_OWN,
     SOL_WASM_RUNTIME_LIST_APPEND,
     SOL_WASM_RUNTIME_LIST_CONCAT,
+    SOL_WASM_RUNTIME_MAP_OWN,
     SOL_WASM_RUNTIME_COUNT,
 } SolWasmRuntime;
 
@@ -74,6 +75,9 @@ typedef struct {
     bool render_defined;
     /* Some `fail` raises an error of this type. */
     bool is_error;
+    /* The helpers of a map type (see SolWasmMapHelper): wanted, and defined. */
+    bool map_requested;
+    bool map_defined;
     /* Whether a value of the type can hold a list or a map: 0 while unknown,
        1 while being decided, 2 for no and 3 for yes. */
     unsigned char holds_collection;
@@ -370,6 +374,27 @@ void sol_wasm_define_data_runtime(SolWasmEmitter *emitter, SolWasmRuntime routin
 /* `left op right` for two texts: `+`, or one of the ordering operators. */
 SolWasmExpr sol_wasm_text_binary(SolWasmEmitter *emitter, SolTokenKind operator_kind,
     SolWasmExpr left, SolWasmExpr right);
+/*
+ * The helpers of one concrete map type. Keys are compared with `==`, which is
+ * compiled from the key type, so each map type gets its own:
+ *   FIND   (map, key) -> the entry's position, or -1
+ *   SLOT   (map, key, span start, span end) -> the address of the key's
+ *          value; a key the map has no entry for is a failure
+ *   INSERT (map, token, key) -> the map with an entry for the key, which is
+ *          the map itself unless it had to grow; the map is the token's
+ *   REMOVE (map, key) -> the map without the key's entry
+ */
+typedef enum {
+    SOL_WASM_MAP_FIND,
+    SOL_WASM_MAP_SLOT,
+    SOL_WASM_MAP_INSERT,
+    SOL_WASM_MAP_REMOVE,
+} SolWasmMapHelper;
+/* A call of a helper of the map type; its operands and result are i64. */
+SolWasmExpr sol_wasm_map_call(SolWasmEmitter *emitter, SolWasmTypeId map,
+    SolWasmMapHelper helper, SolWasmExpr *operands, size_t count);
+/* Defines the helpers of the map types requested so far; false when none. */
+bool sol_wasm_define_map_helpers(SolWasmEmitter *emitter);
 /* A call of a text or collection routine whose operands and result are i64. */
 SolWasmExpr sol_wasm_data_call(SolWasmEmitter *emitter, SolWasmRuntime routine,
     SolWasmExpr *operands, size_t count);

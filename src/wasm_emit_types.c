@@ -204,9 +204,6 @@ SolWasmExpr sol_wasm_equal(SolWasmEmitter *emitter, SolWasmTypeId id,
             }
             if (definition->kind != SOL_IR_DEFINITION_RECORD
                 && definition->kind != SOL_IR_DEFINITION_ENUM) break;
-            if (definition->intrinsic == SOL_INTRINSIC_MAP) {
-                return sol_wasm_unsupported(emitter, span, "equality on maps");
-            }
         }
         /* fall through */
         case SOL_IR_TYPE_TUPLE: {
@@ -335,6 +332,72 @@ static void define_list_equality(SolWasmEmitter *emitter, SolWasmTypeId id) {
         BinaryenBlock(module, NULL, body, 4, BinaryenTypeUnreachable()));
 }
 
+/* The key (`part` 0) or value (1) of entry `index` (a local) of a map. */
+static SolWasmExpr map_entry_part(SolWasmEmitter *emitter, BinaryenIndex map,
+    BinaryenIndex index, size_t part) {
+    BinaryenModuleRef module = emitter->module;
+    return sol_wasm_load(emitter,
+        BinaryenBinary(module, BinaryenAddInt64(), operand(emitter, map),
+            BinaryenBinary(module, BinaryenShlInt64(), operand(emitter, index),
+                sol_wasm_i64(emitter, 4))),
+        SOL_WASM_COLLECTION_HEADER + part);
+}
+
+/*
+ * Two maps are equal when they hold the same keys with equal values, in
+ * whatever order: they have as many entries, and every entry of the left one
+ * has a key the right one holds an equal value for.
+ */
+static void define_map_equality(SolWasmEmitter *emitter, SolWasmTypeId id) {
+    BinaryenModuleRef module = emitter->module;
+    const BinaryenType i64 = BinaryenTypeInt64();
+    enum { COUNT = 2, INDEX, OTHER };
+    SolSpan span = emitter->types[id].equality_span;
+    SolWasmTypeId value = emitter->types[id].arguments[1];
+    SolWasmExpr find[2] = {operand(emitter, RIGHT), map_entry_part(emitter, LEFT, INDEX, 0)};
+    SolWasmExpr step[6] = {
+        BinaryenIf(module,
+            BinaryenBinary(module, BinaryenGeUInt64(), operand(emitter, INDEX),
+                operand(emitter, COUNT)),
+            BinaryenReturn(module, sol_wasm_i32(emitter, 1)), NULL),
+        BinaryenLocalSet(module, OTHER,
+            sol_wasm_map_call(emitter, id, SOL_WASM_MAP_FIND, find, 2)),
+        BinaryenIf(module,
+            BinaryenBinary(module, BinaryenLtSInt64(), operand(emitter, OTHER),
+                sol_wasm_i64(emitter, 0)),
+            BinaryenReturn(module, sol_wasm_i32(emitter, 0)), NULL),
+        BinaryenIf(module,
+            BinaryenUnary(module, BinaryenEqZInt32(), sol_wasm_equal(emitter, value,
+                map_entry_part(emitter, LEFT, INDEX, 1),
+                map_entry_part(emitter, RIGHT, OTHER, 1), span)),
+            BinaryenReturn(module, sol_wasm_i32(emitter, 0)), NULL),
+        BinaryenLocalSet(module, INDEX, BinaryenBinary(module, BinaryenAddInt64(),
+            operand(emitter, INDEX), sol_wasm_i64(emitter, 1))),
+        BinaryenBreak(module, "entries", NULL, NULL),
+    };
+    SolWasmExpr body[4] = {
+        BinaryenIf(module,
+            BinaryenBinary(module, BinaryenEqInt64(), operand(emitter, LEFT),
+                operand(emitter, RIGHT)),
+            BinaryenReturn(module, sol_wasm_i32(emitter, 1)), NULL),
+        BinaryenLocalSet(module, COUNT,
+            sol_wasm_load(emitter, operand(emitter, LEFT), SOL_WASM_COLLECTION_COUNT)),
+        BinaryenIf(module,
+            BinaryenBinary(module, BinaryenNeInt64(), operand(emitter, COUNT),
+                sol_wasm_load(emitter, operand(emitter, RIGHT), SOL_WASM_COLLECTION_COUNT)),
+            BinaryenReturn(module, sol_wasm_i32(emitter, 0)), NULL),
+        BinaryenLoop(module, "entries",
+            BinaryenBlock(module, NULL, step, 6, BinaryenTypeUnreachable())),
+    };
+    char name[40];
+    equality_name(id, name, sizeof(name));
+    BinaryenType parameters[2] = {i64, i64};
+    BinaryenType locals[3] = {i64, i64, i64};
+    (void)BinaryenAddFunction(module, name, BinaryenTypeCreate(parameters, 2),
+        BinaryenTypeInt32(), locals, 3,
+        BinaryenBlock(module, NULL, body, 4, BinaryenTypeUnreachable()));
+}
+
 static void define_equality(SolWasmEmitter *emitter, SolWasmTypeId id) {
     const SolIr *ir = emitter->ir;
     BinaryenModuleRef module = emitter->module;
@@ -343,6 +406,10 @@ static void define_equality(SolWasmEmitter *emitter, SolWasmTypeId id) {
     SolWasmExpr body;
     if (sol_wasm_type_is_list(emitter, id)) {
         define_list_equality(emitter, id);
+        return;
+    }
+    if (sol_wasm_type_is_map(emitter, id)) {
+        define_map_equality(emitter, id);
         return;
     }
     if (type.kind == SOL_IR_TYPE_TUPLE) {
@@ -371,7 +438,8 @@ static void define_equality(SolWasmEmitter *emitter, SolWasmTypeId id) {
 }
 
 bool sol_wasm_define_equalities(SolWasmEmitter *emitter) {
-    bool defined = false;
+    /* A map type's helpers compare its keys, so the two feed each other. */
+    bool defined = sol_wasm_define_map_helpers(emitter);
     /* Defining one helper can request more, which extend the table. */
     for (size_t id = 0; id < emitter->type_count; ++id) {
         if (!emitter->types[id].equality_requested
@@ -484,6 +552,41 @@ static void define_renderer(SolWasmEmitter *emitter, SolWasmTypeId id) {
                 sol_wasm_load(emitter, operand(emitter, LEFT), index)));
         }
         (void)sol_wasm_list_push(emitter, &list, render_literal(emitter, ")"));
+    } else if (sol_wasm_type_is_map(emitter, id)) {
+        /* `[k: v, k: v]`, and `[:]` for a map without entries. */
+        enum { INDEX = 1 };
+        local_count = 1;
+        SolWasmExpr count = sol_wasm_load(emitter, operand(emitter, LEFT),
+            SOL_WASM_COLLECTION_COUNT);
+        SolWasmExpr step[6] = {
+            BinaryenBreak(module, "rendered",
+                BinaryenBinary(module, BinaryenGeUInt64(), operand(emitter, INDEX),
+                    BinaryenExpressionCopy(count, module)), NULL),
+            BinaryenIf(module,
+                BinaryenBinary(module, BinaryenNeInt64(), operand(emitter, INDEX),
+                    sol_wasm_i64(emitter, 0)),
+                render_literal(emitter, ", "), NULL),
+            render_value(emitter, emitter->types[id].arguments[0],
+                map_entry_part(emitter, LEFT, INDEX, 0)),
+            render_literal(emitter, ": "),
+            render_value(emitter, emitter->types[id].arguments[1],
+                map_entry_part(emitter, LEFT, INDEX, 1)),
+            BinaryenLocalSet(module, INDEX, BinaryenBinary(module, BinaryenAddInt64(),
+                operand(emitter, INDEX), sol_wasm_i64(emitter, 1))),
+        };
+        SolWasmExpr repeat[2] = {
+            BinaryenBlock(module, NULL, step, 6, BinaryenTypeNone()),
+            BinaryenBreak(module, "entries", NULL, NULL),
+        };
+        SolWasmExpr loop = BinaryenLoop(module, "entries",
+            BinaryenBlock(module, NULL, repeat, 2, BinaryenTypeUnreachable()));
+        (void)sol_wasm_list_push(emitter, &list, render_literal(emitter, "["));
+        (void)sol_wasm_list_push(emitter, &list, BinaryenIf(module,
+            BinaryenUnary(module, BinaryenEqZInt64(), count),
+            render_literal(emitter, ":"), NULL));
+        (void)sol_wasm_list_push(emitter, &list,
+            BinaryenBlock(module, "rendered", &loop, 1, BinaryenTypeNone()));
+        (void)sol_wasm_list_push(emitter, &list, render_literal(emitter, "]"));
     } else if (sol_wasm_type_is_list(emitter, id)) {
         /* `[a, b]`, as the interpreter renders it. */
         enum { INDEX = 1 };

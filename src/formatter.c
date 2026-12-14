@@ -129,10 +129,23 @@ static bool sol_format_is_binary(SolTokenKind kind) {
         case SOL_TOKEN_PIPE_PIPE:
         case SOL_TOKEN_ARROW:
         case SOL_TOKEN_FAT_ARROW:
+        case SOL_TOKEN_DOT_DOT:
             return true;
         default:
             return false;
     }
+}
+
+/* Whether a `[` begins a list or map rather than an index: after a word it
+   is then set off by a space, as in `return [a, b]` and `for x in [a, b]`. */
+static bool sol_format_begins_collection(const SolSyntaxTree *tree, SolToken token) {
+    if (token.kind != SOL_TOKEN_LEFT_BRACKET) return false;
+    for (size_t index = 0; index < tree->expression_count; ++index) {
+        const SolExpr *expression = &tree->expressions[index];
+        if (expression->kind == SOL_EXPR_COLLECTION
+            && expression->span.start == token.span.start) return true;
+    }
+    return false;
 }
 
 static bool sol_format_is_left_delimiter(SolTokenKind kind) {
@@ -354,14 +367,15 @@ static bool sol_format_render_raw(
         if (pending_newlines != 0) {
             if (!sol_format_break(&writer, pending_newlines)) goto failure;
         } else if (have_previous && !sol_format_at_line_start(output)
-            && sol_format_needs_space(
+            && (sol_format_needs_space(
                 previous,
                 token.kind,
                 previous_angle,
                 current_angle,
                 previous_unary,
                 current_unary
-            )) {
+            ) || (sol_format_is_word(previous)
+                && sol_format_begins_collection(tree, token)))) {
             if (!sol_format_append_byte(&writer, ' ')) goto failure;
         }
 

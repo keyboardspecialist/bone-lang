@@ -845,6 +845,52 @@ Flow sol_interpreter_iteration(Interpreter *interpreter, const SolIrExpression *
 
 /* Intrinsics */
 
+/* `get(map, key)`: some(value) when the map has an entry for the key. */
+static bool map_get(Interpreter *interpreter, const SolInterpreterCollection *map,
+    const SolInterpreterValue *key, SolSpan span, SolInterpreterValue *result) {
+    size_t entry = 0;
+    bool found = false;
+    if (!map_find(interpreter, map, key, span, &entry, &found)
+        || !sol_interpreter_charge_values(interpreter, span, 1)) return false;
+    if (!sol_interpreter_value_option(result, interpreter->request->ir,
+            found ? &map->items[2 * entry + 1] : NULL)) {
+        return allocation_failed(interpreter, span);
+    }
+    return true;
+}
+
+/* `remove(map, key)`: the map without the key's entry, the others in their
+   order; the map itself when it has no such entry. */
+static bool map_remove(Interpreter *interpreter, const SolInterpreterValue *map,
+    const SolInterpreterValue *key, SolSpan span, SolInterpreterValue *result) {
+    const SolInterpreterCollection *source = map->as.collection;
+    size_t entry = 0;
+    bool found = false;
+    if (!map_find(interpreter, source, key, span, &entry, &found)) return false;
+    if (!found) {
+        if (!sol_interpreter_value_clone(result, map)) {
+            return allocation_failed(interpreter, span);
+        }
+        return sol_interpreter_charge_values(interpreter, span, 1);
+    }
+    SolInterpreterCollection *rest = collection_new(2 * (source->count - 1));
+    if (rest == NULL) return allocation_failed(interpreter, span);
+    collection_adopt(result, rest, true);
+    if (!sol_interpreter_charge_values(interpreter, span, 1)
+        || !items_copy(interpreter, rest->items, source->items, 2 * entry, span)) {
+        sol_interpreter_value_free(result);
+        return false;
+    }
+    rest->count = entry;
+    if (!items_copy(interpreter, rest->items + 2 * entry, source->items + 2 * entry + 2,
+            2 * (source->count - 1 - entry), span)) {
+        sol_interpreter_value_free(result);
+        return false;
+    }
+    rest->count = source->count - 1;
+    return true;
+}
+
 bool sol_interpreter_intrinsic(Interpreter *interpreter, SolIntrinsic intrinsic,
     const SolInterpreterValue *arguments, size_t argument_count, SolSpan span,
     SolInterpreterValue *result) {
@@ -861,10 +907,20 @@ bool sol_interpreter_intrinsic(Interpreter *interpreter, SolIntrinsic intrinsic,
             if (argument_count != 1 || arguments[0].kind != SOL_INTERPRETER_VALUE_TEXT) break;
             return text_to_int(interpreter, &arguments[0].as.text, span, result);
         case SOL_INTRINSIC_LIST_LENGTH:
-            if (argument_count != 1 || arguments[0].kind != SOL_INTERPRETER_VALUE_LIST) break;
+        case SOL_INTRINSIC_MAP_LENGTH:
+            if (argument_count != 1 || arguments[0].kind
+                != (intrinsic == SOL_INTRINSIC_LIST_LENGTH
+                    ? SOL_INTERPRETER_VALUE_LIST : SOL_INTERPRETER_VALUE_MAP)) break;
             return sol_interpreter_charge_values(interpreter, span, 1)
                 && sol_interpreter_value_int64(result,
                     (int64_t)arguments[0].as.collection->count);
+        case SOL_INTRINSIC_MAP_GET:
+            if (argument_count != 2 || arguments[0].kind != SOL_INTERPRETER_VALUE_MAP) break;
+            return map_get(interpreter, arguments[0].as.collection, &arguments[1], span,
+                result);
+        case SOL_INTRINSIC_MAP_REMOVE:
+            if (argument_count != 2 || arguments[0].kind != SOL_INTERPRETER_VALUE_MAP) break;
+            return map_remove(interpreter, &arguments[0], &arguments[1], span, result);
         default: break;
     }
     sol_interpreter_fail(interpreter, SOL_INTERPRETER_TYPE_INVARIANT, span,

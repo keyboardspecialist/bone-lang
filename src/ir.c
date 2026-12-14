@@ -2667,6 +2667,15 @@ static bool sol_ir_lower_statements_arms(SolIrLowerer *lowerer) {
                 &output->as.iteration.pattern)
             || !sol_ir_collect_pattern_bindings(lowerer, output->as.iteration.pattern,
                 &bound, 0)) return false;
+        /* Released in the reverse of the order they were bound in. */
+        for (size_t left = 0; left < bound.cleanup.count / 2; ++left) {
+            size_t right = bound.cleanup.count - 1 - left;
+            SolIrLocalId temporary = lowerer->ir->cleanup_locals[
+                bound.cleanup.offset + left];
+            lowerer->ir->cleanup_locals[bound.cleanup.offset + left]
+                = lowerer->ir->cleanup_locals[bound.cleanup.offset + right];
+            lowerer->ir->cleanup_locals[bound.cleanup.offset + right] = temporary;
+        }
         output->as.iteration.bindings = bound.bindings;
         output->as.iteration.cleanup = bound.cleanup;
     }
@@ -6851,8 +6860,12 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
                     || !requires || obligation->result_available
                     || obligation->snapshots.count != 0))
             || (!type_owner && callable >= ir->callable_count)
+            /* A callable without a body has contracts when a host or the
+               compiler supplies what it does. */
             || (!type_owner && ir->callables[callable].body == SOL_IR_NONE
-                && obligation->owner_kind != SOL_CONTRACT_OWNER_CAPABILITY_MEMBER)
+                && obligation->owner_kind != SOL_CONTRACT_OWNER_CAPABILITY_MEMBER
+                && ir->definitions[ir->callables[callable].owner].intrinsic
+                    == SOL_INTRINSIC_NONE)
             || (requires && (obligation->result_available
                 || obligation->snapshots.count != 0))
             || (!requires && !type_owner

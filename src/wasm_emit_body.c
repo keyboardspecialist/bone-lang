@@ -309,6 +309,16 @@ static SolWasmExpr list_slot(SolWasmFunction *function, SolWasmExpr list,
     return data_call(function, SOL_WASM_RUNTIME_LIST_SLOT, operands, 4);
 }
 
+/* The address of the value a map holds for a key; a failure when it holds none. */
+static SolWasmExpr map_slot(SolWasmFunction *function, SolWasmTypeId map,
+    SolWasmExpr base, SolWasmExpr key, SolSpan span) {
+    SolWasmExpr operands[4] = {
+        base, key, constant(function, (int64_t)span.start),
+        constant(function, (int64_t)span.end),
+    };
+    return sol_wasm_map_call(function->emitter, map, SOL_WASM_MAP_SLOT, operands, 4);
+}
+
 /* What one projection reads from `base`; `key` holds an index's value. */
 static SolWasmExpr read_projection(SolWasmFunction *function, const SolIrPlace *place,
     size_t index, SolWasmExpr base, BinaryenIndex key) {
@@ -316,12 +326,14 @@ static SolWasmExpr read_projection(SolWasmFunction *function, const SolIrPlace *
     /* A distinct or refined value is its underlying value. */
     if (projection->kind == SOL_IR_PROJECTION_VALUE) return base;
     if (projection->kind == SOL_IR_PROJECTION_INDEX) {
-        if (!is_list(function, projection_base_type(function, place, index),
-                projection->span)) {
-            return unsupported(function, projection->span, "indexing a map");
+        SolWasmTypeId type = concrete(function,
+            projection_base_type(function, place, index), projection->span);
+        if (sol_wasm_type_is_list(function->emitter, type)) {
+            return load(function,
+                list_slot(function, base, get(function, key), projection->span), 0);
         }
         return load(function,
-            list_slot(function, base, get(function, key), projection->span), 0);
+            map_slot(function, type, base, get(function, key), projection->span), 0);
     }
     size_t slot = projection_slot(function, projection);
     return slot == SIZE_MAX ? base : load(function, base, slot);
@@ -398,7 +410,7 @@ typedef struct {
 } PlaceWalk;
 
 static bool walk_down(SolWasmFunction *function, PlaceWalk *walk, const SolIrPlace *place,
-    const BinaryenIndex *keys, SolWasmExprList *list) {
+    const BinaryenIndex *keys, bool insert, SolWasmExprList *list) {
     size_t depth = place->projections.count;
     walk->place = place;
     walk->root = local_slot(function, place->local);
@@ -422,20 +434,33 @@ static bool walk_down(SolWasmFunction *function, PlaceWalk *walk, const SolIrPla
         SolWasmExpr part;
         if (projection->kind == SOL_IR_PROJECTION_VALUE) continue;
         if (projection->kind == SOL_IR_PROJECTION_INDEX) {
-            if (token == SOL_WASM_NO_LOCAL || keys == NULL
-                || !is_list(function, projection_base_type(function, place, index),
-                    projection->span)) {
-                push(function, list, unsupported(function, projection->span,
-                    "assigning through this index"));
+            if (token == SOL_WASM_NO_LOCAL || keys == NULL) {
+                push(function, list, sol_wasm_internal_error(function->emitter,
+                    "an element is assigned through a local without a token"));
                 continue;
             }
+            SolWasmTypeId type = concrete(function,
+                projection_base_type(function, place, index), projection->span);
+            bool map = sol_wasm_type_is_map(function->emitter, type);
             SolWasmExpr own[2] = {get(function, value), get(function, token)};
             walk->bases[index] = new_local(function);
-            push(function, list, set(function, walk->bases[index],
-                data_call(function, SOL_WASM_RUNTIME_LIST_OWN, own, 2)));
+            push(function, list, set(function, walk->bases[index], data_call(function,
+                map ? SOL_WASM_RUNTIME_MAP_OWN : SOL_WASM_RUNTIME_LIST_OWN, own, 2)));
+            if (map && insert && index + 1 == depth) {
+                /* `map[key] = value` gives a key the map lacks an entry. */
+                SolWasmExpr entry[3] = {
+                    get(function, walk->bases[index]), get(function, token),
+                    get(function, keys[index]),
+                };
+                push(function, list, set(function, walk->bases[index],
+                    sol_wasm_map_call(function->emitter, type, SOL_WASM_MAP_INSERT,
+                        entry, 3)));
+            }
             walk->addresses[index] = new_local(function);
-            push(function, list, set(function, walk->addresses[index],
-                list_slot(function, get(function, walk->bases[index]),
+            push(function, list, set(function, walk->addresses[index], map
+                ? map_slot(function, type, get(function, walk->bases[index]),
+                    get(function, keys[index]), projection->span)
+                : list_slot(function, get(function, walk->bases[index]),
                     get(function, keys[index]), projection->span)));
             part = load(function, get(function, walk->addresses[index]), 0);
         } else {
@@ -491,10 +516,11 @@ static void walk_store(SolWasmFunction *function, PlaceWalk *walk, SolWasmExpr v
 
 /*
  * Assigns to a local place whose indexes, if it has any, are in `keys`. The
- * value is computed before the place is walked.
+ * value is computed before the place is walked. With `insert`, a key that the
+ * map the place ends in has no entry for gets one; otherwise it is a failure.
  */
 static SolWasmExpr assign_place(SolWasmFunction *function, const SolIrPlace *place,
-    const BinaryenIndex *keys, SolWasmExpr value, SolSpan span) {
+    const BinaryenIndex *keys, bool insert, SolWasmExpr value, SolSpan span) {
     if (place->root_kind != SOL_IR_PLACE_ROOT_LOCAL) {
         return unsupported(function, span, "assignment to a temporary place");
     }
@@ -505,7 +531,7 @@ static SolWasmExpr assign_place(SolWasmFunction *function, const SolIrPlace *pla
     BinaryenIndex computed = new_local(function);
     push(function, &list, set(function, computed, value));
     PlaceWalk walk;
-    if (walk_down(function, &walk, place, keys, &list)) {
+    if (walk_down(function, &walk, place, keys, insert, &list)) {
         walk_store(function, &walk, get(function, computed), &list);
     }
     return sequence(function, &list, BinaryenTypeNone());
@@ -670,7 +696,39 @@ static SolWasmExpr lower_collection(SolWasmFunction *function,
     const SolIr *ir = function->emitter->ir;
     SolIrSlice operands = expression->as.collection.operands;
     if (expression->as.collection.is_map) {
-        return unsupported(function, expression->span, "a map");
+        /* An empty map with room for every entry, then one insertion per
+           entry: a key written twice keeps its place and its last value. */
+        SolWasmTypeId type = concrete(function, expression->type, expression->span);
+        SolWasmExprList list = {0};
+        BinaryenIndex map = new_local(function);
+        BinaryenIndex key = new_local(function);
+        BinaryenIndex value = new_local(function);
+        SolWasmExpr size = constant(function,
+            (int64_t)(8 * (SOL_WASM_COLLECTION_HEADER + operands.count)));
+        push(function, &list, set(function, map, BinaryenCall(module_of(function),
+            sol_wasm_runtime(function->emitter, SOL_WASM_RUNTIME_ALLOC), &size, 1, I64)));
+        push(function, &list, store(function, get(function, map),
+            SOL_WASM_COLLECTION_OWNER, constant(function, 0)));
+        push(function, &list, store(function, get(function, map),
+            SOL_WASM_COLLECTION_COUNT, constant(function, 0)));
+        push(function, &list, store(function, get(function, map),
+            SOL_WASM_COLLECTION_CAPACITY, constant(function, (int64_t)(operands.count / 2))));
+        for (size_t index = 0; index + 1 < operands.count; index += 2) {
+            push(function, &list, set(function, key, lower_expression(function,
+                ir->operands[operands.offset + index].value)));
+            push(function, &list, set(function, value, lower_expression(function,
+                ir->operands[operands.offset + index + 1].value)));
+            SolWasmExpr entry[3] = {
+                get(function, map), constant(function, 0), get(function, key),
+            };
+            push(function, &list, set(function, map, sol_wasm_map_call(function->emitter,
+                type, SOL_WASM_MAP_INSERT, entry, 3)));
+            push(function, &list, store(function,
+                map_slot(function, type, get(function, map), get(function, key),
+                    expression->span), 0, get(function, value)));
+        }
+        push(function, &list, get(function, map));
+        return sequence(function, &list, I64);
     }
     SolWasmExpr *slots = malloc((operands.count + SOL_WASM_COLLECTION_HEADER)
         * sizeof(*slots));
@@ -709,6 +767,7 @@ static SolWasmExpr lower_iteration(SolWasmFunction *function,
     SolIterationKind kind = expression->as.iteration.kind;
     bool loop_statement = kind == SOL_ITERATION_FOR;
     bool range = expression->as.iteration.range_end != SOL_IR_NONE;
+    bool map = false;
     SolWasmExprList list = {0};
     BinaryenIndex source = new_local(function);
     BinaryenIndex limit = new_local(function);
@@ -731,33 +790,48 @@ static SolWasmExpr lower_iteration(SolWasmFunction *function,
             load(function, get(function, source), SOL_WASM_COLLECTION_COUNT)));
         push(function, &list, set(function, position, constant(function, 0)));
     } else {
-        sol_wasm_list_free(&list);
-        return unsupported(function, expression->span, "going through a map");
+        map = true;
+        push(function, &list, set(function, limit,
+            load(function, get(function, source), SOL_WASM_COLLECTION_COUNT)));
+        push(function, &list, set(function, position, constant(function, 0)));
     }
     push(function, &list, set(function, result,
         constant(function, kind == SOL_ITERATION_ALL ? 1 : 0)));
 
     SolWasmLoop loop = {.outer = function->loop, .handler = function->handler};
     char top[24];
-    char done[24];
     label(function, "break", loop.break_label, sizeof(loop.break_label));
     label(function, "continue", loop.continue_label, sizeof(loop.continue_label));
     label(function, "each", top, sizeof(top));
-    label(function, "done", done, sizeof(done));
     SolWasmExprList step = {0};
     /* A range compares signed, a position in a list unsigned. */
     push(function, &step, BinaryenBreak(module, loop.break_label,
         BinaryenBinary(module, range ? BinaryenGeSInt64() : BinaryenGeUInt64(),
             get(function, position), get(function, limit)), NULL));
+    /* An element is one slot; an entry of a map is two, its key first. */
+    SolWasmExpr slots = BinaryenBinary(module, BinaryenAddInt64(), get(function, source),
+        BinaryenBinary(module, BinaryenShlInt64(), get(function, position),
+            constant(function, map ? 4 : 3)));
     push(function, &step, set(function, element, range ? get(function, position)
-        : load(function,
-            BinaryenBinary(module, BinaryenAddInt64(), get(function, source),
-                BinaryenBinary(module, BinaryenShlInt64(), get(function, position),
-                    constant(function, 3))),
-            SOL_WASM_COLLECTION_HEADER)));
+        : load(function, slots, SOL_WASM_COLLECTION_HEADER)));
     SolWasmExprList bindings = {0};
-    lower_pattern(function, expression->as.iteration.pattern, element, loop.break_label,
-        &step, &bindings);
+    const SolIrPattern *pattern = &ir->patterns[expression->as.iteration.pattern];
+    if (map && pattern->kind == SOL_IR_PATTERN_TUPLE && pattern->children.count == 2) {
+        /* `(key, value)` names the two parts; no tuple is built. */
+        BinaryenIndex value = new_local(function);
+        push(function, &step, set(function, value, load(function,
+            BinaryenExpressionCopy(slots, module), SOL_WASM_COLLECTION_HEADER + 1)));
+        lower_pattern(function, ir->pattern_children[pattern->children.offset].pattern,
+            element, loop.break_label, &step, &bindings);
+        lower_pattern(function, ir->pattern_children[pattern->children.offset + 1].pattern,
+            value, loop.break_label, &step, &bindings);
+    } else if (map) {
+        push(function, &step, sol_wasm_internal_error(function->emitter,
+            "the entries of a map are not named as a pair"));
+    } else {
+        lower_pattern(function, expression->as.iteration.pattern, element,
+            loop.break_label, &step, &bindings);
+    }
     for (size_t binding = 0; binding < bindings.count; ++binding) {
         push(function, &step, bindings.items[binding]);
     }
@@ -802,7 +876,6 @@ static SolWasmExpr lower_iteration(SolWasmFunction *function,
     push(function, &list, BinaryenBlock(module, loop.break_label, &repeat, 1,
         BinaryenTypeNone()));
     push(function, &list, get(function, result));
-    (void)done;
     return sequence(function, &list, I64);
 }
 
@@ -1045,7 +1118,7 @@ static SolWasmExpr finish_call(SolWasmFunction *function, SolWasmExpr call,
                 "an inout argument is not a place"));
             continue;
         }
-        push(function, &list, assign_place(function, &ir->places[actual->as.place], NULL,
+        push(function, &list, assign_place(function, &ir->places[actual->as.place], NULL, false,
             load(function, cell_address(function, arguments->cells[index]), 0), span));
     }
     free(arguments->values);
@@ -1185,7 +1258,7 @@ static SolWasmExpr lower_method_call(SolWasmFunction *function,
     check_call_failure(function, &list);
     push(function, &list, place->kind != SOL_IR_EXPR_PLACE
         ? sol_wasm_internal_error(function->emitter, "an inout receiver is not a place")
-        : assign_place(function, &ir->places[place->as.place], NULL,
+        : assign_place(function, &ir->places[place->as.place], NULL, false,
             load(function, cell_address(function, cell), 0), expression->span));
     push(function, &list, get(function, result));
     SolWasmExpr sequenced = sequence(function, &list, I64);
@@ -1886,7 +1959,7 @@ static void lower_append(SolWasmFunction *function, const SolIrStatement *statem
         BinaryenUnary(module, BinaryenEqZInt64(), get(function, kept)),
         set(function, token, get(function, saved)), NULL));
     PlaceWalk walk;
-    if (!walk_down(function, &walk, place, keys, list)) return;
+    if (!walk_down(function, &walk, place, keys, false, list)) return;
     SolWasmExpr append[3] = {
         get(function, walk.current), get(function, token), get(function, more),
     };
@@ -1919,7 +1992,7 @@ static SolWasmExpr lower_assignment(SolWasmFunction *function,
     if (keys == NULL) return sequence(function, &list, BinaryenTypeNone());
     SolWasmRuntime routine;
     if (statement->operator_kind == SOL_TOKEN_EQUAL) {
-        push(function, &list, assign_place(function, place, keys,
+        push(function, &list, assign_place(function, place, keys, true,
             lower_expression(function, statement->expression), statement->span));
     } else if (!arithmetic_routine(statement->operator_kind, &routine)) {
         push(function, &list,
@@ -1932,7 +2005,7 @@ static SolWasmExpr lower_assignment(SolWasmFunction *function,
         push(function, &list, set(function, current,
             read_place_keyed(function, place, keys)));
         SolWasmExpr value = lower_expression(function, statement->expression);
-        push(function, &list, assign_place(function, place, keys,
+        push(function, &list, assign_place(function, place, keys, false,
             is_text(function, target->type, statement->span)
                 ? sol_wasm_text_binary(function->emitter, statement->operator_kind,
                     get(function, current), value)

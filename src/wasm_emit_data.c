@@ -30,6 +30,7 @@ static const char *const names[SOL_WASM_RUNTIME_COUNT] = {
     [SOL_WASM_RUNTIME_LIST_OWN] = "sol:list_own",
     [SOL_WASM_RUNTIME_LIST_APPEND] = "sol:list_append",
     [SOL_WASM_RUNTIME_LIST_CONCAT] = "sol:list_concat",
+    [SOL_WASM_RUNTIME_MAP_OWN] = "sol:map_own",
 };
 
 const char *sol_wasm_data_runtime_name(SolWasmRuntime routine) {
@@ -497,6 +498,168 @@ static void define_list_concat(E e) {
     define(e, SOL_WASM_RUNTIME_LIST_CONCAT, 2, 3, I64, block(e, NULL, body, 9, I64));
 }
 
+/*
+ * Maps
+ *
+ * `[owner][count][capacity][key, value, ...]`, entries in insertion order.
+ * Looking a key up compares it with the keys in that order, so it takes time
+ * proportional to the number of entries. Ownership works as for lists.
+ */
+
+/* The address of entry `index` (an expression): its key; its value follows. */
+static X entry_address(E e, X map, X index) {
+    return add(e, add(e, map, k(e, 8 * HEADER)), op(e, BinaryenShlInt64(), index, k(e, 4)));
+}
+
+/* (map, token) -> the map itself when the token owns it, else a copy that
+   the token owns. */
+static void define_map_own(E e) {
+    enum { MAP, TOKEN, ENTRIES, COPY };
+    X body[8] = {
+        when(e, eq(e, load(e, local(e, MAP), OWNER), local(e, TOKEN)),
+            give(e, local(e, MAP))),
+        set(e, ENTRIES, load(e, local(e, MAP), COUNT)),
+        set(e, COPY, alloc(e, add(e, k(e, 8 * HEADER),
+            op(e, BinaryenShlInt64(), local(e, ENTRIES), k(e, 4))))),
+        store(e, local(e, COPY), OWNER, local(e, TOKEN)),
+        store(e, local(e, COPY), COUNT, local(e, ENTRIES)),
+        store(e, local(e, COPY), CAPACITY, local(e, ENTRIES)),
+        copy_bytes(e, add(e, local(e, COPY), k(e, 8 * HEADER)),
+            add(e, local(e, MAP), k(e, 8 * HEADER)),
+            op(e, BinaryenShlInt64(), local(e, ENTRIES), k(e, 4))),
+        local(e, COPY),
+    };
+    define(e, SOL_WASM_RUNTIME_MAP_OWN, 2, 2, I64, block(e, NULL, body, 8, I64));
+}
+
+static void map_helper_name(SolWasmTypeId map, SolWasmMapHelper helper, char *name,
+    size_t capacity) {
+    static const char *const helpers[] = {"find", "slot", "insert", "remove"};
+    (void)snprintf(name, capacity, "sol:map_%s:%zu", helpers[helper], map);
+}
+
+SolWasmExpr sol_wasm_map_call(SolWasmEmitter *emitter, SolWasmTypeId map,
+    SolWasmMapHelper helper, SolWasmExpr *operands, size_t count) {
+    char name[48];
+    map_helper_name(map, helper, name, sizeof(name));
+    emitter->types[map].map_requested = true;
+    return BinaryenCall(emitter->module, name, operands, (BinaryenIndex)count, I64);
+}
+
+static void define_map_helper(E e, SolWasmTypeId map, SolWasmMapHelper helper,
+    BinaryenIndex parameters, BinaryenIndex locals, X body) {
+    char name[48];
+    BinaryenType types[12];
+    for (BinaryenIndex index = 0; index < 12; ++index) types[index] = I64;
+    map_helper_name(map, helper, name, sizeof(name));
+    (void)BinaryenAddFunction(e->module, name, BinaryenTypeCreate(types, parameters),
+        I64, types, locals, body);
+}
+
+static X map_find(E e, SolWasmTypeId map, X target, X key) {
+    X operands[2] = {target, key};
+    return sol_wasm_map_call(e, map, SOL_WASM_MAP_FIND, operands, 2);
+}
+
+static void define_map_find(E e, SolWasmTypeId map, SolWasmTypeId key_type) {
+    enum { MAP, KEY, ENTRIES, INDEX };
+    SolSpan nowhere = {0, 0};
+    X scan[2] = {
+        when(e, sol_wasm_equal(e, key_type,
+                load(e, entry_address(e, local(e, MAP), local(e, INDEX)), 0),
+                local(e, KEY), nowhere),
+            give(e, local(e, INDEX))),
+        set(e, INDEX, add(e, local(e, INDEX), k(e, 1))),
+    };
+    X body[3] = {
+        set(e, ENTRIES, load(e, local(e, MAP), COUNT)),
+        repeat_while(e, "entries", lt_u(e, local(e, INDEX), local(e, ENTRIES)), scan, 2),
+        k(e, -1),
+    };
+    define_map_helper(e, map, SOL_WASM_MAP_FIND, 2, 2, block(e, NULL, body, 3, I64));
+}
+
+static void define_map_slot(E e, SolWasmTypeId map) {
+    enum { MAP, KEY, START, END, INDEX };
+    static const char message[] = "the map has no entry for this key";
+    X body[3] = {
+        set(e, INDEX, map_find(e, map, local(e, MAP), local(e, KEY))),
+        when(e, lt_s(e, local(e, INDEX), k(e, 0)),
+            sol_wasm_fail_at(e, SOL_INTERPRETER_KEY_NOT_FOUND,
+                address(e, local(e, START)), address(e, local(e, END)), message)),
+        add(e, entry_address(e, local(e, MAP), local(e, INDEX)), k(e, 8)),
+    };
+    define_map_helper(e, map, SOL_WASM_MAP_SLOT, 4, 1, block(e, NULL, body, 3, I64));
+}
+
+static void define_map_insert(E e, SolWasmTypeId map) {
+    enum { MAP, TOKEN, KEY, ENTRIES, ROOM, COPY };
+    X grow[7] = {
+        set(e, ROOM, BinaryenSelect(e->module, lt_u(e, local(e, ENTRIES), k(e, 2)),
+            k(e, 4), op(e, BinaryenShlInt64(), local(e, ENTRIES), k(e, 1)))),
+        set(e, COPY, alloc(e, add(e, k(e, 8 * HEADER),
+            op(e, BinaryenShlInt64(), local(e, ROOM), k(e, 4))))),
+        store(e, local(e, COPY), OWNER, local(e, TOKEN)),
+        store(e, local(e, COPY), COUNT, local(e, ENTRIES)),
+        store(e, local(e, COPY), CAPACITY, local(e, ROOM)),
+        copy_bytes(e, add(e, local(e, COPY), k(e, 8 * HEADER)),
+            add(e, local(e, MAP), k(e, 8 * HEADER)),
+            op(e, BinaryenShlInt64(), local(e, ENTRIES), k(e, 4))),
+        set(e, MAP, local(e, COPY)),
+    };
+    X body[7] = {
+        when(e, op(e, BinaryenGeSInt64(),
+                map_find(e, map, local(e, MAP), local(e, KEY)), k(e, 0)),
+            give(e, local(e, MAP))),
+        set(e, ENTRIES, load(e, local(e, MAP), COUNT)),
+        when(e, ge_u(e, local(e, ENTRIES), load(e, local(e, MAP), CAPACITY)),
+            block(e, NULL, grow, 7, NONE)),
+        store(e, entry_address(e, local(e, MAP), local(e, ENTRIES)), 0, local(e, KEY)),
+        store(e, entry_address(e, local(e, MAP), local(e, ENTRIES)), 1, k(e, 0)),
+        store(e, local(e, MAP), COUNT, add(e, local(e, ENTRIES), k(e, 1))),
+        local(e, MAP),
+    };
+    define_map_helper(e, map, SOL_WASM_MAP_INSERT, 3, 3, block(e, NULL, body, 7, I64));
+}
+
+static void define_map_remove(E e, SolWasmTypeId map) {
+    enum { MAP, KEY, INDEX, REST, RESULT };
+    X sixteen_index = op(e, BinaryenShlInt64(), local(e, INDEX), k(e, 4));
+    X body[10] = {
+        set(e, INDEX, map_find(e, map, local(e, MAP), local(e, KEY))),
+        when(e, lt_s(e, local(e, INDEX), k(e, 0)), give(e, local(e, MAP))),
+        set(e, REST, sub(e, load(e, local(e, MAP), COUNT), k(e, 1))),
+        set(e, RESULT, alloc(e, add(e, k(e, 8 * HEADER),
+            op(e, BinaryenShlInt64(), local(e, REST), k(e, 4))))),
+        store(e, local(e, RESULT), OWNER, k(e, 0)),
+        store(e, local(e, RESULT), COUNT, local(e, REST)),
+        store(e, local(e, RESULT), CAPACITY, local(e, REST)),
+        copy_bytes(e, add(e, local(e, RESULT), k(e, 8 * HEADER)),
+            add(e, local(e, MAP), k(e, 8 * HEADER)), sixteen_index),
+        copy_bytes(e, entry_address(e, local(e, RESULT), local(e, INDEX)),
+            entry_address(e, local(e, MAP), add(e, local(e, INDEX), k(e, 1))),
+            op(e, BinaryenShlInt64(), sub(e, local(e, REST), local(e, INDEX)), k(e, 4))),
+        local(e, RESULT),
+    };
+    define_map_helper(e, map, SOL_WASM_MAP_REMOVE, 2, 3, block(e, NULL, body, 10, I64));
+}
+
+bool sol_wasm_define_map_helpers(SolWasmEmitter *emitter) {
+    bool defined = false;
+    /* Defining a helper can intern types, which extends the table. */
+    for (size_t id = 0; id < emitter->type_count; ++id) {
+        if (!emitter->types[id].map_requested || emitter->types[id].map_defined) continue;
+        emitter->types[id].map_defined = true;
+        SolWasmTypeId key_type = emitter->types[id].arguments[0];
+        define_map_find(emitter, id, key_type);
+        define_map_slot(emitter, id);
+        define_map_insert(emitter, id);
+        define_map_remove(emitter, id);
+        defined = true;
+    }
+    return defined;
+}
+
 SolWasmExpr sol_wasm_data_call(SolWasmEmitter *emitter, SolWasmRuntime routine,
     SolWasmExpr *operands, size_t count) {
     return call(emitter, routine, operands, (BinaryenIndex)count, I64);
@@ -509,6 +672,7 @@ void sol_wasm_define_data_runtime(SolWasmEmitter *emitter, SolWasmRuntime routin
         case SOL_WASM_RUNTIME_LIST_OWN: define_list_own(emitter); break;
         case SOL_WASM_RUNTIME_LIST_APPEND: define_list_append(emitter); break;
         case SOL_WASM_RUNTIME_LIST_CONCAT: define_list_concat(emitter); break;
+        case SOL_WASM_RUNTIME_MAP_OWN: define_map_own(emitter); break;
         case SOL_WASM_RUNTIME_COPY_BYTES: define_copy_bytes(emitter); break;
         case SOL_WASM_RUNTIME_TEXT_CONCAT: define_text_concat(emitter); break;
         case SOL_WASM_RUNTIME_TEXT_COMPARE: define_text_compare(emitter); break;
@@ -564,6 +728,35 @@ SolWasmExpr sol_wasm_lower_intrinsic(SolWasmFunction *function) {
         case SOL_INTRINSIC_LIST_LENGTH:
         case SOL_INTRINSIC_MAP_LENGTH:
             return load(e, parameters[0], COUNT);
+        case SOL_INTRINSIC_MAP_GET:
+        case SOL_INTRINSIC_MAP_REMOVE: {
+            /* The map type of this instance: its first parameter's. */
+            SolWasmTypeId map = sol_wasm_type(e, &function->env,
+                e->ir->locals[e->ir->roots[callable->parameters.offset]].type,
+                callable->span);
+            if (e->ir->definitions[callable->owner].intrinsic == SOL_INTRINSIC_MAP_REMOVE) {
+                return sol_wasm_map_call(e, map, SOL_WASM_MAP_REMOVE, parameters, 2);
+            }
+            X none;
+            int64_t some_tag;
+            if (!option_shape(e, &none, &some_tag)) return BinaryenUnreachable(e->module);
+            BinaryenIndex entry = function->parameter_count + function->local_count++;
+            BinaryenIndex found = function->parameter_count + function->local_count++;
+            X present[4] = {
+                set(e, found, alloc(e, k(e, 16))),
+                store(e, local(e, found), 0, k(e, some_tag)),
+                store(e, local(e, found), 1, load(e,
+                    entry_address(e, local(e, function->first_parameter),
+                        local(e, entry)), 1)),
+                local(e, found),
+            };
+            X items[2] = {
+                set(e, entry, map_find(e, map, parameters[0], parameters[1])),
+                BinaryenIf(e->module, lt_s(e, local(e, entry), k(e, 0)), none,
+                    block(e, NULL, present, 4, I64)),
+            };
+            return block(e, NULL, items, 2, I64);
+        }
         default:
             return sol_wasm_unsupported(e, callable->span, "this intrinsic");
     }
