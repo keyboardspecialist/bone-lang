@@ -36,7 +36,6 @@ typedef struct {
     SolAccessMode *loan_modes;
     size_t loan_count;
     SolIrDefinitionId owner;
-    bool validating;
     OwnershipLoop *loop;
 } Ownership;
 
@@ -44,8 +43,7 @@ static bool ownership_error_code(Ownership *analysis, SolSpan span,
     const char *code, const char *message) {
     if (analysis->diagnostics != NULL) {
         sol_diagnostics_add(analysis->diagnostics,
-            analysis->validating ? "SOL-INTERNAL-006" : code,
-            SOL_SEVERITY_ERROR, span, "%s", message);
+            code, SOL_SEVERITY_ERROR, span, "%s", message);
     }
     return false;
 }
@@ -856,11 +854,10 @@ static void ownership_release(Ownership *analysis) {
 }
 
 static bool ownership_prepare(const SolIr *ir, SolDiagnostics *diagnostics,
-    bool validating, Ownership *analysis) {
+    Ownership *analysis) {
     memset(analysis, 0, sizeof(*analysis));
     analysis->ir = ir;
     analysis->diagnostics = diagnostics;
-    analysis->validating = validating;
     analysis->uses = ir->expression_count == 0 ? NULL
         : calloc(ir->expression_count, sizeof(*analysis->uses));
     analysis->move_only = ir->type_count == 0 ? NULL
@@ -883,28 +880,11 @@ static bool ownership_prepare(const SolIr *ir, SolDiagnostics *diagnostics,
 bool sol_ir_analyze_ownership(SolIr *ir, SolDiagnostics *diagnostics) {
     if (ir == NULL) return false;
     Ownership analysis;
-    if (!ownership_prepare(ir, diagnostics, false, &analysis)) return false;
+    if (!ownership_prepare(ir, diagnostics, &analysis)) return false;
     bool valid = run_ownership(&analysis);
     if (valid) {
         for (size_t index = 0; index < ir->expression_count; ++index) {
             ir->expressions[index].local_use = analysis.uses[index];
-        }
-    }
-    ownership_release(&analysis);
-    return valid;
-}
-
-bool sol_ir_validate_ownership(const SolIr *ir, SolDiagnostics *diagnostics) {
-    if (ir == NULL) return false;
-    Ownership analysis;
-    if (!ownership_prepare(ir, diagnostics, true, &analysis)) return false;
-    bool valid = run_ownership(&analysis);
-    for (size_t index = 0; valid && index < ir->expression_count; ++index) {
-        if ((int)ir->expressions[index].local_use < 0
-            || ir->expressions[index].local_use > SOL_IR_LOCAL_USE_UPDATE
-            || ir->expressions[index].local_use != analysis.uses[index]) {
-            valid = ownership_error(&analysis, ir->expressions[index].span,
-                "IR local-use ownership metadata is inconsistent");
         }
     }
     ownership_release(&analysis);
