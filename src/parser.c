@@ -1911,6 +1911,18 @@ static SolExprId sol_parser_postfix_expression(SolParser *parser) {
             );
             sol_parser_recover_expression_type_arguments(parser);
         } else if (kind == SOL_TOKEN_LEFT_PAREN) {
+            /* A line that begins `() =>` is the next arm of a recover block,
+               the one about the unit type, not a call of what precedes it:
+               no expression continues with `=>`. */
+            if (sol_parser_peek_kind(parser, 1) == SOL_TOKEN_RIGHT_PAREN
+                && sol_parser_peek_kind(parser, 2) == SOL_TOKEN_FAT_ARROW
+                && sol_parser_has_line_break(
+                    parser,
+                    parser->tree->expressions[expression].span.end,
+                    sol_parser_current(parser).span.start
+                )) {
+                break;
+            }
             sol_parser_advance(parser);
             SolParsedArguments arguments = sol_parser_argument_list(parser, SOL_TOKEN_RIGHT_PAREN);
             if (!arguments.closed) {
