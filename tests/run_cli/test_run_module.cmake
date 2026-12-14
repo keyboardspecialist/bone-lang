@@ -1,5 +1,6 @@
 # `sol build` writes a module that `sol run` runs as built: the same exit
-# status, output and diagnostics as `sol run --wasm` on its program.
+# status, output and diagnostics as `sol run --wasm` on its program, without
+# the program's source.
 # Required: SOL_EXECUTABLE, FIXTURE_DIR, TEST_DIR.
 
 file(REMOVE_RECURSE "${TEST_DIR}")
@@ -48,6 +49,35 @@ endforeach()
 set(module "${TEST_DIR}/deep_recursion.wasm")
 sol(build build "${FIXTURE_DIR}/deep_recursion.sol" -o "${module}")
 expect_same(depth_limit "${FIXTURE_DIR}/deep_recursion.sol" "${module}" --max-depth=50)
+
+# The module describes itself: it runs, and locates its failures, after its
+# program's source is gone, and it does not carry that source.
+file(COPY "${FIXTURE_DIR}/panic.sol" DESTINATION "${TEST_DIR}/gone")
+sol(source run --wasm "${TEST_DIR}/gone/panic.sol")
+set(module "${TEST_DIR}/gone.wasm")
+sol(build build "${TEST_DIR}/gone/panic.sol" -o "${module}")
+file(REMOVE_RECURSE "${TEST_DIR}/gone")
+sol(built run "${module}")
+if(NOT build_result EQUAL 0 OR NOT source_result STREQUAL built_result
+    OR NOT source_error STREQUAL built_error OR NOT built_error MATCHES "panic.sol:[0-9]+:[0-9]+")
+    message(FATAL_ERROR "module without its source: ${build_error}\n"
+        "${source_result} ${source_error}\n${built_result} ${built_error}")
+endif()
+file(READ "${module}" module_hex HEX)
+file(READ "${FIXTURE_DIR}/panic.sol" source_hex HEX)
+string(SUBSTRING "${source_hex}" 0 80 source_start)
+string(FIND "${module_hex}" "${source_start}" found)
+if(NOT found EQUAL -1)
+    message(FATAL_ERROR "the module carries its program's source")
+endif()
+
+# An entry point that takes a capability no host supplies does not build.
+sol(unsupported build "${FIXTURE_DIR}/unsupported.sol" -o "${TEST_DIR}/unsupported.wasm")
+if(NOT unsupported_result EQUAL 1 OR EXISTS "${TEST_DIR}/unsupported.wasm"
+    OR NOT unsupported_error MATCHES
+        "the host supplies only the capabilities Console and Configuration")
+    message(FATAL_ERROR "unsupported capability: ${unsupported_result} ${unsupported_error}")
+endif()
 
 # A file that is not a module `sol build` wrote is refused before anything runs.
 file(WRITE "${TEST_DIR}/text.wasm" "not a module\n")

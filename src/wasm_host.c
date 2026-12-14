@@ -366,14 +366,27 @@ static void call_entry(Run *run) {
     }
     if (request->argument_count != 0) {
         arguments = malloc(request->argument_count * sizeof(*arguments));
-        if (arguments == NULL) {
+        int64_t *prepared = request->prepare == NULL ? NULL
+            : calloc(request->argument_count, sizeof(*prepared));
+        if (arguments == NULL || (request->prepare != NULL && prepared == NULL)) {
+            free(arguments);
+            free(prepared);
             set_error(outcome, "out of memory");
+            return;
+        }
+        SolWasmHostCall call = {.run = run};
+        if (prepared != NULL && !request->prepare(request->prepare_context, &call, prepared)) {
+            free(arguments);
+            free(prepared);
+            read_failure(run, &run->instance, NULL, NULL);
             return;
         }
         for (size_t index = 0; index < request->argument_count; ++index) {
             arguments[index].kind = WASMTIME_I64;
-            arguments[index].of.i64 = request->arguments[index];
+            arguments[index].of.i64 = prepared != NULL ? prepared[index]
+                : request->arguments[index];
         }
+        free(prepared);
     }
     wasmtime_val_t result;
     error = wasmtime_func_call(run->context, &entry.of.func, arguments,
@@ -401,7 +414,8 @@ static bool request_valid(const SolWasmHostRequest *request, SolWasmHostOutcome 
     if (outcome == NULL) return false;
     memset(outcome, 0, sizeof(*outcome));
     if (request == NULL || request->bytes == NULL || request->entry == NULL
-        || (request->argument_count != 0 && request->arguments == NULL)
+        || (request->argument_count != 0 && request->arguments == NULL
+            && request->prepare == NULL)
         || (request->import_count != 0 && request->imports == NULL)) {
         set_error(outcome, "invalid Wasm host request");
         return false;

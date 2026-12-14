@@ -29,7 +29,7 @@ order of work.
 | Capability interfaces: implementations in Sol, dispatch on the capability a value was built as, contracts binding every implementation | yes | yes |
 | Contracts: `requires`, `ensures`, `old`, `fails` guards (`error when condition`, checked on entry) and error patterns, refinement predicates, contracts on capability operations, implementation methods and trait methods (binding every implementation), checked at run time | yes | yes |
 | `invariant` and `decreases` on `while` and `loop`, and `decreases` on recursive functions and methods, checked at run time | yes | yes |
-| Hosting: console output, `--config` values, program arguments bound to typed entry parameters | yes | yes (arguments parsed by the host, passed through the `sol:argument` import) |
+| Hosting: console output, `--config` values, program arguments bound to typed entry parameters | yes | yes (arguments parsed by the host from the module's description, passed through the `sol:argument` import; refined values checked by the module) |
 | Authored tests | `sol test` | `sol test --wasm` |
 | Build artifact | none | `sol build` writes a module; ABI in [wasm-backend.md](wasm-backend.md) |
 | Optimization | none | `-O` on `sol build`, `sol run --wasm` and `sol test --wasm` runs Binaryen's optimizer; same behavior |

@@ -114,6 +114,11 @@ typedef enum {
     SOL_WASM_UNIT_OPERATION,
     /* A function used as a value: (unused, parameters..., call span) -> result. */
     SOL_WASM_UNIT_VALUE,
+    /*
+     * The predicate check of a refined definition, whose id stands in the
+     * instance's `callable`: (representation) -> representation.
+     */
+    SOL_WASM_UNIT_REFINEMENT,
 } SolWasmUnitKind;
 
 /* The unit of emission: one callable with a concrete type-argument list. */
@@ -133,6 +138,14 @@ typedef struct {
     size_t address;
     size_t length;
 } SolWasmStaticText;
+
+/* A capability operation the module imports from the host, or the entry
+   point's arguments (SOL_WASM_IMPORT_ARGUMENT, operation SOL_IR_NONE). */
+typedef struct {
+    SolIrCallableId operation;
+    /* "<Capability>.<operation>", owned. */
+    char *name;
+} SolWasmImport;
 
 typedef struct {
     const SolIr *ir;
@@ -437,5 +450,7 @@ void sol_wasm_types_free(SolWasmEmitter *emitter);
 SolWasmExpr sol_wasm_lower_function(SolWasmFunction *function);
 SolWasmExpr sol_wasm_lower_operation(SolWasmFunction *function);
 SolWasmExpr sol_wasm_lower_function_value(SolWasmFunction *function);
+SolWasmExpr sol_wasm_lower_refinement(SolWasmFunction *function,
+    SolIrDefinitionId definition);
 
 #endif

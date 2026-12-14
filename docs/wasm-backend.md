@@ -476,16 +476,16 @@ of range, an absent map key, a failed
 entry call:
 
 1. the module stores the failure in exported mutable globals —
-   `sol_failure_code` (`i32`, the numeric value of the corresponding
-   `SolInterpreterCode`), `sol_failure_span_start` and `sol_failure_span_end`
-   (`i32`, byte offsets in the aggregated package source) and
-   `sol_failure_message` (`i64`, a `Text` pointer or `0`);
+   `sol_failure_code` (`i32`, one of the codes in Module interface),
+   `sol_failure_span_start` and `sol_failure_span_end` (`i32`, byte offsets
+   in the aggregated package source) and `sol_failure_message` (`i64`, a
+   `Text` pointer or `0`);
 2. it executes `unreachable`.
 
 The host sees a trap, reads the globals, and reports the failure with the whole
-message. The instance stays usable: the next entry call resets the heap and the
-failure globals.
-`sol run --wasm` renders the failure through the same code as `sol run`, so the
+message, located through the module's description. The instance stays usable:
+the next entry call resets the heap and the failure globals. `sol run`
+renders the failure through the same code for both back ends, so the
 message, location and exit status are identical.
 
 Every failure message, including the fixed ones the interpreter words itself,
@@ -515,19 +515,9 @@ A capability operation invoked on a host-provided capability becomes an import
 in module `sol`, named `<Capability>.<operation>`, taking the capability handle
 followed by the operation's arguments and returning its result, all as `i64`
 in the representation above. Only operations that are actually reachable are
-imported, so a pure program has no imports.
-
-The entry point is exported under its Sol name (for example `launch`). The
-export takes one `i64` per capability parameter, its handle, in parameter
-order, and boxes each into a capability value `[definition][handle]`. Data parameters are not export parameters: after the heap reset, the
-exported wrapper gets each one by calling the import `sol:argument` with the
-parameter's position (counting every parameter from 0), which returns the value
-in the representation above, built in the module's heap through `sol_alloc`.
-`sol run --wasm` serves this import with the values it read from the program
-arguments, exactly as for the interpreter. How an embedding host builds
-structured inputs (records, lists, maps) for `sol:argument` is out of scope
-for v0.1: the representation above is the only contract, and there is no
-helper for it.
+imported, so a pure program has no imports. The host supplies the prelude's
+`Console` and `Configuration` and nothing else, so a built module's imports
+are among the three listed in Module interface.
 
 Each capability operation that is called gets one dispatch function, which
 does what the interpreter's `run_operation` does. An operation with a body
@@ -544,12 +534,187 @@ A host function reports failure by trapping. Before calling an import the
 dispatch function stores the call's span in the failure span globals, so the
 host only supplies the code and message.
 
-`sol run --wasm` supplies the same host profile as the interpreter:
-`Console.write` and `Configuration.read`, and the program arguments through
-`sol:argument`. The imports are served by the very callbacks, grants and
-argument values `sol run` registers for the interpreter, after the
-interpreter's own admission check, so both back ends accept and reject the
-same entry points and arguments.
+`sol run --wasm` builds the module `sol build` would write, in memory, and
+runs it exactly as `sol run module.wasm` runs a built one: through the
+module's description, without the compiler's view of the program. It serves
+`Console.write` and `Configuration.read` with the callbacks `sol run` gives
+the interpreter, and `sol:argument` with the values it read from the program
+arguments, by the description's types, with the reader the interpreter uses
+(`src/entry_arguments.c`); the refined values among them are checked by the
+module (see Arguments). Both back ends therefore accept and reject the same
+arguments with the same messages.
+
+## Module interface
+
+This is the stable interface of a module `sol build` writes: everything a host
+must provide and may rely on. It is version 1, the version recorded in the
+description below; a change a host could observe changes that number. `sol
+run module.wasm` is one host of it, and needs neither the program's source nor
+the compiler's front end. A JavaScript host can implement it with the standard
+`WebAssembly` API and no WASI: the module uses WebAssembly 1.0 with exported
+mutable globals, and every value at the boundary is an `i64`, which
+JavaScript sees as a `BigInt` (the BigInt integration, in Node.js 16 and
+later and in current browsers).
+
+### Exports
+
+| Export | Kind | Meaning |
+| --- | --- | --- |
+| `<entry>` | function `(i64…) -> i64` | the `@entry` function, under its Sol name (the description's `entry`) |
+| `memory` | memory | the module's linear memory |
+| `sol_alloc` | function `(size: i64) -> i64` | allocates `size` bytes, 8-aligned, on the module's heap and returns their address |
+| `sol_failure_code` | mutable `i32` global | `0`, or the code of the failure that ended the call |
+| `sol_failure_span_start`, `sol_failure_span_end` | mutable `i32` globals | where the failure happened: byte offsets in the program's aggregated source |
+| `sol_failure_message` | mutable `i64` global | the address of the failure's message, a `Text`, or `0` |
+| `sol_call_depth_limit` | mutable `i64` global | the call-depth limit; `sol build` sets it to `sol run`'s default, and a host may change it before a call |
+| `check:<n>` | function `(value: i64) -> i64` | the predicate check of one refined type (see Arguments); each is named in the description |
+
+### Imports
+
+Every import is in module `sol`, and a module imports only those its entry
+point can reach:
+
+| Import | Signature | Meaning |
+| --- | --- | --- |
+| `sol:argument` | `(position: i64) -> i64` | the value of the entry's data parameter at `position` (counting every parameter from 0) |
+| `Console.write` | `(console: i64, text: i64) -> i64` | writes the `Text`'s bytes to standard output and returns `0` |
+| `Configuration.read` | `(configuration: i64, key: i64) -> i64` | the value configured for the `Text` key, as an `Option<Text>`: an object `[0]` for none or `[1][text]` for some, built with `sol_alloc` |
+
+`sol build` refuses an entry point that takes any capability other than the
+prelude's `Console` and `Configuration`.
+
+### Calling the entry
+
+The entry export takes one `i64` per capability parameter, in parameter order:
+a handle the host chooses for that capability, which the module passes back
+unchanged as the first argument of every import that operates on it (`sol
+run` uses the parameter's position, counted from 1). Every other parameter is
+a data parameter: once the call has reset the heap, the module asks for each,
+in parameter order, through `sol:argument`, and the host returns the value in
+the representation of Values, built in the module's memory with `sol_alloc`.
+Text is UTF-8 and is not validated.
+
+Each call to the entry starts from a reset heap, call depth and failure state,
+so an instance can be called again; nothing allocated before the call
+survives it. The entry returns `0` for an entry declared `-> ()`, and the
+returned value for `-> Int64`. A host that runs the module as a program exits
+with that value; `sol run` reports `SOL-RUN-002` instead when it is outside 0
+through 255.
+
+### Arguments
+
+A value of a refined type must satisfy the type's predicate. A host that
+builds argument values checks each refined value it builds, in the order it
+builds them and before it calls the entry: it places the representation (the
+value written inside `Name(…)`) in memory with `sol_alloc` and calls the
+type's `check:<n>` export with its address or value. The check returns its
+argument when the predicate holds; otherwise it fails like any call, with code
+20 when the predicate does not hold and with the predicate's own failure when
+evaluating it failed. A check resets the call depth and failure state but not
+the heap; the entry call that follows does. A generic refined type has no
+check, and an argument of one cannot be given.
+
+`sol run` reads the program arguments as values written the way Sol writes
+them (`Point { x = 1, y = 2 }`, `Shape.circle(2)`, `[1, 2]`, `["a": 1]`,
+`Count(3)`; a `Text` parameter takes the argument as it is), guided by the
+description's types, and words its messages with the types' written names.
+
+### Failures
+
+A call that does not return ends in a trap, and the failure globals say why:
+
+- `sol_failure_code` is not `0`: the module reported a failure, at the span in
+  the span globals, with the message `sol_failure_message` points to.
+- `sol_failure_code` is `0` and an import failed (in JavaScript, threw): the
+  module stored the span of the call before calling the import, and the host
+  reports its own failure at that span. `sol run` uses the codes 5, 6 and 13
+  below for such failures.
+- Otherwise the engine stopped the call (for example on exhausted fuel or
+  stack), which is not a Sol failure; `sol run` reports running out of fuel as
+  the step limit, at the entry.
+
+| Code | Name | Raised by |
+| --- | --- | --- |
+| 4 | `SOL-RUNTIME-TYPE-INVARIANT` | host: a host operation's result has the wrong type |
+| 5 | `SOL-RUNTIME-UNBOUND-OPERATION` | host: an operation on a handle it did not give for that capability |
+| 6 | `SOL-RUNTIME-HOST-ERROR` | host: a host operation failed |
+| 7 | `SOL-RUNTIME-INTEGER-OVERFLOW` | module |
+| 8 | `SOL-RUNTIME-DIVISION-BY-ZERO` | module |
+| 9 | `SOL-RUNTIME-STEP-LIMIT` | host: its step budget (engine fuel) ran out |
+| 10 | `SOL-RUNTIME-CALL-DEPTH-LIMIT` | module |
+| 11 | `SOL-RUNTIME-VALUE-LIMIT` | module: memory exhausted; host: a value does not fit |
+| 13 | `SOL-RUNTIME-HOST-CALL-LIMIT` | host: its budget of host calls ran out |
+| 14 | `SOL-RUNTIME-NO-MATCH` | module |
+| 15 | `SOL-RUNTIME-PANIC` | module |
+| 16 | `SOL-RUNTIME-REACHED-UNREACHABLE` | module |
+| 17 | `SOL-RUNTIME-REQUIRE-FALLBACK-RETURNED` | module |
+| 18 | `SOL-RUNTIME-REQUIRE-VIOLATION` | module |
+| 19 | `SOL-RUNTIME-ENSURE-VIOLATION` | module |
+| 20 | `SOL-RUNTIME-REFINEMENT-VIOLATION` | module |
+| 21 | `SOL-RUNTIME-INTERNAL` | host: an invalid value crossed the boundary |
+| 22 | `SOL-RUNTIME-FAILS-VIOLATION` | module |
+| 23 | `SOL-RUNTIME-UNHANDLED-FAILURE` | module: a `fail` reached the entry |
+| 24 | `SOL-RUNTIME-INDEX-OUT-OF-RANGE` | module |
+| 25 | `SOL-RUNTIME-KEY-NOT-FOUND` | module |
+| 26 | `SOL-RUNTIME-INVARIANT-VIOLATION` | module |
+| 27 | `SOL-RUNTIME-DECREASES-VIOLATION` | module |
+
+`sol run` prints a failure as `sol: runtime error [<name>]
+<file>:<line>:<column>: <message>` and exits with status 1.
+
+### Description
+
+The module carries, in a custom section named `sol`, the description of its
+program (`src/program_description.c`): what a host needs besides the code,
+and nothing of the program's source. Numbers are unsigned LEB128, as in the
+WebAssembly binary format; a text is a number, its length in bytes, followed by
+that many bytes of UTF-8.
+
+```text
+description := version program:text entry:text entry_offset result frame_bytes
+               list(parameter) list(type) list(file) source_length list(line)
+parameter   := name:text type
+type        := kind written:text name:text members [checker:text]
+members     := list(variant)                    when kind is enum (8)
+             | list(member)                     otherwise
+member      := name:text type
+variant     := name:text list(member)
+file        := path:text start end
+list(x)     := count x…
+```
+
+- `version` is 1. `program` is the path the program was built from, used in
+  messages that name the program. `entry` is the entry point's name and
+  export; `entry_offset` is the source offset of its declaration, where a
+  failure without a location of its own is reported. `result` is 0 for
+  `-> ()` and 1 for `-> Int64`. `frame_bytes` is an upper bound on the engine
+  stack one level of call depth uses, for a host that sizes its stack (`sol
+  run` runs the module on a thread with `frame_bytes` × (limit + 8) bytes
+  plus headroom).
+- A parameter's or member's `type` is an index into the type table. `kind`
+  is 0 `Int64`, 1 `Bool`, 2 `Text`, 3 `()`, 4 tuple (members: the elements),
+  5 `List<T>` (member: the element), 6 `Map<K, V>` (members: key and value),
+  7 record (members: the fields, named, in declaration order), 8 enum
+  (variants in declaration order; a value's tag is the variant's position), 9
+  distinct type (member: the representation), 10 refined type (member: the
+  representation; then `checker`, the name of its check export, empty for a
+  generic type), 11 capability, 12 any other named type, 13 a function type.
+  `written` is the type as source writes it (`Map<Text, Int64>`); `name` is a
+  named type's own name, without type arguments, and empty otherwise. A
+  parameter of kind 11 is a capability parameter (`Console` or
+  `Configuration`); every other parameter is a data parameter.
+- `file` is one source file of the program: its path and the bytes
+  `[start, end]` it occupies in the aggregated source. `source_length` is the
+  length of that source. Each `line` is the distance from the previous line's
+  start (the first from 0) to the start of a line that follows a line break
+  (LF, CR or CRLF).
+
+A source offset is located as `sol run` locates it: the file is the first
+whose `[start, end]` contains it (otherwise `program`, from 0); the line is
+one more than the number of line starts after the file's start and at or
+before the offset; the column is one more than the offset's distance from the
+last of those line starts (or from the file's start). JSON output reports the
+offset from the file's start.
 
 ## Optimization
 
@@ -592,19 +757,13 @@ under both modes.
 ## Commands
 
 - `sol build [-O] <file.sol|package-directory> -o <out.wasm>` writes the
-  module, followed by a custom section named `sol`: the build identity of
-  the compiler (a SHA-256 over its sources, generated by
-  `cmake/SolBuildId.cmake`), the module's imports and stack frame size, and
-  the program's source files.
-- `sol run <out.wasm> …` runs such a module: it compiles the program's front
-  end again from the section (no Wasm is emitted, so Binaryen is not
-  loaded) for the IR the host needs to convert values and locate failures,
-  and runs the module's bytes as built. A module from another build of
-  `sol` is refused, since its layout and import numbering follow the
-  compiler's sources.
-- `sol run --wasm [-O] …` compiles in memory and executes with the built-in
-  host; it accepts the same arguments as `sol run`. A construct the backend
-  does not support yet is a compile-time `SOL-WASM-001` diagnostic.
+  module, followed by its description (see Module interface).
+- `sol run <out.wasm> …` runs such a module from its description alone: no
+  source, no front end and no Binaryen. A module whose description has
+  another version is refused.
+- `sol run --wasm [-O] …` builds the same module in memory and runs it the
+  same way; it accepts the same arguments as `sol run`. A construct the
+  backend does not support yet is a compile-time `SOL-WASM-001` diagnostic.
 - `sol test --wasm [-O] …` runs authored tests through the backend: one module
   exports every test (as `test:<callable id>`, since labels are free text),
   is compiled and instantiated once, and each test is called in turn on that

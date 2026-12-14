@@ -31,19 +31,12 @@
  * host returns the argument's value, allocated through sol_alloc.
  */
 #define SOL_WASM_IMPORT_ARGUMENT "sol:argument"
+/* The host's capability operations: `<Capability>.<operation>`. */
+#define SOL_WASM_IMPORT_CONSOLE_WRITE "Console.write"
+#define SOL_WASM_IMPORT_CONFIGURATION_READ "Configuration.read"
 
 #define SOL_WASM_UNSUPPORTED_CODE "SOL-WASM-001"
 #define SOL_WASM_INTERNAL_CODE "SOL-WASM-002"
-
-/* A capability operation the module imports from the host, or the entry
-   point's arguments (SOL_WASM_IMPORT_ARGUMENT, operation SOL_IR_NONE). */
-typedef struct {
-    SolIrCallableId operation;
-    /* "<Capability>.<operation>", owned by the module. */
-    char *name;
-    /* The capability handle followed by the operation's operands. */
-    size_t parameter_count;
-} SolWasmImport;
 
 typedef struct {
     uint8_t *bytes;
@@ -51,8 +44,6 @@ typedef struct {
     /* Export name of each requested entry, in request order; owned. */
     char **exports;
     size_t export_count;
-    SolWasmImport *imports;
-    size_t import_count;
     /*
      * Upper bound, in bytes, on the engine stack one level of Sol call depth
      * can use. A host sizes its Wasm stack from this and the depth limit so
@@ -69,6 +60,13 @@ typedef struct {
      */
     const SolIrCallableId *entries;
     size_t entry_count;
+    /*
+     * Refined definitions (not generic) whose predicate the module exports a
+     * check of, as "check:<definition id>": (value) -> value, given the
+     * representation; it fails as constructing the refined value would.
+     */
+    const SolIrDefinitionId *checks;
+    size_t check_count;
     /* Initial call-depth limit; same meaning as SolInterpreterLimits.call_depth. */
     size_t call_depth_limit;
     /* Linear-memory ceiling in 64 KiB pages; 0 selects the default. */

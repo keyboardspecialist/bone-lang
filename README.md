@@ -149,7 +149,7 @@ With the Wasm backend enabled (here in `build-wasm`):
 
 ```sh
 ./build-wasm/sol build examples/game_of_life -o life.wasm   # write a Wasm module
-./build-wasm/sol run life.wasm                              # run the module as built
+./build-wasm/sol run life.wasm                              # run the module as built (it carries no source)
 ./build-wasm/sol run --wasm examples/game_of_life           # compile and run it
 ./build-wasm/sol run --wasm -O examples/game_of_life        # the same, optimized by Binaryen
 ./build-wasm/sol test --wasm examples/expense_policy        # authored tests in Wasm
@@ -201,7 +201,7 @@ ran, not for all executions; static proof is not planned.
 | [docs/failure.md](docs/failure.md) | Failure as an effect and the prelude `Option`, as implemented, with the settled rules and diagnostics |
 | [docs/data-layer.md](docs/data-layer.md) | Text operations, `List`, `Map`, `for`, quantifiers, `.value`, refined `fails` and copyable function values, as implemented, with the settled rules |
 | [docs/merging.md](docs/merging.md) | Declaration-level merging with `sol merge` and `sol merge-file` |
-| [docs/wasm-backend.md](docs/wasm-backend.md) | Design and ABI of the Wasm backend |
+| [docs/wasm-backend.md](docs/wasm-backend.md) | Design of the Wasm backend and the stable interface of built modules |
 | [docs/wasm-toolchain.md](docs/wasm-toolchain.md) | Binaryen and Wasmtime setup |
 | [docs/feature-status.md](docs/feature-status.md) | Feature support in the interpreter and the Wasm backend |
 | [tests/README.md](tests/README.md) | Running and writing tests |
