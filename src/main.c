@@ -33,7 +33,7 @@ static void sol_print_usage(FILE *stream) {
         "       sol contracts [--all] [--stats] [--targets] [--evidence] [--diagnostic-format=human|json] <file.sol|package-directory>\n"
         "       sol diff [--source|--no-source] [--no-behavior] <old-file.sol|old-package> <new-file.sol|new-package>\n"
         "       sol show <file.sol|package-directory> <target>\n"
-        "       sol patch [--dry-run] <file.sol|package-directory> <patch-file|->\n"
+        "       sol patch [--dry-run] [--no-behavior] <file.sol|package-directory> <patch-file|->\n"
         "       sol merge [--dry-run] <base> <ours> <theirs> -o <output-directory>\n"
         "       sol merge-file <base.sol> <ours.sol> <theirs.sol> [<path-label>]\n"
         "       sol test [--wasm [-O]] [--diagnostic-format=human|json] [--max-steps=N] [--max-depth=N] <file.sol|package-directory>\n"
@@ -1422,7 +1422,8 @@ static int sol_show_command(const char *path, const char *target) {
     return outcome == SOL_SHOW_PRINTED ? 0 : 1;
 }
 
-static int sol_patch_command(const char *path, const char *patch_path, bool dry_run) {
+static int sol_patch_command(const char *path, const char *patch_path, bool dry_run,
+    bool check_behavior) {
     struct stat operand_status;
     if (lstat(path, &operand_status) == 0 && S_ISLNK(operand_status.st_mode)) {
         fprintf(stderr, "sol: refusing to patch symbolic link '%s'\n", path);
@@ -1457,7 +1458,7 @@ static int sol_patch_command(const char *path, const char *patch_path, bool dry_
         goto done;
     }
     SolPatchStatus status = sol_patch_apply(&package, patch, patch_length,
-        from_stdin ? "<stdin>" : patch_path, dry_run, &patched, stderr);
+        from_stdin ? "<stdin>" : patch_path, dry_run, check_behavior, &patched, stderr);
     if (status != SOL_PATCH_APPLIED) {
         result = status == SOL_PATCH_SYNTAX_ERROR ? 2 : 1;
         goto done;
@@ -1726,15 +1727,21 @@ static int sol_main(int argc, char **argv) {
     }
 
     if (strcmp(argv[1], "patch") == 0) {
-        bool dry_run = argc > 2 && strcmp(argv[2], "--dry-run") == 0;
-        int operand = dry_run ? 3 : 2;
+        bool dry_run = false;
+        bool check_behavior = true;
+        int operand = 2;
+        for (; operand < argc; ++operand) {
+            if (strcmp(argv[operand], "--dry-run") == 0) dry_run = true;
+            else if (strcmp(argv[operand], "--no-behavior") == 0) check_behavior = false;
+            else break;
+        }
         if (argc != operand + 2 || argv[operand][0] == '-'
             || (argv[operand + 1][0] == '-' && argv[operand + 1][1] != '\0')) {
-            fputs("sol: patch accepts [--dry-run], one source file or package directory, "
-                "and one patch file or '-'\n", stderr);
+            fputs("sol: patch accepts [--dry-run], [--no-behavior], one source file or package "
+                "directory, and one patch file or '-'\n", stderr);
             return 2;
         }
-        return sol_patch_command(argv[operand], argv[operand + 1], dry_run);
+        return sol_patch_command(argv[operand], argv[operand + 1], dry_run, check_behavior);
     }
 
     if (strcmp(argv[1], "merge") == 0) return sol_merge_command(argc, argv);

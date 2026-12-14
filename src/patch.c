@@ -938,6 +938,7 @@ SolPatchStatus sol_patch_apply(
     size_t patch_length,
     const char *patch_name,
     bool dry_run,
+    bool check_behavior,
     SolPatchResult *result,
     FILE *errors
 ) {
@@ -958,6 +959,7 @@ SolPatchStatus sol_patch_apply(
     char **changed = NULL;
     size_t file_count = package->file_count;
     SolText out = {0};
+    SolContractDiffOptions report = {.source = SOL_DIFF_SOURCE_NONE};
 
     SolPatchSyntax syntax = {.name = patch_name, .errors = &messages};
     if (!sol_patch_parse(patch, patch_length, &syntax, &operations)) {
@@ -1068,7 +1070,16 @@ SolPatchStatus sol_patch_apply(
             package->files[index].path);
     }
     sol_text_append_string(&out, "\n");
-    if (!sol_contract_diff_render(&out, &old_index, &new_index, NULL) || !sol_text_finish(&out)) {
+    if (check_behavior) {
+        report.behavior = sol_behavior_open(sol_compilation_program(old_session),
+            sol_compilation_program(new_session));
+        if (report.behavior == NULL) {
+            status = SOL_PATCH_NO_MEMORY;
+            goto finish;
+        }
+    }
+    if (!sol_contract_diff_render(&out, &old_index, &new_index, &report)
+        || !sol_text_finish(&out)) {
         status = SOL_PATCH_NO_MEMORY;
         goto finish;
     }
@@ -1084,6 +1095,7 @@ finish:
     if (status == SOL_PATCH_NO_MEMORY) fputs("sol: out of memory while applying the patch\n", errors);
     sol_text_free(&messages);
     sol_text_free(&out);
+    sol_behavior_close(report.behavior);
     if (changed != NULL) {
         for (size_t index = 0; index < file_count; ++index) free(changed[index]);
     }

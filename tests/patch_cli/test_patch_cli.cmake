@@ -99,7 +99,7 @@ function(make_patch name)
     configure_file("${FIXTURE_DIR}/patches/${name}.patch" "${WORK_DIR}/${name}.patch" @ONLY)
 endfunction()
 foreach(patch append in after after_in remove multi stale unknown failing identity
-    stable_identity duplicate)
+    stable_identity duplicate broken_ensures)
     make_patch(${patch})
 endforeach()
 
@@ -153,7 +153,17 @@ string(REPLACE "ensures { result >= 0 }" "ensures {\n    result >= 0\n    result
     shown "${show_output}")
 file(WRITE "${WORK_DIR}/round_trip.patch"
     "sol-patch 1\n\nreplace shop.catalog::price_of\nbase fp:${PRICE_OF_FP}\n<<<\n${shown}>>>\n")
-run_sol(round_trip patch "${package}" "${WORK_DIR}/round_trip.patch")
+# By default the report also runs the replaced function: a postcondition its
+# body keeps is honored, and the function behaves as before.
+run_sol(round_trip_behavior patch --dry-run "${package}" "${WORK_DIR}/round_trip.patch")
+expect_success(round_trip_behavior)
+if(NOT round_trip_behavior_output MATCHES "\n    ensures added:       result == item.price\n    contract:            [^\n]*\n    contract honored:    on [0-9]+ inputs \\(1 from the tests\\)\n    behavior:            same on [0-9]+ inputs"
+    OR NOT round_trip_behavior_output MATCHES "\n  honored:         1 function honors its contract on test and generated inputs, 0 break one, 0 not checked\n  behavior:        0 functions differ, ")
+    message(FATAL_ERROR "round trip behavior report: ${round_trip_behavior_output}")
+endif()
+expect_fixture_bytes(round_trip_behavior "${package}")
+# --no-behavior leaves the runs out: the report is the contract delta alone.
+run_sol(round_trip patch --no-behavior "${package}" "${WORK_DIR}/round_trip.patch")
 expect_success(round_trip)
 string(REPLACE "${package}" "<package>" round_trip_report "${round_trip_output}")
 file(READ "${FIXTURE_DIR}/expected/round_trip.txt" expected_round_trip)
@@ -167,6 +177,29 @@ expect_success(round_trip_check)
 run_sol(round_trip_again patch "${package}" "${WORK_DIR}/round_trip.patch")
 expect_failure(round_trip_again 1
     "stale target 'shop.catalog::price_of': the patch expects base fp:${PRICE_OF_FP}, the package has fp:[0-9a-f]+\nsol: patch rejected; nothing was written\n$")
+
+# ---- A postcondition the body does not keep -----------------------------------
+
+# The check reports the broken contract with an input; it does not reject the
+# patch.
+fresh_copy(broken_ensures)
+run_sol(broken_ensures patch "${package}" "${WORK_DIR}/broken_ensures.patch")
+expect_success(broken_ensures)
+if(NOT broken_ensures_output MATCHES "\n    ensures added:       result \\* 10 == amount\n    contract:            [^\n]*\n    contract broken:     on [0-9]+ of [0-9]+ [^\n]*inputs\n      with:              amount = [0-9]+\n      result:            stopped: ensures contract was not satisfied\n    behavior:            differs on "
+    OR NOT broken_ensures_output MATCHES "\n  honored:         0 functions honor their contracts on [^\n]*, 1 breaks one, ")
+    message(FATAL_ERROR "broken ensures report: ${broken_ensures_output}")
+endif()
+file(READ "${package}/catalog.sol" broken_text)
+if(NOT broken_text MATCHES "ensures { result \\* 10 == amount }")
+    message(FATAL_ERROR "broken ensures was not written:\n${broken_text}")
+endif()
+fresh_copy(broken_ensures_quiet)
+run_sol(broken_ensures_quiet patch --dry-run --no-behavior "${package}" "${WORK_DIR}/broken_ensures.patch")
+expect_success(broken_ensures_quiet)
+if(broken_ensures_quiet_output MATCHES "contract broken|contract honored|    behavior:"
+    OR NOT broken_ensures_quiet_output MATCHES "\n  behavior:        unknown \\(not analyzed\\)\n$")
+    message(FATAL_ERROR "--no-behavior report: ${broken_ensures_quiet_output}")
+endif()
 
 # ---- add, with and without in/after -----------------------------------------
 
@@ -218,12 +251,12 @@ endif()
 # ---- A multi-operation patch, read from stdin, and its dry run ---------------
 
 fresh_copy(dry_run)
-run_sol(dry_run patch --dry-run "${package}" "${WORK_DIR}/multi.patch")
+run_sol(dry_run patch --no-behavior --dry-run "${package}" "${WORK_DIR}/multi.patch")
 expect_success(dry_run)
 expect_fixture_bytes(dry_run "${package}")
 
 fresh_copy(multi)
-run_sol_stdin(multi "${WORK_DIR}/multi.patch" patch "${package}" -)
+run_sol_stdin(multi "${WORK_DIR}/multi.patch" patch --no-behavior "${package}" -)
 expect_success(multi)
 string(REPLACE "${package}" "<package>" multi_report "${multi_output}")
 file(READ "${FIXTURE_DIR}/expected/multi.txt" expected_multi)

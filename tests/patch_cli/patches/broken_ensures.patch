@@ -1,0 +1,14 @@
+sol-patch 1
+
+replace shop.catalog::discount
+base fp:@DISCOUNT_FP@
+<<<
+@stable("shop.discount.v1")
+public function discount(amount: Int64) -> Int64
+effects { pure }
+requires { amount >= 0 }
+ensures { result * 10 == amount }
+{
+    return amount / 10
+}
+>>>
