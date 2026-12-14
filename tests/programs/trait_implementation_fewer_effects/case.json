@@ -1,0 +1,19 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "fewer_effects",
+      "args": ["7"],
+      "status": 0,
+      "stdout": "7 7 7\n",
+      "stderr": ""
+    },
+    {
+      "name": "panic_through_bound",
+      "args": ["-1"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] trait_implementation_fewer_effects/main.sol:19:23: negative size\n"
+    }
+  ]
+}

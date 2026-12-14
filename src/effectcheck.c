@@ -4787,17 +4787,18 @@ bool sol_effect_check(
                     source, syntax->trait_methods[requirement].name,
                     syntax->trait_methods[method].name
                 )) requirement = syntax->trait_methods[requirement].next;
+                /* An implementation method may do less than the trait's
+                   method, never more: a call through a bound is charged the
+                   trait's row. */
                 if (requirement != SOL_AST_NONE) {
                     const SolEffectRow *actual = &effects->trait_methods[method];
                     const SolEffectRow *expected = &effects->trait_methods[requirement];
-                    bool equal = actual->count == expected->count;
-                    for (size_t atom = 0; equal && atom < actual->count; ++atom) {
-                        equal = sol_effect_row_contains(&checker, expected, &actual->atoms[atom]);
-                    }
-                    if (!equal) {
-                        sol_effect_error(&checker, "SOL-EFFECT-009",
-                            syntax->trait_methods[method].span,
-                            "implementation method effects must exactly match the trait requirement");
+                    for (size_t atom = 0; atom < actual->count; ++atom) {
+                        if (!sol_effect_row_contains(&checker, expected, &actual->atoms[atom])) {
+                            sol_effect_error(&checker, "SOL-EFFECT-009", actual->atoms[atom].span,
+                                "an implementation method cannot have an effect the trait's "
+                                "method does not declare");
+                        }
                     }
                 }
                 method = syntax->trait_methods[method].next;

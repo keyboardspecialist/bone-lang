@@ -3250,7 +3250,6 @@ static bool sol_ir_callable_matches_requirement(
         || method->result >= ir->type_count || requirement->result >= ir->type_count
         || method->parameters.count != requirement->parameters.count
         || method->receiver_access != requirement->receiver_access
-        || method->effects.count != requirement->effects.count
         || method->effect_parameter != requirement->effect_parameter
         || ir->locals[method->receiver].type != self_type
         || ir->types[ir->locals[requirement->receiver].type].kind != SOL_IR_TYPE_SELF
@@ -3269,12 +3268,16 @@ static bool sol_ir_callable_matches_requirement(
     }
     if (!sol_ir_type_matches_instantiation(ir, method->result, requirement->result,
         requirement->generic_parameters, (SolIrSlice){0}, self_type, 0)) return false;
+    /* An implementation method may declare fewer effects than the trait's. */
     for (size_t index = 0; index < method->effects.count; ++index) {
         const SolIrEffect *actual = &ir->effects[method->effects.offset + index];
-        const SolIrEffect *formal
-            = &ir->effects[requirement->effects.offset + index];
-        if (actual->name == NULL || formal->name == NULL
-            || sol_ir_effect_compare(actual, formal) != 0) return false;
+        bool declared = false;
+        for (size_t formal = 0; !declared && formal < requirement->effects.count; ++formal) {
+            const SolIrEffect *effect = &ir->effects[requirement->effects.offset + formal];
+            declared = actual->name != NULL && effect->name != NULL
+                && sol_ir_effect_compare(actual, effect) == 0;
+        }
+        if (!declared) return false;
     }
     return true;
 }

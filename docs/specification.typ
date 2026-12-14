@@ -723,6 +723,8 @@ public function render<T: Display>(value: T) -> Text effects { pure } {
 
 Traits are not generic, have no default methods, and each bound names one trait.
 
+An implementation method may declare fewer effects than the trait's method, never more (`SOL-EFFECT-009`). A call through a bound is charged the trait's effects, whichever implementation it reaches; a call on a value of the concrete type is charged the implementation's own effects. Capability operations follow the same rule against their interface (@interfaces).
+
 == Pattern matching <patterns>
 
 `match` tries its arms in order. Patterns are:
