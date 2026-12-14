@@ -759,7 +759,7 @@ static SolWasmExpr lower_iteration(SolWasmFunction *function,
         : load(function, slots, SOL_WASM_COLLECTION_HEADER)));
     SolWasmExprList bindings = {0};
     const SolIrPattern *pattern = &ir->patterns[expression->as.iteration.pattern];
-    if (map && pattern->kind == SOL_IR_PATTERN_TUPLE && pattern->children.count == 2) {
+    if (map) {
         /* `(key, value)` names the two parts; no tuple is built. */
         BinaryenIndex value = new_local(function);
         push(function, &step, set(function, value, load(function,
@@ -768,9 +768,6 @@ static SolWasmExpr lower_iteration(SolWasmFunction *function,
             element, loop.break_label, &step, &bindings);
         lower_pattern(function, ir->pattern_children[pattern->children.offset + 1].pattern,
             value, loop.break_label, &step, &bindings);
-    } else if (map) {
-        push(function, &step, sol_wasm_internal_error(function->emitter,
-            "the entries of a map are not named as a pair"));
     } else {
         lower_pattern(function, expression->as.iteration.pattern, element,
             loop.break_label, &step, &bindings);
@@ -1061,11 +1058,6 @@ static SolWasmExpr finish_call(SolWasmFunction *function, SolWasmExpr call,
         }
         const SolIrExpression *actual = &ir->expressions[
             ir->operands[arguments->operands.offset + index].value];
-        if (actual->kind != SOL_IR_EXPR_PLACE) {
-            push(function, &list, sol_wasm_internal_error(function->emitter,
-                "an inout argument is not a place"));
-            continue;
-        }
         push(function, &list, assign_place(function, &ir->places[actual->as.place], NULL, false,
             load(function, cell_address(function, arguments->cells[index]), 0), span));
     }
@@ -1144,10 +1136,6 @@ static SolWasmExpr lower_function_call(SolWasmFunction *function,
     const SolIrExpression *expression) {
     const SolIr *ir = function->emitter->ir;
     const SolIrCallable *callee = &ir->callables[expression->as.call.callable];
-    if (callee->generic_parameters.count != expression->as.call.type_arguments.count) {
-        return sol_wasm_internal_error(function->emitter,
-            "a generic call does not supply every type argument");
-    }
     if (callee->body == SOL_IR_NONE
         && ir->definitions[callee->owner].intrinsic == SOL_INTRINSIC_NONE) {
         return unsupported(function, expression->span, "a call to a bodyless callable");
@@ -1209,10 +1197,8 @@ static SolWasmExpr lower_method_call(SolWasmFunction *function,
     BinaryenIndex result = new_local(function);
     push(function, &list, set(function, result, call));
     check_call_failure(function, &list);
-    push(function, &list, place->kind != SOL_IR_EXPR_PLACE
-        ? sol_wasm_internal_error(function->emitter, "an inout receiver is not a place")
-        : assign_place(function, &ir->places[place->as.place], NULL, false,
-            load(function, cell_address(function, cell), 0), expression->span));
+    push(function, &list, assign_place(function, &ir->places[place->as.place], NULL, false,
+        load(function, cell_address(function, cell), 0), expression->span));
     push(function, &list, get(function, result));
     SolWasmExpr sequenced = sequence(function, &list, I64);
     return finish_call(function, sequenced, &arguments, expression->span);
@@ -1409,10 +1395,6 @@ static SolWasmExpr refined_value(SolWasmFunction *function, SolIrDefinitionId de
 static SolWasmExpr lower_distinct_constructor(SolWasmFunction *function,
     const SolIrExpression *expression) {
     const SolIr *ir = function->emitter->ir;
-    if (expression->as.call.operands.count != 1) {
-        return sol_wasm_internal_error(function->emitter,
-            "a distinct constructor does not take exactly one operand");
-    }
     SolWasmExpr value = lower_expression(function,
         ir->operands[expression->as.call.operands.offset].value);
     return refined_value(function, expression->as.call.definition, expression->type,
@@ -2077,10 +2059,6 @@ static SolWasmExpr lower_statement(SolWasmFunction *function,
             return lower_loop(function, statement);
         case SOL_IR_STATEMENT_BREAK:
         case SOL_IR_STATEMENT_CONTINUE:
-            if (function->loop == NULL) {
-                return sol_wasm_internal_error(function->emitter,
-                    "break or continue outside a loop");
-            }
             return BinaryenBreak(module,
                 statement->kind == SOL_IR_STATEMENT_BREAK
                     ? function->loop->break_label : function->loop->continue_label, NULL, NULL);
@@ -2175,24 +2153,11 @@ static SolWasmExpr lower_expression(SolWasmFunction *function, SolIrExpressionId
         case SOL_IR_EXPR_MATCH: result = lower_match(function, expression); break;
         case SOL_IR_EXPR_TRY: result = lower_try(function, expression); break;
         case SOL_IR_EXPR_BLOCK: result = lower_block(function, expression); break;
-        case SOL_IR_EXPR_RESULT:
-            result = function->contract_result == SOL_WASM_NO_LOCAL
-                ? sol_wasm_internal_error(function->emitter,
-                    "`result` used outside an ensures clause")
-                : get(function, function->contract_result);
-            break;
+        case SOL_IR_EXPR_RESULT: result = get(function, function->contract_result); break;
         case SOL_IR_EXPR_SNAPSHOT_READ:
-            result = function->snapshot_slots[expression->as.snapshot] == SOL_WASM_NO_LOCAL
-                ? sol_wasm_internal_error(function->emitter,
-                    "`old` snapshot read before it was captured")
-                : get(function, function->snapshot_slots[expression->as.snapshot]);
+            result = get(function, function->snapshot_slots[expression->as.snapshot]);
             break;
-        case SOL_IR_EXPR_REFINEMENT_SELF:
-            result = function->refinement_self == SOL_WASM_NO_LOCAL
-                ? sol_wasm_internal_error(function->emitter,
-                    "`self` used outside a refinement predicate")
-                : get(function, function->refinement_self);
-            break;
+        case SOL_IR_EXPR_REFINEMENT_SELF: result = get(function, function->refinement_self); break;
         case SOL_IR_EXPR_DEFINITION: result = lower_definition(function, expression); break;
         case SOL_IR_EXPR_BOUND_OPERATION:
             result = lower_bound_operation(function, expression);
@@ -2330,11 +2295,6 @@ static void lower_failure_conditions(SolWasmFunction *function, SolWasmExprList 
         if (obligation->kind != SOL_CONTRACT_FAILS) continue;
         described = true;
         if (obligation->error != SOL_IR_NONE) continue;
-        if (obligation->pattern >= ir->pattern_count) {
-            push(function, list, sol_wasm_internal_error(function->emitter,
-                "a fails line has neither an error nor a pattern"));
-            continue;
-        }
         if (matched == SOL_WASM_NO_LOCAL) {
             matched = new_local(function);
             subject = new_local(function);

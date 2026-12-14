@@ -1319,7 +1319,6 @@ static void frame_release(Interpreter *interpreter, Frame *frame) {
     }
     free_values(frame->contract_snapshots,
         interpreter->request->ir->snapshot_count);
-    free(frame->contract_snapshot_bound);
     free(frame->locals);
     free(frame->bound);
     free(frame->registered);
@@ -1397,10 +1396,7 @@ static bool contract_frame_init(Interpreter *interpreter, Frame *contract,
     if (ir->snapshot_count != 0) {
         contract->contract_snapshots = calloc(ir->snapshot_count,
             sizeof(*contract->contract_snapshots));
-        contract->contract_snapshot_bound = calloc(ir->snapshot_count,
-            sizeof(*contract->contract_snapshot_bound));
-        if (contract->contract_snapshots == NULL
-            || contract->contract_snapshot_bound == NULL) {
+        if (contract->contract_snapshots == NULL) {
             sol_interpreter_fail(interpreter, SOL_INTERPRETER_INTERNAL_INVARIANT, span,
                 "contract snapshot allocation failed");
             frame_release(interpreter, contract);
@@ -1419,7 +1415,6 @@ static bool contract_frame_init(Interpreter *interpreter, Frame *contract,
 static bool evaluate_predicate(Interpreter *interpreter, Frame *contract,
     const SolIrObligation *obligation, const SolInterpreterValue *result,
     bool *satisfied) {
-    const SolIr *ir = interpreter->request->ir;
     Frame *saved = interpreter->frame;
     contract->contract_obligation = obligation;
     contract->contract_result = result;
@@ -1429,14 +1424,6 @@ static bool evaluate_predicate(Interpreter *interpreter, Frame *contract,
     contract->contract_obligation = NULL;
     contract->contract_result = NULL;
     if (predicate.kind == FLOW_ERROR) return false;
-    if (predicate.kind != FLOW_VALUE
-        || predicate.value.kind != SOL_INTERPRETER_VALUE_BOOL) {
-        sol_interpreter_value_free(&predicate.value);
-        sol_interpreter_fail(interpreter, SOL_INTERPRETER_INVALID_IR,
-            ir->expressions[obligation->predicate].span,
-            "contract predicate did not produce Bool");
-        return false;
-    }
     *satisfied = predicate.value.as.boolean;
     sol_interpreter_value_free(&predicate.value);
     return true;
@@ -1460,13 +1447,6 @@ static bool check_recursion_measure(Interpreter *interpreter, Frame *contract,
     interpreter->frame = saved;
     contract->contract_obligation = NULL;
     if (value.kind == FLOW_ERROR) return false;
-    if (value.kind != FLOW_VALUE || value.value.kind != SOL_INTERPRETER_VALUE_INT64) {
-        sol_interpreter_value_free(&value.value);
-        sol_interpreter_fail(interpreter, SOL_INTERPRETER_INVALID_IR,
-            ir->expressions[obligation->predicate].span,
-            "decreases measure did not produce Int64");
-        return false;
-    }
     *measure = value.value.as.integer;
     if (caller_cycle == 0 || caller_cycle != ir->callables[callable_id].cycle) return true;
     if (caller_measure < 0) {
@@ -1521,7 +1501,6 @@ static bool capture_contract_snapshots(Interpreter *interpreter, Frame *contract
                 return false;
             }
             contract->contract_snapshots[index] = value.value;
-            contract->contract_snapshot_bound[index] = true;
         }
     }
     interpreter->frame = saved;
@@ -1559,13 +1538,6 @@ static bool evaluate_guards(Interpreter *interpreter, Frame *contract,
         interpreter->frame = saved;
         contract->contract_obligation = NULL;
         if (error.kind == FLOW_ERROR) return false;
-        if (error.kind != FLOW_VALUE) {
-            sol_interpreter_value_free(&error.value);
-            sol_interpreter_fail(interpreter, SOL_INTERPRETER_INVALID_IR,
-                ir->expressions[obligation->error].span,
-                "the error of a fails line did not produce a value");
-            return false;
-        }
         error.kind = FLOW_FAIL;
         error.error_type = ir->expressions[obligation->error].type;
         error.fail_span = obligation->span;
@@ -1687,23 +1659,14 @@ static bool check_refinement(Interpreter *interpreter,
     Frame *saved = interpreter->frame;
     interpreter->frame = &refinement;
     bool satisfied = true;
-    size_t predicates = 0;
     for (size_t index = 0; satisfied && index < ir->obligation_count; ++index) {
         const SolIrObligation *obligation = &ir->obligations[index];
         if (obligation->owner_kind != SOL_CONTRACT_OWNER_TYPE
             || obligation->owner != definition_id) continue;
-        ++predicates;
         refinement.contract_obligation = obligation;
         Flow predicate = evaluate(interpreter, obligation->predicate);
         refinement.contract_obligation = NULL;
         if (predicate.kind == FLOW_ERROR) {
-            satisfied = false;
-        } else if (predicate.kind != FLOW_VALUE
-            || predicate.value.kind != SOL_INTERPRETER_VALUE_BOOL) {
-            sol_interpreter_value_free(&predicate.value);
-            sol_interpreter_fail(interpreter, SOL_INTERPRETER_INVALID_IR,
-                ir->expressions[obligation->predicate].span,
-                "refinement predicate did not produce Bool");
             satisfied = false;
         } else {
             satisfied = predicate.value.as.boolean;
@@ -1719,11 +1682,6 @@ static bool check_refinement(Interpreter *interpreter,
                     error.failed_call = NULL;
                     *failure = error;
                     *failed = true;
-                } else {
-                    sol_interpreter_value_free(&error.value);
-                    sol_interpreter_fail(interpreter, SOL_INTERPRETER_INVALID_IR,
-                        ir->expressions[obligation->error].span,
-                        "the error of a refined type did not produce a value");
                 }
             } else if (!satisfied) {
                 sol_interpreter_fail(interpreter, SOL_INTERPRETER_REFINEMENT_VIOLATION,
@@ -1731,11 +1689,6 @@ static bool check_refinement(Interpreter *interpreter,
                     "refined type predicate was not satisfied");
             }
         }
-    }
-    if (satisfied && predicates != 1) {
-        sol_interpreter_fail(interpreter, SOL_INTERPRETER_INVALID_IR, span,
-            "refined type does not own exactly one runtime predicate");
-        satisfied = false;
     }
     interpreter->frame = saved;
     frame_release(interpreter, &refinement);
@@ -2096,11 +2049,6 @@ static Flow invoke_intrinsic(Interpreter *interpreter, const SolIrCallable *call
     SolInterpreterValue arguments[4];
     size_t count = callable->parameters.count;
     Flow output = flow_new(FLOW_ERROR);
-    if (count > sizeof(arguments) / sizeof(arguments[0])) {
-        sol_interpreter_fail(interpreter, SOL_INTERPRETER_INVALID_IR, span,
-            "intrinsic '%s' has too many parameters", callable->name);
-        return output;
-    }
     for (size_t index = 0; index < count; ++index) {
         arguments[index] = frame->locals[ir->roots[callable->parameters.offset + index]];
     }
@@ -2758,15 +2706,9 @@ static Flow evaluate_arms(Interpreter *interpreter, SolIrSlice arms,
  * negative measure.
  */
 static bool loop_value(Interpreter *interpreter, const SolIrLoopObligation *obligation,
-    SolInterpreterValueKind kind, SolInterpreterValue *value) {
+    SolInterpreterValue *value) {
     Flow flow = evaluate(interpreter, obligation->expression);
     if (flow.kind == FLOW_ERROR) return false;
-    if (flow.kind != FLOW_VALUE || flow.value.kind != kind) {
-        sol_interpreter_value_free(&flow.value);
-        sol_interpreter_fail(interpreter, SOL_INTERPRETER_INVALID_IR, obligation->span,
-            "a loop clause did not produce a value of its type");
-        return false;
-    }
     *value = flow.value;
     return true;
 }
@@ -2778,7 +2720,7 @@ static bool loop_invariants_hold(Interpreter *interpreter, const SolIrStatement 
             = &ir->loop_obligations[loop->loop_obligations.offset + index];
         if (obligation->kind != SOL_LOOP_OBLIGATION_INVARIANT_ENTRY) continue;
         SolInterpreterValue value;
-        if (!loop_value(interpreter, obligation, SOL_INTERPRETER_VALUE_BOOL, &value)) {
+        if (!loop_value(interpreter, obligation, &value)) {
             return false;
         }
         bool holds = value.as.boolean;
@@ -2801,7 +2743,7 @@ static bool loop_measure_decreases(Interpreter *interpreter, const SolIrStatemen
             = &ir->loop_obligations[loop->loop_obligations.offset + index];
         if (obligation->kind != SOL_LOOP_OBLIGATION_DECREASES_NONNEGATIVE) continue;
         SolInterpreterValue value;
-        if (!loop_value(interpreter, obligation, SOL_INTERPRETER_VALUE_INT64, &value)) {
+        if (!loop_value(interpreter, obligation, &value)) {
             return false;
         }
         int64_t measure = value.as.integer;
@@ -3183,24 +3125,7 @@ static Flow evaluate(Interpreter *interpreter, SolIrExpressionId expression_id) 
             }
         }
         case SOL_IR_EXPR_DEFINITION: {
-            SolIrDefinitionId definition = expression->as.definition;
-            if (definition >= ir->definition_count
-                || ir->definitions[definition].kind != SOL_IR_DEFINITION_FUNCTION
-                || ir->definitions[definition].callable >= ir->callable_count) {
-                sol_interpreter_fail(interpreter, SOL_INTERPRETER_TYPE_INVARIANT,
-                    expression->span, "definition is not an executable function");
-                return flow_new(FLOW_ERROR);
-            }
-            SolIrCallableId callable = ir->definitions[definition].callable;
-            if (ir->callables[callable].kind != SOL_IR_CALLABLE_FUNCTION
-                || ir->callables[callable].owner != definition
-                || ir->callables[callable].generic_parameters.count != 0
-                || ir->callables[callable].effect_parameters.count != 0) {
-                sol_interpreter_fail(interpreter, SOL_INTERPRETER_INVALID_IR,
-                    expression->span,
-                    "generic functions cannot become runtime function values");
-                return flow_new(FLOW_ERROR);
-            }
+            SolIrCallableId callable = ir->definitions[expression->as.definition].callable;
             if (!new_value(interpreter, expression->span)) return flow_new(FLOW_ERROR);
             output.value.kind = SOL_INTERPRETER_VALUE_FUNCTION;
             output.value.as.callable.callable = callable;
@@ -3384,13 +3309,8 @@ static Flow evaluate(Interpreter *interpreter, SolIrExpressionId expression_id) 
             SolIrArmId success = expression->as.try_expr.success;
             bool selected = false;
             if (call.kind == FLOW_VALUE && success != SOL_IR_NONE) {
-                Flow value = evaluate_arms(interpreter, expression->as.try_expr.arms,
+                return evaluate_arms(interpreter, expression->as.try_expr.arms,
                     &call.value, SOL_IR_NONE, success, true, &selected);
-                if (selected) return value;
-                sol_interpreter_value_free(&call.value);
-                sol_interpreter_fail(interpreter, SOL_INTERPRETER_INVALID_IR, expression->span,
-                    "the recover arm for the call's result did not take it");
-                return flow_new(FLOW_ERROR);
             }
             if (call.kind != FLOW_FAIL || expression->as.try_expr.arms.count == 0
                 || call.failed_call != &ir->expressions[expression->as.try_expr.call]) {
@@ -3402,58 +3322,25 @@ static Flow evaluate(Interpreter *interpreter, SolIrExpressionId expression_id) 
         }
         case SOL_IR_EXPR_BLOCK: return evaluate_block(interpreter, expression);
         case SOL_IR_EXPR_RESULT:
-            if (interpreter->frame == NULL
-                || interpreter->frame->contract_obligation == NULL
-                || interpreter->frame->contract_result == NULL
-                || !clone_runtime(interpreter, expression->span, &output.value,
-                    interpreter->frame->contract_result)) {
-                if (interpreter->result->diagnostic.code == SOL_INTERPRETER_OK) {
-                    sol_interpreter_fail(interpreter, SOL_INTERPRETER_INVALID_IR,
-                        expression->span, "result is unavailable in this contract");
-                }
+            if (!clone_runtime(interpreter, expression->span, &output.value,
+                    interpreter->frame->contract_result)) return flow_new(FLOW_ERROR);
+            return output;
+        case SOL_IR_EXPR_SNAPSHOT_READ:
+            if (!clone_runtime(interpreter, expression->span, &output.value,
+                    &interpreter->frame->contract_snapshots[expression->as.snapshot])) {
                 return flow_new(FLOW_ERROR);
             }
             return output;
-        case SOL_IR_EXPR_SNAPSHOT_READ: {
-            SolIrSnapshotId snapshot = expression->as.snapshot;
-            if (interpreter->frame == NULL
-                || interpreter->frame->contract_obligation == NULL
-                || snapshot >= ir->snapshot_count
-                || interpreter->frame->contract_snapshot_bound == NULL
-                || !interpreter->frame->contract_snapshot_bound[snapshot]
-                || ir->snapshots[snapshot].obligation
-                    != interpreter->frame->contract_obligation->id
-                || !clone_runtime(interpreter, expression->span, &output.value,
-                    &interpreter->frame->contract_snapshots[snapshot])) {
-                if (interpreter->result->diagnostic.code == SOL_INTERPRETER_OK) {
-                    sol_interpreter_fail(interpreter, SOL_INTERPRETER_INVALID_IR,
-                        expression->span, "old snapshot is unavailable in this contract");
-                }
-                return flow_new(FLOW_ERROR);
-            }
-            return output;
-        }
         case SOL_IR_EXPR_REFINEMENT_SELF:
-            if (interpreter->frame == NULL
-                || interpreter->frame->contract_self == NULL
-                || !clone_runtime(interpreter, expression->span, &output.value,
-                    interpreter->frame->contract_self)) {
-                if (interpreter->result->diagnostic.code == SOL_INTERPRETER_OK) {
-                    sol_interpreter_fail(interpreter, SOL_INTERPRETER_INVALID_IR,
-                        expression->span,
-                        "self is unavailable outside a refinement predicate");
-                }
-                return flow_new(FLOW_ERROR);
-            }
+            if (!clone_runtime(interpreter, expression->span, &output.value,
+                    interpreter->frame->contract_self)) return flow_new(FLOW_ERROR);
             return output;
         case SOL_IR_EXPR_COLLECTION:
             return sol_interpreter_collection(interpreter, expression);
         case SOL_IR_EXPR_ITERATION:
             return sol_interpreter_iteration(interpreter, expression);
         case SOL_IR_EXPR_COMPILE_TIME_HEAD:
-            sol_interpreter_fail(interpreter, SOL_INTERPRETER_INVALID_IR, expression->span,
-                "contract-only or compile-time expression reached an ordinary body");
-            return flow_new(FLOW_ERROR);
+            break;
     }
     sol_interpreter_fail(interpreter, SOL_INTERPRETER_INTERNAL_INVARIANT, expression->span,
         "unknown expression kind");

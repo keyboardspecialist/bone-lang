@@ -755,9 +755,6 @@ SolWasmExpr sol_wasm_lower_intrinsic(SolWasmFunction *function) {
     E e = function->emitter;
     const SolIrCallable *callable = function->callable;
     X parameters[4];
-    if (callable->parameters.count > 4) {
-        return sol_wasm_internal_error(e, "an intrinsic has too many parameters");
-    }
     for (size_t index = 0; index < callable->parameters.count; ++index) {
         parameters[index] = local(e, function->first_parameter + (BinaryenIndex)index);
     }

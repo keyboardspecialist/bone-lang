@@ -777,9 +777,7 @@ bool sol_wasm_emit(
         BinaryenFeatureMVP() | BinaryenFeatureMutableGlobals());
 
     for (size_t index = 0; index < request->entry_count; ++index) {
-        if (request->entries[index] >= request->ir->callable_count) {
-            (void)sol_wasm_internal_error(&emitter, "entry callable is out of range");
-        } else if (entry_supported(&emitter,
+        if (entry_supported(&emitter,
                 &request->ir->callables[request->entries[index]])) {
             (void)sol_wasm_unit(&emitter, SOL_WASM_UNIT_BODY, request->entries[index]);
         }

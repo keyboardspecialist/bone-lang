@@ -871,7 +871,6 @@ static bool sol_run_configuration_read(
 static const char *sol_run_runtime_code(SolInterpreterCode code) {
     switch (code) {
         case SOL_INTERPRETER_INVALID_REQUEST: return "SOL-RUNTIME-INVALID-REQUEST";
-        case SOL_INTERPRETER_INVALID_IR: return "SOL-RUNTIME-INVALID-IR";
         case SOL_INTERPRETER_TYPE_INVARIANT: return "SOL-RUNTIME-TYPE-INVARIANT";
         case SOL_INTERPRETER_UNBOUND_OPERATION: return "SOL-RUNTIME-UNBOUND-OPERATION";
         case SOL_INTERPRETER_HOST_ERROR: return "SOL-RUNTIME-HOST-ERROR";

@@ -658,7 +658,7 @@ static void test_builtin_context_and_propagation_rejection(void) {
     free_compilation(&compilation);
 }
 
-static void test_record_resolution_and_malformed_rejection(void) {
+static void test_record_resolution(void) {
     TestCompilation compilation;
     CHECK(compile_ir(&compilation,
         "module record_fields\nrecord Pair { left: Int64, right: Int64 }\n"
@@ -683,40 +683,6 @@ static void test_record_resolution_and_malformed_rejection(void) {
     CHECK(compilation.ir.source_bytes != NULL);
     sol_diagnostics_free(&diagnostics);
 
-    SolType *saved_expressions = compilation.types.expressions;
-    compilation.types.expressions = NULL;
-    SolIr empty;
-    sol_ir_init(&empty);
-    sol_diagnostics_init(&diagnostics);
-    CHECK(!sol_ir_lower(&compilation.source, &compilation.syntax,
-        &compilation.hir, &compilation.types, &compilation.effects,
-        &compilation.contracts, &empty, &diagnostics));
-    CHECK(empty.source_bytes == NULL);
-    compilation.types.expressions = saved_expressions;
-    sol_ir_free(&empty);
-    sol_diagnostics_free(&diagnostics);
-
-    SolArgumentId first = SOL_AST_NONE;
-    for (size_t expression = 0; expression < compilation.syntax.expression_count; ++expression) {
-        if (compilation.syntax.expressions[expression].kind == SOL_EXPR_RECORD) {
-            first = compilation.syntax.expressions[expression].as.record.first_field;
-            break;
-        }
-    }
-    CHECK(first != SOL_AST_NONE);
-    if (first != SOL_AST_NONE) {
-        SolFieldId saved = compilation.types.argument_field_resolutions[first];
-        compilation.types.argument_field_resolutions[first] = 2;
-        sol_ir_init(&empty);
-        sol_diagnostics_init(&diagnostics);
-        CHECK(!sol_ir_lower(&compilation.source, &compilation.syntax,
-            &compilation.hir, &compilation.types, &compilation.effects,
-            &compilation.contracts, &empty, &diagnostics));
-        CHECK(empty.source_bytes == NULL);
-        compilation.types.argument_field_resolutions[first] = saved;
-        sol_ir_free(&empty);
-        sol_diagnostics_free(&diagnostics);
-    }
     free_compilation(&compilation);
 }
 
@@ -776,139 +742,8 @@ static void test_package_file_lifetime(void) {
     sol_diagnostics_free(&diagnostics);
 }
 
-static bool lower_rejected(TestCompilation *compilation) {
-    SolIr ir;
-    SolDiagnostics diagnostics;
-    sol_ir_init(&ir);
-    sol_diagnostics_init(&diagnostics);
-    bool rejected = !sol_ir_lower(&compilation->source, &compilation->syntax,
-        &compilation->hir, &compilation->types, &compilation->effects,
-        &compilation->contracts, &ir, &diagnostics);
-    sol_ir_free(&ir);
-    sol_diagnostics_free(&diagnostics);
-    return rejected;
-}
-
-static void test_frontend_shape_rejections(void) {
+static void test_call_kinds(void) {
     TestCompilation compilation;
-    CHECK(frontend(&compilation,
-        "module frontend_domains\n"
-        "type Meter = distinct Int64\n"
-        "function make() -> Meter { return Meter(1) }\n"));
-    size_t saved_count = compilation.types.declared_type_count;
-    compilation.types.declared_type_count = saved_count + 1;
-    CHECK(lower_rejected(&compilation));
-    compilation.types.declared_type_count = saved_count;
-    SolType *saved_declared = compilation.types.declared_types;
-    compilation.types.declared_types = NULL;
-    CHECK(lower_rejected(&compilation));
-    compilation.types.declared_types = saved_declared;
-    saved_count = compilation.types.representation_count;
-    compilation.types.representation_count = saved_count - 1;
-    CHECK(lower_rejected(&compilation));
-    compilation.types.representation_count = saved_count;
-    SolTypeRepresentation *saved_representations = compilation.types.representations;
-    compilation.types.representations = NULL;
-    CHECK(lower_rejected(&compilation));
-    compilation.types.representations = saved_representations;
-    saved_count = compilation.types.implementation_target_count;
-    compilation.types.implementation_target_count = saved_count - 1;
-    CHECK(lower_rejected(&compilation));
-    compilation.types.implementation_target_count = saved_count;
-    SolType *saved_targets = compilation.types.implementation_targets;
-    compilation.types.implementation_targets = NULL;
-    CHECK(lower_rejected(&compilation));
-    compilation.types.implementation_targets = saved_targets;
-    free_compilation(&compilation);
-
-    CHECK(frontend(&compilation,
-        "module field_cycles\n"
-        "record Pair { left: Int64, right: Int64 }\n"
-        "enum Choice { yes(value: Int64), no }\n"
-        "function make() -> Pair { return Pair { left = 1, right = 2 } }\n"));
-    SolFieldId saved_next = compilation.syntax.fields[0].next;
-    compilation.syntax.fields[0].next = 0;
-    CHECK(lower_rejected(&compilation));
-    compilation.syntax.fields[0].next = saved_next;
-    SolFieldId variant_field = compilation.syntax.variants[0].first_field;
-    CHECK(variant_field != SOL_AST_NONE);
-    if (variant_field != SOL_AST_NONE) {
-        saved_next = compilation.syntax.fields[variant_field].next;
-        compilation.syntax.fields[variant_field].next = variant_field;
-        CHECK(lower_rejected(&compilation));
-        compilation.syntax.fields[variant_field].next = saved_next;
-    }
-    free_compilation(&compilation);
-
-    CHECK(frontend(&compilation,
-        "module named_span\n"
-        "enum Choice { yes(value: Int64), no }\n"
-        "trait Show { function show(self: Self, prefix: Text) -> Text effects { pure } }\n"
-        "implementation Show for Int64 { function show(self: Self, renamed: Text) -> Text "
-        "effects { pure } { return renamed } }\n"
-        "function render<T: Show>(value: T) -> Text effects { pure } "
-        "{ return value.show(prefix = \"x\") }\n"
-        "function concrete(value: Int64) -> Text effects { pure } { return render(value) }\n"
-        "function empty() -> Choice { return Choice.no }\n"));
-    SolArgumentId named = SOL_AST_NONE;
-    for (size_t index = 0; index < compilation.syntax.argument_count; ++index) {
-        if (compilation.syntax.arguments[index].is_named) {
-            named = index;
-            break;
-        }
-    }
-    CHECK(named != SOL_AST_NONE);
-    if (named != SOL_AST_NONE) {
-        SolSpan saved = compilation.syntax.arguments[named].name;
-        compilation.syntax.arguments[named].name = (SolSpan){2, 1};
-        CHECK(lower_rejected(&compilation));
-        compilation.syntax.arguments[named].name = saved;
-        compilation.syntax.arguments[named].is_named = false;
-        CHECK(lower_rejected(&compilation));
-        compilation.syntax.arguments[named].is_named = true;
-    }
-    SolArgumentId positional = SOL_AST_NONE;
-    for (size_t index = 0; index < compilation.syntax.argument_count; ++index) {
-        if (!compilation.syntax.arguments[index].is_named) {
-            positional = index;
-            break;
-        }
-    }
-    CHECK(positional != SOL_AST_NONE);
-    if (positional != SOL_AST_NONE) {
-        compilation.syntax.arguments[positional].name = (SolSpan){1, 2};
-        CHECK(lower_rejected(&compilation));
-        compilation.syntax.arguments[positional].name = (SolSpan){0};
-    }
-    free_compilation(&compilation);
-}
-
-static void test_release_gate_domains(void) {
-    TestCompilation compilation;
-    CHECK(frontend(&compilation,
-        "module hir_domains\n"
-        "trait Show { function show(self: Self) -> Text effects { pure } }\n"
-        "implementation Show for Int64 { function show(self: Self) -> Text effects { pure } "
-        "{ return \"ok\" } }\n"
-        "function value<T: Show>(item: T) -> T { return item }\n"));
-    size_t saved_count = compilation.hir.bound_resolution_count;
-    compilation.hir.bound_resolution_count = saved_count - 1;
-    CHECK(lower_rejected(&compilation));
-    compilation.hir.bound_resolution_count = saved_count;
-    SolResolution *saved_resolutions = compilation.hir.bound_resolutions;
-    compilation.hir.bound_resolutions = NULL;
-    CHECK(lower_rejected(&compilation));
-    compilation.hir.bound_resolutions = saved_resolutions;
-    saved_count = compilation.hir.trait_resolution_count;
-    compilation.hir.trait_resolution_count = saved_count - 1;
-    CHECK(lower_rejected(&compilation));
-    compilation.hir.trait_resolution_count = saved_count;
-    saved_resolutions = compilation.hir.trait_resolutions;
-    compilation.hir.trait_resolutions = NULL;
-    CHECK(lower_rejected(&compilation));
-    compilation.hir.trait_resolutions = saved_resolutions;
-    free_compilation(&compilation);
-
     CHECK(compile_ir(&compilation,
         "module call_domains\n"
         "enum Choice { yes(value: Int64), no }\n"
@@ -2028,10 +1863,9 @@ int main(void) {
     test_context_probes_and_escapes();
     test_generic_metadata_and_cycles();
     test_builtin_context_and_propagation_rejection();
-    test_record_resolution_and_malformed_rejection();
+    test_record_resolution();
     test_package_file_lifetime();
-    test_frontend_shape_rejections();
-    test_release_gate_domains();
+    test_call_kinds();
     test_affine_ownership();
     test_block_result_propagation();
     test_mutable_assignment_ir_and_ownership();

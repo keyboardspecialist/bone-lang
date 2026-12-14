@@ -99,8 +99,7 @@ typedef struct {
 typedef enum {
     SOL_INTERPRETER_OK,
     SOL_INTERPRETER_INVALID_REQUEST,
-    SOL_INTERPRETER_INVALID_IR,
-    /* The numbers are part of `sol.test-results`; 3 is retired. */
+    /* The numbers are part of `sol.test-results`; 2 and 3 are retired. */
     SOL_INTERPRETER_TYPE_INVARIANT = 4,
     SOL_INTERPRETER_UNBOUND_OPERATION,
     SOL_INTERPRETER_HOST_ERROR,
