@@ -1,0 +1,11 @@
+a + b + a = [1,2,3,1,2] a = [1,2] b = [3]
+with empty: [1,2][1,2][]
+appended: [5,6,7]
+xs += xs: [5,6,7,5,6,7]
+xs = xs + xs: 12
+basket: pear;fig;plum;
+grid: [1,10][2,3,1,10][2,3,1,10]
+rhs replaced the list: [1,2,3]
+rhs appended first: [1,1,2]
+inout: [0,8,9,8,9]
+texts: a;b;c;

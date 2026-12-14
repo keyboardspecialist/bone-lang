@@ -1,0 +1,2 @@
+list_rejected/record_holding_a_function.sol:5:67: error[SOL-TYPE-032]: a type argument must be data, but Ops is or holds a capability or a function
+list_rejected/record_holding_a_function.sol:5:26: error[SOL-TYPE-032]: a type argument must be data, but Ops is or holds a capability or a function

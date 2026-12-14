@@ -1,0 +1,8 @@
+reversed [3,2,1] b
+empty reversed 0
+repeated 3 2 []
+repeated lists [1,2,3,1,2,3]
+contains works
+last 3 none
+set_all [9,9,9][1,2,3][0,0][0,5]
+pairs 3c

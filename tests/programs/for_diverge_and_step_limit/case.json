@@ -1,0 +1,34 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "longest_below_ten",
+      "config": {"limit": "10"},
+      "status": 0,
+      "stdout": "longest below 10: 19\n",
+      "stderr": ""
+    },
+    {
+      "name": "longest_below_thousand",
+      "config": {"limit": "1000"},
+      "status": 0,
+      "stdout": "longest below 1000: 178\n",
+      "stderr": ""
+    },
+    {
+      "name": "nothing_to_search",
+      "config": {"limit": "1"},
+      "status": 0,
+      "stdout": "longest below 1: 0\n",
+      "stderr": ""
+    },
+    {
+      "name": "whole_range_hits_step_limit",
+      "max_steps": 10000,
+      "interpreter_only": true,
+      "status": 1,
+      "stdout": "counting\n",
+      "stderr": "sol: runtime error [SOL-RUNTIME-STEP-LIMIT] for_diverge_and_step_limit/main.sol:31:5: step limit exceeded\n"
+    }
+  ]
+}

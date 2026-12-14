@@ -1,0 +1,5 @@
+pear=30 fig=0 plum=7 apple=1 
+pear fig plum apple total 38
+pear:30 fig:0 plum:7 apple:1 
+pear=30 fig=100 apple=1 pear!=30 fig!=0 plum!=7 apple!=1 
+2/2 ab 0/0  1/1 c 

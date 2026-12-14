@@ -1,0 +1,60 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "sum_times",
+      "args": ["3", "4", "+", "2", "*"],
+      "status": 0,
+      "stdout": "14\n",
+      "stderr": ""
+    },
+    {
+      "name": "dup_and_max",
+      "args": ["5", "dup", "*", "-30", "max", "7", "-"],
+      "status": 0,
+      "stdout": "18\n",
+      "stderr": ""
+    },
+    {
+      "name": "single",
+      "args": ["-9223372036854775808"],
+      "status": 0,
+      "stdout": "-9223372036854775808\n",
+      "stderr": ""
+    },
+    {
+      "name": "nothing",
+      "status": 1,
+      "stdout": "nothing to compute\n",
+      "stderr": ""
+    },
+    {
+      "name": "missing_operand",
+      "args": ["1", "+"],
+      "status": 1,
+      "stdout": "not enough operands for +\n",
+      "stderr": ""
+    },
+    {
+      "name": "unknown_token",
+      "args": ["1", "2", "/"],
+      "status": 1,
+      "stdout": "unknown token /\n",
+      "stderr": ""
+    },
+    {
+      "name": "leftover",
+      "args": ["1", "2", "3", "+"],
+      "status": 1,
+      "stdout": "2 values left\n",
+      "stderr": ""
+    },
+    {
+      "name": "overflow",
+      "args": ["9223372036854775807", "1", "+"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] list_stack_calculator/main.sol:40:39: checked Int64 arithmetic overflow\n"
+    }
+  ]
+}

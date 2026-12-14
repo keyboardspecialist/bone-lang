@@ -1,0 +1,7 @@
+1 2 3 appended [1,2,3,10,20,30]
+1 2 3 assigned [300,2,300]
+1 2 3 replaced [9]
+4 5 cleared through inout []
+1 2 field [1,2,3,4] q!!
+1 2 3 grid 4 [3,0,0]
+range [1,0,1]

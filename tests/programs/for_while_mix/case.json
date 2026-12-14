@@ -1,0 +1,22 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "defaults",
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "from_twenty_seven",
+      "config": {"start": "27", "count": "2"},
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "no_numbers",
+      "config": {"start": "10", "count": "0"},
+      "status": 0,
+      "stderr": ""
+    }
+  ]
+}

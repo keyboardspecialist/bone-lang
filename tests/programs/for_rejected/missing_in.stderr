@@ -1,0 +1,2 @@
+for_rejected/missing_in.sol:5:11: error[SOL-PARSE-030]: expected 'in' and the list, map or range to go through; found [
+for_rejected/missing_in.sol:5:11: error[SOL-PARSE-001]: expected a block; found [

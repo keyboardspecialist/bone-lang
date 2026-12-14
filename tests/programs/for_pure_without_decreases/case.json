@@ -1,0 +1,40 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "below_zero",
+      "i64": [-5],
+      "status": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    },
+    {
+      "name": "below_two",
+      "i64": [2],
+      "status": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    },
+    {
+      "name": "below_ten",
+      "i64": [10],
+      "status": 0,
+      "stdout": "4002\n",
+      "stderr": ""
+    },
+    {
+      "name": "below_hundred",
+      "i64": [100],
+      "status": 0,
+      "stdout": "25008\n",
+      "stderr": ""
+    },
+    {
+      "name": "below_thousand",
+      "i64": [1000],
+      "status": 0,
+      "stdout": "168035\n",
+      "stderr": ""
+    }
+  ]
+}

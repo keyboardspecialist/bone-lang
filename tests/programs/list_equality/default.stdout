@@ -1,0 +1,14 @@
+[] == []: equal
+[1, 2] == [1, 2]: equal
+[1, 2] == [2, 1]: different
+[1, 2] == [1, 2, 3]: different
+[1] == []: different
+[1, 2] != [1, 2]: 0
+[1] != [1, 1]: 1
+nested: equal different
+texts: equal different
+records: equal different
+enums: equal different
+tuples: equal different
+copy: equal changed: different restored: equal longer: different
+built: equal equal

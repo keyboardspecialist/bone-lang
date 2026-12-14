@@ -1,0 +1,19 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "first",
+      "i64": [0],
+      "status": 0,
+      "stdout": "310\n",
+      "stderr": ""
+    },
+    {
+      "name": "last",
+      "i64": [2],
+      "status": 0,
+      "stdout": "330\n",
+      "stderr": ""
+    }
+  ]
+}

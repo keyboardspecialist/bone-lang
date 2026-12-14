@@ -1,0 +1,44 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "value_as_inout",
+      "program": "value_as_inout.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "stage1_rejected/value_as_inout.sol:10:10: error[SOL-OWNERSHIP-004]: the underlying value of a distinct or refined value cannot be passed as inout: construct a new value instead\n"
+    },
+    {
+      "name": "refined_value_as_inout",
+      "program": "refined_value_as_inout.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "stage1_rejected/refined_value_as_inout.sol:10:10: error[SOL-OWNERSHIP-004]: the underlying value of a distinct or refined value cannot be passed as inout: construct a new value instead\n"
+    },
+    {
+      "name": "value_of_a_type_name",
+      "program": "value_of_a_type_name.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "stage1_rejected/value_of_a_type_name.sol:7:12: error[SOL-TYPE-033]: a type name is not a value: write a value of the type, such as one of its variants or a record with its fields\n"
+    },
+    {
+      "name": "field_of_a_type_name",
+      "program": "field_of_a_type_name.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "stage1_rejected/field_of_a_type_name.sol:7:12: error[SOL-TYPE-033]: a type name is not a value: write a value of the type, such as one of its variants or a record with its fields\n"
+    },
+    {
+      "name": "assign_through_value",
+      "program": "assign_through_value.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": ""
+    }
+  ]
+}
