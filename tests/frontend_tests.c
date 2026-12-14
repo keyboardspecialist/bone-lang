@@ -1964,7 +1964,7 @@ static void test_malformed_syntax_structure_rejections(void) {
         SolExprKind kind = tree.expressions[path].kind;
         tree.expressions[path].kind = (SolExprKind)-1;
         CHECK(!sol_syntax_contracts_validate(&source, &tree));
-        tree.expressions[path].kind = (SolExprKind)(SOL_EXPR_TYPE_APPLICATION + 1);
+        tree.expressions[path].kind = (SolExprKind)(SOL_EXPR_ITERATION + 1);
         CHECK(!sol_syntax_contracts_validate(&source, &tree));
         tree.expressions[path].kind = kind;
 
@@ -1989,7 +1989,7 @@ static void test_malformed_syntax_structure_rejections(void) {
         SolStatementKind kind = tree.statements[0].kind;
         tree.statements[0].kind = (SolStatementKind)-1;
         CHECK(!sol_syntax_contracts_validate(&source, &tree));
-        tree.statements[0].kind = (SolStatementKind)(SOL_STATEMENT_FAIL + 1);
+        tree.statements[0].kind = (SolStatementKind)(SOL_STATEMENT_FOR + 1);
         CHECK(!sol_syntax_contracts_validate(&source, &tree));
         tree.statements[0].kind = kind;
     }
