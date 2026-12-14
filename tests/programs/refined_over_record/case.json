@@ -1,0 +1,19 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "ordered",
+      "args": ["1", "2"],
+      "status": 42,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "not_ordered",
+      "args": ["2", "1"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-REFINEMENT-VIOLATION] refined_over_record/main.sol:8:39: refined type predicate was not satisfied\n"
+    }
+  ]
+}
