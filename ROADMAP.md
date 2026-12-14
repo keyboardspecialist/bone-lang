@@ -364,10 +364,15 @@ Decided with the owner on 2026-12-14; the decisions are recorded in
   identifier again. `sol run` rejects entry capabilities other than the
   prelude's (SOL-RUN-003). `authority { result derives_from … }` is kept as
   is (EFF-7).
-- Interface follow-ups, approved: interface dispatch counts as call-graph
+- **Done: interface follow-ups.** Interface dispatch counts as call-graph
   edges in the recursion check, and a call on a wrapper's source counts as
   structural recursion; a trait or interface implementation may declare fewer
-  effects than the declaration.
+  effects than the declaration. Open: `sol_ir_callable_matches_requirement`
+  in `src/ir.c` re-derives trait dispatch the checker already decided;
+  delete it rather than keep it in step with the checker.
+- **Done: a line starting with `-` begins a new match or `recover` arm**, so
+  a negative literal pattern needs no comma; parenthesize a subtraction that
+  continues onto the next line.
 - **Done: contracts on trait methods** (see "Next" above).
 - **Dropped:** a dot call on ordinary functions (SYN-10). Trait methods are
   the only dot calls.
