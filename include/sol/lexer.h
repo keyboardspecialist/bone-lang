@@ -31,5 +31,17 @@ bool sol_negated_integer_literal_value(
     SolSpan literal,
     int64_t *value
 );
+/* Decodes an integer literal pattern: a literal, or `-` and a literal. */
+bool sol_integer_pattern_value(
+    const SolSource *source,
+    SolSpan span,
+    int64_t *value
+);
+/* Whether two text literal spans, quotes included, decode to the same text. */
+bool sol_text_literals_equal(
+    const SolSource *source,
+    SolSpan left,
+    SolSpan right
+);
 
 #endif

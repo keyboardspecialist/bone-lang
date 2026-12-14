@@ -466,6 +466,55 @@ bool sol_negated_integer_literal_value(
     return true;
 }
 
+bool sol_integer_pattern_value(
+    const SolSource *source,
+    SolSpan span,
+    int64_t *value
+) {
+    if (source == NULL || source->text == NULL || span.start >= span.end
+        || span.end > source->length) return false;
+    if (source->text[span.start] != '-') {
+        return sol_integer_literal_value(source, span, value);
+    }
+    size_t literal = span.start + 1;
+    while (literal < span.end && isdigit((unsigned char)source->text[literal]) == 0) {
+        ++literal;
+    }
+    return sol_negated_integer_literal_value(source, span,
+        (SolSpan){.start = literal, .end = span.end}, value);
+}
+
+/* The next byte of a text literal's value at *index, or -1 at its end. */
+static int sol_text_literal_next(const SolSource *source, SolSpan span, size_t *index) {
+    if (*index + 1 >= span.end) return -1;
+    char value = source->text[(*index)++];
+    if (value == '\\' && *index + 1 < span.end) {
+        value = source->text[(*index)++];
+        if (value == 'n') value = '\n';
+        else if (value == 'r') value = '\r';
+        else if (value == 't') value = '\t';
+    }
+    return (unsigned char)value;
+}
+
+bool sol_text_literals_equal(
+    const SolSource *source,
+    SolSpan left,
+    SolSpan right
+) {
+    if (source == NULL || source->text == NULL || left.end > source->length
+        || right.end > source->length || left.end - left.start < 2
+        || right.end - right.start < 2) return false;
+    size_t left_index = left.start + 1;
+    size_t right_index = right.start + 1;
+    for (;;) {
+        int left_byte = sol_text_literal_next(source, left, &left_index);
+        int right_byte = sol_text_literal_next(source, right, &right_index);
+        if (left_byte != right_byte) return false;
+        if (left_byte < 0) return true;
+    }
+}
+
 const char *sol_token_kind_name(SolTokenKind kind) {
     static const char *names[] = {
         "end of file", "invalid token", "whitespace", "newline", "line comment",

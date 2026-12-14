@@ -993,6 +993,104 @@ static void test_invalid_match(void) {
     free_compilation(&compilation);
 }
 
+static bool has_message(const TestCompilation *compilation, const char *code,
+    const char *message) {
+    for (size_t index = 0; index < compilation->diagnostics.count; ++index) {
+        if (strcmp(compilation->diagnostics.items[index].code, code) == 0
+            && strstr(compilation->diagnostics.items[index].message, message) != NULL) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void test_literal_patterns(void) {
+    static const char valid[] =
+        "module literal_patterns\n"
+        "function f(x: Int64, t: Text, o: Option<Int64>) -> Int64 {\n"
+        "    let a = match x { 0 => 1, -1 => 2, 1_000 => 3, _ => 4 }\n"
+        "    let b = match t { \"a\" => 1, \"\\t\" => 2, _ => 3 }\n"
+        "    let c = match o { some(0) => 1, some(_) => 2, none => 3 }\n"
+        "    let d = match (x, t) { (0, \"a\") => 1, (0, _) => 2, _ => 3 }\n"
+        "    return a + b + c + d\n"
+        "}\n";
+    TestCompilation compilation;
+    CHECK(compile_source(&compilation, valid));
+    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
+    free_compilation(&compilation);
+
+    /* Literals cover only the values they name. */
+    static const char *const missing[] = {
+        "module m\nfunction f(x: Int64) -> Int64 { return match x { 0 => 1, 1 => 2 } }\n",
+        "module m\nfunction f(t: Text) -> Int64 { return match t { \"a\" => 1 } }\n",
+        ("module m\nfunction f(o: Option<Int64>) -> Int64 {\n"
+            "    return match o { some(0) => 1, none => 2 }\n}\n"),
+    };
+    for (size_t index = 0; index < sizeof(missing) / sizeof(missing[0]); ++index) {
+        CHECK(compile_source(&compilation, missing[index]));
+        CHECK(has_message(&compilation, "SOL-MATCH-001", "not exhaustive"));
+        CHECK(has_message(&compilation, "SOL-MATCH-001", "'_'"));
+        free_compilation(&compilation);
+    }
+
+    /* A literal repeated in the same position, with no guard before it. */
+    static const char *const repeated[] = {
+        ("module m\nfunction f(x: Int64) -> Int64 {\n"
+            "    return match x { 1 => 1, 1_0 => 2, 01 => 3, _ => 4 }\n}\n"),
+        ("module m\nfunction f(t: Text) -> Int64 {\n"
+            "    return match t { \"\\t\" => 1, \"\t\" => 2, _ => 3 }\n}\n"),
+        ("module m\nfunction f(o: Option<Int64>) -> Int64 {\n"
+            "    return match o { some(-2) => 1, some(-2) => 2, _ => 3 }\n}\n"),
+    };
+    for (size_t index = 0; index < sizeof(repeated) / sizeof(repeated[0]); ++index) {
+        CHECK(compile_source(&compilation, repeated[index]));
+        CHECK(has_message(&compilation, "SOL-MATCH-001", "structurally unreachable"));
+        CHECK(diagnostic_count(&compilation, "SOL-MATCH-001") == 1);
+        free_compilation(&compilation);
+    }
+    /* A guard keeps the next arm with the same literal reachable. */
+    static const char guarded[] =
+        "module m\nfunction f(x: Int64, y: Bool) -> Int64 {\n"
+        "    return match x { 1 if y => 1, 1 => 2, _ => 3 }\n}\n";
+    CHECK(compile_source(&compilation, guarded));
+    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
+    free_compilation(&compilation);
+
+    /* A literal matches only exactly Int64 or Text. */
+    static const char distinct[] =
+        "module m\ntype Id = distinct Int64\ntype Name = distinct Text\n"
+        "function f(id: Id, name: Name) -> Int64 {\n"
+        "    let a = match id { 7 => 1, _ => 2 }\n"
+        "    let b = match name { \"x\" => 1, _ => 2 }\n"
+        "    return a + b\n}\n";
+    CHECK(compile_source(&compilation, distinct));
+    CHECK(diagnostic_at(&compilation, "SOL-MATCH-001", "7"));
+    CHECK(diagnostic_at(&compilation, "SOL-MATCH-001", "\"x\""));
+    CHECK(has_message(&compilation, "SOL-MATCH-001", "match on '.value'"));
+    free_compilation(&compilation);
+
+    static const char wrong[] =
+        "module m\nfunction f(x: Int64, t: Text, b: Bool) -> Int64 {\n"
+        "    let a = match x { \"one\" => 1, _ => 2 }\n"
+        "    let c = match t { 1 => 1, _ => 2 }\n"
+        "    let d = match b { -1 => 1, _ => 2 }\n"
+        "    return a + c + d\n}\n";
+    CHECK(compile_source(&compilation, wrong));
+    CHECK(diagnostic_at(&compilation, "SOL-MATCH-001", "\"one\""));
+    CHECK(diagnostic_at(&compilation, "SOL-MATCH-001", "1"));
+    CHECK(diagnostic_at(&compilation, "SOL-MATCH-001", "-1"));
+    free_compilation(&compilation);
+
+    static const char range[] =
+        "module m\nfunction f(x: Int64) -> Int64 {\n"
+        "    return match x { -9223372036854775808 => 1, 9223372036854775808 => 2, _ => 3 }\n"
+        "}\n";
+    CHECK(compile_source(&compilation, range));
+    CHECK(diagnostic_count(&compilation, "SOL-TYPE-029") == 1);
+    CHECK(diagnostic_at(&compilation, "SOL-TYPE-029", "9223372036854775808"));
+    free_compilation(&compilation);
+}
+
 static void test_recursive_pattern_semantics(void) {
     static const char valid[] =
         "module recursive_patterns\n"
@@ -3598,6 +3696,7 @@ int main(void) {
     test_invalid_record_declaration();
     test_enum_constructors_and_match();
     test_invalid_match();
+    test_literal_patterns();
     test_recursive_pattern_semantics();
     test_recursive_uninhabited_match_domains();
     test_types_that_contain_themselves();

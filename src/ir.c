@@ -121,6 +121,9 @@ void sol_ir_free(SolIr *ir) {
     free(ir->arms);
     free(ir->arm_ids);
     free(ir->obligation_ids);
+    for (size_t index = 0; ir->patterns != NULL && index < ir->pattern_count; ++index) {
+        free(ir->patterns[index].text);
+    }
     free(ir->patterns);
     free(ir->pattern_children);
     free(ir->operands);
@@ -2512,6 +2515,8 @@ static bool sol_ir_lower_pattern(
             break;
         case SOL_PATTERN_RECORD: pattern->kind = SOL_IR_PATTERN_RECORD; break;
         case SOL_PATTERN_TUPLE: pattern->kind = SOL_IR_PATTERN_TUPLE; break;
+        case SOL_PATTERN_INTEGER: pattern->kind = SOL_IR_PATTERN_INTEGER; break;
+        case SOL_PATTERN_TEXT: pattern->kind = SOL_IR_PATTERN_TEXT; break;
         default: return false;
     }
     pattern->type = sol_ir_type(lowerer, lowerer->types->pattern_types[source_id]);
@@ -2522,7 +2527,7 @@ static bool sol_ir_lower_pattern(
     pattern->children.offset = lowerer->ir->pattern_child_count;
     if (pattern->type == SOL_IR_NONE || !sol_ir_span_valid(lowerer->source, source->span)
         || (int)source->kind < SOL_PATTERN_WILDCARD
-        || source->kind > SOL_PATTERN_TUPLE) return false;
+        || source->kind > SOL_PATTERN_TEXT) return false;
 
     size_t child_count = 0;
     SolPatternBindingId child = source->first_binding;
@@ -2547,6 +2552,12 @@ static bool sol_ir_lower_pattern(
     } else if (source->kind == SOL_PATTERN_BOOL) {
         if (type->kind != SOL_IR_TYPE_BOOL) return false;
         pattern->boolean = source->bool_value;
+    } else if (source->kind == SOL_PATTERN_INTEGER) {
+        if (type->kind != SOL_IR_TYPE_INT64 || !sol_integer_pattern_value(
+            lowerer->source, source->span, &pattern->integer)) return false;
+    } else if (source->kind == SOL_PATTERN_TEXT) {
+        if (type->kind != SOL_IR_TYPE_TEXT
+            || !sol_ir_decode_string(lowerer, source->span, &pattern->text)) return false;
     } else if (source->kind == SOL_PATTERN_VARIANT && type_test) {
         if (child_count != 0) return false;
     } else if (source->kind == SOL_PATTERN_VARIANT) {
@@ -5019,6 +5030,13 @@ static bool sol_ir_pattern_constructor(const SolIr *ir, SolIrPatternId id,
         *constructor = (SolIrMatchConstructor){1, pattern->boolean ? 1 : 0};
         return true;
     }
+    /* A literal is identified by its pattern and compared by value. */
+    if (pattern->kind == SOL_IR_PATTERN_INTEGER || pattern->kind == SOL_IR_PATTERN_TEXT) {
+        *constructor = (SolIrMatchConstructor){
+            pattern->kind == SOL_IR_PATTERN_INTEGER ? 4 : 5, id
+        };
+        return true;
+    }
     if (pattern->kind == SOL_IR_PATTERN_VARIANT) {
         *constructor = (SolIrMatchConstructor){2, pattern->variant};
         return true;
@@ -5029,6 +5047,18 @@ static bool sol_ir_pattern_constructor(const SolIr *ir, SolIrPatternId id,
         return true;
     }
     return false;
+}
+
+static bool sol_ir_constructor_same(const SolIr *ir,
+    SolIrMatchConstructor left, SolIrMatchConstructor right) {
+    if (left.kind != right.kind) return false;
+    if (left.kind == 4) {
+        return ir->patterns[left.id].integer == ir->patterns[right.id].integer;
+    }
+    if (left.kind == 5) {
+        return strcmp(ir->patterns[left.id].text, ir->patterns[right.id].text) == 0;
+    }
+    return left.id == right.id;
 }
 
 static SolIrPatternId sol_ir_constructor_child(const SolIr *ir,
@@ -5050,6 +5080,8 @@ static bool sol_ir_constructor_fields(const SolIr *ir, SolIrTypeId type_id,
     *types = NULL; *fields = NULL; *count = 0;
     const SolIrType *type = &ir->types[type_id];
     if (constructor.kind == 1) return type->kind == SOL_IR_TYPE_BOOL;
+    if (constructor.kind == 4) return type->kind == SOL_IR_TYPE_INT64;
+    if (constructor.kind == 5) return type->kind == SOL_IR_TYPE_TEXT;
     if (constructor.kind == 3 && type->kind == SOL_IR_TYPE_TUPLE) {
         *count = type->argument_count;
         *types = sol_ir_allocate(*count, sizeof(**types), false);
@@ -5241,8 +5273,7 @@ static bool sol_ir_match_specialize(const SolIr *ir,
             = source->cells + row * source->column_count;
         SolIrMatchConstructor actual;
         bool wildcard = !sol_ir_pattern_constructor(ir, input[0].pattern, &actual);
-        if (!wildcard && (actual.kind != constructor.kind
-                || actual.id != constructor.id)) continue;
+        if (!wildcard && !sol_ir_constructor_same(ir, actual, constructor)) continue;
         SolIrMatchCell *output = result->column_count == 0 ? NULL
             : result->cells + result->row_count * result->column_count;
         ++result->row_count;
@@ -6689,7 +6720,7 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
     }
     for (size_t index = 0; index < ir->pattern_count; ++index) {
         const SolIrPattern *pattern = &ir->patterns[index];
-        if ((int)pattern->kind < 0 || pattern->kind > SOL_IR_PATTERN_TUPLE
+        if ((int)pattern->kind < 0 || pattern->kind > SOL_IR_PATTERN_TEXT
             || pattern->type >= ir->type_count
             || pattern->span.start >= pattern->span.end
             || pattern->span.end > ir->source_length
@@ -6699,7 +6730,9 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
         const SolIrType *type = &ir->types[pattern->type];
         bool leaf = pattern->kind == SOL_IR_PATTERN_WILDCARD
             || pattern->kind == SOL_IR_PATTERN_BOOL
-            || pattern->kind == SOL_IR_PATTERN_BINDING;
+            || pattern->kind == SOL_IR_PATTERN_BINDING
+            || pattern->kind == SOL_IR_PATTERN_INTEGER
+            || pattern->kind == SOL_IR_PATTERN_TEXT;
         if ((leaf && pattern->children.count != 0)
             || (pattern->kind == SOL_IR_PATTERN_BOOL
                 ? type->kind != SOL_IR_TYPE_BOOL

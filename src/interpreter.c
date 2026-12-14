@@ -673,6 +673,17 @@ static int match_pattern(Interpreter *interpreter, SolIrPatternId id,
         return value->kind == SOL_INTERPRETER_VALUE_BOOL
             && value->as.boolean == pattern->boolean;
     }
+    if (pattern->kind == SOL_IR_PATTERN_INTEGER) {
+        return value->kind == SOL_INTERPRETER_VALUE_INT64
+            && value->as.integer == pattern->integer;
+    }
+    if (pattern->kind == SOL_IR_PATTERN_TEXT) {
+        size_t length = strlen(pattern->text);
+        return value->kind == SOL_INTERPRETER_VALUE_TEXT
+            && value->as.text.length == length
+            && (length == 0
+                || memcmp(value->as.text.bytes, pattern->text, length) == 0);
+    }
     if (pattern->kind == SOL_IR_PATTERN_BINDING) {
         if (*leaf_count >= leaf_capacity) return -1;
         leaves[(*leaf_count)++] = value;

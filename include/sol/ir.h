@@ -436,6 +436,8 @@ typedef enum {
     SOL_IR_PATTERN_VARIANT,
     SOL_IR_PATTERN_RECORD,
     SOL_IR_PATTERN_TUPLE,
+    SOL_IR_PATTERN_INTEGER,
+    SOL_IR_PATTERN_TEXT,
 } SolIrPatternKind;
 
 typedef struct {
@@ -443,6 +445,10 @@ typedef struct {
     SolIrTypeId type;
     SolSpan span;
     bool boolean;
+    /* The value of a SOL_IR_PATTERN_INTEGER or SOL_IR_PATTERN_TEXT; text is
+       the decoded literal, owned by the IR, and NULL for every other kind. */
+    int64_t integer;
+    char *text;
     SolIrVariantId variant;
     SolIrDefinitionId definition;
     SolIrLocalId binding;

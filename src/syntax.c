@@ -497,7 +497,7 @@ static bool sol_structure_pattern(
         || validator->patterns[pattern_id]) return false;
     validator->patterns[pattern_id] = 1;
     const SolPattern *pattern = &validator->tree->patterns[pattern_id];
-    if ((int)pattern->kind < 0 || pattern->kind > SOL_PATTERN_TUPLE
+    if ((int)pattern->kind < 0 || pattern->kind > SOL_PATTERN_TEXT
         || !sol_structure_name_valid(validator, pattern->span)
         || (pattern->kind != SOL_PATTERN_BOOL && pattern->bool_value)) return false;
     /* Only the top-level pattern of a recover arm names a type in full. */

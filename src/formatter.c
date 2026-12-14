@@ -183,6 +183,14 @@ static bool sol_format_is_unary(
             return true;
         }
     }
+    /* The `-` of a negative literal pattern, `-1`. */
+    for (size_t index = 0; token.kind == SOL_TOKEN_MINUS
+        && index < tree->pattern_count; ++index) {
+        if (tree->patterns[index].kind == SOL_PATTERN_INTEGER
+            && tree->patterns[index].span.start == token.span.start) {
+            return true;
+        }
+    }
     return false;
 }
 

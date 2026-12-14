@@ -750,7 +750,7 @@ static bool sol_type_validate(SolTypeChecker *checker) {
     }
     for (size_t index = 0; index < syntax->pattern_count; ++index) {
         const SolPattern *pattern = &syntax->patterns[index];
-        if ((int)pattern->kind < 0 || pattern->kind > SOL_PATTERN_TUPLE
+        if ((int)pattern->kind < 0 || pattern->kind > SOL_PATTERN_TEXT
             || !sol_type_span_valid(checker->source, pattern->span)
             || !sol_type_span_valid(checker->source, pattern->name)
             || (pattern->first_binding != SOL_AST_NONE
@@ -8273,6 +8273,33 @@ static bool sol_type_pattern(
         }
         return true;
     }
+    if (pattern->kind == SOL_PATTERN_INTEGER || pattern->kind == SOL_PATTERN_TEXT) {
+        bool integer = pattern->kind == SOL_PATTERN_INTEGER;
+        SolTypeKind literal = integer ? SOL_TYPE_INT64 : SOL_TYPE_TEXT;
+        if (expected.kind == SOL_TYPE_ERROR) return false;
+        if (expected.kind != literal) {
+            /* A distinct or refined type is matched through `.value`. */
+            SolDefId nominal = sol_type_nominal_definition(checker, expected);
+            const SolTypeRepresentation *representation = nominal == SOL_AST_NONE
+                ? NULL : sol_type_representation(checker->types, nominal);
+            bool over = representation != NULL
+                && representation->representation.kind == literal;
+            sol_type_error(checker, "SOL-MATCH-001", pattern->span,
+                integer
+                    ? (over ? "an integer pattern requires an exact Int64 value; match on '.value'"
+                        : "an integer pattern requires an exact Int64 value")
+                    : (over ? "a text pattern requires an exact Text value; match on '.value'"
+                        : "a text pattern requires an exact Text value"));
+            return false;
+        }
+        int64_t value;
+        if (integer && !sol_integer_pattern_value(checker->source, pattern->span, &value)) {
+            sol_type_error(checker, "SOL-TYPE-029", pattern->span,
+                "integer literal is out of range for Int64");
+            return false;
+        }
+        return true;
+    }
 
     SolDefId definition = sol_type_nominal_definition(checker, expected);
     if (pattern->kind == SOL_PATTERN_VARIANT) {
@@ -8420,6 +8447,14 @@ static bool sol_type_pattern_constructor(
         *constructor = (SolMatchConstructor){1, pattern->bool_value ? 1 : 0};
         return true;
     }
+    /* A literal is a constructor of no fields among infinitely many; it is
+       identified by its pattern and compared by value. */
+    if (pattern->kind == SOL_PATTERN_INTEGER || pattern->kind == SOL_PATTERN_TEXT) {
+        *constructor = (SolMatchConstructor){
+            pattern->kind == SOL_PATTERN_INTEGER ? 4 : 5, pattern_id
+        };
+        return true;
+    }
     if (pattern->kind == SOL_PATTERN_VARIANT) {
         *constructor = (SolMatchConstructor){
             2, checker->types->pattern_variant_resolutions[pattern_id]
@@ -8434,6 +8469,29 @@ static bool sol_type_pattern_constructor(
     return false;
 }
 
+static bool sol_type_match_constructor_same(
+    const SolTypeChecker *checker,
+    SolMatchConstructor left,
+    SolMatchConstructor right
+) {
+    if (left.kind != right.kind) return false;
+    if (left.kind == 4) {
+        int64_t left_value = 0;
+        int64_t right_value = 0;
+        return sol_integer_pattern_value(checker->source,
+                checker->syntax->patterns[left.id].span, &left_value)
+            && sol_integer_pattern_value(checker->source,
+                checker->syntax->patterns[right.id].span, &right_value)
+            && left_value == right_value;
+    }
+    if (left.kind == 5) {
+        return sol_text_literals_equal(checker->source,
+            checker->syntax->patterns[left.id].span,
+            checker->syntax->patterns[right.id].span);
+    }
+    return left.id == right.id;
+}
+
 static bool sol_type_match_constructor_fields(
     SolTypeChecker *checker,
     SolType type,
@@ -8446,6 +8504,8 @@ static bool sol_type_match_constructor_fields(
     *field_ids = NULL;
     *field_count = 0;
     if (constructor.kind == 1) return type.kind == SOL_TYPE_BOOL;
+    if (constructor.kind == 4) return type.kind == SOL_TYPE_INT64;
+    if (constructor.kind == 5) return type.kind == SOL_TYPE_TEXT;
     const SolTypeApplication *application = sol_type_application(checker->types, type);
     if (constructor.kind == 3 && application != NULL
         && application->constructor == SOL_TYPE_CONSTRUCTOR_TUPLE) {
@@ -8695,8 +8755,8 @@ static bool sol_type_match_specialize(
         SolMatchConstructor actual;
         bool wildcard = !sol_type_pattern_constructor(
             checker, input[0].pattern, &actual);
-        if (!wildcard && (actual.kind != constructor.kind
-                || actual.id != constructor.id)) continue;
+        if (!wildcard && !sol_type_match_constructor_same(
+                checker, actual, constructor)) continue;
         SolMatchCell *output = result->column_count == 0 ? NULL
             : result->cells + result->row_count * result->column_count;
         ++result->row_count;
@@ -8854,6 +8914,23 @@ static bool sol_type_match_useful(
     return useful;
 }
 
+static bool sol_type_pattern_has_literal(
+    const SolTypeChecker *checker, SolPatternId pattern_id, size_t depth
+) {
+    if (pattern_id >= checker->syntax->pattern_count || depth >= 64) return false;
+    const SolPattern *pattern = &checker->syntax->patterns[pattern_id];
+    if (pattern->kind == SOL_PATTERN_INTEGER || pattern->kind == SOL_PATTERN_TEXT) {
+        return true;
+    }
+    for (SolPatternBindingId child = pattern->first_binding;
+        child < checker->syntax->pattern_binding_count;
+        child = checker->syntax->pattern_bindings[child].next) {
+        if (sol_type_pattern_has_literal(checker,
+            checker->syntax->pattern_bindings[child].pattern, depth + 1)) return true;
+    }
+    return false;
+}
+
 static SolType sol_type_match(SolTypeChecker *checker, const SolExpr *match_expression) {
     SolType scrutinee = sol_type_expression(
         checker, match_expression->as.match_expr.scrutinee
@@ -8993,8 +9070,14 @@ static SolType sol_type_match(SolTypeChecker *checker, const SolExpr *match_expr
                 sol_type_error(checker, "SOL-MATCH-002", match_expression->span,
                     "nested match analysis exceeds the deterministic complexity limit");
             } else if (!overflow && missing) {
+                bool literal = false;
+                for (size_t index = 0; !literal && index < row_count; ++index) {
+                    literal = sol_type_pattern_has_literal(checker, rows[index], 0);
+                }
                 sol_type_error(checker, "SOL-MATCH-001", match_expression->span,
-                    "match expression is not exhaustive");
+                    literal ? "match expression is not exhaustive: a literal pattern matches "
+                        "only the value it names; cover the rest with '_' or a binding"
+                        : "match expression is not exhaustive");
             }
             free(matrix_cells);
         }
@@ -9119,6 +9202,12 @@ static size_t sol_type_error_pattern(
                 break;
             case SOL_PATTERN_BOOL:
                 matches = type.kind == SOL_TYPE_BOOL;
+                break;
+            case SOL_PATTERN_INTEGER:
+                matches = type.kind == SOL_TYPE_INT64;
+                break;
+            case SOL_PATTERN_TEXT:
+                matches = type.kind == SOL_TYPE_TEXT;
                 break;
             case SOL_PATTERN_TUPLE:
                 matches = application != NULL
