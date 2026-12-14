@@ -104,7 +104,7 @@ one commit and is recorded in the specification when it lands.
    by name. Done.
 3. Panic and failure messages printed whole (no 191-byte cut). Done.
 4. The specification's separators enforced: a newline between statements,
-   a newline or comma between `match` and `recover` arms.
+   a newline or comma between `match` and `recover` arms. Done.
 5. One overflow message, including negating the smallest `Int64`. Done.
 6. The 12 remaining `legacy_*` programs renamed and tidied.
 7. `sol patch` reports the behavior check of `sol diff` (C6). Done, and
