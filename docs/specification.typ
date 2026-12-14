@@ -1735,7 +1735,7 @@ A function is _recursive_ when it lies on a cycle of calls. The compiler finds t
 
 - a direct call, and a call of a trait method whose implementation is known;
 - a call of a trait method through a type parameter: every implementation of that method;
-- a call of a capability operation that has a body;
+- a call of a capability operation that has a body, and a call through a capability interface: every operation of that name in the program's capabilities that implement the interface (@interfaces);
 - naming a function as a value;
 - a call through a function value: every function the program names as a value.
 
@@ -1758,7 +1758,7 @@ decreases { n }
 
 The measure is checked at run time, in both back ends, as a loop's is. It is evaluated on entry, after `requires` and the `fails` guards hold. When the function was called from the body of a function on the same cycle that has a measure, that caller's measure must have been non-negative, and the new measure must be smaller than it. Otherwise the program stops with `SOL-RUNTIME-DECREASES-VIOLATION` and the message `decreases measure was negative` or `decreases measure did not get smaller`, located at the callee's measure. Functions on one cycle compare their measures on one scale, so mutually recursive functions choose measures that agree. A call that recurses no further is not held to the bound: as with a loop, the last call may begin with a negative measure. Calls made while a function's contracts are evaluated, and calls from a function without a measure, are not compared.
 
-*Recursion on parts of a parameter needs no measure.* A cycle needs none when one parameter of each function on it can be chosen so that every call along the cycle passes, for the callee's chosen parameter, a strict part of the caller's: a field or element of it (`tree.left`, `pair.0`, `items[i]`, `wrapped.value`), a name a `match` on it binds inside a variant, record or tuple pattern, an element a `for` over it binds, or a part of any of those. The chosen parameter must not be `inout` or assigned to. Values are finite (@records), so such a cycle ends. A call through a function value, or a function named as a value, never satisfies the rule. A call through a capability interface is not yet followed by this check: a cycle that passes through one, such as a wrapper whose operation calls the same interface on its source, needs no measure and is bounded only by the call-depth limit.
+*Recursion on parts of a parameter needs no measure.* A cycle needs none when one parameter of each function on it can be chosen so that every call along the cycle passes, for the callee's chosen parameter, a strict part of the caller's: a field or element of it (`tree.left`, `pair.0`, `items[i]`, `wrapped.value`), a name a `match` on it binds inside a variant, record or tuple pattern, an element a `for` over it binds, or a part of any of those. The chosen parameter must not be `inout` or assigned to. Values are finite (@records), so such a cycle ends. A call through a function value, or a function named as a value, never satisfies the rule. A capability operation's parameters include the capability it is called on, `Self`; a wrapper's source (@wrappers) is a strict part of it. So a wrapper's operation that calls an operation on its source, directly or through an interface, recurses on a part of `Self`: a chain of wrappers that each call through to their source needs no measure, since the chain is finite.
 
 ```sol
 enum Chain { end, link(value: Int64, rest: Chain) }

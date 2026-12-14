@@ -1261,6 +1261,22 @@ static void test_recursion_measures(void) {
         "    }\n"
         "}\n"
         "test \"method measure\" 5.count() == 5\n", 1);
+    /* A call through an interface may run any capability's operation that
+       implements it: here a cycle through Down.step and count. */
+    check_rejected(
+        "module recursion\n"
+        "capability Step { function step(n: Int64) -> Int64 effects { pure } }\n"
+        "capability Down: Step {\n"
+        "    function step(n: Int64) -> Int64 effects { pure } {\n"
+        "        if n <= 0 { return 0 }\n"
+        "        let next = Down {}\n"
+        "        return count(next, n - 1)\n"
+        "    }\n"
+        "}\n"
+        "function count(stepper: borrow capability Step, n: Int64) -> Int64 effects { pure } {\n"
+        "    return stepper.step(n) + 1\n"
+        "}\n",
+        "SOL-CONTRACT-006");
 }
 
 /* Whether the session reported a diagnostic with this code whose message

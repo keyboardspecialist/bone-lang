@@ -1808,28 +1808,9 @@ static void release_operation_contracts(Interpreter *interpreter,
     frame_release(interpreter, operation_frame);
 }
 
-static Flow run_operation(Interpreter *interpreter,
-    const SolInterpreterValue *receiver, SolIrCallableId callable,
-    const SolInterpreterValue *arguments, size_t argument_count,
-    SolInterpreterValue *argument_writebacks, SolSpan span);
-
-/* A capability operation is not on a cycle of measured functions: what it
-   calls is not called from the measured body that called it. */
+/* An operation with a body is called like a function: it may lie on a cycle
+   of measured callables, through an interface. A host operation is not. */
 static Flow invoke_operation(Interpreter *interpreter,
-    const SolInterpreterValue *receiver, SolIrCallableId callable,
-    const SolInterpreterValue *arguments, size_t argument_count,
-    SolInterpreterValue *argument_writebacks, SolSpan span) {
-    size_t caller_cycle = interpreter->measure_cycle;
-    int64_t caller_measure = interpreter->measure;
-    interpreter->measure_cycle = 0;
-    Flow result = run_operation(interpreter, receiver, callable, arguments, argument_count,
-        argument_writebacks, span);
-    interpreter->measure_cycle = caller_cycle;
-    interpreter->measure = caller_measure;
-    return result;
-}
-
-static Flow run_operation(Interpreter *interpreter,
     const SolInterpreterValue *receiver, SolIrCallableId callable,
     const SolInterpreterValue *arguments, size_t argument_count,
     SolInterpreterValue *argument_writebacks, SolSpan span) {
@@ -1860,16 +1841,23 @@ static Flow run_operation(Interpreter *interpreter,
             return error;
         }
     }
+    size_t caller_cycle = interpreter->measure_cycle;
+    int64_t caller_measure = interpreter->measure;
+    interpreter->measure_cycle = 0;
     Frame host_frame;
     Frame contract;
     Flow guard = error;
     bool guarded = false;
     if (!prepare_operation_contracts(interpreter, callable, receiver,
         arguments, argument_count, span, &host_frame, &contract, &guard, &guarded)) {
+        interpreter->measure_cycle = caller_cycle;
+        interpreter->measure = caller_measure;
         return error;
     }
     if (guarded) {
         release_operation_contracts(interpreter, &host_frame, &contract);
+        interpreter->measure_cycle = caller_cycle;
+        interpreter->measure = caller_measure;
         return guard;
     }
     if (interpreter->request->host_operation == NULL) {
@@ -1919,6 +1907,8 @@ static Flow run_operation(Interpreter *interpreter,
     error = flow;
 host_done:
     release_operation_contracts(interpreter, &host_frame, &contract);
+    interpreter->measure_cycle = caller_cycle;
+    interpreter->measure = caller_measure;
     return error;
 }
 
