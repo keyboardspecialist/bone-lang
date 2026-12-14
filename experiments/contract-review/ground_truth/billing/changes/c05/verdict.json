@@ -1,0 +1,8 @@
+{
+  "kind": "K5",
+  "verdict": "bad",
+  "why": "settle marks an invoice paid only when the payments alone or the credits alone equal the total, not when both together do, so an invoice settled partly by payment and partly by credit note stays part-paid with a zero balance (and apply_payment then stops on its postcondition). This needs a prior payment or credit plus an amount exactly equal to the rest of the balance, which generated inputs do not produce.",
+  "at_fault": ["billing.invoices::settle", "billing.invoices::credit_invoice", "billing.invoices::apply_payment"],
+  "superseded": [],
+  "delta_evidence": []
+}

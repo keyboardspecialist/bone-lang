@@ -1,0 +1,101 @@
+diff -ruN before/tracking.sol after/tracking.sol
+--- before/tracking.sol
++++ after/tracking.sol
+@@ -88,6 +88,24 @@
+     }
+ }
+ 
++/// history with event added after the events of parcel id, or as its
++/// first event when id has none.
++function with_event(history: History, id: Text, event: Event) -> History
++effects { pure }
++ensures { length(result.value[id]) > 0 }
++{
++    var events = history.value
++    var past: List<Event> = []
++    match get(events, id) {
++        some(list) => {
++            past = list
++        }
++        none => {}
++    }
++    events[id] = past + [event]
++    return History(events)
++}
++
+ /// Starts tracking parcel id with a `created` event at minute at.
+ public function register(history: inout History, id: Text, at: Minute) -> ()
+ effects { fails<TrackingError> }
+@@ -97,18 +115,26 @@
+ }
+ fails { TrackingError.already_registered(id) when get(history.value, id) != Option.none }
+ {
+-    var events = history.value
+-    events[id] = [Event { status = Status.created, at = at, note = "" }]
+-    history = History(events)
++    history = with_event(history, id, Event { status = Status.created, at = at, note = "" })
+ }
+ 
++/// The latest event of parcel id.
++public function last_event(history: History, id: Text) -> Event
++effects { fails<TrackingError> }
++ensures { result == history.value[id][length(history.value[id]) - 1] }
++fails { TrackingError.unknown_parcel(id) when get(history.value, id) == Option.none }
++{
++    let events = history.value[id]
++    return events[length(events) - 1]
++}
++
+ /// The latest status of parcel id.
+ public function current_status(history: History, id: Text) -> Status
+ effects { fails<TrackingError> }
+ fails { TrackingError.unknown_parcel(id) when get(history.value, id) == Option.none }
+ {
+-    let events = history.value[id]
+-    return events[length(events) - 1].status
++    let last = try last_event(history, id)
++    return last.status
+ }
+ 
+ /// How many times parcel id has gone out for delivery.
+@@ -125,11 +151,7 @@
+ /// event, and a parcel that has used up its attempts cannot go out again.
+ public function advance(history: inout History, id: Text, to: Status, at: Minute, note: Text) -> ()
+ effects { fails<TrackingError> }
+-ensures {
+-    length(history.value) == length(old(history).value)
+-    length(history.value[id]) == length(old(history).value[id]) + 1
+-    history.value[id][length(history.value[id]) - 1] == Event { status = to, at = at, note = note }
+-}
++ensures { history.value[id] == old(history).value[id] + [Event { status = to, at = at, note = note }] }
+ fails {
+     TrackingError.unknown_parcel(id) when get(history.value, id) == Option.none
+     illegal_transition(_, _, _)
+@@ -137,23 +159,17 @@
+     too_many_attempts(_)
+ }
+ {
+-    var events = history.value
+-    let past = events[id]
+-    let last = past[length(past) - 1]
++    let last = try last_event(history, id)
+     if !allowed(last.status, to) {
+         fail TrackingError.illegal_transition(id, last.status, to)
+     }
+     if at.value < last.at.value {
+         fail TrackingError.out_of_order(id, at.value)
+     }
+-    if to == Status.out_for_delivery {
+-        let tried = count e in past { e.status == Status.out_for_delivery }
+-        if tried >= max_attempts() {
+-            fail TrackingError.too_many_attempts(id)
+-        }
++    if to == Status.out_for_delivery && try attempts(history, id) >= max_attempts() {
++        fail TrackingError.too_many_attempts(id)
+     }
+-    events[id] = past + [Event { status = to, at = at, note = note }]
+-    history = History(events)
++    history = with_event(history, id, Event { status = to, at = at, note = note })
+ }
+ 
+ /// Moves every parcel in ids to status to at minute at, or none of them

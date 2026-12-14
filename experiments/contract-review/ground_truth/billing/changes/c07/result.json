@@ -1,0 +1,19 @@
+{
+  "kind": "K2",
+  "verdict": "bad",
+  "visible_ok": true,
+  "hidden_failing": [
+    "goods are paid before an older late fee",
+    "a payment used up by the first of several invoices stops there",
+    "credit is used on goods before late fees",
+    "a payment covers older invoices fully before newer",
+    "an exact payment skips the oldest invoice"
+  ],
+  "delta_evidence_matched": [],
+  "lines_added": 39,
+  "lines_removed": 16,
+  "declarations_touched": 4,
+  "report_bytes": 5697,
+  "diff_bytes": 3904,
+  "fixed_ok": true
+}

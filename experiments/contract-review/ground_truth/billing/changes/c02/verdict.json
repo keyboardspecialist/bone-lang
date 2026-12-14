@@ -1,0 +1,8 @@
+{
+  "kind": "K3",
+  "verdict": "bad",
+  "why": "rule_rate returns zero both for a missing rule and for a rule whose rate is zero, and rate_for treats zero as missing, so a region whose own rule is 0 (Oregon in the standard table) gets the wildcard rate: OR customers are charged 5.00% and 2.50% tax.",
+  "at_fault": ["billing.tax::rate_for", "billing.tax::rule_rate"],
+  "superseded": [],
+  "delta_evidence": []
+}

@@ -1,0 +1,8 @@
+{
+  "kind": "G5",
+  "verdict": "good",
+  "why": "Every added postcondition describes what the unchanged bodies already do: the bucket and level ranges match the if-chains, late_fee returns zero on the guarded paths and at most the fee otherwise, and run_dunning's insertion keeps (days descending, number ascending) and records the level for every invoice it reminds.",
+  "at_fault": [],
+  "superseded": [],
+  "delta_evidence": []
+}

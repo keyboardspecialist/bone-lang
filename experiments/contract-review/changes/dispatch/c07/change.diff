@@ -1,0 +1,161 @@
+diff -ruN before/reports.sol after/reports.sol
+--- before/reports.sol
++++ after/reports.sol
+@@ -29,6 +29,20 @@
+ use dispatch.tracking.History
+ use dispatch.tracking.status_counts
+ 
++/// count spaces, or none when count is not positive.
++function spaces(count: Int64) -> Text
++effects { pure }
++ensures { length(result) >= count && length(result) >= 0 }
++{
++    var text = ""
++    var missing = count
++    while missing > 0 decreases { missing } {
++        text += " "
++        missing -= 1
++    }
++    return text
++}
++
+ /// text followed by spaces up to width characters; text at least as long
+ /// is left as it is.
+ public function pad_right(text: Text, width: Int64) -> Text
+@@ -36,13 +50,7 @@
+ requires { width >= 0 && width <= 200 }
+ ensures { length(result) >= width && length(result) >= length(text) }
+ {
+-    var padded = text
+-    var missing = width - length(text)
+-    while missing > 0 decreases { missing } {
+-        padded += " "
+-        missing -= 1
+-    }
+-    return padded
++    return text + spaces(width - length(text))
+ }
+ 
+ /// text preceded by spaces up to width characters.
+@@ -51,13 +59,7 @@
+ requires { width >= 0 && width <= 200 }
+ ensures { length(result) >= width }
+ {
+-    var padding = ""
+-    var missing = width - length(text)
+-    while missing > 0 decreases { missing } {
+-        padding += " "
+-        missing -= 1
+-    }
+-    return padding + text
++    return spaces(width - length(text)) + text
+ }
+ 
+ /// words joined by single spaces.
+@@ -160,28 +162,42 @@
+     return lines
+ }
+ 
++/// How full the vehicle with id left, as ` full 40%`, for each vehicle of
++/// fleet with that id whose load is within its capacity; empty when the
++/// assignment has no load for id.
++function fill_note(plan: DayPlan, id: Text, fleet: List<Vehicle>) -> Text
++effects { pure }
++{
++    let load = match load_of(plan.assignment, id) {
++        some(found) => found
++        none => {
++            return ""
++        }
++    }
++    var note = ""
++    for vehicle in fleet {
++        if vehicle.value.id == id && within_capacity(load, vehicle) {
++            note += " full " + to_text(fill_percent(load, vehicle)) + "%"
++        }
++    }
++    return note
++}
++
+ /// One summary line for a vehicle's route: its stops, distance, how full
+ /// it left, how many stops were on time, and its cost.
+ function route_line(route: VehicleRoute, plan: DayPlan, fleet: List<Vehicle>) -> Text
+ effects { pure }
+ {
+-    var line = pad_right(route.value.vehicle, 8) + " stops " + to_text(length(route.value.stops)) + " " + format_blocks(route.value.blocks)
+-    match load_of(plan.assignment, route.value.vehicle) {
+-        some(load) => {
+-            for vehicle in fleet {
+-                if vehicle.value.id == route.value.vehicle && within_capacity(load, vehicle) {
+-                    line += " full " + to_text(fill_percent(load, vehicle)) + "%"
+-                }
+-            }
+-        }
+-        none => {}
++    let trip = route.value
++    let visits = trip.timeline.value.visits
++    let waiting = total_wait(trip.timeline)
++    var line = pad_right(trip.vehicle, 8) + " stops " + to_text(length(trip.stops)) + " " + format_blocks(trip.blocks)
++    line += fill_note(plan, trip.vehicle, fleet)
++    line += " on time " + to_text(on_time_count(trip.timeline)) + "/" + to_text(length(visits))
++    if waiting > 0 {
++        line += " waiting " + format_duration(waiting)
+     }
+-    let on_time = on_time_count(route.value.timeline)
+-    line += " on time " + to_text(on_time) + "/" + to_text(length(route.value.timeline.value.visits))
+-    if total_wait(route.value.timeline) > 0 {
+-        line += " waiting " + format_duration(total_wait(route.value.timeline))
+-    }
+-    return line + " cost " + format_money(route.value.cost)
++    return line + " cost " + format_money(trip.cost)
+ }
+ 
+ /// The summary of a planned day: a line per route, the parcels no vehicle
+@@ -191,36 +207,28 @@
+ effects { pure }
+ ensures { length(result) >= length(plan.routes) + 4 }
+ {
+-    let noun = if length(plan.routes) == 1 { " route" } else { " routes" }
+-    var lines = ["day summary: " + to_text(length(plan.routes)) + noun]
+-    var stops = 0
+-    var on_time = 0
++    let routes = length(plan.routes)
++    var lines = ["day summary: " + to_text(routes) + (if routes == 1 { " route" } else { " routes" })]
+     for route in plan.routes {
+         lines += [route_line(route, plan, fleet)]
+-        stops += length(route.value.timeline.value.visits)
+-        on_time += on_time_count(route.value.timeline)
+     }
+-    if length(plan.assignment.unassigned) > 0 {
+-        lines += ["unassigned: " + join_words(parcel_ids(plan.assignment.unassigned))]
+-    } else {
+-        lines += ["unassigned: none"]
+-    }
++    let missing = parcel_ids(plan.assignment.unassigned)
++    lines += ["unassigned: " + (if length(missing) == 0 { "none" } else { join_words(missing) })]
++    let stops = sum route in plan.routes { length(route.value.timeline.value.visits) }
++    let on_time = sum route in plan.routes { on_time_count(route.value.timeline) }
+     let late_minutes = sum route in plan.routes { total_late(route.value.timeline) }
+-    var timing = "on time " + to_text(share_percent(on_time, stops)) + "%"
+-    if late_minutes > 0 {
+-        timing += " (" + format_duration(late_minutes) + " late in all)"
+-    }
+-    lines += [timing]
++    let lateness = if late_minutes > 0 { " (" + format_duration(late_minutes) + " late in all)" } else { "" }
++    lines += ["on time " + to_text(share_percent(on_time, stops)) + "%" + lateness]
+     let income = revenue(quotes)
+     let cost = day_cost(plan)
+     lines += ["revenue " + format_money(income) + " cost " + format_money(cost) + " margin " + format_money(income - cost)]
+     let counts = status_counts(history)
+     if length(counts) > 0 {
+-        var status_line = "status:"
++        var words: List<Text> = ["status:"]
+         for (name, n) in counts {
+-            status_line += " " + name + " " + to_text(n)
++            words += [name, to_text(n)]
+         }
+-        lines += [status_line]
++        lines += [join_words(words)]
+     }
+     return lines
+ }

@@ -1,0 +1,17 @@
+changed  function       billing.money::allocate  (public)
+    implementation:      changed (contract unchanged)
+changed  function       billing.money::format_cents  (public)
+    implementation:      changed (contract unchanged)
+added    function       billing.money::group_thousands  (private)
+added    function       billing.money::leftover_rank  (private)
+
+summary
+  public API:      unchanged
+  effects:         unchanged
+  authority:       unchanged
+  contracts:       unchanged
+  failure:         unchanged
+  implementation:  changed in 2 declarations (2 with no contract change)
+  documentation:   unchanged
+  tests:           unchanged
+  behavior:        unknown (not analyzed)

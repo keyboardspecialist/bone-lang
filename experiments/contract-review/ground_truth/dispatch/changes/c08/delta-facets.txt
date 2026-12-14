@@ -1,0 +1,17 @@
+added    function       dispatch.cli::flags_at  (private)
+changed  function       dispatch.cli::parse_parcel  (public)
+    implementation:      changed (contract unchanged)
+changed  function       dispatch.cli::parse_vehicle  (public)
+    implementation:      changed (contract unchanged)
+added    function       dispatch.cli::window_at  (private)
+
+summary
+  public API:      unchanged
+  effects:         unchanged
+  authority:       unchanged
+  contracts:       unchanged
+  failure:         unchanged
+  implementation:  changed in 2 declarations (2 with no contract change)
+  documentation:   unchanged
+  tests:           unchanged
+  behavior:        unknown (not analyzed)

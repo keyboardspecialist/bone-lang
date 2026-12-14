@@ -1,0 +1,90 @@
+diff -ruN before/ledger.sol after/ledger.sol
+--- before/ledger.sol
++++ after/ledger.sol
+@@ -169,6 +169,16 @@
+     journal.entries += [entry]
+ }
+ 
++/// A debit of amount to to_debit and a matching credit to to_credit, or no
++/// postings when amount is zero.
++function transfer(to_debit: Account, to_credit: Account, amount: Cents) -> List<Posting>
++effects { pure }
++ensures { length(result) == (if amount.value > 0 { 2 } else { 0 }) }
++{
++    let none: List<Posting> = []
++    return credit(debit(none, to_debit, amount.value), to_credit, amount.value)
++}
++
+ /// The postings for issuing invoice: the customer owes the total; revenue
+ /// is credited the subtotal, discounts debited the discount, and the tax is
+ /// owed to the tax authority.
+@@ -204,10 +214,7 @@
+ public function credit_use_postings(amount: Cents) -> List<Posting>
+ effects { pure }
+ {
+-    var postings: List<Posting> = []
+-    postings = debit(postings, Account.customer_credit, amount.value)
+-    postings = credit(postings, Account.receivable, amount.value)
+-    return postings
++    return transfer(Account.customer_credit, Account.receivable, amount)
+ }
+ 
+ /// The postings for a credit note: the tax part is no longer owed to the
+@@ -232,30 +239,21 @@
+ public function refund_postings(amount: Cents) -> List<Posting>
+ effects { pure }
+ {
+-    var postings: List<Posting> = []
+-    postings = debit(postings, Account.customer_credit, amount.value)
+-    postings = credit(postings, Account.cash, amount.value)
+-    return postings
++    return transfer(Account.customer_credit, Account.cash, amount)
+ }
+ 
+ /// The postings for charging a late fee of amount.
+ public function late_fee_postings(amount: Cents) -> List<Posting>
+ effects { pure }
+ {
+-    var postings: List<Posting> = []
+-    postings = debit(postings, Account.receivable, amount.value)
+-    postings = credit(postings, Account.late_fees, amount.value)
+-    return postings
++    return transfer(Account.receivable, Account.late_fees, amount)
+ }
+ 
+ /// The postings for writing off amount the customer will not pay.
+ public function write_off_postings(amount: Cents) -> List<Posting>
+ effects { pure }
+ {
+-    var postings: List<Posting> = []
+-    postings = debit(postings, Account.bad_debt, amount.value)
+-    postings = credit(postings, Account.receivable, amount.value)
+-    return postings
++    return transfer(Account.bad_debt, Account.receivable, amount)
+ }
+ 
+ /// The balance of account over all of journal, debits less credits.
+@@ -280,21 +278,10 @@
+ effects { pure }
+ ensures { all (account, balance) in result { balance == account_balance(journal, account) } }
+ {
+-    var used: Map<Account, Int64> = [:]
+-    for entry in journal.entries {
+-        for posting in entry.value.postings {
+-            let change = posting.value.debit.value - posting.value.credit.value
+-            used[posting.value.account] = match get(used, posting.value.account) {
+-                some(balance) => balance + change
+-                none => change
+-            }
+-        }
+-    }
+     var ordered: Map<Account, Int64> = [:]
+     for account in chart() {
+-        match get(used, account) {
+-            some(balance) => { ordered[account] = balance }
+-            none => {}
++        if any entry in journal.entries { any posting in entry.value.postings { posting.value.account == account } } {
++            ordered[account] = account_balance(journal, account)
+         }
+     }
+     return ordered

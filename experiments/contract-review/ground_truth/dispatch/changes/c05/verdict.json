@@ -1,0 +1,8 @@
+{
+  "kind": "G5",
+  "verdict": "good",
+  "why": "Adds postconditions to by_urgency (a permutation sorted by more_urgent), more_urgent (its order), travel_minutes and billable_kilometers (exact rounding up) and zone_limit (its values), with a new same_parcels predicate; every body already keeps them.",
+  "at_fault": [],
+  "superseded": [],
+  "delta_evidence": []
+}

@@ -1,0 +1,8 @@
+{
+  "kind": "G4",
+  "verdict": "good",
+  "why": "Each stacked promotion's minimum is now checked against the subtotal after the volume discount, as PromoRecord.min_subtotal documents, instead of against what earlier promotions left; amounts, order and the cap are unchanged.",
+  "at_fault": [],
+  "superseded": [],
+  "delta_evidence": []
+}

@@ -1,0 +1,5 @@
+check: ok
+visible tests: 44 of 44 passed
+hidden tests: 124 of 126 passed
+  failed: change_tests.sol: a credit note for the rest of a part-paid invoice settles it (None)
+  failed: change_tests.sol: a payment for the rest of a credited invoice settles it (ensures contract was not satisfied)

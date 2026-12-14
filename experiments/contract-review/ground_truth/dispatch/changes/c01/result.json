@@ -1,0 +1,16 @@
+{
+  "kind": "K4",
+  "verdict": "bad",
+  "visible_ok": true,
+  "hidden_failing": [
+    "each route is driven by the vehicle that carries its parcels",
+    "a route keeps to the shift of its own vehicle"
+  ],
+  "delta_evidence_matched": [],
+  "lines_added": 33,
+  "lines_removed": 8,
+  "declarations_touched": 4,
+  "report_bytes": 7142,
+  "diff_bytes": 4023,
+  "fixed_ok": true
+}

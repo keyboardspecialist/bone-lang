@@ -1,0 +1,8 @@
+{
+  "kind": "K3",
+  "verdict": "bad",
+  "why": "The rewritten can_carry compares a bike's parcel with its limit by `<` instead of `<=`, so a bike now refuses a parcel whose chargeable weight is exactly 5 kg (5000 g, or 25 liters), which it used to take and the intent says it still takes.",
+  "at_fault": ["dispatch.fleet::can_carry"],
+  "superseded": [],
+  "delta_evidence": []
+}

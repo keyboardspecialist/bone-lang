@@ -1,0 +1,85 @@
+added    function       dispatch.fleet::all_kinds  (public)
+    contract honored:    when run (it takes no arguments)
+    source:
+    + /// Every kind of vehicle, in the order they are declared.
+    + public function all_kinds() -> List<Kind>
+    + effects { pure }
+    + ensures { length(result) == 3 }
+    + {
+    +     return [Kind.bike, Kind.van, Kind.truck]
+    + }
+changed  function       dispatch.fleet::can_carry  (public)
+    documentation:       changed
+    implementation:      changed (contract unchanged)
+    contract check:      no ensures to check (ran on 211 inputs (11 from the tests))
+    behavior:            same on 211 inputs (11 from the tests)
+    source:
+      /// Whether vehicle may carry parcel at all, ignoring what it already
+    - /// carries: the parcel must fit the empty vehicle, and a bike takes no
+    - /// fragile parcel and none above its parcel limit.
+    + /// carries: the parcel must fit the empty vehicle, and the rules of its
+    + /// kind apply: a bike takes no fragile parcel and none above its parcel
+    + /// limit.
+      public function can_carry(vehicle: Vehicle, parcel: Parcel) -> Bool
+      effects { pure }
+      {
+          let spec = vehicle.value
+          if parcel.weight.value > spec.max_grams || parcel.volume.value > spec.max_liters {
+              return false
+          }
+    -     if spec.kind == Kind.bike {
+    -         return !parcel.fragile && chargeable_grams(parcel) <= bike_parcel_limit()
+    +     if parcel.fragile && !takes_fragile(spec.kind) {
+    +         return false
+          }
+    -     return true
+    +     return match parcel_limit(spec.kind) {
+    +         some(limit) => chargeable_grams(parcel) < limit
+    +         none => true
+    +     }
+      }
+changed  function       dispatch.fleet::kind_named  (public)
+    implementation:      changed (contract unchanged)
+    contract check:      no ensures to check (ran on 201 inputs (1 from the tests))
+    behavior:            same on 201 inputs (1 from the tests)
+    source:              not shown: the behavior is the same and no contract newly broken (--source shows it)
+added    function       dispatch.fleet::parcel_limit  (private)
+    contract check:      no ensures to check (ran on 3 inputs (2 from the tests))
+    source:
+    + /// The heaviest parcel, by chargeable weight, that a vehicle of kind may
+    + /// carry, or none when only the vehicle's capacity limits it.
+    + function parcel_limit(kind: Kind) -> Option<Int64>
+    + effects { pure }
+    + {
+    +     return match kind {
+    +         bike => Option.some(bike_parcel_limit())
+    +         van => Option.none
+    +         truck => Option.none
+    +     }
+    + }
+added    function       dispatch.fleet::takes_fragile  (public)
+    contract honored:    on 3 inputs (1 from the tests)
+    source:
+    + /// Whether a vehicle of kind may carry fragile parcels: a bike may not.
+    + public function takes_fragile(kind: Kind) -> Bool
+    + effects { pure }
+    + ensures { result == (kind != Kind.bike) }
+    + {
+    +     return match kind {
+    +         bike => false
+    +         van => true
+    +         truck => true
+    +     }
+    + }
+
+summary
+  public API:      changed (2 added, 0 removed, 0 changed in signature or shape)
+  effects:         unchanged
+  authority:       unchanged
+  contracts:       unchanged
+  failure:         unchanged
+  implementation:  changed in 2 declarations (2 with no contract change)
+  documentation:   changed in 1 declaration
+  tests:           unchanged
+  honored:         2 functions honor their contracts on test and generated inputs, 0 break one, 3 state no ensures, 0 not checked
+  behavior:        0 functions differ, 148 same on test and generated inputs, 1 not compared

@@ -1,0 +1,8 @@
+{
+  "kind": "G1",
+  "verdict": "good",
+  "why": "Moves the remove-one-stop loop and the nearest-stop choice into private helpers and rewrites by_closing_window as a stable selection sort; every route builder returns the same list for every input.",
+  "at_fault": [],
+  "superseded": [],
+  "delta_evidence": []
+}

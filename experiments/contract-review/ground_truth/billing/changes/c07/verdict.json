@@ -1,0 +1,8 @@
+{
+  "kind": "K2",
+  "verdict": "bad",
+  "why": "The rewritten allocation loop runs while left >= 0, so once a payment is used up with open invoices still to visit it calls apply_payment with a share of zero, breaking apply_payment's precondition amount > 0; any payment or credit that exactly covers some but not all of a customer's open invoices stops the program.",
+  "at_fault": ["billing.payments::allocate_payment"],
+  "superseded": [],
+  "delta_evidence": []
+}

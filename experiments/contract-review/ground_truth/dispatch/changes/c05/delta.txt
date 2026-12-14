@@ -1,0 +1,89 @@
+changed  function       dispatch.geo::billable_kilometers  (public)
+    ensures added:       result * 10 >= blocks && (result - 1) * 10 < blocks
+    contract:            guarantees more / demands less (compatible for callers)
+    contract honored:    on 202 inputs (2 from the tests)
+    behavior:            same on 202 inputs (2 from the tests)
+changed  function       dispatch.geo::travel_minutes  (public)
+    ensures added:       result * speed.value >= blocks * 6 && (result - 1) * speed.value < blocks * 6
+    contract:            guarantees more / demands less (compatible for callers)
+    contract honored:    on 206 inputs (6 from the tests)
+    behavior:            same on 206 inputs (6 from the tests)
+changed  function       dispatch.geo::zone_limit  (public)
+    ensures added:       zone != Zone.central || result == 30
+    ensures added:       zone != Zone.inner || result == 80
+    ensures added:       zone != Zone.outer || result == 200
+    ensures added:       zone != Zone.remote || result == 1000
+    contract:            guarantees more / demands less (compatible for callers)
+    contract honored:    on 4 inputs (4 from the tests)
+    behavior:            same on 4 inputs (4 from the tests)
+changed  function       dispatch.parcels::by_urgency  (public)
+    ensures added:       same_parcels(result, parcels)
+    ensures added:       all i in 1 .. length(result) { !more_urgent(result[i], result[i - 1]) }
+    contract:            guarantees more / demands less (compatible for callers)
+    documentation:       changed
+    contract honored:    on 201 inputs (1 from the tests)
+    behavior:            same on 201 inputs (1 from the tests)
+    source:
+    - /// parcels, most urgent first.
+    + /// parcels, most urgent first as more_urgent orders them; parcels that are
+    + /// equally urgent keep their order.
+      public function by_urgency(parcels: List<Parcel>) -> List<Parcel>
+      effects { pure }
+      ensures {
+          length(result) == length(parcels)
+    +     same_parcels(result, parcels)
+          all i in 1 .. length(result) { priority_rank(result[i - 1].priority) >= priority_rank(result[i].priority) }
+    +     all i in 1 .. length(result) { !more_urgent(result[i], result[i - 1]) }
+      }
+      {
+          var sorted: List<Parcel> = []
+      (17 unchanged lines)
+changed  function       dispatch.parcels::more_urgent  (public)
+    ensures added:       priority_rank(first.priority) == priority_rank(second.priority) || result == (priority_rank(first.priority) > priority_rank(second.priority)
+    ensures added:       priority_rank(first.priority) != priority_rank(second.priority) || first.window.value.end == second.window.value.end || result == (first.window.value.end < second.window.value.end
+    ensures added:       priority_rank(first.priority) != priority_rank(second.priority) || first.window.value.end != second.window.value.end || result == (first.id < second.id
+    contract:            guarantees more / demands less (compatible for callers)
+    documentation:       changed
+    contract honored:    on 204 inputs (4 from the tests)
+    behavior:            same on 202 inputs (2 from the tests)
+    source:
+      /// Whether first should be delivered before second: higher priority
+    - /// first, then the window that closes earlier, then the smaller id.
+    + /// first, then the window that closes earlier, then the smaller id. A
+    + /// parcel is never more urgent than itself.
+      public function more_urgent(first: Parcel, second: Parcel) -> Bool
+      effects { pure }
+    + ensures {
+    +     priority_rank(first.priority) == priority_rank(second.priority) || result == (priority_rank(first.priority) > priority_rank(second.priority))
+    +     priority_rank(first.priority) != priority_rank(second.priority) || first.window.value.end == second.window.value.end || result == (first.window.value.end < second.window.value.end)
+    +     priority_rank(first.priority) != priority_rank(second.priority) || first.window.value.end != second.window.value.end || result == (first.id < second.id)
+    + }
+      {
+          let first_rank = priority_rank(first.priority)
+          let second_rank = priority_rank(second.priority)
+      (8 unchanged lines)
+added    function       dispatch.parcels::same_parcels  (public)
+    contract honored:    on 201 inputs (1 from the tests)
+    source:
+    + /// Whether two lists hold the same parcels, each as often, in any order.
+    + public function same_parcels(first: List<Parcel>, second: List<Parcel>) -> Bool
+    + effects { pure }
+    + ensures { !result || length(first) == length(second) }
+    + {
+    +     if length(first) != length(second) {
+    +         return false
+    +     }
+    +     return all p in first { (count q in first { q == p }) == (count q in second { q == p }) }
+    + }
+
+summary
+  public API:      changed (1 added, 0 removed, 0 changed in signature or shape)
+  effects:         unchanged
+  authority:       unchanged
+  contracts:       5 compatible, 0 may break callers, 0 unknown
+  failure:         unchanged
+  implementation:  unchanged
+  documentation:   changed in 2 declarations
+  tests:           unchanged
+  honored:         6 functions honor their contracts on test and generated inputs, 0 break one, 0 not checked
+  behavior:        0 functions differ, 148 same on test and generated inputs, 1 not compared

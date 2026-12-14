@@ -1,0 +1,78 @@
+diff -ruN before/time.sol after/time.sol
+--- before/time.sol
++++ after/time.sol
+@@ -132,12 +132,13 @@
+     return minute - w.value.end + 1
+ }
+ 
+-/// The windows sorted by start, overlapping or touching ones joined.
+-public function merge_windows(windows: List<Window>) -> List<Window>
++/// windows sorted by start, earliest first; windows that start together
++/// keep their order.
++function by_start(windows: List<Window>) -> List<Window>
+ effects { pure }
+ ensures {
+-    length(result) <= length(windows)
+-    all i in 1 .. length(result) { result[i - 1].value.end < result[i].value.start }
++    length(result) == length(windows)
++    all i in 1 .. length(result) { result[i - 1].value.start <= result[i].value.start }
+ }
+ {
+     var sorted: List<Window> = []
+@@ -156,16 +157,36 @@
+         }
+         sorted = placed
+     }
++    return sorted
++}
++
++/// The windows sorted by start, overlapping or touching ones joined.
++public function merge_windows(windows: List<Window>) -> List<Window>
++effects { pure }
++ensures {
++    length(result) <= length(windows)
++    all i in 1 .. length(result) { result[i - 1].value.end < result[i].value.start }
++}
++{
+     var merged: List<Window> = []
+-    for w in sorted {
+-        let last = length(merged) - 1
+-        if last >= 0 && w.value.start <= merged[last].value.end {
+-            let end = larger(merged[last].value.end, w.value.end)
+-            merged[last] = window(merged[last].value.start, end)
++    var open = false
++    var start = 0
++    var end = 0
++    for w in by_start(windows) {
++        if open && w.value.start <= end {
++            end = larger(end, w.value.end)
+         } else {
+-            merged += [w]
++            if open {
++                merged += [window(start, end)]
++            }
++            start = w.value.start
++            end = w.value.end
++            open = true
+         }
+     }
++    if open {
++        merged += [window(start, end)]
++    }
+     return merged
+ }
+ 
+@@ -176,10 +197,9 @@
+ {
+     var free: List<Window> = []
+     var cursor = outer.value.start
+-    for taken in merge_windows(busy) {
+-        let start = larger(taken.value.start, outer.value.start)
+-        if start > cursor && cursor < outer.value.end {
+-            free += [window(cursor, smaller(start, outer.value.end))]
++    for taken in by_start(busy) {
++        if taken.value.start > cursor && cursor < outer.value.end {
++            free += [window(cursor, smaller(taken.value.start, outer.value.end))]
+         }
+         cursor = larger(cursor, taken.value.end)
+     }

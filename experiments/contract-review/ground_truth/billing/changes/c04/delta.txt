@@ -1,0 +1,103 @@
+added    function       billing.pricing::capped_discount  (private)
+    contract honored:    on 212 inputs (12 from the tests)
+    source:
+    + /// The discount of volume and promo together, cut down to cap if they come
+    + /// to more, the cut taken from promo first and then from volume.
+    + function capped_discount(volume: Cents, promo: Cents, cap: Cents) -> Discount
+    + effects { pure }
+    + requires { volume.value + promo.value <= 100_000_000_000 }
+    + ensures { result.value.total.value == min_of(volume.value + promo.value, cap.value) }
+    + {
+    +     if volume.value + promo.value <= cap.value {
+    +         return Discount(DiscountRecord { volume = volume, promo = promo, total = Cents(volume.value + promo.value), capped = false })
+    +     }
+    +     let volume_part = min_of(volume.value, cap.value)
+    +     return Discount(DiscountRecord {
+    +             volume = Cents(volume_part),
+    +             promo = Cents(cap.value - volume_part),
+    +             total = cap,
+    +             capped = true,
+    +         })
+    + }
+changed  function       billing.pricing::order_discount  (public)
+    documentation:       changed
+    implementation:      changed (contract unchanged)
+    contract honored:    on 217 inputs (17 from the tests)
+    behavior:            same on 217 inputs (17 from the tests), 58 of which returned
+    source:
+      /// The discount on an order with subtotal on day. The volume discount is
+      /// taken first, from the subtotal, rounded down. Then each promotion, in
+    - /// order, is taken from what is left after the discounts before it, and
+    - /// must apply to that amount. A promotion that is not stackable may only be
+    + /// order, is taken from what is left after the discounts before it; each
+    + /// must apply to the subtotal after the volume discount, whatever the
+    + /// promotions before it took. A promotion that is not stackable may only be
+      /// used alone. All together are cut down to the policy's cap of the
+      /// subtotal, rounded down, taking the cut from the promotions first.
+      public function order_discount(policy: DiscountPolicy, subtotal: Cents, promos: List<Promo>, day: Int64) -> Discount
+      (17 unchanged lines)
+              }
+          }
+          let volume = apply_rate(subtotal, volume_rate(policy, subtotal), Rounding.down)
+    -     var left = subtotal.value - volume.value
+    -     var promo_total = 0
+    -     for promo in promos {
+    -         try check_promo(promo, Cents(left), day)
+    -         let off = promo_amount(promo, Cents(left))
+    -         promo_total += off.value
+    -         left -= off.value
+    -     }
+    -     let cap = apply_rate(subtotal, policy.value.cap, Rounding.down).value
+    -     var volume_part = volume.value
+    -     var promo_part = promo_total
+    -     var capped = false
+    -     if volume_part + promo_part > cap {
+    -         capped = true
+    -         promo_part = cap - volume_part
+    -         if promo_part < 0 {
+    -             promo_part = 0
+    -             volume_part = cap
+    -         }
+    -     }
+    -     return Discount(DiscountRecord {
+    -             volume = Cents(volume_part),
+    -             promo = Cents(promo_part),
+    -             total = Cents(volume_part + promo_part),
+    -             capped = capped,
+    -         })
+    +     let promo_total = try promotions_off(promos, Cents(subtotal.value - volume.value), day)
+    +     return capped_discount(volume, promo_total, apply_rate(subtotal, policy.value.cap, Rounding.down))
+      }
+added    function       billing.pricing::promotions_off  (private)
+    contract honored:    on 216 inputs (16 from the tests)
+    source:
+    + /// What promos take off an order whose subtotal after the volume discount
+    + /// is eligible. Every promotion must apply on day to eligible; each is
+    + /// taken, in order, from what the promotions before it left.
+    + function promotions_off(promos: List<Promo>, eligible: Cents, day: Int64) -> Cents
+    + effects { fails<PricingError> }
+    + ensures { result.value <= eligible.value }
+    + fails {
+    +     promo_expired(_, _)
+    +     promo_below_minimum(_, _)
+    + }
+    + {
+    +     var left = eligible.value
+    +     for promo in promos {
+    +         try check_promo(promo, eligible, day)
+    +         left -= promo_amount(promo, Cents(left)).value
+    +     }
+    +     return Cents(eligible.value - left)
+    + }
+
+summary
+  public API:      unchanged
+  effects:         unchanged
+  authority:       unchanged
+  contracts:       unchanged
+  failure:         unchanged
+  implementation:  changed in 1 declaration (1 with no contract change)
+  documentation:   changed in 1 declaration
+  tests:           unchanged
+  honored:         3 functions honor their contracts on test and generated inputs, 0 break one, 0 not checked
+  behavior:        0 functions differ, 131 same on test and generated inputs, 2 not compared

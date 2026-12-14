@@ -1,0 +1,84 @@
+diff -ruN before/schedule.sol after/schedule.sol
+--- before/schedule.sol
++++ after/schedule.sol
+@@ -20,6 +20,7 @@
+ use dispatch.time.larger
+ use dispatch.time.length_of
+ use dispatch.time.minutes_late
++use dispatch.time.smaller
+ 
+ /// What happens at one stop, before it is checked.
+ public record RawVisit {
+@@ -78,6 +79,15 @@
+     break_missed(worked: Int64),
+ }
+ 
++/// The latest minute by which vehicle's driver must have started the
++/// break: the break deadline counted from the start of the shift.
++function break_due(vehicle: Vehicle) -> Int64
++effects { pure }
++ensures { result == vehicle.value.shift.value.start + break_deadline() }
++{
++    return vehicle.value.shift.value.start + break_deadline()
++}
++
+ /// The times of route driven by vehicle from depot, leaving at depart.
+ /// The vehicle waits at a stop until its window opens. The driver's break
+ /// is taken during the first wait at least as long as the break, or else
+@@ -94,7 +104,7 @@
+ {
+     let spec = vehicle.value
+     let pause = required_break(length_of(spec.shift))
+-    let deadline = spec.shift.value.start + break_deadline()
++    let deadline = break_due(vehicle)
+     var break_start: Option<Int64> = Option.none
+     var visits: List<Visit> = []
+     var clock = depart
+@@ -167,7 +177,7 @@
+     if plan.value.depart < shift.start {
+         return false
+     }
+-    let deadline = shift.start + break_deadline()
++    let deadline = break_due(vehicle)
+     let finish = match plan.value.break_start {
+         some(at) => {
+             if at > deadline {
+@@ -210,7 +220,7 @@
+         }
+     }
+     let shift = vehicle.value.shift.value
+-    let deadline = shift.start + break_deadline()
++    let deadline = break_due(vehicle)
+     let owed = match plan.value.break_start {
+         some(at) => {
+             if at > deadline {
+@@ -266,7 +276,11 @@
+ 
+ /// The minute a vehicle leaves for route: the start of its shift, or later
+ /// when the first window opens later than the vehicle would arrive, so
+-/// that it does not wait at the first stop.
++/// that it does not wait at the first stop. When the shift needs a break
++/// and leaving that late would put the break past its deadline, the
++/// vehicle leaves early enough to reach the first stop by the deadline
++/// with at least the break's length to wait, and the driver takes the
++/// break there.
+ public function departure_for(depot: Point, vehicle: Vehicle, route: List<Stop>) -> Int64
+ effects { pure }
+ ensures { result >= vehicle.value.shift.value.start }
+@@ -277,7 +291,15 @@
+     }
+     let first = route[0]
+     let drive = drive_minutes(depot, first.place, vehicle.value.speed)
+-    return larger(start, first.window.value.start - drive)
++    let opens = first.window.value.start
++    let leave = larger(start, opens - drive)
++    let pause = required_break(length_of(vehicle.value.shift))
++    let deadline = break_due(vehicle)
++    if pause == 0 || leave <= deadline {
++        return leave
++    }
++    let arrive = smaller(opens - pause, deadline)
++    return larger(start, arrive - drive)
+ }
+ 
+ /// Whether a candidate route with the given lateness and length is better

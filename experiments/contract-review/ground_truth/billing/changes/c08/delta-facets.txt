@@ -1,0 +1,43 @@
+changed  function       billing.collections::bucket_for  (public)
+    ensures added:       result != Bucket.days_1_30 || days >= 1 && days <= 30
+    ensures added:       result != Bucket.days_31_60 || days >= 31 && days <= 60
+    ensures added:       result != Bucket.days_61_90 || days >= 61 && days <= 90
+    ensures added:       result != Bucket.over_90 || days > 90
+    contract:            guarantees more / demands less (compatible for callers)
+changed  function       billing.collections::late_fee  (public)
+    ensures added:       result.value == 0 || is_open(invoice) && days_overdue(invoice, today) > policy.value.grace_days
+    ensures added:       match last_fee_day { some(day) => result.value == 0 || today - day >= policy.value.interval_days none => true }
+    ensures added:       result.value <= max_of(apply_rate(Cents(balance_due(invoice)), policy.value.rate, Rounding.half_up).value, policy.value.minimum.value)
+    contract:            guarantees more / demands less (compatible for callers)
+changed  function       billing.collections::level_rank  (public)
+    ensures added:       level != Level.none || result == 0
+    ensures added:       level != Level.friendly || result == 1
+    ensures added:       level != Level.firm || result == 2
+    ensures added:       level != Level.final_notice || result == 3
+    ensures added:       level != Level.collections || result == 4
+    contract:            guarantees more / demands less (compatible for callers)
+changed  function       billing.collections::run_dunning  (public)
+    ensures added:       all i in 1 .. length(result) { result[i - 1].days_overdue > result[i].days_overdue || result[i - 1].days_overdue == result[i].days_overdue && result[i - 1].invoice < result[i].invoice }
+    ensures added:       all reminder in result { get(invoices, reminder.invoice) != Option.none && is_open(invoices[reminder.invoice]) && !is_fee_invoice(invoices[reminder.invoice]) }
+    ensures added:       all reminder in result { reminder.days_overdue == days_overdue(invoices[reminder.invoice], today) && reminder.balance == balance_due(invoices[reminder.invoice]) }
+    ensures added:       all reminder in result { state.levels[reminder.invoice] == reminder.level }
+    ensures removed:     all i in 1 .. length(result) { result[i - 1].days_overdue >= result[i].days_overdue }
+    contract:            changed (unknown)
+changed  function       billing.collections::target_level  (public)
+    ensures added:       result != Level.none || days == 0
+    ensures added:       result != Level.friendly || days >= 1 && days < 15
+    ensures added:       result != Level.firm || days >= 15 && days < 45
+    ensures added:       result != Level.final_notice || days >= 45 && days < 75
+    ensures added:       result != Level.collections || days >= 75
+    contract:            guarantees more / demands less (compatible for callers)
+
+summary
+  public API:      unchanged
+  effects:         unchanged
+  authority:       unchanged
+  contracts:       4 compatible, 0 may break callers, 1 unknown
+  failure:         unchanged
+  implementation:  unchanged
+  documentation:   unchanged
+  tests:           unchanged
+  behavior:        unknown (not analyzed)

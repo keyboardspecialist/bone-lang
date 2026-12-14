@@ -1,0 +1,81 @@
+diff -ruN before/pricing.sol after/pricing.sol
+--- before/pricing.sol
++++ after/pricing.sol
+@@ -236,8 +236,9 @@
+ 
+ /// The discount on an order with subtotal on day. The volume discount is
+ /// taken first, from the subtotal, rounded down. Then each promotion, in
+-/// order, is taken from what is left after the discounts before it, and
+-/// must apply to that amount. A promotion that is not stackable may only be
++/// order, is taken from what is left after the discounts before it; each
++/// must apply to the subtotal after the volume discount, whatever the
++/// promotions before it took. A promotion that is not stackable may only be
+ /// used alone. All together are cut down to the policy's cap of the
+ /// subtotal, rounded down, taking the cut from the promotions first.
+ public function order_discount(policy: DiscountPolicy, subtotal: Cents, promos: List<Promo>, day: Int64) -> Discount
+@@ -261,31 +262,45 @@
+         }
+     }
+     let volume = apply_rate(subtotal, volume_rate(policy, subtotal), Rounding.down)
+-    var left = subtotal.value - volume.value
+-    var promo_total = 0
++    let promo_total = try promotions_off(promos, Cents(subtotal.value - volume.value), day)
++    return capped_discount(volume, promo_total, apply_rate(subtotal, policy.value.cap, Rounding.down))
++}
++
++/// What promos take off an order whose subtotal after the volume discount
++/// is eligible. Every promotion must apply on day to eligible; each is
++/// taken, in order, from what the promotions before it left.
++function promotions_off(promos: List<Promo>, eligible: Cents, day: Int64) -> Cents
++effects { fails<PricingError> }
++ensures { result.value <= eligible.value }
++fails {
++    promo_expired(_, _)
++    promo_below_minimum(_, _)
++}
++{
++    var left = eligible.value
+     for promo in promos {
+-        try check_promo(promo, Cents(left), day)
+-        let off = promo_amount(promo, Cents(left))
+-        promo_total += off.value
+-        left -= off.value
++        try check_promo(promo, eligible, day)
++        left -= promo_amount(promo, Cents(left)).value
+     }
+-    let cap = apply_rate(subtotal, policy.value.cap, Rounding.down).value
+-    var volume_part = volume.value
+-    var promo_part = promo_total
+-    var capped = false
+-    if volume_part + promo_part > cap {
+-        capped = true
+-        promo_part = cap - volume_part
+-        if promo_part < 0 {
+-            promo_part = 0
+-            volume_part = cap
+-        }
++    return Cents(eligible.value - left)
++}
++
++/// The discount of volume and promo together, cut down to cap if they come
++/// to more, the cut taken from promo first and then from volume.
++function capped_discount(volume: Cents, promo: Cents, cap: Cents) -> Discount
++effects { pure }
++requires { volume.value + promo.value <= 100_000_000_000 }
++ensures { result.value.total.value == min_of(volume.value + promo.value, cap.value) }
++{
++    if volume.value + promo.value <= cap.value {
++        return Discount(DiscountRecord { volume = volume, promo = promo, total = Cents(volume.value + promo.value), capped = false })
+     }
++    let volume_part = min_of(volume.value, cap.value)
+     return Discount(DiscountRecord {
+             volume = Cents(volume_part),
+-            promo = Cents(promo_part),
+-            total = Cents(volume_part + promo_part),
+-            capped = capped,
++            promo = Cents(cap.value - volume_part),
++            total = cap,
++            capped = true,
+         })
+ }
+ 

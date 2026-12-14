@@ -1,0 +1,21 @@
+changed  function       dispatch.reports::day_summary  (public)
+    implementation:      changed (contract unchanged)
+added    function       dispatch.reports::fill_note  (private)
+changed  function       dispatch.reports::pad_left  (public)
+    implementation:      changed (contract unchanged)
+changed  function       dispatch.reports::pad_right  (public)
+    implementation:      changed (contract unchanged)
+changed  function       dispatch.reports::route_line  (private)
+    implementation:      changed (contract unchanged)
+added    function       dispatch.reports::spaces  (private)
+
+summary
+  public API:      unchanged
+  effects:         unchanged
+  authority:       unchanged
+  contracts:       unchanged
+  failure:         unchanged
+  implementation:  changed in 4 declarations (4 with no contract change)
+  documentation:   unchanged
+  tests:           unchanged
+  behavior:        unknown (not analyzed)

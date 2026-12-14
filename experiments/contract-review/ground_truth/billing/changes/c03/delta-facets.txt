@@ -1,0 +1,19 @@
+added    function       billing.customers::check_terms  (private)
+changed  function       billing.customers::new_customer  (public)
+    fails added:         bad_terms(_)
+    fails removed:       CustomerError.bad_terms(terms_days) when terms_days < 0 || terms_days > 120
+    failure:             changed (unknown)
+    implementation:      also changed
+added    function       billing.customers::set_credit_limit  (public)
+added    function       billing.customers::set_terms  (public)
+
+summary
+  public API:      changed (2 added, 0 removed, 0 changed in signature or shape)
+  effects:         unchanged
+  authority:       unchanged
+  contracts:       unchanged
+  failure:         0 compatible, 0 may break callers, 1 unknown
+  implementation:  changed in 1 declaration
+  documentation:   unchanged
+  tests:           unchanged
+  behavior:        unknown (not analyzed)

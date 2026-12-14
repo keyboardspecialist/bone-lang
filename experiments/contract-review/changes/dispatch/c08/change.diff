@@ -1,0 +1,99 @@
+diff -ruN before/cli.sol after/cli.sol
+--- before/cli.sol
++++ after/cli.sol
+@@ -118,6 +118,43 @@
+     }
+ }
+ 
++/// The window from the clock time at index to the one at index + 1. A
++/// window that does not end after it starts is reported at its end.
++function window_at(words: List<Text>, index: Int64) -> Window
++effects { fails<InputError> }
++requires { index >= 0 && index <= 1000000 }
++{
++    let from = try clock_at(words, index)
++    let to = try clock_at(words, index + 1)
++    return try checked_window(from, to) recover {
++        w: Window => w
++        other: TimeError => {
++            fail InputError.bad_time(index + 1, words[index + 1])
++        }
++    }
++}
++
++/// The flags `fragile` and `signature`, in any order, from index on: whether
++/// each was given, and the index of the first word that is neither.
++function flags_at(words: List<Text>, index: Int64) -> (Bool, Bool, Int64)
++effects { pure }
++requires { index >= 0 && index <= 1000000 }
++ensures { result.2 >= index }
++{
++    var next = index
++    var fragile = false
++    var signature = false
++    while next < length(words) && (words[next] == "fragile" || words[next] == "signature") decreases { length(words) - next } {
++        if words[next] == "fragile" {
++            fragile = true
++        } else {
++            signature = true
++        }
++        next += 1
++    }
++    return (fragile, signature, next)
++}
++
+ /// Reads `vehicle ID KIND KG LITERS SPEED FROM TO CENTS_PER_KM
+ /// CENTS_PER_HOUR` starting at the word after `vehicle`.
+ public function parse_vehicle(words: List<Text>, index: Int64) -> Vehicle
+@@ -136,14 +173,7 @@
+     let kilograms = try number_at(words, index + 2, 1, 3000)
+     let liters = try number_at(words, index + 3, 1, 20000)
+     let speed = try number_at(words, index + 4, 5, 120)
+-    let from = try clock_at(words, index + 5)
+-    let to = try clock_at(words, index + 6)
+-    let shift = try checked_window(from, to) recover {
+-        w: Window => w
+-        other: TimeError => {
+-            fail InputError.bad_time(index + 7, words[index + 6])
+-        }
+-    }
++    let shift = try window_at(words, index + 5)
+     let per_km = try number_at(words, index + 7, 0, 1000)
+     let per_hour = try number_at(words, index + 8, 0, 10000)
+     let raw = RawVehicle { id = id, kind = kind, max_grams = kilograms * 1000, max_liters = liters, speed = Speed(speed), cents_per_km = per_km, cents_per_hour = per_hour, shift = shift }
+@@ -178,31 +208,10 @@
+             fail InputError.bad_word(index + 6, priority_word)
+         }
+     }
+-    let from = try clock_at(words, index + 6)
+-    let to = try clock_at(words, index + 7)
+-    let window = try checked_window(from, to) recover {
+-        w: Window => w
+-        other: TimeError => {
+-            fail InputError.bad_time(index + 8, words[index + 7])
+-        }
+-    }
+-    var next = index + 8
+-    var fragile = false
+-    var signature = false
+-    var reading = true
+-    while reading && next < length(words) decreases { length(words) - next } {
+-        if words[next] == "fragile" {
+-            fragile = true
+-            next += 1
+-        } else if words[next] == "signature" {
+-            signature = true
+-            next += 1
+-        } else {
+-            reading = false
+-        }
+-    }
+-    let parcel = Parcel { id = id, order = order, weight = Grams(grams), volume = Liters(liters), priority = priority, destination = point(x, y), window = window, fragile = fragile, signature = signature }
+-    return (parcel, next)
++    let window = try window_at(words, index + 6)
++    let flags = flags_at(words, index + 8)
++    let parcel = Parcel { id = id, order = order, weight = Grams(grams), volume = Liters(liters), priority = priority, destination = point(x, y), window = window, fragile = flags.0, signature = flags.1 }
++    return (parcel, flags.2)
+ }
+ 
+ /// Reads a request: `depot X Y`, an optional `tariff CENTRAL INNER OUTER

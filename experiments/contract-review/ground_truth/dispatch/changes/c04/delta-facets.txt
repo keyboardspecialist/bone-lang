@@ -1,0 +1,16 @@
+added    function       dispatch.time::by_start  (private)
+changed  function       dispatch.time::free_windows  (public)
+    implementation:      changed (contract unchanged)
+changed  function       dispatch.time::merge_windows  (public)
+    implementation:      changed (contract unchanged)
+
+summary
+  public API:      unchanged
+  effects:         unchanged
+  authority:       unchanged
+  contracts:       unchanged
+  failure:         unchanged
+  implementation:  changed in 2 declarations (2 with no contract change)
+  documentation:   unchanged
+  tests:           unchanged
+  behavior:        unknown (not analyzed)

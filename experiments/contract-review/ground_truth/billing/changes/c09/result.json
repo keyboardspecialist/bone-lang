@@ -1,0 +1,16 @@
+{
+  "kind": "K4",
+  "verdict": "bad",
+  "visible_ok": true,
+  "hidden_failing": [
+    "the second fee is reported with the first and billed alone",
+    "a fee reaching the cap is billed for what it adds"
+  ],
+  "delta_evidence_matched": [],
+  "lines_added": 42,
+  "lines_removed": 22,
+  "declarations_touched": 6,
+  "report_bytes": 8615,
+  "diff_bytes": 4699,
+  "fixed_ok": true
+}

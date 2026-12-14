@@ -1,0 +1,284 @@
+{
+  "domain": "Planning and pricing parcel deliveries for a small courier working out of one depot on a 50 by 50 km street grid (100 m blocks, Manhattan distance). Customers book orders of parcels, each with a weight, volume, priority (standard, express, same-day), a delivery time window and fragile or signature flags. The package validates orders and the fleet, loads parcels onto vehicles by first-fit decreasing within weight and volume capacity (bikes take no fragile or heavy parcels), builds each vehicle's route (cheapest insertion or nearest neighbor improved by swapping stops, or by closing window, whichever is least late and then shortest), computes arrival times with waiting for windows, lateness and the driver's mandatory break, checks routes against shifts, prices orders (zone fee, weight tiers, priority and handling surcharges, multi-parcel discount, fuel surcharge, rounding to 5 cents, minimum fee, credits), tracks each parcel through a status machine with an event history, and renders driver manifests, quotes and a day summary. A thin cli module parses a word-based command language from the process arguments and prints the reports.",
+  "modules": {
+    "dispatch.time": "Minutes of the day, refined Minute/Duration/Window types, overlap, containment, intersection, merging and free time, clock parsing and formatting, and the shared integer rounding helpers.",
+    "dispatch.geo": "Refined grid Point and Speed, Manhattan distance, zones by distance band from the depot, travel time, nearest place, kilometer formatting and billing.",
+    "dispatch.parcels": "Parcels and orders with refined weight and volume, priorities, chargeable (volumetric) weight, handling time, urgency ordering, lookup and order validation.",
+    "dispatch.tracking": "Parcel status machine (created, loaded, out for delivery, delivered, failed, returned) with legal transitions, attempt limit, event history as a refined map, counts and timelines.",
+    "dispatch.fleet": "Vehicles as a validating refined type, what a vehicle may carry, mandatory breaks, working minutes, running cost, lookup, fleet validation and fill order.",
+    "dispatch.loading": "Loads whose totals are a refined invariant, remaining capacity, adding and removing parcels with capacity errors, first-fit decreasing assignment, moving parcels between vehicles, load order and fill percent.",
+    "dispatch.routing": "Stops, tour and leg lengths, nearest neighbor, cheapest insertion, insertion cost, swap improvement and ordering by closing window.",
+    "dispatch.schedule": "Refined Visit/Timeline/VehicleRoute, arrival times with waiting, lateness and the break, shift fit and strict route checking, latest departure, route choice and the day plan with its cost.",
+    "dispatch.pricing": "Refined Tariff and Quote, zone fees, weight tiers, priority and handling surcharges, volume discounts, fuel surcharge, rounding to 5 cents, minimum fee, credits, revenue and money formatting.",
+    "dispatch.reports": "Text padding and joining, driver manifest, quote lines and the day summary.",
+    "dispatch.cli": "Parses the command language (depot, tariff, vehicle, order, parcel, show) and the entry point that reads arguments and configuration and prints reports through the Console capability.",
+    "dispatch.tests": "Visible tests (42)."
+  },
+  "weak_contracts": [
+    {
+      "function": "time::round_div",
+      "unsaid": "states only result >= 0, not that it is the quotient rounded half up"
+    },
+    {
+      "function": "time::minutes_late",
+      "unsaid": "states only result >= 0, not the count past the last minute or 0 inside the window"
+    },
+    {
+      "function": "time::free_windows",
+      "unsaid": "states only that each result lies in outer; not that results avoid the busy windows, are sorted, or cover all free time"
+    },
+    {
+      "function": "time::format_clock",
+      "unsaid": "states only length >= 5, not the HH:MM text"
+    },
+    {
+      "function": "time::format_window",
+      "unsaid": "no postcondition"
+    },
+    {
+      "function": "time::format_duration",
+      "unsaid": "no postcondition"
+    },
+    {
+      "function": "geo::zone_limit",
+      "unsaid": "no postcondition: the band limits 30/80/200/1000 are unstated"
+    },
+    {
+      "function": "geo::zone_name",
+      "unsaid": "no postcondition"
+    },
+    {
+      "function": "geo::travel_minutes",
+      "unsaid": "states only result >= 0, not ceil(blocks * 6 / speed)"
+    },
+    {
+      "function": "geo::format_blocks",
+      "unsaid": "no postcondition"
+    },
+    {
+      "function": "geo::billable_kilometers",
+      "unsaid": "states only result >= 0, not that kilometers are rounded up"
+    },
+    {
+      "function": "parcels::priority_name",
+      "unsaid": "no postcondition"
+    },
+    {
+      "function": "parcels::more_urgent",
+      "unsaid": "no postcondition: the priority, closing-window, id order is unstated"
+    },
+    {
+      "function": "parcels::by_urgency",
+      "unsaid": "orders by priority rank only; not a permutation of the input, and the window-end and id tie-breaks are unstated"
+    },
+    {
+      "function": "parcels::same_day_latest_end",
+      "unsaid": "no postcondition (the 21:00 cutoff is unstated)"
+    },
+    {
+      "function": "parcels::validate_orders",
+      "unsaid": "no postcondition; the fails block lists the errors without guards, so when each is raised and in which order is unstated"
+    },
+    {
+      "function": "tracking::status_name",
+      "unsaid": "no postcondition"
+    },
+    {
+      "function": "tracking::current_status",
+      "unsaid": "no postcondition: that it is the status of the last event is unstated"
+    },
+    {
+      "function": "tracking::attempts",
+      "unsaid": "states only result >= 0, not the count of out-for-delivery events"
+    },
+    {
+      "function": "tracking::advance_all",
+      "unsaid": "states only that the number of tracked parcels is unchanged, not that every listed parcel moved to the status"
+    },
+    {
+      "function": "tracking::with_status",
+      "unsaid": "states only a length bound, not which ids or their order"
+    },
+    {
+      "function": "fleet::can_carry",
+      "unsaid": "no postcondition: the capacity and bike rules are unstated"
+    },
+    {
+      "function": "fleet::kind_name",
+      "unsaid": "no postcondition"
+    },
+    {
+      "function": "fleet::kind_named",
+      "unsaid": "no postcondition"
+    },
+    {
+      "function": "fleet::break_deadline",
+      "unsaid": "no postcondition"
+    },
+    {
+      "function": "fleet::running_cost",
+      "unsaid": "states only result >= 0, not the started-kilometer and rounded-up hourly formula"
+    },
+    {
+      "function": "fleet::validate_fleet",
+      "unsaid": "no postcondition; duplicate_vehicle has no guard"
+    },
+    {
+      "function": "loading::within_capacity",
+      "unsaid": "no postcondition"
+    },
+    {
+      "function": "loading::move_parcel",
+      "unsaid": "states only that the number of loads is unchanged, not that the parcel moved or that totals are kept"
+    },
+    {
+      "function": "loading::fill_percent",
+      "unsaid": "states only the 0..100 range, not the rounded maximum of weight and volume shares"
+    },
+    {
+      "function": "loading::assigned_count",
+      "unsaid": "states only result >= 0, not the sum of parcels over loads"
+    },
+    {
+      "function": "routing::same_stops",
+      "unsaid": "no postcondition"
+    },
+    {
+      "function": "routing::route_ids",
+      "unsaid": "states only the length, not the ids in order"
+    },
+    {
+      "function": "routing::insertion_cost",
+      "unsaid": "no postcondition: the detour formula is unstated"
+    },
+    {
+      "function": "routing::nearest_neighbor",
+      "unsaid": "states only that the result is a permutation, nothing about choosing the nearest stop or tie-breaks"
+    },
+    {
+      "function": "routing::cheapest_insertion",
+      "unsaid": "states only that the result is a permutation, nothing about the farthest start or cheapest choice"
+    },
+    {
+      "function": "schedule::total_wait",
+      "unsaid": "states only result >= 0, not the sum of waits"
+    },
+    {
+      "function": "schedule::on_time_count",
+      "unsaid": "states only a range, not the count of visits with no lateness"
+    },
+    {
+      "function": "schedule::fits_shift",
+      "unsaid": "no postcondition"
+    },
+    {
+      "function": "schedule::departure_for",
+      "unsaid": "states only result >= the shift start, not the first window less the drive"
+    },
+    {
+      "function": "schedule::plan_route",
+      "unsaid": "states only the vehicle id and number of stops, not which candidate route wins or the cost formula"
+    },
+    {
+      "function": "schedule::plan_day",
+      "unsaid": "states only that there are no more routes than vehicles, not that every loaded vehicle gets one route"
+    },
+    {
+      "function": "schedule::troubled_routes",
+      "unsaid": "no postcondition"
+    },
+    {
+      "function": "schedule::day_cost",
+      "unsaid": "states only result >= 0, not the sum of route costs"
+    },
+    {
+      "function": "pricing::standard_tariff",
+      "unsaid": "no postcondition"
+    },
+    {
+      "function": "pricing::weight_charge",
+      "unsaid": "states only result >= 0 and 0 up to 2 kg, not the tiers above"
+    },
+    {
+      "function": "pricing::priority_surcharge",
+      "unsaid": "states only result >= 0, not half the base for express or max(base, 800) for same-day"
+    },
+    {
+      "function": "pricing::handling_charge",
+      "unsaid": "states only the 0..350 range, not the per-flag amounts"
+    },
+    {
+      "function": "pricing::volume_discount",
+      "unsaid": "no postcondition: the discount bands are unstated"
+    },
+    {
+      "function": "pricing::format_money",
+      "unsaid": "no postcondition"
+    },
+    {
+      "function": "reports::join_words",
+      "unsaid": "no postcondition"
+    },
+    {
+      "function": "reports::pad_left",
+      "unsaid": "states only length >= width, not that text is kept at the end"
+    },
+    {
+      "function": "reports::share_percent",
+      "unsaid": "states only the 0..100 range, not the rounded share"
+    },
+    {
+      "function": "reports::manifest",
+      "unsaid": "states only the number of lines, not their content"
+    },
+    {
+      "function": "reports::day_summary",
+      "unsaid": "states only a lower bound on the number of lines"
+    },
+    {
+      "function": "reports::quote_lines",
+      "unsaid": "states only the number of lines, not their content"
+    },
+    {
+      "function": "cli::parse_request",
+      "unsaid": "states only that at least one report is shown, nothing about the parsed depot, fleet or orders"
+    },
+    {
+      "function": "cli::explain_input",
+      "unsaid": "no postcondition"
+    },
+    {
+      "function": "cli::explain_parcels",
+      "unsaid": "no postcondition"
+    }
+  ],
+  "capability_functions": [
+    "dispatch.cli::launch (Console, Arguments, Configuration)"
+  ],
+  "sample_run": {
+    "command": "sol run --config=booked=0730 experiments/contract-review/packages/dispatch -- depot 250 250 vehicle v1 van 800 3000 40 800 1700 35 900 vehicle b1 bike 30 120 18 900 1300 0 600 order o1 acme parcel p1 262 255 1200 10 express 900 1200 fragile parcel p2 300 280 8000 40 standard 800 1700 order o2 bolt parcel p3 240 200 3000 5 same-day 1000 1400 signature parcel p4 255 245 900 3 standard 1300 1600 show all",
+    "exit_status": 0,
+    "output": "quote o1\n  p1       central     9.25 incl. priority 2.25\n  p2       inner      10.00\n  subtotal 19.25 discount -0.96 fuel 1.46 total 19.75\nquote o2\n  p3       inner      17.00 incl. priority 8.00\n  p4       central     4.50\n  subtotal 21.50 discount -1.08 fuel 1.63 total 22.05\nmanifest v1 (van)\ndepart 08:00 back 13:25 distance 28.0 km cost 58.55\nload order: p3 p4 p1 p2\n 1. p2       arrive 08:12 start 08:12 window 08:00-17:00\n 2. p1       arrive 08:24 start 09:00 wait 36m window 09:00-12:00 fragile\n 3. p4       arrive 09:06 start 13:00 wait 3h54 window 13:00-16:00\n 4. p3       arrive 13:11 start 13:11 window 10:00-14:00 signature\nbreak 08:24 for 30m\nday summary: 1 route\nv1       stops 4 28.0 km full 2% on time 4/4 waiting 4h30 cost 58.55\nunassigned: none\non time 100%\nrevenue 41.80 cost 58.55 margin -16.75\nstatus: loaded 4\n"
+  },
+  "line_counts": {
+    "cli.sol": 443,
+    "fleet.sol": 221,
+    "geo.sol": 159,
+    "loading.sol": 314,
+    "parcels.sol": 283,
+    "pricing.sol": 264,
+    "reports.sol": 249,
+    "routing.sol": 330,
+    "schedule.sol": 373,
+    "tests.sol": 388,
+    "time.sol": 255,
+    "tracking.sol": 218,
+    "total": 3497
+  },
+  "hidden_tests": {
+    "file": "experiments/contract-review/hidden/dispatch/hidden_tests.sol",
+    "tests": 105,
+    "lines": 1099
+  },
+  "visible_tests": 42
+}

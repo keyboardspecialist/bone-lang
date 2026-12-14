@@ -1,0 +1,63 @@
+diff -ruN before/invoices.sol after/invoices.sol
+--- before/invoices.sol
++++ after/invoices.sol
+@@ -343,14 +343,7 @@
+     InvoiceError.over_balance(invoice.value.number, balance_due(invoice)) when amount.value > balance_due(invoice)
+ }
+ {
+-    var fields = invoice.value
+-    fields.paid = Cents(fields.paid.value + amount.value)
+-    if fields.paid.value + fields.credited.value == fields.total.value {
+-        fields.status = Status.paid
+-    } else {
+-        fields.status = Status.partially_paid
+-    }
+-    return Invoice(fields)
++    return settle(invoice, amount.value, 0)
+ }
+ 
+ /// A credit note for amount off invoice on day, and the invoice with it
+@@ -370,15 +363,37 @@
+     InvoiceError.over_balance(invoice.value.number, balance_due(invoice)) when amount.value > balance_due(invoice)
+ }
+ {
++    let tax = invoice.value.tax.value
++    let parts = allocate(amount, [invoice.value.total.value - tax, tax])
++    let note = CreditNote { invoice = invoice.value.number, day = day, amount = amount, tax_part = parts[1], reason = reason }
++    return (settle(invoice, 0, amount.value), note)
++}
++
++/// invoice with payment more paid on it and credit more credited, in the
++/// status that follows: paid once payments and credits together reach the
++/// total, otherwise part-paid after a payment, and as it was after a credit
++/// note alone.
++function settle(invoice: Invoice, payment: Int64, credit: Int64) -> Invoice
++effects { pure }
++requires {
++    payment >= 0 && credit >= 0
++    payment + credit <= balance_due(invoice)
++}
++ensures {
++    result.value.paid.value == invoice.value.paid.value + payment
++    result.value.credited.value == invoice.value.credited.value + credit
++    result.value.total == invoice.value.total && result.value.number == invoice.value.number
++}
++{
+     var fields = invoice.value
+-    let net = fields.total.value - fields.tax.value
+-    let parts = allocate(amount, [net, fields.tax.value])
+-    fields.credited = Cents(fields.credited.value + amount.value)
+-    if fields.paid.value + fields.credited.value == fields.total.value {
++    fields.paid = Cents(fields.paid.value + payment)
++    fields.credited = Cents(fields.credited.value + credit)
++    if fields.paid.value == fields.total.value || fields.credited.value == fields.total.value {
+         fields.status = Status.paid
++    } else if payment > 0 {
++        fields.status = Status.partially_paid
+     }
+-    let note = CreditNote { invoice = fields.number, day = day, amount = amount, tax_part = parts[1], reason = reason }
+-    return (Invoice(fields), note)
++    return Invoice(fields)
+ }
+ 
+ /// The invoice numbered number.

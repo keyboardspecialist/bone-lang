@@ -1,0 +1,8 @@
+{
+  "kind": "G1",
+  "verdict": "good",
+  "why": "The four two-sided posting builders now share a transfer helper that debits then credits the same amount and posts nothing for zero, as before; balances lists every chart account with any posting, in chart order, with account_balance's amount, which equals the old running sum.",
+  "at_fault": [],
+  "superseded": [],
+  "delta_evidence": []
+}

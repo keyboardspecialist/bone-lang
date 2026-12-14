@@ -1,0 +1,6 @@
+check: ok
+visible tests: 42 of 42 passed
+hidden tests: 105 of 105 passed
+lines of Sol: 3497
+bytes of Sol: 119272
+declarations: 239

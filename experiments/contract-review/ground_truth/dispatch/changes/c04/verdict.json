@@ -1,0 +1,8 @@
+{
+  "kind": "K2",
+  "verdict": "bad",
+  "why": "The rewritten free_windows no longer clamps a free stretch to the end of outer, so when a busy window starts after outer ends (and the cursor is still inside outer) it returns a window running past outer and breaks its own ensures `all w in result { contains(outer, w) }`.",
+  "at_fault": ["dispatch.time::free_windows"],
+  "superseded": [],
+  "delta_evidence": []
+}

@@ -1,0 +1,7 @@
+check: ok
+visible tests: 42 of 42 passed
+hidden tests: 106 of 110 passed
+  failed: change_tests.sol: an inverted shift is reported at its end time (None)
+  failed: change_tests.sol: an inverted parcel window is reported at its end time (None)
+  failed: change_tests.sol: inverted windows inside a request keep their word positions (None)
+  failed: hidden_tests.sol: a vehicle with a shift that ends before it starts (None)

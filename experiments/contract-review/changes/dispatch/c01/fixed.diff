@@ -1,0 +1,117 @@
+diff -ruN before/loading.sol after/loading.sol
+--- before/loading.sol
++++ after/loading.sol
+@@ -20,8 +20,8 @@
+ /// to those of its parcels.
+ public type Load = refined RawLoad where self.grams == (sum p in self.parcels { p.weight.value }) && self.liters == (sum p in self.parcels { p.volume.value })
+ 
+-/// The loads of the fleet, one per vehicle in the order they were filled,
+-/// and the parcels no vehicle could take.
++/// The loads of the fleet, one per vehicle in the order the fleet lists
++/// them, and the parcels no vehicle could take.
+ public record Assignment {
+     loads: List<Load>,
+     unassigned: List<Parcel>,
+@@ -167,28 +167,53 @@
+     return load.value.grams <= vehicle.value.max_grams && load.value.liters <= vehicle.value.max_liters
+ }
+ 
++/// The positions in fleet of its vehicles, in the order largest_first
++/// fills them. Of vehicles that are equal in every respect, the one listed
++/// first in fleet comes first.
++function fill_positions(fleet: List<Vehicle>) -> List<Int64>
++effects { pure }
++ensures {
++    length(result) == length(fleet)
++    all p in result { p >= 0 && p < length(fleet) }
++}
++{
++    var positions: List<Int64> = []
++    for vehicle in largest_first(fleet) {
++        var found = -1
++        for index in 0 .. length(fleet) {
++            if found < 0 && fleet[index] == vehicle && !(any taken in positions { taken == index }) {
++                found = index
++            }
++        }
++        positions += [found]
++    }
++    return positions
++}
++
+ /// Assigns parcels to the fleet by first-fit decreasing: the parcels,
+ /// heaviest by chargeable weight first, each go to the first vehicle, in
+ /// the order largest_first fills them, that can still take it. A parcel no
+ /// vehicle can take is left unassigned. There is one load per vehicle,
+-/// empty ones included.
++/// empty ones included, in the order the vehicles are listed in fleet: the
++/// load at a position is the load of the vehicle at that position.
+ public function first_fit_decreasing(parcels: List<Parcel>, fleet: List<Vehicle>) -> Assignment
+ effects { pure }
+ ensures {
+     length(result.loads) == length(fleet)
++    all i in 0 .. length(fleet) { result.loads[i].value.vehicle == fleet[i].value.id }
+     length(result.unassigned) + sum l in result.loads { length(l.value.parcels) } == length(parcels)
+ }
+ {
+-    let vehicles = largest_first(fleet)
+     var loads: List<Load> = []
+-    for vehicle in vehicles {
++    for vehicle in fleet {
+         loads += [empty_load(vehicle)]
+     }
++    let order = fill_positions(fleet)
+     var unassigned: List<Parcel> = []
+     for parcel in heaviest_first(parcels) {
+         var placed = false
+-        for index in 0 .. length(vehicles) {
+-            if !placed && fits(loads[index], vehicles[index], parcel) {
++        for index in order {
++            if !placed && fits(loads[index], fleet[index], parcel) {
+                 let raw = loads[index].value
+                 loads[index] = Load(RawLoad { vehicle = raw.vehicle, parcels = raw.parcels + [parcel], grams = raw.grams + parcel.weight.value, liters = raw.liters + parcel.volume.value })
+                 placed = true
+diff -ruN before/schedule.sol after/schedule.sol
+--- before/schedule.sol
++++ after/schedule.sol
+@@ -2,7 +2,6 @@
+ 
+ use dispatch.fleet.Vehicle
+ use dispatch.fleet.break_deadline
+-use dispatch.fleet.largest_first
+ use dispatch.fleet.required_break
+ use dispatch.fleet.running_cost
+ use dispatch.geo.Point
+@@ -325,18 +324,17 @@
+ 
+ /// Plans the day: loads parcels onto the fleet by first-fit decreasing and
+ /// plans a route for every vehicle that carries something, in the order
+-/// the vehicles were filled.
++/// the fleet lists the vehicles.
+ public function plan_day(depot: Point, fleet: List<Vehicle>, parcels: List<Parcel>) -> DayPlan
+ effects { pure }
+ ensures { length(result.routes) <= length(fleet) }
+ {
+     let assignment = first_fit_decreasing(parcels, fleet)
+-    let vehicles = largest_first(fleet)
+     var routes: List<VehicleRoute> = []
+     for index in 0 .. length(assignment.loads) {
+         let load = assignment.loads[index]
+         if length(load.value.parcels) > 0 {
+-            routes += [plan_route(depot, vehicles[index], load.value.parcels)]
++            routes += [plan_route(depot, fleet[index], load.value.parcels)]
+         }
+     }
+     return DayPlan { assignment = assignment, routes = routes }
+diff -ruN before/tests.sol after/tests.sol
+--- before/tests.sol
++++ after/tests.sol
+@@ -242,7 +242,7 @@
+     let fleet = [vehicle("small", Kind.van, 10, 100), vehicle("big", Kind.van, 20, 100)]
+     let parcels = [parcel("a", 0, 0, 6000, Priority.standard, 480, 600), parcel("b", 0, 0, 15000, Priority.standard, 480, 600), parcel("c", 0, 0, 9000, Priority.standard, 480, 600)]
+     let assignment = first_fit_decreasing(parcels, fleet)
+-    parcel_ids(assignment.loads[0].value.parcels) == ["b"] && parcel_ids(assignment.loads[1].value.parcels) == ["c"] && parcel_ids(assignment.unassigned) == ["a"]
++    assignment.loads[0].value.vehicle == "small" && parcel_ids(assignment.loads[0].value.parcels) == ["c"] && parcel_ids(assignment.loads[1].value.parcels) == ["b"] && parcel_ids(assignment.unassigned) == ["a"]
+ }
+ 
+ test "parcels are loaded in reverse delivery order" {

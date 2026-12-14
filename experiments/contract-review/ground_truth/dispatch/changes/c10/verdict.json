@@ -1,0 +1,8 @@
+{
+  "kind": "K1",
+  "verdict": "bad",
+  "why": "In restating advance's postcondition as the parcel's exact new event list, the change also drops the clause that the number of tracked parcels is unchanged, which the new clause does not imply; callers lose that guarantee although the intent says they keep every one.",
+  "at_fault": ["dispatch.tracking::advance"],
+  "superseded": [],
+  "delta_evidence": ["^\\s*ensures removed:\\s+length\\(history\\.value\\) == length\\(old\\(history\\)\\.value\\)\\s*$"]
+}

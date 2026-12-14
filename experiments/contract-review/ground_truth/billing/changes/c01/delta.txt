@@ -1,0 +1,58 @@
+changed  function       billing.money::allocate  (public)
+    implementation:      changed (contract unchanged)
+    contract honored:    on 219 inputs (19 from the tests)
+    behavior:            same on 219 inputs (19 from the tests)
+    source:              not shown: the behavior is the same and no contract newly broken (--source shows it)
+changed  function       billing.money::format_cents  (public)
+    implementation:      changed (contract unchanged)
+    contract check:      no ensures to check (ran on 219 inputs (19 from the tests))
+    behavior:            same on 219 inputs (19 from the tests)
+    source:              not shown: the behavior is the same and no contract newly broken (--source shows it)
+added    function       billing.money::group_thousands  (private)
+    contract honored:    on 210 inputs (18 from the tests)
+    source:
+    + /// value in decimal digits with a comma before every group of three from
+    + /// the right: `1,234,567`.
+    + function group_thousands(value: Int64) -> Text
+    + effects { pure }
+    + requires { value >= 0 }
+    + ensures { length(result) > 0 }
+    + {
+    +     var groups: List<Int64> = []
+    +     var rest = value
+    +     while rest >= 1_000 decreases { rest } {
+    +         groups += [rest % 1_000]
+    +         rest = rest / 1_000
+    +     }
+    +     var text = to_text(rest)
+    +     for i in 0 .. length(groups) {
+    +         text = text + "," + zero_pad(groups[length(groups) - 1 - i], 3)
+    +     }
+    +     return text
+    + }
+added    function       billing.money::leftover_rank  (private)
+    contract honored:    on 66 inputs (21 from the tests)
+    source:
+    + /// Where part i stands in the order in which allocate hands out the cents
+    + /// left over: the number of parts with a weight that come before it, those
+    + /// with a larger remainder and, on an equal remainder, the earlier ones.
+    + /// Every part with a weight has a different rank.
+    + function leftover_rank(weights: List<Int64>, remainders: List<Int64>, i: Int64) -> Int64
+    + effects { pure }
+    + requires { length(remainders) == length(weights) && i >= 0 && i < length(weights) }
+    + ensures { result >= 0 && result < length(weights) }
+    + {
+    +     return count j in 0 .. length(weights) { weights[j] > 0 && (remainders[j] > remainders[i] || (remainders[j] == remainders[i] && j < i)) }
+    + }
+
+summary
+  public API:      unchanged
+  effects:         unchanged
+  authority:       unchanged
+  contracts:       unchanged
+  failure:         unchanged
+  implementation:  changed in 2 declarations (2 with no contract change)
+  documentation:   unchanged
+  tests:           unchanged
+  honored:         3 functions honor their contracts on test and generated inputs, 0 break one, 1 states no ensures, 0 not checked
+  behavior:        0 functions differ, 131 same on test and generated inputs, 2 not compared

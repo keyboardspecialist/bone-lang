@@ -1,0 +1,103 @@
+diff -ruN before/money.sol after/money.sol
+--- before/money.sol
++++ after/money.sol
+@@ -120,38 +120,37 @@
+     all i in 0 .. length(weights) { weights[i] > 0 || result[i].value == 0 }
+ }
+ {
+-    var whole = 0
+-    for weight in weights {
+-        whole += weight
+-    }
++    let whole = sum weight in weights { weight }
+     var shares: List<Int64> = []
+     var remainders: List<Int64> = []
+-    var given = 0
+     for weight in weights {
+-        let share = total.value * weight / whole
+-        shares += [share]
++        shares += [total.value * weight / whole]
+         remainders += [total.value * weight % whole]
+-        given += share
+     }
+-    var left = total.value - given
+-    while left > 0 decreases { left } {
+-        var best = -1
+-        for i in 0 .. length(weights) {
+-            if weights[i] > 0 && (best < 0 || remainders[i] > remainders[best]) {
+-                best = i
+-            }
++    let left = total.value - sum share in shares { share }
++    var amounts: List<Cents> = []
++    for i in 0 .. length(weights) {
++        if weights[i] > 0 && leftover_rank(weights, remainders, i) < left {
++            amounts += [Cents(shares[i] + 1)]
++        } else {
++            amounts += [Cents(shares[i])]
+         }
+-        shares[best] = shares[best] + 1
+-        remainders[best] = -1
+-        left -= 1
+     }
+-    var amounts: List<Cents> = []
+-    for share in shares {
+-        amounts += [Cents(share)]
+-    }
+     return amounts
+ }
+ 
++/// Where part i stands in the order in which allocate hands out the cents
++/// left over: the number of parts with a weight that come before it, those
++/// with a larger remainder and, on an equal remainder, the earlier ones.
++/// Every part with a weight has a different rank.
++function leftover_rank(weights: List<Int64>, remainders: List<Int64>, i: Int64) -> Int64
++effects { pure }
++requires { length(remainders) == length(weights) && i >= 0 && i < length(weights) }
++ensures { result >= 0 && result < length(weights) }
++{
++    return count j in 0 .. length(weights) { weights[j] > 0 && (remainders[j] > remainders[i] || (remainders[j] == remainders[i] && j < i)) }
++}
++
+ /// digits with leading zeros to make width characters.
+ public function zero_pad(value: Int64, width: Int64) -> Text
+ effects { pure }
+@@ -175,19 +174,31 @@
+ {
+     var dollars = amount / 100
+     var cents = amount % 100
++    var sign = ""
+     if amount < 0 {
+         dollars = -dollars
+         cents = -cents
++        sign = "-"
+     }
+-    var grouped = ""
+-    while dollars >= 1_000 decreases { dollars } {
+-        grouped = "," + zero_pad(dollars % 1_000, 3) + grouped
+-        dollars = dollars / 1_000
++    return sign + group_thousands(dollars) + "." + zero_pad(cents, 2)
++}
++
++/// value in decimal digits with a comma before every group of three from
++/// the right: `1,234,567`.
++function group_thousands(value: Int64) -> Text
++effects { pure }
++requires { value >= 0 }
++ensures { length(result) > 0 }
++{
++    var groups: List<Int64> = []
++    var rest = value
++    while rest >= 1_000 decreases { rest } {
++        groups += [rest % 1_000]
++        rest = rest / 1_000
+     }
+-    grouped = to_text(dollars) + grouped
+-    let text = grouped + "." + zero_pad(cents, 2)
+-    if amount < 0 {
+-        return "-" + text
++    var text = to_text(rest)
++    for i in 0 .. length(groups) {
++        text = text + "," + zero_pad(groups[length(groups) - 1 - i], 3)
+     }
+     return text
+ }

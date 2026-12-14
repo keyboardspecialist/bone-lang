@@ -1,0 +1,123 @@
+changed  record         billing.collections::Reminder  (public)
+    comments:            changed (no other difference)
+    source:
+      (4 unchanged lines)
+          level: Level,
+          days_overdue: Int64,
+          balance: Int64,
+    +     /// When the run charged a late fee on the invoice, all the late fees
+    +     /// charged on it so far, this one included; zero otherwise.
+          fee: Cents,
+      }
+added    function       billing.collections::fees_charged  (private)
+    contract check:      no ensures to check (ran on 201 inputs (1 from the tests))
+    source:
+    + /// The late fees charged on invoice number so far.
+    + function fees_charged(state: DunningState, number: Int64) -> Cents
+    + effects { pure }
+    + {
+    +     return match get(state.fees, number) {
+    +         some(fees) => fees
+    +         none => Cents(0)
+    +     }
+    + }
+added    function       billing.collections::place_reminder  (private)
+    contract honored:    on 202 inputs (2 from the tests)
+    source:
+    + /// reminders, the most overdue first and among equally overdue ones the
+    + /// lowest number first, with reminder added in its place.
+    + function place_reminder(reminders: List<Reminder>, reminder: Reminder) -> List<Reminder>
+    + effects { pure }
+    + ensures { length(result) == length(reminders) + 1 }
+    + {
+    +     var placed: List<Reminder> = []
+    +     var done = false
+    +     for existing in reminders {
+    +         if !done && (reminder.days_overdue > existing.days_overdue || reminder.days_overdue == existing.days_overdue && reminder.invoice < existing.invoice) {
+    +             placed += [reminder]
+    +             done = true
+    +         }
+    +         placed += [existing]
+    +     }
+    +     if !done {
+    +         placed += [reminder]
+    +     }
+    +     return placed
+    + }
+changed  function       billing.collections::run_dunning  (public)
+    implementation:      changed (contract unchanged)
+    contract honored:    on 202 inputs (2 from the tests)
+    behavior:            same on 202 inputs (2 from the tests)
+    source:              not shown: the behavior is the same and no contract newly broken (--source shows it)
+affected function       billing.commands::dun_command  (private)
+    contract check:      no ensures to check (ran on 202 inputs (2 from the tests))
+    behavior:            differs on 22 of 202 inputs (2 from the tests)
+      of these:          none against a contract: it states no ensures to tell the versions apart
+      with:              books = Books { customers = ["acme": Customer(CustomerRecord { id = "acme", name = "acme", region = "CA", credit_limit = Cents(100000), terms_days = 30, tax_exempt = false, on_hold = false })], catalog = ["WID": Product(ProductRecord { sku ...
+      was:               returned ["remind acme INV-000001 friendly 191 days, balance 53.63, fee 5.00"]; books = Books { customers = ["acme": Customer(CustomerRecord { id = "acme", name = "acme", region = "CA", credit_limit = Cents(100000), terms_days = 30, tax_exe...
+      now:               returned ["remind acme INV-000001 friendly 191 days, balance 53.63, late fees to date 5.00"]; books = Books { customers = ["acme": Customer(CustomerRecord { id = "acme", name = "acme", region = "CA", credit_limit = Cents(100000), terms_days...
+affected function       billing.commands::execute  (public)
+    contract honored:    on 217 inputs (17 from the tests)
+    behavior:            differs on 3 of 217 inputs (17 from the tests)
+      of these:          all allowed by the contract, which is silent on the difference
+      with:              books = Books { customers = ["acme": Customer(CustomerRecord { id = "acme", name = "acme", region = "CA", credit_limit = Cents(100000), terms_days = 30, tax_exempt = false, on_hold = false })], catalog = ["WID": Product(ProductRecord { sku ...
+      was:               returned ["remind acme INV-000001 friendly 9968 days, balance 107.25, fee 5.00"]; books = Books { customers = ["acme": Customer(CustomerRecord { id = "acme", name = "acme", region = "CA", credit_limit = Cents(100000), terms_days = 30, tax_e...
+      now:               returned ["remind acme INV-000001 friendly 9968 days, balance 107.25, late fees to date 5.00"]; books = Books { customers = ["acme": Customer(CustomerRecord { id = "acme", name = "acme", region = "CA", credit_limit = Cents(100000), terms_da...
+affected function       billing.commands::run_script  (public)
+    contract check:      no ensures to check (ran on 209 inputs (9 from the tests))
+    behavior:            differs on 1 of 209 inputs (9 from the tests)
+      of these:          none against a contract: it states no ensures to tell the versions apart
+      with:              words = ["customer", "acme", "CA", "100000", "30", "taxable", "product", "WID", "standard", "2500", "invoice", "acme", "1", "WID", "4", "end", "dun", "40"]
+      was:               returned ["customer acme in CA net 30", "product WID at 25.00", "issued INV-000001 to acme total 107.25 due day 31", "remind acme INV-000001 friendly 9 days, balance 107.25, fee 5.00"]
+      now:               returned ["customer acme in CA net 30", "product WID at 25.00", "issued INV-000001 to acme total 107.25 due day 31", "remind acme INV-000001 friendly 9 days, balance 107.25, late fees to date 5.00"]
+changed  function       billing.statements::reminder_line  (public)
+    documentation:       changed
+    implementation:      changed (contract unchanged)
+    contract check:      no ensures to check (ran on 202 inputs (2 from the tests))
+    behavior:            differs on 171 of 202 inputs (2 from the tests)
+      of these:          none against a contract: it states no ensures to tell the versions apart
+      with:              reminder = Reminder { invoice = 6, customer = "-", level = Level.none, days_overdue = 3, balance = 6, fee = Cents(6) }
+      was:               returned "remind - INV-000006 none 3 days, balance 0.06, fee 0.06"
+      now:               returned "remind - INV-000006 none 3 days, balance 0.06, late fees to date 0.06"
+    source:
+    - /// A reminder on one line.
+    + /// A reminder on one line, with the late fees charged so far when the run
+    + /// charged one.
+      public function reminder_line(reminder: Reminder) -> Text
+      effects { pure }
+      {
+          var line = "remind " + reminder.customer + " " + format_number(reminder.invoice) + " " + level_name(reminder.level)
+          line += " " + to_text(reminder.days_overdue) + " days, balance " + format_cents(reminder.balance)
+          if reminder.fee.value > 0 {
+    -         line += ", fee " + format_cents(reminder.fee.value)
+    +         line += ", late fees to date " + format_cents(reminder.fee.value)
+          }
+          return line
+      }
+affected function       billing.tests::script  (private)
+    contract check:      no ensures to check (ran on 208 inputs (8 from the tests))
+    behavior:            differs on 1 of 208 inputs (8 from the tests)
+      of these:          none against a contract: it states no ensures to tell the versions apart
+      with:              words = ["dun", "40"]
+      was:               returned ["customer acme in CA net 30", "product WID at 25.00", "issued INV-000001 to acme total 107.25 due day 31", "remind acme INV-000001 friendly 9 days, balance 107.25, fee 5.00"]
+      now:               returned ["customer acme in CA net 30", "product WID at 25.00", "issued INV-000001 to acme total 107.25 due day 31", "remind acme INV-000001 friendly 9 days, balance 107.25, late fees to date 5.00"]
+changed  test           billing.tests::"the first late fee is the minimum, within the cap"
+    test:                changed
+    source:
+      test "the first late fee is the minimum, within the cap" {
+          let out = script(["dun", "40"])
+    -     out[3] == "remind acme INV-000001 friendly 9 days, balance 107.25, fee 5.00"
+    +     out[3] == "remind acme INV-000001 friendly 9 days, balance 107.25, late fees to date 5.00"
+      }
+
+summary
+  public API:      unchanged
+  effects:         unchanged
+  authority:       unchanged
+  contracts:       unchanged
+  failure:         unchanged
+  implementation:  changed in 2 declarations (2 with no contract change)
+  documentation:   changed in 1 declaration
+  tests:           0 added, 0 removed, 1 changed
+  honored:         3 functions honor their contracts on test and generated inputs, 0 break one, 5 state no ensures, 0 not checked
+  behavior:        5 functions differ (5 only where the contract is silent), 126 same on test and generated inputs, 2 not compared

@@ -1,0 +1,70 @@
+added    function       billing.customers::check_terms  (private)
+    contract check:      no ensures to check (ran on 202 inputs (2 from the tests))
+    source:
+    + /// Checks that days are payment terms a customer may have: from 0 to 120.
+    + function check_terms(days: Int64) -> ()
+    + effects { fails<CustomerError> }
+    + fails { CustomerError.bad_terms(days) when days < 0 || days > 120 }
+    + {
+    + }
+changed  function       billing.customers::new_customer  (public)
+    fails added:         bad_terms(_)
+    fails removed:       CustomerError.bad_terms(terms_days) when terms_days < 0 || terms_days > 120
+    failure:             changed (unknown)
+    implementation:      also changed
+    contract honored:    on 206 inputs (6 from the tests)
+    behavior:            same on 206 inputs (6 from the tests), 126 of which returned
+    source:              not shown: the behavior is the same and no contract newly broken (--source shows it)
+added    function       billing.customers::set_credit_limit  (public)
+    contract honored:    on 200 generated inputs
+    source:
+    + /// Gives the customer with id a new credit limit. Invoices already issued
+    + /// stay issued even when they now add up to more than the limit; the limit
+    + /// is checked again when the next invoice is issued.
+    + public function set_credit_limit(directory: inout Map<Text, Customer>, id: Text, limit: Cents) -> ()
+    + effects { fails<CustomerError> }
+    + ensures {
+    +     keys(directory) == keys(old(directory))
+    +     directory[id].value.credit_limit == limit
+    +     directory[id].value.terms_days == old(directory)[id].value.terms_days
+    + }
+    + fails { CustomerError.unknown(id) when get(directory, id) == Option.none }
+    + {
+    +     var fields = directory[id].value
+    +     fields.credit_limit = limit
+    +     directory[id] = Customer(fields)
+    + }
+added    function       billing.customers::set_terms  (public)
+    contract honored:    on 200 generated inputs
+    source:
+    + /// Gives the customer with id new payment terms of days. Invoices already
+    + /// issued keep the due day they were given.
+    + public function set_terms(directory: inout Map<Text, Customer>, id: Text, days: Int64) -> ()
+    + effects { fails<CustomerError> }
+    + ensures {
+    +     keys(directory) == keys(old(directory))
+    +     directory[id].value.terms_days == days
+    +     directory[id].value.credit_limit == old(directory)[id].value.credit_limit
+    + }
+    + fails {
+    +     CustomerError.unknown(id) when get(directory, id) == Option.none
+    +     bad_terms(_)
+    + }
+    + {
+    +     try check_terms(days)
+    +     var fields = directory[id].value
+    +     fields.terms_days = days
+    +     directory[id] = Customer(fields)
+    + }
+
+summary
+  public API:      changed (2 added, 0 removed, 0 changed in signature or shape)
+  effects:         unchanged
+  authority:       unchanged
+  contracts:       unchanged
+  failure:         0 compatible, 0 may break callers, 1 unknown
+  implementation:  changed in 1 declaration
+  documentation:   unchanged
+  tests:           unchanged
+  honored:         3 functions honor their contracts on test and generated inputs, 0 break one, 1 states no ensures, 0 not checked
+  behavior:        0 functions differ, 131 same on test and generated inputs, 2 not compared

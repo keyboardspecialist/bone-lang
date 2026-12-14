@@ -1,0 +1,75 @@
+changed  enum           billing.commands::Command  (public)
+    variant added:       balance(customer: Text)
+changed  function       billing.commands::execute  (public)
+    implementation:      changed (contract unchanged)
+    contract honored:    on 217 inputs (17 from the tests)
+    behavior:            same on 217 inputs (17 from the tests)
+    source:              not shown: the behavior is the same and no contract newly broken (--source shows it)
+changed  function       billing.commands::parse_commands  (public)
+    implementation:      changed (contract unchanged)
+    contract honored:    on 211 inputs (11 from the tests)
+    behavior:            differs on 2 of 211 inputs (11 from the tests)
+      of these:          all allowed by the contract, which is silent on the difference
+      with:              words = ["balance", "amounta", "du"]
+      was:               failed with ParseError.unknown_command(1, "balance")
+      now:               failed with ParseError.unknown_command(3, "du")
+    source:
+      (89 unchanged lines)
+              } else if word == "statement" {
+                  commands += [Command.statement(try word_at(words, index + 1), try number_at(words, index + 2))]
+                  index += 3
+    +         } else if word == "balance" {
+    +             commands += [Command.balance(try word_at(words, index + 1))]
+    +             index += 2
+              } else if word == "trial" {
+                  commands += [Command.trial]
+                  index += 1
+      (6 unchanged lines)
+added    function       billing.statements::balance_line  (public)
+    contract check:      no ensures to check (ran on 200 generated inputs)
+    source:
+    + /// What customer owes on one line: the total of their open invoices, how
+    + /// many there are and when the oldest fell due, the credit they hold, and
+    + /// what is left to pay once that credit is used. open is their open
+    + /// invoices, the one that falls due first first.
+    + public function balance_line(customer: Customer, open: List<Invoice>, credit: Int64) -> Text
+    + effects { pure }
+    + requires {
+    +     credit >= 0 && credit <= 100_000_000_000
+    +     all invoice in open { balance_due(invoice) > 0 }
+    + }
+    + {
+    +     let id = customer.value.id
+    +     if length(open) == 0 {
+    +         return "balance " + id + ": nothing owed, credit " + format_cents(credit)
+    +     }
+    +     var owed = 0
+    +     for invoice in open {
+    +         owed += balance_due(invoice)
+    +     }
+    +     var line = "balance " + id + ": owes " + format_cents(owed) + " on " + to_text(length(open))
+    +     if length(open) == 1 {
+    +         line += " open invoice"
+    +     } else {
+    +         line += " open invoices"
+    +     }
+    +     line += ", oldest due " + format_day(open[0].value.due_day) + ", credit " + format_cents(credit)
+    +     if owed > credit {
+    +         line += ", net due " + format_cents(owed - credit)
+    +     } else {
+    +         line += ", net due 0.00"
+    +     }
+    +     return line
+    + }
+
+summary
+  public API:      changed (1 added, 0 removed, 1 changed in signature or shape)
+  effects:         unchanged
+  authority:       unchanged
+  contracts:       unchanged
+  failure:         unchanged
+  implementation:  changed in 2 declarations (2 with no contract change)
+  documentation:   unchanged
+  tests:           unchanged
+  honored:         2 functions honor their contracts on test and generated inputs, 0 break one, 1 states no ensures, 0 not checked
+  behavior:        1 function differs (1 only where the contract is silent), 130 same on test and generated inputs, 2 not compared

@@ -1,0 +1,104 @@
+diff -ruN before/payments.sol after/payments.sol
+--- before/payments.sol
++++ after/payments.sol
+@@ -6,6 +6,7 @@
+ use billing.invoices.balance_due
+ use billing.invoices.exposure
+ use billing.invoices.format_number
++use billing.invoices.is_fee_invoice
+ use billing.invoices.open_invoices
+ use billing.money.Cents
+ use billing.money.format_cents
+@@ -34,10 +35,11 @@
+ 
+ /// How to choose the invoices a payment goes to.
+ public enum Strategy {
+-    /// The invoice that fell due first is paid first.
++    /// Invoices for goods are paid before late fee invoices, and within
++    /// each group the invoice that fell due first is paid first.
+     oldest_first,
+     /// An open invoice whose balance is exactly the payment is paid alone;
+-    /// otherwise oldest first.
++    /// otherwise as oldest_first.
+     exact_then_oldest,
+ }
+ 
+@@ -80,6 +82,25 @@
+     return Option.none
+ }
+ 
++/// customer's open invoices in the order a payment settles them: invoices
++/// for goods first, then late fee invoices, each group the one that falls
++/// due first first.
++function payment_order(invoices: Map<Int64, Invoice>, customer: Text) -> List<Invoice>
++effects { pure }
++ensures { length(result) == length(open_invoices(invoices, customer)) }
++{
++    var goods: List<Invoice> = []
++    var fees: List<Invoice> = []
++    for invoice in open_invoices(invoices, customer) {
++        if is_fee_invoice(invoice) {
++            fees += [invoice]
++        } else {
++            goods += [invoice]
++        }
++    }
++    return goods + fees
++}
++
+ /// Applies amount from customer to their open invoices as strategy says,
+ /// each invoice getting as much as it still owes until the amount runs
+ /// out. What no invoice needs is returned as unapplied.
+@@ -97,7 +118,7 @@
+     keys(invoices) == keys(old(invoices))
+ }
+ {
+-    var targets = open_invoices(invoices, customer)
++    var targets = payment_order(invoices, customer)
+     if strategy == Strategy.exact_then_oldest {
+         match exact_match(invoices, customer, amount) {
+             some(number) => { targets = [invoices[number]] }
+@@ -106,19 +127,20 @@
+     }
+     var left = amount.value
+     var allocations: List<Allocation> = []
+-    for target in targets {
+-        if left > 0 {
+-            let share = min_of(left, balance_due(target))
+-            let paid = try apply_payment(target, Cents(share)) recover {
+-                updated: Invoice => updated
+-                InvoiceError => {
+-                    unreachable
+-                }
++    var index = 0
++    while index < length(targets) && left > 0 decreases { length(targets) - index } {
++        let target = targets[index]
++        let share = min_of(left, balance_due(target))
++        let paid = try apply_payment(target, Cents(share)) recover {
++            updated: Invoice => updated
++            InvoiceError => {
++                unreachable
+             }
+-            invoices[target.value.number] = paid
+-            allocations += [Allocation { invoice = target.value.number, amount = Cents(share) }]
+-            left -= share
+         }
++        invoices[target.value.number] = paid
++        allocations += [Allocation { invoice = target.value.number, amount = Cents(share) }]
++        left -= share
++        index += 1
+     }
+     return PaymentOutcome { allocations = allocations, unapplied = Cents(left) }
+ }
+@@ -144,8 +166,9 @@
+     }
+ }
+ 
+-/// Applies the credit customer holds to their open invoices, oldest first.
+-/// What no invoice needs stays as credit.
++/// Applies the credit customer holds to their open invoices, goods before
++/// late fees and oldest first, as a payment would be. What no invoice needs
++/// stays as credit.
+ public function apply_credit(invoices: inout Map<Int64, Invoice>, credits: inout Map<Text, Cents>, customer: Text) -> PaymentOutcome
+ effects { pure }
+ requires { all (number, invoice) in invoices { invoice.value.number == number } }

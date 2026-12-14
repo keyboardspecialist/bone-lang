@@ -1,0 +1,81 @@
+added    function       dispatch.schedule::break_due  (private)
+    contract honored:    on 201 inputs (1 from the tests)
+    source:
+    + /// The latest minute by which vehicle's driver must have started the
+    + /// break: the break deadline counted from the start of the shift.
+    + function break_due(vehicle: Vehicle) -> Int64
+    + effects { pure }
+    + ensures { result == vehicle.value.shift.value.start + break_deadline() }
+    + {
+    +     return vehicle.value.shift.value.start + break_deadline()
+    + }
+changed  function       dispatch.schedule::check_route  (public)
+    implementation:      changed (contract unchanged)
+    contract honored:    on 201 inputs (1 from the tests)
+    behavior:            same on 201 inputs (1 from the tests), 12 of which returned
+    source:              not shown: the behavior is the same and no contract newly broken (--source shows it)
+changed  function       dispatch.schedule::departure_for  (public)
+    documentation:       changed
+    implementation:      changed (contract unchanged)
+    contract honored:    on 202 inputs (2 from the tests)
+    behavior:            differs on 1 of 202 inputs (2 from the tests)
+      of these:          allowed by the contract, which is silent on the difference
+      with:              depot = Point(RawPoint { x = 29, y = 28 }), vehicle = Vehicle(RawVehicle { id = "manifests", kind = Kind.bike, max_grams = 54, max_liters = 55, speed = Speed(56), cents_per_km = 29, cents_per_hour = 46, shift = Window(RawWindow { start = 86...
+      was:               returned 430
+      now:               returned 366
+    source:
+      /// The minute a vehicle leaves for route: the start of its shift, or later
+      /// when the first window opens later than the vehicle would arrive, so
+    - /// that it does not wait at the first stop.
+    + /// that it does not wait at the first stop. When the shift needs a break
+    + /// and leaving that late would put the break past its deadline, the
+    + /// vehicle leaves early enough to reach the first stop by the deadline
+    + /// with at least the break's length to wait, and the driver takes the
+    + /// break there.
+      public function departure_for(depot: Point, vehicle: Vehicle, route: List<Stop>) -> Int64
+      effects { pure }
+      ensures { result >= vehicle.value.shift.value.start }
+      (4 unchanged lines)
+          }
+          let first = route[0]
+          let drive = drive_minutes(depot, first.place, vehicle.value.speed)
+    -     return larger(start, first.window.value.start - drive)
+    +     let opens = first.window.value.start
+    +     let leave = larger(start, opens - drive)
+    +     let pause = required_break(length_of(vehicle.value.shift))
+    +     let deadline = break_due(vehicle)
+    +     if pause == 0 || leave <= deadline {
+    +         return leave
+    +     }
+    +     let arrive = smaller(opens - pause, deadline)
+    +     return larger(start, arrive - drive)
+      }
+changed  function       dispatch.schedule::fits_shift  (public)
+    implementation:      changed (contract unchanged)
+    contract check:      no ensures to check (ran on 200 generated inputs)
+    behavior:            same on 200 generated inputs
+    source:              not shown: the behavior is the same and no contract newly broken (--source shows it)
+affected function       dispatch.schedule::plan_route  (public)
+    contract honored:    on 201 inputs (1 from the tests)
+    behavior:            differs on 1 of 201 inputs (1 from the tests)
+      of these:          allowed by the contract, which is silent on the difference
+      with:              depot = Point(RawPoint { x = 150, y = 100 }), vehicle = Vehicle(RawVehicle { id = "parcel", kind = Kind.van, max_grams = 100, max_liters = 6, speed = Speed(59), cents_per_km = 99, cents_per_hour = 1020, shift = Window(RawWindow { start = 1,...
+      was:               returned VehicleRoute(RawRoute { vehicle = "parcel", stops = [Stop { parcel = "b", place = Point(RawPoint { x = 140, y = 100 }), window = Window(RawWindow { start = 480, end = 900 }), service = Duration(2) }, Stop { parcel = "b", place = Po...
+      now:               returned VehicleRoute(RawRoute { vehicle = "parcel", stops = [Stop { parcel = "b", place = Point(RawPoint { x = 140, y = 100 }), window = Window(RawWindow { start = 480, end = 900 }), service = Duration(2) }, Stop { parcel = "b", place = Po...
+changed  function       dispatch.schedule::timeline  (public)
+    implementation:      changed (contract unchanged)
+    contract honored:    on 216 inputs (16 from the tests)
+    behavior:            same on 216 inputs (16 from the tests)
+    source:              not shown: the behavior is the same and no contract newly broken (--source shows it)
+
+summary
+  public API:      unchanged
+  effects:         unchanged
+  authority:       unchanged
+  contracts:       unchanged
+  failure:         unchanged
+  implementation:  changed in 4 declarations (4 with no contract change)
+  documentation:   changed in 1 declaration
+  tests:           unchanged
+  honored:         5 functions honor their contracts on test and generated inputs, 0 break one, 1 states no ensures, 0 not checked
+  behavior:        2 functions differ (2 only where the contract is silent), 146 same on test and generated inputs, 1 not compared

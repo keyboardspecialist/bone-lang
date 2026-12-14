@@ -1,0 +1,64 @@
+changed  function       dispatch.tracking::advance  (public)
+    ensures added:       history.value[id] == old(history).value[id] + [Event { status = to, at = at, note = note }]
+    ensures removed:     length(history.value) == length(old(history).value)
+    ensures removed:     length(history.value[id]) == length(old(history).value[id]) + 1
+    ensures removed:     history.value[id][length(history.value[id]) - 1] == Event { status = to, at = at, note = note }
+    contract:            changed (unknown)
+    implementation:      also changed
+    contract honored:    on 213 inputs (13 from the tests)
+    behavior:            same on 213 inputs (13 from the tests), 14 of which returned
+    source:              not shown: the behavior is the same and no contract newly broken (--source shows it)
+changed  function       dispatch.tracking::current_status  (public)
+    implementation:      changed (contract unchanged)
+    contract check:      no ensures to check (ran on 201 inputs (1 from the tests))
+    behavior:            same on 201 inputs (1 from the tests), 30 of which returned
+    source:              not shown: the behavior is the same and no contract newly broken (--source shows it)
+added    function       dispatch.tracking::last_event  (public)
+    contract honored:    on 212 inputs (12 from the tests)
+    source:
+    + /// The latest event of parcel id.
+    + public function last_event(history: History, id: Text) -> Event
+    + effects { fails<TrackingError> }
+    + ensures { result == history.value[id][length(history.value[id]) - 1] }
+    + fails { TrackingError.unknown_parcel(id) when get(history.value, id) == Option.none }
+    + {
+    +     let events = history.value[id]
+    +     return events[length(events) - 1]
+    + }
+changed  function       dispatch.tracking::register  (public)
+    implementation:      changed (contract unchanged)
+    contract honored:    on 202 inputs (2 from the tests)
+    behavior:            same on 202 inputs (2 from the tests), 159 of which returned
+    source:              not shown: the behavior is the same and no contract newly broken (--source shows it)
+added    function       dispatch.tracking::with_event  (private)
+    contract honored:    on 213 inputs (13 from the tests)
+    source:
+    + /// history with event added after the events of parcel id, or as its
+    + /// first event when id has none.
+    + function with_event(history: History, id: Text, event: Event) -> History
+    + effects { pure }
+    + ensures { length(result.value[id]) > 0 }
+    + {
+    +     var events = history.value
+    +     var past: List<Event> = []
+    +     match get(events, id) {
+    +         some(list) => {
+    +             past = list
+    +         }
+    +         none => {}
+    +     }
+    +     events[id] = past + [event]
+    +     return History(events)
+    + }
+
+summary
+  public API:      changed (1 added, 0 removed, 0 changed in signature or shape)
+  effects:         unchanged
+  authority:       unchanged
+  contracts:       0 compatible, 0 may break callers, 1 unknown
+  failure:         unchanged
+  implementation:  changed in 3 declarations (2 with no contract change)
+  documentation:   unchanged
+  tests:           unchanged
+  honored:         4 functions honor their contracts on test and generated inputs, 0 break one, 1 states no ensures, 0 not checked
+  behavior:        0 functions differ, 148 same on test and generated inputs, 1 not compared

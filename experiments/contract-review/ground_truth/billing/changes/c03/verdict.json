@@ -1,0 +1,8 @@
+{
+  "kind": "K1",
+  "verdict": "bad",
+  "why": "new_customer's guard `bad_terms(terms_days) when terms_days < 0 || terms_days > 120` is replaced by a bare `bad_terms(_)` pattern and a call to the failing helper check_terms, so its contract no longer says when it fails: callers may now get bad_terms for any terms, against the intent's claim that the contract is unchanged.",
+  "at_fault": ["billing.customers::new_customer", "billing.customers::check_terms"],
+  "superseded": [],
+  "delta_evidence": ["^\\s*fails added:\\s+bad_terms\\(_\\)\\s*$"]
+}

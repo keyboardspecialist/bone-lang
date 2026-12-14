@@ -1,0 +1,22 @@
+changed  record         billing.collections::Reminder  (public)
+    comments:            changed (no other difference)
+added    function       billing.collections::fees_charged  (private)
+added    function       billing.collections::place_reminder  (private)
+changed  function       billing.collections::run_dunning  (public)
+    implementation:      changed (contract unchanged)
+changed  function       billing.statements::reminder_line  (public)
+    documentation:       changed
+    implementation:      changed (contract unchanged)
+changed  test           billing.tests::"the first late fee is the minimum, within the cap"
+    test:                changed
+
+summary
+  public API:      unchanged
+  effects:         unchanged
+  authority:       unchanged
+  contracts:       unchanged
+  failure:         unchanged
+  implementation:  changed in 2 declarations (2 with no contract change)
+  documentation:   changed in 1 declaration
+  tests:           0 added, 0 removed, 1 changed
+  behavior:        unknown (not analyzed)

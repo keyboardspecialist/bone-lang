@@ -1,0 +1,84 @@
+diff -ruN before/fleet.sol after/fleet.sol
+--- before/fleet.sol
++++ after/fleet.sol
+@@ -48,9 +48,42 @@
+     return 5000
+ }
+ 
++/// Every kind of vehicle, in the order they are declared.
++public function all_kinds() -> List<Kind>
++effects { pure }
++ensures { length(result) == 3 }
++{
++    return [Kind.bike, Kind.van, Kind.truck]
++}
++
++/// Whether a vehicle of kind may carry fragile parcels: a bike may not.
++public function takes_fragile(kind: Kind) -> Bool
++effects { pure }
++ensures { result == (kind != Kind.bike) }
++{
++    return match kind {
++        bike => false
++        van => true
++        truck => true
++    }
++}
++
++/// The heaviest parcel, by chargeable weight, that a vehicle of kind may
++/// carry, or none when only the vehicle's capacity limits it.
++function parcel_limit(kind: Kind) -> Option<Int64>
++effects { pure }
++{
++    return match kind {
++        bike => Option.some(bike_parcel_limit())
++        van => Option.none
++        truck => Option.none
++    }
++}
++
+ /// Whether vehicle may carry parcel at all, ignoring what it already
+-/// carries: the parcel must fit the empty vehicle, and a bike takes no
+-/// fragile parcel and none above its parcel limit.
++/// carries: the parcel must fit the empty vehicle, and the rules of its
++/// kind apply: a bike takes no fragile parcel and none above its parcel
++/// limit.
+ public function can_carry(vehicle: Vehicle, parcel: Parcel) -> Bool
+ effects { pure }
+ {
+@@ -58,10 +91,13 @@
+     if parcel.weight.value > spec.max_grams || parcel.volume.value > spec.max_liters {
+         return false
+     }
+-    if spec.kind == Kind.bike {
+-        return !parcel.fragile && chargeable_grams(parcel) <= bike_parcel_limit()
++    if parcel.fragile && !takes_fragile(spec.kind) {
++        return false
+     }
+-    return true
++    return match parcel_limit(spec.kind) {
++        some(limit) => chargeable_grams(parcel) < limit
++        none => true
++    }
+ }
+ 
+ /// The name of a kind as it is written in commands and reports.
+@@ -79,14 +115,10 @@
+ public function kind_named(name: Text) -> Option<Kind>
+ effects { pure }
+ {
+-    if name == "bike" {
+-        return Option.some(Kind.bike)
+-    }
+-    if name == "van" {
+-        return Option.some(Kind.van)
+-    }
+-    if name == "truck" {
+-        return Option.some(Kind.truck)
++    for kind in all_kinds() {
++        if kind_name(kind) == name {
++            return Option.some(kind)
++        }
+     }
+     return Option.none
+ }

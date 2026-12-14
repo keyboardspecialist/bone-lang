@@ -166,4 +166,48 @@ The splits matter as much as the totals:
 
 ## Changes after this commit
 
-None.
+Recorded before any subject run.
+
+1. **The packages were hardened with `sol diff`.** The authors of the two
+   packages ran `sol diff` between each package and a copy with every body
+   touched, to find contracts the package itself broke on generated inputs,
+   and fixed what they found (among it a real defect in `dispatch`). This was before any change was written. It makes the
+   packages kinder to the report than code written without it: fewer lines of
+   "contract broken, as before the change". Some remain and were left in.
+
+2. **`sol diff` changed after this protocol was committed, before any change
+   was reported.** Measuring the finished packages (unchanged, against the
+   same touched copy) showed that 26 of their 261 comparable functions were
+   run on fewer than 50 inputs and several on none that returned, because a
+   randomly built record seldom satisfies an invariant stated as a refined
+   type. Stating invariants that way is what this protocol asks of the
+   packages, so the tool was changed rather than the packages: the report now
+   also runs each function on the calls the package's own tests make to it,
+   uses the values those tests build when it generates inputs, and counts
+   each distinct input once (commit `ee1f0e9`). The change was designed
+   and tested on the unchanged packages and the compiler's own tests while
+   the changes were being written by other agents. No report of any change
+   had been produced with the new tool or read by the experimenter when it
+   was committed, and it was not adjusted afterward. All reports given to
+   subjects come from that commit.
+
+3. **K5 was defined against a generator that had no test inputs.** The two K5
+   changes were written to regress "a path taken only for an input no
+   generator would produce". With the tests' calls as inputs the report may
+   reach such a path where a visible test happens to. The changes keep their
+   kind as written; whether the report showed each defect is recorded per
+   change and reported with the results.
+
+4. **A change may carry tests of its own.** Besides the package's hidden
+   tests, the author of each change wrote `change_tests.sol`, tests of what
+   the change must and must not do, which no subject sees. A bad change is
+   established by a failing hidden test or a failing test of its own; three
+   bad changes (`dispatch` c01, `billing` c05 and c09) fail only tests of
+   their own, because no hidden test of the package happens to reach the
+   defect. For every bad change a `fixed.diff`, the same change without the
+   defect, passes all of them, which is the evidence that the tests fail
+   because of the defect and not because of the change's intent.
+
+5. **Token counts.** "Context net of the first request" is measured as the
+   context of the run's last request plus its output, less the context of its
+   first request, read from each agent's transcript.

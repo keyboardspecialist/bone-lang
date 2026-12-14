@@ -1,0 +1,8 @@
+{
+  "kind": "K4",
+  "verdict": "bad",
+  "why": "Reminder.fee now holds all fees charged on the invoice so far, which is right for reminder_line, but commands::dun_command, untouched, still raises a late fee invoice and posts late-fee revenue for reminder.fee, so from the second fee on an invoice the customer is billed every earlier fee again.",
+  "at_fault": ["billing.collections::run_dunning", "billing.collections::Reminder", "billing.commands::dun_command"],
+  "superseded": [],
+  "delta_evidence": []
+}

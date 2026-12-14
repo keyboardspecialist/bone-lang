@@ -1,0 +1,72 @@
+diff -ruN before/customers.sol after/customers.sol
+--- before/customers.sol
++++ after/customers.sol
+@@ -29,6 +29,13 @@
+     over_limit(id: Text, exposure: Int64, limit: Int64),
+ }
+ 
++/// Checks that days are payment terms a customer may have: from 0 to 120.
++function check_terms(days: Int64) -> ()
++effects { fails<CustomerError> }
++fails { CustomerError.bad_terms(days) when days < 0 || days > 120 }
++{
++}
++
+ /// A customer not on hold, with the given terms.
+ public function new_customer(id: Text, name: Text, region: Text, credit_limit: Cents, terms_days: Int64, tax_exempt: Bool) -> Customer
+ effects { fails<CustomerError> }
+@@ -38,8 +45,9 @@
+     result.value.credit_limit == credit_limit && result.value.terms_days == terms_days
+     !result.value.on_hold
+ }
+-fails { CustomerError.bad_terms(terms_days) when terms_days < 0 || terms_days > 120 }
++fails { bad_terms(_) }
+ {
++    try check_terms(terms_days)
+     return Customer(CustomerRecord {
+             id = id,
+             name = name,
+@@ -105,6 +113,43 @@
+ {
+     var fields = directory[id].value
+     fields.on_hold = hold
++    directory[id] = Customer(fields)
++}
++
++/// Gives the customer with id new payment terms of days. Invoices already
++/// issued keep the due day they were given.
++public function set_terms(directory: inout Map<Text, Customer>, id: Text, days: Int64) -> ()
++effects { fails<CustomerError> }
++ensures {
++    keys(directory) == keys(old(directory))
++    directory[id].value.terms_days == days
++    directory[id].value.credit_limit == old(directory)[id].value.credit_limit
++}
++fails {
++    CustomerError.unknown(id) when get(directory, id) == Option.none
++    bad_terms(_)
++}
++{
++    try check_terms(days)
++    var fields = directory[id].value
++    fields.terms_days = days
++    directory[id] = Customer(fields)
++}
++
++/// Gives the customer with id a new credit limit. Invoices already issued
++/// stay issued even when they now add up to more than the limit; the limit
++/// is checked again when the next invoice is issued.
++public function set_credit_limit(directory: inout Map<Text, Customer>, id: Text, limit: Cents) -> ()
++effects { fails<CustomerError> }
++ensures {
++    keys(directory) == keys(old(directory))
++    directory[id].value.credit_limit == limit
++    directory[id].value.terms_days == old(directory)[id].value.terms_days
++}
++fails { CustomerError.unknown(id) when get(directory, id) == Option.none }
++{
++    var fields = directory[id].value
++    fields.credit_limit = limit
+     directory[id] = Customer(fields)
+ }
+ 

@@ -1,0 +1,35 @@
+changed  function       dispatch.geo::billable_kilometers  (public)
+    ensures added:       result * 10 >= blocks && (result - 1) * 10 < blocks
+    contract:            guarantees more / demands less (compatible for callers)
+changed  function       dispatch.geo::travel_minutes  (public)
+    ensures added:       result * speed.value >= blocks * 6 && (result - 1) * speed.value < blocks * 6
+    contract:            guarantees more / demands less (compatible for callers)
+changed  function       dispatch.geo::zone_limit  (public)
+    ensures added:       zone != Zone.central || result == 30
+    ensures added:       zone != Zone.inner || result == 80
+    ensures added:       zone != Zone.outer || result == 200
+    ensures added:       zone != Zone.remote || result == 1000
+    contract:            guarantees more / demands less (compatible for callers)
+changed  function       dispatch.parcels::by_urgency  (public)
+    ensures added:       same_parcels(result, parcels)
+    ensures added:       all i in 1 .. length(result) { !more_urgent(result[i], result[i - 1]) }
+    contract:            guarantees more / demands less (compatible for callers)
+    documentation:       changed
+changed  function       dispatch.parcels::more_urgent  (public)
+    ensures added:       priority_rank(first.priority) == priority_rank(second.priority) || result == (priority_rank(first.priority) > priority_rank(second.priority)
+    ensures added:       priority_rank(first.priority) != priority_rank(second.priority) || first.window.value.end == second.window.value.end || result == (first.window.value.end < second.window.value.end
+    ensures added:       priority_rank(first.priority) != priority_rank(second.priority) || first.window.value.end != second.window.value.end || result == (first.id < second.id
+    contract:            guarantees more / demands less (compatible for callers)
+    documentation:       changed
+added    function       dispatch.parcels::same_parcels  (public)
+
+summary
+  public API:      changed (1 added, 0 removed, 0 changed in signature or shape)
+  effects:         unchanged
+  authority:       unchanged
+  contracts:       5 compatible, 0 may break callers, 0 unknown
+  failure:         unchanged
+  implementation:  unchanged
+  documentation:   changed in 2 declarations
+  tests:           unchanged
+  behavior:        unknown (not analyzed)

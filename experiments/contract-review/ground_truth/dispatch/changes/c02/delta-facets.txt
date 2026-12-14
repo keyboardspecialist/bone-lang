@@ -1,0 +1,17 @@
+added    function       dispatch.pricing::customer_parcels  (public)
+added    function       dispatch.pricing::customer_quotes  (public)
+added    function       dispatch.pricing::priced  (private)
+changed  function       dispatch.pricing::quote  (public)
+    documentation:       changed
+    implementation:      changed (contract unchanged)
+
+summary
+  public API:      changed (2 added, 0 removed, 0 changed in signature or shape)
+  effects:         unchanged
+  authority:       unchanged
+  contracts:       unchanged
+  failure:         unchanged
+  implementation:  changed in 1 declaration (1 with no contract change)
+  documentation:   changed in 1 declaration
+  tests:           unchanged
+  behavior:        unknown (not analyzed)

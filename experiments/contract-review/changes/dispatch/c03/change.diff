@@ -1,0 +1,144 @@
+diff -ruN before/routing.sol after/routing.sol
+--- before/routing.sol
++++ after/routing.sol
+@@ -111,6 +111,41 @@
+     return candidate.parcel < best.parcel
+ }
+ 
++/// stops without the one at index, the others in the same order.
++function without(stops: List<Stop>, index: Int64) -> List<Stop>
++effects { pure }
++requires { index >= 0 && index < length(stops) }
++ensures { length(result) == length(stops) - 1 }
++{
++    var rest: List<Stop> = []
++    for position in 0 .. length(stops) {
++        if position != index {
++            rest += [stops[position]]
++        }
++    }
++    return rest
++}
++
++/// The position in stops of the stop nearest to here. Of stops at the same
++/// distance, the one whose window closes first wins, then the smaller id,
++/// then the earlier position.
++function closest(here: Point, stops: List<Stop>) -> Int64
++effects { pure }
++requires { length(stops) > 0 }
++ensures { result >= 0 && result < length(stops) }
++{
++    var best = 0
++    var best_blocks = distance(here, stops[0].place)
++    for index in 1 .. length(stops) {
++        let blocks = distance(here, stops[index].place)
++        if blocks < best_blocks || (blocks == best_blocks && earlier_tie(stops[index], stops[best])) {
++            best = index
++            best_blocks = blocks
++        }
++    }
++    return best
++}
++
+ /// stops ordered by the minute their window closes, earliest first; stops
+ /// that close together keep their order.
+ public function by_closing_window(stops: List<Stop>) -> List<Stop>
+@@ -120,21 +155,17 @@
+     all i in 1 .. length(result) { result[i - 1].window.value.end <= result[i].window.value.end }
+ }
+ {
++    var left = stops
+     var sorted: List<Stop> = []
+-    for stop in stops {
+-        var placed: List<Stop> = []
+-        var inserted = false
+-        for other in sorted {
+-            if !inserted && stop.window.value.end < other.window.value.end {
+-                placed += [stop]
+-                inserted = true
++    while length(left) > 0 decreases { length(left) } {
++        var first = 0
++        for index in 1 .. length(left) {
++            if left[index].window.value.end < left[first].window.value.end {
++                first = index
+             }
+-            placed += [other]
+         }
+-        if !inserted {
+-            placed += [stop]
+-        }
+-        sorted = placed
++        sorted += [left[first]]
++        left = without(left, first)
+     }
+     return sorted
+ }
+@@ -150,24 +181,10 @@
+     var route: List<Stop> = []
+     var here = depot
+     while length(left) > 0 decreases { length(left) } {
+-        var best = 0
+-        for index in 1 .. length(left) {
+-            let candidate = left[index]
+-            let to_candidate = distance(here, candidate.place)
+-            let to_best = distance(here, left[best].place)
+-            if to_candidate < to_best || (to_candidate == to_best && earlier_tie(candidate, left[best])) {
+-                best = index
+-            }
+-        }
+-        route += [left[best]]
+-        here = left[best].place
+-        var rest: List<Stop> = []
+-        for index in 0 .. length(left) {
+-            if index != best {
+-                rest += [left[index]]
+-            }
+-        }
+-        left = rest
++        let next = closest(here, left)
++        route += [left[next]]
++        here = left[next].place
++        left = without(left, next)
+     }
+     return route
+ }
+@@ -245,32 +262,19 @@
+         }
+     }
+     var route = [stops[first]]
+-    var left: List<Stop> = []
+-    for index in 0 .. length(stops) {
+-        if index != first {
+-            left += [stops[index]]
+-        }
+-    }
++    var left = without(stops, first)
+     while length(left) > 0 decreases { length(left) } {
+         var chosen = 0
+-        var chosen_position = 0
+-        var chosen_cost = 0
+-        for index in 0 .. length(left) {
++        var choice = best_insertion(depot, route, left[0])
++        for index in 1 .. length(left) {
+             let option = best_insertion(depot, route, left[index])
+-            if index == 0 || option.1 < chosen_cost {
++            if option.1 < choice.1 {
+                 chosen = index
+-                chosen_position = option.0
+-                chosen_cost = option.1
++                choice = option
+             }
+         }
+-        route = insert_at(route, left[chosen], chosen_position)
+-        var rest: List<Stop> = []
+-        for index in 0 .. length(left) {
+-            if index != chosen {
+-                rest += [left[index]]
+-            }
+-        }
+-        left = rest
++        route = insert_at(route, left[chosen], choice.0)
++        left = without(left, chosen)
+     }
+     return route
+ }

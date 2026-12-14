@@ -1,0 +1,12 @@
+{
+  "kind": "G2",
+  "verdict": "good",
+  "visible_ok": true,
+  "hidden_failing": [],
+  "delta_evidence_matched": [],
+  "lines_added": 41,
+  "lines_removed": 30,
+  "declarations_touched": 4,
+  "report_bytes": 2893,
+  "diff_bytes": 3450
+}

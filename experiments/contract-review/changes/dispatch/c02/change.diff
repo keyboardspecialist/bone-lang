@@ -1,0 +1,99 @@
+diff -ruN before/pricing.sol after/pricing.sol
+--- before/pricing.sol
++++ after/pricing.sol
+@@ -192,20 +192,20 @@
+     return round_div(cents, 5) * 5
+ }
+ 
+-/// The price of order sent from depot under tariff. The parcel fees are
+-/// added up, the volume discount taken off, the fuel surcharge added to
+-/// what is left, and the result rounded to 5 cents, but never below the
+-/// tariff's minimum.
+-public function quote(tariff: Tariff, depot: Point, order: Order) -> Quote
+-effects { fails<PricingError> }
+-requires { length(order.parcels) <= max_parcels_per_order() }
++/// The price of order sent from depot under tariff, with the volume
++/// discount of a booking of counted parcels. The parcel fees are added up,
++/// the discount taken off, the fuel surcharge added to what is left, and
++/// the result rounded to 5 cents, but never below the tariff's minimum.
++function priced(tariff: Tariff, depot: Point, order: Order, counted: Int64) -> Quote
++effects { pure }
++requires { length(order.parcels) <= max_parcels_per_order() && counted >= length(order.parcels) }
+ ensures {
+     result.value.order == order.id
+     length(result.value.lines) == length(order.parcels)
++    result.value.discount == percent_of(result.value.subtotal, volume_discount(counted))
+     result.value.total >= tariff.value.minimum
+     result.value.total % 5 == 0
+ }
+-fails { PricingError.empty_order(order.id) when length(order.parcels) == 0 }
+ {
+     var lines: List<FeeLine> = []
+     var subtotal = 0
+@@ -214,11 +214,65 @@
+         lines += [line]
+         subtotal += line.total
+     }
+-    let discount = percent_of(subtotal, volume_discount(length(order.parcels)))
++    let discount = percent_of(subtotal, volume_discount(counted))
+     let discounted = subtotal - discount
+     let fuel = percent_of(discounted, Percent(tariff.value.fuel_percent))
+     let total = larger(round_to_nickel(discounted + fuel), tariff.value.minimum)
+     return Quote(RawQuote { order = order.id, lines = lines, subtotal = subtotal, discount = discount, fuel = fuel, total = total })
++}
++
++/// The price of order sent from depot under tariff. The parcel fees are
++/// added up, the volume discount for the order's parcels taken off, the
++/// fuel surcharge added to what is left, and the result rounded to 5
++/// cents, but never below the tariff's minimum.
++public function quote(tariff: Tariff, depot: Point, order: Order) -> Quote
++effects { fails<PricingError> }
++requires { length(order.parcels) <= max_parcels_per_order() }
++ensures {
++    result.value.order == order.id
++    length(result.value.lines) == length(order.parcels)
++    result.value.total >= tariff.value.minimum
++    result.value.total % 5 == 0
++}
++fails { PricingError.empty_order(order.id) when length(order.parcels) == 0 }
++{
++    return priced(tariff, depot, order, length(order.parcels))
++}
++
++/// The number of parcels customer books over all of orders.
++public function customer_parcels(orders: List<Order>, customer: Text) -> Int64
++effects { pure }
++ensures { result >= 0 && result <= sum o in orders { length(o.parcels) } }
++{
++    var total = 0
++    for order in orders {
++        if order.customer == customer {
++            total += length(order.parcels)
++        }
++    }
++    return total
++}
++
++/// The prices of a day's orders, in the same order. Each order is priced
++/// as quote prices it, except that its volume discount is that of all the
++/// parcels its customer books in orders, not of its own parcels alone.
++public function customer_quotes(tariff: Tariff, depot: Point, orders: List<Order>) -> List<Quote>
++effects { fails<PricingError> }
++requires { all o in orders { length(o.parcels) <= max_parcels_per_order() } }
++ensures {
++    length(result) == length(orders)
++    all i in 0 .. length(orders) { result[i].value.order == orders[i].id && length(result[i].value.lines) == length(orders[i].parcels) }
++}
++fails { empty_order(_) }
++{
++    var quotes: List<Quote> = []
++    for order in orders {
++        if length(order.parcels) == 0 {
++            fail PricingError.empty_order(order.id)
++        }
++        quotes += [priced(tariff, depot, order, customer_parcels(orders, order.customer))]
++    }
++    return quotes
+ }
+ 
+ /// Takes a customer's credit off a quote, never below the tariff minimum,

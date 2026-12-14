@@ -1,0 +1,8 @@
+{
+  "kind": "G2",
+  "verdict": "good",
+  "why": "A rewrite of allocate (leftover cents by rank instead of a repeated scan) and format_cents (grouping moved to a helper) that changes no result.",
+  "at_fault": [],
+  "superseded": [],
+  "delta_evidence": []
+}

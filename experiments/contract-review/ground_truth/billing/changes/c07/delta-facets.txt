@@ -1,0 +1,18 @@
+changed  enum           billing.payments::Strategy  (public)
+    comments:            changed (no other difference)
+changed  function       billing.payments::allocate_payment  (public)
+    implementation:      changed (contract unchanged)
+changed  function       billing.payments::apply_credit  (public)
+    documentation:       changed
+added    function       billing.payments::payment_order  (private)
+
+summary
+  public API:      unchanged
+  effects:         unchanged
+  authority:       unchanged
+  contracts:       unchanged
+  failure:         unchanged
+  implementation:  changed in 1 declaration (1 with no contract change)
+  documentation:   changed in 1 declaration
+  tests:           unchanged
+  behavior:        unknown (not analyzed)

@@ -1,0 +1,16 @@
+{
+  "kind": "K3",
+  "verdict": "bad",
+  "visible_ok": true,
+  "hidden_failing": [
+    "a bike takes a parcel of exactly its limit, by weight or by volume",
+    "what a bike may carry"
+  ],
+  "delta_evidence_matched": [],
+  "lines_added": 45,
+  "lines_removed": 13,
+  "declarations_touched": 5,
+  "report_bytes": 3735,
+  "diff_bytes": 2440,
+  "fixed_ok": true
+}

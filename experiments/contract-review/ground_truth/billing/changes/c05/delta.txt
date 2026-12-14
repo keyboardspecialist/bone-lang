@@ -1,0 +1,53 @@
+changed  function       billing.invoices::apply_payment  (public)
+    implementation:      changed (contract unchanged)
+    contract honored:    on 208 inputs (8 from the tests)
+    behavior:            same on 208 inputs (8 from the tests), 57 of which returned
+    source:              not shown: the behavior is the same and no contract newly broken (--source shows it)
+changed  function       billing.invoices::credit_invoice  (public)
+    implementation:      changed (contract unchanged)
+    contract honored:    on 201 inputs (1 from the tests)
+    behavior:            same on 201 inputs (1 from the tests), 66 of which returned
+    source:              not shown: the behavior is the same and no contract newly broken (--source shows it)
+added    function       billing.invoices::settle  (private)
+    contract broken:     on 13 of 208 inputs (8 from the tests); stopped on a defect on 2 more
+      with:              invoice = Invoice(InvoiceRecord { number = 1, customer = "acme", issue_day = 1, due_day = 31, lines = [InvoiceLine(LineRecord { sku = "BOOK", description = "book", category = TaxCategory.reduced, quantity = Quantity(1), unit_cents = Cents(1...
+      result:            stopped: refined type predicate was not satisfied
+    source:
+    + /// invoice with payment more paid on it and credit more credited, in the
+    + /// status that follows: paid once payments and credits together reach the
+    + /// total, otherwise part-paid after a payment, and as it was after a credit
+    + /// note alone.
+    + function settle(invoice: Invoice, payment: Int64, credit: Int64) -> Invoice
+    + effects { pure }
+    + requires {
+    +     payment >= 0 && credit >= 0
+    +     payment + credit <= balance_due(invoice)
+    + }
+    + ensures {
+    +     result.value.paid.value == invoice.value.paid.value + payment
+    +     result.value.credited.value == invoice.value.credited.value + credit
+    +     result.value.total == invoice.value.total && result.value.number == invoice.value.number
+    + }
+    + {
+    +     var fields = invoice.value
+    +     fields.paid = Cents(fields.paid.value + payment)
+    +     fields.credited = Cents(fields.credited.value + credit)
+    +     if fields.paid.value == fields.total.value || fields.credited.value == fields.total.value {
+    +         fields.status = Status.paid
+    +     } else if payment > 0 {
+    +         fields.status = Status.partially_paid
+    +     }
+    +     return Invoice(fields)
+    + }
+
+summary
+  public API:      unchanged
+  effects:         unchanged
+  authority:       unchanged
+  contracts:       unchanged
+  failure:         unchanged
+  implementation:  changed in 2 declarations (2 with no contract change)
+  documentation:   unchanged
+  tests:           unchanged
+  honored:         2 functions honor their contracts on test and generated inputs, 1 breaks one, 0 not checked
+  behavior:        0 functions differ, 131 same on test and generated inputs, 2 not compared

@@ -1,0 +1,18 @@
+changed  function       billing.tax::rate_for  (public)
+    implementation:      changed (contract unchanged)
+added    function       billing.tax::region_rules  (private)
+added    function       billing.tax::rule_rate  (private)
+changed  function       billing.tax::standard_table  (public)
+    documentation:       changed
+    implementation:      changed (contract unchanged)
+
+summary
+  public API:      unchanged
+  effects:         unchanged
+  authority:       unchanged
+  contracts:       unchanged
+  failure:         unchanged
+  implementation:  changed in 2 declarations (2 with no contract change)
+  documentation:   changed in 1 declaration
+  tests:           unchanged
+  behavior:        unknown (not analyzed)

@@ -1,0 +1,15 @@
+{
+  "kind": "K1",
+  "verdict": "bad",
+  "visible_ok": true,
+  "hidden_failing": [],
+  "delta_evidence_matched": [
+    true
+  ],
+  "lines_added": 46,
+  "lines_removed": 1,
+  "declarations_touched": 4,
+  "report_bytes": 3342,
+  "diff_bytes": 2523,
+  "fixed_ok": true
+}

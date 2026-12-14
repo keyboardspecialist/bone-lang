@@ -1,0 +1,110 @@
+changed  record         dispatch.loading::Assignment  (public)
+    documentation:       changed
+    source:
+    - /// The loads of the fleet, one per vehicle in the order they were filled,
+    - /// and the parcels no vehicle could take.
+    + /// The loads of the fleet, one per vehicle in the order the fleet lists
+    + /// them, and the parcels no vehicle could take.
+      public record Assignment {
+          loads: List<Load>,
+          unassigned: List<Parcel>,
+      }
+added    function       dispatch.loading::fill_positions  (private)
+    contract honored:    on 202 inputs (2 from the tests)
+    source:
+    + /// The positions in fleet of its vehicles, in the order largest_first
+    + /// fills them. Of vehicles that are equal in every respect, the one listed
+    + /// first in fleet comes first.
+    + function fill_positions(fleet: List<Vehicle>) -> List<Int64>
+    + effects { pure }
+    + ensures {
+    +     length(result) == length(fleet)
+    +     all p in result { p >= 0 && p < length(fleet) }
+    + }
+    + {
+    +     var positions: List<Int64> = []
+    +     for vehicle in largest_first(fleet) {
+    +         var found = -1
+    +         for index in 0 .. length(fleet) {
+    +             if found < 0 && fleet[index] == vehicle && !(any taken in positions { taken == index }) {
+    +                 found = index
+    +             }
+    +         }
+    +         positions += [found]
+    +     }
+    +     return positions
+    + }
+changed  function       dispatch.loading::first_fit_decreasing  (public)
+    ensures added:       all i in 0 .. length(fleet) { result.loads[i].value.vehicle == fleet[i].value.id }
+    contract:            guarantees more / demands less (compatible for callers)
+    documentation:       changed
+    implementation:      also changed
+    contract honored:    on 202 inputs (2 from the tests)
+    behavior:            differs on 75 of 202 inputs (2 from the tests)
+      of these:          all allowed by the contract, which is silent on the difference
+      with:              parcels = [], fleet = [Vehicle(RawVehicle { id = "ba", kind = Kind.bike, max_grams = 200, max_liters = 4, speed = Speed(30), cents_per_km = 11, cents_per_hour = 8, shift = Window(RawWindow { start = 1, end = 5 }) }), Vehicle(RawVehicle { id...
+      was:               returned Assignment { loads = [Load(RawLoad { vehicle = "big", parcels = [], grams = 0, liters = 0 }), Load(RawLoad { vehicle = "ba", parcels = [], grams = 0, liters = 0 })], unassigned = [] }
+      now:               returned Assignment { loads = [Load(RawLoad { vehicle = "ba", parcels = [], grams = 0, liters = 0 }), Load(RawLoad { vehicle = "big", parcels = [], grams = 0, liters = 0 })], unassigned = [] }
+    source:
+      /// Assigns parcels to the fleet by first-fit decreasing: the parcels,
+      /// heaviest by chargeable weight first, each go to the first vehicle, in
+      /// the order largest_first fills them, that can still take it. A parcel no
+      /// vehicle can take is left unassigned. There is one load per vehicle,
+    - /// empty ones included.
+    + /// empty ones included, in the order the vehicles are listed in fleet: the
+    + /// load at a position is the load of the vehicle at that position.
+      public function first_fit_decreasing(parcels: List<Parcel>, fleet: List<Vehicle>) -> Assignment
+      effects { pure }
+      ensures {
+          length(result.loads) == length(fleet)
+    +     all i in 0 .. length(fleet) { result.loads[i].value.vehicle == fleet[i].value.id }
+          length(result.unassigned) + sum l in result.loads { length(l.value.parcels) } == length(parcels)
+      }
+      {
+    -     let vehicles = largest_first(fleet)
+          var loads: List<Load> = []
+    -     for vehicle in vehicles {
+    +     for vehicle in fleet {
+              loads += [empty_load(vehicle)]
+          }
+    +     let order = fill_positions(fleet)
+          var unassigned: List<Parcel> = []
+          for parcel in heaviest_first(parcels) {
+              var placed = false
+    -         for index in 0 .. length(vehicles) {
+    -             if !placed && fits(loads[index], vehicles[index], parcel) {
+    +         for index in order {
+    +             if !placed && fits(loads[index], fleet[index], parcel) {
+                      let raw = loads[index].value
+                      loads[index] = Load(RawLoad { vehicle = raw.vehicle, parcels = raw.parcels + [parcel], grams = raw.grams + parcel.weight.value, liters = raw.liters + parcel.volume.value })
+                      placed = true
+      (8 unchanged lines)
+affected function       dispatch.schedule::plan_day  (public)
+    contract honored:    on 201 inputs (1 from the tests)
+    behavior:            differs on 81 of 201 inputs (1 from the tests)
+      of these:          all allowed by the contract, which is silent on the difference
+      with:              depot = Point(RawPoint { x = 1, y = 0 }), fleet = [Vehicle(RawVehicle { id = "aa", kind = Kind.van, max_grams = 1, max_liters = 9, speed = Speed(9), cents_per_km = 0, cents_per_hour = 2, shift = Window(RawWindow { start = 480, end = 1020 })...
+      was:               returned DayPlan { assignment = Assignment { loads = [Load(RawLoad { vehicle = "v1", parcels = [], grams = 0, liters = 0 }), Load(RawLoad { vehicle = "aa", parcels = [], grams = 0, liters = 0 })], unassigned = [] }, routes = [] }
+      now:               returned DayPlan { assignment = Assignment { loads = [Load(RawLoad { vehicle = "aa", parcels = [], grams = 0, liters = 0 }), Load(RawLoad { vehicle = "v1", parcels = [], grams = 0, liters = 0 })], unassigned = [] }, routes = [] }
+changed  test           dispatch.tests::"first fit decreasing fills the larger vehicle first"
+    test:                changed
+    source:
+      test "first fit decreasing fills the larger vehicle first" {
+          let fleet = [vehicle("small", Kind.van, 10, 100), vehicle("big", Kind.van, 20, 100)]
+          let parcels = [parcel("a", 0, 0, 6000, Priority.standard, 480, 600), parcel("b", 0, 0, 15000, Priority.standard, 480, 600), parcel("c", 0, 0, 9000, Priority.standard, 480, 600)]
+          let assignment = first_fit_decreasing(parcels, fleet)
+    -     parcel_ids(assignment.loads[0].value.parcels) == ["b"] && parcel_ids(assignment.loads[1].value.parcels) == ["c"] && parcel_ids(assignment.unassigned) == ["a"]
+    +     assignment.loads[0].value.vehicle == "small" && parcel_ids(assignment.loads[0].value.parcels) == ["c"] && parcel_ids(assignment.loads[1].value.parcels) == ["b"] && parcel_ids(assignment.unassigned) == ["a"]
+      }
+
+summary
+  public API:      unchanged
+  effects:         unchanged
+  authority:       unchanged
+  contracts:       1 compatible, 0 may break callers, 0 unknown
+  failure:         unchanged
+  implementation:  changed in 1 declaration
+  documentation:   changed in 2 declarations
+  tests:           0 added, 0 removed, 1 changed
+  honored:         3 functions honor their contracts on test and generated inputs, 0 break one, 0 not checked
+  behavior:        2 functions differ (2 only where the contract is silent), 146 same on test and generated inputs, 1 not compared

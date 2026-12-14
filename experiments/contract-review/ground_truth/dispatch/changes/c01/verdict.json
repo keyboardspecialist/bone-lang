@@ -1,0 +1,8 @@
+{
+  "kind": "K4",
+  "verdict": "bad",
+  "why": "Loads are now listed in fleet order, but schedule::plan_day still pairs assignment.loads[i] with largest_first(fleet)[i], so whenever the fleet is not already listed largest first a route is planned (timeline, shift, speed, cost, vehicle id) for a vehicle other than the one carrying its parcels.",
+  "at_fault": ["dispatch.loading::first_fit_decreasing", "dispatch.schedule::plan_day"],
+  "superseded": [],
+  "delta_evidence": []
+}

@@ -1,0 +1,6 @@
+check: ok
+visible tests: 44 of 44 passed
+hidden tests: 122 of 125 passed
+  failed: change_tests.sol: a region's own rule wins, including a zero rate (None)
+  failed: hidden_tests.sol: a region's own zero rate beats the wildcard (None)
+  failed: hidden_tests.sol: breaks and promotions via commands (None)

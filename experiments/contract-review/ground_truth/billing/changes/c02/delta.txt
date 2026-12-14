@@ -1,0 +1,108 @@
+changed  function       billing.tax::rate_for  (public)
+    implementation:      changed (contract unchanged)
+    contract honored:    on 205 inputs (5 from the tests)
+    behavior:            differs on 2 of 205 inputs (5 from the tests)
+      of these:          all allowed by the contract, which is silent on the difference
+      with:              table = TaxTable(TableRecord { rules = [TaxRule { region = "*", category = TaxCategory.standard, rate = BasisPoints(500) }, TaxRule { region = "*", category = TaxCategory.reduced, rate = BasisPoints(250) }, TaxRule { region = "CA", category...
+      was:               returned BasisPoints(0)
+      now:               returned BasisPoints(250)
+    source:
+      (7 unchanged lines)
+          if !taxable(category) {
+              return BasisPoints(0)
+          }
+    -     var fallback = BasisPoints(0)
+    -     for rule in table.value.rules {
+    -         if rule.category == category {
+    -             if rule.region == region {
+    -                 return rule.rate
+    -             }
+    -             if rule.region == "*" {
+    -                 fallback = rule.rate
+    -             }
+    -         }
+    +     let own = rule_rate(table, region, category)
+    +     if own.value > 0 {
+    +         return own
+          }
+    -     return fallback
+    +     return rule_rate(table, "*", category)
+      }
+added    function       billing.tax::region_rules  (private)
+    contract honored:    on 204 inputs (4 from the tests)
+    source:
+    + /// The rules of one region: its standard rate and its reduced rate.
+    + function region_rules(region: Text, standard: Int64, reduced: Int64) -> List<TaxRule>
+    + effects { pure }
+    + requires {
+    +     length(region) > 0
+    +     standard >= 0 && standard <= 10_000
+    +     reduced >= 0 && reduced <= 10_000
+    + }
+    + ensures { length(result) == 2 }
+    + {
+    +     return [
+    +         TaxRule { region = region, category = TaxCategory.standard, rate = BasisPoints(standard) },
+    +         TaxRule { region = region, category = TaxCategory.reduced, rate = BasisPoints(reduced) },
+    +     ]
+    + }
+added    function       billing.tax::rule_rate  (private)
+    contract check:      no ensures to check (ran on 205 inputs (5 from the tests))
+    source:
+    + /// The rate of the rule for exactly region and category, or zero when
+    + /// table has no such rule.
+    + function rule_rate(table: TaxTable, region: Text, category: TaxCategory) -> BasisPoints
+    + effects { pure }
+    + {
+    +     for rule in table.value.rules {
+    +         if rule.region == region && rule.category == category {
+    +             return rule.rate
+    +         }
+    +     }
+    +     return BasisPoints(0)
+    + }
+changed  function       billing.tax::standard_table  (public)
+    documentation:       changed
+    implementation:      changed (contract unchanged)
+    contract check:      no ensures to check (ran once; it takes no arguments)
+    behavior:            same (it takes no arguments)
+    source:
+    - /// The rules the business starts with.
+    + /// The rules the business starts with: a rate for every region, then the
+    + /// regions with rates of their own.
+      public function standard_table() -> TaxTable
+      effects { pure }
+      {
+    -     return TaxTable(TableRecord {
+    -             rules = [
+    -                 TaxRule { region = "*", category = TaxCategory.standard, rate = BasisPoints(500) },
+    -                 TaxRule { region = "*", category = TaxCategory.reduced, rate = BasisPoints(250) },
+    -                 TaxRule { region = "CA", category = TaxCategory.standard, rate = BasisPoints(725) },
+    -                 TaxRule { region = "CA", category = TaxCategory.reduced, rate = BasisPoints(300) },
+    -                 TaxRule { region = "NY", category = TaxCategory.standard, rate = BasisPoints(888) },
+    -                 TaxRule { region = "NY", category = TaxCategory.reduced, rate = BasisPoints(400) },
+    -                 TaxRule { region = "OR", category = TaxCategory.standard, rate = BasisPoints(0) },
+    -                 TaxRule { region = "OR", category = TaxCategory.reduced, rate = BasisPoints(0) },
+    -             ],
+    -         })
+    +     return TaxTable(TableRecord { rules = region_rules("*", 500, 250) + region_rules("CA", 725, 300) + region_rules("NY", 888, 400) + region_rules("OR", 0, 0) })
+      }
+affected function       billing.tax::tax_breakdown  (public)
+    contract honored:    on 209 inputs (9 from the tests)
+    behavior:            differs on 8 of 209 inputs (9 from the tests)
+      of these:          all allowed by the contract, which is silent on the difference
+      with:              table = TaxTable(TableRecord { rules = [TaxRule { region = "*", category = TaxCategory.standard, rate = BasisPoints(500) }, TaxRule { region = "*", category = TaxCategory.reduced, rate = BasisPoints(250) }, TaxRule { region = "CA", category...
+      was:               returned [TaxLine { category = TaxCategory.standard, rate = BasisPoints(0), base = Cents(436), tax = Cents(0) }]
+      now:               returned [TaxLine { category = TaxCategory.standard, rate = BasisPoints(500), base = Cents(436), tax = Cents(22) }]
+
+summary
+  public API:      unchanged
+  effects:         unchanged
+  authority:       unchanged
+  contracts:       unchanged
+  failure:         unchanged
+  implementation:  changed in 2 declarations (2 with no contract change)
+  documentation:   changed in 1 declaration
+  tests:           unchanged
+  honored:         3 functions honor their contracts on test and generated inputs, 0 break one, 2 state no ensures, 0 not checked
+  behavior:        2 functions differ (2 only where the contract is silent), 129 same on test and generated inputs, 2 not compared

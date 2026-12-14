@@ -1,0 +1,16 @@
+{
+  "kind": "K5",
+  "verdict": "bad",
+  "visible_ok": true,
+  "hidden_failing": [
+    "a credit note for the rest of a part-paid invoice settles it",
+    "a payment for the rest of a credited invoice settles it"
+  ],
+  "delta_evidence_matched": [],
+  "lines_added": 29,
+  "lines_removed": 14,
+  "declarations_touched": 3,
+  "report_bytes": 2959,
+  "diff_bytes": 2632,
+  "fixed_ok": true
+}

@@ -1,0 +1,16 @@
+added    function       billing.pricing::capped_discount  (private)
+changed  function       billing.pricing::order_discount  (public)
+    documentation:       changed
+    implementation:      changed (contract unchanged)
+added    function       billing.pricing::promotions_off  (private)
+
+summary
+  public API:      unchanged
+  effects:         unchanged
+  authority:       unchanged
+  contracts:       unchanged
+  failure:         unchanged
+  implementation:  changed in 1 declaration (1 with no contract change)
+  documentation:   changed in 1 declaration
+  tests:           unchanged
+  behavior:        unknown (not analyzed)

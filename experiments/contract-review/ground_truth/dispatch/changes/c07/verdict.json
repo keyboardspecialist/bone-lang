@@ -1,0 +1,8 @@
+{
+  "kind": "G2",
+  "verdict": "good",
+  "why": "A behavior-preserving cleanup of reports: the padding loops move into spaces, the fill note of a route line into fill_note, and day_summary computes its totals with sum and joins the status line with join_words; every output is unchanged.",
+  "at_fault": [],
+  "superseded": [],
+  "delta_evidence": []
+}

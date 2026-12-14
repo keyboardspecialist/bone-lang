@@ -1,0 +1,21 @@
+changed  record         dispatch.loading::Assignment  (public)
+    documentation:       changed
+added    function       dispatch.loading::fill_positions  (private)
+changed  function       dispatch.loading::first_fit_decreasing  (public)
+    ensures added:       all i in 0 .. length(fleet) { result.loads[i].value.vehicle == fleet[i].value.id }
+    contract:            guarantees more / demands less (compatible for callers)
+    documentation:       changed
+    implementation:      also changed
+changed  test           dispatch.tests::"first fit decreasing fills the larger vehicle first"
+    test:                changed
+
+summary
+  public API:      unchanged
+  effects:         unchanged
+  authority:       unchanged
+  contracts:       1 compatible, 0 may break callers, 0 unknown
+  failure:         unchanged
+  implementation:  changed in 1 declaration
+  documentation:   changed in 2 declarations
+  tests:           0 added, 0 removed, 1 changed
+  behavior:        unknown (not analyzed)

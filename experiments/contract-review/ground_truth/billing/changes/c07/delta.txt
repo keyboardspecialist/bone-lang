@@ -1,0 +1,84 @@
+affected function       billing.commands::execute  (public)
+    contract broken:     on 1 of 217 inputs (17 from the tests)
+      with:              books = Books { customers = ["acme": Customer(CustomerRecord { id = "acme", name = "acme", region = "CA", credit_limit = Cents(100000), terms_days = 30, tax_exempt = false, on_hold = false })], catalog = ["WID": Product(ProductRecord { sku ...
+      result:            stopped: requires contract was not satisfied (in apply_payment)
+    behavior:            differs on 1 of 217 inputs (17 from the tests)
+      of these:          1 break a contract
+      with:              books = Books { customers = ["acme": Customer(CustomerRecord { id = "acme", name = "acme", region = "CA", credit_limit = Cents(100000), terms_days = 30, tax_exempt = false, on_hold = false })], catalog = ["WID": Product(ProductRecord { sku ...
+      was:               returned ["payment 60.00 from acme applied to INV-000001 60.00"]; books = Books { customers = ["acme": Customer(CustomerRecord { id = "acme", name = "acme", region = "CA", credit_limit = Cents(100000), terms_days = 30, tax_exempt = false, o...
+      now:               stopped: requires contract was not satisfied (in apply_payment)
+affected function       billing.commands::pay_command  (private)
+    contract broken:     on 1 of 202 inputs (2 from the tests)
+      with:              books = Books { customers = ["acme": Customer(CustomerRecord { id = "acme", name = "acme", region = "CA", credit_limit = Cents(100000), terms_days = 30, tax_exempt = false, on_hold = false })], catalog = ["WID": Product(ProductRecord { sku ...
+      result:            stopped: requires contract was not satisfied (in apply_payment)
+    behavior:            differs on 1 of 202 inputs (2 from the tests)
+      of these:          1 break a contract
+      with:              books = Books { customers = ["acme": Customer(CustomerRecord { id = "acme", name = "acme", region = "CA", credit_limit = Cents(100000), terms_days = 30, tax_exempt = false, on_hold = false })], catalog = ["WID": Product(ProductRecord { sku ...
+      was:               returned "payment 0.11 from acme applied to INV-000001 0.11"; books = Books { customers = ["acme": Customer(CustomerRecord { id = "acme", name = "acme", region = "CA", credit_limit = Cents(100000), terms_days = 30, tax_exempt = false, on_ho...
+      now:               stopped: requires contract was not satisfied (in apply_payment)
+changed  enum           billing.payments::Strategy  (public)
+    comments:            changed (no other difference)
+    source:
+      /// How to choose the invoices a payment goes to.
+      public enum Strategy {
+    -     /// The invoice that fell due first is paid first.
+    +     /// Invoices for goods are paid before late fee invoices, and within
+    +     /// each group the invoice that fell due first is paid first.
+          oldest_first,
+          /// An open invoice whose balance is exactly the payment is paid alone;
+    -     /// otherwise oldest first.
+    +     /// otherwise as oldest_first.
+          exact_then_oldest,
+      }
+changed  function       billing.payments::allocate_payment  (public)
+    implementation:      changed (contract unchanged)
+    contract honored:    on 102 inputs (6 from the tests)
+    behavior:            same on 102 inputs (6 from the tests)
+    source:              not shown: the behavior is the same and no contract newly broken (--source shows it)
+changed  function       billing.payments::apply_credit  (public)
+    documentation:       changed
+    contract honored:    on 150 inputs (3 from the tests)
+    behavior:            same on 137 inputs (3 from the tests)
+    source:
+    - /// Applies the credit customer holds to their open invoices, oldest first.
+    - /// What no invoice needs stays as credit.
+    + /// Applies the credit customer holds to their open invoices, goods before
+    + /// late fees and oldest first, as a payment would be. What no invoice needs
+    + /// stays as credit.
+      public function apply_credit(invoices: inout Map<Int64, Invoice>, credits: inout Map<Text, Cents>, customer: Text) -> PaymentOutcome
+      effects { pure }
+      requires { all (number, invoice) in invoices { invoice.value.number == number } }
+      (17 unchanged lines)
+added    function       billing.payments::payment_order  (private)
+    contract honored:    on 206 inputs (6 from the tests)
+    source:
+    + /// customer's open invoices in the order a payment settles them: invoices
+    + /// for goods first, then late fee invoices, each group the one that falls
+    + /// due first first.
+    + function payment_order(invoices: Map<Int64, Invoice>, customer: Text) -> List<Invoice>
+    + effects { pure }
+    + ensures { length(result) == length(open_invoices(invoices, customer)) }
+    + {
+    +     var goods: List<Invoice> = []
+    +     var fees: List<Invoice> = []
+    +     for invoice in open_invoices(invoices, customer) {
+    +         if is_fee_invoice(invoice) {
+    +             fees += [invoice]
+    +         } else {
+    +             goods += [invoice]
+    +         }
+    +     }
+    +     return goods + fees
+    + }
+
+summary
+  public API:      unchanged
+  effects:         unchanged
+  authority:       unchanged
+  contracts:       unchanged
+  failure:         unchanged
+  implementation:  changed in 1 declaration (1 with no contract change)
+  documentation:   changed in 1 declaration
+  tests:           unchanged
+  honored:         3 functions honor their contracts on test and generated inputs, 2 break one, 0 not checked
+  behavior:        2 functions differ (0 only where the contract is silent), 129 same on test and generated inputs, 2 not compared

@@ -1,0 +1,24 @@
+changed  function       dispatch.tracking::advance  (public)
+    ensures added:       history.value[id] == old(history).value[id] + [Event { status = to, at = at, note = note }]
+    ensures removed:     length(history.value) == length(old(history).value)
+    ensures removed:     length(history.value[id]) == length(old(history).value[id]) + 1
+    ensures removed:     history.value[id][length(history.value[id]) - 1] == Event { status = to, at = at, note = note }
+    contract:            changed (unknown)
+    implementation:      also changed
+changed  function       dispatch.tracking::current_status  (public)
+    implementation:      changed (contract unchanged)
+added    function       dispatch.tracking::last_event  (public)
+changed  function       dispatch.tracking::register  (public)
+    implementation:      changed (contract unchanged)
+added    function       dispatch.tracking::with_event  (private)
+
+summary
+  public API:      changed (1 added, 0 removed, 0 changed in signature or shape)
+  effects:         unchanged
+  authority:       unchanged
+  contracts:       0 compatible, 0 may break callers, 1 unknown
+  failure:         unchanged
+  implementation:  changed in 3 declarations (2 with no contract change)
+  documentation:   unchanged
+  tests:           unchanged
+  behavior:        unknown (not analyzed)

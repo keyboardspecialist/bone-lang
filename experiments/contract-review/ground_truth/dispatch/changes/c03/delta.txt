@@ -1,0 +1,66 @@
+changed  function       dispatch.routing::by_closing_window  (public)
+    implementation:      changed (contract unchanged)
+    contract honored:    on 201 inputs (1 from the tests)
+    behavior:            same on 201 inputs (1 from the tests)
+    source:              not shown: the behavior is the same and no contract newly broken (--source shows it)
+changed  function       dispatch.routing::cheapest_insertion  (public)
+    implementation:      changed (contract unchanged)
+    contract honored:    on 202 inputs (2 from the tests)
+    behavior:            same on 202 inputs (2 from the tests)
+    source:              not shown: the behavior is the same and no contract newly broken (--source shows it)
+added    function       dispatch.routing::closest  (private)
+    contract honored:    on 205 inputs (5 from the tests)
+    source:
+    + /// The position in stops of the stop nearest to here. Of stops at the same
+    + /// distance, the one whose window closes first wins, then the smaller id,
+    + /// then the earlier position.
+    + function closest(here: Point, stops: List<Stop>) -> Int64
+    + effects { pure }
+    + requires { length(stops) > 0 }
+    + ensures { result >= 0 && result < length(stops) }
+    + {
+    +     var best = 0
+    +     var best_blocks = distance(here, stops[0].place)
+    +     for index in 1 .. length(stops) {
+    +         let blocks = distance(here, stops[index].place)
+    +         if blocks < best_blocks || (blocks == best_blocks && earlier_tie(stops[index], stops[best])) {
+    +             best = index
+    +             best_blocks = blocks
+    +         }
+    +     }
+    +     return best
+    + }
+changed  function       dispatch.routing::nearest_neighbor  (public)
+    implementation:      changed (contract unchanged)
+    contract honored:    on 202 inputs (2 from the tests)
+    behavior:            same on 202 inputs (2 from the tests)
+    source:              not shown: the behavior is the same and no contract newly broken (--source shows it)
+added    function       dispatch.routing::without  (private)
+    contract honored:    on 210 inputs (10 from the tests)
+    source:
+    + /// stops without the one at index, the others in the same order.
+    + function without(stops: List<Stop>, index: Int64) -> List<Stop>
+    + effects { pure }
+    + requires { index >= 0 && index < length(stops) }
+    + ensures { length(result) == length(stops) - 1 }
+    + {
+    +     var rest: List<Stop> = []
+    +     for position in 0 .. length(stops) {
+    +         if position != index {
+    +             rest += [stops[position]]
+    +         }
+    +     }
+    +     return rest
+    + }
+
+summary
+  public API:      unchanged
+  effects:         unchanged
+  authority:       unchanged
+  contracts:       unchanged
+  failure:         unchanged
+  implementation:  changed in 3 declarations (3 with no contract change)
+  documentation:   unchanged
+  tests:           unchanged
+  honored:         5 functions honor their contracts on test and generated inputs, 0 break one, 0 not checked
+  behavior:        0 functions differ, 148 same on test and generated inputs, 1 not compared

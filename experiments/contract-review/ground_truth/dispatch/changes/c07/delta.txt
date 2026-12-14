@@ -1,0 +1,71 @@
+changed  function       dispatch.reports::day_summary  (public)
+    implementation:      changed (contract unchanged)
+    contract honored:    on 200 generated inputs
+    behavior:            same on 200 generated inputs
+    source:              not shown: the behavior is the same and no contract newly broken (--source shows it)
+added    function       dispatch.reports::fill_note  (private)
+    contract check:      no ensures to check (ran on 200 generated inputs)
+    source:
+    + /// How full the vehicle with id left, as ` full 40%`, for each vehicle of
+    + /// fleet with that id whose load is within its capacity; empty when the
+    + /// assignment has no load for id.
+    + function fill_note(plan: DayPlan, id: Text, fleet: List<Vehicle>) -> Text
+    + effects { pure }
+    + {
+    +     let load = match load_of(plan.assignment, id) {
+    +         some(found) => found
+    +         none => {
+    +             return ""
+    +         }
+    +     }
+    +     var note = ""
+    +     for vehicle in fleet {
+    +         if vehicle.value.id == id && within_capacity(load, vehicle) {
+    +             note += " full " + to_text(fill_percent(load, vehicle)) + "%"
+    +         }
+    +     }
+    +     return note
+    + }
+changed  function       dispatch.reports::pad_left  (public)
+    implementation:      changed (contract unchanged)
+    contract honored:    on 202 inputs (2 from the tests)
+    behavior:            same on 202 inputs (2 from the tests)
+    source:              not shown: the behavior is the same and no contract newly broken (--source shows it)
+changed  function       dispatch.reports::pad_right  (public)
+    implementation:      changed (contract unchanged)
+    contract honored:    on 203 inputs (3 from the tests)
+    behavior:            same on 203 inputs (3 from the tests)
+    source:              not shown: the behavior is the same and no contract newly broken (--source shows it)
+changed  function       dispatch.reports::route_line  (private)
+    implementation:      changed (contract unchanged)
+    contract check:      no ensures to check (ran on 200 generated inputs)
+    behavior:            same on 200 generated inputs
+    source:              not shown: the behavior is the same and no contract newly broken (--source shows it)
+added    function       dispatch.reports::spaces  (private)
+    contract honored:    on 203 inputs (3 from the tests)
+    source:
+    + /// count spaces, or none when count is not positive.
+    + function spaces(count: Int64) -> Text
+    + effects { pure }
+    + ensures { length(result) >= count && length(result) >= 0 }
+    + {
+    +     var text = ""
+    +     var missing = count
+    +     while missing > 0 decreases { missing } {
+    +         text += " "
+    +         missing -= 1
+    +     }
+    +     return text
+    + }
+
+summary
+  public API:      unchanged
+  effects:         unchanged
+  authority:       unchanged
+  contracts:       unchanged
+  failure:         unchanged
+  implementation:  changed in 4 declarations (4 with no contract change)
+  documentation:   unchanged
+  tests:           unchanged
+  honored:         4 functions honor their contracts on test and generated inputs, 0 break one, 2 state no ensures, 0 not checked
+  behavior:        0 functions differ, 148 same on test and generated inputs, 1 not compared

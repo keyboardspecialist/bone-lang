@@ -1,0 +1,19 @@
+changed  function       dispatch.routing::by_closing_window  (public)
+    implementation:      changed (contract unchanged)
+changed  function       dispatch.routing::cheapest_insertion  (public)
+    implementation:      changed (contract unchanged)
+added    function       dispatch.routing::closest  (private)
+changed  function       dispatch.routing::nearest_neighbor  (public)
+    implementation:      changed (contract unchanged)
+added    function       dispatch.routing::without  (private)
+
+summary
+  public API:      unchanged
+  effects:         unchanged
+  authority:       unchanged
+  contracts:       unchanged
+  failure:         unchanged
+  implementation:  changed in 3 declarations (3 with no contract change)
+  documentation:   unchanged
+  tests:           unchanged
+  behavior:        unknown (not analyzed)

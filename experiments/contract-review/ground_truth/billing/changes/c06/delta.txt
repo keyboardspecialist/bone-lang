@@ -1,0 +1,49 @@
+changed  function       billing.ledger::balances  (public)
+    implementation:      changed (contract unchanged)
+    contract honored:    on 202 inputs (2 from the tests)
+    behavior:            same on 202 inputs (2 from the tests)
+    source:              not shown: the behavior is the same and no contract newly broken (--source shows it)
+changed  function       billing.ledger::credit_use_postings  (public)
+    implementation:      changed (contract unchanged)
+    contract check:      no ensures to check (ran on 176 inputs (1 from the tests))
+    behavior:            same on 177 inputs (1 from the tests)
+    source:              not shown: the behavior is the same and no contract newly broken (--source shows it)
+changed  function       billing.ledger::late_fee_postings  (public)
+    implementation:      changed (contract unchanged)
+    contract check:      no ensures to check (ran on 180 inputs (1 from the tests))
+    behavior:            same on 177 inputs (1 from the tests)
+    source:              not shown: the behavior is the same and no contract newly broken (--source shows it)
+changed  function       billing.ledger::refund_postings  (public)
+    implementation:      changed (contract unchanged)
+    contract check:      no ensures to check (ran on 191 inputs (1 from the tests))
+    behavior:            same on 193 inputs (1 from the tests)
+    source:              not shown: the behavior is the same and no contract newly broken (--source shows it)
+added    function       billing.ledger::transfer  (private)
+    contract honored:    on 203 inputs (3 from the tests)
+    source:
+    + /// A debit of amount to to_debit and a matching credit to to_credit, or no
+    + /// postings when amount is zero.
+    + function transfer(to_debit: Account, to_credit: Account, amount: Cents) -> List<Posting>
+    + effects { pure }
+    + ensures { length(result) == (if amount.value > 0 { 2 } else { 0 }) }
+    + {
+    +     let none: List<Posting> = []
+    +     return credit(debit(none, to_debit, amount.value), to_credit, amount.value)
+    + }
+changed  function       billing.ledger::write_off_postings  (public)
+    implementation:      changed (contract unchanged)
+    contract check:      no ensures to check (ran on 166 generated inputs)
+    behavior:            same on 181 generated inputs
+    source:              not shown: the behavior is the same and no contract newly broken (--source shows it)
+
+summary
+  public API:      unchanged
+  effects:         unchanged
+  authority:       unchanged
+  contracts:       unchanged
+  failure:         unchanged
+  implementation:  changed in 5 declarations (5 with no contract change)
+  documentation:   unchanged
+  tests:           unchanged
+  honored:         2 functions honor their contracts on test and generated inputs, 0 break one, 4 state no ensures, 0 not checked
+  behavior:        0 functions differ, 131 same on test and generated inputs, 2 not compared

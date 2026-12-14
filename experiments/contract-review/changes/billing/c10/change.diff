@@ -1,0 +1,98 @@
+diff -ruN before/commands.sol after/commands.sol
+--- before/commands.sol
++++ after/commands.sol
+@@ -25,6 +25,7 @@
+ use billing.invoices.format_number
+ use billing.invoices.issue
+ use billing.invoices.next_number
++use billing.invoices.open_invoices
+ use billing.invoices.status_name
+ use billing.invoices.transition
+ use billing.ledger.Journal
+@@ -72,6 +73,7 @@
+ use billing.pricing.unit_price
+ use billing.pricing.with_break
+ use billing.statements.aging_table
++use billing.statements.balance_line
+ use billing.statements.invoice_detail
+ use billing.statements.reminder_line
+ use billing.statements.statement
+@@ -109,6 +111,8 @@
+     aging(day: Int64),
+     /// `statement CUSTOMER DAY`
+     statement(customer: Text, day: Int64),
++    /// `balance CUSTOMER`
++    balance(customer: Text),
+     /// `show NUMBER`
+     show(number: Int64),
+     /// `trial`
+@@ -303,6 +307,9 @@
+         } else if word == "statement" {
+             commands += [Command.statement(try word_at(words, index + 1), try number_at(words, index + 2))]
+             index += 3
++        } else if word == "balance" {
++            commands += [Command.balance(try word_at(words, index + 1))]
++            index += 2
+         } else if word == "trial" {
+             commands += [Command.trial]
+             index += 1
+@@ -683,6 +690,15 @@
+                 }
+             }
+             return statement(found, books.invoices, books.payments, credit_of(books.credits, customer).value, day)
++        }
++        balance(customer) => {
++            let found = try find_customer(books.customers, customer) recover {
++                known: Customer => known
++                error: CustomerError => {
++                    return ["rejected balance: " + explain_customer(error)]
++                }
++            }
++            return [balance_line(found, open_invoices(books.invoices, customer), credit_of(books.credits, customer).value)]
+         }
+         show(number) => {
+             return try find_invoice(books.invoices, number) recover {
+diff -ruN before/statements.sol after/statements.sol
+--- before/statements.sol
++++ after/statements.sol
+@@ -205,6 +205,40 @@
+     return lines
+ }
+ 
++/// What customer owes on one line: the total of their open invoices, how
++/// many there are and when the oldest fell due, the credit they hold, and
++/// what is left to pay once that credit is used. open is their open
++/// invoices, the one that falls due first first.
++public function balance_line(customer: Customer, open: List<Invoice>, credit: Int64) -> Text
++effects { pure }
++requires {
++    credit >= 0 && credit <= 100_000_000_000
++    all invoice in open { balance_due(invoice) > 0 }
++}
++{
++    let id = customer.value.id
++    if length(open) == 0 {
++        return "balance " + id + ": nothing owed, credit " + format_cents(credit)
++    }
++    var owed = 0
++    for invoice in open {
++        owed += balance_due(invoice)
++    }
++    var line = "balance " + id + ": owes " + format_cents(owed) + " on " + to_text(length(open))
++    if length(open) == 1 {
++        line += " open invoice"
++    } else {
++        line += " open invoices"
++    }
++    line += ", oldest due " + format_day(open[0].value.due_day) + ", credit " + format_cents(credit)
++    if owed > credit {
++        line += ", net due " + format_cents(owed - credit)
++    } else {
++        line += ", net due 0.00"
++    }
++    return line
++}
++
+ /// A reminder on one line.
+ public function reminder_line(reminder: Reminder) -> Text
+ effects { pure }

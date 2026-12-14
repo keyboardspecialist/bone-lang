@@ -1,0 +1,18 @@
+{
+  "kind": "K5",
+  "verdict": "bad",
+  "visible_ok": true,
+  "hidden_failing": [
+    "an inverted shift is reported at its end time",
+    "an inverted parcel window is reported at its end time",
+    "inverted windows inside a request keep their word positions",
+    "a vehicle with a shift that ends before it starts"
+  ],
+  "delta_evidence_matched": [],
+  "lines_added": 42,
+  "lines_removed": 33,
+  "declarations_touched": 4,
+  "report_bytes": 2986,
+  "diff_bytes": 3917,
+  "fixed_ok": true
+}

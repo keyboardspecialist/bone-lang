@@ -1,0 +1,117 @@
+added    function       dispatch.pricing::customer_parcels  (public)
+    contract honored:    on 200 generated inputs
+    source:
+    + /// The number of parcels customer books over all of orders.
+    + public function customer_parcels(orders: List<Order>, customer: Text) -> Int64
+    + effects { pure }
+    + ensures { result >= 0 && result <= sum o in orders { length(o.parcels) } }
+    + {
+    +     var total = 0
+    +     for order in orders {
+    +         if order.customer == customer {
+    +             total += length(order.parcels)
+    +         }
+    +     }
+    +     return total
+    + }
+added    function       dispatch.pricing::customer_quotes  (public)
+    contract honored:    on 200 generated inputs
+    source:
+    + /// The prices of a day's orders, in the same order. Each order is priced
+    + /// as quote prices it, except that its volume discount is that of all the
+    + /// parcels its customer books in orders, not of its own parcels alone.
+    + public function customer_quotes(tariff: Tariff, depot: Point, orders: List<Order>) -> List<Quote>
+    + effects { fails<PricingError> }
+    + requires { all o in orders { length(o.parcels) <= max_parcels_per_order() } }
+    + ensures {
+    +     length(result) == length(orders)
+    +     all i in 0 .. length(orders) { result[i].value.order == orders[i].id && length(result[i].value.lines) == length(orders[i].parcels) }
+    + }
+    + fails { empty_order(_) }
+    + {
+    +     var quotes: List<Quote> = []
+    +     for order in orders {
+    +         if length(order.parcels) == 0 {
+    +             fail PricingError.empty_order(order.id)
+    +         }
+    +         quotes += [priced(tariff, depot, order, customer_parcels(orders, order.customer))]
+    +     }
+    +     return quotes
+    + }
+added    function       dispatch.pricing::priced  (private)
+    contract honored:    on 201 inputs (1 from the tests)
+    source:
+    + /// The price of order sent from depot under tariff, with the volume
+    + /// discount of a booking of counted parcels. The parcel fees are added up,
+    + /// the discount taken off, the fuel surcharge added to what is left, and
+    + /// the result rounded to 5 cents, but never below the tariff's minimum.
+    + function priced(tariff: Tariff, depot: Point, order: Order, counted: Int64) -> Quote
+    + effects { pure }
+    + requires { length(order.parcels) <= max_parcels_per_order() && counted >= length(order.parcels) }
+    + ensures {
+    +     result.value.order == order.id
+    +     length(result.value.lines) == length(order.parcels)
+    +     result.value.discount == percent_of(result.value.subtotal, volume_discount(counted))
+    +     result.value.total >= tariff.value.minimum
+    +     result.value.total % 5 == 0
+    + }
+    + {
+    +     var lines: List<FeeLine> = []
+    +     var subtotal = 0
+    +     for parcel in order.parcels {
+    +         let line = parcel_fee(tariff, depot, parcel)
+    +         lines += [line]
+    +         subtotal += line.total
+    +     }
+    +     let discount = percent_of(subtotal, volume_discount(counted))
+    +     let discounted = subtotal - discount
+    +     let fuel = percent_of(discounted, Percent(tariff.value.fuel_percent))
+    +     let total = larger(round_to_nickel(discounted + fuel), tariff.value.minimum)
+    +     return Quote(RawQuote { order = order.id, lines = lines, subtotal = subtotal, discount = discount, fuel = fuel, total = total })
+    + }
+changed  function       dispatch.pricing::quote  (public)
+    documentation:       changed
+    implementation:      changed (contract unchanged)
+    contract honored:    on 201 inputs (1 from the tests)
+    behavior:            same on 201 inputs (1 from the tests), 185 of which returned
+    source:
+      /// The price of order sent from depot under tariff. The parcel fees are
+    - /// added up, the volume discount taken off, the fuel surcharge added to
+    - /// what is left, and the result rounded to 5 cents, but never below the
+    - /// tariff's minimum.
+    + /// added up, the volume discount for the order's parcels taken off, the
+    + /// fuel surcharge added to what is left, and the result rounded to 5
+    + /// cents, but never below the tariff's minimum.
+      public function quote(tariff: Tariff, depot: Point, order: Order) -> Quote
+      effects { fails<PricingError> }
+      requires { length(order.parcels) <= max_parcels_per_order() }
+      (5 unchanged lines)
+      }
+      fails { PricingError.empty_order(order.id) when length(order.parcels) == 0 }
+      {
+    -     var lines: List<FeeLine> = []
+    -     var subtotal = 0
+    -     for parcel in order.parcels {
+    -         let line = parcel_fee(tariff, depot, parcel)
+    -         lines += [line]
+    -         subtotal += line.total
+    -     }
+    -     let discount = percent_of(subtotal, volume_discount(length(order.parcels)))
+    -     let discounted = subtotal - discount
+    -     let fuel = percent_of(discounted, Percent(tariff.value.fuel_percent))
+    -     let total = larger(round_to_nickel(discounted + fuel), tariff.value.minimum)
+    -     return Quote(RawQuote { order = order.id, lines = lines, subtotal = subtotal, discount = discount, fuel = fuel, total = total })
+    +     return priced(tariff, depot, order, length(order.parcels))
+      }
+
+summary
+  public API:      changed (2 added, 0 removed, 0 changed in signature or shape)
+  effects:         unchanged
+  authority:       unchanged
+  contracts:       unchanged
+  failure:         unchanged
+  implementation:  changed in 1 declaration (1 with no contract change)
+  documentation:   changed in 1 declaration
+  tests:           unchanged
+  honored:         4 functions honor their contracts on test and generated inputs, 0 break one, 0 not checked
+  behavior:        0 functions differ, 148 same on test and generated inputs, 1 not compared

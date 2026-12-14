@@ -1,0 +1,120 @@
+diff -ruN before/collections.sol after/collections.sol
+--- before/collections.sol
++++ after/collections.sol
+@@ -70,6 +70,8 @@
+     level: Level,
+     days_overdue: Int64,
+     balance: Int64,
++    /// When the run charged a late fee on the invoice, all the late fees
++    /// charged on it so far, this one included; zero otherwise.
+     fee: Cents,
+ }
+ 
+@@ -317,6 +319,37 @@
+     return Cents(min_of(fee, room))
+ }
+ 
++/// The late fees charged on invoice number so far.
++function fees_charged(state: DunningState, number: Int64) -> Cents
++effects { pure }
++{
++    return match get(state.fees, number) {
++        some(fees) => fees
++        none => Cents(0)
++    }
++}
++
++/// reminders, the most overdue first and among equally overdue ones the
++/// lowest number first, with reminder added in its place.
++function place_reminder(reminders: List<Reminder>, reminder: Reminder) -> List<Reminder>
++effects { pure }
++ensures { length(result) == length(reminders) + 1 }
++{
++    var placed: List<Reminder> = []
++    var done = false
++    for existing in reminders {
++        if !done && (reminder.days_overdue > existing.days_overdue || reminder.days_overdue == existing.days_overdue && reminder.invoice < existing.invoice) {
++            placed += [reminder]
++            done = true
++        }
++        placed += [existing]
++    }
++    if !done {
++        placed += [reminder]
++    }
++    return placed
++}
++
+ /// A dunning run on today: for every open invoice that is not itself a late
+ /// fee, the next reminder level and any late fee, kept in state. Returns a
+ /// reminder for every invoice whose level rose or that was charged a fee,
+@@ -344,31 +377,17 @@
+                 none => Level.none
+             }
+             let level = next_level(previous, days)
+-            let charged = match get(state.fees, number) {
+-                some(fees) => fees
+-                none => Cents(0)
+-            }
++            let charged = fees_charged(state, number)
+             let fee = late_fee(invoice, policy, charged, get(state.fee_days, number), today)
+             state.levels[number] = level
++            var to_date = Cents(0)
+             if fee.value > 0 {
+-                state.fees[number] = Cents(charged.value + fee.value)
++                to_date = Cents(charged.value + fee.value)
++                state.fees[number] = to_date
+                 state.fee_days[number] = today
+             }
+             if level != previous || fee.value > 0 {
+-                let reminder = Reminder { invoice = number, customer = invoice.value.customer, level = level, days_overdue = days, balance = balance_due(invoice), fee = fee }
+-                var placed: List<Reminder> = []
+-                var done = false
+-                for existing in reminders {
+-                    if !done && (days > existing.days_overdue || days == existing.days_overdue && number < existing.invoice) {
+-                        placed += [reminder]
+-                        done = true
+-                    }
+-                    placed += [existing]
+-                }
+-                if !done {
+-                    placed += [reminder]
+-                }
+-                reminders = placed
++                reminders = place_reminder(reminders, Reminder { invoice = number, customer = invoice.value.customer, level = level, days_overdue = days, balance = balance_due(invoice), fee = to_date })
+             }
+         }
+     }
+diff -ruN before/statements.sol after/statements.sol
+--- before/statements.sol
++++ after/statements.sol
+@@ -205,14 +205,15 @@
+     return lines
+ }
+ 
+-/// A reminder on one line.
++/// A reminder on one line, with the late fees charged so far when the run
++/// charged one.
+ public function reminder_line(reminder: Reminder) -> Text
+ effects { pure }
+ {
+     var line = "remind " + reminder.customer + " " + format_number(reminder.invoice) + " " + level_name(reminder.level)
+     line += " " + to_text(reminder.days_overdue) + " days, balance " + format_cents(reminder.balance)
+     if reminder.fee.value > 0 {
+-        line += ", fee " + format_cents(reminder.fee.value)
++        line += ", late fees to date " + format_cents(reminder.fee.value)
+     }
+     return line
+ }
+diff -ruN before/tests.sol after/tests.sol
+--- before/tests.sol
++++ after/tests.sol
+@@ -228,7 +228,7 @@
+ 
+ test "the first late fee is the minimum, within the cap" {
+     let out = script(["dun", "40"])
+-    out[3] == "remind acme INV-000001 friendly 9 days, balance 107.25, fee 5.00"
++    out[3] == "remind acme INV-000001 friendly 9 days, balance 107.25, late fees to date 5.00"
+ }
+ 
+ test "no fee within the grace period" script(["dun", "36"])[3] == "remind acme INV-000001 friendly 5 days, balance 107.25"

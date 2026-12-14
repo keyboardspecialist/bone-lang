@@ -1,0 +1,63 @@
+added    function       dispatch.cli::flags_at  (private)
+    contract honored:    on 201 inputs (1 from the tests)
+    source:
+    + /// The flags `fragile` and `signature`, in any order, from index on: whether
+    + /// each was given, and the index of the first word that is neither.
+    + function flags_at(words: List<Text>, index: Int64) -> (Bool, Bool, Int64)
+    + effects { pure }
+    + requires { index >= 0 && index <= 1000000 }
+    + ensures { result.2 >= index }
+    + {
+    +     var next = index
+    +     var fragile = false
+    +     var signature = false
+    +     while next < length(words) && (words[next] == "fragile" || words[next] == "signature") decreases { length(words) - next } {
+    +         if words[next] == "fragile" {
+    +             fragile = true
+    +         } else {
+    +             signature = true
+    +         }
+    +         next += 1
+    +     }
+    +     return (fragile, signature, next)
+    + }
+changed  function       dispatch.cli::parse_parcel  (public)
+    implementation:      changed (contract unchanged)
+    contract honored:    on 201 inputs (1 from the tests)
+    behavior:            same on 201 inputs (1 from the tests), 1 of which returned
+    source:              not shown: the behavior is the same and no contract newly broken (--source shows it)
+changed  function       dispatch.cli::parse_vehicle  (public)
+    implementation:      changed (contract unchanged)
+    contract honored:    on 201 inputs (1 from the tests)
+    behavior:            same on 201 inputs (1 from the tests), 1 of which returned
+    source:              not shown: the behavior is the same and no contract newly broken (--source shows it)
+added    function       dispatch.cli::window_at  (private)
+    contract check:      no ensures to check (ran on 202 inputs (2 from the tests))
+    source:
+    + /// The window from the clock time at index to the one at index + 1. A
+    + /// window that does not end after it starts is reported at its end.
+    + function window_at(words: List<Text>, index: Int64) -> Window
+    + effects { fails<InputError> }
+    + requires { index >= 0 && index <= 1000000 }
+    + {
+    +     let from = try clock_at(words, index)
+    +     let to = try clock_at(words, index + 1)
+    +     return try checked_window(from, to) recover {
+    +         w: Window => w
+    +         other: TimeError => {
+    +             fail InputError.bad_time(index + 1, words[index + 1])
+    +         }
+    +     }
+    + }
+
+summary
+  public API:      unchanged
+  effects:         unchanged
+  authority:       unchanged
+  contracts:       unchanged
+  failure:         unchanged
+  implementation:  changed in 2 declarations (2 with no contract change)
+  documentation:   unchanged
+  tests:           unchanged
+  honored:         3 functions honor their contracts on test and generated inputs, 0 break one, 1 states no ensures, 0 not checked
+  behavior:        0 functions differ, 148 same on test and generated inputs, 1 not compared

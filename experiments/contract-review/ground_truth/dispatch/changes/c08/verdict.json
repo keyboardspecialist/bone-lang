@@ -1,0 +1,8 @@
+{
+  "kind": "K5",
+  "verdict": "bad",
+  "why": "The new window_at reports an inverted window as bad_time at position index + 1, the 1-based position of the start time, instead of index + 2, so parse_vehicle and parse_parcel (and parse_request through them) now name the word before the end time; only a full vehicle or parcel description, longer than any generated word list, reaches that path.",
+  "at_fault": ["dispatch.cli::window_at", "dispatch.cli::parse_vehicle", "dispatch.cli::parse_parcel"],
+  "superseded": [],
+  "delta_evidence": []
+}

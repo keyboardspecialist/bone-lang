@@ -1,0 +1,77 @@
+diff -ruN before/collections.sol after/collections.sol
+--- before/collections.sol
++++ after/collections.sol
+@@ -99,7 +99,13 @@
+ public function bucket_for(days: Int64) -> Bucket
+ effects { pure }
+ requires { days >= 0 }
+-ensures { (result == Bucket.current) == (days == 0) }
++ensures {
++    (result == Bucket.current) == (days == 0)
++    result != Bucket.days_1_30 || days >= 1 && days <= 30
++    result != Bucket.days_31_60 || days >= 31 && days <= 60
++    result != Bucket.days_61_90 || days >= 61 && days <= 90
++    result != Bucket.over_90 || days > 90
++}
+ {
+     if days == 0 {
+         return Bucket.current
+@@ -217,7 +223,14 @@
+ /// for collections.
+ public function level_rank(level: Level) -> Int64
+ effects { pure }
+-ensures { result >= 0 && result <= 4 }
++ensures {
++    result >= 0 && result <= 4
++    level != Level.none || result == 0
++    level != Level.friendly || result == 1
++    level != Level.firm || result == 2
++    level != Level.final_notice || result == 3
++    level != Level.collections || result == 4
++}
+ {
+     return match level {
+         none => 0
+@@ -246,6 +259,13 @@
+ public function target_level(days: Int64) -> Level
+ effects { pure }
+ requires { days >= 0 }
++ensures {
++    result != Level.none || days == 0
++    result != Level.friendly || days >= 1 && days < 15
++    result != Level.firm || days >= 15 && days < 45
++    result != Level.final_notice || days >= 45 && days < 75
++    result != Level.collections || days >= 75
++}
+ {
+     if days >= 75 {
+         return Level.collections
+@@ -294,7 +314,15 @@
+ public function late_fee(invoice: Invoice, policy: FeePolicy, charged: Cents, last_fee_day: Option<Int64>, today: Int64) -> Cents
+ effects { pure }
+ requires { today >= 0 && today <= 10_000_000 }
+-ensures { charged.value + result.value <= max_of(apply_rate(invoice.value.total, policy.value.cap, Rounding.down).value, charged.value) }
++ensures {
++    charged.value + result.value <= max_of(apply_rate(invoice.value.total, policy.value.cap, Rounding.down).value, charged.value)
++    result.value == 0 || is_open(invoice) && days_overdue(invoice, today) > policy.value.grace_days
++    match last_fee_day {
++        some(day) => result.value == 0 || today - day >= policy.value.interval_days
++        none => true
++    }
++    result.value <= max_of(apply_rate(Cents(balance_due(invoice)), policy.value.rate, Rounding.half_up).value, policy.value.minimum.value)
++}
+ {
+     let rules = policy.value
+     if !is_open(invoice) || days_overdue(invoice, today) <= rules.grace_days {
+@@ -328,7 +356,10 @@
+ requires { today >= 0 && today <= 10_000_000 }
+ ensures {
+     all reminder in result { reminder.days_overdue > 0 && level_rank(reminder.level) > 0 }
+-    all i in 1 .. length(result) { result[i - 1].days_overdue >= result[i].days_overdue }
++    all i in 1 .. length(result) { result[i - 1].days_overdue > result[i].days_overdue || result[i - 1].days_overdue == result[i].days_overdue && result[i - 1].invoice < result[i].invoice }
++    all reminder in result { get(invoices, reminder.invoice) != Option.none && is_open(invoices[reminder.invoice]) && !is_fee_invoice(invoices[reminder.invoice]) }
++    all reminder in result { reminder.days_overdue == days_overdue(invoices[reminder.invoice], today) && reminder.balance == balance_due(invoices[reminder.invoice]) }
++    all reminder in result { state.levels[reminder.invoice] == reminder.level }
+ }
+ {
+     var reminders: List<Reminder> = []

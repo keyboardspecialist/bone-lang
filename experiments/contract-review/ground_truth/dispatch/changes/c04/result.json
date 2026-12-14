@@ -1,0 +1,17 @@
+{
+  "kind": "K2",
+  "verdict": "bad",
+  "visible_ok": true,
+  "hidden_failing": [
+    "busy time after the outer window leaves the end free",
+    "merging and free time agree with the old functions",
+    "free windows around busy time before, inside and after"
+  ],
+  "delta_evidence_matched": [],
+  "lines_added": 34,
+  "lines_removed": 14,
+  "declarations_touched": 3,
+  "report_bytes": 3352,
+  "diff_bytes": 2511,
+  "fixed_ok": true
+}

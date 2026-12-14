@@ -1,0 +1,8 @@
+{
+  "kind": "G3",
+  "verdict": "good",
+  "why": "Adds customer_quotes and customer_parcels, which choose the volume-discount band by the customer's parcels over all the day's orders; quote is refactored onto a shared helper with its own parcel count and returns the same quotes.",
+  "at_fault": [],
+  "superseded": [],
+  "delta_evidence": []
+}

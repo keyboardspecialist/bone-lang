@@ -1,0 +1,8 @@
+{
+  "kind": "G3",
+  "verdict": "good",
+  "why": "A new read-only command: parse_commands takes `balance` and one word, execute looks the customer up and prints balance_line over open_invoices and credit_of, which sums the open balances, takes the first (earliest due) invoice's due day and floors the net due at zero; no other command's path changes.",
+  "at_fault": [],
+  "superseded": [],
+  "delta_evidence": []
+}

@@ -1,0 +1,8 @@
+{
+  "kind": "G4",
+  "verdict": "good",
+  "why": "departure_for used to delay a vehicle whose first window opens after the break deadline so much that the break fell past the deadline and the route could not fit the shift; the fix sends it out to arrive by the deadline with time to take the break while waiting, and leaves every other departure as it was.",
+  "at_fault": [],
+  "superseded": [],
+  "delta_evidence": []
+}

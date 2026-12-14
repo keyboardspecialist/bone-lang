@@ -1,0 +1,83 @@
+diff -ruN before/tax.sol after/tax.sol
+--- before/tax.sol
++++ after/tax.sol
+@@ -48,24 +48,43 @@
+     }
+ }
+ 
+-/// The rules the business starts with.
++/// The rules the business starts with: a rate for every region, then the
++/// regions with rates of their own.
+ public function standard_table() -> TaxTable
+ effects { pure }
+ {
+-    return TaxTable(TableRecord {
+-            rules = [
+-                TaxRule { region = "*", category = TaxCategory.standard, rate = BasisPoints(500) },
+-                TaxRule { region = "*", category = TaxCategory.reduced, rate = BasisPoints(250) },
+-                TaxRule { region = "CA", category = TaxCategory.standard, rate = BasisPoints(725) },
+-                TaxRule { region = "CA", category = TaxCategory.reduced, rate = BasisPoints(300) },
+-                TaxRule { region = "NY", category = TaxCategory.standard, rate = BasisPoints(888) },
+-                TaxRule { region = "NY", category = TaxCategory.reduced, rate = BasisPoints(400) },
+-                TaxRule { region = "OR", category = TaxCategory.standard, rate = BasisPoints(0) },
+-                TaxRule { region = "OR", category = TaxCategory.reduced, rate = BasisPoints(0) },
+-            ],
+-        })
++    return TaxTable(TableRecord { rules = region_rules("*", 500, 250) + region_rules("CA", 725, 300) + region_rules("NY", 888, 400) + region_rules("OR", 0, 0) })
+ }
+ 
++/// The rules of one region: its standard rate and its reduced rate.
++function region_rules(region: Text, standard: Int64, reduced: Int64) -> List<TaxRule>
++effects { pure }
++requires {
++    length(region) > 0
++    standard >= 0 && standard <= 10_000
++    reduced >= 0 && reduced <= 10_000
++}
++ensures { length(result) == 2 }
++{
++    return [
++        TaxRule { region = region, category = TaxCategory.standard, rate = BasisPoints(standard) },
++        TaxRule { region = region, category = TaxCategory.reduced, rate = BasisPoints(reduced) },
++    ]
++}
++
++/// The rate of the rule for exactly region and category, or zero when
++/// table has no such rule.
++function rule_rate(table: TaxTable, region: Text, category: TaxCategory) -> BasisPoints
++effects { pure }
++{
++    for rule in table.value.rules {
++        if rule.region == region && rule.category == category {
++            return rule.rate
++        }
++    }
++    return BasisPoints(0)
++}
++
+ /// The rate for category in region: the region's own rule, else the rule
+ /// for every region, else zero. Categories that are not taxable are zero
+ /// everywhere.
+@@ -76,18 +95,11 @@
+     if !taxable(category) {
+         return BasisPoints(0)
+     }
+-    var fallback = BasisPoints(0)
+-    for rule in table.value.rules {
+-        if rule.category == category {
+-            if rule.region == region {
+-                return rule.rate
+-            }
+-            if rule.region == "*" {
+-                fallback = rule.rate
+-            }
+-        }
++    let own = rule_rate(table, region, category)
++    if own.value > 0 {
++        return own
+     }
+-    return fallback
++    return rule_rate(table, "*", category)
+ }
+ 
+ /// The tax on lines, given as category and net amount, for a customer in

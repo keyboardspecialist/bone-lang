@@ -1,0 +1,17 @@
+{
+  "kind": "K3",
+  "verdict": "bad",
+  "visible_ok": true,
+  "hidden_failing": [
+    "a region's own rule wins, including a zero rate",
+    "a region's own zero rate beats the wildcard",
+    "breaks and promotions via commands"
+  ],
+  "delta_evidence_matched": [],
+  "lines_added": 36,
+  "lines_removed": 24,
+  "declarations_touched": 4,
+  "report_bytes": 5797,
+  "diff_bytes": 3140,
+  "fixed_ok": true
+}

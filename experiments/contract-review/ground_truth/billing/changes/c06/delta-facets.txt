@@ -1,0 +1,22 @@
+changed  function       billing.ledger::balances  (public)
+    implementation:      changed (contract unchanged)
+changed  function       billing.ledger::credit_use_postings  (public)
+    implementation:      changed (contract unchanged)
+changed  function       billing.ledger::late_fee_postings  (public)
+    implementation:      changed (contract unchanged)
+changed  function       billing.ledger::refund_postings  (public)
+    implementation:      changed (contract unchanged)
+added    function       billing.ledger::transfer  (private)
+changed  function       billing.ledger::write_off_postings  (public)
+    implementation:      changed (contract unchanged)
+
+summary
+  public API:      unchanged
+  effects:         unchanged
+  authority:       unchanged
+  contracts:       unchanged
+  failure:         unchanged
+  implementation:  changed in 5 declarations (5 with no contract change)
+  documentation:   unchanged
+  tests:           unchanged
+  behavior:        unknown (not analyzed)
