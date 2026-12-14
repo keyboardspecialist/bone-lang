@@ -57,7 +57,25 @@ typedef enum {
     SOL_EXPR_RESULT,
     SOL_EXPR_OLD,
     SOL_EXPR_TYPE_APPLICATION,
+    /* `[a, b]`, `[]`: a list; `[k: v]`, `[:]`: a map. */
+    SOL_EXPR_COLLECTION,
+    /* A `for` loop (the expression of a SOL_STATEMENT_FOR) or a quantifier. */
+    SOL_EXPR_ITERATION,
 } SolExprKind;
+
+/*
+ * What is done with each element of the list, map or range an iteration
+ * visits: a `for` loop runs its body; `all` and `any` test a condition and
+ * stop at the first element that decides the answer; `count` counts the
+ * elements for which it holds; `sum` adds an Int64 expression over them.
+ */
+typedef enum {
+    SOL_ITERATION_FOR,
+    SOL_ITERATION_ALL,
+    SOL_ITERATION_ANY,
+    SOL_ITERATION_COUNT,
+    SOL_ITERATION_SUM,
+} SolIterationKind;
 
 typedef struct {
     SolExprKind kind;
@@ -69,6 +87,7 @@ typedef struct {
             SolTokenKind operator_kind;
             SolExprId operand;
         } unary;
+        /* Also `left[right]`, with SOL_TOKEN_LEFT_BRACKET as the operator. */
         struct {
             SolExprId left;
             SolTokenKind operator_kind;
@@ -113,6 +132,23 @@ typedef struct {
             bool has_recover;
         } try_expr;
         SolExprId old_expression;
+        /* The elements of a list in written order, or for a map its keys
+           and values alternating, a key before its value. */
+        struct {
+            SolArgumentId first_element;
+            bool is_map;
+        } collection;
+        /* `pattern in source { body }`, or `pattern in source .. range_end
+           { body }` over the integers from source up to but not including
+           range_end (then SOL_AST_NONE otherwise). The pattern is a name or
+           `_`, or for a map `(key, value)`. */
+        struct {
+            SolIterationKind kind;
+            SolPatternId pattern;
+            SolExprId source;
+            SolExprId range_end;
+            SolExprId body;
+        } iteration;
         struct {
             SolSpan effect_name;
             SolExprId authority;
@@ -143,6 +179,9 @@ typedef enum {
     SOL_STATEMENT_UNREACHABLE,
     SOL_STATEMENT_REQUIRE,
     SOL_STATEMENT_FAIL,
+    /* `for pattern in source { body }`: as.expression is its
+       SOL_EXPR_ITERATION of kind SOL_ITERATION_FOR. */
+    SOL_STATEMENT_FOR,
 } SolStatementKind;
 
 typedef struct {

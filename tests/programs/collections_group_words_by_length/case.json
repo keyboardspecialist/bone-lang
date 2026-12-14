@@ -1,0 +1,36 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "sentence",
+      "args": ["a", "small", "cat", "sat", "on", "a", "large", "mat"],
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "unicode_lengths",
+      "args": ["née", "nee", "日本", "ab", ""],
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "no_words",
+      "status": 0,
+      "stdout": "longest 0, groups 0\n",
+      "stderr": ""
+    },
+    {
+      "name": "distinct_without_repeats",
+      "args": ["--distinct", "one", "two", "three"],
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "distinct_with_repeats_violates_ensures",
+      "args": ["--distinct", "one", "two", "one"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] collections_group_words_by_length/main.sol:34:11: ensures contract was not satisfied\n"
+    }
+  ]
+}

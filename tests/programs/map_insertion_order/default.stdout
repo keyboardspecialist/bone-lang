@@ -1,0 +1,8 @@
+inserted:    [c: 1, a: 2, b: 3] keys c a b 
+replaced:    [c: 10, a: 7, b: 3] keys c a b 
+removed a:   [c: 10, b: 3] keys c b 
+re-inserted: [c: 10, b: 3, a: 7] keys c b a 
+shuffled:    [a: 7, c: 1, b: 0] keys a c b 
+0=0 4=1 1=2 5=3 2=4 6=5 
+012345
+041526

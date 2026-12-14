@@ -1,0 +1,47 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "length_of_three_million",
+      "i64": [0, 20],
+      "status": 0,
+      "stdout": "3145728\n",
+      "stderr": ""
+    },
+    {
+      "name": "compare_long_texts",
+      "i64": [1, 16],
+      "status": 0,
+      "stdout": "1111\n",
+      "stderr": ""
+    },
+    {
+      "name": "leading_zeros_parse",
+      "i64": [2, 14],
+      "status": 0,
+      "stdout": "42\n",
+      "stderr": ""
+    },
+    {
+      "name": "leading_zeros_least",
+      "i64": [3, 14],
+      "status": 0,
+      "stdout": "-9223372036854775808\n",
+      "stderr": ""
+    },
+    {
+      "name": "many_digits_overflow",
+      "i64": [4, 14],
+      "status": 0,
+      "stdout": "-1\n",
+      "stderr": ""
+    },
+    {
+      "name": "few_digits_fit",
+      "i64": [4, 3],
+      "status": 0,
+      "stdout": "100000000\n",
+      "stderr": ""
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "two_words",
+      "args": ["sun", "flower"],
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "same_words",
+      "args": ["ab", "ab"],
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "empty_first",
+      "args": ["", "tail"],
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "both_empty",
+      "args": ["", ""],
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "no_arguments",
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "unicode_parts",
+      "args": ["naïve ", "日本😀"],
+      "status": 0,
+      "stderr": ""
+    }
+  ]
+}

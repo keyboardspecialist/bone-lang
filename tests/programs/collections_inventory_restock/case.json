@@ -1,0 +1,36 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "no_orders",
+      "status": 0,
+      "stdout": "start: tea=10 rice=4 salt=1 (total 15)\n",
+      "stderr": ""
+    },
+    {
+      "name": "orders_trigger_restocks",
+      "args": ["tea", "7", "rice", "2", "salt", "1", "tea", "4"],
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "selling_more_than_stock_violates_requires",
+      "args": ["rice", "3", "rice", "4"],
+      "status": 1,
+      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] collections_inventory_restock/main.sol:19:5: requires contract was not satisfied\n"
+    },
+    {
+      "name": "unknown_item_violates_requires",
+      "args": ["tea", "1", "coffee", "1"],
+      "status": 1,
+      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] collections_inventory_restock/main.sol:18:5: requires contract was not satisfied\n"
+    },
+    {
+      "name": "zero_quantity_violates_requires",
+      "args": ["tea", "none"],
+      "status": 1,
+      "stdout": "start: tea=10 rice=4 salt=1 (total 15)\n",
+      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] collections_inventory_restock/main.sol:17:5: requires contract was not satisfied\n"
+    }
+  ]
+}

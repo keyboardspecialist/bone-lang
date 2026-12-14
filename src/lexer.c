@@ -318,7 +318,13 @@ bool sol_lex(
                     SOL_ADD_SINGLE(SOL_TOKEN_PERCENT);
                 }
                 break;
-            case '.': SOL_ADD_SINGLE(SOL_TOKEN_DOT); break;
+            case '.':
+                if (cursor + 1 < source->length && source->text[cursor + 1] == '.') {
+                    SOL_ADD_DOUBLE(SOL_TOKEN_DOT_DOT);
+                } else {
+                    SOL_ADD_SINGLE(SOL_TOKEN_DOT);
+                }
+                break;
             case ',': SOL_ADD_SINGLE(SOL_TOKEN_COMMA); break;
             case ':': SOL_ADD_SINGLE(SOL_TOKEN_COLON); break;
             case '@': SOL_ADD_SINGLE(SOL_TOKEN_AT); break;
@@ -469,6 +475,7 @@ const char *sol_token_kind_name(SolTokenKind kind) {
         "fail", "try", "recover", "fails", "when", "(", ")", "{", "}", "[",
         "]", "<", ">", "<=", ">=", "=", "==", "!", "!=", "+", "-", "*",
         "/", "%", "+=", "-=", "*=", "/=", "%=", "&&", "||", ".", ",", ":", "@", "->", "=>",
+        "..",
     };
     size_t count = sizeof(names) / sizeof(names[0]);
     size_t index = (size_t)kind;

@@ -59,7 +59,7 @@ v0.1 is done when:
 | 4 | Wasm backend from the typed IR | done |
 | 5 | Retire the old pipeline | done |
 | 6 | Turn on the Binaryen optimizer | done |
-| 7 | Data layer | in progress: failure as an effect done; text operations, `List`, `Map`, iteration, distinct/refined projection and function values callable more than once remain |
+| 7 | Data layer | done |
 | 11 | Apply the specification review to the compiler | done |
 | 8 | Remaining language friction | after 7 |
 | 9 | Packaging | after 7 |
@@ -73,7 +73,7 @@ tooling, not the back end.
 | C1 | Compact contract view: `sol contracts` | done |
 | C2 | Trustworthy contracts | next |
 | C3 | Contract delta between two versions | done |
-| C4 | Stronger contracts over data | with step 7 |
+| C4 | Stronger contracts over data | done (with step 7) |
 | C5 | Measure the thesis | after C1 and step 7 |
 | C6 | Semantic patches | first version done |
 | C7 | Declaration-level merge | first version done |
@@ -178,41 +178,68 @@ language as it then exists. The old control-flow-graph construction is in the
 repository history (`src/mir.c`, last present at commit `6414061`) if any of
 it is worth lifting; the pipeline as a whole is not coming back.
 
-### 7. Data layer
+### 7. Data layer — done
 
-The proposed surface for what remains of this step — text operations, `List`,
-`Map`, `for`, quantifiers in contracts, reading and validating distinct and
-refined values, and copyable function values — is in
-[docs/data-layer.md](docs/data-layer.md) and is agreed with the owner; it is
-being built.
+Design, settled rules and known gaps: [docs/data-layer.md](docs/data-layer.md);
+the Wasm representation and in-place update:
+[docs/wasm-backend.md](docs/wasm-backend.md).
 
-The compiler gets an intrinsic mechanism and a small standard library written
-mostly in Sol, so the interpreter and the Wasm backend each implement only a
-handful of primitives.
-
-- **Text:** concatenation, length, integer-to-text, text-to-integer returning
-  `Option<Int64>`, ordering.
-- **`List<T>`:** an immutable value with `empty`, `push`, `length`, `get`
-  returning `Option<T>`, indexing that fails out of range, `set`, and
-  `for x in xs { … }`.
-- **`Map<K, V>`:** an immutable value with insertion-ordered iteration;
-  `empty`, `insert`, `get`, `remove`, `length`.
-- **Distinct and refined values:** read the underlying value; a validating
-  constructor that fails with an error (`fails<E>`) instead of stopping.
-- **Done: failure as an effect.** The built-in `Result`, `ok`/`err`/`some`/
-  `none`, `?` and the `success =>` / `failure =>` qualifiers are replaced by
-  `fails<E>`, `fail`, `try`, `recover` and a runtime-checked
+- **Failure as an effect** came first. The built-in `Result`,
+  `ok`/`err`/`some`/`none`, `?` and the `success =>` / `failure =>` qualifiers
+  are replaced by `fails<E>`, `fail`, `try`, `recover` and a runtime-checked
   `fails { … when … }` block in both back ends, and `Option` is an ordinary
   generic enum in an embedded Sol prelude ([docs/failure.md](docs/failure.md),
   with the settled rules). The program corpus had 553 cases after this change.
-- **Function values:** allow a function value to be called more than once.
-  Today they are move-only, so `f(f(x))` is an ownership error. Lambda
-  expressions with captured values are not part of this; they need their own
-  short design under value semantics (specification, chapter "Later").
+- **Intrinsics and the prelude.** The prelude (`src/prelude.sol`) declares
+  the built-in types and functions as Sol declarations; those marked
+  `@intrinsic` have no body and are implemented once in the interpreter and
+  once in the Wasm backend: `List`, `Map`, `length` of text, lists and maps,
+  `to_text`, `to_int`, `get` on a map and `remove`. `get` on a list and `keys`
+  are written in Sol. A call to `length` or `get` chooses the prelude
+  declaration by the type of its first argument.
+- **Text:** `+`, `+=`, ordering by code point, `length`, `to_text`, `to_int`
+  returning `Option<Int64>`.
+- **`List<T>` and `Map<K, V>`:** values with literals (`[a, b]`, `[k: v]`,
+  `[]`, `[:]`), list `+` and `+=`, indexing that is a place and fails out of
+  range or on an absent key, `get`, `remove`, `keys`, `length`, and value
+  equality; maps keep insertion order. The proposed `empty`, `push`, `set` and
+  `insert` functions became literals, `+=` and assignment to `xs[i]` and
+  `m[k]`.
+- **`for` and quantifiers:** `for` over a list, a map or a range `a .. b`,
+  without `decreases`; `all`, `any`, `count` and `sum` in code and contracts
+  (contract track C4).
+- **Distinct and refined values:** `.value` reads the underlying value; a
+  refined type may name an error with `fails`, and `try Type(x)` then fails
+  with it instead of stopping.
+- **Function values** not bound to a capability are copyable data.
 
-The surface syntax for each of these is a language-design decision and is
-agreed with the owner before implementation; the specification is updated in
-the same change.
+Both back ends update a list, map or text variable in place when no other
+holder can see it, so building or updating a collection element by element
+takes linear time: 200,000 list appends and two rewrites of every element take
+1.87 s in the interpreter and 0.15 s in Wasm (Debug build). The program corpus
+went from 564 to 694 cases; C under `src/` and `include/` (with the prelude)
+from 59,310 to about 64,350 lines. `examples/game_of_life` now keeps its board
+in a `List<List<Int64>>` of any size (93 → 109 lines, output byte-identical),
+and `examples/ledger` is new (text, lists, maps, quantifiers in contracts,
+recoverable failure).
+
+Left over ([docs/data-layer.md](docs/data-layer.md), "Implementation notes
+and known gaps"):
+
+- Map lookup is linear in the number of entries.
+- A list or map passed as an `inout` argument is copied in every call that
+  writes it, so appending one element per call is quadratic.
+- In Wasm, `+=` on a text in a field, element or map value rebuilds the text,
+  and memory is never freed within an entry call; in the interpreter, reading
+  a long text out of a variable copies it.
+- A refinement predicate that constructs its own type is `SOL-WASM-001` in the
+  Wasm backend.
+- Nesting loops and quantifiers about 20 deep makes compilation very slow, and
+  an expression with thousands of `+` terms hits the compiler's nesting limit
+  (both already true of other constructs).
+- Not in this step: text slicing, searching, splitting and interpolation,
+  bytes, sets, sorting and other library algorithms, closures, methods called
+  with a dot, floating point.
 
 ### 11. Apply the specification review to the compiler — done
 
@@ -359,11 +386,12 @@ identity: declarations added, removed or changed; signature, effect and
 capability changes; contracts strengthened, weakened or changed in a way the
 tool cannot classify. Anything it cannot decide is reported as unknown.
 
-### C4. Stronger contracts over data
+### C4. Stronger contracts over data — done
 
-Alongside the data layer (step 7): quantifiers and aggregates over lists and
-maps in contract expressions, pure helper functions usable in contracts, and
-reading the underlying value of refined types.
+Done with the data layer (step 7): the quantifiers `all`, `any`, `count` and
+`sum` over lists, maps and ranges in contract expressions, pure helper
+functions usable in contracts, and reading the underlying value of distinct
+and refined types with `.value` ([docs/data-layer.md](docs/data-layer.md)).
 
 ### C5. Measure the thesis
 
@@ -480,8 +508,8 @@ source files as a rendering of that history rather than the thing being merged.
   deferrals in its chapter "Later". Step 11 applied the review to the compiler.
 - **The language model is value semantics.** Data is copied; aggregates are
   immutable; mutation is local to `var` bindings and `inout` parameters; only
-  capabilities and, until function values become copyable, function values
-  are move-only. There are no reference values, lifetimes, destructors or
+  capabilities and bound capability operations are move-only; other function
+  values are copyable data. There are no reference values, lifetimes, destructors or
   user-visible memory management.
 - **Type parameters range over data only.** A capability is never a type
   argument: data and capabilities obey different laws, and authority inside a

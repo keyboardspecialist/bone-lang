@@ -1,0 +1,47 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "none",
+      "i64": [0],
+      "status": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    },
+    {
+      "name": "one",
+      "i64": [1],
+      "status": 0,
+      "stdout": "1\n",
+      "stderr": ""
+    },
+    {
+      "name": "two",
+      "i64": [2],
+      "status": 0,
+      "stdout": "1000004\n",
+      "stderr": ""
+    },
+    {
+      "name": "hundred",
+      "i64": [100],
+      "status": 0,
+      "stdout": "66028755\n",
+      "stderr": ""
+    },
+    {
+      "name": "two_thousand",
+      "i64": [2000],
+      "status": 0,
+      "stdout": "333619437\n",
+      "stderr": ""
+    },
+    {
+      "name": "negative_violates_requires",
+      "i64": [-1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] map_many_entries/main.sol:7:12: requires contract was not satisfied\n"
+    }
+  ]
+}

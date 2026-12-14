@@ -31,41 +31,69 @@
       "stderr": "value_semantics_moves/moved_capability.sol:16:5: error[SOL-OWNERSHIP-001]: 'console' is used after it was moved\n"
     },
     {
-      "name": "function_value_called_twice",
+      "name": "function_value_called_twice_and_copied",
       "program": "function_called_twice.sol",
       "i64": [3],
-      "status": 1,
-      "stdout": "",
-      "stderr": "value_semantics_moves/function_called_twice.sol:10:14: error[SOL-OWNERSHIP-001]: 'f' is used after it was moved\n"
+      "status": 0,
+      "stdout": "24\n",
+      "stderr": ""
     },
     {
-      "name": "record_used_after_a_field_moved_out",
+      "name": "record_used_after_its_field_is_read",
       "program": "field_moved_out.sol",
       "i64": [3],
-      "status": 1,
-      "stdout": "",
-      "stderr": "value_semantics_moves/field_moved_out.sol:16:8: error[SOL-OWNERSHIP-001]: 'step' is used after it was moved\n"
+      "status": 0,
+      "stdout": "11999\n",
+      "stderr": ""
     },
     {
-      "name": "function_value_moved_in_a_loop",
+      "name": "function_value_called_in_a_loop",
       "program": "moved_in_loop.sol",
       "i64": [3],
-      "status": 1,
-      "stdout": "",
-      "stderr": "value_semantics_moves/moved_in_loop.sol:13:17: error[SOL-OWNERSHIP-001]: 'callback' is used after it was moved\n"
+      "status": 0,
+      "stdout": "15\n",
+      "stderr": ""
     },
     {
       "name": "capability_moved_out_of_a_borrow",
       "program": "moved_from_borrow.sol",
       "status": 1,
       "stdout": "",
-      "stderr": "value_semantics_moves/moved_from_borrow.sol:12:12: error[SOL-OWNERSHIP-004]: a capability or function value cannot be moved out of a borrow or inout parameter\n"
+      "stderr": "value_semantics_moves/moved_from_borrow.sol:12:12: error[SOL-OWNERSHIP-004]: a capability or bound operation cannot be moved out of a borrow or inout parameter\n"
     },
     {
       "name": "type_arguments_must_be_data",
       "program": "capability_type_argument.sol",
       "status": 1,
       "stdout": ""
+    },
+    {
+      "name": "bound_operation_called_twice",
+      "program": "bound_called_twice.sol",
+      "status": 1,
+      "stdout": "",
+      "stderr": "value_semantics_moves/bound_called_twice.sol:14:5: error[SOL-OWNERSHIP-001]: 'write' is used after it was moved\n"
+    },
+    {
+      "name": "bound_operation_copied",
+      "program": "bound_copied.sol",
+      "status": 1,
+      "stdout": "",
+      "stderr": "value_semantics_moves/bound_copied.sol:13:5: error[SOL-OWNERSHIP-001]: 'write' is used after it was moved\n"
+    },
+    {
+      "name": "bound_operation_called_in_a_loop",
+      "program": "bound_in_loop.sol",
+      "status": 1,
+      "stdout": "",
+      "stderr": "value_semantics_moves/bound_in_loop.sol:14:9: error[SOL-OWNERSHIP-001]: 'write' is used after it was moved\n"
+    },
+    {
+      "name": "capability_used_after_binding_an_operation",
+      "program": "capability_after_bound.sol",
+      "status": 1,
+      "stdout": "",
+      "stderr": "value_semantics_moves/capability_after_bound.sol:13:5: error[SOL-OWNERSHIP-001]: 'console' is used after it was moved\n"
     }
   ]
 }

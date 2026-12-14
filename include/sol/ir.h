@@ -2,6 +2,7 @@
 #define SOL_IR_H
 
 #include "sol/contract.h"
+#include "sol/intrinsic.h"
 #include "sol/package.h"
 
 #include <stdbool.h>
@@ -115,6 +116,10 @@ typedef struct {
     SolIrSlice effect_parameters;
     SolIrLocalId capability_source;
     bool is_entrypoint;
+    /* What the compiler supplies for a prelude declaration marked @intrinsic:
+       the body of a function, whose callable then has none, or the values of
+       a type, which is a record without fields. SOL_INTRINSIC_NONE otherwise. */
+    SolIntrinsic intrinsic;
 } SolIrDefinition;
 
 typedef enum {
@@ -198,8 +203,11 @@ typedef enum {
 typedef enum {
     SOL_IR_PROJECTION_FIELD,
     SOL_IR_PROJECTION_TUPLE_FIELD,
+    /* `base[index]`: an element of a list or the value a map holds for a
+       key; `index` is the expression for the index or key. */
     SOL_IR_PROJECTION_INDEX,
-    SOL_IR_PROJECTION_DEREFERENCE,
+    /* `base.value`: the underlying value of a distinct or refined value. */
+    SOL_IR_PROJECTION_VALUE,
 } SolIrProjectionKind;
 
 typedef struct {
@@ -243,6 +251,10 @@ typedef enum {
     SOL_IR_EXPR_SNAPSHOT_READ,
     SOL_IR_EXPR_COMPILE_TIME_HEAD,
     SOL_IR_EXPR_BOUND_OPERATION,
+    /* A list or map built from its elements. */
+    SOL_IR_EXPR_COLLECTION,
+    /* A `for` loop (the expression of a SOL_IR_STATEMENT_FOR) or a quantifier. */
+    SOL_IR_EXPR_ITERATION,
 } SolIrExpressionKind;
 
 typedef enum {
@@ -304,6 +316,30 @@ typedef struct {
         } call;
         struct { SolIrDefinitionId definition; SolIrSlice fields; } record;
         struct { SolIrSlice operands; } tuple;
+        /* The elements of a list in order, or the keys and values of a map
+           alternating, a key before its value. A later entry with a key equal
+           to an earlier one replaces that entry's value. */
+        struct { SolIrSlice operands; bool is_map; } collection;
+        /*
+         * `pattern in source { body }`, over the elements of a list or the
+         * entries of a map, or with `range_end` over the integers from
+         * `source` up to but not including it. What is gone through is
+         * evaluated once, before the first iteration, which fixes the number
+         * of iterations. The pattern always matches: it binds `bindings`
+         * afresh for each element (a map entry is matched as the tuple
+         * `(key, value)`), and `cleanup` lists them for release. A `for` loop
+         * runs the body for each element; `all` and `any` stop at the first
+         * element that decides them; `count` and `sum` visit every element.
+         */
+        struct {
+            SolIterationKind kind;
+            SolIrExpressionId source;
+            SolIrExpressionId range_end;
+            SolIrPatternId pattern;
+            SolIrSlice bindings;
+            SolIrSlice cleanup;
+            SolIrExpressionId body;
+        } iteration;
         struct { SolIrVariantId variant; } variant;
         struct { SolIrExpressionId receiver; SolIrCallableId callable; } operation;
         struct {
@@ -351,6 +387,8 @@ typedef enum {
     SOL_IR_STATEMENT_REQUIRE,
     /* `fail expression`: the function ends with that error. */
     SOL_IR_STATEMENT_FAIL,
+    /* A `for` loop: `expression` is its SOL_IR_EXPR_ITERATION. */
+    SOL_IR_STATEMENT_FOR,
 } SolIrStatementKind;
 
 typedef struct {
@@ -412,7 +450,9 @@ typedef struct {
     /* The error of a `fails` guard line, `<error> when <predicate>`: on
        entry, after `requires`, the guards are tried in order and the first
        whose predicate holds makes the callable fail with its error before
-       the body runs. SOL_IR_NONE for every other line. */
+       the body runs. Also the error a refined type names with `fails`: a
+       construction under `try` whose predicate does not hold fails with it.
+       SOL_IR_NONE for every other line. */
     SolIrExpressionId error;
     /* The whole line: where a guard's failure is located. */
     SolSpan span;
@@ -527,6 +567,19 @@ SolIrDefinitionId sol_ir_prelude_definition(const SolIr *ir, const char *name);
 bool sol_ir_prelude_option(const SolIr *ir, SolIrOption *option);
 /* Whether type is an instantiation Option<T>; stores T in *payload when it is. */
 bool sol_ir_type_option_payload(const SolIr *ir, SolIrTypeId type, SolIrTypeId *payload);
+
+/* Whether type is an instantiation List<T> of the standard prelude's list;
+   stores T in *element when it is and element is not NULL. */
+bool sol_ir_type_list_element(const SolIr *ir, SolIrTypeId type, SolIrTypeId *element);
+/* Whether type is an instantiation Map<K, V>; stores K and V when it is. */
+bool sol_ir_type_map_entry(const SolIr *ir, SolIrTypeId type, SolIrTypeId *key,
+    SolIrTypeId *value);
+
+/* Whether evaluating the expression can change what the local holds: it can
+   run an assignment to a place in the local, or pass one as `inout`. Static,
+   and errs toward yes. */
+bool sol_ir_expression_assigns(const SolIr *ir, SolIrExpressionId expression,
+    SolIrLocalId local);
 
 void sol_ir_init(SolIr *ir);
 void sol_ir_free(SolIr *ir);

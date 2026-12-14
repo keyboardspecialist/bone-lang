@@ -1,0 +1,4 @@
+prelude_local_names_shadow/parameter_named_get_then_called.sol:4:18: error[SOL-TYPE-010]: expression is not callable
+prelude_local_names_shadow/parameter_named_get_then_called.sol:5:9: error[SOL-MATCH-001]: variant pattern requires an exact enum value
+prelude_local_names_shadow/parameter_named_get_then_called.sol:6:9: error[SOL-MATCH-001]: variant pattern requires an exact enum value
+prelude_local_names_shadow/parameter_named_get_then_called.sol:4:12: error[SOL-MATCH-001]: match expression is not exhaustive

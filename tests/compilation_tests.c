@@ -155,6 +155,21 @@ static SolIrCallableId callable(const SolValidatedIr *validated, const char *nam
     return SOL_IR_NONE;
 }
 
+/* The summary of a package that declares no contracts of its own, so that
+   counts that include the prelude can be compared without pinning them. */
+static SolCompilationSummary baseline_summary(void) {
+    SolCompilationSummary summary = {0};
+    SolCompilationSession *session = sol_compilation_create();
+    CHECK(session != NULL);
+    CHECK(sol_compilation_compile_text(session, "baseline.sol",
+        "module baseline\n"
+        "function zero() -> Int64 effects { pure } { return 0 }\n")
+        == SOL_COMPILATION_SUCCEEDED);
+    CHECK(sol_compilation_summary(session, &summary));
+    sol_compilation_free(session);
+    return summary;
+}
+
 static void test_text_success_and_transfer(void) {
     static const char source[] =
         "module compilation_api\n"
@@ -178,7 +193,10 @@ static void test_text_success_and_transfer(void) {
     CHECK(summary.hir_definition_count == compiled_declarations);
     CHECK(summary.type_definition_count == compiled_declarations);
     CHECK(summary.effect_function_count == compiled_declarations);
-    CHECK(summary.contract_obligation_count == 0);
+    /* The package itself adds no contract obligations; the prelude's own
+       contract clauses are counted in both summaries. */
+    CHECK(summary.contract_obligation_count
+        == baseline_summary().contract_obligation_count);
     CHECK(summary.diagnostic_count == 0);
     CHECK(sol_compilation_diagnostic_count(session) == 0);
     SolCompilationDiagnosticView diagnostic;
@@ -1139,6 +1157,267 @@ static void test_front_end_regressions(void) {
         "SOL-CONTRACT-001");
 }
 
+/* Text operators, the prelude's text functions, `.value`, and refined
+   constructions that fail with their declared error, through the whole
+   pipeline with the standard prelude. */
+static void test_data_layer(void) {
+    check_tests_pass(
+        "module text\n"
+        "function shout(text: Text) -> Text effects { pure } "
+        "{ var result = text result += \"!\" return result }\n"
+        "function parsed(text: Text) -> Int64 effects { pure } "
+        "{ return match to_int(text) { some(n) => n, none => -1 } }\n"
+        "test \"join\" \"ab\" + \"c\" == \"abc\"\n"
+        "test \"append\" shout(\"hey\") == \"hey!\"\n"
+        "test \"order\" \"apple\" < \"banana\" && \"b\" > \"a\" && \"a\" <= \"a\" "
+        "&& \"ab\" >= \"a\"\n"
+        "test \"length\" length(\"hello\") == 5 && length(\"\") == 0\n"
+        "test \"to_text\" to_text(-42) == \"-42\" && to_text(0) == \"0\"\n"
+        "test \"to_int\" parsed(\"17\") == 17 && parsed(\"-3\") == -3 "
+        "&& parsed(\"x1\") == -1 && parsed(\"\") == -1\n", 6);
+
+    check_tests_pass(
+        "module money\n"
+        "enum MoneyError { negative(amount: Int64) }\n"
+        "type Cents = refined Int64 where self >= 0 fails MoneyError.negative(self)\n"
+        "type UserId = distinct Int64\n"
+        "function cents(value: Int64) -> Int64 effects { pure } {\n"
+        "    return try checked(value) recover { negative(amount) => amount * 10 }\n"
+        "}\n"
+        "function checked(value: Int64) -> Int64 effects { fails<MoneyError> } {\n"
+        "    let amount = try Cents(value)\n"
+        "    return amount.value\n"
+        "}\n"
+        "test \"accepted\" cents(5) == 5\n"
+        "test \"failed\" cents(-2) == -20\n"
+        "test \"distinct value\" UserId(7).value == 7\n", 3);
+
+    /* A module's own declarations take precedence over the prelude's. */
+    check_tests_pass(
+        "module own\n"
+        "function length(value: Int64) -> Int64 effects { pure } { return value * 2 }\n"
+        "function to_text(value: Bool) -> Int64 effects { pure } "
+        "{ return if value { 1 } else { 0 } }\n"
+        "test \"own length\" length(21) == 42\n"
+        "test \"own to_text\" to_text(true) == 1\n", 2);
+
+    /* A prelude intrinsic is only called, never taken as a value. */
+    check_rejected(
+        "module values\n"
+        "function f() -> Int64 effects { pure } { let f = length return 0 }\n",
+        "SOL-TYPE-034");
+    check_rejected(
+        "module values\n"
+        "function f() -> Int64 effects { pure } { let f = to_text return 0 }\n",
+        "SOL-TYPE-034");
+    /* @intrinsic is reserved for the standard prelude. */
+    check_rejected(
+        "module user\n"
+        "@intrinsic(\"text.length\")\n"
+        "function size(text: Text) -> Int64\n"
+        "effects { pure }\n",
+        "SOL-RESOLVE-014");
+}
+
+/* Compiles source and runs the Int64 function `name`, which must stop with a
+   runtime defect: checks its code, its message and the line and column of
+   the expression it is located at. */
+static void check_runtime_defect(const char *source, const char *name,
+    SolInterpreterCode code, const char *message, size_t line, size_t column) {
+    SolCompilationSession *session = sol_compilation_create();
+    CHECK(session != NULL);
+    CHECK(sol_compilation_compile_text(session, "defect.sol", source)
+        == SOL_COMPILATION_SUCCEEDED);
+    SolValidatedIr *validated = NULL;
+    CHECK(sol_compilation_take_ir(session, &validated) == SOL_COMPILATION_SUCCEEDED);
+    sol_compilation_free(session);
+    if (validated == NULL) return;
+    SolInterpreterRequest request = {
+        .callable = callable(validated, name), .definition = SOL_IR_NONE,
+    };
+    SolInterpreterResult result;
+    CHECK(!sol_validated_ir_interpret(validated, &request, &result));
+    CHECK(result.diagnostic.code == code);
+    CHECK(strcmp(result.diagnostic.message, message) == 0);
+    CHECK(result.diagnostic.line == line);
+    CHECK(result.diagnostic.column == column);
+    if (result.diagnostic.code != code || strcmp(result.diagnostic.message, message) != 0
+        || result.diagnostic.line != line || result.diagnostic.column != column) {
+        fprintf(stderr, "runtime defect %d: %s (%zu:%zu)\n", (int)result.diagnostic.code,
+            result.diagnostic.message, result.diagnostic.line, result.diagnostic.column);
+    }
+    sol_interpreter_result_free(&result);
+    sol_validated_ir_free(validated);
+}
+
+/* Lists, maps, `for` and the quantifiers, run through the whole pipeline
+   with the standard prelude. */
+static void test_collections_and_iteration(void) {
+    check_tests_pass(
+        "module lists\n"
+        "record Box { items: List<Int64> }\n"
+        "function built() -> List<Int64> effects { pure } {\n"
+        "    var xs: List<Int64> = []\n"
+        "    for i in 0 .. 4 { xs += [i * 10] }\n"
+        "    xs[1] = 11\n"
+        "    xs[2] += 2\n"
+        "    return xs\n"
+        "}\n"
+        "function copied() -> Bool effects { pure } {\n"
+        "    var a = [1, 2, 3]\n"
+        "    let b = a\n"
+        "    a[0] = 10\n"
+        "    var grid = [[1, 2], [3, 4]]\n"
+        "    let row = grid[0]\n"
+        "    grid[0][0] = 100\n"
+        "    var box = Box { items = [1] }\n"
+        "    let saved = box\n"
+        "    box.items += [2]\n"
+        "    return b == [1, 2, 3] && a == [10, 2, 3] && row == [1, 2] && grid[0] == [100, 2]\n"
+        "        && saved.items == [1] && box.items == [1, 2]\n"
+        "}\n"
+        "function changed(xs: List<Int64>) -> List<Int64> effects { pure } {\n"
+        "    var mine = xs\n"
+        "    mine[0] = 999\n"
+        "    return mine\n"
+        "}\n"
+        "function appended(xs: inout List<Int64>) -> () effects { pure } { xs += [7] }\n"
+        "function through_inout() -> List<Int64> effects { pure } {\n"
+        "    var xs = [1]\n"
+        "    appended(xs)\n"
+        "    appended(xs)\n"
+        "    return xs\n"
+        "}\n"
+        "function loops() -> Int64 effects { pure } {\n"
+        "    var n = 0\n"
+        "    for i in 0 .. 10 {\n"
+        "        if i == 7 { break }\n"
+        "        if i % 2 == 0 { continue }\n"
+        "        n += i\n"
+        "    }\n"
+        "    for _ in 0 .. 3 { n += 100 }\n"
+        "    for i in 5 .. 2 { n += 1000 }\n"
+        "    return n\n"
+        "}\n"
+        "function source_once() -> Int64 effects { pure } {\n"
+        "    var xs = [1, 2, 3]\n"
+        "    var seen = 0\n"
+        "    for x in xs {\n"
+        "        xs += [x]\n"
+        "        seen += 1\n"
+        "    }\n"
+        "    return seen * 100 + length(xs)\n"
+        "}\n"
+        "function early(xs: List<Int64>) -> Int64 effects { pure } {\n"
+        "    for x in xs { if x > 2 { return x } }\n"
+        "    return -1\n"
+        "}\n"
+        "test \"build\" built() == [0, 11, 22, 30] && length(built()) == 4\n"
+        "test \"index\" built()[3] == 30 && [5, 6, 7][1] == 6\n"
+        "test \"join\" [1] + [2, 3] == [1, 2, 3] && [1, 2] != [2, 1] && [1] != [1, 1]\n"
+        "test \"value semantics\" copied()\n"
+        "test \"copies across calls\" changed([1, 2]) == [999, 2]\n"
+        "test \"inout\" through_inout() == [1, 7, 7]\n"
+        "test \"get\" match get([1, 2], 1) { some(v) => v == 2, none => false }\n"
+        "test \"get out of range\" match get([1, 2], 2) { some(v) => false, none => true }\n"
+        "test \"nested\" [[1], [2, 3]][1][0] == 2\n"
+        "test \"for break continue\" loops() == 1 + 3 + 5 + 300\n"
+        "test \"source evaluated once\" source_once() == 306\n"
+        "test \"return from for\" early([1, 2, 3, 4]) == 3 && early([]) == -1\n", 12);
+
+    check_tests_pass(
+        "module maps\n"
+        "function order(m: Map<Text, Int64>) -> Text effects { pure } {\n"
+        "    var out = \"\"\n"
+        "    for (k, v) in m { out += k + \"=\" + to_text(v) + \" \" }\n"
+        "    return out\n"
+        "}\n"
+        "function stocked() -> Map<Text, Int64> effects { pure } {\n"
+        "    var stock = [\"apple\": 3, \"pear\": 0]\n"
+        "    stock[\"plum\"] = 7\n"
+        "    stock[\"apple\"] += 10\n"
+        "    return stock\n"
+        "}\n"
+        "function reinserted() -> Map<Text, Int64> effects { pure } {\n"
+        "    var m = remove(stocked(), \"apple\")\n"
+        "    m[\"apple\"] = 1\n"
+        "    return m\n"
+        "}\n"
+        "function joined(xs: List<Text>) -> Text effects { pure } {\n"
+        "    var out = \"\"\n"
+        "    for x in xs { out += x }\n"
+        "    return out\n"
+        "}\n"
+        "function divides(xs: List<Int64>) -> Bool effects { pure } {\n"
+        "    return any x in xs { 10 / x == 5 }\n"
+        "}\n"
+        "function guarded(xs: List<Int64>) -> Bool effects { pure } {\n"
+        "    return all x in xs { 10 / x > 1 }\n"
+        "}\n"
+        "test \"insertion order\" order(stocked()) == \"apple=13 pear=0 plum=7 \"\n"
+        "test \"read\" stocked()[\"plum\"] == 7 && length(stocked()) == 3\n"
+        "test \"get\" match get(stocked(), \"pear\") { some(v) => v == 0, none => false }\n"
+        "    && match get(stocked(), \"fig\") { some(v) => false, none => true }\n"
+        "test \"remove keeps order\" order(remove(stocked(), \"pear\")) == \"apple=13 plum=7 \"\n"
+        "test \"remove absent\" remove(stocked(), \"fig\") == stocked()\n"
+        "test \"reinsert goes last\" order(reinserted()) == \"pear=0 plum=7 apple=1 \"\n"
+        "test \"keys\" joined(keys(stocked())) == \"applepearplum\"\n"
+        "test \"duplicate literal key\" order([\"a\": 1, \"b\": 2, \"a\": 3]) == \"a=3 b=2 \"\n"
+        "test \"equality ignores order\" [\"x\": 1, \"y\": 2] == [\"y\": 2, \"x\": 1]\n"
+        "    && [\"x\": 1, \"y\": 2] != [\"y\": 2, \"x\": 3]"
+        " && [\"x\": 1] != [\"x\": 1, \"y\": 2]\n"
+        "function none() -> Map<Text, Int64> effects { pure } { return [:] }\n"
+        "function nothing() -> List<Int64> effects { pure } { return [] }\n"
+        "test \"empty map\" length(none()) == 0 && length(keys(none())) == 0"
+        " && order(none()) == \"\"\n"
+        "test \"all\" all x in [1, 2, 3] { x > 0 } && !all x in [1, -2, 3] { x > 0 }\n"
+        "test \"any\" any x in [1, 2, 3] { x == 2 } && !any x in [1, 2, 3] { x == 4 }\n"
+        "test \"count\" count x in [1, 5, 9, 12] { x > 4 } == 3\n"
+        "test \"sum\" sum x in [1, 2, 3] { x * 10 } == 60\n"
+        "test \"range\" sum i in 0 .. 5 { i } == 10 && count i in 3 .. 1 { true } == 0\n"
+        "test \"map quantifiers\" all (k, v) in stocked() { v >= 0 }"
+        " && any (k, _) in stocked() { k == \"plum\" }\n"
+        "    && count (k, v) in stocked() { v > 2 } == 2 && sum (_, v) in stocked() { v } == 20\n"
+        "test \"empty sources\" all x in nothing() { false } && !any x in nothing() { true }\n"
+        "    && count x in nothing() { true } == 0 && sum x in nothing() { 1 } == 0\n"
+        "    && all (k, v) in none() { false } && sum i in 4 .. 4 { i } == 0\n"
+        "test \"short circuit\" divides([2, 0]) && !guarded([20, 0])\n", 18);
+
+    check_runtime_defect(
+        "module defects\n"
+        "function f() -> Int64 effects { pure } {\n"
+        "    let xs = [1, 2, 3, 4]\n"
+        "    let i = 7\n"
+        "    return xs[i]\n"
+        "}\n",
+        "f", SOL_INTERPRETER_INDEX_OUT_OF_RANGE,
+        "index 7 is out of range for a list of length 4", 5, 12);
+    check_runtime_defect(
+        "module defects\n"
+        "function f() -> Int64 effects { pure } {\n"
+        "    var xs = [1, 2]\n"
+        "    xs[-1] = 3\n"
+        "    return 0\n"
+        "}\n",
+        "f", SOL_INTERPRETER_INDEX_OUT_OF_RANGE,
+        "index -1 is out of range for a list of length 2", 4, 5);
+    check_runtime_defect(
+        "module defects\n"
+        "function f() -> Int64 effects { pure } {\n"
+        "    let stock = [\"apple\": 3]\n"
+        "    return stock[\"missing\"]\n"
+        "}\n",
+        "f", SOL_INTERPRETER_KEY_NOT_FOUND, "the map has no entry for this key", 4, 12);
+    check_runtime_defect(
+        "module defects\n"
+        "function f() -> Int64 effects { pure } {\n"
+        "    var stock = [\"apple\": 3]\n"
+        "    stock[\"pear\"] += 1\n"
+        "    return 0\n"
+        "}\n",
+        "f", SOL_INTERPRETER_KEY_NOT_FOUND, "the map has no entry for this key", 4, 5);
+}
+
 int main(void) {
     test_text_success_and_transfer();
     test_rejections_and_failure_teardown();
@@ -1151,6 +1430,8 @@ int main(void) {
     test_paths_and_scopes();
     test_resource_limits();
     test_front_end_regressions();
+    test_data_layer();
+    test_collections_and_iteration();
     if (failures != 0) {
         fprintf(stderr, "%d compilation test%s failed\n",
             failures, failures == 1 ? "" : "s");

@@ -1,0 +1,19 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "increment_kept",
+      "i64": [3, 0],
+      "status": 0,
+      "stdout": "60408\n",
+      "stderr": ""
+    },
+    {
+      "name": "negate_chosen",
+      "i64": [3, 1],
+      "status": 0,
+      "stdout": "60401\n",
+      "stderr": ""
+    }
+  ]
+}

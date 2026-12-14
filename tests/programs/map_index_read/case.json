@@ -1,0 +1,37 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "present",
+      "config": {"fruit": "apple"},
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "present_zero",
+      "config": {"fruit": "pear"},
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "empty_text_key_then_absent_length",
+      "config": {"fruit": ""},
+      "status": 1,
+      "stderr": "sol: runtime error [SOL-RUNTIME-KEY-NOT-FOUND] map_index_read/main.sol:30:19: the map has no entry for this key\n"
+    },
+    {
+      "name": "absent_is_a_defect",
+      "config": {"fruit": "fig"},
+      "status": 1,
+      "stdout": "looking up 'fig'\n",
+      "stderr": "sol: runtime error [SOL-RUNTIME-KEY-NOT-FOUND] map_index_read/main.sol:27:17: the map has no entry for this key\n"
+    },
+    {
+      "name": "case_matters",
+      "config": {"fruit": "Apple"},
+      "status": 1,
+      "stdout": "looking up 'Apple'\n",
+      "stderr": "sol: runtime error [SOL-RUNTIME-KEY-NOT-FOUND] map_index_read/main.sol:27:17: the map has no entry for this key\n"
+    }
+  ]
+}

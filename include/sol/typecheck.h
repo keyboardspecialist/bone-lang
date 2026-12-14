@@ -46,6 +46,9 @@ typedef struct {
 typedef struct {
     SolTypeDeclarationFlavor flavor;
     SolType representation;
+    /* The type of the error a refined type names with `fails`: what
+       `try Type(value)` fails with. SOL_TYPE_UNKNOWN when it names none. */
+    SolType error;
 } SolTypeRepresentation;
 
 typedef struct {
@@ -166,6 +169,16 @@ typedef struct {
     /* Indexed by SolExprId; tuple projections contain an ordinal, SOL_AST_NONE otherwise. */
     size_t *tuple_projections;
     size_t tuple_projection_count;
+    /* Indexed by SolExprId: a field expression `e.value` that reads the
+       underlying value of a distinct or refined value. */
+    bool *value_projections;
+    size_t value_projection_count;
+    /* Indexed by SolExprId. The standard prelude may declare several
+       functions of one name; a path naming such a function resolves to the
+       first of them, and this is the one the call it is the callee of chose
+       by its first argument. SOL_AST_NONE for every other expression. */
+    SolDefId *overloads;
+    size_t overload_count;
     /* Indexed by SolPatternId; non-variant patterns use SOL_AST_NONE. */
     SolVariantId *pattern_variant_resolutions;
     /* Indexed by SolPatternId; the exact scrutinee type expected at this node. */
@@ -224,6 +237,16 @@ bool sol_type_error_set(
     SolErrorSet set,
     const SolType **types,
     size_t *count
+);
+
+/*
+ * What a path expression names: its resolution, with the function a call
+ * chose among the standard prelude's functions of that name.
+ */
+SolResolution sol_type_path_resolution(
+    const SolHirModule *hir,
+    const SolTypeTable *table,
+    SolExprId expression
 );
 
 const SolMethodResolution *sol_type_method_resolution(

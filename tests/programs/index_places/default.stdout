@@ -1,0 +1,7 @@
+xs: [10,7,14]
+grid: [0,1,2][10,11,112]
+order: apple=40 fig+=13 
+tuple: [1,20,30] label
+payload second: 6 then 60 nothing -1
+points: 4,3
+shelves: 42 1

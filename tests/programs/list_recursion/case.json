@@ -1,0 +1,33 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "trail_only",
+      "i64": [0, 0],
+      "status": 0,
+      "stdout": "4642\n",
+      "stderr": ""
+    },
+    {
+      "name": "one",
+      "i64": [1, 5],
+      "status": 0,
+      "stdout": "9595\n",
+      "stderr": ""
+    },
+    {
+      "name": "ten",
+      "i64": [10, 3],
+      "status": 0,
+      "stdout": "57686902\n",
+      "stderr": ""
+    },
+    {
+      "name": "two_hundred",
+      "i64": [200, 42],
+      "status": 0,
+      "stdout": "-39557684\n",
+      "stderr": ""
+    }
+  ]
+}

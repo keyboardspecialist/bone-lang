@@ -7,11 +7,13 @@
 
 /*
  * Value semantics: data is copied, so only two things are checked here.
- * Capabilities and function values, and the records, enums and tuples that
- * hold one in a field declared with such a type, are move-only: using one by
- * value moves it out of its local, and the local cannot be used again until
- * it is assigned. And the places passed to one call must not overlap when
- * one of them is `inout`.
+ * Capabilities, and the records, enums and tuples that hold one in a field
+ * declared with such a type, are move-only, and so is a bound capability
+ * operation (`console.write` taken as a value), which carries the authority
+ * of its receiver: using one by value moves it out of its local, and the
+ * local cannot be used again. A function value that is not bound to a
+ * capability is data like any other. And the places passed to one call must
+ * not overlap when one of them is `inout`.
  */
 
 typedef struct OwnershipLoop OwnershipLoop;
@@ -83,9 +85,10 @@ static bool type_move_only(const SolIr *ir, SolIrTypeId id,
         case SOL_IR_TYPE_NEVER:
         case SOL_IR_TYPE_PARAMETER:
         case SOL_IR_TYPE_SELF:
-            return false;
+        /* Whether a function value is a bound operation is a fact about the
+           value, not its type; see value_is_move_only. */
         case SOL_IR_TYPE_FUNCTION:
-            return true;
+            return false;
         case SOL_IR_TYPE_TUPLE:
             if (type->argument_offset > ir->type_id_count
                 || type->argument_count > ir->type_id_count - type->argument_offset) {
@@ -152,8 +155,12 @@ static bool compute_move_only(const SolIr *ir, bool *types) {
     return true;
 }
 
-static bool type_is_move_only(Ownership *analysis, SolIrTypeId id) {
-    return id >= analysis->ir->type_count || analysis->move_only[id];
+/* A value is move-only when its type is, or when it is a bound operation:
+   one whose receiver the compiler tracks. */
+static bool value_is_move_only(Ownership *analysis, const SolIrExpression *expression) {
+    return expression->type >= analysis->ir->type_count
+        || analysis->move_only[expression->type]
+        || expression->operation_roots.count != 0;
 }
 
 static bool analyze_expression_inner(Ownership *analysis, SolIrExpressionId id,
@@ -251,6 +258,16 @@ static bool analyze_assignment(Ownership *analysis, const SolIrStatement *statem
         return ownership_error(analysis, statement->span,
             "assignment target is not a writable local place");
     }
+    /* The indexes of the target are evaluated before the right-hand side. */
+    const SolIrPlace *place = expression_place(analysis->ir, statement->target);
+    for (size_t index = 0; *reachable && index < place->projections.count; ++index) {
+        const SolIrProjection *projection
+            = &analysis->ir->projections[place->projections.offset + index];
+        if (projection->kind == SOL_IR_PROJECTION_INDEX
+            && !analyze_expression(analysis, projection->index, moved,
+                SOL_ACCESS_OWNED, reachable)) return false;
+    }
+    if (!*reachable) return true;
     if (!analyze_expression(analysis, statement->expression, moved,
             SOL_ACCESS_OWNED, reachable)) return false;
     if (!*reachable) return true;
@@ -277,6 +294,19 @@ static bool begin_loan(Ownership *analysis, SolIrExpressionId id,
     }
     const SolIrExpression *expression = &analysis->ir->expressions[id];
     if (moved[local]) return used_after_move(analysis, local, expression->span);
+    /* An element of a list or map is not a place a call can borrow: its
+       index would be evaluated for the call and again for the write-back. */
+    const SolIrPlace *borrowed = expression_place(analysis->ir, id);
+    for (size_t index = 0; index < borrowed->projections.count; ++index) {
+        if (analysis->ir->projections[borrowed->projections.offset + index].kind
+            == SOL_IR_PROJECTION_INDEX) {
+            return ownership_error_code(analysis, expression->span, "SOL-OWNERSHIP-004",
+                access == SOL_ACCESS_EXCLUSIVE
+                    ? "an element of a list or map cannot be passed as inout: pass the "
+                        "list or map, or assign the element afterwards"
+                    : "an element of a list or map cannot be borrowed: pass it by value");
+        }
+    }
     SolAccessMode source = analysis->ir->locals[local].access;
     if ((source == SOL_ACCESS_SHARED && access == SOL_ACCESS_EXCLUSIVE)
         || (source != SOL_ACCESS_OWNED && access == SOL_ACCESS_OWNED)) {
@@ -284,6 +314,18 @@ static bool begin_loan(Ownership *analysis, SolIrExpressionId id,
             "SOL-OWNERSHIP-004", "invalid reborrow of borrowed parameter");
     }
     if (access == SOL_ACCESS_EXCLUSIVE) {
+        /* Writing the underlying value of a distinct or refined value would
+           go around its constructor, and for a refined type its predicate. */
+        const SolIrPlace *place = expression_place(analysis->ir, id);
+        for (size_t index = 0; index < place->projections.count; ++index) {
+            if (analysis->ir->projections[place->projections.offset + index].kind
+                == SOL_IR_PROJECTION_VALUE) {
+                return ownership_error_code(analysis, expression->span,
+                    "SOL-OWNERSHIP-004",
+                    "the underlying value of a distinct or refined value cannot be "
+                    "passed as inout: construct a new value instead");
+            }
+        }
         const SolIrLocal *root = &analysis->ir->locals[local];
         bool writable = (root->kind == SOL_IR_LOCAL_BINDING && root->mutable
                 && root->access == SOL_ACCESS_OWNED)
@@ -369,22 +411,27 @@ static void join_edge(bool *joined, bool *has_edge, const bool *moved, size_t co
     *has_edge = true;
 }
 
-/* One pass over a loop from the state in `moved`: the condition, whose being
-   false is a way out recorded in `exit_moved`, then the body. */
+/* One pass over a loop from the state in `moved`. A `while` loop evaluates
+   its condition, whose being false is a way out recorded in `exit_moved`,
+   then its body. An iteration (`statement` is NULL) can end before any pass
+   over `body`, and after every one. */
 static bool loop_pass(Ownership *analysis, const SolIrStatement *statement,
-    bool *moved, OwnershipLoop *loop, bool *exit_moved, bool *has_exit) {
+    SolIrExpressionId body, bool *moved, OwnershipLoop *loop, bool *exit_moved,
+    bool *has_exit) {
     size_t count = analysis->ir->local_count;
     bool reachable = true;
     loop->parent = analysis->loop;
     analysis->loop = loop;
     bool valid = true;
-    if (statement->kind == SOL_IR_STATEMENT_WHILE) {
+    if (statement == NULL) {
+        join_edge(exit_moved, has_exit, moved, count);
+    } else if (statement->kind == SOL_IR_STATEMENT_WHILE) {
         valid = analyze_expression(analysis, statement->condition, moved,
             SOL_ACCESS_OWNED, &reachable);
         if (valid && reachable) join_edge(exit_moved, has_exit, moved, count);
     }
     if (valid && reachable) {
-        valid = analyze_expression(analysis, statement->expression, moved,
+        valid = analyze_expression(analysis, body, moved,
             SOL_ACCESS_OWNED, &reachable);
     }
     if (valid && reachable) {
@@ -395,11 +442,11 @@ static bool loop_pass(Ownership *analysis, const SolIrStatement *statement,
 }
 
 static bool analyze_loop(Ownership *analysis, const SolIrStatement *statement,
-    bool *moved, bool *reachable) {
+    SolIrExpressionId body, bool *moved, bool *reachable) {
     size_t count = analysis->ir->local_count;
     bool *states = count == 0 ? NULL : malloc(5 * count * sizeof(*states));
     if (count != 0 && states == NULL) {
-        return ownership_allocation_error(analysis, statement->span,
+        return ownership_allocation_error(analysis, analysis->ir->expressions[body].span,
             "ownership loop allocation failed");
     }
     bool *entry = states;
@@ -421,7 +468,9 @@ static bool analyze_loop(Ownership *analysis, const SolIrStatement *statement,
         OwnershipLoop loop = {.break_moved = broken, .back_moved = back};
         bool has_exit = false;
         if (count != 0) memcpy(moved, header, count * sizeof(*moved));
-        if (!loop_pass(analysis, statement, moved, &loop, exit_moved, &has_exit)) break;
+        if (!loop_pass(analysis, statement, body, moved, &loop, exit_moved, &has_exit)) {
+            break;
+        }
         settled = true;
         for (size_t local = 0; local < count; ++local) {
             bool next = entry[local] || (loop.has_back && back[local]);
@@ -433,7 +482,7 @@ static bool analyze_loop(Ownership *analysis, const SolIrStatement *statement,
     OwnershipLoop loop = {.break_moved = broken, .back_moved = back};
     bool has_exit = false;
     if (count != 0) memcpy(moved, header, count * sizeof(*moved));
-    bool valid = loop_pass(analysis, statement, moved, &loop, exit_moved, &has_exit);
+    bool valid = loop_pass(analysis, statement, body, moved, &loop, exit_moved, &has_exit);
     if (valid) {
         if (loop.has_break) join_edge(exit_moved, &has_exit, broken, count);
         if (has_exit && count != 0) memcpy(moved, exit_moved, count * sizeof(*moved));
@@ -507,7 +556,7 @@ static bool analyze_arms(Ownership *analysis, const SolIrExpression *expression,
                     valid = ownership_error_code(analysis,
                         analysis->ir->expressions[arm->guard].span,
                         "SOL-OWNERSHIP-005",
-                        "a capability or function value cannot be moved in a guard");
+                        "a capability or bound operation cannot be moved in a guard");
                 }
             }
             branch_reachable = true;
@@ -570,7 +619,8 @@ static bool analyze_statement(Ownership *analysis, const SolIrStatement *stateme
             return analyze_assignment(analysis, statement, moved, reachable);
         case SOL_IR_STATEMENT_LOOP:
         case SOL_IR_STATEMENT_WHILE:
-            return analyze_loop(analysis, statement, moved, reachable);
+            return analyze_loop(analysis, statement, statement->expression, moved,
+                reachable);
         case SOL_IR_STATEMENT_UNREACHABLE:
             *reachable = false;
             return true;
@@ -642,9 +692,19 @@ static bool analyze_expression_inner(Ownership *analysis, SolIrExpressionId id,
             const SolIrPlace *place = expression_place(analysis->ir, id);
             if (place == NULL) return ownership_internal(analysis, expression->span,
                 "place ownership metadata is malformed");
-            if (place->root_kind == SOL_IR_PLACE_ROOT_TEMPORARY) {
-                return analyze_expression(analysis, place->temporary, moved,
-                    SOL_ACCESS_OWNED, reachable);
+            if (place->root_kind == SOL_IR_PLACE_ROOT_TEMPORARY
+                && !analyze_expression(analysis, place->temporary, moved,
+                    SOL_ACCESS_OWNED, reachable)) return false;
+            for (size_t index = 0; *reachable && index < place->projections.count;
+                ++index) {
+                const SolIrProjection *projection = &analysis->ir->projections[
+                    place->projections.offset + index];
+                if (projection->kind == SOL_IR_PROJECTION_INDEX
+                    && !analyze_expression(analysis, projection->index, moved,
+                        SOL_ACCESS_OWNED, reachable)) return false;
+            }
+            if (place->root_kind == SOL_IR_PLACE_ROOT_TEMPORARY || !*reachable) {
+                return true;
             }
             SolIrLocalId local = place->local;
             if (local >= analysis->ir->local_count
@@ -658,7 +718,7 @@ static bool analyze_expression_inner(Ownership *analysis, SolIrExpressionId id,
             if (moved[local]) return used_after_move(analysis, local, place->root_span);
             /* Moving a field out moves the whole local: there are no partly
                moved values. */
-            bool move = type_is_move_only(analysis, expression->type);
+            bool move = value_is_move_only(analysis, expression);
             analysis->uses[id] = move ? SOL_IR_LOCAL_USE_MOVE : SOL_IR_LOCAL_USE_COPY;
             if (loan_conflicts(analysis, id,
                     move ? SOL_ACCESS_EXCLUSIVE : SOL_ACCESS_SHARED)) {
@@ -668,7 +728,7 @@ static bool analyze_expression_inner(Ownership *analysis, SolIrExpressionId id,
             if (move && analysis->ir->locals[local].access != SOL_ACCESS_OWNED) {
                 return ownership_error_code(analysis, place->root_span,
                     "SOL-OWNERSHIP-004",
-                    "a capability or function value cannot be moved out of a "
+                    "a capability or bound operation cannot be moved out of a "
                     "borrow or inout parameter");
             }
             if (move) moved[local] = true;
@@ -727,6 +787,24 @@ static bool analyze_expression_inner(Ownership *analysis, SolIrExpressionId id,
                     moved, SOL_ACCESS_OWNED, reachable)) return false;
             }
             return true;
+        case SOL_IR_EXPR_COLLECTION:
+            for (size_t index = 0; *reachable
+                && index < expression->as.collection.operands.count; ++index) {
+                if (!analyze_expression(analysis, analysis->ir->operands[
+                    expression->as.collection.operands.offset + index].value,
+                    moved, SOL_ACCESS_OWNED, reachable)) return false;
+            }
+            return true;
+        case SOL_IR_EXPR_ITERATION:
+            if (!analyze_expression(analysis, expression->as.iteration.source, moved,
+                    SOL_ACCESS_OWNED, reachable) || !*reachable) return *reachable == false;
+            if (expression->as.iteration.range_end != SOL_IR_NONE
+                && (!analyze_expression(analysis, expression->as.iteration.range_end,
+                    moved, SOL_ACCESS_OWNED, reachable) || !*reachable)) {
+                return *reachable == false;
+            }
+            return analyze_loop(analysis, NULL, expression->as.iteration.body, moved,
+                reachable);
         case SOL_IR_EXPR_IF:
             if (!analyze_expression(analysis, expression->as.if_expr.condition,
                 moved, SOL_ACCESS_OWNED, reachable) || !*reachable) return *reachable == false;

@@ -1,6 +1,7 @@
 #include "sol/diagnostic.h"
 #include "sol/hir.h"
 #include "sol/lexer.h"
+#include "sol/package.h"
 #include "sol/parser.h"
 #include "sol/source.h"
 #include "sol/typecheck.h"
@@ -1525,7 +1526,9 @@ static void test_invalid_return_authority_contract(void) {
         "record Holder { callback: function() -> Int64 effects { pure } }\n"
         "function replace(target: inout Holder, source: Holder) -> () { "
         "target = source }\n"));
-    CHECK(has_diagnostic(&compilation, "SOL-AUTHORITY-001"));
+    /* A function value bound to no capability is plain data: assigning a
+       record that holds one carries no authority. */
+    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
     free_compilation(&compilation);
 
     CHECK(compile_source(&compilation,
@@ -1533,7 +1536,7 @@ static void test_invalid_return_authority_contract(void) {
         "function callback() -> Int64 effects { pure } { return 1 }\n"
         "function run() -> Int64 effects { pure } { var value = callback "
         "value = callback return value() }\n"));
-    CHECK(has_diagnostic(&compilation, "SOL-AUTHORITY-001"));
+    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
     free_compilation(&compilation);
 
     CHECK(compile_source(&compilation,
@@ -1576,7 +1579,7 @@ static void test_invalid_return_authority_contract(void) {
         "record Holder { value: function() -> Int64 effects { pure } }\n"
         "function replace(target: inout Holder, source: Holder) -> () { "
         "target.value = source.value }\n"));
-    CHECK(has_diagnostic(&compilation, "SOL-AUTHORITY-001"));
+    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
     free_compilation(&compilation);
 
     CHECK(compile_source(&compilation,
@@ -2381,6 +2384,130 @@ static void test_refined_type_predicates_and_construction(void) {
     free_compilation(&compilation);
 }
 
+/* Compiles text and reports whether it has no errors; renders any it has. */
+static bool compiles_cleanly(const char *text) {
+    TestCompilation compilation;
+    bool compiled = compile_source(&compilation, text);
+    bool clean = compiled && !sol_diagnostics_has_errors(&compilation.diagnostics);
+    if (compiled && !clean) {
+        sol_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
+    }
+    free_compilation(&compilation);
+    return clean;
+}
+
+/* Compiles text and counts the diagnostics it reports with code. */
+static size_t compiled_code_count(const char *text, const char *code) {
+    TestCompilation compilation;
+    CHECK(compile_source(&compilation, text));
+    size_t count = diagnostic_count(&compilation, code);
+    free_compilation(&compilation);
+    return count;
+}
+
+static void test_text_operators(void) {
+    CHECK(compiles_cleanly(
+        "module text_operators\n"
+        "function join(a: Text, b: Text) -> Text effects { pure } { return a + b + \"!\" }\n"
+        "function ordered(a: Text, b: Text) -> Bool effects { pure } "
+        "{ return a < b || a <= b || a > b || a >= b }\n"
+        "function grow(a: Text) -> Text effects { pure } "
+        "{ var text = a text += \"?\" return text }\n"));
+    CHECK(compiled_code_count(
+        "module mixed_join\n"
+        "function f(a: Text) -> Text effects { pure } { return a + 1 }\n",
+        "SOL-TYPE-002") == 1);
+    CHECK(compiled_code_count(
+        "module mixed_join\n"
+        "function f(a: Text) -> Int64 effects { pure } { return 1 + a }\n",
+        "SOL-TYPE-002") == 1);
+    CHECK(compiled_code_count(
+        "module mixed_order\n"
+        "function f(a: Text) -> Bool effects { pure } { return a < 1 }\n",
+        "SOL-TYPE-002") == 1);
+    CHECK(compiled_code_count(
+        "module mixed_compound\n"
+        "function f(a: Text) -> Text effects { pure } { var text = a text += 1 return text }\n",
+        "SOL-TYPE-002") == 1);
+    /* Text has no arithmetic beyond joining. */
+    CHECK(compiled_code_count(
+        "module text_minus\n"
+        "function f(a: Text, b: Text) -> Text effects { pure } { return a - b }\n",
+        "SOL-TYPE-002") == 1);
+}
+
+static void test_underlying_value_projection(void) {
+    CHECK(compiles_cleanly(
+        "module underlying\n"
+        "type UserId = distinct Int64\n"
+        "type Cents = refined Int64 where self >= 0\n"
+        "type Wrapped<T> = distinct Option<T>\n"
+        "function raw(id: UserId) -> Int64 effects { pure } { return id.value }\n"
+        "function amount(cents: Cents) -> Int64 effects { pure } { return cents.value + 1 }\n"
+        "function unwrap(wrapped: Wrapped<Int64>) -> Option<Int64> effects { pure } "
+        "{ return wrapped.value }\n"
+        "function generic<T>(wrapped: Wrapped<T>) -> Option<T> effects { pure } "
+        "{ return wrapped.value }\n"));
+    /* `.value` is the underlying value, not the value itself. */
+    CHECK(compiled_code_count(
+        "module underlying_type\n"
+        "type UserId = distinct Int64\n"
+        "function same(id: UserId) -> UserId effects { pure } { return id.value }\n",
+        "SOL-TYPE-004") == 1);
+    /* Other types have no `.value`, apart from a field of that name. */
+    CHECK(compiled_code_count(
+        "module no_value\n"
+        "function f(x: Int64) -> Int64 effects { pure } { return x.value }\n",
+        "SOL-TYPE-021") == 1);
+    CHECK(compiled_code_count(
+        "module no_value\n"
+        "record Pair { left: Int64 }\n"
+        "function f(pair: Pair) -> Int64 effects { pure } { return pair.value }\n",
+        "SOL-TYPE-021") == 1);
+    CHECK(compiles_cleanly(
+        "module field_value\n"
+        "record Box { value: Int64 }\n"
+        "function f(box: Box) -> Int64 effects { pure } { return box.value }\n"));
+}
+
+static void test_refined_construction_failure(void) {
+    static const char prefix[] =
+        "enum MoneyError { negative(amount: Int64) }\n"
+        "type Cents = refined Int64 where self >= 0 fails MoneyError.negative(self)\n"
+        "type Plain = refined Int64 where self >= 0\n";
+    char text[1024];
+    /* Declared, recovered, and inferred; without `try` the predicate is a
+       runtime check as before. */
+    (void)snprintf(text, sizeof(text), "module refined_try\n%s%s", prefix,
+        "function declared(x: Int64) -> Cents effects { fails<MoneyError> } "
+        "{ return try Cents(x) }\n"
+        "function recovered(x: Int64) -> Int64 effects { pure } "
+        "{ return try amount(x) recover { _ => 0 } }\n"
+        "function amount(x: Int64) -> Int64 effects { fails<MoneyError> } "
+        "{ let cents = try Cents(x) return cents.value }\n"
+        "function inferred(x: Int64) -> Cents { return try Cents(x) }\n"
+        "function caller(x: Int64) -> Cents effects { fails<MoneyError> } "
+        "{ return try inferred(x) }\n"
+        "function unchecked(x: Int64) -> Cents effects { pure } { return Cents(x) }\n"
+        "function plain(x: Int64) -> Plain effects { pure } { return Plain(x) }\n");
+    CHECK(compiles_cleanly(text));
+
+    /* The inferred error reaches callers like any other failing call. */
+    (void)snprintf(text, sizeof(text), "module refined_inferred\n%s%s", prefix,
+        "function inferred(x: Int64) -> Cents { return try Cents(x) }\n"
+        "function caller(x: Int64) -> Cents effects { fails<MoneyError> } "
+        "{ return inferred(x) }\n");
+    CHECK(compiled_code_count(text, "SOL-FAIL-001") == 1);
+
+    (void)snprintf(text, sizeof(text), "module refined_no_error\n%s%s", prefix,
+        "function f(x: Int64) -> Plain { return try Plain(x) }\n");
+    CHECK(compiled_code_count(text, "SOL-FAIL-002") == 1);
+
+    (void)snprintf(text, sizeof(text), "module refined_pure\n%s%s", prefix,
+        "function f(x: Int64) -> Cents effects { pure } { return try Cents(x) }\n");
+    CHECK(compiled_code_count(text, "SOL-FAIL-003") == 1);
+}
+
 static void test_declared_constructor_requires_definition_head(void) {
     static const char text[] =
         "module constructor_head\n"
@@ -2883,7 +3010,9 @@ static void test_type_arguments_must_be_data(void) {
     free_compilation(&compilation);
 }
 
-static void test_callable_field_restore_rejected(void) {
+/* Plain function values are copyable data: a field that holds one can be
+   read and assigned back, also through a nested record. */
+static void test_callable_field_restore_accepted(void) {
     static const char text[] =
         "module callable_restore\n"
         "record Pair { left: function() -> Int64 effects { pure } }\n"
@@ -2895,7 +3024,7 @@ static void test_callable_field_restore_rejected(void) {
         "let saved = outer.inner.left outer.inner.left = saved }\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
-    CHECK(diagnostic_count(&compilation, "SOL-AUTHORITY-001") == 2);
+    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
     free_compilation(&compilation);
 }
 
@@ -3026,9 +3155,192 @@ static void test_named_argument_order(void) {
     free_compilation(&compilation);
 }
 
+/* Type-checks one source file the way every real compilation does, with the
+   standard prelude appended by the package loader (lists and maps are
+   prelude types). Returns how many diagnostics have code, or for a NULL code
+   whether there is any error; renders the diagnostics in that case. */
+static size_t prelude_code_count(const char *text, const char *code) {
+    SolPackage package;
+    SolDiagnostics diagnostics;
+    SolHirModule hir;
+    SolTypeTable types;
+    sol_package_init(&package);
+    sol_diagnostics_init(&diagnostics);
+    sol_hir_module_init(&hir);
+    sol_type_table_init(&types);
+    const char *const paths[] = {"data.sol"};
+    const char *const texts[] = {text};
+    char error[256] = "";
+    bool loaded = sol_package_load_texts(&package, "data.sol", false, 1, paths, texts,
+        &diagnostics, error, sizeof(error));
+    CHECK(loaded);
+    if (loaded && !sol_diagnostics_has_errors(&diagnostics)
+        && sol_hir_lower(&package.source, &package.syntax, &hir, &diagnostics)
+        && !sol_diagnostics_has_errors(&diagnostics)) {
+        (void)sol_type_check(&package.source, &package.syntax, &hir, &types, &diagnostics);
+    }
+    size_t count = 0;
+    if (code == NULL) {
+        count = sol_diagnostics_has_errors(&diagnostics) ? 1 : 0;
+        if (count != 0) sol_package_diagnostics_render_human(stderr, &package, &diagnostics);
+    } else {
+        for (size_t index = 0; index < diagnostics.count; ++index) {
+            count += strcmp(diagnostics.items[index].code, code) == 0;
+        }
+    }
+    sol_type_table_free(&types);
+    sol_hir_module_free(&hir);
+    sol_diagnostics_free(&diagnostics);
+    sol_package_free(&package);
+    return count;
+}
+
+static bool prelude_compiles_cleanly(const char *text) {
+    return prelude_code_count(text, NULL) == 0;
+}
+
+static void test_collection_and_iteration_types(void) {
+    CHECK(prelude_compiles_cleanly(
+        "module lists\n"
+        "record Item { name: Text, count: Int64 }\n"
+        "function lists(a: Int64, xs: List<Int64>) -> Int64 effects { pure } {\n"
+        "    let empty: List<Int64> = []\n"
+        "    var grid = [[a, 2], [3, 4]]\n"
+        "    grid[0][1] = 5\n"
+        "    grid[1] += [6]\n"
+        "    var items = [Item { name = \"x\", count = 1 }]\n"
+        "    items[0].count += 1\n"
+        "    let joined = xs + [a] + empty\n"
+        "    var total = 0\n"
+        "    for x in joined { total += x }\n"
+        "    for i in 0 .. length(xs) { total += xs[i] }\n"
+        "    for _ in 0 .. 3 { total += 1 }\n"
+        "    let same: Bool = joined == xs && xs != []\n"
+        "    return total + grid[0][1] + length(items)\n"
+        "}\n"
+        "function grow(xs: inout List<Int64>) -> () effects { pure } "
+        "{ xs[0] = 1 xs += [2] }\n"
+        "function empty_list() -> List<Int64> effects { pure } { return [] }\n"
+        "function takes(xs: List<Text>) -> Int64 effects { pure } { return length(xs) }\n"
+        "function call_empty() -> Int64 effects { pure } { return takes([]) }\n"));
+    CHECK(prelude_compiles_cleanly(
+        "module maps\n"
+        "function maps(m: Map<Text, Int64>) -> Int64 effects { pure } {\n"
+        "    let none: Map<Text, Int64> = [:]\n"
+        "    var stock = [\"a\": 1, \"b\": 2]\n"
+        "    stock[\"c\"] = 3\n"
+        "    stock[\"a\"] += 1\n"
+        "    let names: List<Text> = keys(stock)\n"
+        "    let smaller: Map<Text, Int64> = remove(stock, \"b\")\n"
+        "    var total = 0\n"
+        "    for (k, v) in stock { total += v }\n"
+        "    for (_, v) in m { total += v }\n"
+        "    let found = match get(stock, \"a\") { some(v) => v, none => 0 }\n"
+        "    return total + found + length(names) + length(smaller) + length(none)"
+        " + stock[\"a\"]\n"
+        "}\n"
+        "record Point { x: Int64, y: Int64 }\n"
+        "function keyed(m: Map<Point, List<Text>>) -> Int64 effects { pure } "
+        "{ return length(m[Point { x = 1, y = 2 }]) }\n"));
+    CHECK(prelude_compiles_cleanly(
+        "module quantifiers\n"
+        "function quantified(xs: List<Int64>, m: Map<Text, Int64>) -> Bool effects { pure } {\n"
+        "    let n: Int64 = count x in xs { x > 0 }\n"
+        "    let s: Int64 = sum x in xs { x * 2 }\n"
+        "    let r: Int64 = sum i in 0 .. length(xs) { xs[i] }\n"
+        "    let b: Bool = all (k, v) in m { v >= 0 } && any (k, _) in m { k == \"a\" }\n"
+        "    return all x in xs { x > 0 } || any x in xs { x == n + s + r } || b\n"
+        "}\n"));
+}
+
+static void test_collection_and_iteration_diagnostics(void) {
+#define DATA_REJECTS(code, body) \
+    CHECK(prelude_code_count("module rejected\n" body "\n", code) != 0)
+    /* SOL-TYPE-034: a prelude function as a value, or no overload. */
+    DATA_REJECTS("SOL-TYPE-034",
+        "function f() -> Int64 effects { pure } { return length(5) }");
+    DATA_REJECTS("SOL-TYPE-034",
+        "function f() -> Int64 effects { pure } { let g = get return 0 }");
+    /* SOL-TYPE-035: collection literal typing. */
+    DATA_REJECTS("SOL-TYPE-035",
+        "function f() -> Int64 effects { pure } { let xs = [] return 0 }");
+    DATA_REJECTS("SOL-TYPE-035",
+        "function f() -> Int64 effects { pure } { let m = [:] return 0 }");
+    DATA_REJECTS("SOL-TYPE-035",
+        "function f() -> Bool effects { pure } { return [] == [] }");
+    DATA_REJECTS("SOL-TYPE-035",
+        "function f() -> Int64 effects { pure } { let xs = [1, \"a\"] return 0 }");
+    DATA_REJECTS("SOL-TYPE-035",
+        "function f() -> Int64 effects { pure } { let m = [\"a\": 1, \"b\": true] return 0 }");
+    DATA_REJECTS("SOL-TYPE-035",
+        "function f() -> Int64 effects { pure } { let xs: List<Int64> = [:] return 0 }");
+    DATA_REJECTS("SOL-TYPE-035",
+        "function f() -> Int64 effects { pure } { let m: Map<Text, Int64> = [] return 0 }");
+    /* SOL-TYPE-036: indexing. */
+    DATA_REJECTS("SOL-TYPE-036",
+        "function f(n: Int64) -> Int64 effects { pure } { return n[0] }");
+    DATA_REJECTS("SOL-TYPE-036",
+        "function f(xs: List<Int64>) -> Int64 effects { pure } { return xs[\"a\"] }");
+    DATA_REJECTS("SOL-TYPE-036",
+        "function f(m: Map<Text, Int64>) -> Int64 effects { pure } { return m[0] }");
+    /* SOL-TYPE-037: `for` and quantifier typing. */
+    DATA_REJECTS("SOL-TYPE-037",
+        "function f(t: Text) -> () effects { pure } { for c in t { } }");
+    DATA_REJECTS("SOL-TYPE-037",
+        "function f(o: Option<Int64>) -> () effects { pure } { for x in o { } }");
+    DATA_REJECTS("SOL-TYPE-037",
+        "function f(p: (Int64, Int64)) -> () effects { pure } { for x in p { } }");
+    DATA_REJECTS("SOL-TYPE-037",
+        "function g() -> Int64 effects { pure } { return 1 }\n"
+        "function f() -> () effects { pure } { for x in g { } }");
+    DATA_REJECTS("SOL-TYPE-037",
+        "function f(m: Map<Text, Int64>) -> () effects { pure } { for x in m { } }");
+    DATA_REJECTS("SOL-TYPE-037",
+        "function f(xs: List<Int64>) -> () effects { pure } { for (a, b) in xs { } }");
+    DATA_REJECTS("SOL-TYPE-037",
+        "function f(t: Text) -> () effects { pure } { for i in 0 .. t { } }");
+    DATA_REJECTS("SOL-TYPE-037",
+        "function f(xs: List<Int64>) -> Bool effects { pure } { return all x in xs { x } }");
+    DATA_REJECTS("SOL-TYPE-037",
+        "function f(xs: List<Int64>) -> Int64 effects { pure } { return count x in xs { 1 } }");
+    DATA_REJECTS("SOL-TYPE-037",
+        "function f(xs: List<Text>) -> Int64 effects { pure } { return sum x in xs { x } }");
+    /* SOL-TYPE-038: a list or map used as a record. */
+    DATA_REJECTS("SOL-TYPE-038",
+        "function f() -> Int64 effects { pure } { let xs = List<Int64> {} return 0 }");
+    DATA_REJECTS("SOL-TYPE-038",
+        "function f(xs: List<Int64>) -> Int64 effects { pure } "
+        "{ return match xs { List { } => 0 } }");
+    /* SOL-TYPE-025: loop variables and elements of immutable collections. */
+    DATA_REJECTS("SOL-TYPE-025",
+        "function f(xs: List<Int64>) -> () effects { pure } { for x in xs { x = 1 } }");
+    DATA_REJECTS("SOL-TYPE-025",
+        "function f(m: Map<Text, Int64>) -> () effects { pure } "
+        "{ for (k, v) in m { v = 1 } }");
+    DATA_REJECTS("SOL-TYPE-025",
+        "function f() -> () effects { pure } { let xs = [1, 2] xs[0] = 3 }");
+    DATA_REJECTS("SOL-TYPE-025",
+        "function f() -> () effects { pure } { let xs = [1, 2] xs += [3] }");
+    DATA_REJECTS("SOL-TYPE-025",
+        "function f(xs: List<Int64>) -> () effects { pure } { xs[0] = 3 }");
+    DATA_REJECTS("SOL-TYPE-025",
+        "function f() -> () effects { pure } { let m = [\"a\": 1] m[\"a\"] = 2 }");
+    /* SOL-TYPE-032: elements, keys and values are data. */
+    DATA_REJECTS("SOL-TYPE-032",
+        "capability Console {}\n"
+        "function f(c: List<capability Console>) -> () effects { pure } { }");
+    DATA_REJECTS("SOL-TYPE-032",
+        "function f(c: List<function(Int64) -> Int64 effects { pure }>) -> () "
+        "effects { pure } { }");
+    DATA_REJECTS("SOL-TYPE-032",
+        "function f(c: Map<Text, function() -> Int64 effects { pure }>) -> () "
+        "effects { pure } { }");
+#undef DATA_REJECTS
+}
+
 int main(void) {
     test_tuple_types_expressions_and_projections();
-    test_callable_field_restore_rejected();
+    test_callable_field_restore_accepted();
     test_type_arguments_must_be_data();
     test_valid_types();
     test_invalid_operator();
@@ -3086,6 +3398,9 @@ int main(void) {
     test_method_named_arguments();
     test_distinct_type_identity_and_construction();
     test_refined_type_predicates_and_construction();
+    test_text_operators();
+    test_underlying_value_projection();
+    test_refined_construction_failure();
     test_declared_constructor_requires_definition_head();
     test_invalid_type_representations_and_constructors();
     test_generic_representation_safety();
@@ -3105,6 +3420,8 @@ int main(void) {
     test_fails_guard_diagnostics();
     test_recover_arm_diagnostics();
     test_recover_success_arm_types();
+    test_collection_and_iteration_types();
+    test_collection_and_iteration_diagnostics();
     if (failures != 0) {
         fprintf(stderr, "%d type-checking test failure(s)\n", failures);
         return 1;

@@ -1,0 +1,38 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "order",
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "assign_bad_row",
+      "config": {"mode": "assign_bad_row"},
+      "status": 1,
+      "stdout": "row column value ",
+      "stderr": "sol: runtime error [SOL-RUNTIME-INDEX-OUT-OF-RANGE] index_evaluation_order/main.sol:52:9: index 2 is out of range for a list of length 2\n"
+    },
+    {
+      "name": "compound_bad_row",
+      "config": {"mode": "compound_bad_row"},
+      "status": 1,
+      "stdout": "row column ",
+      "stderr": "sol: runtime error [SOL-RUNTIME-INDEX-OUT-OF-RANGE] index_evaluation_order/main.sol:56:9: index 2 is out of range for a list of length 2\n"
+    },
+    {
+      "name": "compound_bad_column",
+      "config": {"mode": "compound_bad_column"},
+      "status": 1,
+      "stdout": "row column ",
+      "stderr": "sol: runtime error [SOL-RUNTIME-INDEX-OUT-OF-RANGE] index_evaluation_order/main.sol:59:9: index 5 is out of range for a list of length 2\n"
+    },
+    {
+      "name": "index_divides_by_zero",
+      "config": {"mode": "index_divides_by_zero"},
+      "status": 1,
+      "stdout": "row ",
+      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] index_evaluation_order/main.sol:64:39: integer division by zero\n"
+    }
+  ]
+}

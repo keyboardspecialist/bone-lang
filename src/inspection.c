@@ -552,7 +552,8 @@ static void sol_inspection_hir(SolInspector *inspector) {
     }
     sol_inspection_text(out, "],\"expressionResolutions\":[");
     for (size_t index = 0; index < inspector->hir->resolution_count; ++index) {
-        SolResolution resolution = inspector->hir->resolutions[index];
+        SolResolution resolution = sol_type_path_resolution(
+            inspector->hir, inspector->types, index);
         if (index != 0) sol_inspection_text(out, ",");
         sol_inspection_format(out, "{\"expression\":\"expr:%zu\",\"kind\":", index);
         sol_inspection_string(out, sol_inspection_resolution_kind(resolution.kind));
@@ -1459,7 +1460,7 @@ static bool sol_inspection_preflight(SolInspector *inspector) {
     }
     for (size_t index = 0; index < syntax->expression_count; ++index) {
         if ((int)syntax->expressions[index].kind < 0
-            || syntax->expressions[index].kind > SOL_EXPR_TYPE_APPLICATION
+            || syntax->expressions[index].kind > SOL_EXPR_ITERATION
             || !sol_inspection_span_valid(syntax->expressions[index].span,
                 package->source.length)
             || (syntax->expressions[index].kind == SOL_EXPR_FIELD

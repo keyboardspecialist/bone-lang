@@ -26,6 +26,12 @@ typedef struct {
     size_t statement_if;
     SolParserContractContext contract_context;
     bool suppress_record_literal;
+    /* Parsing the body of a quantifier, which is as pure as a contract
+       predicate: the statements that stop or repeat are not allowed there. */
+    bool quantifier_body;
+    /* The declaration being parsed is annotated @intrinsic: the compiler
+       supplies its implementation, so a function has no body. */
+    bool intrinsic_declaration;
     bool allocation_failed;
 } SolParser;
 
@@ -95,6 +101,24 @@ static SolTokenKind sol_parser_peek_kind(SolParser *parser, size_t distance) {
         ++index;
     }
     return SOL_TOKEN_EOF;
+}
+
+/* Whether the significant token `distance` after the current one is an
+   identifier spelled `text`: a word with meaning only in that position. */
+static bool sol_parser_peek_word(SolParser *parser, size_t distance, const char *text) {
+    size_t index = sol_parser_significant_index(parser);
+    while (index < parser->tokens->count) {
+        SolToken token = parser->tokens->items[index];
+        if (!sol_token_is_trivia(token.kind)) {
+            if (distance == 0) {
+                return token.kind == SOL_TOKEN_IDENTIFIER
+                    && sol_token_text_equal(parser->source, token, text);
+            }
+            --distance;
+        }
+        ++index;
+    }
+    return false;
 }
 
 static SolToken sol_parser_advance(SolParser *parser) {
@@ -1009,7 +1033,6 @@ static size_t sol_parser_next_significant(const SolParser *parser, size_t index)
 typedef enum {
     SOL_TYPE_LOOKAHEAD_NONE,
     SOL_TYPE_LOOKAHEAD_VALID,
-    SOL_TYPE_LOOKAHEAD_MALFORMED,
 } SolTypeLookaheadKind;
 
 typedef struct {
@@ -1142,37 +1165,14 @@ static SolTypeLookahead sol_parser_expression_type_arguments(SolParser *parser) 
         if (kind == SOL_TOKEN_COMMA) {
             ++index;
             if (sol_parser_lookahead_kind(parser, &index) == SOL_TOKEN_GREATER) continue;
+            /* `f(a < b, 1)`: a comparison followed by another argument. */
             if (!sol_parser_lookahead_type(parser, &index, 0)) {
-                return (SolTypeLookahead){SOL_TYPE_LOOKAHEAD_MALFORMED, 0};
+                return (SolTypeLookahead){0};
             }
             continue;
         }
-        if (kind == SOL_TOKEN_LEFT_PAREN) {
-            return (SolTypeLookahead){SOL_TYPE_LOOKAHEAD_MALFORMED, 0};
-        }
+        /* Anything else, such as the `(` of `a < f(b)`, is a comparison. */
         return (SolTypeLookahead){0};
-    }
-}
-
-static void sol_parser_recover_expression_type_arguments(SolParser *parser) {
-    sol_parser_match(parser, SOL_TOKEN_LESS);
-    size_t depth = 0;
-    while (sol_parser_kind(parser) != SOL_TOKEN_EOF) {
-        SolTokenKind kind = sol_parser_kind(parser);
-        if (kind == SOL_TOKEN_LESS) {
-            ++depth;
-        } else if (kind == SOL_TOKEN_GREATER) {
-            if (depth == 0) {
-                sol_parser_advance(parser);
-                return;
-            }
-            --depth;
-        } else if (kind == SOL_TOKEN_LEFT_PAREN && depth == 0) {
-            return;
-        } else if (kind == SOL_TOKEN_RIGHT_BRACE && depth == 0) {
-            return;
-        }
-        sol_parser_advance(parser);
     }
 }
 
@@ -1756,6 +1756,174 @@ static SolExprId sol_parser_parenthesized_expression(SolParser *parser) {
     });
 }
 
+/* `[a, b]`, `[]`, `[k: v]`, `[:]`. The first element decides which it is. */
+static SolExprId sol_parser_collection_expression(SolParser *parser) {
+    SolToken opening = sol_parser_advance(parser);
+    SolArgumentId first = SOL_AST_NONE;
+    SolArgumentId last = SOL_AST_NONE;
+    bool is_map = false;
+    bool closed = false;
+    if (sol_parser_kind(parser) == SOL_TOKEN_COLON
+        && sol_parser_peek_kind(parser, 1) == SOL_TOKEN_RIGHT_BRACKET) {
+        sol_parser_advance(parser);
+        sol_parser_advance(parser);
+        is_map = true;
+        closed = true;
+    } else if (sol_parser_match(parser, SOL_TOKEN_RIGHT_BRACKET)) {
+        closed = true;
+    }
+    for (size_t count = 0; !closed; ++count) {
+        SolExprId parts[2] = {sol_parser_nested_expression(parser, 1), SOL_AST_NONE};
+        bool pair = sol_parser_kind(parser) == SOL_TOKEN_COLON;
+        if (count == 0) is_map = pair;
+        if (pair != is_map) {
+            sol_parser_error(parser, "SOL-PARSE-029", sol_parser_current(parser),
+                is_map ? "expected ':' and a value after the key of a map entry"
+                    : "a list element cannot be followed by ':'; a map gives every "
+                        "entry as 'key: value'");
+        }
+        if (pair) {
+            sol_parser_advance(parser);
+            parts[1] = sol_parser_nested_expression(parser, 1);
+        }
+        for (size_t part = 0; part < (is_map ? 2u : 1u); ++part) {
+            if (parts[part] == SOL_AST_NONE) continue;
+            SolArgumentId argument = sol_parser_add_argument(parser, (SolArgument){
+                .value = parts[part],
+                .next = SOL_AST_NONE,
+            });
+            if (argument == SOL_AST_NONE) break;
+            if (first == SOL_AST_NONE) first = argument;
+            else parser->tree->arguments[last].next = argument;
+            last = argument;
+        }
+        if (sol_parser_match_list_end(parser, SOL_TOKEN_RIGHT_BRACKET)) break;
+        if (!sol_parser_expect(parser, SOL_TOKEN_COMMA,
+                is_map ? "expected ',' or ']' after a map entry"
+                    : "expected ',' or ']' after a list element")) {
+            return sol_parser_add_expression(parser, (SolExpr){
+                .kind = SOL_EXPR_ERROR,
+                .span = {.start = opening.span.start,
+                    .end = sol_parser_current(parser).span.start},
+            });
+        }
+        if (sol_parser_match_list_end(parser, SOL_TOKEN_RIGHT_BRACKET)) break;
+    }
+    SolToken closing = parser->tokens->items[parser->cursor - 1];
+    return sol_parser_add_expression(parser, (SolExpr){
+        .kind = SOL_EXPR_COLLECTION,
+        .span = {.start = opening.span.start, .end = closing.span.end},
+        .as.collection = {.first_element = first, .is_map = is_map},
+    });
+}
+
+/*
+ * The rest of a `for` loop or a quantifier after its first word:
+ * `pattern in source { body }` or `pattern in from .. to { body }`. The
+ * pattern is a name, `_`, or `(key, value)`. `in` is a word with meaning only
+ * here. The body of a quantifier is one pure expression.
+ */
+static SolExprId sol_parser_iteration(
+    SolParser *parser, SolIterationKind kind, SolToken keyword
+) {
+    SolPatternId pattern = SOL_AST_NONE;
+    SolToken binding = sol_parser_current(parser);
+    if (binding.kind == SOL_TOKEN_LEFT_PAREN) {
+        pattern = sol_parser_pattern_depth(parser, 1, true);
+    } else if (binding.kind == SOL_TOKEN_IDENTIFIER) {
+        sol_parser_advance(parser);
+        bool wildcard = sol_token_text_equal(parser->source, binding, "_");
+        pattern = sol_parser_add_pattern(parser, (SolPattern){
+            .kind = wildcard ? SOL_PATTERN_WILDCARD : SOL_PATTERN_BINDING,
+            .span = binding.span,
+            .name = wildcard ? (SolSpan){0} : binding.span,
+            .first_binding = SOL_AST_NONE,
+        });
+    } else {
+        sol_parser_error(parser, "SOL-PARSE-030", binding,
+            "expected a name, '_' or '(key, value)' for what each element is called");
+    }
+    SolToken in_token = sol_parser_current(parser);
+    if (in_token.kind == SOL_TOKEN_IDENTIFIER
+        && sol_token_text_equal(parser->source, in_token, "in")) {
+        sol_parser_advance(parser);
+    } else {
+        sol_parser_error(parser, "SOL-PARSE-030", in_token,
+            "expected 'in' and the list, map or range to go through");
+        pattern = SOL_AST_NONE;
+    }
+    bool previous_suppression = parser->suppress_record_literal;
+    parser->suppress_record_literal = true;
+    SolExprId source = pattern == SOL_AST_NONE ? SOL_AST_NONE
+        : sol_parser_expression(parser, 1);
+    SolExprId range_end = SOL_AST_NONE;
+    if (source != SOL_AST_NONE && sol_parser_match(parser, SOL_TOKEN_DOT_DOT)) {
+        range_end = sol_parser_expression(parser, 1);
+    }
+    parser->suppress_record_literal = previous_suppression;
+    size_t outer_loops = parser->loop_depth;
+    bool outer_quantifier = parser->quantifier_body;
+    if (kind == SOL_ITERATION_FOR) {
+        ++parser->loop_depth;
+    } else {
+        /* `break` and `continue` do not reach a loop around a quantifier. */
+        parser->loop_depth = 0;
+        parser->quantifier_body = true;
+    }
+    SolExprId body = sol_parser_block_expression(parser);
+    parser->loop_depth = outer_loops;
+    parser->quantifier_body = outer_quantifier;
+    size_t end = body == SOL_AST_NONE ? keyword.span.end
+        : parser->tree->expressions[body].span.end;
+    if (pattern == SOL_AST_NONE || source == SOL_AST_NONE || body == SOL_AST_NONE
+        || parser->tree->expressions[body].kind != SOL_EXPR_BLOCK) {
+        return sol_parser_add_expression(parser, (SolExpr){
+            .kind = SOL_EXPR_ERROR,
+            .span = {.start = keyword.span.start, .end = end},
+        });
+    }
+    return sol_parser_add_expression(parser, (SolExpr){
+        .kind = SOL_EXPR_ITERATION,
+        .span = {.start = keyword.span.start, .end = end},
+        .as.iteration = {
+            .kind = kind,
+            .pattern = pattern,
+            .source = source,
+            .range_end = range_end,
+            .body = body,
+        },
+    });
+}
+
+/*
+ * Whether the current identifier begins a quantifier: `all`, `any`, `count`
+ * or `sum`, then a name or `(a, b)`, then `in`. None of the words is
+ * reserved; elsewhere each is an ordinary name.
+ */
+static bool sol_parser_at_quantifier(SolParser *parser, SolIterationKind *kind) {
+    SolToken token = sol_parser_current(parser);
+    if (sol_token_text_equal(parser->source, token, "all")) *kind = SOL_ITERATION_ALL;
+    else if (sol_token_text_equal(parser->source, token, "any")) *kind = SOL_ITERATION_ANY;
+    else if (sol_token_text_equal(parser->source, token, "count")) *kind = SOL_ITERATION_COUNT;
+    else if (sol_token_text_equal(parser->source, token, "sum")) *kind = SOL_ITERATION_SUM;
+    else return false;
+    if (sol_parser_peek_kind(parser, 1) == SOL_TOKEN_IDENTIFIER) {
+        return sol_parser_peek_word(parser, 2, "in");
+    }
+    if (sol_parser_peek_kind(parser, 1) != SOL_TOKEN_LEFT_PAREN) return false;
+    /* `(a, b) in`: the word after the closing parenthesis decides. */
+    size_t depth = 0;
+    for (size_t distance = 1; distance < 64; ++distance) {
+        SolTokenKind next = sol_parser_peek_kind(parser, distance);
+        if (next == SOL_TOKEN_EOF) return false;
+        if (next == SOL_TOKEN_LEFT_PAREN) ++depth;
+        if (next == SOL_TOKEN_RIGHT_PAREN && --depth == 0) {
+            return sol_parser_peek_word(parser, distance + 1, "in");
+        }
+    }
+    return false;
+}
+
 static SolExprId sol_parser_primary_expression(SolParser *parser) {
     SolToken token = sol_parser_current(parser);
     if (token.kind == SOL_TOKEN_INTEGER) {
@@ -1827,6 +1995,14 @@ static SolExprId sol_parser_primary_expression(SolParser *parser) {
             .span = {.start = token.span.start, .end = closing.span.end},
             .as.old_expression = operand,
         });
+    }
+    SolIterationKind quantifier;
+    if (token.kind == SOL_TOKEN_IDENTIFIER && sol_parser_at_quantifier(parser, &quantifier)) {
+        sol_parser_advance(parser);
+        return sol_parser_iteration(parser, quantifier, token);
+    }
+    if (token.kind == SOL_TOKEN_LEFT_BRACKET) {
+        return sol_parser_collection_expression(parser);
     }
     if (token.kind == SOL_TOKEN_IDENTIFIER) {
         sol_parser_advance(parser);
@@ -1955,14 +2131,6 @@ static SolExprId sol_parser_postfix_expression(SolParser *parser) {
                     .first_argument = first_argument,
                 },
             });
-        } else if (type_arguments.kind == SOL_TYPE_LOOKAHEAD_MALFORMED) {
-            sol_parser_error(
-                parser,
-                "SOL-PARSE-019",
-                sol_parser_current(parser),
-                "malformed explicit type argument list; expected ',' or '>'"
-            );
-            sol_parser_recover_expression_type_arguments(parser);
         } else if (kind == SOL_TOKEN_LEFT_PAREN) {
             /* A line that begins `() =>` is the next arm of a recover block,
                the one about the unit type, not a call of what precedes it:
@@ -1999,6 +2167,39 @@ static SolExprId sol_parser_postfix_expression(SolParser *parser) {
                     .end = arguments.closing.span.end,
                 },
                 .as.call = {.callee = expression, .first_argument = arguments.first},
+            });
+        } else if (kind == SOL_TOKEN_LEFT_BRACKET
+            /* On a new line `[` begins a list, not an index. */
+            && !sol_parser_has_line_break(
+                parser,
+                parser->tree->expressions[expression].span.end,
+                sol_parser_current(parser).span.start
+            )) {
+            sol_parser_advance(parser);
+            SolExprId index = sol_parser_nested_expression(parser, 1);
+            SolToken closing = sol_parser_current(parser);
+            if (!sol_parser_expect(parser, SOL_TOKEN_RIGHT_BRACKET,
+                    "expected ']' after the index")) {
+                expression = sol_parser_add_expression(parser, (SolExpr){
+                    .kind = SOL_EXPR_ERROR,
+                    .span = {
+                        .start = parser->tree->expressions[expression].span.start,
+                        .end = closing.span.start,
+                    },
+                });
+                break;
+            }
+            expression = sol_parser_add_expression(parser, (SolExpr){
+                .kind = SOL_EXPR_BINARY,
+                .span = {
+                    .start = parser->tree->expressions[expression].span.start,
+                    .end = closing.span.end,
+                },
+                .as.binary = {
+                    .left = expression,
+                    .operator_kind = SOL_TOKEN_LEFT_BRACKET,
+                    .right = index,
+                },
             });
         } else if (kind == SOL_TOKEN_DOT) {
             sol_parser_advance(parser);
@@ -2313,13 +2514,16 @@ static SolSpan sol_parser_loop_decreases_clause(
 
 static SolStatementId sol_parser_statement(SolParser *parser) {
     SolToken start = sol_parser_current(parser);
-    if (parser->contract_context != SOL_PARSER_CONTRACT_NONE
+    if ((parser->contract_context != SOL_PARSER_CONTRACT_NONE || parser->quantifier_body)
         && (start.kind == SOL_TOKEN_FAIL || start.kind == SOL_TOKEN_PANIC
             || start.kind == SOL_TOKEN_UNREACHABLE || start.kind == SOL_TOKEN_REQUIRE
             || start.kind == SOL_TOKEN_LOOP || start.kind == SOL_TOKEN_WHILE
+            || start.kind == SOL_TOKEN_FOR
             || start.kind == SOL_TOKEN_BREAK || start.kind == SOL_TOKEN_CONTINUE)) {
         sol_parser_error(parser, "SOL-PARSE-022", start,
-            "this statement is not allowed in contract or refinement predicates");
+            parser->contract_context != SOL_PARSER_CONTRACT_NONE
+                ? "this statement is not allowed in contract or refinement predicates"
+                : "this statement is not allowed in the body of a quantifier");
     }
     SolStatement statement = {
         .next = SOL_AST_NONE,
@@ -2405,6 +2609,13 @@ static SolStatementId sol_parser_statement(SolParser *parser) {
             .start = start.span.start,
             .end = value == SOL_AST_NONE ? start.span.end : parser->tree->expressions[value].span.end,
         };
+    } else if (sol_parser_kind(parser) == SOL_TOKEN_FOR) {
+        sol_parser_advance(parser);
+        SolExprId loop = sol_parser_iteration(parser, SOL_ITERATION_FOR, start);
+        statement.kind = SOL_STATEMENT_FOR;
+        statement.as.expression = loop;
+        statement.span = loop == SOL_AST_NONE ? start.span
+            : parser->tree->expressions[loop].span;
     } else if (sol_parser_kind(parser) == SOL_TOKEN_LOOP
         || sol_parser_kind(parser) == SOL_TOKEN_WHILE) {
         bool conditional = sol_parser_kind(parser) == SOL_TOKEN_WHILE;
@@ -3379,6 +3590,8 @@ static bool sol_parser_function(
         if (*body == SOL_AST_NONE) {
             return false;
         }
+    } else if (!member && parser->intrinsic_declaration) {
+        /* The compiler supplies the implementation. */
     } else if (!member || member_has_body) {
         sol_parser_error(
             parser,
@@ -3456,6 +3669,29 @@ static bool sol_parser_type_declaration(
             return false;
         }
         end = parser->tree->expressions[predicate].span.end;
+        /* `fails error`: what `try Type(value)` fails with when the
+           predicate does not hold. */
+        SolExprId error = SOL_AST_NONE;
+        if (sol_parser_match(parser, SOL_TOKEN_FAILS)) {
+            if (sol_parser_is_declaration_start(sol_parser_kind(parser))
+                || sol_parser_kind(parser) == SOL_TOKEN_EOF) {
+                sol_parser_error(
+                    parser,
+                    "SOL-PARSE-011",
+                    sol_parser_current(parser),
+                    "expected the error a failed refinement fails with"
+                );
+                return false;
+            }
+            parser->contract_context = SOL_PARSER_CONTRACT_REQUIRES;
+            error = sol_parser_expression(parser, 1);
+            parser->contract_context = previous_context;
+            if (error == SOL_AST_NONE
+                || parser->tree->expressions[error].kind == SOL_EXPR_ERROR) {
+                return false;
+            }
+            end = parser->tree->expressions[error].span.end;
+        }
         SolContractClauseId clause = sol_parser_add_contract_clause(
             parser,
             (SolContractClause){
@@ -3472,8 +3708,11 @@ static bool sol_parser_type_declaration(
             parser,
             (SolContractCondition){
                 .pattern = SOL_AST_NONE,
-                .error = SOL_AST_NONE,
-                .span = parser->tree->expressions[predicate].span,
+                .error = error,
+                .span = {
+                    .start = parser->tree->expressions[predicate].span.start,
+                    .end = end,
+                },
                 .expression = predicate,
                 .next = SOL_AST_NONE,
                 .owner_clause = clause,
@@ -3503,6 +3742,27 @@ static bool sol_parser_type_declaration(
         return false;
     }
     *whole = (SolSpan){.start = opening.span.start, .end = end};
+    return true;
+}
+
+/* `type Name<T, ...>` under @intrinsic: a type whose values the compiler
+   builds. It has no fields a program can name. */
+static bool sol_parser_intrinsic_type(
+    SolParser *parser,
+    SolSpan *name,
+    SolSpan *whole,
+    SolTypeParameterId *first_type_parameter
+) {
+    SolEffectParameterId unsupported_effect;
+    SolToken opening = sol_parser_advance(parser);
+    SolToken name_token = sol_parser_current(parser);
+    if (!sol_parser_expect(parser, SOL_TOKEN_IDENTIFIER, "expected a type name")) return false;
+    *name = name_token.span;
+    if (!sol_parser_generic_parameters(
+        parser, true, false, first_type_parameter, &unsupported_effect
+    )) return false;
+    SolToken previous = parser->tokens->items[parser->cursor - 1];
+    *whole = (SolSpan){.start = opening.span.start, .end = previous.span.end};
     return true;
 }
 
@@ -3949,6 +4209,7 @@ typedef enum {
     SOL_ANNOTATION_OTHER,
     SOL_ANNOTATION_STABLE,
     SOL_ANNOTATION_ENTRY,
+    SOL_ANNOTATION_INTRINSIC,
 } SolAnnotationKind;
 
 typedef struct {
@@ -3993,7 +4254,9 @@ static SolParsedAnnotation sol_parser_annotation(SolParser *parser) {
     }
     return (SolParsedAnnotation){
         .kind = sol_token_text_equal(parser->source, name, "stable")
-            ? SOL_ANNOTATION_STABLE : SOL_ANNOTATION_OTHER,
+            ? SOL_ANNOTATION_STABLE
+            : sol_token_text_equal(parser->source, name, "intrinsic")
+                ? SOL_ANNOTATION_INTRINSIC : SOL_ANNOTATION_OTHER,
         .argument = argument.span,
         .span = name.span,
     };
@@ -4042,6 +4305,7 @@ static void sol_parser_declaration(SolParser *parser) {
     size_t contract_condition_mark = parser->tree->contract_condition_count;
     size_t start = sol_parser_current(parser).span.start;
     SolSpan stable_identity = {0};
+    SolSpan intrinsic = {0};
     bool is_entrypoint = false;
     while (sol_parser_kind(parser) == SOL_TOKEN_AT) {
         SolParsedAnnotation annotation = sol_parser_annotation(parser);
@@ -4068,8 +4332,21 @@ static void sol_parser_declaration(SolParser *parser) {
                 );
             }
             is_entrypoint = true;
+        } else if (annotation.kind == SOL_ANNOTATION_INTRINSIC) {
+            if (intrinsic.start != intrinsic.end) {
+                sol_diagnostics_add(
+                    parser->diagnostics,
+                    "SOL-PARSE-020",
+                    SOL_SEVERITY_ERROR,
+                    annotation.argument,
+                    "a declaration may have only one @intrinsic annotation"
+                );
+            } else {
+                intrinsic = annotation.argument;
+            }
         }
     }
+    parser->intrinsic_declaration = intrinsic.start != intrinsic.end;
     bool is_public = sol_parser_match(parser, SOL_TOKEN_PUBLIC);
     bool has_modifier = is_public;
     if (!is_public) {
@@ -4101,7 +4378,10 @@ static void sol_parser_declaration(SolParser *parser) {
     SolTraitMethodId first_trait_method = SOL_AST_NONE;
     bool parsed = false;
     SolTokenKind kind = sol_parser_kind(parser);
-    if (kind == SOL_TOKEN_TYPE) {
+    if (kind == SOL_TOKEN_TYPE && parser->intrinsic_declaration) {
+        item_kind = SOL_ITEM_RECORD;
+        parsed = sol_parser_intrinsic_type(parser, &name, &whole, &first_type_parameter);
+    } else if (kind == SOL_TOKEN_TYPE) {
         item_kind = SOL_ITEM_TYPE;
         parsed = sol_parser_type_declaration(
             parser,
@@ -4210,6 +4490,18 @@ static void sol_parser_declaration(SolParser *parser) {
         );
     }
 
+    if (parsed && parser->intrinsic_declaration
+        && item_kind != SOL_ITEM_FUNCTION && kind != SOL_TOKEN_TYPE) {
+        sol_diagnostics_add(
+            parser->diagnostics,
+            "SOL-PARSE-028",
+            SOL_SEVERITY_ERROR,
+            intrinsic,
+            "@intrinsic applies only to a function or to a type the compiler provides"
+        );
+        intrinsic = (SolSpan){0};
+    }
+    parser->intrinsic_declaration = false;
     if (parsed) {
         whole.start = start;
         sol_parser_add_item(parser, (SolSyntaxItem){
@@ -4218,6 +4510,7 @@ static void sol_parser_declaration(SolParser *parser) {
             .name = name,
             .span = whole,
             .stable_identity = stable_identity,
+            .intrinsic = intrinsic,
             .is_public = is_public,
             .is_entrypoint = is_entrypoint,
             .body = body,

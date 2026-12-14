@@ -32,6 +32,11 @@ typedef struct {
     SolSpan span;
     /* Quoted token for @stable("..."); empty when no stable identity is declared. */
     SolSpan stable_identity;
+    /* Quoted token of @intrinsic("..."), naming the implementation the
+       compiler supplies; empty for an ordinary declaration. Only the standard
+       prelude may use it. A function then has no body, and a type is a record
+       without fields whose values the compiler builds. */
+    SolSpan intrinsic;
     bool is_public;
     bool is_entrypoint;
     SolExprId body;
@@ -148,6 +153,14 @@ bool sol_parse(
     const SolTokens *tokens,
     SolSyntaxTree *tree,
     SolDiagnostics *diagnostics
+);
+/*
+ * Whether the arena links of a collection or iteration expression are in
+ * range: what every pass checks before it follows them.
+ */
+bool sol_syntax_data_expression_valid(
+    const SolSyntaxTree *tree,
+    const SolExpr *expression
 );
 bool sol_syntax_contracts_validate(
     const SolSource *source,

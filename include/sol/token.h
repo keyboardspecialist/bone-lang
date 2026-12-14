@@ -97,6 +97,8 @@ typedef enum {
     SOL_TOKEN_AT,
     SOL_TOKEN_ARROW,
     SOL_TOKEN_FAT_ARROW,
+    /* `..`, between the bounds of a range in `for` and the quantifiers. */
+    SOL_TOKEN_DOT_DOT,
 } SolTokenKind;
 
 typedef struct {

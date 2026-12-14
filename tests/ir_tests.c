@@ -1838,7 +1838,7 @@ static void test_place_representation_and_validation(void) {
     SolIrExpressionId temporary_if = SOL_IR_NONE;
     bool generic_path = false;
     bool root_kinds[SOL_IR_PLACE_ROOT_TEMPORARY + 1] = {false};
-    bool projection_kinds[SOL_IR_PROJECTION_DEREFERENCE + 1] = {false};
+    bool projection_kinds[SOL_IR_PROJECTION_VALUE + 1] = {false};
     for (size_t index = 0; index < compilation.ir.expression_count; ++index) {
         SolIrExpression *expression = &compilation.ir.expressions[index];
         if (expression->kind != SOL_IR_EXPR_PLACE) continue;
@@ -1852,8 +1852,8 @@ static void test_place_representation_and_validation(void) {
         for (size_t projection = 0; projection < place->projections.count; ++projection) {
             SolIrProjectionKind kind = compilation.ir.projections[
                 place->projections.offset + projection].kind;
-            CHECK((int)kind >= 0 && kind <= SOL_IR_PROJECTION_DEREFERENCE);
-            if ((int)kind >= 0 && kind <= SOL_IR_PROJECTION_DEREFERENCE) {
+            CHECK((int)kind >= 0 && kind <= SOL_IR_PROJECTION_VALUE);
+            if ((int)kind >= 0 && kind <= SOL_IR_PROJECTION_VALUE) {
                 projection_kinds[kind] = true;
             }
         }
@@ -1893,7 +1893,7 @@ static void test_place_representation_and_validation(void) {
     CHECK(root_kinds[SOL_IR_PLACE_ROOT_TEMPORARY]);
     CHECK(projection_kinds[SOL_IR_PROJECTION_FIELD]);
     CHECK(!projection_kinds[SOL_IR_PROJECTION_INDEX]);
-    CHECK(!projection_kinds[SOL_IR_PROJECTION_DEREFERENCE]);
+    CHECK(!projection_kinds[SOL_IR_PROJECTION_VALUE]);
     if (nested_local != SOL_IR_NONE) {
         const SolIrPlace *place = &compilation.ir.places[
             compilation.ir.expressions[nested_local].as.place];
@@ -2086,7 +2086,7 @@ static void test_place_representation_and_validation(void) {
         projection->index = 0;
         CHECK(validate_rejected(&compilation.ir));
         *projection = saved;
-        projection->kind = SOL_IR_PROJECTION_DEREFERENCE;
+        projection->kind = SOL_IR_PROJECTION_VALUE;
         projection->field = SOL_IR_NONE;
         CHECK(validate_rejected(&compilation.ir));
         *projection = saved;
@@ -2343,6 +2343,18 @@ static void test_value_semantics_ownership(void) {
         "return first + second + third + consume(token) }\n",
         "function good() -> Int64 { var pair = (1, 2) swap(pair.0, pair.1) "
         "return pair.0 }\n",
+        /* A function value bound to no capability is copyable data: it can
+           be called twice, used after a call through a field, read out of a
+           record that is used again, and passed on in every iteration. */
+        "function twice(f: function(Int64) -> Int64 effects { pure }, x: Int64) -> Int64 "
+        "effects { pure } { return f(f(x)) }\n",
+        "function read_after_call(slot: Slot) -> Int64 effects { pure } { "
+        "let first = slot.callback() return first + slot.count }\n",
+        "function copy_out(slot: Slot) -> Int64 { let copied = slot.callback "
+        "return slot.count + copied() + slot.callback() }\n",
+        "function keep(f: function() -> Int64 effects { pure }) -> Int64 { return 0 }\n"
+        "function each(f: function() -> Int64 effects { pure }) -> Int64 { var n = 0 "
+        "while n < 2 decreases { 2 - n } { n += keep(f) + 1 } return n }\n",
     };
     static const struct {
         const char *body;
@@ -2350,17 +2362,6 @@ static void test_value_semantics_ownership(void) {
     } rejected[] = {
         {"function bad(token: capability Token) -> Int64 effects { pure } { "
             "let moved = token return token.read() }\n", "SOL-OWNERSHIP-001"},
-        {"function bad(f: function(Int64) -> Int64 effects { pure }, x: Int64) -> Int64 "
-            "effects { pure } { return f(f(x)) }\n", "SOL-OWNERSHIP-001"},
-        {"function bad(slot: Slot) -> Int64 effects { pure } { "
-            "let first = slot.callback() return first + slot.count }\n",
-            "SOL-OWNERSHIP-001"},
-        {"function bad(slot: Slot) -> Int64 { let moved = slot.callback "
-            "return slot.count }\n", "SOL-OWNERSHIP-001"},
-        {"function keep(f: function() -> Int64 effects { pure }) -> Int64 { return 0 }\n"
-            "function bad(f: function() -> Int64 effects { pure }) -> Int64 { var n = 0 "
-            "while n < 2 decreases { 2 - n } { n += keep(f) + 1 } return n }\n",
-            "SOL-OWNERSHIP-001"},
         {"function bad(flag: Bool, token: capability Token) -> Int64 { "
             "return match flag { true if consume(token) == 0 => 1 _ => 0 } }\n",
             "SOL-OWNERSHIP-005"},

@@ -64,6 +64,8 @@ static bool sol_structure_binary_operator_valid(SolTokenKind kind) {
         case SOL_TOKEN_STAR:
         case SOL_TOKEN_SLASH:
         case SOL_TOKEN_PERCENT:
+        /* `left[right]`. */
+        case SOL_TOKEN_LEFT_BRACKET:
             return true;
         default:
             return false;
@@ -269,6 +271,53 @@ static bool sol_structure_arguments(
     return count >= minimum_count && count <= maximum_count;
 }
 
+static bool sol_structure_pattern(
+    SolStructureValidator *validator,
+    SolPatternId pattern_id,
+    size_t depth,
+    bool typed
+);
+
+/*
+ * A `for` loop, reached from its statement, or a quantifier, reached as an
+ * expression: a pattern, what is gone through, and a block. `break` and
+ * `continue` in the body of a `for` belong to it; a quantifier has none.
+ */
+static bool sol_structure_iteration(
+    SolStructureValidator *validator,
+    SolExprId expression_id,
+    SolExpressionContext context,
+    size_t depth,
+    bool statement
+) {
+    if (expression_id >= validator->tree->expression_count || depth >= 4096
+        || validator->expressions[expression_id] != 0) return false;
+    validator->expressions[expression_id] = 1;
+    const SolExpr *expression = &validator->tree->expressions[expression_id];
+    if (expression->kind != SOL_EXPR_ITERATION
+        || (int)expression->as.iteration.kind < 0
+        || expression->as.iteration.kind > SOL_ITERATION_SUM
+        || (expression->as.iteration.kind == SOL_ITERATION_FOR) != statement
+        || !sol_structure_span_valid(validator, expression->span)
+        || !sol_structure_pattern(validator, expression->as.iteration.pattern, 1, false)
+        || !sol_structure_expression(validator, expression->as.iteration.source,
+            context, depth + 1)
+        || (expression->as.iteration.range_end != SOL_AST_NONE
+            && !sol_structure_expression(validator, expression->as.iteration.range_end,
+                context, depth + 1))
+        || expression->as.iteration.body >= validator->tree->expression_count
+        || validator->tree->expressions[expression->as.iteration.body].kind
+            != SOL_EXPR_BLOCK) return false;
+    size_t outer_loops = validator->loop_depth;
+    validator->loop_depth = statement ? outer_loops + 1 : 0;
+    bool body_valid = sol_structure_expression(
+        validator, expression->as.iteration.body, context, depth + 1);
+    validator->loop_depth = outer_loops;
+    if (!body_valid) return false;
+    validator->expressions[expression_id] = 2;
+    return true;
+}
+
 static bool sol_structure_statements(
     SolStructureValidator *validator,
     SolStatementId statement,
@@ -281,10 +330,11 @@ static bool sol_structure_statements(
         }
         validator->statements[statement] = 1;
         const SolStatement *current = &validator->tree->statements[statement];
-        if ((int)current->kind < 0 || current->kind > SOL_STATEMENT_FAIL
+        if ((int)current->kind < 0 || current->kind > SOL_STATEMENT_FOR
             || !sol_structure_span_valid(validator, current->span)
             || ((current->kind == SOL_STATEMENT_LOOP
                     || current->kind == SOL_STATEMENT_WHILE
+                    || current->kind == SOL_STATEMENT_FOR
                     || current->kind == SOL_STATEMENT_BREAK
                     || current->kind == SOL_STATEMENT_CONTINUE
                     || current->kind == SOL_STATEMENT_PANIC
@@ -322,11 +372,15 @@ static bool sol_structure_statements(
             case SOL_STATEMENT_UNREACHABLE:
             case SOL_STATEMENT_LOOP:
             case SOL_STATEMENT_WHILE:
+            case SOL_STATEMENT_FOR:
             case SOL_STATEMENT_BREAK:
             case SOL_STATEMENT_CONTINUE:
             case SOL_STATEMENT_REQUIRE:
                 break;
         }
+        if (current->kind == SOL_STATEMENT_FOR
+            && !sol_structure_iteration(validator, current->as.expression, context,
+                depth, true)) return false;
         if (current->kind == SOL_STATEMENT_ASSIGNMENT
             && (!sol_structure_assignment_operator_valid(
                     current->as.assignment.operator_kind)
@@ -543,11 +597,36 @@ static bool sol_structure_expression(
     }
     validator->expressions[expression_id] = 1;
     const SolExpr *expression = &validator->tree->expressions[expression_id];
-    if ((int)expression->kind < 0 || expression->kind > SOL_EXPR_TYPE_APPLICATION) {
+    if ((int)expression->kind < 0 || expression->kind > SOL_EXPR_ITERATION) {
         return false;
     }
     bool valid = sol_structure_span_valid(validator, expression->span);
     switch (expression->kind) {
+        case SOL_EXPR_COLLECTION: {
+            size_t count = 0;
+            for (SolArgumentId element = expression->as.collection.first_element;
+                element != SOL_AST_NONE && element < validator->tree->argument_count
+                    && count <= validator->tree->argument_count;
+                element = validator->tree->arguments[element].next) ++count;
+            /* A map lists a value after every key. */
+            valid = valid && (!expression->as.collection.is_map || count % 2 == 0)
+                && sol_structure_arguments(
+                    validator,
+                    expression->as.collection.first_element,
+                    context,
+                    depth + 1,
+                    false,
+                    0,
+                    SIZE_MAX
+                );
+            break;
+        }
+        case SOL_EXPR_ITERATION:
+            /* A `for` loop is reached through its statement, not as a value. */
+            validator->expressions[expression_id] = 0;
+            valid = valid && sol_structure_iteration(
+                validator, expression_id, context, depth, false);
+            break;
         case SOL_EXPR_PATH:
             valid = valid && sol_structure_name_valid(validator, expression->as.name);
             break;
@@ -824,7 +903,12 @@ static bool sol_structure_clause_list(
                         != entry->span.end) {
                     return false;
                 }
-            } else if (entry->pattern != SOL_AST_NONE || entry->error != SOL_AST_NONE
+            } else if (entry->pattern != SOL_AST_NONE
+                /* Only a refinement predicate names the error it fails with. */
+                || (entry->error != SOL_AST_NONE
+                    && (owner_kind != SOL_CONTRACT_OWNER_TYPE
+                        || !sol_structure_expression(
+                            validator, entry->error, context, 0)))
                 || !sol_structure_expression(
                     validator,
                     entry->expression,
@@ -988,6 +1072,25 @@ static bool sol_structure_trait_methods(
     return true;
 }
 
+bool sol_syntax_data_expression_valid(
+    const SolSyntaxTree *tree,
+    const SolExpr *expression
+) {
+    if (expression->kind == SOL_EXPR_COLLECTION) {
+        return expression->as.collection.first_element == SOL_AST_NONE
+            || expression->as.collection.first_element < tree->argument_count;
+    }
+    if (expression->kind != SOL_EXPR_ITERATION) return false;
+    return (int)expression->as.iteration.kind >= 0
+        && expression->as.iteration.kind <= SOL_ITERATION_SUM
+        && expression->as.iteration.pattern < tree->pattern_count
+        && expression->as.iteration.source < tree->expression_count
+        && (expression->as.iteration.range_end == SOL_AST_NONE
+            || expression->as.iteration.range_end < tree->expression_count)
+        && expression->as.iteration.body < tree->expression_count
+        && tree->expressions[expression->as.iteration.body].kind == SOL_EXPR_BLOCK;
+}
+
 bool sol_syntax_contracts_validate(const SolSource *source, const SolSyntaxTree *tree) {
     if (source == NULL || source->text == NULL || tree == NULL
         || tree->import_count > tree->import_capacity
@@ -1083,6 +1186,7 @@ bool sol_syntax_contracts_validate(const SolSource *source, const SolSyntaxTree 
             || !sol_structure_name_valid(&validator, item->name)
             || !sol_structure_span_valid(&validator, item->span)
             || !sol_structure_span_valid(&validator, item->stable_identity)
+            || !sol_structure_span_valid(&validator, item->intrinsic)
             || (item->return_type_id != SOL_AST_NONE
                 && (item->return_type_id >= tree->type_count
                     || !sol_structure_name_valid(&validator, item->return_type)))

@@ -379,6 +379,20 @@ if(life_source MATCHES "else {[ \t\r\n]*\\(\\)[ \t\r\n]*}")
     message(FATAL_ERROR "game of life still spells out unit else branches")
 endif()
 
+# The ledger example: totals from arguments, a limit from configuration, and
+# a recovered failure for input that is not name and amount pairs.
+get_filename_component(ledger_example "${CMAKE_CURRENT_LIST_DIR}/../../examples/ledger" ABSOLUTE)
+run_case(ledger 0 "--config=limit=1000" "${ledger_example}" -- alice 1250 bob -300 alice 400 carol 99)
+if(NOT ledger_error STREQUAL "" OR NOT ledger_output STREQUAL
+    "alice  16.50  over limit\nbob    -3.00\ncarol   0.99\ntotal 14.49 from 4 entries, 1 over the limit of 10.00\nalphabetical: alice bob carol\n")
+    message(FATAL_ERROR "ledger output mismatch: ${ledger_output}${ledger_error}")
+endif()
+run_case(ledger_unpaired 2 "${ledger_example}" -- alice 1250 bob)
+if(NOT ledger_unpaired_error STREQUAL "" OR NOT ledger_unpaired_output STREQUAL
+    "error: expected name and amount pairs, but got 3 arguments\n")
+    message(FATAL_ERROR "ledger unpaired output mismatch: ${ledger_unpaired_output}${ledger_unpaired_error}")
+endif()
+
 # A trait without an implementation is a valid program.
 get_filename_component(interface_fixture "${CMAKE_CURRENT_LIST_DIR}/../packages/valid/interfaces/display.sol" ABSOLUTE)
 execute_process(COMMAND "${SOL_EXECUTABLE}" check "${interface_fixture}"

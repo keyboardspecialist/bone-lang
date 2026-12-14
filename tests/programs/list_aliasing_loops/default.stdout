@@ -1,0 +1,8 @@
+history [1,0][2,10][3,20] current [3,30]
+copies 456 ys [0,0,0]
+row [1] rows [101][0]
+row [2] rows [201][0]
+previous [2] now [3]
+frozen [0,1,2,3] h [100,1,2,3]
+h [100,1,2,3,4,5]
+source [7,2,3,10,20,30]

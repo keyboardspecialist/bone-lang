@@ -1,0 +1,253 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "over_an_integer",
+      "program": "over_an_integer.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "for_rejected/over_an_integer.sol:5:14: error[SOL-TYPE-037]: a 'for' loop goes through a list, a map or a range 'a .. b', but this value has type Int64\n"
+    },
+    {
+      "name": "over_text",
+      "program": "over_text.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "for_rejected/over_text.sol:5:19: error[SOL-TYPE-037]: a 'for' loop goes through a list, a map or a range 'a .. b', but this value has type Text\n"
+    },
+    {
+      "name": "over_an_option",
+      "program": "over_an_option.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "for_rejected/over_an_option.sol:5:14: error[SOL-TYPE-037]: a 'for' loop goes through a list, a map or a range 'a .. b', but this value has type Option<List<Int64>>\n"
+    },
+    {
+      "name": "over_a_tuple",
+      "program": "over_a_tuple.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "for_rejected/over_a_tuple.sol:5:14: error[SOL-TYPE-037]: a 'for' loop goes through a list, a map or a range 'a .. b', but this value has type (Int64, Int64)\n"
+    },
+    {
+      "name": "over_a_function",
+      "program": "over_a_function.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "for_rejected/over_a_function.sol:7:14: error[SOL-TYPE-037]: a 'for' loop goes through a list, a map or a range 'a .. b', but this value has type function\n"
+    },
+    {
+      "name": "over_a_capability",
+      "program": "over_a_capability.sol",
+      "status": 1,
+      "stdout": "",
+      "stderr": "for_rejected/over_a_capability.sol:9:14: error[SOL-TYPE-037]: a 'for' loop goes through a list, a map or a range 'a .. b', but this value has type Console\n"
+    },
+    {
+      "name": "pair_over_a_list",
+      "program": "pair_over_a_list.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "for_rejected/pair_over_a_list.sol:5:9: error[SOL-TYPE-037]: an element of a list or a range is named by one name or '_'\n"
+    },
+    {
+      "name": "pair_over_a_range",
+      "program": "pair_over_a_range.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "for_rejected/pair_over_a_range.sol:5:9: error[SOL-TYPE-037]: an element of a list or a range is named by one name or '_'\n"
+    },
+    {
+      "name": "one_name_over_a_map",
+      "program": "one_name_over_a_map.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "for_rejected/one_name_over_a_map.sol:5:9: error[SOL-TYPE-037]: an entry of a map is named '(key, value)'; either name may be '_'\n"
+    },
+    {
+      "name": "three_names_over_a_map",
+      "program": "three_names_over_a_map.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "for_rejected/three_names_over_a_map.sol:5:9: error[SOL-TYPE-037]: an entry of a map is named '(key, value)'; either name may be '_'\n"
+    },
+    {
+      "name": "text_bounds",
+      "program": "text_bounds.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "for_rejected/text_bounds.sol:5:14: error[SOL-TYPE-037]: the two bounds of a range 'a .. b' have type Int64\n"
+    },
+    {
+      "name": "bool_upper_bound",
+      "program": "bool_upper_bound.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "for_rejected/bool_upper_bound.sol:5:14: error[SOL-TYPE-037]: the two bounds of a range 'a .. b' have type Int64\n"
+    },
+    {
+      "name": "body_with_a_value",
+      "program": "body_with_a_value.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "for_rejected/body_with_a_value.sol:5:21: error[SOL-TYPE-002]: a for body must have type Unit\n"
+    },
+    {
+      "name": "assign_the_variable",
+      "program": "assign_the_variable.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "for_rejected/assign_the_variable.sol:5:23: error[SOL-TYPE-025]: assignment target must be a mutable local or inout parameter place\n"
+    },
+    {
+      "name": "append_to_the_variable",
+      "program": "append_to_the_variable.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "for_rejected/append_to_the_variable.sol:5:23: error[SOL-TYPE-025]: assignment target must be a mutable local or inout parameter place\n"
+    },
+    {
+      "name": "assign_into_the_variable",
+      "program": "assign_into_the_variable.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "for_rejected/assign_into_the_variable.sol:5:23: error[SOL-TYPE-025]: assignment target must be a mutable local or inout parameter place\n"
+    },
+    {
+      "name": "underscore_is_not_a_value",
+      "program": "underscore_is_not_a_value.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "for_rejected/underscore_is_not_a_value.sol:6:17: error[SOL-RESOLVE-002]: unresolved name\n"
+    },
+    {
+      "name": "variable_after_the_loop",
+      "program": "variable_after_the_loop.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "for_rejected/variable_after_the_loop.sol:6:12: error[SOL-RESOLVE-002]: unresolved name\n"
+    },
+    {
+      "name": "missing_in",
+      "program": "missing_in.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "literal_as_name",
+      "program": "literal_as_name.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "missing_body",
+      "program": "missing_body.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "for_rejected/missing_body.sol:6:5: error[SOL-PARSE-001]: expected a block; found return\n"
+    },
+    {
+      "name": "c_style_header",
+      "program": "c_style_header.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "three_dots",
+      "program": "three_dots.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "range_as_a_value",
+      "program": "range_as_a_value.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "for_rejected/range_as_a_value.sol:5:15: error[SOL-PARSE-011]: expected an expression; found ..\n"
+    },
+    {
+      "name": "range_as_an_argument",
+      "program": "range_as_an_argument.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "for_as_a_value",
+      "program": "for_as_a_value.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "for_in_requires",
+      "program": "for_in_requires.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "for_in_a_requires_block",
+      "program": "for_in_a_requires_block.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "for_rejected/for_in_a_requires_block.sol:5:5: error[SOL-PARSE-022]: this statement is not allowed in contract or refinement predicates; found for\n"
+    },
+    {
+      "name": "for_in_a_refinement",
+      "program": "for_in_a_refinement.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "for_rejected/for_in_a_refinement.sol:4:5: error[SOL-PARSE-022]: this statement is not allowed in contract or refinement predicates; found for\n"
+    },
+    {
+      "name": "while_without_decreases_inside_for",
+      "program": "while_without_decreases_inside_for.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "for_rejected/while_without_decreases_inside_for.sol:7:9: error[SOL-CONTRACT-006]: a loop that can repeat needs 'decreases' unless its function declares the 'diverge' effect\n"
+    },
+    {
+      "name": "break_not_last",
+      "program": "break_not_last.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "for_rejected/break_not_last.sol:7:9: error[SOL-PARSE-001]: 'break' must be the final statement in its block; found let\n"
+    },
+    {
+      "name": "continue_not_last",
+      "program": "continue_not_last.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "for_rejected/continue_not_last.sol:8:13: error[SOL-PARSE-001]: 'continue' must be the final statement in its block; found let\n"
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "sorts",
+      "args": ["sort", "5", "2", "9", "7", "2", "-3"],
+      "status": 0,
+      "stdout": "-3 2 2 5 7 9 \n",
+      "stderr": ""
+    },
+    {
+      "name": "nothing_to_sort",
+      "args": ["sort"],
+      "status": 0,
+      "stdout": "\n",
+      "stderr": ""
+    },
+    {
+      "name": "insert_into_sorted",
+      "args": ["unsorted", "-1", "1", "1", "8"],
+      "status": 0,
+      "stdout": "-1 0 1 1 8 \n",
+      "stderr": ""
+    },
+    {
+      "name": "insert_into_unsorted_violates_requires",
+      "args": ["unsorted", "1", "3", "2"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] quantifier_sorted_insert/main.sol:18:12: requires contract was not satisfied\n"
+    },
+    {
+      "name": "buggy_with_descending_input_succeeds",
+      "args": ["buggy", "9", "5", "1"],
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "buggy_violates_ensures",
+      "args": ["buggy", "5", "2", "9"],
+      "status": 1,
+      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] quantifier_sorted_insert/main.sol:44:5: ensures contract was not satisfied\n"
+    }
+  ]
+}

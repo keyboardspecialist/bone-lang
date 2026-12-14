@@ -9,10 +9,17 @@ function double(value: Int64) -> Int64 effects { pure } {
     return value * 2
 }
 
+function negate(value: Int64) -> Int64 effects { pure } {
+    return 0 - value
+}
+
+// Reading a function field copies it: the record stays usable afterwards.
 @entry
 public function launch(value: Int64) -> Int64 effects { pure } {
-    let step = Step { label = "double", run = double }
-    let result = step.run(value)
-    if step.label == "double" { return result }
+    var step = Step { label = "double", run = double }
+    let taken = step.run
+    let result = step.run(value) + taken(value)
+    step.run = negate
+    if step.label == "double" { return result * 1000 + step.run(value) + taken(1) }
     return 0
 }

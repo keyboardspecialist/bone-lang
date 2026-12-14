@@ -1,0 +1,34 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "nothing",
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "all_numbers",
+      "config": {"a": "1", "b": "20", "c": "300"},
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "stops_at_missing_key",
+      "config": {"a": "5", "c": "7"},
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "fails_at_second",
+      "config": {"a": "1", "b": "x", "c": "3", "d": "y"},
+      "status": 1,
+      "stderr": ""
+    },
+    {
+      "name": "defect_in_body",
+      "config": {"a": "4", "b": "0", "c": "6"},
+      "status": 1,
+      "stderr": "sol: runtime error [SOL-RUNTIME-INDEX-OUT-OF-RANGE] for_return_fail_try/main.sol:76:40: index 3 is out of range for a list of length 3\n"
+    }
+  ]
+}

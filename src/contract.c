@@ -20,6 +20,9 @@ typedef struct {
     bool depth_reported;
     bool in_loop_specification;
     bool validating_guard;
+    /* The quantifiers whose bodies enclose the expression being walked. */
+    SolExprId quantifiers[32];
+    size_t quantifier_count;
 } SolContractLowerer;
 
 void sol_contract_table_init(SolContractTable *table) {
@@ -1128,9 +1131,14 @@ static void sol_contract_statements(
             return;
         }
         const SolStatement *entry = &lowerer->syntax->statements[statement];
-        if ((int)entry->kind < 0 || entry->kind > SOL_STATEMENT_FAIL) {
+        if ((int)entry->kind < 0 || entry->kind > SOL_STATEMENT_FOR) {
             lowerer->malformed = true;
             return;
+        }
+        if (entry->kind == SOL_STATEMENT_FOR) {
+            sol_contract_error(lowerer, "SOL-CONTRACT-002", entry->span,
+                "loops are not allowed in contract or refinement predicates; "
+                "'all', 'any', 'count' and 'sum' go through a list, a map or a range");
         }
         if ((entry->kind == SOL_STATEMENT_LOOP
                 || entry->kind == SOL_STATEMENT_WHILE)
@@ -1225,6 +1233,39 @@ static void sol_contract_statements(
         if (value != SOL_AST_NONE) sol_contract_expression(lowerer, value, in_old);
         statement = entry->next;
     }
+}
+
+/*
+ * Whether `old(operand)` reads a name bound by a quantifier it is written
+ * in. The snapshot is taken once, on entry, when no such name exists yet.
+ */
+static bool sol_contract_old_reads_quantifier(
+    const SolContractLowerer *lowerer, SolExprId operand
+) {
+    const SolSyntaxTree *syntax = lowerer->syntax;
+    SolSpan within = syntax->expressions[operand].span;
+    for (size_t index = 0; index < syntax->expression_count; ++index) {
+        const SolExpr *path = &syntax->expressions[index];
+        if (path->kind != SOL_EXPR_PATH || path->span.start < within.start
+            || path->span.end > within.end || index >= lowerer->hir->resolution_count) {
+            continue;
+        }
+        SolResolution resolution = lowerer->hir->resolutions[index];
+        if (resolution.kind != SOL_RESOLUTION_LOCAL
+            || resolution.target >= lowerer->hir->local_count
+            || lowerer->hir->locals[resolution.target].kind != SOL_LOCAL_PATTERN
+            || lowerer->hir->locals[resolution.target].syntax_id >= syntax->pattern_count) {
+            continue;
+        }
+        SolSpan bound = syntax->patterns[
+            lowerer->hir->locals[resolution.target].syntax_id].span;
+        for (size_t depth = 0; depth < lowerer->quantifier_count; ++depth) {
+            SolSpan pattern = syntax->patterns[syntax->expressions[
+                lowerer->quantifiers[depth]].as.iteration.pattern].span;
+            if (bound.start >= pattern.start && bound.end <= pattern.end) return true;
+        }
+    }
+    return false;
 }
 
 static void sol_contract_expression(
@@ -1417,6 +1458,12 @@ static void sol_contract_expression(
                     "nested old expressions are not allowed"
                 );
             }
+            if (lowerer->quantifier_count != 0 && sol_contract_old_reads_quantifier(
+                    lowerer, expression->as.old_expression)) {
+                sol_contract_error(lowerer, "SOL-CONTRACT-003", expression->span,
+                    "old(...) is taken once, on entry, so it cannot read a name a "
+                    "quantifier binds; take the whole value, as in old(items)[index]");
+            }
             sol_contract_append_snapshot(
                 lowerer,
                 expression_id,
@@ -1424,6 +1471,21 @@ static void sol_contract_expression(
             );
             sol_contract_expression(lowerer, expression->as.old_expression, true);
             break;
+        case SOL_EXPR_COLLECTION:
+            sol_contract_arguments(lowerer, expression->as.collection.first_element, in_old);
+            break;
+        case SOL_EXPR_ITERATION: {
+            sol_contract_expression(lowerer, expression->as.iteration.source, in_old);
+            if (expression->as.iteration.range_end != SOL_AST_NONE) {
+                sol_contract_expression(lowerer, expression->as.iteration.range_end, in_old);
+            }
+            bool counted = lowerer->quantifier_count
+                < sizeof(lowerer->quantifiers) / sizeof(lowerer->quantifiers[0]);
+            if (counted) lowerer->quantifiers[lowerer->quantifier_count++] = expression_id;
+            sol_contract_expression(lowerer, expression->as.iteration.body, in_old);
+            if (counted) --lowerer->quantifier_count;
+            break;
+        }
         default:
             break;
     }

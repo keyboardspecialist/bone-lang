@@ -12,12 +12,18 @@ order of work.
 
 | Feature | Interpreter | Wasm backend |
 | --- | --- | --- |
-| Values: `Int64`, `Bool`, `Text` (literals and equality), `()`, records, tuples, enums, distinct and refined types | yes | yes |
+| Values: `Int64`, `Bool`, `Text`, `()`, records, tuples, enums, distinct and refined types | yes | yes |
+| Text operations: `+`, `+=`, ordering by code point, `length`, `to_text`, `to_int` ([data-layer.md](data-layer.md)) | yes | yes |
+| `List<T>`: literals, `+`, `+=`, indexing as a place, `length`, `get`, value equality | yes | yes (in-place update, [wasm-backend.md](wasm-backend.md)) |
+| `Map<K, V>`: literals, insertion order, `m[k]` as a place, `get`, `remove`, `keys`, `length`, order-independent equality; linear lookup | yes | yes |
+| `for` over a list, a map or a range `a .. b`, without `decreases` | yes | yes |
+| Quantifiers `all`, `any`, `count`, `sum` in code and contracts | yes | yes |
+| `.value` of distinct and refined values; refined types with `fails E` and `try Type(x)` | yes | yes |
 | Control: `if`, `match` with nested patterns and guards, `while`, `loop`, `panic`, `require … else`, `unreachable` | yes | yes |
 | Failure: `fails<E>`, `fail`, `try`, `recover` (error patterns, whole-error bindings, a success arm), unhandled-failure reporting ([failure.md](failure.md)) | yes | yes |
 | `Option` as an ordinary enum in the prelude | yes | yes |
-| Value semantics: copies, initialized `var` and place assignment, `borrow` and `inout` parameters, move-only capabilities and function values (no partial moves) | yes | yes |
-| Generics over data, traits, function values | yes | yes (monomorphized) |
+| Value semantics: copies, initialized `var` and place assignment, `borrow` and `inout` parameters, move-only capabilities and bound operations (no partial moves) | yes | yes |
+| Generics over data, traits, copyable function values | yes | yes (monomorphized) |
 | Capabilities, effect rows, capability wrappers | yes | yes |
 | Contracts: `requires`, `ensures`, `old`, `fails` guards (`error when condition`, checked on entry) and error patterns, refinement predicates, contracts on capability operations, checked at run time | yes | yes |
 | `invariant` and `decreases` | declared, not checked | declared, not checked |
@@ -26,8 +32,12 @@ order of work.
 | Build artifact | none | `sol build` writes a module; ABI in [wasm-backend.md](wasm-backend.md) |
 | Optimization | none | `-O` on `sol build`, `sol run --wasm` and `sol test --wasm` runs Binaryen's optimizer; same behavior |
 
-Planned: text operations, `List` and `Map` with `for` loops, capability
-interfaces, checking `invariant` and `decreases`.
+Planned: capability interfaces, checking `invariant` and `decreases`.
+
+Not implemented, and left out of the data layer
+([data-layer.md](data-layer.md), "Not in this step"): text slicing,
+searching and splitting, interpolation, bytes, sets, sorting and other library
+algorithms, closures, methods called with a dot, floating point.
 
 Still accepted by both back ends but scheduled for removal once capability
 interfaces exist (specification, Appendix B): exact `handle … with` handlers.
@@ -42,6 +52,16 @@ interfaces exist (specification, Appendix B): exact `handle … with` handlers.
   limits have no Wasm counterpart. Exhausting the module's memory is the Wasm
   equivalent; it is reported as `VALUE_LIMIT` ("Wasm memory limit exceeded")
   without a source location.
+  Lists, maps and texts count against these budgets in the interpreter
+  ([data-layer.md](data-layer.md), "Budgets"); in Wasm they use memory, which
+  is never freed during an entry call.
+- **Performance of collections.** Both back ends update lists, maps and text
+  variables in place when no other holder can see it. A text in a field,
+  element or map value is grown in place by `+=` only in the interpreter, and
+  reading a long text out of a variable copies it only in the interpreter.
+- **A refinement predicate that constructs its own type** is rejected by the
+  Wasm backend (`SOL-WASM-001`); the interpreter runs it and reports the
+  call-depth limit.
 - **`--max-depth`** behaves the same in both back ends.
 
 See also the [account example](../examples/wasm_account/README.md), which

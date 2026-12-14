@@ -3,6 +3,7 @@
 #include "sol/effectcheck.h"
 #include "sol/hir.h"
 #include "sol/lexer.h"
+#include "sol/package.h"
 #include "sol/parser.h"
 #include "sol/source.h"
 #include "sol/typecheck.h"
@@ -1265,6 +1266,136 @@ static void test_match_guard_contract_traversal(void) {
     free_compilation(&compilation);
 }
 
+/* Checks one source file through contract lowering the way every real
+   compilation does, with the standard prelude appended by the package loader
+   (lists and maps are prelude types). Returns how many diagnostics have
+   code, or for a NULL code whether there is any error; renders them then. */
+static size_t prelude_code_count(const char *text, const char *code) {
+    SolPackage package;
+    SolDiagnostics diagnostics;
+    SolHirModule hir;
+    SolTypeTable types;
+    SolEffectTable effects;
+    SolContractTable contracts;
+    sol_package_init(&package);
+    sol_diagnostics_init(&diagnostics);
+    sol_hir_module_init(&hir);
+    sol_type_table_init(&types);
+    sol_effect_table_init(&effects);
+    sol_contract_table_init(&contracts);
+    const char *const paths[] = {"data.sol"};
+    const char *const texts[] = {text};
+    char error[256] = "";
+    bool loaded = sol_package_load_texts(&package, "data.sol", false, 1, paths, texts,
+        &diagnostics, error, sizeof(error));
+    CHECK(loaded);
+    if (loaded && !sol_diagnostics_has_errors(&diagnostics)
+        && sol_hir_lower(&package.source, &package.syntax, &hir, &diagnostics)
+        && !sol_diagnostics_has_errors(&diagnostics)
+        && sol_type_check(&package.source, &package.syntax, &hir, &types, &diagnostics)
+        && !sol_diagnostics_has_errors(&diagnostics)
+        && sol_effect_check(&package.source, &package.syntax, &hir, &types, &effects,
+            &diagnostics)
+        && !sol_diagnostics_has_errors(&diagnostics)) {
+        (void)sol_contract_lower(&package.source, &package.syntax, &hir, &types, &effects,
+            &contracts, &diagnostics);
+    }
+    size_t count = 0;
+    if (code == NULL) {
+        count = sol_diagnostics_has_errors(&diagnostics) ? 1 : 0;
+        if (count != 0) sol_package_diagnostics_render_human(stderr, &package, &diagnostics);
+    } else {
+        for (size_t index = 0; index < diagnostics.count; ++index) {
+            count += strcmp(diagnostics.items[index].code, code) == 0;
+        }
+    }
+    sol_contract_table_free(&contracts);
+    sol_effect_table_free(&effects);
+    sol_type_table_free(&types);
+    sol_hir_module_free(&hir);
+    sol_diagnostics_free(&diagnostics);
+    sol_package_free(&package);
+    return count;
+}
+
+/* Quantifiers are pure predicates usable in contracts; `for` loops end by
+   construction. */
+static void test_quantifiers_and_for_loops(void) {
+    CHECK(prelude_code_count(
+        "module sorted\n"
+        "function insert(xs: List<Int64>, x: Int64) -> List<Int64>\n"
+        "effects { pure }\n"
+        "requires { all i in 1 .. length(xs) { xs[i - 1] <= xs[i] } }\n"
+        "ensures {\n"
+        "    length(result) == length(xs) + 1\n"
+        "    any y in result { y == x }\n"
+        "    count y in result { y == x } >= 1\n"
+        "    sum y in result { y } == sum y in xs { y } + x\n"
+        "}\n"
+        "{ return xs + [x] }\n"
+        "function bump(values: inout List<Int64>, by: Int64) -> () effects { pure }\n"
+        "ensures { all i in 0 .. length(values) { values[i] == old(values)[i] + by } }\n"
+        "{ for i in 0 .. length(values) { values[i] += by } }\n"
+        "function positive(m: Map<Text, Int64>) -> Bool effects { pure }\n"
+        "requires { all (k, v) in m { v > 0 } }\n"
+        "{ return true }\n", NULL) == 0);
+
+    /* The body of a quantifier is pure, also in ordinary code. */
+    CHECK(prelude_code_count(
+        "module impure\n"
+        "capability Console {\n"
+        "    function write(value: Text) -> Bool effects { console.write<Self> }\n"
+        "}\n"
+        "function f(c: capability Console, xs: List<Text>) -> Bool "
+        "effects { console.write<c> } { return all x in xs { c.write(x) } }\n",
+        "SOL-EFFECT-010") != 0);
+    CHECK(prelude_code_count(
+        "module inout_call\n"
+        "function g(xs: inout List<Int64>) -> Bool effects { pure } { return true }\n"
+        "function f(xs: List<Int64>) -> Bool effects { pure } "
+        "{ var ys = xs return any x in xs { g(ys) } }\n",
+        "SOL-EFFECT-010") != 0);
+    /* `old(...)` cannot read a name the quantifier binds. */
+    CHECK(prelude_code_count(
+        "module old_bound\n"
+        "function bump(values: inout List<Int64>) -> () effects { pure }\n"
+        "ensures { all i in 0 .. length(values) { values[i] == old(values[i]) + 1 } }\n"
+        "{ for i in 0 .. length(values) { values[i] += 1 } }\n",
+        "SOL-CONTRACT-003") != 0);
+
+    /* `for` loops need neither `decreases` nor `diverge`. */
+    CHECK(prelude_code_count(
+        "module bounded\n"
+        "function total(xs: List<Int64>, m: Map<Text, Int64>) -> Int64 effects { pure } {\n"
+        "    var n = 0\n"
+        "    for x in xs { for (k, v) in m { n += x + v } }\n"
+        "    for i in 0 .. 10 { if i == 5 { break } n += i }\n"
+        "    return n\n"
+        "}\n", NULL) == 0);
+    /* A `while` inside a `for` still needs a measure, or `diverge`. */
+    CHECK(prelude_code_count(
+        "module unmeasured\n"
+        "function total(xs: List<Int64>) -> Int64 effects { pure } {\n"
+        "    var n = 0\n"
+        "    for x in xs { var i = 0 while i < x { i += 1 } n += i }\n"
+        "    return n\n"
+        "}\n", "SOL-CONTRACT-006") != 0);
+    CHECK(prelude_code_count(
+        "module measured\n"
+        "function total(xs: List<Int64>) -> Int64 effects { pure } {\n"
+        "    var n = 0\n"
+        "    for x in xs { var i = 0 while i < x decreases { x - i } { i += 1 } n += i }\n"
+        "    return n\n"
+        "}\n", NULL) == 0);
+    CHECK(prelude_code_count(
+        "module divergent\n"
+        "function total(xs: List<Int64>) -> Int64 effects { diverge } {\n"
+        "    var n = 0\n"
+        "    for x in xs { var i = 0 while i < x { i += 1 } n += i }\n"
+        "    return n\n"
+        "}\n", NULL) == 0);
+}
+
 int main(void) {
     test_match_guard_contract_traversal();
     test_tuple_contract_purity_and_metadata();
@@ -1282,6 +1413,7 @@ int main(void) {
     test_loops_forbidden_in_predicates();
     test_mutation_forbidden_in_predicates();
     test_loop_proof_templates_and_termination();
+    test_quantifiers_and_for_loops();
     if (failures != 0) {
         fprintf(stderr, "%d contract test failure(s)\n", failures);
         return 1;

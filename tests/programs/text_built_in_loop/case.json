@@ -1,0 +1,47 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "defaults",
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "nothing",
+      "config": {"count": "0", "times": "0"},
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "one_each",
+      "config": {"count": "1", "times": "1"},
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "longer",
+      "config": {"count": "12", "times": "7"},
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "unparsable_settings_fall_back",
+      "config": {"count": "twelve", "times": " 7"},
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "long_text",
+      "config": {"count": "3", "times": "100003"},
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "negative_count_violates_requires",
+      "config": {"count": "-1"},
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] text_built_in_loop/main.sol:13:12: requires contract was not satisfied\n"
+    }
+  ]
+}

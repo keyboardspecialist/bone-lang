@@ -98,8 +98,11 @@ set(SOL_COMPILER_SOURCES
     src/formatter.c
     src/hir.c
     src/inspection.c
+    src/intrinsic.c
     src/ir.c
+    src/ir_writes.c
     src/interpreter.c
+    src/interpreter_data.c
     src/lexer.c
     src/merge.c
     src/ownership.c
@@ -116,6 +119,7 @@ if(SOL_ENABLE_WASM_BACKEND)
     list(APPEND SOL_COMPILER_SOURCES
         src/wasm_emit.c
         src/wasm_emit_body.c
+        src/wasm_emit_data.c
         src/wasm_emit_runtime.c
         src/wasm_emit_types.c
         src/wasm_host.c

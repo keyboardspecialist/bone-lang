@@ -1,0 +1,47 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "non_empty",
+      "i64": [0, 3],
+      "status": 0,
+      "stdout": "10\n",
+      "stderr": ""
+    },
+    {
+      "name": "empty_is_a_defect",
+      "i64": [0, 0],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-REFINEMENT-VIOLATION] list_wrapped_in_types/main.sol:6:43: refined type predicate was not satisfied\n"
+    },
+    {
+      "name": "distinct",
+      "i64": [1, 7],
+      "status": 0,
+      "stdout": "1312\n",
+      "stderr": ""
+    },
+    {
+      "name": "payload_short",
+      "i64": [2, 2],
+      "status": 0,
+      "stdout": "2\n",
+      "stderr": ""
+    },
+    {
+      "name": "payload_long",
+      "i64": [2, 4],
+      "status": 0,
+      "stdout": "500\n",
+      "stderr": ""
+    },
+    {
+      "name": "generic_inout",
+      "i64": [3, 5],
+      "status": 0,
+      "stdout": "906\n",
+      "stderr": ""
+    }
+  ]
+}

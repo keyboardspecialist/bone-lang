@@ -1,0 +1,93 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "box_of_function",
+      "program": "box_of_function.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "function_values_rejected/box_of_function.sol:20:19: error[SOL-TYPE-032]: a type argument must be data, but function type is or holds a capability or a function\n"
+    },
+    {
+      "name": "called_with_wrong_arity",
+      "program": "called_with_wrong_arity.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "function_values_rejected/called_with_wrong_arity.sol:21:12: error[SOL-TYPE-006]: function call has the wrong number of arguments\n"
+    },
+    {
+      "name": "compared_equal",
+      "program": "compared_equal.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "function_values_rejected/compared_equal.sol:20:8: error[SOL-TYPE-027]: equality is unavailable for values containing runtime-only identity\n"
+    },
+    {
+      "name": "compared_not_equal",
+      "program": "compared_not_equal.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "function_values_rejected/compared_not_equal.sol:21:8: error[SOL-TYPE-027]: equality is unavailable for values containing runtime-only identity\n"
+    },
+    {
+      "name": "generic_argument",
+      "program": "generic_argument.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "function_values_rejected/generic_argument.sol:20:16: error[SOL-TYPE-032]: a type argument must be data, but function is or holds a capability or a function\n"
+    },
+    {
+      "name": "generic_record_holding_function",
+      "program": "generic_record_holding_function.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "function_values_rejected/generic_record_holding_function.sol:20:15: error[SOL-TYPE-032]: a type argument must be data, but Rule is or holds a capability or a function\n"
+    },
+    {
+      "name": "option_of_function",
+      "program": "option_of_function.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "function_values_rejected/option_of_function.sol:20:17: error[SOL-TYPE-032]: a type argument must be data, but function is or holds a capability or a function\n"
+    },
+    {
+      "name": "ordered",
+      "program": "ordered.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "function_values_rejected/ordered.sol:21:8: error[SOL-TYPE-002]: invalid operand types for binary operator\n"
+    },
+    {
+      "name": "records_holding_functions_compared",
+      "program": "records_holding_functions_compared.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "function_values_rejected/records_holding_functions_compared.sol:21:8: error[SOL-TYPE-027]: equality is unavailable for values containing runtime-only identity\n"
+    },
+    {
+      "name": "tuples_holding_functions_compared",
+      "program": "tuples_holding_functions_compared.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "function_values_rejected/tuples_holding_functions_compared.sol:20:8: error[SOL-TYPE-027]: equality is unavailable for values containing runtime-only identity\n"
+    },
+    {
+      "name": "wrong_signature_assigned",
+      "program": "wrong_signature_assigned.sol",
+      "i64": [1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "function_values_rejected/wrong_signature_assigned.sol:21:5: error[SOL-TYPE-002]: assignment value is not assignable to the mutable local's fixed type\n"
+    }
+  ]
+}

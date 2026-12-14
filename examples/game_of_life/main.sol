@@ -4,90 +4,106 @@ capability Console {
     function write(value: Text) -> () effects { console.write<Self> }
 }
 
-// The fixed 5x5 board is packed row by row, least significant cell first.
-// A cell's weight is 2^(5 * y + x); division and remainder read its bit.
-function cell(board: Int64, weight: Int64) -> Int64 effects { pure } {
-    return (board / weight) % 2
+// A board is a list of rows; a cell is 1 when it is alive and 0 when it is
+// dead. A well-formed board has at least one row, every row as long as the
+// first, and only 0 and 1 in its cells.
+function well_formed(board: List<List<Int64>>) -> Bool effects { pure } {
+    return length(board) > 0
+    && all row in board {
+        length(row) == length(board[0]) && all cell in row { cell == 0 || cell == 1 }
+    }
 }
 
-function neighbors(board: Int64, x: Int64, y: Int64, weight: Int64) -> Int64
-effects { pure } {
+// The cell at row and column, or 0 for a position outside the board.
+function alive(board: List<List<Int64>>, row: Int64, column: Int64) -> Int64
+effects { pure }
+requires { well_formed(board) }
+ensures { result == 0 || result == 1 }
+{
+    if row < 0 || row >= length(board) || column < 0 || column >= length(board[row]) {
+        return 0
+    }
+    return board[row][column]
+}
+
+function neighbors(board: List<List<Int64>>, row: Int64, column: Int64) -> Int64
+effects { pure }
+requires { well_formed(board) }
+ensures { result >= 0 && result <= 8 }
+{
     var count = 0
-    // A row is five bits wide. Test boundaries before using each neighbor.
-    if y > 0 && x > 0 {
-        count += cell(board, weight / 64)
-    }
-    if y > 0 {
-        count += cell(board, weight / 32)
-    }
-    if y > 0 && x < 4 {
-        count += cell(board, weight / 16)
-    }
-    if x > 0 {
-        count += cell(board, weight / 2)
-    }
-    if x < 4 {
-        count += cell(board, weight * 2)
-    }
-    if y < 4 && x > 0 {
-        count += cell(board, weight * 16)
-    }
-    if y < 4 {
-        count += cell(board, weight * 32)
-    }
-    if y < 4 && x < 4 {
-        count += cell(board, weight * 64)
+    for row_offset in -1 .. 2 {
+        for column_offset in -1 .. 2 {
+            if row_offset != 0 || column_offset != 0 {
+                count += alive(board, row + row_offset, column + column_offset)
+            }
+        }
     }
     return count
 }
 
-function next_generation(board: Int64) -> Int64 effects { pure } {
-    var next = 0
-    var weight = 1
-    var y = 0
-    while y < 5 decreases { 5 - y } {
-        var x = 0
-        while x < 5 decreases { 5 - x } {
-            let count = neighbors(board, x, y, weight)
-            // B3/S23: birth with three; survive with two or three.
-            if count == 3 || (count == 2 && cell(board, weight) == 1) {
-                next += weight
+// One generation later, by the B3/S23 rule: a dead cell with three live
+// neighbors is born; a live cell with two or three survives.
+function step(board: List<List<Int64>>) -> List<List<Int64>>
+effects { pure }
+requires { well_formed(board) }
+ensures {
+    well_formed(result)
+    length(result) == length(board)
+    all row in 0 .. length(board) { length(result[row]) == length(board[row]) }
+}
+{
+    var next: List<List<Int64>> = []
+    for row in 0 .. length(board) {
+        var cells: List<Int64> = []
+        for column in 0 .. length(board[row]) {
+            let count = neighbors(board, row, column)
+            if count == 3 || (count == 2 && board[row][column] == 1) {
+                cells += [1]
+            } else {
+                cells += [0]
             }
-            weight *= 2
-            x += 1
         }
-        y += 1
+        next += [cells]
     }
     return next
+}
+
+// One line per row: `#` for a live cell, `.` for a dead one.
+function render(board: List<List<Int64>>) -> Text
+effects { pure }
+requires { well_formed(board) }
+ensures { length(result) == sum row in board { length(row) + 1 } }
+{
+    var text = ""
+    for row in board {
+        for cell in row {
+            if cell == 1 {
+                text += "#"
+            } else {
+                text += "."
+            }
+        }
+        text += "\n"
+    }
+    return text
 }
 
 @entry
 public function launch(console: capability Console) -> ()
 effects { console.write<console> } {
-    // Glider: (1,0), (2,1), (0,2), (1,2), (2,2).
-    var board = 2 + 128 + 1024 + 2048 + 4096
-    var generation = 0
-    while generation < 5 decreases { 5 - generation } {
-        var remaining = board
-        var y = 0
-        while y < 5 decreases { 5 - y } {
-            var x = 0
-            while x < 5 decreases { 5 - x } {
-                if remaining % 2 == 1 {
-                    console.write("#")
-                } else {
-                    console.write(".")
-                }
-                remaining = remaining / 2
-                x += 1
-            }
+    var board = [
+        [0, 1, 0, 0, 0],
+        [0, 0, 1, 0, 0],
+        [1, 1, 1, 0, 0],
+        [0, 0, 0, 0, 0],
+        [0, 0, 0, 0, 0],
+    ]
+    for generation in 0 .. 5 {
+        if generation > 0 {
             console.write("\n")
-            y += 1
+            board = step(board)
         }
-        generation += 1
-        if generation < 5 {
-            console.write("\n")
-            board = next_generation(board)
-        }
+        console.write(render(board))
     }
 }

@@ -1,0 +1,54 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "average_of_positive_scores",
+      "i64": [0, 30],
+      "status": 0,
+      "stdout": "20\n",
+      "stderr": ""
+    },
+    {
+      "name": "average_requires_positive_scores",
+      "i64": [0, 0],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] quantifier_in_requires_and_ensures/main.sol:8:5: requires contract was not satisfied\n"
+    },
+    {
+      "name": "average_requires_scores",
+      "i64": [3, 0],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] quantifier_in_requires_and_ensures/main.sol:7:5: requires contract was not satisfied\n"
+    },
+    {
+      "name": "max_not_last_satisfies_ensures",
+      "i64": [1, 7],
+      "status": 0,
+      "stdout": "7\n",
+      "stderr": ""
+    },
+    {
+      "name": "max_last_violates_ensures",
+      "i64": [1, 2],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] quantifier_in_requires_and_ensures/main.sol:23:5: ensures contract was not satisfied\n"
+    },
+    {
+      "name": "positions",
+      "i64": [2, 1],
+      "status": 0,
+      "stdout": "4\n",
+      "stderr": ""
+    },
+    {
+      "name": "positions_other",
+      "i64": [2, 5],
+      "status": 0,
+      "stdout": "1\n",
+      "stderr": ""
+    }
+  ]
+}

@@ -1,0 +1,96 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "valid_amount",
+      "i64": [0, 250],
+      "status": 0,
+      "stdout": "250\n",
+      "stderr": ""
+    },
+    {
+      "name": "zero_is_valid",
+      "i64": [0, 0],
+      "status": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    },
+    {
+      "name": "negative_recovered",
+      "i64": [0, -5],
+      "status": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    },
+    {
+      "name": "least_int64_recovered",
+      "i64": [0, -9223372036854775808],
+      "status": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    },
+    {
+      "name": "success_arm",
+      "i64": [1, 1000],
+      "status": 0,
+      "stdout": "1000\n",
+      "stderr": ""
+    },
+    {
+      "name": "payload_reads_self",
+      "i64": [1, 1001],
+      "status": 0,
+      "stdout": "-1001\n",
+      "stderr": ""
+    },
+    {
+      "name": "payload_reads_largest",
+      "i64": [1, 9223372036854775807],
+      "status": 0,
+      "stdout": "-9223372036854775807\n",
+      "stderr": ""
+    },
+    {
+      "name": "type_test_success",
+      "i64": [2, 3],
+      "status": 0,
+      "stdout": "1\n",
+      "stderr": ""
+    },
+    {
+      "name": "type_test_error",
+      "i64": [2, -3],
+      "status": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    },
+    {
+      "name": "without_try_valid",
+      "i64": [3, 3],
+      "status": 0,
+      "stdout": "3\n",
+      "stderr": ""
+    },
+    {
+      "name": "without_try_is_a_defect",
+      "i64": [3, -3],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-REFINEMENT-VIOLATION] refined_fails_recover/main.sol:9:34: refined type predicate was not satisfied\n"
+    },
+    {
+      "name": "no_fails_valid",
+      "i64": [4, 4],
+      "status": 0,
+      "stdout": "4\n",
+      "stderr": ""
+    },
+    {
+      "name": "no_fails_is_a_defect",
+      "i64": [4, 5],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-REFINEMENT-VIOLATION] refined_fails_recover/main.sol:12:33: refined type predicate was not satisfied\n"
+    }
+  ]
+}

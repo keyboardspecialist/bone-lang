@@ -1,0 +1,40 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "empty",
+      "i64": [0, 1],
+      "status": 0,
+      "stdout": "-1\n",
+      "stderr": ""
+    },
+    {
+      "name": "one_found",
+      "i64": [1, 1],
+      "status": 0,
+      "stdout": "1000\n",
+      "stderr": ""
+    },
+    {
+      "name": "ten_missing",
+      "i64": [10, 100],
+      "status": 0,
+      "stdout": "-381892001\n",
+      "stderr": ""
+    },
+    {
+      "name": "ten_found",
+      "i64": [10, 22],
+      "status": 0,
+      "stdout": "-381891995\n",
+      "stderr": ""
+    },
+    {
+      "name": "three_hundred",
+      "i64": [300, -38],
+      "status": 0,
+      "stdout": "-421452991\n",
+      "stderr": ""
+    }
+  ]
+}

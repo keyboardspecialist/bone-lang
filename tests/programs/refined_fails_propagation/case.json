@@ -1,0 +1,47 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "sum_of_valid_prices",
+      "i64": [300, 400],
+      "status": 0,
+      "stdout": "700\n",
+      "stderr": ""
+    },
+    {
+      "name": "first_negative",
+      "i64": [-1, 400],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] refined_fails_propagation/main.sol:8:34: unhandled failure: MoneyError.negative\n"
+    },
+    {
+      "name": "second_too_large",
+      "i64": [300, 1000001],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] refined_fails_propagation/main.sol:8:34: unhandled failure: MoneyError.too_large(1000001)\n"
+    },
+    {
+      "name": "sum_too_large",
+      "i64": [600000, 400001],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] refined_fails_propagation/main.sol:8:34: unhandled failure: MoneyError.too_large(1000001)\n"
+    },
+    {
+      "name": "declared_succeeds",
+      "i64": [0, 21],
+      "status": 0,
+      "stdout": "42\n",
+      "stderr": ""
+    },
+    {
+      "name": "declared_fails",
+      "i64": [0, -21],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] refined_fails_propagation/main.sol:8:34: unhandled failure: MoneyError.negative\n"
+    }
+  ]
+}

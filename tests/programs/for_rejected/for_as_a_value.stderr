@@ -1,0 +1,2 @@
+for_rejected/for_as_a_value.sol:5:13: error[SOL-PARSE-011]: expected an expression; found for
+for_rejected/for_as_a_value.sol:5:24: error[SOL-PARSE-011]: expected an expression; found ..

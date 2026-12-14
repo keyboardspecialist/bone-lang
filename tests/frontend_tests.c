@@ -258,10 +258,21 @@ static void check_ast_links(const SolSyntaxTree *tree) {
         CHECK(condition->owner_clause < tree->contract_clause_count);
         /* A `fails` line is either a guard (an error expression and a
            condition, no pattern) or an error pattern (no error, no
-           condition); every other condition is an expression alone. */
+           condition); a refined type's predicate may name the error a
+           failed construction fails with; every other condition is an
+           expression alone. */
         bool line = condition->owner_clause < tree->contract_clause_count
             && tree->contract_clauses[condition->owner_clause].kind == SOL_CONTRACT_FAILS;
-        if (line && condition->pattern == SOL_AST_NONE) {
+        bool refinement = condition->owner_clause < tree->contract_clause_count
+            && tree->contract_clauses[condition->owner_clause].kind == SOL_CONTRACT_REQUIRES
+            && tree->contract_clauses[condition->owner_clause].owner_kind
+                == SOL_CONTRACT_OWNER_TYPE;
+        if (refinement) {
+            CHECK(condition->pattern == SOL_AST_NONE);
+            CHECK(condition->error == SOL_AST_NONE
+                || condition->error < tree->expression_count);
+            CHECK(condition->expression < tree->expression_count);
+        } else if (line && condition->pattern == SOL_AST_NONE) {
             CHECK(condition->error < tree->expression_count);
             CHECK(condition->expression < tree->expression_count);
         } else if (line) {
@@ -610,7 +621,9 @@ static void test_generic_lookahead_recovery_and_spans(void) {
     for (size_t index = 0; index < tree.expression_count; ++index) {
         calls += tree.expressions[index].kind == SOL_EXPR_CALL ? 1 : 0;
     }
-    CHECK(malformed == 1);
+    /* `identity<Int64(1)` is the comparison `identity < Int64(1)`: a `<`
+       is only a type argument list when it closes before a call. */
+    CHECK(malformed == 0);
     CHECK(calls == 1);
     sol_syntax_tree_free(&tree);
     sol_diagnostics_free(&diagnostics);
@@ -1719,6 +1732,79 @@ static void test_type_declaration_syntax(void) {
     sol_diagnostics_free(&diagnostics);
     sol_tokens_free(&tokens);
     sol_source_free(&source);
+}
+
+static size_t parse_diagnostic_count(const char *text, const char *code);
+
+/* `fails error` after a refinement predicate stores the error expression on
+   the refinement's single condition; without it the condition has none. */
+static void test_refined_fails_syntax(void) {
+    static const char text[] =
+        "module refined_fails\n"
+        "enum MoneyError { negative(amount: Int64) }\n"
+        "type Cents = refined Int64 where self >= 0 fails MoneyError.negative(self)\n"
+        "type Plain = refined Int64 where self >= 0\n";
+    SolSource source;
+    SolTokens tokens;
+    SolDiagnostics diagnostics;
+    SolSyntaxTree tree;
+    CHECK(sol_source_from_text(&source, "refined_fails.sol", text));
+    sol_tokens_init(&tokens);
+    sol_diagnostics_init(&diagnostics);
+    sol_syntax_tree_init(&tree);
+    CHECK(sol_lex(&source, &tokens, &diagnostics));
+    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
+    if (sol_diagnostics_has_errors(&diagnostics)) {
+        sol_diagnostics_render_human(stderr, &source, &diagnostics);
+    }
+    CHECK(!sol_diagnostics_has_errors(&diagnostics));
+    CHECK(tree.item_count == 3);
+    CHECK(tree.items[1].flavor == SOL_TYPE_DECLARATION_REFINED);
+    CHECK(tree.items[2].flavor == SOL_TYPE_DECLARATION_REFINED);
+    SolContractClauseId cents = tree.items[1].first_contract;
+    SolContractClauseId plain = tree.items[2].first_contract;
+    CHECK(cents < tree.contract_clause_count && plain < tree.contract_clause_count);
+    if (cents < tree.contract_clause_count && plain < tree.contract_clause_count) {
+        CHECK(tree.contract_clauses[cents].kind == SOL_CONTRACT_REQUIRES);
+        CHECK(tree.contract_clauses[cents].owner_kind == SOL_CONTRACT_OWNER_TYPE);
+        const SolContractCondition *with_error =
+            &tree.contract_conditions[tree.contract_clauses[cents].first_condition];
+        CHECK(with_error->next == SOL_AST_NONE);
+        CHECK(with_error->error < tree.expression_count);
+        CHECK(with_error->expression < tree.expression_count);
+        if (with_error->error < tree.expression_count) {
+            CHECK(span_text_equal(&source, tree.expressions[with_error->error].span,
+                "MoneyError.negative(self)"));
+        }
+        const SolContractCondition *without_error =
+            &tree.contract_conditions[tree.contract_clauses[plain].first_condition];
+        CHECK(without_error->error == SOL_AST_NONE);
+    }
+    CHECK(sol_syntax_contracts_validate(&source, &tree));
+    check_ast_links(&tree);
+    sol_syntax_tree_free(&tree);
+    sol_diagnostics_free(&diagnostics);
+    sol_tokens_free(&tokens);
+    sol_source_free(&source);
+}
+
+/* @intrinsic applies to a function or to a `type`; on any other
+   declaration it is a syntax error (whether the name is allowed at all is
+   the resolver's business). */
+static void test_intrinsic_annotation_placement(void) {
+    CHECK(parse_diagnostic_count(
+        "module m\n@intrinsic(\"text.length\") record R { a: Int64 }\n",
+        "SOL-PARSE-028") == 1);
+    CHECK(parse_diagnostic_count(
+        "module m\n@intrinsic(\"text.length\") enum E { a }\n",
+        "SOL-PARSE-028") == 1);
+    CHECK(parse_diagnostic_count(
+        "module m\n@intrinsic(\"text.length\") type D = distinct Int64\n",
+        "SOL-PARSE-028") == 0);
+    CHECK(parse_diagnostic_count(
+        "module m\n@intrinsic(\"text.length\")\n"
+        "function length(text: Text) -> Int64 effects { pure }\n",
+        "SOL-PARSE-028") == 0);
 }
 
 static void test_invalid_type_declarations_and_recovery(void) {
@@ -3219,10 +3305,27 @@ static void test_failure_effect_diagnostics(void) {
         "module qualifiers\n"
         "function f(value: Int64) -> Int64 ensures { success => true } { return 1 }\n",
         "SOL-PARSE-017") >= 1);
+    /* A refinement's `fails` takes the error a failed construction fails
+       with; it cannot be left empty or run into the next declaration. */
     CHECK(parse_diagnostic_count(
         "module refinement\n"
-        "type P = refined Int64 where true fails { Int64 }\n",
-        "SOL-PARSE-003") == 1);
+        "type P = refined Int64 where true fails\n",
+        "SOL-PARSE-011") == 1);
+    CHECK(parse_diagnostic_count(
+        "module refinement\n"
+        "type P = refined Int64 where true fails\n"
+        "function f() -> Int64 { return 1 }\n",
+        "SOL-PARSE-011") == 1);
+    CHECK(parse_diagnostic_count(
+        "module refinement\n"
+        "type P = refined Int64 where true fails\n"
+        "type Q = distinct Int64\n",
+        "SOL-PARSE-011") == 1);
+    CHECK(parse_has_code(
+        "module refinement\n"
+        "enum E { negative }\n"
+        "type P = refined Int64 where self >= 0 fails E.negative\n",
+        NULL));
 
     /* `fails` needs its error type, and `fail` its error. */
     CHECK(parse_diagnostic_count(
@@ -3424,8 +3527,343 @@ static void test_tuple_syntax(void) {
     sol_source_free(&source);
 }
 
+/* A parsed source whose first item is a function: the data layer tests look
+   at the statements of its body in order. */
+typedef struct {
+    SolSource source;
+    SolTokens tokens;
+    SolDiagnostics diagnostics;
+    SolSyntaxTree tree;
+    bool clean;
+} DataParse;
+
+static void data_parse_open(DataParse *parse, const char *text) {
+    CHECK(sol_source_from_text(&parse->source, "data.sol", text));
+    sol_tokens_init(&parse->tokens);
+    sol_diagnostics_init(&parse->diagnostics);
+    sol_syntax_tree_init(&parse->tree);
+    CHECK(sol_lex(&parse->source, &parse->tokens, &parse->diagnostics));
+    sol_parse(&parse->source, &parse->tokens, &parse->tree, &parse->diagnostics);
+    parse->clean = !sol_diagnostics_has_errors(&parse->diagnostics);
+    if (parse->clean) {
+        check_ast_links(&parse->tree);
+        CHECK(sol_syntax_contracts_validate(&parse->source, &parse->tree));
+    }
+}
+
+static void data_parse_close(DataParse *parse) {
+    sol_syntax_tree_free(&parse->tree);
+    sol_diagnostics_free(&parse->diagnostics);
+    sol_tokens_free(&parse->tokens);
+    sol_source_free(&parse->source);
+}
+
+/* The statement at a position in the body of the first item, or NULL. */
+static const SolStatement *data_statement(const DataParse *parse, size_t position) {
+    if (parse->tree.item_count == 0) return NULL;
+    SolExprId body = parse->tree.items[0].body;
+    if (body >= parse->tree.expression_count
+        || parse->tree.expressions[body].kind != SOL_EXPR_BLOCK) return NULL;
+    SolStatementId id = parse->tree.expressions[body].as.block.first_statement;
+    for (size_t index = 0; index < position && id != SOL_AST_NONE; ++index) {
+        id = parse->tree.statements[id].next;
+    }
+    return id < parse->tree.statement_count ? &parse->tree.statements[id] : NULL;
+}
+
+/* The value of the `let` at a position in the body of the first item. */
+static const SolExpr *data_let_value(const DataParse *parse, size_t position) {
+    const SolStatement *statement = data_statement(parse, position);
+    if (statement == NULL || (statement->kind != SOL_STATEMENT_LET
+            && statement->kind != SOL_STATEMENT_VAR)) return NULL;
+    SolExprId value = statement->as.let_statement.value;
+    return value < parse->tree.expression_count ? &parse->tree.expressions[value] : NULL;
+}
+
+static size_t data_argument_count(const SolSyntaxTree *tree, SolArgumentId first) {
+    size_t count = 0;
+    for (SolArgumentId id = first; id != SOL_AST_NONE && count <= tree->argument_count;
+        id = tree->arguments[id].next) ++count;
+    return count;
+}
+
+static bool data_is_path(const DataParse *parse, SolExprId id, const char *name) {
+    return id < parse->tree.expression_count
+        && parse->tree.expressions[id].kind == SOL_EXPR_PATH
+        && span_text_equal(&parse->source, parse->tree.expressions[id].span, name);
+}
+
+static void test_collection_literal_syntax(void) {
+    DataParse parse;
+    data_parse_open(&parse,
+        "module lists\n"
+        "function f(a: Int64, b: Int64) -> () {\n"
+        "    let pair = [a, b]\n"
+        "    let empty: List<Int64> = []\n"
+        "    let stock = [\"apple\": a, \"pear\": b]\n"
+        "    let none: Map<Text, Int64> = [:]\n"
+        "    let trailing = [\n"
+        "        a,\n"
+        "        b,\n"
+        "    ]\n"
+        "}\n");
+    CHECK(parse.clean);
+    const SolExpr *pair = data_let_value(&parse, 0);
+    CHECK(pair != NULL && pair->kind == SOL_EXPR_COLLECTION);
+    if (pair != NULL && pair->kind == SOL_EXPR_COLLECTION) {
+        CHECK(!pair->as.collection.is_map);
+        CHECK(data_argument_count(&parse.tree, pair->as.collection.first_element) == 2);
+        SolArgumentId first = pair->as.collection.first_element;
+        CHECK(data_is_path(&parse, parse.tree.arguments[first].value, "a"));
+        CHECK(data_is_path(&parse,
+            parse.tree.arguments[parse.tree.arguments[first].next].value, "b"));
+        CHECK(span_text_equal(&parse.source, pair->span, "[a, b]"));
+    }
+    const SolExpr *empty = data_let_value(&parse, 1);
+    CHECK(empty != NULL && empty->kind == SOL_EXPR_COLLECTION);
+    if (empty != NULL && empty->kind == SOL_EXPR_COLLECTION) {
+        CHECK(!empty->as.collection.is_map);
+        CHECK(empty->as.collection.first_element == SOL_AST_NONE);
+    }
+    /* A map's arguments alternate key and value. */
+    const SolExpr *stock = data_let_value(&parse, 2);
+    CHECK(stock != NULL && stock->kind == SOL_EXPR_COLLECTION);
+    if (stock != NULL && stock->kind == SOL_EXPR_COLLECTION) {
+        CHECK(stock->as.collection.is_map);
+        CHECK(data_argument_count(&parse.tree, stock->as.collection.first_element) == 4);
+        SolArgumentId key = stock->as.collection.first_element;
+        SolArgumentId value = parse.tree.arguments[key].next;
+        CHECK(parse.tree.expressions[parse.tree.arguments[key].value].kind
+            == SOL_EXPR_STRING);
+        CHECK(data_is_path(&parse, parse.tree.arguments[value].value, "a"));
+    }
+    const SolExpr *none = data_let_value(&parse, 3);
+    CHECK(none != NULL && none->kind == SOL_EXPR_COLLECTION);
+    if (none != NULL && none->kind == SOL_EXPR_COLLECTION) {
+        CHECK(none->as.collection.is_map);
+        CHECK(none->as.collection.first_element == SOL_AST_NONE);
+    }
+    const SolExpr *trailing = data_let_value(&parse, 4);
+    CHECK(trailing != NULL && trailing->kind == SOL_EXPR_COLLECTION);
+    if (trailing != NULL && trailing->kind == SOL_EXPR_COLLECTION) {
+        CHECK(data_argument_count(&parse.tree, trailing->as.collection.first_element) == 2);
+    }
+    data_parse_close(&parse);
+
+    /* One literal cannot mix list elements and map entries. */
+    CHECK(parse_has_code("module mixed\nfunction f() -> () { let bad = [1, 2: 3] }\n",
+        "SOL-PARSE-029"));
+    CHECK(parse_has_code("module mixed\nfunction f() -> () { let bad = [1: 2, 3] }\n",
+        "SOL-PARSE-029"));
+}
+
+static void test_index_syntax(void) {
+    DataParse parse;
+    data_parse_open(&parse,
+        "module indexing\n"
+        "function f(xs: List<Int64>, grid: List<List<Int64>>, i: Int64, r: Int64, c: Int64)"
+        " -> () {\n"
+        "    let one = xs[i]\n"
+        "    let cell = grid[r][c]\n"
+        "    let shifted = xs[i + 1]\n"
+        "}\n");
+    CHECK(parse.clean);
+    const SolExpr *one = data_let_value(&parse, 0);
+    CHECK(one != NULL && one->kind == SOL_EXPR_BINARY
+        && one->as.binary.operator_kind == SOL_TOKEN_LEFT_BRACKET);
+    if (one != NULL && one->kind == SOL_EXPR_BINARY) {
+        CHECK(data_is_path(&parse, one->as.binary.left, "xs"));
+        CHECK(data_is_path(&parse, one->as.binary.right, "i"));
+        CHECK(span_text_equal(&parse.source, one->span, "xs[i]"));
+    }
+    /* `grid[r][c]` indexes the result of `grid[r]`. */
+    const SolExpr *cell = data_let_value(&parse, 1);
+    CHECK(cell != NULL && cell->kind == SOL_EXPR_BINARY
+        && cell->as.binary.operator_kind == SOL_TOKEN_LEFT_BRACKET);
+    if (cell != NULL && cell->kind == SOL_EXPR_BINARY) {
+        CHECK(data_is_path(&parse, cell->as.binary.right, "c"));
+        const SolExpr *row = &parse.tree.expressions[cell->as.binary.left];
+        CHECK(row->kind == SOL_EXPR_BINARY
+            && row->as.binary.operator_kind == SOL_TOKEN_LEFT_BRACKET);
+        if (row->kind == SOL_EXPR_BINARY) {
+            CHECK(data_is_path(&parse, row->as.binary.left, "grid"));
+            CHECK(data_is_path(&parse, row->as.binary.right, "r"));
+        }
+    }
+    const SolExpr *shifted = data_let_value(&parse, 2);
+    CHECK(shifted != NULL && shifted->kind == SOL_EXPR_BINARY
+        && shifted->as.binary.operator_kind == SOL_TOKEN_LEFT_BRACKET);
+    if (shifted != NULL && shifted->kind == SOL_EXPR_BINARY) {
+        const SolExpr *index = &parse.tree.expressions[shifted->as.binary.right];
+        CHECK(index->kind == SOL_EXPR_BINARY && index->as.binary.operator_kind == SOL_TOKEN_PLUS);
+    }
+    data_parse_close(&parse);
+
+    /* A `[` on a new line starts a list literal, not an index. */
+    data_parse_open(&parse,
+        "module lines\n"
+        "function f(xs: List<Int64>) -> () {\n"
+        "    xs\n"
+        "    [1, 2]\n"
+        "}\n");
+    const SolStatement *first = data_statement(&parse, 0);
+    const SolStatement *second = data_statement(&parse, 1);
+    CHECK(first != NULL && first->kind == SOL_STATEMENT_EXPRESSION
+        && data_is_path(&parse, first->as.expression, "xs"));
+    CHECK(second != NULL && second->kind == SOL_STATEMENT_EXPRESSION
+        && second->as.expression < parse.tree.expression_count
+        && parse.tree.expressions[second->as.expression].kind == SOL_EXPR_COLLECTION);
+    data_parse_close(&parse);
+}
+
+/* The iteration of a `for` statement at a position in the first item's body. */
+static const SolExpr *data_for_iteration(const DataParse *parse, size_t position) {
+    const SolStatement *statement = data_statement(parse, position);
+    if (statement == NULL || statement->kind != SOL_STATEMENT_FOR
+        || statement->as.expression >= parse->tree.expression_count) return NULL;
+    const SolExpr *iteration = &parse->tree.expressions[statement->as.expression];
+    return iteration->kind == SOL_EXPR_ITERATION ? iteration : NULL;
+}
+
+static void test_for_statement_syntax(void) {
+    DataParse parse;
+    data_parse_open(&parse,
+        "module loops\n"
+        "function f(xs: List<Int64>, m: Map<Text, Int64>, a: Int64, b: Int64) -> () {\n"
+        "    for x in xs { }\n"
+        "    for (k, v) in m { }\n"
+        "    for i in a .. b { }\n"
+        "    for _ in 0 .. length(xs) - 1 { break }\n"
+        "}\n");
+    CHECK(parse.clean);
+    const SolExpr *list = data_for_iteration(&parse, 0);
+    CHECK(list != NULL);
+    if (list != NULL) {
+        CHECK(list->as.iteration.kind == SOL_ITERATION_FOR);
+        CHECK(data_is_path(&parse, list->as.iteration.source, "xs"));
+        CHECK(list->as.iteration.range_end == SOL_AST_NONE);
+        const SolPattern *pattern = &parse.tree.patterns[list->as.iteration.pattern];
+        CHECK(pattern->kind == SOL_PATTERN_BINDING);
+        CHECK(span_text_equal(&parse.source, pattern->name, "x"));
+        CHECK(parse.tree.expressions[list->as.iteration.body].kind == SOL_EXPR_BLOCK);
+    }
+    const SolExpr *map = data_for_iteration(&parse, 1);
+    CHECK(map != NULL);
+    if (map != NULL) {
+        CHECK(data_is_path(&parse, map->as.iteration.source, "m"));
+        const SolPattern *pattern = &parse.tree.patterns[map->as.iteration.pattern];
+        CHECK(pattern->kind == SOL_PATTERN_TUPLE);
+        CHECK(span_text_equal(&parse.source, pattern->span, "(k, v)"));
+    }
+    const SolExpr *range = data_for_iteration(&parse, 2);
+    CHECK(range != NULL);
+    if (range != NULL) {
+        CHECK(data_is_path(&parse, range->as.iteration.source, "a"));
+        CHECK(data_is_path(&parse, range->as.iteration.range_end, "b"));
+    }
+    /* `..` binds loosest: the end bound is the whole `length(xs) - 1`. */
+    const SolExpr *wildcard = data_for_iteration(&parse, 3);
+    CHECK(wildcard != NULL);
+    if (wildcard != NULL) {
+        CHECK(parse.tree.patterns[wildcard->as.iteration.pattern].kind
+            == SOL_PATTERN_WILDCARD);
+        CHECK(wildcard->as.iteration.range_end < parse.tree.expression_count);
+        if (wildcard->as.iteration.range_end < parse.tree.expression_count) {
+            const SolExpr *end = &parse.tree.expressions[wildcard->as.iteration.range_end];
+            CHECK(end->kind == SOL_EXPR_BINARY && end->as.binary.operator_kind == SOL_TOKEN_MINUS);
+        }
+    }
+    data_parse_close(&parse);
+
+    CHECK(parse_has_code("module bad\nfunction f(xs: List<Int64>) -> () { for x xs { } }\n",
+        "SOL-PARSE-030"));
+    CHECK(parse_has_code("module bad\nfunction f(xs: List<Int64>) -> () { for in xs { } }\n",
+        "SOL-PARSE-030"));
+    CHECK(parse_has_code("module bad\nfunction f(xs: List<Int64>) -> () { for 1 in xs { } }\n",
+        "SOL-PARSE-030"));
+}
+
+static void test_quantifier_syntax(void) {
+    static const SolIterationKind kinds[] = {
+        SOL_ITERATION_ALL, SOL_ITERATION_ANY, SOL_ITERATION_COUNT, SOL_ITERATION_SUM,
+        SOL_ITERATION_ALL, SOL_ITERATION_SUM,
+    };
+    DataParse parse;
+    data_parse_open(&parse,
+        "module quantifiers\n"
+        "function f(xs: List<Int64>, m: Map<Text, Int64>) -> () {\n"
+        "    let every = all x in xs { x > 0 }\n"
+        "    let some = any x in xs { x == 1 }\n"
+        "    let large = count x in xs { x >= 90 }\n"
+        "    let total = sum x in xs { x }\n"
+        "    let entries = all (k, v) in m { v >= 0 }\n"
+        "    let indexes = sum i in 0 .. length(xs) { xs[i] }\n"
+        "}\n");
+    CHECK(parse.clean);
+    for (size_t position = 0; position < sizeof(kinds) / sizeof(kinds[0]); ++position) {
+        const SolExpr *value = data_let_value(&parse, position);
+        CHECK(value != NULL && value->kind == SOL_EXPR_ITERATION);
+        if (value == NULL || value->kind != SOL_EXPR_ITERATION) continue;
+        CHECK(value->as.iteration.kind == kinds[position]);
+        CHECK(parse.tree.expressions[value->as.iteration.body].kind == SOL_EXPR_BLOCK);
+        SolPatternKind pattern = parse.tree.patterns[value->as.iteration.pattern].kind;
+        CHECK(pattern == (position == 4 ? SOL_PATTERN_TUPLE : SOL_PATTERN_BINDING));
+        CHECK((value->as.iteration.range_end != SOL_AST_NONE) == (position == 5));
+    }
+    data_parse_close(&parse);
+
+    /* A quantifier body is one pure expression: no loop or exit statements. */
+    static const char *const statements[] = {
+        "break", "continue", "while true { }", "loop { }", "for y in xs { }",
+        "panic \"no\"", "fail E.bad",
+    };
+    for (size_t index = 0; index < sizeof(statements) / sizeof(statements[0]); ++index) {
+        char text[256];
+        snprintf(text, sizeof(text),
+            "module bad\nfunction f(xs: List<Int64>) -> Bool "
+            "{ return all x in xs { %s\nx > 0 } }\n", statements[index]);
+        CHECK(parse_has_code(text, "SOL-PARSE-022"));
+    }
+    /* `break` inside a quantifier inside a `for` does not reach the loop. */
+    CHECK(parse_has_code("module bad\nfunction f(xs: List<Int64>) -> () "
+        "{ for y in xs { let b = any x in xs { break\nx > 0 } } }\n", "SOL-PARSE-022"));
+}
+
+/* `in`, `all`, `any`, `count` and `sum` are not reserved words. */
+static void test_iteration_words_are_names(void) {
+    CHECK(parse_has_code(
+        "module names\n"
+        "function count(all: Int64, any: Int64) -> Int64 { return all + any }\n"
+        "function sum(in: Int64) -> Int64 { return in }\n"
+        "function f(xs: List<Int64>) -> Int64 {\n"
+        "    var count = 0\n"
+        "    var sum = count + 1\n"
+        "    let in = sum\n"
+        "    let all = [in, count]\n"
+        "    let any = all[0]\n"
+        "    for count in all { sum += count }\n"
+        "    return sum + any + count(1, 2)\n"
+        "}\n", NULL));
+    /* `count (x)` without `in` is a call. */
+    DataParse parse;
+    data_parse_open(&parse,
+        "module calls\n"
+        "function f(x: Int64) -> () {\n"
+        "    let a = count(x)\n"
+        "    let b = sum\n"
+        "}\n");
+    CHECK(parse.clean);
+    const SolExpr *call = data_let_value(&parse, 0);
+    CHECK(call != NULL && call->kind == SOL_EXPR_CALL);
+    const SolExpr *name = data_let_value(&parse, 1);
+    CHECK(name != NULL && name->kind == SOL_EXPR_PATH);
+    data_parse_close(&parse);
+}
+
 int main(void) {
     test_type_declaration_syntax();
+    test_refined_fails_syntax();
+    test_intrinsic_annotation_placement();
     test_invalid_type_declarations_and_recovery();
     test_type_refinement_structure_rejections();
     test_malformed_syntax_structure_rejections();
@@ -3477,6 +3915,11 @@ int main(void) {
     test_recover_typed_patterns();
     test_tuple_syntax();
     test_recursive_pattern_syntax();
+    test_collection_literal_syntax();
+    test_index_syntax();
+    test_for_statement_syntax();
+    test_quantifier_syntax();
+    test_iteration_words_are_names();
     if (failures != 0) {
         fprintf(stderr, "%d frontend test failure(s)\n", failures);
         return 1;

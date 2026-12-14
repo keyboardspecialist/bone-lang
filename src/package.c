@@ -384,6 +384,7 @@ static void sol_package_relocate_items(
         item->name = sol_relocate_span(item->name, base);
         item->span = sol_relocate_span(item->span, base);
         item->stable_identity = sol_relocate_optional_span(item->stable_identity, base);
+        item->intrinsic = sol_relocate_optional_span(item->intrinsic, base);
         item->body = sol_relocate_id(item->body, offsets.expressions);
         item->first_parameter = sol_relocate_id(item->first_parameter, offsets.parameters);
         item->return_type = sol_relocate_optional_span(item->return_type, base);
@@ -520,6 +521,25 @@ static void sol_package_relocate_expressions(
             case SOL_EXPR_OLD:
                 expression->as.old_expression = sol_relocate_id(
                     expression->as.old_expression, offsets.expressions
+                );
+                break;
+            case SOL_EXPR_COLLECTION:
+                expression->as.collection.first_element = sol_relocate_id(
+                    expression->as.collection.first_element, offsets.arguments
+                );
+                break;
+            case SOL_EXPR_ITERATION:
+                expression->as.iteration.pattern = sol_relocate_id(
+                    expression->as.iteration.pattern, offsets.patterns
+                );
+                expression->as.iteration.source = sol_relocate_id(
+                    expression->as.iteration.source, offsets.expressions
+                );
+                expression->as.iteration.range_end = sol_relocate_id(
+                    expression->as.iteration.range_end, offsets.expressions
+                );
+                expression->as.iteration.body = sol_relocate_id(
+                    expression->as.iteration.body, offsets.expressions
                 );
                 break;
             default:

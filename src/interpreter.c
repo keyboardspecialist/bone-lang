@@ -9,66 +9,7 @@
 
 #include "validated_ir_internal.h"
 #include "host_internal.h"
-
-typedef enum {
-    FLOW_VALUE, FLOW_RETURN, FLOW_BREAK, FLOW_CONTINUE, FLOW_ERROR,
-    /* A `fail`: like FLOW_RETURN it unwinds to the enclosing call, but the
-       call then fails in turn unless a `try ... recover` arm takes it. */
-    FLOW_FAIL
-} FlowKind;
-
-typedef struct {
-    FlowKind kind;
-    /* For FLOW_FAIL the error value, with its type and the `fail` site. */
-    SolInterpreterValue value;
-    SolIrTypeId error_type;
-    SolSpan fail_span;
-    /* The call that failed, once the failure has left the function that
-       raised it: a `try` recovers only from failures of its own call. */
-    const SolIrExpression *failed_call;
-} Flow;
-
-typedef struct Frame Frame;
-typedef struct Handler Handler;
-
-struct Frame {
-    Frame *parent;
-    SolInterpreterValue *locals;
-    bool *bound;
-    bool *registered;
-    void **authority_roots;
-    bool *authority_known;
-    SolIrLocalId *binding_order;
-    size_t binding_count;
-    const SolIrTypeId *type_arguments;
-    size_t type_argument_count;
-    SolIrGenericParameterId type_parameter_offset;
-    const SolIrDispatchEvidence *evidence;
-    size_t evidence_count;
-    const SolIrObligation *contract_obligation;
-    const SolInterpreterValue *contract_result;
-    const SolInterpreterValue *contract_self;
-    SolInterpreterValue *contract_snapshots;
-    bool *contract_snapshot_bound;
-};
-
-struct Handler {
-    Handler *parent;
-    SolIrCallableId source;
-    SolIrCallableId provider_callable;
-    const char *effect_name;
-    void *root;
-    SolInterpreterValue provider;
-};
-
-typedef struct {
-    const SolInterpreterRequest *request;
-    SolInterpreterResult *result;
-    Frame *frame;
-    Handler *handler;
-    size_t depth;
-    uintptr_t stack_base;
-} Interpreter;
+#include "interpreter_internal.h"
 
 /* Approximate native stack position; real frame addresses stay comparable
    even when a sanitizer relocates addressable locals. */
@@ -113,7 +54,7 @@ static bool shape_pointer_add(ShapePointers *pointers, const void *pointer) {
 static bool value_shape_valid_recursive(const SolInterpreterValue *value,
     const SolInterpreterValue **ancestors, ShapePointers *owned, size_t depth) {
     if (value == NULL || depth >= 256 || (int)value->kind < 0
-        || value->kind > SOL_INTERPRETER_VALUE_BOUND_OPERATION) return false;
+        || value->kind > SOL_INTERPRETER_VALUE_MAP) return false;
     for (size_t index = 0; index < depth; ++index) {
         if (ancestors[index] == value) return false;
     }
@@ -156,6 +97,10 @@ static bool value_shape_valid_recursive(const SolInterpreterValue *value,
                 && shape_pointer_add(owned, value->as.callable.receiver)
                 && value_shape_valid_recursive(value->as.callable.receiver,
                     ancestors, owned, depth + 1);
+        case SOL_INTERPRETER_VALUE_LIST:
+        case SOL_INTERPRETER_VALUE_MAP:
+            /* Shared storage, built and kept well-formed by the interpreter. */
+            return value->as.collection != NULL && value->as.collection->references != 0;
         default: return true;
     }
 }
@@ -238,6 +183,11 @@ static void value_free_recursive(SolInterpreterValue *value, ValuePointers *poin
                 if (pointers->count != before) free(child);
             }
             break;
+        case SOL_INTERPRETER_VALUE_LIST:
+        case SOL_INTERPRETER_VALUE_MAP:
+            sol_interpreter_collection_release(value->as.collection,
+                value->kind == SOL_INTERPRETER_VALUE_MAP);
+            break;
         default: break;
     }
     value_clear(value);
@@ -316,9 +266,17 @@ bool sol_interpreter_value_clone(SolInterpreterValue *destination,
             return source->as.callable.receiver != NULL
                 && clone_pointer(&destination->as.callable.receiver,
                     source->as.callable.receiver);
+        case SOL_INTERPRETER_VALUE_LIST:
+        case SOL_INTERPRETER_VALUE_MAP:
+            /* A list or map is shared, not copied; see SolInterpreterCollection. */
+            if (source->as.collection->references == SIZE_MAX) goto fail;
+            destination->as.collection = source->as.collection;
+            ++destination->as.collection->references;
+            return true;
         case SOL_INTERPRETER_VALUE_INVALID: return true;
     }
 fail:
+    destination->kind = SOL_INTERPRETER_VALUE_INVALID;
     sol_interpreter_value_free(destination);
     return false;
 }
@@ -472,7 +430,7 @@ const char *sol_interpreter_host_failure_message(const SolInterpreterHostFailure
     return message;
 }
 
-static void diagnostic(Interpreter *interpreter, SolInterpreterCode code,
+void sol_interpreter_fail(Interpreter *interpreter, SolInterpreterCode code,
     SolSpan span, const char *format, ...) {
     SolInterpreterDiagnostic *output = &interpreter->result->diagnostic;
     if (output->code != SOL_INTERPRETER_OK) return;
@@ -487,7 +445,7 @@ static void diagnostic(Interpreter *interpreter, SolInterpreterCode code,
 static bool consume(Interpreter *interpreter, size_t *used, size_t limit,
     SolInterpreterCode code, SolSpan span, const char *name) {
     if (*used == SIZE_MAX || *used >= limit) {
-        diagnostic(interpreter, code, span, "%s limit exceeded", name);
+        sol_interpreter_fail(interpreter, code, span, "%s limit exceeded", name);
         return false;
     }
     ++*used;
@@ -539,20 +497,20 @@ static bool reserve_clone(Interpreter *interpreter, SolSpan span,
     size_t nodes = 0;
     size_t bytes = 0;
     if (!value_shape_valid(value)) {
-        diagnostic(interpreter, SOL_INTERPRETER_TYPE_INVARIANT, span,
+        sol_interpreter_fail(interpreter, SOL_INTERPRETER_TYPE_INVARIANT, span,
             "runtime value shape is malformed or cyclic");
         return false;
     }
     if (!value_metrics(value, &nodes, &bytes)
         || nodes > interpreter->request->limits.value_nodes
             - interpreter->result->used.value_nodes) {
-        diagnostic(interpreter, SOL_INTERPRETER_VALUE_LIMIT, span,
+        sol_interpreter_fail(interpreter, SOL_INTERPRETER_VALUE_LIMIT, span,
             "value node limit exceeded");
         return false;
     }
     if (bytes > interpreter->request->limits.text_bytes
             - interpreter->result->used.text_bytes) {
-        diagnostic(interpreter, SOL_INTERPRETER_TEXT_LIMIT, span,
+        sol_interpreter_fail(interpreter, SOL_INTERPRETER_TEXT_LIMIT, span,
             "text byte limit exceeded");
         return false;
     }
@@ -565,7 +523,7 @@ static bool clone_runtime(Interpreter *interpreter, SolSpan span,
     SolInterpreterValue *destination, const SolInterpreterValue *source) {
     if (!reserve_clone(interpreter, span, source)) return false;
     if (!sol_interpreter_value_clone(destination, source)) {
-        diagnostic(interpreter, SOL_INTERPRETER_INTERNAL_INVARIANT, span,
+        sol_interpreter_fail(interpreter, SOL_INTERPRETER_INTERNAL_INVARIANT, span,
             "runtime value allocation failed");
         return false;
     }
@@ -586,7 +544,7 @@ static SolInterpreterValue *lookup_local(Interpreter *interpreter,
 static bool bind_local(Interpreter *interpreter, Frame *frame,
     SolIrLocalId local, const SolInterpreterValue *value, SolSpan span) {
     if (local >= interpreter->request->ir->local_count || frame->registered[local]) {
-        diagnostic(interpreter, SOL_INTERPRETER_INTERNAL_INVARIANT, span,
+        sol_interpreter_fail(interpreter, SOL_INTERPRETER_INTERNAL_INVARIANT, span,
             "invalid or duplicate local binding");
         return false;
     }
@@ -703,7 +661,7 @@ static bool update_local(Interpreter *interpreter, SolIrLocalId local,
     Frame *frame = interpreter->frame;
     if (frame == NULL || local >= interpreter->request->ir->local_count
         || !frame->registered[local]) {
-        diagnostic(interpreter, SOL_INTERPRETER_INTERNAL_INVARIANT, span,
+        sol_interpreter_fail(interpreter, SOL_INTERPRETER_INTERNAL_INVARIANT, span,
             "assignment local is unavailable in the current frame");
         return false;
     }
@@ -723,6 +681,9 @@ static bool update_local(Interpreter *interpreter, SolIrLocalId local,
 static SolInterpreterValue *place_field(Interpreter *interpreter,
     SolInterpreterValue *base, const SolIrProjection *projection) {
     const SolIr *ir = interpreter->request->ir;
+    if (base != NULL && projection->kind == SOL_IR_PROJECTION_VALUE) {
+        return base->kind == SOL_INTERPRETER_VALUE_DISTINCT ? base->as.distinct.value : NULL;
+    }
     if (base != NULL && projection->kind == SOL_IR_PROJECTION_TUPLE_FIELD) {
         if (base->kind != SOL_INTERPRETER_VALUE_TUPLE
             || projection->ordinal >= base->as.aggregate.field_count) return NULL;
@@ -773,7 +734,7 @@ static bool update_place(Interpreter *interpreter, const SolIrPlace *place,
             &ir->projections[place->projections.offset + index]);
     }
     if (owner == NULL || slot == NULL) {
-        diagnostic(interpreter, SOL_INTERPRETER_INTERNAL_INVARIANT, span,
+        sol_interpreter_fail(interpreter, SOL_INTERPRETER_INTERNAL_INVARIANT, span,
             "assignment target has a missing strict ancestor");
         return false;
     }
@@ -821,10 +782,18 @@ static bool value_equal(const SolInterpreterValue *left,
         case SOL_INTERPRETER_VALUE_DISTINCT:
             return left->as.distinct.definition == right->as.distinct.definition
                 && value_equal(left->as.distinct.value, right->as.distinct.value, supported);
+        case SOL_INTERPRETER_VALUE_LIST:
+        case SOL_INTERPRETER_VALUE_MAP:
+            return sol_interpreter_collections_equal(left, right, supported);
         default:
             *supported = false;
             return false;
     }
+}
+
+bool sol_interpreter_values_equal(const SolInterpreterValue *left,
+    const SolInterpreterValue *right, bool *supported) {
+    return value_equal(left, right, supported);
 }
 
 static SolIrTypeId substituted_type(Interpreter *interpreter,
@@ -1011,6 +980,11 @@ static bool value_matches_type(Interpreter *interpreter,
                 matches = value->kind == SOL_INTERPRETER_VALUE_CAPABILITY
                     && value->as.capability.definition == type->definition
                     && capability_value_valid(ir, value, 0);
+            } else if (definition->intrinsic == SOL_INTRINSIC_LIST
+                || definition->intrinsic == SOL_INTRINSIC_MAP) {
+                /* The elements were checked when the collection was built. */
+                matches = value->kind == (definition->intrinsic == SOL_INTRINSIC_LIST
+                    ? SOL_INTERPRETER_VALUE_LIST : SOL_INTERPRETER_VALUE_MAP);
             } else if (definition->kind == SOL_IR_DEFINITION_RECORD) {
                 matches = value->kind == SOL_INTERPRETER_VALUE_RECORD
                     && value->as.aggregate.definition == type->definition
@@ -1084,7 +1058,7 @@ static bool frame_allocate(Interpreter *interpreter, Frame *frame, SolSpan span)
     free(frame->authority_known);
     free(frame->binding_order);
     memset(frame, 0, sizeof(*frame));
-    diagnostic(interpreter, SOL_INTERPRETER_INTERNAL_INVARIANT, span,
+    sol_interpreter_fail(interpreter, SOL_INTERPRETER_INTERNAL_INVARIANT, span,
         "frame allocation failed");
     return false;
 }
@@ -1146,7 +1120,7 @@ static bool contract_frame_init(Interpreter *interpreter, Frame *contract,
             sizeof(*contract->contract_snapshot_bound));
         if (contract->contract_snapshots == NULL
             || contract->contract_snapshot_bound == NULL) {
-            diagnostic(interpreter, SOL_INTERPRETER_INTERNAL_INVARIANT, span,
+            sol_interpreter_fail(interpreter, SOL_INTERPRETER_INTERNAL_INVARIANT, span,
                 "contract snapshot allocation failed");
             frame_release(interpreter, contract);
             return false;
@@ -1173,7 +1147,7 @@ static bool evaluate_predicate(Interpreter *interpreter, Frame *contract,
     if (predicate.kind != FLOW_VALUE
         || predicate.value.kind != SOL_INTERPRETER_VALUE_BOOL) {
         sol_interpreter_value_free(&predicate.value);
-        diagnostic(interpreter, SOL_INTERPRETER_INVALID_IR,
+        sol_interpreter_fail(interpreter, SOL_INTERPRETER_INVALID_IR,
             ir->expressions[obligation->predicate].span,
             "contract predicate did not produce Bool");
         return false;
@@ -1191,7 +1165,7 @@ static bool evaluate_contract(Interpreter *interpreter, Frame *contract,
         return false;
     }
     if (!satisfied) {
-        diagnostic(interpreter, obligation->kind == SOL_CONTRACT_REQUIRES
+        sol_interpreter_fail(interpreter, obligation->kind == SOL_CONTRACT_REQUIRES
             ? SOL_INTERPRETER_REQUIRE_VIOLATION
             : SOL_INTERPRETER_ENSURE_VIOLATION,
             ir->expressions[obligation->predicate].span,
@@ -1261,7 +1235,7 @@ static bool evaluate_guards(Interpreter *interpreter, Frame *contract,
         if (error.kind == FLOW_ERROR) return false;
         if (error.kind != FLOW_VALUE) {
             sol_interpreter_value_free(&error.value);
-            diagnostic(interpreter, SOL_INTERPRETER_INVALID_IR,
+            sol_interpreter_fail(interpreter, SOL_INTERPRETER_INVALID_IR,
                 ir->expressions[obligation->error].span,
                 "the error of a fails line did not produce a value");
             return false;
@@ -1299,7 +1273,7 @@ static bool check_fails_failed(Interpreter *interpreter,
         free(leaves);
         if (selected < 0) {
             if (interpreter->result->diagnostic.code == SOL_INTERPRETER_OK) {
-                diagnostic(interpreter, SOL_INTERPRETER_TYPE_INVARIANT,
+                sol_interpreter_fail(interpreter, SOL_INTERPRETER_TYPE_INVARIANT,
                     ir->patterns[obligation->pattern].span,
                     "fails pattern could not be matched");
             }
@@ -1308,7 +1282,7 @@ static bool check_fails_failed(Interpreter *interpreter,
         if (selected != 0) return true;
     }
     if (described) {
-        diagnostic(interpreter, SOL_INTERPRETER_FAILS_VIOLATION, failure->fail_span,
+        sol_interpreter_fail(interpreter, SOL_INTERPRETER_FAILS_VIOLATION, failure->fail_span,
             "fails contract was not satisfied: the function failed with an error "
             "that no line of its fails clause allows");
         return false;
@@ -1333,7 +1307,7 @@ static bool refresh_contract_local(Interpreter *interpreter, Frame *contract,
     const Frame *body, SolIrLocalId local, SolSpan span) {
     const SolIr *ir = interpreter->request->ir;
     if (local >= ir->local_count || !body->bound[local]) {
-        diagnostic(interpreter, SOL_INTERPRETER_TYPE_INVARIANT, span,
+        sol_interpreter_fail(interpreter, SOL_INTERPRETER_TYPE_INVARIANT, span,
             "exclusive contract binding is unavailable after the callable body");
         return false;
     }
@@ -1364,8 +1338,15 @@ static bool refresh_contract_writebacks(Interpreter *interpreter, Frame *contrac
     return true;
 }
 
+/*
+ * Checks the predicate of the refined type a construction builds. A predicate
+ * that does not hold is a defect, unless the construction is marked with
+ * `try` and the type names an error: then `*failure` is that failure and
+ * `*failed` is set. False when the construction cannot produce a value.
+ */
 static bool check_refinement(Interpreter *interpreter,
-    const SolIrExpression *construction, const SolInterpreterValue *value) {
+    const SolIrExpression *construction, const SolInterpreterValue *value,
+    bool tried, Flow *failure, bool *failed) {
     const SolIr *ir = interpreter->request->ir;
     SolIrDefinitionId definition_id = construction->as.call.definition;
     const SolIrDefinition *definition = &ir->definitions[definition_id];
@@ -1397,22 +1378,39 @@ static bool check_refinement(Interpreter *interpreter,
         } else if (predicate.kind != FLOW_VALUE
             || predicate.value.kind != SOL_INTERPRETER_VALUE_BOOL) {
             sol_interpreter_value_free(&predicate.value);
-            diagnostic(interpreter, SOL_INTERPRETER_INVALID_IR,
+            sol_interpreter_fail(interpreter, SOL_INTERPRETER_INVALID_IR,
                 ir->expressions[obligation->predicate].span,
                 "refinement predicate did not produce Bool");
             satisfied = false;
         } else {
             satisfied = predicate.value.as.boolean;
             sol_interpreter_value_free(&predicate.value);
-            if (!satisfied) {
-                diagnostic(interpreter, SOL_INTERPRETER_REFINEMENT_VIOLATION,
+            if (!satisfied && tried && obligation->error != SOL_IR_NONE) {
+                refinement.contract_obligation = obligation;
+                Flow error = evaluate(interpreter, obligation->error);
+                refinement.contract_obligation = NULL;
+                if (error.kind == FLOW_VALUE) {
+                    error.kind = FLOW_FAIL;
+                    error.error_type = ir->expressions[obligation->error].type;
+                    error.fail_span = obligation->span;
+                    error.failed_call = NULL;
+                    *failure = error;
+                    *failed = true;
+                } else {
+                    sol_interpreter_value_free(&error.value);
+                    sol_interpreter_fail(interpreter, SOL_INTERPRETER_INVALID_IR,
+                        ir->expressions[obligation->error].span,
+                        "the error of a refined type did not produce a value");
+                }
+            } else if (!satisfied) {
+                sol_interpreter_fail(interpreter, SOL_INTERPRETER_REFINEMENT_VIOLATION,
                     ir->expressions[obligation->predicate].span,
                     "refined type predicate was not satisfied");
             }
         }
     }
     if (satisfied && predicates != 1) {
-        diagnostic(interpreter, SOL_INTERPRETER_INVALID_IR, construction->span,
+        sol_interpreter_fail(interpreter, SOL_INTERPRETER_INVALID_IR, construction->span,
             "refined type does not own exactly one runtime predicate");
         satisfied = false;
     }
@@ -1442,7 +1440,7 @@ static bool prepare_operation_contracts(Interpreter *interpreter,
             receiver, span);
     if (bound && operation->capability_source != SOL_IR_NONE) {
         if (receiver->as.capability.source == NULL) {
-            diagnostic(interpreter, SOL_INTERPRETER_TYPE_INVARIANT, span,
+            sol_interpreter_fail(interpreter, SOL_INTERPRETER_TYPE_INVARIANT, span,
                 "derived capability source is missing");
             bound = false;
         } else {
@@ -1497,7 +1495,7 @@ static Flow invoke_operation(Interpreter *interpreter,
     if (callable >= ir->callable_count || !capability_value_valid(ir, receiver, 0)
         || ir->callables[callable].kind != SOL_IR_CALLABLE_CAPABILITY
         || ir->callables[callable].owner != receiver->as.capability.definition) {
-        diagnostic(interpreter, SOL_INTERPRETER_TYPE_INVARIANT, span,
+        sol_interpreter_fail(interpreter, SOL_INTERPRETER_TYPE_INVARIANT, span,
             "capability operation receiver and callable domains do not match");
         return error;
     }
@@ -1553,7 +1551,7 @@ static Flow invoke_operation(Interpreter *interpreter,
     for (size_t index = 0; index < operation->parameters.count; ++index) {
         SolIrLocalId local = ir->roots[operation->parameters.offset + index];
         if (ir->locals[local].access == SOL_ACCESS_EXCLUSIVE) {
-            diagnostic(interpreter, SOL_INTERPRETER_UNBOUND_OPERATION, span,
+            sol_interpreter_fail(interpreter, SOL_INTERPRETER_UNBOUND_OPERATION, span,
                 "bodyless capability operations do not support inout writeback");
             return error;
         }
@@ -1571,14 +1569,14 @@ static Flow invoke_operation(Interpreter *interpreter,
         return guard;
     }
     if (interpreter->request->host_operation == NULL) {
-        diagnostic(interpreter, SOL_INTERPRETER_UNBOUND_OPERATION, span,
+        sol_interpreter_fail(interpreter, SOL_INTERPRETER_UNBOUND_OPERATION, span,
             "capability operation '%s' is unbound", operation->name);
         goto host_done;
     }
     if (interpreter->request->host_allows != NULL
         && !interpreter->request->host_allows(interpreter->request->host_context,
             interpreter->request->ir, callable, receiver->as.capability.root)) {
-        diagnostic(interpreter, SOL_INTERPRETER_UNBOUND_OPERATION, span,
+        sol_interpreter_fail(interpreter, SOL_INTERPRETER_UNBOUND_OPERATION, span,
             "capability operation '%s' is not allowed for this root", operation->name);
         goto host_done;
     }
@@ -1594,13 +1592,13 @@ static Flow invoke_operation(Interpreter *interpreter,
     if (!ok) {
         size_t length = 0;
         const char *message = sol_interpreter_host_failure_message(&failure, &length);
-        diagnostic(interpreter, SOL_INTERPRETER_HOST_ERROR, span, "%.*s",
+        sol_interpreter_fail(interpreter, SOL_INTERPRETER_HOST_ERROR, span, "%.*s",
             (int)length, message);
         goto host_done;
     }
     if (!value_shape_valid(&borrowed)
         || !value_matches_type(interpreter, &borrowed, operation->result, receiver, 0)) {
-        diagnostic(interpreter, SOL_INTERPRETER_TYPE_INVARIANT, span,
+        sol_interpreter_fail(interpreter, SOL_INTERPRETER_TYPE_INVARIANT, span,
             "host operation result does not match its IR type");
         goto host_done;
     }
@@ -1681,13 +1679,13 @@ static bool validate_invocation_evidence(Interpreter *interpreter,
         ? SOL_INTERPRETER_INVALID_REQUEST : SOL_INTERPRETER_TYPE_INVARIANT;
     if ((type_argument_count != 0 && type_arguments == NULL)
         || (evidence_count != 0 && evidence == NULL)) {
-        diagnostic(interpreter, code, span,
+        sol_interpreter_fail(interpreter, code, span,
             "generic invocation metadata is missing");
         return false;
     }
     for (size_t index = 0; index < type_argument_count; ++index) {
         if (type_arguments[index] >= ir->type_count) {
-            diagnostic(interpreter, code, span,
+            sol_interpreter_fail(interpreter, code, span,
                 "generic invocation type argument is out of range");
             return false;
         }
@@ -1699,7 +1697,7 @@ static bool validate_invocation_evidence(Interpreter *interpreter,
             || entry->binding - callable->generic_parameters.offset
                 >= callable->generic_parameters.count
             || ir->generic_parameters[entry->binding].trait_bound != entry->trait) {
-            diagnostic(interpreter, code, span,
+            sol_interpreter_fail(interpreter, code, span,
                 "generic invocation evidence domain is invalid");
             return false;
         }
@@ -1713,19 +1711,19 @@ static bool validate_invocation_evidence(Interpreter *interpreter,
                     >= caller->type_argument_count
                 || ir->types[argument].kind != SOL_IR_TYPE_PARAMETER
                 || ir->types[argument].definition != entry->parameter) {
-                diagnostic(interpreter, code, span,
+                sol_interpreter_fail(interpreter, code, span,
                     "forwarded invocation evidence has no matching caller parameter");
                 return false;
             }
         } else if (entry->type != argument) {
-            diagnostic(interpreter, code, span,
+            sol_interpreter_fail(interpreter, code, span,
                 "concrete invocation evidence has the wrong type");
             return false;
         }
         for (size_t previous = 0; previous < index; ++previous) {
             if (evidence[previous].binding == entry->binding
                 && evidence[previous].requirement == entry->requirement) {
-                diagnostic(interpreter, code, span,
+                sol_interpreter_fail(interpreter, code, span,
                     "generic invocation evidence binding is duplicated");
                 return false;
             }
@@ -1746,7 +1744,7 @@ static bool validate_invocation_evidence(Interpreter *interpreter,
                     && evidence[index].requirement == requirement) ++found;
             }
             if (found != 1) {
-                diagnostic(interpreter, code, span,
+                sol_interpreter_fail(interpreter, code, span,
                     "generic invocation evidence binding is incomplete");
                 return false;
             }
@@ -1760,7 +1758,7 @@ static bool validate_authority(Interpreter *interpreter,
     const SolInterpreterValue *result, SolSpan span) {
     if (callable->result_authority_kind == SOL_IR_AUTHORITY_NONE) return true;
     if (result->kind != SOL_INTERPRETER_VALUE_CAPABILITY) {
-        diagnostic(interpreter, SOL_INTERPRETER_TYPE_INVARIANT, span,
+        sol_interpreter_fail(interpreter, SOL_INTERPRETER_TYPE_INVARIANT, span,
             "authority-returning callable returned a non-capability");
         return false;
     }
@@ -1778,11 +1776,38 @@ static bool validate_authority(Interpreter *interpreter,
             ? interpreter->frame->authority_roots[local] : NULL;
     }
     if (!authority_known || authority_root != result->as.capability.root) {
-        diagnostic(interpreter, SOL_INTERPRETER_TYPE_INVARIANT, span,
+        sol_interpreter_fail(interpreter, SOL_INTERPRETER_TYPE_INVARIANT, span,
             "returned capability has the wrong authority root");
         return false;
     }
     return true;
+}
+
+/*
+ * The body of an intrinsic function: the compiler's implementation, applied
+ * to the parameters the frame binds. Everything around it — contracts, the
+ * call depth, the result check — is what invoke() does for any callable.
+ */
+static Flow invoke_intrinsic(Interpreter *interpreter, const SolIrCallable *callable,
+    Frame *frame, SolSpan span) {
+    const SolIr *ir = interpreter->request->ir;
+    /* Views of the parameters, which stay owned by the frame. */
+    SolInterpreterValue arguments[4];
+    size_t count = callable->parameters.count;
+    Flow output = flow_new(FLOW_ERROR);
+    if (count > sizeof(arguments) / sizeof(arguments[0])) {
+        sol_interpreter_fail(interpreter, SOL_INTERPRETER_INVALID_IR, span,
+            "intrinsic '%s' has too many parameters", callable->name);
+        return output;
+    }
+    for (size_t index = 0; index < count; ++index) {
+        arguments[index] = frame->locals[ir->roots[callable->parameters.offset + index]];
+    }
+    if (sol_interpreter_intrinsic(interpreter, ir->definitions[callable->owner].intrinsic,
+            arguments, count, span, &output.value)) {
+        output.kind = FLOW_VALUE;
+    }
+    return output;
 }
 
 static Flow invoke(Interpreter *interpreter, SolIrCallableId callable_id,
@@ -1794,21 +1819,21 @@ static Flow invoke(Interpreter *interpreter, SolIrCallableId callable_id,
     Flow error = flow_new(FLOW_ERROR);
     const SolIr *ir = interpreter->request->ir;
     if (callable_id >= ir->callable_count) {
-        diagnostic(interpreter, SOL_INTERPRETER_INVALID_REQUEST, span,
+        sol_interpreter_fail(interpreter, SOL_INTERPRETER_INVALID_REQUEST, span,
             "callable is out of range");
         return error;
     }
     const SolIrCallable *callable = &ir->callables[callable_id];
     if (callable->parameters.count != argument_count
         || callable->generic_parameters.count != type_argument_count) {
-        diagnostic(interpreter, SOL_INTERPRETER_TYPE_INVARIANT, span,
+        sol_interpreter_fail(interpreter, SOL_INTERPRETER_TYPE_INVARIANT, span,
             "call argument count does not match callable metadata");
         return error;
     }
     if (!validate_invocation_evidence(interpreter, callable, type_arguments,
         type_argument_count, evidence, evidence_count, span)) return error;
     if (interpreter->depth >= interpreter->request->limits.call_depth) {
-        diagnostic(interpreter, SOL_INTERPRETER_CALL_DEPTH_LIMIT, span,
+        sol_interpreter_fail(interpreter, SOL_INTERPRETER_CALL_DEPTH_LIMIT, span,
             "call depth limit exceeded");
         return error;
     }
@@ -1829,7 +1854,7 @@ static Flow invoke(Interpreter *interpreter, SolIrCallableId callable_id,
     bool bound = true;
     if (callable->receiver != SOL_IR_NONE) {
         if (receiver == NULL) {
-            diagnostic(interpreter, SOL_INTERPRETER_TYPE_INVARIANT, span,
+            sol_interpreter_fail(interpreter, SOL_INTERPRETER_TYPE_INVARIANT, span,
                 "callable receiver is missing");
             bound = false;
         }
@@ -1837,7 +1862,7 @@ static Flow invoke(Interpreter *interpreter, SolIrCallableId callable_id,
     if (bound && callable->capability_source != SOL_IR_NONE) {
         if (!capability_value_valid(ir, receiver, 0)
             || receiver->as.capability.source == NULL) {
-            diagnostic(interpreter, SOL_INTERPRETER_TYPE_INVARIANT, span,
+            sol_interpreter_fail(interpreter, SOL_INTERPRETER_TYPE_INVARIANT, span,
                 "derived capability source is missing or malformed");
             bound = false;
         }
@@ -1847,7 +1872,7 @@ static Flow invoke(Interpreter *interpreter, SolIrCallableId callable_id,
         if (!value_shape_valid(&arguments[index])
             || !value_matches_type(interpreter, &arguments[index],
                 ir->locals[local].type, receiver, 0)) {
-            diagnostic(interpreter, interpreter->depth == 1
+            sol_interpreter_fail(interpreter, interpreter->depth == 1
                 ? SOL_INTERPRETER_INVALID_REQUEST : SOL_INTERPRETER_TYPE_INVARIANT,
                 span, "call argument does not match its substituted IR type");
             bound = false;
@@ -1891,7 +1916,10 @@ static Flow invoke(Interpreter *interpreter, SolIrCallableId callable_id,
     if (bound && guarded) result = guard;
     else if (bound && callable->body != SOL_IR_NONE) {
         result = evaluate(interpreter, callable->body);
-    } else if (bound) diagnostic(interpreter, SOL_INTERPRETER_UNBOUND_OPERATION, span,
+    } else if (bound && callable->kind == SOL_IR_CALLABLE_FUNCTION
+        && ir->definitions[callable->owner].intrinsic != SOL_INTRINSIC_NONE) {
+        result = invoke_intrinsic(interpreter, callable, &frame, span);
+    } else if (bound) sol_interpreter_fail(interpreter, SOL_INTERPRETER_UNBOUND_OPERATION, span,
         "bodyless callable '%s' cannot execute directly", callable->name);
     /* A failed call returns no value, checks no postcondition and writes
        nothing back: its `inout` arguments stay as they were. What its body
@@ -1906,7 +1934,7 @@ static Flow invoke(Interpreter *interpreter, SolIrCallableId callable_id,
     if (result.kind != FLOW_ERROR && !failed
         && !value_matches_type(interpreter, &result.value, callable->result,
             receiver, 0)) {
-        diagnostic(interpreter, SOL_INTERPRETER_TYPE_INVARIANT, span,
+        sol_interpreter_fail(interpreter, SOL_INTERPRETER_TYPE_INVARIANT, span,
             "callable result does not match its substituted IR type");
         sol_interpreter_value_free(&result.value);
         result.kind = FLOW_ERROR;
@@ -1933,7 +1961,7 @@ static Flow invoke(Interpreter *interpreter, SolIrCallableId callable_id,
         if (receiver_writeback == NULL || !frame.bound[local]
             || !value_matches_type(interpreter, &frame.locals[local],
                 ir->locals[local].type, receiver, 0)) {
-            diagnostic(interpreter, SOL_INTERPRETER_TYPE_INVARIANT, span,
+            sol_interpreter_fail(interpreter, SOL_INTERPRETER_TYPE_INVARIANT, span,
                 "exclusive receiver did not remain complete for writeback");
             sol_interpreter_value_free(&result.value);
             result.kind = FLOW_ERROR;
@@ -1950,7 +1978,7 @@ static Flow invoke(Interpreter *interpreter, SolIrCallableId callable_id,
         if (argument_writebacks == NULL || !frame.bound[local]
             || !value_matches_type(interpreter, &frame.locals[local],
                 ir->locals[local].type, receiver, 0)) {
-            diagnostic(interpreter, SOL_INTERPRETER_TYPE_INVARIANT, span,
+            sol_interpreter_fail(interpreter, SOL_INTERPRETER_TYPE_INVARIANT, span,
                 "exclusive parameter did not remain complete for writeback");
             sol_interpreter_value_free(&result.value);
             result.kind = FLOW_ERROR;
@@ -1991,7 +2019,7 @@ static Flow evaluate_binary(Interpreter *interpreter,
         bool supported = true;
         bool equal = value_equal(&left.value, &right.value, &supported);
         if (!supported) {
-            diagnostic(interpreter, SOL_INTERPRETER_TYPE_INVARIANT, expression->span,
+            sol_interpreter_fail(interpreter, SOL_INTERPRETER_TYPE_INVARIANT, expression->span,
                 "runtime-only values do not support structural equality");
             valid = false;
         } else {
@@ -2035,7 +2063,7 @@ static Flow evaluate_binary(Interpreter *interpreter,
             case SOL_TOKEN_SLASH:
             case SOL_TOKEN_PERCENT:
                 if (b == 0) {
-                    diagnostic(interpreter, SOL_INTERPRETER_DIVISION_BY_ZERO,
+                    sol_interpreter_fail(interpreter, SOL_INTERPRETER_DIVISION_BY_ZERO,
                         expression->span, "integer division by zero");
                     valid = false;
                 } else if (a == INT64_MIN && b == -1) valid = false;
@@ -2048,15 +2076,24 @@ static Flow evaluate_binary(Interpreter *interpreter,
             default: valid = false; break;
         }
         if (!valid && interpreter->result->diagnostic.code == SOL_INTERPRETER_OK) {
-            diagnostic(interpreter, SOL_INTERPRETER_INTEGER_OVERFLOW,
+            sol_interpreter_fail(interpreter, SOL_INTERPRETER_INTEGER_OVERFLOW,
                 expression->span, "checked Int64 arithmetic overflow");
         }
         if (valid) {
             if (comparison) sol_interpreter_value_bool(&output.value, boolean);
             else sol_interpreter_value_int64(&output.value, value);
         }
+    } else if (valid && left.value.kind == SOL_INTERPRETER_VALUE_LIST
+        && right.value.kind == SOL_INTERPRETER_VALUE_LIST
+        && operator_kind == SOL_TOKEN_PLUS) {
+        valid = sol_interpreter_list_concat(interpreter, &left.value, &right.value,
+            expression->span, &output.value);
+    } else if (valid && left.value.kind == SOL_INTERPRETER_VALUE_TEXT
+        && right.value.kind == SOL_INTERPRETER_VALUE_TEXT) {
+        valid = sol_interpreter_text_binary(interpreter, operator_kind,
+            &left.value.as.text, &right.value.as.text, expression->span, &output.value);
     } else if (valid) {
-        diagnostic(interpreter, SOL_INTERPRETER_TYPE_INVARIANT, expression->span,
+        sol_interpreter_fail(interpreter, SOL_INTERPRETER_TYPE_INVARIANT, expression->span,
             "binary operand runtime types are invalid");
         valid = false;
     }
@@ -2097,7 +2134,7 @@ static bool compound_integer(Interpreter *interpreter, SolTokenKind operator_kin
         case SOL_TOKEN_SLASH_EQUAL:
         case SOL_TOKEN_PERCENT_EQUAL:
             if (right == 0) {
-                diagnostic(interpreter, SOL_INTERPRETER_DIVISION_BY_ZERO, span,
+                sol_interpreter_fail(interpreter, SOL_INTERPRETER_DIVISION_BY_ZERO, span,
                     "integer division by zero");
                 return false;
             }
@@ -2107,7 +2144,7 @@ static bool compound_integer(Interpreter *interpreter, SolTokenKind operator_kin
             break;
         default: return false;
     }
-    if (!valid) diagnostic(interpreter, SOL_INTERPRETER_INTEGER_OVERFLOW, span,
+    if (!valid) sol_interpreter_fail(interpreter, SOL_INTERPRETER_INTEGER_OVERFLOW, span,
         "checked Int64 arithmetic overflow");
     return valid;
 }
@@ -2115,6 +2152,8 @@ static bool compound_integer(Interpreter *interpreter, SolTokenKind operator_kin
 static Flow evaluate_call(Interpreter *interpreter,
     const SolIrExpression *expression) {
     const SolIr *ir = interpreter->request->ir;
+    bool tried = interpreter->tried_call == expression;
+    interpreter->tried_call = NULL;
     Flow callee = flow_new(FLOW_VALUE);
     bool evaluate_callee = expression->as.call.kind == SOL_IR_CALL_CALLBACK
         || expression->as.call.kind == SOL_IR_CALL_CAPABILITY;
@@ -2136,7 +2175,7 @@ static Flow evaluate_call(Interpreter *interpreter,
     SolInterpreterValue receiver_writeback;
     sol_interpreter_value_init(&receiver_writeback);
     if (count != 0 && (arguments == NULL || writebacks == NULL)) {
-        diagnostic(interpreter, SOL_INTERPRETER_INTERNAL_INVARIANT, expression->span,
+        sol_interpreter_fail(interpreter, SOL_INTERPRETER_INTERNAL_INVARIANT, expression->span,
             "argument allocation failed");
         sol_interpreter_value_free(&callee.value);
         sol_interpreter_value_free(&receiver.value);
@@ -2171,9 +2210,12 @@ static Flow evaluate_call(Interpreter *interpreter,
                 arguments = NULL;
             }
             break;
-        case SOL_IR_CALL_DISTINCT_CONSTRUCTOR:
-            if (check_refinement(interpreter, expression, &arguments[0])
-                && new_value(interpreter, expression->span)) {
+        case SOL_IR_CALL_DISTINCT_CONSTRUCTOR: {
+            bool failed = false;
+            if (!check_refinement(interpreter, expression, &arguments[0], tried,
+                    &output, &failed)) {
+                /* A defect, or a failure under `try`, which `output` holds. */
+            } else if (new_value(interpreter, expression->span)) {
                 output.kind = FLOW_VALUE;
                 output.value.kind = SOL_INTERPRETER_VALUE_DISTINCT;
                 output.value.as.distinct.definition = expression->as.call.definition;
@@ -2185,6 +2227,7 @@ static Flow evaluate_call(Interpreter *interpreter,
                 }
             }
             break;
+        }
         case SOL_IR_CALL_CALLBACK:
             if (callee.value.kind == SOL_INTERPRETER_VALUE_FUNCTION
                 && callee.value.as.callable.callable < ir->callable_count
@@ -2201,19 +2244,19 @@ static Flow evaluate_call(Interpreter *interpreter,
                             == SOL_ACCESS_EXCLUSIVE;
                 }
                 if (exclusive && callee.value.as.callable.callable >= ir->callable_count) {
-                    diagnostic(interpreter, SOL_INTERPRETER_TYPE_INVARIANT,
+                    sol_interpreter_fail(interpreter, SOL_INTERPRETER_TYPE_INVARIANT,
                         expression->span, "capability callback metadata is invalid");
                 } else output = invoke_operation(interpreter,
                     callee.value.as.callable.receiver,
                     callee.value.as.callable.callable, arguments, count,
                     writebacks, expression->span);
-            } else diagnostic(interpreter, SOL_INTERPRETER_TYPE_INVARIANT,
+            } else sol_interpreter_fail(interpreter, SOL_INTERPRETER_TYPE_INVARIANT,
                 expression->span, "callback callee is not executable");
             break;
         case SOL_IR_CALL_CAPABILITY:
             {
             if (callee.value.kind != SOL_INTERPRETER_VALUE_BOUND_OPERATION) {
-                diagnostic(interpreter, SOL_INTERPRETER_TYPE_INVARIANT,
+                sol_interpreter_fail(interpreter, SOL_INTERPRETER_TYPE_INVARIANT,
                     expression->span, "capability callee is not a bound operation");
             } else output = invoke_operation(interpreter,
                 callee.value.as.callable.receiver, callee.value.as.callable.callable,
@@ -2231,7 +2274,7 @@ static Flow evaluate_call(Interpreter *interpreter,
                     break;
                 }
             }
-            if (selected == NULL) diagnostic(interpreter,
+            if (selected == NULL) sol_interpreter_fail(interpreter,
                 SOL_INTERPRETER_TYPE_INVARIANT, expression->span,
                 "method invocation evidence is unavailable");
             else output = invoke(interpreter, selected->method, &receiver.value,
@@ -2364,7 +2407,7 @@ static Flow evaluate_arms(Interpreter *interpreter, SolIrSlice arms,
                 sol_interpreter_value_free(&guard.value);
                 cleanup_arm_slice(interpreter, arm->cleanup);
                 sol_interpreter_value_free(subject);
-                diagnostic(interpreter, SOL_INTERPRETER_TYPE_INVARIANT,
+                sol_interpreter_fail(interpreter, SOL_INTERPRETER_TYPE_INVARIANT,
                     arm->span, "match guard is not Bool");
                 return flow_new(FLOW_ERROR);
             }
@@ -2405,10 +2448,10 @@ static Flow evaluate_block(Interpreter *interpreter,
                 return message;
             }
             if (message.value.kind != SOL_INTERPRETER_VALUE_TEXT) {
-                diagnostic(interpreter, SOL_INTERPRETER_TYPE_INVARIANT,
+                sol_interpreter_fail(interpreter, SOL_INTERPRETER_TYPE_INVARIANT,
                     statement->span, "panic message is not Text");
             } else {
-                diagnostic(interpreter, SOL_INTERPRETER_PANIC, statement->span,
+                sol_interpreter_fail(interpreter, SOL_INTERPRETER_PANIC, statement->span,
                     "%s", message.value.as.text.bytes);
             }
             sol_interpreter_value_free(&message.value);
@@ -2428,7 +2471,7 @@ static Flow evaluate_block(Interpreter *interpreter,
             return error;
         }
         if (statement->kind == SOL_IR_STATEMENT_UNREACHABLE) {
-            diagnostic(interpreter, SOL_INTERPRETER_REACHED_UNREACHABLE,
+            sol_interpreter_fail(interpreter, SOL_INTERPRETER_REACHED_UNREACHABLE,
                 statement->span, "execution reached an unreachable statement");
             sol_interpreter_value_free(&last.value);
             cleanup_slice(interpreter, expression->as.block.cleanup);
@@ -2443,7 +2486,7 @@ static Flow evaluate_block(Interpreter *interpreter,
             }
             if (condition.value.kind != SOL_INTERPRETER_VALUE_BOOL) {
                 sol_interpreter_value_free(&condition.value);
-                diagnostic(interpreter, SOL_INTERPRETER_TYPE_INVARIANT,
+                sol_interpreter_fail(interpreter, SOL_INTERPRETER_TYPE_INVARIANT,
                     statement->span, "require condition is not Bool");
                 sol_interpreter_value_free(&last.value);
                 cleanup_slice(interpreter, expression->as.block.cleanup);
@@ -2455,7 +2498,7 @@ static Flow evaluate_block(Interpreter *interpreter,
                 Flow fallback = evaluate(interpreter, statement->expression);
                 if (fallback.kind == FLOW_VALUE) {
                     sol_interpreter_value_free(&fallback.value);
-                    diagnostic(interpreter,
+                    sol_interpreter_fail(interpreter,
                         SOL_INTERPRETER_REQUIRE_FALLBACK_RETURNED,
                         statement->span,
                         "require fallback returned a value instead of terminating");
@@ -2500,7 +2543,7 @@ static Flow evaluate_block(Interpreter *interpreter,
                     if (loop.kind != FLOW_VALUE) break;
                     if (loop.value.kind != SOL_INTERPRETER_VALUE_BOOL) {
                         sol_interpreter_value_free(&loop.value);
-                        diagnostic(interpreter, SOL_INTERPRETER_TYPE_INVARIANT,
+                        sol_interpreter_fail(interpreter, SOL_INTERPRETER_TYPE_INVARIANT,
                             statement->span, "while condition is not Bool");
                         loop = flow_new(FLOW_ERROR);
                         break;
@@ -2541,46 +2584,10 @@ static Flow evaluate_block(Interpreter *interpreter,
             sol_interpreter_value_unit(&last.value);
             continue;
         }
-        Flow value;
-        if (statement->kind == SOL_IR_STATEMENT_ASSIGNMENT
-            && statement->operator_kind != SOL_TOKEN_EQUAL) {
-            const SolIrExpression *target = &ir->expressions[statement->target];
-            const SolIrPlace *place = &ir->places[target->as.place];
-            if (!charge_place_update(interpreter, place, statement->span)) {
-                sol_interpreter_value_free(&last.value);
-                cleanup_slice(interpreter, expression->as.block.cleanup);
-                return flow_new(FLOW_ERROR);
-            }
-            SolInterpreterValue *slot = local_place_slot(interpreter, place, NULL);
-            if (slot == NULL || slot->kind != SOL_INTERPRETER_VALUE_INT64) {
-                diagnostic(interpreter, SOL_INTERPRETER_INTERNAL_INVARIANT,
-                    statement->span, "compound assignment target is unbound");
-                sol_interpreter_value_free(&last.value);
-                cleanup_slice(interpreter, expression->as.block.cleanup);
-                return flow_new(FLOW_ERROR);
-            }
-            int64_t old = slot->as.integer;
-            value = evaluate(interpreter, statement->expression);
-            if (value.kind != FLOW_VALUE) {
-                sol_interpreter_value_free(&last.value);
-                cleanup_slice(interpreter, expression->as.block.cleanup);
-                return value;
-            }
-            int64_t result = 0;
-            if (value.value.kind != SOL_INTERPRETER_VALUE_INT64
-                || !compound_integer(interpreter, statement->operator_kind, old,
-                    value.value.as.integer, statement->span, &result)
-                || !charge_place_update(interpreter, place, statement->span)) {
-                sol_interpreter_value_free(&value.value);
-                sol_interpreter_value_free(&last.value);
-                cleanup_slice(interpreter, expression->as.block.cleanup);
-                return flow_new(FLOW_ERROR);
-            }
-            sol_interpreter_value_free(&value.value);
-            sol_interpreter_value_int64(&value.value, result);
-        } else {
-            value = evaluate(interpreter, statement->expression);
-        }
+        /* An assignment stores its value itself and yields unit. */
+        Flow value = statement->kind == SOL_IR_STATEMENT_ASSIGNMENT
+            ? sol_interpreter_assign(interpreter, statement)
+            : evaluate(interpreter, statement->expression);
         if (value.kind != FLOW_VALUE) {
             sol_interpreter_value_free(&last.value);
             cleanup_slice(interpreter, expression->as.block.cleanup);
@@ -2604,21 +2611,6 @@ static Flow evaluate_block(Interpreter *interpreter,
             sol_interpreter_value_free(&last.value);
             last = flow_new(FLOW_VALUE);
             sol_interpreter_value_unit(&last.value);
-        } else if (statement->kind == SOL_IR_STATEMENT_ASSIGNMENT) {
-            const SolIrExpression *target = &ir->expressions[statement->target];
-            const SolIrPlace *place = &ir->places[target->as.place];
-            if ((statement->operator_kind == SOL_TOKEN_EQUAL
-                    && !charge_place_update(interpreter, place, statement->span))
-                || !update_place(interpreter, place, &value.value,
-                statement->span)) {
-                sol_interpreter_value_free(&value.value);
-                sol_interpreter_value_free(&last.value);
-                cleanup_slice(interpreter, expression->as.block.cleanup);
-                return flow_new(FLOW_ERROR);
-            }
-            sol_interpreter_value_free(&last.value);
-            last = flow_new(FLOW_VALUE);
-            sol_interpreter_value_unit(&last.value);
         } else {
             sol_interpreter_value_free(&last.value);
             last = value;
@@ -2631,7 +2623,7 @@ static Flow evaluate_block(Interpreter *interpreter,
 static Flow evaluate(Interpreter *interpreter, SolIrExpressionId expression_id) {
     const SolIr *ir = interpreter->request->ir;
     if (expression_id >= ir->expression_count) {
-        diagnostic(interpreter, SOL_INTERPRETER_INTERNAL_INVARIANT, (SolSpan){0},
+        sol_interpreter_fail(interpreter, SOL_INTERPRETER_INTERNAL_INVARIANT, (SolSpan){0},
             "expression is out of range");
         return flow_new(FLOW_ERROR);
     }
@@ -2644,7 +2636,7 @@ static Flow evaluate(Interpreter *interpreter, SolIrExpressionId expression_id) 
         uintptr_t used = position < interpreter->stack_base
             ? interpreter->stack_base - position : position - interpreter->stack_base;
         if (used > interpreter->request->stack_bytes) {
-            diagnostic(interpreter, SOL_INTERPRETER_CALL_DEPTH_LIMIT, expression->span,
+            sol_interpreter_fail(interpreter, SOL_INTERPRETER_CALL_DEPTH_LIMIT, expression->span,
                 "call stack budget exceeded");
             return flow_new(FLOW_ERROR);
         }
@@ -2662,7 +2654,7 @@ static Flow evaluate(Interpreter *interpreter, SolIrExpressionId expression_id) 
         case SOL_IR_EXPR_STRING:
             if (strlen(expression->as.string) > interpreter->request->limits.text_bytes
                     - interpreter->result->used.text_bytes) {
-                diagnostic(interpreter, SOL_INTERPRETER_TEXT_LIMIT, expression->span,
+                sol_interpreter_fail(interpreter, SOL_INTERPRETER_TEXT_LIMIT, expression->span,
                     "text byte limit exceeded");
                 return flow_new(FLOW_ERROR);
             }
@@ -2677,6 +2669,9 @@ static Flow evaluate(Interpreter *interpreter, SolIrExpressionId expression_id) 
             return output;
         case SOL_IR_EXPR_PLACE: {
             const SolIrPlace *place = &ir->places[expression->as.place];
+            if (sol_interpreter_place_indexed(ir, place)) {
+                return sol_interpreter_read_indexed(interpreter, expression, place);
+            }
             size_t projection_steps = place->projections.count;
             if (place->root_kind == SOL_IR_PLACE_ROOT_TEMPORARY) {
                 --projection_steps;
@@ -2700,7 +2695,7 @@ static Flow evaluate(Interpreter *interpreter, SolIrExpressionId expression_id) 
                         &output.value, projection);
                     if (slot == NULL || slot->kind == SOL_INTERPRETER_VALUE_INVALID) {
                         sol_interpreter_value_free(&output.value);
-                        diagnostic(interpreter, SOL_INTERPRETER_TYPE_INVARIANT,
+                        sol_interpreter_fail(interpreter, SOL_INTERPRETER_TYPE_INVARIANT,
                             projection->span, "field projection base is invalid");
                         return flow_new(FLOW_ERROR);
                     }
@@ -2725,7 +2720,7 @@ static Flow evaluate(Interpreter *interpreter, SolIrExpressionId expression_id) 
                     copied = true;
                 }
                 if (!copied) {
-                    if (value == NULL) diagnostic(interpreter,
+                    if (value == NULL) sol_interpreter_fail(interpreter,
                         SOL_INTERPRETER_INTERNAL_INVARIANT, place->root_span,
                         "local is not bound in the active frame");
                     return flow_new(FLOW_ERROR);
@@ -2738,7 +2733,7 @@ static Flow evaluate(Interpreter *interpreter, SolIrExpressionId expression_id) 
             if (definition >= ir->definition_count
                 || ir->definitions[definition].kind != SOL_IR_DEFINITION_FUNCTION
                 || ir->definitions[definition].callable >= ir->callable_count) {
-                diagnostic(interpreter, SOL_INTERPRETER_TYPE_INVARIANT,
+                sol_interpreter_fail(interpreter, SOL_INTERPRETER_TYPE_INVARIANT,
                     expression->span, "definition is not an executable function");
                 return flow_new(FLOW_ERROR);
             }
@@ -2747,7 +2742,7 @@ static Flow evaluate(Interpreter *interpreter, SolIrExpressionId expression_id) 
                 || ir->callables[callable].owner != definition
                 || ir->callables[callable].generic_parameters.count != 0
                 || ir->callables[callable].effect_parameters.count != 0) {
-                diagnostic(interpreter, SOL_INTERPRETER_INVALID_IR,
+                sol_interpreter_fail(interpreter, SOL_INTERPRETER_INVALID_IR,
                     expression->span,
                     "generic functions cannot become runtime function values");
                 return flow_new(FLOW_ERROR);
@@ -2768,7 +2763,7 @@ static Flow evaluate(Interpreter *interpreter, SolIrExpressionId expression_id) 
                     == receiver.value.as.capability.definition;
             if (!capability || !new_value(interpreter, expression->span)) {
                 sol_interpreter_value_free(&receiver.value);
-                if (!capability) diagnostic(
+                if (!capability) sol_interpreter_fail(
                     interpreter, SOL_INTERPRETER_TYPE_INVARIANT, expression->span,
                     "bound operation receiver is not a capability");
                 return flow_new(FLOW_ERROR);
@@ -2798,7 +2793,7 @@ static Flow evaluate(Interpreter *interpreter, SolIrExpressionId expression_id) 
                 && operand.value.as.integer != INT64_MIN) {
                 sol_interpreter_value_int64(&output.value, -operand.value.as.integer);
             } else {
-                diagnostic(interpreter, operand.value.kind == SOL_INTERPRETER_VALUE_INT64
+                sol_interpreter_fail(interpreter, operand.value.kind == SOL_INTERPRETER_VALUE_INT64
                     ? SOL_INTERPRETER_INTEGER_OVERFLOW : SOL_INTERPRETER_TYPE_INVARIANT,
                     expression->span, "invalid unary operation");
                 output.kind = FLOW_ERROR;
@@ -2830,7 +2825,7 @@ static Flow evaluate(Interpreter *interpreter, SolIrExpressionId expression_id) 
                 == SOL_IR_DEFINITION_CAPABILITY) {
                 if (count != 1 || fields[0].kind != SOL_INTERPRETER_VALUE_CAPABILITY) {
                     free_values(fields, count);
-                    diagnostic(interpreter, SOL_INTERPRETER_TYPE_INVARIANT,
+                    sol_interpreter_fail(interpreter, SOL_INTERPRETER_TYPE_INVARIANT,
                         expression->span, "capability wrapper source is invalid");
                     return flow_new(FLOW_ERROR);
                 }
@@ -2891,7 +2886,7 @@ static Flow evaluate(Interpreter *interpreter, SolIrExpressionId expression_id) 
             if (condition.kind != FLOW_VALUE) return condition;
             if (condition.value.kind != SOL_INTERPRETER_VALUE_BOOL) {
                 sol_interpreter_value_free(&condition.value);
-                diagnostic(interpreter, SOL_INTERPRETER_TYPE_INVARIANT,
+                sol_interpreter_fail(interpreter, SOL_INTERPRETER_TYPE_INVARIANT,
                     expression->span, "if condition is not Bool");
                 return flow_new(FLOW_ERROR);
             }
@@ -2908,7 +2903,7 @@ static Flow evaluate(Interpreter *interpreter, SolIrExpressionId expression_id) 
                 &scrutinee.value, SOL_IR_NONE, SOL_IR_NONE, false, &selected);
             if (selected) return value;
             sol_interpreter_value_free(&scrutinee.value);
-            diagnostic(interpreter, SOL_INTERPRETER_NO_MATCH, expression->span,
+            sol_interpreter_fail(interpreter, SOL_INTERPRETER_NO_MATCH, expression->span,
                 "match has no runtime arm");
             return flow_new(FLOW_ERROR);
         }
@@ -2918,7 +2913,9 @@ static Flow evaluate(Interpreter *interpreter, SolIrExpressionId expression_id) 
                failure of the call itself, not of evaluating its operands,
                goes to the first arm for its error type that matches it, and
                propagates when there is none. */
+            interpreter->tried_call = &ir->expressions[expression->as.try_expr.call];
             Flow call = evaluate(interpreter, expression->as.try_expr.call);
+            interpreter->tried_call = NULL;
             SolIrArmId success = expression->as.try_expr.success;
             bool selected = false;
             if (call.kind == FLOW_VALUE && success != SOL_IR_NONE) {
@@ -2926,7 +2923,7 @@ static Flow evaluate(Interpreter *interpreter, SolIrExpressionId expression_id) 
                     &call.value, SOL_IR_NONE, success, true, &selected);
                 if (selected) return value;
                 sol_interpreter_value_free(&call.value);
-                diagnostic(interpreter, SOL_INTERPRETER_INVALID_IR, expression->span,
+                sol_interpreter_fail(interpreter, SOL_INTERPRETER_INVALID_IR, expression->span,
                     "the recover arm for the call's result did not take it");
                 return flow_new(FLOW_ERROR);
             }
@@ -2957,7 +2954,7 @@ static Flow evaluate(Interpreter *interpreter, SolIrExpressionId expression_id) 
                     != provider.value.as.capability.definition) {
                 sol_interpreter_value_free(&authority.value);
                 sol_interpreter_value_free(&provider.value);
-                diagnostic(interpreter, SOL_INTERPRETER_TYPE_INVARIANT,
+                sol_interpreter_fail(interpreter, SOL_INTERPRETER_TYPE_INVARIANT,
                     expression->span, "handler authority/provider domains are invalid");
                 return flow_new(FLOW_ERROR);
             }
@@ -2983,7 +2980,7 @@ static Flow evaluate(Interpreter *interpreter, SolIrExpressionId expression_id) 
                 || !clone_runtime(interpreter, expression->span, &output.value,
                     interpreter->frame->contract_result)) {
                 if (interpreter->result->diagnostic.code == SOL_INTERPRETER_OK) {
-                    diagnostic(interpreter, SOL_INTERPRETER_INVALID_IR,
+                    sol_interpreter_fail(interpreter, SOL_INTERPRETER_INVALID_IR,
                         expression->span, "result is unavailable in this contract");
                 }
                 return flow_new(FLOW_ERROR);
@@ -3001,7 +2998,7 @@ static Flow evaluate(Interpreter *interpreter, SolIrExpressionId expression_id) 
                 || !clone_runtime(interpreter, expression->span, &output.value,
                     &interpreter->frame->contract_snapshots[snapshot])) {
                 if (interpreter->result->diagnostic.code == SOL_INTERPRETER_OK) {
-                    diagnostic(interpreter, SOL_INTERPRETER_INVALID_IR,
+                    sol_interpreter_fail(interpreter, SOL_INTERPRETER_INVALID_IR,
                         expression->span, "old snapshot is unavailable in this contract");
                 }
                 return flow_new(FLOW_ERROR);
@@ -3014,19 +3011,23 @@ static Flow evaluate(Interpreter *interpreter, SolIrExpressionId expression_id) 
                 || !clone_runtime(interpreter, expression->span, &output.value,
                     interpreter->frame->contract_self)) {
                 if (interpreter->result->diagnostic.code == SOL_INTERPRETER_OK) {
-                    diagnostic(interpreter, SOL_INTERPRETER_INVALID_IR,
+                    sol_interpreter_fail(interpreter, SOL_INTERPRETER_INVALID_IR,
                         expression->span,
                         "self is unavailable outside a refinement predicate");
                 }
                 return flow_new(FLOW_ERROR);
             }
             return output;
+        case SOL_IR_EXPR_COLLECTION:
+            return sol_interpreter_collection(interpreter, expression);
+        case SOL_IR_EXPR_ITERATION:
+            return sol_interpreter_iteration(interpreter, expression);
         case SOL_IR_EXPR_COMPILE_TIME_HEAD:
-            diagnostic(interpreter, SOL_INTERPRETER_INVALID_IR, expression->span,
+            sol_interpreter_fail(interpreter, SOL_INTERPRETER_INVALID_IR, expression->span,
                 "contract-only or compile-time expression reached an ordinary body");
             return flow_new(FLOW_ERROR);
     }
-    diagnostic(interpreter, SOL_INTERPRETER_INTERNAL_INVARIANT, expression->span,
+    sol_interpreter_fail(interpreter, SOL_INTERPRETER_INTERNAL_INVARIANT, expression->span,
         "unknown expression kind");
     return flow_new(FLOW_ERROR);
 }
@@ -3132,9 +3133,82 @@ static void render_error(const SolIr *ir, const SolInterpreterValue *value,
             render_error(ir, value->as.distinct.value, buffer, capacity, length, depth + 1);
             render_text(buffer, capacity, length, ")");
             return;
+        case SOL_INTERPRETER_VALUE_LIST:
+        case SOL_INTERPRETER_VALUE_MAP: {
+            /* As written in source: `[a, b]`, `[k: v]`, `[]` and `[:]`. */
+            bool map = value->kind == SOL_INTERPRETER_VALUE_MAP;
+            const SolInterpreterCollection *collection = value->as.collection;
+            render_text(buffer, capacity, length, "[");
+            if (map && collection->count == 0) render_text(buffer, capacity, length, ":");
+            for (size_t index = 0; index < collection->count; ++index) {
+                if (index != 0) render_text(buffer, capacity, length, ", ");
+                render_error(ir, &collection->items[map ? 2 * index : index],
+                    buffer, capacity, length, depth + 1);
+                if (!map) continue;
+                render_text(buffer, capacity, length, ": ");
+                render_error(ir, &collection->items[2 * index + 1],
+                    buffer, capacity, length, depth + 1);
+            }
+            render_text(buffer, capacity, length, "]");
+            return;
+        }
         default:
             return;
     }
+}
+
+/* What interpreter_data.c uses of the evaluator. */
+
+Flow sol_interpreter_evaluate(Interpreter *interpreter, SolIrExpressionId expression) {
+    return evaluate(interpreter, expression);
+}
+
+Flow sol_interpreter_flow(FlowKind kind) {
+    return flow_new(kind);
+}
+
+bool sol_interpreter_clone(Interpreter *interpreter, SolSpan span,
+    SolInterpreterValue *destination, const SolInterpreterValue *source) {
+    return clone_runtime(interpreter, span, destination, source);
+}
+
+SolInterpreterValue *sol_interpreter_local(Interpreter *interpreter, SolIrLocalId local) {
+    return lookup_local(interpreter, local, NULL);
+}
+
+SolInterpreterValue *sol_interpreter_place_part(Interpreter *interpreter,
+    SolInterpreterValue *base, const SolIrProjection *projection) {
+    return place_field(interpreter, base, projection);
+}
+
+bool sol_interpreter_update_place(Interpreter *interpreter, const SolIrPlace *place,
+    SolInterpreterValue *value, SolSpan span) {
+    return update_place(interpreter, place, value, span);
+}
+
+bool sol_interpreter_charge_place(Interpreter *interpreter, const SolIrPlace *place,
+    SolSpan span) {
+    return charge_place_update(interpreter, place, span);
+}
+
+bool sol_interpreter_compound_integer(Interpreter *interpreter, SolTokenKind operator_kind,
+    int64_t left, int64_t right, SolSpan span, int64_t *result) {
+    return compound_integer(interpreter, operator_kind, left, right, span, result);
+}
+
+int sol_interpreter_match(Interpreter *interpreter, SolIrPatternId pattern,
+    const SolInterpreterValue *value, const SolInterpreterValue **leaves,
+    size_t *leaf_count, size_t leaf_capacity) {
+    return match_pattern(interpreter, pattern, value, leaves, leaf_count, leaf_capacity, 0);
+}
+
+bool sol_interpreter_bind(Interpreter *interpreter, SolIrLocalId local,
+    const SolInterpreterValue *value, SolSpan span) {
+    return bind_local(interpreter, interpreter->frame, local, value, span);
+}
+
+void sol_interpreter_unbind(Interpreter *interpreter, SolIrSlice cleanup) {
+    cleanup_arm_slice(interpreter, cleanup);
 }
 
 static SolInterpreterLimits default_limits(void) {
@@ -3175,7 +3249,7 @@ static bool sol_interpret_impl(
         bool valid = sol_ir_validate(request->ir, &diagnostics);
         sol_diagnostics_free(&diagnostics);
         if (!valid) {
-            diagnostic(&interpreter, SOL_INTERPRETER_INVALID_IR, (SolSpan){0},
+            sol_interpreter_fail(&interpreter, SOL_INTERPRETER_INVALID_IR, (SolSpan){0},
                 "interpreter input IR failed validation");
             return false;
         }
@@ -3184,7 +3258,7 @@ static bool sol_interpret_impl(
     bool selected_definition = callable == SOL_IR_NONE;
     if (callable == SOL_IR_NONE) {
         if (request->definition >= request->ir->definition_count) {
-            diagnostic(&interpreter, SOL_INTERPRETER_INVALID_REQUEST,
+            sol_interpreter_fail(&interpreter, SOL_INTERPRETER_INVALID_REQUEST,
                 (SolSpan){0}, "request selects no valid callable or definition");
             return false;
         }
@@ -3194,7 +3268,7 @@ static bool sol_interpret_impl(
         || (request->argument_count != 0 && request->arguments == NULL)
         || (request->type_argument_count != 0 && request->type_arguments == NULL)
         || (request->evidence.count != 0 && request->evidence.items == NULL)) {
-        diagnostic(&interpreter, SOL_INTERPRETER_INVALID_REQUEST,
+        sol_interpreter_fail(&interpreter, SOL_INTERPRETER_INVALID_REQUEST,
             (SolSpan){0}, "request argument or callable domain is malformed");
         return false;
     }
@@ -3206,21 +3280,21 @@ static bool sol_interpret_impl(
             ? SOL_IR_DEFINITION_TEST : SOL_IR_DEFINITION_FUNCTION;
         if (definition->kind != expected
             || request->ir->callables[callable].owner != request->definition) {
-            diagnostic(&interpreter, SOL_INTERPRETER_INVALID_REQUEST,
+            sol_interpreter_fail(&interpreter, SOL_INTERPRETER_INVALID_REQUEST,
                 (SolSpan){0}, "definition does not own the requested entry kind");
             return false;
         }
     }
     if ((!request->test_entry && kind != SOL_IR_CALLABLE_FUNCTION)
         || (request->test_entry && kind != SOL_IR_CALLABLE_TEST)) {
-        diagnostic(&interpreter, SOL_INTERPRETER_INVALID_REQUEST,
+        sol_interpreter_fail(&interpreter, SOL_INTERPRETER_INVALID_REQUEST,
             (SolSpan){0}, request->test_entry
                 ? "test request must select a test callable"
                 : "request must select a free-function callable");
         return false;
     }
     if (!allow_scalar_entry && sol_ir_entry_is_owned_i64_scalars(request->ir, callable)) {
-        diagnostic(&interpreter, SOL_INTERPRETER_INVALID_REQUEST,
+        sol_interpreter_fail(&interpreter, SOL_INTERPRETER_INVALID_REQUEST,
             request->ir->callables[callable].span,
             "scalar Wasm entry cannot be interpreted");
         return false;
@@ -3229,7 +3303,7 @@ static bool sol_interpret_impl(
     for (size_t index = 0; index < entry->parameters.count; ++index) {
         SolIrLocalId local = request->ir->roots[entry->parameters.offset + index];
         if (request->ir->locals[local].access == SOL_ACCESS_EXCLUSIVE) {
-            diagnostic(&interpreter, SOL_INTERPRETER_INVALID_REQUEST,
+            sol_interpreter_fail(&interpreter, SOL_INTERPRETER_INVALID_REQUEST,
                 entry->span,
                 "top-level exclusive parameters require a mutable argument ABI");
             return false;
@@ -3241,7 +3315,7 @@ static bool sol_interpret_impl(
         request->ir->callables[callable].span);
     if (flow.kind == FLOW_ERROR) {
         if (result->diagnostic.code == SOL_INTERPRETER_OK) {
-            diagnostic(&interpreter, SOL_INTERPRETER_INTERNAL_INVARIANT,
+            sol_interpreter_fail(&interpreter, SOL_INTERPRETER_INTERNAL_INVARIANT,
                 request->ir->callables[callable].span,
                 "execution failed without a more specific diagnostic");
         }
@@ -3253,7 +3327,7 @@ static bool sol_interpret_impl(
         size_t length = 0;
         render_error(request->ir, &flow.value, rendered, sizeof(rendered) - 1, &length, 0);
         rendered[length] = '\0';
-        diagnostic(&interpreter, SOL_INTERPRETER_UNHANDLED_FAILURE, flow.fail_span,
+        sol_interpreter_fail(&interpreter, SOL_INTERPRETER_UNHANDLED_FAILURE, flow.fail_span,
             "unhandled failure: %s", rendered);
         sol_interpreter_value_free(&flow.value);
         return false;

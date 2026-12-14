@@ -1,0 +1,2 @@
+for_rejected/three_dots.sol:5:18: error[SOL-PARSE-011]: expected an expression; found .
+for_rejected/three_dots.sol:5:20: error[SOL-PARSE-001]: expected a block; found integer

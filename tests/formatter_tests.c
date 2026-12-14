@@ -854,6 +854,118 @@ static void test_trailing_comma_on_unparsed_source_is_untouched(void) {
     sol_formatted_free(&formatted);
 }
 
+/* Lists, maps, indexing, `for` and quantifiers in canonical form. */
+static void test_data_layer_formatting(void) {
+    check_formats_to(
+        "module   data\n"
+        "function f(xs:List<Int64>,m:Map<Text,Int64>,a:Int64,b:Int64)->List<Int64>{\n"
+        "let one=xs [0]\n"
+        "let two=xs[a+1]\n"
+        "let grid=[[a,b],[b,a]]\n"
+        "let cell=grid [0] [1]\n"
+        "let stock=[\"a\":1,\"b\":2]\n"
+        "let none:Map<Text,Int64> =[ : ]\n"
+        "let empty:List<Int64> =[ ]\n"
+        "let many=[\n"
+        "a,\n"
+        "b\n"
+        "]\n"
+        "let entries=[\n"
+        "\"a\":a,\n"
+        "\"b\":b\n"
+        "]\n"
+        "var total=0\n"
+        "for x in[a,b]{total+=x}\n"
+        "for i in a..b{total+=i}\n"
+        "for(k,v)in m{total+=v}\n"
+        "for _ in 0..length(xs)-1{total+=1}\n"
+        "let p=all x in xs{x>0}&&any x in xs{x==1}\n"
+        "let c=count x in xs{x>0}+sum i in 0..length(xs){xs[i]}\n"
+        "return[a,b]\n"
+        "}\n",
+        "module data\n"
+        "function f(xs: List<Int64>, m: Map<Text, Int64>, a: Int64, b: Int64) -> List<Int64> {\n"
+        "    let one = xs[0]\n"
+        "    let two = xs[a + 1]\n"
+        "    let grid = [[a, b], [b, a]]\n"
+        "    let cell = grid[0][1]\n"
+        "    let stock = [\"a\": 1, \"b\": 2]\n"
+        "    let none: Map<Text, Int64> = [:]\n"
+        "    let empty: List<Int64> = []\n"
+        "    let many = [\n"
+        "        a,\n"
+        "        b,\n"
+        "    ]\n"
+        "    let entries = [\n"
+        "        \"a\": a,\n"
+        "        \"b\": b,\n"
+        "    ]\n"
+        "    var total = 0\n"
+        "    for x in [a, b] { total += x }\n"
+        "    for i in a .. b { total += i }\n"
+        "    for (k, v) in m { total += v }\n"
+        "    for _ in 0 .. length(xs) - 1 { total += 1 }\n"
+        "    let p = all x in xs { x > 0 } && any x in xs { x == 1 }\n"
+        "    let c = count x in xs { x > 0 } + sum i in 0 .. length(xs) { xs[i] }\n"
+        "    return [a, b]\n"
+        "}\n");
+    /* An index follows what it indexes, also after a call, a field, or a
+       unary operator; a `[` on a new line stays a list literal. */
+    check_formats_to(
+        "module places\n"
+        "record Item { count: Int64 }\n"
+        "function f(xs: List<Item>, ys: List<Int64>) -> Int64 {\n"
+        "    let first = -ys [0]\n"
+        "    let field = xs [0] . count\n"
+        "    let called = g(ys) [1]\n"
+        "    ys\n"
+        "    [1, 2]\n"
+        "    let ok = all x in ys {\n"
+        "        x > 0\n"
+        "    }\n"
+        "    return first+field\n"
+        "}\n",
+        "module places\n"
+        "record Item { count: Int64 }\n"
+        "function f(xs: List<Item>, ys: List<Int64>) -> Int64 {\n"
+        "    let first = -ys[0]\n"
+        "    let field = xs[0].count\n"
+        "    let called = g(ys)[1]\n"
+        "    ys\n"
+        "    [1, 2]\n"
+        "    let ok = all x in ys {\n"
+        "        x > 0\n"
+        "    }\n"
+        "    return first + field\n"
+        "}\n");
+    /* Canonical text is already formatted. */
+    static const char canonical[] =
+        "module canonical\n"
+        "function f(xs: List<Int64>) -> Int64 {\n"
+        "    var total = 0\n"
+        "    for i in 0 .. length(xs) {\n"
+        "        total += xs[i]\n"
+        "    }\n"
+        "    return total + count x in xs { x > 0 }\n"
+        "}\n";
+    check_formats_to(canonical, canonical);
+    /* A map quantifier's `(key, value)` header formats stably. Its spacing
+       after the quantifier word is not pinned here (see the report on
+       `all (k, v)` versus `all(k, v)`). */
+    SolFormatted formatted;
+    SolDiagnostics diagnostics;
+    sol_formatted_init(&formatted);
+    sol_diagnostics_init(&diagnostics);
+    CHECK(format_text(
+        "module pairs\nfunction f(m: Map<Text, Int64>) -> Bool "
+        "{ return all (k, v) in m { v > 0 } || count (k, _) in m { true } > 1 }\n",
+        &formatted, &diagnostics));
+    CHECK(!sol_diagnostics_has_errors(&diagnostics));
+    if (formatted.text != NULL) check_second_pass(&formatted);
+    sol_diagnostics_free(&diagnostics);
+    sol_formatted_free(&formatted);
+}
+
 int main(void) {
     test_golden_formatting();
     test_comments_and_preserved_bytes();
@@ -878,6 +990,7 @@ int main(void) {
     test_trailing_comma_precedes_comments();
     test_trailing_comma_on_unparsed_source_is_untouched();
     test_guard_and_typed_arm_formatting();
+    test_data_layer_formatting();
 
     if (failures != 0) {
         fprintf(stderr, "%d formatter test(s) failed\n", failures);

@@ -230,6 +230,8 @@ static void test_source_identity_boundaries(void) {
     CHECK(rmdir(directory) == 0);
 }
 
+static bool load_prelude_only(SolPackage *package);
+
 static void test_type_declaration_relocation(void) {
     char directory[] = "/tmp/sol-package-types-XXXXXX";
     CHECK(mkdtemp(directory) != NULL);
@@ -278,8 +280,16 @@ static void test_type_declaration_relocation(void) {
     size_t loops = 0;
     size_t whiles = 0;
     size_t exits = 0;
-    for (size_t index = 0; index < package.syntax.statement_count; ++index) {
+    /* The files' statements precede the appended prelude's; count only theirs. */
+    SolPackage prelude;
+    sol_package_init(&prelude);
+    CHECK(load_prelude_only(&prelude));
+    CHECK(prelude.syntax.statement_count < package.syntax.statement_count);
+    size_t own_statements = package.syntax.statement_count - prelude.syntax.statement_count;
+    sol_package_free(&prelude);
+    for (size_t index = 0; index < own_statements; ++index) {
         const SolStatement *statement = &package.syntax.statements[index];
+        CHECK(statement->span.end <= package.files[1].aggregate_end);
         if (statement->kind == SOL_STATEMENT_VAR
             && statement->as.let_statement.type_id != SOL_AST_NONE) {
             ++typed_vars;
@@ -344,6 +354,80 @@ static void test_type_declaration_relocation(void) {
     CHECK(rmdir(directory) == 0);
 }
 
+typedef struct {
+    size_t expressions;
+    size_t arguments;
+    size_t statements;
+    size_t types;
+    size_t type_arguments;
+    size_t match_arms;
+    size_t patterns;
+    size_t pattern_bindings;
+    size_t effects;
+    size_t contract_clauses;
+    size_t contract_conditions;
+} ArenaCounts;
+
+static ArenaCounts arena_counts(const SolSyntaxTree *tree) {
+    return (ArenaCounts){
+        .expressions = tree->expression_count,
+        .arguments = tree->argument_count,
+        .statements = tree->statement_count,
+        .types = tree->type_count,
+        .type_arguments = tree->type_argument_count,
+        .match_arms = tree->match_arm_count,
+        .patterns = tree->pattern_count,
+        .pattern_bindings = tree->pattern_binding_count,
+        .effects = tree->effect_count,
+        .contract_clauses = tree->contract_clause_count,
+        .contract_conditions = tree->contract_condition_count,
+    };
+}
+
+static ArenaCounts arena_counts_combine(ArenaCounts left, ArenaCounts right, bool add) {
+#define SOL_COMBINE(field) \
+    left.field = add ? left.field + right.field : left.field - right.field
+    SOL_COMBINE(expressions);
+    SOL_COMBINE(arguments);
+    SOL_COMBINE(statements);
+    SOL_COMBINE(types);
+    SOL_COMBINE(type_arguments);
+    SOL_COMBINE(match_arms);
+    SOL_COMBINE(patterns);
+    SOL_COMBINE(pattern_bindings);
+    SOL_COMBINE(effects);
+    SOL_COMBINE(contract_clauses);
+    SOL_COMBINE(contract_conditions);
+#undef SOL_COMBINE
+    return left;
+}
+
+static ArenaCounts arena_counts_plus(ArenaCounts left, ArenaCounts right) {
+    return arena_counts_combine(left, right, true);
+}
+
+static ArenaCounts arena_counts_minus(ArenaCounts left, ArenaCounts right) {
+    return arena_counts_combine(left, right, false);
+}
+
+/* Loads a package of one empty module: its syntax is the prelude's alone. */
+static bool load_prelude_only(SolPackage *package) {
+    char directory[] = "/tmp/sol-package-prelude-XXXXXX";
+    if (mkdtemp(directory) == NULL) return false;
+    char path[sizeof(directory) + 8];
+    snprintf(path, sizeof(path), "%s/m.sol", directory);
+    SolDiagnostics diagnostics;
+    sol_diagnostics_init(&diagnostics);
+    char error[256];
+    bool loaded = write_text_file(path, "module m\n")
+        && sol_package_load(package, directory, &diagnostics, error, sizeof(error))
+        && !sol_diagnostics_has_errors(&diagnostics);
+    sol_diagnostics_free(&diagnostics);
+    (void)unlink(path);
+    (void)rmdir(directory);
+    return loaded;
+}
+
 static void test_composite_relocation(void) {
     SolPackage package;
     SolPackage seed;
@@ -382,11 +466,25 @@ static void test_composite_relocation(void) {
     CHECK(package.files[1].aggregate_start != 0);
     CHECK(sol_syntax_contracts_validate(&package.source, &package.syntax));
 
+    /* The loader appends the standard prelude after a package's own files,
+       so the seed is the first file followed by the prelude, and a package
+       of one empty module is the prelude alone. The second file's entries
+       follow the first file's and precede the prelude's. */
+    SolPackage prelude;
+    sol_package_init(&prelude);
+    CHECK(load_prelude_only(&prelude));
+    CHECK(prelude.syntax.item_count == prelude.syntax.prelude_item_count);
+    ArenaCounts first = arena_counts_minus(
+        arena_counts(&seed.syntax), arena_counts(&prelude.syntax));
+    ArenaCounts through = arena_counts_plus(first, arena_counts_minus(
+        arena_counts(&package.syntax), arena_counts(&seed.syntax)));
+    sol_package_free(&prelude);
+
     bool kinds[SOL_EXPR_TYPE_APPLICATION + 1] = {false};
     size_t second_file_expressions = 0;
-    CHECK(package.syntax.expression_count > seed.syntax.expression_count);
-    for (size_t index = seed.syntax.expression_count;
-        index < package.syntax.expression_count; ++index) {
+    CHECK(through.expressions > first.expressions);
+    for (size_t index = first.expressions;
+        index < through.expressions; ++index) {
         const SolExpr *expression = &package.syntax.expressions[index];
         CHECK(expression->span.start >= package.files[1].aggregate_start);
         CHECK(expression->span.end <= package.files[1].aggregate_end);
@@ -413,7 +511,7 @@ static void test_composite_relocation(void) {
             children[0] = expression->as.field.base;
         } else if (expression->kind == SOL_EXPR_TUPLE) {
             CHECK(expression->as.tuple.first_element != SOL_AST_NONE
-                && expression->as.tuple.first_element >= seed.syntax.argument_count);
+                && expression->as.tuple.first_element >= first.arguments);
         } else if (expression->kind == SOL_EXPR_RECORD) {
             children[0] = expression->as.record.type;
             CHECK(expression->as.record.first_field != SOL_AST_NONE
@@ -445,7 +543,7 @@ static void test_composite_relocation(void) {
             if (children[child] == SOL_AST_NONE) continue;
             CHECK(children[child] < package.syntax.expression_count);
             if (children[child] < package.syntax.expression_count) {
-                CHECK(children[child] >= seed.syntax.expression_count);
+                CHECK(children[child] >= first.expressions);
             }
         }
         ++second_file_expressions;
@@ -466,26 +564,26 @@ static void test_composite_relocation(void) {
     CHECK(kinds[SOL_EXPR_RESULT]);
     CHECK(kinds[SOL_EXPR_OLD]);
 
-    CHECK(package.syntax.argument_count > seed.syntax.argument_count);
-    for (size_t index = seed.syntax.argument_count;
-        index < package.syntax.argument_count; ++index) {
+    CHECK(through.arguments > first.arguments);
+    for (size_t index = first.arguments;
+        index < through.arguments; ++index) {
         const SolArgument *argument = &package.syntax.arguments[index];
-        CHECK(argument->value >= seed.syntax.expression_count);
-        CHECK(argument->next == SOL_AST_NONE || argument->next >= seed.syntax.argument_count);
+        CHECK(argument->value >= first.expressions);
+        CHECK(argument->next == SOL_AST_NONE || argument->next >= first.arguments);
     }
-    CHECK(package.syntax.statement_count > seed.syntax.statement_count);
+    CHECK(through.statements > first.statements);
     size_t relocated_panics = 0;
     size_t relocated_unreachable = 0;
     size_t relocated_requires = 0;
-    for (size_t index = seed.syntax.statement_count;
-        index < package.syntax.statement_count; ++index) {
+    for (size_t index = first.statements;
+        index < through.statements; ++index) {
         const SolStatement *statement = &package.syntax.statements[index];
         CHECK(statement->span.start >= package.files[1].aggregate_start);
         CHECK(statement->span.end <= package.files[1].aggregate_end);
-        CHECK(statement->next == SOL_AST_NONE || statement->next >= seed.syntax.statement_count);
+        CHECK(statement->next == SOL_AST_NONE || statement->next >= first.statements);
         if (statement->kind == SOL_STATEMENT_PANIC) {
             ++relocated_panics;
-            CHECK(statement->as.panic_statement.message >= seed.syntax.expression_count);
+            CHECK(statement->as.panic_statement.message >= first.expressions);
             CHECK(statement->as.panic_statement.message < package.syntax.expression_count);
         } else if (statement->kind == SOL_STATEMENT_UNREACHABLE) {
             ++relocated_unreachable;
@@ -493,9 +591,9 @@ static void test_composite_relocation(void) {
         } else if (statement->kind == SOL_STATEMENT_REQUIRE) {
             ++relocated_requires;
             CHECK(statement->as.require_statement.condition
-                >= seed.syntax.expression_count);
+                >= first.expressions);
             CHECK(statement->as.require_statement.fallback_block
-                >= seed.syntax.expression_count);
+                >= first.expressions);
             CHECK(statement->as.require_statement.fallback_block
                 < package.syntax.expression_count);
             if (statement->as.require_statement.fallback_block
@@ -509,44 +607,44 @@ static void test_composite_relocation(void) {
     CHECK(relocated_panics == 2);
     CHECK(relocated_unreachable == 1);
     CHECK(relocated_requires == 1);
-    CHECK(package.syntax.type_argument_count > seed.syntax.type_argument_count);
-    for (size_t index = seed.syntax.type_argument_count;
-        index < package.syntax.type_argument_count; ++index) {
+    CHECK(through.type_arguments > first.type_arguments);
+    for (size_t index = first.type_arguments;
+        index < through.type_arguments; ++index) {
         const SolTypeArgument *argument = &package.syntax.type_arguments[index];
-        CHECK(argument->type >= seed.syntax.type_count);
+        CHECK(argument->type >= first.types);
         CHECK(argument->next == SOL_AST_NONE
-            || argument->next >= seed.syntax.type_argument_count);
+            || argument->next >= first.type_arguments);
     }
     bool relocated_tuple_type = false;
-    for (size_t index = seed.syntax.type_count; index < package.syntax.type_count; ++index) {
+    for (size_t index = first.types; index < through.types; ++index) {
         const SolSyntaxType *type = &package.syntax.types[index];
         if (type->kind != SOL_SYNTAX_TYPE_TUPLE) continue;
         relocated_tuple_type = true;
-        CHECK(type->first_argument >= seed.syntax.type_argument_count);
+        CHECK(type->first_argument >= first.type_arguments);
         CHECK(type->span.start >= package.files[1].aggregate_start);
     }
     CHECK(relocated_tuple_type);
-    CHECK(package.syntax.match_arm_count > seed.syntax.match_arm_count);
-    for (size_t index = seed.syntax.match_arm_count;
-        index < package.syntax.match_arm_count; ++index) {
+    CHECK(through.match_arms > first.match_arms);
+    for (size_t index = first.match_arms;
+        index < through.match_arms; ++index) {
         const SolMatchArm *arm = &package.syntax.match_arms[index];
         CHECK(arm->span.start >= package.files[1].aggregate_start);
-        CHECK(arm->pattern >= seed.syntax.pattern_count);
-        CHECK(arm->guard == SOL_AST_NONE || arm->guard >= seed.syntax.expression_count);
-        CHECK(arm->value >= seed.syntax.expression_count);
-        CHECK(arm->next == SOL_AST_NONE || arm->next >= seed.syntax.match_arm_count);
+        CHECK(arm->pattern >= first.patterns);
+        CHECK(arm->guard == SOL_AST_NONE || arm->guard >= first.expressions);
+        CHECK(arm->value >= first.expressions);
+        CHECK(arm->next == SOL_AST_NONE || arm->next >= first.match_arms);
     }
-    CHECK(package.syntax.pattern_count > seed.syntax.pattern_count);
+    CHECK(through.patterns > first.patterns);
     size_t relocated_typed_patterns = 0;
-    for (size_t index = seed.syntax.pattern_count;
-        index < package.syntax.pattern_count; ++index) {
+    for (size_t index = first.patterns;
+        index < through.patterns; ++index) {
         const SolPattern *pattern = &package.syntax.patterns[index];
         CHECK(pattern->span.start >= package.files[1].aggregate_start);
         CHECK(pattern->first_binding == SOL_AST_NONE
-            || pattern->first_binding >= seed.syntax.pattern_binding_count);
+            || pattern->first_binding >= first.pattern_bindings);
         if (pattern->has_type) {
             ++relocated_typed_patterns;
-            CHECK(pattern->type_id >= seed.syntax.type_count);
+            CHECK(pattern->type_id >= first.types);
             CHECK(pattern->type_id < package.syntax.type_count);
             CHECK(span_text_equal(&package.source, pattern->span, "other: Choice"));
         }
@@ -555,52 +653,52 @@ static void test_composite_relocation(void) {
     /* The second file's fails clause: a guard, then an error pattern. */
     size_t relocated_guards = 0;
     size_t relocated_pattern_lines = 0;
-    for (size_t index = seed.syntax.contract_condition_count;
-        index < package.syntax.contract_condition_count; ++index) {
+    for (size_t index = first.contract_conditions;
+        index < through.contract_conditions; ++index) {
         const SolContractCondition *condition = &package.syntax.contract_conditions[index];
         CHECK(condition->span.start >= package.files[1].aggregate_start);
-        CHECK(condition->owner_clause >= seed.syntax.contract_clause_count);
+        CHECK(condition->owner_clause >= first.contract_clauses);
         if (condition->error != SOL_AST_NONE) {
             ++relocated_guards;
-            CHECK(condition->error >= seed.syntax.expression_count);
-            CHECK(condition->expression >= seed.syntax.expression_count);
+            CHECK(condition->error >= first.expressions);
+            CHECK(condition->expression >= first.expressions);
             CHECK(condition->pattern == SOL_AST_NONE);
         } else if (condition->pattern != SOL_AST_NONE) {
             ++relocated_pattern_lines;
-            CHECK(condition->pattern >= seed.syntax.pattern_count);
+            CHECK(condition->pattern >= first.patterns);
             CHECK(condition->expression == SOL_AST_NONE);
         }
     }
     CHECK(relocated_guards == 1);
     CHECK(relocated_pattern_lines == 1);
-    CHECK(package.syntax.pattern_binding_count > seed.syntax.pattern_binding_count);
+    CHECK(through.pattern_bindings > first.pattern_bindings);
     bool relocated_record_pattern_field = false;
-    for (size_t index = seed.syntax.pattern_binding_count;
-        index < package.syntax.pattern_binding_count; ++index) {
+    for (size_t index = first.pattern_bindings;
+        index < through.pattern_bindings; ++index) {
         const SolPatternBinding *child = &package.syntax.pattern_bindings[index];
-        CHECK(child->pattern >= seed.syntax.pattern_count);
+        CHECK(child->pattern >= first.patterns);
         CHECK(child->next == SOL_AST_NONE
-            || child->next >= seed.syntax.pattern_binding_count);
+            || child->next >= first.pattern_bindings);
         if (child->field.start != child->field.end) {
             relocated_record_pattern_field = true;
             CHECK(child->field.start >= package.files[1].aggregate_start);
         }
     }
     CHECK(relocated_record_pattern_field);
-    CHECK(package.syntax.effect_count > seed.syntax.effect_count);
-    for (size_t index = seed.syntax.effect_count;
-        index < package.syntax.effect_count; ++index) {
+    CHECK(through.effects > first.effects);
+    for (size_t index = first.effects;
+        index < through.effects; ++index) {
         const SolEffect *effect = &package.syntax.effects[index];
         CHECK(effect->span.start >= package.files[1].aggregate_start);
-        CHECK(effect->next == SOL_AST_NONE || effect->next >= seed.syntax.effect_count);
+        CHECK(effect->next == SOL_AST_NONE || effect->next >= first.effects);
     }
-    CHECK(package.syntax.contract_condition_count > seed.syntax.contract_condition_count);
-    for (size_t index = seed.syntax.contract_condition_count;
-        index < package.syntax.contract_condition_count; ++index) {
+    CHECK(through.contract_conditions > first.contract_conditions);
+    for (size_t index = first.contract_conditions;
+        index < through.contract_conditions; ++index) {
         const SolContractCondition *condition = &package.syntax.contract_conditions[index];
         CHECK(condition->span.start >= package.files[1].aggregate_start);
-        CHECK(condition->expression >= seed.syntax.expression_count);
-        CHECK(condition->owner_clause >= seed.syntax.contract_clause_count);
+        CHECK(condition->expression >= first.expressions);
+        CHECK(condition->owner_clause >= first.contract_clauses);
     }
 
     CHECK(package.files[0].item_count != 0);

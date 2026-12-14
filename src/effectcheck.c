@@ -778,7 +778,8 @@ static SolEffectCall sol_effect_resolve_call(
         checker->malformed = true;
         return result;
     }
-    SolResolution resolution = checker->hir->resolutions[callee_id];
+    SolResolution resolution = sol_type_path_resolution(
+        checker->hir, checker->types, callee_id);
     SolType callee_type = checker->types->expressions[callee_id];
     if (callee_type.kind == SOL_TYPE_FUNCTION
         && callee_type.definition < checker->syntax->item_count
@@ -1395,6 +1396,52 @@ static void sol_effect_panic(SolEffectChecker *checker, const SolStatement *stat
     }
 }
 
+static bool sol_effect_span_within(SolSpan inner, SolSpan outer) {
+    return inner.start >= outer.start && inner.end <= outer.end;
+}
+
+/*
+ * Whether the expression is written inside code that is already checked for
+ * purity as a whole: a match or recover guard, a contract or refinement
+ * predicate, the error of a `fails` line, or the body of another quantifier.
+ */
+static bool sol_effect_span_checked_pure(const SolSyntaxTree *syntax, SolExprId expression) {
+    SolSpan span = syntax->expressions[expression].span;
+    for (size_t arm = 0; arm < syntax->match_arm_count; ++arm) {
+        SolExprId guard = syntax->match_arms[arm].guard;
+        if (guard < syntax->expression_count
+            && sol_effect_span_within(span, syntax->expressions[guard].span)) return true;
+    }
+    for (size_t index = 0; index < syntax->contract_condition_count; ++index) {
+        SolExprId parts[2] = {
+            syntax->contract_conditions[index].expression,
+            syntax->contract_conditions[index].error,
+        };
+        for (size_t part = 0; part < 2; ++part) {
+            if (parts[part] < syntax->expression_count && sol_effect_span_within(
+                    span, syntax->expressions[parts[part]].span)) return true;
+        }
+    }
+    for (size_t index = 0; index < syntax->expression_count; ++index) {
+        const SolExpr *outer = &syntax->expressions[index];
+        if (index != expression && outer->kind == SOL_EXPR_ITERATION
+            && outer->as.iteration.kind != SOL_ITERATION_FOR
+            && outer->as.iteration.body < syntax->expression_count
+            && sol_effect_span_within(span,
+                syntax->expressions[outer->as.iteration.body].span)) return true;
+    }
+    for (size_t index = 0; index < syntax->statement_count; ++index) {
+        const SolStatement *loop = &syntax->statements[index];
+        if (loop->kind != SOL_STATEMENT_LOOP && loop->kind != SOL_STATEMENT_WHILE) continue;
+        /* Loop invariants and measures are predicates too. */
+        if (loop->as.loop_statement.decreases < syntax->expression_count
+            && sol_effect_span_within(span,
+                syntax->expressions[loop->as.loop_statement.decreases].span)) return true;
+        if (sol_effect_span_within(span, loop->as.loop_statement.invariant_span)) return true;
+    }
+    return false;
+}
+
 static void sol_effect_arguments(SolEffectChecker *checker, SolArgumentId argument_id) {
     size_t traversed = 0;
     while (argument_id != SOL_AST_NONE) {
@@ -1577,6 +1624,16 @@ static void sol_effect_expression(SolEffectChecker *checker, SolExprId expressio
             --checker->handled_count;
             break;
         }
+        case SOL_EXPR_COLLECTION:
+            sol_effect_arguments(checker, expression->as.collection.first_element);
+            break;
+        case SOL_EXPR_ITERATION:
+            sol_effect_expression(checker, expression->as.iteration.source);
+            if (expression->as.iteration.range_end != SOL_AST_NONE) {
+                sol_effect_expression(checker, expression->as.iteration.range_end);
+            }
+            sol_effect_expression(checker, expression->as.iteration.body);
+            break;
         case SOL_EXPR_RESULT:
         case SOL_EXPR_OLD:
             checker->malformed = true;
@@ -1660,7 +1717,7 @@ static bool sol_effect_validate_expression_arena(SolEffectChecker *checker) {
     }
     for (size_t index = 0; index < syntax->statement_count; ++index) {
         const SolStatement *statement = &syntax->statements[index];
-        if ((int)statement->kind < 0 || statement->kind > SOL_STATEMENT_FAIL
+        if ((int)statement->kind < 0 || statement->kind > SOL_STATEMENT_FOR
             || !sol_effect_span_valid(source, statement->span)
             || ((statement->kind == SOL_STATEMENT_LET
                     || statement->kind == SOL_STATEMENT_VAR)
@@ -1744,9 +1801,13 @@ static bool sol_effect_validate_expression_arena(SolEffectChecker *checker) {
     for (size_t index = 0; index < syntax->expression_count; ++index) {
         const SolExpr *expression = &syntax->expressions[index];
         bool valid = (int)expression->kind >= 0
-            && expression->kind <= SOL_EXPR_TYPE_APPLICATION
+            && expression->kind <= SOL_EXPR_ITERATION
             && sol_effect_span_valid(source, expression->span);
         switch (expression->kind) {
+            case SOL_EXPR_COLLECTION:
+            case SOL_EXPR_ITERATION:
+                valid = valid && sol_syntax_data_expression_valid(syntax, expression);
+                break;
             case SOL_EXPR_PATH:
                 valid = valid && sol_effect_span_valid(source, expression->as.name);
                 break;
@@ -2473,6 +2534,31 @@ static bool sol_effect_build_expression_owners(SolEffectChecker *checker) {
                         states,
                         stack,
                         &stack_count
+                    );
+                    break;
+                case SOL_EXPR_COLLECTION:
+                    valid = sol_effect_schedule_argument_expressions(
+                        checker,
+                        owner,
+                        expression_id,
+                        expression->as.collection.first_element,
+                        states,
+                        argument_owners,
+                        stack,
+                        &stack_count
+                    );
+                    break;
+                case SOL_EXPR_ITERATION:
+                    valid = sol_effect_schedule_owned_expression(
+                        checker, owner, expression->as.iteration.source,
+                        states, stack, &stack_count
+                    ) && (expression->as.iteration.range_end == SOL_AST_NONE
+                        || sol_effect_schedule_owned_expression(
+                            checker, owner, expression->as.iteration.range_end,
+                            states, stack, &stack_count
+                        )) && sol_effect_schedule_owned_expression(
+                        checker, owner, expression->as.iteration.body,
+                        states, stack, &stack_count
                     );
                     break;
                 default:
@@ -4967,6 +5053,19 @@ bool sol_effect_check(
                 if (syntax->match_arms[arm].guard != SOL_AST_NONE
                     && !sol_contract_validate_guard(source, syntax, hir, types,
                         effects, syntax->match_arms[arm].guard, diagnostics)) {
+                    checker.malformed = diagnostics->allocation_failed;
+                    break;
+                }
+            }
+            /* The body of a quantifier is as pure as a guard. One written in
+               a guard, a contract or another quantifier is checked with it. */
+            for (size_t index = 0; index < syntax->expression_count; ++index) {
+                const SolExpr *quantifier = &syntax->expressions[index];
+                if (quantifier->kind != SOL_EXPR_ITERATION
+                    || quantifier->as.iteration.kind == SOL_ITERATION_FOR
+                    || sol_effect_span_checked_pure(syntax, index)) continue;
+                if (!sol_contract_validate_guard(source, syntax, hir, types, effects,
+                        quantifier->as.iteration.body, diagnostics)) {
                     checker.malformed = diagnostics->allocation_failed;
                     break;
                 }

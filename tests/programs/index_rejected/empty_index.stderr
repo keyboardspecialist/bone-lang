@@ -1,0 +1,2 @@
+index_rejected/empty_index.sol:6:15: error[SOL-PARSE-011]: expected an expression; found ]
+index_rejected/empty_index.sol:7:1: error[SOL-PARSE-001]: expected ']' after the index; found }

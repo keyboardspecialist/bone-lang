@@ -1,0 +1,54 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "all_fit",
+      "i64": [0, 20],
+      "status": 0,
+      "stdout": "2200\n",
+      "stderr": ""
+    },
+    {
+      "name": "some_rejected",
+      "i64": [0, 40],
+      "status": 0,
+      "stdout": "2201\n",
+      "stderr": ""
+    },
+    {
+      "name": "all_rejected",
+      "i64": [0, -1],
+      "status": 0,
+      "stdout": "1003\n",
+      "stderr": ""
+    },
+    {
+      "name": "assign_fits",
+      "i64": [1, 10],
+      "status": 0,
+      "stdout": "110\n",
+      "stderr": ""
+    },
+    {
+      "name": "assign_is_a_defect",
+      "i64": [1, 11],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-REFINEMENT-VIOLATION] list_refined_elements/main.sol:11:36: refined type predicate was not satisfied\n"
+    },
+    {
+      "name": "literal_fits",
+      "i64": [2, 100],
+      "status": 0,
+      "stdout": "200\n",
+      "stderr": ""
+    },
+    {
+      "name": "literal_is_a_defect",
+      "i64": [2, -1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-REFINEMENT-VIOLATION] list_refined_elements/main.sol:11:36: refined type predicate was not satisfied\n"
+    }
+  ]
+}

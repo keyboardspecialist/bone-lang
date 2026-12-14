@@ -1,0 +1,166 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "read_first",
+      "i64": [0, 0],
+      "status": 0,
+      "stdout": "10\n",
+      "stderr": ""
+    },
+    {
+      "name": "read_last",
+      "i64": [0, 2],
+      "status": 0,
+      "stdout": "30\n",
+      "stderr": ""
+    },
+    {
+      "name": "read_one_past_the_end",
+      "i64": [0, 3],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-INDEX-OUT-OF-RANGE] index_out_of_range/main.sol:14:28: index 3 is out of range for a list of length 3\n"
+    },
+    {
+      "name": "read_negative",
+      "i64": [0, -1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-INDEX-OUT-OF-RANGE] index_out_of_range/main.sol:14:28: index -1 is out of range for a list of length 3\n"
+    },
+    {
+      "name": "read_largest_index",
+      "i64": [0, 9223372036854775807],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-INDEX-OUT-OF-RANGE] index_out_of_range/main.sol:14:28: index 9223372036854775807 is out of range for a list of length 3\n"
+    },
+    {
+      "name": "read_least_index",
+      "i64": [0, -9223372036854775808],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-INDEX-OUT-OF-RANGE] index_out_of_range/main.sol:14:28: index -9223372036854775808 is out of range for a list of length 3\n"
+    },
+    {
+      "name": "read_empty",
+      "i64": [1, 0],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-INDEX-OUT-OF-RANGE] index_out_of_range/main.sol:15:28: index 0 is out of range for a list of length 0\n"
+    },
+    {
+      "name": "read_empty_negative",
+      "i64": [1, -1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-INDEX-OUT-OF-RANGE] index_out_of_range/main.sol:15:28: index -1 is out of range for a list of length 0\n"
+    },
+    {
+      "name": "write_last",
+      "i64": [2, 2],
+      "status": 0,
+      "stdout": "129\n",
+      "stderr": ""
+    },
+    {
+      "name": "write_past_the_end",
+      "i64": [2, 3],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-INDEX-OUT-OF-RANGE] index_out_of_range/main.sol:17:9: index 3 is out of range for a list of length 3\n"
+    },
+    {
+      "name": "write_negative",
+      "i64": [2, -1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-INDEX-OUT-OF-RANGE] index_out_of_range/main.sol:17:9: index -1 is out of range for a list of length 3\n"
+    },
+    {
+      "name": "write_largest_index",
+      "i64": [2, 9223372036854775807],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-INDEX-OUT-OF-RANGE] index_out_of_range/main.sol:17:9: index 9223372036854775807 is out of range for a list of length 3\n"
+    },
+    {
+      "name": "compound_first",
+      "i64": [3, 0],
+      "status": 0,
+      "stdout": "61\n",
+      "stderr": ""
+    },
+    {
+      "name": "compound_past_the_end",
+      "i64": [3, 3],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-INDEX-OUT-OF-RANGE] index_out_of_range/main.sol:21:9: index 3 is out of range for a list of length 3\n"
+    },
+    {
+      "name": "compound_least_index",
+      "i64": [3, -9223372036854775808],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-INDEX-OUT-OF-RANGE] index_out_of_range/main.sol:21:9: index -9223372036854775808 is out of range for a list of length 3\n"
+    },
+    {
+      "name": "inner_read",
+      "i64": [4, 0],
+      "status": 0,
+      "stdout": "3\n",
+      "stderr": ""
+    },
+    {
+      "name": "inner_read_past_the_end",
+      "i64": [4, 1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-INDEX-OUT-OF-RANGE] index_out_of_range/main.sol:24:28: index 1 is out of range for a list of length 1\n"
+    },
+    {
+      "name": "outer_write_past_the_end",
+      "i64": [5, 2],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-INDEX-OUT-OF-RANGE] index_out_of_range/main.sol:26:9: index 2 is out of range for a list of length 2\n"
+    },
+    {
+      "name": "outer_write_negative",
+      "i64": [5, -2],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-INDEX-OUT-OF-RANGE] index_out_of_range/main.sol:26:9: index -2 is out of range for a list of length 2\n"
+    },
+    {
+      "name": "field_compound",
+      "i64": [6, 0],
+      "status": 0,
+      "stdout": "6\n",
+      "stderr": ""
+    },
+    {
+      "name": "field_compound_past_the_end",
+      "i64": [6, 1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-INDEX-OUT-OF-RANGE] index_out_of_range/main.sol:30:9: index 1 is out of range for a list of length 1\n"
+    },
+    {
+      "name": "nested_read_outer_fails",
+      "i64": [7, 2],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-INDEX-OUT-OF-RANGE] index_out_of_range/main.sol:34:12: index 2 is out of range for a list of length 2\n"
+    },
+    {
+      "name": "nested_read_inner_fails",
+      "i64": [7, 1],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-INDEX-OUT-OF-RANGE] index_out_of_range/main.sol:34:12: index 1 is out of range for a list of length 1\n"
+    }
+  ]
+}

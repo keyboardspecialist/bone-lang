@@ -1,0 +1,8 @@
+shared [9,2][1,2,3] a [1,2]
+assigned [9,7][9,2]
+swapped [-5,2][9,7] temporary [9,7]
+grid [100,2,6][3,4,5] row0 [1,2] snapshot [1,2][3,4] other [100,2][300,4,5]
+self [1,2][2,1,2][1,2][77,1,2]
+board [8,0][0,9][7] saved [0,0][0,0] cells [0,0][0,9]
+boards [10] [1,20] second base [1] base
+cube [1,20][3] [1,2][30] layer [1,2][3] line [1,2]

@@ -1,0 +1,9 @@
+length: 0 6 3 2 2 1
+get list: some none none some some
+get map: some none some some
+red is warm
+third is 7
+remove/keys: 1 2 2 1 0
+int keys: 312
+to_text: 0 -42 9223372036854775807 -9223372036854775808
+to_int: some some none none none some none
