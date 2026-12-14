@@ -2380,18 +2380,22 @@ static SolExprId sol_parser_inout_expression(SolParser *parser) {
     return operand;
 }
 
-/* `try call` and `try call recover { arms }`. `try` covers exactly the one
-   call it is written before. */
+/* `try call` and `try call recover { arms }`, or the same with a record
+   update `base with { ... }` for the call. `try` covers exactly the one
+   operation it is written before, the outermost of its operand: in `try
+   load(id) with { ... }` that is the update, not the call to `load`. */
 static SolExprId sol_parser_try_expression(SolParser *parser) {
     SolToken try_token = sol_parser_advance(parser);
     SolExprId call = sol_parser_kind(parser) == SOL_TOKEN_INOUT
         ? sol_parser_inout_expression(parser)
         : sol_parser_postfix_expression(parser);
-    if (call == SOL_AST_NONE || parser->tree->expressions[call].kind != SOL_EXPR_CALL) {
+    if (call == SOL_AST_NONE || (parser->tree->expressions[call].kind != SOL_EXPR_CALL
+            && parser->tree->expressions[call].kind != SOL_EXPR_RECORD_UPDATE)) {
         if (call == SOL_AST_NONE
             || parser->tree->expressions[call].kind != SOL_EXPR_ERROR) {
             sol_diagnostics_add(parser->diagnostics, "SOL-PARSE-027", SOL_SEVERITY_ERROR,
-                try_token.span, "'try' must be written directly before a call");
+                try_token.span,
+                "'try' must be written directly before a call or a record update");
         }
         return sol_parser_add_expression(parser, (SolExpr){
             .kind = SOL_EXPR_ERROR,

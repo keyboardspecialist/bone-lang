@@ -2,4 +2,4 @@ failure_rejected_missing_try/main.sol:35:12: error[SOL-FAIL-001]: this call can 
 failure_rejected_missing_try/main.sol:39:12: error[SOL-FAIL-001]: this call can fail with Problem: mark it with 'try'
 failure_rejected_missing_try/main.sol:45:12: error[SOL-FAIL-001]: this call can fail with Problem: mark it with 'try'
 failure_rejected_missing_try/main.sol:49:12: error[SOL-FAIL-001]: this call can fail with Problem: mark it with 'try'
-failure_rejected_missing_try/main.sol:53:28: error[SOL-FAIL-001]: this call can fail with Problem: mark it with 'try'
+failure_rejected_missing_try/main.sol:53:28: error[SOL-FAIL-001]: this call can fail with Problem: mark it with its own 'try'; the 'try' before the call covers only that call, not the calls among its operands

@@ -64,9 +64,12 @@ typedef struct {
 } SolFailureEdge;
 
 typedef struct {
+    /* A call, or a record update, which can fail under `try`. */
     SolExprId call;
     /* The `try` the call is written under, or SOL_AST_NONE. */
     SolExprId try_expression;
+    /* The `try` whose operand contains the call without covering it. */
+    SolExprId within_try;
     SolFailureOwner owner;
     const char *pure_context;
 } SolFailureSite;
@@ -92,9 +95,11 @@ typedef struct {
     SolFailureSite *failure_sites;
     size_t failure_site_count;
     size_t failure_site_capacity;
-    /* The call a `try` is being checked for, and that `try`. */
+    /* The call or record update a `try` is being checked for, and that
+       `try`; and the `try` whose operand is being checked. */
     SolExprId try_call;
     SolExprId try_expression;
+    SolExprId try_operand;
     /* The standard prelude's List and Map types, or SOL_AST_NONE. */
     SolDefId list_definition;
     SolDefId map_definition;
@@ -5679,6 +5684,20 @@ static void sol_type_call_failure(
     SolTypeList *known, SolDefList *pending
 ) {
     const SolExpr *call = &checker->syntax->expressions[call_id];
+    if (call->kind == SOL_EXPR_RECORD_UPDATE) {
+        /* An update of a refined type that names an error fails with it
+           under `try`, as the type's construction does. */
+        SolDefId updated = sol_type_nominal_definition(
+            checker, checker->types->expressions[call_id]);
+        const SolTypeRepresentation *representation = !tried
+            || updated >= checker->types->definition_count
+            || checker->syntax->items[updated].kind != SOL_ITEM_TYPE
+            ? NULL : sol_type_representation(checker->types, updated);
+        if (representation != NULL && representation->error.kind != SOL_TYPE_UNKNOWN) {
+            sol_type_list_add(checker, known, representation->error, NULL);
+        }
+        return;
+    }
     SolExprId callee = call->as.call.callee;
     if (callee >= checker->syntax->expression_count) return;
     /* Constructing a refined type that names an error fails with it under
@@ -5762,6 +5781,7 @@ static void sol_type_record_failure_site(
     checker->failure_sites[checker->failure_site_count++] = (SolFailureSite){
         .call = call_id,
         .try_expression = try_id,
+        .within_try = try_id == SOL_AST_NONE ? checker->try_operand : SOL_AST_NONE,
         .owner = sol_type_failure_owner(checker),
         .pure_context = checker->pure_context,
     };
@@ -9226,13 +9246,17 @@ static SolType sol_type_try(
     SolTypeChecker *checker, SolExprId try_id, const SolExpr *expression
 ) {
     SolExprId call_id = expression->as.try_expr.call;
+    SolExprId outer_operand = checker->try_operand;
     checker->try_call = call_id;
     checker->try_expression = try_id;
+    checker->try_operand = try_id;
     SolType call_type = sol_type_expression_expected(
         checker, call_id, checker->contextual_expected);
     checker->try_call = SOL_AST_NONE;
+    checker->try_operand = outer_operand;
     if (call_id >= checker->syntax->expression_count
-        || checker->syntax->expressions[call_id].kind != SOL_EXPR_CALL) {
+        || (checker->syntax->expressions[call_id].kind != SOL_EXPR_CALL
+            && checker->syntax->expressions[call_id].kind != SOL_EXPR_RECORD_UPDATE)) {
         sol_type_malformed(checker);
         return (SolType){.kind = SOL_TYPE_ERROR};
     }
@@ -10242,9 +10266,17 @@ static SolType sol_type_expression_contextual(
         case SOL_EXPR_RECORD:
             type = sol_type_record(checker, expression);
             break;
-        case SOL_EXPR_RECORD_UPDATE:
+        case SOL_EXPR_RECORD_UPDATE: {
+            /* As for a call, a `try` covers the update alone. */
+            SolExprId covering_try = checker->try_call == expression_id
+                ? checker->try_expression : SOL_AST_NONE;
+            checker->try_call = SOL_AST_NONE;
             type = sol_type_record_update(checker, expression);
+            if (covering_try != SOL_AST_NONE) {
+                sol_type_record_failure_site(checker, expression_id, covering_try);
+            }
             break;
+        }
         case SOL_EXPR_IF: {
             SolType condition = sol_type_expression(checker, expression->as.if_expr.condition);
             if (!sol_type_equal(condition, (SolType){.kind = SOL_TYPE_BOOL})) {
@@ -10824,10 +10856,17 @@ static void sol_type_settle_failures(SolTypeChecker *checker) {
         char spelled[160];
         char message[400];
         sol_type_spell_errors(checker, &known, spelled, sizeof(spelled));
-        if (sol_type_call_doubted(checker, site->call)) {
-            /* Reported where the called function goes wrong. */
+        bool update = call->kind == SOL_EXPR_RECORD_UPDATE;
+        if (sol_type_call_doubted(checker, site->call)
+            || (update && types->expressions[site->call].kind == SOL_TYPE_ERROR)) {
+            /* Reported where the called function, or the update, goes wrong. */
         } else if (known.count == 0) {
-            if (try_expression != NULL) {
+            if (try_expression != NULL && update) {
+                sol_type_error(checker, "SOL-FAIL-002",
+                    (SolSpan){try_expression->span.start, try_expression->span.start + 3},
+                    "this record update cannot fail, so it must not be marked with 'try': "
+                    "only an update of a refined type that names an error with 'fails' can");
+            } else if (try_expression != NULL) {
                 /* A callback with an open effect row fails with whatever the
                    row stands for; that is the enclosing function's own row. */
                 SolType callee = call->kind == SOL_EXPR_CALL
@@ -10849,6 +10888,17 @@ static void sol_type_settle_failures(SolTypeChecker *checker) {
                 "%s cannot fail, but this call can fail with %s",
                 site->pure_context, spelled);
             sol_type_error(checker, "SOL-FAIL-008", call->span, message);
+        } else if (try_expression == NULL && site->within_try != SOL_AST_NONE) {
+            SolExprId operand = syntax->expressions[site->within_try].as.try_expr.call;
+            bool in_update = operand < syntax->expression_count
+                && syntax->expressions[operand].kind == SOL_EXPR_RECORD_UPDATE;
+            snprintf(message, sizeof(message),
+                "this call can fail with %s: mark it with its own 'try'; the 'try' "
+                "before %s covers only %s", spelled,
+                in_update ? "the update" : "the call",
+                in_update ? "the update, as in 'try (try load(id)) with { ... }'"
+                    : "that call, not the calls among its operands");
+            sol_type_error(checker, "SOL-FAIL-001", call->span, message);
         } else if (try_expression == NULL) {
             snprintf(message, sizeof(message),
                 "this call can fail with %s: mark it with 'try'", spelled);
@@ -11336,6 +11386,7 @@ bool sol_type_check(
         .negation = SOL_AST_NONE,
         .try_call = SOL_AST_NONE,
         .try_expression = SOL_AST_NONE,
+        .try_operand = SOL_AST_NONE,
         .callee_path = SOL_AST_NONE,
         .list_definition = SOL_AST_NONE,
         .map_definition = SOL_AST_NONE,

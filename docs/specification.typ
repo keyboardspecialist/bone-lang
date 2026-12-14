@@ -555,7 +555,10 @@ A record is a nominal product type with named fields. It is constructed with eve
 `order with { status = Status.settled, total = 0 }` is a new record equal to `order` except in the fields it names. It is an expression and may appear wherever one may, including contracts: `ensures { result == old(order) with { status = Status.settled } }` says that a function changes the status and nothing else. Decided by the owner on 2026-12-14, including that `with` applies directly to a distinct or refined type over a record.
 
 - The left side is a value of a record type, or of a distinct or refined type whose representation is a record type (@distinct, @refined), and it holds no capability and no function (`SOL-TYPE-011` otherwise). A wrapper over a wrapper, such as a refined type over a distinct type over a record, is updated through its `.value`.
-- On a distinct or refined value the update changes the record it wraps, and the result has the same distinct or refined type: for `pair: OrderedPair`, `pair with { right = 9 }` is an `OrderedPair`. A refined type's predicate is checked on the new record, exactly as at its construction: if it does not hold, the program stops with `SOL-RUNTIME-REFINEMENT-VIOLATION`. There is no `try` form, so this is a defect even when the type names an error with `fails`.
+- On a distinct or refined value the update changes the record it wraps, and the result has the same distinct or refined type: for `pair: OrderedPair`, `pair with { right = 9 }` is an `OrderedPair`. A refined type's predicate is checked on the new record, exactly as at its construction: if it does not hold, the program stops with `SOL-RUNTIME-REFINEMENT-VIOLATION`.
+- *Validating update.* When the type names an error with `fails` (@refined), `try p with { … }` is an operation that can fail, exactly as `try` construction is: when the predicate is false it fails with that error, which the enclosing function declares with `fails<E>` (or has inferred) or handles with `recover`. With `account: Account` and `type Account = refined Ledger where self.balance >= 0 fails BankError.overdrawn`, `return try account with { balance = account.value.balance - amount }` fails with `BankError.overdrawn` instead of building a negative balance. Without `try` a false predicate remains a defect. `try` on an update of a plain record, a distinct type, or a refined type that names no error is `SOL-FAIL-002`. Decided by the owner on 2026-12-14.
+- `try` covers the outermost operation of its operand only (@calling-try): in `try load(id) with { … }` it covers the update, so if `load` can fail it needs its own `try`, `try (try load(id)) with { … }` (`SOL-FAIL-001` otherwise). An update nested in another's braces is an operand of the outer one and needs its own `try` as well.
+- A contract cannot use `try` (@purity). An update in a contract that builds an invalid refined value stops the program with `SOL-RUNTIME-REFINEMENT-VIOLATION`; it does not make the clause false.
 - The braces name at least one field (`SOL-PARSE-001`), each a field of the record, at most once, with a value of the field's type (`SOL-TYPE-013`). `{ total }` is shorthand for `{ total = total }`, as in a record literal. The result has the type of the left side, including its type arguments.
 - The left side is evaluated first, then the new values, in the order the record declares its fields, as in a record literal, then a refined type's predicate. The left side is used by value, like any operand.
 - `with` is postfix and binds like a call or field access, tighter than every binary and unary operator: `a with { x = 1 } == b` compares the updated record with `b`, and `a.inner with { x = 1 }` updates `a.inner`. Since `with` is a keyword, its braces are read as the update even where a record literal needs parentheses, such as an `if` condition. Updates nest: `a with { inner = a.inner with { x = 1 } }`.
@@ -624,7 +627,7 @@ public function first(pair: (Int64, Bool)) -> Int64 effects { pure } {
 
 Every construction `Percent(x)` evaluates the predicate; if it is false, the program stops with a refinement violation (`SOL-RUNTIME-REFINEMENT-VIOLATION`). Because the check happens at every construction, any `Percent` a function receives is known to satisfy it: a refined type is the most compact contract there is, stated once and checked everywhere.
 
-*Validating construction.* A refined type may name an error after its predicate: `type Cents = refined Int64 where self >= 0 fails MoneyError.negative`. The error is an expression of an error type (Chapter 7) and may use `self`, as in `fails MoneyError.too_large(self)`; it is evaluated only when the predicate is false. Constructing such a type with `try`, `try Cents(input)`, is then a call that can fail: when the predicate is false it fails with that error, which the enclosing function declares with `fails<E>` (or has inferred) or handles with `recover`, exactly as for any other call that can fail. Without `try`, a false predicate is still a defect, so code that knows its input is valid is not forced to handle an error. `try` on the construction of a distinct type or of a refined type that names no error is `SOL-FAIL-002`.
+*Validating construction.* A refined type may name an error after its predicate: `type Cents = refined Int64 where self >= 0 fails MoneyError.negative`. The error is an expression of an error type (Chapter 7) and may use `self`, as in `fails MoneyError.too_large(self)`; it is evaluated only when the predicate is false. Constructing such a type with `try`, `try Cents(input)`, is then a call that can fail: when the predicate is false it fails with that error, which the enclosing function declares with `fails<E>` (or has inferred) or handles with `recover`, exactly as for any other call that can fail. Without `try`, a false predicate is still a defect, so code that knows its input is valid is not forced to handle an error. `try` on the construction of a distinct type or of a refined type that names no error is `SOL-FAIL-002`. A record update of such a type, `try p with { … }`, fails the same way (@record-update).
 
 #listing([Distinct and refined types.], ```sol
 module identity
@@ -1174,14 +1177,15 @@ A function that can fail lists `fails<E>` in its row and returns its real result
 
 `fail e` ends the current function with the error `e`, whose type MUST be one of the function's declared error types (`SOL-FAIL-004`). It is a statement, like `return` and `panic`, and may appear wherever `return` may, including a `require … else` block. It is not allowed in a contract or refinement predicate (`SOL-PARSE-022`). A guard line of a `fails` block raises an error the same way, on entry (@failure-contracts). A test has no row, so `fail` in a test may raise any error type.
 
-== Calling: `try`
+== Calling: `try` <calling-try>
 
 Every call to something whose row contains `fails<…>` is written `try f(…)` (`SOL-FAIL-001` when the marker is missing); a call that cannot fail MUST NOT be marked (`SOL-FAIL-002`). The marker makes every place a function can end early visible when reading its body. Without a `recover` block the failure propagates: the caller ends with the same error and MUST itself declare `fails<E>` for it (`SOL-FAIL-003`).
 
-- `try` is written directly before the call, which may be in parentheses, and binds to it alone: `try f(x) == 5` compares the result of `try f(x)`. Anything else after `try` is `SOL-PARSE-027`.
+- `try` is written directly before the call, which may be in parentheses, and binds to it alone: `try f(x) == 5` compares the result of `try f(x)`. Besides a call, the operand may be a record update of a refined type that names an error (@record-update). Anything else after `try` is `SOL-PARSE-027`.
+- `try` covers the outermost operation of its operand only, the call or update written last: in `try load(id) with { balance = 0 }` it covers the update, and `load(id)`, if it can fail, needs its own `try`, as in `try (try load(id)) with { balance = 0 }`. Decided by the owner on 2026-12-14.
 - The operands of the call are evaluated first and are not covered: a call that can fail among them needs its own `try`, and its failure is never taken by the outer call's `recover` block.
 - A call in a context that must be pure --- a contract or refinement predicate, a `match` or `recover` guard, a loop clause, the body of a quantifier --- cannot fail at all (`SOL-FAIL-008`).
-- Constructing a refined type that names an error, `try Cents(x)`, is a call that can fail (@refined).
+- Constructing a refined type that names an error, `try Cents(x)`, is a call that can fail (@refined), and so is updating one, `try account with { … }` (@record-update).
 - A call through a callback whose type has an open effect row (`function(Int64) -> Int64 effects R`) names no error type. Whatever `R` stands for is already in the calling function's row, so the call is written without `try` and a failure passes through it. This is the one place a function can end early without a marker; the call that supplies the failing callback, `try apply(risky, 2)`, is marked as usual.
 - When a call fails, its `inout` arguments are left as they were before the call: a failed call has no effect on the caller's values. Effects already performed through capabilities are not undone.
 
@@ -2401,10 +2405,12 @@ expression      := literal | NAME | path | block | "(" expression ")"
                  | unary_op expression | expression binary_op expression
                  | expression "is" pattern
                  | "old" "(" expression ")" | "result"
-                 | "try" call ("recover" "{" recover_arm+ "}")?
+                 | "try" (call | update) ("recover" "{" recover_arm+ "}")?
                  | "inout" method_call
 call            := expression type_args? "(" (argument ("," argument)* ","?)? ")"
                  | "inout" method_call | "(" call ")"
+update          := expression "with" "{" field_value ("," field_value)* ","? "}"
+                 | "(" update ")"
 method_call     := expression "." NAME type_args? "(" (argument ("," argument)* ","?)? ")"
 argument        := (NAME "=")? "inout"? expression
 entry           := expression ":" expression
@@ -2423,7 +2429,7 @@ binary_op       := "||" | "&&" | "==" | "!=" | "<" | "<=" | ">" | ">="
                  | "+" | "-" | "*" | "/" | "%"
 ```
 
-Notes. Clauses appear in the order `authority`, `effects`, `requires`, `ensures`, `fails`, each at most once; capability operations and the method declarations of a trait may carry `requires`, `ensures` and `fails`, a capability operation with a body also `decreases`, and an implementation method `ensures`, `fails` and `decreases` but not `requires`. `try` binds to the call alone, so `try f(x) == 5` compares the call's result. The patterns of a `recover` arm or a `fails` line may also be a bare type name. A `fails` line is a `pattern` when it has that shape and no `when`, and otherwise a guard; in a guard the first expression is the error. In a `recover` arm, `NAME ":" type` binds a whole value of that type and `"(" ")"` names the unit type; either, or a bare type name, is the success arm when the type is the call's result type (Chapter 7). `result` is valid only in `ensures`, and `old` only in `ensures`. `in`, `all`, `any`, `count` and `sum` are contextual words: they are read as written above only in the header of a `for` loop or a quantifier and are otherwise identifiers. `..` is valid only in a `source` and binds more loosely than every other operator. The `[` of an index is on the same line as the expression before it; a `[` that begins a line starts a literal. `@intrinsic`, a `type` without `=` and a function without a body are accepted only in the prelude. `with` is postfix, like `.` and a call. In an expression, `<…>` is read as type arguments only directly after a name or field and only when it closes before `(`, `.` or `{`; otherwise `<` is a comparison. A payloadless variant inside another pattern is written `name()`. The pattern after `is` binds no names, and `is` does not chain with another comparison. As an expression, `if` requires `else`. A zero-arm `match` is valid only on an enum with no variants. A test's expression is usually a block.
+Notes. Clauses appear in the order `authority`, `effects`, `requires`, `ensures`, `fails`, each at most once; capability operations and the method declarations of a trait may carry `requires`, `ensures` and `fails`, a capability operation with a body also `decreases`, and an implementation method `ensures`, `fails` and `decreases` but not `requires`. `try` binds to the call or update alone, the outermost operation of its operand, so `try f(x) == 5` compares the call's result and `try load(id) with { x = 1 }` covers the update but not `load(id)`. The patterns of a `recover` arm or a `fails` line may also be a bare type name. A `fails` line is a `pattern` when it has that shape and no `when`, and otherwise a guard; in a guard the first expression is the error. In a `recover` arm, `NAME ":" type` binds a whole value of that type and `"(" ")"` names the unit type; either, or a bare type name, is the success arm when the type is the call's result type (Chapter 7). `result` is valid only in `ensures`, and `old` only in `ensures`. `in`, `all`, `any`, `count` and `sum` are contextual words: they are read as written above only in the header of a `for` loop or a quantifier and are otherwise identifiers. `..` is valid only in a `source` and binds more loosely than every other operator. The `[` of an index is on the same line as the expression before it; a `[` that begins a line starts a literal. `@intrinsic`, a `type` without `=` and a function without a body are accepted only in the prelude. `with` is postfix, like `.` and a call. In an expression, `<…>` is read as type arguments only directly after a name or field and only when it closes before `(`, `.` or `{`; otherwise `<` is a comparison. A payloadless variant inside another pattern is written `name()`. The pattern after `is` binds no names, and `is` does not chain with another comparison. As an expression, `if` requires `else`. A zero-arm `match` is valid only on an enum with no variants. A test's expression is usually a block.
 
 = Not part of Sol <not-part>
 
@@ -2498,7 +2504,7 @@ Failure as an effect has its own family of codes:
   ([Code], [Meaning]),
   (
     ([`SOL-FAIL-001`], [A call that can fail is not marked with `try`.]),
-    ([`SOL-FAIL-002`], [`try` on a call that cannot fail.]),
+    ([`SOL-FAIL-002`], [`try` on a call or record update that cannot fail.]),
     ([`SOL-FAIL-003`], [An error propagates out of a function that does not declare it.]),
     ([`SOL-FAIL-004`], [`fail`, or the error of a `fails` guard, with a type the function does not declare.]),
     ([`SOL-FAIL-005`], [`recover` arms are not exhaustive for an error type they mention.]),
@@ -2510,7 +2516,7 @@ Failure as an effect has its own family of codes:
     ([`SOL-FAIL-011`], [A `recover` arm names a type that is both the result type and an error type of the call.]),
     ([`SOL-FAIL-012`], [A guard on the success arm.]),
     ([`SOL-TYPE-033`], [A type name used as a value, such as the error of a guard.]),
-    ([`SOL-PARSE-027`], [`try` not directly before a call; `recover` without arms.]),
+    ([`SOL-PARSE-027`], [`try` not directly before a call or record update; `recover` without arms.]),
     ([`SOL-RESOLVE-013`], [A module named `sol.prelude`.]),
     ([`SOL-RUNTIME-FAILS-VIOLATION`], [The body failed with an error no line of the `fails` block allows (runtime).]),
     ([`SOL-RUNTIME-UNHANDLED-FAILURE`], [A failure reached the host (runtime).]),

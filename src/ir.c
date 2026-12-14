@@ -3876,7 +3876,9 @@ static bool sol_ir_expression_types_valid(
             SolIrExpressionId call = expression->as.try_expr.call;
             SolIrArmId success = expression->as.try_expr.success;
             if (call >= ir->expression_count
-                || ir->expressions[call].kind != SOL_IR_EXPR_CALL
+                || (ir->expressions[call].kind != SOL_IR_EXPR_CALL
+                    && (ir->expressions[call].kind != SOL_IR_EXPR_RECORD
+                        || ir->expressions[call].as.record.base == SOL_IR_NONE))
                 || (success == SOL_IR_NONE
                     && ir->expressions[call].type != expression->type)) return false;
             bool success_found = success == SOL_IR_NONE;
@@ -6321,8 +6323,12 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
         } else if (expression->kind == SOL_IR_EXPR_TRY
             && (!sol_ir_slice_valid(expression->as.try_expr.arms, ir->arm_id_count)
                 || expression->as.try_expr.call >= ir->expression_count
-                || ir->expressions[expression->as.try_expr.call].kind
-                    != SOL_IR_EXPR_CALL
+                || (ir->expressions[expression->as.try_expr.call].kind
+                        != SOL_IR_EXPR_CALL
+                    && (ir->expressions[expression->as.try_expr.call].kind
+                            != SOL_IR_EXPR_RECORD
+                        || ir->expressions[expression->as.try_expr.call].as.record.base
+                            == SOL_IR_NONE))
                 || (expression->as.try_expr.success != SOL_IR_NONE
                     && expression->as.try_expr.success >= ir->arm_count))) {
             return sol_ir_error(diagnostics, "IR try expression is malformed");
