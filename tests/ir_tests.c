@@ -267,7 +267,7 @@ static char *growth_source(void) {
     APPEND("function base(value: Int64) -> Int64 effects { panic } { return value }\n");
     for (size_t index = 0; index < 40; ++index) {
         APPEND("function f%zu(value: Int64, choice: Choice) -> Int64 effects { panic } "
-            "{ return { let picked = match choice { yes(item) => item, no => value } "
+            "{ return { let picked = match choice { yes(item) => item, no => value }\n"
             "base(picked) } }\n", index);
     }
 #undef APPEND
@@ -427,12 +427,12 @@ static void test_context_probes_and_escapes(void) {
         "module probes\n"
         "enum Failure { bad }\n"
         "type Wrapped = distinct Option<Int64>\n"
-        "function probe() -> Option<Int64> { { let unrelated = 1 Option.none } }\n"
+        "function probe() -> Option<Int64> { { let unrelated = 1\nOption.none } }\n"
         "function wrapped() -> Wrapped { return Wrapped(Option.none) }\n"
         "function matched(flag: Bool) -> Option<Int64> "
-        "{ return match flag { true => Option.none false => Option.some(1) } }\n"
+        "{ return match flag { true => Option.none, false => Option.some(1) } }\n"
         "function raises() -> Int64 effects { fails<Failure> } { fail Failure.bad }\n"
-        "function failed() -> Int64 effects { fails<Failure> } { try raises() return 1 }\n"
+        "function failed() -> Int64 effects { fails<Failure> } { try raises()\nreturn 1 }\n"
         "function contract() -> Option<Int64> ensures { result == Option.none } { return Option.none }\n"
         "function escaped() -> Text { return \"a\\n\\t\\\\\\\"b\" }\n");
     CHECK(compiled);
@@ -622,7 +622,7 @@ static void test_builtin_context_and_propagation_rejection(void) {
         "function branch(flag: Bool) -> Option<Int64> "
         "{ return if flag { Option.none } else { Option.some(1) } }\n"
         "function later(flag: Bool) -> Option<Int64> "
-        "{ let value = if flag { Option.some(1) } else { Option.none } return value }\n"
+        "{ let value = if flag { Option.some(1) } else { Option.none }\nreturn value }\n"
         "function field() -> Values { return Values { value = Option.none } }\n"
         "function argument() -> Option<Int64> { return wrap(Option.none) }\n");
     CHECK(compiled);
@@ -645,7 +645,7 @@ static void test_builtin_context_and_propagation_rejection(void) {
     free_compilation(&compilation);
 
     CHECK(!frontend(&compilation,
-        "module ambiguous\nfunction bad() -> Int64 { let value = Option.none return 1 }\n"));
+        "module ambiguous\nfunction bad() -> Int64 { let value = Option.none\nreturn 1 }\n"));
     CHECK(sol_diagnostics_has_errors(&compilation.diagnostics));
     CHECK(has_code(&compilation, "SOL-TYPE-016"));
     free_compilation(&compilation);
@@ -682,7 +682,7 @@ static void test_builtin_context_and_propagation_rejection(void) {
 
     /* The removed built-ins are ordinary unknown names now. */
     CHECK(!frontend(&compilation,
-        "module builtin_head\nfunction bad() -> Int64 { let value = ok return 1 }\n"));
+        "module builtin_head\nfunction bad() -> Int64 { let value = ok\nreturn 1 }\n"));
     CHECK(sol_diagnostics_has_errors(&compilation.diagnostics));
     free_compilation(&compilation);
 }
@@ -1358,14 +1358,14 @@ static void test_affine_ownership(void) {
         "record Pair { left: Int64, right: Text }\n"
         "enum Payload { pair(left: Int64, right: Int64) }\n"
         "capability Clock { function read() -> Int64 effects { pure } }\n"
-        "function copies(value: Pair) -> Text { let first = value return value.right }\n"
+        "function copies(value: Pair) -> Text { let first = value\nreturn value.right }\n"
         "function two(first: Int64, second: Int64) -> Int64 { return first + second }\n"
         "function unpack(value: Payload) -> Int64 "
         "{ return match value { pair(left, right) => left + right } }\n"
         "function repeated(clock: capability Clock) -> Int64 effects { pure } "
-        "{ let first = clock.read() return clock.read() + first }\n"
+        "{ let first = clock.read()\nreturn clock.read() + first }\n"
         "function scope(clock: capability Clock) -> capability Clock "
-        "{ let outer = { let inner = clock inner } return outer }\n"));
+        "{ let outer = { let inner = clock\ninner }\nreturn outer }\n"));
     bool saw_copy = false;
     bool saw_receiver = false;
     for (size_t index = 0; index < compilation.ir.expression_count; ++index) {
@@ -1497,7 +1497,7 @@ static void test_affine_ownership(void) {
             "function clash(left: inout capability Token, "
             "right: borrow capability Token) -> Int64 { return 0 }\n"
             "function bad(value: capability Token) -> Int64 "
-            "{ var local = value return clash(local, local) }\n",
+            "{ var local = value\nreturn clash(local, local) }\n",
             "SOL-OWNERSHIP-002"
         },
         {
@@ -1512,7 +1512,7 @@ static void test_affine_ownership(void) {
         {
             "module exclusive_copy\n"
             "function clash(left: inout Text, right: Text) -> Int64 { return 0 }\n"
-            "function bad(value: Text) -> Int64 { var local = value "
+            "function bad(value: Text) -> Int64 { var local = value\n"
             "return clash(local, local) }\n",
             "SOL-OWNERSHIP-003"
         },
@@ -1527,7 +1527,7 @@ static void test_affine_ownership(void) {
             "module unreachable_borrow_temporary\n"
             "function inspect(value: borrow Text) -> Int64 { return 0 }\n"
             "function bad(flag: Bool, left: Text, right: Text) -> Int64 "
-            "{ return 0 inspect(if flag { left } else { right }) }\n",
+            "{ return 0\ninspect(if flag { left } else { right }) }\n",
             "SOL-OWNERSHIP-004"
         },
         {
@@ -1560,32 +1560,32 @@ static void test_affine_ownership(void) {
         "module moved_alias\n"
         "capability Clock { function read() -> Int64 effects { pure } }\n"
         "function bad(clock: capability Clock) -> Int64 effects { pure } "
-        "{ let alias = clock return clock.read() }\n",
+        "{ let alias = clock\nreturn clock.read() }\n",
         "module moved_operation\n"
         "capability Clock { function read() -> Int64 effects { pure } }\n"
         "function bad(clock: capability Clock) -> Int64 effects { pure } "
-        "{ let operation = clock.read let first = operation() return operation() + first }\n",
+        "{ let operation = clock.read\nlet first = operation()\nreturn operation() + first }\n",
         "module branch_join\n"
         "capability Clock { function read() -> Int64 effects { pure } }\n"
         "function consume(value: capability Clock) -> Int64 { return 0 }\n"
         "function bad(flag: Bool, clock: capability Clock) -> Int64 effects { pure } "
-        "{ let choice = if flag { consume(clock) } else { 0 } return clock.read() }\n",
+        "{ let choice = if flag { consume(clock) } else { 0 }\nreturn clock.read() }\n",
         "module match_join\n"
         "capability Clock { function read() -> Int64 effects { pure } }\n"
         "function consume(value: capability Clock) -> Int64 { return 0 }\n"
         "function bad(flag: Bool, clock: capability Clock) -> Int64 effects { pure } "
-        "{ let choice = match flag { true => consume(clock) false => 0 } "
+        "{ let choice = match flag { true => consume(clock), false => 0 }\n"
         "return clock.read() }\n",
         "module short_join\n"
         "capability Clock { function read() -> Int64 effects { pure } }\n"
         "function consume(value: capability Clock) -> Bool { return false }\n"
         "function bad(flag: Bool, clock: capability Clock) -> Int64 effects { pure } "
-        "{ let result = flag && consume(clock) return clock.read() }\n",
+        "{ let result = flag && consume(clock)\nreturn clock.read() }\n",
         "module aggregate_move\n"
         "capability Clock { function read() -> Int64 effects { pure } }\n"
         "record Holder { clock: capability Clock }\n"
         "function bad(value: Holder) -> Holder "
-        "{ let alias = value return value }\n",
+        "{ let alias = value\nreturn value }\n",
     };
     for (size_t index = 0; index < sizeof(invalid) / sizeof(invalid[0]); ++index) {
         CHECK(frontend(&compilation, invalid[index]));
@@ -1601,7 +1601,7 @@ static void test_affine_ownership(void) {
         "module terminating_join\n"
         "capability Clock { function read() -> Int64 effects { pure } }\n"
         "function keep(flag: Bool, clock: capability Clock) -> capability Clock "
-        "{ if flag { return clock } else { () } return clock }\n"));
+        "{ if flag { return clock } else { () }\nreturn clock }\n"));
     free_compilation(&compilation);
 }
 
@@ -1611,7 +1611,7 @@ static void test_block_cleanup_metadata(void) {
         "module block_ir\n"
         "enum Payload { item(value: Text) }\n"
         "function first(input: Text, payload: Payload) -> () { "
-        "{ { let b = input } let a = input } "
+        "{ { let b = input }\nlet a = input }\n"
         "match payload { item(text) => () } }\n"
         "function second() -> () { let foreign = \"x\" }\n"));
     SolIrExpression *block = NULL;
@@ -1655,7 +1655,7 @@ static void test_block_cleanup_metadata(void) {
         "effects { fails<Text> } { return value }\n"
         "function pass(value: capability Token) "
         "-> Int64 effects { fails<Text> } { { "
-        "let token = try checked(value) } return 1 }\n"));
+        "let token = try checked(value) }\nreturn 1 }\n"));
     free_compilation(&compilation);
 }
 
@@ -1664,10 +1664,10 @@ static void test_mutable_assignment_ir_and_ownership(void) {
     CHECK(compile_ir(&compilation,
         "module mutable_ir\n"
         "capability Token {}\n"
-        "function update(flag: Bool) -> Int64 { var value = 1 "
-        "if flag { let moved = value } else { () } value = 2 return value }\n"
-        "function declaration_order() -> Int64 { var first = 1 first = 2 "
-        "var later = 3 return later }\n"));
+        "function update(flag: Bool) -> Int64 { var value = 1\n"
+        "if flag { let moved = value } else { () }\nvalue = 2\nreturn value }\n"
+        "function declaration_order() -> Int64 { var first = 1\nfirst = 2\n"
+        "var later = 3\nreturn later }\n"));
     SolIrStatement *assignment = NULL;
     SolIrStatement *later_let = NULL;
     SolIrStatement *later_return = NULL;
@@ -1786,8 +1786,8 @@ static void test_mutable_assignment_ir_and_ownership(void) {
         "capability Read { function read() -> Int64 effects { service.read<Self> } }\n"
         "capability Mock { function read() -> Int64 effects { pure } }\n"
         "function bad(source: capability Read, mock: capability Mock) -> Int64 "
-        "effects { pure } { var slot = source return handle service.read<slot> "
-        "with mock { slot = slot 1 } }\n"));
+        "effects { pure } { var slot = source\nreturn handle service.read<slot> "
+        "with mock { slot = slot\n1 } }\n"));
     CHECK(has_code(&compilation, "SOL-OWNERSHIP-003"));
     free_compilation(&compilation);
 }
@@ -1797,11 +1797,11 @@ static void test_typed_var_and_compound_ir(void) {
     CHECK(compile_ir(&compilation,
         "module compound_ir\n"
         "function typed(flag: Bool) -> Int64 { var value: Int64 = if flag { 1 } "
-        "else { 2 } value += 1 return value }\n"
-        "function local() -> Int64 { var value = 10 value += 2 "
-        "value -= 1 value *= 3 value /= 2 value %= 8 return value }\n"
+        "else { 2 }\nvalue += 1\nreturn value }\n"
+        "function local() -> Int64 { var value = 10\nvalue += 2\n"
+        "value -= 1\nvalue *= 3\nvalue /= 2\nvalue %= 8\nreturn value }\n"
         "function set(value: inout Int64) -> () { value = 9 }\n"
-        "function exclusive() -> Int64 { var value = 1 set(value) "
+        "function exclusive() -> Int64 { var value = 1\nset(value)\n"
         "return value }\n"));
     size_t compounds = 0;
     for (size_t index = 0; index < compilation.ir.statement_count; ++index) {
@@ -1830,7 +1830,7 @@ static void test_place_representation_and_validation(void) {
         "function computed_if(flag: Bool) -> Int64 { return "
         "(if flag { make() } else { make() }).box.value }\n"
         "function one(value: One) -> Int64 { return value.value }\n"
-        "function update() -> Int64 { var value = 1 value = 2 return value }\n"));
+        "function update() -> Int64 { var value = 1\nvalue = 2\nreturn value }\n"));
     SolIrExpressionId local = SOL_IR_NONE;
     SolIrExpressionId local_field = SOL_IR_NONE;
     SolIrExpressionId nested_local = SOL_IR_NONE;
@@ -2153,8 +2153,8 @@ static void test_place_representation_and_validation(void) {
 
     CHECK(compile_ir(&compilation,
         "module projected_assignment\nrecord Pair { value: Int64 }\n"
-        "function good() -> Int64 { var pair = Pair { value = 1 } "
-        "pair.value = 2 return pair.value }\n"));
+        "function good() -> Int64 { var pair = Pair { value = 1 }\n"
+        "pair.value = 2\nreturn pair.value }\n"));
     CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
     free_compilation(&compilation);
 
@@ -2172,11 +2172,11 @@ static void test_projected_ownership(void) {
         "function repeated(value: Pair) -> Int64 { return value.left + value.left }\n",
         "module projected_reinit\nrecord Pair<T> { left: T, right: T }\n"
         "record Box<T> { value: T }\nrecord Outer<T> { box: Box<T>, other: T }\n"
-        "function exact(input: Pair<Box<Int64>>) -> Pair<Box<Int64>> { var value = input "
-        "let moved = value.left value.left = moved return value }\n"
+        "function exact(input: Pair<Box<Int64>>) -> Pair<Box<Int64>> { var value = input\n"
+        "let moved = value.left\nvalue.left = moved\nreturn value }\n"
         "function ancestor(input: Outer<Box<Int64>>, replacement: Box<Box<Int64>>) "
         "-> Outer<Box<Int64>> { "
-        "var value = input let moved = value.box.value value.box = replacement "
+        "var value = input\nlet moved = value.box.value\nvalue.box = replacement\n"
         "return value }\n",
         "module projected_loans\nrecord Pair { left: Text, right: Text }\n"
         "function both(left: inout Text, right: inout Text) -> () {}\n"
@@ -2185,19 +2185,19 @@ static void test_projected_ownership(void) {
         "value: inout Text) -> () effects { pure } { callback(value) }\n"
         "function set(value: inout Text) -> () effects { pure } { value = \"set\" }\n"
         "function good(callback: function(inout Text) -> () effects { pure }) -> () "
-        "effects { pure } { var pair = Pair { left = \"a\", right = \"b\" } "
-        "both(pair.left, pair.right) read2(pair, pair.left) callback(pair.left) "
+        "effects { pure } { var pair = Pair { left = \"a\", right = \"b\" }\n"
+        "both(pair.left, pair.right)\nread2(pair, pair.left)\ncallback(pair.left)\n"
         "apply(set, pair.right) }\n",
         "module terminated_move\ncapability Token {}\n"
         "record Pair { left: capability Token, right: capability Token }\n"
         "function keep(flag: Bool, value: Pair) -> capability Token { if flag { "
-        "return value.left } else { () } return value.right }\n",
+        "return value.left } else { () }\nreturn value.right }\n",
         /* A generic record is data: its fields are copied, never moved. */
         "module generic_copy\nrecord Box<T> { value: T, other: T }\n"
         "record Outer<T> { box: Box<T> }\n"
         "function good<T>(input: Outer<T>, replacement: T) -> Outer<T> { "
-        "var value = input let copied = value.box value.box.value = replacement "
-        "let again = value.box.other return value }\n",
+        "var value = input\nlet copied = value.box\nvalue.box.value = replacement\n"
+        "let again = value.box.other\nreturn value }\n",
         "module recursive_projected\nenum Chain { end, next(value: Chain) }\n"
         "record Holder { value: Chain }\n"
         "function replace(target: inout Holder, source: Chain) -> () { "
@@ -2212,41 +2212,41 @@ static void test_projected_ownership(void) {
         /* Moving a field out of a local moves the whole local. */
         "module field_moves_parent\ncapability Token {}\n"
         "record Pair { left: capability Token, right: capability Token }\n"
-        "function bad(value: Pair) -> Pair { let moved = value.left return value }\n",
+        "function bad(value: Pair) -> Pair { let moved = value.left\nreturn value }\n",
         "module field_moves_sibling\ncapability Token {}\n"
         "record Pair { left: capability Token, right: capability Token }\n"
-        "function bad(value: Pair) -> capability Token { let moved = value.left "
+        "function bad(value: Pair) -> capability Token { let moved = value.left\n"
         "return value.right }\n",
         "module moved_not_reassigned\ncapability Token {}\n"
         "record Pair { left: capability Token, right: capability Token }\n"
         "record Outer { pair: Pair, count: Int64 }\n"
-        "function bad(input: Outer, replacement: Int64) -> () { var value = input "
-        "let moved = value.pair value.count = replacement }\n",
+        "function bad(input: Outer, replacement: Int64) -> () { var value = input\n"
+        "let moved = value.pair\nvalue.count = replacement }\n",
         "module branch_move\ncapability Token {}\n"
         "record Pair { left: capability Token, right: capability Token }\n"
         "function bad(flag: Bool, value: Pair, other: capability Token) "
         "-> capability Token { "
-        "let choice = if flag { value.left } else { other } return value.right }\n",
+        "let choice = if flag { value.left } else { other }\nreturn value.right }\n",
         "module match_move\ncapability Token {}\n"
         "record Pair { left: capability Token, right: capability Token }\n"
         "function bad(flag: Bool, value: Pair, other: capability Token) "
         "-> capability Token { "
-        "let choice = match flag { true => value.left false => other } "
+        "let choice = match flag { true => value.left, false => other }\n"
         "return value.right }\n",
         "module short_move\ncapability Token {}\n"
         "record Pair { left: capability Token, right: capability Token }\n"
         "function consume(value: capability Token) -> Bool { return true }\n"
         "function bad(flag: Bool, value: Pair) -> capability Token { "
-        "let choice = flag && consume(value.left) return value.right }\n",
+        "let choice = flag && consume(value.left)\nreturn value.right }\n",
         "module prefix_loan\nrecord Box { value: Text }\n"
         "function clash(left: borrow Box, right: inout Text) -> () {}\n"
-        "function bad(value: Box) -> () { var local = value clash(local, local.value) }\n",
+        "function bad(value: Box) -> () { var local = value\nclash(local, local.value) }\n",
         "module computed_loan\nrecord Pair { value: Text }\n"
         "function make() -> Pair { return Pair { value = \"x\" } }\n"
         "function inspect(value: borrow Text) -> () {}\n"
         "function bad() -> () { inspect(make().value) }\n",
         "module immutable_inout\nfunction set(value: inout Text) -> () {}\n"
-        "function bad() -> () { let value = \"x\" set(value) }\n",
+        "function bad() -> () { let value = \"x\"\nset(value) }\n",
         "module owned_inout\nfunction set(value: inout Text) -> () {}\n"
         "function bad(value: Text) -> () { set(value) }\n",
     };
@@ -2266,7 +2266,7 @@ static void test_projected_ownership(void) {
         "module malformed_projected_target\ncapability Token {}\n"
         "record Pair { left: Int64, right: Int64 }\n"
         "function update(input: Pair, token: capability Token) -> Int64 { "
-        "var value = input value.left = 3 return value.left }\n"));
+        "var value = input\nvalue.left = 3\nreturn value.left }\n"));
     SolIrStatement *assignment = NULL;
     for (size_t index = 0; index < compilation.ir.statement_count; ++index) {
         if (compilation.ir.statements[index].kind == SOL_IR_STATEMENT_ASSIGNMENT) {
@@ -2325,23 +2325,23 @@ static void test_value_semantics_ownership(void) {
         "record Slot { count: Int64, callback: function() -> Int64 effects { pure } }\n"
         "function consume(token: capability Token) -> Int64 { return 0 }\n"
         "function swap(left: inout Int64, right: inout Int64) -> () { "
-        "let saved = left left = right right = saved }\n";
+        "let saved = left\nleft = right\nright = saved }\n";
     static const char *const accepted[] = {
-        "function same<T>(value: T) -> Bool { let copy = value "
+        "function same<T>(value: T) -> Bool { let copy = value\n"
         "return copy == value && value == copy }\n"
         "function call() -> Bool { return same(3) }\n",
         "record Point { x: Int64 }\n"
         "function take(point: Point) -> Int64 { return point.x }\n"
-        "function reuse() -> Int64 { let point = Point { x = 1 } "
-        "let first = take(point) return first + take(point) + point.x }\n",
+        "function reuse() -> Int64 { let point = Point { x = 1 }\n"
+        "let first = take(point)\nreturn first + take(point) + point.x }\n",
         "function read(slot: Slot) -> Int64 effects { pure } { "
-        "let count = slot.count return count + slot.count + slot.callback() }\n",
+        "let count = slot.count\nreturn count + slot.count + slot.callback() }\n",
         "function inspect(token: borrow capability Token) -> Int64 effects { pure } "
         "{ return token.read() }\n"
         "function run(token: capability Token) -> Int64 effects { pure } { "
-        "let first = inspect(token) let second = inspect(token) let third = token.read() "
+        "let first = inspect(token)\nlet second = inspect(token)\nlet third = token.read()\n"
         "return first + second + third + consume(token) }\n",
-        "function good() -> Int64 { var pair = (1, 2) swap(pair.0, pair.1) "
+        "function good() -> Int64 { var pair = (1, 2)\nswap(pair.0, pair.1)\n"
         "return pair.0 }\n",
         /* A function value bound to no capability is copyable data: it can
            be called twice, used after a call through a field, read out of a
@@ -2349,25 +2349,25 @@ static void test_value_semantics_ownership(void) {
         "function twice(f: function(Int64) -> Int64 effects { pure }, x: Int64) -> Int64 "
         "effects { pure } { return f(f(x)) }\n",
         "function read_after_call(slot: Slot) -> Int64 effects { pure } { "
-        "let first = slot.callback() return first + slot.count }\n",
-        "function copy_out(slot: Slot) -> Int64 { let copied = slot.callback "
+        "let first = slot.callback()\nreturn first + slot.count }\n",
+        "function copy_out(slot: Slot) -> Int64 { let copied = slot.callback\n"
         "return slot.count + copied() + slot.callback() }\n",
         "function keep(f: function() -> Int64 effects { pure }) -> Int64 { return 0 }\n"
-        "function each(f: function() -> Int64 effects { pure }) -> Int64 { var n = 0 "
-        "while n < 2 decreases { 2 - n } { n += keep(f) + 1 } return n }\n",
+        "function each(f: function() -> Int64 effects { pure }) -> Int64 { var n = 0\n"
+        "while n < 2 decreases { 2 - n } { n += keep(f) + 1 }\nreturn n }\n",
     };
     static const struct {
         const char *body;
         const char *code;
     } rejected[] = {
         {"function bad(token: capability Token) -> Int64 effects { pure } { "
-            "let moved = token return token.read() }\n", "SOL-OWNERSHIP-001"},
+            "let moved = token\nreturn token.read() }\n", "SOL-OWNERSHIP-001"},
         {"function bad(flag: Bool, token: capability Token) -> Int64 { "
-            "return match flag { true if consume(token) == 0 => 1 _ => 0 } }\n",
+            "return match flag { true if consume(token) == 0 => 1, _ => 0 } }\n",
             "SOL-OWNERSHIP-005"},
         {"function bad(token: borrow capability Token) -> Int64 { "
             "return consume(token) }\n", "SOL-OWNERSHIP-004"},
-        {"function bad() -> Int64 { var pair = (1, 2) swap(pair.0, pair.0) "
+        {"function bad() -> Int64 { var pair = (1, 2)\nswap(pair.0, pair.0)\n"
             "return pair.0 }\n", "SOL-OWNERSHIP-002"},
     };
     TestCompilation compilation;
@@ -2415,33 +2415,33 @@ static void test_exhaustive_validation_domains(void) {
         "function retained(value: capability Read, ignored: Int64) -> capability Read "
         "authority { result derives_from value } { return value }\n"
         "function operation(source: capability Read) -> Int64 "
-        "{ let bound = source.read return 0 }\n"
+        "{ let bound = source.read\nreturn 0 }\n"
         "function contracted(value: Int64) -> Int64 "
         "ensures { result == old(value) } { return value }\n"
         "function metadata(value: Int64, source: capability Read, mock: capability Mock) "
         "-> Int64 effects { pure } "
-        "{ let text = \"metadata\" let unit = () 1 "
+        "{ let text = \"metadata\"\nlet unit = ()\n1\n"
         "return handle service.read<source> with mock { source.read() } }\n"
-        "function cover(flag: Bool) -> Int64 effects { panic } { var value = 1 "
-        "var pending: Int64 = 0 pending = 1 var fixed = 4 fixed += 1 "
-        "value = identity(-value + 2) let pair = Pair { left = value, right = 3 } "
-        "let selected = if true { pair.left } else { 0 } "
-        "{ let scoped = selected } "
-        "let tuple = (selected, flag,) let tuple_item = tuple.0 "
-        "return match Choice<Int64>.yes(selected) { yes(item) => item _ => 0 } }\n"
+        "function cover(flag: Bool) -> Int64 effects { panic } { var value = 1\n"
+        "var pending: Int64 = 0\npending = 1\nvar fixed = 4\nfixed += 1\n"
+        "value = identity(-value + 2)\nlet pair = Pair { left = value, right = 3 }\n"
+        "let selected = if true { pair.left } else { 0 }\n"
+        "{ let scoped = selected }\n"
+        "let tuple = (selected, flag,)\nlet tuple_item = tuple.0\n"
+        "return match Choice<Int64>.yes(selected) { yes(item) => item, _ => 0 } }\n"
         "function raising(value: Int64) -> Int64 effects { fails<Bool> } "
-        "{ if value < 0 { fail false } return value }\n"
+        "{ if value < 0 { fail false }\nreturn value }\n"
         "function propagated(value: Int64) -> Int64 effects { fails<Bool> } "
-        "{ let item = try raising(value) "
-        "return item + try raising(item) recover { true => 1 false => 0 } }\n"
+        "{ let item = try raising(value)\n"
+        "return item + try raising(item) recover { true => 1, false => 0 } }\n"
         "function boolean(value: Bool) -> Int64 { return match value "
-        "{ true => 1 false => 0 } }\n"
+        "{ true => 1, false => 0 } }\n"
         "function destructure(value: Bundle) -> Int64 { return match value "
         "{ Bundle { pair = (item, _) } => item } }\n"
         "function loops(flag: Bool) -> () { while flag decreases { 1 } "
-            "{ continue } loop { break } }\n"
+            "{ continue }\nloop { break } }\n"
         "function terminating(message: Text, flag: Bool) -> () effects { panic } "
-            "{ require flag else { panic \"required\" } panic message "
+            "{ require flag else { panic \"required\" }\npanic message\n"
             "unreachable }\n");
     CHECK(compiled);
     if (!compiled) {
@@ -2791,15 +2791,15 @@ static void test_loop_ir_and_ownership(void) {
     TestCompilation compilation;
     CHECK(compile_ir(&compilation,
         "module loop_ir\n"
-        "function count() -> Int64 { var n = 0 while n < 3 decreases { 3 - n } "
-            "{ n += 1 } return n }\n"
-        "function initialized() -> Int64 { var value = 0 loop { value = 7 break } "
+        "function count() -> Int64 { var n = 0\nwhile n < 3 decreases { 3 - n } "
+            "{ n += 1 }\nreturn n }\n"
+        "function initialized() -> Int64 { var value = 0\nloop { value = 7\nbreak }\n"
             "return value }\n"
-        "function nested() -> Int64 { var value = 0 loop { loop { break } "
-            "value = 9 break } return value }\n"
+        "function nested() -> Int64 { var value = 0\nloop { loop { break }\n"
+            "value = 9\nbreak }\nreturn value }\n"
         "function forever() -> Int64 effects { diverge } { loop {} }\n"
-        "function never_condition() -> Int64 effects { diverge } { var value = 0 "
-            "while { loop {} } {} return value }\n"));
+        "function never_condition() -> Int64 effects { diverge } { var value = 0\n"
+            "while { loop {} } {}\nreturn value }\n"));
     SolIrStatement *loop = NULL;
     SolIrStatement *while_statement = NULL;
     SolIrStatement *exit = NULL;
@@ -2852,7 +2852,7 @@ static void test_loop_ir_and_ownership(void) {
     CHECK(!compile_ir(&compilation,
         "module loop_move\ncapability Token {}\n"
         "function bad(value: capability Token) -> Int64 effects { diverge } "
-            "{ loop { let moved = value continue } }\n"));
+            "{ loop { let moved = value\ncontinue } }\n"));
     CHECK(has_code(&compilation, "SOL-OWNERSHIP-001"));
     free_compilation(&compilation);
 
@@ -2860,8 +2860,8 @@ static void test_loop_ir_and_ownership(void) {
     CHECK(!compile_ir(&compilation,
         "module loop_restore\ncapability Token {}\n"
         "function keep(value: capability Token) -> capability Token "
-            "authority { result derives_from value } { var slot = value "
-            "loop decreases { 1 } { slot = slot if true { break } else { continue } } "
+            "authority { result derives_from value } { var slot = value\n"
+            "loop decreases { 1 } { slot = slot\nif true { break } else { continue } }\n"
             "return slot }\n"));
     CHECK(has_code(&compilation, "SOL-OWNERSHIP-001"));
     free_compilation(&compilation);
@@ -2873,9 +2873,9 @@ static void test_loop_obligation_ir(void) {
         "module loop_obligation_ir\n"
         "function valid(value: Int64) -> Bool effects { pure } { return value >= 0 }\n"
         "function noisy(value: Int64) -> Bool effects { panic } { return value >= 0 }\n"
-        "function count() -> Int64 requires { true } { var n = 0 while n < 2 "
+        "function count() -> Int64 requires { true } { var n = 0\nwhile n < 2 "
             "invariant { valid(n), n <= 2 } decreases { 2 - n } "
-            "{ n += 1 } return n }\n"
+            "{ n += 1 }\nreturn n }\n"
         "function other() -> () { () }\n"));
     CHECK(compilation.ir.loop_obligation_count == 6);
     SolIrStatementId loop_id = SOL_IR_NONE;
@@ -3071,10 +3071,10 @@ static void test_terminating_statement_ir(void) {
         "function panic_value(message: Text) -> () effects { panic } "
             "{ panic message }\n"
         "function impossible(flag: Bool) -> () "
-            "{ while flag invariant { flag } { break } "
+            "{ while flag invariant { flag } { break }\n"
             "unreachable }\n"
         "function guarded(flag: Bool) -> Int64 effects { panic } "
-            "{ require flag else { panic \"required\" } return 1 }\n"
+            "{ require flag else { panic \"required\" }\nreturn 1 }\n"
         "function contracted(flag: Bool) -> () requires { flag } "
             "{ unreachable }\n";
     TestCompilation compilation;
@@ -3187,8 +3187,8 @@ static void test_failure_ir_and_validation(void) {
         "function partial(value: Int64) -> Int64 effects { fails<Text> } "
         "{ return try check(value) recover { Problem => 0 } }\n"
         "function total(value: Int64) -> Int64 effects { pure } "
-        "{ return try check(value) recover { low(by) if by > 9 => 9 low(by) => by "
-        "odd => 1 Text => 2 } }\n"
+        "{ return try check(value) recover { low(by) if by > 9 => 9, low(by) => by,"
+        "odd => 1, Text => 2 } }\n"
         "function settle(value: Int64) -> Bool effects { fails<Text> } "
         "{ return try check(value) recover { odd => false, v: Int64 => v > 0, "
         "Problem => true } }\n");
@@ -3483,9 +3483,9 @@ static void test_tuple_ir_ownership_and_validation(void) {
         "function nested(value: ((Int64, Bool), Text)) -> Bool "
         "{ return value.0.1 }\n"
         "function partial(value: (capability Token, Int64)) -> Int64 { "
-        "let data = value.1 return value.1 + data }\n"
+        "let data = value.1\nreturn value.1 + data }\n"
         "function authority(token: capability Token) -> Int64 "
-            "effects { token.read<token> } { let pair = (token, 1) "
+            "effects { token.read<token> } { let pair = (token, 1)\n"
             "return pair.0.read() }\n"));
     SolIrExpression *tuple = NULL;
     SolIrProjection *projection = NULL;
@@ -3557,14 +3557,14 @@ static void test_tuple_ir_ownership_and_validation(void) {
     CHECK(!compile_ir(&compilation,
         "module tuple_partial_bad\ncapability Token {}\n"
         "function bad(value: (capability Token, Int64)) -> Int64 { "
-        "let moved = value.0 return value.1 }\n"));
+        "let moved = value.0\nreturn value.1 }\n"));
     CHECK(has_code(&compilation, "SOL-OWNERSHIP-001"));
     free_compilation(&compilation);
 
     CHECK(compile_ir(&compilation,
         "module tuple_generic_copy\n"
         "function good<T>(value: (T, Int64)) -> Int64 { "
-        "let copied = value.0 let whole = value return whole.1 }\n"));
+        "let copied = value.0\nlet whole = value\nreturn whole.1 }\n"));
     free_compilation(&compilation);
 }
 
@@ -3577,22 +3577,22 @@ static void test_recursive_pattern_ir_and_guards(void) {
         "enum Envelope<T> { wrapped(packet: Packet<T>), empty }\n"
         "function select(value: Envelope<Int64>, gate: Bool) -> Int64 { "
         "return match value { "
-        "wrapped(Packet { data = (number, true) }) if gate => number "
-        "wrapped(Packet { data = (number, true), ignored = _ }) => number + 1 "
+        "wrapped(Packet { data = (number, true) }) if gate => number,"
+        "wrapped(Packet { data = (number, true), ignored = _ }) => number + 1,"
         "_ => 0 } }\n"
         "function flags(value: Flags) -> Bool { return match value { "
         "Flags { pair = (left, right) } => left && right } }\n"
         "enum List { nil, cons(tail: List) }\n"
         "function list(value: List, gate: Bool) -> Int64 { return match value { "
-        "nil => 0 cons(_) if gate => 1 cons(_) => 2 } }\n"
+        "nil => 0, cons(_) if gate => 1, cons(_) => 2 } }\n"
         "function effectful() -> Bool effects { panic } { panic \"effect\" }\n"
         "function call_effect() -> Bool effects { panic } { return effectful() }\n"
         "function raise(value: Bool) -> Bool effects { fails<Bool> } { "
-        "if value { fail value } return value }\n"
+        "if value { fail value }\nreturn value }\n"
         "function propagate(value: Bool) -> Bool effects { fails<Bool> } { "
         "return try raise(value) }\n"
         "function imperative(flag: Bool) -> Bool { return if flag { "
-        "var changed = false changed = true changed } else { false } }\n");
+        "var changed = false\nchanged = true\nchanged } else { false } }\n");
     if (!compiled) sol_diagnostics_render_human(stderr, &compilation.source,
         &compilation.diagnostics);
     CHECK(compiled);
@@ -3753,10 +3753,10 @@ static void test_recursive_pattern_ir_and_guards(void) {
 
     static const char *const guard_moves[] = {
         "function outer_true(value: Hold, box: Box) -> Bool { "
-        "return match value { one(_) if consume(box, true) => consume(box, true) "
+        "return match value { one(_) if consume(box, true) => consume(box, true),"
         "one(_) => false } }\n",
         "function outer_false(value: Hold, box: Box) -> Bool { "
-        "return match value { one(_) if consume(box, false) => true "
+        "return match value { one(_) if consume(box, false) => true,"
         "one(_) => consume(box, true) } }\n",
     };
     for (size_t index = 0; index < sizeof(guard_moves) / sizeof(guard_moves[0]); ++index) {
@@ -3776,7 +3776,7 @@ static void test_recursive_pattern_ir_and_guards(void) {
     CHECK(compile_ir(&compilation,
         "module forged_coverage\n"
         "function value(input: Bool) -> Int64 { return match input { "
-        "true => 1 false => 0 } }\n"));
+        "true => 1, false => 0 } }\n"));
     SolIrPattern *false_pattern = NULL;
     for (size_t index = 0; index < compilation.ir.pattern_count; ++index) {
         if (compilation.ir.patterns[index].kind == SOL_IR_PATTERN_BOOL
@@ -3809,7 +3809,7 @@ static void test_recursive_uninhabited_ir_coverage(void) {
         "function nested(value: Nested) -> Int64 { return match value {} }\n"
         "function generic(value: Generic<Int64>) -> Int64 { return match value {} }\n"
         "function list(value: List) -> Int64 { return match value { "
-            "nil => 0 cons(_) => 1 } }\n";
+            "nil => 0, cons(_) => 1 } }\n";
     TestCompilation compilation;
     CHECK(compile_ir(&compilation, source));
     size_t empty_matches = 0;

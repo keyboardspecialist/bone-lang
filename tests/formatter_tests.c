@@ -345,12 +345,19 @@ static void test_access_qualifiers(void) {
 
 static void test_projected_mutation_formatting(void) {
     static const char source[] =
-        "module mutation\nfunction f()->Int64{var pending:Int64=0 var value=1 "
-        "value+=2 value-=3 value*=4 value/=5 value%=6 return value}\n";
+        "module mutation\nfunction f()->Int64{\nvar pending:Int64=0\nvar value=1\n"
+        "value+=2\nvalue-=3\nvalue*=4\nvalue/=5\nvalue%=6\nreturn value}\n";
     static const char expected[] =
         "module mutation\n"
-        "function f() -> Int64 { var pending: Int64 = 0 var value = 1 "
-        "value += 2 value -= 3 value *= 4 value /= 5 value %= 6 return value }\n";
+        "function f() -> Int64 {\n"
+        "    var pending: Int64 = 0\n"
+        "    var value = 1\n"
+        "    value += 2\n"
+        "    value -= 3\n"
+        "    value *= 4\n"
+        "    value /= 5\n"
+        "    value %= 6\n"
+        "    return value }\n";
     SolFormatted formatted;
     SolDiagnostics diagnostics;
     sol_formatted_init(&formatted);
@@ -408,7 +415,7 @@ static void test_construct_golden_formatting(void) {
         "_=>none()\n"
         "}\n"
         "}\n"
-        "test \"boolean patterns\" match true{true=>true false=>false}\n";
+        "test \"boolean patterns\" match true{true=>true, false=>false}\n";
     static const char expected[] =
         "module constructs\n"
         "record Pair { left: Int64, right: Int64 }\n"
@@ -424,7 +431,7 @@ static void test_construct_golden_formatting(void) {
         "        _ => none()\n"
         "    }\n"
         "}\n"
-        "test \"boolean patterns\" match true { true => true false => false }\n";
+        "test \"boolean patterns\" match true { true => true, false => false }\n";
     SolFormatted formatted;
     SolDiagnostics diagnostics;
     sol_formatted_init(&formatted);

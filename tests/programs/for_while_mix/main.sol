@@ -28,7 +28,7 @@ function steps(start: Int64) -> Int64 effects { pure } {
 
 @entry
 public function launch(console: capability Console, configuration: capability Configuration) -> ()
-effects { console.write<console> configuration.read<configuration> }
+effects { console.write<console>, configuration.read<configuration> }
 {
     let start = setting(configuration, "start", 1)
     let count = setting(configuration, "count", 5)

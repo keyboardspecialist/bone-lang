@@ -44,7 +44,7 @@ effects { fails<InputError>, fails<Report> } {
     if mode == 1 { return try scaled(code, 3) }
     if mode == 2 { return try scaled(code, 0) }
     if mode == 3 {
-        return 1 + try parse(code) recover { missing => 100 invalid(given) => given } * 2
+        return 1 + try parse(code) recover { missing => 100, invalid(given) => given } * 2
     }
     if mode == 4 { return try parse_twice(code, 2) }
     if mode == 5 { return try parse_twice(code, 0) }

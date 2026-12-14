@@ -414,7 +414,7 @@ static void test_safe_host_registry(void) {
         "module safe_host\n"
         "@entry public function launch(console: capability Console, count: Int64, "
         "configuration: capability Configuration, names: List<Text>) "
-        "-> Int64 effects { console.write<console> "
+        "-> Int64 effects { console.write<console>, "
         "configuration.read<configuration> } {\n"
         " let configured = configuration.read(\"mode\")\n"
         " console.write(\"ready\")\n"
@@ -537,8 +537,8 @@ static void test_root_specific_allowlist(void) {
         "effects { console.write<Self> } }\n"
         "@entry public function launch(left: capability Console, "
         "right: capability Console) -> () "
-        "effects { console.write<left> console.write<right> } { "
-        "left.write(\"left\") right.write(\"right\") }\n";
+        "effects { console.write<left>, console.write<right> } { "
+        "left.write(\"left\")\nright.write(\"right\") }\n";
     SolCompilationSession *session = sol_compilation_create();
     CHECK(session != NULL);
     CHECK(sol_compilation_compile_text(session, "roots.sol", source)
@@ -598,8 +598,8 @@ static void test_host_preflight_and_results(void) {
         "effects { unsupported.pair<Self> } }\n"
         "@entry public function launch(console: capability Console, "
         "unsupported: capability Unsupported) -> () "
-        "effects { console.write<console> unsupported.pair<unsupported> } { "
-        "console.write(\"must not run\") let pair = unsupported.pair() }\n";
+        "effects { console.write<console>, unsupported.pair<unsupported> } { "
+        "console.write(\"must not run\")\nlet pair = unsupported.pair() }\n";
     SolCompilationSession *session = sol_compilation_create();
     CHECK(session != NULL);
     CHECK(sol_compilation_compile_text(session, "unsupported.sol", unsupported_source)
@@ -1236,7 +1236,7 @@ static void test_data_layer(void) {
     check_tests_pass(
         "module text\n"
         "function shout(text: Text) -> Text effects { pure } "
-        "{ var result = text result += \"!\" return result }\n"
+        "{ var result = text\nresult += \"!\"\nreturn result }\n"
         "function parsed(text: Text) -> Int64 effects { pure } "
         "{ return match to_int(text) { some(n) => n, none => -1 } }\n"
         "test \"join\" \"ab\" + \"c\" == \"abc\"\n"
@@ -1276,11 +1276,11 @@ static void test_data_layer(void) {
     /* A prelude intrinsic is only called, never taken as a value. */
     check_rejected(
         "module values\n"
-        "function f() -> Int64 effects { pure } { let f = length return 0 }\n",
+        "function f() -> Int64 effects { pure } { let f = length\nreturn 0 }\n",
         "SOL-TYPE-034");
     check_rejected(
         "module values\n"
-        "function f() -> Int64 effects { pure } { let f = to_text return 0 }\n",
+        "function f() -> Int64 effects { pure } { let f = to_text\nreturn 0 }\n",
         "SOL-TYPE-034");
     /* @intrinsic is reserved for the standard prelude. */
     check_rejected(

@@ -438,7 +438,7 @@ static void test_signature_scope_boundaries(void) {
         "module body_local\n"
         "function sample(value: Int64) -> Int64\n"
         "requires { hidden == value }\n"
-        "{ let hidden = value return hidden }\n";
+        "{ let hidden = value\nreturn hidden }\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, body_local));
     CHECK(has_diagnostic(&compilation, "SOL-RESOLVE-002"));
@@ -447,7 +447,7 @@ static void test_signature_scope_boundaries(void) {
     static const char fresh_conditions[] =
         "module fresh_conditions\n"
         "function sample() -> Int64 effects { pure }\n"
-        "requires { { let temporary = true temporary }, temporary }\n"
+        "requires { { let temporary = true\ntemporary }, temporary }\n"
         "{ return 1 }\n";
     CHECK(compile_source(&compilation, fresh_conditions));
     CHECK(has_diagnostic(&compilation, "SOL-RESOLVE-002"));
@@ -626,8 +626,8 @@ static void test_purity_and_effect_firewall(void) {
        guard. */
     static const char inout_predicates[] =
         "module inout_predicates\n"
-        "function bump(v: inout Int64) -> Bool { v = v + 1 return true }\n"
-        "function next(v: inout Int64) -> Int64 { v = v + 1 return v }\n"
+        "function bump(v: inout Int64) -> Bool { v = v + 1\nreturn true }\n"
+        "function next(v: inout Int64) -> Int64 { v = v + 1\nreturn v }\n"
         "function sample(x: inout Int64) -> Int64 effects { fails<Int64> }\n"
         "requires { bump(x) }\n"
         "fails { 1 when bump(x), next(x) when x > 0 }\n"
@@ -1077,7 +1077,7 @@ static void test_mutation_forbidden_in_predicates(void) {
     free_compilation(&compilation);
     CHECK(compile_source(&compilation,
         "module nested_mutable_contract\n"
-        "function bad() -> Bool requires { if true { let value = true value } "
+        "function bad() -> Bool requires { if true { let value = true\nvalue } "
         "else { true } } { return true }\n"));
     CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
     SolStatement *nested = NULL;
@@ -1179,14 +1179,14 @@ static void test_loop_proof_templates_and_termination(void) {
         "{ while flag { continue } }\n"
         "function finite() -> () effects { pure } { loop { break } }\n"
         "function unreachable_loop() -> () effects { pure } "
-        "{ return () loop { continue } }\n"));
+        "{ return ()\nloop { continue } }\n"));
     CHECK(!has_diagnostic(&compilation, "SOL-CONTRACT-006"));
     free_compilation(&compilation);
 
     CHECK(compile_source(&compilation,
         "module symbolic_policy\n"
         "function run<effects E>(callback: function() -> () effects E, flag: Bool) "
-        "-> () effects { E } { callback() while flag { continue } }\n"));
+        "-> () effects { E } { callback()\nwhile flag { continue } }\n"));
     CHECK(has_diagnostic(&compilation, "SOL-CONTRACT-006"));
     free_compilation(&compilation);
 
@@ -1238,7 +1238,7 @@ static void test_match_guard_contract_traversal(void) {
     CHECK(compile_source(&compilation,
         "module guard_contracts\n"
         "function check(value: Bool) -> Bool effects { pure }\n"
-        "ensures { match value { true if old(value) => true true => true false => true } }\n"
+        "ensures { match value { true if old(value) => true, true => true, false => true } }\n"
         "{ return value }\n"));
     if (sol_diagnostics_has_errors(&compilation.diagnostics)) {
         sol_diagnostics_render_human(stderr, &compilation.source,
@@ -1252,7 +1252,7 @@ static void test_match_guard_contract_traversal(void) {
         "module guard_pattern_metadata\n"
         "enum Box { box(value: (Bool, Int64)), }\n"
         "function check(value: Box) -> Bool effects { pure }\n"
-        "requires { match value { box((true, _)) => true box((false, _)) => true } }\n"
+        "requires { match value { box((true, _)) => true, box((false, _)) => true } }\n"
         "{ return true }\n"));
     CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
     size_t *ordinals = compilation.types.pattern_tuple_ordinals;
@@ -1353,7 +1353,7 @@ static void test_quantifiers_and_for_loops(void) {
         "module inout_call\n"
         "function g(xs: inout List<Int64>) -> Bool effects { pure } { return true }\n"
         "function f(xs: List<Int64>) -> Bool effects { pure } "
-        "{ var ys = xs return any x in xs { g(ys) } }\n",
+        "{ var ys = xs\nreturn any x in xs { g(ys) } }\n",
         "SOL-EFFECT-010") != 0);
     /* `old(...)` cannot read a name the quantifier binds. */
     CHECK(prelude_code_count(
@@ -1369,7 +1369,7 @@ static void test_quantifiers_and_for_loops(void) {
         "function total(xs: List<Int64>, m: Map<Text, Int64>) -> Int64 effects { pure } {\n"
         "    var n = 0\n"
         "    for x in xs { for (k, v) in m { n += x + v } }\n"
-        "    for i in 0 .. 10 { if i == 5 { break } n += i }\n"
+        "    for i in 0 .. 10 { if i == 5 { break }\nn += i }\n"
         "    return n\n"
         "}\n", NULL) == 0);
     /* A `while` inside a `for` still needs a measure, or `diverge`. */
@@ -1377,21 +1377,21 @@ static void test_quantifiers_and_for_loops(void) {
         "module unmeasured\n"
         "function total(xs: List<Int64>) -> Int64 effects { pure } {\n"
         "    var n = 0\n"
-        "    for x in xs { var i = 0 while i < x { i += 1 } n += i }\n"
+        "    for x in xs { var i = 0\nwhile i < x { i += 1 }\nn += i }\n"
         "    return n\n"
         "}\n", "SOL-CONTRACT-006") != 0);
     CHECK(prelude_code_count(
         "module measured\n"
         "function total(xs: List<Int64>) -> Int64 effects { pure } {\n"
         "    var n = 0\n"
-        "    for x in xs { var i = 0 while i < x decreases { x - i } { i += 1 } n += i }\n"
+        "    for x in xs { var i = 0\nwhile i < x decreases { x - i } { i += 1 }\nn += i }\n"
         "    return n\n"
         "}\n", NULL) == 0);
     CHECK(prelude_code_count(
         "module divergent\n"
         "function total(xs: List<Int64>) -> Int64 effects { diverge } {\n"
         "    var n = 0\n"
-        "    for x in xs { var i = 0 while i < x { i += 1 } n += i }\n"
+        "    for x in xs { var i = 0\nwhile i < x { i += 1 }\nn += i }\n"
         "    return n\n"
         "}\n", NULL) == 0);
 }

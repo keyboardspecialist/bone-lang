@@ -11,7 +11,7 @@ effects { configuration.read<configuration> }
 
 @entry
 public function launch(console: capability Console, configuration: capability Configuration) -> ()
-effects { console.write<console> configuration.read<configuration> }
+effects { console.write<console>, configuration.read<configuration> }
 {
     let stock = ["apple": 3, "pear": 0, "": 9]
     let wanted = setting(configuration, "fruit")

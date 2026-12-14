@@ -112,8 +112,8 @@ static void test_bounded_statement_resolution(void) {
     TestCompilation compilation;
     CHECK(compile_source(&compilation,
         "module bounded_resolution\n"
-        "function update() -> Int64 { var pending: Int64 = 0 pending = 1 "
-        "let fixed = pending return fixed + fixed * fixed }\n"));
+        "function update() -> Int64 { var pending: Int64 = 0\npending = 1\n"
+        "let fixed = pending\nreturn fixed + fixed * fixed }\n"));
     CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
     CHECK(compilation.hir.local_count == 2);
     if (compilation.hir.local_count == 2) {
@@ -138,9 +138,9 @@ static void test_loop_resolution_and_validation(void) {
     TestCompilation compilation;
     CHECK(compile_source(&compilation,
         "module loop_resolution\n"
-        "function run(flag: Bool) -> () { let outer = 1 while flag "
+        "function run(flag: Bool) -> () { let outer = 1\nwhile flag "
         "invariant { flag, outer == 1 } decreases { outer } "
-        "{ loop { break } continue } }\n"));
+        "{ loop { break }\ncontinue } }\n"));
     CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
     size_t exits = 0;
     SolStatementId loop = SOL_AST_NONE;
@@ -624,7 +624,7 @@ static void test_scope_rules(void) {
         "function bad(value: Int64) -> Int64 {\n"
         "    let repeated = value\n"
         "    let repeated = value\n"
-        "    if true { let hidden = value hidden } else { 0 }\n"
+        "    if true { let hidden = value\nhidden } else { 0 }\n"
         "    return hidden\n"
         "}\n";
     TestCompilation compilation;
@@ -692,7 +692,7 @@ static void test_tuple_resolution_and_ownership(void) {
     CHECK(compile_source(&compilation,
         "module tuple_resolution\n"
         "function pair(left: Int64, right: Bool) -> (Int64, Bool) { "
-        "let nested = ((left, right,), ((), left)) return nested.0 }\n"));
+        "let nested = ((left, right,), ((), left))\nreturn nested.0 }\n"));
     CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
     SolExprId tuple = SOL_AST_NONE;
     size_t local_paths = 0;
@@ -754,7 +754,7 @@ static void test_recursive_pattern_resolution(void) {
         "module pattern_resolution\n"
         "function choose(value: Int64, ready: Bool) -> Int64 { return match value { "
         "some((left, Pair { first, second = some(inner) }, _)) "
-        "if ready && left == inner => first _ => 0 } }\n";
+        "if ready && left == inner => first, _ => 0 } }\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
     CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
@@ -798,7 +798,7 @@ static void test_failure_statement_resolution(void) {
     static const char text[] =
         "module failure_resolution\n"
         "function guard(flag: Bool, message: Text) -> () { "
-        "panic message unreachable "
+        "panic message\nunreachable\n"
         "require flag else { panic message } }\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));

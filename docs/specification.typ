@@ -332,7 +332,7 @@ A source file is UTF-8 text with the extension `.sol`. It begins with a `module`
 - *Integer literals* are decimal and may use `_` between digits: `1_000_000`. A literal must fit in `Int64`.
 - *Text literals* are written in double quotes. The escapes are `\n`, `\r`, `\t`, `\\` and `\"`; any other escape is an error. Braces in a text literal are ordinary characters.
 - *Comments* are `// …` to the end of the line and `/* … */`, which nests. A `///` comment directly above a declaration is its documentation; it travels with the declaration in the contract view, in patches and in merges.
-- Statements are separated by newlines. There are no semicolons. The `[` of an index MUST be on the same line as what it indexes; a `[` at the start of a line begins a list literal. Likewise a `(` at the start of a line continues the previous expression as a call.
+- Statements are separated by newlines: a statement that begins on the line where the one before it ends is `SOL-PARSE-001`, so `{ let x = 1 return x }` is rejected and `{ return x }` is not. There are no semicolons, and a comma does not separate statements. The `[` of an index MUST be on the same line as what it indexes; a `[` at the start of a line begins a list literal. Likewise a `(` at the start of a line continues the previous expression as a call.
 
 == Canonical form <canonical>
 
@@ -722,6 +722,8 @@ Traits are not generic, have no default methods, and each bound names one trait.
 - a tuple of patterns, `(left, true)`;
 - a record pattern, `Placed { shape, x = 0 }`, in which unnamed fields are not examined.
 
+Arms are separated by a newline or a comma; two arms on one line without a comma, `match b { true => false false => true }`, are `SOL-PARSE-001`. A line that begins with `(` continues the arm value before it, so a tuple pattern after an arm value on the line above needs the comma.
+
 An arm may have a guard, `pattern if condition => value`. Guards are pure (@purity) and do not count toward exhaustiveness. A `match` MUST be exhaustive; an arm that can never be reached is an error. A `match` with no arms is allowed on an enum with no variants and has the never type. If a binding inside a pattern has the same name as a variant of the enum it would match, the compiler reports the collision instead of silently binding. The arms of a `recover` block use the same patterns, a bare type name, and `name: Type`, which binds a whole value of the type written (Chapter 7).
 
 #listing([Nested patterns and a guard.], ```sol
@@ -1010,7 +1012,7 @@ A marker at the call site that shows an argument is `inout` is planned; its synt
 
 == Effect rows
 
-Every function type carries an effect row: the set of things the function may do besides computing its result. It is written `effects { … }`; `effects { pure }` and `effects { }` both mean the empty row. The order of entries in a row has no meaning.
+Every function type carries an effect row: the set of things the function may do besides computing its result. It is written `effects { … }`; `effects { pure }` and `effects { }` both mean the empty row. Entries are separated by a newline or a comma (`effects { panic diverge }` is `SOL-PARSE-001`). The order of entries in a row has no meaning.
 
 #spec-table(
   (1fr, 2.4fr),
@@ -1196,7 +1198,7 @@ A call can fail with several unrelated types, so each error arm's pattern concer
 - *Ambiguity.* If the call's result type is also one of its error types, an arm naming that type, with or without a binding, is `SOL-FAIL-011`: give the error a type of its own. A bare name that names the result type and also fits an error type another way (a variant of an error enum with that name, another instance of the same generic type) is `SOL-FAIL-007`; `name: Type` says which type is meant, and `variant()` names the variant.
 - Arms are tried in order and may have guards; a guarded arm does not count toward exhaustiveness, and an arm no error can reach is `SOL-MATCH-001`. An unguarded whole-error binding completes its type.
 - The arms MUST be exhaustive for every error type they mention (`SOL-FAIL-005`); an error type no arm mentions propagates, with or without a success arm. To recover from one variant of an enum and pass the others on, a whole-error binding re-raises the rest with `fail`.
-- Arms, like the lines of a `fails` block, are separated by a newline or a comma. As in `match`, a line that begins with `(` continues the expression before it, so a tuple pattern after an arm value needs the comma; a line that begins `() =>` starts a new arm.
+- Arms, like the lines of a `fails` block, are separated by a newline or a comma (`SOL-PARSE-001` otherwise). As in `match`, a line that begins with `(` continues the expression before it, so a tuple pattern after an arm value needs the comma; a line that begins `() =>` starts a new arm.
 
 #listing([`bank/accounts.sol`: declaring, raising, stating and propagating failure.], ```sol
 module bank.accounts
@@ -2242,7 +2244,7 @@ These are neither designed nor planned for now. Each line says what the item is 
 
 = Grammar
 
-The grammar of the language described here, as implemented. Exact `handle … with` handlers, which are scheduled for removal, are not included. Terminals are in quotes; `NAME` is an identifier, `TEXT` a text literal, `INTEGER` an integer literal, `NL` a newline. In lists, commas and newlines both separate items.
+The grammar of the language described here, as implemented. Exact `handle … with` handlers, which are scheduled for removal, are not included. Terminals are in quotes; `NAME` is an identifier, `TEXT` a text literal, `INTEGER` an integer literal, `NL` a newline. Where a rule writes `","` between items, only a comma separates them. The statements of a block are separated by newlines; the entries of an effect row, contract conditions, `fails` lines, invariant conditions and `match` and `recover` arms, written below without separators, by a newline or a comma.
 
 ```text
 file            := "module" path NL use* declaration*
@@ -2281,7 +2283,7 @@ param_list      := param ("," param)* ","?
 param           := NAME ":" mode? type
 mode            := "borrow" | "inout"
 authority       := "authority" "{" "result" "derives_from" NAME "}"
-effects         := "effects" "{" (effect ("," effect)*)? "}"
+effects         := "effects" "{" effect* "}"
 effect          := "pure" | "panic" | "diverge" | NAME
                  | "fails" "<" type ">"
                  | path "<" (NAME | "Self") ">"
@@ -2295,7 +2297,7 @@ test            := "test" TEXT expression
 type            := NAME type_args? | "(" ")" | "(" type ("," type)+ ","? ")"
                  | "capability" NAME
                  | "function" "(" (type ("," type)* ","?)? ")" "->" type
-                   ("effects" "{" (effect ("," effect)*)? "}" | "effects" NAME)
+                   ("effects" "{" effect* "}" | "effects" NAME)
 type_args       := "<" type ("," type)* ","? ">"
 
 block           := "{" statement* expression? "}"
@@ -2331,7 +2333,7 @@ expression      := literal | NAME | path | block | "(" expression ")"
                  | "[" (expression ("," expression)* ","?)? "]"
                  | "[" ":" "]" | "[" entry ("," entry)* ","? "]"
                  | quantifier
-                 | NAME type_args? "{" (NAME ("=" expression)?)* "}"
+                 | NAME type_args? "{" (field_value ("," field_value)* ","?)? "}"
                  | unary_op expression | expression binary_op expression
                  | "old" "(" expression ")" | "result"
                  | "try" call ("recover" "{" recover_arm+ "}")?
@@ -2339,13 +2341,15 @@ call            := expression type_args? "(" (argument ("," argument)* ","?)? ")
                  | "(" call ")"
 argument        := (NAME "=")? expression
 entry           := expression ":" expression
+field_value     := NAME ("=" expression)?
 quantifier      := ("all" | "any" | "count" | "sum") binder "in" source block
 arm             := pattern ("if" expression)? "=>" expression
 recover_arm     := (pattern | NAME ":" type | "(" ")") ("if" expression)? "=>" expression
 pattern         := "_" | "true" | "false" | NAME
                  | NAME "(" (pattern ("," pattern)* ","?)? ")"
                  | "(" pattern ("," pattern)+ ","? ")"
-                 | NAME "{" (NAME ("=" pattern)?)* "}"
+                 | NAME "{" (field_pattern ("," field_pattern)* ","?)? "}"
+field_pattern   := NAME ("=" pattern)?
 literal         := INTEGER | TEXT | "true" | "false" | "(" ")"
 unary_op        := "!" | "-"
 binary_op       := "||" | "&&" | "==" | "!=" | "<" | "<=" | ">" | ">="

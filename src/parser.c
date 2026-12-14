@@ -1022,6 +1022,42 @@ static bool sol_parser_has_line_break(SolParser *parser, size_t start, size_t en
     return false;
 }
 
+/*
+ * Whether the item at the cursor is separated from the one before it in a
+ * braced sequence (statements, `match` and `recover` arms, effects): it
+ * starts a new line, or, where `comma` allows it, follows a ',', which is
+ * consumed. The closing brace needs no separator.
+ */
+static bool sol_parser_separated(SolParser *parser, bool comma) {
+    if (comma && sol_parser_match(parser, SOL_TOKEN_COMMA)) return true;
+    SolToken next = sol_parser_current(parser);
+    if (next.kind == SOL_TOKEN_RIGHT_BRACE || next.kind == SOL_TOKEN_EOF) return true;
+    size_t index = parser->cursor;
+    while (index != 0 && sol_token_is_trivia(parser->tokens->items[index - 1].kind)) {
+        --index;
+    }
+    size_t previous_end = index == 0 ? 0 : parser->tokens->items[index - 1].span.end;
+    return sol_parser_has_line_break(parser, previous_end, next.span.start);
+}
+
+/*
+ * Reports an item that was not separated from the one before it, at its
+ * first token. Only a sequence without any other error since it began at
+ * diagnostic count `errors` is checked, so a malformed item, or the tokens
+ * error recovery resumes at, are not also blamed for a missing separator.
+ */
+static void sol_parser_require_separator(
+    SolParser *parser,
+    bool separated,
+    size_t errors,
+    SolToken start,
+    const char *message
+) {
+    if (!separated && parser->diagnostics->count == errors) {
+        sol_parser_error(parser, "SOL-PARSE-001", start, message);
+    }
+}
+
 static size_t sol_parser_next_significant(const SolParser *parser, size_t index) {
     while (index < parser->tokens->count
         && sol_token_is_trivia(parser->tokens->items[index].kind)) {
@@ -1624,8 +1660,11 @@ static SolPatternId sol_parser_typed_pattern(SolParser *parser) {
 static SolMatchArmId sol_parser_arms(SolParser *parser, bool recover) {
     SolMatchArmId first_arm = SOL_AST_NONE;
     SolMatchArmId last_arm = SOL_AST_NONE;
+    size_t errors = parser->diagnostics->count;
+    bool separated = true;
     while (sol_parser_kind(parser) != SOL_TOKEN_RIGHT_BRACE
         && sol_parser_kind(parser) != SOL_TOKEN_EOF) {
+        SolToken start = sol_parser_current(parser);
         size_t cursor_mark = parser->cursor;
         size_t pattern_mark = parser->tree->pattern_count;
         size_t binding_mark = parser->tree->pattern_binding_count;
@@ -1668,7 +1707,9 @@ static SolMatchArmId sol_parser_arms(SolParser *parser, bool recover) {
         if (first_arm == SOL_AST_NONE) first_arm = arm;
         else parser->tree->match_arms[last_arm].next = arm;
         last_arm = arm;
-        sol_parser_match(parser, SOL_TOKEN_COMMA);
+        sol_parser_require_separator(parser, separated, errors, start,
+            "expected a newline or ',' between arms");
+        separated = sol_parser_separated(parser, true);
     }
     return first_arm;
 }
@@ -2747,8 +2788,11 @@ static SolExprId sol_parser_block_expression(SolParser *parser) {
     parser->suppress_record_literal = false;
     SolStatementId first = SOL_AST_NONE;
     SolStatementId last = SOL_AST_NONE;
+    size_t errors = parser->diagnostics->count;
+    bool separated = true;
     while (sol_parser_kind(parser) != SOL_TOKEN_RIGHT_BRACE
         && sol_parser_kind(parser) != SOL_TOKEN_EOF) {
+        SolToken start = sol_parser_current(parser);
         size_t before = sol_parser_significant_index(parser);
         SolStatementId statement = sol_parser_statement(parser);
         if (statement != SOL_AST_NONE) {
@@ -2759,6 +2803,9 @@ static SolExprId sol_parser_block_expression(SolParser *parser) {
             }
             last = statement;
         }
+        sol_parser_require_separator(parser, separated, errors, start,
+            "expected a newline between statements");
+        separated = sol_parser_separated(parser, false);
         sol_parser_significant_index(parser);
         if (parser->cursor <= before && sol_parser_kind(parser) != SOL_TOKEN_EOF) {
             sol_parser_advance(parser);
@@ -3009,6 +3056,8 @@ static bool sol_parser_effect_clause(
     if (!sol_parser_expect(parser, SOL_TOKEN_LEFT_BRACE, "expected an effects block")) {
         return false;
     }
+    size_t errors = parser->diagnostics->count;
+    bool separated = true;
     while (sol_parser_kind(parser) != SOL_TOKEN_RIGHT_BRACE
         && sol_parser_kind(parser) != SOL_TOKEN_EOF) {
         SolToken first = sol_parser_current(parser);
@@ -3066,7 +3115,9 @@ static bool sol_parser_effect_clause(
         if (*first_effect == SOL_AST_NONE) *first_effect = effect;
         else parser->tree->effects[last_effect].next = effect;
         last_effect = effect;
-        sol_parser_match(parser, SOL_TOKEN_COMMA);
+        sol_parser_require_separator(parser, separated, errors, first,
+            "expected a newline or ',' between effects");
+        separated = sol_parser_separated(parser, true);
     }
     return sol_parser_expect(parser, SOL_TOKEN_RIGHT_BRACE, "expected '}' after effects");
 }
