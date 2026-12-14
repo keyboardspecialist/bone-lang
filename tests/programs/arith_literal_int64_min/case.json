@@ -27,7 +27,7 @@
       "args": ["0", "1"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] arith_literal_int64_min/main.sol:13:12: invalid unary operation\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] arith_literal_int64_min/main.sol:13:12: checked Int64 arithmetic overflow\n"
     },
     {
       "name": "requires_rejects_minimum",

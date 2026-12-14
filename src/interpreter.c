@@ -2080,6 +2080,9 @@ static Flow invoke(Interpreter *interpreter, SolIrCallableId callable_id,
     return result;
 }
 
+/* Every Int64 result outside the type's range, whatever the operator. */
+static const char overflow_message[] = "checked Int64 arithmetic overflow";
+
 static Flow evaluate_binary(Interpreter *interpreter,
     const SolIrExpression *expression) {
     Flow left = evaluate(interpreter, expression->as.binary.left);
@@ -2161,7 +2164,7 @@ static Flow evaluate_binary(Interpreter *interpreter,
         }
         if (!valid && interpreter->result->diagnostic.code == SOL_INTERPRETER_OK) {
             sol_interpreter_fail(interpreter, SOL_INTERPRETER_INTEGER_OVERFLOW,
-                expression->span, "checked Int64 arithmetic overflow");
+                expression->span, overflow_message);
         }
         if (valid) {
             if (comparison) sol_interpreter_value_bool(&output.value, boolean);
@@ -2229,7 +2232,7 @@ static bool compound_integer(Interpreter *interpreter, SolTokenKind operator_kin
         default: return false;
     }
     if (!valid) sol_interpreter_fail(interpreter, SOL_INTERPRETER_INTEGER_OVERFLOW, span,
-        "checked Int64 arithmetic overflow");
+        overflow_message);
     return valid;
 }
 
@@ -2959,13 +2962,17 @@ static Flow evaluate(Interpreter *interpreter, SolIrExpressionId expression_id) 
                 && operand.value.kind == SOL_INTERPRETER_VALUE_BOOL) {
                 sol_interpreter_value_bool(&output.value, !operand.value.as.boolean);
             } else if (expression->as.unary.operator_kind == SOL_TOKEN_MINUS
-                && operand.value.kind == SOL_INTERPRETER_VALUE_INT64
-                && operand.value.as.integer != INT64_MIN) {
-                sol_interpreter_value_int64(&output.value, -operand.value.as.integer);
+                && operand.value.kind == SOL_INTERPRETER_VALUE_INT64) {
+                if (operand.value.as.integer == INT64_MIN) {
+                    sol_interpreter_fail(interpreter, SOL_INTERPRETER_INTEGER_OVERFLOW,
+                        expression->span, overflow_message);
+                    output.kind = FLOW_ERROR;
+                } else {
+                    sol_interpreter_value_int64(&output.value, -operand.value.as.integer);
+                }
             } else {
-                sol_interpreter_fail(interpreter, operand.value.kind == SOL_INTERPRETER_VALUE_INT64
-                    ? SOL_INTERPRETER_INTEGER_OVERFLOW : SOL_INTERPRETER_TYPE_INVARIANT,
-                    expression->span, "invalid unary operation");
+                sol_interpreter_fail(interpreter, SOL_INTERPRETER_TYPE_INVARIANT,
+                    expression->span, "unary operand runtime type is invalid");
                 output.kind = FLOW_ERROR;
             }
             sol_interpreter_value_free(&operand.value);

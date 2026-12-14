@@ -297,7 +297,7 @@ static void define_neg(SolWasmEmitter *emitter) {
             binary(emitter, BinaryenEqInt64(), local_get(emitter, OPERAND, i64),
                 sol_wasm_i64(emitter, INT64_MIN)),
             fail_at_parameters(emitter, SOL_INTERPRETER_INTEGER_OVERFLOW, SPAN,
-                "invalid unary operation"), NULL),
+                overflow_message), NULL),
         binary(emitter, BinaryenSubInt64(), sol_wasm_i64(emitter, 0),
             local_get(emitter, OPERAND, i64)),
     };
