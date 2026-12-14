@@ -146,7 +146,8 @@ static bool compile(Compilation *compilation, const char *text) {
         && sol_ir_lower(&compilation->source, &compilation->syntax,
             &compilation->hir, &compilation->types, &compilation->effects,
             &compilation->contracts, &compilation->ir,
-            &compilation->diagnostics);
+            &compilation->diagnostics)
+        && !sol_diagnostics_has_errors(&compilation->diagnostics);
 }
 
 static void free_frontend(Compilation *compilation) {
@@ -721,7 +722,7 @@ static void test_data_callbacks_generics_and_traits(void) {
         "{ return match value { one(item) => item } }\n"
         "function choice(flag: Bool) -> Int64 { return match if flag { Choice.yes(5) } "
         "else { Choice.no } { yes(value) => value, no => 0 } }\n"
-        "function enum_pair() -> Int64 { let value = Duo.pair(right = 4, left = 3)\n"
+        "function enum_pair() -> Int64 { let value = Duo.pair(left = 3, right = 4)\n"
         "return match value { pair(left, right) => left * 10 + right } }\n"
         "function unwrap(value: Option<Int64>) -> Option<Int64> "
         "{ return match value { some(item) => Option.some(item + 1), "
@@ -2053,9 +2054,9 @@ static void test_loop_execution_and_cleanup(void) {
             "n += 1\nif n == 2 { continue } else { () }\ntotal += n }\nreturn total }\n"
         "function nested() -> Int64 { var n = 0\nloop { loop { break }\nn += 1\nbreak }\n"
             "return n }\n"
-        "function condition_exit(flag: Bool) -> Int64 { var n = 0\nloop { "
+        "function condition_exit(flag: Bool) -> Int64 effects { diverge } { var n = 0\nloop { "
             "while if flag { { break } } else { false } {}\nn = 1\nbreak }\nreturn n }\n"
-        "function condition_break(flag: Bool) -> Int64 { var n = 0\n"
+        "function condition_break(flag: Bool) -> Int64 effects { diverge } { var n = 0\n"
             "while if flag { { break } } else { false } {}\nn = 1\nreturn n }\n"
         "function direct_condition_break() -> Int64 { while { break } {}\nreturn 6 }\n"
         "function fallthrough_cleanup() -> Int64 { var n = 0\nwhile n < 3 "
@@ -2175,10 +2176,10 @@ static void test_terminating_statements_runtime(void) {
             "effects { panic } authority { result derives_from value } "
             "{ require flag else { let consumed = value\npanic \"no\" }\n"
             "return value }\n"
-        "function required_break() -> Int64 { var value = 0\n"
+        "function required_break() -> Int64 effects { diverge } { var value = 0\n"
             "loop { require false else { break }\nvalue = 1 }\nreturn value }\n"
         "function required_continue() -> Int64 { var value = 0\n"
-            "while value < 2 { value += 1\nrequire value == 2 else "
+            "while value < 2 decreases { 2 - value } { value += 1\nrequire value == 2 else "
             "{ continue }\nreturn value }\nreturn 0 }\n");
     CHECK(compiled);
     if (!compiled) {
