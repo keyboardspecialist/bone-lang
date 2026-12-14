@@ -26,44 +26,87 @@ static void value_clear(SolInterpreterValue *value) {
     memset(value, 0, sizeof(*value));
 }
 
-typedef struct {
-    const void **items;
-    size_t count;
-    size_t capacity;
-} ShapePointers;
-
-static bool shape_pointer_add(ShapePointers *pointers, const void *pointer) {
-    if (pointer == NULL) return true;
-    for (size_t index = 0; index < pointers->count; ++index) {
-        if (pointers->items[index] == pointer) return false;
-    }
-    if (pointers->count == pointers->capacity) {
-        size_t capacity = pointers->capacity == 0 ? 16 : pointers->capacity * 2;
-        if (capacity < pointers->capacity
-            || capacity > SIZE_MAX / sizeof(*pointers->items)) return false;
-        const void **items = realloc(pointers->items,
-            capacity * sizeof(*items));
+bool sol_value_walk_push(SolValueWalk *walk, const void *item) {
+    if (walk->count == walk->capacity) {
+        size_t capacity = walk->capacity == 0 ? 64 : walk->capacity * 2;
+        if (capacity < walk->capacity || capacity > SIZE_MAX / walk->size) return false;
+        unsigned char *items = realloc(walk->items, capacity * walk->size);
         if (items == NULL) return false;
-        pointers->items = items;
-        pointers->capacity = capacity;
+        walk->items = items;
+        walk->capacity = capacity;
     }
-    pointers->items[pointers->count++] = pointer;
+    memcpy(walk->items + walk->count++ * walk->size, item, walk->size);
     return true;
 }
 
-static bool value_shape_valid_recursive(const SolInterpreterValue *value,
-    const SolInterpreterValue **ancestors, ShapePointers *owned, size_t depth) {
-    if (value == NULL || depth >= 256 || (int)value->kind < 0
-        || value->kind > SOL_INTERPRETER_VALUE_MAP) return false;
-    for (size_t index = 0; index < depth; ++index) {
-        if (ancestors[index] == value) return false;
+bool sol_value_walk_pop(SolValueWalk *walk, void *item) {
+    if (walk->count == 0) return false;
+    memcpy(item, walk->items + --walk->count * walk->size, walk->size);
+    return true;
+}
+
+void sol_value_walk_free(SolValueWalk *walk) {
+    free(walk->items);
+    walk->items = NULL;
+    walk->count = 0;
+    walk->capacity = 0;
+}
+
+/* The pointers a value is made of, to tell that none is reached twice. */
+typedef struct {
+    const void **slots;
+    size_t count;
+    size_t capacity;
+} PointerSet;
+
+static size_t pointer_hash(const void *pointer, size_t capacity) {
+    uint64_t bits = (uint64_t)(uintptr_t)pointer;
+    bits ^= bits >> 33;
+    bits *= UINT64_C(0xff51afd7ed558ccd);
+    bits ^= bits >> 33;
+    return (size_t)bits & (capacity - 1);
+}
+
+/* False when the pointer is there already or there is no room for it. */
+static bool pointer_set_add(PointerSet *set, const void *pointer) {
+    if (pointer == NULL) return true;
+    if (2 * (set->count + 1) > set->capacity) {
+        size_t capacity = set->capacity == 0 ? 64 : 2 * set->capacity;
+        if (capacity < set->capacity || capacity > SIZE_MAX / sizeof(*set->slots)) return false;
+        const void **slots = calloc(capacity, sizeof(*slots));
+        if (slots == NULL) return false;
+        for (size_t index = 0; index < set->capacity; ++index) {
+            if (set->slots[index] == NULL) continue;
+            size_t at = pointer_hash(set->slots[index], capacity);
+            while (slots[at] != NULL) at = (at + 1) & (capacity - 1);
+            slots[at] = set->slots[index];
+        }
+        free(set->slots);
+        set->slots = slots;
+        set->capacity = capacity;
     }
-    ancestors[depth] = value;
+    size_t at = pointer_hash(pointer, set->capacity);
+    while (set->slots[at] != NULL) {
+        if (set->slots[at] == pointer) return false;
+        at = (at + 1) & (set->capacity - 1);
+    }
+    set->slots[at] = pointer;
+    ++set->count;
+    return true;
+}
+
+/* Whether one node is well formed and reached for the first time; what it
+   holds is pushed to be checked in turn. */
+static bool shape_node_valid(const SolInterpreterValue *value, PointerSet *seen,
+    SolValueWalk *walk) {
+    if (!pointer_set_add(seen, value)
+        || (int)value->kind < 0 || value->kind > SOL_INTERPRETER_VALUE_MAP) return false;
+    const SolInterpreterValue *child = NULL;
     switch (value->kind) {
         case SOL_INTERPRETER_VALUE_INVALID: return false;
         case SOL_INTERPRETER_VALUE_TEXT:
             return value->as.text.bytes != NULL
-                && shape_pointer_add(owned, value->as.text.bytes);
+                && pointer_set_add(seen, value->as.text.bytes);
         case SOL_INTERPRETER_VALUE_TUPLE:
             if (value->as.aggregate.definition != SOL_IR_NONE
                 || value->as.aggregate.variant != SOL_IR_NONE
@@ -74,42 +117,49 @@ static bool value_shape_valid_recursive(const SolInterpreterValue *value,
         case SOL_INTERPRETER_VALUE_ENUM:
             if ((value->as.aggregate.field_count == 0)
                 != (value->as.aggregate.fields == NULL)) return false;
-            if (!shape_pointer_add(owned, value->as.aggregate.fields)) return false;
             for (size_t index = 0; index < value->as.aggregate.field_count; ++index) {
-                if (!value_shape_valid_recursive(&value->as.aggregate.fields[index],
-                    ancestors, owned, depth + 1)) return false;
+                const SolInterpreterValue *field = &value->as.aggregate.fields[index];
+                if (!sol_value_walk_push(walk, &field)) return false;
             }
             return true;
         case SOL_INTERPRETER_VALUE_DISTINCT:
-            return value->as.distinct.value != NULL
-                && shape_pointer_add(owned, value->as.distinct.value)
-                && value_shape_valid_recursive(value->as.distinct.value,
-                    ancestors, owned, depth + 1);
+            child = value->as.distinct.value;
+            if (child == NULL) return false;
+            break;
         case SOL_INTERPRETER_VALUE_CAPABILITY:
-            return value->as.capability.source == NULL
-                || (shape_pointer_add(owned, value->as.capability.source)
-                    && value_shape_valid_recursive(value->as.capability.source,
-                        ancestors, owned, depth + 1));
+            child = value->as.capability.source;
+            break;
         case SOL_INTERPRETER_VALUE_FUNCTION:
             return value->as.callable.receiver == NULL;
         case SOL_INTERPRETER_VALUE_BOUND_OPERATION:
-            return value->as.callable.receiver != NULL
-                && shape_pointer_add(owned, value->as.callable.receiver)
-                && value_shape_valid_recursive(value->as.callable.receiver,
-                    ancestors, owned, depth + 1);
+            child = value->as.callable.receiver;
+            if (child == NULL) return false;
+            break;
         case SOL_INTERPRETER_VALUE_LIST:
         case SOL_INTERPRETER_VALUE_MAP:
             /* Shared storage, built and kept well-formed by the interpreter. */
             return value->as.collection != NULL && value->as.collection->references != 0;
         default: return true;
     }
+    return child == NULL || sol_value_walk_push(walk, &child);
 }
 
+/*
+ * Whether a value given from outside the program (an entry argument or a
+ * host operation's result) is a tree: well-formed nodes, none reached twice,
+ * so that no part is shared or contains itself. The program's own values
+ * are trees by construction.
+ */
 static bool value_shape_valid(const SolInterpreterValue *value) {
-    const SolInterpreterValue *ancestors[256];
-    ShapePointers owned = {0};
-    bool valid = value_shape_valid_recursive(value, ancestors, &owned, 0);
-    free(owned.items);
+    PointerSet seen = {0};
+    SolValueWalk walk = {.size = sizeof(value)};
+    bool valid = value != NULL;
+    while (valid) {
+        valid = shape_node_valid(value, &seen, &walk);
+        if (!sol_value_walk_pop(&walk, &value)) break;
+    }
+    sol_value_walk_free(&walk);
+    free(seen.slots);
     return valid;
 }
 
@@ -117,168 +167,175 @@ void sol_interpreter_value_init(SolInterpreterValue *value) {
     if (value != NULL) value_clear(value);
 }
 
+/* A value whose storage is still to be released, and a block to free after it. */
 typedef struct {
-    SolInterpreterValue **items;
-    size_t count;
-    size_t capacity;
-} ValuePointers;
+    SolInterpreterValue *value;
+    void *block;
+} FreeItem;
 
-static bool value_pointer_add(ValuePointers *pointers, SolInterpreterValue *value) {
-    for (size_t index = 0; index < pointers->count; ++index) {
-        if (pointers->items[index] == value) return false;
-    }
-    if (pointers->count == pointers->capacity) {
-        size_t capacity = pointers->capacity == 0 ? 16 : pointers->capacity * 2;
-        if (capacity < pointers->capacity
-            || capacity > SIZE_MAX / sizeof(*pointers->items)) return false;
-        SolInterpreterValue **items = realloc(pointers->items,
-            capacity * sizeof(*items));
-        if (items == NULL) return false;
-        pointers->items = items;
-        pointers->capacity = capacity;
-    }
-    pointers->items[pointers->count++] = value;
-    return true;
+/* Frees a block once the values pushed after it are released. When there is
+   no room to defer the work, it is done at once. */
+static void free_later(SolValueWalk *walk, SolInterpreterValue *value, void *block) {
+    FreeItem item = {value, block};
+    if (sol_value_walk_push(walk, &item)) return;
+    sol_interpreter_value_free(value);
+    free(block);
 }
 
-static void value_free_recursive(SolInterpreterValue *value, ValuePointers *pointers) {
-    if (value == NULL || !value_pointer_add(pointers, value)) return;
+/* Frees an array of values once the walk has released each of them. */
+static void free_values_later(SolValueWalk *walk, SolInterpreterValue *values,
+    size_t count) {
+    if (values == NULL) return;
+    FreeItem block = {NULL, values};
+    if (!sol_value_walk_push(walk, &block)) {
+        for (size_t index = 0; index < count; ++index) {
+            sol_interpreter_value_free(&values[index]);
+        }
+        free(values);
+        return;
+    }
+    for (size_t index = 0; index < count; ++index) free_later(walk, &values[index], NULL);
+}
+
+/* Releases what a value owns directly and defers the values inside it. */
+static void value_release(SolInterpreterValue *value, SolValueWalk *walk) {
     switch (value->kind) {
         case SOL_INTERPRETER_VALUE_TEXT:
             free(value->as.text.bytes);
             break;
         case SOL_INTERPRETER_VALUE_TUPLE:
         case SOL_INTERPRETER_VALUE_RECORD:
-        case SOL_INTERPRETER_VALUE_ENUM: {
-            size_t before = pointers->count;
-            if (value->as.aggregate.fields != NULL) {
-                for (size_t index = 0; index < value->as.aggregate.field_count; ++index) {
-                    value_free_recursive(&value->as.aggregate.fields[index], pointers);
-                }
-            }
-            if (pointers->count != before) free(value->as.aggregate.fields);
+        case SOL_INTERPRETER_VALUE_ENUM:
+            free_values_later(walk, value->as.aggregate.fields,
+                value->as.aggregate.field_count);
             break;
-        }
         case SOL_INTERPRETER_VALUE_DISTINCT:
             if (value->as.distinct.value != NULL) {
-                SolInterpreterValue *child = value->as.distinct.value;
-                size_t before = pointers->count;
-                value_free_recursive(child, pointers);
-                if (pointers->count != before) free(child);
+                free_later(walk, value->as.distinct.value, value->as.distinct.value);
             }
             break;
         case SOL_INTERPRETER_VALUE_CAPABILITY:
             if (value->as.capability.source != NULL) {
-                SolInterpreterValue *child = value->as.capability.source;
-                size_t before = pointers->count;
-                value_free_recursive(child, pointers);
-                if (pointers->count != before) free(child);
+                free_later(walk, value->as.capability.source, value->as.capability.source);
             }
             break;
         case SOL_INTERPRETER_VALUE_BOUND_OPERATION:
             if (value->as.callable.receiver != NULL) {
-                SolInterpreterValue *child = value->as.callable.receiver;
-                size_t before = pointers->count;
-                value_free_recursive(child, pointers);
-                if (pointers->count != before) free(child);
+                free_later(walk, value->as.callable.receiver, value->as.callable.receiver);
             }
             break;
         case SOL_INTERPRETER_VALUE_LIST:
-        case SOL_INTERPRETER_VALUE_MAP:
-            sol_interpreter_collection_release(value->as.collection,
-                value->kind == SOL_INTERPRETER_VALUE_MAP);
+        case SOL_INTERPRETER_VALUE_MAP: {
+            SolInterpreterCollection *collection = value->as.collection;
+            if (collection == NULL || collection->references == 0
+                || --collection->references != 0) break;
+            SolInterpreterValue *items = collection->items;
+            size_t count = value->kind == SOL_INTERPRETER_VALUE_MAP
+                ? 2 * collection->count : collection->count;
+            free(collection);
+            free_values_later(walk, items, count);
             break;
+        }
         default: break;
     }
     value_clear(value);
 }
 
+/* Values are trees of any depth; they are released without recursing. */
 void sol_interpreter_value_free(SolInterpreterValue *value) {
-    ValuePointers pointers = {0};
-    value_free_recursive(value, &pointers);
-    free(pointers.items);
+    if (value == NULL) return;
+    SolValueWalk walk = {.size = sizeof(FreeItem)};
+    FreeItem item = {value, NULL};
+    do {
+        if (item.value != NULL) value_release(item.value, &walk);
+        free(item.block);
+    } while (sol_value_walk_pop(&walk, &item));
+    sol_value_walk_free(&walk);
 }
 
-static bool clone_pointer(SolInterpreterValue **destination,
+typedef struct {
+    SolInterpreterValue *destination;
+    const SolInterpreterValue *source;
+} ClonePair;
+
+/* Room for one value to be copied into, deferred until the walk reaches it. */
+static bool clone_into(SolValueWalk *walk, SolInterpreterValue **destination,
     const SolInterpreterValue *source) {
-    *destination = malloc(sizeof(**destination));
-    if (*destination == NULL) return false;
-    sol_interpreter_value_init(*destination);
-    if (!sol_interpreter_value_clone(*destination, source)) {
-        free(*destination);
-        *destination = NULL;
-        return false;
+    *destination = NULL;
+    if (source == NULL) return true;
+    *destination = calloc(1, sizeof(**destination));
+    ClonePair pair = {*destination, source};
+    return *destination != NULL && sol_value_walk_push(walk, &pair);
+}
+
+/* Copies one node; what it holds is pushed to be copied in turn. On failure
+   the destination is still a value that can be freed. */
+static bool clone_node(SolValueWalk *walk, SolInterpreterValue *destination,
+    const SolInterpreterValue *source) {
+    sol_interpreter_value_init(destination);
+    switch (source->kind) {
+        case SOL_INTERPRETER_VALUE_TEXT:
+            return sol_interpreter_value_text(destination, source->as.text.bytes,
+                source->as.text.length);
+        case SOL_INTERPRETER_VALUE_TUPLE:
+        case SOL_INTERPRETER_VALUE_RECORD:
+        case SOL_INTERPRETER_VALUE_ENUM: {
+            size_t count = source->as.aggregate.field_count;
+            SolInterpreterValue *fields = count == 0 ? NULL : calloc(count, sizeof(*fields));
+            if (count != 0 && fields == NULL) return false;
+            destination->kind = source->kind;
+            destination->as.aggregate = source->as.aggregate;
+            destination->as.aggregate.fields = fields;
+            for (size_t index = 0; index < count; ++index) {
+                ClonePair pair = {&fields[index], &source->as.aggregate.fields[index]};
+                if (!sol_value_walk_push(walk, &pair)) return false;
+            }
+            return true;
+        }
+        case SOL_INTERPRETER_VALUE_DISTINCT:
+            destination->kind = source->kind;
+            destination->as.distinct.definition = source->as.distinct.definition;
+            return clone_into(walk, &destination->as.distinct.value,
+                source->as.distinct.value);
+        case SOL_INTERPRETER_VALUE_CAPABILITY:
+            destination->kind = source->kind;
+            destination->as.capability = source->as.capability;
+            return clone_into(walk, &destination->as.capability.source,
+                source->as.capability.source);
+        case SOL_INTERPRETER_VALUE_FUNCTION:
+        case SOL_INTERPRETER_VALUE_BOUND_OPERATION:
+            destination->kind = source->kind;
+            destination->as.callable.callable = source->as.callable.callable;
+            return clone_into(walk, &destination->as.callable.receiver,
+                source->as.callable.receiver);
+        case SOL_INTERPRETER_VALUE_LIST:
+        case SOL_INTERPRETER_VALUE_MAP:
+            /* A list or map is shared, not copied; see SolInterpreterCollection. */
+            if (source->as.collection->references == SIZE_MAX) return false;
+            *destination = *source;
+            ++destination->as.collection->references;
+            return true;
+        default:
+            *destination = *source;
+            return true;
     }
-    return true;
 }
 
 bool sol_interpreter_value_clone(SolInterpreterValue *destination,
     const SolInterpreterValue *source) {
-    if (destination == NULL || source == NULL || destination == source
-        || !value_shape_valid(source)) return false;
-    sol_interpreter_value_init(destination);
-    destination->kind = source->kind;
-    switch (source->kind) {
-        case SOL_INTERPRETER_VALUE_INT64:
-            destination->as.integer = source->as.integer;
-            return true;
-        case SOL_INTERPRETER_VALUE_BOOL:
-            destination->as.boolean = source->as.boolean;
-            return true;
-        case SOL_INTERPRETER_VALUE_TEXT:
-            return sol_interpreter_value_text(destination, source->as.text.bytes,
-                source->as.text.length);
-        case SOL_INTERPRETER_VALUE_UNIT: return true;
-        case SOL_INTERPRETER_VALUE_TUPLE:
-        case SOL_INTERPRETER_VALUE_RECORD:
-        case SOL_INTERPRETER_VALUE_ENUM:
-            destination->as.aggregate = source->as.aggregate;
-            destination->as.aggregate.fields = NULL;
-            if (source->as.aggregate.field_count != 0) {
-                destination->as.aggregate.fields = calloc(source->as.aggregate.field_count,
-                    sizeof(*destination->as.aggregate.fields));
-                if (destination->as.aggregate.fields == NULL) goto fail;
-                for (size_t index = 0; index < source->as.aggregate.field_count; ++index) {
-                    if (!sol_interpreter_value_clone(
-                        &destination->as.aggregate.fields[index],
-                        &source->as.aggregate.fields[index])) goto fail;
-                }
-            }
-            return true;
-        case SOL_INTERPRETER_VALUE_DISTINCT:
-            destination->as.distinct.definition = source->as.distinct.definition;
-            return source->as.distinct.value != NULL
-                && clone_pointer(&destination->as.distinct.value, source->as.distinct.value);
-        case SOL_INTERPRETER_VALUE_CAPABILITY:
-            destination->as.capability = source->as.capability;
-            destination->as.capability.source = NULL;
-            if (source->as.capability.source != NULL
-                && !clone_pointer(&destination->as.capability.source,
-                    source->as.capability.source)) goto fail;
-            return true;
-        case SOL_INTERPRETER_VALUE_FUNCTION:
-            destination->as.callable.callable = source->as.callable.callable;
-            destination->as.callable.receiver = NULL;
-            return true;
-        case SOL_INTERPRETER_VALUE_BOUND_OPERATION:
-            destination->as.callable.callable = source->as.callable.callable;
-            destination->as.callable.receiver = NULL;
-            return source->as.callable.receiver != NULL
-                && clone_pointer(&destination->as.callable.receiver,
-                    source->as.callable.receiver);
-        case SOL_INTERPRETER_VALUE_LIST:
-        case SOL_INTERPRETER_VALUE_MAP:
-            /* A list or map is shared, not copied; see SolInterpreterCollection. */
-            if (source->as.collection->references == SIZE_MAX) goto fail;
-            destination->as.collection = source->as.collection;
-            ++destination->as.collection->references;
-            return true;
-        case SOL_INTERPRETER_VALUE_INVALID: return true;
+    if (destination == NULL || source == NULL || destination == source) return false;
+    SolValueWalk walk = {.size = sizeof(ClonePair)};
+    ClonePair pair = {destination, source};
+    bool copied = true;
+    do {
+        copied = clone_node(&walk, pair.destination, pair.source);
+    } while (copied && sol_value_walk_pop(&walk, &pair));
+    if (!copied) {
+        /* What was not reached yet is still zeroed, and frees as nothing. */
+        sol_interpreter_value_free(destination);
     }
-fail:
-    destination->kind = SOL_INTERPRETER_VALUE_INVALID;
-    sol_interpreter_value_free(destination);
-    return false;
+    sol_value_walk_free(&walk);
+    return copied;
 }
 
 bool sol_interpreter_value_int64(SolInterpreterValue *value, int64_t integer) {
@@ -348,8 +405,12 @@ bool sol_interpreter_value_capability(SolInterpreterValue *value,
     value->kind = SOL_INTERPRETER_VALUE_CAPABILITY;
     value->as.capability.definition = definition;
     value->as.capability.root = root;
-    if (private_source != NULL
-        && !clone_pointer(&value->as.capability.source, private_source)) {
+    if (private_source == NULL) return true;
+    value->as.capability.source = malloc(sizeof(*value->as.capability.source));
+    if (value->as.capability.source == NULL
+        || !sol_interpreter_value_clone(value->as.capability.source, private_source)) {
+        free(value->as.capability.source);
+        value->as.capability.source = NULL;
         sol_interpreter_value_free(value);
         return false;
     }
@@ -497,49 +558,49 @@ static bool new_value(Interpreter *interpreter, SolSpan span) {
         span, "value node");
 }
 
+/* The nodes and text bytes of a value; false when they cannot be counted. */
 static bool value_metrics(const SolInterpreterValue *value,
     size_t *nodes, size_t *text_bytes) {
-    if (*nodes == SIZE_MAX) return false;
-    ++*nodes;
-    switch (value->kind) {
-        case SOL_INTERPRETER_VALUE_TEXT:
-            if (value->as.text.length > SIZE_MAX - *text_bytes) return false;
-            *text_bytes += value->as.text.length;
+    SolValueWalk walk = {.size = sizeof(value)};
+    bool counted = true;
+    do {
+        if (*nodes == SIZE_MAX) {
+            counted = false;
             break;
-        case SOL_INTERPRETER_VALUE_TUPLE:
-        case SOL_INTERPRETER_VALUE_RECORD:
-        case SOL_INTERPRETER_VALUE_ENUM:
-            for (size_t index = 0; index < value->as.aggregate.field_count; ++index) {
-                if (!value_metrics(&value->as.aggregate.fields[index],
-                    nodes, text_bytes)) return false;
-            }
-            break;
-        case SOL_INTERPRETER_VALUE_DISTINCT:
-            if (value->as.distinct.value != NULL
-                && !value_metrics(value->as.distinct.value, nodes, text_bytes)) return false;
-            break;
-        case SOL_INTERPRETER_VALUE_CAPABILITY:
-            if (value->as.capability.source != NULL
-                && !value_metrics(value->as.capability.source, nodes, text_bytes)) return false;
-            break;
-        case SOL_INTERPRETER_VALUE_BOUND_OPERATION:
-            if (value->as.callable.receiver != NULL
-                && !value_metrics(value->as.callable.receiver, nodes, text_bytes)) return false;
-            break;
-        default: break;
-    }
-    return true;
+        }
+        ++*nodes;
+        const SolInterpreterValue *child = NULL;
+        switch (value->kind) {
+            case SOL_INTERPRETER_VALUE_TEXT:
+                counted = value->as.text.length <= SIZE_MAX - *text_bytes;
+                if (counted) *text_bytes += value->as.text.length;
+                break;
+            case SOL_INTERPRETER_VALUE_TUPLE:
+            case SOL_INTERPRETER_VALUE_RECORD:
+            case SOL_INTERPRETER_VALUE_ENUM:
+                for (size_t index = 0; counted
+                    && index < value->as.aggregate.field_count; ++index) {
+                    const SolInterpreterValue *field = &value->as.aggregate.fields[index];
+                    counted = sol_value_walk_push(&walk, &field);
+                }
+                break;
+            case SOL_INTERPRETER_VALUE_DISTINCT: child = value->as.distinct.value; break;
+            case SOL_INTERPRETER_VALUE_CAPABILITY: child = value->as.capability.source; break;
+            case SOL_INTERPRETER_VALUE_BOUND_OPERATION:
+                child = value->as.callable.receiver;
+                break;
+            default: break;
+        }
+        if (counted && child != NULL) counted = sol_value_walk_push(&walk, &child);
+    } while (counted && sol_value_walk_pop(&walk, &value));
+    sol_value_walk_free(&walk);
+    return counted;
 }
 
 static bool reserve_clone(Interpreter *interpreter, SolSpan span,
     const SolInterpreterValue *value) {
     size_t nodes = 0;
     size_t bytes = 0;
-    if (!value_shape_valid(value)) {
-        sol_interpreter_fail(interpreter, SOL_INTERPRETER_TYPE_INVARIANT, span,
-            "runtime value shape is malformed or cyclic");
-        return false;
-    }
     if (!value_metrics(value, &nodes, &bytes)
         || nodes > interpreter->request->limits.value_nodes
             - interpreter->result->used.value_nodes) {
@@ -796,7 +857,29 @@ static bool charge_place_update(Interpreter *interpreter, const SolIrPlace *plac
     return true;
 }
 
-static bool value_equal(const SolInterpreterValue *left,
+/*
+ * One step of structural equality: two values to compare, or a search of the
+ * map `right` for the key of entry `index` of the map `left`, at the entry
+ * `probe` places after the same position. A searching step is `trying` while
+ * the comparison of the two keys runs above it on the stack.
+ */
+typedef struct {
+    const SolInterpreterValue *left;
+    const SolInterpreterValue *right;
+    size_t index;
+    size_t probe;
+    bool search;
+    bool trying;
+} EqualStep;
+
+static bool equal_push(SolValueWalk *walk, EqualStep step, bool *supported) {
+    if (sol_value_walk_push(walk, &step)) return true;
+    *supported = false;
+    return false;
+}
+
+/* Whether two values agree at the top; what they hold is pushed to compare. */
+static bool equal_node(SolValueWalk *walk, const SolInterpreterValue *left,
     const SolInterpreterValue *right, bool *supported) {
     if (left->kind != right->kind) return false;
     switch (left->kind) {
@@ -812,22 +895,93 @@ static bool value_equal(const SolInterpreterValue *left,
         case SOL_INTERPRETER_VALUE_ENUM:
             if (left->as.aggregate.definition != right->as.aggregate.definition
                 || left->as.aggregate.variant != right->as.aggregate.variant
-                || left->as.aggregate.field_count != right->as.aggregate.field_count) return false;
-            for (size_t index = 0; index < left->as.aggregate.field_count; ++index) {
-                if (!value_equal(&left->as.aggregate.fields[index],
-                    &right->as.aggregate.fields[index], supported) || !*supported) return false;
+                || left->as.aggregate.field_count != right->as.aggregate.field_count) {
+                return false;
+            }
+            /* Pushed last to first, so they are compared first to last. */
+            for (size_t index = left->as.aggregate.field_count; index-- > 0;) {
+                if (!equal_push(walk, (EqualStep){&left->as.aggregate.fields[index],
+                    &right->as.aggregate.fields[index], 0, 0, false, false},
+                    supported)) return false;
             }
             return true;
         case SOL_INTERPRETER_VALUE_DISTINCT:
             return left->as.distinct.definition == right->as.distinct.definition
-                && value_equal(left->as.distinct.value, right->as.distinct.value, supported);
-        case SOL_INTERPRETER_VALUE_LIST:
+                && equal_push(walk, (EqualStep){left->as.distinct.value,
+                    right->as.distinct.value, 0, 0, false, false}, supported);
+        case SOL_INTERPRETER_VALUE_LIST: {
+            const SolInterpreterCollection *a = left->as.collection;
+            const SolInterpreterCollection *b = right->as.collection;
+            if (a == b) return true;
+            if (a->count != b->count) return false;
+            for (size_t index = a->count; index-- > 0;) {
+                if (!equal_push(walk, (EqualStep){&a->items[index], &b->items[index],
+                    0, 0, false, false}, supported)) return false;
+            }
+            return true;
+        }
         case SOL_INTERPRETER_VALUE_MAP:
-            return sol_interpreter_collections_equal(left, right, supported);
+            /* Keys are distinct, so equal sizes and every entry of one found
+               in the other mean the same associations. */
+            if (left->as.collection == right->as.collection) return true;
+            if (left->as.collection->count != right->as.collection->count) return false;
+            return equal_push(walk, (EqualStep){left, right, 0, 0, true, false}, supported);
         default:
             *supported = false;
             return false;
     }
+}
+
+/* Structural equality of values of any depth, without recursing. Two maps are
+   equal when they hold the same keys with equal values, in whatever order;
+   the entry at the same position is tried first, which makes maps built in
+   the same order cheap to compare. */
+static bool value_equal(const SolInterpreterValue *left,
+    const SolInterpreterValue *right, bool *supported) {
+    SolValueWalk walk = {.size = sizeof(EqualStep)};
+    EqualStep step = {left, right, 0, 0, false, false};
+    bool result = equal_push(&walk, step, supported);
+    while (result && sol_value_walk_pop(&walk, &step)) {
+        bool equal = true;
+        if (!step.search) {
+            equal = equal_node(&walk, step.left, step.right, supported);
+        } else {
+            const SolInterpreterCollection *a = step.left->as.collection;
+            const SolInterpreterCollection *b = step.right->as.collection;
+            size_t other = (step.index + step.probe) % (b->count == 0 ? 1 : b->count);
+            if (step.trying) {
+                /* The keys are equal: the values must be too. */
+                equal = equal_push(&walk, (EqualStep){step.left, step.right,
+                        step.index + 1, 0, true, false}, supported)
+                    && equal_push(&walk, (EqualStep){&a->items[2 * step.index + 1],
+                        &b->items[2 * other + 1], 0, 0, false, false}, supported);
+            } else if (step.index == a->count) {
+                continue;
+            } else if (step.probe == b->count) {
+                equal = false;
+            } else {
+                step.trying = true;
+                equal = equal_push(&walk, step, supported)
+                    && equal_push(&walk, (EqualStep){&a->items[2 * step.index],
+                        &b->items[2 * other], 0, 0, false, false}, supported);
+            }
+        }
+        if (!*supported) {
+            result = false;
+        } else if (!equal) {
+            /* A difference decides the innermost key being tried, if any:
+               that key is not the one, and the next is tried. */
+            bool tried = false;
+            while (!tried && sol_value_walk_pop(&walk, &step)) {
+                tried = step.search && step.trying;
+            }
+            step.trying = false;
+            ++step.probe;
+            result = tried && equal_push(&walk, step, supported);
+        }
+    }
+    sol_value_walk_free(&walk);
+    return result;
 }
 
 bool sol_interpreter_values_equal(const SolInterpreterValue *left,
@@ -835,25 +989,48 @@ bool sol_interpreter_values_equal(const SolInterpreterValue *left,
     return value_equal(left, right, supported);
 }
 
-static SolIrTypeId substituted_type(Interpreter *interpreter,
-    SolIrTypeId type_id) {
+/*
+ * The type arguments of a generic definition whose fields a value is checked
+ * against: they stand for its parameters inside it. `parent` is the index of
+ * the enclosing scope, or NO_SCOPE when the enclosing ones are the frames of
+ * the calls being run.
+ */
+#define NO_SCOPE SIZE_MAX
+
+typedef struct {
+    size_t parent;
+    SolIrGenericParameterId offset;
+    size_t count;
+    const SolIrTypeId *arguments;
+} TypeScope;
+
+/* The type a type parameter stands for in a scope, or SOL_IR_NONE. */
+static SolIrTypeId scope_argument(Interpreter *interpreter, const SolValueWalk *scopes,
+    size_t scope, SolIrGenericParameterId parameter) {
+    for (; scope != NO_SCOPE; scope = ((const TypeScope *)scopes->items)[scope].parent) {
+        const TypeScope *found = &((const TypeScope *)scopes->items)[scope];
+        if (parameter >= found->offset && parameter - found->offset < found->count) {
+            return found->arguments[parameter - found->offset];
+        }
+    }
+    for (Frame *frame = interpreter->frame; frame != NULL; frame = frame->parent) {
+        if (parameter >= frame->type_parameter_offset
+            && parameter - frame->type_parameter_offset < frame->type_argument_count) {
+            return frame->type_arguments[parameter - frame->type_parameter_offset];
+        }
+    }
+    return SOL_IR_NONE;
+}
+
+/* A type with its parameters replaced by what they stand for, or SOL_IR_NONE.
+   The hop count bounds a parameter that never reaches a type. */
+static SolIrTypeId substituted_type(Interpreter *interpreter, const SolValueWalk *scopes,
+    size_t scope, SolIrTypeId type_id) {
     const SolIr *ir = interpreter->request->ir;
-    for (size_t depth = 0; depth < 256 && type_id < ir->type_count; ++depth) {
+    for (size_t hops = 0; hops < 256 && type_id < ir->type_count; ++hops) {
         const SolIrType *type = &ir->types[type_id];
         if (type->kind != SOL_IR_TYPE_PARAMETER) return type_id;
-        bool found = false;
-        for (Frame *frame = interpreter->frame; frame != NULL; frame = frame->parent) {
-            if (type->definition >= frame->type_parameter_offset
-                && type->definition - frame->type_parameter_offset
-                    < frame->type_argument_count) {
-                type_id = frame->type_arguments[
-                    type->definition - frame->type_parameter_offset
-                ];
-                found = true;
-                break;
-            }
-        }
-        if (!found) return SOL_IR_NONE;
+        type_id = scope_argument(interpreter, scopes, scope, type->definition);
     }
     return SOL_IR_NONE;
 }
@@ -897,29 +1074,80 @@ static bool bound_operation_value_valid(
             == value->as.callable.receiver->as.capability.definition;
 }
 
-static bool value_matches_type(Interpreter *interpreter,
-    const SolInterpreterValue *value, SolIrTypeId type_id,
-    const SolInterpreterValue *self, size_t depth) {
+/* A part of a value still to be checked against its type. */
+typedef struct {
+    const SolInterpreterValue *value;
+    SolIrTypeId type;
+    size_t scope;
+} TypeCheck;
+
+static bool type_check_later(SolValueWalk *checks, const SolInterpreterValue *value,
+    SolIrTypeId type, size_t scope) {
+    TypeCheck check = {value, type, scope};
+    return sol_value_walk_push(checks, &check);
+}
+
+/* Whether a value agrees with a function type: same signature and effects. */
+static bool function_matches_type(Interpreter *interpreter, const SolValueWalk *scopes,
+    size_t scope, const SolInterpreterValue *value, const SolIrType *type) {
     const SolIr *ir = interpreter->request->ir;
-    if (type_id >= ir->type_count || depth >= 256) return false;
-    const SolIrType *type = &ir->types[type_id];
-    /* A type parameter stands for its argument at the same nesting depth;
-       the hop count bounds a parameter that never reaches a type. */
-    for (size_t hops = 0; type->kind == SOL_IR_TYPE_PARAMETER; ++hops) {
-        SolIrTypeId argument = SOL_IR_NONE;
-        for (Frame *frame = interpreter->frame; frame != NULL; frame = frame->parent) {
-            if (type->definition >= frame->type_parameter_offset
-                && type->definition - frame->type_parameter_offset
-                    < frame->type_argument_count) {
-                argument = frame->type_arguments[type->definition
-                    - frame->type_parameter_offset];
-                break;
-            }
-        }
-        if (argument >= ir->type_count || hops >= 256) return false;
-        type_id = argument;
-        type = &ir->types[type_id];
+    if (value->kind != SOL_INTERPRETER_VALUE_FUNCTION
+        && value->kind != SOL_INTERPRETER_VALUE_BOUND_OPERATION) return false;
+    SolIrCallableId callable_id = value->as.callable.callable;
+    if (callable_id >= ir->callable_count) return false;
+    const SolIrCallable *callable = &ir->callables[callable_id];
+    if (value->kind == SOL_INTERPRETER_VALUE_FUNCTION
+        && callable->kind != SOL_IR_CALLABLE_FUNCTION) return false;
+    if (value->kind == SOL_INTERPRETER_VALUE_BOUND_OPERATION
+        && !bound_operation_value_valid(ir, value)) return false;
+    if (callable->generic_parameters.count != 0
+        || callable->effect_parameters.count != 0) return false;
+    if (type->definition != SOL_IR_NONE) {
+        return callable->owner == type->definition;
     }
+    /* A type with an open effect row admits any further effects. */
+    bool open_row = type->effect_parameter != SOL_IR_NONE;
+    if (callable->parameters.count != type->parameter_count
+        || callable->result != substituted_type(interpreter, scopes, scope, type->result)
+        || (open_row ? callable->effects.count < type->effects.count
+            : callable->effects.count != type->effects.count)) return false;
+    for (size_t index = 0; index < type->parameter_count; ++index) {
+        SolIrLocalId local = ir->roots[callable->parameters.offset + index];
+        if (local >= ir->local_count
+            || ir->locals[local].access
+                != ir->accesses[type->parameter_access_offset + index]
+            || ir->locals[local].type != substituted_type(interpreter, scopes, scope,
+                ir->type_ids[type->parameter_offset + index])) return false;
+    }
+    for (size_t index = 0; index < type->effects.count; ++index) {
+        const SolIrEffect *right = &ir->effects[type->effects.offset + index];
+        bool found = false;
+        for (size_t other = open_row ? 0 : index;
+            !found && other < (open_row ? callable->effects.count : index + 1);
+            ++other) {
+            const SolIrEffect *left = &ir->effects[callable->effects.offset + other];
+            found = left->authority_kind == right->authority_kind
+                && left->authority == right->authority
+                && left->error_type == right->error_type
+                && strcmp(left->name, right->name) == 0;
+        }
+        if (!found) return false;
+    }
+    return true;
+}
+
+/* Checks the top of a value against its type; its parts are pushed to check. */
+static bool type_check_node(Interpreter *interpreter, SolValueWalk *checks,
+    SolValueWalk *scopes, TypeCheck check, const SolInterpreterValue *self) {
+    const SolIr *ir = interpreter->request->ir;
+    const SolInterpreterValue *value = check.value;
+    SolIrTypeId type_id = check.type;
+    if (type_id >= ir->type_count) return false;
+    if (ir->types[type_id].kind == SOL_IR_TYPE_PARAMETER) {
+        type_id = substituted_type(interpreter, scopes, check.scope, type_id);
+        if (type_id == SOL_IR_NONE) return false;
+    }
+    const SolIrType *type = &ir->types[type_id];
     if (type->kind == SOL_IR_TYPE_SELF) {
         if (self == NULL || value->kind != self->kind) return false;
         if (value->kind == SOL_INTERPRETER_VALUE_RECORD
@@ -940,127 +1168,99 @@ static bool value_matches_type(Interpreter *interpreter,
         case SOL_IR_TYPE_BOOL:
             return value->kind == SOL_INTERPRETER_VALUE_BOOL;
         case SOL_IR_TYPE_TEXT:
-            return value->kind == SOL_INTERPRETER_VALUE_TEXT;
+            return value->kind == SOL_INTERPRETER_VALUE_TEXT && value->as.text.bytes != NULL;
         case SOL_IR_TYPE_UNIT:
             return value->kind == SOL_INTERPRETER_VALUE_UNIT;
         case SOL_IR_TYPE_NEVER:
             return false;
-        case SOL_IR_TYPE_FUNCTION: {
-            if (value->kind != SOL_INTERPRETER_VALUE_FUNCTION
-                && value->kind != SOL_INTERPRETER_VALUE_BOUND_OPERATION) return false;
-            SolIrCallableId callable_id = value->as.callable.callable;
-            if (callable_id >= ir->callable_count) return false;
-            const SolIrCallable *callable = &ir->callables[callable_id];
-            if (value->kind == SOL_INTERPRETER_VALUE_FUNCTION
-                && callable->kind != SOL_IR_CALLABLE_FUNCTION) return false;
-            if (value->kind == SOL_INTERPRETER_VALUE_BOUND_OPERATION
-                && !bound_operation_value_valid(ir, value)) return false;
-            if (callable->generic_parameters.count != 0
-                || callable->effect_parameters.count != 0) return false;
-            if (type->definition != SOL_IR_NONE) {
-                return callable->owner == type->definition;
-            }
-            /* A type with an open effect row admits any further effects. */
-            bool open_row = type->effect_parameter != SOL_IR_NONE;
-            if (callable->parameters.count != type->parameter_count
-                || callable->result != substituted_type(interpreter, type->result)
-                || (open_row ? callable->effects.count < type->effects.count
-                    : callable->effects.count != type->effects.count)) return false;
-            for (size_t index = 0; index < type->parameter_count; ++index) {
-                SolIrLocalId local = ir->roots[callable->parameters.offset + index];
-                if (local >= ir->local_count
-                    || ir->locals[local].access
-                        != ir->accesses[type->parameter_access_offset + index]
-                    || ir->locals[local].type != substituted_type(interpreter,
-                        ir->type_ids[type->parameter_offset + index])) return false;
-            }
-            for (size_t index = 0; index < type->effects.count; ++index) {
-                const SolIrEffect *right = &ir->effects[type->effects.offset + index];
-                bool found = false;
-                for (size_t other = open_row ? 0 : index;
-                    !found && other < (open_row ? callable->effects.count : index + 1);
-                    ++other) {
-                    const SolIrEffect *left = &ir->effects[callable->effects.offset + other];
-                    found = left->authority_kind == right->authority_kind
-                        && left->authority == right->authority
-                        && left->error_type == right->error_type
-                        && strcmp(left->name, right->name) == 0;
-                }
-                if (!found) return false;
-            }
-            return true;
-        }
+        case SOL_IR_TYPE_FUNCTION:
+            return function_matches_type(interpreter, scopes, check.scope, value, type);
         case SOL_IR_TYPE_TUPLE:
             if (value->kind != SOL_INTERPRETER_VALUE_TUPLE
                 || value->as.aggregate.definition != SOL_IR_NONE
                 || value->as.aggregate.variant != SOL_IR_NONE
-                || value->as.aggregate.field_count != type->argument_count) return false;
+                || value->as.aggregate.field_count != type->argument_count
+                || value->as.aggregate.fields == NULL) return false;
             for (size_t index = 0; index < type->argument_count; ++index) {
-                if (!value_matches_type(interpreter, &value->as.aggregate.fields[index],
-                    ir->type_ids[type->argument_offset + index], self, depth + 1)) {
-                    return false;
-                }
+                if (!type_check_later(checks, &value->as.aggregate.fields[index],
+                    ir->type_ids[type->argument_offset + index], check.scope)) return false;
             }
             return true;
         case SOL_IR_TYPE_NOMINAL: {
             if (type->definition >= ir->definition_count) return false;
             const SolIrDefinition *definition = &ir->definitions[type->definition];
             if (definition->generic_parameters.count != type->argument_count) return false;
-            Frame substitution;
-            memset(&substitution, 0, sizeof(substitution));
-            substitution.parent = interpreter->frame;
-            substitution.type_parameter_offset = definition->generic_parameters.offset;
-            substitution.type_argument_count = type->argument_count;
-            substitution.type_arguments = type->argument_count == 0 ? NULL
-                : ir->type_ids + type->argument_offset;
-            interpreter->frame = &substitution;
-            bool matches = false;
+            /* Inside the definition its parameters stand for the type's arguments. */
+            size_t scope = check.scope;
+            if (type->argument_count != 0) {
+                TypeScope inner = {
+                    .parent = check.scope,
+                    .offset = definition->generic_parameters.offset,
+                    .count = type->argument_count,
+                    .arguments = ir->type_ids + type->argument_offset,
+                };
+                scope = scopes->count;
+                if (!sol_value_walk_push(scopes, &inner)) return false;
+            }
             if (definition->kind == SOL_IR_DEFINITION_CAPABILITY) {
-                matches = value->kind == SOL_INTERPRETER_VALUE_CAPABILITY
+                return value->kind == SOL_INTERPRETER_VALUE_CAPABILITY
                     && value->as.capability.definition == type->definition
                     && capability_value_valid(ir, value, 0);
-            } else if (definition->intrinsic == SOL_INTRINSIC_LIST
+            }
+            if (definition->intrinsic == SOL_INTRINSIC_LIST
                 || definition->intrinsic == SOL_INTRINSIC_MAP) {
                 /* The elements were checked when the collection was built. */
-                matches = value->kind == (definition->intrinsic == SOL_INTRINSIC_LIST
+                return value->kind == (definition->intrinsic == SOL_INTRINSIC_LIST
                     ? SOL_INTERPRETER_VALUE_LIST : SOL_INTERPRETER_VALUE_MAP);
-            } else if (definition->kind == SOL_IR_DEFINITION_RECORD) {
-                matches = value->kind == SOL_INTERPRETER_VALUE_RECORD
-                    && value->as.aggregate.definition == type->definition
-                    && value->as.aggregate.field_count == definition->fields.count;
-                for (size_t index = 0; matches && index < definition->fields.count; ++index) {
-                    matches = value_matches_type(interpreter,
-                        &value->as.aggregate.fields[index],
-                        ir->fields[definition->fields.offset + index].type,
-                        self, depth + 1);
-                }
+            }
+            SolIrSlice fields = {0};
+            if (definition->kind == SOL_IR_DEFINITION_RECORD) {
+                if (value->kind != SOL_INTERPRETER_VALUE_RECORD
+                    || value->as.aggregate.definition != type->definition) return false;
+                fields = definition->fields;
             } else if (definition->kind == SOL_IR_DEFINITION_ENUM) {
-                matches = value->kind == SOL_INTERPRETER_VALUE_ENUM
-                    && value->as.aggregate.definition == type->definition
-                    && value->as.aggregate.variant < ir->variant_count;
-                SolIrSlice fields = matches
-                    ? ir->variants[value->as.aggregate.variant].fields : (SolIrSlice){0};
-                matches = matches
-                    && ir->variants[value->as.aggregate.variant].owner == type->definition
-                    && fields.count == value->as.aggregate.field_count;
-                for (size_t index = 0; matches && index < fields.count; ++index) {
-                    matches = value_matches_type(interpreter,
-                        &value->as.aggregate.fields[index],
-                        ir->fields[fields.offset + index].type, self, depth + 1);
-                }
+                if (value->kind != SOL_INTERPRETER_VALUE_ENUM
+                    || value->as.aggregate.definition != type->definition
+                    || value->as.aggregate.variant >= ir->variant_count
+                    || ir->variants[value->as.aggregate.variant].owner
+                        != type->definition) return false;
+                fields = ir->variants[value->as.aggregate.variant].fields;
             } else if (definition->kind == SOL_IR_DEFINITION_DISTINCT
                 || definition->kind == SOL_IR_DEFINITION_REFINED) {
-                matches = value->kind == SOL_INTERPRETER_VALUE_DISTINCT
+                return value->kind == SOL_INTERPRETER_VALUE_DISTINCT
                     && value->as.distinct.definition == type->definition
                     && value->as.distinct.value != NULL
-                    && value_matches_type(interpreter, value->as.distinct.value,
-                        definition->representation, self, depth + 1);
+                    && type_check_later(checks, value->as.distinct.value,
+                        definition->representation, scope);
+            } else {
+                return false;
             }
-            interpreter->frame = substitution.parent;
-            return matches;
+            if (fields.count != value->as.aggregate.field_count
+                || (fields.count != 0 && value->as.aggregate.fields == NULL)) return false;
+            for (size_t index = 0; index < fields.count; ++index) {
+                if (!type_check_later(checks, &value->as.aggregate.fields[index],
+                    ir->fields[fields.offset + index].type, scope)) return false;
+            }
+            return true;
         }
         default: return false;
     }
+}
+
+/* Whether a value of any depth has the type, checked without recursing. */
+static bool value_matches_type(Interpreter *interpreter,
+    const SolInterpreterValue *value, SolIrTypeId type_id,
+    const SolInterpreterValue *self) {
+    SolValueWalk checks = {.size = sizeof(TypeCheck)};
+    SolValueWalk scopes = {.size = sizeof(TypeScope)};
+    TypeCheck check = {value, type_id, NO_SCOPE};
+    bool matches = true;
+    do {
+        matches = type_check_node(interpreter, &checks, &scopes, check, self);
+    } while (matches && sol_value_walk_pop(&checks, &check));
+    sol_value_walk_free(&checks);
+    sol_value_walk_free(&scopes);
+    return matches;
 }
 
 static Flow evaluate(Interpreter *interpreter, SolIrExpressionId expression_id);
@@ -1730,7 +1930,7 @@ static Flow run_operation(Interpreter *interpreter,
         goto host_done;
     }
     if (!value_shape_valid(&borrowed)
-        || !value_matches_type(interpreter, &borrowed, operation->result, receiver, 0)) {
+        || !value_matches_type(interpreter, &borrowed, operation->result, receiver)) {
         sol_interpreter_fail(interpreter, SOL_INTERPRETER_TYPE_INVARIANT, span,
             "host operation result does not match its IR type");
         goto host_done;
@@ -2011,13 +2211,15 @@ static Flow invoke(Interpreter *interpreter, SolIrCallableId callable_id,
             bound = false;
         }
     }
-    for (size_t index = 0; bound && index < argument_count; ++index) {
+    /* The arguments of the entry call come from outside the program; the
+       type checker has already made every other call's agree with its types. */
+    for (size_t index = 0; bound && interpreter->depth == 1 && index < argument_count;
+        ++index) {
         SolIrLocalId local = ir->roots[callable->parameters.offset + index];
         if (!value_shape_valid(&arguments[index])
             || !value_matches_type(interpreter, &arguments[index],
-                ir->locals[local].type, receiver, 0)) {
-            sol_interpreter_fail(interpreter, interpreter->depth == 1
-                ? SOL_INTERPRETER_INVALID_REQUEST : SOL_INTERPRETER_TYPE_INVARIANT,
+                ir->locals[local].type, receiver)) {
+            sol_interpreter_fail(interpreter, SOL_INTERPRETER_INVALID_REQUEST,
                 span, "call argument does not match its substituted IR type");
             bound = false;
         }
@@ -2092,14 +2294,6 @@ static Flow invoke(Interpreter *interpreter, SolIrCallableId callable_id,
         failed = false;
     }
     if (result.kind != FLOW_ERROR && !failed
-        && !value_matches_type(interpreter, &result.value, callable->result,
-            receiver, 0)) {
-        sol_interpreter_fail(interpreter, SOL_INTERPRETER_TYPE_INVARIANT, span,
-            "callable result does not match its substituted IR type");
-        sol_interpreter_value_free(&result.value);
-        result.kind = FLOW_ERROR;
-    }
-    if (result.kind != FLOW_ERROR && !failed
         && !validate_authority(interpreter, callable, receiver, &result.value, span)) {
         sol_interpreter_value_free(&result.value);
         result.kind = FLOW_ERROR;
@@ -2118,9 +2312,7 @@ static Flow invoke(Interpreter *interpreter, SolIrCallableId callable_id,
     if (result.kind != FLOW_ERROR && !failed && callable->receiver != SOL_IR_NONE
         && callable->receiver_access == SOL_ACCESS_EXCLUSIVE) {
         SolIrLocalId local = callable->receiver;
-        if (receiver_writeback == NULL || !frame.bound[local]
-            || !value_matches_type(interpreter, &frame.locals[local],
-                ir->locals[local].type, receiver, 0)) {
+        if (receiver_writeback == NULL || !frame.bound[local]) {
             sol_interpreter_fail(interpreter, SOL_INTERPRETER_TYPE_INVARIANT, span,
                 "exclusive receiver did not remain complete for writeback");
             sol_interpreter_value_free(&result.value);
@@ -2135,9 +2327,7 @@ static Flow invoke(Interpreter *interpreter, SolIrCallableId callable_id,
         result.kind != FLOW_ERROR && !failed && index < argument_count; ++index) {
         SolIrLocalId local = ir->roots[callable->parameters.offset + index];
         if (ir->locals[local].access != SOL_ACCESS_EXCLUSIVE) continue;
-        if (argument_writebacks == NULL || !frame.bound[local]
-            || !value_matches_type(interpreter, &frame.locals[local],
-                ir->locals[local].type, receiver, 0)) {
+        if (argument_writebacks == NULL || !frame.bound[local]) {
             sol_interpreter_fail(interpreter, SOL_INTERPRETER_TYPE_INVARIANT, span,
                 "exclusive parameter did not remain complete for writeback");
             sol_interpreter_value_free(&result.value);
@@ -3330,9 +3520,36 @@ static void render_text(Rendering *out, const char *text) {
     render_bytes(out, text, strlen(text));
 }
 
-static void render_error(const SolIr *ir, const SolInterpreterValue *value,
-    Rendering *out, size_t depth) {
-    if (value == NULL || depth >= 256) return;
+/* What is left to render: a value, or a piece of punctuation or a name. */
+typedef struct {
+    const SolInterpreterValue *value;
+    const char *text;
+} RenderItem;
+
+static void render_later(Rendering *out, SolValueWalk *walk,
+    const SolInterpreterValue *value, const char *text) {
+    RenderItem item = {value, text};
+    if (!sol_value_walk_push(walk, &item)) out->failed = true;
+}
+
+/* Pushes the items of a sequence last to first, so they come out in order,
+   each but the first after `separator`; with a `between`, an item is a pair. */
+static void render_items_later(Rendering *out, SolValueWalk *walk,
+    const SolInterpreterValue *values, size_t count, size_t stride,
+    const char *between, const char *separator) {
+    for (size_t index = count; index-- > 0;) {
+        if (between != NULL) {
+            render_later(out, walk, &values[stride * index + 1], NULL);
+            render_later(out, walk, NULL, between);
+        }
+        render_later(out, walk, &values[stride * index], NULL);
+        if (index != 0) render_later(out, walk, NULL, separator);
+    }
+}
+
+/* Renders one value; what it holds is pushed to be rendered after it. */
+static void render_node(const SolIr *ir, const SolInterpreterValue *value,
+    Rendering *out, SolValueWalk *walk) {
     switch (value->kind) {
         case SOL_INTERPRETER_VALUE_INT64: {
             char digits[32];
@@ -3360,28 +3577,27 @@ static void render_error(const SolIr *ir, const SolInterpreterValue *value,
             return;
         case SOL_INTERPRETER_VALUE_TUPLE:
             render_text(out, "(");
-            for (size_t index = 0; index < value->as.aggregate.field_count; ++index) {
-                if (index != 0) render_text(out, ", ");
-                render_error(ir, &value->as.aggregate.fields[index],
-                    out, depth + 1);
-            }
-            render_text(out, ")");
+            render_later(out, walk, NULL, ")");
+            render_items_later(out, walk, value->as.aggregate.fields,
+                value->as.aggregate.field_count, 1, NULL, ", ");
             return;
         case SOL_INTERPRETER_VALUE_RECORD: {
             if (value->as.aggregate.definition >= ir->definition_count) return;
             const SolIrDefinition *definition
                 = &ir->definitions[value->as.aggregate.definition];
+            bool empty = value->as.aggregate.field_count == 0;
+            size_t count = value->as.aggregate.field_count < definition->fields.count
+                ? value->as.aggregate.field_count : definition->fields.count;
             render_text(out, definition->name);
-            render_text(out, value->as.aggregate.field_count == 0 ? " {" : " { ");
-            for (size_t index = 0; index < value->as.aggregate.field_count
-                && index < definition->fields.count; ++index) {
-                if (index != 0) render_text(out, ", ");
-                render_text(out, ir->fields[definition->fields.offset + index].name);
-                render_text(out, " = ");
-                render_error(ir, &value->as.aggregate.fields[index],
-                    out, depth + 1);
+            render_text(out, empty ? " {" : " { ");
+            render_later(out, walk, NULL, empty ? "}" : " }");
+            for (size_t index = count; index-- > 0;) {
+                render_later(out, walk, &value->as.aggregate.fields[index], NULL);
+                render_later(out, walk, NULL, " = ");
+                render_later(out, walk, NULL,
+                    ir->fields[definition->fields.offset + index].name);
+                if (index != 0) render_later(out, walk, NULL, ", ");
             }
-            render_text(out, value->as.aggregate.field_count == 0 ? "}" : " }");
             return;
         }
         case SOL_INTERPRETER_VALUE_ENUM:
@@ -3392,19 +3608,18 @@ static void render_error(const SolIr *ir, const SolInterpreterValue *value,
             render_text(out, ir->variants[value->as.aggregate.variant].name);
             if (value->as.aggregate.field_count == 0) return;
             render_text(out, "(");
-            for (size_t index = 0; index < value->as.aggregate.field_count; ++index) {
-                if (index != 0) render_text(out, ", ");
-                render_error(ir, &value->as.aggregate.fields[index],
-                    out, depth + 1);
-            }
-            render_text(out, ")");
+            render_later(out, walk, NULL, ")");
+            render_items_later(out, walk, value->as.aggregate.fields,
+                value->as.aggregate.field_count, 1, NULL, ", ");
             return;
         case SOL_INTERPRETER_VALUE_DISTINCT:
             if (value->as.distinct.definition >= ir->definition_count) return;
             render_text(out, ir->definitions[value->as.distinct.definition].name);
             render_text(out, "(");
-            render_error(ir, value->as.distinct.value, out, depth + 1);
-            render_text(out, ")");
+            render_later(out, walk, NULL, ")");
+            if (value->as.distinct.value != NULL) {
+                render_later(out, walk, value->as.distinct.value, NULL);
+            }
             return;
         case SOL_INTERPRETER_VALUE_LIST:
         case SOL_INTERPRETER_VALUE_MAP: {
@@ -3413,16 +3628,9 @@ static void render_error(const SolIr *ir, const SolInterpreterValue *value,
             const SolInterpreterCollection *collection = value->as.collection;
             render_text(out, "[");
             if (map && collection->count == 0) render_text(out, ":");
-            for (size_t index = 0; index < collection->count; ++index) {
-                if (index != 0) render_text(out, ", ");
-                render_error(ir, &collection->items[map ? 2 * index : index],
-                    out, depth + 1);
-                if (!map) continue;
-                render_text(out, ": ");
-                render_error(ir, &collection->items[2 * index + 1],
-                    out, depth + 1);
-            }
-            render_text(out, "]");
+            render_later(out, walk, NULL, "]");
+            render_items_later(out, walk, collection->items, collection->count,
+                map ? 2 : 1, map ? ": " : NULL, ", ");
             return;
         }
         default:
@@ -3430,11 +3638,23 @@ static void render_error(const SolIr *ir, const SolInterpreterValue *value,
     }
 }
 
+/* Renders a value of any depth without recursing. */
+static void render_error(const SolIr *ir, const SolInterpreterValue *value,
+    Rendering *out) {
+    SolValueWalk walk = {.size = sizeof(RenderItem)};
+    RenderItem item = {value, NULL};
+    do {
+        if (item.text != NULL) render_text(out, item.text);
+        else if (item.value != NULL) render_node(ir, item.value, out, &walk);
+    } while (!out->failed && sol_value_walk_pop(&walk, &item));
+    sol_value_walk_free(&walk);
+}
+
 char *sol_interpreter_value_render(const SolIr *ir, const SolInterpreterValue *value,
     size_t *length) {
     Rendering out = {0};
     render_bytes(&out, "", 0);
-    if (ir != NULL) render_error(ir, value, &out, 0);
+    if (ir != NULL) render_error(ir, value, &out);
     if (out.failed) {
         free(out.bytes);
         return NULL;

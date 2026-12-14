@@ -79,6 +79,23 @@ typedef struct {
     int64_t measure;
 } Interpreter;
 
+/*
+ * A stack of items of `size` bytes. Values are trees of any depth, so the
+ * walks over them (copy, free, equality, rendering) keep their own stack
+ * instead of recursing on the native one.
+ */
+typedef struct {
+    unsigned char *items;
+    size_t size;
+    size_t count;
+    size_t capacity;
+} SolValueWalk;
+
+bool sol_value_walk_push(SolValueWalk *walk, const void *item);
+/* False when the stack is empty. */
+bool sol_value_walk_pop(SolValueWalk *walk, void *item);
+void sol_value_walk_free(SolValueWalk *walk);
+
 /* Records the run's failure unless one is already recorded. */
 void sol_interpreter_fail(Interpreter *interpreter, SolInterpreterCode code,
     SolSpan span, const char *format, ...);
@@ -109,6 +126,8 @@ bool sol_interpreter_charge_place(Interpreter *interpreter, const SolIrPlace *pl
     SolSpan span);
 bool sol_interpreter_compound_integer(Interpreter *interpreter, SolTokenKind operator_kind,
     int64_t left, int64_t right, SolSpan span, int64_t *result);
+/* Structural equality. Two maps are equal when they hold the same keys with
+   equal values, in whatever order. */
 bool sol_interpreter_values_equal(const SolInterpreterValue *left,
     const SolInterpreterValue *right, bool *supported);
 /* 1 when the pattern matches, with the values its bindings take appended to
@@ -124,10 +143,6 @@ void sol_interpreter_unbind(Interpreter *interpreter, SolIrSlice cleanup);
 
 /* Drops one reference to a storage, freeing it with its items at the last. */
 void sol_interpreter_collection_release(SolInterpreterCollection *collection, bool map);
-/* Structural equality of two lists or of two maps. Two maps are equal when
-   they hold the same keys with equal values, in whatever order. */
-bool sol_interpreter_collections_equal(const SolInterpreterValue *left,
-    const SolInterpreterValue *right, bool *supported);
 bool sol_interpreter_list_concat(Interpreter *interpreter, const SolInterpreterValue *left,
     const SolInterpreterValue *right, SolSpan span, SolInterpreterValue *output);
 /* `[a, b]` or `[k: v]`. */
