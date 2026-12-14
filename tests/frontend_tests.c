@@ -508,7 +508,7 @@ static void test_effect_row_generic_syntax(void) {
         "module row_syntax\n"
         "function identity<T>(value: T) -> T effects { pure } { return value }\n"
         "function apply<T, effects E>(value: T, callback: function(T) -> T effects E) -> T\n"
-        "effects { E service.fixed } { return callback(value) }\n"
+        "effects { E, service.fixed } { return callback(value) }\n"
         "function retain<effects E>(callback: function() -> Int64 effects E) -> Int64\n"
         "effects { E } { return identity<function() -> Int64 effects E>(callback)() }\n";
     SolSource source;
@@ -1893,7 +1893,7 @@ static void test_malformed_syntax_structure_rejections(void) {
         "function choose(choice: Choice, value: Int64) -> Int64 effects { panic } {\n"
         "    let boxed = Box<Int64> { value = identity<Int64>(value) }\n"
         "    let fallback = boxed.value + 1\n"
-        "    return match choice { yes(item) => -item no => fallback }\n"
+        "    return match choice { yes(item) => -item, no => fallback }\n"
         "}\n";
     SolSource source;
     SolTokens tokens;
@@ -2020,8 +2020,8 @@ static void test_recursive_pattern_syntax(void) {
         "module patterns\n"
         "function select(value: Int64, ready: Bool) -> Int64 { return match value { "
         "some((left, Pair { first, second = some(inner) }, _)) "
-        "if ready && left == inner => left "
-        "Pair { first = _, second } => second true => 1 bare => bare } }\n";
+        "if ready && left == inner => left, "
+        "Pair { first = _, second } => second, true => 1, bare => bare } }\n";
     SolSource source;
     SolTokens tokens;
     SolDiagnostics diagnostics;
@@ -2191,7 +2191,7 @@ static void test_region_and_modify_are_names(void) {
     CHECK(parse_has_code("module bad\nfunction f(value: Int64) -> Int64 "
         "{ modify value { value += 1 } return value }\n", "SOL-PARSE-001"));
     CHECK(parse_has_code("module names\nfunction region(modify: Int64) -> Int64 "
-        "{ let region = modify var modify_copy = region modify_copy += 1 "
+        "{ let region = modify\nvar modify_copy = region\nmodify_copy += 1\n"
         "return modify_copy }\n", NULL));
 }
 
@@ -2199,7 +2199,7 @@ static void test_region_and_modify_are_names(void) {
    stated type. */
 static void test_var_requires_initializer(void) {
     CHECK(parse_has_code("module typed\nfunction f(flag: Bool) -> Int64 "
-        "{ var value: Int64 = if flag { 1 } else { 2 } value += 1 return value }\n",
+        "{ var value: Int64 = if flag { 1 } else { 2 }\nvalue += 1\nreturn value }\n",
         NULL));
     CHECK(parse_has_code("module bad\nfunction f() -> Int64 "
         "{ var value: Int64\nvalue = 1\nreturn value }\n", "SOL-PARSE-001"));
@@ -2215,9 +2215,9 @@ static void test_mutable_statement_syntax(void) {
     CHECK(sol_source_from_text(&source, "mutable.sol",
         "module mutable\nrecord Pair { left: Int64, right: Int64 }\n"
         "function named(value: Int64) -> Int64 { return value }\n"
-        "function f() -> Int64 { var value = Pair { left = 1, right = 2 } "
-        "let observed = named(value = value.left) value = Pair { left = observed, "
-        "right = 3 } return value.right }\n"));
+        "function f() -> Int64 { var value = Pair { left = 1, right = 2 }\n"
+        "let observed = named(value = value.left)\nvalue = Pair { left = observed, "
+        "right = 3 }\nreturn value.right }\n"));
     sol_tokens_init(&tokens);
     sol_diagnostics_init(&diagnostics);
     sol_syntax_tree_init(&tree);
@@ -2247,8 +2247,8 @@ static void test_projected_mutation_frontend(void) {
     SolSyntaxTree tree;
     static const char valid[] =
         "module mutation\nfunction f() -> Int64 { "
-        "var pending: Int64 = 0 var value = 1 value += 2 value -= 3 value *= 4 "
-        "value /= 5 value %= 6 value = 7 return value }\n";
+        "var pending: Int64 = 0\nvar value = 1\nvalue += 2\nvalue -= 3\nvalue *= 4\n"
+        "value /= 5\nvalue %= 6\nvalue = 7\nreturn value }\n";
     CHECK(sol_source_from_text(&source, "mutation.sol", valid));
     sol_tokens_init(&tokens);
     sol_diagnostics_init(&diagnostics);
@@ -2325,8 +2325,8 @@ static void test_loop_statement_syntax(void) {
         "module loops\n"
         "function run(ready: Bool) -> () { "
         "while ready invariant { ready\nready == true } decreases { 1 } "
-        "{ if ready { continue } else { break } } "
-        "loop invariant { ready } { while ready { break } break } }\n";
+        "{ if ready { continue } else { break } }\n"
+        "loop invariant { ready } { while ready { break }\nbreak } }\n";
     SolSource source;
     SolTokens tokens;
     SolDiagnostics diagnostics;
@@ -2582,6 +2582,88 @@ static size_t parse_diagnostic_count(const char *text, const char *code) {
     sol_tokens_free(&tokens);
     sol_source_free(&source);
     return count;
+}
+
+/* Parses `text` and checks that its only diagnostic is a missing separator,
+   reported at the first occurrence of `at` with a message containing
+   `message`; with `at` NULL, that it has no diagnostic at all. */
+static void check_separator(const char *text, const char *at, const char *message) {
+    SolSource source;
+    SolTokens tokens;
+    SolDiagnostics diagnostics;
+    SolSyntaxTree tree;
+    CHECK(sol_source_from_text(&source, "separators.sol", text));
+    sol_tokens_init(&tokens);
+    sol_diagnostics_init(&diagnostics);
+    sol_syntax_tree_init(&tree);
+    CHECK(sol_lex(&source, &tokens, &diagnostics));
+    CHECK(sol_parse(&source, &tokens, &tree, &diagnostics));
+    if (at == NULL) {
+        if (diagnostics.count != 0) sol_diagnostics_render_human(stderr, &source, &diagnostics);
+        CHECK(diagnostics.count == 0);
+    } else {
+        CHECK(diagnostics.count == 1);
+        if (diagnostics.count == 1) {
+            CHECK(strcmp(diagnostics.items[0].code, "SOL-PARSE-001") == 0);
+            CHECK(strstr(diagnostics.items[0].message, message) != NULL);
+            CHECK(diagnostics.items[0].span.start == (size_t)(strstr(text, at) - text));
+        }
+    }
+    sol_syntax_tree_free(&tree);
+    sol_diagnostics_free(&diagnostics);
+    sol_tokens_free(&tokens);
+    sol_source_free(&source);
+}
+
+/* Statements are separated by newlines; `match` and `recover` arms and the
+   entries of an effect row by a newline or a comma. */
+static void test_sequence_separators(void) {
+    static const char *statements = "expected a newline between statements";
+    static const char *arms = "expected a newline or ',' between arms";
+    static const char *effects = "expected a newline or ',' between effects";
+
+    check_separator("module s\nfunction f() -> Int64 { let x = 1 return x }\n",
+        "return", statements);
+    /* A comma does not separate statements. */
+    CHECK(parse_diagnostic_count(
+        "module s\nfunction f() -> Int64 { let x = 1, return x }\n", "SOL-PARSE-011") == 1);
+    check_separator("module s\nfunction f() -> Int64 { let x = 1\n    return x }\n",
+        NULL, NULL);
+    check_separator("module s\nfunction f() -> Int64 { return 1 }\n", NULL, NULL);
+    check_separator("module s\nfunction f(b: Bool) -> Int64 { if b { return 1 } 2 }\n",
+        "2 }", statements);
+    check_separator("module s\nfunction f() -> Int64 { let x = { let y = 1 y } return x }\n",
+        "y }", statements);
+
+    check_separator("module s\nfunction f(b: Bool) -> Bool { match b { true => false false => true } }\n",
+        "false =>", arms);
+    check_separator("module s\nfunction f(b: Bool) -> Bool { match b { true => false, false => true } }\n",
+        NULL, NULL);
+    check_separator("module s\nfunction f(b: Bool) -> Bool { match b { true => false, false => true, } }\n",
+        NULL, NULL);
+    check_separator("module s\nfunction f(b: Bool) -> Bool {\n    match b {\n"
+        "        true => false\n        false => true\n    }\n}\n", NULL, NULL);
+    check_separator("module s\nenum E { a, b }\nfunction g() -> Int64 effects { fails<E> } { fail E.a }\n"
+        "function f() -> Int64 { try g() recover { a => 1 b => 2 } }\n",
+        "b => 2", arms);
+    check_separator("module s\nenum E { a, b }\nfunction g() -> Int64 effects { fails<E> } { fail E.a }\n"
+        "function f() -> Int64 { try g() recover { a => 1, b => 2 } }\n", NULL, NULL);
+
+    check_separator("module s\nfunction f() -> () effects { panic diverge } { panic \"x\" }\n",
+        "diverge", effects);
+    check_separator("module s\nfunction f() -> () effects { panic, diverge } { panic \"x\" }\n",
+        NULL, NULL);
+    check_separator("module s\nfunction f() -> () effects {\n    panic\n    diverge\n} { panic \"x\" }\n",
+        NULL, NULL);
+    check_separator("module s\nfunction f(g: function() -> () effects { panic diverge }) -> () {}\n",
+        "diverge", effects);
+
+    /* A malformed statement is reported for what it is, not also for the
+       separator in front of it. */
+    CHECK(parse_diagnostic_count(
+        "module s\nfunction f() -> () { let r = 0 .. 3 }\n", "SOL-PARSE-001") == 0);
+    CHECK(parse_diagnostic_count(
+        "module s\nfunction f() -> () { let r = 0 .. 3 }\n", "SOL-PARSE-011") == 1);
 }
 
 static void test_failure_effect_syntax(void) {
@@ -3358,7 +3440,7 @@ static void test_failure_effect_diagnostics(void) {
             "module reserved\nrecord R { %s: Int64 }\n", words[word]);
         CHECK(parse_diagnostic_count(text, "SOL-PARSE-001") == 1);
         (void)snprintf(text, sizeof(text),
-            "module reserved\nfunction f() -> Int64 { let %s = 1 return 1 }\n", words[word]);
+            "module reserved\nfunction f() -> Int64 { let %s = 1\nreturn 1 }\n", words[word]);
         CHECK(parse_diagnostic_count(text, "SOL-PARSE-001") >= 1);
         (void)snprintf(text, sizeof(text),
             "module reserved\nfunction f(x: Int64) -> Int64 { return x.%s }\n", words[word]);
@@ -3863,6 +3945,7 @@ static void test_iteration_words_are_names(void) {
 int main(void) {
     test_type_declaration_syntax();
     test_refined_fails_syntax();
+    test_sequence_separators();
     test_intrinsic_annotation_placement();
     test_invalid_type_declarations_and_recovery();
     test_type_refinement_structure_rejections();

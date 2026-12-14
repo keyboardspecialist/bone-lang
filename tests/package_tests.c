@@ -244,10 +244,10 @@ static void test_type_declaration_relocation(void) {
         "function prior() -> () { loop invariant { true } decreases { 1 } { break } }\n"));
     CHECK(write_text_file(second_path,
         "module second\nfunction seed(value: Int64) -> Int64 "
-        "{ var pending: Int64 = 0 var copy = value copy += 1 "
+        "{ var pending: Int64 = 0\nvar copy = value\ncopy += 1\n"
         "while copy < 3 invariant { copy >= 0, copy <= 3 } decreases { 3 - copy } "
-        "{ copy += 1 continue } loop invariant { copy >= 0 } { break } "
-        "{ let observed = copy } return copy }\n"));
+        "{ copy += 1\ncontinue }\nloop invariant { copy >= 0 } { break }\n"
+        "{ let observed = copy }\nreturn copy }\n"));
 
     SolPackage package;
     SolDiagnostics diagnostics;

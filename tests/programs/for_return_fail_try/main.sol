@@ -52,7 +52,7 @@ function sum_valid(words: List<Text>) -> Int64 effects { pure } {
 
 @entry
 public function launch(console: capability Console, configuration: capability Configuration) -> Int64
-effects { console.write<console> configuration.read<configuration> }
+effects { console.write<console>, configuration.read<configuration> }
 {
     var words: List<Text> = []
     for key in ["a", "b", "c", "d"] {

@@ -52,7 +52,7 @@ function setting(configuration: borrow capability Configuration, key: Text, othe
 
 @entry
 public function launch(console: capability Console, configuration: capability Configuration) -> ()
-effects { console.write<console> configuration.read<configuration> }
+effects { console.write<console>, configuration.read<configuration> }
 {
     let count = setting(configuration, "count", 5)
     let times = setting(configuration, "times", 3)

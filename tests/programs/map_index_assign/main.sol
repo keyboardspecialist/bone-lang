@@ -36,7 +36,7 @@ function show_item(item: Item) -> Text effects { pure } {
 
 @entry
 public function launch(console: capability Console, configuration: capability Configuration) -> ()
-effects { console.write<console> configuration.read<configuration> }
+effects { console.write<console>, configuration.read<configuration> }
 {
     let key = setting(configuration, "key")
     var counts = ["a": 1, "b": 2]

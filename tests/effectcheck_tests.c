@@ -206,7 +206,7 @@ static void test_termination_statement_effects(void) {
         "function explicit() -> Int64 effects { panic } { panic \"explicit\" }\n"
         "function erased() -> Int64 effects { pure } { unreachable }\n"
         "function guarded(flag: Bool) -> Int64 effects { panic } "
-            "{ require flag else { panic \"fallback\" } return 1 }\n"));
+            "{ require flag else { panic \"fallback\" }\nreturn 1 }\n"));
     CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
     CHECK(compilation.effects.functions[1].inferred);
     CHECK(row_has_effect(&compilation, &compilation.effects.functions[1], "panic"));
@@ -234,19 +234,19 @@ static void test_effect_row_generic_instantiation(void) {
         "effects { E } { return first(value) + second(value) }\n"
         "function pure_call() -> Int64 effects { pure } { return apply(1, pure_value) }\n"
         "function read_call() -> Int64 effects { panic } { return apply<Int64>(1, read_value) }\n"
-        "function union_call() -> Int64 effects { panic diverge } { return twice(1, read_value, write_value) }\n"
+        "function union_call() -> Int64 effects { panic, diverge } { return twice(1, read_value, write_value) }\n"
         "function nested<effects E>(value: Int64, callback: function(Int64) -> Int64 effects E) -> Int64\n"
         "effects { E } { return apply(value, callback) }\n"
         "function nested_call() -> Int64 effects { diverge } { return nested(1, write_value) }\n"
         "function fixed_value(value: Int64) -> Int64 effects { diverge } { return value }\n"
-        "function ignore<effects E>(value: Int64, callback: function(Int64) -> Int64 effects { diverge E }) -> Int64\n"
+        "function ignore<effects E>(value: Int64, callback: function(Int64) -> Int64 effects { diverge, E }) -> Int64\n"
         "effects { E } { return value }\n"
         "function fixed_call() -> Int64 effects { pure } { return ignore(1, fixed_value) }\n"
-        "function alias_call() -> Int64 effects { panic } { let callback = read_value return apply(1, callback) }\n"
-        "function fixed_read_value(value: Int64) -> Int64 effects { diverge panic } { return value }\n"
-        "function forward<effects E>(value: Int64, callback: function(Int64) -> Int64 effects { diverge E }) -> Int64\n"
-        "effects { diverge E } { return callback(value) }\n"
-        "function forward_call() -> Int64 effects { diverge panic } { return forward(1, fixed_read_value) }\n";
+        "function alias_call() -> Int64 effects { panic } { let callback = read_value\nreturn apply(1, callback) }\n"
+        "function fixed_read_value(value: Int64) -> Int64 effects { diverge, panic } { return value }\n"
+        "function forward<effects E>(value: Int64, callback: function(Int64) -> Int64 effects { diverge, E }) -> Int64\n"
+        "effects { diverge, E } { return callback(value) }\n"
+        "function forward_call() -> Int64 effects { diverge, panic } { return forward(1, fixed_read_value) }\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
     if (sol_diagnostics_has_errors(&compilation.diagnostics)) {
@@ -357,7 +357,7 @@ static void test_effect_row_generic_instantiation(void) {
 
     static const char forged_resolution[] =
         "module forged_row_resolution\n"
-        "function apply<effects E>(callback: function() -> Int64 effects { diverge E }) -> Int64 effects { E } { return 1 }\n";
+        "function apply<effects E>(callback: function() -> Int64 effects { diverge, E }) -> Int64 effects { E } { return 1 }\n";
     CHECK(compile_source(&compilation, forged_resolution));
     CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
     SolEffectId fixed = SOL_AST_NONE;
@@ -431,7 +431,7 @@ static void test_generic_closed_effect_rows(void) {
         "module generic_effects\n"
         "capability Clock { function now() -> Int64 effects { clock.read<Self> } }\n"
         "function pass<T>(value: T, clock: capability Clock) -> T\n"
-        "effects { clock.read<clock> } { let ignored = clock.now() return value }\n"
+        "effects { clock.read<clock> } { let ignored = clock.now()\nreturn value }\n"
         "function integer(clock: capability Clock) -> Int64\n"
         "effects { clock.read<clock> } { return pass(1, clock) }\n"
         "function text(clock: capability Clock) -> Text\n"
@@ -937,8 +937,8 @@ static void test_undeclared_effect(void) {
 static void test_invalid_effect_rows(void) {
     static const char text[] =
         "module invalid_rows\n"
-        "function duplicate() -> Int64 effects { panic panic } { return 1 }\n"
-        "function mixed() -> Int64 effects { pure panic } { return 1 }\n"
+        "function duplicate() -> Int64 effects { panic, panic } { return 1 }\n"
+        "function mixed() -> Int64 effects { pure, panic } { return 1 }\n"
         "function parameterized_pure() -> Int64 effects { pure<Value> } { return 1 }\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
@@ -954,7 +954,7 @@ static void test_bounded_effect_authority(void) {
         "module bounded_authority\n"
         "capability Clock { function read() -> Int64 effects { clock.read<Self> } }\n"
         "function read(clock: capability Clock) -> Int64\n"
-        "effects { panic diverge clock.read<clock> } { return clock.read() }\n"
+        "effects { panic, diverge, clock.read<clock> } { return clock.read() }\n"
         "function apply<effects E>(callback: function() -> Int64 effects E) -> Int64\n"
         "effects { E } { return callback() }\n";
     TestCompilation compilation;
@@ -1149,7 +1149,7 @@ static void test_function_effect_parameter_substitution(void) {
         "function helper(clock: capability Clock) -> Int64\n"
         "effects { clock.read<clock> } { return clock.now() }\n"
         "function wrong(actual: capability Clock, other: capability Clock) -> Int64\n"
-        "effects { clock.read<other> } { let alias = actual return helper(alias) }\n";
+        "effects { clock.read<other> } { let alias = actual\nreturn helper(alias) }\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
     CHECK(diagnostic_count(&compilation, "SOL-EFFECT-002") == 1);
@@ -1187,13 +1187,13 @@ static void test_computed_effect_argument(void) {
         "module computed_effect_argument\n"
         "capability Clock { function now() -> Int64 effects { clock.read<Self> } }\n"
         "function helper(clock: capability Clock) -> Int64\n"
-        "effects { clock.read<clock> clock.observe<clock> } { return clock.now() }\n"
+        "effects { clock.read<clock>, clock.observe<clock> } { return clock.now() }\n"
         "function direct_if(flag: Bool, clock: capability Clock) -> Int64 {\n"
         "    return helper(if flag { clock } else { clock })\n"
         "}\n"
         "function alias_match(flag: Bool, clock: capability Clock) -> Int64\n"
-        "effects { clock.read<clock> clock.observe<clock> } {\n"
-        "    let authority = match flag { true => clock false => clock }\n"
+        "effects { clock.read<clock>, clock.observe<clock> } {\n"
+        "    let authority = match flag { true => clock, false => clock }\n"
         "    return helper(authority)\n"
         "}\n"
         "function operation_if(flag: Bool, clock: capability Clock) -> Int64 {\n"
@@ -1201,7 +1201,7 @@ static void test_computed_effect_argument(void) {
         "    return operation()\n"
         "}\n"
         "function operation_match(flag: Bool, clock: capability Clock) -> Int64 {\n"
-        "    return (match flag { true => clock.now false => clock.now })()\n"
+        "    return (match flag { true => clock.now, false => clock.now })()\n"
         "}\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
@@ -1237,26 +1237,26 @@ static void test_mixed_authority_effect_expansion(void) {
         "    authority { result derives_from Self } effects { pure }\n"
         "}\n"
         "function helper(clock: capability Clock) -> Int64\n"
-        "effects { clock.read<clock> clock.observe<clock> } { return clock.now() }\n"
+        "effects { clock.read<clock>, clock.observe<clock> } { return clock.now() }\n"
         "function pass(clock: capability Clock) -> capability Clock\n"
         "authority { result derives_from clock } effects { pure } { return clock }\n"
         "function inferred(\n"
         "    flag: Bool, first: capability Clock, second: capability Clock,\n"
         ") -> Int64 {\n"
         "    let selected = if flag { first } else { second }\n"
-        "    let operation = match flag { true => first.now false => second.now }\n"
+        "    let operation = match flag { true => first.now, false => second.now }\n"
         "    return helper(selected) + operation() + pass(selected).now()\n"
         "}\n"
         "function explicit(\n"
         "    flag: Bool, first: capability Clock, second: capability Clock,\n"
         ") -> Int64 effects {\n"
-        "    clock.read<first> clock.read<second>\n"
-        "    clock.observe<first> clock.observe<second>\n"
+        "    clock.read<first>, clock.read<second>\n"
+        "    clock.observe<first>, clock.observe<second>\n"
         "} { return helper(if flag { first } else { second }) }\n"
         "function omitted(\n"
         "    flag: Bool, first: capability Clock, second: capability Clock,\n"
-        ") -> Int64 effects { clock.read<first> clock.observe<first> } {\n"
-        "    return helper(match flag { true => first false => second })\n"
+        ") -> Int64 effects { clock.read<first>, clock.observe<first> } {\n"
+        "    return helper(match flag { true => first, false => second })\n"
         "}\n"
         "function wrapped(\n"
         "    flag: Bool, first: capability Clock, second: capability Clock,\n"
@@ -1300,7 +1300,7 @@ static void test_missing_capability_operation_effects(void) {
         "function wrong(clock: capability Clock, other: capability Clock) -> Int64\n"
         "effects { clock.read<other> } { return clock.now() }\n"
         "function bound_wrong(clock: capability Clock, other: capability Clock) -> Int64\n"
-        "effects { clock.read<other> } { let operation = clock.now return operation() }\n";
+        "effects { clock.read<other> } { let operation = clock.now\nreturn operation() }\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
     CHECK(diagnostic_count(&compilation, "SOL-EFFECT-002") == 3);
@@ -1311,7 +1311,7 @@ static void test_invalid_capability_effect_row(void) {
     static const char text[] =
         "module invalid_capability_effects\n"
         "capability Clock {\n"
-        "    function now() -> Int64 effects { clock.read<Self> clock.read<Self> }\n"
+        "    function now() -> Int64 effects { clock.read<Self>, clock.read<Self> }\n"
         "}\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
@@ -1331,9 +1331,9 @@ static void test_malformed_capability_arena_rejected(void) {
         "    let selected = if flag { first } else { first }\n"
         "    let operation = first.now\n"
         "    let operation_alias = operation\n"
-        "    let matched = match flag { true => first false => first }\n"
+        "    let matched = match flag { true => first, false => first }\n"
         "    let selected_operation = if flag { first.now } else { first.now }\n"
-        "    let matched_operation = match flag { true => first.now false => first.now }\n"
+        "    let matched_operation = match flag { true => first.now, false => first.now }\n"
         "    return 1\n"
         "}\n"
         "function foreign(other: capability Clock) -> Int64 effects { pure } { return 1 }\n";
@@ -1587,7 +1587,7 @@ static void test_orphan_expression_children_rejected(void) {
         "capability Clock { function now() -> Int64 effects { pure } }\n"
         "function sample(flag: Bool, clock: capability Clock) -> Int64 effects { pure } {\n"
         "    let selected = if flag { clock } else { clock }\n"
-        "    let matched = match flag { true => selected false => clock }\n"
+        "    let matched = match flag { true => selected, false => clock }\n"
         "    return matched.now()\n"
         "}\n";
     TestCompilation compilation;
@@ -2149,7 +2149,7 @@ static void test_exact_effect_handlers(void) {
         "function read(clock: capability Clock) -> Int64\n"
         "effects { clock.read<clock> } { return clock.read(1) }\n"
         "function mixed(clock: capability Clock) -> Int64\n"
-        "effects { clock.read<clock> service.log<clock> } { return clock.read(1) }\n"
+        "effects { clock.read<clock>, service.log<clock> } { return clock.read(1) }\n"
         "function handled(\n"
         "    clock: capability Clock, other: capability Clock, provider: capability TestClock,\n"
         ") -> Int64 {\n"
@@ -2561,7 +2561,7 @@ static void test_loop_effect_union(void) {
         "function condition() -> Bool effects { panic } { return true }\n"
         "function step() -> () effects { diverge } { () }\n"
         "function valid() -> () effects { panic, diverge } "
-        "{ while condition() { step() break } }\n"));
+        "{ while condition() { step()\nbreak } }\n"));
     if (sol_diagnostics_has_errors(&compilation.diagnostics)) {
         sol_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
     }
@@ -2573,7 +2573,7 @@ static void test_loop_effect_union(void) {
         "function condition() -> Bool effects { panic } { return true }\n"
         "function step() -> () effects { diverge } { () }\n"
         "function bad() -> () effects { pure } "
-        "{ while condition() { step() break } }\n"));
+        "{ while condition() { step()\nbreak } }\n"));
     CHECK(diagnostic_count(&compilation, "SOL-EFFECT-002") == 2);
     free_compilation(&compilation);
 }
@@ -2583,16 +2583,16 @@ static void test_assignment_rhs_effects(void) {
     CHECK(compile_source(&compilation,
         "module assignment_effects\n"
         "function source() -> Int64 effects { panic } { return 2 }\n"
-        "function good() -> Int64 effects { panic } { var value = 1 "
-        "value = source() return value }\n"));
+        "function good() -> Int64 effects { panic } { var value = 1\n"
+        "value = source()\nreturn value }\n"));
     CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
     free_compilation(&compilation);
 
     CHECK(compile_source(&compilation,
         "module assignment_effect_error\n"
         "function source() -> Int64 effects { panic } { return 2 }\n"
-        "function bad() -> Int64 effects { pure } { var value = 1 "
-        "value = source() return value }\n"));
+        "function bad() -> Int64 effects { pure } { var value = 1\n"
+        "value = source()\nreturn value }\n"));
     CHECK(has_diagnostic(&compilation, "SOL-EFFECT-002"));
     free_compilation(&compilation);
 }
@@ -2602,16 +2602,16 @@ static void test_bounded_mutation_effects(void) {
     CHECK(compile_source(&compilation,
         "module bounded_effects\n"
         "function source() -> Int64 effects { panic } { return 2 }\n"
-        "function good() -> Int64 effects { panic } { var value = 1 "
-        "value += source() return value }\n"));
+        "function good() -> Int64 effects { panic } { var value = 1\n"
+        "value += source()\nreturn value }\n"));
     CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
     free_compilation(&compilation);
 
     CHECK(compile_source(&compilation,
         "module bounded_effect_error\n"
         "function source() -> Int64 effects { panic } { return 2 }\n"
-        "function bad() -> Int64 effects { pure } { var value = 1 "
-        "value += source() return value }\n"));
+        "function bad() -> Int64 effects { pure } { var value = 1\n"
+        "value += source()\nreturn value }\n"));
     CHECK(has_diagnostic(&compilation, "SOL-EFFECT-002"));
     free_compilation(&compilation);
 }
@@ -2642,7 +2642,7 @@ static void test_tuple_effects_and_metadata(void) {
         "module tuple_capability_roots\n"
         "capability Clock { function now() -> Int64 effects { clock.read<Self> } }\n"
         "function read(clock: capability Clock) -> Int64 effects { clock.read<clock> } "
-            "{ let pair = (clock, true) return pair.0.now() }\n"));
+            "{ let pair = (clock, true)\nreturn pair.0.now() }\n"));
     CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
     free_compilation(&compilation);
 
@@ -2671,7 +2671,7 @@ static void test_match_guard_purity_and_pattern_metadata(void) {
         "module pure_guards\n"
         "function clean(value: Bool) -> Bool effects { pure } { return value }\n"
         "function choose(value: Bool) -> Int64 effects { pure } { return match value {\n"
-        " true if clean(value) => 1 true => 2 false => 0 } }\n"));
+        " true if clean(value) => 1, true => 2, false => 0 } }\n"));
     if (sol_diagnostics_has_errors(&compilation.diagnostics)) {
         sol_diagnostics_render_human(stderr, &compilation.source,
             &compilation.diagnostics);
@@ -2684,7 +2684,7 @@ static void test_match_guard_purity_and_pattern_metadata(void) {
         "module impure_guards\n"
         "function noisy() -> Bool effects { panic } { return true }\n"
         "function choose(value: Bool) -> Int64 effects { pure } { return match value {\n"
-        " true if noisy() => 1 true => 2 false => 0 } }\n"));
+        " true if noisy() => 1, true => 2, false => 0 } }\n"));
     CHECK(has_diagnostic(&compilation, "SOL-EFFECT-010"));
     CHECK(!has_diagnostic(&compilation, "SOL-EFFECT-002"));
     free_compilation(&compilation);
@@ -2692,7 +2692,7 @@ static void test_match_guard_purity_and_pattern_metadata(void) {
     CHECK(compile_source(&compilation,
         "module mutating_guards\n"
         "function choose(value: Bool) -> Int64 effects { pure } { return match value {\n"
-        " true if { var flag = true flag = false flag } => 1 true => 2 false => 0 } }\n"));
+        " true if { var flag = true\nflag = false\nflag } => 1, true => 2, false => 0 } }\n"));
     CHECK(has_diagnostic(&compilation, "SOL-EFFECT-010"));
     free_compilation(&compilation);
 
@@ -2700,7 +2700,7 @@ static void test_match_guard_purity_and_pattern_metadata(void) {
         "module pattern_metadata\n"
         "enum Box { box(value: (Bool, Int64)), }\n"
         "function read(value: Box) -> Int64 effects { pure } { return match value {\n"
-        " box((true, number)) => number box((false, number)) => number } }\n"));
+        " box((true, number)) => number, box((false, number)) => number } }\n"));
     CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
     SolType *pattern_types = compilation.types.pattern_types;
     compilation.types.pattern_types = NULL;

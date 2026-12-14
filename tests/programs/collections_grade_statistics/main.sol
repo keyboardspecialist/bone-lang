@@ -63,7 +63,7 @@ ensures { sum (_, n) in result { n } == length(students) }
 
 @entry
 public function launch(console: capability Console, configuration: capability Configuration) -> ()
-effects { console.write<console> configuration.read<configuration> }
+effects { console.write<console>, configuration.read<configuration> }
 {
     var students = [
         "ada": [95, 88, 92],

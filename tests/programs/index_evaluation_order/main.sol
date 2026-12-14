@@ -30,7 +30,7 @@ function show(xs: List<Int64>) -> Text effects { pure } {
 
 @entry
 public function launch(console: capability Console, configuration: capability Configuration) -> ()
-effects { console.write<console> configuration.read<configuration> }
+effects { console.write<console>, configuration.read<configuration> }
 {
     let mode = match configuration.read("mode") {
         some(text) => text

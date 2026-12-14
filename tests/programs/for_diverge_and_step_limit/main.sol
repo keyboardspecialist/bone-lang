@@ -34,7 +34,7 @@ function count_all() -> Int64 effects { pure } {
 
 @entry
 public function launch(console: capability Console, configuration: capability Configuration) -> ()
-effects { console.write<console> configuration.read<configuration> diverge }
+effects { console.write<console>, configuration.read<configuration>, diverge }
 {
     let limit = match configuration.read("limit") {
         some(text) => match to_int(text) {
