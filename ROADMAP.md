@@ -343,24 +343,35 @@ Left over:
 
 ### 8. Remaining language friction
 
-- A call-site marker for `inout` arguments.
-- Effectful callbacks, so higher-order functions can take functions that use
-  capabilities: the one effect-row parameter carries capability effects
-  (EFF-3). It already carries `fails<E>`.
-- Capability interfaces, so one capability can stand in for another without a
-  handler. Interface operations carry `requires` and `ensures`, as capability
-  operations already do. When interfaces land, exact `handle … with` handlers
-  are removed (EFF-9), capability wrappers become "implement this interface
-  from that source" (EFF-8), and `authority { result derives_from … }` is
-  revisited (EFF-7).
-- Contracts on trait methods: agreed, see "Next" above.
-- A dot call on an ordinary function whose first parameter is `self` of a
-  type declared in the same module, replacing the removed `function Type.name`
-  declarations (SYN-10). Not designed yet.
-- Record update (`with`) and a variant test (`is`), which make "everything
-  else unchanged" and state preconditions one-line contracts (SYN-18,
-  SYN-19); a grouped import of several declarations from one module (MOD-3).
-  The syntax of each is agreed with the owner first.
+Decided with the owner on 2026-12-14; the decisions are recorded in
+[docs/specification.typ](docs/specification.typ).
+
+- **Done: `inout` call-site marker.** `f(inout x)`; a method whose receiver is
+  `inout` is called as `inout counter.bump()`, and `try` comes first:
+  `try inout account.take(5)`.
+- **Done: record update** `e with { field = … }` (SYN-18), also on refined and
+  distinct types, whose predicate is checked again; one wrapper level only;
+  records holding a capability or a function are rejected. `try e with { … }`
+  on a refined type that names an error; `try` covers the outermost operation
+  only.
+- **Done: variant test** `e is Pattern` (SYN-19), binding no names.
+- **Done: grouped imports** `use a.b.{X, Y}` (MOD-3).
+- **Done: literal patterns** for `Int64` and `Text`.
+- **Done: capability interfaces.** A capability whose operations have no
+  bodies is an interface; `capability X: I { … }` implements it, and a wrapper
+  is `capability W: I from source: capability S { … }`. Calls on an interface
+  dispatch dynamically. `handle … with` is removed (EFF-9) and `handle` is an
+  identifier again. `sol run` rejects entry capabilities other than the
+  prelude's (SOL-RUN-003). `authority { result derives_from … }` is kept as
+  is (EFF-7).
+- Interface follow-ups, approved: interface dispatch counts as call-graph
+  edges in the recursion check, and a call on a wrapper's source counts as
+  structural recursion; a trait or interface implementation may declare fewer
+  effects than the declaration.
+- **Done: contracts on trait methods** (see "Next" above).
+- **Dropped:** a dot call on ordinary functions (SYN-10). Trait methods are
+  the only dot calls.
+- **Deferred past v0.1:** effectful callbacks (EFF-3) together with closures.
 
 - **Done: failure, second revision.** A `fails` line with `when` is a guard
   that makes the function fail on entry, in written order, so the body no
@@ -369,9 +380,8 @@ Left over:
 
 Failure, known gaps ([docs/failure.md](docs/failure.md)):
 
-- A host-provided capability operation, or one that is the source of a
-  `handle`, cannot declare `fails<E>`, so neither the host nor a handler can
-  raise an error.
+- A host-provided capability operation cannot declare `fails<E>`, so the host
+  cannot raise an error.
 
 Known smaller issues, to fix alongside:
 

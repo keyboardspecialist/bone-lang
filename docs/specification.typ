@@ -386,7 +386,7 @@ public function size_area(size: Size) -> Int64 effects { pure } {
 
 Arguments are positional or named. Named arguments MUST be written in declaration order, so that the written order is the evaluation order (`SOL-TYPE-030` otherwise). The rule applies to calls of functions, capability operations and trait methods and to enum variant payloads.
 
-*Method calls.* `value.name(arguments)` calls a trait method on `value` (@traits); a method whose receiver is `inout` is called as `inout value.name(arguments)` (@mutation). A function's name is one identifier; there are no declarations of the form `function Type.name`. A dot call on an ordinary function whose first parameter is `self` of a type declared in the same module is planned.
+*Method calls.* `value.name(arguments)` calls a trait method on `value` (@traits); a method whose receiver is `inout` is called as `inout value.name(arguments)` (@mutation). A function's name is one identifier; there are no declarations of the form `function Type.name`.
 
 == Expressions and statements
 
@@ -489,7 +489,6 @@ What the body does is tracked as everywhere else: a `while` loop inside a `for` 
   ([Contextual `in`, `all`, `any`, `count`, `sum`], [Implemented]),
   ([`for` over lists, maps and ranges; `..`; `break` and `continue` in `for`], [Implemented]),
   ([Named arguments in declaration order only], [Implemented]),
-  ([Dot call on ordinary functions], [Planned]),
 ))
 
 = Types and data
@@ -1175,7 +1174,7 @@ function increment(x: Int64) -> Int64 effects { pure } {
 test "apply passes the argument" apply(increment, 2) == 3
 ```)
 
-Today the row parameter can carry `panic`, `diverge` and `fails<E>`; a call through a callback with an open row is written without `try` (Chapter 7). Extending it to capability effects, so that higher-order functions can take callbacks that use capabilities, is planned.
+The row parameter can carry `panic`, `diverge` and `fails<E>`; a call through a callback with an open row is written without `try` (Chapter 7). It does not carry capability effects: a callback cannot use a capability (@not-part).
 
 == What the capability model guarantees
 
@@ -2499,7 +2498,9 @@ These features are familiar from other languages or have been proposed for Sol, 
     ([`open enum` and fallback arms], [Matters only across separately versioned packages and wire schemas, neither of which exist. Every enum is closed.]),
     ([`region` blocks], [An ordinary block scopes names; there is no memory for a region to own.]),
     ([`modify` blocks; uninitialized `var` and definite-initialization analysis], [A `var` and an `inout` parameter are the places that change; an `if` or `match` expression initializes a `var` that depends on a condition.]),
-    ([`function Type.name(self: Type, …)` declarations], [A function name is one identifier; the planned dot call on ordinary functions covers method syntax.]),
+    ([`function Type.name(self: Type, …)` declarations], [A function name is one identifier; trait methods are the only dot calls.]),
+    ([A dot call on an ordinary function (`x.f(y)` for `f(x, y)`)], [Two spellings of one call, and a lookup rule that depends on the first argument's type, add review surface without making any contract shorter.]),
+    ([Callbacks that use capabilities, and closures (deferred past v0.1)], [A callback that uses a capability needs the effect-row parameter to carry capability effects and the authority check to follow a capability into a function value; closures need captured values. Both are revisited together after v0.1.]),
     ([Named arguments out of declaration order], [The written order must be the evaluation order.]),
     ([`unreachable because { … }`], [A predicate that is neither evaluated nor proved is an untrustworthy claim; plain `unreachable` says the same without one.]),
     ([Module, package and friend visibility levels; wildcard, relative and aliased imports, re-exports; capability-gated internal access], [Public and private suffice; visibility is not authority.]),
