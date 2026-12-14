@@ -44,8 +44,9 @@ takes one program argument, given after `--`, as a value of its type
 - **Domain types** — nominal records and enums, tuples, distinct types and
   refined types with a checked predicate; `.value` reads the underlying
   value, and a refined type can name the error a validating `try Type(x)`
-  fails with. `order with { total = 0 }` is a copy of a record with some
-  fields changed, so a contract can say what stays the same.
+  or `try value with { … }` fails with. `order with { total = 0 }` is a copy
+  of a record with some fields changed, so a contract can say what stays the
+  same.
 - **Data** — text with concatenation, length, ordering and integer
   conversion; `List<T>` and insertion-ordered `Map<K, V>` with literals,
   indexing and `for` loops that need no termination measure

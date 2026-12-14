@@ -112,9 +112,35 @@ let balance = try withdraw(inout account, 50)
 
 - `try` is written directly before the call and binds to it alone:
   `try f(x) == 5` compares the result of `try f(x)`. The call may be in
-  parentheses; anything else after `try` is a parse error (`SOL-PARSE-027`). The operands of the call are evaluated
-  first and are not covered: a failing call among them needs its own `try`,
-  and its failure is never taken by the outer `recover` block.
+  parentheses; besides a call, only a record update may follow `try` (see
+  below), and anything else is a parse error (`SOL-PARSE-027`). The operands
+  of the call are evaluated first and are not covered: a failing call among
+  them needs its own `try`, and its failure is never taken by the outer
+  `recover` block.
+- `try` covers the outermost operation of its operand only. In
+  `try load(id) with { balance = 0 }` it covers the update; if `load` can
+  fail it needs its own `try`: `try (try load(id)) with { balance = 0 }`.
+  The `SOL-FAIL-001` for the unmarked inner call says so.
+- *Validating update* (owner's decision, 2026-12-14). `try p with { … }`,
+  where the update's type is a refined type that names an error with
+  `fails`, can fail exactly as `try Type(x)` construction can: when the
+  predicate is false on the new record it fails with that error, declared,
+  inferred or recovered as for any call. Without `try` a false predicate stays
+  a defect (`SOL-RUNTIME-REFINEMENT-VIOLATION`). `try` on an update of a plain
+  record, a distinct type or a refined type that names no error is
+  `SOL-FAIL-002`. Nested updates each need their own `try`. A contract cannot
+  use `try`, so an update in a contract that builds an invalid refined value
+  stops with `SOL-RUNTIME-REFINEMENT-VIOLATION` rather than making the clause
+  false.
+
+  ```sol
+  type Account = refined Ledger where self.balance >= 0 fails BankError.overdrawn
+
+  function withdraw(account: Account, amount: Int64) -> Account
+  effects { fails<BankError> } {
+      return try account with { balance = account.value.balance - amount }
+  }
+  ```
 - A call in a context that must be pure (a contract or refinement predicate,
   a match or recover guard, a loop invariant or measure, the proof of
   `unreachable`) cannot fail at all (`SOL-FAIL-008`).
@@ -463,7 +489,7 @@ The diagnostics that only these constructs could raise are retired with them:
 | Code | Meaning |
 |---|---|
 | `SOL-FAIL-001` | a call that can fail is not marked with `try` |
-| `SOL-FAIL-002` | `try` on a call that cannot fail |
+| `SOL-FAIL-002` | `try` on a call or record update that cannot fail |
 | `SOL-FAIL-003` | an error propagates out of a function that does not declare it |
 | `SOL-FAIL-004` | `fail`, or the error of a `fails` guard line, with a type the function does not declare |
 | `SOL-FAIL-005` | `recover` arms are not exhaustive for an error type they mention |
@@ -476,7 +502,7 @@ The diagnostics that only these constructs could raise are retired with them:
 | `SOL-FAIL-012` | a guard (`if`) on the success arm |
 | `SOL-TYPE-033` | a type name used as a value, such as the error of a guard |
 | `SOL-CONTRACT-002` | among other impurities, a contract expression that calls something taking an `inout` argument |
-| `SOL-PARSE-027` | `try` not directly before a call; `recover` without arms |
+| `SOL-PARSE-027` | `try` not directly before a call or record update; `recover` without arms |
 | `SOL-RESOLVE-013` | a module named `sol.prelude` |
 | `SOL-RUNTIME-FAILS-VIOLATION` | the body failed with an error no line of the `fails` clause allows |
 | `SOL-RUNTIME-UNHANDLED-FAILURE` | a failure reached the host |

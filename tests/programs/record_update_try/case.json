@@ -1,0 +1,82 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "withdraw_held",
+      "args": ["0", "4"],
+      "status": 0,
+      "stdout": "6\n",
+      "stderr": ""
+    },
+    {
+      "name": "withdraw_unhandled",
+      "args": ["0", "15"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] record_update_try/main.sol:18:44: unhandled failure: BankError.overdrawn(5)\n"
+    },
+    {
+      "name": "recovered_by_caller",
+      "args": ["1", "15"],
+      "status": 0,
+      "stdout": "overdrawn by 5\n",
+      "stderr": ""
+    },
+    {
+      "name": "held_for_caller",
+      "args": ["1", "10"],
+      "status": 0,
+      "stdout": "left 0\n",
+      "stderr": ""
+    },
+    {
+      "name": "recovered_in_place",
+      "args": ["2", "15"],
+      "status": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    },
+    {
+      "name": "held_in_place",
+      "args": ["2", "3"],
+      "status": 0,
+      "stdout": "7\n",
+      "stderr": ""
+    },
+    {
+      "name": "inferred_failure",
+      "args": ["3", "11"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] record_update_try/main.sol:18:44: unhandled failure: BankError.overdrawn(1)\n"
+    },
+    {
+      "name": "inner_call_fails",
+      "args": ["4", "-2"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] record_update_try/main.sol:31:17: unhandled failure: LoadError.missing(-2)\n"
+    },
+    {
+      "name": "inner_call_held",
+      "args": ["4", "5"],
+      "status": 0,
+      "stdout": "5\n",
+      "stderr": ""
+    },
+    {
+      "name": "update_after_load_fails",
+      "args": ["4", "12"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] record_update_try/main.sol:18:44: unhandled failure: BankError.overdrawn(2)\n"
+    },
+    {
+      "name": "without_try_defect",
+      "args": ["5", "15"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-REFINEMENT-VIOLATION] record_update_try/main.sol:18:44: refined type predicate was not satisfied\n"
+    }
+  ]
+}

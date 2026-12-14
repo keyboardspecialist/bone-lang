@@ -2864,10 +2864,12 @@ static bool loop_measure_decreases(Interpreter *interpreter, const SolIrStatemen
 /* `base with { ... }`: the record `base` evaluates to, then each new field
    value in declaration order, each replacing the field it names. A distinct
    or refined base has its record updated, and a refined one its predicate
-   checked again, as its construction does. */
+   checked again, as its construction does, failing under `try` as it does. */
 static Flow evaluate_record_update(Interpreter *interpreter,
     const SolIrExpression *expression) {
     const SolIr *ir = interpreter->request->ir;
+    bool tried = interpreter->tried_call == expression;
+    interpreter->tried_call = NULL;
     Flow output = evaluate(interpreter, expression->as.record.base);
     if (output.kind != FLOW_VALUE) return output;
     SolIrSlice fields = ir->definitions[expression->as.record.definition].fields;
@@ -2900,10 +2902,13 @@ static Flow evaluate_record_update(Interpreter *interpreter,
     bool failed = false;
     if ((expression->as.record.wrapper != SOL_IR_NONE
             && !check_refinement(interpreter, expression->as.record.wrapper,
-                expression->type, expression->span, record, false, &failure, &failed))
+                expression->type, expression->span, record, tried, &failure, &failed))
         || !new_value(interpreter, expression->span)) {
         sol_interpreter_value_free(&output.value);
-        return flow_new(FLOW_ERROR);
+        if (!failed) return flow_new(FLOW_ERROR);
+        /* Under `try`, a refined type that names an error fails with it. */
+        failure.failed_call = expression;
+        return failure;
     }
     return output;
 }
