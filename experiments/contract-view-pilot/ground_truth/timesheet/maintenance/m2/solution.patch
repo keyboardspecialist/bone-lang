@@ -1,0 +1,70 @@
+sol-patch 1
+
+add payroll.pay
+in pay.sol
+after payroll.pay::overtime_threshold
+<<<
+/// The minutes on one weekday beyond which the rest of that day is overtime.
+public function daily_overtime_threshold() -> Int64
+effects { pure }
+ensures { result > 0 }
+{
+    return 600
+}
+>>>
+
+replace payroll.pay::payslip
+base fp:9d942d72a1565b79
+<<<
+/// worker's payslip at rate_cents an hour. A weekday's minutes beyond
+/// daily_overtime_threshold() are overtime, and so are the weekday minutes
+/// beyond overtime_threshold() in the week; overtime is paid at 150%.
+/// Minutes on days 6 and 7 are weekend minutes, paid at 125%.
+public function payslip(entries: List<Entry>, worker: Text, rate_cents: Int64) -> Payslip
+effects { pure }
+requires { rate_cents > 0 }
+ensures {
+    result.worker == worker
+    result.regular_minutes + result.overtime_minutes + result.weekend_minutes == sum entry in entries { if entry.worker == worker { entry.minutes } else { 0 } }
+    result.regular_minutes <= overtime_threshold()
+    result.gross_cents >= 0
+}
+{
+    var by_day: Map<Int64, Int64> = [:]
+    var weekend = 0
+    for entry in entries {
+        if entry.worker == worker {
+            if entry.day >= 6 {
+                weekend += entry.minutes
+            } else {
+                by_day[entry.day] = match get(by_day, entry.day) {
+                    some(minutes) => minutes + entry.minutes
+                    none => entry.minutes
+                }
+            }
+        }
+    }
+    var regular = 0
+    var overtime = 0
+    for (_, minutes) in by_day {
+        if minutes > daily_overtime_threshold() {
+            regular += daily_overtime_threshold()
+            overtime += minutes - daily_overtime_threshold()
+        } else {
+            regular += minutes
+        }
+    }
+    if regular > overtime_threshold() {
+        overtime += regular - overtime_threshold()
+        regular = overtime_threshold()
+    }
+    let gross = pay_for(regular, rate_cents, 100) + pay_for(overtime, rate_cents, 150) + pay_for(weekend, rate_cents, 125)
+    return Payslip {
+        worker = worker,
+        regular_minutes = regular,
+        overtime_minutes = overtime,
+        weekend_minutes = weekend,
+        gross_cents = gross,
+    }
+}
+>>>

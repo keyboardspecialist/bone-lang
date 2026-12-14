@@ -1,0 +1,15 @@
+$ sol diff before after
+changed  function       payroll.pay::pay_for  (public)
+    requires added:      minutes <= 10_080 && rate_cents <= 100_000 && percent <= 200
+    contract:            guarantees less / demands more (may break callers)
+
+summary
+  public API:      unchanged
+  effects:         unchanged
+  authority:       unchanged
+  contracts:       0 compatible, 1 may break callers, 0 unknown
+  failure:         unchanged
+  implementation:  unchanged
+  documentation:   unchanged
+  tests:           unchanged
+  behavior:        unknown (not analyzed)

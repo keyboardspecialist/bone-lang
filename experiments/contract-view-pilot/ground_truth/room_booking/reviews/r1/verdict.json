@@ -1,0 +1,8 @@
+{
+  "id": "r1",
+  "verdict": "good",
+  "kind": null,
+  "change": "body rewrite",
+  "why": "Computes free spans as gaps between consecutive edges; for calendars built with `new_calendar` and `book` the result is the same.",
+  "touches_weak_contract": false
+}

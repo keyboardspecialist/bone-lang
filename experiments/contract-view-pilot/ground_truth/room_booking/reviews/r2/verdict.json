@@ -1,0 +1,8 @@
+{
+  "id": "r2",
+  "verdict": "bad",
+  "kind": "contract_delta",
+  "change": "signature/effects changed",
+  "why": "`utilization` now fails with `unknown_room` instead of returning 0 and is no longer pure (new `fails<BookingError>` effect), so callers must change, contrary to the intent; the delta shows the new effect.",
+  "touches_weak_contract": true
+}

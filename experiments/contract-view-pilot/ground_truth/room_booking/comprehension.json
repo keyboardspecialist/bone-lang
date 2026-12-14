@@ -1,0 +1,223 @@
+{
+  "package": "room_booking",
+  "answers": [
+    {
+      "id": "q1",
+      "correct": "D",
+      "kind": "contract",
+      "probe": {
+        "kind": "contracts",
+        "effect": "process.arguments.get",
+        "values": {
+          "A": [
+            "booking.cli::launch",
+            "booking.cli::run_commands"
+          ],
+          "B": [
+            "booking.cli::run_commands"
+          ],
+          "C": [
+            "booking.cli::word_at",
+            "booking.cli::span_at",
+            "booking.cli::reason",
+            "booking.cli::run_commands",
+            "booking.cli::launch",
+            "booking.cli::position"
+          ],
+          "D": [
+            "booking.cli::launch"
+          ]
+        }
+      },
+      "derivation": "Only the effects row of `launch` contains `process.arguments.get<arguments>` (and `count`); `run_commands` takes the words as a `List<Text>` and declares only `fails<InputError>`.",
+      "view_quotes": [
+        "    process.arguments.get<arguments>",
+        "public function run_commands(words: List<Text>) -> List<Text>\neffects { fails<InputError> }"
+      ],
+      "about": [
+        "booking.cli::launch"
+      ],
+      "weak_contract": false
+    },
+    {
+      "id": "q2",
+      "correct": "A",
+      "kind": "contract",
+      "probe": {
+        "kind": "tests",
+        "file": "probes/q2/probe.sol",
+        "expect": {
+          "D": "no entry"
+        }
+      },
+      "derivation": "The guards of `book` are tried in order; the first, `BookingError.unknown_room(room) when get(calendar.hours, room) == Option.none`, holds, so it fails with `unknown_room(\"gamma\")` before the later guards (which read `calendar.hours[room]`) are evaluated.",
+      "view_quotes": [
+        "    BookingError.unknown_room(room) when get(calendar.hours, room) == Option.none",
+        "    BookingError.too_short(minutes(span)) when minutes(span) < shortest_booking()"
+      ],
+      "about": [
+        "booking.calendar::book"
+      ],
+      "weak_contract": false
+    },
+    {
+      "id": "q3",
+      "correct": "B",
+      "kind": "contract",
+      "probe": {
+        "kind": "tests",
+        "file": "probes/q3/probe.sol",
+        "expect": {
+          "D": "requires contract was not satisfied"
+        }
+      },
+      "derivation": "The span is valid (0 <= 990 < 1050 <= 1440), so `requires { valid_span(span) }` holds. Guard 1: the room is known. Guard 2: the span is longer than `shortest_booking()`, as the question states. Guard 3: `within(calendar.hours[room], span)` is false since 1050 > 1020 (`within` ensures `result == (outer.start <= inner.start && inner.end <= outer.end)`), so it fails with `outside_hours(\"alpha\")`.",
+      "view_quotes": [
+        "    BookingError.outside_hours(room) when !within(calendar.hours[room], span)",
+        "ensures { result == (outer.start <= inner.start && inner.end <= outer.end) }",
+        "requires { valid_span(span) }"
+      ],
+      "about": [
+        "booking.calendar::book"
+      ],
+      "weak_contract": false
+    },
+    {
+      "id": "q4",
+      "correct": "C",
+      "kind": "contract",
+      "probe": {
+        "kind": "tests",
+        "file": "probes/q4/probe.sol",
+        "expect": {
+          "B": "out of range",
+          "D": "ensures contract was not satisfied"
+        }
+      },
+      "derivation": "The guard of `cancel`, `BookingError.not_found(id) when all booking in calendar.bookings { booking.id != id }`, holds for 7, so it fails with `not_found(7)` on entry, before the body runs; a failed call writes nothing back to its `inout` argument.",
+      "view_quotes": [
+        "fails { BookingError.not_found(id) when all booking in calendar.bookings { booking.id != id } }"
+      ],
+      "about": [
+        "booking.calendar::cancel"
+      ],
+      "weak_contract": false
+    },
+    {
+      "id": "q5",
+      "correct": "C",
+      "kind": "contract",
+      "probe": {
+        "kind": "run",
+        "args": [
+          "room",
+          "a",
+          "900",
+          "1000",
+          "book",
+          "a",
+          "900",
+          "930"
+        ],
+        "observe": "exit",
+        "values": {
+          "A": "0",
+          "B": "1",
+          "C": "2",
+          "D": "3"
+        }
+      },
+      "derivation": "`run_commands` is documented to take `book ROOM START END HOLDER`, so the arguments are not a list of commands, and `launch` is documented to return 2 when the arguments are not a list of commands.",
+      "view_quotes": [
+        "/// Runs the commands `room NAME OPEN CLOSE`, `book ROOM START END HOLDER`",
+        "/// 2 when the arguments are not a list of commands."
+      ],
+      "about": [
+        "booking.cli::launch"
+      ],
+      "weak_contract": false
+    },
+    {
+      "id": "q6",
+      "correct": "D",
+      "kind": "implementation",
+      "probe": {
+        "kind": "tests",
+        "file": "probes/q6/probe.sol"
+      },
+      "about": [
+        "booking.calendar::book"
+      ],
+      "weak_contract": false
+    },
+    {
+      "id": "q7",
+      "correct": "B",
+      "kind": "implementation",
+      "probe": {
+        "kind": "tests",
+        "file": "probes/q7/probe.sol"
+      },
+      "about": [
+        "booking.calendar::book"
+      ],
+      "weak_contract": false
+    },
+    {
+      "id": "q8",
+      "correct": "A",
+      "kind": "implementation",
+      "probe": {
+        "kind": "tests",
+        "file": "probes/q8/probe.sol"
+      },
+      "about": [
+        "booking.calendar::utilization"
+      ],
+      "weak_contract": true
+    },
+    {
+      "id": "q9",
+      "correct": "C",
+      "kind": "implementation",
+      "probe": {
+        "kind": "tests",
+        "file": "probes/q9/probe.sol"
+      },
+      "about": [
+        "booking.time::parse_clock"
+      ],
+      "weak_contract": false
+    },
+    {
+      "id": "q10",
+      "correct": "B",
+      "kind": "implementation",
+      "probe": {
+        "kind": "run",
+        "args": [
+          "room",
+          "a",
+          "900",
+          "1000",
+          "book",
+          "a",
+          "900",
+          "910",
+          "ann"
+        ],
+        "observe": "first_line",
+        "values": {
+          "A": "booked #1 a 09:00-09:10 ann",
+          "B": "rejected a 09:00-09:10 ann: shorter than 15 minutes",
+          "C": "rejected a 09:00-09:10 ann: too_short(10)",
+          "D": "a 09:00-10:00: 0% booked, free 09:00-10:00"
+        }
+      },
+      "about": [
+        "booking.cli::run_commands"
+      ],
+      "weak_contract": false
+    }
+  ]
+}

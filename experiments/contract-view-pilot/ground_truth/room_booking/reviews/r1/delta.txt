@@ -1,0 +1,14 @@
+$ sol diff before after
+changed  function       booking.calendar::free_spans  (public)
+    implementation:      changed (contract unchanged)
+
+summary
+  public API:      unchanged
+  effects:         unchanged
+  authority:       unchanged
+  contracts:       unchanged
+  failure:         unchanged
+  implementation:  1 declaration changed with no contract change
+  documentation:   unchanged
+  tests:           unchanged
+  behavior:        unknown (not analyzed)

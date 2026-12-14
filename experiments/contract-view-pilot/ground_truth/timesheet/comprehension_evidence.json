@@ -1,0 +1,125 @@
+{
+  "package": "timesheet",
+  "questions": [
+    {
+      "id": "q1",
+      "kind": "contract",
+      "correct": "C",
+      "probe_holds": [
+        "C"
+      ],
+      "agrees": true,
+      "view_quotes_found": true,
+      "command": "sol contracts --all --targets . (functions whose effects mention configuration.read<)",
+      "output": "probes/q1/output.txt"
+    },
+    {
+      "id": "q2",
+      "kind": "contract",
+      "correct": "A",
+      "probe_holds": [
+        "A"
+      ],
+      "agrees": true,
+      "view_quotes_found": true,
+      "command": "sol test . (in a scratch copy of packages/timesheet with probes/q2/probe.sol added as probe_q2.sol)",
+      "output": "probes/q2/output.txt"
+    },
+    {
+      "id": "q3",
+      "kind": "contract",
+      "correct": "D",
+      "probe_holds": [
+        "D"
+      ],
+      "agrees": true,
+      "view_quotes_found": true,
+      "command": "sol test . (in a scratch copy of packages/timesheet with probes/q3/probe.sol added as probe_q3.sol)",
+      "output": "probes/q3/output.txt"
+    },
+    {
+      "id": "q4",
+      "kind": "contract",
+      "correct": "B",
+      "probe_holds": [
+        "B"
+      ],
+      "agrees": true,
+      "view_quotes_found": true,
+      "command": "sol test . (in a scratch copy of packages/timesheet with probes/q4/probe.sol added as probe_q4.sol)",
+      "output": "probes/q4/output.txt"
+    },
+    {
+      "id": "q5",
+      "kind": "contract",
+      "correct": "C",
+      "probe_holds": [
+        "C"
+      ],
+      "agrees": true,
+      "view_quotes_found": true,
+      "command": "sol run . -- ann 1 60",
+      "output": "probes/q5/output.txt"
+    },
+    {
+      "id": "q6",
+      "kind": "implementation",
+      "correct": "B",
+      "probe_holds": [
+        "B"
+      ],
+      "agrees": true,
+      "view_quotes_found": null,
+      "command": "sol test . (in a scratch copy of packages/timesheet with probes/q6/probe.sol added as probe_q6.sol)",
+      "output": "probes/q6/output.txt"
+    },
+    {
+      "id": "q7",
+      "kind": "implementation",
+      "correct": "A",
+      "probe_holds": [
+        "A"
+      ],
+      "agrees": true,
+      "view_quotes_found": null,
+      "command": "sol test . (in a scratch copy of packages/timesheet with probes/q7/probe.sol added as probe_q7.sol)",
+      "output": "probes/q7/output.txt"
+    },
+    {
+      "id": "q8",
+      "kind": "implementation",
+      "correct": "D",
+      "probe_holds": [
+        "D"
+      ],
+      "agrees": true,
+      "view_quotes_found": null,
+      "command": "sol test . (in a scratch copy of packages/timesheet with probes/q8/probe.sol added as probe_q8.sol)",
+      "output": "probes/q8/output.txt"
+    },
+    {
+      "id": "q9",
+      "kind": "implementation",
+      "correct": "A",
+      "probe_holds": [
+        "A"
+      ],
+      "agrees": true,
+      "view_quotes_found": null,
+      "command": "sol run --config=rate=1000 . -- ann 3 400 ann 3 400",
+      "output": "probes/q9/output.txt"
+    },
+    {
+      "id": "q10",
+      "kind": "implementation",
+      "correct": "C",
+      "probe_holds": [
+        "C"
+      ],
+      "agrees": true,
+      "view_quotes_found": null,
+      "command": "sol test . (in a scratch copy of packages/timesheet with probes/q10/probe.sol added as probe_q10.sol)",
+      "output": "probes/q10/output.txt"
+    }
+  ]
+}

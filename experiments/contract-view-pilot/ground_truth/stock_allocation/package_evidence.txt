@@ -1,0 +1,57 @@
+== sol check
+checked .: 4 files, 39 declarations
+
+== sol fmt --check (status 0)
+(no output)
+
+== visible and hidden tests (run_hidden.py stock_allocation)
+{
+  "visible": {
+    "total": 9,
+    "passed": 9,
+    "failed": []
+  },
+  "hidden": {
+    "total": 19,
+    "passed": 19,
+    "failed": []
+  },
+  "all_ok": true
+}
+
+== sol contracts --stats
+contracts: source 16917 bytes, view 5959 bytes (35.2%)
+contracts: 14 public functions, 2 with requires, 8 with ensures, 3 with fails
+
+== sol contracts --all --targets --stats
+contracts: source 16917 bytes, view 11349 bytes (67.1%)
+contracts: 14 public functions, 2 with requires, 8 with ensures, 3 with fails
+
+== sol run  -- widget 10 gadget 4 bolt 0 order A1 2 any widget 3 gadget 5 order B7 5 all widget 8 bolt 1 order C3 5 any widget 4 bolt 2 (status 0)
+B7 unfilled widget 0/8 bolt 0/1
+C3 partial widget 4/4 bolt 0/2
+A1 partial widget 3/3 gadget 4/5
+fill rate 47%
+backordered: widget 8 bolt 3 gadget 1
+left: widget 3 gadget 0 bolt 0
+
+== sol run --wasm, same as the interpreter: True
+B7 unfilled widget 0/8 bolt 0/1
+C3 partial widget 4/4 bolt 0/2
+A1 partial widget 3/3 gadget 4/5
+fill rate 47%
+backordered: widget 8 bolt 3 gadget 1
+left: widget 3 gadget 0 bolt 0
+
+== sol test --wasm (status 0)
+9 tests, 9 passed, 0 failed
+
+== lines
+{
+  "cli.sol": 179,
+  "plan.sol": 173,
+  "stock.sol": 98,
+  "tests.sol": 89
+}
+total 539, of which visible tests 89
+

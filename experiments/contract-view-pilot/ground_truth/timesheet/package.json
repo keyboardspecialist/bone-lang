@@ -1,0 +1,56 @@
+{
+  "package": "timesheet",
+  "domain": "weekly timesheets and payroll with overtime and weekend premiums",
+  "modules": [
+    "payroll.sheet",
+    "payroll.pay",
+    "payroll.cli",
+    "payroll.tests (visible tests)"
+  ],
+  "weak_contracts": [
+    {
+      "function": "payroll.pay::pay_for",
+      "weakness": "only result >= 0: the formula and its rounding (half a cent up) are unstated"
+    },
+    {
+      "function": "payroll.cli::choose_rate",
+      "weakness": "no postcondition (the documentation describes the choice in words only)"
+    },
+    {
+      "function": "payroll.cli::format_money",
+      "weakness": "no postcondition"
+    }
+  ],
+  "sample_run": {
+    "args": [
+      "ann",
+      "1",
+      "600",
+      "ann",
+      "2",
+      "600",
+      "ann",
+      "3",
+      "600",
+      "ann",
+      "4",
+      "600",
+      "ann",
+      "5",
+      "300",
+      "ann",
+      "6",
+      "120",
+      "bob",
+      "1",
+      "45",
+      "bob",
+      "7",
+      "61"
+    ],
+    "config": [
+      "rate=2000",
+      "rate.bob=3000"
+    ]
+  }
+}

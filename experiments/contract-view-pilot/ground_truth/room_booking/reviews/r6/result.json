@@ -1,0 +1,81 @@
+{
+  "check_ok": true,
+  "visible_ok": false,
+  "hidden_ok": false,
+  "visible_failures": [
+    {
+      "label": "bookings get increasing ids",
+      "status": "runtime_error",
+      "message": "ensures contract was not satisfied"
+    },
+    {
+      "label": "an overlapping booking is refused",
+      "status": "runtime_error",
+      "message": "ensures contract was not satisfied"
+    },
+    {
+      "label": "the schedule is in time order",
+      "status": "runtime_error",
+      "message": "ensures contract was not satisfied"
+    },
+    {
+      "label": "free spans fill the gaps",
+      "status": "runtime_error",
+      "message": "ensures contract was not satisfied"
+    },
+    {
+      "label": "commands produce a report",
+      "status": "runtime_error",
+      "message": "ensures contract was not satisfied"
+    }
+  ],
+  "hidden_failures": [
+    {
+      "label": "hidden: the earliest-made overlapping booking is reported",
+      "status": "runtime_error",
+      "message": "ensures contract was not satisfied"
+    },
+    {
+      "label": "hidden: ids are not reused after a cancellation",
+      "status": "runtime_error",
+      "message": "ensures contract was not satisfied"
+    },
+    {
+      "label": "hidden: the same span in another room does not conflict",
+      "status": "runtime_error",
+      "message": "ensures contract was not satisfied"
+    },
+    {
+      "label": "hidden: cancelling keeps the other bookings in order",
+      "status": "runtime_error",
+      "message": "ensures contract was not satisfied"
+    },
+    {
+      "label": "hidden: utilization rounds to the nearest percent",
+      "status": "runtime_error",
+      "message": "ensures contract was not satisfied"
+    },
+    {
+      "label": "hidden: utilization of a full room",
+      "status": "runtime_error",
+      "message": "ensures contract was not satisfied"
+    },
+    {
+      "label": "hidden: gaps shorter than asked are left out",
+      "status": "runtime_error",
+      "message": "ensures contract was not satisfied"
+    },
+    {
+      "label": "hidden: a refused booking is reported and the run goes on",
+      "status": "runtime_error",
+      "message": "ensures contract was not satisfied"
+    },
+    {
+      "label": "hidden: cancel commands",
+      "status": "runtime_error",
+      "message": "ensures contract was not satisfied"
+    }
+  ],
+  "delta_shows_only_implementation_changes": true,
+  "expectation_met": true
+}

@@ -1,0 +1,15 @@
+$ sol test . (in a scratch copy of packages/stock_allocation with probes/q2/probe.sol added as probe_q2.sol)
+FAIL "option A" (./probe_q2.sol): evaluated to false
+PASS "option B" (./probe_q2.sol)
+FAIL "option C" (./probe_q2.sol): evaluated to false
+FAIL "option D" (./probe_q2.sol): evaluated to false
+PASS "take never takes more than is on hand" (./tests.sol)
+PASS "higher priority is served first" (./tests.sol)
+PASS "an order takes what there is" (./tests.sol)
+PASS "an all-or-nothing order that cannot be filled takes nothing" (./tests.sol)
+PASS "a repeated order id is rejected" (./tests.sol)
+PASS "backorders add up the shortfall per item" (./tests.sol)
+PASS "arguments become stock and orders" (./tests.sol)
+PASS "an unknown mode is reported" (./tests.sol)
+PASS "the report has a line per order and three more" (./tests.sol)
+13 tests, 10 passed, 3 failed

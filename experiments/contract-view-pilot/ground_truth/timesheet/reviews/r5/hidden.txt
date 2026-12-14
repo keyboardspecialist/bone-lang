@@ -1,0 +1,12 @@
+$ run_hidden.py timesheet --dir tasks/timesheet/reviews/r5/after
+{
+  "total": 17,
+  "passed": 16,
+  "failed": [
+    {
+      "label": "hidden: a high hourly rate is paid in full",
+      "status": "runtime_error",
+      "message": "requires contract was not satisfied"
+    }
+  ]
+}

@@ -1,0 +1,59 @@
+{
+  "package": "stock_allocation",
+  "domain": "allocating warehouse stock to prioritized orders",
+  "modules": [
+    "allocation.stock",
+    "allocation.plan",
+    "allocation.cli",
+    "allocation.tests (visible tests)"
+  ],
+  "weak_contracts": [
+    {
+      "function": "allocation.plan::fill_of",
+      "weakness": "no postcondition: nothing says when a set of lines is complete, partial or unfilled"
+    },
+    {
+      "function": "allocation.plan::backorders",
+      "weakness": "no postcondition: nothing says which items appear or with what counts"
+    },
+    {
+      "function": "allocation.plan::fill_rate",
+      "weakness": "only 0 <= result <= 100: the rounding (down) and the value for no requested units (100) are unstated"
+    }
+  ],
+  "sample_run": {
+    "args": [
+      "widget",
+      "10",
+      "gadget",
+      "4",
+      "bolt",
+      "0",
+      "order",
+      "A1",
+      "2",
+      "any",
+      "widget",
+      "3",
+      "gadget",
+      "5",
+      "order",
+      "B7",
+      "5",
+      "all",
+      "widget",
+      "8",
+      "bolt",
+      "1",
+      "order",
+      "C3",
+      "5",
+      "any",
+      "widget",
+      "4",
+      "bolt",
+      "2"
+    ],
+    "config": []
+  }
+}

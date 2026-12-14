@@ -1,0 +1,74 @@
+$ sol patch --dry-run <pristine copy> solution.patch
+added    function booking.calendar::turnaround_minutes  in calendar.sol  new fp:fcd4c5106f1823ad
+replaced function booking.calendar::book  base fp:06f8f78b43905b53  new fp:41da0b8b9e5281c8
+dry run, would write ./calendar.sol
+
+changed  function       booking.calendar::book  (public)
+    implementation:      changed (contract unchanged)
+added    function       booking.calendar::turnaround_minutes  (public)
+
+summary
+  public API:      changed (1 added, 0 removed, 0 changed in signature or shape)
+  effects:         unchanged
+  authority:       unchanged
+  contracts:       unchanged
+  failure:         unchanged
+  implementation:  1 declaration changed with no contract change
+  documentation:   unchanged
+  tests:           unchanged
+  behavior:        unknown (not analyzed)
+
+unchanged package with the task's hidden tests:
+{
+  "check_ok": true,
+  "visible_ok": true,
+  "hidden_ok": false,
+  "hidden": null,
+  "hidden_check": {
+    "ok": false,
+    "status": 1,
+    "output": "./maintenance_tests.sol:7:5: error[SOL-RESOLVE-009]: import refers to an unknown or ambiguous symbol\n./maintenance_tests.sol:39:5: error[SOL-RESOLVE-002]: unresolved name"
+  }
+}
+
+reference solution with the task's hidden tests:
+{
+  "check_ok": true,
+  "visible_ok": true,
+  "hidden_ok": true,
+  "hidden": {
+    "total": 25,
+    "passed": 25,
+    "failed": []
+  }
+}
+
+diff -ruN package solution:
+diff -ruN before/calendar.sol after/calendar.sol
+--- before/calendar.sol
++++ after/calendar.sol
+@@ -38,6 +38,14 @@
+     return 15
+ }
+ 
++/// The minutes a room needs between two bookings.
++public function turnaround_minutes() -> Int64
++effects { pure }
++ensures { result >= 0 }
++{
++    return 10
++}
++
+ /// A calendar with no bookings for rooms open during the given hours.
+ public function new_calendar(hours: Map<Text, Span>) -> Calendar
+ effects { pure }
+@@ -66,7 +74,8 @@
+ }
+ {
+     for booking in calendar.bookings {
+-        if booking.room == room && overlaps(booking.span, span) {
++        let padded = Span { start = booking.span.start - turnaround_minutes(), end = booking.span.end + turnaround_minutes() }
++        if booking.room == room && overlaps(padded, span) {
+             fail BookingError.conflict(booking.id)
+         }
+     }

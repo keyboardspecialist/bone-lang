@@ -1,0 +1,6 @@
+$ sol run --config=rate=1000 . -- ann 3 400 ann 3 400
+exit status 2
+-- stdout
+error: ann logged 800 minutes on day 3
+-- stderr
+-- observed first_line: error: ann logged 800 minutes on day 3

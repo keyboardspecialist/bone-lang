@@ -1,0 +1,12 @@
+$ run_hidden.py room_booking --dir tasks/room_booking/reviews/r4/after
+{
+  "total": 18,
+  "passed": 17,
+  "failed": [
+    {
+      "label": "hidden: sixty minutes is not a minute of the hour",
+      "status": "false",
+      "message": null
+    }
+  ]
+}

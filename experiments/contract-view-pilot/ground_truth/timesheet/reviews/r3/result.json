@@ -1,0 +1,15 @@
+{
+  "check_ok": true,
+  "visible_ok": true,
+  "hidden_ok": false,
+  "visible_failures": [],
+  "hidden_failures": [
+    {
+      "label": "hidden: a rate that is not a number does not fall back to the default",
+      "status": "false",
+      "message": null
+    }
+  ],
+  "delta_shows_only_implementation_changes": true,
+  "expectation_met": true
+}

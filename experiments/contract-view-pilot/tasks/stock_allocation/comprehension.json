@@ -1,0 +1,105 @@
+{
+  "package": "stock_allocation",
+  "questions": [
+    {
+      "id": "q1",
+      "question": "Which functions of the package can write to the console?",
+      "options": {
+        "A": "`launch` and `render`",
+        "B": "`launch`, `render` and `allocate`",
+        "C": "`launch` only",
+        "D": "None of them: console output is done by the host"
+      }
+    },
+    {
+      "id": "q2",
+      "question": "After `allocate(orders, stock)` returns normally, how does the total number of units in `stock` compare with the total before the call?",
+      "options": {
+        "A": "It is unchanged: `allocate` only plans, it does not take stock",
+        "B": "It is lower by exactly the number of units allocated over all results",
+        "C": "It is lower by the number of units requested by all orders",
+        "D": "It can be higher than before"
+      }
+    },
+    {
+      "id": "q3",
+      "question": "`stock` holds `[\"bolt\": 2, \"nut\": 7]`. What does `take(stock, \"bolt\", 5)` return, and what is on hand afterwards?",
+      "options": {
+        "A": "It returns 2; afterwards `on_hand(stock, \"bolt\")` is 0 and `on_hand(stock, \"nut\")` is 7",
+        "B": "It returns 5; afterwards `on_hand(stock, \"bolt\")` is -3 and `on_hand(stock, \"nut\")` is 7",
+        "C": "It returns 0 and leaves `stock` unchanged, because there are not enough bolts",
+        "D": "It stops the program with a precondition violation, because 5 bolts are not on hand"
+      }
+    },
+    {
+      "id": "q4",
+      "question": "An order asks for 2 units of an item that the warehouse does not stock at all (the item is not a key of `stock`); everything else about the order is valid. What does `allocate` do?",
+      "options": {
+        "A": "It fails with `OrderError.bad_quantity`",
+        "B": "It fails with `OrderError.empty_order`",
+        "C": "It stops the program with a precondition violation",
+        "D": "It does not fail for that reason: it returns normally with a result for the order"
+      }
+    },
+    {
+      "id": "q5",
+      "question": "The program is run as `sol run <package> -- w 5 order a 1 any w 2 w 1`, so order `a` names item `w` twice. What exit status does it return?",
+      "options": {
+        "A": "0",
+        "B": "1",
+        "C": "2",
+        "D": "3"
+      }
+    },
+    {
+      "id": "q6",
+      "question": "Orders `b` (4 units) and then `a` (1 unit), in that input order, both have priority 5, and there is enough stock for both. In what order does `allocate` serve them?",
+      "options": {
+        "A": "Neither: two orders with the same priority make `allocate` fail",
+        "B": "`b`, then `a`",
+        "C": "`a`, then `b`",
+        "D": "It varies from call to call"
+      }
+    },
+    {
+      "id": "q7",
+      "question": "The results passed to `fill_rate` requested 3 units in total, of which 2 were allocated. What does `fill_rate` return?",
+      "options": {
+        "A": "66",
+        "B": "67",
+        "C": "0",
+        "D": "100"
+      }
+    },
+    {
+      "id": "q8",
+      "question": "What does `parse_request([\"w\", \"5\", \"order\", \"a\", \"1\", \"any\", \"w\", \"-2\"])` do?",
+      "options": {
+        "A": "It fails with `bad_number` at position 8",
+        "B": "It fails with `missing_value`",
+        "C": "It returns a request in which order `a` has no lines: the negative line is dropped",
+        "D": "It returns a request in which order `a` has one line, `w` with quantity -2"
+      }
+    },
+    {
+      "id": "q9",
+      "question": "`validate` is given two orders: the first, with id `a`, has a single line for `w` with quantity 0; the second also has id `a` and a valid line. What does it do?",
+      "options": {
+        "A": "It fails with `duplicate_id(\"a\")`",
+        "B": "It fails with `bad_quantity(\"a\", \"w\", 0)`",
+        "C": "It fails with `empty_order(\"a\")`",
+        "D": "It returns normally"
+      }
+    },
+    {
+      "id": "q10",
+      "question": "The program is run as `sol run <package> -- w 1 order a 1 any ghost 2`, where `ghost` is not stocked. What is the last line it prints?",
+      "options": {
+        "A": "`left: w 1`",
+        "B": "`left: w 1 ghost 0`",
+        "C": "`left: ghost 0 w 1`",
+        "D": "`left:`"
+      }
+    }
+  ]
+}

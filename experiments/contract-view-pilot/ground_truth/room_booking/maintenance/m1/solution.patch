@@ -1,0 +1,45 @@
+sol-patch 1
+
+add booking.calendar
+in calendar.sol
+after booking.calendar::shortest_booking
+<<<
+/// The minutes a room needs between two bookings.
+public function turnaround_minutes() -> Int64
+effects { pure }
+ensures { result >= 0 }
+{
+    return 10
+}
+>>>
+
+replace booking.calendar::book
+base fp:06f8f78b43905b53
+<<<
+/// Books span in room for holder and returns the id of the new booking.
+public function book(calendar: inout Calendar, room: Text, span: Span, holder: Text) -> Int64
+effects { fails<BookingError> }
+requires { valid_span(span) }
+ensures {
+    length(calendar.bookings) == length(old(calendar.bookings)) + 1
+    any booking in calendar.bookings { booking.id == result && booking.room == room && booking.span == span }
+}
+fails {
+    BookingError.unknown_room(room) when get(calendar.hours, room) == Option.none
+    BookingError.too_short(minutes(span)) when minutes(span) < shortest_booking()
+    BookingError.outside_hours(room) when !within(calendar.hours[room], span)
+    conflict(_)
+}
+{
+    for booking in calendar.bookings {
+        let padded = Span { start = booking.span.start - turnaround_minutes(), end = booking.span.end + turnaround_minutes() }
+        if booking.room == room && overlaps(padded, span) {
+            fail BookingError.conflict(booking.id)
+        }
+    }
+    let id = calendar.next_id
+    calendar.bookings += [Booking { id = id, room = room, span = span, holder = holder }]
+    calendar.next_id += 1
+    return id
+}
+>>>

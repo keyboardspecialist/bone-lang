@@ -1,0 +1,27 @@
+$ run_hidden.py timesheet --dir tasks/timesheet/reviews/r2/after
+{
+  "total": 17,
+  "passed": 13,
+  "failed": [
+    {
+      "label": "hidden: each kind of minute is rounded on its own",
+      "status": "runtime_error",
+      "message": "requires contract was not satisfied"
+    },
+    {
+      "label": "hidden: a high hourly rate is paid in full",
+      "status": "runtime_error",
+      "message": "requires contract was not satisfied"
+    },
+    {
+      "label": "hidden: payroll errors follow worker order",
+      "status": "runtime_error",
+      "message": "requires contract was not satisfied"
+    },
+    {
+      "label": "hidden: payroll gives one slip per worker in first-seen order",
+      "status": "runtime_error",
+      "message": "requires contract was not satisfied"
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+$ run_hidden.py stock_allocation --dir tasks/stock_allocation/reviews/r4/after
+{
+  "total": 19,
+  "passed": 19,
+  "failed": []
+}

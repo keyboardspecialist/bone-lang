@@ -1,0 +1,16 @@
+$ sol diff before after
+changed  function       booking.calendar::cancel  (public)
+    ensures added:       all booking in calendar.bookings { booking.id != id }
+    ensures added:       all booking in old(calendar.bookings) { booking.id == id || any kept in calendar.bookings { kept == booking } }
+    contract:            guarantees more / demands less (compatible for callers)
+
+summary
+  public API:      unchanged
+  effects:         unchanged
+  authority:       unchanged
+  contracts:       1 compatible, 0 may break callers, 0 unknown
+  failure:         unchanged
+  implementation:  unchanged
+  documentation:   unchanged
+  tests:           unchanged
+  behavior:        unknown (not analyzed)

@@ -1,0 +1,10 @@
+{
+  "unchanged_package_fails": true,
+  "unchanged_hidden_failures": "maintenance tests do not compile against the unchanged package",
+  "solution_passes": true,
+  "patch_dry_run_ok": true,
+  "patch_applies": true,
+  "patched_equals_solution": true,
+  "patched_passes": true,
+  "changed_lines_in_diff": 34
+}

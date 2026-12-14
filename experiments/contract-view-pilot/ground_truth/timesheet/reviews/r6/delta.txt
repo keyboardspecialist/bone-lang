@@ -1,0 +1,16 @@
+$ sol diff before after
+changed  function       payroll.sheet::workers  (public)
+    ensures added:       all worker in result { any entry in entries { entry.worker == worker } }
+    ensures added:       all index in 0 .. length(result) { count worker in result { worker == result[index] } == 1 }
+    contract:            guarantees more / demands less (compatible for callers)
+
+summary
+  public API:      unchanged
+  effects:         unchanged
+  authority:       unchanged
+  contracts:       1 compatible, 0 may break callers, 0 unknown
+  failure:         unchanged
+  implementation:  unchanged
+  documentation:   unchanged
+  tests:           unchanged
+  behavior:        unknown (not analyzed)

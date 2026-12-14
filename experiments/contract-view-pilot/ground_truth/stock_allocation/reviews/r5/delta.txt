@@ -1,0 +1,17 @@
+$ sol diff before after
+changed  function       allocation.plan::allocate  (public)
+    ensures removed:     valid_stock(stock)
+    ensures removed:     total_units(stock) == total_units(old(stock)) - sum outcome in result { allocated_units(outcome) }
+    ensures removed:     all outcome in result { all line in outcome.lines { line.allocated >= 0 && line.allocated <= line.requested } }
+    contract:            guarantees less / demands more (may break callers)
+
+summary
+  public API:      unchanged
+  effects:         unchanged
+  authority:       unchanged
+  contracts:       0 compatible, 1 may break callers, 0 unknown
+  failure:         unchanged
+  implementation:  unchanged
+  documentation:   unchanged
+  tests:           unchanged
+  behavior:        unknown (not analyzed)

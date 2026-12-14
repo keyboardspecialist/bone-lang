@@ -1,0 +1,40 @@
+sol-patch 1
+
+add booking.calendar
+in calendar.sol
+after booking.calendar::cancel
+<<<
+/// Moves the booking with id to span in the same room, keeping its id, its
+/// holder and its place among the bookings.
+public function reschedule(calendar: inout Calendar, id: Int64, span: Span) -> ()
+effects { fails<BookingError> }
+requires { valid_span(span) }
+ensures {
+    length(calendar.bookings) == length(old(calendar.bookings))
+    any booking in calendar.bookings { booking.id == id && booking.span == span }
+}
+fails {
+    BookingError.not_found(id) when all booking in calendar.bookings { booking.id != id }
+    BookingError.too_short(minutes(span)) when minutes(span) < shortest_booking()
+    outside_hours(_)
+    conflict(_)
+}
+{
+    var position = 0
+    for index in 0 .. length(calendar.bookings) {
+        if calendar.bookings[index].id == id {
+            position = index
+        }
+    }
+    let room = calendar.bookings[position].room
+    if !within(calendar.hours[room], span) {
+        fail BookingError.outside_hours(room)
+    }
+    for booking in calendar.bookings {
+        if booking.id != id && booking.room == room && overlaps(booking.span, span) {
+            fail BookingError.conflict(booking.id)
+        }
+    }
+    calendar.bookings[position].span = span
+}
+>>>

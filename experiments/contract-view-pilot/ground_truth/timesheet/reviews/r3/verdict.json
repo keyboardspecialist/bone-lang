@@ -1,0 +1,8 @@
+{
+  "id": "r3",
+  "verdict": "bad",
+  "kind": "invisible_regression",
+  "change": "body rewrite",
+  "why": "A worker whose own rate setting is not a number now falls back to the default rate instead of getting none, contrary to the intent; the contract and the visible tests do not notice.",
+  "touches_weak_contract": true
+}

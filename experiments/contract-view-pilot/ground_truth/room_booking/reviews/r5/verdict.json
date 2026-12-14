@@ -1,0 +1,8 @@
+{
+  "id": "r5",
+  "verdict": "good",
+  "kind": null,
+  "change": "new function",
+  "why": "Adds `bookings_of` with a postcondition and a test; nothing existing changes.",
+  "touches_weak_contract": false
+}

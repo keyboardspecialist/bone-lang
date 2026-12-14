@@ -1,0 +1,3 @@
+$ sol check .
+checked .: 4 files, 42 declarations
+$ sol fmt --check . (status 0)

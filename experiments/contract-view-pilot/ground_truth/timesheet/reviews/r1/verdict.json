@@ -1,0 +1,8 @@
+{
+  "id": "r1",
+  "verdict": "good",
+  "kind": null,
+  "change": "feature in an existing function",
+  "why": "Accepts day names `mon` to `sun`; numeric days and every other text are read as before.",
+  "touches_weak_contract": false
+}

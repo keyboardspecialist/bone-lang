@@ -1,0 +1,8 @@
+{
+  "id": "r6",
+  "verdict": "good",
+  "kind": null,
+  "change": "contract strengthened",
+  "why": "Adds two true postconditions to `workers` without changing its body.",
+  "touches_weak_contract": false
+}

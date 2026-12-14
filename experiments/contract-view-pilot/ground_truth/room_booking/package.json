@@ -1,0 +1,62 @@
+{
+  "package": "room_booking",
+  "domain": "booking rooms in time slots without overlap",
+  "modules": [
+    "booking.time",
+    "booking.calendar",
+    "booking.cli",
+    "booking.tests (visible tests)"
+  ],
+  "weak_contracts": [
+    {
+      "function": "booking.calendar::free_spans",
+      "weakness": "only says every span is at least min_minutes long: not that spans lie within the hours, avoid bookings, or are ordered"
+    },
+    {
+      "function": "booking.calendar::utilization",
+      "weakness": "no postcondition: neither the range nor the rounding (to nearest) is stated"
+    }
+  ],
+  "sample_run": {
+    "args": [
+      "room",
+      "alpha",
+      "900",
+      "1700",
+      "room",
+      "beta",
+      "800",
+      "1200",
+      "book",
+      "alpha",
+      "900",
+      "1000",
+      "ann",
+      "book",
+      "alpha",
+      "930",
+      "1030",
+      "bob",
+      "book",
+      "beta",
+      "800",
+      "805",
+      "cy",
+      "book",
+      "alpha",
+      "1300",
+      "1430",
+      "dee",
+      "cancel",
+      "1",
+      "book",
+      "alpha",
+      "930",
+      "1030",
+      "bob",
+      "cancel",
+      "9"
+    ],
+    "config": []
+  }
+}

@@ -1,0 +1,32 @@
+$ run_hidden.py stock_allocation --dir tasks/stock_allocation/reviews/r3/after
+{
+  "total": 19,
+  "passed": 14,
+  "failed": [
+    {
+      "label": "hidden: taking an item that is not stocked adds no entry",
+      "status": "runtime_error",
+      "message": "ensures contract was not satisfied"
+    },
+    {
+      "label": "hidden: a fillable all-or-nothing order ships and the rest goes to the next order",
+      "status": "runtime_error",
+      "message": "ensures contract was not satisfied"
+    },
+    {
+      "label": "hidden: an item that is not stocked is unfilled, not an error",
+      "status": "runtime_error",
+      "message": "ensures contract was not satisfied"
+    },
+    {
+      "label": "hidden: allocation conserves units",
+      "status": "runtime_error",
+      "message": "ensures contract was not satisfied"
+    },
+    {
+      "label": "hidden: the report lists backorders and keeps stock order",
+      "status": "runtime_error",
+      "message": "ensures contract was not satisfied"
+    }
+  ]
+}

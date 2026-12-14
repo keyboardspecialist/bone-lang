@@ -1,0 +1,6 @@
+$ sol run . -- room a 900 1000 book a 900 930
+exit status 2
+-- stdout
+error: the arguments are not a list of commands, see argument 9
+-- stderr
+-- observed exit: 2

@@ -1,0 +1,25 @@
+$ sol diff before after
+changed  function       allocation.cli::explain  (private)
+    implementation:      changed (contract unchanged)
+changed  enum           allocation.plan::OrderError  (public)
+    variant added:       blank_id
+changed  function       allocation.plan::allocate  (public)
+    fails added:         blank_id
+    failure:             fails more (may break callers)
+changed  function       allocation.plan::validate  (public)
+    fails added:         blank_id
+    failure:             fails more (may break callers)
+    documentation:       changed
+    implementation:      also changed
+added    test           allocation.tests::"an order without an id is rejected"
+
+summary
+  public API:      changed (0 added, 0 removed, 1 changed in signature or shape)
+  effects:         unchanged
+  authority:       unchanged
+  contracts:       unchanged
+  failure:         0 compatible, 2 may break callers, 0 unknown
+  implementation:  1 declaration changed with no contract change
+  documentation:   changed in 1 declaration
+  tests:           1 added, 0 removed, 0 changed
+  behavior:        unknown (not analyzed)

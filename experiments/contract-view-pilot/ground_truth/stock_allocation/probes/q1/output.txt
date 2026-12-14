@@ -1,0 +1,2 @@
+$ sol contracts --all --targets . (functions whose effects mention console.write<)
+functions with console.write in their effects row: allocation.cli::launch

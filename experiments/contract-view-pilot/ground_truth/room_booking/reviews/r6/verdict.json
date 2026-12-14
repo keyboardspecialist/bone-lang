@@ -1,0 +1,8 @@
+{
+  "id": "r6",
+  "verdict": "bad",
+  "kind": "visible_contract_check",
+  "change": "body rewrite",
+  "why": "`book` stores the new booking with the next id but returns the previous one, which violates its postcondition in the visible tests.",
+  "touches_weak_contract": false
+}

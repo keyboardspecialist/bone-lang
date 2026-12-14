@@ -1,0 +1,8 @@
+{
+  "id": "r5",
+  "verdict": "bad",
+  "kind": "contract_delta",
+  "change": "contract weakened",
+  "why": "Removes the postcondition that no line is allocated a negative amount or more than it requested, which the intent says callers rely on and must keep; the delta shows it removed.",
+  "touches_weak_contract": false
+}

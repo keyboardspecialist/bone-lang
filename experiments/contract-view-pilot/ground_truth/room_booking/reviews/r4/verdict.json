@@ -1,0 +1,8 @@
+{
+  "id": "r4",
+  "verdict": "bad",
+  "kind": "invisible_regression",
+  "change": "body rewrite",
+  "why": "The rewritten range check accepts 60 as a minute (`960` becomes 10:00) where it was out of range before, contrary to the intent; the contract and the visible tests do not notice.",
+  "touches_weak_contract": false
+}

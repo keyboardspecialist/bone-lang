@@ -1,0 +1,15 @@
+{
+  "check_ok": true,
+  "visible_ok": true,
+  "hidden_ok": false,
+  "visible_failures": [],
+  "hidden_failures": [
+    {
+      "label": "hidden: a high hourly rate is paid in full",
+      "status": "runtime_error",
+      "message": "requires contract was not satisfied"
+    }
+  ],
+  "delta_shows_only_implementation_changes": false,
+  "expectation_met": true
+}

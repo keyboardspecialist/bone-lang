@@ -1,0 +1,124 @@
+$ sol patch --dry-run <pristine copy> solution.patch
+added    function payroll.pay::daily_overtime_threshold  in pay.sol  new fp:20d2359b17f3c15c
+replaced function payroll.pay::payslip  base fp:9d942d72a1565b79  new fp:9949ba374afeb7f2
+dry run, would write ./pay.sol
+
+added    function       payroll.pay::daily_overtime_threshold  (public)
+changed  function       payroll.pay::payslip  (public)
+    ensures removed:     result.overtime_minutes == 0 || result.regular_minutes == overtime_threshold()
+    contract:            guarantees less / demands more (may break callers)
+    documentation:       changed
+    implementation:      also changed
+
+summary
+  public API:      changed (1 added, 0 removed, 0 changed in signature or shape)
+  effects:         unchanged
+  authority:       unchanged
+  contracts:       0 compatible, 1 may break callers, 0 unknown
+  failure:         unchanged
+  implementation:  unchanged
+  documentation:   changed in 1 declaration
+  tests:           unchanged
+  behavior:        unknown (not analyzed)
+
+unchanged package with the task's hidden tests:
+{
+  "check_ok": true,
+  "visible_ok": true,
+  "hidden_ok": false,
+  "hidden": null,
+  "hidden_check": {
+    "ok": false,
+    "status": 1,
+    "output": "./maintenance_tests.sol:4:5: error[SOL-RESOLVE-009]: import refers to an unknown or ambiguous symbol\n./maintenance_tests.sol:15:5: error[SOL-RESOLVE-002]: unresolved name"
+  }
+}
+
+reference solution with the task's hidden tests:
+{
+  "check_ok": true,
+  "visible_ok": true,
+  "hidden_ok": true,
+  "hidden": {
+    "total": 23,
+    "passed": 23,
+    "failed": []
+  }
+}
+
+diff -ruN package solution:
+diff -ruN before/pay.sol after/pay.sol
+--- before/pay.sol
++++ after/pay.sol
+@@ -27,6 +27,14 @@
+     return 2400
+ }
+ 
++/// The minutes on one weekday beyond which the rest of that day is overtime.
++public function daily_overtime_threshold() -> Int64
++effects { pure }
++ensures { result > 0 }
++{
++    return 600
++}
++
+ /// The pay in cents for minutes of work at rate_cents an hour, with percent
+ /// of the rate paid (100 for the plain rate, 150 for time and a half).
+ public function pay_for(minutes: Int64, rate_cents: Int64, percent: Int64) -> Int64
+@@ -41,9 +49,10 @@
+     return (minutes * rate_cents * percent + 3000) / 6000
+ }
+ 
+-/// worker's payslip at rate_cents an hour. Weekday minutes beyond
+-/// overtime_threshold() are overtime, paid at 150%; minutes on days 6 and 7
+-/// are weekend minutes, paid at 125%.
++/// worker's payslip at rate_cents an hour. A weekday's minutes beyond
++/// daily_overtime_threshold() are overtime, and so are the weekday minutes
++/// beyond overtime_threshold() in the week; overtime is paid at 150%.
++/// Minutes on days 6 and 7 are weekend minutes, paid at 125%.
+ public function payslip(entries: List<Entry>, worker: Text, rate_cents: Int64) -> Payslip
+ effects { pure }
+ requires { rate_cents > 0 }
+@@ -51,26 +60,37 @@
+     result.worker == worker
+     result.regular_minutes + result.overtime_minutes + result.weekend_minutes == sum entry in entries { if entry.worker == worker { entry.minutes } else { 0 } }
+     result.regular_minutes <= overtime_threshold()
+-    result.overtime_minutes == 0 || result.regular_minutes == overtime_threshold()
+     result.gross_cents >= 0
+ }
+ {
+-    var weekday = 0
++    var by_day: Map<Int64, Int64> = [:]
+     var weekend = 0
+     for entry in entries {
+         if entry.worker == worker {
+             if entry.day >= 6 {
+                 weekend += entry.minutes
+             } else {
+-                weekday += entry.minutes
++                by_day[entry.day] = match get(by_day, entry.day) {
++                    some(minutes) => minutes + entry.minutes
++                    none => entry.minutes
++                }
+             }
+         }
+     }
+-    var regular = weekday
++    var regular = 0
++    var overtime = 0
++    for (_, minutes) in by_day {
++        if minutes > daily_overtime_threshold() {
++            regular += daily_overtime_threshold()
++            overtime += minutes - daily_overtime_threshold()
++        } else {
++            regular += minutes
++        }
++    }
+     if regular > overtime_threshold() {
++        overtime += regular - overtime_threshold()
+         regular = overtime_threshold()
+     }
+-    let overtime = weekday - regular
+     let gross = pay_for(regular, rate_cents, 100) + pay_for(overtime, rate_cents, 150) + pay_for(weekend, rate_cents, 125)
+     return Payslip {
+         worker = worker,

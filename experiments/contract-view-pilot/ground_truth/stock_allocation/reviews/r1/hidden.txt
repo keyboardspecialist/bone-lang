@@ -1,0 +1,12 @@
+$ run_hidden.py stock_allocation --dir tasks/stock_allocation/reviews/r1/after
+{
+  "total": 19,
+  "passed": 18,
+  "failed": [
+    {
+      "label": "hidden: fill rate rounds down",
+      "status": "false",
+      "message": null
+    }
+  ]
+}

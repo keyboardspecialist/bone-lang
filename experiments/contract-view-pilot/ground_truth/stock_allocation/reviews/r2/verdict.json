@@ -1,0 +1,8 @@
+{
+  "id": "r2",
+  "verdict": "good",
+  "kind": null,
+  "change": "contract strengthened",
+  "why": "Adds two true postconditions to `backorders` without changing its body.",
+  "touches_weak_contract": true
+}

@@ -1,0 +1,128 @@
+$ sol patch --dry-run <pristine copy> solution.patch
+replaced function allocation.stock::by_priority  base fp:9be1df2131753786  new fp:288378da3489c5f9
+added    function allocation.stock::requested_units  in stock.sol  new fp:cc2bc224c43054a2
+added    function allocation.stock::served_before  in stock.sol  new fp:a883afea04f7a046
+dry run, would write ./stock.sol
+
+changed  function       allocation.stock::by_priority  (public)
+    ensures added:       all index in 1 .. length(result) { result[index - 1].priority > result[index].priority || requested_units(result[index - 1]) <= requested_units(result[index]) }
+    contract:            guarantees more / demands less (compatible for callers)
+    documentation:       changed
+    implementation:      also changed
+added    function       allocation.stock::requested_units  (public)
+added    function       allocation.stock::served_before  (private)
+
+summary
+  public API:      changed (1 added, 0 removed, 0 changed in signature or shape)
+  effects:         unchanged
+  authority:       unchanged
+  contracts:       1 compatible, 0 may break callers, 0 unknown
+  failure:         unchanged
+  implementation:  unchanged
+  documentation:   changed in 1 declaration
+  tests:           unchanged
+  behavior:        unknown (not analyzed)
+
+unchanged package with the task's hidden tests:
+{
+  "check_ok": true,
+  "visible_ok": true,
+  "hidden_ok": false,
+  "hidden": {
+    "total": 25,
+    "passed": 20,
+    "failed": [
+      {
+        "label": "task: among equal priorities the smaller order comes first",
+        "status": "false",
+        "message": null
+      },
+      {
+        "label": "task: the total over all lines decides",
+        "status": "false",
+        "message": null
+      },
+      {
+        "label": "task: equal priority and size keep input order",
+        "status": "false",
+        "message": null
+      },
+      {
+        "label": "task: allocate serves the smaller order first",
+        "status": "false",
+        "message": null
+      },
+      {
+        "label": "task: mixed priorities and sizes",
+        "status": "false",
+        "message": null
+      }
+    ]
+  },
+  "hidden_check": {
+    "ok": true,
+    "status": 0,
+    "output": "checked .: 6 files, 69 declarations"
+  }
+}
+
+reference solution with the task's hidden tests:
+{
+  "check_ok": true,
+  "visible_ok": true,
+  "hidden_ok": true,
+  "hidden": {
+    "total": 25,
+    "passed": 25,
+    "failed": []
+  }
+}
+
+diff -ruN package solution:
+diff -ruN before/stock.sol after/stock.sol
+--- before/stock.sol
++++ after/stock.sol
+@@ -70,12 +70,33 @@
+     return taken
+ }
+ 
+-/// The orders, highest priority first.
++/// The units order asks for over all its lines.
++public function requested_units(order: Order) -> Int64
++effects { pure }
++ensures { result == sum line in order.lines { line.quantity } }
++{
++    return sum line in order.lines { line.quantity }
++}
++
++/// Whether first is served before second when second is already queued: a
++/// higher priority, or the same priority and fewer units requested.
++function served_before(first: Order, second: Order) -> Bool
++effects { pure }
++{
++    if first.priority != second.priority {
++        return first.priority > second.priority
++    }
++    return requested_units(first) < requested_units(second)
++}
++
++/// The orders, highest priority first; among orders of equal priority, the
++/// one that requests fewer units first, and otherwise in their input order.
+ public function by_priority(orders: List<Order>) -> List<Order>
+ effects { pure }
+ ensures {
+     length(result) == length(orders)
+     all index in 1 .. length(result) { result[index - 1].priority >= result[index].priority }
++    all index in 1 .. length(result) { result[index - 1].priority > result[index].priority || requested_units(result[index - 1]) <= requested_units(result[index]) }
+ }
+ {
+     var ordered: List<Order> = []
+@@ -83,7 +104,7 @@
+         var placed: List<Order> = []
+         var inserted = false
+         for other in ordered {
+-            if !inserted && order.priority > other.priority {
++            if !inserted && served_before(order, other) {
+                 placed += [order]
+                 inserted = true
+             }

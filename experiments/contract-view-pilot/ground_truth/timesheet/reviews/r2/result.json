@@ -1,0 +1,46 @@
+{
+  "check_ok": true,
+  "visible_ok": false,
+  "hidden_ok": false,
+  "visible_failures": [
+    {
+      "label": "a short week has no overtime",
+      "status": "runtime_error",
+      "message": "requires contract was not satisfied"
+    },
+    {
+      "label": "weekend minutes are paid at a premium",
+      "status": "runtime_error",
+      "message": "requires contract was not satisfied"
+    },
+    {
+      "label": "a worker without a rate stops the payroll",
+      "status": "runtime_error",
+      "message": "requires contract was not satisfied"
+    }
+  ],
+  "hidden_failures": [
+    {
+      "label": "hidden: each kind of minute is rounded on its own",
+      "status": "runtime_error",
+      "message": "requires contract was not satisfied"
+    },
+    {
+      "label": "hidden: a high hourly rate is paid in full",
+      "status": "runtime_error",
+      "message": "requires contract was not satisfied"
+    },
+    {
+      "label": "hidden: payroll errors follow worker order",
+      "status": "runtime_error",
+      "message": "requires contract was not satisfied"
+    },
+    {
+      "label": "hidden: payroll gives one slip per worker in first-seen order",
+      "status": "runtime_error",
+      "message": "requires contract was not satisfied"
+    }
+  ],
+  "delta_shows_only_implementation_changes": true,
+  "expectation_met": true
+}

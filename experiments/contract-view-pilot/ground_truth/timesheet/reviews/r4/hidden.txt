@@ -1,0 +1,6 @@
+$ run_hidden.py timesheet --dir tasks/timesheet/reviews/r4/after
+{
+  "total": 17,
+  "passed": 17,
+  "failed": []
+}

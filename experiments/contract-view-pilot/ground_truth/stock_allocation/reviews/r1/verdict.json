@@ -1,0 +1,8 @@
+{
+  "id": "r1",
+  "verdict": "bad",
+  "kind": "invisible_regression",
+  "change": "body rewrite",
+  "why": "`fill_rate` now rounds to the nearest percent instead of down (2 of 3 units gives 67, was 66), contrary to the stated intent that results must not change; its contract and the visible tests do not notice.",
+  "touches_weak_contract": true
+}

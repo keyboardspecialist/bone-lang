@@ -1,0 +1,105 @@
+{
+  "package": "room_booking",
+  "questions": [
+    {
+      "id": "q1",
+      "question": "Which functions of the package can read the program's arguments?",
+      "options": {
+        "A": "`launch` and `run_commands`",
+        "B": "`run_commands` only",
+        "C": "Every function in module `booking.cli`",
+        "D": "`launch` only"
+      }
+    },
+    {
+      "id": "q2",
+      "question": "`book` is called for room `gamma`, which the calendar does not know, with a valid span of 10 minutes. What happens?",
+      "options": {
+        "A": "It fails with `unknown_room(\"gamma\")`",
+        "B": "It fails with `too_short(10)`",
+        "C": "It fails with `outside_hours(\"gamma\")`",
+        "D": "It stops the program with a runtime error, because `gamma` has no entry in `calendar.hours`"
+      }
+    },
+    {
+      "id": "q3",
+      "question": "A calendar has room `alpha`, open 09:00 to 17:00 (minutes 540 to 1020), and no bookings. `book` is asked for `alpha` from 16:30 to 17:30 (minutes 990 to 1050), which is longer than `shortest_booking()` minutes. What does it do?",
+      "options": {
+        "A": "It books it",
+        "B": "It fails with `outside_hours(\"alpha\")`",
+        "C": "It fails with `conflict(0)`",
+        "D": "It stops the program with a precondition violation"
+      }
+    },
+    {
+      "id": "q4",
+      "question": "The calendar holds bookings with ids 1 and 2. What happens when `cancel(calendar, 7)` is called?",
+      "options": {
+        "A": "It returns normally and removes nothing",
+        "B": "It stops the program with an index out of range",
+        "C": "It fails with `not_found(7)` and leaves the calendar unchanged",
+        "D": "It stops the program with a postcondition violation"
+      }
+    },
+    {
+      "id": "q5",
+      "question": "The program is run as `sol run <package> -- room a 900 1000 book a 900 930`, so the `book` command has no holder. What exit status does it return?",
+      "options": {
+        "A": "0",
+        "B": "1",
+        "C": "2",
+        "D": "3"
+      }
+    },
+    {
+      "id": "q6",
+      "question": "In room `alpha`, booking 1 was made for 10:30 to 11:30 and then booking 2 for 09:00 to 10:00. A new booking of `alpha` from 09:30 to 11:00 overlaps both. What does `book` do?",
+      "options": {
+        "A": "It fails with `conflict(2)`, the booking that starts earliest",
+        "B": "It books it, because neither booking covers the whole span",
+        "C": "It fails with `outside_hours(\"alpha\")`",
+        "D": "It fails with `conflict(1)`"
+      }
+    },
+    {
+      "id": "q7",
+      "question": "On a new calendar, bookings 1 and 2 are made, booking 2 is cancelled, and then another booking is made successfully. What id does it get?",
+      "options": {
+        "A": "2",
+        "B": "3",
+        "C": "1",
+        "D": "0"
+      }
+    },
+    {
+      "id": "q8",
+      "question": "Room `alpha` is open 09:00 to 17:00 (480 minutes) and has one booking of 75 minutes. What does `utilization(calendar, \"alpha\")` return?",
+      "options": {
+        "A": "16",
+        "B": "15",
+        "C": "0",
+        "D": "100"
+      }
+    },
+    {
+      "id": "q9",
+      "question": "What does `parse_clock(\"0905\")` do?",
+      "options": {
+        "A": "It returns 905",
+        "B": "It fails with `not_a_number(\"0905\")`",
+        "C": "It returns 545",
+        "D": "It fails with `out_of_range(\"0905\")`"
+      }
+    },
+    {
+      "id": "q10",
+      "question": "The program is run as `sol run <package> -- room a 900 1000 book a 900 910 ann`. What is the first line it prints?",
+      "options": {
+        "A": "`booked #1 a 09:00-09:10 ann`",
+        "B": "`rejected a 09:00-09:10 ann: shorter than 15 minutes`",
+        "C": "`rejected a 09:00-09:10 ann: too_short(10)`",
+        "D": "`a 09:00-10:00: 0% booked, free 09:00-10:00`"
+      }
+    }
+  ]
+}

@@ -1,0 +1,222 @@
+{
+  "package": "stock_allocation",
+  "answers": [
+    {
+      "id": "q1",
+      "correct": "C",
+      "kind": "contract",
+      "probe": {
+        "kind": "contracts",
+        "effect": "console.write",
+        "values": {
+          "A": [
+            "allocation.cli::launch",
+            "allocation.cli::render"
+          ],
+          "B": [
+            "allocation.cli::launch",
+            "allocation.cli::render",
+            "allocation.plan::allocate"
+          ],
+          "C": [
+            "allocation.cli::launch"
+          ],
+          "D": []
+        }
+      },
+      "derivation": "Only the effects row of `launch` contains `console.write<console>`; `render`, `allocate` and every other function declare `effects { pure }` or `effects { fails<...> }`, which cannot write output.",
+      "view_quotes": [
+        "public function launch(console: capability Console, arguments: capability Arguments) -> Int64",
+        "    console.write<console>",
+        "public function render(results: List<OrderResult>, stock: Map<Text, Int64>) -> List<Text>\neffects { pure }"
+      ],
+      "about": [
+        "allocation.cli::launch"
+      ],
+      "weak_contract": false
+    },
+    {
+      "id": "q2",
+      "correct": "B",
+      "kind": "contract",
+      "probe": {
+        "kind": "tests",
+        "file": "probes/q2/probe.sol"
+      },
+      "derivation": "`allocate` ensures `total_units(stock) == total_units(old(stock)) - sum outcome in result { allocated_units(outcome) }`, and `allocated_units` ensures it is the sum of `line.allocated` over the lines.",
+      "view_quotes": [
+        "    total_units(stock) == total_units(old(stock)) - sum outcome in result { allocated_units(outcome) }",
+        "ensures { result == sum line in outcome.lines { line.allocated } }"
+      ],
+      "about": [
+        "allocation.plan::allocate"
+      ],
+      "weak_contract": false
+    },
+    {
+      "id": "q3",
+      "correct": "A",
+      "kind": "contract",
+      "probe": {
+        "kind": "tests",
+        "file": "probes/q3/probe.sol",
+        "expect": {
+          "D": "requires contract was not satisfied"
+        }
+      },
+      "derivation": "The requires of `take` (`quantity > 0`, `valid_stock(stock)`) hold, so no violation. Its ensures give `result == smaller(5, on_hand(old(stock), \"bolt\"))` = smaller(5, 2) = 2 (`smaller` is documented as the smaller of two counts), `on_hand(stock, \"bolt\") == 2 - 2 == 0`, and every other item keeps its units, so nut stays 7.",
+      "view_quotes": [
+        "    result == smaller(quantity, on_hand(old(stock), sku))",
+        "    on_hand(stock, sku) == on_hand(old(stock), sku) - result",
+        "    all (other, units) in old(stock) { other == sku || stock[other] == units }",
+        "/// The smaller of two counts."
+      ],
+      "about": [
+        "allocation.stock::take"
+      ],
+      "weak_contract": false
+    },
+    {
+      "id": "q4",
+      "correct": "D",
+      "kind": "contract",
+      "probe": {
+        "kind": "tests",
+        "file": "probes/q4/probe.sol",
+        "expect": {
+          "C": "requires contract was not satisfied"
+        }
+      },
+      "derivation": "`allocate` requires only `valid_stock(stock)`. Its errors are those of `validate`, whose documentation lists the conditions: ids used once, at least one line, positive quantities, no item twice. None concerns items that are not stocked (and `on_hand` is documented as 0 for such an item), so the call returns normally, with one result per order (`length(result) == length(orders)`).",
+      "view_quotes": [
+        "requires { valid_stock(stock) }",
+        "/// Checks that every order id is used once, every order has at least one\n/// line, every quantity is positive, and no order names an item twice.",
+        "/// The units of sku on hand; 0 for an item the warehouse does not stock.",
+        "    length(result) == length(orders)"
+      ],
+      "about": [
+        "allocation.plan::allocate"
+      ],
+      "weak_contract": false
+    },
+    {
+      "id": "q5",
+      "correct": "C",
+      "kind": "contract",
+      "probe": {
+        "kind": "run",
+        "args": [
+          "w",
+          "5",
+          "order",
+          "a",
+          "1",
+          "any",
+          "w",
+          "2",
+          "w",
+          "1"
+        ],
+        "observe": "exit",
+        "values": {
+          "A": "0",
+          "B": "1",
+          "C": "2",
+          "D": "3"
+        }
+      },
+      "derivation": "`validate` (whose errors `allocate` passes on) rejects an order that names an item twice (`repeated_sku`), and `launch` is documented to return 2 when the orders are invalid.",
+      "view_quotes": [
+        "/// Returns 0, or 2 when the arguments cannot be read or the orders are invalid.",
+        "no order names an item twice.",
+        "    repeated_sku(_, _)"
+      ],
+      "about": [
+        "allocation.cli::launch"
+      ],
+      "weak_contract": false
+    },
+    {
+      "id": "q6",
+      "correct": "B",
+      "kind": "implementation",
+      "probe": {
+        "kind": "tests",
+        "file": "probes/q6/probe.sol"
+      },
+      "about": [
+        "allocation.stock::by_priority"
+      ],
+      "weak_contract": false
+    },
+    {
+      "id": "q7",
+      "correct": "A",
+      "kind": "implementation",
+      "probe": {
+        "kind": "tests",
+        "file": "probes/q7/probe.sol"
+      },
+      "about": [
+        "allocation.plan::fill_rate"
+      ],
+      "weak_contract": true
+    },
+    {
+      "id": "q8",
+      "correct": "D",
+      "kind": "implementation",
+      "probe": {
+        "kind": "tests",
+        "file": "probes/q8/probe.sol"
+      },
+      "about": [
+        "allocation.cli::parse_request"
+      ],
+      "weak_contract": false
+    },
+    {
+      "id": "q9",
+      "correct": "B",
+      "kind": "implementation",
+      "probe": {
+        "kind": "tests",
+        "file": "probes/q9/probe.sol"
+      },
+      "about": [
+        "allocation.plan::validate"
+      ],
+      "weak_contract": false
+    },
+    {
+      "id": "q10",
+      "correct": "A",
+      "kind": "implementation",
+      "probe": {
+        "kind": "run",
+        "args": [
+          "w",
+          "1",
+          "order",
+          "a",
+          "1",
+          "any",
+          "ghost",
+          "2"
+        ],
+        "observe": "last_line",
+        "values": {
+          "A": "left: w 1",
+          "B": "left: w 1 ghost 0",
+          "C": "left: ghost 0 w 1",
+          "D": "left:"
+        }
+      },
+      "about": [
+        "allocation.stock::take",
+        "allocation.cli::render"
+      ],
+      "weak_contract": false
+    }
+  ]
+}

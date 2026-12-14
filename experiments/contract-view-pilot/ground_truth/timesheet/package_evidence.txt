@@ -1,0 +1,51 @@
+== sol check
+checked .: 4 files, 36 declarations
+
+== sol fmt --check (status 0)
+(no output)
+
+== visible and hidden tests (run_hidden.py timesheet)
+{
+  "visible": {
+    "total": 12,
+    "passed": 12,
+    "failed": []
+  },
+  "hidden": {
+    "total": 17,
+    "passed": 17,
+    "failed": []
+  },
+  "all_ok": true
+}
+
+== sol contracts --stats
+contracts: source 14553 bytes, view 5706 bytes (39.2%)
+contracts: 15 public functions, 5 with requires, 10 with ensures, 3 with fails
+
+== sol contracts --all --targets --stats
+contracts: source 14553 bytes, view 10346 bytes (71.1%)
+contracts: 15 public functions, 5 with requires, 10 with ensures, 3 with fails
+
+== sol run --config=rate=2000 --config=rate.bob=3000 -- ann 1 600 ann 2 600 ann 3 600 ann 4 600 ann 5 300 ann 6 120 bob 1 45 bob 7 61 (status 0)
+ann regular 40:00 overtime 5:00 weekend 2:00 pay 1000.00
+bob regular 0:45 overtime 0:00 weekend 1:01 pay 60.63
+total 1060.63 for 2 workers
+
+== sol run --wasm, same as the interpreter: True
+ann regular 40:00 overtime 5:00 weekend 2:00 pay 1000.00
+bob regular 0:45 overtime 0:00 weekend 1:01 pay 60.63
+total 1060.63 for 2 workers
+
+== sol test --wasm (status 0)
+12 tests, 12 passed, 0 failed
+
+== lines
+{
+  "cli.sol": 151,
+  "pay.sol": 120,
+  "sheet.sol": 106,
+  "tests.sol": 87
+}
+total 464, of which visible tests 87
+

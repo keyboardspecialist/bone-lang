@@ -1,0 +1,16 @@
+$ sol test . (in a scratch copy of packages/room_booking with probes/q8/probe.sol added as probe_q8.sol)
+PASS "option A" (./probe_q8.sol)
+FAIL "option B" (./probe_q8.sol): evaluated to false
+FAIL "option C" (./probe_q8.sol): evaluated to false
+FAIL "option D" (./probe_q8.sol): evaluated to false
+PASS "spans that only touch do not overlap" (./tests.sol)
+PASS "clock times are read and written" (./tests.sol)
+PASS "a clock time with too many minutes is out of range" (./tests.sol)
+PASS "bookings get increasing ids" (./tests.sol)
+PASS "an overlapping booking is refused" (./tests.sol)
+PASS "cancelling an unknown booking fails" (./tests.sol)
+PASS "the schedule is in time order" (./tests.sol)
+PASS "free spans fill the gaps" (./tests.sol)
+PASS "commands produce a report" (./tests.sol)
+PASS "an unknown command is reported" (./tests.sol)
+14 tests, 11 passed, 3 failed

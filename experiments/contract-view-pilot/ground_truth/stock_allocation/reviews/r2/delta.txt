@@ -1,0 +1,16 @@
+$ sol diff before after
+changed  function       allocation.plan::backorders  (public)
+    ensures added:       all (_, units) in result { units > 0 }
+    ensures added:       all outcome in results { all line in outcome.lines { line.allocated >= line.requested || get(result, line.sku) != Option.none } }
+    contract:            guarantees more / demands less (compatible for callers)
+
+summary
+  public API:      unchanged
+  effects:         unchanged
+  authority:       unchanged
+  contracts:       1 compatible, 0 may break callers, 0 unknown
+  failure:         unchanged
+  implementation:  unchanged
+  documentation:   unchanged
+  tests:           unchanged
+  behavior:        unknown (not analyzed)

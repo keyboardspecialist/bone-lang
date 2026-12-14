@@ -1,0 +1,7 @@
+$ sol run . -- room a 900 1000 book a 900 910 ann
+exit status 0
+-- stdout
+rejected a 09:00-09:10 ann: shorter than 15 minutes
+a 09:00-10:00: 0% booked, free 09:00-10:00
+-- stderr
+-- observed first_line: rejected a 09:00-09:10 ann: shorter than 15 minutes

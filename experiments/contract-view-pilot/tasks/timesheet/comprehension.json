@@ -1,0 +1,105 @@
+{
+  "package": "timesheet",
+  "questions": [
+    {
+      "id": "q1",
+      "question": "Which functions of the package can read configuration settings?",
+      "options": {
+        "A": "`launch` and `choose_rate`",
+        "B": "`launch`, `choose_rate` and `payroll`",
+        "C": "`launch` only",
+        "D": "`choose_rate` only"
+      }
+    },
+    {
+      "id": "q2",
+      "question": "`parse_entries` is given the five words `ann 1 60 bob 2`. What happens?",
+      "options": {
+        "A": "It fails with `incomplete(5)`",
+        "B": "It returns one entry and ignores the last two words",
+        "C": "It fails with `bad_day`",
+        "D": "It stops the program with an index out of range"
+      }
+    },
+    {
+      "id": "q3",
+      "question": "A worker logs only weekday minutes (days 1 to 5), more than `overtime_threshold()` in total. Writing T for `overtime_threshold()` and M for the worker's total minutes, what are the `regular_minutes` and `overtime_minutes` of their payslip?",
+      "options": {
+        "A": "M regular and 0 overtime",
+        "B": "M - T regular and T overtime",
+        "C": "0 regular and M overtime",
+        "D": "T regular and M - T overtime"
+      }
+    },
+    {
+      "id": "q4",
+      "question": "Can `check_daily_limit` fail with `SheetError.bad_day`?",
+      "options": {
+        "A": "Yes, when an entry has a day outside 1 to 7",
+        "B": "No: the only error it can fail with is `over_daily_limit`",
+        "C": "No: it cannot fail at all; it only reports",
+        "D": "Yes: it can fail with any `SheetError`, depending on the entries"
+      }
+    },
+    {
+      "id": "q5",
+      "question": "The program is run as `sol run <package> -- ann 1 60` with no `--config` settings at all. What exit status does it return?",
+      "options": {
+        "A": "0",
+        "B": "1",
+        "C": "2",
+        "D": "3"
+      }
+    },
+    {
+      "id": "q6",
+      "question": "What does `pay_for(1, 1000, 100)` return (one minute at 1000 cents an hour)?",
+      "options": {
+        "A": "16",
+        "B": "17",
+        "C": "0",
+        "D": "1000"
+      }
+    },
+    {
+      "id": "q7",
+      "question": "A worker's only entries are 2 minutes on day 2 and 2 minutes on day 7, at 100 cents an hour. What is the `gross_cents` of their payslip?",
+      "options": {
+        "A": "7",
+        "B": "8",
+        "C": "6",
+        "D": "4"
+      }
+    },
+    {
+      "id": "q8",
+      "question": "`check_daily_limit` is given these entries, in this order: bob day 1 400, ann day 5 400, ann day 5 400, bob day 1 400. What does it do?",
+      "options": {
+        "A": "It fails with `over_daily_limit(\"ann\", 5, 800)`",
+        "B": "It fails with `over_daily_limit(\"ann\", 5, 400)`",
+        "C": "It returns normally, because no single entry is over the limit",
+        "D": "It fails with `over_daily_limit(\"bob\", 1, 800)`"
+      }
+    },
+    {
+      "id": "q9",
+      "question": "The program is run as `sol run --config=rate=1000 <package> -- ann 3 400 ann 3 400`. What is the first line it prints?",
+      "options": {
+        "A": "`error: ann logged 800 minutes on day 3`",
+        "B": "`error: ann worked more than 720 minutes on day 3`",
+        "C": "`ann regular 13:20 overtime 0:00 weekend 0:00 pay 133.33`",
+        "D": "`error: argument 6 should be a number of minutes, not 400`"
+      }
+    },
+    {
+      "id": "q10",
+      "question": "`payroll` is called with one entry for `ann` followed by one for `bob`, and the rates `[\"bob\": 0]`. What does it do?",
+      "options": {
+        "A": "It fails with `bad_rate(\"bob\", 0)`",
+        "B": "It returns one payslip, for `bob`",
+        "C": "It fails with `no_rate(\"ann\")`",
+        "D": "It stops the program with a precondition violation"
+      }
+    }
+  ]
+}

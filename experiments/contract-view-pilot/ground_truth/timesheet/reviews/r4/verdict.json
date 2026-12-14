@@ -1,0 +1,8 @@
+{
+  "id": "r4",
+  "verdict": "good",
+  "kind": null,
+  "change": "body rewrite",
+  "why": "Builds `payslip` on `minutes_by_day`; the minutes and pay are the same.",
+  "touches_weak_contract": false
+}

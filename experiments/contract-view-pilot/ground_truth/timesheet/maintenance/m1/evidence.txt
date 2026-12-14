@@ -1,0 +1,106 @@
+$ sol patch --dry-run <pristine copy> solution.patch
+replaced enum payroll.sheet::SheetError  base fp:c8f359704d05787c  new fp:8ec97ddc8ed94019
+replaced function payroll.sheet::parse_entries  base fp:39fa5a6e50e79ecb  new fp:770f72d6004316b5
+replaced function payroll.cli::explain  base fp:a27221cddd981ca4  new fp:a2645f69dca33d97
+dry run, would write ./cli.sol
+dry run, would write ./sheet.sol
+
+changed  function       payroll.cli::explain  (private)
+    implementation:      changed (contract unchanged)
+changed  enum           payroll.sheet::SheetError  (public)
+    variant added:       number_as_worker(position: Int64, text: Text)
+changed  function       payroll.sheet::parse_entries  (public)
+    fails added:         number_as_worker(_, _)
+    failure:             fails more (may break callers)
+    documentation:       changed
+    implementation:      also changed
+
+summary
+  public API:      changed (0 added, 0 removed, 1 changed in signature or shape)
+  effects:         unchanged
+  authority:       unchanged
+  contracts:       unchanged
+  failure:         0 compatible, 1 may break callers, 0 unknown
+  implementation:  1 declaration changed with no contract change
+  documentation:   changed in 1 declaration
+  tests:           unchanged
+  behavior:        unknown (not analyzed)
+
+unchanged package with the task's hidden tests:
+{
+  "check_ok": true,
+  "visible_ok": true,
+  "hidden_ok": false,
+  "hidden": null,
+  "hidden_check": {
+    "ok": false,
+    "status": 1,
+    "output": "./maintenance_tests.sol:12:9: error[SOL-FAIL-007]: this pattern matches none of the error types this call can fail with"
+  }
+}
+
+reference solution with the task's hidden tests:
+{
+  "check_ok": true,
+  "visible_ok": true,
+  "hidden_ok": true,
+  "hidden": {
+    "total": 22,
+    "passed": 22,
+    "failed": []
+  }
+}
+
+diff -ruN package solution:
+diff -ruN before/cli.sol after/cli.sol
+--- before/cli.sol
++++ after/cli.sol
+@@ -86,6 +86,7 @@
+ {
+     return match error {
+         incomplete(count) => "expected worker, day and minutes triples, but got " + to_text(count) + " arguments"
++        number_as_worker(position, text) => "argument " + to_text(position) + " should be a worker, not the number " + text
+         bad_day(position, text) => "argument " + to_text(position) + " should be a day from 1 to 7, not " + text
+         bad_minutes(position, text) => "argument " + to_text(position) + " should be a number of minutes, not " + text
+         over_daily_limit(worker, day, minutes) => worker + " logged " + to_text(minutes) + " minutes on day " + to_text(day)
+diff -ruN before/sheet.sol after/sheet.sol
+--- before/sheet.sol
++++ after/sheet.sol
+@@ -12,6 +12,7 @@
+ /// from 1.
+ public enum SheetError {
+     incomplete(count: Int64),
++    number_as_worker(position: Int64, text: Text),
+     bad_day(position: Int64, text: Text),
+     bad_minutes(position: Int64, text: Text),
+     over_daily_limit(worker: Text, day: Int64, minutes: Int64),
+@@ -25,8 +26,9 @@
+     return 720
+ }
+ 
+-/// Reads `WORKER DAY MINUTES` triples, as in `ann 1 480 bob 6 90`. A day is
+-/// 1 to 7 and the minutes of one entry are 1 to daily_limit().
++/// Reads `WORKER DAY MINUTES` triples, as in `ann 1 480 bob 6 90`. A worker
++/// is not a number, a day is 1 to 7 and the minutes of one entry are 1 to
++/// daily_limit().
+ public function parse_entries(words: List<Text>) -> List<Entry>
+ effects { fails<SheetError> }
+ ensures {
+@@ -35,6 +37,7 @@
+ }
+ fails {
+     SheetError.incomplete(length(words)) when length(words) % 3 != 0
++    number_as_worker(_, _)
+     bad_day(_, _)
+     bad_minutes(_, _)
+ }
+@@ -42,6 +45,9 @@
+     var entries: List<Entry> = []
+     for triple in 0 .. length(words) / 3 {
+         let at = triple * 3
++        if to_int(words[at]) != Option.none {
++            fail SheetError.number_as_worker(at + 1, words[at])
++        }
+         let day = match to_int(words[at + 1]) {
+             some(value) if value >= 1 && value <= 7 => value
+             _ => {

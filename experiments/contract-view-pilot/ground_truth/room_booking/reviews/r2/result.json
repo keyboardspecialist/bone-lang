@@ -1,0 +1,9 @@
+{
+  "check_ok": true,
+  "visible_ok": true,
+  "hidden_ok": false,
+  "visible_failures": [],
+  "hidden_failures": "hidden tests do not compile",
+  "delta_shows_only_implementation_changes": false,
+  "expectation_met": true
+}

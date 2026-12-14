@@ -1,0 +1,14 @@
+$ sol diff before after
+added    function       booking.calendar::bookings_of  (public)
+added    test           booking.tests::"a holder's bookings in the order they were made"
+
+summary
+  public API:      changed (1 added, 0 removed, 0 changed in signature or shape)
+  effects:         unchanged
+  authority:       unchanged
+  contracts:       unchanged
+  failure:         unchanged
+  implementation:  unchanged
+  documentation:   unchanged
+  tests:           1 added, 0 removed, 0 changed
+  behavior:        unknown (not analyzed)

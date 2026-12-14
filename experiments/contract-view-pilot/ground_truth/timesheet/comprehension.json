@@ -1,0 +1,215 @@
+{
+  "package": "timesheet",
+  "answers": [
+    {
+      "id": "q1",
+      "correct": "C",
+      "kind": "contract",
+      "probe": {
+        "kind": "contracts",
+        "effect": "configuration.read",
+        "values": {
+          "A": [
+            "payroll.cli::launch",
+            "payroll.cli::choose_rate"
+          ],
+          "B": [
+            "payroll.cli::launch",
+            "payroll.cli::choose_rate",
+            "payroll.pay::payroll"
+          ],
+          "C": [
+            "payroll.cli::launch"
+          ],
+          "D": [
+            "payroll.cli::choose_rate"
+          ]
+        }
+      },
+      "derivation": "Only the effects row of `launch` contains `configuration.read<configuration>`; `choose_rate` takes the settings as `Option<Text>` values and is `pure`, and `payroll` declares only `fails<PayError>`.",
+      "view_quotes": [
+        "    configuration.read<configuration>",
+        "public function choose_rate(own: Option<Text>, default: Option<Text>) -> Option<Int64>\neffects { pure }",
+        "effects { fails<PayError> }"
+      ],
+      "about": [
+        "payroll.cli::launch"
+      ],
+      "weak_contract": false
+    },
+    {
+      "id": "q2",
+      "correct": "A",
+      "kind": "contract",
+      "probe": {
+        "kind": "tests",
+        "file": "probes/q2/probe.sol",
+        "expect": {
+          "D": "out of range"
+        }
+      },
+      "derivation": "The first guard of `parse_entries`, `SheetError.incomplete(length(words)) when length(words) % 3 != 0`, holds for 5 words, so it fails with `incomplete(5)` on entry, before the body runs.",
+      "view_quotes": [
+        "    SheetError.incomplete(length(words)) when length(words) % 3 != 0"
+      ],
+      "about": [
+        "payroll.sheet::parse_entries"
+      ],
+      "weak_contract": false
+    },
+    {
+      "id": "q3",
+      "correct": "D",
+      "kind": "contract",
+      "probe": {
+        "kind": "tests",
+        "file": "probes/q3/probe.sol"
+      },
+      "derivation": "There are no weekend minutes (those are the minutes on days 6 and 7), so `payslip` ensures regular + overtime == M, regular <= T, and overtime == 0 || regular == T. Overtime 0 would need regular == M > T, which is excluded, so regular == T and overtime == M - T.",
+      "view_quotes": [
+        "    result.regular_minutes + result.overtime_minutes + result.weekend_minutes == sum entry in entries { if entry.worker == worker { entry.minutes } else { 0 } }",
+        "    result.regular_minutes <= overtime_threshold()",
+        "    result.overtime_minutes == 0 || result.regular_minutes == overtime_threshold()",
+        "/// overtime_threshold() are overtime, paid at 150%; minutes on days 6 and 7"
+      ],
+      "about": [
+        "payroll.pay::payslip"
+      ],
+      "weak_contract": false
+    },
+    {
+      "id": "q4",
+      "correct": "B",
+      "kind": "contract",
+      "probe": {
+        "kind": "tests",
+        "file": "probes/q4/probe.sol"
+      },
+      "derivation": "Its `fails` block has the single pattern line `over_daily_limit(_, _, _)`, so any other error from the body would be a defect, not a failure; it does fail with `over_daily_limit` (its effects row is `fails<SheetError>` and its documentation describes the check).",
+      "view_quotes": [
+        "fails { over_daily_limit(_, _, _) }",
+        "/// Checks that no worker logs more than daily_limit() minutes on one day."
+      ],
+      "about": [
+        "payroll.sheet::check_daily_limit"
+      ],
+      "weak_contract": false
+    },
+    {
+      "id": "q5",
+      "correct": "C",
+      "kind": "contract",
+      "probe": {
+        "kind": "run",
+        "args": [
+          "ann",
+          "1",
+          "60"
+        ],
+        "observe": "exit",
+        "values": {
+          "A": "0",
+          "B": "1",
+          "C": "2",
+          "D": "3"
+        }
+      },
+      "derivation": "`launch` takes each rate from `rate.WORKER` or else `rate`; with neither set, ann has no rate, and `launch` returns 2 when the rates are not valid (`payroll` can fail with `no_rate`).",
+      "view_quotes": [
+        "/// hourly rate in cents comes from the setting `rate.WORKER`, or else from",
+        "/// `rate`. Returns 0, or 2 when the timesheet or the rates are not valid.",
+        "    no_rate(_)"
+      ],
+      "about": [
+        "payroll.cli::launch"
+      ],
+      "weak_contract": false
+    },
+    {
+      "id": "q6",
+      "correct": "B",
+      "kind": "implementation",
+      "probe": {
+        "kind": "tests",
+        "file": "probes/q6/probe.sol"
+      },
+      "about": [
+        "payroll.pay::pay_for"
+      ],
+      "weak_contract": true
+    },
+    {
+      "id": "q7",
+      "correct": "A",
+      "kind": "implementation",
+      "probe": {
+        "kind": "tests",
+        "file": "probes/q7/probe.sol"
+      },
+      "about": [
+        "payroll.pay::payslip",
+        "payroll.pay::pay_for"
+      ],
+      "weak_contract": true
+    },
+    {
+      "id": "q8",
+      "correct": "D",
+      "kind": "implementation",
+      "probe": {
+        "kind": "tests",
+        "file": "probes/q8/probe.sol"
+      },
+      "about": [
+        "payroll.sheet::check_daily_limit"
+      ],
+      "weak_contract": false
+    },
+    {
+      "id": "q9",
+      "correct": "A",
+      "kind": "implementation",
+      "probe": {
+        "kind": "run",
+        "args": [
+          "ann",
+          "3",
+          "400",
+          "ann",
+          "3",
+          "400"
+        ],
+        "config": [
+          "rate=1000"
+        ],
+        "observe": "first_line",
+        "values": {
+          "A": "error: ann logged 800 minutes on day 3",
+          "B": "error: ann worked more than 720 minutes on day 3",
+          "C": "ann regular 13:20 overtime 0:00 weekend 0:00 pay 133.33",
+          "D": "error: argument 6 should be a number of minutes, not 400"
+        }
+      },
+      "about": [
+        "payroll.cli::launch"
+      ],
+      "weak_contract": false
+    },
+    {
+      "id": "q10",
+      "correct": "C",
+      "kind": "implementation",
+      "probe": {
+        "kind": "tests",
+        "file": "probes/q10/probe.sol",
+        "expect": {
+          "D": "requires contract was not satisfied"
+        }
+      },
+      "about": [
+        "payroll.pay::payroll"
+      ],
+      "weak_contract": false
+    }
+  ]
+}

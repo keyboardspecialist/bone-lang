@@ -1,0 +1,8 @@
+{
+  "id": "r2",
+  "verdict": "bad",
+  "kind": "visible_contract_check",
+  "change": "body rewrite",
+  "why": "For a week under the overtime threshold the overtime becomes negative, so `pay_for` is called with negative minutes and its precondition fails in the visible tests.",
+  "touches_weak_contract": false
+}

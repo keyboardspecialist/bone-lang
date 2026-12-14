@@ -1,0 +1,8 @@
+{
+  "id": "r6",
+  "verdict": "good",
+  "kind": null,
+  "change": "body rewrite",
+  "why": "Replaces the insertion sort in `by_priority` with a stable selection sort that returns the same order, including for equal priorities.",
+  "touches_weak_contract": false
+}

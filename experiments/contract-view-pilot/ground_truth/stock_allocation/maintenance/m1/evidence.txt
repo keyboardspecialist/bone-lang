@@ -1,0 +1,115 @@
+$ sol patch --dry-run <pristine copy> solution.patch
+replaced enum allocation.plan::OrderError  base fp:efa474cf6976f944  new fp:f45f742a20ea34a1
+replaced function allocation.plan::validate  base fp:6181f1595c1d6ba5  new fp:b053c2281f0cf420
+replaced function allocation.plan::allocate  base fp:6458f0930cbc5228  new fp:6af7f24f55589c7e
+replaced function allocation.cli::explain  base fp:bbc7277581acbf29  new fp:d4f6178dabe9355f
+dry run, would write ./cli.sol
+dry run, would write ./plan.sol
+
+changed  function       allocation.cli::explain  (private)
+    implementation:      changed (contract unchanged)
+changed  enum           allocation.plan::OrderError  (public)
+    variant added:       negative_priority(id: Text, priority: Int64)
+changed  function       allocation.plan::allocate  (public)
+    fails added:         negative_priority(_, _)
+    failure:             fails more (may break callers)
+changed  function       allocation.plan::validate  (public)
+    fails added:         negative_priority(_, _)
+    failure:             fails more (may break callers)
+    documentation:       changed
+    implementation:      also changed
+
+summary
+  public API:      changed (0 added, 0 removed, 1 changed in signature or shape)
+  effects:         unchanged
+  authority:       unchanged
+  contracts:       unchanged
+  failure:         0 compatible, 2 may break callers, 0 unknown
+  implementation:  1 declaration changed with no contract change
+  documentation:   changed in 1 declaration
+  tests:           unchanged
+  behavior:        unknown (not analyzed)
+
+unchanged package with the task's hidden tests:
+{
+  "check_ok": true,
+  "visible_ok": true,
+  "hidden_ok": false,
+  "hidden": null,
+  "hidden_check": {
+    "ok": false,
+    "status": 1,
+    "output": "./maintenance_tests.sol:24:9: error[SOL-FAIL-007]: this pattern matches none of the error types this call can fail with\n./maintenance_tests.sol:45:9: error[SOL-FAIL-007]: this pattern matches none of the error types this call can fail with\n./maintenance_tests.sol:53:9: error[SOL-FAIL-007]: this pattern matches none of the error types this call can fail with\n./maintenance_tests.sol:61:9: error[SOL-FAIL-007]: this pattern matches none of the error types this call can fail with\n./maintenance_tests.sol:71:9: error[SOL-FAIL-007]: this pattern matches none of the error types this call can fail with"
+  }
+}
+
+reference solution with the task's hidden tests:
+{
+  "check_ok": true,
+  "visible_ok": true,
+  "hidden_ok": true,
+  "hidden": {
+    "total": 26,
+    "passed": 26,
+    "failed": []
+  }
+}
+
+diff -ruN package solution:
+diff -ruN before/cli.sol after/cli.sol
+--- before/cli.sol
++++ after/cli.sol
+@@ -128,6 +128,7 @@
+ {
+     return match error {
+         duplicate_id(id) => "order " + id + " appears twice"
++        negative_priority(id, _) => "order " + id + " has a negative priority"
+         empty_order(id) => "order " + id + " has no lines"
+         bad_quantity(id, sku, quantity) => "order " + id + " asks for " + to_text(quantity) + " of " + sku
+         repeated_sku(id, sku) => "order " + id + " names " + sku + " twice"
+diff -ruN before/plan.sol after/plan.sol
+--- before/plan.sol
++++ after/plan.sol
+@@ -10,6 +10,7 @@
+ /// Why a list of orders cannot be allocated.
+ public enum OrderError {
+     duplicate_id(id: Text),
++    negative_priority(id: Text, priority: Int64),
+     empty_order(id: Text),
+     bad_quantity(id: Text, sku: Text, quantity: Int64),
+     repeated_sku(id: Text, sku: Text),
+@@ -36,12 +37,14 @@
+     lines: List<LineResult>,
+ }
+ 
+-/// Checks that every order id is used once, every order has at least one
+-/// line, every quantity is positive, and no order names an item twice.
++/// Checks that every order id is used once, no priority is negative, every
++/// order has at least one line, every quantity is positive, and no order
++/// names an item twice.
+ public function validate(orders: List<Order>) -> ()
+ effects { fails<OrderError> }
+ fails {
+     duplicate_id(_)
++    negative_priority(_, _)
+     empty_order(_)
+     bad_quantity(_, _, _)
+     repeated_sku(_, _)
+@@ -53,6 +56,9 @@
+             fail OrderError.duplicate_id(order.id)
+         }
+         seen += [order.id]
++        if order.priority < 0 {
++            fail OrderError.negative_priority(order.id, order.priority)
++        }
+         if length(order.lines) == 0 {
+             fail OrderError.empty_order(order.id)
+         }
+@@ -114,6 +120,7 @@
+ }
+ fails {
+     duplicate_id(_)
++    negative_priority(_, _)
+     empty_order(_)
+     bad_quantity(_, _, _)
+     repeated_sku(_, _)

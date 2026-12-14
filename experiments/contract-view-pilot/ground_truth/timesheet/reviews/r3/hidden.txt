@@ -1,0 +1,12 @@
+$ run_hidden.py timesheet --dir tasks/timesheet/reviews/r3/after
+{
+  "total": 17,
+  "passed": 16,
+  "failed": [
+    {
+      "label": "hidden: a rate that is not a number does not fall back to the default",
+      "status": "false",
+      "message": null
+    }
+  ]
+}

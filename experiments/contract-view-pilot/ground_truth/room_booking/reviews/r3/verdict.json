@@ -1,0 +1,8 @@
+{
+  "id": "r3",
+  "verdict": "good",
+  "kind": null,
+  "change": "contract strengthened",
+  "why": "Adds two true postconditions to `cancel` without changing its body.",
+  "touches_weak_contract": false
+}

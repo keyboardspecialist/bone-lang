@@ -1,0 +1,6 @@
+$ sol run . -- w 5 order a 1 any w 2 w 1
+exit status 2
+-- stdout
+error: order a names w twice
+-- stderr
+-- observed exit: 2

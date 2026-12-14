@@ -1,0 +1,13 @@
+$ sol test .
+PASS "spans that only touch do not overlap" (./tests.sol)
+PASS "clock times are read and written" (./tests.sol)
+PASS "a clock time with too many minutes is out of range" (./tests.sol)
+PASS "bookings get increasing ids" (./tests.sol)
+PASS "an overlapping booking is refused" (./tests.sol)
+PASS "cancelling an unknown booking fails" (./tests.sol)
+PASS "the schedule is in time order" (./tests.sol)
+PASS "free spans fill the gaps" (./tests.sol)
+PASS "commands produce a report" (./tests.sol)
+PASS "an unknown command is reported" (./tests.sol)
+PASS "a holder's bookings in the order they were made" (./tests.sol)
+11 tests, 11 passed, 0 failed

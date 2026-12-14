@@ -1,0 +1,58 @@
+sol-patch 1
+
+replace allocation.stock::by_priority
+base fp:9be1df2131753786
+<<<
+/// The orders, highest priority first; among orders of equal priority, the
+/// one that requests fewer units first, and otherwise in their input order.
+public function by_priority(orders: List<Order>) -> List<Order>
+effects { pure }
+ensures {
+    length(result) == length(orders)
+    all index in 1 .. length(result) { result[index - 1].priority >= result[index].priority }
+    all index in 1 .. length(result) { result[index - 1].priority > result[index].priority || requested_units(result[index - 1]) <= requested_units(result[index]) }
+}
+{
+    var ordered: List<Order> = []
+    for order in orders {
+        var placed: List<Order> = []
+        var inserted = false
+        for other in ordered {
+            if !inserted && served_before(order, other) {
+                placed += [order]
+                inserted = true
+            }
+            placed += [other]
+        }
+        if !inserted {
+            placed += [order]
+        }
+        ordered = placed
+    }
+    return ordered
+}
+>>>
+
+add allocation.stock
+in stock.sol
+after allocation.stock::take
+<<<
+/// The units order asks for over all its lines.
+public function requested_units(order: Order) -> Int64
+effects { pure }
+ensures { result == sum line in order.lines { line.quantity } }
+{
+    return sum line in order.lines { line.quantity }
+}
+
+/// Whether first is served before second when second is already queued: a
+/// higher priority, or the same priority and fewer units requested.
+function served_before(first: Order, second: Order) -> Bool
+effects { pure }
+{
+    if first.priority != second.priority {
+        return first.priority > second.priority
+    }
+    return requested_units(first) < requested_units(second)
+}
+>>>

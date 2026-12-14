@@ -1,0 +1,22 @@
+$ sol diff before after
+changed  function       booking.calendar::utilization  (public)
+    effects removed:     pure
+    requires removed:    get(calendar.hours, room) != Option.none
+    contract:            guarantees more / demands less (compatible for callers)
+    error types added:   BookingError
+    fails added:         BookingError.unknown_room(room) when get(calendar.hours, room) == Option.none
+    failure:             fails more (may break callers)
+    documentation:       changed
+changed  function       booking.cli::run_commands  (public)
+    implementation:      changed (contract unchanged)
+
+summary
+  public API:      unchanged
+  effects:         changed in 1 declaration (0 added, 1 removed)
+  authority:       unchanged
+  contracts:       1 compatible, 0 may break callers, 0 unknown
+  failure:         0 compatible, 1 may break callers, 0 unknown
+  implementation:  1 declaration changed with no contract change
+  documentation:   changed in 1 declaration
+  tests:           unchanged
+  behavior:        unknown (not analyzed)

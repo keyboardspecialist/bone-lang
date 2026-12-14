@@ -1,0 +1,8 @@
+{
+  "id": "r5",
+  "verdict": "bad",
+  "kind": "contract_delta",
+  "change": "precondition added",
+  "why": "The new precondition caps the rate at 100000 cents an hour, so payslips at higher rates that work today now stop with a precondition violation, contrary to the intent; the delta reports the added requires as possibly breaking callers.",
+  "touches_weak_contract": true
+}

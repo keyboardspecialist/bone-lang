@@ -1,0 +1,8 @@
+{
+  "id": "r3",
+  "verdict": "bad",
+  "kind": "visible_contract_check",
+  "change": "body rewrite",
+  "why": "`take` now returns the requested quantity even when less is on hand (and inserts unstocked items), which violates its postcondition in the visible tests.",
+  "touches_weak_contract": false
+}
