@@ -633,7 +633,6 @@ bool sol_ir_lower_scoped(
     SolIr *ir,
     SolDiagnostics *diagnostics
 );
-bool sol_ir_validate(const SolIr *ir, SolDiagnostics *diagnostics);
 
 /*
  * Finds the recursive callables, numbers their cycles (SolIrCallable.cycle),

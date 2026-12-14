@@ -328,23 +328,6 @@ static void test_primitives_control_and_lifetime(void) {
         NULL, NULL, &result));
     CHECK(result.diagnostic.code == SOL_INTERPRETER_TEXT_LIMIT);
     sol_interpreter_result_free(&result);
-    for (size_t index = 0; index < compilation.ir.expression_count; ++index) {
-        SolIrExpression *expression = &compilation.ir.expressions[index];
-        if (expression->kind != SOL_IR_EXPR_STRING) continue;
-        char *saved = expression->as.string;
-        expression->as.string = NULL;
-        SolDiagnostics malformed;
-        sol_diagnostics_init(&malformed);
-        CHECK(!sol_ir_validate(&compilation.ir, &malformed));
-        sol_diagnostics_free(&malformed);
-        CHECK(!run(&compilation.ir, "text", NULL, 0,
-            (SolInterpreterLimits){0},
-            NULL, NULL, &result));
-        CHECK(result.diagnostic.code == SOL_INTERPRETER_INVALID_IR);
-        sol_interpreter_result_free(&result);
-        expression->as.string = saved;
-        break;
-    }
     sol_ir_free(&compilation.ir);
     sol_diagnostics_free(&compilation.diagnostics);
 }
@@ -940,51 +923,6 @@ static void test_data_callbacks_generics_and_traits(void) {
     CHECK(result.value.kind == SOL_INTERPRETER_VALUE_DISTINCT);
     CHECK(result.value.as.distinct.value->as.integer == 4);
     sol_interpreter_result_free(&result);
-
-    SolIrArm *payload_arm = NULL;
-    SolIrArm *payloadless_arm = NULL;
-    for (size_t index = 0; index < compilation.ir.arm_count; ++index) {
-        SolIrArm *arm = &compilation.ir.arms[index];
-        if (compilation.ir.patterns[arm->pattern].kind
-            != SOL_IR_PATTERN_VARIANT) continue;
-        if (arm->bindings.count == 0) payloadless_arm = arm;
-        else if (payload_arm == NULL) payload_arm = arm;
-    }
-    CHECK(payload_arm != NULL && payloadless_arm != NULL);
-    if (payload_arm != NULL && payloadless_arm != NULL) {
-        SolIrSlice saved = payload_arm->bindings;
-        payload_arm->bindings.count = 0;
-        SolDiagnostics malformed;
-        sol_diagnostics_init(&malformed);
-        CHECK(!sol_ir_validate(&compilation.ir, &malformed));
-        sol_diagnostics_free(&malformed);
-        sol_interpreter_value_bool(&boolean, true);
-        CHECK(!run(&compilation.ir, "choice", &boolean, 1,
-            (SolInterpreterLimits){0},
-            NULL, NULL, &result));
-        CHECK(result.diagnostic.code == SOL_INTERPRETER_INVALID_IR);
-        sol_interpreter_result_free(&result);
-        sol_interpreter_value_free(&boolean);
-        payload_arm->bindings = saved;
-        SolIrLocalId local = compilation.ir.roots[saved.offset];
-        SolIrTypeId saved_type = compilation.ir.locals[local].type;
-        for (size_t type = 0; type < compilation.ir.type_count; ++type) {
-            if (compilation.ir.types[type].kind == SOL_IR_TYPE_BOOL) {
-                compilation.ir.locals[local].type = type;
-                break;
-            }
-        }
-        sol_diagnostics_init(&malformed);
-        CHECK(!sol_ir_validate(&compilation.ir, &malformed));
-        sol_diagnostics_free(&malformed);
-        compilation.ir.locals[local].type = saved_type;
-        SolIrSlice saved_payloadless = payloadless_arm->bindings;
-        payloadless_arm->bindings = saved;
-        sol_diagnostics_init(&malformed);
-        CHECK(!sol_ir_validate(&compilation.ir, &malformed));
-        sol_diagnostics_free(&malformed);
-        payloadless_arm->bindings = saved_payloadless;
-    }
     free_compilation(&compilation);
 }
 
@@ -1032,40 +970,6 @@ static void test_exact_generic_evidence_bindings(void) {
     CHECK(result.value.as.integer == 111);
     sol_interpreter_result_free(&result);
 
-    SolIrExpression *forwarded_call = NULL;
-    for (size_t index = 0; index < compilation.ir.expression_count; ++index) {
-        SolIrExpression *expression = &compilation.ir.expressions[index];
-        if (expression->kind != SOL_IR_EXPR_CALL
-            || expression->as.call.kind != SOL_IR_CALL_FUNCTION) continue;
-        for (size_t evidence = 0; evidence < expression->as.call.evidence.count;
-            ++evidence) {
-            if (compilation.ir.evidence[expression->as.call.evidence.offset
-                + evidence].forwarded) {
-                forwarded_call = expression;
-                break;
-            }
-        }
-        if (forwarded_call != NULL) break;
-    }
-    CHECK(forwarded_call != NULL);
-    if (forwarded_call != NULL) {
-        SolIrTypeId *type_id = &compilation.ir.type_ids[
-            forwarded_call->as.call.type_arguments.offset
-        ];
-        SolIrTypeId saved = *type_id;
-        *type_id = compilation.ir.type_count;
-        SolDiagnostics malformed;
-        sol_diagnostics_init(&malformed);
-        CHECK(!sol_ir_validate(&compilation.ir, &malformed));
-        sol_diagnostics_free(&malformed);
-        CHECK(!run(&compilation.ir, "forwarded", NULL, 0,
-            (SolInterpreterLimits){0},
-            NULL, NULL, &result));
-        CHECK(result.diagnostic.code == SOL_INTERPRETER_INVALID_IR);
-        sol_interpreter_result_free(&result);
-        *type_id = saved;
-    }
-
     SolIrCallableId second_callable = callable(&compilation.ir, "second");
     const SolIrExpression *concrete_call = NULL;
     for (size_t index = 0; index < compilation.ir.expression_count; ++index) {
@@ -1084,16 +988,6 @@ static void test_exact_generic_evidence_bindings(void) {
     }
     CHECK(concrete_call != NULL);
     if (concrete_call != NULL) {
-        SolIrDispatchEvidence *first_evidence = &compilation.ir.evidence[
-            concrete_call->as.call.evidence.offset
-        ];
-        SolIrGenericParameterId saved_binding = first_evidence->binding;
-        SolDiagnostics validation;
-        sol_diagnostics_init(&validation);
-        first_evidence->binding = SOL_IR_NONE;
-        CHECK(!sol_ir_validate(&compilation.ir, &validation));
-        first_evidence->binding = saved_binding;
-        sol_diagnostics_free(&validation);
         SolInterpreterValue arguments[2];
         sol_interpreter_value_int64(&arguments[0], 1);
         sol_interpreter_value_bool(&arguments[1], true);
@@ -1336,8 +1230,6 @@ static void test_computed_bound_operations(void) {
             && result.value.as.integer == 77);
         sol_interpreter_result_free(&result);
     }
-    SolIrExpression *clock_operation = NULL;
-    SolIrExpression *other_flag = NULL;
     SolIrCallableId other_offset = SOL_IR_NONE;
     for (size_t index = 0; index < compilation.ir.callable_count; ++index) {
         if (compilation.ir.callables[index].owner == other
@@ -1345,42 +1237,8 @@ static void test_computed_bound_operations(void) {
             other_offset = index;
         }
     }
-    for (size_t index = 0; index < compilation.ir.expression_count; ++index) {
-        SolIrExpression *expression = &compilation.ir.expressions[index];
-        if (expression->kind != SOL_IR_EXPR_BOUND_OPERATION) continue;
-        SolIrDefinitionId owner
-            = compilation.ir.callables[expression->as.operation.callable].owner;
-        if (owner == clock && clock_operation == NULL) clock_operation = expression;
-        if (owner == other
-            && strcmp(compilation.ir.callables[expression->as.operation.callable].name,
-                "flag") == 0) other_flag = expression;
-    }
-    CHECK(clock_operation != NULL && other_flag != NULL && other_offset != SOL_IR_NONE);
-    if (clock_operation != NULL && other_flag != NULL && other_offset != SOL_IR_NONE) {
-        SolIrCallableId saved_callable = clock_operation->as.operation.callable;
-        clock_operation->as.operation.callable = other_offset;
-        SolDiagnostics malformed;
-        sol_diagnostics_init(&malformed);
-        CHECK(!sol_ir_validate(&compilation.ir, &malformed));
-        sol_diagnostics_free(&malformed);
-        CHECK(!run(&compilation.ir, "direct_if", arguments, 3,
-            (SolInterpreterLimits){0},
-            host_read, &host, &result));
-        CHECK(result.diagnostic.code == SOL_INTERPRETER_INVALID_IR);
-        sol_interpreter_result_free(&result);
-        clock_operation->as.operation.callable = saved_callable;
-        SolIrTypeId saved_type = clock_operation->type;
-        clock_operation->type = other_flag->type;
-        sol_diagnostics_init(&malformed);
-        CHECK(!sol_ir_validate(&compilation.ir, &malformed));
-        sol_diagnostics_free(&malformed);
-        CHECK(!run(&compilation.ir, "direct_if", arguments, 3,
-            (SolInterpreterLimits){0},
-            host_read, &host, &result));
-        CHECK(result.diagnostic.code == SOL_INTERPRETER_INVALID_IR);
-        sol_interpreter_result_free(&result);
-        clock_operation->type = saved_type;
-
+    CHECK(other_offset != SOL_IR_NONE);
+    if (other_offset != SOL_IR_NONE) {
         SolInterpreterValue bypass[2];
         sol_interpreter_value_init(&bypass[0]);
         bypass[0].kind = SOL_INTERPRETER_VALUE_FUNCTION;
@@ -1613,17 +1471,6 @@ static void test_capability_policy_and_malformed(void) {
         host_read, &host, &result));
     CHECK(result.diagnostic.code == SOL_INTERPRETER_OK);
     sol_interpreter_result_free(&result);
-
-    SolIrExpressionId saved = compilation.ir.callables[callable(
-        &compilation.ir, "invoke_read")].body;
-    compilation.ir.callables[callable(&compilation.ir, "invoke_read")].body
-        = compilation.ir.expression_count;
-    CHECK(!run(&compilation.ir, "invoke_read", &argument, 1,
-        (SolInterpreterLimits){0},
-        host_read, &host, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_INVALID_IR);
-    sol_interpreter_result_free(&result);
-    compilation.ir.callables[callable(&compilation.ir, "invoke_read")].body = saved;
     sol_interpreter_value_free(&argument);
     free_compilation(&compilation);
 }
@@ -1823,14 +1670,6 @@ static void test_regions_and_deterministic_cleanup(void) {
     CHECK(run(&compilation.ir, "normal", NULL, 0,
         (SolInterpreterLimits){0}, NULL, NULL, &result));
     sol_interpreter_result_free(&result);
-
-    SolIrLocalId saved_cleanup = compilation.ir.cleanup_locals[0];
-    compilation.ir.cleanup_locals[0] = SOL_IR_NONE;
-    CHECK(!run(&compilation.ir, "normal", NULL, 0,
-        (SolInterpreterLimits){0}, NULL, NULL, &result));
-    CHECK(result.diagnostic.code == SOL_INTERPRETER_INVALID_IR);
-    sol_interpreter_result_free(&result);
-    compilation.ir.cleanup_locals[0] = saved_cleanup;
 
     CHECK(run(&compilation.ir, "returned", NULL, 0,
         (SolInterpreterLimits){0}, NULL, NULL, &result));

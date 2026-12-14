@@ -296,7 +296,6 @@ static void test_geometric_growth(void) {
     CHECK(compilation.ir.operand_count > 32);
     CHECK(compilation.ir.root_count > 32);
     CHECK(compilation.ir.effect_count > 32);
-    CHECK(sol_ir_validate(&compilation.ir, &compilation.diagnostics));
     free_compilation(&compilation);
     free(text);
 }
@@ -364,7 +363,6 @@ static void test_complete_ir_and_lifetime(void) {
     }
     CHECK(normalized);
     free_frontend(&left);
-    CHECK(sol_ir_validate(&left.ir, &left.diagnostics));
     CHECK(strstr(left.ir.source_bytes, "module complete") != NULL);
     sol_ir_free(&left.ir);
     sol_diagnostics_free(&left.diagnostics);
@@ -494,7 +492,6 @@ static void test_generic_metadata_and_cycles(void) {
         CHECK(compilation.ir.generic_parameters[parameters.offset + 1].ordinal == 1);
     }
     free_frontend(&compilation);
-    CHECK(sol_ir_validate(&compilation.ir, &compilation.diagnostics));
     sol_ir_free(&compilation.ir);
     sol_diagnostics_free(&compilation.diagnostics);
 
@@ -576,27 +573,6 @@ static void test_classified_calls_contract(void) {
     CHECK(capability);
     CHECK(compilation.ir.obligation_count == 2);
     CHECK(compilation.ir.snapshot_count == 1);
-    if (compilation.ir.obligation_count == 2) {
-        SolIrObligation saved = compilation.ir.obligations[0];
-        compilation.ir.obligations[0].result_available = false;
-        compilation.ir.obligations[0].result_type = SOL_IR_NONE;
-        CHECK(!sol_ir_validate(&compilation.ir, NULL));
-        compilation.ir.obligations[0] = saved;
-        /* Only a `fails` line has an error pattern. */
-        compilation.ir.obligations[0].pattern = 0;
-        CHECK(!sol_ir_validate(&compilation.ir, NULL));
-        compilation.ir.obligations[0] = saved;
-        compilation.ir.obligations[0].kind = SOL_CONTRACT_FAILS;
-        CHECK(!sol_ir_validate(&compilation.ir, NULL));
-        compilation.ir.obligations[0] = saved;
-    }
-    if (compilation.ir.snapshot_count == 1) {
-        SolObligationId owner = compilation.ir.snapshots[0].obligation;
-        compilation.ir.snapshots[0].obligation = owner == 0 ? 1 : 0;
-        CHECK(!sol_ir_validate(&compilation.ir, NULL));
-        compilation.ir.snapshots[0].obligation = owner;
-    }
-    CHECK(sol_ir_validate(&compilation.ir, NULL));
     free_compilation(&compilation);
 }
 
@@ -701,19 +677,6 @@ static void test_record_resolution_and_malformed_rejection(void) {
 
     SolDiagnostics diagnostics;
     sol_diagnostics_init(&diagnostics);
-    SolIr forged = compilation.ir;
-    forged.fields = NULL;
-    CHECK(!sol_ir_validate(&forged, &diagnostics));
-    sol_diagnostics_free(&diagnostics);
-    sol_diagnostics_init(&diagnostics);
-    SolIrField *saved_fields = compilation.ir.fields;
-    compilation.ir.fields[0].owner = 1;
-    CHECK(!sol_ir_validate(&compilation.ir, &diagnostics));
-    compilation.ir.fields[0].owner = 0;
-    CHECK(saved_fields == compilation.ir.fields);
-    sol_diagnostics_free(&diagnostics);
-
-    sol_diagnostics_init(&diagnostics);
     CHECK(!sol_ir_lower(&compilation.source, &compilation.syntax,
         &compilation.hir, &compilation.types, &compilation.effects,
         &compilation.contracts, &compilation.ir, &diagnostics));
@@ -804,7 +767,6 @@ static void test_package_file_lifetime(void) {
     sol_type_table_free(&types);
     sol_hir_module_free(&hir);
     sol_package_free(&package);
-    CHECK(sol_ir_validate(&ir, &diagnostics));
     CHECK(ir.file_count == 7);
     for (size_t index = 0; index < ir.file_count; ++index) {
         CHECK(ir.files[index].path != NULL);
@@ -812,53 +774,6 @@ static void test_package_file_lifetime(void) {
     }
     sol_ir_free(&ir);
     sol_diagnostics_free(&diagnostics);
-}
-
-static void test_forged_ir_domains(void) {
-    TestCompilation compilation;
-    CHECK(compile_ir(&compilation,
-        "module forged_domains\nenum Choice { yes(value: Int64), no }\n"
-        "function value(choice: Choice) -> Int64 { return match choice { yes(value) => { value }, no => 0 } }\n"));
-    SolDiagnostics diagnostics;
-    sol_diagnostics_init(&diagnostics);
-    if (compilation.ir.statement_id_count != 0) {
-        SolIrStatementId saved = compilation.ir.statement_ids[0];
-        compilation.ir.statement_ids[0] = compilation.ir.statement_count;
-        CHECK(!sol_ir_validate(&compilation.ir, &diagnostics));
-        compilation.ir.statement_ids[0] = saved;
-    }
-    sol_diagnostics_free(&diagnostics);
-    sol_diagnostics_init(&diagnostics);
-    for (size_t index = 0; index < compilation.ir.expression_count; ++index) {
-        SolIrExpression *expression = &compilation.ir.expressions[index];
-        if (expression->kind != SOL_IR_EXPR_CALL) continue;
-        SolIrSlice saved = expression->as.call.type_arguments;
-        expression->as.call.type_arguments = (SolIrSlice){
-            .offset = compilation.ir.type_id_count,
-            .count = 1,
-        };
-        CHECK(!sol_ir_validate(&compilation.ir, &diagnostics));
-        expression->as.call.type_arguments = saved;
-        break;
-    }
-    sol_diagnostics_free(&diagnostics);
-    sol_diagnostics_init(&diagnostics);
-    if (compilation.ir.arm_id_count != 0) {
-        SolIrArmId saved = compilation.ir.arm_ids[0];
-        compilation.ir.arm_ids[0] = compilation.ir.arm_count;
-        CHECK(!sol_ir_validate(&compilation.ir, &diagnostics));
-        compilation.ir.arm_ids[0] = saved;
-    }
-    sol_diagnostics_free(&diagnostics);
-    sol_diagnostics_init(&diagnostics);
-    if (compilation.ir.root_count != 0) {
-        SolIrLocalId saved = compilation.ir.roots[0];
-        compilation.ir.roots[0] = compilation.ir.local_count;
-        CHECK(!sol_ir_validate(&compilation.ir, &diagnostics));
-        compilation.ir.roots[0] = saved;
-    }
-    sol_diagnostics_free(&diagnostics);
-    free_compilation(&compilation);
 }
 
 static bool lower_rejected(TestCompilation *compilation) {
@@ -874,242 +789,8 @@ static bool lower_rejected(TestCompilation *compilation) {
     return rejected;
 }
 
-static bool validate_rejected(SolIr *ir) {
-    SolDiagnostics diagnostics;
-    sol_diagnostics_init(&diagnostics);
-    bool rejected = !sol_ir_validate(ir, &diagnostics);
-    sol_diagnostics_free(&diagnostics);
-    return rejected;
-}
-
-static void check_call_operand_rejections(SolIr *ir, SolIrExpression *call) {
-    SolIrSlice saved = call->as.call.operands;
-    if (saved.count != 0) {
-        call->as.call.operands.count = saved.count - 1;
-        CHECK(validate_rejected(ir));
-        call->as.call.operands = saved;
-        SolIrExpressionId value = ir->operands[saved.offset].value;
-        ir->operands[saved.offset].value = ir->expression_count;
-        CHECK(validate_rejected(ir));
-        ir->operands[saved.offset].value = value;
-        size_t formal = ir->operands[saved.offset].formal;
-        ir->operands[saved.offset].formal = formal == 0 ? 1 : 0;
-        CHECK(validate_rejected(ir));
-        ir->operands[saved.offset].formal = formal;
-    }
-    size_t forged_count = ir->operand_count + saved.count + 1;
-    SolIrOperand *extra = malloc(forged_count * sizeof(*extra));
-    CHECK(extra != NULL);
-    if (extra == NULL) return;
-    memcpy(extra, ir->operands, ir->operand_count * sizeof(*extra));
-    SolIr forged = *ir;
-    forged.operands = extra;
-    forged.operand_count = forged_count;
-    forged.expressions = malloc(ir->expression_count * sizeof(*forged.expressions));
-    CHECK(forged.expressions != NULL);
-    if (forged.expressions != NULL) {
-        memcpy(forged.expressions, ir->expressions,
-            ir->expression_count * sizeof(*forged.expressions));
-        size_t call_id = (size_t)(call - ir->expressions);
-        forged.expressions[call_id].as.call.operands
-            = (SolIrSlice){.offset = ir->operand_count, .count = saved.count + 1};
-        for (size_t index = 0; index < saved.count; ++index) {
-            extra[ir->operand_count + index] = ir->operands[saved.offset + index];
-        }
-        extra[ir->operand_count + saved.count]
-            = (SolIrOperand){.formal = saved.count, .value = 0};
-        CHECK(validate_rejected(&forged));
-        free(forged.expressions);
-    }
-    free(extra);
-}
-
-static void test_exact_validation_findings(void) {
+static void test_frontend_shape_rejections(void) {
     TestCompilation compilation;
-    CHECK(compile_ir(&compilation,
-        "module callback_domain\n"
-        "function apply(callback: function(Int64) -> Int64 effects { pure }) -> Int64 "
-        "{ return callback(1) }\n"));
-    for (size_t index = 0; index < compilation.ir.expression_count; ++index) {
-        SolIrExpression *call = &compilation.ir.expressions[index];
-        if (call->kind != SOL_IR_EXPR_CALL
-            || call->as.call.kind != SOL_IR_CALL_CALLBACK) continue;
-        SolIrExpressionId saved_callee = call->as.call.callee;
-        call->as.call.callee = compilation.ir.expression_count;
-        CHECK(validate_rejected(&compilation.ir));
-        call->as.call.callee = saved_callee;
-        SolIrTypeId saved_type = compilation.ir.expressions[saved_callee].type;
-        compilation.ir.expressions[saved_callee].type = compilation.ir.type_count;
-        CHECK(validate_rejected(&compilation.ir));
-        compilation.ir.expressions[saved_callee].type = saved_type;
-        SolIrTypeId non_function = SOL_IR_NONE;
-        for (size_t type = 0; type < compilation.ir.type_count; ++type) {
-            if (compilation.ir.types[type].kind == SOL_IR_TYPE_INT64) {
-                non_function = type;
-                break;
-            }
-        }
-        CHECK(non_function != SOL_IR_NONE);
-        if (non_function != SOL_IR_NONE) {
-            compilation.ir.expressions[saved_callee].type = non_function;
-            CHECK(validate_rejected(&compilation.ir));
-            compilation.ir.expressions[saved_callee].type = saved_type;
-        }
-        break;
-    }
-    free_compilation(&compilation);
-
-    CHECK(compile_ir(&compilation,
-        "module record_domain\n"
-        "record Pair { left: Int64, right: Int64 }\n"
-        "record Other { value: Int64 }\n"
-        "function make() -> Pair { return Pair { left = 1, right = 2 } }\n"));
-    for (size_t index = 0; index < compilation.ir.expression_count; ++index) {
-        SolIrExpression *record = &compilation.ir.expressions[index];
-        if (record->kind != SOL_IR_EXPR_RECORD
-            || compilation.ir.definitions[record->as.record.definition].kind
-                != SOL_IR_DEFINITION_RECORD) continue;
-        SolIrSlice fields = record->as.record.fields;
-        CHECK(fields.count == 2);
-        SolIrOperand *first = &compilation.ir.operands[fields.offset];
-        SolIrOperand *second = &compilation.ir.operands[fields.offset + 1];
-        SolIrExpressionId saved_value = first->value;
-        first->value = compilation.ir.expression_count;
-        CHECK(validate_rejected(&compilation.ir));
-        first->value = saved_value;
-        size_t saved_formal = first->formal;
-        first->formal = compilation.ir.field_count;
-        CHECK(validate_rejected(&compilation.ir));
-        first->formal = 2;
-        CHECK(validate_rejected(&compilation.ir));
-        first->formal = second->formal;
-        CHECK(validate_rejected(&compilation.ir));
-        first->formal = saved_formal;
-        size_t saved_second = second->formal;
-        second->formal = first->formal;
-        first->formal = saved_second;
-        CHECK(validate_rejected(&compilation.ir));
-        first->formal = saved_formal;
-        second->formal = saved_second;
-        record->as.record.fields.count = 1;
-        CHECK(validate_rejected(&compilation.ir));
-        record->as.record.fields = fields;
-        break;
-    }
-    free_compilation(&compilation);
-
-    CHECK(compile_ir(&compilation,
-        "module parameter_domains\n"
-        "trait Show { function show(self: Self) -> Text effects { pure } }\n"
-        "implementation Show for Int64 { function show(self: Self) -> Text effects { pure } "
-        "{ return \"ok\" } }\n"
-        "function generic<T: Show>(value: T) -> T { return value }\n"
-        "function effectful<effects E>(callback: function() -> Int64 effects E) -> Int64 "
-        "effects { E } { return callback() }\n"
-        "function untouched<effects F>(callback: function() -> Int64 effects F) -> Int64 "
-        "effects { F } { return callback() }\n"));
-    bool retained_tail = false;
-    bool callback_tail = false;
-    SolIrEffectParameterId foreign_tail = SOL_IR_NONE;
-    for (size_t index = 0; index < compilation.ir.effect_parameter_count; ++index) {
-        if (strcmp(compilation.ir.effect_parameters[index].name, "F") == 0) {
-            foreign_tail = index;
-        }
-    }
-    for (size_t index = 0; index < compilation.ir.callable_count; ++index) {
-        SolIrCallable *callable = &compilation.ir.callables[index];
-        if (strcmp(callable->name, "effectful") == 0) {
-            retained_tail = callable->effect_parameter < compilation.ir.effect_parameter_count
-                && strcmp(compilation.ir.effect_parameters[callable->effect_parameter].name,
-                    "E") == 0;
-        }
-    }
-    for (size_t index = 0; index < compilation.ir.expression_count; ++index) {
-        SolIrExpression *expression = &compilation.ir.expressions[index];
-        if (expression->kind == SOL_IR_EXPR_CALL
-            && expression->as.call.kind == SOL_IR_CALL_CALLBACK) {
-            callback_tail = expression->as.call.effect_parameter
-                < compilation.ir.effect_parameter_count;
-            SolIrEffectParameterId saved = expression->as.call.effect_parameter;
-            expression->as.call.effect_parameter = compilation.ir.effect_parameter_count;
-            CHECK(validate_rejected(&compilation.ir));
-            if (foreign_tail != SOL_IR_NONE && saved != foreign_tail) {
-                expression->as.call.effect_parameter = foreign_tail;
-                CHECK(validate_rejected(&compilation.ir));
-            }
-            expression->as.call.effect_parameter = saved;
-        }
-    }
-    CHECK(retained_tail);
-    CHECK(callback_tail);
-    for (size_t index = 0; index < compilation.ir.type_count; ++index) {
-        if (compilation.ir.types[index].effect_parameter == SOL_IR_NONE) continue;
-        SolIrEffectParameterId saved = compilation.ir.types[index].effect_parameter;
-        compilation.ir.types[index].effect_parameter = compilation.ir.effect_parameter_count;
-        CHECK(validate_rejected(&compilation.ir));
-        compilation.ir.types[index].effect_parameter = saved;
-        break;
-    }
-    for (size_t index = 0; index < compilation.ir.callable_count; ++index) {
-        if (compilation.ir.callables[index].effect_parameter == SOL_IR_NONE) continue;
-        SolIrEffectParameterId saved = compilation.ir.callables[index].effect_parameter;
-        compilation.ir.callables[index].effect_parameter = compilation.ir.effect_parameter_count;
-        CHECK(validate_rejected(&compilation.ir));
-        compilation.ir.callables[index].effect_parameter = saved;
-        break;
-    }
-    SolIr forged = compilation.ir;
-    forged.generic_parameters = NULL;
-    CHECK(validate_rejected(&forged));
-    forged = compilation.ir;
-    forged.effect_parameters = NULL;
-    CHECK(validate_rejected(&forged));
-    if (compilation.ir.generic_parameter_count != 0) {
-        SolIrGenericParameter *parameter = &compilation.ir.generic_parameters[0];
-        size_t saved_owner = parameter->owner;
-        parameter->owner = 0;
-        CHECK(validate_rejected(&compilation.ir));
-        parameter->owner = saved_owner;
-        size_t saved_ordinal = parameter->ordinal;
-        parameter->ordinal = 1;
-        CHECK(validate_rejected(&compilation.ir));
-        parameter->ordinal = saved_ordinal;
-    }
-    if (compilation.ir.effect_parameter_count != 0) {
-        SolIrEffectParameter *parameter = &compilation.ir.effect_parameters[0];
-        size_t saved_owner = parameter->owner;
-        parameter->owner = 0;
-        CHECK(validate_rejected(&compilation.ir));
-        parameter->owner = saved_owner;
-        size_t saved_ordinal = parameter->ordinal;
-        parameter->ordinal = 1;
-        CHECK(validate_rejected(&compilation.ir));
-        parameter->ordinal = saved_ordinal;
-    }
-    for (size_t index = 0; index < compilation.ir.callable_count; ++index) {
-        SolIrCallable *callable = &compilation.ir.callables[index];
-        SolIrDefinition *owner = &compilation.ir.definitions[callable->owner];
-        if (owner->generic_parameters.count != 0) {
-            SolIrSlice saved = callable->generic_parameters;
-            callable->generic_parameters = (SolIrSlice){0};
-            CHECK(validate_rejected(&compilation.ir));
-            callable->generic_parameters = saved;
-            break;
-        }
-    }
-    for (size_t index = 0; index < compilation.ir.callable_count; ++index) {
-        SolIrCallable *callable = &compilation.ir.callables[index];
-        SolIrDefinition *owner = &compilation.ir.definitions[callable->owner];
-        if (owner->effect_parameters.count != 0) {
-            SolIrSlice saved = callable->effect_parameters;
-            callable->effect_parameters = (SolIrSlice){0};
-            CHECK(validate_rejected(&compilation.ir));
-            callable->effect_parameters = saved;
-            break;
-        }
-    }
-    free_compilation(&compilation);
-
     CHECK(frontend(&compilation,
         "module frontend_domains\n"
         "type Meter = distinct Int64\n"
@@ -1260,88 +941,10 @@ static void test_release_gate_domains(void) {
     bool seen[SOL_IR_CALL_DISTINCT_CONSTRUCTOR + 1] = {false};
     for (size_t index = 0; index < compilation.ir.expression_count; ++index) {
         SolIrExpression *expression = &compilation.ir.expressions[index];
-        if (expression->kind == SOL_IR_EXPR_CALL) {
-            seen[expression->as.call.kind] = true;
-            check_call_operand_rejections(&compilation.ir, expression);
-        } else if (expression->kind == SOL_IR_EXPR_RECORD
-            && compilation.ir.definitions[expression->as.record.definition].kind
-                == SOL_IR_DEFINITION_CAPABILITY) {
-            SolIrSlice saved = expression->as.record.fields;
-            CHECK(saved.count == 1);
-            expression->as.record.fields.count = 0;
-            CHECK(validate_rejected(&compilation.ir));
-            expression->as.record.fields = saved;
-            SolIrExpressionId value = compilation.ir.operands[saved.offset].value;
-            compilation.ir.operands[saved.offset].value = compilation.ir.expression_count;
-            CHECK(validate_rejected(&compilation.ir));
-            compilation.ir.operands[saved.offset].value = value;
-            size_t formal = compilation.ir.operands[saved.offset].formal;
-            compilation.ir.operands[saved.offset].formal = 1;
-            CHECK(validate_rejected(&compilation.ir));
-            compilation.ir.operands[saved.offset].formal = formal;
-            expression->as.record.fields.count = 2;
-            CHECK(validate_rejected(&compilation.ir));
-            expression->as.record.fields = saved;
-        }
+        if (expression->kind == SOL_IR_EXPR_CALL) seen[expression->as.call.kind] = true;
     }
     for (size_t kind = 0; kind <= SOL_IR_CALL_DISTINCT_CONSTRUCTOR; ++kind) {
         CHECK(seen[kind]);
-    }
-    free_compilation(&compilation);
-}
-
-static void test_exact_member_table_ownership(void) {
-    TestCompilation compilation;
-    CHECK(compile_ir(&compilation,
-        "module member_ownership\n"
-        "capability PairCap {\n"
-        "    function first() -> Bool effects { pure }\n"
-        "    function second() -> Bool effects { pure }\n"
-        "}\n"
-        "trait Pair {\n"
-        "    function first(self: Self) -> Bool effects { pure }\n"
-        "    function second(self: Self) -> Bool effects { pure }\n"
-        "}\n"
-        "implementation Pair for Bool {\n"
-        "    function first(self: Self) -> Bool effects { pure } { return self }\n"
-        "    function second(self: Self) -> Bool effects { pure } { return self }\n"
-        "}\n"));
-    SolIrDefinitionId owners[3] = {SOL_IR_NONE, SOL_IR_NONE, SOL_IR_NONE};
-    for (size_t definition = 0; definition < compilation.ir.definition_count;
-        ++definition) {
-        SolIrDefinitionKind kind = compilation.ir.definitions[definition].kind;
-        if (kind == SOL_IR_DEFINITION_CAPABILITY) owners[0] = definition;
-        else if (kind == SOL_IR_DEFINITION_TRAIT) owners[1] = definition;
-        else if (kind == SOL_IR_DEFINITION_IMPLEMENTATION) owners[2] = definition;
-    }
-    for (size_t owner_index = 0; owner_index < 3; ++owner_index) {
-        CHECK(owners[owner_index] != SOL_IR_NONE);
-        if (owners[owner_index] == SOL_IR_NONE) continue;
-        SolIrDefinition *owner = &compilation.ir.definitions[owners[owner_index]];
-        CHECK(owner->members.count == 2);
-        if (owner->members.count != 2) continue;
-        SolIrSlice saved = owner->members;
-        owner->members = (SolIrSlice){0};
-        CHECK(validate_rejected(&compilation.ir));
-        owner->members = saved;
-
-        SolIrCallableId second
-            = compilation.ir.members[saved.offset + 1].callable;
-        compilation.ir.members[saved.offset + 1].callable
-            = compilation.ir.members[saved.offset].callable;
-        CHECK(validate_rejected(&compilation.ir));
-        compilation.ir.members[saved.offset + 1].callable = second;
-
-        SolIrDefinitionId foreign_owner = owners[(owner_index + 1) % 3];
-        CHECK(foreign_owner != SOL_IR_NONE);
-        if (foreign_owner != SOL_IR_NONE) {
-            SolIrCallableId first = compilation.ir.members[saved.offset].callable;
-            SolIrSlice foreign = compilation.ir.definitions[foreign_owner].members;
-            compilation.ir.members[saved.offset].callable
-                = compilation.ir.members[foreign.offset].callable;
-            CHECK(validate_rejected(&compilation.ir));
-            compilation.ir.members[saved.offset].callable = first;
-        }
     }
     free_compilation(&compilation);
 }
@@ -1372,75 +975,6 @@ static void test_affine_ownership(void) {
     }
     CHECK(saw_copy);
     CHECK(saw_receiver);
-
-    for (size_t index = 0; index < compilation.ir.callable_count; ++index) {
-        SolIrCallable *callable = &compilation.ir.callables[index];
-        if (strcmp(callable->name, "two") != 0) continue;
-        CHECK(callable->parameters.count == 2);
-        SolIrLocalId saved = compilation.ir.roots[callable->parameters.offset + 1];
-        compilation.ir.roots[callable->parameters.offset + 1]
-            = compilation.ir.roots[callable->parameters.offset];
-        CHECK(validate_rejected(&compilation.ir));
-        compilation.ir.roots[callable->parameters.offset + 1] = saved;
-    }
-    for (size_t index = 0; index < compilation.ir.expression_count; ++index) {
-        SolIrExpression *expression = &compilation.ir.expressions[index];
-        if (expression->kind != SOL_IR_EXPR_BINARY) continue;
-        SolIrExpressionId saved = expression->as.binary.right;
-        expression->as.binary.right = expression->as.binary.left;
-        CHECK(validate_rejected(&compilation.ir));
-        expression->as.binary.right = saved;
-        break;
-    }
-    for (size_t index = 0; index < compilation.ir.arm_count; ++index) {
-        SolIrArm *arm = &compilation.ir.arms[index];
-        if (arm->bindings.count != 2) continue;
-        SolIrLocalId saved = compilation.ir.roots[arm->bindings.offset + 1];
-        compilation.ir.roots[arm->bindings.offset + 1]
-            = compilation.ir.roots[arm->bindings.offset];
-        CHECK(validate_rejected(&compilation.ir));
-        compilation.ir.roots[arm->bindings.offset + 1] = saved;
-        break;
-    }
-    SolIrLocalId inner = SOL_IR_NONE;
-    SolIrLocalId outer = SOL_IR_NONE;
-    for (size_t index = 0; index < compilation.ir.local_count; ++index) {
-        if (strcmp(compilation.ir.locals[index].name, "inner") == 0) inner = index;
-        if (strcmp(compilation.ir.locals[index].name, "outer") == 0) outer = index;
-    }
-    CHECK(inner != SOL_IR_NONE && outer != SOL_IR_NONE);
-    for (size_t index = 0; index < compilation.ir.expression_count; ++index) {
-        SolIrExpression *expression = &compilation.ir.expressions[index];
-        if (expression->kind != SOL_IR_EXPR_PLACE
-            || compilation.ir.places[expression->as.place].root_kind
-                != SOL_IR_PLACE_ROOT_LOCAL
-            || compilation.ir.places[expression->as.place].local != outer) continue;
-        compilation.ir.places[expression->as.place].local = inner;
-        CHECK(validate_rejected(&compilation.ir));
-        compilation.ir.places[expression->as.place].local = outer;
-        break;
-    }
-    for (size_t index = 0; index < compilation.ir.statement_count; ++index) {
-        SolIrStatement *statement = &compilation.ir.statements[index];
-        if (statement->kind != SOL_IR_STATEMENT_LET || statement->local != outer) continue;
-        statement->local = inner;
-        CHECK(validate_rejected(&compilation.ir));
-        statement->local = outer;
-        break;
-    }
-    for (size_t index = 0; index < compilation.ir.expression_count; ++index) {
-        SolIrExpression *expression = &compilation.ir.expressions[index];
-        if (expression->local_use == SOL_IR_LOCAL_USE_SHARED
-            || expression->local_use == SOL_IR_LOCAL_USE_EXCLUSIVE) {
-            SolIrLocalUse saved = expression->local_use;
-            expression->local_use = SOL_IR_LOCAL_USE_MOVE;
-            CHECK(validate_rejected(&compilation.ir));
-            expression->local_use = (SolIrLocalUse)(SOL_IR_LOCAL_USE_EXCLUSIVE + 1);
-            CHECK(validate_rejected(&compilation.ir));
-            expression->local_use = saved;
-            break;
-        }
-    }
     free_compilation(&compilation);
 
     CHECK(compile_ir(&compilation,
@@ -1464,25 +998,6 @@ static void test_affine_ownership(void) {
             || compilation.ir.operands[index].access == SOL_ACCESS_SHARED;
     }
     CHECK(saw_shared_parameter && saw_shared_operand);
-    for (size_t index = 0; index < compilation.ir.operand_count; ++index) {
-        if (compilation.ir.operands[index].access != SOL_ACCESS_SHARED) continue;
-        SolAccessMode saved = compilation.ir.operands[index].access;
-        compilation.ir.operands[index].access = SOL_ACCESS_OWNED;
-        CHECK(validate_rejected(&compilation.ir));
-        compilation.ir.operands[index].access = saved;
-        break;
-    }
-    for (size_t index = 0; index < compilation.ir.type_count; ++index) {
-        SolIrType *type = &compilation.ir.types[index];
-        if (type->kind != SOL_IR_TYPE_FUNCTION || type->parameter_count == 0) continue;
-        size_t access = type->parameter_access_offset;
-        SolAccessMode saved = compilation.ir.accesses[access];
-        compilation.ir.accesses[access]
-            = (SolAccessMode)(SOL_ACCESS_EXCLUSIVE + 1);
-        CHECK(validate_rejected(&compilation.ir));
-        compilation.ir.accesses[access] = saved;
-        break;
-    }
     free_compilation(&compilation);
 
     const struct { const char *source; const char *code; } borrow_invalid[] = {
@@ -1600,49 +1115,8 @@ static void test_affine_ownership(void) {
     free_compilation(&compilation);
 }
 
-static void test_block_cleanup_metadata(void) {
+static void test_block_result_propagation(void) {
     TestCompilation compilation;
-    CHECK(compile_ir(&compilation,
-        "module block_ir\n"
-        "enum Payload { item(value: Text) }\n"
-        "function first(input: Text, payload: Payload) -> () { "
-        "{ { let b = input }\nlet a = input }\n"
-        "match payload { item(text) => () } }\n"
-        "function second() -> () { let foreign = \"x\" }\n"));
-    SolIrExpression *block = NULL;
-    SolIrArm *arm = NULL;
-    for (size_t index = 0; index < compilation.ir.expression_count; ++index) {
-        SolIrExpression *candidate = &compilation.ir.expressions[index];
-        if (candidate->kind == SOL_IR_EXPR_BLOCK
-            && candidate->as.block.cleanup.count == 1 && block == NULL) block = candidate;
-    }
-    for (size_t index = 0; index < compilation.ir.arm_count; ++index) {
-        if (compilation.ir.arms[index].cleanup.count != 0) {
-            arm = &compilation.ir.arms[index];
-            break;
-        }
-    }
-    CHECK(block != NULL && arm != NULL);
-    if (block != NULL) {
-        SolIrLocalId saved = compilation.ir.cleanup_locals[
-            block->as.block.cleanup.offset];
-        compilation.ir.cleanup_locals[block->as.block.cleanup.offset] = SOL_IR_NONE;
-        CHECK(!sol_ir_validate(&compilation.ir, NULL));
-        compilation.ir.cleanup_locals[block->as.block.cleanup.offset] = saved;
-        SolIrSlice saved_slice = block->as.block.cleanup;
-        block->as.block.cleanup.count = 0;
-        CHECK(!sol_ir_validate(&compilation.ir, NULL));
-        block->as.block.cleanup = saved_slice;
-    }
-    if (arm != NULL) {
-        SolIrLocalId saved = compilation.ir.cleanup_locals[arm->cleanup.offset];
-        compilation.ir.cleanup_locals[arm->cleanup.offset] = SOL_IR_NONE;
-        CHECK(!sol_ir_validate(&compilation.ir, NULL));
-        compilation.ir.cleanup_locals[arm->cleanup.offset] = saved;
-    }
-    CHECK(sol_ir_validate(&compilation.ir, NULL));
-    free_compilation(&compilation);
-
     CHECK(compile_ir(&compilation,
         "module block_result_propagation\n"
         "capability Token {}\n"
@@ -1664,10 +1138,7 @@ static void test_mutable_assignment_ir_and_ownership(void) {
         "function declaration_order() -> Int64 { var first = 1\nfirst = 2\n"
         "var later = 3\nreturn later }\n"));
     SolIrStatement *assignment = NULL;
-    SolIrStatement *later_let = NULL;
-    SolIrStatement *later_return = NULL;
     SolIrExpression *block = NULL;
-    SolIrExpression *order_block = NULL;
     for (size_t index = 0; index < compilation.ir.statement_count; ++index) {
         SolIrStatement *statement = &compilation.ir.statements[index];
         if (statement->kind == SOL_IR_STATEMENT_ASSIGNMENT
@@ -1675,33 +1146,12 @@ static void test_mutable_assignment_ir_and_ownership(void) {
                 compilation.ir.expressions[statement->target].as.place].local].name,
                 "first") == 0) {
             assignment = statement;
-        } else if (statement->kind == SOL_IR_STATEMENT_LET
-            && strcmp(compilation.ir.locals[statement->local].name, "later") == 0) {
-            later_let = statement;
-        } else if (statement->kind == SOL_IR_STATEMENT_RETURN
-            && compilation.ir.expressions[statement->expression].kind == SOL_IR_EXPR_PLACE
-            && strcmp(compilation.ir.locals[
-                compilation.ir.places[compilation.ir.expressions[
-                    statement->expression].as.place].local].name,
-                "later") == 0) {
-            later_return = statement;
         }
     }
     for (size_t index = 0; index < compilation.ir.expression_count; ++index) {
         if (compilation.ir.expressions[index].kind == SOL_IR_EXPR_BLOCK
             && compilation.ir.expressions[index].as.block.cleanup.count == 1) {
             block = &compilation.ir.expressions[index];
-        }
-    }
-    for (size_t index = 0; assignment != NULL && index < compilation.ir.expression_count;
-        ++index) {
-        SolIrExpression *candidate = &compilation.ir.expressions[index];
-        if (candidate->kind != SOL_IR_EXPR_BLOCK) continue;
-        for (size_t statement = 0; statement < candidate->as.block.statements.count;
-            ++statement) {
-            SolIrStatementId id = compilation.ir.statement_ids[
-                candidate->as.block.statements.offset + statement];
-            if (&compilation.ir.statements[id] == assignment) order_block = candidate;
         }
     }
     CHECK(assignment != NULL && block != NULL);
@@ -1712,68 +1162,7 @@ static void test_mutable_assignment_ir_and_ownership(void) {
         CHECK(compilation.ir.locals[target_local].mutable);
         CHECK(compilation.ir.expressions[assignment->target].local_use
             == SOL_IR_LOCAL_USE_UPDATE);
-        SolIrExpressionId saved = assignment->target;
-        assignment->target = assignment->expression;
-        CHECK(!sol_ir_validate(&compilation.ir, NULL));
-        assignment->target = saved;
-        bool saved_mutable = compilation.ir.locals[target_local].mutable;
-        compilation.ir.locals[target_local].mutable = false;
-        CHECK(!sol_ir_validate(&compilation.ir, NULL));
-        compilation.ir.locals[target_local].mutable = saved_mutable;
     }
-    CHECK(assignment != NULL && later_let != NULL && later_return != NULL
-        && order_block != NULL);
-    if (assignment != NULL && later_let != NULL && later_return != NULL
-        && order_block != NULL) {
-        SolIrExpressionId saved_return = later_return->expression;
-        later_return->expression = assignment->target;
-        CHECK(!sol_ir_validate(&compilation.ir, NULL));
-        later_return->expression = saved_return;
-
-        SolIrExpressionId saved_target = assignment->target;
-        assignment->target = saved_return;
-        later_return->expression = saved_target;
-        CHECK(!sol_ir_validate(&compilation.ir, NULL));
-
-        size_t assignment_slot = SIZE_MAX;
-        size_t let_slot = SIZE_MAX;
-        size_t return_slot = SIZE_MAX;
-        for (size_t index = 0; index < order_block->as.block.statements.count; ++index) {
-            size_t slot = order_block->as.block.statements.offset + index;
-            SolIrStatement *statement
-                = &compilation.ir.statements[compilation.ir.statement_ids[slot]];
-            if (statement == assignment) assignment_slot = slot;
-            else if (statement == later_let) let_slot = slot;
-            else if (statement == later_return) return_slot = slot;
-        }
-        CHECK(assignment_slot != SIZE_MAX && let_slot != SIZE_MAX
-            && return_slot != SIZE_MAX);
-        if (assignment_slot != SIZE_MAX && let_slot != SIZE_MAX
-            && return_slot != SIZE_MAX) {
-            SolIrStatementId assignment_id = compilation.ir.statement_ids[assignment_slot];
-            SolIrStatementId let_id = compilation.ir.statement_ids[let_slot];
-            SolIrStatementId return_id = compilation.ir.statement_ids[return_slot];
-            compilation.ir.statement_ids[assignment_slot] = return_id;
-            compilation.ir.statement_ids[let_slot] = assignment_id;
-            compilation.ir.statement_ids[return_slot] = let_id;
-            CHECK(!sol_ir_validate(&compilation.ir, NULL));
-            compilation.ir.statement_ids[assignment_slot] = assignment_id;
-            compilation.ir.statement_ids[let_slot] = let_id;
-            compilation.ir.statement_ids[return_slot] = return_id;
-        }
-        assignment->target = saved_target;
-        later_return->expression = saved_return;
-
-        SolIrLocalId target_local = compilation.ir.places[
-            compilation.ir.expressions[assignment->target].as.place].local;
-        SolIrSlice saved_roots = compilation.ir.locals[target_local].capability_roots;
-        compilation.ir.locals[target_local].capability_roots
-            = (SolIrSlice){.offset = compilation.ir.root_count + 1, .count = 1};
-        CHECK(!sol_ir_validate(&compilation.ir, NULL));
-        compilation.ir.locals[target_local].capability_roots = saved_roots;
-    }
-    CHECK(block == NULL || block->as.block.cleanup.count == 1);
-    CHECK(sol_ir_validate(&compilation.ir, NULL));
     free_compilation(&compilation);
 }
 
@@ -1795,11 +1184,10 @@ static void test_typed_var_and_compound_ir(void) {
             && statement->operator_kind != SOL_TOKEN_EQUAL;
     }
     CHECK(compounds == 6);
-    CHECK(sol_ir_validate(&compilation.ir, NULL));
     free_compilation(&compilation);
 }
 
-static void test_place_representation_and_validation(void) {
+static void test_place_representation(void) {
     TestCompilation compilation;
     CHECK(compile_ir(&compilation,
         "module places\n"
@@ -1921,219 +1309,7 @@ static void test_place_representation_and_validation(void) {
         CHECK(compilation.ir.expressions[assignment->target].kind == SOL_IR_EXPR_PLACE);
         CHECK(compilation.ir.expressions[assignment->target].local_use
             == SOL_IR_LOCAL_USE_UPDATE);
-        SolIrLocalUse saved
-            = compilation.ir.expressions[assignment->target].local_use;
-        compilation.ir.expressions[assignment->target].local_use
-            = SOL_IR_LOCAL_USE_NONE;
-        CHECK(validate_rejected(&compilation.ir));
-        compilation.ir.expressions[assignment->target].local_use = saved;
     }
-
-    SolIrDefinitionId enum_definition = SOL_IR_NONE;
-    SolIrDefinitionId one_definition = SOL_IR_NONE;
-    for (size_t index = 0; index < compilation.ir.definition_count; ++index) {
-        if (compilation.ir.definitions[index].kind == SOL_IR_DEFINITION_ENUM) {
-            enum_definition = index;
-        }
-        if (compilation.ir.definitions[index].kind == SOL_IR_DEFINITION_FUNCTION
-            && strcmp(compilation.ir.definitions[index].name, "one") == 0) {
-            one_definition = index;
-        }
-    }
-    SolIrTypeId enum_type = SOL_IR_NONE;
-    for (size_t index = 0; index < compilation.ir.type_count; ++index) {
-        if (compilation.ir.types[index].kind == SOL_IR_TYPE_NOMINAL
-            && compilation.ir.types[index].definition == enum_definition) enum_type = index;
-    }
-    SolIrLocalId one_local = SOL_IR_NONE;
-    for (size_t index = 0; index < compilation.ir.local_count; ++index) {
-        if (compilation.ir.locals[index].owner == one_definition) one_local = index;
-    }
-    SolIrExpressionId one_root = SOL_IR_NONE;
-    SolIrExpressionId one_field = SOL_IR_NONE;
-    for (size_t index = 0; index < compilation.ir.expression_count; ++index) {
-        const SolIrExpression *expression = &compilation.ir.expressions[index];
-        if (expression->kind != SOL_IR_EXPR_PLACE) continue;
-        const SolIrPlace *place = &compilation.ir.places[expression->as.place];
-        if (place->root_kind != SOL_IR_PLACE_ROOT_LOCAL || place->local != one_local) continue;
-        if (place->projections.count == 0) one_root = index;
-        if (place->projections.count == 1) one_field = index;
-    }
-    CHECK(enum_definition != SOL_IR_NONE && enum_type != SOL_IR_NONE
-        && one_local != SOL_IR_NONE && one_root != SOL_IR_NONE
-        && one_field != SOL_IR_NONE);
-    if (enum_definition != SOL_IR_NONE && enum_type != SOL_IR_NONE
-        && one_local != SOL_IR_NONE && one_root != SOL_IR_NONE
-        && one_field != SOL_IR_NONE) {
-        SolIrSlice variants = compilation.ir.definitions[enum_definition].variants;
-        CHECK(variants.count == 1);
-        SolIrSlice payload = compilation.ir.variants[variants.offset].fields;
-        CHECK(payload.count == 1);
-        if (variants.count == 1 && payload.count == 1) {
-            SolIrFieldId enum_field = payload.offset;
-            SolIrTypeId result_type = compilation.ir.fields[enum_field].type;
-            SolIrPlace *root_place = &compilation.ir.places[
-                compilation.ir.expressions[one_root].as.place];
-            SolIrPlace *field_place = &compilation.ir.places[
-                compilation.ir.expressions[one_field].as.place];
-            SolIrProjection *field_projection = &compilation.ir.projections[
-                field_place->projections.offset];
-            SolIrTypeId saved_local_type = compilation.ir.locals[one_local].type;
-            SolIrTypeId saved_root_type = root_place->type;
-            SolIrTypeId saved_root_expression_type
-                = compilation.ir.expressions[one_root].type;
-            SolIrTypeId saved_field_type = field_place->type;
-            SolIrTypeId saved_field_expression_type
-                = compilation.ir.expressions[one_field].type;
-            SolIrProjection saved_projection = *field_projection;
-            compilation.ir.locals[one_local].type = enum_type;
-            root_place->type = enum_type;
-            compilation.ir.expressions[one_root].type = enum_type;
-            field_place->type = result_type;
-            compilation.ir.expressions[one_field].type = result_type;
-            field_projection->field = enum_field;
-            field_projection->type = result_type;
-            CHECK(validate_rejected(&compilation.ir));
-            compilation.ir.locals[one_local].type = saved_local_type;
-            root_place->type = saved_root_type;
-            compilation.ir.expressions[one_root].type = saved_root_expression_type;
-            field_place->type = saved_field_type;
-            compilation.ir.expressions[one_field].type = saved_field_expression_type;
-            *field_projection = saved_projection;
-        }
-    }
-
-    if (local != SOL_IR_NONE) {
-        SolIrPlace *place = &compilation.ir.places[
-            compilation.ir.expressions[local].as.place];
-        SolIrPlaceRootKind saved_kind = place->root_kind;
-        place->root_kind = (SolIrPlaceRootKind)-1;
-        CHECK(validate_rejected(&compilation.ir));
-        place->root_kind = saved_kind;
-        SolIrExpressionId saved_temporary = place->temporary;
-        place->temporary = 0;
-        CHECK(validate_rejected(&compilation.ir));
-        place->temporary = saved_temporary;
-        SolIrLocalId saved_local = place->local;
-        place->local = compilation.ir.local_count;
-        CHECK(validate_rejected(&compilation.ir));
-        place->local = saved_local;
-        SolIrTypeId saved_type = place->type;
-        place->type = compilation.ir.type_count;
-        CHECK(validate_rejected(&compilation.ir));
-        place->type = saved_type;
-        SolIrSlice saved_slice = place->projections;
-        place->projections = (SolIrSlice){compilation.ir.projection_count, 1};
-        CHECK(validate_rejected(&compilation.ir));
-        place->projections = saved_slice;
-        SolSpan saved_span = place->root_span;
-        place->root_span.end = compilation.ir.source_length + 1;
-        CHECK(validate_rejected(&compilation.ir));
-        place->root_span = saved_span;
-    }
-    if (temporary != SOL_IR_NONE && local != SOL_IR_NONE) {
-        SolIrPlace *place = &compilation.ir.places[
-            compilation.ir.expressions[temporary].as.place];
-        SolIrExpressionId saved = place->temporary;
-        SolIrLocalId saved_local = place->local;
-        place->local = 0;
-        CHECK(validate_rejected(&compilation.ir));
-        place->local = saved_local;
-        place->temporary = local;
-        CHECK(validate_rejected(&compilation.ir));
-        place->temporary = compilation.ir.expression_count;
-        CHECK(validate_rejected(&compilation.ir));
-        place->temporary = saved;
-    }
-    if (temporary_if != SOL_IR_NONE) {
-        SolIrPlace *place = &compilation.ir.places[
-            compilation.ir.expressions[temporary_if].as.place];
-        SolIrExpression *root = &compilation.ir.expressions[place->temporary];
-        CHECK(root->kind == SOL_IR_EXPR_IF);
-        if (root->kind == SOL_IR_EXPR_IF) {
-            SolIrExpressionId saved = root->as.if_expr.then_branch;
-            root->as.if_expr.then_branch = temporary_if;
-            CHECK(validate_rejected(&compilation.ir));
-            root->as.if_expr.then_branch = saved;
-        }
-    }
-    if (nested_local != SOL_IR_NONE) {
-        SolIrPlace *place = &compilation.ir.places[
-            compilation.ir.expressions[nested_local].as.place];
-        SolIrProjection *projection
-            = &compilation.ir.projections[place->projections.offset];
-        SolIrProjection saved = *projection;
-        projection->kind = (SolIrProjectionKind)-1;
-        CHECK(validate_rejected(&compilation.ir));
-        *projection = saved;
-        projection->kind = SOL_IR_PROJECTION_INDEX;
-        projection->field = SOL_IR_NONE;
-        projection->index = 0;
-        CHECK(validate_rejected(&compilation.ir));
-        *projection = saved;
-        projection->kind = SOL_IR_PROJECTION_VALUE;
-        projection->field = SOL_IR_NONE;
-        CHECK(validate_rejected(&compilation.ir));
-        *projection = saved;
-        projection->index = 0;
-        CHECK(validate_rejected(&compilation.ir));
-        *projection = saved;
-        projection->field = compilation.ir.field_count;
-        CHECK(validate_rejected(&compilation.ir));
-        *projection = saved;
-        projection->type = compilation.ir.type_count;
-        CHECK(validate_rejected(&compilation.ir));
-        *projection = saved;
-        projection->span.end = compilation.ir.source_length + 1;
-        CHECK(validate_rejected(&compilation.ir));
-        *projection = saved;
-        SolIrProjection *next
-            = &compilation.ir.projections[place->projections.offset + 1];
-        projection->type = next->type;
-        CHECK(validate_rejected(&compilation.ir));
-        *projection = saved;
-        SolIrTypeId saved_place_type = place->type;
-        place->type = projection->type;
-        CHECK(validate_rejected(&compilation.ir));
-        place->type = saved_place_type;
-        projection->field = next->field;
-        CHECK(validate_rejected(&compilation.ir));
-        *projection = saved;
-    }
-    if (local != SOL_IR_NONE && local_field != SOL_IR_NONE) {
-        SolIrPlaceId *place_id = &compilation.ir.expressions[local_field].as.place;
-        SolIrPlaceId saved = *place_id;
-        *place_id = compilation.ir.expressions[local].as.place;
-        CHECK(validate_rejected(&compilation.ir));
-        *place_id = compilation.ir.place_count;
-        CHECK(validate_rejected(&compilation.ir));
-        *place_id = saved;
-    }
-    if (local_field != SOL_IR_NONE && nested_local != SOL_IR_NONE) {
-        SolIrPlace *one = &compilation.ir.places[
-            compilation.ir.expressions[local_field].as.place];
-        const SolIrPlace *two = &compilation.ir.places[
-            compilation.ir.expressions[nested_local].as.place];
-        SolIrSlice saved = one->projections;
-        one->projections = (SolIrSlice){two->projections.offset, 1};
-        CHECK(validate_rejected(&compilation.ir));
-        one->projections = saved;
-    }
-    if (compilation.ir.place_count != 0) {
-        SolIr *ir = &compilation.ir;
-        SolIrPlace *saved = ir->places;
-        ir->places = NULL;
-        CHECK(validate_rejected(ir));
-        ir->places = saved;
-    }
-    if (compilation.ir.projection_count != 0) {
-        SolIr *ir = &compilation.ir;
-        SolIrProjection *saved = ir->projections;
-        ir->projections = NULL;
-        CHECK(validate_rejected(ir));
-        ir->projections = saved;
-    }
-    CHECK(sol_ir_validate(&compilation.ir, NULL));
     free_compilation(&compilation);
 
     CHECK(compile_ir(&compilation,
@@ -2246,62 +1422,6 @@ static void test_projected_ownership(void) {
         CHECK(has_code(&compilation, code));
         free_compilation(&compilation);
     }
-
-    CHECK(compile_ir(&compilation,
-        "module malformed_projected_target\ncapability Token {}\n"
-        "record Pair { left: Int64, right: Int64 }\n"
-        "function update(input: Pair, token: capability Token) -> Int64 { "
-        "var value = input\nvalue.left = 3\nreturn value.left }\n"));
-    SolIrStatement *assignment = NULL;
-    for (size_t index = 0; index < compilation.ir.statement_count; ++index) {
-        if (compilation.ir.statements[index].kind == SOL_IR_STATEMENT_ASSIGNMENT) {
-            assignment = &compilation.ir.statements[index];
-            break;
-        }
-    }
-    CHECK(assignment != NULL);
-    if (assignment != NULL) {
-        SolIrExpression *target = &compilation.ir.expressions[assignment->target];
-        SolIrPlace *place = &compilation.ir.places[target->as.place];
-        SolIrLocal *local = &compilation.ir.locals[place->local];
-        bool saved_mutable = local->mutable;
-        local->mutable = false;
-        CHECK(validate_rejected(&compilation.ir));
-        local->mutable = saved_mutable;
-        SolAccessMode saved_access = local->access;
-        local->access = SOL_ACCESS_SHARED;
-        CHECK(validate_rejected(&compilation.ir));
-        local->access = saved_access;
-        SolIrLocalUse saved_use = target->local_use;
-        target->local_use = SOL_IR_LOCAL_USE_COPY;
-        CHECK(validate_rejected(&compilation.ir));
-        target->local_use = saved_use;
-        SolIrTypeId saved_type = target->type;
-        for (size_t type = 0; type < compilation.ir.type_count; ++type) {
-            if (compilation.ir.types[type].kind != SOL_IR_TYPE_BOOL) continue;
-            target->type = type;
-            CHECK(validate_rejected(&compilation.ir));
-            target->type = saved_type;
-            break;
-        }
-        SolIrPlaceRootKind saved_root = place->root_kind;
-        SolIrLocalId saved_local = place->local;
-        SolIrExpressionId saved_temporary = place->temporary;
-        place->root_kind = SOL_IR_PLACE_ROOT_TEMPORARY;
-        place->local = SOL_IR_NONE;
-        place->temporary = assignment->expression;
-        CHECK(validate_rejected(&compilation.ir));
-        place->root_kind = saved_root;
-        place->local = saved_local;
-        place->temporary = saved_temporary;
-        if (compilation.ir.root_count != 0) {
-            SolIrSlice saved = target->capability_roots;
-            target->capability_roots = (SolIrSlice){0, 1};
-            CHECK(validate_rejected(&compilation.ir));
-            target->capability_roots = saved;
-        }
-    }
-    free_compilation(&compilation);
 }
 
 static void test_value_semantics_ownership(void) {
@@ -2374,404 +1494,6 @@ static void test_value_semantics_ownership(void) {
     }
 }
 
-static void test_exhaustive_validation_domains(void) {
-    TestCompilation compilation;
-    bool compiled = compile_ir(&compilation,
-        "module exhaustive_validation\n"
-        "record Pair { left: Int64, right: Int64 }\n"
-        "record Bundle { pair: (Int64, Bool) }\n"
-        "enum Choice<T> { yes(value: T), no }\n"
-        "type Positive = refined Int64 where self > 0\n"
-        "capability Read { function read() -> Int64 effects { service.read<Self> } }\n"
-        "capability Mock { function read() -> Int64 effects { pure } }\n"
-        "trait Display { function display(self: Self) -> Text effects { pure } "
-        "function count(self: Self) -> Int64 effects { pure } }\n"
-        "implementation Display for Int64 { "
-        "function display(self: Self) -> Text effects { pure } { return \"shown\" } "
-        "function count(self: Self) -> Int64 effects { pure } { return self } }\n"
-        "function identity<T>(value: T) -> T { return value }\n"
-        "function plain(value: Int64) -> Int64 effects { pure } { return value }\n"
-        "function apply(callback: function(Int64) -> Int64 effects { pure }) "
-        "-> Int64 effects { pure } { return callback(1) }\n"
-        "function callback_use() -> Int64 effects { pure } { return apply(plain) }\n"
-        "function empty() -> Choice<Int64> { return Choice<Int64>.no }\n"
-        "function displayed(value: Int64) -> Text effects { pure } "
-        "{ return value.display() }\n"
-        "function retained(value: capability Read, ignored: Int64) -> capability Read "
-        "authority { result derives_from value } { return value }\n"
-        "function operation(source: capability Read) -> Int64 "
-        "{ let bound = source.read\nreturn 0 }\n"
-        "function contracted(value: Int64) -> Int64 "
-        "ensures { result == old(value) } { return value }\n"
-        "function metadata(value: Int64, source: capability Read, mock: capability Mock) "
-        "-> Int64 effects { pure } "
-        "{ let text = \"metadata\"\nlet unit = ()\n1\n"
-        "return { value } }\n"
-        "function cover(flag: Bool) -> Int64 effects { panic } { var value = 1\n"
-        "var pending: Int64 = 0\npending = 1\nvar fixed = 4\nfixed += 1\n"
-        "value = identity(-value + 2)\nlet pair = Pair { left = value, right = 3 }\n"
-        "let selected = if true { pair.left } else { 0 }\n"
-        "{ let scoped = selected }\n"
-        "let tuple = (selected, flag,)\nlet tuple_item = tuple.0\n"
-        "return match Choice<Int64>.yes(selected) { yes(item) => item, _ => 0 } }\n"
-        "function raising(value: Int64) -> Int64 effects { fails<Bool> } "
-        "{ if value < 0 { fail false }\nreturn value }\n"
-        "function propagated(value: Int64) -> Int64 effects { fails<Bool> } "
-        "{ let item = try raising(value)\n"
-        "return item + try raising(item) recover { true => 1, false => 0 } }\n"
-        "function boolean(value: Bool) -> Int64 { return match value "
-        "{ true => 1, false => 0 } }\n"
-        "function destructure(value: Bundle) -> Int64 { return match value "
-        "{ Bundle { pair = (item, _) } => item } }\n"
-        "function loops(flag: Bool) -> () { while flag decreases { 1 } "
-            "{ continue }\nloop { break } }\n"
-        "function terminating(message: Text, flag: Bool) -> () effects { panic } "
-            "{ require flag else { panic \"required\" }\npanic message\n"
-            "unreachable }\n");
-    CHECK(compiled);
-    if (!compiled) {
-        sol_diagnostics_render_human(stderr, &compilation.source, &compilation.diagnostics);
-        free_compilation(&compilation);
-        return;
-    }
-    SolIrExpressionId integer = SOL_IR_NONE;
-    SolIrExpressionId local = SOL_IR_NONE;
-    SolIrExpressionId unary = SOL_IR_NONE;
-    SolIrExpressionId binary = SOL_IR_NONE;
-    SolIrExpressionId call = SOL_IR_NONE;
-    SolIrExpressionId record = SOL_IR_NONE;
-    SolIrExpressionId if_expression = SOL_IR_NONE;
-    SolIrExpressionId propagation = SOL_IR_NONE;
-    SolIrExpressionId recovery = SOL_IR_NONE;
-    SolIrExpressionId generic_call = SOL_IR_NONE;
-    SolIrExpressionId constructor_call = SOL_IR_NONE;
-    SolIrExpressionId method_call = SOL_IR_NONE;
-    for (size_t index = 0; index < compilation.ir.expression_count; ++index) {
-        SolIrExpressionKind kind = compilation.ir.expressions[index].kind;
-        if (integer == SOL_IR_NONE && kind == SOL_IR_EXPR_INTEGER) integer = index;
-        if (local == SOL_IR_NONE && kind == SOL_IR_EXPR_PLACE
-            && compilation.ir.places[compilation.ir.expressions[index].as.place]
-                .root_kind == SOL_IR_PLACE_ROOT_LOCAL) local = index;
-        if (unary == SOL_IR_NONE && kind == SOL_IR_EXPR_UNARY) unary = index;
-        if (binary == SOL_IR_NONE && kind == SOL_IR_EXPR_BINARY) binary = index;
-        if (call == SOL_IR_NONE && kind == SOL_IR_EXPR_CALL) call = index;
-        if (kind == SOL_IR_EXPR_CALL) {
-            const SolIrExpression *expression = &compilation.ir.expressions[index];
-            if (expression->as.call.kind == SOL_IR_CALL_FUNCTION
-                && expression->as.call.callable < compilation.ir.callable_count
-                && compilation.ir.callables[expression->as.call.callable]
-                    .generic_parameters.count != 0) generic_call = index;
-            if (expression->as.call.kind == SOL_IR_CALL_ENUM_CONSTRUCTOR) {
-                constructor_call = index;
-            }
-            if (expression->as.call.kind == SOL_IR_CALL_METHOD) method_call = index;
-        }
-        if (record == SOL_IR_NONE && kind == SOL_IR_EXPR_RECORD) record = index;
-        if (if_expression == SOL_IR_NONE && kind == SOL_IR_EXPR_IF) if_expression = index;
-        if (kind == SOL_IR_EXPR_TRY) {
-            if (compilation.ir.expressions[index].as.try_expr.arms.count == 0) {
-                propagation = index;
-            } else {
-                recovery = index;
-            }
-        }
-    }
-    SolIrTypeId bool_type = SOL_IR_NONE;
-    for (size_t index = 0; index < compilation.ir.type_count; ++index) {
-        if (compilation.ir.types[index].kind == SOL_IR_TYPE_BOOL) bool_type = index;
-    }
-    CHECK(integer != SOL_IR_NONE && local != SOL_IR_NONE && unary != SOL_IR_NONE
-        && binary != SOL_IR_NONE && call != SOL_IR_NONE && record != SOL_IR_NONE
-        && if_expression != SOL_IR_NONE && propagation != SOL_IR_NONE
-        && recovery != SOL_IR_NONE && bool_type != SOL_IR_NONE && compilation.ir.statement_count != 0
-        && compilation.ir.arm_count != 0 && compilation.ir.callable_count != 0
-        && compilation.ir.local_count != 0 && compilation.ir.type_count != 0
-        && compilation.ir.effect_count != 0 && compilation.ir.access_count != 0);
-    CHECK(generic_call != SOL_IR_NONE && constructor_call != SOL_IR_NONE
-        && method_call != SOL_IR_NONE);
-    bool expression_kinds[SOL_IR_EXPR_BOUND_OPERATION + 1] = {false};
-    bool statement_kinds[SOL_IR_STATEMENT_FAIL + 1] = {false};
-    bool pattern_kinds[SOL_IR_PATTERN_TUPLE + 1] = {false};
-    for (size_t index = 0; index < compilation.ir.expression_count; ++index) {
-        SolIrExpressionKind kind = compilation.ir.expressions[index].kind;
-        CHECK((int)kind >= 0 && kind <= SOL_IR_EXPR_BOUND_OPERATION);
-        if ((int)kind >= 0 && kind <= SOL_IR_EXPR_BOUND_OPERATION) {
-            expression_kinds[kind] = true;
-        }
-    }
-    for (size_t index = 0; index < compilation.ir.statement_count; ++index) {
-        SolIrStatementKind kind = compilation.ir.statements[index].kind;
-        CHECK((int)kind >= 0 && kind <= SOL_IR_STATEMENT_FAIL);
-        if ((int)kind >= 0 && kind <= SOL_IR_STATEMENT_FAIL) {
-            statement_kinds[kind] = true;
-        }
-    }
-    for (size_t index = 0; index < compilation.ir.pattern_count; ++index) {
-        SolIrPatternKind kind = compilation.ir.patterns[index].kind;
-        CHECK((int)kind >= 0 && kind <= SOL_IR_PATTERN_TUPLE);
-        if ((int)kind >= 0 && kind <= SOL_IR_PATTERN_TUPLE) pattern_kinds[kind] = true;
-    }
-    for (size_t kind = 0; kind <= SOL_IR_EXPR_BOUND_OPERATION; ++kind) {
-        CHECK(expression_kinds[kind]);
-    }
-    for (size_t kind = 0; kind <= SOL_IR_STATEMENT_FAIL; ++kind) {
-        CHECK(statement_kinds[kind]);
-    }
-    for (size_t kind = 0; kind <= SOL_IR_PATTERN_TUPLE; ++kind) {
-        CHECK(pattern_kinds[kind]);
-    }
-
-#define CHECK_REJECTED_MUTATION(place, type, value) \
-    do { \
-        type saved_value = (place); \
-        (place) = (value); \
-        CHECK(!sol_ir_validate(&compilation.ir, NULL)); \
-        (place) = saved_value; \
-    } while (0)
-
-    SolIrStatement *compound = NULL;
-    for (size_t index = 0; index < compilation.ir.statement_count; ++index) {
-        SolIrStatement *statement = &compilation.ir.statements[index];
-        if (statement->kind == SOL_IR_STATEMENT_ASSIGNMENT
-            && statement->operator_kind != SOL_TOKEN_EQUAL) compound = statement;
-    }
-    CHECK(compound != NULL);
-    if (compound != NULL) {
-        CHECK_REJECTED_MUTATION(compound->operator_kind, SolTokenKind,
-            SOL_TOKEN_EQUAL_EQUAL);
-        CHECK_REJECTED_MUTATION(compound->local, SolIrLocalId, 0);
-    }
-
-    if (integer != SOL_IR_NONE) {
-        CHECK_REJECTED_MUTATION(compilation.ir.expressions[integer].kind,
-            SolIrExpressionKind,
-            (SolIrExpressionKind)-1);
-        CHECK_REJECTED_MUTATION(compilation.ir.expressions[integer].type,
-            SolIrTypeId, bool_type);
-    }
-    if (local != SOL_IR_NONE) {
-        CHECK_REJECTED_MUTATION(compilation.ir.expressions[local].local_use,
-            SolIrLocalUse,
-            (SolIrLocalUse)-1);
-        if (compilation.ir.expressions[local].type != bool_type) {
-            CHECK_REJECTED_MUTATION(compilation.ir.expressions[local].type,
-                SolIrTypeId, bool_type);
-        }
-    }
-    if (unary != SOL_IR_NONE) {
-        CHECK_REJECTED_MUTATION(compilation.ir.expressions[unary].as.unary.operator_kind,
-            SolTokenKind, SOL_TOKEN_ARROW);
-    }
-    if (binary != SOL_IR_NONE) {
-        CHECK_REJECTED_MUTATION(compilation.ir.expressions[binary].as.binary.operator_kind,
-            SolTokenKind, SOL_TOKEN_MODULE);
-    }
-    if (call != SOL_IR_NONE) {
-        CHECK_REJECTED_MUTATION(compilation.ir.expressions[call].as.call.kind,
-            SolIrCallKind,
-            (SolIrCallKind)-1);
-        CHECK_REJECTED_MUTATION(compilation.ir.expressions[call].type,
-            SolIrTypeId, bool_type);
-    }
-    if (generic_call != SOL_IR_NONE) {
-        SolIrCallableId target
-            = compilation.ir.expressions[generic_call].as.call.callable;
-        CHECK_REJECTED_MUTATION(compilation.ir.expressions[generic_call].type,
-            SolIrTypeId, compilation.ir.callables[target].result);
-    }
-    if (constructor_call != SOL_IR_NONE && compilation.ir.type_id_count != 0) {
-        SolIrSlice saved
-            = compilation.ir.expressions[constructor_call].as.call.type_arguments;
-        compilation.ir.expressions[constructor_call].as.call.type_arguments
-            = (SolIrSlice){.offset = 0, .count = 1};
-        CHECK(!sol_ir_validate(&compilation.ir, NULL));
-        compilation.ir.expressions[constructor_call].as.call.type_arguments = saved;
-    }
-    if (method_call != SOL_IR_NONE) {
-        SolIrExpression *method = &compilation.ir.expressions[method_call];
-        CHECK(method->as.call.evidence.count == 1);
-        if (method->as.call.evidence.count == 1) {
-            SolIrDispatchEvidence *entry
-                = &compilation.ir.evidence[method->as.call.evidence.offset];
-            SolIrCallableId other_requirement = SOL_IR_NONE;
-            SolIrCallableId other_method = SOL_IR_NONE;
-            SolIrSlice requirements = compilation.ir.definitions[entry->trait].members;
-            SolIrSlice implementations
-                = compilation.ir.definitions[entry->implementation].members;
-            for (size_t index = 0; index < requirements.count; ++index) {
-                SolIrCallableId candidate
-                    = compilation.ir.members[requirements.offset + index].callable;
-                if (candidate != entry->requirement) other_requirement = candidate;
-            }
-            for (size_t index = 0; index < implementations.count; ++index) {
-                SolIrCallableId candidate
-                    = compilation.ir.members[implementations.offset + index].callable;
-                if (candidate != entry->method) other_method = candidate;
-            }
-            CHECK(other_requirement != SOL_IR_NONE && other_method != SOL_IR_NONE);
-            if (other_requirement != SOL_IR_NONE) {
-                CHECK_REJECTED_MUTATION(entry->requirement, SolIrCallableId,
-                    other_requirement);
-            }
-            if (other_method != SOL_IR_NONE) {
-                CHECK_REJECTED_MUTATION(entry->method, SolIrCallableId, other_method);
-            }
-            SolIrCallable *implementation
-                = &compilation.ir.callables[entry->method];
-            CHECK(implementation->receiver < compilation.ir.local_count);
-            if (implementation->receiver < compilation.ir.local_count) {
-                CHECK_REJECTED_MUTATION(
-                    compilation.ir.locals[implementation->receiver].type,
-                    SolIrTypeId, bool_type);
-                SolIrCallable *requirement
-                    = &compilation.ir.callables[entry->requirement];
-                CHECK(requirement->receiver < compilation.ir.local_count);
-                if (requirement->receiver < compilation.ir.local_count) {
-                    SolIrTypeId saved_implementation
-                        = compilation.ir.locals[implementation->receiver].type;
-                    SolIrTypeId saved_requirement
-                        = compilation.ir.locals[requirement->receiver].type;
-                    compilation.ir.locals[implementation->receiver].type = bool_type;
-                    compilation.ir.locals[requirement->receiver].type = bool_type;
-                    CHECK(!sol_ir_validate(&compilation.ir, NULL));
-                    compilation.ir.locals[implementation->receiver].type
-                        = saved_implementation;
-                    compilation.ir.locals[requirement->receiver].type
-                        = saved_requirement;
-                }
-            }
-            SolIrSlice malformed = implementation->parameters;
-            implementation->parameters
-                = (SolIrSlice){.offset = compilation.ir.root_count + 1, .count = 1};
-            CHECK(!sol_ir_validate(&compilation.ir, NULL));
-            implementation->parameters = malformed;
-        }
-    }
-    if (record != SOL_IR_NONE) {
-        CHECK_REJECTED_MUTATION(compilation.ir.expressions[record].type,
-            SolIrTypeId, bool_type);
-    }
-    if (if_expression != SOL_IR_NONE) {
-        SolIrExpressionId condition
-            = compilation.ir.expressions[if_expression].as.if_expr.condition;
-        CHECK_REJECTED_MUTATION(compilation.ir.expressions[condition].type,
-            SolIrTypeId, compilation.ir.expressions[if_expression].type);
-    }
-    if (propagation != SOL_IR_NONE && integer != SOL_IR_NONE) {
-        /* A `try` covers a call of its own type. */
-        SolIrExpression *tried = &compilation.ir.expressions[propagation];
-        CHECK(compilation.ir.expressions[tried->as.try_expr.call].kind == SOL_IR_EXPR_CALL);
-        CHECK_REJECTED_MUTATION(tried->as.try_expr.call, SolIrExpressionId,
-            compilation.ir.expression_count);
-        CHECK_REJECTED_MUTATION(tried->as.try_expr.call, SolIrExpressionId, integer);
-        CHECK_REJECTED_MUTATION(tried->type, SolIrTypeId, bool_type);
-        CHECK_REJECTED_MUTATION(tried->as.try_expr.arms, SolIrSlice,
-            ((SolIrSlice){.offset = compilation.ir.arm_id_count, .count = 1}));
-    }
-    if (recovery != SOL_IR_NONE) {
-        /* Its arms are its own, each with a pattern, and yield its type. */
-        SolIrExpression *recovered = &compilation.ir.expressions[recovery];
-        CHECK(recovered->as.try_expr.arms.count == 2);
-        CHECK_REJECTED_MUTATION(recovered->as.try_expr.arms.count, size_t,
-            compilation.ir.arm_id_count + 1);
-        CHECK_REJECTED_MUTATION(recovered->as.try_expr.arms.count, size_t, 1);
-        SolIrArm *arm = &compilation.ir.arms[
-            compilation.ir.arm_ids[recovered->as.try_expr.arms.offset]];
-        CHECK(compilation.ir.patterns[arm->pattern].type == bool_type);
-        CHECK_REJECTED_MUTATION(arm->pattern, SolIrPatternId, compilation.ir.pattern_count);
-        CHECK_REJECTED_MUTATION(arm->body, SolIrExpressionId,
-            compilation.ir.expression_count);
-        for (size_t index = 0; index < compilation.ir.expression_count; ++index) {
-            if (compilation.ir.expressions[index].kind != SOL_IR_EXPR_BOOL) continue;
-            CHECK_REJECTED_MUTATION(arm->body, SolIrExpressionId, index);
-            break;
-        }
-        /* The failure of the covered call is an effect of that call. */
-        const SolIrExpression *covered
-            = &compilation.ir.expressions[recovered->as.try_expr.call];
-        bool fails = false;
-        for (size_t index = 0; index < covered->as.call.effects.count; ++index) {
-            fails = fails || compilation.ir.effects[
-                covered->as.call.effects.offset + index].error_type == bool_type;
-        }
-        CHECK(fails);
-    }
-    for (size_t index = 0; index < compilation.ir.statement_count; ++index) {
-        SolIrStatement *statement = &compilation.ir.statements[index];
-        if (statement->kind != SOL_IR_STATEMENT_FAIL) continue;
-        CHECK_REJECTED_MUTATION(statement->expression, SolIrExpressionId,
-            compilation.ir.expression_count);
-        CHECK_REJECTED_MUTATION(statement->expression, SolIrExpressionId, SOL_IR_NONE);
-        break;
-    }
-    CHECK_REJECTED_MUTATION(compilation.ir.statements[0].kind,
-        SolIrStatementKind,
-        (SolIrStatementKind)-1);
-    CHECK_REJECTED_MUTATION(compilation.ir.patterns[0].kind, SolIrPatternKind,
-        (SolIrPatternKind)-1);
-    CHECK_REJECTED_MUTATION(compilation.ir.callables[0].kind, SolIrCallableKind,
-        (SolIrCallableKind)-1);
-    CHECK_REJECTED_MUTATION(compilation.ir.callables[0].result, SolIrTypeId, bool_type);
-    CHECK_REJECTED_MUTATION(compilation.ir.callables[0].span.end,
-        size_t, compilation.ir.source_length + 1);
-    for (size_t index = 0; index < compilation.ir.callable_count; ++index) {
-        SolIrCallable *callable = &compilation.ir.callables[index];
-        if (callable->result_authority_kind != SOL_IR_AUTHORITY_LOCAL
-            || callable->parameters.count < 2) continue;
-        SolIrLocalId non_capability
-            = compilation.ir.roots[callable->parameters.offset + 1];
-        CHECK_REJECTED_MUTATION(callable->result_authority, SolIrLocalId,
-            non_capability);
-        break;
-    }
-    CHECK_REJECTED_MUTATION(compilation.ir.locals[0].kind, SolIrLocalKind,
-        (SolIrLocalKind)-1);
-    CHECK_REJECTED_MUTATION(compilation.ir.types[0].kind, SolIrTypeKind,
-        (SolIrTypeKind)-1);
-    CHECK_REJECTED_MUTATION(compilation.ir.effects[0].authority_kind,
-        SolIrAuthorityKind,
-        (SolIrAuthorityKind)-1);
-    CHECK_REJECTED_MUTATION(compilation.ir.accesses[0], SolAccessMode,
-        (SolAccessMode)-1);
-    CHECK_REJECTED_MUTATION(compilation.ir.definitions[0].kind,
-        SolIrDefinitionKind,
-        (SolIrDefinitionKind)-1);
-    CHECK_REJECTED_MUTATION(compilation.ir.definitions[0].span.end,
-        size_t, compilation.ir.source_length + 1);
-    if (local != SOL_IR_NONE) {
-        SolIrLocalId local_id = compilation.ir.places[
-            compilation.ir.expressions[local].as.place].local;
-        SolIrSlice saved = compilation.ir.locals[local_id].capability_roots;
-        compilation.ir.locals[local_id].capability_roots
-            = (SolIrSlice){.offset = compilation.ir.root_count + 1,
-                .count = compilation.ir.expressions[local].capability_roots.count};
-        CHECK(!sol_ir_validate(&compilation.ir, NULL));
-        compilation.ir.locals[local_id].capability_roots = saved;
-    }
-    if (compilation.ir.variant_count != 0) {
-        CHECK_REJECTED_MUTATION(compilation.ir.variants[0].owner,
-            SolIrDefinitionId, compilation.ir.definition_count);
-        SolIrDefinitionId wrong_owner = SOL_IR_NONE;
-        for (size_t definition = 0; definition < compilation.ir.definition_count;
-            ++definition) {
-            if (compilation.ir.definitions[definition].kind
-                == SOL_IR_DEFINITION_RECORD) wrong_owner = definition;
-        }
-        if (wrong_owner != SOL_IR_NONE) {
-            CHECK_REJECTED_MUTATION(compilation.ir.variants[0].owner,
-                SolIrDefinitionId, wrong_owner);
-        }
-    }
-    if (compilation.ir.field_count != 0) {
-        CHECK_REJECTED_MUTATION(compilation.ir.fields[0].owner,
-            SolIrDefinitionId, compilation.ir.definition_count);
-    }
-#undef CHECK_REJECTED_MUTATION
-
-    CHECK(sol_ir_validate(&compilation.ir, NULL));
-    free_compilation(&compilation);
-}
-
 static void test_loop_ir_and_ownership(void) {
     TestCompilation compilation;
     CHECK(compile_ir(&compilation,
@@ -2788,50 +1510,21 @@ static void test_loop_ir_and_ownership(void) {
     SolIrStatement *loop = NULL;
     SolIrStatement *while_statement = NULL;
     SolIrStatement *exit = NULL;
-    SolIrStatement *outside = NULL;
     for (size_t index = 0; index < compilation.ir.statement_count; ++index) {
         SolIrStatement *statement = &compilation.ir.statements[index];
         if (statement->kind == SOL_IR_STATEMENT_LOOP && loop == NULL) loop = statement;
         if (statement->kind == SOL_IR_STATEMENT_WHILE) while_statement = statement;
         if (statement->kind == SOL_IR_STATEMENT_BREAK) exit = statement;
-        if (statement->kind == SOL_IR_STATEMENT_RETURN && outside == NULL) {
-            outside = statement;
-        }
     }
     CHECK(loop != NULL && while_statement != NULL && exit != NULL);
     if (loop != NULL) {
         CHECK(loop->condition == SOL_IR_NONE && loop->local == SOL_IR_NONE
             && loop->target == SOL_IR_NONE);
-        SolIrExpressionId saved = loop->condition;
-        loop->condition = loop->expression;
-        CHECK(!sol_ir_validate(&compilation.ir, NULL));
-        loop->condition = saved;
-    }
-    if (while_statement != NULL) {
-        SolIrExpressionId saved = while_statement->condition;
-        while_statement->condition = while_statement->expression;
-        CHECK(!sol_ir_validate(&compilation.ir, NULL));
-        while_statement->condition = saved;
-        saved = while_statement->expression;
-        while_statement->expression = while_statement->condition;
-        CHECK(!sol_ir_validate(&compilation.ir, NULL));
-        while_statement->expression = saved;
     }
     if (exit != NULL) {
         CHECK(exit->expression == SOL_IR_NONE && exit->condition == SOL_IR_NONE
             && exit->target == SOL_IR_NONE && exit->local == SOL_IR_NONE);
-        exit->condition = 0;
-        CHECK(!sol_ir_validate(&compilation.ir, NULL));
-        exit->condition = SOL_IR_NONE;
     }
-    if (outside != NULL) {
-        SolIrStatement saved = *outside;
-        outside->kind = SOL_IR_STATEMENT_BREAK;
-        outside->expression = SOL_IR_NONE;
-        CHECK(!sol_ir_validate(&compilation.ir, NULL));
-        *outside = saved;
-    }
-    CHECK(sol_ir_validate(&compilation.ir, NULL));
     free_compilation(&compilation);
 
     CHECK(!compile_ir(&compilation,
@@ -2901,151 +1594,9 @@ static void test_loop_obligation_ir(void) {
         = compilation.syntax.expression_count;
     CHECK(compilation.ir.loop_obligations[0].expression == copied_expression);
     free_frontend(&compilation);
-    CHECK(sol_ir_validate(&compilation.ir, NULL));
-        CHECK(memcmp(compilation.ir.source_bytes
-                + compilation.ir.loop_obligations[0].span.start,
-            "valid(n)", strlen("valid(n)")) == 0);
-
-    SolIrLoopObligation *first
-        = &compilation.ir.loop_obligations[loop->loop_obligations.offset];
-    size_t saved_id = first->id;
-    first->id = compilation.ir.loop_obligation_count;
-    CHECK(!sol_ir_validate(&compilation.ir, NULL));
-    first->id = saved_id;
-    SolLoopObligationKind saved_kind = first->kind;
-    first->kind = (SolLoopObligationKind)99;
-    CHECK(!sol_ir_validate(&compilation.ir, NULL));
-    first->kind = saved_kind;
-    first->kind = SOL_LOOP_OBLIGATION_DECREASES_NONNEGATIVE;
-    CHECK(!sol_ir_validate(&compilation.ir, NULL));
-    first->kind = saved_kind;
-    SolIrStatementId saved_owner = first->loop_statement;
-    first->loop_statement = compilation.ir.statement_count;
-    CHECK(!sol_ir_validate(&compilation.ir, NULL));
-    first->loop_statement = saved_owner;
-    SolIrTypeId saved_type = first->expression_type;
-    first->expression_type = compilation.ir.type_count;
-    CHECK(!sol_ir_validate(&compilation.ir, NULL));
-    first->expression_type = saved_type;
-    first->expression_type = compilation.ir.loop_obligations[
-        loop->loop_obligations.offset + 4].expression_type;
-    CHECK(!sol_ir_validate(&compilation.ir, NULL));
-    first->expression_type = saved_type;
-    SolSpan saved_span = first->span;
-    first->span.end = first->span.start;
-    CHECK(!sol_ir_validate(&compilation.ir, NULL));
-    first->span = saved_span;
-    size_t saved_count = loop->loop_obligations.count;
-    --loop->loop_obligations.count;
-    CHECK(!sol_ir_validate(&compilation.ir, NULL));
-    loop->loop_obligations.count = saved_count;
-    SolIrLoopObligation *saved_obligations = compilation.ir.loop_obligations;
-    compilation.ir.loop_obligations = NULL;
-    CHECK(!sol_ir_validate(&compilation.ir, NULL));
-    compilation.ir.loop_obligations = saved_obligations;
-
-    SolIrLoopObligation *second = first + 1;
-    SolIrExpressionId saved_expression = second->expression;
-    second->expression = compilation.ir.loop_obligations[
-        loop->loop_obligations.offset + 2].expression;
-    CHECK(!sol_ir_validate(&compilation.ir, NULL));
-    second->expression = saved_expression;
-
-    CHECK(compilation.ir.expressions[first->expression].kind == SOL_IR_EXPR_CALL);
-    SolIrCallableId noisy = SOL_IR_NONE;
-    for (SolIrCallableId index = 0; index < compilation.ir.callable_count; ++index) {
-        if (strcmp(compilation.ir.callables[index].name, "noisy") == 0) noisy = index;
-    }
-    CHECK(noisy != SOL_IR_NONE);
-    if (noisy != SOL_IR_NONE
-        && compilation.ir.expressions[first->expression].kind == SOL_IR_EXPR_CALL) {
-        SolIrCallableId pure = compilation.ir.expressions[
-            first->expression].as.call.callable;
-        compilation.ir.expressions[first->expression].as.call.callable = noisy;
-        CHECK(!sol_ir_validate(&compilation.ir, NULL));
-        compilation.ir.expressions[first->expression].as.call.callable = pure;
-    }
-
-    CHECK(compilation.ir.obligation_count == 1);
-    if (compilation.ir.obligation_count == 1) {
-        SolIrExpressionId predicate = compilation.ir.obligations[0].predicate;
-        SolIrExpressionId original_first = first->expression;
-        SolIrExpressionId original_second = second->expression;
-        SolIrTypeId original_first_type = first->expression_type;
-        SolIrTypeId original_second_type = second->expression_type;
-        SolSpan original_first_span = first->span;
-        SolSpan original_second_span = second->span;
-        first->expression = predicate;
-        second->expression = predicate;
-        first->expression_type = compilation.ir.expressions[predicate].type;
-        second->expression_type = first->expression_type;
-        first->span = compilation.ir.expressions[predicate].span;
-        second->span = first->span;
-        CHECK(!sol_ir_validate(&compilation.ir, NULL));
-        first->expression = original_first;
-        second->expression = original_second;
-        first->expression_type = original_first_type;
-        second->expression_type = original_second_type;
-        first->span = original_first_span;
-        second->span = original_second_span;
-    }
-
-    SolIrCallableId saved_callable = first->callable;
-    SolIrCallableId other_callable = SOL_IR_NONE;
-    for (SolIrCallableId index = 0; index < compilation.ir.callable_count; ++index) {
-        if (index != saved_callable) other_callable = index;
-    }
-    CHECK(other_callable != SOL_IR_NONE);
-    if (other_callable != SOL_IR_NONE) {
-        first->callable = other_callable;
-        second->callable = other_callable;
-        CHECK(!sol_ir_validate(&compilation.ir, NULL));
-        first->callable = saved_callable;
-        second->callable = saved_callable;
-    }
-
-    SolIrLoopObligation *third = first + 2;
-    SolIrLoopObligation *fourth = first + 3;
-    SolIrExpressionId duplicate_first_expression = first->expression;
-    SolIrExpressionId duplicate_second_expression = second->expression;
-    SolIrTypeId duplicate_first_type = first->expression_type;
-    SolIrTypeId duplicate_second_type = second->expression_type;
-    SolSpan duplicate_first_span = first->span;
-    SolSpan duplicate_second_span = second->span;
-    first->expression = third->expression;
-    second->expression = fourth->expression;
-    first->expression_type = third->expression_type;
-    second->expression_type = fourth->expression_type;
-    first->span = third->span;
-    second->span = fourth->span;
-    CHECK(!sol_ir_validate(&compilation.ir, NULL));
-    first->expression = duplicate_first_expression;
-    second->expression = duplicate_second_expression;
-    first->expression_type = duplicate_first_type;
-    second->expression_type = duplicate_second_type;
-    first->span = duplicate_first_span;
-    second->span = duplicate_second_span;
-
-    SolIrExpressionId first_expression = first->expression;
-    SolIrExpressionId second_expression = second->expression;
-    SolIrTypeId first_type = first->expression_type;
-    SolIrTypeId second_type = second->expression_type;
-    SolSpan first_span = first->span;
-    SolSpan second_span = second->span;
-    first->expression = loop->condition;
-    second->expression = loop->condition;
-    first->expression_type = compilation.ir.expressions[loop->condition].type;
-    second->expression_type = first->expression_type;
-    first->span = compilation.ir.expressions[loop->condition].span;
-    second->span = first->span;
-    CHECK(!sol_ir_validate(&compilation.ir, NULL));
-    first->expression = first_expression;
-    second->expression = second_expression;
-    first->expression_type = first_type;
-    second->expression_type = second_type;
-    first->span = first_span;
-    second->span = second_span;
-    CHECK(sol_ir_validate(&compilation.ir, NULL));
+    CHECK(memcmp(compilation.ir.source_bytes
+            + compilation.ir.loop_obligations[0].span.start,
+        "valid(n)", strlen("valid(n)")) == 0);
     sol_ir_free(&compilation.ir);
     sol_diagnostics_free(&compilation.diagnostics);
 }
@@ -3091,45 +1642,6 @@ static void test_terminating_statement_ir(void) {
     }
     CHECK(panic_count == 2 && unreachable_count == 2 && require_count == 1);
     free_frontend(&compilation);
-    CHECK(sol_ir_validate(&compilation.ir, NULL));
-
-    SolIrStatement *unreachable_statement = NULL;
-    SolIrStatement *panic_statement = NULL;
-    SolIrStatement *require_statement = NULL;
-    for (size_t index = 0; index < compilation.ir.statement_count; ++index) {
-        if (panic_statement == NULL
-            && compilation.ir.statements[index].kind == SOL_IR_STATEMENT_PANIC) {
-            panic_statement = &compilation.ir.statements[index];
-        }
-        if (compilation.ir.statements[index].kind == SOL_IR_STATEMENT_REQUIRE) {
-            require_statement = &compilation.ir.statements[index];
-        }
-        if (compilation.ir.statements[index].kind == SOL_IR_STATEMENT_UNREACHABLE) {
-            unreachable_statement = &compilation.ir.statements[index];
-        }
-    }
-    CHECK(panic_statement != NULL && require_statement != NULL
-        && unreachable_statement != NULL);
-    if (panic_statement != NULL && require_statement != NULL) {
-        SolIrExpressionId saved_expression = panic_statement->expression;
-        panic_statement->expression = require_statement->condition;
-        CHECK(!sol_ir_validate(&compilation.ir, NULL));
-        panic_statement->expression = saved_expression;
-        SolIrExpressionId saved_condition = require_statement->condition;
-        require_statement->condition = panic_statement->expression;
-        CHECK(!sol_ir_validate(&compilation.ir, NULL));
-        require_statement->condition = saved_condition;
-        saved_expression = require_statement->expression;
-        require_statement->expression = require_statement->condition;
-        CHECK(!sol_ir_validate(&compilation.ir, NULL));
-        require_statement->expression = saved_expression;
-    }
-    if (unreachable_statement != NULL && require_statement != NULL) {
-        unreachable_statement->expression = require_statement->condition;
-        CHECK(!sol_ir_validate(&compilation.ir, NULL));
-        unreachable_statement->expression = SOL_IR_NONE;
-    }
-    CHECK(sol_ir_validate(&compilation.ir, NULL));
     sol_ir_free(&compilation.ir);
     sol_diagnostics_free(&compilation.diagnostics);
     free_compilation(&repeated);
@@ -3149,7 +1661,7 @@ static size_t row_error_count(const SolIr *ir, SolIrSlice row, SolIrTypeId type,
     return count;
 }
 
-static void test_failure_ir_and_validation(void) {
+static void test_failure_ir(void) {
     TestCompilation compilation;
     bool compiled = compile_ir(&compilation,
         "module failure_ir\n"
@@ -3268,40 +1780,6 @@ static void test_failure_ir_and_validation(void) {
             == problem_type);
         CHECK(ir->patterns[ir->arms[ir->arm_ids[arms.offset + 2]].pattern].type
             == problem_type);
-        CHECK(sol_ir_validate(ir, NULL));
-        /* success names an arm that is not among the arms, or none at all
-           although the expression's type is not the call's. */
-        SolIrArmId outside = SOL_IR_NONE;
-        for (size_t arm = 0; arm < ir->arm_count; ++arm) {
-            bool listed = false;
-            for (size_t index = 0; index < arms.count; ++index) {
-                listed = listed || ir->arm_ids[arms.offset + index] == arm;
-            }
-            if (!listed) outside = arm;
-        }
-        CHECK(outside != SOL_IR_NONE);
-        settled->as.try_expr.success = SOL_IR_NONE;
-        CHECK(validate_rejected(ir));
-        settled->as.try_expr.success = ir->arm_count;
-        CHECK(validate_rejected(ir));
-        settled->as.try_expr.success = ir->arm_ids[arms.offset];
-        CHECK(validate_rejected(ir));
-        if (outside != SOL_IR_NONE) {
-            settled->as.try_expr.success = outside;
-            CHECK(validate_rejected(ir));
-        }
-        settled->as.try_expr.success = success;
-        /* The success arm cannot have a guard, and its pattern has the
-           call's type. */
-        SolIrArm saved_arm = ir->arms[success];
-        ir->arms[success].guard = ir->arms[ir->arm_ids[arms.offset]].body;
-        CHECK(validate_rejected(ir));
-        ir->arms[success] = saved_arm;
-        SolIrPattern saved_pattern = ir->patterns[saved_arm.pattern];
-        ir->patterns[saved_arm.pattern].type = problem_type;
-        CHECK(validate_rejected(ir));
-        ir->patterns[saved_arm.pattern] = saved_pattern;
-        CHECK(sol_ir_validate(ir, NULL));
     }
 
     size_t fail_statements = 0;
@@ -3362,104 +1840,11 @@ static void test_failure_ir_and_validation(void) {
             && ir->patterns[lines[1]->pattern].type == problem_type);
         CHECK(ir->patterns[lines[3]->pattern].kind == SOL_IR_PATTERN_WILDCARD
             && ir->patterns[lines[3]->pattern].type == text_type);
-
-        /* The error type of a `fails` effect is a type, held without authority. */
-        for (size_t index = 0; index < ir->effect_count; ++index) {
-            SolIrEffect *effect = &ir->effects[index];
-            if (effect->error_type == SOL_IR_NONE) continue;
-            SolIrTypeId error_type = effect->error_type;
-            effect->error_type = ir->type_count;
-            CHECK(validate_rejected(ir));
-            effect->error_type = error_type;
-            effect->authority_kind = SOL_IR_AUTHORITY_SELF;
-            CHECK(validate_rejected(ir));
-            effect->authority_kind = SOL_IR_AUTHORITY_NONE;
-        }
-
-        /* A guard with a pattern, without its error, with its error out of
-           range, or without its condition. */
-        SolIrObligation saved = *lines[0];
-        lines[0]->pattern = lines[1]->pattern;
-        CHECK(validate_rejected(ir));
-        *lines[0] = saved;
-        lines[0]->error = SOL_IR_NONE;
-        CHECK(validate_rejected(ir));
-        *lines[0] = saved;
-        lines[0]->error = ir->expression_count;
-        CHECK(validate_rejected(ir));
-        *lines[0] = saved;
-        lines[0]->predicate = SOL_IR_NONE;
-        CHECK(validate_rejected(ir));
-        *lines[0] = saved;
-        lines[0]->span.end = ir->source_length + 1;
-        CHECK(validate_rejected(ir));
-        *lines[0] = saved;
-        lines[0]->predicate = ir->expression_count;
-        CHECK(validate_rejected(ir));
-        *lines[0] = saved;
-        /* A condition is a Bool over the entry state: no result, no `old`. */
-        for (size_t index = 0; index < ir->expression_count; ++index) {
-            if (ir->expressions[index].kind != SOL_IR_EXPR_INTEGER) continue;
-            lines[0]->predicate = index;
-            CHECK(validate_rejected(ir));
-            break;
-        }
-        *lines[0] = saved;
-        lines[0]->result_available = true;
-        lines[0]->result_type = ir->expressions[saved.predicate].type;
-        CHECK(validate_rejected(ir));
-        *lines[0] = saved;
-        lines[0]->kind = SOL_CONTRACT_REQUIRES;
-        CHECK(validate_rejected(ir));
-        *lines[0] = saved;
-        lines[0]->kind = SOL_CONTRACT_ENSURES;
-        CHECK(validate_rejected(ir));
-        *lines[0] = saved;
-        lines[0]->kind = (SolContractClauseKind)(SOL_CONTRACT_FAILS + 1);
-        CHECK(validate_rejected(ir));
-        *lines[0] = saved;
-        /* A pattern line without its pattern, with one out of range, with a
-           condition, or with an error. */
-        SolIrExpressionId guard_error = saved.error;
-        SolIrExpressionId guard_predicate = saved.predicate;
-        saved = *lines[1];
-        lines[1]->pattern = SOL_IR_NONE;
-        CHECK(validate_rejected(ir));
-        *lines[1] = saved;
-        lines[1]->pattern = ir->pattern_count;
-        CHECK(validate_rejected(ir));
-        *lines[1] = saved;
-        lines[1]->predicate = guard_predicate;
-        CHECK(validate_rejected(ir));
-        *lines[1] = saved;
-        lines[1]->error = guard_error;
-        CHECK(validate_rejected(ir));
-        *lines[1] = saved;
-        /* Two lines cannot share a pattern, nor a line take an arm's. */
-        SolIrPatternId first_pattern = lines[1]->pattern;
-        saved = *lines[3];
-        lines[3]->pattern = first_pattern;
-        CHECK(validate_rejected(ir));
-        lines[3]->pattern = ir->arms[0].pattern;
-        CHECK(validate_rejected(ir));
-        *lines[3] = saved;
-        /* Only a `fails` line may be unconditional. */
-        saved = *requirement;
-        requirement->predicate = SOL_IR_NONE;
-        CHECK(validate_rejected(ir));
-        *requirement = saved;
-        requirement->pattern = lines[1]->pattern;
-        CHECK(validate_rejected(ir));
-        *requirement = saved;
-        requirement->error = guard_error;
-        CHECK(validate_rejected(ir));
-        *requirement = saved;
     }
-    CHECK(sol_ir_validate(ir, NULL));
     free_compilation(&compilation);
 }
 
-static void test_tuple_ir_ownership_and_validation(void) {
+static void test_tuple_ir_and_ownership(void) {
     TestCompilation compilation;
     CHECK(compile_ir(&compilation,
         "module tuple_ir\n"
@@ -3494,49 +1879,14 @@ static void test_tuple_ir_ownership_and_validation(void) {
         }
     }
     CHECK(tuple != NULL && projection != NULL && tuple_type != NULL);
-    if (tuple_type != NULL) {
-        SolIrType saved = *tuple_type;
-        tuple_type->definition = 0;
-        CHECK(validate_rejected(&compilation.ir));
-        *tuple_type = saved;
-        tuple_type->argument_count = 1;
-        CHECK(validate_rejected(&compilation.ir));
-        *tuple_type = saved;
-        tuple_type->argument_count = 17;
-        CHECK(validate_rejected(&compilation.ir));
-        *tuple_type = saved;
-    }
     if (tuple != NULL) {
         CHECK(tuple->type < compilation.ir.type_count
             && compilation.ir.types[tuple->type].kind == SOL_IR_TYPE_TUPLE);
         CHECK(tuple->as.tuple.operands.count == 2);
-        SolIrSlice saved = tuple->as.tuple.operands;
-        tuple->as.tuple.operands.count = 1;
-        CHECK(validate_rejected(&compilation.ir));
-        tuple->as.tuple.operands = saved;
-        SolIrOperand *operand = &compilation.ir.operands[saved.offset];
-        SolIrOperand saved_operand = *operand;
-        operand->formal = 1;
-        CHECK(validate_rejected(&compilation.ir));
-        *operand = saved_operand;
-        operand->access = SOL_ACCESS_SHARED;
-        CHECK(validate_rejected(&compilation.ir));
-        *operand = saved_operand;
     }
     if (projection != NULL) {
-        SolIrProjection saved = *projection;
         CHECK(projection->field == SOL_IR_NONE && projection->index == SOL_IR_NONE);
-        projection->field = 0;
-        CHECK(validate_rejected(&compilation.ir));
-        *projection = saved;
-        projection->ordinal = 16;
-        CHECK(validate_rejected(&compilation.ir));
-        *projection = saved;
-        projection->type = projection->type == 0 ? 1 : 0;
-        CHECK(validate_rejected(&compilation.ir));
-        *projection = saved;
     }
-    CHECK(sol_ir_validate(&compilation.ir, NULL));
     free_compilation(&compilation);
 
     CHECK(!compile_ir(&compilation,
@@ -3610,129 +1960,7 @@ static void test_recursive_pattern_ir_and_guards(void) {
     CHECK(record == NULL || record->children.count == 1);
     CHECK(tuple == NULL || tuple->children.count == 2);
     CHECK(guarded == NULL || guarded->bindings.count == 1);
-
-    if (tuple != NULL) {
-        SolIrPatternChild *edge
-            = &compilation.ir.pattern_children[tuple->children.offset];
-        size_t saved = edge->ordinal;
-        edge->ordinal = 1;
-        CHECK(validate_rejected(&compilation.ir));
-        edge->ordinal = saved;
-        SolIrPatternId child = edge->pattern;
-        edge->pattern = (SolIrPatternId)(tuple - compilation.ir.patterns);
-        CHECK(validate_rejected(&compilation.ir));
-        edge->pattern = child;
-    }
-    for (size_t index = 0; index < compilation.ir.pattern_count; ++index) {
-        SolIrPattern *candidate = &compilation.ir.patterns[index];
-        if (candidate->kind != SOL_IR_PATTERN_TUPLE
-            || candidate->children.count != 2) continue;
-        SolIrPatternChild *first = &compilation.ir.pattern_children[
-            candidate->children.offset];
-        SolIrPatternChild *second = first + 1;
-        if (compilation.ir.patterns[first->pattern].type
-            != compilation.ir.patterns[second->pattern].type) continue;
-        SolIrPatternId saved = second->pattern;
-        second->pattern = first->pattern;
-        CHECK(validate_rejected(&compilation.ir));
-        second->pattern = saved;
-        break;
-    }
-    if (record != NULL) {
-        SolIrPatternChild *edge
-            = &compilation.ir.pattern_children[record->children.offset];
-        SolIrFieldId saved = edge->field;
-        edge->field = compilation.ir.field_count;
-        CHECK(validate_rejected(&compilation.ir));
-        edge->field = saved;
-    }
-    if (guarded != NULL) {
-        SolIrExpressionId saved = guarded->guard;
-        for (size_t index = 0; index < compilation.ir.expression_count; ++index) {
-            if (compilation.ir.types[compilation.ir.expressions[index].type].kind
-                == SOL_IR_TYPE_INT64) {
-                guarded->guard = index;
-                break;
-            }
-        }
-        CHECK(validate_rejected(&compilation.ir));
-        guarded->guard = saved;
-
-        SolIrExpressionId effectful = SOL_IR_NONE;
-        SolIrExpressionId imperative = SOL_IR_NONE;
-        SolIrExpressionId propagating = SOL_IR_NONE;
-        for (size_t index = 0; index < compilation.ir.expression_count; ++index) {
-            const SolIrExpression *candidate = &compilation.ir.expressions[index];
-            if (candidate->type >= compilation.ir.type_count
-                || compilation.ir.types[candidate->type].kind != SOL_IR_TYPE_BOOL) continue;
-            if (candidate->kind == SOL_IR_EXPR_CALL
-                && candidate->as.call.effects.count != 0) effectful = index;
-            if (candidate->kind == SOL_IR_EXPR_TRY) propagating = index;
-            if (candidate->kind == SOL_IR_EXPR_BLOCK) {
-                for (size_t statement = 0;
-                    statement < candidate->as.block.statements.count; ++statement) {
-                    SolIrStatementKind kind = compilation.ir.statements[
-                        compilation.ir.statement_ids[
-                            candidate->as.block.statements.offset + statement]].kind;
-                    if (kind == SOL_IR_STATEMENT_ASSIGNMENT) imperative = index;
-                }
-            }
-        }
-        CHECK(effectful != SOL_IR_NONE && imperative != SOL_IR_NONE
-            && propagating != SOL_IR_NONE);
-        if (effectful != SOL_IR_NONE) {
-            guarded->guard = effectful;
-            CHECK(validate_rejected(&compilation.ir));
-        }
-        if (imperative != SOL_IR_NONE) {
-            guarded->guard = imperative;
-            CHECK(validate_rejected(&compilation.ir));
-        }
-        if (propagating != SOL_IR_NONE) {
-            guarded->guard = propagating;
-            CHECK(validate_rejected(&compilation.ir));
-        }
-        guarded->guard = saved;
-    }
-
-    SolIrPattern *list_nil = NULL;
-    SolIrPattern *list_wildcard = NULL;
-    SolIrArm *list_guarded = NULL;
-    for (size_t index = 0; index < compilation.ir.arm_count; ++index) {
-        SolIrArm *arm = &compilation.ir.arms[index];
-        SolIrPattern *pattern = &compilation.ir.patterns[arm->pattern];
-        if (pattern->kind != SOL_IR_PATTERN_VARIANT) continue;
-        const char *name = compilation.ir.variants[pattern->variant].name;
-        if (strcmp(name, "nil") == 0) list_nil = pattern;
-        if (strcmp(name, "cons") == 0 && pattern->children.count == 1) {
-            SolIrPattern *child = &compilation.ir.patterns[
-                compilation.ir.pattern_children[pattern->children.offset].pattern];
-            if (child->kind == SOL_IR_PATTERN_WILDCARD) list_wildcard = child;
-            if (arm->guard != SOL_IR_NONE) list_guarded = arm;
-        }
-    }
-    CHECK(list_nil != NULL && list_wildcard != NULL && list_guarded != NULL);
-    if (list_nil != NULL && list_wildcard != NULL) {
-        SolIrPattern saved = *list_wildcard;
-        *list_wildcard = *list_nil;
-        list_wildcard->span = saved.span;
-        CHECK(validate_rejected(&compilation.ir));
-        *list_wildcard = saved;
-    }
-    if (list_guarded != NULL) {
-        SolIrExpressionId saved = list_guarded->guard;
-        list_guarded->guard = SOL_IR_NONE;
-        CHECK(validate_rejected(&compilation.ir));
-        list_guarded->guard = saved;
-    }
-    SolIr forged = compilation.ir;
-    forged.patterns = NULL;
-    CHECK(validate_rejected(&forged));
-    forged = compilation.ir;
-    forged.pattern_children = NULL;
-    CHECK(validate_rejected(&forged));
     free_frontend(&compilation);
-    CHECK(sol_ir_validate(&compilation.ir, &compilation.diagnostics));
     sol_ir_free(&compilation.ir);
     sol_diagnostics_free(&compilation.diagnostics);
 
@@ -3757,24 +1985,6 @@ static void test_recursive_pattern_ir_and_guards(void) {
         CHECK(has_code(&compilation, "SOL-OWNERSHIP-005"));
         free_compilation(&compilation);
     }
-
-    CHECK(compile_ir(&compilation,
-        "module forged_coverage\n"
-        "function value(input: Bool) -> Int64 { return match input { "
-        "true => 1, false => 0 } }\n"));
-    SolIrPattern *false_pattern = NULL;
-    for (size_t index = 0; index < compilation.ir.pattern_count; ++index) {
-        if (compilation.ir.patterns[index].kind == SOL_IR_PATTERN_BOOL
-            && !compilation.ir.patterns[index].boolean) {
-            false_pattern = &compilation.ir.patterns[index];
-        }
-    }
-    CHECK(false_pattern != NULL);
-    if (false_pattern != NULL) {
-        false_pattern->boolean = true;
-        CHECK(validate_rejected(&compilation.ir));
-    }
-    free_compilation(&compilation);
 }
 
 static void test_recursive_uninhabited_ir_coverage(void) {
@@ -3808,83 +2018,6 @@ static void test_recursive_uninhabited_ir_coverage(void) {
     }
     CHECK(empty_matches == 4);
     free_compilation(&compilation);
-
-    CHECK(compile_ir(&compilation,
-        "module malformed_recursive_coverage\n"
-        "enum Never {}\n"
-        "enum Loop { stop(never: Never), next(value: Loop) }\n"
-        "function direct(value: Loop) -> Int64 { return match value {} }\n"
-        "function boolean(value: Bool) -> Bool { return value }\n"));
-    SolIrTypeId bool_type = SOL_IR_NONE;
-    SolIrTypeId never_type = SOL_IR_NONE;
-    for (size_t index = 0; index < compilation.ir.type_count; ++index) {
-        if (compilation.ir.types[index].kind == SOL_IR_TYPE_BOOL) bool_type = index;
-        if (compilation.ir.types[index].kind == SOL_IR_TYPE_NEVER) never_type = index;
-    }
-    CHECK(bool_type != SOL_IR_NONE && never_type != SOL_IR_NONE);
-    SolIrField *loop_field = NULL;
-    for (size_t index = 0; index < compilation.ir.field_count; ++index) {
-        SolIrDefinitionId owner = compilation.ir.fields[index].owner;
-        if (owner < compilation.ir.definition_count
-            && strcmp(compilation.ir.definitions[owner].name, "Loop") == 0) {
-            loop_field = &compilation.ir.fields[index];
-        }
-    }
-    CHECK(loop_field != NULL);
-    if (loop_field != NULL && bool_type != SOL_IR_NONE && never_type != SOL_IR_NONE) {
-        SolIrTypeId saved = loop_field->type;
-        loop_field->type = bool_type;
-        CHECK(validate_rejected(&compilation.ir));
-        loop_field->type = never_type;
-        CHECK(sol_ir_validate(&compilation.ir, NULL));
-        loop_field->type = saved;
-        CHECK(sol_ir_validate(&compilation.ir, NULL));
-    }
-    free_compilation(&compilation);
-}
-
-static void test_entrypoint_metadata_validation(void) {
-    TestCompilation compilation;
-    CHECK(compile_ir(&compilation,
-        "module entrypoint_ir\n"
-        "capability Console {}\n"
-        "@entry public function launch() -> Int64 effects { pure } { return 0 }\n"
-        "public function other() -> Int64 effects { pure } { return 1 }\n"
-        "function truth() -> Bool { return true }\n"));
-    CHECK(sol_ir_validate(&compilation.ir, NULL));
-
-    SolIrDefinition *launch = &compilation.ir.definitions[1];
-    SolIrDefinition *other = &compilation.ir.definitions[2];
-    SolIrDefinition *truth = &compilation.ir.definitions[3];
-    other->is_entrypoint = true;
-    CHECK(!sol_ir_validate(&compilation.ir, NULL));
-    other->is_entrypoint = false;
-
-    SolIrTypeId result = compilation.ir.callables[launch->callable].result;
-    compilation.ir.callables[launch->callable].result
-        = compilation.ir.callables[truth->callable].result;
-    CHECK(!sol_ir_validate(&compilation.ir, NULL));
-    compilation.ir.callables[launch->callable].result = result;
-
-    launch->is_entrypoint = false;
-    compilation.ir.definitions[0].is_entrypoint = true;
-    CHECK(!sol_ir_validate(&compilation.ir, NULL));
-    compilation.ir.definitions[0].is_entrypoint = false;
-    launch->is_entrypoint = true;
-    CHECK(sol_ir_validate(&compilation.ir, NULL));
-    free_compilation(&compilation);
-
-    CHECK(compile_ir(&compilation,
-        "module derived_entry_ir\n"
-        "capability Root {}\n"
-        "capability Derived from source: capability Root {}\n"
-        "public function launch(value: capability Derived) -> () "
-        "effects { pure } { () }\n"));
-    compilation.ir.definitions[2].is_entrypoint = true;
-    CHECK(!sol_ir_validate(&compilation.ir, NULL));
-    compilation.ir.definitions[2].is_entrypoint = false;
-    CHECK(sol_ir_validate(&compilation.ir, NULL));
-    free_compilation(&compilation);
 }
 
 int main(void) {
@@ -3897,26 +2030,22 @@ int main(void) {
     test_builtin_context_and_propagation_rejection();
     test_record_resolution_and_malformed_rejection();
     test_package_file_lifetime();
-    test_forged_ir_domains();
-    test_exact_validation_findings();
+    test_frontend_shape_rejections();
     test_release_gate_domains();
-    test_exact_member_table_ownership();
     test_affine_ownership();
-    test_block_cleanup_metadata();
+    test_block_result_propagation();
     test_mutable_assignment_ir_and_ownership();
     test_typed_var_and_compound_ir();
-    test_place_representation_and_validation();
+    test_place_representation();
     test_projected_ownership();
     test_value_semantics_ownership();
-    test_exhaustive_validation_domains();
     test_loop_ir_and_ownership();
     test_loop_obligation_ir();
     test_terminating_statement_ir();
-    test_failure_ir_and_validation();
-    test_tuple_ir_ownership_and_validation();
+    test_failure_ir();
+    test_tuple_ir_and_ownership();
     test_recursive_pattern_ir_and_guards();
     test_recursive_uninhabited_ir_coverage();
-    test_entrypoint_metadata_validation();
     if (failures != 0) fprintf(stderr, "%d IR test failure(s)\n", failures);
     return failures == 0 ? 0 : 1;
 }

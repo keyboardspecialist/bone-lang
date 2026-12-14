@@ -337,8 +337,8 @@ Left over:
 - Capability provenance that remains, because declared capabilities still
   need it: the origin of each capability and bound operation (sets of entry
   parameters, joined across `if`/`match` and tuples), wrapper sources,
-  `authority { result derives_from p }`, and the copies of these checks in
-  the effect checker and the IR validator. A capability read back out of a
+  `authority { result derives_from p }`, and the copy of these checks in
+  the effect checker. A capability read back out of a
   record field has no known origin, so its operations cannot be called.
 
 ### 8. Remaining language friction
