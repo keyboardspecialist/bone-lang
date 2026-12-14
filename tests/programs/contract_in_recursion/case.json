@@ -3,14 +3,14 @@
   "runs": [
     {
       "name": "holds_at_every_level",
-      "i64": [5, 0],
+      "args": ["5", "0"],
       "status": 0,
       "stdout": "0\n",
       "stderr": ""
     },
     {
       "name": "violated_at_entry",
-      "i64": [-1, 0],
+      "args": ["-1", "0"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] contract_in_recursion/main.sol:4:12: requires contract was not satisfied\n"

@@ -77,8 +77,6 @@ fails {
   a host operation (`SOL-RUN-003`) and `handle` does not accept it as a
   source (`SOL-HANDLER-001`). A handler's provider operation must be pure,
   as before. Neither a handler nor the host can therefore raise an error.
-- A scalar (`--i64`) entry may have `panic` and `fails<E>` effects and no
-  others.
 
 ## Raising: `fail`
 
@@ -443,8 +441,7 @@ copies like an `Int64`.
 - A generic record or enum value is copyable when everything it holds is,
   under its type arguments. A value whose type still mentions a type parameter
   is not.
-- A host sees `Option<Text>` results (`Arguments.get`, `Configuration.read`)
-  as before.
+- A host sees `Option<Text>` results (`Configuration.read`) as before.
 
 ## What is removed
 

@@ -43,7 +43,7 @@ function from_branches(flag: Bool, value: Int64) -> Int64 effects { pure } {
     }
 }
 
-@entry
+/// The value main prints.
 public function launch(a: Int64, b: Int64) -> Int64 effects { pure } {
     let from_payload = Box { value = a }
     let nested = Pair { left = Box { value = a }, right = Option.some("text") }
@@ -60,4 +60,15 @@ public function launch(a: Int64, b: Int64) -> Int64 effects { pure } {
     let differs = Pair { left = 1, right = Option.none } != Pair { left = 1, right = Option.some(a) }
     if slot.left == Option.none && differs { result += 1 }
     return result + side(from_return(a > b, a)) + from_branches(a > b, b)
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, a: Int64, b: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(launch(a, b)) + "\n")
+    return 0
 }

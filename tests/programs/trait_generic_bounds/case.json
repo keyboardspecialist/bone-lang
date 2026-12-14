@@ -3,14 +3,14 @@
   "runs": [
     {
       "name": "forwarded_evidence",
-      "i64": [3, 4],
+      "args": ["3", "4"],
       "status": 0,
       "stdout": "700080000\n",
       "stderr": ""
     },
     {
       "name": "bool_true",
-      "i64": [5, 4],
+      "args": ["5", "4"],
       "status": 0,
       "stdout": "100900080001\n",
       "stderr": ""

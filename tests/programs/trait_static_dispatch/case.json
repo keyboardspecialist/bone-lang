@@ -3,14 +3,14 @@
   "runs": [
     {
       "name": "three_implementations",
-      "i64": [2, 3],
+      "args": ["2", "3"],
       "status": 0,
       "stdout": "6241086\n",
       "stderr": ""
     },
     {
       "name": "overflow_in_method",
-      "i64": [3037000500, 2],
+      "args": ["3037000500", "2"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] trait_static_dispatch/main.sol:32:16: checked Int64 arithmetic overflow\n"

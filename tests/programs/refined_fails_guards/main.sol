@@ -66,7 +66,18 @@ function describe(quantity: Int64, unit_price: Int64) -> Int64 effects { pure } 
     return budget
 }
 
-@entry
+/// The value main prints.
 public function launch(quantity: Int64, unit_price: Int64) -> Int64 effects { pure } {
     return describe(quantity, unit_price)
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, quantity: Int64, unit_price: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(launch(quantity, unit_price)) + "\n")
+    return 0
 }

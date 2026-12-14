@@ -38,9 +38,20 @@ function times_ten(value: Int64) -> Int64 effects { pure } {
     }
 }
 
-@entry
+/// The value main prints.
 public function launch(mode: Int64, value: Int64) -> Int64 effects { pure } {
     if mode == 0 { return round_trip(value) }
     if mode == 1 { return negated(value) }
     return times_ten(value)
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, mode: Int64, value: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(launch(mode, value)) + "\n")
+    return 0
 }

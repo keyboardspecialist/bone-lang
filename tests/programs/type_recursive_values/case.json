@@ -4,7 +4,7 @@
     {
       "name": "recursion_through_a_base_case",
       "program": "main.sol",
-      "i64": [3, 4],
+      "args": ["3", "4"],
       "status": 0,
       "stdout": "7107\n",
       "stderr": ""
@@ -12,7 +12,6 @@
     {
       "name": "types_without_values",
       "program": "rejected.sol",
-      "i64": [1],
       "status": 1,
       "stdout": ""
     }

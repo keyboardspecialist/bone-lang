@@ -37,7 +37,7 @@ function or_default(value: Option<Int64>, fallback: Int64) -> Int64 effects { pu
     }
 }
 
-@entry
+/// The value main prints.
 public function launch(a: Int64, b: Int64) -> Int64 effects { pure } {
     let present = Reading { label = "present", value = Option.some(a) }
     let absent = Reading { label = "absent", value = Option.none }
@@ -46,4 +46,15 @@ public function launch(a: Int64, b: Int64) -> Int64 effects { pure } {
     return classify(present) * 100000 + classify(absent) * 10000
         + or_default(first_present(left, right), 9) * 100
         + flatten(Option.some(left)) + flatten(Option.none) + 3
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, a: Int64, b: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(launch(a, b)) + "\n")
+    return 0
 }

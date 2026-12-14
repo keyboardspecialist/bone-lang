@@ -56,7 +56,7 @@ function state(account: Account) -> Int64 effects { pure } {
     return account.withdrawals * 1000 + account.balance
 }
 
-@entry
+/// The value main prints.
 public function launch(mode: Int64, amount: Int64) -> Int64 effects { pure } {
     var account = Account { balance = 100, withdrawals = 0 }
     if mode == 1 {
@@ -97,4 +97,15 @@ public function launch(mode: Int64, amount: Int64) -> Int64 effects { pure } {
         overdrawn(short) => { return 0 - state(bank.checking) * 1000000 - state(bank.savings) }
     }
     return state(bank.checking) * 1000000 + state(bank.savings)
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, mode: Int64, amount: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(launch(mode, amount)) + "\n")
+    return 0
 }

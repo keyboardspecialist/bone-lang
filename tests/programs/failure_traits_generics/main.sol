@@ -55,7 +55,7 @@ effects { fails<RangeError>, fails<ConvertError> } {
     return try picked.to_kelvin()
 }
 
-@entry
+/// The value main prints.
 public function launch(mode: Int64, value: Int64) -> Int64
 effects { fails<ConvertError>, fails<RangeError> } {
     if mode == 1 { return try total(Celsius { degrees = value }, Celsius { degrees = 10 }) }
@@ -69,4 +69,15 @@ effects { fails<ConvertError>, fails<RangeError> } {
     }
     let direct = Celsius { degrees = value }
     return try direct.to_kelvin() recover { ConvertError => 0 - 1 }
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, mode: Int64, value: Int64) -> Int64
+effects { console.write<console>, fails<ConvertError>, fails<RangeError> } {
+    console.write(to_text(try launch(mode, value)) + "\n")
+    return 0
 }

@@ -3,35 +3,35 @@
   "runs": [
     {
       "name": "positive",
-      "i64": [5, 0],
+      "args": ["5", "0"],
       "status": 0,
       "stdout": "-5\n",
       "stderr": ""
     },
     {
       "name": "negative",
-      "i64": [-5, 0],
+      "args": ["-5", "0"],
       "status": 0,
       "stdout": "5\n",
       "stderr": ""
     },
     {
       "name": "zero",
-      "i64": [0, 0],
+      "args": ["0", "0"],
       "status": 0,
       "stdout": "0\n",
       "stderr": ""
     },
     {
       "name": "overflow",
-      "i64": [-9223372036854775808, 0],
+      "args": ["-9223372036854775808", "0"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] arith_neg/main.sol:5:12: invalid unary operation\n"
     },
     {
       "name": "max",
-      "i64": [9223372036854775807, 0],
+      "args": ["9223372036854775807", "0"],
       "status": 0,
       "stdout": "-9223372036854775807\n",
       "stderr": ""

@@ -27,7 +27,7 @@ order of work.
 | Capabilities, effect rows, capability wrappers | yes | yes |
 | Contracts: `requires`, `ensures`, `old`, `fails` guards (`error when condition`, checked on entry) and error patterns, refinement predicates, contracts on capability operations, checked at run time | yes | yes |
 | `invariant` and `decreases` on `while` and `loop`, and `decreases` on recursive functions, checked at run time | yes | yes |
-| Hosting: console output, program arguments, `--config` values, `--i64` entry values | yes | yes |
+| Hosting: console output, `--config` values, program arguments bound to typed entry parameters | yes | yes (arguments parsed by the host, passed through the `sol:argument` import) |
 | Authored tests | `sol test` | `sol test --wasm` |
 | Build artifact | none | `sol build` writes a module; ABI in [wasm-backend.md](wasm-backend.md) |
 | Optimization | none | `-O` on `sol build`, `sol run --wasm` and `sol test --wasm` runs Binaryen's optimizer; same behavior |

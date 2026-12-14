@@ -6,9 +6,13 @@
 
 #include "validated_ir_internal.h"
 
+/* One entrypoint parameter: a capability root, or a data parameter and the
+   value the program arguments bound it to. */
 typedef struct {
+    /* SOL_IR_NONE for a data parameter. */
     SolIrDefinitionId capability;
     bool bound;
+    SolInterpreterValue input;
 } SolHostRoot;
 
 typedef struct {
@@ -25,7 +29,7 @@ struct SolHostRegistry {
     SolHostGrant *grants;
     size_t grant_count;
     size_t grant_capacity;
-    char error[192];
+    char error[512];
 };
 
 bool sol_host_operation_supported_internal(

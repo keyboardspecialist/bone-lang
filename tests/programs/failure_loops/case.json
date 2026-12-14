@@ -3,63 +3,63 @@
   "runs": [
     {
       "name": "while_continue_on_glitch",
-      "i64": [1, 4],
+      "args": ["1", "4"],
       "status": 0,
       "stdout": "7004\n",
       "stderr": ""
     },
     {
       "name": "while_break_on_sensor_off",
-      "i64": [1, 20],
+      "args": ["1", "20"],
       "status": 0,
       "stdout": "27010\n",
       "stderr": ""
     },
     {
       "name": "loop_first_try",
-      "i64": [2, 1],
+      "args": ["2", "1"],
       "status": 0,
       "stdout": "10\n",
       "stderr": ""
     },
     {
       "name": "loop_continue_then_break",
-      "i64": [2, 3],
+      "args": ["2", "3"],
       "status": 0,
       "stdout": "40\n",
       "stderr": ""
     },
     {
       "name": "loop_continue_later_start",
-      "i64": [2, 6],
+      "args": ["2", "6"],
       "status": 0,
       "stdout": "70\n",
       "stderr": ""
     },
     {
       "name": "loop_failure_propagates_out",
-      "i64": [2, 9],
+      "args": ["2", "9"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_loops/main.sol:14:20: unhandled failure: SensorError.sensor_off(10)\n"
     },
     {
       "name": "nested_inner_break",
-      "i64": [3, 1],
+      "args": ["3", "1"],
       "status": 0,
       "stdout": "100\n",
       "stderr": ""
     },
     {
       "name": "nested_rows",
-      "i64": [3, 4],
+      "args": ["3", "4"],
       "status": 0,
       "stdout": "510\n",
       "stderr": ""
     },
     {
       "name": "nested_continue_and_break",
-      "i64": [3, 6],
+      "args": ["3", "6"],
       "status": 0,
       "stdout": "570\n",
       "stderr": ""

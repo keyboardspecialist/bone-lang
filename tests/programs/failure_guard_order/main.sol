@@ -91,9 +91,20 @@ function size_code(rule: Int64, n: Int64) -> Int64 effects { pure } {
 // rule 1, 2, 3: average of 1000 over `value` units (-1: no_units, -2 - average: expensive)
 // rule 4, 5: size of `value` (-1: small, -2: tiny)
 // rule 6: average of -5 over `value` units, which violates `requires`
-@entry
+/// The value main prints.
 public function launch(rule: Int64, value: Int64) -> Int64 effects { pure } {
     if rule == 4 || rule == 5 { return size_code(rule, value) }
     if rule == 6 { return recovered_price(1, 0 - 5, value) }
     return recovered_price(rule, 1000, value)
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, rule: Int64, value: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(launch(rule, value)) + "\n")
+    return 0
 }

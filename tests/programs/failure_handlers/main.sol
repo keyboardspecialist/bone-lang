@@ -4,11 +4,6 @@ capability Console {
     function write(value: Text) -> () effects { console.write<Self> }
 }
 
-capability Arguments {
-    function count() -> Int64 effects { process.arguments.count<Self> }
-    function get(index: Int64) -> Option<Text> effects { process.arguments.get<Self> }
-}
-
 enum ProbeError {
     too_high(value: Int64),
     disabled,
@@ -67,10 +62,10 @@ effects { console.write<console>, sensor.read<sensor> } {
 }
 
 @entry
-public function launch(console: capability Console, arguments: capability Arguments,
+public function launch(console: capability Console, arguments: List<Text>,
     sensor: capability Sensor, calibrated: capability Calibrated, fixed: capability Fixed) -> Int64
-effects { console.write<console>, process.arguments.count<arguments>, fails<ProbeError> } {
-    let scenario = arguments.count()
+effects { console.write<console>, fails<ProbeError> } {
+    let scenario = length(arguments)
     return handle sensor.read<sensor> with calibrated {
         if sensor.read(2) == 1002 { console.write("sensor before\n") }
         if scenario == 0 {

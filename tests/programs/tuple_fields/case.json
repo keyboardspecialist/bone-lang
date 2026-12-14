@@ -3,14 +3,14 @@
   "runs": [
     {
       "name": "swap_and_nested",
-      "i64": [1, 2],
+      "args": ["1", "2"],
       "status": 0,
       "stdout": "2110201\n",
       "stderr": ""
     },
     {
       "name": "negative_first",
-      "i64": [1, -2],
+      "args": ["1", "-2"],
       "status": 0,
       "stdout": "-1900199\n",
       "stderr": ""

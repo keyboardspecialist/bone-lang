@@ -3,84 +3,84 @@
   "runs": [
     {
       "name": "within_limit",
-      "i64": [100, 0],
+      "args": ["100", "0"],
       "status": 0,
       "stdout": "100\n",
       "stderr": ""
     },
     {
       "name": "last_depth_that_fits",
-      "i64": [9998, 0],
+      "args": ["9997", "0"],
       "status": 0,
-      "stdout": "9998\n",
+      "stdout": "9997\n",
       "stderr": ""
     },
     {
       "name": "first_depth_that_fails",
-      "i64": [9999, 0],
+      "args": ["9998", "0"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-CALL-DEPTH-LIMIT] call_depth_limit/main.sol:4:54: call depth limit exceeded\n"
     },
     {
       "name": "far_beyond",
-      "i64": [100000, 0],
+      "args": ["100000", "0"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-CALL-DEPTH-LIMIT] call_depth_limit/main.sol:4:54: call depth limit exceeded\n"
     },
     {
       "name": "max_depth_128_fits",
-      "i64": [126, 0],
-      "max_depth": 128,
+      "args": ["126", "0"],
+      "max_depth": 129,
       "status": 0,
       "stdout": "126\n",
       "stderr": ""
     },
     {
       "name": "max_depth_128_fails",
-      "i64": [127, 0],
-      "max_depth": 128,
+      "args": ["127", "0"],
+      "max_depth": 129,
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-CALL-DEPTH-LIMIT] call_depth_limit/main.sol:4:54: call depth limit exceeded\n"
     },
     {
       "name": "max_depth_2_fits",
-      "i64": [0, 0],
-      "max_depth": 2,
+      "args": ["0", "0"],
+      "max_depth": 3,
       "status": 0,
       "stdout": "0\n",
       "stderr": ""
     },
     {
       "name": "max_depth_2_fails",
-      "i64": [1, 0],
-      "max_depth": 2,
+      "args": ["1", "0"],
+      "max_depth": 3,
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-CALL-DEPTH-LIMIT] call_depth_limit/main.sol:4:54: call depth limit exceeded\n"
     },
     {
       "name": "max_depth_1_admits_only_the_entry",
-      "i64": [0, 0],
-      "max_depth": 1,
+      "args": ["0", "0"],
+      "max_depth": 2,
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-CALL-DEPTH-LIMIT] call_depth_limit/main.sol:9:12: call depth limit exceeded\n"
     },
     {
       "name": "max_depth_raised",
-      "i64": [20000, 0],
-      "max_depth": 30000,
+      "args": ["20000", "0"],
+      "max_depth": 30001,
       "status": 0,
       "stdout": "20000\n",
       "stderr": ""
     },
     {
       "name": "max_depth_128_fails_json",
-      "i64": [127, 0],
-      "max_depth": 128,
+      "args": ["127", "0"],
+      "max_depth": 129,
       "json": true,
       "status": 1,
       "stdout": "{\"schema\":\"sol.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"SOL-RUNTIME-CALL-DEPTH-LIMIT\",\"message\":\"call depth limit exceeded\",\"path\":\"call_depth_limit/main.sol\",\"offset\":174}}\n",

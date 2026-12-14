@@ -807,7 +807,7 @@ public function launch(index: Int64) -> Int64 effects { pure } {
 }
 ```)
 
-#listing([`sol run --i64=3 bounds.sol`, and the same with `--wasm`: an index out of range is a defect, and the run exits with status 1.], ```text
+#listing([`sol run bounds.sol -- 3`, and the same with `--wasm`: an index out of range is a defect, and the run exits with status 1.], ```text
 sol: runtime error [SOL-RUNTIME-INDEX-OUT-OF-RANGE] bounds.sol:6:12: index 3 is out of range for a list of length 3
 ```)
 
@@ -1157,7 +1157,7 @@ A function that can fail lists `fails<E>` in its row and returns its real result
 - *Error types.* `E` is concrete data that can be copied: `Int64`, `Bool`, `Text`, `()`, tuples, lists, maps, and records, enums, distinct and refined types built from those, including instances of generic types such as `Option<Int64>`. It MUST NOT hold a function or a capability or mention a type parameter (`SOL-FAIL-009`), so every error a program can raise has a type known when it is compiled. In practice it is an enum. Two `fails` atoms are the same effect exactly when their error types are the same type.
 - *The declared row is the contract.* A function may declare `fails<E>` and never fail; its callers still write `try`.
 - *Inference.* The errors of a private function without an `effects` clause are inferred from its body and its guards: the types it `fail`s with, the types of the errors of its `fails` guard lines (@failure-contracts), and those its `try` calls let propagate. Functions that call each other in a cycle are inferred together; a `recover` block inside such a group on a call into it is rejected (`SOL-FAIL-010`) until the callee declares its effects.
-- *Where it appears.* Function types (`function(Text) -> Int64 effects { fails<ParseError> }`), capability operations with a body, and trait and implementation methods may declare `fails<E>`. A generic function's effect-row parameter carries it through callbacks. A scalar (`--i64`) entry point may have `panic`, `diverge` and `fails<E>` and no other effects.
+- *Where it appears.* Function types (`function(Text) -> Int64 effects { fails<ParseError> }`), capability operations with a body, and trait and implementation methods may declare `fails<E>`, and so may an entry point, whatever its parameters (@unhandled). A generic function's effect-row parameter carries it through callbacks.
 
 == Raising: `fail`
 
@@ -1873,21 +1873,43 @@ The data layer is charged against the same budgets. The storage of a list or map
 
 == Entry points <entry>
 
-An application has exactly one entry point, a public function marked `@entry`, with no type parameters and a declared row. Its parameters are capabilities, which the host supplies, and its result is `()` or `Int64`. A `()` result means exit status 0; an `Int64` result from 0 to 255 is the exit status, and any other value is an error rather than a wrapped status. Libraries and test packages need no entry point.
+An application has exactly one entry point, a public function marked `@entry`, with no type parameters and a declared row. Its result is `()` or `Int64`. A `()` result means exit status 0; an `Int64` result from 0 to 255 is the exit status, and any other value is an error rather than a wrapped status. Nothing prints the returned value. Libraries and test packages need no entry point.
 
-An entry point may instead take one or two `Int64` parameters and return `Int64`; its effects may be only `panic`, `diverge` and `fails<E>`, which need no capability. `sol run --i64=A [--i64=B]` calls it with those values and prints the result. This is also the simplest way for a host to call a built WebAssembly module.
+The entry point's parameters are the program's inputs, and every one is owned. A parameter whose type is a root capability is supplied by the host (@host). Every other parameter has a data type, any data type, and is bound to a program argument: the arguments given after `--`, in order, go to the data parameters in declaration order. Capability and data parameters may be mixed. No type is special, so an entry point is declared like any other function and can be called by tests like one.
+
+- *How an argument is written.* An `Int64` is written in decimal, by the rules of the prelude's `to_int`. A `Bool` is `true` or `false`. A `Text` is the argument exactly as given. A value of any other type is written in Sol literal syntax and read as a value of the parameter's type: `Point { x = 1, y = 2 }` (fields in any order, each once), `Shape.circle(2)`, `Option.some(4)`, `[1, 2]`, `[]`, `["a": 1]`, `[:]`, `(1, true)`, `Count(3)` for a distinct or refined type. Inside such a value a text is quoted, with the escapes `\"`, `\\`, `\n`, `\r` and `\t`. This is the form in which values appear in diagnostics, so a value a diagnostic showed can be passed back as it was shown. Only literals and constructors are read: no function is called and no effect is performed.
+- *Refinements* are checked: an argument for a refined type, or holding one, must satisfy its predicate.
+- *Arity.* The number of arguments must equal the number of data parameters, except that a final `List<T>` parameter takes all remaining arguments, none or many, each read as a `T`. A program that wants its arguments as plain text declares `arguments: List<Text>`.
+- *Bad arguments.* A wrong number of arguments, or an argument that does not parse, has the wrong type or fails a refinement, is a usage error: `sol run` exits with status 2 and a message naming the parameter, and the program does not start. With `--diagnostic-format=json` the message is a `sol.cli-error` object of kind `usage`.
+
+#listing([An entry point with data parameters. `sol run invoice.sol -- 7200 500 "Customer { name = \"Ada\", vip = true }"` prints `6700`; with `x` as the second argument it exits with status 2 and `sol: argument 2 ('x') for 'discount: Int64': expected an Int64 at offset 0`.], ```sol
+module invoice
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+record Customer {
+    name: Text,
+    vip: Bool,
+}
+
+@entry
+public function launch(console: capability Console, subtotal: Int64, discount: Int64, customer: Customer) -> ()
+effects { console.write<console> } {
+    console.write(to_text(subtotal - discount) + "\n")
+}
+```)
 
 == Host profile <host>
 
-`sol run` supplies these capabilities. A program declares them with exactly these operations, names and effects; the host grants each one only if the declaration matches exactly, and checks every grant before any Sol code runs.
+`sol run` supplies these capabilities, and the program arguments as the entry point's data parameters (@entry). A program declares the capabilities with exactly these operations, names and effects; the host grants each one only if the declaration matches exactly, and checks every grant and reads every argument before any Sol code runs.
 
 #spec-table(
   (1.5fr, 2fr),
   ([Operation], [Behavior]),
   (
     ([`Console.write(value: Text) -> ()` \ `effects { console.write<Self> }`], [Writes the bytes to standard output, with no added newline.]),
-    ([`Arguments.count() -> Int64` \ `effects { process.arguments.count<Self> }`], [The number of program arguments given after `--`.]),
-    ([`Arguments.get(index: Int64) -> Option<Text>` \ `effects { process.arguments.get<Self> }`], [Argument `index`, counting from 0, or `Option.none`.]),
     ([`Configuration.read(key: Text) -> Option<Text>` \ `effects { configuration.read<Self> }`], [The value given with `--config=KEY=VALUE`, or `Option.none`. The process environment is never consulted.]),
   ),
 )
@@ -1897,7 +1919,6 @@ There is no console input, file system, network, clock or randomness in the host
 ```text
 sol run [--wasm [-O]] [--diagnostic-format=human|json] [--max-steps=N] [--max-depth=N]
         [--config=KEY=VALUE ...] <file.sol|package> [-- arguments...]
-sol run [--wasm [-O]] --i64=VALUE [--i64=VALUE] <file.sol|package>
 ```
 
 == Runtime errors <runtime-errors>
@@ -1915,7 +1936,7 @@ The WebAssembly backend compiles the same typed representation the interpreter e
 - *Contracts* are checked exactly where the interpreter checks them.
 - *Failure as an effect.* `fail`, and a guard whose condition holds, record the error in internal globals and return; after every call that can fail the caller tests them before reading the result or writing back `inout` arguments, and branches to the `recover` arms or to its own failure exit. No Wasm exception handling is used.
 - *Runtime errors.* A runtime error stores its code, source span and message in exported globals and traps; the host reads them and reports the same error the interpreter would.
-- *Host.* A host-provided capability operation is an import in module `sol` named `Capability.operation`; only reachable operations are imported. `sol run --wasm` serves them with the same host profile and admission checks as the interpreter.
+- *Host.* A host-provided capability operation is an import in module `sol` named `Capability.operation`; only reachable operations are imported. `sol run --wasm` serves them with the same host profile and admission checks as the interpreter. The exported entry point takes the handles of its capability parameters; it gets each data parameter from the import `sol:argument`, which `sol run --wasm` serves with the values it read from the program arguments, as for the interpreter. How another host builds structured values for it is not yet specified.
 - *Differences.* The step limit is enforced with engine fuel, so a runaway program stops at a different point; the interpreter's value and text limits correspond to the memory limit.
 
 `sol build [-O] <package> -o out.wasm` writes a module; `sol run --wasm` and `sol test --wasm` compile in memory and execute. `-O` runs Binaryen's optimizer without changing behavior. The backend is present in builds configured with `SOL_ENABLE_WASM_BACKEND=ON`. The module interface is not yet a stable interface; stable export names and failure codes are planned with packaging.
@@ -1953,7 +1974,7 @@ In WebAssembly a list is an object `[owner][length][capacity][elements…]` with
 
 #status-table((
   ([Reference interpreter, limits], [Implemented]),
-  ([`@entry`, capability and `--i64` entry points, exit status], [Implemented]),
+  ([`@entry`, capability and typed data parameters bound to program arguments, exit status], [Implemented]),
   ([Host profile: console, arguments, configuration], [Implemented]),
   ([WebAssembly backend, `sol build`, `--wasm`, `-O`], [Implemented (optional build)]),
   ([Budgets for texts, lists, maps, `for` and quantifiers], [Implemented]),
@@ -2363,6 +2384,7 @@ These features are familiar from other languages or have been proposed for Sol, 
     ([A built-in `Result` type with `ok` and `err`, a compiler-known `Option` with `some` and `none`, the `?` operator, `success =>` and `failure =>` postconditions (all removed)], [Failure is an effect declared in the row, with every early exit marked by `try`, and stated by a `fails` block; absence is the ordinary prelude enum `Option` (Chapter 7).]),
     ([Panic policies (abort, restart, terminate task)], [One behavior: report and stop.]),
     ([Contract-ignoring execution policies], ["Runtime-checked" must always mean checked.]),
+    ([An `Arguments` capability with `count` and `get`; entry points restricted to one or two `Int64` values passed with a dedicated flag (both removed)], [The entry point's parameters are the program's inputs, of any data type, and a final `List<Text>` takes raw arguments; a second mechanism for the same input, or a type that is special at the entry, only adds rules.]),
     ([`sol effects`; versioned `sol inspect` schemas], [A declared effect row is part of the signature `sol contracts` shows; `sol inspect` is a debugging aid whose shape follows the compiler, not an interface.]),
   ),
 )
@@ -2467,7 +2489,7 @@ A mistake is reported once: a function whose body misuses failure is not also re
   (
     ([0], [Success. For `sol run`, the entry point returned `()` or 0; other results from 1 to 255 are returned as is.]),
     ([1], [The input does not check, a test failed, a runtime error occurred, a patch was rejected, or a merge has conflicts.]),
-    ([2], [Invalid usage: unknown option, missing operand, or a malformed patch file.]),
+    ([2], [Invalid usage: unknown option, missing operand, a malformed patch file, or program arguments that do not fit the entry point's parameters.]),
   ),
 )
 

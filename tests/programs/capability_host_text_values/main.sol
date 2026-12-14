@@ -4,11 +4,6 @@ capability Console {
     function write(value: Text) -> () effects { console.write<Self> }
 }
 
-capability Arguments {
-    function count() -> Int64 effects { process.arguments.count<Self> }
-    function get(index: Int64) -> Option<Text> effects { process.arguments.get<Self> }
-}
-
 capability Configuration {
     function read(key: Text) -> Option<Text> effects { configuration.read<Self> }
 }
@@ -24,20 +19,18 @@ effects { console.write<console> } {
 @entry
 public function launch(
     console: capability Console,
-    arguments: capability Arguments,
+    arguments: List<Text>,
     configuration: capability Configuration,
 ) -> ()
 effects {
     configuration.read<configuration>
     console.write<console>
-    process.arguments.count<arguments>
-    process.arguments.get<arguments>
 }
 {
     var index = 0
-    let count = arguments.count()
+    let count = length(arguments)
     while index < count decreases { count - index } {
-        let argument = arguments.get(index)
+        let argument = get(arguments, index)
         if argument == configuration.read("match") {
             console.write("match\n")
         } else if emit(console, argument) {

@@ -11,7 +11,7 @@ function lookup(xs: List<Int64>, index: Int64) -> Int64 effects { pure } {
     }
 }
 
-@entry
+/// The value main prints.
 public function launch(which: Int64, index: Int64) -> Int64 effects { pure } {
     let empty: List<Int64> = []
     let three = [10, 20, 30]
@@ -23,4 +23,15 @@ public function launch(which: Int64, index: Int64) -> Int64 effects { pure } {
         none => -1
     }
     return length(nested) * 1000 + inner
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, which: Int64, index: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(launch(which, index)) + "\n")
+    return 0
 }

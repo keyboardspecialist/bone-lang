@@ -4,11 +4,6 @@ capability Console {
     function write(value: Text) -> () effects { console.write<Self> }
 }
 
-capability Arguments {
-    function count() -> Int64 effects { process.arguments.count<Self> }
-    function get(index: Int64) -> Option<Text> effects { process.arguments.get<Self> }
-}
-
 // Every edge leads to a node of the graph.
 function closed(graph: Map<Text, List<Text>>) -> Bool effects { pure } {
     return all (_, targets) in graph { all t in targets { get(graph, t) != Option.none } }
@@ -54,8 +49,8 @@ function show(nodes: List<Text>) -> Text effects { pure } {
 }
 
 @entry
-public function launch(console: capability Console, arguments: capability Arguments) -> ()
-effects { console.write<console> process.arguments.count<arguments> process.arguments.get<arguments> }
+public function launch(console: capability Console, arguments: List<Text>) -> ()
+effects { console.write<console> }
 {
     var graph: Map<Text, List<Text>> = [
         "a": ["b", "c"],
@@ -66,10 +61,10 @@ effects { console.write<console> process.arguments.count<arguments> process.argu
         "f": ["e"],
     ]
     // Extra arguments add edges: from, to, from, to...
-    let total = arguments.count()
+    let total = length(arguments)
     var i = 1
     while i + 1 < total decreases { total - i } {
-        match (arguments.get(i), arguments.get(i + 1)) {
+        match (get(arguments, i), get(arguments, i + 1)) {
             (some(from), some(to)) => {
                 if get(graph, from) == Option.none { graph[from] = [] }
                 graph[from] += [to]
@@ -78,7 +73,7 @@ effects { console.write<console> process.arguments.count<arguments> process.argu
         }
         i += 2
     }
-    let start = match arguments.get(0) {
+    let start = match get(arguments, 0) {
         some(text) => text
         none => "a"
     }

@@ -66,7 +66,7 @@ effects {
     return kind
 }
 
-@entry
+/// The value main prints.
 public function launch(kind: Int64) -> Int64
 effects {
     fails<Int64>, fails<Bool>, fails<()>, fails<Text>, fails<(Int64, Text, Bool)>,
@@ -74,4 +74,15 @@ effects {
     fails<Percent>, fails<Option<Int64>>
 } {
     return try check(kind)
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, kind: Int64) -> Int64
+effects { console.write<console>, fails<Int64>, fails<Bool>, fails<()>, fails<Text>, fails<(Int64, Text, Bool)>, fails<Rejected>, fails<Empty>, fails<AccountError>, fails<Batch>, fails<Cents>, fails<Percent>, fails<Option<Int64>> } {
+    console.write(to_text(try launch(kind)) + "\n")
+    return 0
 }

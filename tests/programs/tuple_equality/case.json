@@ -3,21 +3,21 @@
   "runs": [
     {
       "name": "equal",
-      "i64": [2, 2],
+      "args": ["2", "2"],
       "status": 0,
       "stdout": "111\n",
       "stderr": ""
     },
     {
       "name": "differ",
-      "i64": [2, 3],
+      "args": ["2", "3"],
       "status": 0,
       "stdout": "110\n",
       "stderr": ""
     },
     {
       "name": "bool_differs",
-      "i64": [-1, 1],
+      "args": ["-1", "1"],
       "status": 0,
       "stdout": "110\n",
       "stderr": ""

@@ -3,130 +3,91 @@
   "runs": [
     {
       "name": "both_clauses_hold",
-      "i64": [
-        1,
-        4
-      ],
+      "args": ["1", "4"],
       "status": 0,
       "stdout": "10\n",
       "stderr": ""
     },
     {
       "name": "no_iterations",
-      "i64": [
-        1,
-        0
-      ],
+      "args": ["1", "0"],
       "status": 0,
       "stdout": "0\n",
       "stderr": ""
     },
     {
       "name": "invariant_holds_on_entry",
-      "i64": [
-        2,
-        2
-      ],
+      "args": ["2", "2"],
       "status": 0,
       "stdout": "5\n",
       "stderr": ""
     },
     {
       "name": "invariant_fails_on_entry",
-      "i64": [
-        2,
-        -1
-      ],
+      "args": ["2", "-1"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-INVARIANT-VIOLATION] loop_clauses/main.sol:23:17: loop invariant was not satisfied\n"
     },
     {
       "name": "invariant_holds",
-      "i64": [
-        3,
-        4
-      ],
+      "args": ["3", "4"],
       "status": 0,
       "stdout": "10\n",
       "stderr": ""
     },
     {
       "name": "invariant_fails_after_an_iteration",
-      "i64": [
-        3,
-        5
-      ],
+      "args": ["3", "5"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-INVARIANT-VIOLATION] loop_clauses/main.sol:35:17: loop invariant was not satisfied\n"
     },
     {
       "name": "measure_decreases",
-      "i64": [
-        4,
-        1
-      ],
+      "args": ["4", "1"],
       "status": 0,
       "stdout": "5\n",
       "stderr": ""
     },
     {
       "name": "measure_stalls",
-      "i64": [
-        4,
-        0
-      ],
+      "args": ["4", "0"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-DECREASES-VIOLATION] loop_clauses/main.sol:47:17: decreases measure did not get smaller\n"
     },
     {
       "name": "measure_reaches_zero",
-      "i64": [
-        5,
-        4
-      ],
+      "args": ["5", "4"],
       "status": 0,
       "stdout": "4\n",
       "stderr": ""
     },
     {
       "name": "loop_ends_before_negative_run",
-      "i64": [
-        5,
-        5
-      ],
+      "args": ["5", "5"],
       "status": 0,
       "stdout": "5\n",
       "stderr": ""
     },
     {
       "name": "measure_negative_and_body_runs_again",
-      "i64": [
-        5,
-        6
-      ],
+      "args": ["5", "6"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-DECREASES-VIOLATION] loop_clauses/main.sol:57:17: decreases measure was negative\n"
     },
     {
       "name": "last_run_breaks_with_negative_measure",
-      "i64": [
-        6,
-        3
-      ],
+      "args": ["6", "3"],
       "status": 0,
       "stdout": "12\n",
       "stderr": ""
     },
     {
       "name": "exact_break",
-      "i64": [
-        6,
-        5
-      ],
+      "args": ["6", "5"],
       "status": 0,
       "stdout": "10\n",
       "stderr": ""

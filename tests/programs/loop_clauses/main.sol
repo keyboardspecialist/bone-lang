@@ -70,7 +70,7 @@ function overshoot(limit: Int64, step: Int64) -> Int64 effects { pure } {
     return index
 }
 
-@entry
+/// The value main prints.
 public function launch(case_number: Int64, argument: Int64) -> Int64 effects { pure } {
     if case_number == 1 { return sum_to(argument) } else { () }
     if case_number == 2 { return from(argument, 5) } else { () }
@@ -78,4 +78,15 @@ public function launch(case_number: Int64, argument: Int64) -> Int64 effects { p
     if case_number == 4 { return stepping(5, argument) } else { () }
     if case_number == 5 { return short_measure(argument) } else { () }
     return overshoot(10, argument)
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, case_number: Int64, argument: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(launch(case_number, argument)) + "\n")
+    return 0
 }

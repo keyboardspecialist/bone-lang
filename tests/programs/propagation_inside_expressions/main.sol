@@ -22,9 +22,20 @@ function sum(left: Int64, right: Int64) -> Option<Int64> effects { pure } {
     }))
 }
 
-@entry
+/// The value main prints.
 public function launch(a: Int64, b: Int64) -> Int64 effects { pure } {
     if sum(a, b) == Option.none { return 0 - 1 }
     if sum(a, b) == Option.some(a + b * 2) { return a + b * 2 }
+    return 0
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, a: Int64, b: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(launch(a, b)) + "\n")
     return 0
 }

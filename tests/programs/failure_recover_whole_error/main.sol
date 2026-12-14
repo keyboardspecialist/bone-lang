@@ -132,7 +132,7 @@ function unit_bound(up: Bool) -> Int64 effects { pure } {
 // rule 1-4: reserve(sku, 5) through enum_bound, record_bound, out_of_stock_is_zero, shortage_size
 // rule 5-8: reserve(1, count) through the same four functions
 // rule 9: even_code(value); 10: lookup(value); 11: parse(value); 12: ping(value == 1)
-@entry
+/// The value main prints.
 public function launch(rule: Int64, value: Int64) -> Int64
 effects { fails<InventoryError>, fails<Shortage> } {
     if rule == 1 { return try enum_bound(value, 5) }
@@ -147,4 +147,15 @@ effects { fails<InventoryError>, fails<Shortage> } {
     if rule == 10 { return text_bound(value) }
     if rule == 11 { return option_bound(value) }
     return unit_bound(value == 1)
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, rule: Int64, value: Int64) -> Int64
+effects { console.write<console>, fails<InventoryError>, fails<Shortage> } {
+    console.write(to_text(try launch(rule, value)) + "\n")
+    return 0
 }

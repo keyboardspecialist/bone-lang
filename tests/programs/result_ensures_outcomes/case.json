@@ -3,28 +3,28 @@
   "runs": [
     {
       "name": "ensures_holds",
-      "i64": [10, 0],
+      "args": ["10", "0"],
       "status": 0,
       "stdout": "11\n",
       "stderr": ""
     },
     {
       "name": "ensures_violated",
-      "i64": [10, 1],
+      "args": ["10", "1"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] result_ensures_outcomes/main.sol:8:11: ensures contract was not satisfied\n"
     },
     {
       "name": "guard_fires",
-      "i64": [10, 2],
+      "args": ["10", "2"],
       "status": 0,
       "stdout": "-1\n",
       "stderr": ""
     },
     {
       "name": "body_failure_no_line_allows",
-      "i64": [500, 2],
+      "args": ["500", "2"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-FAILS-VIOLATION] result_ensures_outcomes/main.sol:14:5: fails contract was not satisfied: the function failed with an error that no line of its fails clause allows\n"

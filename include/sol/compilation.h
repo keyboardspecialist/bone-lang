@@ -113,10 +113,17 @@ typedef struct {
     const char *name;
 } SolEntrypointView;
 
+/*
+ * One entrypoint parameter. A capability parameter is supplied by the host;
+ * any other is a data parameter, bound to the program arguments
+ * (sol_host_registry_bind_arguments).
+ */
 typedef struct {
+    /* The capability's definition, or SIZE_MAX for a data parameter. */
     size_t capability_definition;
     /* Borrowed from the validated handle and valid until that handle is freed. */
     const char *name;
+    /* The capability's name, or NULL for a data parameter. */
     const char *capability;
 } SolEntrypointParameterView;
 
@@ -131,8 +138,6 @@ typedef enum {
 
 typedef enum {
     SOL_HOST_PROFILE_CONSOLE_WRITE,
-    SOL_HOST_PROFILE_ARGUMENTS_COUNT,
-    SOL_HOST_PROFILE_ARGUMENTS_GET,
     SOL_HOST_PROFILE_CONFIGURATION_READ,
 } SolHostOperationProfile;
 
@@ -335,6 +340,28 @@ bool sol_host_registry_allow(
     void *context
 );
 const char *sol_host_registry_error(const SolHostRegistry *registry);
+
+typedef enum {
+    SOL_ARGUMENTS_BOUND,
+    /* The arguments do not fit the data parameters; the registry's error
+       says why. */
+    SOL_ARGUMENTS_REJECTED,
+    SOL_ARGUMENTS_EXHAUSTED,
+} SolArgumentsOutcome;
+/*
+ * Binds the program arguments to the entrypoint's data parameters, in
+ * order. An argument for an Int64 is decimal, for a Bool `true` or `false`,
+ * and for a Text the argument itself; an argument for any other type is a
+ * value as Sol writes it (`Point { x = 1, y = 2 }`, `Shape.circle(2)`,
+ * `[1, 2]`, `["a": 1]`, `Option.some(4)`, `Count(3)`), with texts inside it
+ * quoted, and a refined value must satisfy its predicate. A last data
+ * parameter of type List<T> takes every remaining argument, each a T.
+ */
+SolArgumentsOutcome sol_host_registry_bind_arguments(
+    SolHostRegistry *registry,
+    const char *const *arguments,
+    size_t count
+);
 /*
  * The admission checks of sol_validated_ir_interpret_entrypoint (registry and
  * root shape, then every declared authority), executing nothing. True when

@@ -31,8 +31,19 @@ function order(code: Int64, quantity: Int64) -> Int64 {
     }
 }
 
-@entry
+/// The value main prints.
 public function launch(code: Int64, quantity: Int64) -> Int64
 effects { fails<CatalogError> } {
     return try order(code, quantity)
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, code: Int64, quantity: Int64) -> Int64
+effects { console.write<console>, fails<CatalogError> } {
+    console.write(to_text(try launch(code, quantity)) + "\n")
+    return 0
 }

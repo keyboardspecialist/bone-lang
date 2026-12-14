@@ -3,70 +3,70 @@
   "runs": [
     {
       "name": "first_holds",
-      "i64": [0, 5],
+      "args": ["0", "5"],
       "status": 0,
       "stdout": "15\n",
       "stderr": ""
     },
     {
       "name": "first_of_empty",
-      "i64": [1, 0],
+      "args": ["1", "0"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] list_contracts/main.sol:6:12: requires contract was not satisfied\n"
     },
     {
       "name": "put_middle",
-      "i64": [2, 1],
+      "args": ["2", "1"],
       "status": 0,
       "stdout": "109930\n",
       "stderr": ""
     },
     {
       "name": "put_last",
-      "i64": [2, 2],
+      "args": ["2", "2"],
       "status": 0,
       "stdout": "102099\n",
       "stderr": ""
     },
     {
       "name": "put_past_the_end",
-      "i64": [2, 3],
+      "args": ["2", "3"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] list_contracts/main.sol:14:12: requires contract was not satisfied\n"
     },
     {
       "name": "put_negative",
-      "i64": [2, -1],
+      "args": ["2", "-1"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] list_contracts/main.sol:14:12: requires contract was not satisfied\n"
     },
     {
       "name": "equality_holds",
-      "i64": [3, 0],
+      "args": ["3", "0"],
       "status": 0,
       "stdout": "3\n",
       "stderr": ""
     },
     {
       "name": "equality_broken",
-      "i64": [3, 1],
+      "args": ["3", "1"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] list_contracts/main.sol:26:11: ensures contract was not satisfied\n"
     },
     {
       "name": "guarded_index",
-      "i64": [4, 0],
+      "args": ["4", "0"],
       "status": 0,
       "stdout": "10\n",
       "stderr": ""
     },
     {
       "name": "unguarded_index_in_ensures",
-      "i64": [5, 0],
+      "args": ["5", "0"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-INDEX-OUT-OF-RANGE] list_contracts/main.sol:44:21: index 0 is out of range for a list of length 0\n"

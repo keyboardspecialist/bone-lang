@@ -37,7 +37,7 @@ static void sol_print_usage(FILE *stream) {
         "       sol merge [--dry-run] <base> <ours> <theirs> -o <output-directory>\n"
         "       sol merge-file <base.sol> <ours.sol> <theirs.sol> [<path-label>]\n"
         "       sol test [--wasm [-O]] [--diagnostic-format=human|json] [--max-steps=N] [--max-depth=N] <file.sol|package-directory>\n"
-        "       sol run [--wasm [-O]] [--diagnostic-format=human|json] [--max-steps=N] [--max-depth=N] [--config=KEY=VALUE | --i64=VALUE ...] <file.sol|package-directory> [-- arguments...]\n"
+        "       sol run [--wasm [-O]] [--diagnostic-format=human|json] [--max-steps=N] [--max-depth=N] [--config=KEY=VALUE ...] <file.sol|package-directory> [-- arguments...]\n"
         "       sol build [-O] <file.sol|package-directory> -o <out.wasm>\n"
         "       sol fmt [--check|--stdout] <file.sol|package-directory>\n"
         "       sol --version\n",
@@ -776,17 +776,15 @@ typedef struct {
     bool wasm;
     /* With wasm: optimize the module (`-O`). */
     bool optimize;
+    /* The program arguments, bound to the entry point's data parameters. */
     const char **arguments;
     size_t argument_count;
-    SolHostValue *argument_values;
     SolRunConfiguration *configuration;
     SolHostValue *configuration_values;
     size_t configuration_count;
     char *console;
     size_t console_length;
     size_t console_capacity;
-    /* True when '--' was given, even with no arguments after it. */
-    bool arguments_supplied;
 } SolRunHost;
 
 static void sol_run_host_failure(
@@ -844,43 +842,6 @@ static bool sol_run_console_write(
         host->console_length += length;
     }
     result->kind = SOL_HOST_VALUE_UNIT;
-    return true;
-}
-
-static bool sol_run_arguments_count(
-    void *context,
-    const SolHostValue *arguments,
-    size_t argument_count,
-    SolHostValue *result,
-    SolInterpreterHostFailure *failure
-) {
-    SolRunHost *host = context;
-    (void)arguments;
-    if (argument_count != 0) {
-        sol_run_host_failure(failure, "Arguments.count received an invalid argument");
-        return false;
-    }
-    result->kind = SOL_HOST_VALUE_INT64;
-    result->as.integer = (int64_t)host->argument_count;
-    return true;
-}
-
-static bool sol_run_arguments_get(
-    void *context,
-    const SolHostValue *arguments,
-    size_t argument_count,
-    SolHostValue *result,
-    SolInterpreterHostFailure *failure
-) {
-    SolRunHost *host = context;
-    if (argument_count != 1 || arguments[0].kind != SOL_HOST_VALUE_INT64) {
-        sol_run_host_failure(failure, "Arguments.get received an invalid argument");
-        return false;
-    }
-    result->kind = SOL_HOST_VALUE_OPTION;
-    int64_t index = arguments[0].as.integer;
-    result->as.option.value = index < 0 || (uint64_t)index >= host->argument_count
-        ? NULL : &host->argument_values[(size_t)index];
     return true;
 }
 
@@ -1023,23 +984,14 @@ static bool sol_run_wire_host(
     if (!sol_validated_ir_entrypoint(validated, &entrypoint)) return false;
     for (size_t index = 0; index < entrypoint.parameter_count; ++index) {
         SolEntrypointParameterView parameter;
-        if (!sol_validated_ir_entrypoint_parameter_at(validated, index, &parameter)
-            || !sol_host_registry_bind_root(registry, index)) return false;
+        if (!sol_validated_ir_entrypoint_parameter_at(validated, index, &parameter)) return false;
+        if (parameter.capability == NULL) continue;
+        if (!sol_host_registry_bind_root(registry, index)) return false;
         if (strcmp(parameter.capability, "Console") == 0
             && sol_host_registry_profile_required(
                 registry, index, SOL_HOST_PROFILE_CONSOLE_WRITE)
             && !sol_host_registry_allow(
                 registry, index, "write", sol_run_console_write, host)) return false;
-        if (strcmp(parameter.capability, "Arguments") == 0) {
-            if (sol_host_registry_profile_required(
-                    registry, index, SOL_HOST_PROFILE_ARGUMENTS_COUNT)
-                && !sol_host_registry_allow(
-                    registry, index, "count", sol_run_arguments_count, host)) return false;
-            if (sol_host_registry_profile_required(
-                    registry, index, SOL_HOST_PROFILE_ARGUMENTS_GET)
-                && !sol_host_registry_allow(
-                    registry, index, "get", sol_run_arguments_get, host)) return false;
-        }
         if (strcmp(parameter.capability, "Configuration") == 0
             && sol_host_registry_profile_required(
                 registry, index, SOL_HOST_PROFILE_CONFIGURATION_READ)
@@ -1049,26 +1001,8 @@ static bool sol_run_wire_host(
     return true;
 }
 
-static bool sol_run_parse_i64(const char *text, int64_t *value) {
-    bool negative = *text == '-';
-    if (negative) ++text;
-    uint64_t limit = negative ? (uint64_t)INT64_MAX + 1 : (uint64_t)INT64_MAX;
-    uint64_t magnitude = 0;
-    size_t digits = 0;
-    for (; *text != '\0'; ++text) {
-        if (*text < '0' || *text > '9' || ++digits > 19) return false;
-        unsigned int digit = (unsigned int)(*text - '0');
-        if (magnitude > (limit - digit) / 10) return false;
-        magnitude = magnitude * 10 + digit;
-    }
-    if (digits == 0) return false;
-    *value = negative ? (magnitude == (uint64_t)INT64_MAX + 1
-        ? INT64_MIN : -(int64_t)magnitude) : (int64_t)magnitude;
-    return true;
-}
-
 static int sol_run_path(const char *path, bool json, SolRunHost *host,
-    const int64_t *scalars, size_t scalar_count, const SolRunLimits *limits) {
+    const SolRunLimits *limits) {
     SolCompilationSession *session = sol_compilation_create();
     if (session == NULL) return sol_cli_infrastructure_failure(path, json,
         "compilation stopped because the compiler ran out of memory");
@@ -1113,58 +1047,6 @@ static int sol_run_path(const char *path, bool json, SolRunHost *host,
         sol_validated_ir_free(validated);
         return 1;
     }
-    if (scalar_count == 0
-        && sol_ir_entry_is_owned_i64_scalars(&validated->ir, entrypoint.callable)) {
-        /* A usage error: how the entry is launched does not affect its typing. */
-        fprintf(stderr,
-            "sol: entrypoint '%s' takes %zu Int64 argument%s; pass each as --i64=VALUE%s\n",
-            entrypoint.name, entrypoint.parameter_count,
-            entrypoint.parameter_count == 1 ? "" : "s",
-            host->configuration_count != 0 || host->arguments_supplied
-                ? " (--config and '--' arguments apply only to capability entrypoints)"
-                : "");
-        sol_validated_ir_free(validated);
-        return 2;
-    }
-    SolWasmCliProgram *wasm_program = NULL;
-    if (host->wasm && !sol_wasm_cli_compile(validated, json, limits->max_depth,
-            host->optimize, &wasm_program)) {
-        sol_validated_ir_free(validated);
-        return 1;
-    }
-    if (scalar_count != 0) {
-        SolInterpreterRequest budget = {0};
-        sol_run_apply_limits(&budget, limits);
-        SolInterpreterResult result;
-        bool executed = host->wasm
-            ? sol_wasm_cli_run_i64(wasm_program, validated, scalars, scalar_count,
-                &budget, &result)
-            : sol_validated_ir_interpret_run_i64_limited(
-                validated, scalars, scalar_count, &budget, &result);
-        int status = 1;
-        if (!executed && result.diagnostic.code == SOL_INTERPRETER_INVALID_REQUEST) {
-            sol_run_render_application_error(json, "SOL-RUN-004",
-                result.diagnostic.message, path, host);
-        } else if (!executed) {
-            sol_run_render_runtime_error(json, &result, host);
-        } else if (result.value.kind != SOL_INTERPRETER_VALUE_INT64) {
-            sol_run_render_application_error(json, "SOL-RUN-004",
-                "entrypoint did not return Int64", path, host);
-        } else {
-            status = 0;
-            if (json) {
-                sol_run_json_prefix(stdout, "returned", host);
-                fprintf(stdout, ",\"exit_status\":0,\"value\":\"%" PRId64
-                    "\",\"diagnostic\":null}\n", result.value.as.integer);
-            } else {
-                fprintf(stdout, "%" PRId64 "\n", result.value.as.integer);
-            }
-        }
-        sol_interpreter_result_free(&result);
-        sol_wasm_cli_program_free(wasm_program);
-        sol_validated_ir_free(validated);
-        return status;
-    }
     SolHostRegistry *registry = sol_host_registry_create(validated);
     if (registry == NULL || !sol_run_wire_host(validated, registry, host)) {
         const char *message = registry == NULL ? "cannot create bounded host registry"
@@ -1173,7 +1055,32 @@ static int sol_run_path(const char *path, bool json, SolRunHost *host,
             message == NULL ? "entrypoint requires an unsupported host operation" : message,
             path, host);
         sol_host_registry_free(registry);
-        sol_wasm_cli_program_free(wasm_program);
+        sol_validated_ir_free(validated);
+        return 1;
+    }
+    SolArgumentsOutcome bound = sol_host_registry_bind_arguments(registry,
+        host->arguments, host->argument_count);
+    if (bound != SOL_ARGUMENTS_BOUND) {
+        /* Arguments that do not fit are a usage error: the program does not start. */
+        int status = 1;
+        if (bound == SOL_ARGUMENTS_EXHAUSTED) {
+            (void)sol_cli_infrastructure_failure(path, json,
+                "cannot read the program arguments: out of memory");
+        } else if (json) {
+            sol_render_cli_error(stdout, "usage", sol_host_registry_error(registry), path);
+            status = 2;
+        } else {
+            fprintf(stderr, "sol: %s\n", sol_host_registry_error(registry));
+            status = 2;
+        }
+        sol_host_registry_free(registry);
+        sol_validated_ir_free(validated);
+        return status;
+    }
+    SolWasmCliProgram *wasm_program = NULL;
+    if (host->wasm && !sol_wasm_cli_compile(validated, json, limits->max_depth,
+            host->optimize, &wasm_program)) {
+        sol_host_registry_free(registry);
         sol_validated_ir_free(validated);
         return 1;
     }
@@ -1334,8 +1241,6 @@ typedef struct {
     const char *path;
     bool json;
     SolRunHost *host;
-    const int64_t *scalars;
-    size_t scalar_count;
     const SolRunLimits *limits;
     int result;
 } SolRunTask;
@@ -1344,8 +1249,7 @@ static void *sol_run_task_main(void *opaque) {
     SolRunTask *task = opaque;
     task->result = task->testing
         ? sol_test_path(task->path, task->json, task->limits, task->wasm, task->optimize)
-        : sol_run_path(task->path, task->json, task->host,
-            task->scalars, task->scalar_count, task->limits);
+        : sol_run_path(task->path, task->json, task->host, task->limits);
     return NULL;
 }
 
@@ -1671,8 +1575,6 @@ static int sol_main(int argc, char **argv) {
         SolRunConfiguration configuration[SOL_RUN_INPUT_LIMIT];
         size_t configuration_count = 0;
         size_t configuration_bytes = 0;
-        int64_t scalars[2];
-        size_t scalar_count = 0;
         SolRunLimits limits = sol_run_default_limits();
         for (int index = 2; index < argc; ++index) {
             const char *current = argv[index];
@@ -1694,10 +1596,6 @@ static int sol_main(int argc, char **argv) {
                     fputs("sol: run requires a source path before '--'\n", stderr);
                     return 2;
                 }
-                if (scalar_count != 0) {
-                    fputs("sol: --i64 cannot be combined with '--'\n", stderr);
-                    return 2;
-                }
                 arguments_started = true;
             } else if (strcmp(current, "--diagnostic-format=json") == 0) {
                 json = true;
@@ -1708,10 +1606,6 @@ static int sol_main(int argc, char **argv) {
             } else if (strcmp(current, "-O") == 0) {
                 optimize = true;
             } else if (strncmp(current, "--config=", 9) == 0) {
-                if (scalar_count != 0) {
-                    fputs("sol: --i64 cannot be combined with --config\n", stderr);
-                    return 2;
-                }
                 const char *entry = current + 9;
                 const char *equal = strchr(entry, '=');
                 if (equal == NULL || equal == entry) {
@@ -1741,17 +1635,6 @@ static int sol_main(int argc, char **argv) {
                     .value_length = value_length,
                 };
                 configuration_bytes += key_length + value_length;
-            } else if (strncmp(current, "--i64=", 6) == 0) {
-                if (configuration_count != 0) {
-                    fputs("sol: --i64 cannot be combined with --config\n", stderr);
-                    return 2;
-                }
-                if (scalar_count == 2
-                    || !sol_run_parse_i64(current + 6, &scalars[scalar_count])) {
-                    fputs("sol: --i64 requires one or two valid signed decimal Int64 values\n", stderr);
-                    return 2;
-                }
-                ++scalar_count;
             } else if (current[0] == '-') {
                 fprintf(stderr, "sol: unknown option '%s'\n", current);
                 return 2;
@@ -1780,27 +1663,15 @@ static int sol_main(int argc, char **argv) {
             .argument_count = argument_count,
             .configuration = configuration,
             .configuration_count = configuration_count,
-            .arguments_supplied = arguments_started,
         };
-        if (argument_count != 0) {
-            host.argument_values = calloc(argument_count, sizeof(*host.argument_values));
-        }
         if (configuration_count != 0) {
             host.configuration_values = calloc(
                 configuration_count, sizeof(*host.configuration_values));
         }
-        if ((argument_count != 0 && host.argument_values == NULL)
-            || (configuration_count != 0 && host.configuration_values == NULL)) {
-            free(host.argument_values);
+        if (configuration_count != 0 && host.configuration_values == NULL) {
             free(host.configuration_values);
             return sol_cli_infrastructure_failure(path, json,
                 "cannot construct application host inputs");
-        }
-        for (size_t index = 0; index < argument_count; ++index) {
-            host.argument_values[index] = (SolHostValue){
-                .kind = SOL_HOST_VALUE_TEXT,
-                .as.text = {.bytes = arguments[index], .length = strlen(arguments[index])},
-            };
         }
         for (size_t index = 0; index < configuration_count; ++index) {
             host.configuration_values[index] = (SolHostValue){
@@ -1815,14 +1686,11 @@ static int sol_main(int argc, char **argv) {
             .path = path,
             .json = json,
             .host = &host,
-            .scalars = scalars,
-            .scalar_count = scalar_count,
             .limits = &limits,
         };
         int result = sol_run_task_execute(&task);
         free(host.console);
         free(host.configuration_values);
-        free(host.argument_values);
         return result;
     }
 

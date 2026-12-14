@@ -18,7 +18,7 @@ fails {
     return sum (item, quantity) in order { quantity * prices[item] }
 }
 
-@entry
+/// The value main prints.
 public function launch(apples: Int64, pears: Int64) -> Int64 effects { pure } {
     let prices = ["apple": 3, "pear": 5]
     var order = ["apple": apples, "pear": pears]
@@ -28,4 +28,15 @@ public function launch(apples: Int64, pears: Int64) -> Int64 effects { pure } {
         too_many => -2
         missing(item) => -1000 - length(item)
     }
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, apples: Int64, pears: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(launch(apples, pears)) + "\n")
+    return 0
 }

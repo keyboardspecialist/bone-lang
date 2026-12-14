@@ -3,14 +3,14 @@
   "runs": [
     {
       "name": "holds",
-      "i64": [10, 2],
+      "args": ["10", "2"],
       "status": 0,
       "stdout": "5\n",
       "stderr": ""
     },
     {
       "name": "panics",
-      "i64": [10, 0],
+      "args": ["10", "0"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] fail_require_else_panic/main.sol:5:27: divisor must not be zero\n"

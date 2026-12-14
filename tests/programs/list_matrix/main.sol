@@ -44,7 +44,7 @@ function trace(m: List<List<Int64>>) -> Int64 effects { pure } {
     return sum
 }
 
-@entry
+/// The value main prints.
 public function launch(n: Int64, seed: Int64) -> Int64 effects { pure } {
     let a = matrix(n, seed)
     let b = matrix(n, seed + 1)
@@ -55,4 +55,15 @@ public function launch(n: Int64, seed: Int64) -> Int64 effects { pure } {
     // transpose and multiply built from copies: the inputs are unchanged.
     if a != matrix(n, seed) || b != matrix(n, seed + 1) { return -2 }
     return trace(product)
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, n: Int64, seed: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(launch(n, seed)) + "\n")
+    return 0
 }

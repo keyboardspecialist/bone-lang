@@ -17,7 +17,7 @@ function lookup(key: Int64) -> Option<Outcome<(Int64, Text), Failure>> effects {
     return Option.some(Outcome.ok((key, "found")))
 }
 
-@entry
+/// The value main prints.
 public function launch(a: Int64, b: Int64) -> Int64 effects { pure } {
     var result = 0
     if lookup(a) == lookup(b) { result += 1 }
@@ -26,4 +26,15 @@ public function launch(a: Int64, b: Int64) -> Int64 effects { pure } {
     if lookup(a) == Option.some(Outcome.ok((a, "found"))) { result += 1000 }
     if (lookup(a), lookup(b)) == (lookup(b), lookup(a)) { result += 10000 }
     return result
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, a: Int64, b: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(launch(a, b)) + "\n")
+    return 0
 }

@@ -47,11 +47,22 @@ ensures {
     return out
 }
 
-@entry
+/// The value main prints.
 public function launch(scenario: Int64, n: Int64) -> Int64 effects { pure } {
     if scenario == 0 { return average([n, 10, 20]) }
     if scenario == 1 { return careless_max([1, n, 3]) }
     if scenario == 2 { return length(positions([n, 1, n, 2, n], 1)) }
     let none: List<Int64> = []
     return average(none)
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, scenario: Int64, n: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(launch(scenario, n)) + "\n")
+    return 0
 }

@@ -3,49 +3,49 @@
   "runs": [
     {
       "name": "list_first_defect_wins",
-      "i64": [0, 0],
+      "args": ["0", "0"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] quantifier_visit_order/main.sol:11:37: integer division by zero\n"
     },
     {
       "name": "list_index_defect_first",
-      "i64": [0, -5],
+      "args": ["0", "-5"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-INDEX-OUT-OF-RANGE] quantifier_visit_order/main.sol:11:46: index 6 is out of range for a list of length 3\n"
     },
     {
       "name": "map_in_insertion_order",
-      "i64": [1, 0],
+      "args": ["1", "0"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-INDEX-OUT-OF-RANGE] quantifier_visit_order/main.sol:17:45: index 5 is out of range for a list of length 3\n"
     },
     {
       "name": "range_upward_first_zero",
-      "i64": [2, 1],
+      "args": ["2", "1"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] quantifier_visit_order/main.sol:21:34: integer division by zero\n"
     },
     {
       "name": "range_no_zero",
-      "i64": [2, 7],
+      "args": ["2", "7"],
       "status": 0,
       "stdout": "-108\n",
       "stderr": ""
     },
     {
       "name": "range_bounds_are_expressions",
-      "i64": [3, 0],
+      "args": ["3", "0"],
       "status": 0,
       "stdout": "5\n",
       "stderr": ""
     },
     {
       "name": "range_bound_past_the_end",
-      "i64": [3, 1],
+      "args": ["3", "1"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-INDEX-OUT-OF-RANGE] quantifier_visit_order/main.sol:24:48: index 3 is out of range for a list of length 3\n"

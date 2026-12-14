@@ -54,16 +54,6 @@ bool sol_wasm_cli_compile_tests(
 );
 void sol_wasm_cli_program_free(SolWasmCliProgram *program);
 
-/* Counterpart of sol_validated_ir_interpret_run_i64_limited. */
-bool sol_wasm_cli_run_i64(
-    const SolWasmCliProgram *program,
-    const SolValidatedIr *validated,
-    const int64_t *values,
-    size_t count,
-    const SolInterpreterRequest *budget,
-    SolInterpreterResult *result
-);
-
 /* Counterpart of sol_validated_ir_interpret_entrypoint. */
 bool sol_wasm_cli_run_entrypoint(
     const SolWasmCliProgram *program,

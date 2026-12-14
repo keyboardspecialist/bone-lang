@@ -25,10 +25,21 @@ function total<T: Valued>(item: T) -> Int64 effects { pure } {
     return item.value()
 }
 
-@entry
+/// The value main prints.
 public function launch(input: Int64) -> Int64 effects { pure } {
     let cents = Cents(input)
     let score = Score(input)
     // Plain has no such method, so .value is its Int64.
     return cents.value() + score.value() + total(cents) + Plain(input).value
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, input: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(launch(input)) + "\n")
+    return 0
 }

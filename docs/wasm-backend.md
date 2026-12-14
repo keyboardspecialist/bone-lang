@@ -497,8 +497,17 @@ followed by the operation's arguments and returning its result, all as `i64`
 in the representation above. Only operations that are actually reachable are
 imported, so a pure program has no imports.
 
-The entry point is exported under its Sol name (for example `launch`). Scalar
-parameters are passed directly; capability parameters receive their handles.
+The entry point is exported under its Sol name (for example `launch`). The
+export takes one `i64` per capability parameter, its handle, in parameter
+order. Data parameters are not export parameters: after the heap reset, the
+exported wrapper gets each one by calling the import `sol:argument` with the
+parameter's position (counting every parameter from 0), which returns the value
+in the representation above, built in the module's heap through `sol_alloc`.
+`sol run --wasm` serves this import with the values it read from the program
+arguments, exactly as for the interpreter. How an embedding host builds
+structured inputs (records, lists, maps) for `sol:argument` is out of scope
+for v0.1: the representation above is the only contract, and there is no
+helper for it.
 
 Each capability operation that is called gets one dispatch function, which
 does what the interpreter's `invoke_operation` does: the innermost installed
@@ -516,11 +525,12 @@ A host function reports failure by trapping. Before calling an import the
 dispatch function stores the call's span in the failure span globals, so the
 host only supplies the code and message.
 
-`sol run --wasm` supplies the same host profile as the interpreter: `Console.write`,
-`Arguments.count`, `Arguments.get` and `Configuration.read`. The imports are
-served by the very callbacks and grants `sol run` registers for the
-interpreter, after the interpreter's own admission check, so both back ends
-accept and reject the same entry points.
+`sol run --wasm` supplies the same host profile as the interpreter:
+`Console.write` and `Configuration.read`, and the program arguments through
+`sol:argument`. The imports are served by the very callbacks, grants and
+argument values `sol run` registers for the interpreter, after the
+interpreter's own admission check, so both back ends accept and reject the
+same entry points and arguments.
 
 ## Optimization
 

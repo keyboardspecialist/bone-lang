@@ -3,21 +3,21 @@
   "runs": [
     {
       "name": "found",
-      "i64": [10, 12],
+      "args": ["10", "12"],
       "status": 0,
       "stdout": "206\n",
       "stderr": ""
     },
     {
       "name": "not_found",
-      "i64": [10, 97],
+      "args": ["10", "97"],
       "status": 0,
       "stdout": "-1\n",
       "stderr": ""
     },
     {
       "name": "zero_product_skips_first_row",
-      "i64": [10, 0],
+      "args": ["10", "0"],
       "status": 0,
       "stdout": "100\n",
       "stderr": ""

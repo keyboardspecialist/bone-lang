@@ -3,35 +3,35 @@
   "runs": [
     {
       "name": "both_positive",
-      "i64": [1, 1],
+      "args": ["1", "1"],
       "status": 0,
       "stdout": "11\n",
       "stderr": ""
     },
     {
       "name": "else_if_without_else",
-      "i64": [0, -1],
+      "args": ["0", "-1"],
       "status": 0,
       "stdout": "1100\n",
       "stderr": ""
     },
     {
       "name": "nested_return",
-      "i64": [500, 0],
+      "args": ["500", "0"],
       "status": 0,
       "stdout": "-1\n",
       "stderr": ""
     },
     {
       "name": "nested_falls_through",
-      "i64": [5, 0],
+      "args": ["5", "0"],
       "status": 0,
       "stdout": "1001\n",
       "stderr": ""
     },
     {
       "name": "nothing_runs",
-      "i64": [0, 0],
+      "args": ["0", "0"],
       "status": 0,
       "stdout": "0\n",
       "stderr": ""

@@ -3,14 +3,14 @@
   "runs": [
     {
       "name": "predicate_divides_by_zero",
-      "i64": [10, 0],
+      "args": ["10", "0"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] contract_ensures_predicate_failure/main.sol:4:11: integer division by zero\n"
     },
     {
       "name": "holds",
-      "i64": [10, 2],
+      "args": ["10", "2"],
       "status": 0,
       "stdout": "20\n",
       "stderr": ""

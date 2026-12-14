@@ -3,35 +3,35 @@
   "runs": [
     {
       "name": "odd_through_cycle",
-      "i64": [1, 7],
+      "args": ["1", "7"],
       "status": 0,
       "stdout": "1\n",
       "stderr": ""
     },
     {
       "name": "even_reaches_failure_unhandled",
-      "i64": [1, 4],
+      "args": ["1", "4"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_inferred_recursion/main.sol:9:21: unhandled failure: ParityError.odd_bottom\n"
     },
     {
       "name": "zero_is_not_odd",
-      "i64": [1, 0],
+      "args": ["1", "0"],
       "status": 0,
       "stdout": "0\n",
       "stderr": ""
     },
     {
       "name": "even_through_cycle_recovered_outside",
-      "i64": [2, 4],
+      "args": ["2", "4"],
       "status": 0,
       "stdout": "1\n",
       "stderr": ""
     },
     {
       "name": "odd_recovered_outside",
-      "i64": [2, 5],
+      "args": ["2", "5"],
       "status": 0,
       "stdout": "-1\n",
       "stderr": ""
@@ -39,7 +39,6 @@
     {
       "name": "recover_inside_cycle_rejected",
       "program": "recover_in_cycle.sol",
-      "i64": [3],
       "status": 1,
       "stdout": "",
       "stderr": "failure_inferred_recursion/recover_in_cycle.sol:15:12: error[SOL-FAIL-010]: the errors of this call are still being inferred, because the function it calls is in a recursive group without effects clauses; declare that function's effects to recover from it\n"

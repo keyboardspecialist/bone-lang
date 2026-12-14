@@ -3,56 +3,56 @@
   "runs": [
     {
       "name": "int64_round_trip",
-      "i64": [0, 7],
+      "args": ["0", "7"],
       "status": 0,
       "stdout": "9\n",
       "stderr": ""
     },
     {
       "name": "text_length",
-      "i64": [1, 7],
+      "args": ["1", "7"],
       "status": 0,
       "stdout": "4\n",
       "stderr": ""
     },
     {
       "name": "record_fields",
-      "i64": [2, 7],
+      "args": ["2", "7"],
       "status": 0,
       "stdout": "21\n",
       "stderr": ""
     },
     {
       "name": "tuple_fields",
-      "i64": [3, 7],
+      "args": ["3", "7"],
       "status": 0,
       "stdout": "63\n",
       "stderr": ""
     },
     {
       "name": "generic_wrapper",
-      "i64": [4, 7],
+      "args": ["4", "7"],
       "status": 0,
       "stdout": "21\n",
       "stderr": ""
     },
     {
       "name": "generic_over_distinct",
-      "i64": [5, 7],
+      "args": ["5", "7"],
       "status": 0,
       "stdout": "5\n",
       "stderr": ""
     },
     {
       "name": "distinct_over_distinct",
-      "i64": [6, 7],
+      "args": ["6", "7"],
       "status": 0,
       "stdout": "7\n",
       "stderr": ""
     },
     {
       "name": "int64_largest_overflows",
-      "i64": [0, 9223372036854775806],
+      "args": ["0", "9223372036854775806"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] value_of_distinct/main.sol:16:19: checked Int64 arithmetic overflow\n"

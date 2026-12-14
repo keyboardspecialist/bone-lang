@@ -3,14 +3,14 @@
   "runs": [
     {
       "name": "division_by_zero_in_condition",
-      "i64": [3, 0],
+      "args": ["3", "0"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] control_while_condition_failure/main.sol:6:11: integer division by zero\n"
     },
     {
       "name": "false_immediately",
-      "i64": [-1, 0],
+      "args": ["-1", "0"],
       "status": 0,
       "stdout": "0\n",
       "stderr": ""

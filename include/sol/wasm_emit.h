@@ -25,11 +25,18 @@
 
 /* Module name of every import. */
 #define SOL_WASM_IMPORT_MODULE "sol"
+/*
+ * The import an entry point with data parameters calls, once per data
+ * parameter and after the heap is reset, with the parameter's position: the
+ * host returns the argument's value, allocated through sol_alloc.
+ */
+#define SOL_WASM_IMPORT_ARGUMENT "sol:argument"
 
 #define SOL_WASM_UNSUPPORTED_CODE "SOL-WASM-001"
 #define SOL_WASM_INTERNAL_CODE "SOL-WASM-002"
 
-/* A capability operation the module imports from the host. */
+/* A capability operation the module imports from the host, or the entry
+   point's arguments (SOL_WASM_IMPORT_ARGUMENT, operation SOL_IR_NONE). */
 typedef struct {
     SolIrCallableId operation;
     /* "<Capability>.<operation>", owned by the module. */

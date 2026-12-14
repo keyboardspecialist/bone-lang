@@ -3,7 +3,7 @@
   "runs": [
     {
       "name": "block_runs_in_place",
-      "i64": [3, 4],
+      "args": ["3", "4"],
       "status": 0,
       "stdout": "13\n",
       "stderr": ""

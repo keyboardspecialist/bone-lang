@@ -3,126 +3,126 @@
   "runs": [
     {
       "name": "no_guard_body_returns",
-      "i64": [1, 3],
+      "args": ["1", "3"],
       "status": 0,
       "stdout": "3\n",
       "stderr": ""
     },
     {
       "name": "body_error_allowed_by_pattern",
-      "i64": [1, 12],
+      "args": ["1", "12"],
       "status": 0,
       "stdout": "-2\n",
       "stderr": ""
     },
     {
       "name": "body_error_no_line_allows",
-      "i64": [1, 0],
+      "args": ["1", "0"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-FAILS-VIOLATION] failure_guard_body_patterns/main.sol:22:21: fails contract was not satisfied: the function failed with an error that no line of its fails clause allows\n"
     },
     {
       "name": "guard_fires_before_body_would_fail",
-      "i64": [2, 12],
+      "args": ["2", "12"],
       "status": 0,
       "stdout": "-1000\n",
       "stderr": ""
     },
     {
       "name": "guard_fires_before_body_would_violate",
-      "i64": [2, 0],
+      "args": ["2", "0"],
       "status": 0,
       "stdout": "-1000\n",
       "stderr": ""
     },
     {
       "name": "body_raises_guarded_error_without_pattern_line",
-      "i64": [3, 3],
+      "args": ["3", "3"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-FAILS-VIOLATION] failure_guard_body_patterns/main.sol:23:21: fails contract was not satisfied: the function failed with an error that no line of its fails clause allows\n"
     },
     {
       "name": "body_raises_guarded_error_with_pattern_line",
-      "i64": [4, 3],
+      "args": ["4", "3"],
       "status": 0,
       "stdout": "-1000\n",
       "stderr": ""
     },
     {
       "name": "guard_fires_with_pattern_line_for_same_error",
-      "i64": [5, 12],
+      "args": ["5", "12"],
       "status": 0,
       "stdout": "-1000\n",
       "stderr": ""
     },
     {
       "name": "two_types_body_returns",
-      "i64": [6, 3],
+      "args": ["6", "3"],
       "status": 0,
       "stdout": "3\n",
       "stderr": ""
     },
     {
       "name": "two_types_body_error_allowed",
-      "i64": [6, 12],
+      "args": ["6", "12"],
       "status": 0,
       "stdout": "-2\n",
       "stderr": ""
     },
     {
       "name": "two_types_body_raises_guard_only_type",
-      "i64": [6, 7],
+      "args": ["6", "7"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-FAILS-VIOLATION] failure_guard_body_patterns/main.sol:50:21: fails contract was not satisfied: the function failed with an error that no line of its fails clause allows\n"
     },
     {
       "name": "two_types_guard_needs_no_pattern_line",
-      "i64": [7, 12],
+      "args": ["7", "12"],
       "status": 0,
       "stdout": "-3000\n",
       "stderr": ""
     },
     {
       "name": "guards_only_body_returns",
-      "i64": [8, 3],
+      "args": ["8", "3"],
       "status": 0,
       "stdout": "3\n",
       "stderr": ""
     },
     {
       "name": "guards_only_body_fails",
-      "i64": [8, 12],
+      "args": ["8", "12"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-FAILS-VIOLATION] failure_guard_body_patterns/main.sol:59:21: fails contract was not satisfied: the function failed with an error that no line of its fails clause allows\n"
     },
     {
       "name": "guards_only_guard_fires",
-      "i64": [9, 12],
+      "args": ["9", "12"],
       "status": 0,
       "stdout": "-1000\n",
       "stderr": ""
     },
     {
       "name": "propagated_guard_of_wrapper",
-      "i64": [10, 12],
+      "args": ["10", "12"],
       "status": 0,
       "stdout": "-2000\n",
       "stderr": ""
     },
     {
       "name": "propagated_error_allowed",
-      "i64": [11, 12],
+      "args": ["11", "12"],
       "status": 0,
       "stdout": "-2\n",
       "stderr": ""
     },
     {
       "name": "propagated_error_no_line_allows",
-      "i64": [11, 3],
+      "args": ["11", "3"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-FAILS-VIOLATION] failure_guard_body_patterns/main.sol:37:21: fails contract was not satisfied: the function failed with an error that no line of its fails clause allows\n"

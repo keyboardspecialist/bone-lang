@@ -3,70 +3,70 @@
   "runs": [
     {
       "name": "within_budget",
-      "i64": [3, 250],
+      "args": ["3", "250"],
       "status": 0,
       "stdout": "250\n",
       "stderr": ""
     },
     {
       "name": "exactly_the_budget",
-      "i64": [4, 250],
+      "args": ["4", "250"],
       "status": 0,
       "stdout": "0\n",
       "stderr": ""
     },
     {
       "name": "guard_fires_before_refinement",
-      "i64": [0, 250],
+      "args": ["0", "250"],
       "status": 0,
       "stdout": "-1\n",
       "stderr": ""
     },
     {
       "name": "refinement_fails_negative",
-      "i64": [-2, 250],
+      "args": ["-2", "250"],
       "status": 0,
       "stdout": "-99998\n",
       "stderr": ""
     },
     {
       "name": "refinement_fails_too_many",
-      "i64": [100, 1],
+      "args": ["100", "1"],
       "status": 0,
       "stdout": "-100100\n",
       "stderr": ""
     },
     {
       "name": "body_fails_over_budget",
-      "i64": [5, 250],
+      "args": ["5", "250"],
       "status": 0,
       "stdout": "-1000250\n",
       "stderr": ""
     },
     {
       "name": "strict_within_budget",
-      "i64": [3, 10250],
+      "args": ["3", "10250"],
       "status": 0,
       "stdout": "250\n",
       "stderr": ""
     },
     {
       "name": "strict_guard_fires",
-      "i64": [0, 10250],
+      "args": ["0", "10250"],
       "status": 0,
       "stdout": "-1\n",
       "stderr": ""
     },
     {
       "name": "strict_refinement_error_violates_fails_clause",
-      "i64": [100, 10001],
+      "args": ["100", "10001"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-FAILS-VIOLATION] refined_fails_guards/main.sol:9:37: fails contract was not satisfied: the function failed with an error that no line of its fails clause allows\n"
     },
     {
       "name": "strict_body_error_violates_fails_clause",
-      "i64": [5, 10250],
+      "args": ["5", "10250"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-FAILS-VIOLATION] refined_fails_guards/main.sol:41:24: fails contract was not satisfied: the function failed with an error that no line of its fails clause allows\n"

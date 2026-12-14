@@ -3,42 +3,42 @@
   "runs": [
     {
       "name": "returns",
-      "i64": [5, 10],
+      "args": ["5", "10"],
       "status": 0,
       "stdout": "55\n",
       "stderr": ""
     },
     {
       "name": "record_guard",
-      "i64": [50, 10],
+      "args": ["50", "10"],
       "status": 0,
       "stdout": "150\n",
       "stderr": ""
     },
     {
       "name": "tuple_line_true_and_wildcard_line",
-      "i64": [-3, 10],
+      "args": ["-3", "10"],
       "status": 0,
       "stdout": "-29\n",
       "stderr": ""
     },
     {
       "name": "tuple_line_false",
-      "i64": [0, 10],
+      "args": ["0", "10"],
       "status": 0,
       "stdout": "-10000\n",
       "stderr": ""
     },
     {
       "name": "text_guard_first_in_written_order",
-      "i64": [5, -1],
+      "args": ["5", "-1"],
       "status": 0,
       "stdout": "-19995\n",
       "stderr": ""
     },
     {
       "name": "wildcard_line",
-      "i64": [-7, 10],
+      "args": ["-7", "10"],
       "status": 0,
       "stdout": "-69\n",
       "stderr": ""

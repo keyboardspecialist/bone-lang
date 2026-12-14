@@ -26,7 +26,7 @@ function sizes(shape: Shape) -> List<Int64> effects { pure } {
     }
 }
 
-@entry
+/// The value main prints.
 public function launch(a: Int64) -> Int64 effects { pure } {
     // From a declared binding type.
     let declared: List<Int64> = []
@@ -69,4 +69,15 @@ public function launch(a: Int64) -> Int64 effects { pure } {
     score = score * 10 + length(options) + length(typed)
     score = score * 10 + ids[1].value
     return score * 10 + length(chosen)
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, a: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(launch(a)) + "\n")
+    return 0
 }

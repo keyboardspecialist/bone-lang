@@ -76,7 +76,7 @@ function text_choice(index: Int64, first: Text, second: Text) -> Int64 effects {
 
 // mode 1: function value; 2: open effect row; 3: trait method through a bounded generic;
 // 4: generic guards on Int64; 5, 6: generic guards on Text; 7: trait method failure unhandled
-@entry
+/// The value main prints.
 public function launch(mode: Int64, value: Int64) -> Int64
 effects { fails<QuotaError> } {
     if mode == 1 { return try bill(value, charge) recover { exceeded(by) => 0 - by } }
@@ -92,4 +92,15 @@ effects { fails<QuotaError> } {
     if mode == 5 { return text_choice(value, "left", "right") }
     if mode == 6 { return text_choice(value, "same", "same") }
     return try total(Order { units = 10 }, Order { units = value })
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, mode: Int64, value: Int64) -> Int64
+effects { console.write<console>, fails<QuotaError> } {
+    console.write(to_text(try launch(mode, value)) + "\n")
+    return 0
 }

@@ -40,7 +40,7 @@ function applied_charge(units: Int64) -> Int64 {
     return try apply(units, charge)
 }
 
-@entry
+/// The value main prints.
 public function launch(mode: Int64, units: Int64) -> Int64 effects { fails<QuotaError> } {
     if mode == 1 { return try bill_twice(units, units * 2) }
     if mode == 2 { return bill_or_refund(units) }
@@ -48,4 +48,15 @@ public function launch(mode: Int64, units: Int64) -> Int64 effects { fails<Quota
     if mode == 4 { return try apply(units, charge) recover { exceeded(by) => 0 - by } }
     if mode == 5 { return try forward(units, charge) recover { exceeded(by) => 0 - by } }
     return apply(units, discount)
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, mode: Int64, units: Int64) -> Int64
+effects { console.write<console>, fails<QuotaError> } {
+    console.write(to_text(try launch(mode, units)) + "\n")
+    return 0
 }

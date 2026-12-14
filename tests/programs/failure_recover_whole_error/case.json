@@ -3,203 +3,203 @@
   "runs": [
     {
       "name": "enum_bound_compared",
-      "i64": [1, 0],
+      "args": ["1", "0"],
       "status": 0,
       "stdout": "-1\n",
       "stderr": ""
     },
     {
       "name": "enum_bound_other_variant",
-      "i64": [1, 950],
+      "args": ["1", "950"],
       "status": 0,
       "stdout": "-2\n",
       "stderr": ""
     },
     {
       "name": "enum_bound_succeeds",
-      "i64": [1, 7],
+      "args": ["1", "7"],
       "status": 0,
       "stdout": "5\n",
       "stderr": ""
     },
     {
       "name": "enum_bound_other_type_propagates",
-      "i64": [5, 15],
+      "args": ["5", "15"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_recover_whole_error/main.sol:20:5: unhandled failure: Shortage { sku = 1, missing = 5 }\n"
     },
     {
       "name": "enum_bound_payload_variant",
-      "i64": [5, 0],
+      "args": ["5", "0"],
       "status": 0,
       "stdout": "-2\n",
       "stderr": ""
     },
     {
       "name": "record_bound_field_access",
-      "i64": [6, 15],
+      "args": ["6", "15"],
       "status": 0,
       "stdout": "-105\n",
       "stderr": ""
     },
     {
       "name": "record_bound_other_type_propagates",
-      "i64": [2, 0],
+      "args": ["2", "0"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_recover_whole_error/main.sol:17:5: unhandled failure: InventoryError.unknown_sku\n"
     },
     {
       "name": "record_bound_succeeds",
-      "i64": [2, 7],
+      "args": ["2", "7"],
       "status": 0,
       "stdout": "5\n",
       "stderr": ""
     },
     {
       "name": "reraise_after_variant_arm",
-      "i64": [3, 950],
+      "args": ["3", "950"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_recover_whole_error/main.sol:47:36: unhandled failure: InventoryError.locked(9500)\n"
     },
     {
       "name": "reraise_succeeds",
-      "i64": [3, 7],
+      "args": ["3", "7"],
       "status": 0,
       "stdout": "5\n",
       "stderr": ""
     },
     {
       "name": "variant_arm_before_reraise",
-      "i64": [7, 0],
+      "args": ["7", "0"],
       "status": 0,
       "stdout": "0\n",
       "stderr": ""
     },
     {
       "name": "reraise_block_lets_other_type_through",
-      "i64": [7, 15],
+      "args": ["7", "15"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_recover_whole_error/main.sol:20:5: unhandled failure: Shortage { sku = 1, missing = 5 }\n"
     },
     {
       "name": "guarded_binding_holds",
-      "i64": [8, 20],
+      "args": ["8", "20"],
       "status": 0,
       "stdout": "-1010\n",
       "stderr": ""
     },
     {
       "name": "guarded_binding_holds_just",
-      "i64": [8, 16],
+      "args": ["8", "16"],
       "status": 0,
       "stdout": "-1006\n",
       "stderr": ""
     },
     {
       "name": "guarded_binding_falls_through",
-      "i64": [8, 15],
+      "args": ["8", "15"],
       "status": 0,
       "stdout": "-5\n",
       "stderr": ""
     },
     {
       "name": "unguarded_binding_small",
-      "i64": [8, 13],
+      "args": ["8", "13"],
       "status": 0,
       "stdout": "-3\n",
       "stderr": ""
     },
     {
       "name": "int64_bound_not_raised_even",
-      "i64": [9, 4],
+      "args": ["9", "4"],
       "status": 0,
       "stdout": "1\n",
       "stderr": ""
     },
     {
       "name": "int64_bound_not_raised_odd",
-      "i64": [9, 5],
+      "args": ["9", "5"],
       "status": 0,
       "stdout": "0\n",
       "stderr": ""
     },
     {
       "name": "int64_bound_arithmetic_comparison_true",
-      "i64": [9, 100],
+      "args": ["9", "100"],
       "status": 0,
       "stdout": "1\n",
       "stderr": ""
     },
     {
       "name": "int64_bound_arithmetic_comparison_false",
-      "i64": [9, 60],
+      "args": ["9", "60"],
       "status": 0,
       "stdout": "0\n",
       "stderr": ""
     },
     {
       "name": "text_bound_not_raised_true",
-      "i64": [10, 20],
+      "args": ["10", "20"],
       "status": 0,
       "stdout": "1\n",
       "stderr": ""
     },
     {
       "name": "text_bound_not_raised_false",
-      "i64": [10, 5],
+      "args": ["10", "5"],
       "status": 0,
       "stdout": "0\n",
       "stderr": ""
     },
     {
       "name": "text_bound_compared_equal",
-      "i64": [10, 0],
+      "args": ["10", "0"],
       "status": 0,
       "stdout": "1\n",
       "stderr": ""
     },
     {
       "name": "text_bound_compared_different",
-      "i64": [10, -1],
+      "args": ["10", "-1"],
       "status": 0,
       "stdout": "0\n",
       "stderr": ""
     },
     {
       "name": "option_not_raised",
-      "i64": [11, 7],
+      "args": ["11", "7"],
       "status": 0,
       "stdout": "7\n",
       "stderr": ""
     },
     {
       "name": "option_int64_bound",
-      "i64": [11, 150],
+      "args": ["11", "150"],
       "status": 0,
       "stdout": "-150\n",
       "stderr": ""
     },
     {
       "name": "option_text_bound",
-      "i64": [11, -5],
+      "args": ["11", "-5"],
       "status": 0,
       "stdout": "-1\n",
       "stderr": ""
     },
     {
       "name": "unit_not_raised",
-      "i64": [12, 1],
+      "args": ["12", "1"],
       "status": 0,
       "stdout": "1\n",
       "stderr": ""
     },
     {
       "name": "unit_bound",
-      "i64": [12, 0],
+      "args": ["12", "0"],
       "status": 0,
       "stdout": "-1\n",
       "stderr": ""

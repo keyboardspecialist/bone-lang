@@ -3,21 +3,21 @@
   "runs": [
     {
       "name": "min",
-      "i64": [0, 0],
+      "args": ["0", "0"],
       "status": 0,
       "stdout": "-9223372036854775808\n",
       "stderr": ""
     },
     {
       "name": "min_plus_one",
-      "i64": [1, 0],
+      "args": ["1", "0"],
       "status": 0,
       "stdout": "-9223372036854775807\n",
       "stderr": ""
     },
     {
       "name": "overflow",
-      "i64": [0, 1],
+      "args": ["0", "1"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] arith_neg_literal_min/main.sol:5:12: checked Int64 arithmetic overflow\n"

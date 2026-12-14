@@ -3,14 +3,14 @@
   "runs": [
     {
       "name": "arm_binding_shadows_outer",
-      "i64": [3, 4],
+      "args": ["3", "4"],
       "status": 0,
       "stdout": "3043\n",
       "stderr": ""
     },
     {
       "name": "other_arm",
-      "i64": [3, 0],
+      "args": ["3", "0"],
       "status": 0,
       "stdout": "63\n",
       "stderr": ""

@@ -38,7 +38,7 @@ function leaf(value: Int64) -> Tree effects { pure } {
     return Tree { value = value, left = Option.none, right = Option.none }
 }
 
-@entry
+/// The value main prints.
 public function launch(a: Int64, b: Int64) -> Int64 effects { pure } {
     let list = List.cons(a, List.cons(b, List.nil))
     let tree = Tree {
@@ -47,4 +47,15 @@ public function launch(a: Int64, b: Int64) -> Int64 effects { pure } {
         right = Option.some(Box { value = leaf(100) }),
     }
     return sum(list) * 1000 + total(tree)
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, a: Int64, b: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(launch(a, b)) + "\n")
+    return 0
 }

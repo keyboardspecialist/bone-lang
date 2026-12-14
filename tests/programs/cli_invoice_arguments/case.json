@@ -1,0 +1,61 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "one",
+      "args": ["7200", "500"],
+      "status": 0,
+      "stdout": "6700\n",
+      "stderr": ""
+    },
+    {
+      "name": "two",
+      "args": ["5600", "200"],
+      "status": 0,
+      "stdout": "5400\n",
+      "stderr": ""
+    },
+    {
+      "name": "requires_fails",
+      "args": ["-1", "0"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] cli_invoice_arguments/main.sol:5:16: requires contract was not satisfied\n"
+    },
+    {
+      "name": "ensures_fails",
+      "args": ["100", "125"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] cli_invoice_arguments/main.sol:6:15: ensures contract was not satisfied\n"
+    },
+    {
+      "name": "ensures_fails_json",
+      "args": ["100", "125"],
+      "json": true,
+      "status": 1,
+      "stdout": "{\"schema\":\"sol.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"SOL-RUNTIME-ENSURE-VIOLATION\",\"message\":\"ensures contract was not satisfied\",\"path\":\"cli_invoice_arguments/main.sol\",\"offset\":179}}\n",
+      "stderr": ""
+    },
+    {
+      "name": "arity",
+      "args": ["1"],
+      "status": 2,
+      "stdout": "",
+      "stderr": "sol: main takes 2 arguments, but 1 was given (subtotal: Int64, discount: Int64)\n"
+    },
+    {
+      "name": "unflagged",
+      "status": 2,
+      "stdout": "",
+      "stderr": "sol: main takes 2 arguments, but 0 were given (subtotal: Int64, discount: Int64)\n"
+    },
+    {
+      "name": "too_many",
+      "args": ["1", "2", "3"],
+      "status": 2,
+      "stdout": "",
+      "stderr": "sol: main takes 2 arguments, but 3 were given (subtotal: Int64, discount: Int64)\n"
+    }
+  ]
+}

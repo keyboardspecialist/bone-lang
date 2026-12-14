@@ -31,7 +31,7 @@ ensures { result.value * 2 == value.value }
     return Tagged<Int64>(value.value / 2)
 }
 
-@entry
+/// The value main prints.
 public function launch(selector: Int64, input: Int64) -> Int64 effects { pure } {
     if selector == 0 {
         let discount = Discount { rate = Percent(input), label = Name("sale") }
@@ -39,4 +39,15 @@ public function launch(selector: Int64, input: Int64) -> Int64 effects { pure } 
     }
     if selector == 1 { return SmallPercent(Percent(input)).value.value * 3 }
     return halve(Tagged<Int64>(input)).value
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, selector: Int64, input: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(launch(selector, input)) + "\n")
+    return 0
 }

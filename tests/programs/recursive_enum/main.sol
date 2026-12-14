@@ -22,11 +22,22 @@ function first(chain: Option<Chain>) -> Option<Int64> effects { pure } {
     }
 }
 
-@entry
+/// The value main prints.
 public function launch(a: Int64, b: Int64) -> Int64 effects { pure } {
     var result = 0
     if build(a) == build(b) { result += 1 }
     if first(build(a)) == Option.some(a) { result += 10 }
     if first(build(0)) == Option.none { result += 100 }
     return result
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, a: Int64, b: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(launch(a, b)) + "\n")
+    return 0
 }

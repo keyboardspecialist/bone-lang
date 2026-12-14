@@ -11754,9 +11754,9 @@ bool sol_type_check(
             || types->definitions[index].kind == SOL_TYPE_INT64;
         SolParameterId parameter = item->first_parameter;
         size_t traversed = 0;
-        /* One or two owned Int64 parameters returning Int64 form the scalar
-           entry ABI; how such an entry is launched is the caller's concern. */
-        bool scalar_entry = types->definitions[index].kind == SOL_TYPE_INT64;
+        /* A capability parameter is supplied by the host, so it is a root
+           capability; any other parameter is bound to a program argument, so
+           it is data. */
         while (parameter != SOL_AST_NONE) {
             if (parameter >= syntax->parameter_count
                 || traversed++ >= syntax->parameter_count) {
@@ -11765,38 +11765,31 @@ bool sol_type_check(
                 break;
             }
             const SolParameter *entry = &syntax->parameters[parameter];
-            if (traversed > 2 || entry->access != SOL_ACCESS_OWNED
-                || entry->type_id >= syntax->type_count
-                || syntax->types[entry->type_id].kind != SOL_SYNTAX_TYPE_PATH
-                || syntax->types[entry->type_id].is_capability
-                || syntax->types[entry->type_id].first_argument != SOL_AST_NONE
-                || types->declared_types[entry->type_id].kind != SOL_TYPE_INT64)
-                scalar_entry = false;
-            if (entry->access != SOL_ACCESS_OWNED
-                || entry->type_id >= syntax->type_count
-                || syntax->types[entry->type_id].kind != SOL_SYNTAX_TYPE_PATH
-                || !syntax->types[entry->type_id].is_capability
-                || syntax->types[entry->type_id].first_argument != SOL_AST_NONE
-                || types->declared_types[entry->type_id].kind != SOL_TYPE_NOMINAL
-                || types->declared_types[entry->type_id].definition >= syntax->item_count
-                || syntax->items[types->declared_types[entry->type_id].definition].kind
-                    != SOL_ITEM_CAPABILITY
-                || syntax->items[
-                    types->declared_types[entry->type_id].definition
-                ].capability_source != SOL_AST_NONE) {
+            SolType declared = entry->type_id < syntax->type_count
+                ? types->declared_types[entry->type_id] : (SolType){.kind = SOL_TYPE_ERROR};
+            if (entry->access != SOL_ACCESS_OWNED || declared.kind == SOL_TYPE_ERROR) {
+                valid = false;
+            } else if (syntax->types[entry->type_id].is_capability) {
+                if (syntax->types[entry->type_id].kind != SOL_SYNTAX_TYPE_PATH
+                    || syntax->types[entry->type_id].first_argument != SOL_AST_NONE
+                    || declared.kind != SOL_TYPE_NOMINAL
+                    || declared.definition >= syntax->item_count
+                    || syntax->items[declared.definition].kind != SOL_ITEM_CAPABILITY
+                    || syntax->items[declared.definition].capability_source
+                        != SOL_AST_NONE) valid = false;
+            } else if (!sol_type_is_data(&checker, declared)) {
                 valid = false;
             }
             parameter = entry->next;
         }
-        if (scalar_entry && traversed >= 1 && traversed <= 2
-            && parameter == SOL_AST_NONE) valid = true;
         if (!valid) {
             sol_type_error(
                 &checker,
                 "SOL-ENTRY-003",
                 item->span,
-                "entrypoint must take owned root capabilities and return () or Int64, "
-                "or take one or two owned Int64 values and return Int64"
+                "entrypoint must return () or Int64 and take owned parameters: root "
+                "capabilities, which the host supplies, and data, which the program "
+                "arguments supply"
             );
         }
     }

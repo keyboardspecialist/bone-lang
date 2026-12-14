@@ -31,7 +31,7 @@ function parsed(text: Text) -> Int64 effects { pure } {
     }
 }
 
-@entry
+/// The value main prints.
 public function launch(selector: Int64, doublings: Int64) -> Int64 effects { pure } {
     let long = doubled("aé😀", doublings)
     if selector == 0 { return length(long) }
@@ -49,4 +49,15 @@ public function launch(selector: Int64, doublings: Int64) -> Int64 effects { pur
     if selector == 2 { return parsed(zeros + "42") }
     if selector == 3 { return parsed("-" + zeros + "9223372036854775808") }
     return parsed("1" + zeros)
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, selector: Int64, doublings: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(launch(selector, doublings)) + "\n")
+    return 0
 }

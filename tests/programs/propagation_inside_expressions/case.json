@@ -3,21 +3,21 @@
   "runs": [
     {
       "name": "both_present",
-      "i64": [3, 4],
+      "args": ["3", "4"],
       "status": 0,
       "stdout": "11\n",
       "stderr": ""
     },
     {
       "name": "left_missing",
-      "i64": [0, 4],
+      "args": ["0", "4"],
       "status": 0,
       "stdout": "-1\n",
       "stderr": ""
     },
     {
       "name": "right_missing",
-      "i64": [3, 0],
+      "args": ["3", "0"],
       "status": 0,
       "stdout": "-1\n",
       "stderr": ""

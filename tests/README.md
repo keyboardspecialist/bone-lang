@@ -58,8 +58,8 @@ missing dependency root or a wrong Binaryen or Wasmtime version fails.
 ## Program corpus
 
 `tests/programs/` is the language-behavior test: each directory with a
-`case.json` is a small Sol package plus the runs to make of it (`--i64` values,
-`--config` pairs, program arguments, limits) and the stdout, stderr and exit
+`case.json` is a small Sol package plus the runs to make of it (program
+arguments, `--config` pairs, limits) and the stdout, stderr and exit
 status each run must produce. `tests/programs/run.py` (Python 3, standard
 library only) drives it, running cases in parallel:
 

@@ -64,9 +64,20 @@ function grid(rows: Int64, broken: Int64) -> Int64 effects { pure } {
     return total
 }
 
-@entry
+/// The value main prints.
 public function launch(mode: Int64, input: Int64) -> Int64 effects { fails<SensorError> } {
     if mode == 1 { return sum_readings(input, 3) }
     if mode == 2 { return try first_good(input, 3) }
     return grid(input, 5)
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, mode: Int64, input: Int64) -> Int64
+effects { console.write<console>, fails<SensorError> } {
+    console.write(to_text(try launch(mode, input)) + "\n")
+    return 0
 }

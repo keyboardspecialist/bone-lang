@@ -9,11 +9,6 @@ capability Console {
     function write(value: Text) -> () effects { console.write<Self> }
 }
 
-capability Arguments {
-    function count() -> Int64 effects { process.arguments.count<Self> }
-    function get(index: Int64) -> Option<Text> effects { process.arguments.get<Self> }
-}
-
 capability Configuration {
     function read(key: Text) -> Option<Text> effects { configuration.read<Self> }
 }
@@ -36,24 +31,15 @@ effects { pure }
 @entry
 public function launch(
     console: capability Console,
-    arguments: capability Arguments,
+    arguments: List<Text>,
     configuration: capability Configuration,
 ) -> Int64
 effects {
     console.write<console>
-    process.arguments.count<arguments>
-    process.arguments.get<arguments>
     configuration.read<configuration>
 }
 {
-    var words: List<Text> = []
-    for index in 0 .. arguments.count() {
-        match arguments.get(index) {
-            some(text) => { words += [text] }
-            none => {}
-        }
-    }
-    let entries = try parse_entries(words) recover {
+    let entries = try parse_entries(arguments) recover {
         error: LedgerError => {
             console.write("error: " + explain(error) + "\n")
             return 2

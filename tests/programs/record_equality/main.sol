@@ -10,7 +10,7 @@ record Item {
     present: Bool,
 }
 
-@entry
+/// The value main prints.
 public function launch(a: Int64, b: Int64) -> Int64 effects { pure } {
     let first = Item { tag = Tag { name = "bolt", weight = a }, present = true }
     let second = Item { tag = Tag { name = "bolt", weight = b }, present = true }
@@ -21,4 +21,15 @@ public function launch(a: Int64, b: Int64) -> Int64 effects { pure } {
     if first.tag == second.tag { result += 100 }
     if first == first { result += 1000 }
     return result
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, a: Int64, b: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(launch(a, b)) + "\n")
+    return 0
 }

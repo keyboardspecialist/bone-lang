@@ -4,10 +4,10 @@ This example validates a requested quantity before quoting a unit price.
 From the repository root, using an existing `sol` executable:
 
 ```sh
-sol run --i64=1000 --i64=4 examples/unit_price_recovery
-sol run --i64=1000 --i64=0 examples/unit_price_recovery
-sol run --i64=1000 --i64=-2 examples/unit_price_recovery
-sol test examples/unit_price_recovery/quantity.sol
+sol run examples/unit_price_recovery -- 1000 4
+sol run examples/unit_price_recovery -- 1000 0
+sol run examples/unit_price_recovery -- 1000 -2
+sol test examples/unit_price_recovery
 ```
 
 The runs print `250`, `100`, and `100`, respectively. A positive requested
@@ -29,6 +29,6 @@ from the refinement. Only a false predicate produces the typed error:
 `recover` does not catch panics, arithmetic faults, or refinement-constructor
 failures.
 
-The package's `main.sol` supplies the scalar entrypoint and forwards to
-`quote` in `quantity.sol`. Test the entry-free file as shown above; testing
-the whole package does not admit this scalar entrypoint.
+The package's `main.sol` holds the entry point. Its `total` and `units`
+parameters take the two program arguments, and it prints the result of `quote`
+in `quantity.sol`.

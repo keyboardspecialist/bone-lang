@@ -3,21 +3,21 @@
   "runs": [
     {
       "name": "three_by_four",
-      "i64": [3, 4],
+      "args": ["3", "4"],
       "status": 0,
       "stdout": "10\n",
       "stderr": ""
     },
     {
       "name": "no_outer",
-      "i64": [0, 4],
+      "args": ["0", "4"],
       "status": 0,
       "stdout": "0\n",
       "stderr": ""
     },
     {
       "name": "no_inner",
-      "i64": [4, 0],
+      "args": ["4", "0"],
       "status": 0,
       "stdout": "0\n",
       "stderr": ""

@@ -3,21 +3,21 @@
   "runs": [
     {
       "name": "zero",
-      "i64": [0, 0],
+      "args": ["0", "0"],
       "status": 0,
       "stdout": "1\n",
       "stderr": ""
     },
     {
       "name": "odd",
-      "i64": [7, 0],
+      "args": ["7", "0"],
       "status": 0,
       "stdout": "0\n",
       "stderr": ""
     },
     {
       "name": "even",
-      "i64": [40, 0],
+      "args": ["40", "0"],
       "status": 0,
       "stdout": "1\n",
       "stderr": ""

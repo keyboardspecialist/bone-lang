@@ -20,7 +20,7 @@ function bump(box: inout Box<Int64>) -> () effects { pure } {
     box.value += 1
 }
 
-@entry
+/// The value main prints.
 public function launch(a: Int64, b: Int64) -> Int64 effects { pure } {
     let box = Box { value = a }
     let wrapped = Maybe.just(box)
@@ -41,5 +41,16 @@ public function launch(a: Int64, b: Int64) -> Int64 effects { pure } {
     if option == Option.some(box) && wrapped != Maybe.nothing {
         return first + second + third + fourth + changed.value * 1000
     }
+    return 0
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, a: Int64, b: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(launch(a, b)) + "\n")
     return 0
 }

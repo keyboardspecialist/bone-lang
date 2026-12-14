@@ -4,7 +4,7 @@
     {
       "name": "own_generic_length",
       "program": "own_generic_length.sol",
-      "i64": [37],
+      "args": ["37"],
       "status": 0,
       "stdout": "1000\n",
       "stderr": ""
@@ -12,7 +12,7 @@
     {
       "name": "own_get",
       "program": "own_get.sol",
-      "i64": [37],
+      "args": ["37"],
       "status": 0,
       "stdout": "3699\n",
       "stderr": ""
@@ -20,7 +20,7 @@
     {
       "name": "own_keys",
       "program": "own_keys.sol",
-      "i64": [37],
+      "args": ["37"],
       "status": 0,
       "stdout": "372\n",
       "stderr": ""
@@ -28,7 +28,7 @@
     {
       "name": "own_length",
       "program": "own_length.sol",
-      "i64": [37],
+      "args": ["37"],
       "status": 0,
       "stdout": "2\n",
       "stderr": ""
@@ -36,7 +36,6 @@
     {
       "name": "own_length_hides_prelude_overloads",
       "program": "own_length_hides_prelude_overloads.sol",
-      "i64": [37],
       "status": 1,
       "stdout": "",
       "stderr": "prelude_own_declarations_win/own_length_hides_prelude_overloads.sol:10:19: error[SOL-TYPE-005]: function argument type does not match parameter type\n"
@@ -44,7 +43,7 @@
     {
       "name": "own_list_type",
       "program": "own_list_type.sol",
-      "i64": [37],
+      "args": ["37"],
       "status": 0,
       "stdout": "373\n",
       "stderr": ""
@@ -52,7 +51,6 @@
     {
       "name": "own_list_type_in_annotation",
       "program": "own_list_type_in_annotation.sol",
-      "i64": [37],
       "status": 1,
       "stdout": "",
       "stderr": "prelude_own_declarations_win/own_list_type_in_annotation.sol:7:5: error[SOL-TYPE-002]: initializer does not have the binding's declared type\n"
@@ -60,7 +58,7 @@
     {
       "name": "own_map_type",
       "program": "own_map_type.sol",
-      "i64": [37],
+      "args": ["37"],
       "status": 0,
       "stdout": "74\n",
       "stderr": ""
@@ -68,7 +66,7 @@
     {
       "name": "own_option_record",
       "program": "own_option_record.sol",
-      "i64": [37],
+      "args": ["37"],
       "status": 0,
       "stdout": "74\n",
       "stderr": ""
@@ -76,7 +74,7 @@
     {
       "name": "own_remove",
       "program": "own_remove.sol",
-      "i64": [37],
+      "args": ["37"],
       "status": 0,
       "stdout": "11\n",
       "stderr": ""

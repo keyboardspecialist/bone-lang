@@ -10,7 +10,7 @@
     {
       "name": "generic_values_copy_and_compare",
       "program": "generic_data.sol",
-      "i64": [3, 3],
+      "args": ["3", "3"],
       "status": 0,
       "stdout": "111111102\n",
       "stderr": ""
@@ -18,7 +18,7 @@
     {
       "name": "generic_values_differ",
       "program": "generic_data.sol",
-      "i64": [3, 4],
+      "args": ["3", "4"],
       "status": 0,
       "stdout": "110111100\n",
       "stderr": ""
@@ -33,7 +33,7 @@
     {
       "name": "function_value_called_twice_and_copied",
       "program": "function_called_twice.sol",
-      "i64": [3],
+      "args": ["3"],
       "status": 0,
       "stdout": "24\n",
       "stderr": ""
@@ -41,7 +41,7 @@
     {
       "name": "record_used_after_its_field_is_read",
       "program": "field_moved_out.sol",
-      "i64": [3],
+      "args": ["3"],
       "status": 0,
       "stdout": "11999\n",
       "stderr": ""
@@ -49,7 +49,7 @@
     {
       "name": "function_value_called_in_a_loop",
       "program": "moved_in_loop.sol",
-      "i64": [3],
+      "args": ["3"],
       "status": 0,
       "stdout": "15\n",
       "stderr": ""

@@ -18,32 +18,32 @@
       "args": ["fail"],
       "status": 1,
       "stdout": "starting\n",
-      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_unhandled_hosted/main.sol:41:54: unhandled failure: \"asked to fail\"\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_unhandled_hosted/main.sol:36:55: unhandled failure: \"asked to fail\"\n"
     },
     {
       "name": "enum_without_payload_after_output",
       "args": ["x", "y"],
       "status": 1,
-      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_unhandled_hosted/main.sol:27:20: unhandled failure: UploadError.offline\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_unhandled_hosted/main.sol:22:20: unhandled failure: UploadError.offline\n"
     },
     {
       "name": "record_with_quotes_after_output",
       "args": ["x", "y", "z"],
       "status": 1,
-      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_unhandled_hosted/main.sol:26:20: unhandled failure: Rejected { code = 403, reason = \"no \\\"write\\\" access\" }\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_unhandled_hosted/main.sol:21:20: unhandled failure: Rejected { code = 403, reason = \"no \\\"write\\\" access\" }\n"
     },
     {
       "name": "enum_with_payload_after_output",
       "args": ["a", "b", "c", "d"],
       "status": 1,
-      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_unhandled_hosted/main.sol:25:19: unhandled failure: UploadError.too_large(3)\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_unhandled_hosted/main.sol:20:19: unhandled failure: UploadError.too_large(3)\n"
     },
     {
       "name": "record_json",
       "args": ["x", "y", "z"],
       "json": true,
       "status": 1,
-      "stdout": "{\"schema\":\"sol.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"c3RhcnRpbmcKdXBsb2FkaW5nCg==\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"SOL-RUNTIME-UNHANDLED-FAILURE\",\"message\":\"unhandled failure: Rejected { code = 403, reason = \\\"no \\\\\\\"write\\\\\\\" access\\\" }\",\"path\":\"failure_unhandled_hosted/main.sol\",\"offset\":691}}\n",
+      "stdout": "{\"schema\":\"sol.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"c3RhcnRpbmcKdXBsb2FkaW5nCg==\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"SOL-RUNTIME-UNHANDLED-FAILURE\",\"message\":\"unhandled failure: Rejected { code = 403, reason = \\\"no \\\\\\\"write\\\\\\\" access\\\" }\",\"path\":\"failure_unhandled_hosted/main.sol\",\"offset\":506}}\n",
       "stderr": ""
     }
   ]

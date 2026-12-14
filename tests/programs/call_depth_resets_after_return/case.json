@@ -3,15 +3,15 @@
   "runs": [
     {
       "name": "repeated_deep_calls",
-      "i64": [120, 5],
+      "args": ["120", "5"],
       "status": 0,
       "stdout": "600\n",
       "stderr": ""
     },
     {
       "name": "repeated_deep_calls_near_limit",
-      "i64": [120, 5],
-      "max_depth": 122,
+      "args": ["120", "5"],
+      "max_depth": 123,
       "status": 0,
       "stdout": "600\n",
       "stderr": ""

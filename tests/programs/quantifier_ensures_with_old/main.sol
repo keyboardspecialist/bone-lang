@@ -48,7 +48,7 @@ ensures {
     return n
 }
 
-@entry
+/// The value main prints.
 public function launch(scenario: Int64, n: Int64) -> Int64 effects { pure } {
     var xs = [1, 2, 3]
     if scenario == 0 {
@@ -65,4 +65,15 @@ public function launch(scenario: Int64, n: Int64) -> Int64 effects { pure } {
         return prices["tea"] * 1000 + prices["cake"]
     }
     return drained(xs) * 10 + length(xs)
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, scenario: Int64, n: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(launch(scenario, n)) + "\n")
+    return 0
 }

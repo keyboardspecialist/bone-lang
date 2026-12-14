@@ -4,7 +4,7 @@
     {
       "name": "call_before_variable_named_length",
       "program": "call_before_variable_named_length.sol",
-      "i64": [4],
+      "args": ["4"],
       "status": 0,
       "stdout": "25\n",
       "stderr": ""
@@ -12,7 +12,7 @@
     {
       "name": "list_variable_named_length_indexed",
       "program": "list_variable_named_length_indexed.sol",
-      "i64": [4],
+      "args": ["4"],
       "status": 0,
       "stdout": "8\n",
       "stderr": ""
@@ -20,7 +20,7 @@
     {
       "name": "loop_variable_named_keys",
       "program": "loop_variable_named_keys.sol",
-      "i64": [4],
+      "args": ["4"],
       "status": 0,
       "stdout": "4\n",
       "stderr": ""
@@ -28,7 +28,6 @@
     {
       "name": "loop_variable_named_keys_then_called",
       "program": "loop_variable_named_keys_then_called.sol",
-      "i64": [4],
       "status": 1,
       "stdout": "",
       "stderr": "prelude_local_names_shadow/loop_variable_named_keys_then_called.sol:8:25: error[SOL-TYPE-010]: expression is not callable\n"
@@ -36,7 +35,7 @@
     {
       "name": "parameter_named_get",
       "program": "parameter_named_get.sol",
-      "i64": [4],
+      "args": ["4"],
       "status": 0,
       "stdout": "2\n",
       "stderr": ""
@@ -44,14 +43,12 @@
     {
       "name": "parameter_named_get_then_called",
       "program": "parameter_named_get_then_called.sol",
-      "i64": [4],
       "status": 1,
       "stdout": ""
     },
     {
       "name": "shadow_ends_with_its_block",
       "program": "shadow_ends_with_its_block.sol",
-      "i64": [4],
       "status": 1,
       "stdout": "",
       "stderr": "prelude_local_names_shadow/shadow_ends_with_its_block.sol:8:16: error[SOL-TYPE-010]: expression is not callable\n"
@@ -59,7 +56,7 @@
     {
       "name": "shadow_only_inside_block",
       "program": "shadow_only_inside_block.sol",
-      "i64": [4],
+      "args": ["4"],
       "status": 0,
       "stdout": "103\n",
       "stderr": ""
@@ -67,7 +64,7 @@
     {
       "name": "variable_named_length",
       "program": "variable_named_length.sol",
-      "i64": [4],
+      "args": ["4"],
       "status": 0,
       "stdout": "9\n",
       "stderr": ""
@@ -75,7 +72,6 @@
     {
       "name": "variable_named_length_then_called",
       "program": "variable_named_length_then_called.sol",
-      "i64": [4],
       "status": 1,
       "stdout": "",
       "stderr": "prelude_local_names_shadow/variable_named_length_then_called.sol:7:12: error[SOL-TYPE-010]: expression is not callable\n"

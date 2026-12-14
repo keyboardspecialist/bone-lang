@@ -63,7 +63,7 @@ effects { pure }
     return length(before) + 2 * length(after) + 3 * length(out)
 }
 
-@entry
+/// The value main prints.
 public function launch(count: Int64) -> Int64
 effects { pure }
 {
@@ -72,4 +72,15 @@ effects { pure }
     fill(marks, count)
     return (length(lines) + 3 * length(marks) + 5 * held(count / 100) + 7 * kept(count))
         % 1000003
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, count: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(launch(count)) + "\n")
+    return 0
 }

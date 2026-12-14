@@ -26,7 +26,7 @@ function doubled(code: Int64) -> Int64 effects { fails<Rejected>, fails<Text>, f
 }
 
 // The entry point has guards of its own; its body lets the errors of validate through.
-@entry
+/// The value main prints.
 public function launch(kind: Int64, value: Int64) -> Int64
 effects { fails<LaunchError>, fails<Rejected>, fails<Text>, fails<Int64> }
 fails {
@@ -50,3 +50,14 @@ test "guard failure through a caller" try doubled(4) == 8
 test "guard failure recovered" try validate(4) recover {
     message: Text => { if message == "unlucky" { 44 } else { 0 } }
 } == 44
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, kind: Int64, value: Int64) -> Int64
+effects { console.write<console>, fails<LaunchError>, fails<Rejected>, fails<Text>, fails<Int64> } {
+    console.write(to_text(try launch(kind, value)) + "\n")
+    return 0
+}

@@ -106,11 +106,22 @@ function attempt_code(kind: Int64) -> Int64 effects { pure } {
     return try attempt(kind) recover { _ => 0 - 7 }
 }
 
-@entry
+/// The value main prints.
 public function launch(group: Int64, kind: Int64) -> Int64
 effects { panic, fails<Summary> } {
     if group == 1 { return try parse_code(kind) }
     if group == 2 { return submit_code(kind) }
     if group == 3 { return classify_code(kind) }
     return attempt_code(kind)
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, group: Int64, kind: Int64) -> Int64
+effects { console.write<console>, panic, fails<Summary> } {
+    console.write(to_text(try launch(group, kind)) + "\n")
+    return 0
 }

@@ -15,7 +15,7 @@ function classify(shape: Shape) -> Int64 effects { pure } {
     }
 }
 
-@entry
+/// The value main prints.
 public function launch(scenario: Int64, n: Int64) -> Int64 effects { pure } {
     let sides = [n, n, 3]
     if scenario == 0 {
@@ -38,5 +38,16 @@ public function launch(scenario: Int64, n: Int64) -> Int64 effects { pure } {
     }
     let flag = all s in sides { s > 0 } == any s in sides { s > 5 }
     if flag { return 1 }
+    return 0
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, scenario: Int64, n: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(launch(scenario, n)) + "\n")
     return 0
 }

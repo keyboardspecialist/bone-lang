@@ -3,49 +3,49 @@
   "runs": [
     {
       "name": "transpose",
-      "i64": [0, 0],
+      "args": ["0", "0"],
       "status": 0,
       "stdout": "86\n",
       "stderr": ""
     },
     {
       "name": "multiply",
-      "i64": [1, 12],
+      "args": ["1", "12"],
       "status": 0,
       "stdout": "1219\n",
       "stderr": ""
     },
     {
       "name": "identity_squared",
-      "i64": [2, 3],
+      "args": ["2", "3"],
       "status": 0,
       "stdout": "15\n",
       "stderr": ""
     },
     {
       "name": "identity_of_size_zero_violates_requires",
-      "i64": [2, 0],
+      "args": ["2", "0"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] collections_matrix_operations/main.sol:54:12: requires contract was not satisfied\n"
     },
     {
       "name": "multiply_by_identity_changes_nothing",
-      "i64": [3, 0],
+      "args": ["3", "0"],
       "status": 0,
       "stdout": "0\n",
       "stderr": ""
     },
     {
       "name": "mismatched_sizes_violate_requires",
-      "i64": [4, 0],
+      "args": ["4", "0"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] collections_matrix_operations/main.sol:29:5: requires contract was not satisfied\n"
     },
     {
       "name": "ragged_rows_violate_requires",
-      "i64": [5, 3],
+      "args": ["5", "3"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] collections_matrix_operations/main.sol:9:12: requires contract was not satisfied\n"

@@ -3,63 +3,63 @@
   "runs": [
     {
       "name": "self_recursion",
-      "i64": [1, 4],
+      "args": ["1", "4"],
       "status": 0,
       "stdout": "10\n",
       "stderr": ""
     },
     {
       "name": "mutual_recursion_odd",
-      "i64": [2, 7],
+      "args": ["2", "7"],
       "status": 0,
       "stdout": "0\n",
       "stderr": ""
     },
     {
       "name": "mutual_recursion_even",
-      "i64": [2, 10],
+      "args": ["2", "10"],
       "status": 0,
       "stdout": "1\n",
       "stderr": ""
     },
     {
       "name": "through_a_function_value",
-      "i64": [3, 5],
+      "args": ["3", "5"],
       "status": 0,
       "stdout": "5\n",
       "stderr": ""
     },
     {
       "name": "last_call_may_begin_negative",
-      "i64": [4, 1],
+      "args": ["4", "1"],
       "status": 0,
       "stdout": "1\n",
       "stderr": ""
     },
     {
       "name": "measure_was_negative",
-      "i64": [5, 1],
+      "args": ["5", "1"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-DECREASES-VIOLATION] recursion_measure/main.sol:37:63: decreases measure was negative\n"
     },
     {
       "name": "measure_did_not_get_smaller",
-      "i64": [6, 3],
+      "args": ["6", "3"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-DECREASES-VIOLATION] recursion_measure/main.sol:43:64: decreases measure did not get smaller\n"
     },
     {
       "name": "through_a_value_did_not_get_smaller",
-      "i64": [7, 3],
+      "args": ["7", "3"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-DECREASES-VIOLATION] recursion_measure/main.sol:49:70: decreases measure did not get smaller\n"
     },
     {
       "name": "structural_tree_walk",
-      "i64": [8, 3],
+      "args": ["8", "3"],
       "status": 0,
       "stdout": "11\n",
       "stderr": ""

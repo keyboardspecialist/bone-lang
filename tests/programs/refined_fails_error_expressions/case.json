@@ -3,98 +3,98 @@
   "runs": [
     {
       "name": "text_valid",
-      "i64": [0, 12],
+      "args": ["0", "12"],
       "status": 0,
       "stdout": "3\n",
       "stderr": ""
     },
     {
       "name": "text_error_message",
-      "i64": [0, 1234],
+      "args": ["0", "1234"],
       "status": 0,
       "stdout": "-15\n",
       "stderr": ""
     },
     {
       "name": "tuple_valid",
-      "i64": [1, 8],
+      "args": ["1", "8"],
       "status": 0,
       "stdout": "8\n",
       "stderr": ""
     },
     {
       "name": "tuple_error",
-      "i64": [1, 7],
+      "args": ["1", "7"],
       "status": 0,
       "stdout": "71\n",
       "stderr": ""
     },
     {
       "name": "tuple_error_negative",
-      "i64": [1, -7],
+      "args": ["1", "-7"],
       "status": 0,
       "stdout": "-71\n",
       "stderr": ""
     },
     {
       "name": "record_valid",
-      "i64": [2, 5],
+      "args": ["2", "5"],
       "status": 0,
       "stdout": "5\n",
       "stderr": ""
     },
     {
       "name": "record_error_zero",
-      "i64": [2, 0],
+      "args": ["2", "0"],
       "status": 0,
       "stdout": "-1000\n",
       "stderr": ""
     },
     {
       "name": "record_error_negative",
-      "i64": [2, -5],
+      "args": ["2", "-5"],
       "status": 0,
       "stdout": "-8\n",
       "stderr": ""
     },
     {
       "name": "unit_valid",
-      "i64": [3, 0],
+      "args": ["3", "0"],
       "status": 0,
       "stdout": "0\n",
       "stderr": ""
     },
     {
       "name": "unit_error",
-      "i64": [3, 4],
+      "args": ["3", "4"],
       "status": 0,
       "stdout": "-1\n",
       "stderr": ""
     },
     {
       "name": "fraction_valid",
-      "i64": [4, 5],
+      "args": ["4", "5"],
       "status": 0,
       "stdout": "5\n",
       "stderr": ""
     },
     {
       "name": "fraction_error",
-      "i64": [4, 20],
+      "args": ["4", "20"],
       "status": 0,
       "stdout": "-5\n",
       "stderr": ""
     },
     {
       "name": "fraction_error_negative",
-      "i64": [4, -4],
+      "args": ["4", "-4"],
       "status": 0,
       "stdout": "25\n",
       "stderr": ""
     },
     {
       "name": "fraction_error_expression_divides_by_zero",
-      "i64": [4, 0],
+      "args": ["4", "0"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] refined_fails_error_expressions/main.sol:15:65: integer division by zero\n"

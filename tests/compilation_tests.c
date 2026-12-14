@@ -35,8 +35,6 @@ typedef struct {
     size_t calls;
     char output[128];
     size_t output_length;
-    int64_t argument_count;
-    SolHostValue argument_value;
     SolHostValue configuration_value;
     bool fail_console;
 } SafeHost;
@@ -78,32 +76,6 @@ static bool safe_console(void *context, const SolHostValue *arguments,
         arguments[0].as.text.bytes, arguments[0].as.text.length);
     host->output_length += arguments[0].as.text.length;
     result->kind = SOL_HOST_VALUE_UNIT;
-    return true;
-}
-
-static bool safe_arguments(void *context, const SolHostValue *arguments,
-    size_t argument_count, SolHostValue *result,
-    SolInterpreterHostFailure *failure) {
-    SafeHost *host = context;
-    (void)arguments;
-    (void)failure;
-    ++host->calls;
-    if (argument_count != 0) return false;
-    result->kind = SOL_HOST_VALUE_INT64;
-    result->as.integer = host->argument_count;
-    return true;
-}
-
-static bool safe_argument_get(void *context, const SolHostValue *arguments,
-    size_t argument_count, SolHostValue *result,
-    SolInterpreterHostFailure *failure) {
-    SafeHost *host = context;
-    (void)failure;
-    ++host->calls;
-    if (argument_count != 1 || arguments[0].kind != SOL_HOST_VALUE_INT64
-        || arguments[0].as.integer != 0) return false;
-    result->kind = SOL_HOST_VALUE_OPTION;
-    result->as.option.value = &host->argument_value;
     return true;
 }
 
@@ -357,8 +329,9 @@ static void test_rejections_and_failure_teardown(void) {
         "@entry public function run<T>() -> () effects { pure } { () }\n",
         "SOL-ENTRY-001");
     check_rejected(
-        "module value_parameter\n"
-        "@entry public function run(value: Int64) -> () effects { pure } { () }\n",
+        "module function_parameter\n"
+        "@entry public function run(value: function(Int64) -> Int64 effects { pure }) "
+        "-> () effects { pure } { () }\n",
         "SOL-ENTRY-003");
     check_rejected(
         "module bad_result\n"
@@ -441,20 +414,15 @@ static void test_safe_host_registry(void) {
         "module safe_host\n"
         "capability Console { function write(value: Text) -> () "
         "effects { console.write<Self> } }\n"
-        "capability Arguments { function count() -> Int64 "
-        "effects { process.arguments.count<Self> } function get(index: Int64) "
-        "-> Option<Text> effects { process.arguments.get<Self> } }\n"
         "capability Configuration { function read(key: Text) -> Option<Text> "
         "effects { configuration.read<Self> } }\n"
-        "@entry public function launch(console: capability Console, "
-        "arguments: capability Arguments, configuration: capability Configuration) "
+        "@entry public function launch(console: capability Console, count: Int64, "
+        "configuration: capability Configuration, names: List<Text>) "
         "-> Int64 effects { console.write<console> "
-        "process.arguments.count<arguments> process.arguments.get<arguments> "
         "configuration.read<configuration> } {\n"
         " let configured = configuration.read(\"mode\")\n"
-        " let first = arguments.get(0)\n"
         " console.write(\"ready\")\n"
-        " return arguments.count()\n"
+        " return count + length(names)\n"
         "}\n";
     SolCompilationSession *session = sol_compilation_create();
     CHECK(session != NULL);
@@ -467,27 +435,19 @@ static void test_safe_host_registry(void) {
     SolHostRegistry *registry = sol_host_registry_create(validated);
     CHECK(registry != NULL);
     SafeHost host = {
-        .argument_count = 3,
-        .argument_value = {
-            .kind = SOL_HOST_VALUE_TEXT,
-            .as.text = {.bytes = "first", .length = 5},
-        },
         .configuration_value = {
             .kind = SOL_HOST_VALUE_TEXT,
             .as.text = {.bytes = NULL, .length = 0},
         },
     };
     CHECK(sol_host_registry_bind_root(registry, 0));
-    CHECK(sol_host_registry_bind_root(registry, 1));
+    /* A data parameter is bound to an argument, not to a root. */
+    CHECK(!sol_host_registry_bind_root(registry, 1));
     CHECK(sol_host_registry_bind_root(registry, 2));
     CHECK(!sol_host_registry_bind_root(registry, 2));
     CHECK(sol_host_registry_error(registry) != NULL);
     CHECK(sol_host_registry_operation_required(
         registry, 0, "write", "console.write"));
-    CHECK(sol_host_registry_operation_required(
-        registry, 1, "count", "process.arguments.count"));
-    CHECK(sol_host_registry_operation_required(
-        registry, 1, "get", "process.arguments.get"));
     CHECK(sol_host_registry_operation_required(
         registry, 2, "read", "configuration.read"));
     CHECK(!sol_host_registry_operation_required(
@@ -497,19 +457,19 @@ static void test_safe_host_registry(void) {
     CHECK(sol_host_registry_profile_required(
         registry, 0, SOL_HOST_PROFILE_CONSOLE_WRITE));
     CHECK(sol_host_registry_profile_required(
-        registry, 1, SOL_HOST_PROFILE_ARGUMENTS_COUNT));
-    CHECK(sol_host_registry_profile_required(
-        registry, 1, SOL_HOST_PROFILE_ARGUMENTS_GET));
-    CHECK(sol_host_registry_profile_required(
         registry, 2, SOL_HOST_PROFILE_CONFIGURATION_READ));
     CHECK(sol_host_registry_allow(registry, 0, "write", safe_console, &host));
-    CHECK(sol_host_registry_allow(registry, 1, "count", safe_arguments, &host));
-    CHECK(sol_host_registry_allow(registry, 1, "get", safe_argument_get, &host));
     CHECK(sol_host_registry_allow(registry, 2, "read", safe_configuration, &host));
     CHECK(!sol_host_registry_allow(registry, 2, "read", safe_configuration, &host));
     CHECK(sol_host_registry_error(registry) != NULL);
     SolInterpreterRequest request = {0};
     SolInterpreterResult result;
+    /* Without its arguments the entry point is not admitted. */
+    CHECK(!sol_validated_ir_entrypoint_admit(validated, registry, &result));
+    CHECK(result.diagnostic.code == SOL_INTERPRETER_INVALID_REQUEST);
+    sol_interpreter_result_free(&result);
+    static const char *const arguments[] = {"1", "first", "second"};
+    CHECK(sol_host_registry_bind_arguments(registry, arguments, 3) == SOL_ARGUMENTS_BOUND);
     /* Admission alone executes nothing. */
     CHECK(sol_validated_ir_entrypoint_admit(validated, registry, &result));
     CHECK(result.diagnostic.code == SOL_INTERPRETER_OK);
@@ -518,8 +478,8 @@ static void test_safe_host_registry(void) {
     CHECK(sol_validated_ir_interpret_entrypoint(validated, registry, &request, &result));
     CHECK(result.value.kind == SOL_INTERPRETER_VALUE_INT64);
     CHECK(result.value.as.integer == 3);
-    CHECK(result.used.host_calls == 4);
-    CHECK(host.calls == 4);
+    CHECK(result.used.host_calls == 2);
+    CHECK(host.calls == 2);
     CHECK(host.output_length == 5);
     CHECK(memcmp(host.output, "ready", 5) == 0);
     int status = -1;
@@ -549,7 +509,6 @@ static void test_safe_host_registry(void) {
     SolHostRegistry *missing = sol_host_registry_create(validated);
     CHECK(missing != NULL);
     CHECK(sol_host_registry_bind_root(missing, 0));
-    CHECK(sol_host_registry_bind_root(missing, 1));
     calls = host.calls;
     CHECK(!sol_validated_ir_interpret_entrypoint(validated, missing, &request, &result));
     CHECK(result.diagnostic.code == SOL_INTERPRETER_INVALID_REQUEST);
@@ -561,6 +520,7 @@ static void test_safe_host_registry(void) {
     sol_interpreter_result_free(&admission);
     sol_interpreter_result_free(&result);
     CHECK(sol_host_registry_bind_root(missing, 2));
+    CHECK(sol_host_registry_bind_arguments(missing, arguments, 3) == SOL_ARGUMENTS_BOUND);
     CHECK(sol_host_registry_allow(missing, 0, "write", safe_console, &host));
     CHECK(!sol_validated_ir_interpret_entrypoint(validated, missing, &request, &result));
     CHECK(result.diagnostic.code == SOL_INTERPRETER_INVALID_REQUEST);
@@ -706,10 +666,10 @@ static void test_host_preflight_and_results(void) {
 
     static const char wrong_source[] =
         "module wrong_host_result\n"
-        "capability Arguments { function count() -> Int64 "
-        "effects { process.arguments.count<Self> } }\n"
-        "@entry public function launch(arguments: capability Arguments) -> Int64 "
-        "effects { process.arguments.count<arguments> } { return arguments.count() }\n";
+        "capability Counter { function count() -> Int64 "
+        "effects { counter.read<Self> } }\n"
+        "@entry public function launch(counter: capability Counter) -> Int64 "
+        "effects { counter.read<counter> } { return counter.count() }\n";
     session = sol_compilation_create();
     CHECK(session != NULL);
     CHECK(sol_compilation_compile_text(session, "wrong.sol", wrong_source)
@@ -1033,31 +993,24 @@ static void test_front_end_regressions(void) {
         "function big() -> Int64 { return 99_999_999_999_999_999_999_999 }\n",
         "SOL-TYPE-029");
 
-    /* Entry typing does not depend on which command compiles the package. */
+    /* An entry point takes data parameters of any type, alongside capabilities;
+       its typing does not depend on which command compiles the package. */
     check_tests_pass(
-        "module scalar\n"
+        "module entry_parameters\n"
         "@entry public function launch(price: Int64, quantity: Int64) -> Int64 "
         "effects { pure } { return price * quantity }\n"
         "test \"callable\" launch(6, 7) == 42\n", 1);
     check_tests_pass(
-        "module scalar\n"
-        "@entry public function launch(value: Int64) -> Int64 effects { pure } { return value }\n",
+        "module entry_parameters\n"
+        "record Point { x: Int64, y: Int64 }\n"
+        "capability Console {}\n"
+        "@entry public function launch(name: Text, console: capability Console, "
+        "point: Point, rest: List<Bool>) -> () effects { pure } { () }\n",
         0);
     check_rejected(
-        "module scalar\n"
-        "@entry public function launch(a: Int64, b: Int64, c: Int64) -> Int64 "
-        "effects { pure } { return a + b + c }\n",
-        "SOL-ENTRY-003");
-    check_rejected(
-        "module scalar\n"
+        "module entry_parameters\n"
         "@entry public function launch(value: borrow Int64) -> Int64 "
         "effects { pure } { return 1 }\n",
-        "SOL-ENTRY-003");
-    check_rejected(
-        "module scalar\n"
-        "capability Console {}\n"
-        "@entry public function launch(value: Int64, console: capability Console) -> Int64 "
-        "effects { pure } { return value }\n",
         "SOL-ENTRY-003");
 
     /* A statement 'if' may omit 'else'; it then means 'else { () }'. */

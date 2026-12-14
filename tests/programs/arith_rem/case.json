@@ -3,42 +3,42 @@
   "runs": [
     {
       "name": "positive",
-      "i64": [7, 3],
+      "args": ["7", "3"],
       "status": 0,
       "stdout": "1\n",
       "stderr": ""
     },
     {
       "name": "sign_follows_dividend",
-      "i64": [-7, 3],
+      "args": ["-7", "3"],
       "status": 0,
       "stdout": "-1\n",
       "stderr": ""
     },
     {
       "name": "negative_divisor",
-      "i64": [7, -3],
+      "args": ["7", "-3"],
       "status": 0,
       "stdout": "1\n",
       "stderr": ""
     },
     {
       "name": "by_zero",
-      "i64": [7, 0],
+      "args": ["7", "0"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] arith_rem/main.sol:5:12: integer division by zero\n"
     },
     {
       "name": "overflow",
-      "i64": [-9223372036854775808, -1],
+      "args": ["-9223372036854775808", "-1"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] arith_rem/main.sol:5:12: checked Int64 arithmetic overflow\n"
     },
     {
       "name": "min_even",
-      "i64": [-9223372036854775808, 2],
+      "args": ["-9223372036854775808", "2"],
       "status": 0,
       "stdout": "0\n",
       "stderr": ""

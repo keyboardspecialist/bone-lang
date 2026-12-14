@@ -46,9 +46,20 @@ function combined<A: Measure, B: Measure>(left: A, right: B) -> Int64 effects { 
     return measure(left) * 1000 + measure(right)
 }
 
-@entry
+/// The value main prints.
 public function launch(a: Int64, b: Int64) -> Int64 effects { pure } {
     return describe(Meters { value = a }, Meters { value = a }) * 1000000
         + describe(b, b) * 1000 + describe(a > b, a > b)
         + combined(a > b, Meters { value = b }) * 100000000 + combined(b, a < b) * 0
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, a: Int64, b: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(launch(a, b)) + "\n")
+    return 0
 }

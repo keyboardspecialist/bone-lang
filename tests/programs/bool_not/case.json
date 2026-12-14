@@ -3,14 +3,14 @@
   "runs": [
     {
       "name": "true",
-      "i64": [5, 0],
+      "args": ["5", "0"],
       "status": 0,
       "stdout": "1\n",
       "stderr": ""
     },
     {
       "name": "false",
-      "i64": [-5, 0],
+      "args": ["-5", "0"],
       "status": 0,
       "stdout": "0\n",
       "stderr": ""

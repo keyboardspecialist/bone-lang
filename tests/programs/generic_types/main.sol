@@ -37,7 +37,7 @@ function flip<A, B>(pair: Pair<A, B>) -> Pair<B, A> effects { pure } {
     return Pair<B, A> { left = pair.right, right = pair.left }
 }
 
-@entry
+/// The value main prints.
 public function launch(a: Int64, b: Int64) -> Int64 effects { pure } {
     let number = wrap(a)
     let text = wrap("text")
@@ -50,4 +50,15 @@ public function launch(a: Int64, b: Int64) -> Int64 effects { pure } {
     if wrap("text").label == wrap(a).label { result += 100000000 }
     if is_text(text.value, "text") { result += 10000 }
     return result + number_or(number.value, 0) * 100 + number_or(empty, b)
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, a: Int64, b: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(launch(a, b)) + "\n")
+    return 0
 }

@@ -4,7 +4,7 @@ module programs.index_int64_arithmetic
 // index or in a compound assignment to an element is the usual overflow
 // defect, located at the arithmetic.
 
-@entry
+/// The value main prints.
 public function launch(which: Int64, a: Int64) -> Int64 effects { pure } {
     var xs = [1, 9223372036854775807, -9223372036854775807 - 1]
     if which == 0 { return xs[a + 1] }
@@ -23,4 +23,15 @@ public function launch(which: Int64, a: Int64) -> Int64 effects { pure } {
     var total = a
     for x in xs { total += x }
     return total
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, which: Int64, a: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(launch(which, a)) + "\n")
+    return 0
 }

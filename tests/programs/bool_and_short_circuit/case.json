@@ -3,21 +3,21 @@
   "runs": [
     {
       "name": "both_true",
-      "i64": [10, 2],
+      "args": ["10", "2"],
       "status": 0,
       "stdout": "1\n",
       "stderr": ""
     },
     {
       "name": "right_skipped",
-      "i64": [10, 0],
+      "args": ["10", "0"],
       "status": 0,
       "stdout": "0\n",
       "stderr": ""
     },
     {
       "name": "right_false",
-      "i64": [1, 2],
+      "args": ["1", "2"],
       "status": 0,
       "stdout": "0\n",
       "stderr": ""

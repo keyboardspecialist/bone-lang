@@ -25,7 +25,7 @@ function apply(f: function(Text) -> Int64 effects { pure }, text: Text) -> Int64
     return f(text)
 }
 
-@entry
+/// The value main prints.
 public function launch(a: Int64, b: Int64) -> Int64 effects { pure } {
     let span = length(Pair { left = a, right = b })
     let parse = to_int

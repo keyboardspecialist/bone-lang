@@ -21,7 +21,7 @@ function set_corner<T>(grid: inout List<List<T>>, value: T) -> () effects { pure
 
 function first(xs: NonEmpty) -> Int64 effects { pure } { return xs.value[0] }
 
-@entry
+/// The value main prints.
 public function launch(which: Int64, a: Int64) -> Int64 effects { pure } {
     if which == 0 {
         var items: List<Int64> = []
@@ -49,4 +49,15 @@ public function launch(which: Int64, a: Int64) -> Int64 effects { pure } {
     var words = [["x"]]
     set_corner(words, "y")
     return grid[0][0] * 100 + before[0][0] + length(words[0][0])
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, which: Int64, a: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(launch(which, a)) + "\n")
+    return 0
 }

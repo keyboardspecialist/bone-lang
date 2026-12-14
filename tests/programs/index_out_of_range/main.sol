@@ -5,7 +5,7 @@ module programs.index_out_of_range
 
 record Row { cells: List<Int64> }
 
-@entry
+/// The value main prints.
 public function launch(which: Int64, index: Int64) -> Int64 effects { pure } {
     var xs = [10, 20, 30]
     let empty: List<Int64> = []
@@ -32,4 +32,15 @@ public function launch(which: Int64, index: Int64) -> Int64 effects { pure } {
     }
     // The outer index is checked before the inner one is used.
     return grid[index][index]
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, which: Int64, index: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(launch(which, index)) + "\n")
+    return 0
 }

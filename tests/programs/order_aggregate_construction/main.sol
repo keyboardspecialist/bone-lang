@@ -5,7 +5,7 @@ enum Shape {
     dot,
 }
 
-@entry
+/// The value main prints.
 public function launch(a: Int64, b: Int64) -> Int64 effects { pure } {
     if a == 0 {
         let tuple = (100 / b, 9223372036854775807 + 1)
@@ -19,5 +19,16 @@ public function launch(a: Int64, b: Int64) -> Int64 effects { pure } {
         let wrapped = Option.some((100 / b, Option.some(9223372036854775807 + 1)))
         return 3
     }
+    return 0
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, a: Int64, b: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(launch(a, b)) + "\n")
     return 0
 }

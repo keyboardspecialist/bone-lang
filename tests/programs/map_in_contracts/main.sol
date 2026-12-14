@@ -43,7 +43,7 @@ ensures {
     return out
 }
 
-@entry
+/// The value main prints.
 public function launch(scenario: Int64, amount: Int64) -> Int64 effects { pure } {
     var accounts = ["ann": 100, "bob": 50]
     accounts = opened(accounts, "cy")
@@ -62,4 +62,15 @@ public function launch(scenario: Int64, amount: Int64) -> Int64 effects { pure }
     }
     accounts = opened(accounts, "bob")
     return length(accounts)
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, scenario: Int64, amount: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(launch(scenario, amount)) + "\n")
+    return 0
 }

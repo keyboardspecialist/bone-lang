@@ -4,11 +4,6 @@ capability Console {
     function write(value: Text) -> () effects { console.write<Self> }
 }
 
-capability Arguments {
-    function count() -> Int64 effects { process.arguments.count<Self> }
-    function get(index: Int64) -> Option<Text> effects { process.arguments.get<Self> }
-}
-
 record Rejected {
     code: Int64,
     reason: Text,
@@ -30,15 +25,15 @@ effects { console.write<console>, fails<UploadError>, fails<Rejected> } {
 }
 
 @entry
-public function launch(console: capability Console, arguments: capability Arguments) -> Int64
+public function launch(console: capability Console, arguments: List<Text>) -> Int64
 effects {
-    console.write<console>, process.arguments.count<arguments>, process.arguments.get<arguments>,
+    console.write<console>,
     fails<UploadError>, fails<Rejected>, fails<Text>
 } {
     console.write("starting\n")
-    let count = arguments.count()
+    let count = length(arguments)
     if count == 1 {
-        if arguments.get(0) == Option.some("fail") { fail "asked to fail" }
+        if get(arguments, 0) == Option.some("fail") { fail "asked to fail" }
     }
     let uploaded = try upload(console, count)
     console.write("done\n")

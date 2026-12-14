@@ -3,14 +3,14 @@
   "runs": [
     {
       "name": "written_back",
-      "i64": [1, 10],
+      "args": ["1", "10"],
       "status": 0,
       "stdout": "1100\n",
       "stderr": ""
     },
     {
       "name": "call_fails",
-      "i64": [1, 0],
+      "args": ["1", "0"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] inout_no_writeback_on_failure/main.sol:5:12: integer division by zero\n"

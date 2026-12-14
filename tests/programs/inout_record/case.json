@@ -3,7 +3,7 @@
   "runs": [
     {
       "name": "whole_record_writeback",
-      "i64": [3, 4],
+      "args": ["3", "4"],
       "status": 0,
       "stdout": "200711\n",
       "stderr": ""

@@ -3,161 +3,161 @@
   "runs": [
     {
       "name": "success_arm_value",
-      "i64": [1, 3],
+      "args": ["1", "3"],
       "status": 0,
       "stdout": "1\n",
       "stderr": ""
     },
     {
       "name": "network_timeout_arm",
-      "i64": [1, 1],
+      "args": ["1", "1"],
       "status": 0,
       "stdout": "0\n",
       "stderr": ""
     },
     {
       "name": "network_refused_arm_true",
-      "i64": [1, 4],
+      "args": ["1", "4"],
       "status": 0,
       "stdout": "1\n",
       "stderr": ""
     },
     {
       "name": "network_refused_arm_false",
-      "i64": [1, 5],
+      "args": ["1", "5"],
       "status": 0,
       "stdout": "0\n",
       "stderr": ""
     },
     {
       "name": "disk_full_recovered_by_caller",
-      "i64": [1, 2],
+      "args": ["1", "2"],
       "status": 0,
       "stdout": "0\n",
       "stderr": ""
     },
     {
       "name": "disk_corrupt_recovered_by_caller_false",
-      "i64": [1, 150],
+      "args": ["1", "150"],
       "status": 0,
       "stdout": "0\n",
       "stderr": ""
     },
     {
       "name": "disk_corrupt_recovered_by_caller_true",
-      "i64": [1, 250],
+      "args": ["1", "250"],
       "status": 0,
       "stdout": "1\n",
       "stderr": ""
     },
     {
       "name": "caller_success_arm_value",
-      "i64": [2, 3],
+      "args": ["2", "3"],
       "status": 0,
       "stdout": "1\n",
       "stderr": ""
     },
     {
       "name": "caller_success_arm_after_network_arm",
-      "i64": [2, 1],
+      "args": ["2", "1"],
       "status": 0,
       "stdout": "0\n",
       "stderr": ""
     },
     {
       "name": "caller_disk_full_arm",
-      "i64": [2, 2],
+      "args": ["2", "2"],
       "status": 0,
       "stdout": "-1\n",
       "stderr": ""
     },
     {
       "name": "caller_disk_corrupt_arm",
-      "i64": [2, 150],
+      "args": ["2", "150"],
       "status": 0,
       "stdout": "-150\n",
       "stderr": ""
     },
     {
       "name": "entry_value",
-      "i64": [3, 3],
+      "args": ["3", "3"],
       "status": 0,
       "stdout": "1\n",
       "stderr": ""
     },
     {
       "name": "entry_network_recovered_inside",
-      "i64": [3, 6],
+      "args": ["3", "6"],
       "status": 0,
       "stdout": "0\n",
       "stderr": ""
     },
     {
       "name": "entry_disk_full_unhandled",
-      "i64": [3, 2],
+      "args": ["3", "2"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_recover_success_partial/main.sol:18:5: unhandled failure: DiskError.full\n"
     },
     {
       "name": "entry_disk_corrupt_unhandled",
-      "i64": [3, 150],
+      "args": ["3", "150"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_recover_success_partial/main.sol:19:5: unhandled failure: DiskError.corrupt(150)\n"
     },
     {
       "name": "binding_success_arm",
-      "i64": [4, 3],
+      "args": ["4", "3"],
       "status": 0,
       "stdout": "10\n",
       "stderr": ""
     },
     {
       "name": "binding_variant_arm",
-      "i64": [4, 2],
+      "args": ["4", "2"],
       "status": 0,
       "stdout": "20\n",
       "stderr": ""
     },
     {
       "name": "binding_network_unhandled",
-      "i64": [4, 1],
+      "args": ["4", "1"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_recover_success_partial/main.sol:16:5: unhandled failure: NetworkError.timeout\n"
     },
     {
       "name": "binding_reraised_unhandled",
-      "i64": [4, 150],
+      "args": ["4", "150"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_recover_success_partial/main.sol:38:31: unhandled failure: DiskError.corrupt(150)\n"
     },
     {
       "name": "caller_text_success_arm",
-      "i64": [5, 3],
+      "args": ["5", "3"],
       "status": 0,
       "stdout": "10\n",
       "stderr": ""
     },
     {
       "name": "caller_text_variant_arm",
-      "i64": [5, 2],
+      "args": ["5", "2"],
       "status": 0,
       "stdout": "20\n",
       "stderr": ""
     },
     {
       "name": "caller_network_recovered",
-      "i64": [5, 4],
+      "args": ["5", "4"],
       "status": 0,
       "stdout": "-9\n",
       "stderr": ""
     },
     {
       "name": "caller_reraised_passes_through",
-      "i64": [5, 150],
+      "args": ["5", "150"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_recover_success_partial/main.sol:38:31: unhandled failure: DiskError.corrupt(150)\n"

@@ -18,7 +18,7 @@
       "name": "propagates_through_wrapper",
       "args": ["x", "x"],
       "status": 1,
-      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_capability_operations/main.sol:26:9: unhandled failure: FundsError.insufficient(15)\n",
+      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_capability_operations/main.sol:21:9: unhandled failure: FundsError.insufficient(15)\n",
       "stdout": "paying\n"
     },
     {
@@ -33,7 +33,7 @@
       "args": ["x", "x", "x", "x"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-FAILS-VIOLATION] failure_capability_operations/main.sol:25:9: fails contract was not satisfied: the function failed with an error that no line of its fails clause allows\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-FAILS-VIOLATION] failure_capability_operations/main.sol:20:9: fails contract was not satisfied: the function failed with an error that no line of its fails clause allows\n"
     }
   ]
 }

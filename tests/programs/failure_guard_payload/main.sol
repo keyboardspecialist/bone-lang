@@ -149,7 +149,7 @@ function sign_code(value: Int64) -> Int64 effects { pure } {
 }
 
 // rule selects the guarded function; value is its argument
-@entry
+/// The value main prints.
 public function launch(rule: Int64, value: Int64) -> Int64 effects { pure } {
     if rule == 1 { return length_code(value) }
     if rule == 2 { return limit_code(value) }
@@ -159,4 +159,15 @@ public function launch(rule: Int64, value: Int64) -> Int64 effects { pure } {
     if rule == 6 { return charge_code(value) }
     if rule == 8 { return sign_code(value) }
     return inferred_code(value)
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, rule: Int64, value: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(launch(rule, value)) + "\n")
+    return 0
 }

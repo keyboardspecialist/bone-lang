@@ -11,7 +11,10 @@ it now shows the changed lines of changed bodies and compares the behavior of
 the two versions on generated inputs. The harness turns both off (`--no-source
 --no-behavior`) so that the delta it prepares is the one the subjects saw; one
 summary line is worded differently. The recorded `delta.txt` files are
-kept as they were at the run.
+kept as they were at the run. The packages also use the `Arguments` capability
+and `--i64` entry points, which the compiler has since replaced with typed
+entry parameters, so the materials need the compiler at commit `0af7047` or
+earlier.
 
 ## What is here
 

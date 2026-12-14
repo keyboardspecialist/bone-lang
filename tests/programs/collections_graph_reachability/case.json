@@ -36,14 +36,14 @@
       "args": ["z"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] collections_graph_reachability/main.sol:22:5: requires contract was not satisfied\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] collections_graph_reachability/main.sol:17:5: requires contract was not satisfied\n"
     },
     {
       "name": "dangling_edge_violates_requires",
       "args": ["a", "b", "z"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] collections_graph_reachability/main.sol:21:5: requires contract was not satisfied\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] collections_graph_reachability/main.sol:16:5: requires contract was not satisfied\n"
     }
   ]
 }

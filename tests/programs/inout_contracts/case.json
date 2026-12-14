@@ -3,21 +3,21 @@
   "runs": [
     {
       "name": "holds",
-      "i64": [50, 20],
+      "args": ["50", "20"],
       "status": 0,
       "stdout": "30030\n",
       "stderr": ""
     },
     {
       "name": "requires_violated",
-      "i64": [50, 60],
+      "args": ["50", "60"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] inout_contracts/main.sol:4:12: requires contract was not satisfied\n"
     },
     {
       "name": "ensures_sees_final_value",
-      "i64": [500, 20],
+      "args": ["500", "20"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] inout_contracts/main.sol:12:11: ensures contract was not satisfied\n"

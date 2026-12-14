@@ -4,11 +4,6 @@ capability Console {
     function write(value: Text) -> () effects { console.write<Self> }
 }
 
-capability Arguments {
-    function count() -> Int64 effects { process.arguments.count<Self> }
-    function get(index: Int64) -> Option<Text> effects { process.arguments.get<Self> }
-}
-
 record Rule { minimum: Int64, batch: Int64 }
 
 function sold(stock: inout Map<Text, Int64>, item: Text, quantity: Int64) -> ()
@@ -53,21 +48,21 @@ function report(stock: Map<Text, Int64>) -> Text effects { pure } {
 }
 
 @entry
-public function launch(console: capability Console, arguments: capability Arguments) -> ()
-effects { console.write<console> process.arguments.count<arguments> process.arguments.get<arguments> }
+public function launch(console: capability Console, arguments: List<Text>) -> ()
+effects { console.write<console> }
 {
     var stock = ["tea": 10, "rice": 4, "salt": 1]
     let rules = ["tea": Rule { minimum = 5, batch = 6 }, "rice": Rule { minimum = 3, batch = 2 }, "salt": Rule { minimum = 1, batch = 10 }]
     console.write("start: " + report(stock) + "\n")
     // Arguments come in pairs: item, quantity.
-    let total = arguments.count()
+    let total = length(arguments)
     var i = 0
     while i + 1 < total decreases { total - i } {
-        let item = match arguments.get(i) {
+        let item = match get(arguments, i) {
             some(text) => text
             none => ""
         }
-        let quantity = match arguments.get(i + 1) {
+        let quantity = match get(arguments, i + 1) {
             some(text) => match to_int(text) {
                 some(n) => n
                 none => 0

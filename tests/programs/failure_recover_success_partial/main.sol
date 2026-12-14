@@ -56,7 +56,7 @@ function text_code(text: Text) -> Int64 effects { pure } {
 // rule 3: reachable, DiskError unhandled at the entry
 // rule 4: describe, everything else unhandled at the entry
 // rule 5: describe, NetworkError recovered by the caller, DiskError unhandled
-@entry
+/// The value main prints.
 public function launch(rule: Int64, source: Int64) -> Int64
 effects { fails<NetworkError>, fails<DiskError> } {
     if rule == 1 {
@@ -79,4 +79,15 @@ effects { fails<NetworkError>, fails<DiskError> } {
         text: Text => text_code(text)
         NetworkError => 0 - 9
     }
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, rule: Int64, source: Int64) -> Int64
+effects { console.write<console>, fails<NetworkError>, fails<DiskError> } {
+    console.write(to_text(try launch(rule, source)) + "\n")
+    return 0
 }

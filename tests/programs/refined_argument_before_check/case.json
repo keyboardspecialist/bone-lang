@@ -3,21 +3,21 @@
   "runs": [
     {
       "name": "argument_fails_first",
-      "i64": [0, 0],
+      "args": ["0", "0"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] refined_argument_before_check/main.sol:7:23: integer division by zero\n"
     },
     {
       "name": "predicate_fails",
-      "i64": [1, 0],
+      "args": ["1", "0"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-REFINEMENT-VIOLATION] refined_argument_before_check/main.sol:3:34: refined type predicate was not satisfied\n"
     },
     {
       "name": "holds",
-      "i64": [100, 0],
+      "args": ["100", "0"],
       "status": 0,
       "stdout": "1\n",
       "stderr": ""

@@ -10,7 +10,7 @@
     },
     {
       "name": "flag_like",
-      "args": ["--i64=42"],
+      "args": ["--max-steps=1"],
       "status": 1,
       "stdout": "",
       "stderr": ""
@@ -21,13 +21,6 @@
       "status": 0,
       "stdout": "",
       "stderr": ""
-    },
-    {
-      "name": "scalar_rejected",
-      "i64": [1],
-      "status": 1,
-      "stdout": "",
-      "stderr": "sol: application error [SOL-RUN-004] cli_arguments_count/arguments_count.sol: entrypoint requires one or two owned Int64 parameters matching the supplied values and no effects other than panic, diverge and fails<E>\n"
     }
   ]
 }

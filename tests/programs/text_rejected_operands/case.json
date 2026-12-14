@@ -4,7 +4,6 @@
     {
       "name": "int_append_text",
       "program": "int_append_text.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "text_rejected_operands/int_append_text.sol:6:5: error[SOL-TYPE-002]: assignment value is not assignable to the mutable local's fixed type\n"
@@ -12,7 +11,6 @@
     {
       "name": "int_at_least_text",
       "program": "int_at_least_text.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "text_rejected_operands/int_at_least_text.sol:5:8: error[SOL-TYPE-002]: invalid operand types for binary operator\n"
@@ -20,7 +18,6 @@
     {
       "name": "int_plus_text",
       "program": "int_plus_text.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "text_rejected_operands/int_plus_text.sol:5:18: error[SOL-TYPE-002]: invalid operand types for binary operator\n"
@@ -28,7 +25,6 @@
     {
       "name": "length_no_arguments",
       "program": "length_no_arguments.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "text_rejected_operands/length_no_arguments.sol:5:12: error[SOL-TYPE-006]: function call has the wrong number of arguments\n"
@@ -36,7 +32,6 @@
     {
       "name": "length_of_int",
       "program": "length_of_int.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "text_rejected_operands/length_of_int.sol:5:12: error[SOL-TYPE-034]: no function of this name takes a first argument of type Int64\n"
@@ -44,7 +39,6 @@
     {
       "name": "length_two_arguments",
       "program": "length_two_arguments.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "text_rejected_operands/length_two_arguments.sol:5:12: error[SOL-TYPE-006]: function call has the wrong number of arguments\n"
@@ -52,7 +46,6 @@
     {
       "name": "text_append_int",
       "program": "text_append_int.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "text_rejected_operands/text_append_int.sol:6:5: error[SOL-TYPE-002]: assignment value is not assignable to the mutable local's fixed type\n"
@@ -60,7 +53,6 @@
     {
       "name": "text_equals_int",
       "program": "text_equals_int.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "text_rejected_operands/text_equals_int.sol:5:8: error[SOL-TYPE-002]: invalid operand types for binary operator\n"
@@ -68,7 +60,6 @@
     {
       "name": "text_less_int",
       "program": "text_less_int.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "text_rejected_operands/text_less_int.sol:5:8: error[SOL-TYPE-002]: invalid operand types for binary operator\n"
@@ -76,7 +67,6 @@
     {
       "name": "text_minus_text",
       "program": "text_minus_text.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "text_rejected_operands/text_minus_text.sol:5:18: error[SOL-TYPE-002]: invalid operand types for binary operator\n"
@@ -84,7 +74,6 @@
     {
       "name": "text_negated",
       "program": "text_negated.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "text_rejected_operands/text_negated.sol:5:20: error[SOL-TYPE-002]: invalid operand type for unary operator\n"
@@ -92,7 +81,6 @@
     {
       "name": "text_ordered_with_bool",
       "program": "text_ordered_with_bool.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "text_rejected_operands/text_ordered_with_bool.sol:5:8: error[SOL-TYPE-002]: invalid operand types for binary operator\n"
@@ -100,7 +88,6 @@
     {
       "name": "text_plus_int",
       "program": "text_plus_int.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "text_rejected_operands/text_plus_int.sol:5:18: error[SOL-TYPE-002]: invalid operand types for binary operator\n"
@@ -108,7 +95,6 @@
     {
       "name": "text_subtract_assign",
       "program": "text_subtract_assign.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "text_rejected_operands/text_subtract_assign.sol:6:5: error[SOL-TYPE-002]: assignment value is not assignable to the mutable local's fixed type\n"
@@ -116,7 +102,6 @@
     {
       "name": "text_times_int",
       "program": "text_times_int.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "text_rejected_operands/text_times_int.sol:5:20: error[SOL-TYPE-002]: invalid operand types for binary operator\n"
@@ -124,7 +109,6 @@
     {
       "name": "to_int_of_int",
       "program": "to_int_of_int.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "text_rejected_operands/to_int_of_int.sol:5:25: error[SOL-TYPE-005]: function argument type does not match parameter type\n"
@@ -132,7 +116,6 @@
     {
       "name": "to_int_used_as_int",
       "program": "to_int_used_as_int.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "text_rejected_operands/to_int_used_as_int.sol:5:5: error[SOL-TYPE-004]: return type mismatch: expected Int64, found generic type\n"
@@ -140,7 +123,6 @@
     {
       "name": "to_text_of_text",
       "program": "to_text_of_text.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "text_rejected_operands/to_text_of_text.sol:5:24: error[SOL-TYPE-005]: function argument type does not match parameter type\n"
@@ -148,7 +130,6 @@
     {
       "name": "to_text_used_as_int",
       "program": "to_text_used_as_int.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "text_rejected_operands/to_text_used_as_int.sol:5:5: error[SOL-TYPE-004]: return type mismatch: expected Int64, found Text\n"

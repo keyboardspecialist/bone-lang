@@ -12,9 +12,9 @@ It shows text operations (`+`, `length`, `to_text`, `to_int`, ordering with
 
 - `book.sol` holds the ledger logic: parsing, totals, formatting, the report.
   Every function is pure except the two parsers, which can fail.
-- `main.sol` reads the arguments and the configuration, recovers from
-  `LedgerError` by printing what is wrong and returning exit status 2, and
-  prints the report.
+- `main.sol` takes the arguments as a `List<Text>` parameter, reads the
+  configuration, recovers from `LedgerError` by printing what is wrong and
+  returning exit status 2, and prints the report.
 - `tests.sol` holds the `test` blocks.
 
 ## Running it
@@ -119,8 +119,9 @@ From this view alone a reader learns that an odd number of arguments is
 rejected before parsing starts, which other errors parsing can produce, that
 each entry's name is taken from every other argument, and that `totals`
 neither loses nor invents money: every name gets a total and the totals add
-up to the sum of the entries. The entry point's `effects` show that the
-program only writes to the console and reads its arguments and
-configuration. These contracts are checked at run time in every back end, so
+up to the sum of the entries. The entry point's signature shows that the
+program's only inputs are its arguments, as an `arguments: List<Text>`
+parameter, and its configuration, and its `effects` show that it only writes
+to the console and reads that configuration. These contracts are checked at run time in every back end, so
 a change to `totals` that dropped an amount would stop the program with
 `SOL-RUNTIME-ENSURE-VIOLATION` instead of printing a wrong report.

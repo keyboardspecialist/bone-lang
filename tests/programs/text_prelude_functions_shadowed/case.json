@@ -1,16 +1,16 @@
 {
-  "program": "main.sol",
+  "program": ".",
   "runs": [
     {
       "name": "forward",
-      "i64": [3, 10],
+      "args": ["3", "10"],
       "status": 0,
       "stdout": "709\n",
       "stderr": ""
     },
     {
       "name": "backward",
-      "i64": [10, 3],
+      "args": ["10", "3"],
       "status": 0,
       "stdout": "-709\n",
       "stderr": ""

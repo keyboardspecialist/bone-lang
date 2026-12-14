@@ -4,35 +4,30 @@
     {
       "name": "ok_err",
       "program": "ok_err.sol",
-      "i64": [1],
       "status": 1,
       "stdout": ""
     },
     {
       "name": "outcome_qualifiers",
       "program": "outcome_qualifiers.sol",
-      "i64": [1],
       "status": 1,
       "stdout": ""
     },
     {
       "name": "question_operator",
       "program": "question_operator.sol",
-      "i64": [1],
       "status": 1,
       "stdout": ""
     },
     {
       "name": "reserved_words",
       "program": "reserved_words.sol",
-      "i64": [1],
       "status": 1,
       "stdout": ""
     },
     {
       "name": "result_type",
       "program": "result_type.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "failure_rejected_removed/result_type.sol:7:34: error[SOL-TYPE-009]: generic type application has incorrect arity or constructor\n"

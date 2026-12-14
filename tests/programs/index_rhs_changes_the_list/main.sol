@@ -4,7 +4,7 @@ module programs.index_rhs_changes_the_list
 // assigned into. p op= e reads p before e runs, so the result is old p op e;
 // the place is checked again when it is written.
 
-@entry
+/// The value main prints.
 public function launch(which: Int64, a: Int64) -> Int64 effects { pure } {
     var xs = [1, 2, 3]
     if which == 0 {
@@ -48,4 +48,15 @@ public function launch(which: Int64, a: Int64) -> Int64 effects { pure } {
         10
     }
     return grid[1][1]
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, which: Int64, a: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(launch(which, a)) + "\n")
+    return 0
 }

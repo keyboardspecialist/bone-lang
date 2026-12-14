@@ -4,11 +4,6 @@ capability Console {
     function write(value: Text) -> () effects { console.write<Self> }
 }
 
-capability Arguments {
-    function count() -> Int64 effects { process.arguments.count<Self> }
-    function get(index: Int64) -> Option<Text> effects { process.arguments.get<Self> }
-}
-
 function mark(holds: Bool, name: Text) -> Text effects { pure } {
     if holds { return " " + name }
     return ""
@@ -32,18 +27,16 @@ ensures {
 }
 
 @entry
-public function launch(console: capability Console, arguments: capability Arguments) -> ()
+public function launch(console: capability Console, arguments: List<Text>) -> ()
 effects {
     console.write<console>
-    process.arguments.count<arguments>
-    process.arguments.get<arguments>
 }
 {
-    let left = match arguments.get(0) {
+    let left = match get(arguments, 0) {
         some(text) => text
         none => ""
     }
-    let right = match arguments.get(1) {
+    let right = match get(arguments, 1) {
         some(text) => text
         none => ""
     }

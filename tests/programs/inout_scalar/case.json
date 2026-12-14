@@ -3,14 +3,14 @@
   "runs": [
     {
       "name": "nested_writeback",
-      "i64": [1, 2],
+      "args": ["1", "2"],
       "status": 0,
       "stdout": "6005\n",
       "stderr": ""
     },
     {
       "name": "overflow_in_callee",
-      "i64": [9223372036854775806, 1],
+      "args": ["9223372036854775806", "1"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] inout_scalar/main.sol:4:5: checked Int64 arithmetic overflow\n"

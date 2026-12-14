@@ -3,28 +3,28 @@
   "runs": [
     {
       "name": "holds",
-      "i64": [10, 5],
+      "args": ["10", "5"],
       "status": 0,
       "stdout": "15\n",
       "stderr": ""
     },
     {
       "name": "requires_amount",
-      "i64": [10, 0],
+      "args": ["10", "0"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] contract_with_aggregates/main.sol:9:12: requires contract was not satisfied\n"
     },
     {
       "name": "requires_owner",
-      "i64": [0, 5],
+      "args": ["0", "5"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] contract_with_aggregates/main.sol:9:12: requires contract was not satisfied\n"
     },
     {
       "name": "snapshot_arithmetic_overflow",
-      "i64": [9223372036854775807, 1],
+      "args": ["9223372036854775807", "1"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] contract_with_aggregates/main.sol:16:55: checked Int64 arithmetic overflow\n"

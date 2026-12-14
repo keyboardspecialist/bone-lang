@@ -3,21 +3,21 @@
   "runs": [
     {
       "name": "overshoots",
-      "i64": [10, 3],
+      "args": ["10", "3"],
       "status": 0,
       "stdout": "12\n",
       "stderr": ""
     },
     {
       "name": "breaks_immediately",
-      "i64": [0, 1],
+      "args": ["0", "1"],
       "status": 0,
       "stdout": "0\n",
       "stderr": ""
     },
     {
       "name": "exact",
-      "i64": [9, 3],
+      "args": ["9", "3"],
       "status": 0,
       "stdout": "9\n",
       "stderr": ""

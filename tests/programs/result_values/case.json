@@ -3,21 +3,21 @@
   "runs": [
     {
       "name": "ok",
-      "i64": [5, 10],
+      "args": ["5", "10"],
       "status": 0,
       "stdout": "1001\n",
       "stderr": ""
     },
     {
       "name": "negative",
-      "i64": [-5, 10],
+      "args": ["-5", "10"],
       "status": 0,
       "stdout": "1010\n",
       "stderr": ""
     },
     {
       "name": "too_large",
-      "i64": [50, 10],
+      "args": ["50", "10"],
       "status": 0,
       "stdout": "1100\n",
       "stderr": ""

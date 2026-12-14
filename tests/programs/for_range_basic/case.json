@@ -3,49 +3,49 @@
   "runs": [
     {
       "name": "zero_to_five",
-      "i64": [0, 5],
+      "args": ["0", "5"],
       "status": 0,
       "stdout": "5000010\n",
       "stderr": ""
     },
     {
       "name": "negative_to_positive",
-      "i64": [-3, 3],
+      "args": ["-3", "3"],
       "status": 0,
       "stdout": "5996997\n",
       "stderr": ""
     },
     {
       "name": "single",
-      "i64": [7, 8],
+      "args": ["7", "8"],
       "status": 0,
       "stdout": "1007007\n",
       "stderr": ""
     },
     {
       "name": "empty",
-      "i64": [4, 4],
+      "args": ["4", "4"],
       "status": 0,
       "stdout": "-1000\n",
       "stderr": ""
     },
     {
       "name": "reversed",
-      "i64": [5, 0],
+      "args": ["5", "0"],
       "status": 0,
       "stdout": "-1000\n",
       "stderr": ""
     },
     {
       "name": "reversed_by_one",
-      "i64": [1, 0],
+      "args": ["1", "0"],
       "status": 0,
       "stdout": "-1000\n",
       "stderr": ""
     },
     {
       "name": "negative_only",
-      "i64": [-5, -2],
+      "args": ["-5", "-2"],
       "status": 0,
       "stdout": "2994988\n",
       "stderr": ""

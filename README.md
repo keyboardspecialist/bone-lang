@@ -37,7 +37,10 @@ effects { console.write<console> } {
 The entry point receives console authority as a parameter; nothing in the
 program can write to the console without being handed that capability. The
 `effects` row says which operations the function may perform and on which
-capability.
+capability. The entry point's other parameters are the program's inputs: each
+takes one program argument, given after `--`, as a value of its type
+(`sol run invoice.sol -- 7200 "Point { x = 1, y = 2 }"`), and a final
+`List<Text>` parameter takes the rest.
 
 - **Domain types** — nominal records and enums, tuples, distinct types and
   refined types with a checked predicate; `.value` reads the underlying
@@ -122,6 +125,7 @@ The Wasm backend is optional and needs Binaryen and Wasmtime; see
 
 ```sh
 ./build/sol run tests/run_cli/console.sol        # prints "hello world"
+./build/sol run examples/unit_price_recovery -- 1000 4   # arguments bind to the entry's parameters
 ./build/sol check tests/valid.sol                # type, effect and ownership checks
 ./build/sol test examples/expense_policy         # run authored tests
 ./build/sol fmt --check tests/valid.sol          # canonical formatting
@@ -168,7 +172,7 @@ Programs to read:
 | Mutation | `var` locals, assignment to fields, elements and map entries, `borrow` and `inout` parameters; capabilities and bound capability operations are move-only |
 | Effects | inferred and declared effect rows, capabilities, capability wrappers |
 | Contracts | `requires`, `ensures`, `old`, quantifiers (`all`, `any`, `count`, `sum`), `fails` guards (`error when condition`) and error patterns, refinement predicates, contracts on capability operations, loop `invariant` and `decreases` clauses, and `decreases` measures on recursive functions, all checked at run time |
-| Hosting | console output, program arguments, explicit configuration values, `--i64` scalar entry points |
+| Hosting | console output, explicit configuration values, and program arguments as typed entry-point parameters of any data type |
 | Contract tools | `sol contracts`, `sol diff`, `sol show`, `sol patch`, `sol merge`, `sol merge-file` |
 | WebAssembly | the whole language above: `sol build` writes a module, `sol run --wasm` and `sol test --wasm` execute through it with the same output as the interpreter (optional backend; see [docs/feature-status.md](docs/feature-status.md) for the differences in limits) |
 

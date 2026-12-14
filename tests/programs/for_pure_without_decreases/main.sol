@@ -34,7 +34,18 @@ function twin_pairs(limit: Int64) -> Int64 effects { pure } {
     return pairs
 }
 
-@entry
+/// The value main prints.
 public function launch(limit: Int64) -> Int64 effects { pure } {
     return length(primes_below(limit)) * 1000 + twin_pairs(limit)
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, limit: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(launch(limit)) + "\n")
+    return 0
 }

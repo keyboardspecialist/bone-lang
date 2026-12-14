@@ -4,9 +4,6 @@
     {
       "name": "assign_distinct",
       "program": "assign_distinct.sol",
-      "i64": [
-        1
-      ],
       "status": 1,
       "stdout": "",
       "stderr": "value_rejected/assign_distinct.sol:18:5: error[SOL-TYPE-025]: assignment target must be a mutable local or inout parameter place\n"
@@ -14,9 +11,6 @@
     {
       "name": "assign_field_through_value",
       "program": "assign_field_through_value.sol",
-      "i64": [
-        1
-      ],
       "status": 1,
       "stdout": "",
       "stderr": "value_rejected/assign_field_through_value.sol:18:5: error[SOL-TYPE-025]: assignment target must be a mutable local or inout parameter place\n"
@@ -24,9 +18,6 @@
     {
       "name": "assign_refined",
       "program": "assign_refined.sol",
-      "i64": [
-        1
-      ],
       "status": 1,
       "stdout": "",
       "stderr": "value_rejected/assign_refined.sol:18:5: error[SOL-TYPE-025]: assignment target must be a mutable local or inout parameter place\n"
@@ -34,9 +25,6 @@
     {
       "name": "called",
       "program": "called.sol",
-      "i64": [
-        1
-      ],
       "status": 1,
       "stdout": "",
       "stderr": "value_rejected/called.sol:17:12: error[SOL-TYPE-010]: expression is not callable\n"
@@ -44,9 +32,6 @@
     {
       "name": "compound_assign_inout",
       "program": "compound_assign_inout.sol",
-      "i64": [
-        1
-      ],
       "status": 1,
       "stdout": "",
       "stderr": "value_rejected/compound_assign_inout.sol:17:5: error[SOL-TYPE-025]: assignment target must be a mutable local or inout parameter place\n"
@@ -54,9 +39,6 @@
     {
       "name": "on_enum",
       "program": "on_enum.sol",
-      "i64": [
-        1
-      ],
       "status": 1,
       "stdout": "",
       "stderr": "value_rejected/on_enum.sol:17:18: error[SOL-TYPE-021]: no trait method candidate for receiver type\n"
@@ -64,9 +46,6 @@
     {
       "name": "on_int64",
       "program": "on_int64.sol",
-      "i64": [
-        1
-      ],
       "status": 1,
       "stdout": "",
       "stderr": "value_rejected/on_int64.sol:17:12: error[SOL-TYPE-021]: no trait method candidate for receiver type\n"
@@ -74,9 +53,6 @@
     {
       "name": "on_option",
       "program": "on_option.sol",
-      "i64": [
-        1
-      ],
       "status": 1,
       "stdout": "",
       "stderr": "value_rejected/on_option.sol:17:18: error[SOL-TYPE-021]: no trait method candidate for receiver type\n"
@@ -84,9 +60,6 @@
     {
       "name": "on_record",
       "program": "on_record.sol",
-      "i64": [
-        1
-      ],
       "status": 1,
       "stdout": "",
       "stderr": "value_rejected/on_record.sol:17:18: error[SOL-TYPE-021]: no trait method candidate for receiver type\n"
@@ -94,9 +67,6 @@
     {
       "name": "on_text_literal",
       "program": "on_text_literal.sol",
-      "i64": [
-        1
-      ],
       "status": 1,
       "stdout": "",
       "stderr": "value_rejected/on_text_literal.sol:17:19: error[SOL-TYPE-021]: no trait method candidate for receiver type\n"
@@ -104,9 +74,6 @@
     {
       "name": "text_append_through_value",
       "program": "text_append_through_value.sol",
-      "i64": [
-        1
-      ],
       "status": 1,
       "stdout": "",
       "stderr": "value_rejected/text_append_through_value.sol:20:5: error[SOL-TYPE-025]: assignment target must be a mutable local or inout parameter place\n"
@@ -114,9 +81,6 @@
     {
       "name": "wrong_type_used",
       "program": "wrong_type_used.sol",
-      "i64": [
-        1
-      ],
       "status": 1,
       "stdout": "",
       "stderr": "value_rejected/wrong_type_used.sol:17:5: error[SOL-TYPE-004]: return type mismatch: expected Text, found Int64\n"

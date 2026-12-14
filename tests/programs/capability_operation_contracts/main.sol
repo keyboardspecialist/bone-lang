@@ -15,11 +15,6 @@ capability Meter derives_from sink: capability Console {
     }
 }
 
-capability Arguments {
-    function count() -> Int64 effects { process.arguments.count<Self> }
-    function get(index: Int64) -> Option<Text> effects { process.arguments.get<Self> }
-}
-
 capability Scale {
     function limit(scale: Int64) -> Int64 effects { pure }
     requires { scale != 0 }
@@ -30,11 +25,11 @@ capability Scale {
 }
 
 @entry
-public function launch(console: capability Console, arguments: capability Arguments,
+public function launch(console: capability Console, arguments: List<Text>,
     scale: capability Scale) -> Int64
-effects { console.write<console>, process.arguments.count<arguments> } {
+effects { console.write<console> } {
     let meter = Meter { sink = console }
-    let count = arguments.count()
+    let count = length(arguments)
     let first = meter.report(3)
     if count == 1 { return meter.report(0 - 1) }
     if count == 2 { return meter.report(500) }

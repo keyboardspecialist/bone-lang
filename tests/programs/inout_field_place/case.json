@@ -3,14 +3,14 @@
   "runs": [
     {
       "name": "field_and_tuple_places",
-      "i64": [7, 3],
+      "args": ["7", "3"],
       "status": 0,
       "stdout": "2010053\n",
       "stderr": ""
     },
     {
       "name": "partial_take",
-      "i64": [2, 9],
+      "args": ["2", "9"],
       "status": 0,
       "stdout": "50025\n",
       "stderr": ""

@@ -3,91 +3,91 @@
   "runs": [
     {
       "name": "network_recovered_success",
-      "i64": [1, 7],
+      "args": ["1", "7"],
       "status": 0,
       "stdout": "70\n",
       "stderr": ""
     },
     {
       "name": "timeout_recovered",
-      "i64": [1, 1],
+      "args": ["1", "1"],
       "status": 0,
       "stdout": "-1\n",
       "stderr": ""
     },
     {
       "name": "refused_guard_holds",
-      "i64": [1, 2],
+      "args": ["1", "2"],
       "status": 0,
       "stdout": "-2\n",
       "stderr": ""
     },
     {
       "name": "refused_guard_fails",
-      "i64": [1, 3],
+      "args": ["1", "3"],
       "status": 0,
       "stdout": "-404\n",
       "stderr": ""
     },
     {
       "name": "disk_error_passes_through",
-      "i64": [1, 4],
+      "args": ["1", "4"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_partial_recovery/main.sol:18:22: unhandled failure: DiskError.full\n"
     },
     {
       "name": "text_passes_through",
-      "i64": [1, 6],
+      "args": ["1", "6"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_partial_recovery/main.sol:20:22: unhandled failure: \"permission denied\"\n"
     },
     {
       "name": "network_passes_disk_layer",
-      "i64": [2, 1],
+      "args": ["2", "1"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_partial_recovery/main.sol:15:22: unhandled failure: NetworkError.timeout\n"
     },
     {
       "name": "disk_recovered_as_type",
-      "i64": [2, 5],
+      "args": ["2", "5"],
       "status": 0,
       "stdout": "0\n",
       "stderr": ""
     },
     {
       "name": "disk_layer_success",
-      "i64": [2, 8],
+      "args": ["2", "8"],
       "status": 0,
       "stdout": "80\n",
       "stderr": ""
     },
     {
       "name": "text_passes_disk_layer",
-      "i64": [2, 6],
+      "args": ["2", "6"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_partial_recovery/main.sol:20:22: unhandled failure: \"permission denied\"\n"
     },
     {
       "name": "text_recovered_two_layers_up",
-      "i64": [3, 6],
+      "args": ["3", "6"],
       "status": 0,
       "stdout": "-6\n",
       "stderr": ""
     },
     {
       "name": "disk_passes_both_layers",
-      "i64": [3, 5],
+      "args": ["3", "5"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_partial_recovery/main.sol:19:22: unhandled failure: DiskError.corrupt(17)\n"
     },
     {
       "name": "network_recovered_inner_layer",
-      "i64": [3, 2],
+      "args": ["3", "2"],
       "status": 0,
       "stdout": "-2\n",
       "stderr": ""
@@ -95,7 +95,6 @@
     {
       "name": "guarded_arm_does_not_complete_enum",
       "program": "missing_variant.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "failure_partial_recovery/missing_variant.sol:20:12: error[SOL-FAIL-005]: recover arms are not exhaustive for the error type NetworkError\n"

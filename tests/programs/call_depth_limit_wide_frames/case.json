@@ -3,28 +3,28 @@
   "runs": [
     {
       "name": "deep_with_many_locals",
-      "i64": [120, 1],
+      "args": ["120", "1"],
       "status": 0,
       "stdout": "17\n",
       "stderr": ""
     },
     {
       "name": "deeper_with_many_locals",
-      "i64": [9000, 1],
+      "args": ["9000", "1"],
       "status": 0,
       "stdout": "17\n",
       "stderr": ""
     },
     {
       "name": "limit_with_many_locals",
-      "i64": [100000, 1],
+      "args": ["100000", "1"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-CALL-DEPTH-LIMIT] call_depth_limit_wide_frames/main.sol:23:21: call depth limit exceeded\n"
     },
     {
       "name": "raised_limit_with_many_locals",
-      "i64": [200000, 1],
+      "args": ["200000", "1"],
       "max_depth": 150000,
       "status": 1,
       "stdout": "",

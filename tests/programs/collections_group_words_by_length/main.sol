@@ -4,11 +4,6 @@ capability Console {
     function write(value: Text) -> () effects { console.write<Self> }
 }
 
-capability Arguments {
-    function count() -> Int64 effects { process.arguments.count<Self> }
-    function get(index: Int64) -> Option<Text> effects { process.arguments.get<Self> }
-}
-
 function grouped(words: List<Text>) -> Map<Int64, List<Text>>
 effects { pure }
 ensures {
@@ -43,13 +38,13 @@ ensures { sum (_, group) in result { length(group) } == length(words) }
 }
 
 @entry
-public function launch(console: capability Console, arguments: capability Arguments) -> ()
-effects { console.write<console> process.arguments.count<arguments> process.arguments.get<arguments> }
+public function launch(console: capability Console, arguments: List<Text>) -> ()
+effects { console.write<console> }
 {
     var words: List<Text> = []
     var unique_only = false
-    for i in 0 .. arguments.count() {
-        match arguments.get(i) {
+    for i in 0 .. length(arguments) {
+        match get(arguments, i) {
             some(word) => {
                 if word == "--distinct" { unique_only = true } else { words += [word] }
             }

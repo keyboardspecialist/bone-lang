@@ -4,11 +4,6 @@ capability Console {
     function write(value: Text) -> () effects { console.write<Self> }
 }
 
-capability Arguments {
-    function count() -> Int64 effects { process.arguments.count<Self> }
-    function get(index: Int64) -> Option<Text> effects { process.arguments.get<Self> }
-}
-
 record Summary {
     first: Text,
     last: Text,
@@ -34,18 +29,16 @@ function add(summary: inout Summary, text: Text, is_first: Bool) -> () effects {
 }
 
 @entry
-public function launch(console: capability Console, arguments: capability Arguments) -> ()
+public function launch(console: capability Console, arguments: List<Text>) -> ()
 effects {
     console.write<console>
-    process.arguments.count<arguments>
-    process.arguments.get<arguments>
 }
 {
     var summary = Summary { first = "", last = "", longest = "", characters = 0, numbers = 0, sum = 0 }
     var index = 0
-    let count = arguments.count()
+    let count = length(arguments)
     while index < count decreases { count - index } {
-        match arguments.get(index) {
+        match get(arguments, index) {
             some(text) => add(summary, text, index == 0)
             none => { }
         }

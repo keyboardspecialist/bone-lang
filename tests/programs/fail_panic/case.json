@@ -3,24 +3,24 @@
   "runs": [
     {
       "name": "no_panic",
-      "i64": [1, 2],
+      "args": ["1", "2"],
       "status": 0,
       "stdout": "1\n",
       "stderr": ""
     },
     {
       "name": "panics",
-      "i64": [3, 2],
+      "args": ["3", "2"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] fail_panic/main.sol:5:16: left operand is larger\n"
     },
     {
       "name": "panics_json",
-      "i64": [3, 2],
+      "args": ["3", "2"],
       "json": true,
       "status": 1,
-      "stdout": "{\"schema\":\"sol.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"SOL-RUNTIME-PANIC\",\"message\":\"left operand is larger\",\"path\":\"fail_panic/main.sol\",\"offset\":122}}\n",
+      "stdout": "{\"schema\":\"sol.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"SOL-RUNTIME-PANIC\",\"message\":\"left operand is larger\",\"path\":\"fail_panic/main.sol\",\"offset\":142}}\n",
       "stderr": ""
     }
   ]

@@ -3,17 +3,17 @@
   "runs": [
     {
       "name": "self_recursion",
-      "i64": [0, 0],
+      "args": ["0", "0"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-CALL-DEPTH-LIMIT] call_depth_limit_unbounded/main.sol:4:27: call depth limit exceeded\n"
     },
     {
       "name": "mutual_recursion",
-      "i64": [1, 0],
+      "args": ["1", "0"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-CALL-DEPTH-LIMIT] call_depth_limit_unbounded/main.sol:12:12: call depth limit exceeded\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-CALL-DEPTH-LIMIT] call_depth_limit_unbounded/main.sol:8:12: call depth limit exceeded\n"
     }
   ]
 }

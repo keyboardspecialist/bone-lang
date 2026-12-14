@@ -26,7 +26,7 @@
       "args": ["x", "x", "x"],
       "status": 1,
       "stdout": "paying\n",
-      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_guard_capability_operations/main.sol:27:9: unhandled failure: FundsError.insufficient(15)\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_guard_capability_operations/main.sol:22:9: unhandled failure: FundsError.insufficient(15)\n"
     },
     {
       "name": "operation_guard_recovered_inside_wrapper",
@@ -47,7 +47,7 @@
       "args": ["x", "x", "x", "x", "x", "x"],
       "status": 1,
       "stdout": "",
-      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] failure_guard_capability_operations/main.sol:24:16: requires contract was not satisfied\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] failure_guard_capability_operations/main.sol:19:16: requires contract was not satisfied\n"
     }
   ]
 }

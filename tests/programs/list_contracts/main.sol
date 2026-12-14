@@ -47,7 +47,7 @@ ensures { result == xs[0] }
     return xs[0]
 }
 
-@entry
+/// The value main prints.
 public function launch(which: Int64, value: Int64) -> Int64 effects { pure } {
     var xs = [10, 20, 30]
     let empty: List<Int64> = []
@@ -60,4 +60,15 @@ public function launch(which: Int64, value: Int64) -> Int64 effects { pure } {
     if which == 3 { return length(inspect(xs, value != 0)) }
     if which == 4 { return head_or_zero(empty) + head_or_zero(xs) }
     return strict_head(empty)
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, which: Int64, value: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(launch(which, value)) + "\n")
+    return 0
 }

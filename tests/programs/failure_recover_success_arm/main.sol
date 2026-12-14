@@ -160,7 +160,7 @@ function looked_up(code: Int64) -> Int64 effects { pure } {
 
 // rule 1: Bool; 2: Outcome; 3: (); 4: type test; 5: unit call; 6: tuple; 7: return; 8: condition;
 // 9: result and error are two instances of Option
-@entry
+/// The value main prints.
 public function launch(rule: Int64, code: Int64) -> Int64 effects { pure } {
     if rule == 1 { return bool_code(parses(code)) }
     if rule == 2 { return outcome_code(code) }
@@ -171,4 +171,15 @@ public function launch(rule: Int64, code: Int64) -> Int64 effects { pure } {
     if rule == 7 { return first_digit_or_leave(code) }
     if rule == 8 { return small(code) }
     return looked_up(code)
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, rule: Int64, code: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(launch(rule, code)) + "\n")
+    return 0
 }

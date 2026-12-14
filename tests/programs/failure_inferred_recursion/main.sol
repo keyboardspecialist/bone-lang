@@ -21,11 +21,22 @@ function check(value: Int64) -> Int64 effects { pure } {
     return 0
 }
 
-@entry
+/// The value main prints.
 public function launch(mode: Int64, value: Int64) -> Int64 effects { fails<ParityError> } {
     if mode == 1 {
         if try is_odd(value) { return 1 }
         return 0
     }
     return check(value)
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, mode: Int64, value: Int64) -> Int64
+effects { console.write<console>, fails<ParityError> } {
+    console.write(to_text(try launch(mode, value)) + "\n")
+    return 0
 }

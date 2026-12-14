@@ -3,42 +3,42 @@
   "runs": [
     {
       "name": "priced",
-      "i64": [2, 3],
+      "args": ["2", "3"],
       "status": 0,
       "stdout": "21\n",
       "stderr": ""
     },
     {
       "name": "only_pears",
-      "i64": [0, 1],
+      "args": ["0", "1"],
       "status": 0,
       "stdout": "5\n",
       "stderr": ""
     },
     {
       "name": "empty_order",
-      "i64": [0, 0],
+      "args": ["0", "0"],
       "status": 0,
       "stdout": "-1\n",
       "stderr": ""
     },
     {
       "name": "too_many",
-      "i64": [60, 41],
+      "args": ["60", "41"],
       "status": 0,
       "stdout": "-2\n",
       "stderr": ""
     },
     {
       "name": "exactly_one_hundred",
-      "i64": [60, 40],
+      "args": ["60", "40"],
       "status": 0,
       "stdout": "380\n",
       "stderr": ""
     },
     {
       "name": "missing_price",
-      "i64": [-1, 1],
+      "args": ["-1", "1"],
       "status": 0,
       "stdout": "-1009\n",
       "stderr": ""

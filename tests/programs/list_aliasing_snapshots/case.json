@@ -3,28 +3,28 @@
   "runs": [
     {
       "name": "one",
-      "i64": [1, 1],
+      "args": ["1", "1"],
       "status": 0,
       "stdout": "-1999\n",
       "stderr": ""
     },
     {
       "name": "three_every_two",
-      "i64": [3, 2],
+      "args": ["3", "2"],
       "status": 0,
       "stdout": "6006\n",
       "stderr": ""
     },
     {
       "name": "thousand",
-      "i64": [1000, 100],
+      "args": ["1000", "100"],
       "status": 0,
       "stdout": "195371571500\n",
       "stderr": ""
     },
     {
       "name": "every_element",
-      "i64": [300, 1],
+      "args": ["300", "1"],
       "status": 0,
       "stdout": "692094664150\n",
       "stderr": ""

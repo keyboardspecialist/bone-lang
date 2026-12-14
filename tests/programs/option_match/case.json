@@ -3,28 +3,28 @@
   "runs": [
     {
       "name": "both_present",
-      "i64": [7, 5],
+      "args": ["7", "5"],
       "status": 0,
       "stdout": "210708\n",
       "stderr": ""
     },
     {
       "name": "left_absent",
-      "i64": [0, 5],
+      "args": ["0", "5"],
       "status": 0,
       "stdout": "210500\n",
       "stderr": ""
     },
     {
       "name": "both_absent",
-      "i64": [0, 0],
+      "args": ["0", "0"],
       "status": 0,
       "stdout": "210900\n",
       "stderr": ""
     },
     {
       "name": "large",
-      "i64": [500, 0],
+      "args": ["500", "0"],
       "status": 0,
       "stdout": "360501\n",
       "stderr": ""

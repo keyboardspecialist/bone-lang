@@ -3,21 +3,21 @@
   "runs": [
     {
       "name": "requires_before_snapshot",
-      "i64": [0, 0],
+      "args": ["0", "0"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] contract_requires_then_snapshot/main.sol:4:12: requires contract was not satisfied\n"
     },
     {
       "name": "snapshot_fails",
-      "i64": [5, 0],
+      "args": ["5", "0"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] contract_requires_then_snapshot/main.sol:5:25: integer division by zero\n"
     },
     {
       "name": "holds",
-      "i64": [5, 5],
+      "args": ["5", "5"],
       "status": 0,
       "stdout": "1\n",
       "stderr": ""

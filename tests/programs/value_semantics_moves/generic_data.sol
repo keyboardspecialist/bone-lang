@@ -34,7 +34,7 @@ function boxed<T>(value: T) -> Box<T> effects { pure } {
     return box
 }
 
-@entry
+/// The value main prints.
 public function launch(a: Int64, b: Int64) -> Int64 effects { pure } {
     let pair = twice(Point { x = a, y = b })
     var total = count_equal(a, b, a)
@@ -43,4 +43,15 @@ public function launch(a: Int64, b: Int64) -> Int64 effects { pure } {
     let expected = Box { value = pair }
     if boxed(pair) == expected { total += 100000 }
     return total + count_equal((a, "t"), (b, "t"), (a, "u")) * 1000000
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, a: Int64, b: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(launch(a, b)) + "\n")
+    return 0
 }

@@ -13,13 +13,6 @@
       "status": 1,
       "stdout": "{\"schema\":\"sol.run-result\",\"version\":1,\"outcome\":\"application_boundary_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"SOL-RUN-001\",\"message\":\"package declares no @entry function\",\"path\":\"cli_no_entry/no_entry.sol\",\"offset\":0}}\n",
       "stderr": ""
-    },
-    {
-      "name": "scalar",
-      "i64": [1],
-      "status": 1,
-      "stdout": "",
-      "stderr": "sol: application error [SOL-RUN-001] cli_no_entry/no_entry.sol: package declares no @entry function\n"
     }
   ]
 }

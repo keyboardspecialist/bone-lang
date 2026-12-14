@@ -4,28 +4,24 @@
     {
       "name": "clause_order",
       "program": "clause_order.sol",
-      "i64": [1],
       "status": 1,
       "stdout": ""
     },
     {
       "name": "fail_in_predicate",
       "program": "fail_in_predicate.sol",
-      "i64": [1],
       "status": 1,
       "stdout": ""
     },
     {
       "name": "fails_condition",
       "program": "fails_condition.sol",
-      "i64": [1],
       "status": 1,
       "stdout": ""
     },
     {
       "name": "recover_without_arms",
       "program": "recover_without_arms.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "failure_rejected_syntax/recover_without_arms.sol:14:35: error[SOL-PARSE-027]: a recover block needs at least one arm; found }\n"
@@ -33,14 +29,12 @@
     {
       "name": "try_not_call",
       "program": "try_not_call.sol",
-      "i64": [1],
       "status": 1,
       "stdout": ""
     },
     {
       "name": "unreachable_arm",
       "program": "unreachable_arm.sol",
-      "i64": [1],
       "status": 1,
       "stdout": ""
     }

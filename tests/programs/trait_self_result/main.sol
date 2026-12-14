@@ -45,9 +45,20 @@ function maybe_size<T: Grow>(value: T) -> Option<Int64> effects { pure } {
     }
 }
 
-@entry
+/// The value main prints.
 public function launch(a: Int64) -> Int64 effects { pure } {
     let m = Meters { value = a }
     let p = m.pair(m)
     return twice(m, 2).size() * 10000 + twice(a, 3) * 100 + (if maybe_size(m) == Option.some(a) { 7 } else { 0 }) + p.0.size() + p.1
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, a: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(launch(a)) + "\n")
+    return 0
 }

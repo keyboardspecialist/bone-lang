@@ -6,6 +6,10 @@ truth they are scored against, and the scripts that prepare, audit and score
 the 160 runs. The result is in [RESULTS.md](RESULTS.md), and every answer in
 [`results/`](results/).
 
+The packages use the `Arguments` capability and `--i64` entry points, which
+the compiler has since replaced with typed entry parameters; build and run the
+materials with the compiler at commit `0af7047`.
+
 ## What is here
 
 | Path | What it is | Given to subjects? |

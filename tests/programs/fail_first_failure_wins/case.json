@@ -3,14 +3,14 @@
   "runs": [
     {
       "name": "division_before_panic",
-      "i64": [1, 0],
+      "args": ["1", "0"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] fail_first_failure_wins/main.sol:5:20: integer division by zero\n"
     },
     {
       "name": "panic",
-      "i64": [1, 1],
+      "args": ["1", "1"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-PANIC] fail_first_failure_wins/main.sol:6:5: never reached when the division fails\n"

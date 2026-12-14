@@ -3,70 +3,70 @@
   "runs": [
     {
       "name": "sorted_without_try",
-      "i64": [0, 3],
+      "args": ["0", "3"],
       "status": 0,
       "stdout": "3\n",
       "stderr": ""
     },
     {
       "name": "sorted_with_equal_neighbors",
-      "i64": [0, 5],
+      "args": ["0", "5"],
       "status": 0,
       "stdout": "5\n",
       "stderr": ""
     },
     {
       "name": "unsorted_without_try_is_a_defect",
-      "i64": [0, 6],
+      "args": ["0", "6"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-REFINEMENT-VIOLATION] quantifier_in_refinement/main.sol:8:41: refined type predicate was not satisfied\n"
     },
     {
       "name": "sorted_with_try",
-      "i64": [1, 2],
+      "args": ["1", "2"],
       "status": 0,
       "stdout": "3\n",
       "stderr": ""
     },
     {
       "name": "unsorted_with_try_recovers",
-      "i64": [1, 0],
+      "args": ["1", "0"],
       "status": 0,
       "stdout": "0\n",
       "stderr": ""
     },
     {
       "name": "error_payload_counts_negatives",
-      "i64": [2, -4],
+      "args": ["2", "-4"],
       "status": 0,
       "stdout": "3\n",
       "stderr": ""
     },
     {
       "name": "error_payload_with_one_negative",
-      "i64": [2, 7],
+      "args": ["2", "7"],
       "status": 0,
       "stdout": "1\n",
       "stderr": ""
     },
     {
       "name": "ranking_valid",
-      "i64": [3, 2],
+      "args": ["3", "2"],
       "status": 0,
       "stdout": "3\n",
       "stderr": ""
     },
     {
       "name": "ranking_place_too_high",
-      "i64": [3, 3],
+      "args": ["3", "3"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-REFINEMENT-VIOLATION] quantifier_in_refinement/main.sol:10:47: refined type predicate was not satisfied\n"
     },
     {
       "name": "empty_lists_satisfy_both",
-      "i64": [4, 0],
+      "args": ["4", "0"],
       "status": 0,
       "stdout": "0\n",
       "stderr": ""

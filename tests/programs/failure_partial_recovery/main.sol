@@ -35,10 +35,21 @@ function from_disk(source: Int64) -> Int64 {
     }
 }
 
-@entry
+/// The value main prints.
 public function launch(mode: Int64, source: Int64) -> Int64
 effects { fails<NetworkError>, fails<DiskError>, fails<Text> } {
     if mode == 1 { return try with_retry(source) }
     if mode == 2 { return try from_disk(source) }
     return try with_retry(source) recover { Text => 0 - 6 }
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, mode: Int64, source: Int64) -> Int64
+effects { console.write<console>, fails<NetworkError>, fails<DiskError>, fails<Text> } {
+    console.write(to_text(try launch(mode, source)) + "\n")
+    return 0
 }

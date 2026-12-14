@@ -61,7 +61,7 @@ decreases { depth }
     return inner * 10 + xs[0] + length(xs)
 }
 
-@entry
+/// The value main prints.
 public function launch(n: Int64, seed: Int64) -> Int64 effects { pure } {
     var scrambled: List<Int64> = []
     var value = seed
@@ -74,4 +74,15 @@ public function launch(n: Int64, seed: Int64) -> Int64 effects { pure } {
     for x in ordered { check = (check * 7 + x) % 1000003 }
     if n == 0 { return trail([1], 3) }
     return check * 100 + ordered[0] % 100
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, n: Int64, seed: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(launch(n, seed)) + "\n")
+    return 0
 }

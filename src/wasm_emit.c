@@ -350,6 +350,35 @@ const char *sol_wasm_import(SolWasmEmitter *emitter, SolIrCallableId operation,
     return emitter->imports[emitter->import_count++].name;
 }
 
+/* The import the entry calls for each of its data parameters. */
+static const char *argument_import(SolWasmEmitter *emitter) {
+    for (size_t index = 0; index < emitter->import_count; ++index) {
+        if (emitter->imports[index].operation == SOL_IR_NONE) return emitter->imports[index].name;
+    }
+    char *name = malloc(sizeof(SOL_WASM_IMPORT_ARGUMENT));
+    if (emitter->import_count == emitter->import_capacity && name != NULL) {
+        size_t capacity = emitter->import_capacity == 0 ? 8 : emitter->import_capacity * 2;
+        SolWasmImport *imports = realloc(emitter->imports, capacity * sizeof(*imports));
+        if (imports != NULL) {
+            emitter->imports = imports;
+            emitter->import_capacity = capacity;
+        }
+    }
+    if (name == NULL || emitter->import_count == emitter->import_capacity) {
+        free(name);
+        (void)sol_wasm_internal_error(emitter, "out of memory");
+        return "sol:missing";
+    }
+    memcpy(name, SOL_WASM_IMPORT_ARGUMENT, sizeof(SOL_WASM_IMPORT_ARGUMENT));
+    BinaryenType position = BinaryenTypeInt64();
+    BinaryenAddFunctionImport(emitter->module, name, SOL_WASM_IMPORT_MODULE, name,
+        BinaryenTypeCreate(&position, 1), BinaryenTypeInt64());
+    emitter->imports[emitter->import_count] = (SolWasmImport){
+        .operation = SOL_IR_NONE, .name = name, .parameter_count = 1,
+    };
+    return emitter->imports[emitter->import_count++].name;
+}
+
 static void emit_unit(SolWasmEmitter *emitter, size_t index) {
     /* The unit array may move while this function's callees are queued. */
     SolWasmInstance instance = emitter->instances[index];
@@ -470,7 +499,8 @@ static void define_entry(SolWasmEmitter *emitter, SolIrCallableId callable_id,
     size_t heap_base, char **export_name) {
     BinaryenModuleRef module = emitter->module;
     const BinaryenType i64 = BinaryenTypeInt64();
-    const SolIrCallable *callable = &emitter->ir->callables[callable_id];
+    const SolIr *ir = emitter->ir;
+    const SolIrCallable *callable = &ir->callables[callable_id];
     size_t count = callable->parameters.count;
     BinaryenType *types = count == 0 ? NULL : malloc(count * sizeof(*types));
     SolWasmExpr *arguments = count == 0 ? NULL : malloc(count * sizeof(*arguments));
@@ -480,15 +510,28 @@ static void define_entry(SolWasmEmitter *emitter, SolIrCallableId callable_id,
         free(arguments);
         return;
     }
+    /* The export takes a handle for each capability parameter; a data
+       parameter's value comes from the host once the heap is reset. */
+    size_t handles = 0;
     for (size_t index = 0; index < count; ++index) {
-        types[index] = i64;
-        arguments[index] = BinaryenLocalGet(module, (BinaryenIndex)index, i64);
+        const SolIrType *type = &ir->types[ir->locals[
+            ir->roots[callable->parameters.offset + index]].type];
+        bool capability = type->kind == SOL_IR_TYPE_NOMINAL
+            && type->definition < ir->definition_count
+            && ir->definitions[type->definition].kind == SOL_IR_DEFINITION_CAPABILITY;
+        if (capability) {
+            types[handles] = i64;
+            arguments[index] = BinaryenLocalGet(module, (BinaryenIndex)handles++, i64);
+        } else {
+            SolWasmExpr position = sol_wasm_i64(emitter, (int64_t)index);
+            arguments[index] = BinaryenCall(module, argument_import(emitter), &position, 1, i64);
+        }
     }
     SolWasmExpr span[2] = {
         sol_wasm_offset(emitter, callable->span.start), sol_wasm_offset(emitter, callable->span.end),
     };
     /* A failure nothing recovered from is still pending when the entry returns. */
-    BinaryenIndex result = (BinaryenIndex)count;
+    BinaryenIndex result = (BinaryenIndex)handles;
     SolWasmExpr body[13] = {
         BinaryenGlobalSet(module, GLOBAL_HEAP, sol_wasm_i64(emitter, (int64_t)heap_base)),
         BinaryenGlobalSet(module, GLOBAL_DEPTH, sol_wasm_i64(emitter, 0)),
@@ -526,7 +569,7 @@ static void define_entry(SolWasmEmitter *emitter, SolIrCallableId callable_id,
     } else {
         (void)snprintf(*export_name, export_capacity, "%s", callable->name);
     }
-    (void)BinaryenAddFunction(module, name, BinaryenTypeCreate(types, (BinaryenIndex)count),
+    (void)BinaryenAddFunction(module, name, BinaryenTypeCreate(types, (BinaryenIndex)handles),
         i64, (BinaryenType[]){i64}, 1, BinaryenBlock(module, NULL, body, 13, i64));
     if (*export_name != NULL) (void)BinaryenAddFunctionExport(module, name, *export_name);
     free(types);

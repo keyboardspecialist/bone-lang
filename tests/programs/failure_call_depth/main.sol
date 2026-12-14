@@ -16,10 +16,21 @@ function dig_carefully(level: Int64, remaining: Int64) -> Int64 effects { fails<
     }
 }
 
-@entry
+/// The value main prints.
 public function launch(mode: Int64, depth: Int64) -> Int64 effects { pure } {
     if mode == 1 {
         return try dig(0, depth) recover { bedrock(level) => 0 - level }
     }
     return try dig_carefully(0, depth) recover { bedrock(level) => 0 - level }
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, mode: Int64, depth: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(launch(mode, depth)) + "\n")
+    return 0
 }

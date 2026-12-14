@@ -46,7 +46,7 @@ function checked_square(value: Int64) -> Int64 effects { panic, fails<StatsError
     return value * value
 }
 
-@entry
+/// The value main prints.
 public function launch(rule: Int64, input: Int64) -> Int64 effects { panic } {
     if rule == 1 {
         var balance = 100
@@ -67,4 +67,15 @@ public function launch(rule: Int64, input: Int64) -> Int64 effects { panic } {
     return try checked_square(input) recover {
         skewed => { panic "negative input" }
     }
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, rule: Int64, input: Int64) -> Int64
+effects { console.write<console>, panic } {
+    console.write(to_text(launch(rule, input)) + "\n")
+    return 0
 }

@@ -3,38 +3,38 @@
   "runs": [
     {
       "name": "credit",
-      "i64": [500, 125],
+      "args": ["500", "125"],
       "status": 0,
       "stdout": "625\n",
       "stderr": ""
     },
     {
       "name": "zero_credit",
-      "i64": [500, 0],
+      "args": ["500", "0"],
       "status": 0,
       "stdout": "500\n",
       "stderr": ""
     },
     {
       "name": "debit_rejected",
-      "i64": [500, -1],
+      "args": ["500", "-1"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] example_wasm_account/main.sol:5:15: ensures contract was not satisfied\n"
     },
     {
       "name": "overflow",
-      "i64": [9223372036854775807, 1],
+      "args": ["9223372036854775807", "1"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] example_wasm_account/main.sol:6:12: checked Int64 arithmetic overflow\n"
     },
     {
       "name": "debit_rejected_json",
-      "i64": [500, -1],
+      "args": ["500", "-1"],
       "json": true,
       "status": 1,
-      "stdout": "{\"schema\":\"sol.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"SOL-RUNTIME-ENSURE-VIOLATION\",\"message\":\"ensures contract was not satisfied\",\"path\":\"example_wasm_account/main.sol\",\"offset\":132}}\n",
+      "stdout": "{\"schema\":\"sol.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"SOL-RUNTIME-ENSURE-VIOLATION\",\"message\":\"ensures contract was not satisfied\",\"path\":\"example_wasm_account/main.sol\",\"offset\":152}}\n",
       "stderr": ""
     }
   ]

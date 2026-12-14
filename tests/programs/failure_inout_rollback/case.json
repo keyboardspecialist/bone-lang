@@ -3,98 +3,98 @@
   "runs": [
     {
       "name": "scalar_written",
-      "i64": [1, 30],
+      "args": ["1", "30"],
       "status": 0,
       "stdout": "70\n",
       "stderr": ""
     },
     {
       "name": "scalar_rolled_back",
-      "i64": [1, 150],
+      "args": ["1", "150"],
       "status": 0,
       "stdout": "-100\n",
       "stderr": ""
     },
     {
       "name": "field_place_written",
-      "i64": [2, 30],
+      "args": ["2", "30"],
       "status": 0,
       "stdout": "70\n",
       "stderr": ""
     },
     {
       "name": "field_place_rolled_back",
-      "i64": [2, 150],
+      "args": ["2", "150"],
       "status": 0,
       "stdout": "-100\n",
       "stderr": ""
     },
     {
       "name": "record_written",
-      "i64": [3, 30],
+      "args": ["3", "30"],
       "status": 0,
       "stdout": "1070\n",
       "stderr": ""
     },
     {
       "name": "record_rolled_back",
-      "i64": [3, 150],
+      "args": ["3", "150"],
       "status": 0,
       "stdout": "-100\n",
       "stderr": ""
     },
     {
       "name": "trait_receiver_written",
-      "i64": [4, 30],
+      "args": ["4", "30"],
       "status": 0,
       "stdout": "1070\n",
       "stderr": ""
     },
     {
       "name": "trait_receiver_rolled_back",
-      "i64": [4, 150],
+      "args": ["4", "150"],
       "status": 0,
       "stdout": "-100\n",
       "stderr": ""
     },
     {
       "name": "generic_receiver_twice_written",
-      "i64": [5, 30],
+      "args": ["5", "30"],
       "status": 0,
       "stdout": "2040\n",
       "stderr": ""
     },
     {
       "name": "generic_receiver_second_call_fails",
-      "i64": [5, 60],
+      "args": ["5", "60"],
       "status": 0,
       "stdout": "-100\n",
       "stderr": ""
     },
     {
       "name": "nested_transfer_written",
-      "i64": [6, 5],
+      "args": ["6", "5"],
       "status": 0,
       "stdout": "1095001005\n",
       "stderr": ""
     },
     {
       "name": "nested_transfer_rolled_back_after_inner_success",
-      "i64": [6, 15],
+      "args": ["6", "15"],
       "status": 0,
       "stdout": "-100000010\n",
       "stderr": ""
     },
     {
       "name": "function_value_written",
-      "i64": [7, 30],
+      "args": ["7", "30"],
       "status": 0,
       "stdout": "70\n",
       "stderr": ""
     },
     {
       "name": "function_value_rolled_back",
-      "i64": [7, 150],
+      "args": ["7", "150"],
       "status": 0,
       "stdout": "-100\n",
       "stderr": ""

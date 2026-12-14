@@ -3,14 +3,14 @@
   "runs": [
     {
       "name": "within_default",
-      "i64": [10],
+      "args": ["10"],
       "status": 0,
       "stdout": "10\n",
       "stderr": ""
     },
     {
       "name": "within_small_budget",
-      "i64": [10],
+      "args": ["10"],
       "max_steps": 100000,
       "status": 0,
       "stdout": "10\n",
@@ -18,7 +18,7 @@
     },
     {
       "name": "interpreter_budget_exhausted",
-      "i64": [1000000],
+      "args": ["1000000"],
       "max_steps": 1000,
       "interpreter_only": true,
       "status": 1,
@@ -27,7 +27,7 @@
     },
     {
       "name": "completes_with_default_budget",
-      "i64": [1000000],
+      "args": ["1000000"],
       "status": 0,
       "stdout": "1000000\n",
       "stderr": ""

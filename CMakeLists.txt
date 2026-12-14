@@ -90,6 +90,7 @@ endfunction()
 set(SOL_COMPILER_SOURCES
     src/behavior.c
     src/compilation.c
+    src/entry_arguments.c
     src/contract.c
     src/contract_diff.c
     src/contract_evidence.c

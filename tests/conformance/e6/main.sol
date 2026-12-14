@@ -10,14 +10,6 @@ capability Console {
     effects { console.write<Self> }
 }
 
-capability Arguments {
-    function count() -> Int64
-    effects { process.arguments.count<Self> }
-
-    function get(index: Int64) -> Option<Text>
-    effects { process.arguments.get<Self> }
-}
-
 capability Configuration {
     function read(key: Text) -> Option<Text>
     effects { configuration.read<Self> }
@@ -50,15 +42,13 @@ test "failure propagation" {
 @entry
 public function launch(
     console: capability Console,
-    arguments: capability Arguments,
+    arguments: List<Text>,
     configuration: capability Configuration,
 ) -> Int64
 effects {
     configuration.read<configuration>
     console.write<console>
     panic
-    process.arguments.count<arguments>
-    process.arguments.get<arguments>
 }
 {
     let mode = configuration.read("mode")
@@ -66,8 +56,8 @@ effects {
         fail_runtime()
         return 1
     } else {
-        let first = arguments.get(0)
-        let count = arguments.count()
+        let first = get(arguments, 0)
+        let count = length(arguments)
         let result = try compute(4, false) recover {
             invalid => 0
         }

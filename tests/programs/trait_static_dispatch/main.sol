@@ -52,7 +52,7 @@ implementation Shape for Int64 {
     function name(self: Self) -> Text effects { pure } { return "number" }
 }
 
-@entry
+/// The value main prints.
 public function launch(a: Int64, b: Int64) -> Int64 effects { pure } {
     let rectangle = Rectangle { width = a, height = b }
     let circle = Circle { radius = a }
@@ -61,4 +61,15 @@ public function launch(a: Int64, b: Int64) -> Int64 effects { pure } {
         result += rectangle.area() * 1000000
     }
     return result
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, a: Int64, b: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(launch(a, b)) + "\n")
+    return 0
 }

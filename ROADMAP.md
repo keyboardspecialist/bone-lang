@@ -658,6 +658,14 @@ source files as a rendering of that history rather than the thing being merged.
   argument: data and capabilities obey different laws, and authority inside a
   `T` is authority the signature does not show. Abstraction over capabilities
   is done with capability interfaces and the effect-row parameter.
+- **An entry point's parameters are the program's inputs.** Capability
+  parameters are supplied by the host; every other parameter, of any data
+  type, takes one program argument in order (`Int64` in decimal, `Bool`,
+  `Text` as given, anything else in Sol literal syntax, refinements checked),
+  and a final `List<T>` takes the rest. A bad argument is a usage error (exit
+  2) before the program starts. This replaced entry points that took one or
+  two `Int64` values from a dedicated flag, and the `Arguments` capability;
+  the materials in `experiments/` need the compiler at commit `0af7047`.
 
 ## Not in v0.1
 

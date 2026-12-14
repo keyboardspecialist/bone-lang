@@ -10,7 +10,7 @@ function zeros_at(zero_at: Int64) -> List<Int64> effects { pure } {
     return xs
 }
 
-@entry
+/// The value main prints.
 public function launch(scenario: Int64, zero_at: Int64) -> Int64 effects { pure } {
     let xs = zeros_at(zero_at)
     let probe = [10, 20, 30]
@@ -53,4 +53,15 @@ public function launch(scenario: Int64, zero_at: Int64) -> Int64 effects { pure 
         return 0
     }
     return -1
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, scenario: Int64, zero_at: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(launch(scenario, zero_at)) + "\n")
+    return 0
 }

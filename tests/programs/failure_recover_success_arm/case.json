@@ -3,196 +3,196 @@
   "runs": [
     {
       "name": "bool_success_arm_first",
-      "i64": [1, 5],
+      "args": ["1", "5"],
       "status": 0,
       "stdout": "1\n",
       "stderr": ""
     },
     {
       "name": "bool_error_bad_digit",
-      "i64": [1, 12],
+      "args": ["1", "12"],
       "status": 0,
       "stdout": "0\n",
       "stderr": ""
     },
     {
       "name": "bool_error_empty",
-      "i64": [1, -1],
+      "args": ["1", "-1"],
       "status": 0,
       "stdout": "0\n",
       "stderr": ""
     },
     {
       "name": "outcome_success_arm_in_middle",
-      "i64": [2, 5],
+      "args": ["2", "5"],
       "status": 0,
       "stdout": "5\n",
       "stderr": ""
     },
     {
       "name": "outcome_variant_arm",
-      "i64": [2, -1],
+      "args": ["2", "-1"],
       "status": 0,
       "stdout": "-1\n",
       "stderr": ""
     },
     {
       "name": "outcome_typed_binding_arm",
-      "i64": [2, 12],
+      "args": ["2", "12"],
       "status": 0,
       "stdout": "-112\n",
       "stderr": ""
     },
     {
       "name": "unit_both_parse",
-      "i64": [3, 4],
+      "args": ["3", "4"],
       "status": 0,
       "stdout": "9000\n",
       "stderr": ""
     },
     {
       "name": "unit_parse_then_error",
-      "i64": [3, 9],
+      "args": ["3", "9"],
       "status": 0,
       "stdout": "9010\n",
       "stderr": ""
     },
     {
       "name": "unit_error_then_parse",
-      "i64": [3, -1],
+      "args": ["3", "-1"],
       "status": 0,
       "stdout": "1\n",
       "stderr": ""
     },
     {
       "name": "unit_both_errors",
-      "i64": [3, -5],
+      "args": ["3", "-5"],
       "status": 0,
       "stdout": "2\n",
       "stderr": ""
     },
     {
       "name": "type_test_ignores_result",
-      "i64": [4, 3],
+      "args": ["4", "3"],
       "status": 0,
       "stdout": "1\n",
       "stderr": ""
     },
     {
       "name": "type_test_error_before",
-      "i64": [4, 12],
+      "args": ["4", "12"],
       "status": 0,
       "stdout": "-12\n",
       "stderr": ""
     },
     {
       "name": "type_test_error_after",
-      "i64": [4, -1],
+      "args": ["4", "-1"],
       "status": 0,
       "stdout": "0\n",
       "stderr": ""
     },
     {
       "name": "unit_call_unit_arm",
-      "i64": [5, 5],
+      "args": ["5", "5"],
       "status": 0,
       "stdout": "1\n",
       "stderr": ""
     },
     {
       "name": "unit_call_error",
-      "i64": [5, -1],
+      "args": ["5", "-1"],
       "status": 0,
       "stdout": "-1\n",
       "stderr": ""
     },
     {
       "name": "unit_call_bound_unit_arm",
-      "i64": [5, 250],
+      "args": ["5", "250"],
       "status": 0,
       "stdout": "2\n",
       "stderr": ""
     },
     {
       "name": "unit_call_bound_error",
-      "i64": [5, 150],
+      "args": ["5", "150"],
       "status": 0,
       "stdout": "-2\n",
       "stderr": ""
     },
     {
       "name": "tuple_bound",
-      "i64": [6, 47],
+      "args": ["6", "47"],
       "status": 0,
       "stdout": "11\n",
       "stderr": ""
     },
     {
       "name": "tuple_error",
-      "i64": [6, -3],
+      "args": ["6", "-3"],
       "status": 0,
       "stdout": "-1\n",
       "stderr": ""
     },
     {
       "name": "return_beside_success_arm",
-      "i64": [7, 4],
+      "args": ["7", "4"],
       "status": 0,
       "stdout": "1008\n",
       "stderr": ""
     },
     {
       "name": "return_from_first_arm",
-      "i64": [7, -1],
+      "args": ["7", "-1"],
       "status": 0,
       "stdout": "-1\n",
       "stderr": ""
     },
     {
       "name": "return_from_last_arm",
-      "i64": [7, 15],
+      "args": ["7", "15"],
       "status": 0,
       "stdout": "-15\n",
       "stderr": ""
     },
     {
       "name": "condition_true",
-      "i64": [8, 3],
+      "args": ["8", "3"],
       "status": 0,
       "stdout": "1\n",
       "stderr": ""
     },
     {
       "name": "condition_false",
-      "i64": [8, 7],
+      "args": ["8", "7"],
       "status": 0,
       "stdout": "0\n",
       "stderr": ""
     },
     {
       "name": "condition_error_false",
-      "i64": [8, 20],
+      "args": ["8", "20"],
       "status": 0,
       "stdout": "0\n",
       "stderr": ""
     },
     {
       "name": "option_result_some",
-      "i64": [9, 7],
+      "args": ["9", "7"],
       "status": 0,
       "stdout": "7\n",
       "stderr": ""
     },
     {
       "name": "option_result_none",
-      "i64": [9, 0],
+      "args": ["9", "0"],
       "status": 0,
       "stdout": "0\n",
       "stderr": ""
     },
     {
       "name": "option_error",
-      "i64": [9, -3],
+      "args": ["9", "-3"],
       "status": 0,
       "stdout": "-1\n",
       "stderr": ""

@@ -3,112 +3,112 @@
   "runs": [
     {
       "name": "average_succeeds",
-      "i64": [1, 20],
+      "args": ["1", "20"],
       "status": 0,
       "stdout": "50\n",
       "stderr": ""
     },
     {
       "name": "average_no_units_later_condition_not_evaluated",
-      "i64": [1, 0],
+      "args": ["1", "0"],
       "status": 0,
       "stdout": "-1\n",
       "stderr": ""
     },
     {
       "name": "average_expensive",
-      "i64": [1, 5],
+      "args": ["1", "5"],
       "status": 0,
       "stdout": "-202\n",
       "stderr": ""
     },
     {
       "name": "one_line_succeeds",
-      "i64": [2, 20],
+      "args": ["2", "20"],
       "status": 0,
       "stdout": "50\n",
       "stderr": ""
     },
     {
       "name": "one_line_no_units_later_condition_not_evaluated",
-      "i64": [2, 0],
+      "args": ["2", "0"],
       "status": 0,
       "stdout": "-1\n",
       "stderr": ""
     },
     {
       "name": "one_line_expensive",
-      "i64": [2, 4],
+      "args": ["2", "4"],
       "status": 0,
       "stdout": "-252\n",
       "stderr": ""
     },
     {
       "name": "unprotected_succeeds",
-      "i64": [3, 20],
+      "args": ["3", "20"],
       "status": 0,
       "stdout": "50\n",
       "stderr": ""
     },
     {
       "name": "unprotected_expensive",
-      "i64": [3, 5],
+      "args": ["3", "5"],
       "status": 0,
       "stdout": "-202\n",
       "stderr": ""
     },
     {
       "name": "unprotected_later_condition_traps_on_entry",
-      "i64": [3, 0],
+      "args": ["3", "0"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] failure_guard_order/main.sol:38:46: integer division by zero\n"
     },
     {
       "name": "small_first_both_guards_hold",
-      "i64": [4, 1],
+      "args": ["4", "1"],
       "status": 0,
       "stdout": "-1\n",
       "stderr": ""
     },
     {
       "name": "small_first_only_small_holds",
-      "i64": [4, 5],
+      "args": ["4", "5"],
       "status": 0,
       "stdout": "-1\n",
       "stderr": ""
     },
     {
       "name": "small_first_no_guard_holds",
-      "i64": [4, 20],
+      "args": ["4", "20"],
       "status": 0,
       "stdout": "20\n",
       "stderr": ""
     },
     {
       "name": "tiny_first_both_guards_hold",
-      "i64": [5, 1],
+      "args": ["5", "1"],
       "status": 0,
       "stdout": "-2\n",
       "stderr": ""
     },
     {
       "name": "tiny_first_only_small_holds",
-      "i64": [5, 5],
+      "args": ["5", "5"],
       "status": 0,
       "stdout": "-1\n",
       "stderr": ""
     },
     {
       "name": "tiny_first_no_guard_holds",
-      "i64": [5, 20],
+      "args": ["5", "20"],
       "status": 0,
       "stdout": "20\n",
       "stderr": ""
     },
     {
       "name": "requires_checked_before_guards",
-      "i64": [6, 0],
+      "args": ["6", "0"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] failure_guard_order/main.sol:16:12: requires contract was not satisfied\n"

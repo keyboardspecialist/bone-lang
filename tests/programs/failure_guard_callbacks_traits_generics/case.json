@@ -3,119 +3,119 @@
   "runs": [
     {
       "name": "function_value_succeeds",
-      "i64": [1, 10],
+      "args": ["1", "10"],
       "status": 0,
       "stdout": "31\n",
       "stderr": ""
     },
     {
       "name": "function_value_guard_recovered",
-      "i64": [1, 130],
+      "args": ["1", "130"],
       "status": 0,
       "stdout": "-30\n",
       "stderr": ""
     },
     {
       "name": "open_row_succeeds",
-      "i64": [2, 10],
+      "args": ["2", "10"],
       "status": 0,
       "stdout": "330\n",
       "stderr": ""
     },
     {
       "name": "open_row_guard_recovered",
-      "i64": [2, 100],
+      "args": ["2", "100"],
       "status": 0,
       "stdout": "-1\n",
       "stderr": ""
     },
     {
       "name": "trait_method_succeeds",
-      "i64": [3, 10],
+      "args": ["3", "10"],
       "status": 0,
       "stdout": "60\n",
       "stderr": ""
     },
     {
       "name": "trait_method_guard_recovered",
-      "i64": [3, 150],
+      "args": ["3", "150"],
       "status": 0,
       "stdout": "-50\n",
       "stderr": ""
     },
     {
       "name": "generic_first",
-      "i64": [4, 0],
+      "args": ["4", "0"],
       "status": 0,
       "stdout": "7\n",
       "stderr": ""
     },
     {
       "name": "generic_second",
-      "i64": [4, 1],
+      "args": ["4", "1"],
       "status": 0,
       "stdout": "9\n",
       "stderr": ""
     },
     {
       "name": "generic_index_guard",
-      "i64": [4, 2],
+      "args": ["4", "2"],
       "status": 0,
       "stdout": "-1002\n",
       "stderr": ""
     },
     {
       "name": "generic_negative_index_guard",
-      "i64": [4, -1],
+      "args": ["4", "-1"],
       "status": 0,
       "stdout": "-999\n",
       "stderr": ""
     },
     {
       "name": "generic_text_first",
-      "i64": [5, 0],
+      "args": ["5", "0"],
       "status": 0,
       "stdout": "1\n",
       "stderr": ""
     },
     {
       "name": "generic_text_second",
-      "i64": [5, 1],
+      "args": ["5", "1"],
       "status": 0,
       "stdout": "2\n",
       "stderr": ""
     },
     {
       "name": "generic_text_index_guard",
-      "i64": [5, 3],
+      "args": ["5", "3"],
       "status": 0,
       "stdout": "-1003\n",
       "stderr": ""
     },
     {
       "name": "generic_text_equal_values_guard",
-      "i64": [6, 0],
+      "args": ["6", "0"],
       "status": 0,
       "stdout": "-2000\n",
       "stderr": ""
     },
     {
       "name": "generic_text_index_guard_written_first",
-      "i64": [6, 4],
+      "args": ["6", "4"],
       "status": 0,
       "stdout": "-1004\n",
       "stderr": ""
     },
     {
       "name": "trait_method_succeeds_unrecovered",
-      "i64": [7, 5],
+      "args": ["7", "5"],
       "status": 0,
       "stdout": "45\n",
       "stderr": ""
     },
     {
       "name": "trait_method_guard_unhandled",
-      "i64": [7, 120],
+      "args": ["7", "120"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-UNHANDLED-FAILURE] failure_guard_callbacks_traits_generics/main.sol:18:9: unhandled failure: QuotaError.exceeded(20)\n"

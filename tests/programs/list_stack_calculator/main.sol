@@ -7,11 +7,6 @@ capability Console {
     function write(value: Text) -> () effects { console.write<Self> }
 }
 
-capability Arguments {
-    function count() -> Int64 effects { process.arguments.count<Self> }
-    function get(index: Int64) -> Option<Text> effects { process.arguments.get<Self> }
-}
-
 enum CalcError {
     missing_operand(token: Text),
     unknown(token: Text),
@@ -60,12 +55,12 @@ function evaluate(tokens: List<Text>) -> Int64 effects { fails<CalcError> } {
 }
 
 @entry
-public function launch(console: capability Console, arguments: capability Arguments) -> Int64
-effects { console.write<console> process.arguments.count<arguments> process.arguments.get<arguments> }
+public function launch(console: capability Console, arguments: List<Text>) -> Int64
+effects { console.write<console> }
 {
     var tokens: List<Text> = []
-    for i in 0 .. arguments.count() {
-        match arguments.get(i) {
+    for i in 0 .. length(arguments) {
+        match get(arguments, i) {
             some(token) => { tokens += [token] }
             none => { break }
         }

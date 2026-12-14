@@ -3,7 +3,7 @@ module programs.quantifier_visit_order
 // Each element is a divisor; position p of probe is read with index p.
 // The first element that is a defect decides which defect is reported, so
 // the order of visits is visible.
-@entry
+/// The value main prints.
 public function launch(scenario: Int64, n: Int64) -> Int64 effects { pure } {
     let probe = [1, 2, 3]
     if scenario == 0 {
@@ -22,4 +22,15 @@ public function launch(scenario: Int64, n: Int64) -> Int64 effects { pure } {
     }
     // Both bounds are full expressions; the upper one is excluded.
     return sum i in probe[0] .. probe[2] + n { probe[i] }
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, scenario: Int64, n: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(launch(scenario, n)) + "\n")
+    return 0
 }

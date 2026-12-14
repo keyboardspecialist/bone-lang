@@ -3401,8 +3401,7 @@ static SolInterpreterLimits default_limits(void) {
 static bool sol_interpret_impl(
     const SolInterpreterRequest *request,
     SolInterpreterResult *result,
-    bool validate_ir,
-    bool allow_scalar_entry
+    bool validate_ir
 ) {
     if (result == NULL) return false;
     sol_interpreter_result_init(result);
@@ -3470,12 +3469,6 @@ static bool sol_interpret_impl(
                 : "request must select a free-function callable");
         return false;
     }
-    if (!allow_scalar_entry && sol_ir_entry_is_owned_i64_scalars(request->ir, callable)) {
-        sol_interpreter_fail(&interpreter, SOL_INTERPRETER_INVALID_REQUEST,
-            request->ir->callables[callable].span,
-            "scalar Wasm entry cannot be interpreted");
-        return false;
-    }
     const SolIrCallable *entry = &request->ir->callables[callable];
     for (size_t index = 0; index < entry->parameters.count; ++index) {
         SolIrLocalId local = request->ir->roots[entry->parameters.offset + index];
@@ -3515,7 +3508,7 @@ static bool sol_interpret_impl(
 }
 
 bool sol_interpret(const SolInterpreterRequest *request, SolInterpreterResult *result) {
-    return sol_interpret_impl(request, result, true, false);
+    return sol_interpret_impl(request, result, true);
 }
 
 bool sol_validated_ir_interpret(
@@ -3524,7 +3517,7 @@ bool sol_validated_ir_interpret(
     SolInterpreterResult *result
 ) {
     if (validated == NULL || request == NULL) {
-        return sol_interpret_impl(NULL, result, false, false);
+        return sol_interpret_impl(NULL, result, false);
     }
     if (result == NULL) return false;
     if (request->host_operation != NULL || request->host_allows != NULL) {
@@ -3537,7 +3530,7 @@ bool sol_validated_ir_interpret(
     }
     SolInterpreterRequest private_request = *request;
     private_request.ir = &validated->ir;
-    return sol_interpret_impl(&private_request, result, false, false);
+    return sol_interpret_impl(&private_request, result, false);
 }
 
 bool sol_validated_ir_interpret_function(
@@ -3549,7 +3542,7 @@ bool sol_validated_ir_interpret_function(
         || request->host_operation != NULL || request->host_allows != NULL) return false;
     SolInterpreterRequest private_request = *request;
     private_request.ir = &validated->ir;
-    return sol_interpret_impl(&private_request, result, false, true);
+    return sol_interpret_impl(&private_request, result, false);
 }
 
 bool sol_validated_ir_refinement_holds(
@@ -3847,7 +3840,7 @@ static bool host_registry_preflight(
 ) {
     const SolIr *ir = &registry->validated->ir;
     for (size_t index = 0; index < registry->root_count; ++index) {
-        if (!registry->roots[index].bound) {
+        if (registry->roots[index].capability != SOL_IR_NONE && !registry->roots[index].bound) {
             (void)snprintf(error, error_capacity,
                 "entrypoint capability parameter %zu has no bound host root", index);
             return false;
@@ -3934,68 +3927,12 @@ static bool host_invalid_result(SolInterpreterResult *result, const char *messag
     return false;
 }
 
-static bool scalar_entry_effects_supported(const SolIr *ir, const SolIrCallable *callable) {
-    /* A scalar entry has no capabilities: it may panic, fail and diverge. */
-    if (callable->effect_parameter != SOL_IR_NONE) return false;
-    for (size_t index = 0; index < callable->effects.count; ++index) {
-        const SolIrEffect *effect = &ir->effects[callable->effects.offset + index];
-        if (effect->authority_kind != SOL_IR_AUTHORITY_NONE
-            || effect->authority != SOL_IR_NONE
-            || (effect->error_type == SOL_IR_NONE && strcmp(effect->name, "panic") != 0
-                && strcmp(effect->name, "diverge") != 0)) return false;
-    }
-    return true;
-}
-
-bool sol_validated_ir_scalar_entry_admit(const SolValidatedIr *validated,
-    const int64_t *values, size_t count, SolInterpreterResult *result) {
-    SolEntrypointView entry;
-    if (validated == NULL || values == NULL || count < 1 || count > 2
-        || !sol_validated_ir_entrypoint(validated, &entry)
-        || !sol_ir_entry_is_owned_i64_scalars(&validated->ir, entry.callable)
-        || entry.parameter_count != count
-        || !scalar_entry_effects_supported(&validated->ir, &validated->ir.callables[entry.callable])) {
-        return host_invalid_result(result, "entrypoint requires one or two owned Int64 parameters matching the supplied values and no effects other than panic, diverge and fails<E>");
-    }
-    if (result != NULL) sol_interpreter_result_init(result);
-    return true;
-}
-
-bool sol_validated_ir_interpret_run_i64_limited(const SolValidatedIr *validated,
-    const int64_t *values, size_t count, const SolInterpreterRequest *budget,
-    SolInterpreterResult *result) {
-    if (!sol_validated_ir_scalar_entry_admit(validated, values, count, result)) return false;
-    SolEntrypointView entry;
-    (void)sol_validated_ir_entrypoint(validated, &entry);
-    SolInterpreterValue arguments[2];
-    for (size_t index = 0; index < count; ++index) {
-        sol_interpreter_value_init(&arguments[index]);
-        (void)sol_interpreter_value_int64(&arguments[index], values[index]);
-    }
-    SolInterpreterRequest request = {
-        .ir = &validated->ir,
-        .callable = entry.callable,
-        .definition = SOL_IR_NONE,
-        .arguments = arguments,
-        .argument_count = count,
-    };
-    if (budget != NULL) {
-        request.limits = budget->limits;
-        request.stack_bytes = budget->stack_bytes;
-    }
-    return sol_interpret_impl(&request, result, false, true);
-}
-
 bool sol_validated_ir_entrypoint_admit(
     const SolValidatedIr *validated,
     const SolHostRegistry *registry,
     SolInterpreterResult *result
 ) {
     SolEntrypointView entrypoint;
-    if (validated != NULL && sol_validated_ir_entrypoint(validated, &entrypoint)
-        && sol_ir_entry_is_owned_i64_scalars(&validated->ir, entrypoint.callable)) {
-        return host_invalid_result(result, "scalar Wasm entry cannot be interpreted");
-    }
     if (validated == NULL || registry == NULL || registry->validated != validated) {
         return host_invalid_result(result,
             "entrypoint execution requires a matching validated host registry");
@@ -4009,8 +3946,12 @@ bool sol_validated_ir_entrypoint_admit(
         SolEntrypointParameterView parameter;
         if (!sol_validated_ir_entrypoint_parameter_at(validated, index, &parameter)
             || registry->roots == NULL
-            || registry->roots[index].capability != parameter.capability_definition)
+            || registry->roots[index].capability != (parameter.capability == NULL
+                ? SOL_IR_NONE : parameter.capability_definition))
             return host_invalid_result(result, "entrypoint host registry root mismatch");
+        if (parameter.capability == NULL
+            && registry->roots[index].input.kind == SOL_INTERPRETER_VALUE_INVALID)
+            return host_invalid_result(result, "entrypoint data parameter has no argument");
     }
     char error[192];
     if (!host_registry_preflight(registry, &validated->ir.callables[entrypoint.callable],
@@ -4028,9 +3969,7 @@ bool sol_validated_ir_interpret_entrypoint(
     SolInterpreterResult *result
 ) {
     SolEntrypointView entrypoint;
-    bool scalar = validated != NULL && sol_validated_ir_entrypoint(validated, &entrypoint)
-        && sol_ir_entry_is_owned_i64_scalars(&validated->ir, entrypoint.callable);
-    if (request == NULL && !scalar) {
+    if (request == NULL) {
         return host_invalid_result(result,
             "entrypoint execution requires a matching validated host registry");
     }
@@ -4045,16 +3984,18 @@ bool sol_validated_ir_interpret_entrypoint(
     bool initialized = true;
     for (size_t index = 0; index < entrypoint.parameter_count; ++index) {
         sol_interpreter_value_init(&arguments[index]);
-        if (!sol_interpreter_value_capability(&arguments[index],
-                registry->roots[index].capability,
-                (void *)&registry->roots[index], NULL)) {
+        const SolHostRoot *root = &registry->roots[index];
+        if (root->capability == SOL_IR_NONE
+            ? !sol_interpreter_value_clone(&arguments[index], &root->input)
+            : !sol_interpreter_value_capability(&arguments[index], root->capability,
+                (void *)root, NULL)) {
             initialized = false;
             break;
         }
     }
     if (!initialized) {
         free_values(arguments, entrypoint.parameter_count);
-        return host_invalid_result(result, "entrypoint capability construction failed");
+        return host_invalid_result(result, "entrypoint argument construction failed");
     }
     SolInterpreterRequest hosted = {
         .ir = ir,
@@ -4071,7 +4012,7 @@ bool sol_validated_ir_interpret_entrypoint(
     SolHostExecution execution = {.registry = registry};
     sol_interpreter_value_init(&execution.pending_result);
     hosted.host_context = &execution;
-    bool executed = sol_interpret_impl(&hosted, result, false, false);
+    bool executed = sol_interpret_impl(&hosted, result, false);
     if (execution.has_pending_result) {
         host_borrowed_result_free(&execution.pending_result);
     }

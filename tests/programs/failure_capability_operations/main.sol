@@ -4,11 +4,6 @@ capability Console {
     function write(value: Text) -> () effects { console.write<Self> }
 }
 
-capability Arguments {
-    function count() -> Int64 effects { process.arguments.count<Self> }
-    function get(index: Int64) -> Option<Text> effects { process.arguments.get<Self> }
-}
-
 enum FundsError {
     insufficient(short: Int64),
 }
@@ -48,12 +43,12 @@ capability Teller derives_from ledger: capability Ledger {
 }
 
 @entry
-public function launch(console: capability Console, arguments: capability Arguments) -> Int64
+public function launch(console: capability Console, arguments: List<Text>) -> Int64
 effects {
-    console.write<console>, process.arguments.count<arguments>,
+    console.write<console>,
     fails<FundsError>, fails<LockError>
 } {
-    let scenario = arguments.count()
+    let scenario = length(arguments)
     if scenario == 0 {
         let teller = Teller { ledger = Ledger { sink = console } }
         let rest = try teller.pay(100, 30)

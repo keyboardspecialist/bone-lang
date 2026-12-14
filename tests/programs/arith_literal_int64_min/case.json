@@ -3,42 +3,42 @@
   "runs": [
     {
       "name": "minimum",
-      "i64": [0, 0],
+      "args": ["0", "0"],
       "status": 0,
       "stdout": "-9223372036854775808\n",
       "stderr": ""
     },
     {
       "name": "minimum_plus",
-      "i64": [5, 0],
+      "args": ["5", "0"],
       "status": 0,
       "stdout": "-9223372036854775803\n",
       "stderr": ""
     },
     {
       "name": "below_minimum",
-      "i64": [-1, 0],
+      "args": ["-1", "0"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] arith_literal_int64_min/main.sol:25:12: checked Int64 arithmetic overflow\n"
     },
     {
       "name": "negate_minimum",
-      "i64": [0, 1],
+      "args": ["0", "1"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] arith_literal_int64_min/main.sol:13:12: invalid unary operation\n"
     },
     {
       "name": "requires_rejects_minimum",
-      "i64": [0, 2],
+      "args": ["0", "2"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] arith_literal_int64_min/main.sol:6:12: requires contract was not satisfied\n"
     },
     {
       "name": "ensures_rejects_minimum",
-      "i64": [-9223372036854775807, 3],
+      "args": ["-9223372036854775807", "3"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] arith_literal_int64_min/main.sol:7:11: ensures contract was not satisfied\n"

@@ -4,11 +4,6 @@ capability Console {
     function write(value: Text) -> () effects { console.write<Self> }
 }
 
-capability Arguments {
-    function count() -> Int64 effects { process.arguments.count<Self> }
-    function get(index: Int64) -> Option<Text> effects { process.arguments.get<Self> }
-}
-
 // Three to eight characters, starting at or after "a" and before "{" (lowercase).
 type Username = refined Text where length(self) >= 3 && length(self) <= 8 && self >= "a" && self < "{"
 
@@ -32,18 +27,16 @@ ensures { length(result) == length(old(text)) + 1 }
 }
 
 @entry
-public function launch(console: capability Console, arguments: capability Arguments) -> ()
+public function launch(console: capability Console, arguments: List<Text>) -> ()
 effects {
     console.write<console>
-    process.arguments.count<arguments>
-    process.arguments.get<arguments>
 }
 {
-    let name = match arguments.get(0) {
+    let name = match get(arguments, 0) {
         some(text) => text
         none => ""
     }
-    if arguments.count() > 1 {
+    if length(arguments) > 1 {
         console.write(pad(name) + "\n")
     } else {
         console.write(greet(Username(name)) + "\n")

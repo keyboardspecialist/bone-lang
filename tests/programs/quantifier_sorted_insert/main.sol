@@ -4,11 +4,6 @@ capability Console {
     function write(value: Text) -> () effects { console.write<Self> }
 }
 
-capability Arguments {
-    function count() -> Int64 effects { process.arguments.count<Self> }
-    function get(index: Int64) -> Option<Text> effects { process.arguments.get<Self> }
-}
-
 function sorted(xs: List<Int64>) -> Bool effects { pure } {
     return all i in 1 .. length(xs) { xs[i - 1] <= xs[i] }
 }
@@ -66,17 +61,17 @@ function show(xs: List<Int64>) -> Text effects { pure } {
 }
 
 @entry
-public function launch(console: capability Console, arguments: capability Arguments) -> ()
-effects { console.write<console> process.arguments.count<arguments> process.arguments.get<arguments> }
+public function launch(console: capability Console, arguments: List<Text>) -> ()
+effects { console.write<console> }
 {
     // Arguments: a mode word, then integers.
-    let mode = match arguments.get(0) {
+    let mode = match get(arguments, 0) {
         some(text) => text
         none => "sort"
     }
     var numbers: List<Int64> = []
-    for i in 1 .. arguments.count() {
-        match arguments.get(i) {
+    for i in 1 .. length(arguments) {
+        match get(arguments, i) {
             some(text) => match to_int(text) {
                 some(n) => { numbers += [n] }
                 none => {}

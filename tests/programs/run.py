@@ -21,9 +21,9 @@ case.json:
           "name": "positive",         unique within the case
           "command": "run",           "run" (default) or "test" (`sol test`)
           "program": "lib.sol",       overrides the case's program for this run
-          "i64": [1000, 4],           --i64=... values
           "config": {"mode": "e6"},   --config=KEY=VALUE pairs
-          "args": ["fixture"],        program arguments after "--"
+          "args": ["3", "fixture"],   program arguments after "--", bound to the
+                                      entry point's data parameters
           "json": false,              pass --diagnostic-format=json
           "max_depth": 128,           --max-depth=N
           "max_steps": 1000,          --max-steps=N
@@ -101,7 +101,6 @@ def command(sol, case, run, mode):
     if "max_steps" in run:
         argv.append(f"--max-steps={run['max_steps']}")
     argv += [f"--config={key}={value}" for key, value in run.get("config", {}).items()]
-    argv += [f"--i64={value}" for value in run.get("i64", [])]
     argv.append(path)
     if "args" in run:
         argv += ["--", *run["args"]]

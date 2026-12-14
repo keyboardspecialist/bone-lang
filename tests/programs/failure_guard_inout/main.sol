@@ -92,7 +92,7 @@ function nested(frozen: Bool, amount: Int64) -> Int64 effects { pure } {
 
 // rule 1: Int64 inout; 2, 3: open and frozen record; 4, 5: open and frozen record through a wrapper;
 // 6: Int64 inout with a wrong ensures
-@entry
+/// The value main prints.
 public function launch(rule: Int64, amount: Int64) -> Int64 effects { pure } {
     if rule == 1 { return scalar(amount) }
     if rule == 2 { return record_field(false, amount) }
@@ -100,4 +100,15 @@ public function launch(rule: Int64, amount: Int64) -> Int64 effects { pure } {
     if rule == 4 { return nested(false, amount) }
     if rule == 6 { return wrong_ensures(amount) }
     return nested(true, amount)
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, rule: Int64, amount: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(launch(rule, amount)) + "\n")
+    return 0
 }

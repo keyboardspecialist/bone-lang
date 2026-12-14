@@ -3,14 +3,14 @@
   "runs": [
     {
       "name": "ordered",
-      "i64": [3, 10],
+      "args": ["3", "10"],
       "status": 0,
       "stdout": "7\n",
       "stderr": ""
     },
     {
       "name": "reversed",
-      "i64": [10, 3],
+      "args": ["10", "3"],
       "status": 0,
       "stdout": "7\n",
       "stderr": ""

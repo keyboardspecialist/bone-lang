@@ -3,14 +3,14 @@
   "runs": [
     {
       "name": "equal",
-      "i64": [5, 5],
+      "args": ["5", "5"],
       "status": 0,
       "stdout": "1111\n",
       "stderr": ""
     },
     {
       "name": "differ_in_nested_field",
-      "i64": [5, 6],
+      "args": ["5", "6"],
       "status": 0,
       "stdout": "1010\n",
       "stderr": ""

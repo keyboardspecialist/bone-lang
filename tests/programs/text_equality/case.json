@@ -3,28 +3,28 @@
   "runs": [
     {
       "name": "prefix_is_not_equal",
-      "i64": [1, 2],
+      "args": ["1", "2"],
       "status": 0,
       "stdout": "12\n",
       "stderr": ""
     },
     {
       "name": "empty_and_case",
-      "i64": [3, 4],
+      "args": ["3", "4"],
       "status": 0,
       "stdout": "34\n",
       "stderr": ""
     },
     {
       "name": "not_equal_operator",
-      "i64": [5, 1],
+      "args": ["5", "1"],
       "status": 0,
       "stdout": "51\n",
       "stderr": ""
     },
     {
       "name": "same_literal",
-      "i64": [2, 2],
+      "args": ["2", "2"],
       "status": 0,
       "stdout": "22\n",
       "stderr": ""

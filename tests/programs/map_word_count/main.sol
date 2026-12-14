@@ -4,17 +4,12 @@ capability Console {
     function write(value: Text) -> () effects { console.write<Self> }
 }
 
-capability Arguments {
-    function count() -> Int64 effects { process.arguments.count<Self> }
-    function get(index: Int64) -> Option<Text> effects { process.arguments.get<Self> }
-}
-
-function words(arguments: borrow capability Arguments) -> List<Text>
-effects { process.arguments.count<arguments> process.arguments.get<arguments> }
+function words(arguments: borrow List<Text>) -> List<Text>
+effects { pure }
 {
     var out: List<Text> = []
-    for i in 0 .. arguments.count() {
-        match arguments.get(i) {
+    for i in 0 .. length(arguments) {
+        match get(arguments, i) {
             some(word) => { out += [word] }
             none => { out += [""] }
         }
@@ -58,8 +53,8 @@ ensures { all (_, n) in counts { n <= counts[result] } }
 }
 
 @entry
-public function launch(console: capability Console, arguments: capability Arguments) -> Int64
-effects { console.write<console> process.arguments.count<arguments> process.arguments.get<arguments> }
+public function launch(console: capability Console, arguments: List<Text>) -> Int64
+effects { console.write<console> }
 {
     let counts = counted(words(arguments))
     for (word, n) in counts {

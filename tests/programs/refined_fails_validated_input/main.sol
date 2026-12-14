@@ -4,11 +4,6 @@ capability Console {
     function write(value: Text) -> () effects { console.write<Self> }
 }
 
-capability Arguments {
-    function count() -> Int64 effects { process.arguments.count<Self> }
-    function get(index: Int64) -> Option<Text> effects { process.arguments.get<Self> }
-}
-
 enum InputError {
     missing(position: Int64),
     not_a_number(text: Text),
@@ -25,17 +20,17 @@ record Reservation {
     nights: Nights,
 }
 
-function text_at(arguments: borrow capability Arguments, position: Int64) -> Text
-effects { process.arguments.get<arguments>, fails<InputError> }
+function text_at(arguments: borrow List<Text>, position: Int64) -> Text
+effects { fails<InputError> }
 {
-    return match arguments.get(position) {
+    return match get(arguments, position) {
         some(text) => text
         none => { fail InputError.missing(position) }
     }
 }
 
-function number_at(arguments: borrow capability Arguments, position: Int64) -> Int64
-effects { process.arguments.get<arguments>, fails<InputError> }
+function number_at(arguments: borrow List<Text>, position: Int64) -> Int64
+effects { fails<InputError> }
 {
     let text = try text_at(arguments, position)
     return match to_int(text) {
@@ -45,8 +40,8 @@ effects { process.arguments.get<arguments>, fails<InputError> }
 }
 
 // Every field is validated by its refined type; any failure propagates.
-function read(arguments: borrow capability Arguments) -> Reservation
-effects { process.arguments.get<arguments>, fails<InputError> }
+function read(arguments: borrow List<Text>) -> Reservation
+effects { fails<InputError> }
 {
     return Reservation {
         name = try Guest(try text_at(arguments, 0)),
@@ -64,8 +59,8 @@ function explain(error: InputError) -> Text effects { pure } {
 }
 
 @entry
-public function launch(console: capability Console, arguments: capability Arguments) -> Int64
-effects { console.write<console>, process.arguments.get<arguments> }
+public function launch(console: capability Console, arguments: List<Text>) -> Int64
+effects { console.write<console> }
 {
     let reservation = try read(arguments) recover {
         error: InputError => {

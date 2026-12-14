@@ -1,0 +1,286 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "every_kind",
+      "args": ["42", "true", "Ada Lovelace", "Point { x = 1, y = 2 }", "Shape.circle(2)", "[1, 2, 3]", "[\"tea\": 3, \"cake\": 5]", "Option.some(\"Ada \\\"the first\\\" ☃\")", "Count(3)"],
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "other_forms",
+      "args": ["-7", "false", "", "Point { y = -2, x = 5 }", "Shape.rectangle(2, 3)", "[]", "[:]", "Option.none", "Count(10)"],
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "unicode_text",
+      "args": ["42", "true", "日本語 café ☃ \"quoted\"", "Point { x = 1, y = 2 }", "Shape.circle(2)", "[1, 2, 3]", "[\"tea\": 3, \"cake\": 5]", "Option.some(\"Ada \\\"the first\\\" ☃\")", "Count(3)"],
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "payload_free_variant",
+      "args": ["42", "true", "Ada Lovelace", "Point { x = 1, y = 2 }", "Shape.dot", "[1, 2, 3]", "[\"tea\": 3, \"cake\": 5]", "Option.some(\"Ada \\\"the first\\\" ☃\")", "Count(3)"],
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "compound_spacing",
+      "args": ["42", "true", "Ada Lovelace", "Point{x=1,y=2}", "Shape.circle(2)", "[1, 2, 3]", "[\"tea\": 3, \"cake\": 5]", "Option.some(\"Ada \\\"the first\\\" ☃\")", "Count(3)"],
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "rest_three",
+      "args": ["42", "true", "Ada Lovelace", "Point { x = 1, y = 2 }", "Shape.circle(2)", "[1, 2, 3]", "[\"tea\": 3, \"cake\": 5]", "Option.some(\"Ada \\\"the first\\\" ☃\")", "Count(3)", "one", "two words", "--three"],
+      "status": 3,
+      "stderr": ""
+    },
+    {
+      "name": "refinement_lowest",
+      "args": ["42", "true", "Ada Lovelace", "Point { x = 1, y = 2 }", "Shape.circle(2)", "[1, 2, 3]", "[\"tea\": 3, \"cake\": 5]", "Option.some(\"Ada \\\"the first\\\" ☃\")", "Count(1)"],
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "refinement_rejected",
+      "args": ["42", "true", "Ada Lovelace", "Point { x = 1, y = 2 }", "Shape.circle(2)", "[1, 2, 3]", "[\"tea\": 3, \"cake\": 5]", "Option.some(\"Ada \\\"the first\\\" ☃\")", "Count(11)"],
+      "status": 2,
+      "stdout": "",
+      "stderr": "sol: argument 9 ('Count(11)') for 'count: Count': 11 is not a valid Count\n"
+    },
+    {
+      "name": "refinement_rejected_zero",
+      "args": ["42", "true", "Ada Lovelace", "Point { x = 1, y = 2 }", "Shape.circle(2)", "[1, 2, 3]", "[\"tea\": 3, \"cake\": 5]", "Option.some(\"Ada \\\"the first\\\" ☃\")", "Count(0)"],
+      "status": 2,
+      "stdout": "",
+      "stderr": "sol: argument 9 ('Count(0)') for 'count: Count': 0 is not a valid Count\n"
+    },
+    {
+      "name": "too_few",
+      "args": ["42", "true", "Ada Lovelace", "Point { x = 1, y = 2 }", "Shape.circle(2)", "[1, 2, 3]", "[\"tea\": 3, \"cake\": 5]", "Option.some(\"Ada \\\"the first\\\" ☃\")"],
+      "status": 2,
+      "stdout": "",
+      "stderr": "sol: launch takes at least 9 arguments, but 8 were given (number: Int64, flag: Bool, name: Text, point: Point, shape: Shape, values: List<Int64>, prices: Map<Text, Int64>, nickname: Option<Text>, count: Count, rest: List<Text>)\n"
+    },
+    {
+      "name": "none",
+      "args": [],
+      "status": 2,
+      "stdout": "",
+      "stderr": "sol: launch takes at least 9 arguments, but 0 were given (number: Int64, flag: Bool, name: Text, point: Point, shape: Shape, values: List<Int64>, prices: Map<Text, Int64>, nickname: Option<Text>, count: Count, rest: List<Text>)\n"
+    },
+    {
+      "name": "unparsable_int",
+      "args": ["five", "true", "Ada Lovelace", "Point { x = 1, y = 2 }", "Shape.circle(2)", "[1, 2, 3]", "[\"tea\": 3, \"cake\": 5]", "Option.some(\"Ada \\\"the first\\\" ☃\")", "Count(3)"],
+      "status": 2,
+      "stdout": "",
+      "stderr": "sol: argument 1 ('five') for 'number: Int64': expected an Int64 at offset 0\n"
+    },
+    {
+      "name": "unparsable_bool",
+      "args": ["42", "yes", "Ada Lovelace", "Point { x = 1, y = 2 }", "Shape.circle(2)", "[1, 2, 3]", "[\"tea\": 3, \"cake\": 5]", "Option.some(\"Ada \\\"the first\\\" ☃\")", "Count(3)"],
+      "status": 2,
+      "stdout": "",
+      "stderr": "sol: argument 2 ('yes') for 'flag: Bool': expected true or false at offset 0\n"
+    },
+    {
+      "name": "unparsable_record",
+      "args": ["42", "true", "Ada Lovelace", "Point { x = 1", "Shape.circle(2)", "[1, 2, 3]", "[\"tea\": 3, \"cake\": 5]", "Option.some(\"Ada \\\"the first\\\" ☃\")", "Count(3)"],
+      "status": 2,
+      "stdout": "",
+      "stderr": "sol: argument 4 ('Point { x = 1') for 'point: Point': expected '}' at offset 13\n"
+    },
+    {
+      "name": "missing_field",
+      "args": ["42", "true", "Ada Lovelace", "Point { x = 1 }", "Shape.circle(2)", "[1, 2, 3]", "[\"tea\": 3, \"cake\": 5]", "Option.some(\"Ada \\\"the first\\\" ☃\")", "Count(3)"],
+      "status": 2,
+      "stdout": "",
+      "stderr": "sol: argument 4 ('Point { x = 1 }') for 'point: Point': field 'y' of Point is missing\n"
+    },
+    {
+      "name": "duplicate_field",
+      "args": ["42", "true", "Ada Lovelace", "Point { x = 1, x = 2, y = 3 }", "Shape.circle(2)", "[1, 2, 3]", "[\"tea\": 3, \"cake\": 5]", "Option.some(\"Ada \\\"the first\\\" ☃\")", "Count(3)"],
+      "status": 2,
+      "stdout": "",
+      "stderr": "sol: argument 4 ('Point { x = 1, x = 2, y = 3 }') for 'point: Point': field 'x' of Point is given twice\n"
+    },
+    {
+      "name": "unknown_field",
+      "args": ["42", "true", "Ada Lovelace", "Point { x = 1, y = 2, z = 3 }", "Shape.circle(2)", "[1, 2, 3]", "[\"tea\": 3, \"cake\": 5]", "Option.some(\"Ada \\\"the first\\\" ☃\")", "Count(3)"],
+      "status": 2,
+      "stdout": "",
+      "stderr": "sol: argument 4 ('Point { x = 1, y = 2, z = 3 }') for 'point: Point': Point has no field 'z'\n"
+    },
+    {
+      "name": "unknown_variant",
+      "args": ["42", "true", "Ada Lovelace", "Point { x = 1, y = 2 }", "Shape.hexagon(2)", "[1, 2, 3]", "[\"tea\": 3, \"cake\": 5]", "Option.some(\"Ada \\\"the first\\\" ☃\")", "Count(3)"],
+      "status": 2,
+      "stdout": "",
+      "stderr": "sol: argument 5 ('Shape.hexagon(2)') for 'shape: Shape': Shape has no variant 'hexagon'\n"
+    },
+    {
+      "name": "wrong_type_name",
+      "args": ["42", "true", "Ada Lovelace", "Point { x = 1, y = 2 }", "Point { x = 1, y = 2 }", "[1, 2, 3]", "[\"tea\": 3, \"cake\": 5]", "Option.some(\"Ada \\\"the first\\\" ☃\")", "Count(3)"],
+      "status": 2,
+      "stdout": "",
+      "stderr": "sol: argument 5 ('Point { x = 1, y = 2 }') for 'shape: Shape': expected a Shape at offset 0\n"
+    },
+    {
+      "name": "wrong_payload_type",
+      "args": ["42", "true", "Ada Lovelace", "Point { x = 1, y = 2 }", "Shape.circle(true)", "[1, 2, 3]", "[\"tea\": 3, \"cake\": 5]", "Option.some(\"Ada \\\"the first\\\" ☃\")", "Count(3)"],
+      "status": 2,
+      "stdout": "",
+      "stderr": "sol: argument 5 ('Shape.circle(true)') for 'shape: Shape': expected an Int64 at offset 13\n"
+    },
+    {
+      "name": "wrong_element_type",
+      "args": ["42", "true", "Ada Lovelace", "Point { x = 1, y = 2 }", "Shape.circle(2)", "[1, \"two\"]", "[\"tea\": 3, \"cake\": 5]", "Option.some(\"Ada \\\"the first\\\" ☃\")", "Count(3)"],
+      "status": 2,
+      "stdout": "",
+      "stderr": "sol: argument 6 ('[1, \"two\"]') for 'values: List<Int64>': expected an Int64 at offset 4\n"
+    },
+    {
+      "name": "trailing_input",
+      "args": ["42", "true", "Ada Lovelace", "Point { x = 1, y = 2 }", "Shape.circle(2)", "[1, 2] 3", "[\"tea\": 3, \"cake\": 5]", "Option.some(\"Ada \\\"the first\\\" ☃\")", "Count(3)"],
+      "status": 2,
+      "stdout": "",
+      "stderr": "sol: argument 6 ('[1, 2] 3') for 'values: List<Int64>': unexpected text at offset 6 after the value\n"
+    },
+    {
+      "name": "duplicate_key",
+      "args": ["42", "true", "Ada Lovelace", "Point { x = 1, y = 2 }", "Shape.circle(2)", "[1, 2, 3]", "[\"tea\": 3, \"tea\": 4]", "Option.some(\"Ada \\\"the first\\\" ☃\")", "Count(3)"],
+      "status": 2,
+      "stdout": "",
+      "stderr": "sol: argument 7 ('[\"tea\": 3, \"tea\": 4]') for 'prices: Map<Text, Int64>': the key at offset 10 is repeated\n"
+    },
+    {
+      "name": "unquoted_text",
+      "args": ["42", "true", "Ada Lovelace", "Point { x = 1, y = 2 }", "Shape.circle(2)", "[1, 2, 3]", "[\"tea\": 3, \"cake\": 5]", "Option.some(Ada)", "Count(3)"],
+      "status": 2,
+      "stdout": "",
+      "stderr": "sol: argument 8 ('Option.some(Ada)') for 'nickname: Option<Text>': expected a quoted text at offset 12\n"
+    },
+    {
+      "name": "unparsable_json",
+      "args": ["five", "true", "Ada Lovelace", "Point { x = 1, y = 2 }", "Shape.circle(2)", "[1, 2, 3]", "[\"tea\": 3, \"cake\": 5]", "Option.some(\"Ada \\\"the first\\\" ☃\")", "Count(3)"],
+      "json": true,
+      "status": 2,
+      "stdout": "{\"schema\":\"sol.cli-error/1\",\"kind\":\"usage\",\"message\":\"argument 1 ('five') for 'number: Int64': expected an Int64 at offset 0\",\"path\":\"entry_arguments/main.sol\"}\n",
+      "stderr": ""
+    },
+    {
+      "name": "int_min",
+      "program": "number.sol",
+      "args": ["-9223372036854775808"],
+      "status": 0,
+      "stdout": "-9223372036854775808\n",
+      "stderr": ""
+    },
+    {
+      "name": "int_max",
+      "program": "number.sol",
+      "args": ["9223372036854775807"],
+      "status": 0,
+      "stdout": "9223372036854775807\n",
+      "stderr": ""
+    },
+    {
+      "name": "int_leading_zeros",
+      "program": "number.sol",
+      "args": ["-007"],
+      "status": 0,
+      "stdout": "-7\n",
+      "stderr": ""
+    },
+    {
+      "name": "int_negative_zero",
+      "program": "number.sol",
+      "args": ["-0"],
+      "status": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    },
+    {
+      "name": "int_empty",
+      "program": "number.sol",
+      "args": [""],
+      "status": 2,
+      "stdout": "",
+      "stderr": "sol: argument 1 ('') for 'value: Int64': expected an Int64 at offset 0\n"
+    },
+    {
+      "name": "int_sign_only",
+      "program": "number.sol",
+      "args": ["-"],
+      "status": 2,
+      "stdout": "",
+      "stderr": "sol: argument 1 ('-') for 'value: Int64': expected an Int64 at offset 0\n"
+    },
+    {
+      "name": "int_plus",
+      "program": "number.sol",
+      "args": ["+1"],
+      "status": 2,
+      "stdout": "",
+      "stderr": "sol: argument 1 ('+1') for 'value: Int64': expected an Int64 at offset 0\n"
+    },
+    {
+      "name": "int_leading_space",
+      "program": "number.sol",
+      "args": [" 1"],
+      "status": 2,
+      "stdout": "",
+      "stderr": "sol: argument 1 (' 1') for 'value: Int64': unexpected space at offset 0\n"
+    },
+    {
+      "name": "int_trailing_space",
+      "program": "number.sol",
+      "args": ["1 "],
+      "status": 2,
+      "stdout": "",
+      "stderr": "sol: argument 1 ('1 ') for 'value: Int64': unexpected text at offset 1 after the value\n"
+    },
+    {
+      "name": "int_hex",
+      "program": "number.sol",
+      "args": ["0x1"],
+      "status": 2,
+      "stdout": "",
+      "stderr": "sol: argument 1 ('0x1') for 'value: Int64': unexpected text at offset 1 after the value\n"
+    },
+    {
+      "name": "int_suffix",
+      "program": "number.sol",
+      "args": ["1x"],
+      "status": 2,
+      "stdout": "",
+      "stderr": "sol: argument 1 ('1x') for 'value: Int64': unexpected text at offset 1 after the value\n"
+    },
+    {
+      "name": "int_above_max",
+      "program": "number.sol",
+      "args": ["9223372036854775808"],
+      "status": 2,
+      "stdout": "",
+      "stderr": "sol: argument 1 ('9223372036854775808') for 'value: Int64': the number at offset 0 is out of the range of Int64\n"
+    },
+    {
+      "name": "int_below_min",
+      "program": "number.sol",
+      "args": ["-9223372036854775809"],
+      "status": 2,
+      "stdout": "",
+      "stderr": "sol: argument 1 ('-9223372036854775809') for 'value: Int64': the number at offset 0 is out of the range of Int64\n"
+    },
+    {
+      "name": "int_two_values",
+      "program": "number.sol",
+      "args": ["1", "2"],
+      "status": 2,
+      "stdout": "",
+      "stderr": "sol: launch takes 1 argument, but 2 were given (value: Int64)\n"
+    }
+  ]
+}

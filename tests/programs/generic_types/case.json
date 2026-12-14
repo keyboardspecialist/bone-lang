@@ -3,14 +3,14 @@
   "runs": [
     {
       "name": "records_and_enums",
-      "i64": [7, 5],
+      "args": ["7", "5"],
       "status": 0,
       "stdout": "111110705\n",
       "stderr": ""
     },
     {
       "name": "equal_arguments",
-      "i64": [5, 5],
+      "args": ["5", "5"],
       "status": 0,
       "stdout": "110110505\n",
       "stderr": ""

@@ -3,21 +3,21 @@
   "runs": [
     {
       "name": "both_true",
-      "i64": [1, 1],
+      "args": ["1", "1"],
       "status": 0,
       "stdout": "1101\n",
       "stderr": ""
     },
     {
       "name": "differ",
-      "i64": [1, -1],
+      "args": ["1", "-1"],
       "status": 0,
       "stdout": "1110\n",
       "stderr": ""
     },
     {
       "name": "both_false",
-      "i64": [-1, -1],
+      "args": ["-1", "-1"],
       "status": 0,
       "stdout": "1001\n",
       "stderr": ""

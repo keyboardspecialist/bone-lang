@@ -3,21 +3,21 @@
   "runs": [
     {
       "name": "nested_fields",
-      "i64": [3, 4],
+      "args": ["3", "4"],
       "status": 0,
       "stdout": "25\n",
       "stderr": ""
     },
     {
       "name": "bool_field",
-      "i64": [2, 2],
+      "args": ["2", "2"],
       "status": 0,
       "stdout": "-8\n",
       "stderr": ""
     },
     {
       "name": "overflow_in_helper",
-      "i64": [3037000500, 3037000500],
+      "args": ["3037000500", "3037000500"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] record_fields/main.sol:17:12: checked Int64 arithmetic overflow\n"

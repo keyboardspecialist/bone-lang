@@ -38,7 +38,7 @@ function report(code: Int64) -> Int64 effects { fails<Report> } {
     })
 }
 
-@entry
+/// The value main prints.
 public function launch(mode: Int64, code: Int64) -> Int64
 effects { fails<InputError>, fails<Report> } {
     if mode == 1 { return try scaled(code, 3) }
@@ -49,4 +49,15 @@ effects { fails<InputError>, fails<Report> } {
     if mode == 4 { return try parse_twice(code, 2) }
     if mode == 5 { return try parse_twice(code, 0) }
     return try report(code)
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, mode: Int64, code: Int64) -> Int64
+effects { console.write<console>, fails<InputError>, fails<Report> } {
+    console.write(to_text(try launch(mode, code)) + "\n")
+    return 0
 }

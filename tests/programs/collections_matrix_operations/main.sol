@@ -74,7 +74,7 @@ function checksum(m: List<List<Int64>>) -> Int64 effects { pure } {
     return total
 }
 
-@entry
+/// The value main prints.
 public function launch(scenario: Int64, n: Int64) -> Int64 effects { pure } {
     let a = [[1, 2, 3], [4, 5, 6]]
     let b = [[7, 8], [9, 10], [11, n]]
@@ -84,4 +84,15 @@ public function launch(scenario: Int64, n: Int64) -> Int64 effects { pure } {
     if scenario == 3 { return checksum(product(a, identity(3))) - checksum(a) }
     if scenario == 4 { return checksum(product(a, a)) }
     return checksum(transposed([[1, 2], [n]]))
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, scenario: Int64, n: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(launch(scenario, n)) + "\n")
+    return 0
 }

@@ -29,10 +29,21 @@ effects { fails<QuotaError> } {
     return try pricing(units)
 }
 
-@entry
+/// The value main prints.
 public function launch(units: Int64, mode: Int64) -> Int64 effects { fails<QuotaError> } {
     let plan = Plan { pricing = choose(mode == 1), limit = 100 }
     let pricing: function(Int64) -> Int64 effects { fails<QuotaError> } = plan.pricing
     if mode == 2 { return try bill(pricing, units) }
     return try pricing(units) recover { exceeded(by) => 0 - by }
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, units: Int64, mode: Int64) -> Int64
+effects { console.write<console>, fails<QuotaError> } {
+    console.write(to_text(try launch(units, mode)) + "\n")
+    return 0
 }

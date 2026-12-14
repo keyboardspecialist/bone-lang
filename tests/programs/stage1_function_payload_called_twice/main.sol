@@ -19,7 +19,7 @@ function run_twice(step: Step, value: Int64) -> Int64 effects { pure } {
     }
 }
 
-@entry
+/// The value main prints.
 public function launch(which: Int64, value: Int64) -> Int64 effects { pure } {
     let step = if which == 0 {
         Step.none
@@ -36,4 +36,15 @@ public function launch(which: Int64, value: Int64) -> Int64 effects { pure } {
         }
         none => { return twice }
     }
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, which: Int64, value: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(launch(which, value)) + "\n")
+    return 0
 }

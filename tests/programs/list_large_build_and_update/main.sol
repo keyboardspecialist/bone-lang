@@ -96,10 +96,21 @@ effects { pure }
     return (checksum(before) + checksum(values) + length(before)) % 1000003
 }
 
-@entry
+/// The value main prints.
 public function launch(count: Int64) -> Int64
 effects { pure }
 {
     return (flat(count) + 3 * records(count) + 5 * nested(count / 500) + 7 * snapshot(count))
         % 1000003
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, count: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(launch(count)) + "\n")
+    return 0
 }

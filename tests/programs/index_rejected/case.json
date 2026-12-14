@@ -4,7 +4,6 @@
     {
       "name": "index_text",
       "program": "index_text.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "index_rejected/index_text.sol:6:18: error[SOL-TYPE-036]: only a list or a map can be indexed, but this value has type Text\n"
@@ -12,7 +11,6 @@
     {
       "name": "index_int",
       "program": "index_int.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "index_rejected/index_int.sol:5:12: error[SOL-TYPE-036]: only a list or a map can be indexed, but this value has type Int64\n"
@@ -20,7 +18,6 @@
     {
       "name": "index_tuple",
       "program": "index_tuple.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "index_rejected/index_tuple.sol:6:12: error[SOL-TYPE-036]: only a list or a map can be indexed, but this value has type (Int64, Int64)\n"
@@ -28,7 +25,6 @@
     {
       "name": "index_option",
       "program": "index_option.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "index_rejected/index_option.sol:6:12: error[SOL-TYPE-036]: only a list or a map can be indexed, but this value has type Option<List<Int64>>\n"
@@ -36,7 +32,6 @@
     {
       "name": "text_index",
       "program": "text_index.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "index_rejected/text_index.sol:6:15: error[SOL-TYPE-036]: a list is indexed by position, which has type Int64\n"
@@ -44,7 +39,6 @@
     {
       "name": "bool_index",
       "program": "bool_index.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "index_rejected/bool_index.sol:6:15: error[SOL-TYPE-036]: a list is indexed by position, which has type Int64\n"
@@ -52,7 +46,6 @@
     {
       "name": "assign_through_let",
       "program": "assign_through_let.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "index_rejected/assign_through_let.sol:6:5: error[SOL-TYPE-025]: assignment target must be a mutable local or inout parameter place\n"
@@ -60,7 +53,6 @@
     {
       "name": "append_to_let",
       "program": "append_to_let.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "index_rejected/append_to_let.sol:6:5: error[SOL-TYPE-025]: assignment target must be a mutable local or inout parameter place\n"
@@ -68,7 +60,6 @@
     {
       "name": "compound_through_parameter",
       "program": "compound_through_parameter.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "index_rejected/compound_through_parameter.sol:4:5: error[SOL-TYPE-025]: assignment target must be a mutable local or inout parameter place\n"
@@ -76,7 +67,6 @@
     {
       "name": "assign_into_let_record",
       "program": "assign_into_let_record.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "index_rejected/assign_into_let_record.sol:8:5: error[SOL-TYPE-025]: assignment target must be a mutable local or inout parameter place\n"
@@ -84,7 +74,6 @@
     {
       "name": "assign_into_literal",
       "program": "assign_into_literal.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "index_rejected/assign_into_literal.sol:5:5: error[SOL-TYPE-025]: assignment target must be a mutable local or inout parameter place\n"
@@ -92,7 +81,6 @@
     {
       "name": "assign_into_call_result",
       "program": "assign_into_call_result.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "index_rejected/assign_into_call_result.sol:7:5: error[SOL-TYPE-025]: assignment target must be a mutable local or inout parameter place\n"
@@ -100,7 +88,6 @@
     {
       "name": "assign_wrong_element_type",
       "program": "assign_wrong_element_type.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "index_rejected/assign_wrong_element_type.sol:6:5: error[SOL-TYPE-002]: assignment value is not assignable to the mutable local's fixed type\n"
@@ -108,7 +95,6 @@
     {
       "name": "element_as_inout",
       "program": "element_as_inout.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "index_rejected/element_as_inout.sol:8:10: error[SOL-OWNERSHIP-004]: an element of a list or map cannot be passed as inout: pass the list or map, or assign the element afterwards\n"
@@ -116,7 +102,6 @@
     {
       "name": "nested_element_as_inout",
       "program": "nested_element_as_inout.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "index_rejected/nested_element_as_inout.sol:8:10: error[SOL-OWNERSHIP-004]: an element of a list or map cannot be passed as inout: pass the list or map, or assign the element afterwards\n"
@@ -124,7 +109,6 @@
     {
       "name": "element_field_as_inout",
       "program": "element_field_as_inout.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "index_rejected/element_field_as_inout.sol:10:10: error[SOL-OWNERSHIP-004]: an element of a list or map cannot be passed as inout: pass the list or map, or assign the element afterwards\n"
@@ -132,7 +116,6 @@
     {
       "name": "element_as_borrow",
       "program": "element_as_borrow.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "index_rejected/element_as_borrow.sol:8:17: error[SOL-OWNERSHIP-004]: an element of a list or map cannot be borrowed: pass it by value\n"
@@ -140,21 +123,18 @@
     {
       "name": "two_indexes",
       "program": "two_indexes.sol",
-      "i64": [1],
       "status": 1,
       "stdout": ""
     },
     {
       "name": "empty_index",
       "program": "empty_index.sol",
-      "i64": [1],
       "status": 1,
       "stdout": ""
     },
     {
       "name": "tuple_index_on_a_list",
       "program": "tuple_index_on_a_list.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "index_rejected/tuple_index_on_a_list.sol:6:15: error[SOL-TYPE-021]: record fields cannot use numeric tuple indices\n"

@@ -3,28 +3,28 @@
   "runs": [
     {
       "name": "ten",
-      "i64": [10, 1],
+      "args": ["10", "1"],
       "status": 0,
       "stdout": "55\n",
       "stderr": ""
     },
     {
       "name": "never_runs",
-      "i64": [0, 5],
+      "args": ["0", "5"],
       "status": 0,
       "stdout": "0\n",
       "stderr": ""
     },
     {
       "name": "negative_bound",
-      "i64": [-3, 5],
+      "args": ["-3", "5"],
       "status": 0,
       "stdout": "0\n",
       "stderr": ""
     },
     {
       "name": "hundred",
-      "i64": [100, 3],
+      "args": ["100", "3"],
       "status": 0,
       "stdout": "15150\n",
       "stderr": ""

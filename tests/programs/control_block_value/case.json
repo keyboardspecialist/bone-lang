@@ -3,14 +3,14 @@
   "runs": [
     {
       "name": "nested_bindings",
-      "i64": [3, 4],
+      "args": ["3", "4"],
       "status": 0,
       "stdout": "100\n",
       "stderr": ""
     },
     {
       "name": "overflow_inside_block",
-      "i64": [9223372036854775807, 0],
+      "args": ["9223372036854775807", "0"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] control_block_value/main.sol:6:23: checked Int64 arithmetic overflow\n"

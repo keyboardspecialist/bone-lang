@@ -24,7 +24,7 @@ function unwrap<T>(tagged: Tagged<T>) -> T effects { pure } {
     return tagged.value
 }
 
-@entry
+/// The value main prints.
 public function launch(selector: Int64, input: Int64) -> Int64 effects { pure } {
     if selector == 0 { return next(next(UserId(input))).value }
     if selector == 1 { return length(Label("id-" + to_text(input)).value) }
@@ -37,4 +37,15 @@ public function launch(selector: Int64, input: Int64) -> Int64 effects { pure } 
     let shifted = Shifted(origin)
     if shifted.value == origin { return shifted.value.value.y - input }
     return 0 - 1
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, selector: Int64, input: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(launch(selector, input)) + "\n")
+    return 0
 }

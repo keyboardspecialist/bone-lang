@@ -4,11 +4,6 @@ capability Console {
     function write(value: Text) -> () effects { console.write<Self> }
 }
 
-capability Arguments {
-    function count() -> Int64 effects { process.arguments.count<Self> }
-    function get(index: Int64) -> Option<Text> effects { process.arguments.get<Self> }
-}
-
 capability Source {
     function read(low: Int64) -> Int64 effects { source.read<Self> }
     requires { low >= 0 }
@@ -23,10 +18,10 @@ capability Provider {
 }
 
 @entry
-public function launch(console: capability Console, arguments: capability Arguments,
+public function launch(console: capability Console, arguments: List<Text>,
     source: capability Source, provider: capability Provider) -> Int64
-effects { console.write<console>, process.arguments.count<arguments> } {
-    let count = arguments.count()
+effects { console.write<console> } {
+    let count = length(arguments)
     return handle source.read<source> with provider {
         console.write("handled\n")
         let fine = source.read(3)

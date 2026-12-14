@@ -3,63 +3,63 @@
   "runs": [
     {
       "name": "discount_applied",
-      "i64": [0, 25],
+      "args": ["0", "25"],
       "status": 0,
       "stdout": "750\n",
       "stderr": ""
     },
     {
       "name": "no_discount",
-      "i64": [0, 0],
+      "args": ["0", "0"],
       "status": 0,
       "stdout": "1000\n",
       "stderr": ""
     },
     {
       "name": "full_discount_violates_requires",
-      "i64": [0, 100],
+      "args": ["0", "100"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-REQUIRE-VIOLATION] value_in_contracts/main.sol:17:5: requires contract was not satisfied\n"
     },
     {
       "name": "rate_above_range",
-      "i64": [0, 101],
+      "args": ["0", "101"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-REFINEMENT-VIOLATION] value_in_contracts/main.sol:3:36: refined type predicate was not satisfied\n"
     },
     {
       "name": "small_percent",
-      "i64": [1, 10],
+      "args": ["1", "10"],
       "status": 0,
       "stdout": "30\n",
       "stderr": ""
     },
     {
       "name": "small_percent_too_large",
-      "i64": [1, 11],
+      "args": ["1", "11"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-REFINEMENT-VIOLATION] value_in_contracts/main.sol:5:43: refined type predicate was not satisfied\n"
     },
     {
       "name": "small_percent_negative_fails_inner_type",
-      "i64": [1, -1],
+      "args": ["1", "-1"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-REFINEMENT-VIOLATION] value_in_contracts/main.sol:3:36: refined type predicate was not satisfied\n"
     },
     {
       "name": "halve_even",
-      "i64": [2, 42],
+      "args": ["2", "42"],
       "status": 0,
       "stdout": "21\n",
       "stderr": ""
     },
     {
       "name": "halve_odd_violates_ensures",
-      "i64": [2, 43],
+      "args": ["2", "43"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] value_in_contracts/main.sol:29:11: ensures contract was not satisfied\n"

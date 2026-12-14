@@ -3,21 +3,21 @@
   "runs": [
     {
       "name": "first_argument_fails_first",
-      "i64": [0, 1],
+      "args": ["0", "1"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] order_call_arguments/main.sol:9:17: integer division by zero\n"
     },
     {
       "name": "second_argument_fails",
-      "i64": [1, 1],
+      "args": ["1", "1"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] order_call_arguments/main.sol:9:26: checked Int64 arithmetic overflow\n"
     },
     {
       "name": "fine",
-      "i64": [4, 0],
+      "args": ["4", "0"],
       "status": 0,
       "stdout": "25\n",
       "stderr": ""

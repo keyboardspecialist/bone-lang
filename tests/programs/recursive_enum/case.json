@@ -3,21 +3,21 @@
   "runs": [
     {
       "name": "equal_chains",
-      "i64": [5, 5],
+      "args": ["5", "5"],
       "status": 0,
       "stdout": "111\n",
       "stderr": ""
     },
     {
       "name": "different_lengths",
-      "i64": [5, 4],
+      "args": ["5", "4"],
       "status": 0,
       "stdout": "110\n",
       "stderr": ""
     },
     {
       "name": "long_chains",
-      "i64": [100, 100],
+      "args": ["100", "100"],
       "status": 0,
       "stdout": "111\n",
       "stderr": ""

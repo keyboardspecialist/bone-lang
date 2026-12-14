@@ -70,7 +70,7 @@ function total(tree: Tree) -> Int64 effects { pure } {
     }
 }
 
-@entry
+/// The value main prints.
 public function launch(mode: Int64, n: Int64) -> Int64 effects { pure } {
     if mode == 1 { return sum_to(n) }
     if mode == 2 {
@@ -83,4 +83,15 @@ public function launch(mode: Int64, n: Int64) -> Int64 effects { pure } {
     if mode == 6 { return stall(n) }
     if mode == 7 { return stall_value(n) }
     return total(grow(n))
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, mode: Int64, n: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(launch(mode, n)) + "\n")
+    return 0
 }

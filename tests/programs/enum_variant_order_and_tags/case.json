@@ -3,28 +3,28 @@
   "runs": [
     {
       "name": "low",
-      "i64": [0, 5],
+      "args": ["0", "5"],
       "status": 0,
       "stdout": "100\n",
       "stderr": ""
     },
     {
       "name": "medium",
-      "i64": [1, 5],
+      "args": ["1", "5"],
       "status": 0,
       "stdout": "205\n",
       "stderr": ""
     },
     {
       "name": "high",
-      "i64": [2, 5],
+      "args": ["2", "5"],
       "status": 0,
       "stdout": "300\n",
       "stderr": ""
     },
     {
       "name": "extreme",
-      "i64": [3, 5],
+      "args": ["3", "5"],
       "status": 0,
       "stdout": "405\n",
       "stderr": ""

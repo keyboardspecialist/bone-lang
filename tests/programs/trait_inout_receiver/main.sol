@@ -43,7 +43,7 @@ function advance_twice<T: Advance>(value: inout T) -> Int64 effects { pure } {
     return value.advance()
 }
 
-@entry
+/// The value main prints.
 public function launch(a: Int64, b: Int64) -> Int64 effects { panic } {
     var board = Board { left = Counter { count = 0, step = a }, right = Counter { count = 10, step = 1 } }
     let first = board.left.advance()
@@ -54,4 +54,15 @@ public function launch(a: Int64, b: Int64) -> Int64 effects { panic } {
     plain.advance()
     let fourth = advance_twice(plain)
     return board.left.count * 1000000 + first * 100000 + second * 1000 + third * 100 + fourth
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, a: Int64, b: Int64) -> Int64
+effects { console.write<console>, panic } {
+    console.write(to_text(launch(a, b)) + "\n")
+    return 0
 }

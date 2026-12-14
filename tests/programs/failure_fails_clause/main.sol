@@ -76,7 +76,7 @@ fails { TankError.overflow when level + amount > 100 }
     return level
 }
 
-@entry
+/// The value main prints.
 public function launch(rule: Int64, input: Int64) -> Int64 effects { pure } {
     if rule == 1 {
         return try withdraw(100, input) recover { overdrawn(short) => 0 - short }
@@ -104,4 +104,15 @@ public function launch(rule: Int64, input: Int64) -> Int64 effects { pure } {
     }
     let filled = try top_up(level, 30) recover { TankError => { return 0 - 1 - level } }
     return level * 1000 + filled
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, rule: Int64, input: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(launch(rule, input)) + "\n")
+    return 0
 }

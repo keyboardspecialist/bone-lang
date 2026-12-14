@@ -40,7 +40,7 @@ ensures { result == -1 || xs[result] == wanted }
     return -1
 }
 
-@entry
+/// The value main prints.
 public function launch(n: Int64, wanted: Int64) -> Int64 effects { pure } {
     var xs: List<Int64> = []
     var value = 17
@@ -55,4 +55,15 @@ public function launch(n: Int64, wanted: Int64) -> Int64 effects { pure } {
     let position = search(xs, wanted)
     if original == xs && n > 1 { return -1 }
     return check * 1000 + position
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, n: Int64, wanted: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(launch(n, wanted)) + "\n")
+    return 0
 }

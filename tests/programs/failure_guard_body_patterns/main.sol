@@ -108,7 +108,7 @@ function guarded_only_code(sku: Int64, count: Int64) -> Int64 effects { pure } {
 // rule 6: ship(5, count); 7: ship(0, count)
 // rule 8: guarded_only(5, count); 9: guarded_only(-1, count)
 // rule 10: reserve_again(13, count); 11: reserve_again(999, count)
-@entry
+/// The value main prints.
 public function launch(rule: Int64, count: Int64) -> Int64 effects { pure } {
     if rule == 1 { return reserve_code(5, count) }
     if rule == 2 { return reserve_code(0 - 1, count) }
@@ -121,4 +121,15 @@ public function launch(rule: Int64, count: Int64) -> Int64 effects { pure } {
     if rule == 9 { return guarded_only_code(0 - 1, count) }
     if rule == 10 { return reserve_again_code(13, count) }
     return reserve_again_code(999, count)
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, rule: Int64, count: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(launch(rule, count)) + "\n")
+    return 0
 }

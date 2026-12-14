@@ -16,7 +16,7 @@ function total(xs: List<Percent>) -> Int64 effects { pure } {
     return sum
 }
 
-@entry
+/// The value main prints.
 public function launch(which: Int64, a: Int64) -> Int64 effects { pure } {
     var marks = [Percent(10), Percent(90)]
     if which == 0 {
@@ -39,4 +39,15 @@ public function launch(which: Int64, a: Int64) -> Int64 effects { pure } {
     }
     let more = [Percent(a)]
     return total(marks + more)
+}
+
+capability Console {
+    function write(value: Text) -> () effects { console.write<Self> }
+}
+
+@entry
+public function main(console: capability Console, which: Int64, a: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(launch(which, a)) + "\n")
+    return 0
 }

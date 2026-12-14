@@ -596,17 +596,17 @@ bool sol_validated_ir_entrypoint_parameter_at(
     if (local_id >= ir->local_count) return false;
     const SolIrLocal *local = &ir->locals[local_id];
     if (local->owner != callable->owner || local->kind != SOL_IR_LOCAL_PARAMETER
-        || local->access != SOL_ACCESS_OWNED || local->type >= ir->type_count
-        || ir->types[local->type].kind != SOL_IR_TYPE_NOMINAL) return false;
-    SolIrDefinitionId capability = ir->types[local->type].definition;
-    if (capability >= ir->definition_count
-        || ir->definitions[capability].kind != SOL_IR_DEFINITION_CAPABILITY
-        || ir->definitions[capability].capability_source != SOL_IR_NONE) return false;
+        || local->access != SOL_ACCESS_OWNED || local->type >= ir->type_count) return false;
     *parameter = (SolEntrypointParameterView){
-        .capability_definition = capability,
+        .capability_definition = SIZE_MAX,
         .name = local->name,
-        .capability = ir->definitions[capability].name,
     };
+    const SolIrType *type = &ir->types[local->type];
+    if (type->kind == SOL_IR_TYPE_NOMINAL && type->definition < ir->definition_count
+        && ir->definitions[type->definition].kind == SOL_IR_DEFINITION_CAPABILITY) {
+        parameter->capability_definition = type->definition;
+        parameter->capability = ir->definitions[type->definition].name;
+    }
     return true;
 }
 
@@ -679,6 +679,7 @@ SolHostRegistry *sol_host_registry_create(const SolValidatedIr *validated) {
     for (size_t index = 0; index < entrypoint.parameter_count; ++index) {
         SolEntrypointParameterView parameter;
         if (!sol_validated_ir_entrypoint_parameter_at(validated, index, &parameter)) return NULL;
+        if (parameter.capability == NULL) continue;
         size_t count = ir->definitions[parameter.capability_definition].members.count;
         if (count > SOL_HOST_OPERATION_LIMIT - member_count) return NULL;
         member_count += count;
@@ -704,20 +705,26 @@ SolHostRegistry *sol_host_registry_create(const SolValidatedIr *validated) {
             sol_host_registry_free(registry);
             return NULL;
         }
-        registry->roots[index].capability = parameter.capability_definition;
+        registry->roots[index].capability = parameter.capability == NULL
+            ? SOL_IR_NONE : parameter.capability_definition;
+        sol_interpreter_value_init(&registry->roots[index].input);
     }
     return registry;
 }
 
 void sol_host_registry_free(SolHostRegistry *registry) {
     if (registry == NULL) return;
+    for (size_t index = 0; index < registry->root_count; ++index) {
+        sol_interpreter_value_free(&registry->roots[index].input);
+    }
     free(registry->grants);
     free(registry->roots);
     free(registry);
 }
 
 bool sol_host_registry_bind_root(SolHostRegistry *registry, size_t parameter) {
-    if (registry == NULL || parameter >= registry->root_count) return false;
+    if (registry == NULL || parameter >= registry->root_count
+        || registry->roots[parameter].capability == SOL_IR_NONE) return false;
     if (registry->roots[parameter].bound) {
         sol_host_registry_set_error(registry, "entrypoint capability root is already bound");
         return false;
@@ -785,20 +792,6 @@ bool sol_host_registry_profile_required(
             effect = "console.write";
             parameter_type = SOL_IR_TYPE_TEXT;
             parameter_count = 1;
-            break;
-        case SOL_HOST_PROFILE_ARGUMENTS_COUNT:
-            capability = "Arguments";
-            operation = "count";
-            effect = "process.arguments.count";
-            result_type = SOL_IR_TYPE_INT64;
-            break;
-        case SOL_HOST_PROFILE_ARGUMENTS_GET:
-            capability = "Arguments";
-            operation = "get";
-            effect = "process.arguments.get";
-            parameter_type = SOL_IR_TYPE_INT64;
-            parameter_count = 1;
-            option_result = true;
             break;
         case SOL_HOST_PROFILE_CONFIGURATION_READ:
             capability = "Configuration";

@@ -3,21 +3,21 @@
   "runs": [
     {
       "name": "mixed",
-      "i64": [10, 4],
+      "args": ["10", "4"],
       "status": 0,
       "stdout": "16\n",
       "stderr": ""
     },
     {
       "name": "negative",
-      "i64": [-10, 4],
+      "args": ["-10", "4"],
       "status": 0,
       "stdout": "2\n",
       "stderr": ""
     },
     {
       "name": "large",
-      "i64": [100, 1],
+      "args": ["100", "1"],
       "status": 0,
       "stdout": "99\n",
       "stderr": ""

@@ -56,18 +56,6 @@ bool sol_wasm_cli_run_test(SolWasmCliProgram *program,
     return false;
 }
 
-bool sol_wasm_cli_run_i64(const SolWasmCliProgram *program,
-    const SolValidatedIr *validated, const int64_t *values, size_t count,
-    const SolInterpreterRequest *budget, SolInterpreterResult *result) {
-    (void)program;
-    (void)validated;
-    (void)values;
-    (void)count;
-    (void)budget;
-    (void)result;
-    return false;
-}
-
 bool sol_wasm_cli_run_entrypoint(const SolWasmCliProgram *program,
     const SolValidatedIr *validated, const SolHostRegistry *registry,
     const SolInterpreterRequest *request, SolInterpreterResult *result) {
@@ -354,6 +342,31 @@ static bool guest_object(SolWasmHostCall *call, const int64_t *slots, size_t cou
     return true;
 }
 
+static bool host_to_guest_text(const SolHostValue *value, SolWasmHostCall *call,
+    int64_t *output) {
+    if (value->kind != SOL_HOST_VALUE_TEXT
+        || (value->as.text.length != 0 && value->as.text.bytes == NULL)) return false;
+    /* The bytes may live in guest memory, which allocation can move. */
+    size_t length = value->as.text.length;
+    char *copy = malloc(length == 0 ? 1 : length);
+    if (copy == NULL) return false;
+    if (length != 0) memcpy(copy, value->as.text.bytes, length);
+    uint8_t *memory;
+    size_t size;
+    int64_t header = (int64_t)length;
+    bool built = sol_wasm_host_alloc(call, 8 + length, output)
+        && sol_wasm_host_memory(call, &memory, &size)
+        && (uint64_t)*output <= size && size - (uint64_t)*output >= 8 + length;
+    if (built) {
+        for (size_t byte = 0; byte < 8; ++byte) {
+            memory[(uint64_t)*output + byte] = (uint8_t)((uint64_t)header >> (8 * byte));
+        }
+        if (length != 0) memcpy(memory + (uint64_t)*output + 8, copy, length);
+    }
+    free(copy);
+    return built;
+}
+
 /* Builds the guest value for a host result; false when it does not fit the type. */
 static bool host_to_guest(const SolIr *ir, SolIrTypeId type_id, const SolHostValue *value,
     SolWasmHostCall *call, int64_t *output) {
@@ -368,30 +381,8 @@ static bool host_to_guest(const SolIr *ir, SolIrTypeId type_id, const SolHostVal
         case SOL_IR_TYPE_UNIT:
             *output = 0;
             return value->kind == SOL_HOST_VALUE_UNIT;
-        case SOL_IR_TYPE_TEXT: {
-            if (value->kind != SOL_HOST_VALUE_TEXT
-                || (value->as.text.length != 0 && value->as.text.bytes == NULL)) return false;
-            /* The bytes may live in guest memory, which allocation can move. */
-            size_t length = value->as.text.length;
-            char *copy = malloc(length == 0 ? 1 : length);
-            if (copy == NULL) return false;
-            if (length != 0) memcpy(copy, value->as.text.bytes, length);
-            uint8_t *memory;
-            size_t size;
-            int64_t header = (int64_t)length;
-            bool built = sol_wasm_host_alloc(call, 8 + length, output)
-                && sol_wasm_host_memory(call, &memory, &size)
-                && (uint64_t)*output <= size && size - (uint64_t)*output >= 8 + length;
-            if (built) {
-                for (size_t byte = 0; byte < 8; ++byte) {
-                    memory[(uint64_t)*output + byte]
-                        = (uint8_t)((uint64_t)header >> (8 * byte));
-                }
-                if (length != 0) memcpy(memory + (uint64_t)*output + 8, copy, length);
-            }
-            free(copy);
-            return built;
-        }
+        case SOL_IR_TYPE_TEXT:
+            return host_to_guest_text(value, call, output);
         case SOL_IR_TYPE_NOMINAL: {
             SolIrOption shape;
             SolIrTypeId payload_type = SOL_IR_NONE;
@@ -476,6 +467,86 @@ static bool host_import(void *context, SolWasmHostCall *call, const int64_t *arg
     return completed;
 }
 
+/*
+ * Builds the guest value of an interpreter value, as the module lays values
+ * out (docs/wasm-backend.md): a fresh list or map has no owner.
+ */
+static bool value_to_guest(const SolIr *ir, const SolInterpreterValue *value,
+    SolWasmHostCall *call, int64_t *output) {
+    switch (value->kind) {
+        case SOL_INTERPRETER_VALUE_INT64:
+            *output = value->as.integer;
+            return true;
+        case SOL_INTERPRETER_VALUE_BOOL:
+            *output = value->as.boolean ? 1 : 0;
+            return true;
+        case SOL_INTERPRETER_VALUE_UNIT:
+            *output = 0;
+            return true;
+        case SOL_INTERPRETER_VALUE_TEXT: {
+            SolHostValue text = {
+                .kind = SOL_HOST_VALUE_TEXT,
+                .as.text = {.bytes = value->as.text.bytes, .length = value->as.text.length},
+            };
+            return host_to_guest_text(&text, call, output);
+        }
+        case SOL_INTERPRETER_VALUE_DISTINCT:
+            return value_to_guest(ir, value->as.distinct.value, call, output);
+        case SOL_INTERPRETER_VALUE_TUPLE:
+        case SOL_INTERPRETER_VALUE_RECORD:
+        case SOL_INTERPRETER_VALUE_ENUM:
+        case SOL_INTERPRETER_VALUE_LIST:
+        case SOL_INTERPRETER_VALUE_MAP: {
+            bool enumeration = value->kind == SOL_INTERPRETER_VALUE_ENUM;
+            bool collection = value->kind == SOL_INTERPRETER_VALUE_LIST
+                || value->kind == SOL_INTERPRETER_VALUE_MAP;
+            size_t items = !collection ? value->as.aggregate.field_count
+                : value->kind == SOL_INTERPRETER_VALUE_MAP ? 2 * value->as.collection->count
+                : value->as.collection->count;
+            size_t header = enumeration ? 1 : collection ? 3 : 0;
+            if (items > (SIZE_MAX / 8) - header) return false;
+            int64_t *slots = malloc((header + items + 1) * sizeof(*slots));
+            if (slots == NULL) return false;
+            if (enumeration) {
+                slots[0] = (int64_t)(value->as.aggregate.variant
+                    - ir->definitions[value->as.aggregate.definition].variants.offset);
+            } else if (collection) {
+                slots[0] = 0;
+                slots[1] = (int64_t)value->as.collection->count;
+                slots[2] = (int64_t)value->as.collection->count;
+            }
+            const SolInterpreterValue *children = collection ? value->as.collection->items
+                : value->as.aggregate.fields;
+            bool built = true;
+            for (size_t index = 0; built && index < items; ++index) {
+                built = value_to_guest(ir, &children[index], call, &slots[header + index]);
+            }
+            built = built && guest_object(call, slots, header + items, output);
+            free(slots);
+            return built;
+        }
+        default:
+            return false;
+    }
+}
+
+/* The value of the entry's data parameter at the position the module asks for. */
+static bool argument_import(void *context, SolWasmHostCall *call, const int64_t *arguments,
+    size_t argument_count, int64_t *result) {
+    const HostState *state = context;
+    const SolHostRegistry *registry = state->registry;
+    if (argument_count != 1 || registry == NULL || arguments[0] < 0
+        || (uint64_t)arguments[0] >= registry->root_count
+        || registry->roots[arguments[0]].capability != SOL_IR_NONE) {
+        return host_invalid_value(call);
+    }
+    if (!value_to_guest(state->ir, &registry->roots[arguments[0]].input, call, result)) {
+        return host_fail(call, SOL_INTERPRETER_VALUE_LIMIT,
+            "cannot place the entry point's argument in the module's memory");
+    }
+    return true;
+}
+
 /* Execution */
 
 static bool reject(SolInterpreterResult *result, const char *message) {
@@ -534,11 +605,12 @@ static bool execute(const SolWasmCliProgram *program, SolWasmHostInstance **inst
         contexts[index] = (HostImport){
             .state = &state, .operation = program->module.imports[index].operation,
         };
+        bool argument = program->module.imports[index].operation == SOL_IR_NONE;
         imports[index] = (SolWasmHostImport){
             .name = program->module.imports[index].name,
             .parameter_count = program->module.imports[index].parameter_count,
-            .function = host_import,
-            .context = &contexts[index],
+            .function = argument ? argument_import : host_import,
+            .context = argument ? (void *)&state : (void *)&contexts[index],
         };
     }
     SolWasmHostRequest request = {
@@ -599,17 +671,6 @@ static bool execute(const SolWasmCliProgram *program, SolWasmHostInstance **inst
     return returned;
 }
 
-bool sol_wasm_cli_run_i64(const SolWasmCliProgram *program,
-    const SolValidatedIr *validated, const int64_t *values, size_t count,
-    const SolInterpreterRequest *budget, SolInterpreterResult *result) {
-    if (result == NULL) return false;
-    sol_interpreter_result_init(result);
-    if (program == NULL) return reject(result, "the Wasm program is unavailable");
-    if (!sol_validated_ir_scalar_entry_admit(validated, values, count, result)) return false;
-    return execute(program, NULL, validated, NULL, 0, values, count,
-        budget == NULL ? NULL : &budget->limits, result);
-}
-
 bool sol_wasm_cli_run_entrypoint(const SolWasmCliProgram *program,
     const SolValidatedIr *validated, const SolHostRegistry *registry,
     const SolInterpreterRequest *request, SolInterpreterResult *result) {
@@ -621,13 +682,18 @@ bool sol_wasm_cli_run_entrypoint(const SolWasmCliProgram *program,
     /* The interpreter's admission: registry shape, roots and declared authority. */
     if (!sol_validated_ir_entrypoint_admit(validated, registry, result)) return false;
 
-    /* Each capability parameter receives its handle: its position, from 1. */
+    /* Each capability parameter receives its handle: its position, from 1.
+       The data parameters' values come through the argument import. */
     int64_t handles[SOL_HOST_ROOT_LIMIT];
-    size_t count = program->entry.parameter_count;
-    if (count > SOL_HOST_ROOT_LIMIT) {
+    size_t count = 0;
+    if (registry->root_count > SOL_HOST_ROOT_LIMIT) {
         return reject(result, "entrypoint host registry root count mismatch");
     }
-    for (size_t index = 0; index < count; ++index) handles[index] = (int64_t)index + 1;
+    for (size_t index = 0; index < registry->root_count; ++index) {
+        if (registry->roots[index].capability != SOL_IR_NONE) {
+            handles[count++] = (int64_t)index + 1;
+        }
+    }
     return execute(program, NULL, validated, registry, 0, handles, count, &request->limits,
         result);
 }

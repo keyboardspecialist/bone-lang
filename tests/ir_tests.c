@@ -3865,15 +3865,12 @@ static void test_entrypoint_metadata_validation(void) {
         "capability Console {}\n"
         "@entry public function launch() -> Int64 effects { pure } { return 0 }\n"
         "public function other() -> Int64 effects { pure } { return 1 }\n"
-        "function value(input: Bool) -> Int64 { return match input { "
-        "true => 1 false => 0 } }\n"
         "function truth() -> Bool { return true }\n"));
     CHECK(sol_ir_validate(&compilation.ir, NULL));
 
     SolIrDefinition *launch = &compilation.ir.definitions[1];
     SolIrDefinition *other = &compilation.ir.definitions[2];
-    SolIrDefinition *value = &compilation.ir.definitions[3];
-    SolIrDefinition *truth = &compilation.ir.definitions[4];
+    SolIrDefinition *truth = &compilation.ir.definitions[3];
     other->is_entrypoint = true;
     CHECK(!sol_ir_validate(&compilation.ir, NULL));
     other->is_entrypoint = false;
@@ -3885,9 +3882,6 @@ static void test_entrypoint_metadata_validation(void) {
     compilation.ir.callables[launch->callable].result = result;
 
     launch->is_entrypoint = false;
-    value->is_entrypoint = true;
-    CHECK(!sol_ir_validate(&compilation.ir, NULL));
-    value->is_entrypoint = false;
     compilation.ir.definitions[0].is_entrypoint = true;
     CHECK(!sol_ir_validate(&compilation.ir, NULL));
     compilation.ir.definitions[0].is_entrypoint = false;

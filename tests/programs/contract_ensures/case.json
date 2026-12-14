@@ -3,28 +3,28 @@
   "runs": [
     {
       "name": "holds",
-      "i64": [5, 10],
+      "args": ["5", "10"],
       "status": 0,
       "stdout": "5\n",
       "stderr": ""
     },
     {
       "name": "clamped",
-      "i64": [50, 10],
+      "args": ["50", "10"],
       "status": 0,
       "stdout": "10\n",
       "stderr": ""
     },
     {
       "name": "violated",
-      "i64": [-5, 10],
+      "args": ["-5", "10"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] contract_ensures/main.sol:6:5: ensures contract was not satisfied\n"
     },
     {
       "name": "violated_json",
-      "i64": [-5, 10],
+      "args": ["-5", "10"],
       "json": true,
       "status": 1,
       "stdout": "{\"schema\":\"sol.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"SOL-RUNTIME-ENSURE-VIOLATION\",\"message\":\"ensures contract was not satisfied\",\"path\":\"contract_ensures/main.sol\",\"offset\":137}}\n",

@@ -3,28 +3,28 @@
   "runs": [
     {
       "name": "declaration_order_evaluation",
-      "i64": [0, 1],
+      "args": ["0", "1"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] record_field_order/main.sol:10:49: checked Int64 arithmetic overflow\n"
     },
     {
       "name": "second_field_fails",
-      "i64": [0, 0],
+      "args": ["0", "0"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] record_field_order/main.sol:10:32: integer division by zero\n"
     },
     {
       "name": "overflow_after_construction",
-      "i64": [5, 0],
+      "args": ["5", "0"],
       "status": 1,
       "stdout": "",
       "stderr": "sol: runtime error [SOL-RUNTIME-INTEGER-OVERFLOW] record_field_order/main.sol:11:12: checked Int64 arithmetic overflow\n"
     },
     {
       "name": "fine",
-      "i64": [5, -9223372036854775807],
+      "args": ["5", "-9223372036854775807"],
       "status": 0,
       "stdout": "20\n",
       "stderr": ""

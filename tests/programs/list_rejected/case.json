@@ -11,7 +11,6 @@
     {
       "name": "capability_element_type",
       "program": "capability_element_type.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "list_rejected/capability_element_type.sol:7:31: error[SOL-TYPE-032]: a type argument must be data, but Console is or holds a capability or a function\n"
@@ -19,7 +18,6 @@
     {
       "name": "function_element",
       "program": "function_element.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "list_rejected/function_element.sol:7:21: error[SOL-TYPE-032]: a type argument must be data, but function is or holds a capability or a function\n"
@@ -27,7 +25,6 @@
     {
       "name": "function_element_type",
       "program": "function_element_type.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "list_rejected/function_element_type.sol:3:25: error[SOL-TYPE-032]: a type argument must be data, but function type is or holds a capability or a function\n"
@@ -35,14 +32,12 @@
     {
       "name": "record_holding_a_function",
       "program": "record_holding_a_function.sol",
-      "i64": [1],
       "status": 1,
       "stdout": ""
     },
     {
       "name": "empty_without_type",
       "program": "empty_without_type.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "list_rejected/empty_without_type.sol:5:14: error[SOL-TYPE-035]: the type of this list's elements is unknown: say it where the list is used, as in 'let name: List<Int64> = []'\n"
@@ -50,14 +45,12 @@
     {
       "name": "empty_first_element",
       "program": "empty_first_element.sol",
-      "i64": [1],
       "status": 1,
       "stdout": ""
     },
     {
       "name": "empty_for_source",
       "program": "empty_for_source.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "list_rejected/empty_for_source.sol:6:14: error[SOL-TYPE-035]: the type of this list's elements is unknown: say it where the list is used, as in 'let name: List<Int64> = []'\n"
@@ -65,7 +58,6 @@
     {
       "name": "mixed_elements",
       "program": "mixed_elements.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "list_rejected/mixed_elements.sol:5:18: error[SOL-TYPE-035]: the elements of a list have one type, but this one does not have type Int64\n"
@@ -73,7 +65,6 @@
     {
       "name": "element_against_declared_type",
       "program": "element_against_declared_type.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "list_rejected/element_against_declared_type.sol:5:34: error[SOL-TYPE-035]: the elements of a list have one type, but this one does not have type Text\n"
@@ -81,14 +72,12 @@
     {
       "name": "none_first",
       "program": "none_first.sol",
-      "i64": [1],
       "status": 1,
       "stdout": ""
     },
     {
       "name": "empty_map_for_list",
       "program": "empty_map_for_list.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "list_rejected/empty_map_for_list.sol:5:27: error[SOL-TYPE-035]: '[:]' is the empty map, but a list is expected here: write '[]'\n"
@@ -96,7 +85,6 @@
     {
       "name": "empty_list_for_map",
       "program": "empty_list_for_map.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "list_rejected/empty_list_for_map.sol:5:31: error[SOL-TYPE-035]: '[]' is the empty list, but a map is expected here: write '[:]'\n"
@@ -104,7 +92,6 @@
     {
       "name": "list_where_int_expected",
       "program": "list_where_int_expected.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "list_rejected/list_where_int_expected.sol:5:5: error[SOL-TYPE-002]: initializer does not have the binding's declared type\n"
@@ -112,7 +99,6 @@
     {
       "name": "element_then_entry",
       "program": "element_then_entry.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "list_rejected/element_then_entry.sol:5:19: error[SOL-PARSE-029]: a list element cannot be followed by ':'; a map gives every entry as 'key: value'; found :\n"
@@ -120,7 +106,6 @@
     {
       "name": "entry_then_element",
       "program": "entry_then_element.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "list_rejected/entry_then_element.sol:5:21: error[SOL-PARSE-029]: expected ':' and a value after the key of a map entry; found ]\n"
@@ -128,7 +113,6 @@
     {
       "name": "list_as_record",
       "program": "list_as_record.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "list_rejected/list_as_record.sol:5:14: error[SOL-TYPE-038]: this type has no fields to give: a list is written '[a, b]' and a map '[key: value]'\n"
@@ -136,14 +120,12 @@
     {
       "name": "list_record_pattern",
       "program": "list_record_pattern.sol",
-      "i64": [1],
       "status": 1,
       "stdout": ""
     },
     {
       "name": "unclosed_literal",
       "program": "unclosed_literal.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "list_rejected/unclosed_literal.sol:6:5: error[SOL-PARSE-001]: expected ',' or ']' after a list element; found return\n"
@@ -151,7 +133,6 @@
     {
       "name": "empty_element",
       "program": "empty_element.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "list_rejected/empty_element.sol:5:18: error[SOL-PARSE-011]: expected an expression; found ,\n"
@@ -159,7 +140,6 @@
     {
       "name": "concat_different_types",
       "program": "concat_different_types.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "list_rejected/concat_different_types.sol:5:14: error[SOL-TYPE-002]: invalid operand types for binary operator\n"
@@ -167,7 +147,6 @@
     {
       "name": "append_an_element",
       "program": "append_an_element.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "list_rejected/append_an_element.sol:6:5: error[SOL-TYPE-002]: assignment value is not assignable to the mutable local's fixed type\n"
@@ -175,7 +154,6 @@
     {
       "name": "compare_different_types",
       "program": "compare_different_types.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "list_rejected/compare_different_types.sol:5:8: error[SOL-TYPE-002]: invalid operand types for binary operator\n"
@@ -183,7 +161,6 @@
     {
       "name": "ordering",
       "program": "ordering.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "list_rejected/ordering.sol:5:8: error[SOL-TYPE-002]: invalid operand types for binary operator\n"
@@ -191,30 +168,20 @@
     {
       "name": "wrong_type_argument_count",
       "program": "wrong_type_argument_count.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "list_rejected/wrong_type_argument_count.sol:5:13: error[SOL-TYPE-009]: generic type application has incorrect arity or constructor\n"
     },
     {
-      "name": "entry_takes_a_list",
-      "program": "entry_takes_a_list.sol",
-      "status": 1,
-      "stdout": "",
-      "stderr": "list_rejected/entry_takes_a_list.sol:3:1: error[SOL-ENTRY-003]: entrypoint must take owned root capabilities and return () or Int64, or take one or two owned Int64 values and return Int64\n"
-    },
-    {
       "name": "entry_returns_a_list",
       "program": "entry_returns_a_list.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
-      "stderr": "list_rejected/entry_returns_a_list.sol:3:1: error[SOL-ENTRY-003]: entrypoint must take owned root capabilities and return () or Int64, or take one or two owned Int64 values and return Int64\n"
+      "stderr": "list_rejected/entry_returns_a_list.sol:3:1: error[SOL-ENTRY-003]: entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply\n"
     },
     {
       "name": "list_pattern",
       "program": "list_pattern.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "list_rejected/list_pattern.sol:6:9: error[SOL-PARSE-016]: expected a match pattern; found [\n"
@@ -222,7 +189,6 @@
     {
       "name": "length_as_a_value",
       "program": "length_as_a_value.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "list_rejected/length_as_a_value.sol:5:16: error[SOL-TYPE-034]: this function of the standard prelude is not a value: it can only be called\n"
@@ -230,7 +196,6 @@
     {
       "name": "get_as_a_value",
       "program": "get_as_a_value.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "list_rejected/get_as_a_value.sol:5:18: error[SOL-TYPE-034]: this function of the standard prelude is not a value: it can only be called\n"
@@ -238,7 +203,6 @@
     {
       "name": "length_as_a_method",
       "program": "length_as_a_method.sol",
-      "i64": [1],
       "status": 1,
       "stdout": "",
       "stderr": "list_rejected/length_as_a_method.sol:6:15: error[SOL-TYPE-021]: no trait method candidate for receiver type\n"
