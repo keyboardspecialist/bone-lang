@@ -6,6 +6,12 @@ are scored against, and the scripts that prepare and score the 54 runs. The
 pilot has been run; the outcome is in [RESULTS.md](RESULTS.md) and the data in
 `results/`.
 
+The runs used the compiler at commit `af1f8fb`. `sol diff` has changed since:
+it now shows the changed lines of changed bodies, which the harness turns off
+with `--no-source` so that the delta it prepares is the one the subjects saw,
+and one summary line is worded differently. The recorded `delta.txt` files are
+kept as they were at the run.
+
 ## What is here
 
 | Path | What it is | Given to subjects? |

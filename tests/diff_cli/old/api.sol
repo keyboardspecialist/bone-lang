@@ -74,6 +74,21 @@ public function body_only(a: Int64) -> Int64 effects { pure } {
     return a + a
 }
 
+/// Sums a few steps.
+public function long_body(a: Int64) -> Int64 effects { pure } {
+    var total = a
+    total += 1
+    total += 2
+    total += 3
+    total += 4
+    total += 5
+    total += 6
+    total += 7
+    total += 8
+    total += 9
+    return total
+}
+
 /// Halves a value.
 public function documented(a: Int64) -> Int64 effects { pure } {
     return a / 2

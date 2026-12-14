@@ -30,7 +30,7 @@ static void sol_print_usage(FILE *stream) {
         "usage: sol check [--diagnostic-format=human|json] <file.sol|package-directory>\n"
         "       sol inspect <file.sol|package-directory>\n"
         "       sol contracts [--all] [--stats] [--targets] [--diagnostic-format=human|json] <file.sol|package-directory>\n"
-        "       sol diff <old-file.sol|old-package> <new-file.sol|new-package>\n"
+        "       sol diff [--no-source] <old-file.sol|old-package> <new-file.sol|new-package>\n"
         "       sol show <file.sol|package-directory> <target>\n"
         "       sol patch [--dry-run] <file.sol|package-directory> <patch-file|->\n"
         "       sol merge [--dry-run] <base> <ours> <theirs> -o <output-directory>\n"
@@ -1478,12 +1478,12 @@ static SolCompilationSession *sol_compile_checked(const char *path, const char *
     return NULL;
 }
 
-static int sol_diff_command(const char *old_path, const char *new_path) {
+static int sol_diff_command(const char *old_path, const char *new_path, bool show_source) {
     SolCompilationSession *old_session = sol_compile_checked(old_path, "old");
     SolCompilationSession *new_session = sol_compile_checked(new_path, "new");
     int result = 1;
     if (old_session != NULL && new_session != NULL) {
-        if (sol_compilation_contract_diff_render(stdout, old_session, new_session)) result = 0;
+        if (sol_compilation_contract_diff_render(stdout, old_session, new_session, show_source)) result = 0;
         else fputs("sol: cannot construct contract delta\n", stderr);
     }
     sol_compilation_free(old_session);
@@ -1860,15 +1860,25 @@ static int sol_main(int argc, char **argv) {
         return sol_merge_file(argv[2], argv[3], argv[4], argc == 6 ? argv[5] : NULL, stderr);
     }
 
-    if (strcmp(argv[1], "diff") == 0 || strcmp(argv[1], "show") == 0) {
-        bool diff = strcmp(argv[1], "diff") == 0;
-        if (argc != 4 || (argv[2][0] == '-' && argv[2][1] != '\0')
-            || (diff && argv[3][0] == '-')) {
-            fprintf(stderr, diff ? "sol: diff accepts exactly an old and a new source file or package directory\n"
-                : "sol: show accepts exactly one source file or package directory and one target\n");
+    if (strcmp(argv[1], "diff") == 0) {
+        bool show_source = argc < 3 || strcmp(argv[2], "--no-source") != 0;
+        int first = show_source ? 2 : 3;
+        if (argc != first + 2 || (argv[first][0] == '-' && argv[first][1] != '\0')
+            || argv[first + 1][0] == '-') {
+            fputs("sol: diff accepts an optional --no-source and exactly an old and a new "
+                "source file or package directory\n", stderr);
             return 2;
         }
-        return diff ? sol_diff_command(argv[2], argv[3]) : sol_show_command(argv[2], argv[3]);
+        return sol_diff_command(argv[first], argv[first + 1], show_source);
+    }
+
+    if (strcmp(argv[1], "show") == 0) {
+        if (argc != 4 || (argv[2][0] == '-' && argv[2][1] != '\0')) {
+            fputs("sol: show accepts exactly one source file or package directory and one "
+                "target\n", stderr);
+            return 2;
+        }
+        return sol_show_command(argv[2], argv[3]);
     }
 
     if (strcmp(argv[1], "inspect") == 0) {

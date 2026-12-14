@@ -386,6 +386,12 @@ identity: declarations added, removed or changed; signature, effect and
 capability changes; contracts strengthened, weakened or changed in a way the
 tool cannot classify. Anything it cannot decide is reported as unknown.
 
+The facet lines cover contracts. For what they do not cover, the report shows
+source: the changed lines of a declaration whose implementation, documentation
+or comments changed, compared line by line within that declaration, and the
+whole source of an added declaration. `--no-source` gives the facet lines and
+summary alone, which is what `sol patch` and `sol merge` print.
+
 ### C4. Stronger contracts over data — done
 
 Done with the data layer (step 7): the quantifiers `all`, `any`, `count` and
@@ -413,9 +419,10 @@ least one implementation (about 9% of a package's declarations per run).
 What the pilot says to do before measuring again:
 
 - `sol diff` reports "behavior: unknown" for every changed body, so no change
-  to a body can be reviewed from the delta. Show the old and new body of a
-  changed declaration in the delta, and compare the two versions on generated
-  inputs (C2).
+  to a body can be reviewed from the delta. Done since: the delta shows the
+  changed lines of a declaration whose implementation or documentation
+  changed, and the source of an added one. Still to do: compare the two
+  versions on generated inputs (C2).
 - Target and fingerprint lines are 38% of the `--targets` view. Leave them out
   of the default view and fetch them for the declarations a patch touches.
 - Show each file's `use` lines and the values of constants in the view; let

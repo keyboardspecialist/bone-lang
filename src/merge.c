@@ -1766,7 +1766,7 @@ int sol_merge_packages(
         }
     }
     sol_text_append_string(&report, "\n");
-    if (!sol_contract_diff_render(&report, &merge.sides[SOL_BASE].index, &merged_index)
+    if (!sol_contract_diff_render(&report, &merge.sides[SOL_BASE].index, &merged_index, false)
         || !sol_text_finish(&report)) {
         no_memory = true;
         if (!dry_run) fputs("sol: the merge was written, but its report is incomplete\n", errors);

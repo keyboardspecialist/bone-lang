@@ -569,12 +569,15 @@ typedef struct {
     size_t failure_compatible;
     size_t failure_breaking;
     size_t failure_unknown;
+    size_t implementation_changed;
     size_t implementation_only;
     size_t documentation;
     size_t tests_added;
     size_t tests_removed;
     size_t tests_changed;
     size_t entries;
+    /* Print the changed lines of declarations and the source of added ones. */
+    bool show_source;
     bool failed;
 } SolDiffReport;
 
@@ -740,6 +743,187 @@ static bool sol_diff_shape(SolText *out, const char *noun, const SolSurface *was
     return changed;
 }
 
+/* ---- Source lines ----------------------------------------------------------- */
+
+typedef struct {
+    const char *start;
+    size_t length;
+} SolDiffSourceLine;
+
+typedef struct {
+    char mark;
+    SolDiffSourceLine line;
+} SolDiffEdit;
+
+/* Unchanged lines kept on each side of a change. */
+#define SOL_DIFF_CONTEXT 3
+/* Above this many cell pairs the middle of a change is not aligned. */
+#define SOL_DIFF_ALIGN_LIMIT ((size_t)1 << 22)
+
+static SolDiffSourceLine *sol_diff_split_lines(const char *text, size_t length, size_t *count) {
+    size_t lines = 0;
+    for (size_t index = 0; index < length; ++index) lines += text[index] == '\n';
+    if (length != 0 && text[length - 1] != '\n') ++lines;
+    SolDiffSourceLine *list = calloc(lines == 0 ? 1 : lines, sizeof(*list));
+    if (list == NULL) return NULL;
+    size_t start = 0;
+    size_t next = 0;
+    for (size_t index = 0; index <= length && next < lines; ++index) {
+        if (index != length && text[index] != '\n') continue;
+        list[next++] = (SolDiffSourceLine){text + start, index - start};
+        start = index + 1;
+    }
+    *count = lines;
+    return list;
+}
+
+static bool sol_diff_same_line(SolDiffSourceLine left, SolDiffSourceLine right) {
+    return left.length == right.length && memcmp(left.start, right.start, left.length) == 0;
+}
+
+static void sol_diff_source_line(SolText *out, char mark, SolDiffSourceLine line) {
+    /* Four spaces, the mark and a space; no trailing spaces on an empty line. */
+    char prefix[] = "      ";
+    prefix[4] = mark;
+    size_t width = line.length != 0 ? 6 : mark != ' ' ? 5 : 0;
+    sol_text_append(out, prefix, width);
+    sol_text_append(out, line.start, line.length);
+    sol_text_append(out, "\n", 1);
+}
+
+/*
+ * Prints the lines of a changed declaration: removed lines marked '-', added
+ * lines '+', and up to SOL_DIFF_CONTEXT unchanged lines around each change,
+ * with longer unchanged runs replaced by their length. The alignment is a
+ * longest common subsequence of whole lines.
+ */
+static void sol_diff_source_changes(
+    SolDiffReport *report,
+    const SolIndexDeclaration *old_declaration,
+    const SolIndexDeclaration *new_declaration
+) {
+    SolText *out = report->out;
+    size_t old_count = 0;
+    size_t new_count = 0;
+    SolDiffSourceLine *was = sol_diff_split_lines(old_declaration->text,
+        old_declaration->text_length, &old_count);
+    SolDiffSourceLine *now = sol_diff_split_lines(new_declaration->text,
+        new_declaration->text_length, &new_count);
+    SolDiffEdit *edits = was == NULL || now == NULL || old_count > SIZE_MAX / 2 - new_count
+        ? NULL : calloc(old_count + new_count + 1, sizeof(*edits));
+    if (edits == NULL) {
+        free(was);
+        free(now);
+        report->failed = true;
+        return;
+    }
+    size_t head = 0;
+    while (head < old_count && head < new_count && sol_diff_same_line(was[head], now[head])) {
+        ++head;
+    }
+    size_t tail = 0;
+    while (tail < old_count - head && tail < new_count - head
+        && sol_diff_same_line(was[old_count - 1 - tail], now[new_count - 1 - tail])) ++tail;
+    size_t rows = old_count - head - tail;
+    size_t columns = new_count - head - tail;
+    size_t count = 0;
+    for (size_t index = 0; index < head; ++index) edits[count++] = (SolDiffEdit){' ', now[index]};
+
+    /* lengths[row * (columns + 1) + column]: the longest common subsequence
+       of the old lines from row and the new lines from column. */
+    uint32_t *lengths = NULL;
+    if (rows != 0 && columns != 0 && rows <= SOL_DIFF_ALIGN_LIMIT / columns) {
+        lengths = calloc((rows + 1) * (columns + 1), sizeof(*lengths));
+    }
+    if (lengths != NULL) {
+        for (size_t row = rows; row-- > 0;) {
+            for (size_t column = columns; column-- > 0;) {
+                uint32_t *cell = &lengths[row * (columns + 1) + column];
+                if (sol_diff_same_line(was[head + row], now[head + column])) {
+                    *cell = lengths[(row + 1) * (columns + 1) + column + 1] + 1;
+                } else {
+                    uint32_t down = lengths[(row + 1) * (columns + 1) + column];
+                    uint32_t right = lengths[row * (columns + 1) + column + 1];
+                    *cell = down > right ? down : right;
+                }
+            }
+        }
+        size_t row = 0;
+        size_t column = 0;
+        while (row < rows || column < columns) {
+            if (row < rows && column < columns
+                && sol_diff_same_line(was[head + row], now[head + column])) {
+                edits[count++] = (SolDiffEdit){' ', now[head + column]};
+                ++row;
+                ++column;
+            } else if (row < rows && (column == columns
+                || lengths[(row + 1) * (columns + 1) + column]
+                    >= lengths[row * (columns + 1) + column + 1])) {
+                edits[count++] = (SolDiffEdit){'-', was[head + row++]};
+            } else {
+                edits[count++] = (SolDiffEdit){'+', now[head + column++]};
+            }
+        }
+        free(lengths);
+    } else {
+        for (size_t row = 0; row < rows; ++row) {
+            edits[count++] = (SolDiffEdit){'-', was[head + row]};
+        }
+        for (size_t column = 0; column < columns; ++column) {
+            edits[count++] = (SolDiffEdit){'+', now[head + column]};
+        }
+    }
+    for (size_t index = 0; index < tail; ++index) {
+        edits[count++] = (SolDiffEdit){' ', now[new_count - tail + index]};
+    }
+
+    sol_text_append_string(out, "    source:\n");
+    size_t index = 0;
+    while (index < count) {
+        if (edits[index].mark != ' ') {
+            sol_diff_source_line(out, edits[index].mark, edits[index].line);
+            ++index;
+            continue;
+        }
+        size_t end = index;
+        while (end < count && edits[end].mark == ' ') ++end;
+        size_t leading = index == 0 ? 0 : SOL_DIFF_CONTEXT;
+        size_t trailing = end == count ? 0 : SOL_DIFF_CONTEXT;
+        size_t length = end - index;
+        if (length <= leading + trailing + 1) {
+            for (; index < end; ++index) sol_diff_source_line(out, ' ', edits[index].line);
+            continue;
+        }
+        for (size_t line = 0; line < leading; ++line) {
+            sol_diff_source_line(out, ' ', edits[index + line].line);
+        }
+        sol_text_appendf(out, "      (%zu unchanged lines)\n", length - leading - trailing);
+        for (size_t line = end - trailing; line < end; ++line) {
+            sol_diff_source_line(out, ' ', edits[line].line);
+        }
+        index = end;
+    }
+    free(edits);
+    free(was);
+    free(now);
+}
+
+/* Prints every line of an added declaration marked '+'. */
+static void sol_diff_source_added(SolDiffReport *report, const SolIndexDeclaration *declaration) {
+    size_t count = 0;
+    SolDiffSourceLine *lines = sol_diff_split_lines(declaration->text,
+        declaration->text_length, &count);
+    if (lines == NULL) {
+        report->failed = true;
+        return;
+    }
+    sol_text_append_string(report->out, "    source:\n");
+    for (size_t index = 0; index < count; ++index) {
+        sol_diff_source_line(report->out, '+', lines[index]);
+    }
+    free(lines);
+}
+
 static void sol_diff_changed(
     SolDiffReport *report,
     const SolIndexDeclaration *old_declaration,
@@ -891,21 +1075,32 @@ static void sol_diff_changed(
         ++report->documentation;
     }
     bool classified = shape_changed || contract_facets;
+    /* A difference the facet lines do not spell out. */
+    bool unexplained = docs_changed;
     if (!classified && strcmp(was->surface, now->surface) != 0) {
-        sol_diff_line(out, "declaration:", "changed (not classified; compare with sol show)");
+        sol_diff_line(out, "declaration:", "changed (not classified)");
         classified = true;
         shape_changed = true;
+        unexplained = true;
     }
     bool body_changed = strcmp(was->body, now->body) != 0;
     if (body_changed && is_test) {
         sol_diff_line(out, "test:", "changed");
     } else if (body_changed && classified) {
         sol_diff_line(out, "implementation:", "also changed");
+        ++report->implementation_changed;
     } else if (body_changed) {
         sol_diff_line(out, "implementation:", "changed (contract unchanged)");
+        ++report->implementation_changed;
         ++report->implementation_only;
     } else if (!classified && !docs_changed) {
         sol_diff_line(out, "comments:", "changed (no other difference)");
+        unexplained = true;
+    }
+    /* Source lines show what the facet lines do not spell out: a changed
+       body, changed documentation or comments, and an unclassified change. */
+    if (report->show_source && (body_changed || unexplained)) {
+        sol_diff_source_changes(report, old_declaration, new_declaration);
     }
     if (is_test) ++report->tests_changed;
     if (shape_changed && is_public && old_declaration->is_public == new_declaration->is_public) {
@@ -919,6 +1114,7 @@ static void sol_diff_pair(SolDiffReport *report, const SolDiffPair *pair) {
         bool added = pair->old_index == SOL_DIFF_NONE;
         const SolIndexDeclaration *declaration = sol_diff_pair_side(report, pair, added);
         sol_diff_entry_header(out, added ? "added" : "removed", declaration);
+        if (added && report->show_source) sol_diff_source_added(report, declaration);
         ++report->entries;
         if (declaration->kind == SOL_ITEM_TEST) {
             if (added) ++report->tests_added;
@@ -1007,13 +1203,16 @@ static void sol_diff_summary(SolDiffReport *report) {
             report->failure_compatible, report->failure_breaking,
             report->failure_unknown);
     }
-    if (report->implementation_only == 0) {
+    if (report->implementation_changed == 0) {
         sol_text_append_string(out, "  implementation:  unchanged\n");
     } else {
-        sol_text_appendf(out,
-            "  implementation:  %zu %s changed with no contract change\n",
-            report->implementation_only,
-            sol_diff_plural(report->implementation_only, "declaration", "declarations"));
+        sol_text_appendf(out, "  implementation:  changed in %zu %s",
+            report->implementation_changed,
+            sol_diff_plural(report->implementation_changed, "declaration", "declarations"));
+        if (report->implementation_only != 0) {
+            sol_text_appendf(out, " (%zu with no contract change)", report->implementation_only);
+        }
+        sol_text_append_string(out, "\n");
     }
     if (report->documentation == 0) {
         sol_text_append_string(out, "  documentation:   unchanged\n");
@@ -1033,7 +1232,8 @@ static void sol_diff_summary(SolDiffReport *report) {
 bool sol_contract_diff_render(
     SolText *out,
     const SolDeclarationIndex *old_index,
-    const SolDeclarationIndex *new_index
+    const SolDeclarationIndex *new_index,
+    bool show_source
 ) {
     if (out == NULL || old_index == NULL || new_index == NULL) return false;
     size_t capacity = old_index->declaration_count + new_index->declaration_count;
@@ -1073,6 +1273,7 @@ bool sol_contract_diff_render(
         .old_index = old_index,
         .new_index = new_index,
         .out = out,
+        .show_source = show_source,
     };
     if (count > 1) qsort(pairs, count, sizeof(*pairs), sol_diff_compare_pairs);
     for (size_t index = 0; index < count && !report.failed; ++index) {
@@ -1113,7 +1314,8 @@ bool sol_contract_diff_render_declaration(
 bool sol_compilation_contract_diff_render(
     FILE *stream,
     const SolCompilationSession *old_session,
-    const SolCompilationSession *new_session
+    const SolCompilationSession *new_session,
+    bool show_source
 ) {
     SolDeclarationIndex old_index;
     SolDeclarationIndex new_index;
@@ -1122,7 +1324,7 @@ bool sol_compilation_contract_diff_render(
     SolText out = {0};
     bool complete = sol_compilation_declaration_index(old_session, &old_index)
         && sol_compilation_declaration_index(new_session, &new_index)
-        && sol_contract_diff_render(&out, &old_index, &new_index)
+        && sol_contract_diff_render(&out, &old_index, &new_index, show_source)
         && sol_text_finish(&out);
     if (complete) (void)fwrite(out.text, 1, out.length, stream);
     sol_text_free(&out);

@@ -180,7 +180,9 @@ def diff_report(sol, before, after):
     try:
         copy_package(before, scratch / "before")
         copy_package(after, scratch / "after")
-        status, out, err = run([sol, "diff", "before", "after"], cwd=scratch)
+        # The pilot ran with a `sol diff` that printed no source lines; --no-source
+        # keeps the delta given to subjects as it was then.
+        status, out, err = run([sol, "diff", "--no-source", "before", "after"], cwd=scratch)
         if status != 0:
             raise RuntimeError("sol diff failed: " + err)
         return out

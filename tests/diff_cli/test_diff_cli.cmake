@@ -15,7 +15,7 @@ function(run_sol name)
 endfunction()
 
 function(expect_report name expected_file old new)
-    run_sol(report diff "${old}" "${new}")
+    run_sol(report diff ${ARGN} "${old}" "${new}")
     file(READ "${FIXTURE_DIR}/expected/${expected_file}" expected)
     if(NOT report_result EQUAL 0 OR NOT report_error STREQUAL "")
         message(FATAL_ERROR "${name}: exit ${report_result}\n${report_output}${report_error}")
@@ -23,7 +23,7 @@ function(expect_report name expected_file old new)
     if(NOT report_output STREQUAL expected)
         message(FATAL_ERROR "${name}: report differs from ${expected_file}:\n${report_output}")
     endif()
-    run_sol(repeat diff "${old}" "${new}")
+    run_sol(repeat diff ${ARGN} "${old}" "${new}")
     if(NOT repeat_output STREQUAL report_output)
         message(FATAL_ERROR "${name}: report is not deterministic")
     endif()
@@ -43,6 +43,12 @@ foreach(line
     "contract:            guarantees less / demands more \\(may break callers\\)"
     "contract:            changed \\(unknown\\)"
     "changed  function       diffs.api::body_only  \\(public\\)\n    implementation:      changed \\(contract unchanged\\)\n"
+    # The changed lines of a body, with unchanged lines around them and a long
+    # unchanged run replaced by its length; the whole source of an addition.
+    "    source:\n      /// Doubles a value.\n[^\n]*\n    -     return a \\+ a\n    \\+     return 2 \\* a\n      }\n"
+    "          total \\+= 3\n      \\(3 unchanged lines\\)\n          total \\+= 7\n"
+    "\nadded    function       diffs.api::added_function  \\(public\\)\n    source:\n    \\+ public function added_function"
+    "  implementation:  changed in 7 declarations \\(2 with no contract change\\)\n"
     "\nadded    function       diffs.api::added_function  \\(public\\)\n"
     "\nremoved  function       diffs.api::removed_function  \\(public\\)\n"
     "\nadded    test           diffs.api::\"added test\"\n"
@@ -61,6 +67,13 @@ string(FIND "${last_report}" "unchanged test" unchanged_test)
 string(FIND "${last_report}" "diffs.types::Same" unchanged_record)
 if(NOT unchanged_test EQUAL -1 OR NOT unchanged_record EQUAL -1)
     message(FATAL_ERROR "unchanged declarations are reported:\n${last_report}")
+endif()
+
+# Without source lines the report is the facet lines and the summary alone.
+expect_report(no_source full_no_source.txt "${old}" "${new}" --no-source)
+string(FIND "${last_report}" "source:" source_lines)
+if(NOT source_lines EQUAL -1)
+    message(FATAL_ERROR "--no-source prints source lines:\n${last_report}")
 endif()
 
 # Identical packages, and a package against itself.
@@ -92,7 +105,8 @@ endif()
 run_sol(one diff "${old}")
 run_sol(three diff "${old}" "${new}" "${new}")
 run_sol(option diff --bogus "${old}")
-foreach(case one three option)
+run_sol(late_option diff "${old}" --no-source "${new}")
+foreach(case one three option late_option)
     if(NOT ${case}_result EQUAL 2 OR NOT ${case}_output STREQUAL "")
         message(FATAL_ERROR "usage ${case} mismatch: ${${case}_result}\n${${case}_error}")
     endif()

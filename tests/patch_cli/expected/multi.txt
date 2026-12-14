@@ -21,7 +21,7 @@ summary
   authority:       unchanged
   contracts:       1 compatible, 0 may break callers, 0 unknown
   failure:         unchanged
-  implementation:  1 declaration changed with no contract change
+  implementation:  changed in 1 declaration (1 with no contract change)
   documentation:   unchanged
   tests:           1 added, 0 removed, 0 changed
   behavior:        unknown (not analyzed)

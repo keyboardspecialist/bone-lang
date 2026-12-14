@@ -14,7 +14,7 @@ summary
   authority:       unchanged
   contracts:       unchanged
   failure:         unchanged
-  implementation:  1 declaration changed with no contract change
+  implementation:  changed in 1 declaration (1 with no contract change)
   documentation:   unchanged
   tests:           unchanged
   behavior:        unknown (not analyzed)

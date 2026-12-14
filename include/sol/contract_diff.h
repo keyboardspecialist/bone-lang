@@ -14,19 +14,23 @@
  * (signature, effects, capability parameters, requires and ensures clauses,
  * type shape, attributes, visibility, implementation), followed by a summary.
  * Clauses are compared as sets of normalized texts and contract changes are
- * classified conservatively for callers. Returns false only when memory runs
- * out; out is then left unchanged apart from its failed flag.
+ * classified conservatively for callers. With show_source, an added
+ * declaration is followed by its source, and a changed one whose
+ * implementation, documentation or comments changed by its changed lines.
+ * Returns false only when memory runs out; out is then left unchanged apart
+ * from its failed flag.
  */
 bool sol_contract_diff_render(
     SolText *out,
     const SolDeclarationIndex *old_index,
-    const SolDeclarationIndex *new_index
+    const SolDeclarationIndex *new_index,
+    bool show_source
 );
 
 /*
  * Appends the facet lines `sol diff` prints under a "changed" entry for one
  * declaration of old_index compared with one of new_index, without the entry
- * header or the summary. Returns false only when memory runs out.
+ * header, the source lines or the summary. Returns false only when memory runs out.
  */
 bool sol_contract_diff_render_declaration(
     SolText *out,
@@ -40,7 +44,8 @@ bool sol_contract_diff_render_declaration(
 bool sol_compilation_contract_diff_render(
     FILE *stream,
     const SolCompilationSession *old_session,
-    const SolCompilationSession *new_session
+    const SolCompilationSession *new_session,
+    bool show_source
 );
 
 /*

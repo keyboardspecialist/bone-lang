@@ -1911,7 +1911,7 @@ Showing one declaration together with what it depends on is planned. Doc comment
 
 == `sol diff`
 
-`sol diff <old> <new>` compares two checked packages and reports, for each declaration matched by identity, whether it was added, removed or changed, with one line per facet that differs: signature, name, visibility, attributes, effects added and removed, capability parameters added and removed, `requires` and `ensures` clauses added and removed, type shape (fields, variants, representation, predicate), documentation, tests, and whether the implementation changed. Contract changes are classified for callers:
+`sol diff [--no-source] <old> <new>` compares two checked packages and reports, for each declaration matched by identity, whether it was added, removed or changed, with one line per facet that differs: signature, name, visibility, attributes, effects added and removed, capability parameters added and removed, `requires` and `ensures` clauses added and removed, type shape (fields, variants, representation, predicate), documentation, tests, and whether the implementation changed. Contract changes are classified for callers:
 
 #spec-table(
   (1.6fr, 1.6fr),
@@ -1925,7 +1925,25 @@ Showing one declaration together with what it depends on is planned. Doc comment
 
 Error types and `fails` lines added and removed, compared as text, are reported as a facet of their own, `failure:`: a change that only removes them is `fails less (compatible for callers)`, one that only adds them is `fails more (may break callers)`, and any other is `changed (unknown)`. Guards are tried in order, so two more changes are `changed (unknown)`: the guards both versions have are in a different order (reported as `fails order: guards reordered`), or a guard was removed from before a guard that stays, which now takes the cases the removed guard took.
 
-A summary ends the report: public API, effects, authority, contracts and failure (each as compatible, may break callers, unknown), implementation, documentation, tests, and `behavior: unknown (not analyzed)`. Anything the tool cannot decide is reported as unknown, never as compatible.
+The facet lines say everything about a change to a contract, and nothing about a change to a body. So a changed declaration whose implementation, documentation or comments changed is followed by a `source:` block with its changed lines: a removed line is marked `-`, an added line `+`, and up to three unchanged lines are kept on each side of a change, a longer unchanged run being replaced by its length. An added declaration is followed by its whole source, every line marked `+`. Lines are compared within one declaration, in its formatted text, so moving a declaration or changing its neighbors shows nothing. `--no-source` leaves the `source:` blocks out. @diff-source is the report for a change to one body.
+
+#listing([`sol diff` for a change to a body.], ```text
+changed  function       payroll.pay::overtime_minutes  (public)
+    implementation:      changed (contract unchanged)
+    source:
+      (3 unchanged lines)
+      requires { minutes >= 0 }
+      ensures { result >= 0 }
+      {
+    -     if minutes > threshold() {
+    +     if minutes >= threshold() {
+              return minutes - threshold()
+          }
+          return 0
+      }
+```) <diff-source>
+
+A summary ends the report: public API, effects, authority, contracts and failure (each as compatible, may break callers, unknown), implementation (how many declarations changed their implementation, and how many of those changed nothing else), documentation, tests, and `behavior: unknown (not analyzed)`. Anything the tool cannot decide is reported as unknown, never as compatible.
 
 == `sol show`
 
@@ -1955,7 +1973,7 @@ remove <target>
 base fp:<16 hex digits>
 ```
 
-Applying a patch verifies every base fingerprint, splices the operations into the files by declaration span, formats the changed files, and checks the whole patched package. Files are written only if everything succeeds; otherwise nothing is written. The report lists each operation with its old and new fingerprints, the files written, and the contract delta of the change in the format of `sol diff`. `--dry-run` reports without writing. A stale fingerprint, an unknown target or a patched package that does not check rejects the patch (exit status 1); a malformed patch exits with 2. Two patches that touch different declarations do not conflict; a real conflict shows up as a stale fingerprint or a failed check.
+Applying a patch verifies every base fingerprint, splices the operations into the files by declaration span, formats the changed files, and checks the whole patched package. Files are written only if everything succeeds; otherwise nothing is written. The report lists each operation with its old and new fingerprints, the files written, and the contract delta of the change in the format of `sol diff --no-source`. `--dry-run` reports without writing. A stale fingerprint, an unknown target or a patched package that does not check rejects the patch (exit status 1); a malformed patch exits with 2. Two patches that touch different declarations do not conflict; a real conflict shows up as a stale fingerprint or a failed check.
 
 == `sol merge` and `sol merge-file`
 

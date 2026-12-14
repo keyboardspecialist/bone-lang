@@ -127,7 +127,7 @@ The Wasm backend is optional and needs Binaryen and Wasmtime; see
 ./build/sol fmt --check tests/valid.sol          # canonical formatting
 ./build/sol contracts examples/expense_policy    # declarations without bodies
 ./build/sol contracts --targets examples/expense_policy  # with identities and fingerprints
-./build/sol diff old-package new-package         # contract delta between two versions
+./build/sol diff old-package new-package         # contract delta between two versions, with the changed lines of changed bodies
 ./build/sol show examples/expense_policy expense_policy.policy::decide  # one declaration
 ./build/sol patch --dry-run <package> change.patch      # apply a patch addressed to declarations
 ./build/sol merge <base> <ours> <theirs> -o merged      # three-way merge by declaration
