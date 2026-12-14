@@ -44,6 +44,8 @@ struct Frame {
     SolIrGenericParameterId type_parameter_offset;
     const SolIrDispatchEvidence *evidence;
     size_t evidence_count;
+    /* In a frame that checks contracts, the callable whose they are. */
+    SolIrCallableId contract_callable;
     const SolIrObligation *contract_obligation;
     const SolInterpreterValue *contract_result;
     const SolInterpreterValue *contract_self;

@@ -25,7 +25,7 @@ order of work.
 | Value semantics: copies, initialized `var` and place assignment, `borrow` and `inout` parameters, move-only capabilities and bound operations (no partial moves) | yes | yes |
 | Generics over data, traits, copyable function values | yes | yes (monomorphized) |
 | Capabilities, effect rows, capability wrappers | yes | yes |
-| Contracts: `requires`, `ensures`, `old`, `fails` guards (`error when condition`, checked on entry) and error patterns, refinement predicates, contracts on capability operations and implementation methods, checked at run time | yes | yes |
+| Contracts: `requires`, `ensures`, `old`, `fails` guards (`error when condition`, checked on entry) and error patterns, refinement predicates, contracts on capability operations, implementation methods and trait methods (binding every implementation), checked at run time | yes | yes |
 | `invariant` and `decreases` on `while` and `loop`, and `decreases` on recursive functions and methods, checked at run time | yes | yes |
 | Hosting: console output, `--config` values, program arguments bound to typed entry parameters | yes | yes (arguments parsed by the host, passed through the `sol:argument` import) |
 | Authored tests | `sol test` | `sol test --wasm` |

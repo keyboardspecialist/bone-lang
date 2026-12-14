@@ -864,8 +864,7 @@ static bool sol_resolver_validate(SolResolver *resolver) {
             || (int)clause->owner_kind < 0
             || clause->owner_kind > SOL_CONTRACT_OWNER_TRAIT_METHOD
             || (clause->owner_kind == SOL_CONTRACT_OWNER_TRAIT_METHOD
-                && (clause->owner >= syntax->trait_method_count
-                    || syntax->trait_methods[clause->owner].body == SOL_AST_NONE))
+                && clause->owner >= syntax->trait_method_count)
             || (clause->owner_kind == SOL_CONTRACT_OWNER_ITEM
                 && clause->owner >= syntax->item_count)
             || (clause->owner_kind == SOL_CONTRACT_OWNER_CAPABILITY_MEMBER
@@ -934,8 +933,7 @@ static bool sol_resolver_validate(SolResolver *resolver) {
             || (method->next != SOL_AST_NONE
                 && method->next >= syntax->trait_method_count)
             || (method->first_contract != SOL_AST_NONE
-                && (method->first_contract >= syntax->contract_clause_count
-                    || method->body == SOL_AST_NONE))
+                && method->first_contract >= syntax->contract_clause_count)
             || (method->body != SOL_AST_NONE)
                 != (syntax->items[method->owner_item].kind == SOL_ITEM_IMPLEMENTATION)) {
             sol_resolver_malformed(resolver);

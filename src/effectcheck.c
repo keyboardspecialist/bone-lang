@@ -3393,8 +3393,10 @@ static bool sol_effect_method_resolution_valid(
     SolType receiver = types->expressions[receiver_id];
     if (resolution->kind == SOL_METHOD_RESOLUTION_REQUIREMENT) {
         if (resolution->implementation != SOL_AST_NONE
-            || resolution->method != resolution->requirement
-            || receiver.kind != SOL_TYPE_PARAMETER
+            || resolution->method != resolution->requirement) return false;
+        /* `Self` in a trait's own clauses is bounded by that trait. */
+        if (receiver.kind == SOL_TYPE_SELF) return receiver.definition == resolution->trait;
+        if (receiver.kind != SOL_TYPE_PARAMETER
             || receiver.definition >= checker->hir->bound_resolution_count) return false;
         SolResolution bound = checker->hir->bound_resolutions[receiver.definition];
         return bound.kind == SOL_RESOLUTION_DEFINITION

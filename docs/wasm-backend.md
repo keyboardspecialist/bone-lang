@@ -381,6 +381,13 @@ contracts against a copy of the arguments taken on entry (refreshed for `inout`
 parameters after the body); the function keeps entry copies of its other
 parameters for its `ensures` clauses to the same effect.
 
+An implementation method checks its trait method's clauses before its own, in
+each of those steps (the IR lists a callable's obligations in that order). The
+trait's clauses read the trait method's parameter locals, which the method
+maps to the Wasm locals of its own parameters by position; a call on `Self` in
+such a clause carries evidence forwarded from no parameter, and resolves to
+the method of the same implementation.
+
 Function values and callbacks are called through the function table with
 `call_indirect`. Every table entry has the shape `(receiver, parameters...,
 call span) -> result`: for a function used as a value it is a small wrapper

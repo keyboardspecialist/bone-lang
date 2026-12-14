@@ -149,8 +149,10 @@ static bool sol_contract_method_resolution_valid(
     SolType receiver = types->expressions[receiver_id];
     if (resolution->kind == SOL_METHOD_RESOLUTION_REQUIREMENT) {
         if (resolution->implementation != SOL_AST_NONE
-            || resolution->method != resolution->requirement
-            || receiver.kind != SOL_TYPE_PARAMETER
+            || resolution->method != resolution->requirement) return false;
+        /* `Self` in a trait's own clauses is bounded by that trait. */
+        if (receiver.kind == SOL_TYPE_SELF) return receiver.definition == resolution->trait;
+        if (receiver.kind != SOL_TYPE_PARAMETER
             || receiver.definition >= lowerer->hir->bound_resolution_count) return false;
         SolResolution bound = lowerer->hir->bound_resolutions[receiver.definition];
         return bound.kind == SOL_RESOLUTION_DEFINITION
@@ -1530,9 +1532,11 @@ static SolType sol_contract_owner_result(
         return (SolType){.kind = SOL_TYPE_ERROR};
     }
     if (clause->owner_kind == SOL_CONTRACT_OWNER_TRAIT_METHOD) {
+        /* A trait's clauses keep `Self` abstract. */
         const SolTraitMethod *method = &lowerer->syntax->trait_methods[clause->owner];
         SolType declared = lowerer->types->declared_types[method->return_type_id];
         return declared.kind == SOL_TYPE_SELF
+            && lowerer->syntax->items[method->owner_item].kind == SOL_ITEM_IMPLEMENTATION
             ? lowerer->types->implementation_targets[method->owner_item] : declared;
     }
     const SolCapabilityMember *member

@@ -1199,15 +1199,65 @@ static void test_recursion_measures(void) {
         "test \"method measure\" 5.count() == 5\n", 1);
 }
 
-/* Implementation methods take the clauses a function takes; a trait's
-   method declarations take none yet. */
+/* Whether the session reported a diagnostic with this code whose message
+   contains the given text. */
+static bool has_message(const SolCompilationSession *session, const char *code,
+    const char *text) {
+    size_t count = sol_compilation_diagnostic_count(session);
+    for (size_t index = 0; index < count; ++index) {
+        SolCompilationDiagnosticView diagnostic;
+        if (sol_compilation_diagnostic_at(session, index, &diagnostic)
+            && strcmp(diagnostic.code, code) == 0
+            && strstr(diagnostic.message, text) != NULL) return true;
+    }
+    return false;
+}
+
+static void check_rejected_with(const char *source, const char *code, const char *text) {
+    check_rejected(source, code);
+    SolCompilationSession *session = sol_compilation_create();
+    CHECK(session != NULL);
+    (void)sol_compilation_compile_text(session, "rejected.sol", source);
+    CHECK(has_message(session, code, text));
+    sol_compilation_free(session);
+}
+
+/* Implementation methods take the clauses a function takes, except
+   `requires`; a trait method's declaration takes `requires`, `ensures` and
+   `fails`, which bind every implementation. */
 static void test_method_contracts(void) {
+    check_rejected_with(
+        "module methods\n"
+        "trait Priced {\n"
+        "    function price(self: Self) -> Int64 effects { pure } requires { self.ok() }\n"
+        "    function ok(self: Self) -> Bool effects { pure }\n"
+        "}\n"
+        "implementation Priced for Int64 {\n"
+        "    function price(self: Self) -> Int64 effects { pure } requires { self >= 0 } {\n"
+        "        return self\n"
+        "    }\n"
+        "    function ok(self: Self) -> Bool effects { pure } { return true }\n"
+        "}\n",
+        "SOL-PARSE-019", "an implementation method cannot declare requires");
+    /* A trait's clauses are typed against its own declaration. */
     check_rejected(
         "module methods\n"
         "trait Priced {\n"
-        "    function price(self: Self) -> Int64 effects { pure } ensures { result >= 0 }\n"
+        "    function price(self: Self) -> Int64 effects { pure } ensures { result }\n"
         "}\n",
-        "SOL-PARSE-019");
+        "SOL-CONTRACT-001");
+    check_rejected_with(
+        "module methods\n"
+        "trait Priced {\n"
+        "    function price(self: Self) -> Int64 effects { pure } ensures { self.cost() > 0 }\n"
+        "}\n",
+        "SOL-TYPE-021", "no trait method candidate");
+    check_rejected_with(
+        "module methods\n"
+        "trait Counter {\n"
+        "    function count(self: Self, n: Int64) -> Int64 effects { pure } decreases { n }\n"
+        "}\n",
+        "SOL-PARSE-019", "only a declaration with a body can declare decreases");
     check_rejected(
         "module methods\n"
         "trait Priced { function price(self: Self) -> Int64 effects { pure } }\n"
@@ -1219,14 +1269,17 @@ static void test_method_contracts(void) {
         "SOL-CONTRACT-001");
     check_tests_pass(
         "module methods\n"
-        "trait Priced { function price(self: Self) -> Int64 effects { pure } }\n"
-        "implementation Priced for Int64 {\n"
-        "    function price(self: Self) -> Int64 effects { pure }\n"
-        "    requires { self >= 0 }\n"
-        "    ensures { result == self * 2 }\n"
-        "    { return self * 2 }\n"
+        "trait Priced {\n"
+        "    function price(self: Self, count: Int64) -> Int64 effects { pure }\n"
+        "    requires { count >= 0 }\n"
+        "    ensures { result >= count }\n"
         "}\n"
-        "test \"priced\" 4.price() == 8\n", 1);
+        "implementation Priced for Int64 {\n"
+        "    function price(self: Self, n: Int64) -> Int64 effects { pure }\n"
+        "    ensures { result == self * n }\n"
+        "    { return self * n }\n"
+        "}\n"
+        "test \"priced\" 4.price(2) == 8\n", 1);
 }
 
 /* Text operators, the prelude's text functions, `.value`, and refined

@@ -147,6 +147,15 @@ typedef struct {
     SolIrLocalId capability_source;
     SolIrAuthorityKind result_authority_kind;
     SolIrLocalId result_authority;
+    /* For a method of an implementation, the trait method it implements;
+       SOL_IR_NONE otherwise. */
+    SolIrCallableId requirement;
+    /* The obligations a call to the callable checks, in the order they are
+       checked (indices into SolIr.obligation_ids): for an implementation
+       method its trait method's clauses first, then its own. A trait
+       method's clauses read the trait method's parameter locals, which are
+       bound to the implementation's parameters by position. */
+    SolIrSlice contracts;
     /* Nonzero when the callable is recursive: it lies on a cycle of calls
        (see sol_ir_check_recursion), and every callable on the same cycle
        has the same number. Zero otherwise. */
@@ -165,7 +174,9 @@ typedef struct {
     SolIrTypeId type;
     /* Invocation binding target; SOL_IR_NONE for immediate method evidence. */
     SolIrGenericParameterId binding;
-    /* Caller parameter used when forwarded; otherwise SOL_IR_NONE. */
+    /* Caller parameter used when forwarded; otherwise SOL_IR_NONE. Evidence
+       forwarded with no parameter is `Self` in a trait's own clauses: the
+       implementation whose obligation is being checked. */
     SolIrGenericParameterId parameter;
     bool forwarded;
 } SolIrDispatchEvidence;
@@ -545,6 +556,8 @@ typedef struct {
     size_t effect_parameter_count;
     SolIrObligation *obligations;
     size_t obligation_count;
+    SolObligationId *obligation_ids;
+    size_t obligation_id_count;
     SolIrSnapshot *snapshots;
     size_t snapshot_count;
     SolIrLoopObligation *loop_obligations;
@@ -622,5 +635,11 @@ bool sol_ir_check_recursion(SolIr *ir, SolDiagnostics *diagnostics);
 
 /* The `decreases` measure of a callable, or NULL when it has none. */
 const SolIrObligation *sol_ir_callable_measure(const SolIr *ir, SolIrCallableId callable);
+
+/* What `Self` dispatch selects in a trait method's clauses checked for the
+   implementation method `callable`: the method of the same implementation
+   that implements `requirement`. SOL_IR_NONE when there is none. */
+SolIrCallableId sol_ir_self_method(const SolIr *ir, SolIrCallableId callable,
+    SolIrCallableId requirement);
 
 #endif

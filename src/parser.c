@@ -3386,7 +3386,6 @@ static bool sol_parser_function(
     SolParser *parser,
     bool member,
     bool member_has_body,
-    bool member_contracts,
     SolEffectOwnerKind member_effect_owner,
     size_t effect_owner,
     SolSpan *name,
@@ -3619,17 +3618,19 @@ static bool sol_parser_function(
                 first_effect
             )) return false;
         } else {
-            if (member && !member_contracts) {
-                /* A trait's method declarations have no body; contracts on
-                   them, binding every implementation, are planned. */
+            if (clause == 2 && member && member_has_body
+                && member_effect_owner == SOL_EFFECT_OWNER_TRAIT_METHOD) {
+                /* A caller that sees only the trait cannot know about an
+                   extra requirement: the trait method's `requires` is the
+                   whole precondition of every implementation. */
                 sol_parser_error(
                     parser,
                     "SOL-PARSE-019",
                     clause_token,
-                    "a trait's method declarations cannot declare contracts yet; "
-                    "contracts on trait methods are planned"
+                    "an implementation method cannot declare requires; "
+                    "state the precondition on the trait method"
                 );
-                if (!sol_parser_balanced_block(parser, "expected a contract clause")) {
+                if (!sol_parser_balanced_block(parser, "expected a requires clause")) {
                     return false;
                 }
                 continue;
@@ -4053,7 +4054,6 @@ static bool sol_parser_capability(
             parser,
             true,
             derived,
-            true,
             SOL_EFFECT_OWNER_CAPABILITY_MEMBER,
             parser->tree->capability_member_count,
             &member_name,
@@ -4224,7 +4224,6 @@ static bool sol_parser_trait_like(
         bool parsed = sol_parser_function(
             parser,
             true,
-            implementation,
             implementation,
             SOL_EFFECT_OWNER_TRAIT_METHOD,
             method_id,
@@ -4524,7 +4523,6 @@ static void sol_parser_declaration(SolParser *parser) {
             parser,
             false,
             false,
-            true,
             SOL_EFFECT_OWNER_ITEM,
             parser->tree->item_count,
             &name,

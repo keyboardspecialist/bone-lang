@@ -120,6 +120,7 @@ void sol_ir_free(SolIr *ir) {
     free(ir->statement_ids);
     free(ir->arms);
     free(ir->arm_ids);
+    free(ir->obligation_ids);
     free(ir->patterns);
     free(ir->pattern_children);
     free(ir->operands);
@@ -1181,6 +1182,7 @@ static SolIrCallableId sol_ir_add_callable(
         ? SOL_ACCESS_SHARED : SOL_ACCESS_OWNED;
     entry->capability_source = SOL_IR_NONE;
     entry->result_authority = SOL_IR_NONE;
+    entry->requirement = SOL_IR_NONE;
     if (skip_first && parameters != SOL_AST_NONE) {
         entry->receiver = sol_ir_local_for_parameter(lowerer, parameters);
         entry->receiver_access = lowerer->syntax->parameters[parameters].access;
@@ -1457,6 +1459,21 @@ static bool sol_ir_lower_declarations(SolIrLowerer *lowerer) {
             lowerer->ir->callables[callable].result = result;
         }
     }
+    /* Each implementation method implements the trait method of its name. */
+    for (size_t index = 0; index < lowerer->syntax->trait_method_count; ++index) {
+        SolIrCallable *method = &lowerer->ir->callables[lowerer->method_callables[index]];
+        if (method->kind != SOL_IR_CALLABLE_TRAIT_IMPLEMENTATION) continue;
+        SolIrDefinitionId trait = lowerer->ir->definitions[method->owner].implementation_trait;
+        if (trait >= lowerer->ir->definition_count) continue;
+        SolIrSlice requirements = lowerer->ir->definitions[trait].members;
+        for (size_t member = 0; member < requirements.count; ++member) {
+            SolIrCallableId requirement
+                = lowerer->ir->members[requirements.offset + member].callable;
+            if (strcmp(lowerer->ir->callables[requirement].name, method->name) == 0) {
+                method->requirement = requirement;
+            }
+        }
+    }
     return !lowerer->failed;
 }
 
@@ -1500,6 +1517,25 @@ static SolIrSlice sol_ir_method_evidence(
         return slice;
     }
     SolType type = lowerer->types->expressions[receiver];
+    if (type.kind == SOL_TYPE_SELF) {
+        /* `Self` in a trait's own clauses: whichever implementation's
+           obligation is being checked. */
+        if (!sol_ir_append_evidence(lowerer, (SolIrDispatchEvidence){
+            .trait = method->trait,
+            .requirement = lowerer->method_callables[method->requirement],
+            .implementation = SOL_IR_NONE,
+            .method = SOL_IR_NONE,
+            .type = SOL_IR_NONE,
+            .binding = SOL_IR_NONE,
+            .parameter = SOL_IR_NONE,
+            .forwarded = true,
+        })) {
+            lowerer->failed = true;
+            return slice;
+        }
+        slice.count = 1;
+        return slice;
+    }
     if (type.kind != SOL_TYPE_PARAMETER
         || type.definition >= lowerer->syntax->type_parameter_count
         || lowerer->generic_parameters[type.definition] == SOL_IR_NONE
@@ -2692,6 +2728,53 @@ static bool sol_ir_lower_statements_arms(SolIrLowerer *lowerer) {
     return true;
 }
 
+/* The callable whose own clause an obligation is, or SOL_IR_NONE for a type's. */
+static SolIrCallableId sol_ir_obligation_callable(const SolIr *ir,
+    const SolIrObligation *obligation) {
+    if (obligation->owner_kind == SOL_CONTRACT_OWNER_CAPABILITY_MEMBER
+        || obligation->owner_kind == SOL_CONTRACT_OWNER_TRAIT_METHOD) return obligation->owner;
+    if (obligation->owner_kind == SOL_CONTRACT_OWNER_ITEM
+        && obligation->owner < ir->definition_count) {
+        return ir->definitions[obligation->owner].callable;
+    }
+    return SOL_IR_NONE;
+}
+
+/* Every callable's obligations in checking order: an implementation method's
+   trait method's clauses, then its own. */
+static bool sol_ir_list_contracts(SolIrLowerer *lowerer) {
+    SolIr *ir = lowerer->ir;
+    size_t capacity = 0;
+    for (size_t index = 0; index < ir->obligation_count; ++index) {
+        SolIrCallableId owner = sol_ir_obligation_callable(ir, &ir->obligations[index]);
+        if (owner == SOL_IR_NONE) continue;
+        ++capacity;
+        if (ir->callables[owner].kind != SOL_IR_CALLABLE_TRAIT_REQUIREMENT) continue;
+        for (size_t callable = 0; callable < ir->callable_count; ++callable) {
+            if (ir->callables[callable].requirement == owner) ++capacity;
+        }
+    }
+    if (capacity == 0) return true;
+    ir->obligation_ids = sol_ir_allocate(capacity, sizeof(*ir->obligation_ids), false);
+    if (ir->obligation_ids == NULL) return false;
+    for (size_t callable = 0; callable < ir->callable_count; ++callable) {
+        SolIrCallable *entry = &ir->callables[callable];
+        entry->contracts.offset = ir->obligation_id_count;
+        SolIrCallableId owners[2] = {entry->requirement, callable};
+        for (size_t pass = 0; pass < 2; ++pass) {
+            if (owners[pass] == SOL_IR_NONE) continue;
+            for (size_t index = 0; index < ir->obligation_count; ++index) {
+                if (sol_ir_obligation_callable(ir, &ir->obligations[index]) != owners[pass]) {
+                    continue;
+                }
+                ir->obligation_ids[ir->obligation_id_count++] = index;
+            }
+        }
+        entry->contracts.count = ir->obligation_id_count - entry->contracts.offset;
+    }
+    return true;
+}
+
 static bool sol_ir_lower_contracts(SolIrLowerer *lowerer) {
     size_t obligation_count = lowerer->contracts->obligation_count;
     size_t snapshot_count = lowerer->contracts->snapshot_count;
@@ -2807,7 +2890,7 @@ static bool sol_ir_lower_contracts(SolIrLowerer *lowerer) {
         };
         if (output->expression_type == SOL_IR_NONE) return false;
     }
-    return !lowerer->failed;
+    return !lowerer->failed && sol_ir_list_contracts(lowerer);
 }
 
 static bool sol_ir_lower_files(SolIrLowerer *lowerer) {
@@ -5542,9 +5625,10 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
                     || ir->generic_parameters[evidence->binding].trait_bound
                         != evidence->trait))
             || (evidence->forwarded
-                ? (evidence->parameter >= ir->generic_parameter_count
-                    || ir->generic_parameters[evidence->parameter].trait_bound
-                        != evidence->trait
+                ? ((evidence->parameter != SOL_IR_NONE
+                        && (evidence->parameter >= ir->generic_parameter_count
+                            || ir->generic_parameters[evidence->parameter].trait_bound
+                                != evidence->trait))
                     || evidence->implementation != SOL_IR_NONE
                     || evidence->method != SOL_IR_NONE || evidence->type != SOL_IR_NONE)
                 : (evidence->parameter != SOL_IR_NONE
@@ -6026,11 +6110,15 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
                 ];
                 SolIrTypeId receiver_type
                     = ir->expressions[expression->as.call.receiver].type;
+                SolIrTypeKind receiver_kind = entry->parameter == SOL_IR_NONE
+                    ? SOL_IR_TYPE_SELF : SOL_IR_TYPE_PARAMETER;
+                size_t receiver_definition = entry->parameter == SOL_IR_NONE
+                    ? entry->trait : entry->parameter;
                 if (entry->requirement != expression->as.call.callable
                     || (entry->forwarded
                         ? (receiver_type >= ir->type_count
-                            || ir->types[receiver_type].kind != SOL_IR_TYPE_PARAMETER
-                            || ir->types[receiver_type].definition != entry->parameter)
+                            || ir->types[receiver_type].kind != receiver_kind
+                            || ir->types[receiver_type].definition != receiver_definition)
                         : entry->type != receiver_type)) {
                     return sol_ir_error(diagnostics,
                         "IR method evidence does not match its invocation");
@@ -6828,9 +6916,10 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
                     || obligation->snapshots.count != 0))
             || (!type_owner && callable >= ir->callable_count)
             /* A callable without a body has contracts when a host or the
-               compiler supplies what it does. */
+               compiler supplies what it does, or when it is a trait's
+               method, whose clauses bind every implementation. */
             || (!type_owner && ir->callables[callable].body == SOL_IR_NONE
-                && obligation->owner_kind != SOL_CONTRACT_OWNER_CAPABILITY_MEMBER
+                && !callable_owner
                 && ir->definitions[ir->callables[callable].owner].intrinsic
                     == SOL_INTRINSIC_NONE)
             || (requires && (obligation->result_available
