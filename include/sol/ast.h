@@ -61,6 +61,9 @@ typedef enum {
     SOL_EXPR_COLLECTION,
     /* A `for` loop (the expression of a SOL_STATEMENT_FOR) or a quantifier. */
     SOL_EXPR_ITERATION,
+    /* `base with { field = value, ... }`: a copy of the record `base` with
+       the named fields replaced. */
+    SOL_EXPR_RECORD_UPDATE,
 } SolExprKind;
 
 /*
@@ -112,6 +115,10 @@ typedef struct {
             SolExprId type;
             SolArgumentId first_field;
         } record;
+        struct {
+            SolExprId base;
+            SolArgumentId first_field;
+        } record_update;
         struct {
             SolExprId condition;
             SolExprId then_branch;

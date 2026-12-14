@@ -2295,6 +2295,28 @@ static SolExprId sol_parser_postfix_expression(SolParser *parser) {
                 },
                 .as.record = {.type = expression, .first_field = fields.first},
             });
+        } else if (kind == SOL_TOKEN_WITH
+            && sol_parser_peek_kind(parser, 1) == SOL_TOKEN_LEFT_BRACE) {
+            /* `base with { field = value, ... }`: `with` is a keyword, so
+               the braces are the update's fields even where a record
+               literal is not allowed, as in an `if` condition. */
+            sol_parser_advance(parser);
+            SolToken open = sol_parser_advance(parser);
+            SolParsedArguments fields = sol_parser_record_fields(parser);
+            if (fields.closed && fields.first == SOL_AST_NONE) {
+                sol_diagnostics_add(parser->diagnostics, "SOL-PARSE-001",
+                    SOL_SEVERITY_ERROR, open.span, "a record update names at least one field");
+            }
+            expression = sol_parser_add_expression(parser, (SolExpr){
+                .kind = fields.closed && fields.first != SOL_AST_NONE
+                    ? SOL_EXPR_RECORD_UPDATE : SOL_EXPR_ERROR,
+                .span = {
+                    .start = parser->tree->expressions[expression].span.start,
+                    .end = fields.closing.span.end,
+                },
+                .as.record_update = {.base = expression, .first_field = fields.first},
+            });
+            if (!fields.closed) break;
         } else {
             break;
         }

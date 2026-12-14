@@ -1,0 +1,67 @@
+{
+  "program": "main.sol",
+  "runs": [
+    {
+      "name": "one_field",
+      "args": ["0", "5"],
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "several_fields",
+      "args": ["1", "5"],
+      "status": 0,
+      "stdout": "8 settled -5 (1, 2)\n",
+      "stderr": ""
+    },
+    {
+      "name": "nested",
+      "args": ["2", "9"],
+      "status": 0,
+      "stdout": "7 open 9 (9, 2)\n",
+      "stderr": ""
+    },
+    {
+      "name": "ensures_held",
+      "args": ["3", "5"],
+      "status": 0,
+      "stdout": "7 settled 0 (1, 2)\n",
+      "stderr": ""
+    },
+    {
+      "name": "ensures_broken",
+      "args": ["4", "5"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-ENSURE-VIOLATION] record_update/main.sol:35:11: ensures contract was not satisfied\n"
+    },
+    {
+      "name": "ensures_held_already_zero",
+      "args": ["4", "0"],
+      "status": 0,
+      "stdout": "7 settled 0 (1, 2)\n",
+      "stderr": ""
+    },
+    {
+      "name": "refinement_held",
+      "args": ["5", "9"],
+      "status": 0,
+      "stdout": "9\n",
+      "stderr": ""
+    },
+    {
+      "name": "refinement_violated",
+      "args": ["5", "-1"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-REFINEMENT-VIOLATION] record_update/main.sol:26:33: refined type predicate was not satisfied\n"
+    },
+    {
+      "name": "independent_values",
+      "args": ["6", "3"],
+      "status": 0,
+      "stdout": "ab a az 9127 3 same\n",
+      "stderr": ""
+    }
+  ]
+}

@@ -981,7 +981,7 @@ static bool sol_type_validate(SolTypeChecker *checker) {
     for (size_t index = 0; index < syntax->expression_count; ++index) {
         const SolExpr *expression = &syntax->expressions[index];
         bool valid = (int)expression->kind >= 0
-            && expression->kind <= SOL_EXPR_ITERATION
+            && expression->kind <= SOL_EXPR_RECORD_UPDATE
             && sol_type_span_valid(checker->source, expression->span);
         switch (expression->kind) {
             case SOL_EXPR_COLLECTION:
@@ -1022,6 +1022,11 @@ static bool sol_type_validate(SolTypeChecker *checker) {
                     && expression->as.record.type < syntax->expression_count
                     && (expression->as.record.first_field == SOL_AST_NONE
                         || expression->as.record.first_field < syntax->argument_count);
+                break;
+            case SOL_EXPR_RECORD_UPDATE:
+                valid = valid
+                    && expression->as.record_update.base < syntax->expression_count
+                    && expression->as.record_update.first_field < syntax->argument_count;
                 break;
             case SOL_EXPR_IF:
                 valid = valid
@@ -1798,13 +1803,16 @@ bool sol_type_resolution_metadata_valid(
             const SolExpr *candidate = &syntax->expressions[expression];
             SolArgumentId first = candidate->kind == SOL_EXPR_RECORD
                 ? candidate->as.record.first_field
+                : candidate->kind == SOL_EXPR_RECORD_UPDATE
+                ? candidate->as.record_update.first_field
                 : candidate->kind == SOL_EXPR_CALL
                     ? candidate->as.call.first_argument : SOL_AST_NONE;
             if (first == SOL_AST_NONE
                 || !sol_type_argument_chain_contains(syntax, first, argument)) continue;
             SolDefId owner = SOL_AST_NONE;
             SolVariantId receiving_variant = SOL_AST_NONE;
-            if (candidate->kind == SOL_EXPR_RECORD) {
+            if (candidate->kind == SOL_EXPR_RECORD
+                || candidate->kind == SOL_EXPR_RECORD_UPDATE) {
                 owner = sol_type_metadata_nominal_definition(
                     table, table->expressions[expression]
                 );
@@ -8006,6 +8014,88 @@ static SolType sol_type_record(SolTypeChecker *checker, const SolExpr *record) {
     return record_type;
 }
 
+/* `base with { field = value, ... }` has the type of `base`, which must be a
+   record of data; each named field must be one of its fields, named once,
+   and receive a value of that field's type. */
+static SolType sol_type_record_update(SolTypeChecker *checker, const SolExpr *update) {
+    SolType record_type = sol_type_expression(checker, update->as.record_update.base);
+    SolDefId definition = sol_type_nominal_definition(checker, record_type);
+    if (record_type.kind == SOL_TYPE_ERROR) {
+        sol_type_arguments(checker, update->as.record_update.first_field);
+        return record_type;
+    }
+    if (definition >= checker->types->definition_count
+        || checker->syntax->items[definition].kind != SOL_ITEM_RECORD
+        || sol_type_is_intrinsic(checker, definition)) {
+        sol_type_arguments(checker, update->as.record_update.first_field);
+        sol_type_error_named(checker, "SOL-TYPE-011",
+            checker->syntax->expressions[update->as.record_update.base].span,
+            "'with' updates a record, but this value has type ", record_type,
+            definition < checker->types->definition_count
+                    && checker->syntax->items[definition].kind == SOL_ITEM_TYPE
+                ? "; update its '.value' and construct the type again" : "");
+        return (SolType){.kind = SOL_TYPE_ERROR};
+    }
+    if (!sol_type_is_data(checker, record_type)) {
+        sol_type_arguments(checker, update->as.record_update.first_field);
+        sol_type_error_named(checker, "SOL-TYPE-011",
+            checker->syntax->expressions[update->as.record_update.base].span,
+            "'with' updates a record of data, but ", record_type,
+            " holds a capability or a function");
+        return (SolType){.kind = SOL_TYPE_ERROR};
+    }
+    bool valid = true;
+    size_t traversed = 0;
+    for (SolArgumentId argument_id = update->as.record_update.first_field;
+        argument_id != SOL_AST_NONE;
+        argument_id = checker->syntax->arguments[argument_id].next) {
+        if (argument_id >= checker->syntax->argument_count
+            || traversed++ >= checker->syntax->argument_count) {
+            sol_type_malformed(checker);
+            return (SolType){.kind = SOL_TYPE_ERROR};
+        }
+        const SolArgument *argument = &checker->syntax->arguments[argument_id];
+        SolFieldId field = SOL_AST_NONE;
+        size_t fields = 0;
+        for (SolFieldId current = checker->syntax->items[definition].first_field;
+            current != SOL_AST_NONE && current < checker->syntax->field_count
+                && fields++ < checker->syntax->field_count;
+            current = checker->syntax->fields[current].next) {
+            if (sol_type_name_equal(checker->source,
+                    checker->syntax->fields[current].name, argument->name)) {
+                field = current;
+                break;
+            }
+        }
+        bool repeated = false;
+        for (SolArgumentId earlier = update->as.record_update.first_field;
+            field != SOL_AST_NONE && earlier != argument_id;
+            earlier = checker->syntax->arguments[earlier].next) {
+            repeated = repeated
+                || checker->types->argument_field_resolutions[earlier] == field;
+        }
+        if (field == SOL_AST_NONE || repeated) {
+            sol_type_expression(checker, argument->value);
+            sol_type_error(checker, "SOL-TYPE-013", argument->name,
+                field == SOL_AST_NONE ? "record update names an unknown field"
+                    : "record update names a field more than once");
+            valid = false;
+            continue;
+        }
+        checker->types->argument_field_resolutions[argument_id] = field;
+        SolType expected = sol_type_member_template(checker, record_type,
+            sol_type_from_id(checker, checker->syntax->fields[field].type));
+        SolType actual = sol_type_expression_expected(checker, argument->value, expected);
+        if (!sol_type_assignable(checker, expected, actual, argument->value)) {
+            sol_type_error(checker, "SOL-TYPE-013",
+                checker->syntax->expressions[argument->value].span,
+                "record field value has the wrong type");
+            valid = false;
+        }
+    }
+    return valid ? record_type : (SolType){.kind = SOL_TYPE_ERROR};
+}
+
 /* A pattern binding carries no authority provenance, so it may not hold a
    function or capability. A type parameter (or Self) stands for data. */
 static bool sol_type_pattern_binding_safe(SolTypeChecker *checker, SolType type) {
@@ -10048,6 +10138,9 @@ static SolType sol_type_expression_contextual(
             break;
         case SOL_EXPR_RECORD:
             type = sol_type_record(checker, expression);
+            break;
+        case SOL_EXPR_RECORD_UPDATE:
+            type = sol_type_record_update(checker, expression);
             break;
         case SOL_EXPR_IF: {
             SolType condition = sol_type_expression(checker, expression->as.if_expr.condition);

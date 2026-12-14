@@ -597,7 +597,7 @@ static bool sol_structure_expression(
     }
     validator->expressions[expression_id] = 1;
     const SolExpr *expression = &validator->tree->expressions[expression_id];
-    if ((int)expression->kind < 0 || expression->kind > SOL_EXPR_ITERATION) {
+    if ((int)expression->kind < 0 || expression->kind > SOL_EXPR_RECORD_UPDATE) {
         return false;
     }
     bool valid = sol_structure_span_valid(validator, expression->span);
@@ -726,6 +726,24 @@ static bool sol_structure_expression(
                     depth + 1,
                     true,
                     0,
+                    SIZE_MAX
+                );
+            break;
+        case SOL_EXPR_RECORD_UPDATE:
+            valid = valid
+                && sol_structure_expression(
+                    validator,
+                    expression->as.record_update.base,
+                    context,
+                    depth + 1
+                )
+                && sol_structure_arguments(
+                    validator,
+                    expression->as.record_update.first_field,
+                    context,
+                    depth + 1,
+                    true,
+                    1,
                     SIZE_MAX
                 );
             break;

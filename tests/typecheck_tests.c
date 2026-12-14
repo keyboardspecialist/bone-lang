@@ -842,6 +842,74 @@ static void test_invalid_record_fields(void) {
     free_compilation(&compilation);
 }
 
+/* The code of the diagnostic that points at exactly `text`, or NULL. */
+static const char *diagnostic_code_at(const TestCompilation *compilation, const char *text) {
+    for (size_t index = 0; index < compilation->diagnostics.count; ++index) {
+        if (span_text_equal(&compilation->source,
+                compilation->diagnostics.items[index].span, text)) {
+            return compilation->diagnostics.items[index].code;
+        }
+    }
+    return NULL;
+}
+
+static bool diagnostic_at(const TestCompilation *compilation, const char *code,
+    const char *text) {
+    const char *found = diagnostic_code_at(compilation, text);
+    return found != NULL && strcmp(found, code) == 0;
+}
+
+static void test_record_update(void) {
+    static const char text[] =
+        "module record_update\n"
+        "record Pair { left: Int64, ready: Bool, }\n"
+        "record Box<T> { item: T, count: Int64, }\n"
+        "type Ordered = refined Pair where self.left >= 0\n"
+        "function one(pair: Pair) -> Pair { return pair with { left = 2 } }\n"
+        "function generic(box: Box<Text>) -> Box<Text> { return box with { item = \"a\" } }\n"
+        "function compared(pair: Pair) -> Bool { return pair with { ready = true } == pair }\n"
+        "function inner(ordered: Ordered) -> Ordered {\n"
+        "    return Ordered(ordered.value with { left = 1 })\n"
+        "}\n";
+    TestCompilation compilation;
+    CHECK(compile_source(&compilation, text));
+    CHECK(!sol_diagnostics_has_errors(&compilation.diagnostics));
+    free_compilation(&compilation);
+}
+
+static void test_invalid_record_update(void) {
+    static const char text[] =
+        "module invalid_record_update\n"
+        "record Pair { left: Int64, ready: Bool, }\n"
+        "capability Clock {}\n"
+        "record Holder { clock: capability Clock, count: Int64, }\n"
+        "type Ordered = refined Pair where self.left >= 0\n"
+        "function unknown(pair: Pair) -> Pair { return pair with { extra = 1 } }\n"
+        "function repeated(pair: Pair) -> Pair { return pair with { left = 1, left = 2 } }\n"
+        "function wrong(pair: Pair) -> Pair { return pair with { left = true } }\n"
+        "function number(value: Int64) -> Int64 { return value with { left = 1 } }\n"
+        "function constrained(ordered: Ordered) -> Ordered { return ordered with { left = 1 } }\n"
+        "function holder(held: Holder) -> Holder { return held with { count = 1 } }\n";
+    TestCompilation compilation;
+    CHECK(compile_source(&compilation, text));
+    CHECK(diagnostic_at(&compilation, "SOL-TYPE-013", "extra"));
+    CHECK(diagnostic_at(&compilation, "SOL-TYPE-013", "left"));
+    CHECK(diagnostic_count(&compilation, "SOL-TYPE-013") == 3);
+    CHECK(diagnostic_at(&compilation, "SOL-TYPE-013", "true"));
+    CHECK(diagnostic_at(&compilation, "SOL-TYPE-011", "value"));
+    CHECK(diagnostic_at(&compilation, "SOL-TYPE-011", "ordered"));
+    CHECK(diagnostic_at(&compilation, "SOL-TYPE-011", "held"));
+    free_compilation(&compilation);
+
+    static const char empty[] =
+        "module empty_record_update\n"
+        "record Pair { left: Int64, ready: Bool, }\n"
+        "function empty(pair: Pair) -> Pair { return pair with {} }\n";
+    CHECK(compile_source(&compilation, empty));
+    CHECK(diagnostic_at(&compilation, "SOL-PARSE-001", "{"));
+    free_compilation(&compilation);
+}
+
 static void test_invalid_record_declaration(void) {
     static const char text[] =
         "module invalid_record_declaration\n"
@@ -3379,6 +3447,8 @@ int main(void) {
     test_invalid_user_generics();
     test_record_fields();
     test_invalid_record_fields();
+    test_record_update();
+    test_invalid_record_update();
     test_invalid_record_declaration();
     test_enum_constructors_and_match();
     test_invalid_match();

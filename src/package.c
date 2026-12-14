@@ -472,6 +472,14 @@ static void sol_package_relocate_expressions(
                     expression->as.record.first_field, offsets.arguments
                 );
                 break;
+            case SOL_EXPR_RECORD_UPDATE:
+                expression->as.record_update.base = sol_relocate_id(
+                    expression->as.record_update.base, offsets.expressions
+                );
+                expression->as.record_update.first_field = sol_relocate_id(
+                    expression->as.record_update.first_field, offsets.arguments
+                );
+                break;
             case SOL_EXPR_IF:
                 expression->as.if_expr.condition = sol_relocate_id(
                     expression->as.if_expr.condition, offsets.expressions

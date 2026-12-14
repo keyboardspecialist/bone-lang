@@ -105,6 +105,9 @@ static void walk(const SolIr *ir, SolIrExpressionId id, Visit visit, void *conte
             walk(ir, expression->as.operation.receiver, visit, context, depth);
             break;
         case SOL_IR_EXPR_RECORD:
+            if (expression->as.record.base != SOL_IR_NONE) {
+                walk(ir, expression->as.record.base, visit, context, depth);
+            }
             walk_operands(ir, expression->as.record.fields, visit, context, depth);
             break;
         case SOL_IR_EXPR_TUPLE:

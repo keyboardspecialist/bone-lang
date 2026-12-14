@@ -772,6 +772,9 @@ static bool analyze_expression_inner(Ownership *analysis, SolIrExpressionId id,
             return valid;
         }
         case SOL_IR_EXPR_RECORD:
+            if (expression->as.record.base != SOL_IR_NONE
+                && !analyze_expression(analysis, expression->as.record.base,
+                    moved, SOL_ACCESS_OWNED, reachable)) return false;
             for (size_t index = 0; *reachable
                 && index < expression->as.record.fields.count; ++index) {
                 if (!analyze_expression(analysis, analysis->ir->operands[

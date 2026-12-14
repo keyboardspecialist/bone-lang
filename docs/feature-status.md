@@ -13,6 +13,7 @@ order of work.
 | Feature | Interpreter | Wasm backend |
 | --- | --- | --- |
 | Values: `Int64`, `Bool`, `Text`, `()`, records, tuples, enums, distinct and refined types | yes | yes |
+| Record update `base with { field = value }` | yes | yes |
 | Text operations: `+`, `+=`, ordering by code point, `length`, `to_text`, `to_int` ([data-layer.md](data-layer.md)) | yes | yes |
 | `List<T>`: literals, `+`, `+=`, indexing as a place, `length`, `get`, value equality | yes | yes (in-place update, [wasm-backend.md](wasm-backend.md)) |
 | `Map<K, V>`: literals, insertion order, `m[k]` as a place, `get`, `remove`, `keys`, `length`, order-independent equality; linear lookup | yes | yes |

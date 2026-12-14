@@ -329,7 +329,14 @@ typedef struct {
             SolIrEffectParameterId effect_parameter;
             SolIrSlice evidence;
         } call;
-        struct { SolIrDefinitionId definition; SolIrSlice fields; } record;
+        /* A record built from its fields in declaration order. With a
+           `base`, a record update (`base with { ... }`): `base` is evaluated
+           first, then `fields`, which name only the fields that change. */
+        struct {
+            SolIrDefinitionId definition;
+            SolIrSlice fields;
+            SolIrExpressionId base;
+        } record;
         struct { SolIrSlice operands; } tuple;
         /* The elements of a list in order, or the keys and values of a map
            alternating, a key before its value. A later entry with a key equal
