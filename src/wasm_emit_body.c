@@ -192,6 +192,55 @@ static bool comparison_op(SolTokenKind operator_kind, BinaryenOp *op) {
 
 /* Places */
 
+static bool is_list(SolWasmFunction *function, SolIrTypeId type, SolSpan span) {
+    SolWasmTypeId id = concrete(function, type, span);
+    return sol_wasm_type_is_list(function->emitter, id);
+}
+
+static bool holds_collection(SolWasmFunction *function, SolIrTypeId type, SolSpan span) {
+    SolWasmTypeId id = concrete(function, type, span);
+    return sol_wasm_type_holds_collection(function->emitter, id);
+}
+
+static SolWasmExpr data_call(SolWasmFunction *function, SolWasmRuntime routine,
+    SolWasmExpr *operands, size_t count) {
+    return sol_wasm_data_call(function->emitter, routine, operands, count);
+}
+
+/*
+ * In-place update. Lists and maps are the only heap objects ever written in
+ * place, and only through the one `var` or `inout` local that owns them: the
+ * local has a token, a number no other local has, and writes an object in
+ * place only when the object's owner field is that token, and otherwise a
+ * copy it then owns. Whenever a value that can hold a list or map is read
+ * out of the local to be kept somewhere else, the local takes a new token,
+ * which freezes everything it owned: both holders see the objects they had,
+ * and the next write through the local copies. See docs/wasm-backend.md.
+ */
+
+/* The Wasm local holding the token of a Sol local that can write a list or
+   map in place, or SOL_WASM_NO_LOCAL for every other local. */
+static BinaryenIndex token_slot(SolWasmFunction *function, SolIrLocalId local) {
+    const SolIrLocal *entry = &function->emitter->ir->locals[local];
+    if (function->token_slots[local] != SOL_WASM_NO_LOCAL) {
+        return function->token_slots[local];
+    }
+    bool writable = (entry->kind == SOL_IR_LOCAL_BINDING && entry->mutable)
+        || (entry->kind == SOL_IR_LOCAL_PARAMETER && entry->access == SOL_ACCESS_EXCLUSIVE);
+    if (!writable || !holds_collection(function, entry->type, (SolSpan){0, 0})) {
+        return SOL_WASM_NO_LOCAL;
+    }
+    function->token_slots[local] = new_local(function);
+    return function->token_slots[local];
+}
+
+/* Gives a local that has a token a new one: nothing is its to write yet. */
+static SolWasmExpr renew_token(SolWasmFunction *function, SolIrLocalId local) {
+    BinaryenIndex token = token_slot(function, local);
+    return token == SOL_WASM_NO_LOCAL ? BinaryenNop(module_of(function))
+        : set(function, token, sol_wasm_fresh_token(function->emitter));
+}
+
 /* The slot a field or tuple projection selects in its base object, or SIZE_MAX. */
 static size_t projection_slot(SolWasmFunction *function, const SolIrProjection *projection) {
     const SolIr *ir = function->emitter->ir;
@@ -204,88 +253,558 @@ static size_t projection_slot(SolWasmFunction *function, const SolIrProjection *
     return SIZE_MAX;
 }
 
-/* Reads a place: the root value, then one load per projection. */
-static SolWasmExpr read_place(SolWasmFunction *function, const SolIrPlace *place) {
+static const SolIrProjection *place_projection(const SolWasmFunction *function,
+    const SolIrPlace *place, size_t index) {
+    return &function->emitter->ir->projections[place->projections.offset + index];
+}
+
+/* The type of what projection `index` of a place reads from. */
+static SolIrTypeId projection_base_type(SolWasmFunction *function, const SolIrPlace *place,
+    size_t index) {
     const SolIr *ir = function->emitter->ir;
-    SolWasmExpr value = place->root_kind == SOL_IR_PLACE_ROOT_LOCAL
-        ? get(function, local_slot(function, place->local))
-        : lower_expression(function, place->temporary);
+    if (index != 0) return place_projection(function, place, index - 1)->type;
+    return place->root_kind == SOL_IR_PLACE_ROOT_LOCAL ? ir->locals[place->local].type
+        : ir->expressions[place->temporary].type;
+}
+
+static bool place_indexed(const SolWasmFunction *function, const SolIrPlace *place) {
     for (size_t index = 0; index < place->projections.count; ++index) {
-        const SolIrProjection *projection
-            = &ir->projections[place->projections.offset + index];
-        /* A distinct or refined value is its underlying value. */
-        if (projection->kind == SOL_IR_PROJECTION_VALUE) continue;
-        size_t slot = projection_slot(function, projection);
-        if (slot != SIZE_MAX) value = load(function, value, slot);
+        if (place_projection(function, place, index)->kind == SOL_IR_PROJECTION_INDEX) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/*
+ * Evaluates the index expressions of a place, in written order, into locals:
+ * `keys[i]` for projection i, or SOL_WASM_NO_LOCAL when it is not an index.
+ * The caller frees the array.
+ */
+static BinaryenIndex *lower_place_keys(SolWasmFunction *function, const SolIrPlace *place,
+    SolWasmExprList *list) {
+    BinaryenIndex *keys = malloc((place->projections.count + 1) * sizeof(*keys));
+    if (keys == NULL) {
+        (void)sol_wasm_internal_error(function->emitter, "out of memory");
+        return NULL;
+    }
+    for (size_t index = 0; index < place->projections.count; ++index) {
+        const SolIrProjection *projection = place_projection(function, place, index);
+        keys[index] = SOL_WASM_NO_LOCAL;
+        if (projection->kind != SOL_IR_PROJECTION_INDEX) continue;
+        keys[index] = new_local(function);
+        push(function, list, set(function, keys[index],
+            lower_expression(function, projection->index)));
+    }
+    return keys;
+}
+
+/* The address of the element a list index selects, after its bounds check. */
+static SolWasmExpr list_slot(SolWasmFunction *function, SolWasmExpr list,
+    SolWasmExpr index, SolSpan span) {
+    SolWasmExpr operands[4] = {
+        list, index, constant(function, (int64_t)span.start),
+        constant(function, (int64_t)span.end),
+    };
+    return data_call(function, SOL_WASM_RUNTIME_LIST_SLOT, operands, 4);
+}
+
+/* What one projection reads from `base`; `key` holds an index's value. */
+static SolWasmExpr read_projection(SolWasmFunction *function, const SolIrPlace *place,
+    size_t index, SolWasmExpr base, BinaryenIndex key) {
+    const SolIrProjection *projection = place_projection(function, place, index);
+    /* A distinct or refined value is its underlying value. */
+    if (projection->kind == SOL_IR_PROJECTION_VALUE) return base;
+    if (projection->kind == SOL_IR_PROJECTION_INDEX) {
+        if (!is_list(function, projection_base_type(function, place, index),
+                projection->span)) {
+            return unsupported(function, projection->span, "indexing a map");
+        }
+        return load(function,
+            list_slot(function, base, get(function, key), projection->span), 0);
+    }
+    size_t slot = projection_slot(function, projection);
+    return slot == SIZE_MAX ? base : load(function, base, slot);
+}
+
+/* Reads a place: the root value, then one step per projection. The indexes
+   of a place that has any are evaluated first, after a temporary root. */
+static SolWasmExpr read_place(SolWasmFunction *function, const SolIrPlace *place) {
+    SolWasmExprList list = {0};
+    SolWasmExpr value;
+    BinaryenIndex *keys = NULL;
+    if (place->root_kind != SOL_IR_PLACE_ROOT_LOCAL && place_indexed(function, place)) {
+        BinaryenIndex root = new_local(function);
+        push(function, &list, set(function, root,
+            lower_expression(function, place->temporary)));
+        keys = lower_place_keys(function, place, &list);
+        value = get(function, root);
+    } else if (place->root_kind != SOL_IR_PLACE_ROOT_LOCAL) {
+        value = lower_expression(function, place->temporary);
+    } else {
+        if (place_indexed(function, place)) keys = lower_place_keys(function, place, &list);
+        value = get(function, local_slot(function, place->local));
+    }
+    for (size_t index = 0; index < place->projections.count; ++index) {
+        value = read_projection(function, place, index, value,
+            keys == NULL ? SOL_WASM_NO_LOCAL : keys[index]);
+    }
+    free(keys);
+    if (list.count == 0) return value;
+    push(function, &list, value);
+    return sequence(function, &list, I64);
+}
+
+/* As read_place for a local place whose indexes are already in `keys`. */
+static SolWasmExpr read_place_keyed(SolWasmFunction *function, const SolIrPlace *place,
+    const BinaryenIndex *keys) {
+    SolWasmExpr value = get(function, local_slot(function, place->local));
+    for (size_t index = 0; index < place->projections.count; ++index) {
+        value = read_projection(function, place, index, value, keys[index]);
     }
     return value;
 }
 
-/* How many slots the object a projection reads from has. */
+/* How many slots the record or tuple a projection reads from has. */
 static size_t projection_base_slots(SolWasmFunction *function, const SolIrPlace *place,
     size_t index) {
     const SolIr *ir = function->emitter->ir;
-    const SolIrProjection *projection = &ir->projections[place->projections.offset + index];
+    const SolIrProjection *projection = place_projection(function, place, index);
     if (projection->kind == SOL_IR_PROJECTION_FIELD) {
         return ir->definitions[ir->fields[projection->field].owner].fields.count;
     }
-    SolIrTypeId base = index == 0 ? ir->locals[place->local].type
-        : ir->projections[place->projections.offset + index - 1].type;
-    return ir->types[base].argument_count;
+    return ir->types[projection_base_type(function, place, index)].argument_count;
 }
 
 /*
- * Assigns to a local place. Heap objects are immutable, so writing through
- * projections copies each object on the path with one slot replaced and stores
- * the new root in the local; other holders of the old objects are unaffected.
+ * A write to a local place, in two halves. `walk_down` goes from the local to
+ * the slot: each list on the way becomes one the local owns (a copy when it
+ * was not), which is then indexed with its bounds check. `walk_store` puts the
+ * new value in the slot and goes back up: an owned list is written in place,
+ * and a record or tuple, which is immutable, is replaced by a copy with one
+ * slot changed, unless what it holds there is the object it already held.
  */
-static SolWasmExpr assign_place(SolWasmFunction *function, const SolIrPlace *place,
-    SolWasmExpr value, SolSpan span) {
-    const SolIr *ir = function->emitter->ir;
-    BinaryenModuleRef module = module_of(function);
-    if (place->root_kind != SOL_IR_PLACE_ROOT_LOCAL) {
-        return unsupported(function, span, "assignment to a temporary place");
-    }
-    BinaryenIndex root = local_slot(function, place->local);
-    size_t depth = place->projections.count;
-    if (depth == 0) return set(function, root, value);
+typedef struct {
+    const SolIrPlace *place;
+    BinaryenIndex root;
+    /* What each projection reads from; for a list index, the owned list. */
+    BinaryenIndex *bases;
+    /* What each projection selected when the walk went down. */
+    BinaryenIndex *parts;
+    /* The address of the element a list index selects. */
+    BinaryenIndex *addresses;
+    /* What the place holds when the walk reaches it. */
+    BinaryenIndex current;
+} PlaceWalk;
 
-    SolWasmExprList list = {0};
-    /* The new value is computed before the path is walked. */
+static bool walk_down(SolWasmFunction *function, PlaceWalk *walk, const SolIrPlace *place,
+    const BinaryenIndex *keys, SolWasmExprList *list) {
+    size_t depth = place->projections.count;
+    walk->place = place;
+    walk->root = local_slot(function, place->local);
+    walk->bases = malloc((depth + 1) * sizeof(*walk->bases));
+    walk->parts = malloc((depth + 1) * sizeof(*walk->parts));
+    walk->addresses = malloc((depth + 1) * sizeof(*walk->addresses));
+    if (walk->bases == NULL || walk->parts == NULL || walk->addresses == NULL) {
+        free(walk->bases);
+        free(walk->parts);
+        free(walk->addresses);
+        (void)sol_wasm_internal_error(function->emitter, "out of memory");
+        return false;
+    }
+    BinaryenIndex token = token_slot(function, place->local);
+    BinaryenIndex value = walk->root;
+    for (size_t index = 0; index < depth; ++index) {
+        const SolIrProjection *projection = place_projection(function, place, index);
+        walk->bases[index] = value;
+        walk->parts[index] = value;
+        walk->addresses[index] = SOL_WASM_NO_LOCAL;
+        SolWasmExpr part;
+        if (projection->kind == SOL_IR_PROJECTION_VALUE) continue;
+        if (projection->kind == SOL_IR_PROJECTION_INDEX) {
+            if (token == SOL_WASM_NO_LOCAL || keys == NULL
+                || !is_list(function, projection_base_type(function, place, index),
+                    projection->span)) {
+                push(function, list, unsupported(function, projection->span,
+                    "assigning through this index"));
+                continue;
+            }
+            SolWasmExpr own[2] = {get(function, value), get(function, token)};
+            walk->bases[index] = new_local(function);
+            push(function, list, set(function, walk->bases[index],
+                data_call(function, SOL_WASM_RUNTIME_LIST_OWN, own, 2)));
+            walk->addresses[index] = new_local(function);
+            push(function, list, set(function, walk->addresses[index],
+                list_slot(function, get(function, walk->bases[index]),
+                    get(function, keys[index]), projection->span)));
+            part = load(function, get(function, walk->addresses[index]), 0);
+        } else {
+            size_t slot = projection_slot(function, projection);
+            part = load(function, get(function, value), slot == SIZE_MAX ? 0 : slot);
+        }
+        value = new_local(function);
+        walk->parts[index] = value;
+        push(function, list, set(function, value, part));
+    }
+    walk->current = value;
+    return true;
+}
+
+static void walk_store(SolWasmFunction *function, PlaceWalk *walk, SolWasmExpr value,
+    SolWasmExprList *list) {
+    BinaryenModuleRef module = module_of(function);
+    const SolIrPlace *place = walk->place;
     BinaryenIndex rebuilt = new_local(function);
-    push(function, &list, set(function, rebuilt, value));
-    BinaryenIndex *bases = malloc(depth * sizeof(*bases));
-    if (bases == NULL) {
-        sol_wasm_list_free(&list);
-        return sol_wasm_internal_error(function->emitter, "out of memory");
-    }
-    bases[0] = root;
-    for (size_t index = 1; index < depth; ++index) {
-        size_t slot = projection_slot(function,
-            &ir->projections[place->projections.offset + index - 1]);
-        bases[index] = new_local(function);
-        push(function, &list, set(function, bases[index],
-            load(function, get(function, bases[index - 1]), slot == SIZE_MAX ? 0 : slot)));
-    }
-    for (size_t index = depth; index != 0; --index) {
-        size_t slot = projection_slot(function,
-            &ir->projections[place->projections.offset + index - 1]);
+    push(function, list, set(function, rebuilt, value));
+    for (size_t index = place->projections.count; index != 0; --index) {
+        const SolIrProjection *projection = place_projection(function, place, index - 1);
+        BinaryenIndex base = walk->bases[index - 1];
+        if (projection->kind == SOL_IR_PROJECTION_VALUE) continue;
+        if (projection->kind == SOL_IR_PROJECTION_INDEX) {
+            if (walk->addresses[index - 1] == SOL_WASM_NO_LOCAL) continue;
+            push(function, list, store(function,
+                get(function, walk->addresses[index - 1]), 0, get(function, rebuilt)));
+            push(function, list, set(function, rebuilt, get(function, base)));
+            continue;
+        }
+        size_t slot = projection_slot(function, projection);
         SolWasmExpr operands[4] = {
-            get(function, bases[index - 1]),
+            get(function, base),
             constant(function, (int64_t)projection_base_slots(function, place, index - 1)),
             constant(function, slot == SIZE_MAX ? 0 : (int64_t)slot),
             get(function, rebuilt),
         };
-        push(function, &list, set(function, rebuilt, BinaryenCall(module,
-            sol_wasm_runtime(function->emitter, SOL_WASM_RUNTIME_WITH_SLOT),
-            operands, 4, I64)));
+        /* Holding what it already held, the record is the one it was. */
+        push(function, list, set(function, rebuilt, BinaryenIf(module,
+            BinaryenBinary(module, BinaryenEqInt64(), get(function, rebuilt),
+                get(function, walk->parts[index - 1])),
+            get(function, base),
+            BinaryenCall(module,
+                sol_wasm_runtime(function->emitter, SOL_WASM_RUNTIME_WITH_SLOT),
+                operands, 4, I64))));
     }
-    push(function, &list, set(function, root, get(function, rebuilt)));
-    free(bases);
+    push(function, list, set(function, walk->root, get(function, rebuilt)));
+    free(walk->bases);
+    free(walk->parts);
+    free(walk->addresses);
+}
+
+/*
+ * Assigns to a local place whose indexes, if it has any, are in `keys`. The
+ * value is computed before the place is walked.
+ */
+static SolWasmExpr assign_place(SolWasmFunction *function, const SolIrPlace *place,
+    const BinaryenIndex *keys, SolWasmExpr value, SolSpan span) {
+    if (place->root_kind != SOL_IR_PLACE_ROOT_LOCAL) {
+        return unsupported(function, span, "assignment to a temporary place");
+    }
+    if (place->projections.count == 0) {
+        return set(function, local_slot(function, place->local), value);
+    }
+    SolWasmExprList list = {0};
+    BinaryenIndex computed = new_local(function);
+    push(function, &list, set(function, computed, value));
+    PlaceWalk walk;
+    if (walk_down(function, &walk, place, keys, &list)) {
+        walk_store(function, &walk, get(function, computed), &list);
+    }
     return sequence(function, &list, BinaryenTypeNone());
 }
 
 /* Expressions */
+
+static bool expression_assigns(const SolIr *ir, SolIrExpressionId id, SolIrLocalId local,
+    size_t depth);
+
+static bool operands_assign(const SolIr *ir, SolIrSlice operands, SolIrLocalId local,
+    size_t depth) {
+    for (size_t index = 0; index < operands.count; ++index) {
+        if (expression_assigns(ir, ir->operands[operands.offset + index].value, local,
+                depth)) return true;
+    }
+    return false;
+}
+
+static bool arms_assign(const SolIr *ir, SolIrSlice arms, SolIrLocalId local, size_t depth) {
+    for (size_t index = 0; index < arms.count; ++index) {
+        const SolIrArm *arm = &ir->arms[ir->arm_ids[arms.offset + index]];
+        if ((arm->guard != SOL_IR_NONE && expression_assigns(ir, arm->guard, local, depth))
+            || expression_assigns(ir, arm->body, local, depth)) return true;
+    }
+    return false;
+}
+
+/*
+ * Whether evaluating the expression can run an assignment statement whose
+ * target is rooted in `local`: the one thing that writes an object the local
+ * owns in place. A call cannot: a callee reaches a caller's local only
+ * through an `inout` cell, and writes a copy.
+ */
+static bool expression_assigns(const SolIr *ir, SolIrExpressionId id, SolIrLocalId local,
+    size_t depth) {
+    if (id >= ir->expression_count || depth >= 256) return id < ir->expression_count;
+    const SolIrExpression *expression = &ir->expressions[id];
+#define ASSIGNS(child) expression_assigns(ir, (child), local, depth + 1)
+    switch (expression->kind) {
+        case SOL_IR_EXPR_PLACE: {
+            const SolIrPlace *place = &ir->places[expression->as.place];
+            if (place->root_kind == SOL_IR_PLACE_ROOT_TEMPORARY
+                && ASSIGNS(place->temporary)) return true;
+            for (size_t index = 0; index < place->projections.count; ++index) {
+                const SolIrProjection *projection
+                    = &ir->projections[place->projections.offset + index];
+                if (projection->kind == SOL_IR_PROJECTION_INDEX
+                    && ASSIGNS(projection->index)) return true;
+            }
+            return false;
+        }
+        case SOL_IR_EXPR_UNARY: return ASSIGNS(expression->as.unary.operand);
+        case SOL_IR_EXPR_BINARY:
+            return ASSIGNS(expression->as.binary.left) || ASSIGNS(expression->as.binary.right);
+        case SOL_IR_EXPR_CALL:
+            return ((expression->as.call.kind == SOL_IR_CALL_CALLBACK
+                        || expression->as.call.kind == SOL_IR_CALL_CAPABILITY)
+                    && ASSIGNS(expression->as.call.callee))
+                || (expression->as.call.kind == SOL_IR_CALL_METHOD
+                    && ASSIGNS(expression->as.call.receiver))
+                || operands_assign(ir, expression->as.call.operands, local, depth + 1);
+        case SOL_IR_EXPR_BOUND_OPERATION: return ASSIGNS(expression->as.operation.receiver);
+        case SOL_IR_EXPR_RECORD:
+            return operands_assign(ir, expression->as.record.fields, local, depth + 1);
+        case SOL_IR_EXPR_TUPLE:
+            return operands_assign(ir, expression->as.tuple.operands, local, depth + 1);
+        case SOL_IR_EXPR_COLLECTION:
+            return operands_assign(ir, expression->as.collection.operands, local, depth + 1);
+        case SOL_IR_EXPR_IF:
+            return ASSIGNS(expression->as.if_expr.condition)
+                || ASSIGNS(expression->as.if_expr.then_branch)
+                || (expression->as.if_expr.else_branch != SOL_IR_NONE
+                    && ASSIGNS(expression->as.if_expr.else_branch));
+        case SOL_IR_EXPR_MATCH:
+            return ASSIGNS(expression->as.match_expr.scrutinee)
+                || arms_assign(ir, expression->as.match_expr.arms, local, depth + 1);
+        case SOL_IR_EXPR_TRY:
+            return ASSIGNS(expression->as.try_expr.call)
+                || arms_assign(ir, expression->as.try_expr.arms, local, depth + 1);
+        case SOL_IR_EXPR_HANDLE:
+            return ASSIGNS(expression->as.handler.authority)
+                || ASSIGNS(expression->as.handler.provider)
+                || ASSIGNS(expression->as.handler.body);
+        case SOL_IR_EXPR_ITERATION:
+            return ASSIGNS(expression->as.iteration.source)
+                || (expression->as.iteration.range_end != SOL_IR_NONE
+                    && ASSIGNS(expression->as.iteration.range_end))
+                || ASSIGNS(expression->as.iteration.body);
+        case SOL_IR_EXPR_BLOCK:
+            for (size_t index = 0; index < expression->as.block.statements.count; ++index) {
+                const SolIrStatement *statement = &ir->statements[ir->statement_ids[
+                    expression->as.block.statements.offset + index]];
+                if (statement->kind == SOL_IR_STATEMENT_ASSIGNMENT) {
+                    const SolIrExpression *target = &ir->expressions[statement->target];
+                    if (target->kind == SOL_IR_EXPR_PLACE
+                        && ir->places[target->as.place].root_kind
+                            == SOL_IR_PLACE_ROOT_LOCAL
+                        && ir->places[target->as.place].local == local) return true;
+                    if (ASSIGNS(statement->target)) return true;
+                }
+                if ((statement->condition != SOL_IR_NONE && ASSIGNS(statement->condition))
+                    || (statement->expression != SOL_IR_NONE
+                        && ASSIGNS(statement->expression))) return true;
+            }
+            return false;
+        default: return false;
+    }
+#undef ASSIGNS
+}
+
+/*
+ * Lowers an operand. When the construct only looks at its operands (`looks`)
+ * and this one is a place in a local, the read lends the value instead of
+ * handing it over: the local keeps its token, and so the right to go on
+ * writing the lists and maps it owns in place. That is sound only if no
+ * operand evaluated alongside (`together`) can write through the local while
+ * the lent value is still in use.
+ */
+static SolWasmExpr lower_operand(SolWasmFunction *function, SolIrExpressionId id,
+    bool looks, const SolIrExpressionId *together, size_t count) {
+    const SolIr *ir = function->emitter->ir;
+    const SolIrExpression *operand = &ir->expressions[id];
+    bool lend = looks && operand->kind == SOL_IR_EXPR_PLACE
+        && ir->places[operand->as.place].root_kind == SOL_IR_PLACE_ROOT_LOCAL;
+    for (size_t index = 0; lend && index < count; ++index) {
+        lend = !expression_assigns(ir, together[index],
+            ir->places[operand->as.place].local, 0);
+    }
+    function->lend = lend;
+    SolWasmExpr value = lower_expression(function, id);
+    function->lend = false;
+    return value;
+}
+
+/*
+ * Reads a place as a value. A value that can hold a list or map, read out of
+ * a local that has a token, may now be kept by someone else: unless the read
+ * only lends it, the local takes a new token, so that it copies before it
+ * next writes what both now hold.
+ */
+static SolWasmExpr lower_place(SolWasmFunction *function, const SolIrExpression *expression) {
+    const SolIrPlace *place = &function->emitter->ir->places[expression->as.place];
+    bool lent = function->lend;
+    function->lend = false;
+    SolWasmExpr value = read_place(function, place);
+    if (lent || place->root_kind != SOL_IR_PLACE_ROOT_LOCAL
+        || token_slot(function, place->local) == SOL_WASM_NO_LOCAL
+        || !holds_collection(function, expression->type, expression->span)) return value;
+    BinaryenIndex read = new_local(function);
+    SolWasmExpr children[3] = {
+        set(function, read, value),
+        renew_token(function, place->local),
+        get(function, read),
+    };
+    return BinaryenBlock(module_of(function), NULL, children, 3, I64);
+}
+
+/* `[a, b]`: a new list that no variable owns yet, with no room to spare. */
+static SolWasmExpr lower_collection(SolWasmFunction *function,
+    const SolIrExpression *expression) {
+    const SolIr *ir = function->emitter->ir;
+    SolIrSlice operands = expression->as.collection.operands;
+    if (expression->as.collection.is_map) {
+        return unsupported(function, expression->span, "a map");
+    }
+    SolWasmExpr *slots = malloc((operands.count + SOL_WASM_COLLECTION_HEADER)
+        * sizeof(*slots));
+    if (slots == NULL) return sol_wasm_internal_error(function->emitter, "out of memory");
+    slots[SOL_WASM_COLLECTION_OWNER] = constant(function, 0);
+    slots[SOL_WASM_COLLECTION_COUNT] = constant(function, (int64_t)operands.count);
+    slots[SOL_WASM_COLLECTION_CAPACITY] = constant(function, (int64_t)operands.count);
+    for (size_t index = 0; index < operands.count; ++index) {
+        slots[SOL_WASM_COLLECTION_HEADER + index] = lower_expression(function,
+            ir->operands[operands.offset + index].value);
+    }
+    SolWasmExpr object = allocate(function, slots,
+        operands.count + SOL_WASM_COLLECTION_HEADER);
+    free(slots);
+    return object;
+}
+
+static void lower_pattern(SolWasmFunction *function, SolIrPatternId id,
+    BinaryenIndex subject, const char *miss, SolWasmExprList *tests,
+    SolWasmExprList *bindings);
+static SolWasmExpr leave(SolWasmFunction *function, const SolWasmHandler *boundary,
+    const char *target, SolWasmExpr value);
+
+/*
+ * A `for` loop or a quantifier. What is gone through is evaluated once, into
+ * locals, before the first iteration, which fixes the number of iterations: a
+ * list's length, or `end - start` for a range that is not empty. A `for` loop
+ * keeps the list it goes through, so the variable it came from copies before
+ * the body writes to it. `all` and `any` leave at the first element that
+ * decides them.
+ */
+static SolWasmExpr lower_iteration(SolWasmFunction *function,
+    const SolIrExpression *expression) {
+    const SolIr *ir = function->emitter->ir;
+    BinaryenModuleRef module = module_of(function);
+    SolIterationKind kind = expression->as.iteration.kind;
+    bool loop_statement = kind == SOL_ITERATION_FOR;
+    bool range = expression->as.iteration.range_end != SOL_IR_NONE;
+    SolWasmExprList list = {0};
+    BinaryenIndex source = new_local(function);
+    BinaryenIndex limit = new_local(function);
+    BinaryenIndex position = new_local(function);
+    BinaryenIndex element = new_local(function);
+    BinaryenIndex result = new_local(function);
+    SolIrExpressionId operands[2] = {
+        expression->as.iteration.source, expression->as.iteration.body,
+    };
+    /* The body of a quantifier is pure, so it only looks at what it visits. */
+    push(function, &list, set(function, source, lower_operand(function,
+        expression->as.iteration.source, !loop_statement, operands, 2)));
+    if (range) {
+        push(function, &list, set(function, limit,
+            lower_expression(function, expression->as.iteration.range_end)));
+        push(function, &list, set(function, position, get(function, source)));
+    } else if (is_list(function, ir->expressions[expression->as.iteration.source].type,
+            expression->span)) {
+        push(function, &list, set(function, limit,
+            load(function, get(function, source), SOL_WASM_COLLECTION_COUNT)));
+        push(function, &list, set(function, position, constant(function, 0)));
+    } else {
+        sol_wasm_list_free(&list);
+        return unsupported(function, expression->span, "going through a map");
+    }
+    push(function, &list, set(function, result,
+        constant(function, kind == SOL_ITERATION_ALL ? 1 : 0)));
+
+    SolWasmLoop loop = {.outer = function->loop, .handler = function->handler};
+    char top[24];
+    char done[24];
+    label(function, "break", loop.break_label, sizeof(loop.break_label));
+    label(function, "continue", loop.continue_label, sizeof(loop.continue_label));
+    label(function, "each", top, sizeof(top));
+    label(function, "done", done, sizeof(done));
+    SolWasmExprList step = {0};
+    /* A range compares signed, a position in a list unsigned. */
+    push(function, &step, BinaryenBreak(module, loop.break_label,
+        BinaryenBinary(module, range ? BinaryenGeSInt64() : BinaryenGeUInt64(),
+            get(function, position), get(function, limit)), NULL));
+    push(function, &step, set(function, element, range ? get(function, position)
+        : load(function,
+            BinaryenBinary(module, BinaryenAddInt64(), get(function, source),
+                BinaryenBinary(module, BinaryenShlInt64(), get(function, position),
+                    constant(function, 3))),
+            SOL_WASM_COLLECTION_HEADER)));
+    SolWasmExprList bindings = {0};
+    lower_pattern(function, expression->as.iteration.pattern, element, loop.break_label,
+        &step, &bindings);
+    for (size_t binding = 0; binding < bindings.count; ++binding) {
+        push(function, &step, bindings.items[binding]);
+    }
+    sol_wasm_list_free(&bindings);
+    if (loop_statement) function->loop = &loop;
+    SolWasmLoop *outer_loop = function->loop;
+    if (!loop_statement) function->loop = NULL;
+    SolWasmExpr body = lower_expression(function, expression->as.iteration.body);
+    function->loop = loop_statement ? loop.outer : outer_loop;
+    if (loop_statement) {
+        /* `continue` leaves the body's block and goes on to the next element. */
+        SolWasmExpr dropped = BinaryenDrop(module, body);
+        push(function, &step, BinaryenBlock(module, loop.continue_label, &dropped, 1,
+            BinaryenTypeNone()));
+    } else {
+        BinaryenIndex value = new_local(function);
+        push(function, &step, set(function, value, body));
+        if (kind == SOL_ITERATION_SUM) {
+            push(function, &step, set(function, result, checked_binary(function,
+                SOL_WASM_RUNTIME_ADD, get(function, result), get(function, value),
+                expression->span)));
+        } else if (kind == SOL_ITERATION_COUNT) {
+            push(function, &step, set(function, result, BinaryenBinary(module,
+                BinaryenAddInt64(), get(function, result), get(function, value))));
+        } else {
+            /* The first element that decides the answer ends the iteration. */
+            SolWasmExpr decided[2] = {
+                set(function, result, constant(function, kind == SOL_ITERATION_ANY ? 1 : 0)),
+                BinaryenBreak(module, loop.break_label, NULL, NULL),
+            };
+            SolWasmExpr holds = truthy(function, get(function, value));
+            push(function, &step, BinaryenIf(module,
+                kind == SOL_ITERATION_ANY ? holds : negated(function, holds),
+                BinaryenBlock(module, NULL, decided, 2, BinaryenTypeUnreachable()), NULL));
+        }
+    }
+    push(function, &step, set(function, position, BinaryenBinary(module,
+        BinaryenAddInt64(), get(function, position), constant(function, 1))));
+    push(function, &step, BinaryenBreak(module, top, NULL, NULL));
+    SolWasmExpr repeat = BinaryenLoop(module, top,
+        sequence(function, &step, BinaryenTypeUnreachable()));
+    push(function, &list, BinaryenBlock(module, loop.break_label, &repeat, 1,
+        BinaryenTypeNone()));
+    push(function, &list, get(function, result));
+    (void)done;
+    return sequence(function, &list, I64);
+}
 
 static SolWasmExpr lower_unary(SolWasmFunction *function, const SolIrExpression *expression) {
     SolWasmExpr operand = lower_expression(function, expression->as.unary.operand);
@@ -305,8 +824,18 @@ static SolWasmExpr lower_binary(SolWasmFunction *function, const SolIrExpression
     const SolIr *ir = function->emitter->ir;
     BinaryenModuleRef module = module_of(function);
     SolTokenKind operator_kind = expression->as.binary.operator_kind;
-    SolWasmExpr left = lower_expression(function, expression->as.binary.left);
-    SolWasmExpr right = lower_expression(function, expression->as.binary.right);
+    SolIrExpressionId sides[2] = {expression->as.binary.left, expression->as.binary.right};
+    /* `==`, `!=` and the joining `+` look at their operands and keep neither. */
+    bool looks = operator_kind == SOL_TOKEN_EQUAL_EQUAL
+        || operator_kind == SOL_TOKEN_BANG_EQUAL
+        || (operator_kind == SOL_TOKEN_PLUS
+            && is_list(function, ir->expressions[sides[0]].type, expression->span));
+    SolWasmExpr left = lower_operand(function, sides[0], looks, sides, 2);
+    SolWasmExpr right = lower_operand(function, sides[1], looks, sides, 2);
+    if (operator_kind == SOL_TOKEN_PLUS && looks) {
+        SolWasmExpr operands[2] = {left, right};
+        return data_call(function, SOL_WASM_RUNTIME_LIST_CONCAT, operands, 2);
+    }
     /* The right operand is only evaluated when the left one does not decide. */
     if (operator_kind == SOL_TOKEN_AMP_AMP) {
         return BinaryenIf(module, truthy(function, left), right, constant(function, 0));
@@ -408,9 +937,22 @@ static bool lower_arguments(SolWasmFunction *function, SolIrSlice operands,
     if (arguments->count > function->max_call_operands) {
         function->max_call_operands = arguments->count;
     }
+    bool lends = function->call_lends;
+    function->call_lends = false;
+    SolIrExpressionId *together = malloc((operands.count + 1) * sizeof(*together));
+    if (together == NULL) {
+        free(arguments->values);
+        free(arguments->cells);
+        (void)sol_wasm_internal_error(function->emitter, "out of memory");
+        return false;
+    }
+    for (size_t index = 0; index < operands.count; ++index) {
+        together[index] = ir->operands[operands.offset + index].value;
+    }
     for (size_t index = 0; index < operands.count; ++index) {
         const SolIrOperand *operand = &ir->operands[operands.offset + index];
-        SolWasmExpr value = lower_expression(function, operand->value);
+        SolWasmExpr value = lower_operand(function, operand->value,
+            lends && operand->access != SOL_ACCESS_EXCLUSIVE, together, operands.count);
         arguments->cells[index] = SIZE_MAX;
         if (operand->access == SOL_ACCESS_EXCLUSIVE) {
             size_t cell = reserve_cell(function);
@@ -423,6 +965,7 @@ static bool lower_arguments(SolWasmFunction *function, SolIrSlice operands,
         }
         arguments->values[leading + index] = value;
     }
+    free(together);
     return true;
 }
 
@@ -502,7 +1045,7 @@ static SolWasmExpr finish_call(SolWasmFunction *function, SolWasmExpr call,
                 "an inout argument is not a place"));
             continue;
         }
-        push(function, &list, assign_place(function, &ir->places[actual->as.place],
+        push(function, &list, assign_place(function, &ir->places[actual->as.place], NULL,
             load(function, cell_address(function, arguments->cells[index]), 0), span));
     }
     free(arguments->values);
@@ -642,7 +1185,7 @@ static SolWasmExpr lower_method_call(SolWasmFunction *function,
     check_call_failure(function, &list);
     push(function, &list, place->kind != SOL_IR_EXPR_PLACE
         ? sol_wasm_internal_error(function->emitter, "an inout receiver is not a place")
-        : assign_place(function, &ir->places[place->as.place],
+        : assign_place(function, &ir->places[place->as.place], NULL,
             load(function, cell_address(function, cell), 0), expression->span));
     push(function, &list, get(function, result));
     SolWasmExpr sequenced = sequence(function, &list, I64);
@@ -945,6 +1488,36 @@ static SolWasmExpr lower_distinct_constructor(SolWasmFunction *function,
 static SolWasmExpr lower_called(SolWasmFunction *function,
     const SolIrExpression *expression);
 
+/*
+ * Whether a call only looks at the arguments it takes by value: nothing it
+ * returns, fails with, or writes back through an `inout` argument can hold a
+ * list or a map, so no argument outlives the call. Functions have no state
+ * of their own to keep one in.
+ */
+static bool call_lends(SolWasmFunction *function, const SolIrExpression *expression) {
+    const SolIr *ir = function->emitter->ir;
+    if (expression->as.call.kind == SOL_IR_CALL_ENUM_CONSTRUCTOR
+        || expression->as.call.kind == SOL_IR_CALL_DISTINCT_CONSTRUCTOR
+        || expression->as.call.effect_parameter != SOL_IR_NONE
+        || holds_collection(function, expression->type, expression->span)) return false;
+    for (size_t index = 0; index < expression->as.call.effects.count; ++index) {
+        SolIrTypeId error = ir->effects[expression->as.call.effects.offset + index].error_type;
+        if (error != SOL_IR_NONE && holds_collection(function, error, expression->span)) {
+            return false;
+        }
+    }
+    for (size_t index = 0; index < expression->as.call.operands.count; ++index) {
+        const SolIrOperand *operand
+            = &ir->operands[expression->as.call.operands.offset + index];
+        if (operand->access == SOL_ACCESS_EXCLUSIVE && holds_collection(function,
+                ir->expressions[operand->value].type, expression->span)) return false;
+    }
+    return expression->as.call.kind != SOL_IR_CALL_METHOD
+        || expression->as.call.receiver_access != SOL_ACCESS_EXCLUSIVE
+        || !holds_collection(function, ir->expressions[expression->as.call.receiver].type,
+            expression->span);
+}
+
 static SolWasmExpr lower_call(SolWasmFunction *function, const SolIrExpression *expression) {
     const SolIr *ir = function->emitter->ir;
     SolWasmExpr result;
@@ -964,7 +1537,9 @@ static SolWasmExpr lower_call(SolWasmFunction *function, const SolIrExpression *
             || ir->effects[expression->as.call.effects.offset + index].error_type
                 != SOL_IR_NONE;
     }
+    function->call_lends = call_lends(function, expression);
     result = lower_called(function, expression);
+    function->call_lends = false;
     function->call_may_fail = outer_may_fail;
     function->call_failure_label = outer_label;
     return result;
@@ -1271,37 +1846,120 @@ static SolWasmExpr lower_loop(SolWasmFunction *function, const SolIrStatement *s
     return BinaryenBlock(module, loop.break_label, &repeat, 1, BinaryenTypeNone());
 }
 
+/*
+ * `list += more`. The list is read before the right-hand side runs, so if
+ * running it changed the place, or let the list be kept somewhere else, the
+ * result is a new list of the old elements and the new ones. Otherwise the
+ * list is still the local's alone and is extended where it is.
+ *
+ * Both are detected with the token: the local takes a fresh one while the
+ * right-hand side runs, so a write through the local in that time copies and
+ * leaves the place holding another object, and a read that keeps the list
+ * changes the token again.
+ */
+static void lower_append(SolWasmFunction *function, const SolIrStatement *statement,
+    const SolIrPlace *place, const BinaryenIndex *keys, SolWasmExprList *list) {
+    BinaryenModuleRef module = module_of(function);
+    BinaryenIndex token = token_slot(function, place->local);
+    if (token == SOL_WASM_NO_LOCAL) {
+        push(function, list, sol_wasm_internal_error(function->emitter,
+            "a list is appended to through a local without a token"));
+        return;
+    }
+    BinaryenIndex before = new_local(function);
+    BinaryenIndex saved = new_local(function);
+    BinaryenIndex marker = new_local(function);
+    BinaryenIndex more = new_local(function);
+    BinaryenIndex result = new_local(function);
+    push(function, list, set(function, before, read_place_keyed(function, place, keys)));
+    push(function, list, set(function, saved, get(function, token)));
+    push(function, list, set(function, marker, sol_wasm_fresh_token(function->emitter)));
+    push(function, list, set(function, token, get(function, marker)));
+    push(function, list, set(function, more,
+        lower_expression(function, statement->expression)));
+    /* The marker still being the token means nothing kept the list. */
+    BinaryenIndex kept = new_local(function);
+    push(function, list, set(function, kept, boolean_of(function,
+        BinaryenBinary(module, BinaryenNeInt64(), get(function, token),
+            get(function, marker)))));
+    push(function, list, BinaryenIf(module,
+        BinaryenUnary(module, BinaryenEqZInt64(), get(function, kept)),
+        set(function, token, get(function, saved)), NULL));
+    PlaceWalk walk;
+    if (!walk_down(function, &walk, place, keys, list)) return;
+    SolWasmExpr append[3] = {
+        get(function, walk.current), get(function, token), get(function, more),
+    };
+    SolWasmExpr concat[2] = {get(function, before), get(function, more)};
+    push(function, list, set(function, result, BinaryenIf(module,
+        BinaryenBinary(module, BinaryenAndInt32(),
+            BinaryenUnary(module, BinaryenEqZInt64(), get(function, kept)),
+            BinaryenBinary(module, BinaryenEqInt64(), get(function, walk.current),
+                get(function, before))),
+        data_call(function, SOL_WASM_RUNTIME_LIST_APPEND, append, 3),
+        data_call(function, SOL_WASM_RUNTIME_LIST_CONCAT, concat, 2))));
+    walk_store(function, &walk, get(function, result), list);
+}
+
+/*
+ * `place = value` and `place op= value`. The indexes of the place are
+ * evaluated first, then the right-hand side, and only then is the place
+ * walked and written; a compound assignment reads the place in between.
+ */
 static SolWasmExpr lower_assignment(SolWasmFunction *function,
     const SolIrStatement *statement) {
     const SolIr *ir = function->emitter->ir;
     const SolIrExpression *target = &ir->expressions[statement->target];
     const SolIrPlace *place = &ir->places[target->as.place];
-    if (statement->operator_kind == SOL_TOKEN_EQUAL) {
-        return assign_place(function, place,
-            lower_expression(function, statement->expression), statement->span);
+    if (place->root_kind != SOL_IR_PLACE_ROOT_LOCAL) {
+        return unsupported(function, statement->span, "assignment to a temporary place");
     }
+    SolWasmExprList list = {0};
+    BinaryenIndex *keys = lower_place_keys(function, place, &list);
+    if (keys == NULL) return sequence(function, &list, BinaryenTypeNone());
     SolWasmRuntime routine;
-    if (!arithmetic_routine(statement->operator_kind, &routine)) {
-        return unsupported(function, statement->span, "this assignment operator");
+    if (statement->operator_kind == SOL_TOKEN_EQUAL) {
+        push(function, &list, assign_place(function, place, keys,
+            lower_expression(function, statement->expression), statement->span));
+    } else if (!arithmetic_routine(statement->operator_kind, &routine)) {
+        push(function, &list,
+            unsupported(function, statement->span, "this assignment operator"));
+    } else if (is_list(function, target->type, statement->span)) {
+        lower_append(function, statement, place, keys, &list);
+    } else {
+        /* The target is read before the right-hand side runs. */
+        BinaryenIndex current = new_local(function);
+        push(function, &list, set(function, current,
+            read_place_keyed(function, place, keys)));
+        SolWasmExpr value = lower_expression(function, statement->expression);
+        push(function, &list, assign_place(function, place, keys,
+            is_text(function, target->type, statement->span)
+                ? sol_wasm_text_binary(function->emitter, statement->operator_kind,
+                    get(function, current), value)
+                : checked_binary(function, routine, get(function, current), value,
+                    statement->span),
+            statement->span));
     }
-    /* The target is read before the right-hand side runs. */
-    SolWasmExpr current = read_place(function, place);
-    SolWasmExpr value = lower_expression(function, statement->expression);
-    return assign_place(function, place,
-        is_text(function, target->type, statement->span)
-            ? sol_wasm_text_binary(function->emitter, statement->operator_kind,
-                current, value)
-            : checked_binary(function, routine, current, value, statement->span),
-        statement->span);
+    free(keys);
+    return sequence(function, &list, BinaryenTypeNone());
 }
 
 static SolWasmExpr lower_statement(SolWasmFunction *function,
     const SolIrStatement *statement) {
     BinaryenModuleRef module = module_of(function);
     switch (statement->kind) {
-        case SOL_IR_STATEMENT_LET:
-            return set(function, local_slot(function, statement->local),
-                lower_expression(function, statement->expression));
+        case SOL_IR_STATEMENT_LET: {
+            /* A `var` that can hold a list or map starts with a token of
+               its own, under which nothing is its to write yet. */
+            SolWasmExpr children[2] = {
+                set(function, local_slot(function, statement->local),
+                    lower_expression(function, statement->expression)),
+                renew_token(function, statement->local),
+            };
+            return BinaryenBlock(module, NULL, children, 2, BinaryenTypeNone());
+        }
+        case SOL_IR_STATEMENT_FOR:
+            return BinaryenDrop(module, lower_expression(function, statement->expression));
         case SOL_IR_STATEMENT_ASSIGNMENT:
             return lower_assignment(function, statement);
         case SOL_IR_STATEMENT_RETURN:
@@ -1391,7 +2049,13 @@ static SolWasmExpr lower_expression(SolWasmFunction *function, SolIrExpressionId
                 expression->as.string, strlen(expression->as.string)));
             break;
         case SOL_IR_EXPR_PLACE:
-            result = read_place(function, &ir->places[expression->as.place]);
+            result = lower_place(function, expression);
+            break;
+        case SOL_IR_EXPR_COLLECTION:
+            result = lower_collection(function, expression);
+            break;
+        case SOL_IR_EXPR_ITERATION:
+            result = lower_iteration(function, expression);
             break;
         case SOL_IR_EXPR_UNARY: result = lower_unary(function, expression); break;
         case SOL_IR_EXPR_BINARY: result = lower_binary(function, expression); break;
@@ -1635,6 +2299,8 @@ static void bind_frame(SolWasmFunction *function, SolWasmExprList *list) {
         function->local_slots[local] = new_local(function);
         push(function, list, set(function, function->local_slots[local],
             load(function, get(function, (BinaryenIndex)index), 0)));
+        /* What the caller passed is not this activation's to write. */
+        push(function, list, renew_token(function, local));
     }
 }
 

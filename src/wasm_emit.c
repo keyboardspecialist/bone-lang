@@ -377,11 +377,14 @@ static void emit_unit(SolWasmEmitter *emitter, size_t index) {
     };
     function.local_slots = ir->local_count == 0 ? NULL
         : malloc(ir->local_count * sizeof(*function.local_slots));
+    function.token_slots = ir->local_count == 0 ? NULL
+        : malloc(ir->local_count * sizeof(*function.token_slots));
     function.snapshot_slots = ir->snapshot_count == 0 ? NULL
         : malloc(ir->snapshot_count * sizeof(*function.snapshot_slots));
     BinaryenType *parameter_types = malloc((function.parameter_count + 1)
         * sizeof(*parameter_types));
-    if ((ir->local_count != 0 && function.local_slots == NULL)
+    if ((ir->local_count != 0 && (function.local_slots == NULL
+                || function.token_slots == NULL))
         || (ir->snapshot_count != 0 && function.snapshot_slots == NULL)
         || parameter_types == NULL) {
         (void)sol_wasm_internal_error(emitter, "out of memory");
@@ -394,6 +397,7 @@ static void emit_unit(SolWasmEmitter *emitter, size_t index) {
     }
     for (size_t local = 0; local < ir->local_count; ++local) {
         function.local_slots[local] = SOL_WASM_NO_LOCAL;
+        function.token_slots[local] = SOL_WASM_NO_LOCAL;
     }
     for (size_t snapshot = 0; snapshot < ir->snapshot_count; ++snapshot) {
         function.snapshot_slots[snapshot] = SOL_WASM_NO_LOCAL;
@@ -439,6 +443,7 @@ static void emit_unit(SolWasmEmitter *emitter, size_t index) {
 done:
     free(parameter_types);
     free(function.snapshot_slots);
+    free(function.token_slots);
     free(function.local_slots);
 }
 
@@ -551,6 +556,14 @@ static void define_globals(SolWasmEmitter *emitter, size_t heap_base) {
         sol_wasm_i64(emitter, 0));
     (void)BinaryenAddGlobal(module, GLOBAL_HEAP, BinaryenTypeInt64(), true,
         sol_wasm_i64(emitter, (int64_t)heap_base));
+    if (emitter->owner_used) {
+        (void)BinaryenAddGlobal(module, SOL_WASM_GLOBAL_OWNER, BinaryenTypeInt64(), true,
+            sol_wasm_i64(emitter, 0));
+    }
+    if (emitter->failure_used || emitter->render_used) {
+        (void)BinaryenAddGlobal(module, SOL_WASM_GLOBAL_RENDER, BinaryenTypeInt64(), true,
+            sol_wasm_i64(emitter, 0));
+    }
     if (!emitter->failure_used) return;
     (void)BinaryenAddGlobal(module, SOL_WASM_GLOBAL_PENDING, BinaryenTypeInt64(), true,
         sol_wasm_i64(emitter, 0));
@@ -560,8 +573,6 @@ static void define_globals(SolWasmEmitter *emitter, size_t heap_base) {
         sol_wasm_i32(emitter, 0));
     (void)BinaryenAddGlobal(module, SOL_WASM_GLOBAL_PENDING_END, BinaryenTypeInt32(), true,
         sol_wasm_i32(emitter, 0));
-    (void)BinaryenAddGlobal(module, SOL_WASM_GLOBAL_RENDER, BinaryenTypeInt64(), true,
-        sol_wasm_i64(emitter, 0));
 }
 
 static void define_memory(SolWasmEmitter *emitter, size_t heap_base) {

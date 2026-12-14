@@ -251,6 +251,10 @@ typedef enum {
     SOL_IR_EXPR_SNAPSHOT_READ,
     SOL_IR_EXPR_COMPILE_TIME_HEAD,
     SOL_IR_EXPR_BOUND_OPERATION,
+    /* A list or map built from its elements. */
+    SOL_IR_EXPR_COLLECTION,
+    /* A `for` loop (the expression of a SOL_IR_STATEMENT_FOR) or a quantifier. */
+    SOL_IR_EXPR_ITERATION,
 } SolIrExpressionKind;
 
 typedef enum {
@@ -312,6 +316,30 @@ typedef struct {
         } call;
         struct { SolIrDefinitionId definition; SolIrSlice fields; } record;
         struct { SolIrSlice operands; } tuple;
+        /* The elements of a list in order, or the keys and values of a map
+           alternating, a key before its value. A later entry with a key equal
+           to an earlier one replaces that entry's value. */
+        struct { SolIrSlice operands; bool is_map; } collection;
+        /*
+         * `pattern in source { body }`, over the elements of a list or the
+         * entries of a map, or with `range_end` over the integers from
+         * `source` up to but not including it. What is gone through is
+         * evaluated once, before the first iteration, which fixes the number
+         * of iterations. The pattern always matches: it binds `bindings`
+         * afresh for each element (a map entry is matched as the tuple
+         * `(key, value)`), and `cleanup` lists them for release. A `for` loop
+         * runs the body for each element; `all` and `any` stop at the first
+         * element that decides them; `count` and `sum` visit every element.
+         */
+        struct {
+            SolIterationKind kind;
+            SolIrExpressionId source;
+            SolIrExpressionId range_end;
+            SolIrPatternId pattern;
+            SolIrSlice bindings;
+            SolIrSlice cleanup;
+            SolIrExpressionId body;
+        } iteration;
         struct { SolIrVariantId variant; } variant;
         struct { SolIrExpressionId receiver; SolIrCallableId callable; } operation;
         struct {
@@ -359,6 +387,8 @@ typedef enum {
     SOL_IR_STATEMENT_REQUIRE,
     /* `fail expression`: the function ends with that error. */
     SOL_IR_STATEMENT_FAIL,
+    /* A `for` loop: `expression` is its SOL_IR_EXPR_ITERATION. */
+    SOL_IR_STATEMENT_FOR,
 } SolIrStatementKind;
 
 typedef struct {
@@ -537,6 +567,13 @@ SolIrDefinitionId sol_ir_prelude_definition(const SolIr *ir, const char *name);
 bool sol_ir_prelude_option(const SolIr *ir, SolIrOption *option);
 /* Whether type is an instantiation Option<T>; stores T in *payload when it is. */
 bool sol_ir_type_option_payload(const SolIr *ir, SolIrTypeId type, SolIrTypeId *payload);
+
+/* Whether type is an instantiation List<T> of the standard prelude's list;
+   stores T in *element when it is and element is not NULL. */
+bool sol_ir_type_list_element(const SolIr *ir, SolIrTypeId type, SolIrTypeId *element);
+/* Whether type is an instantiation Map<K, V>; stores K and V when it is. */
+bool sol_ir_type_map_entry(const SolIr *ir, SolIrTypeId type, SolIrTypeId *key,
+    SolIrTypeId *value);
 
 void sol_ir_init(SolIr *ir);
 void sol_ir_free(SolIr *ir);

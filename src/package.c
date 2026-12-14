@@ -523,6 +523,25 @@ static void sol_package_relocate_expressions(
                     expression->as.old_expression, offsets.expressions
                 );
                 break;
+            case SOL_EXPR_COLLECTION:
+                expression->as.collection.first_element = sol_relocate_id(
+                    expression->as.collection.first_element, offsets.arguments
+                );
+                break;
+            case SOL_EXPR_ITERATION:
+                expression->as.iteration.pattern = sol_relocate_id(
+                    expression->as.iteration.pattern, offsets.patterns
+                );
+                expression->as.iteration.source = sol_relocate_id(
+                    expression->as.iteration.source, offsets.expressions
+                );
+                expression->as.iteration.range_end = sol_relocate_id(
+                    expression->as.iteration.range_end, offsets.expressions
+                );
+                expression->as.iteration.body = sol_relocate_id(
+                    expression->as.iteration.body, offsets.expressions
+                );
+                break;
             default:
                 break;
         }

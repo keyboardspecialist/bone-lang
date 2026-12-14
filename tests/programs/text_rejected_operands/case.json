@@ -39,7 +39,7 @@
       "i64": [1],
       "status": 1,
       "stdout": "",
-      "stderr": "text_rejected_operands/length_of_int.sol:5:19: error[SOL-TYPE-005]: function argument type does not match parameter type\n"
+      "stderr": "text_rejected_operands/length_of_int.sol:5:12: error[SOL-TYPE-034]: no function of this name takes a first argument of type Int64\n"
     },
     {
       "name": "length_two_arguments",

@@ -1,4 +1,5 @@
 #include "sol/typecheck.h"
+#include "sol/intrinsic.h"
 #include "sol/lexer.h"
 
 #include <stdint.h>
@@ -94,6 +95,9 @@ typedef struct {
     /* The call a `try` is being checked for, and that `try`. */
     SolExprId try_call;
     SolExprId try_expression;
+    /* The standard prelude's List and Map types, or SOL_AST_NONE. */
+    SolDefId list_definition;
+    SolDefId map_definition;
     /* The path being checked as the callee of a call, or SOL_AST_NONE: only
        there may it name a prelude function declared for several types. */
     SolExprId callee_path;
@@ -891,7 +895,7 @@ static bool sol_type_validate(SolTypeChecker *checker) {
     }
     for (size_t index = 0; index < syntax->statement_count; ++index) {
         const SolStatement *statement = &syntax->statements[index];
-        if ((int)statement->kind < 0 || statement->kind > SOL_STATEMENT_FAIL
+        if ((int)statement->kind < 0 || statement->kind > SOL_STATEMENT_FOR
             || !sol_type_span_valid(checker->source, statement->span)) {
             sol_type_malformed(checker);
             return false;
@@ -977,9 +981,13 @@ static bool sol_type_validate(SolTypeChecker *checker) {
     for (size_t index = 0; index < syntax->expression_count; ++index) {
         const SolExpr *expression = &syntax->expressions[index];
         bool valid = (int)expression->kind >= 0
-            && expression->kind <= SOL_EXPR_TYPE_APPLICATION
+            && expression->kind <= SOL_EXPR_ITERATION
             && sol_type_span_valid(checker->source, expression->span);
         switch (expression->kind) {
+            case SOL_EXPR_COLLECTION:
+            case SOL_EXPR_ITERATION:
+                valid = valid && sol_syntax_data_expression_valid(syntax, expression);
+                break;
             case SOL_EXPR_UNARY:
                 valid = valid && expression->as.unary.operand < syntax->expression_count;
                 break;
@@ -4067,6 +4075,10 @@ static bool sol_type_expression_needs_context(
     bool variant = false;
     if (node->kind == SOL_EXPR_TUPLE) {
         first_argument = node->as.tuple.first_element;
+    } else if (node->kind == SOL_EXPR_COLLECTION) {
+        /* An empty list or map says nothing about its element types. */
+        if (node->as.collection.first_element == SOL_AST_NONE) return true;
+        first_argument = node->as.collection.first_element;
     } else if (node->kind == SOL_EXPR_RECORD) {
         head = node->as.record.type;
         first_argument = node->as.record.first_field;
@@ -4117,7 +4129,7 @@ static bool sol_type_expression_needs_context(
     }
     SolFieldId first_field = SOL_AST_NONE;
     SolTypeParameterId first_parameter = SOL_AST_NONE;
-    if (node->kind != SOL_EXPR_TUPLE) {
+    if (node->kind != SOL_EXPR_TUPLE && node->kind != SOL_EXPR_COLLECTION) {
         if (head >= checker->syntax->expression_count
             || head >= checker->hir->resolution_count
             || checker->syntax->expressions[head].kind == SOL_EXPR_TYPE_APPLICATION) {
@@ -5185,11 +5197,20 @@ static bool sol_type_assignment_root(SolTypeChecker *checker, SolExprId expressi
     if (expression_id >= checker->syntax->expression_count) return false;
     SolExprId current = expression_id;
     *projected = false;
-    while (checker->syntax->expressions[current].kind == SOL_EXPR_FIELD) {
-        if (checker->types->field_resolutions[current] == SOL_AST_NONE
-            && checker->types->tuple_projections[current] == SOL_AST_NONE) return false;
+    for (;;) {
+        const SolExpr *node = &checker->syntax->expressions[current];
+        if (node->kind == SOL_EXPR_FIELD) {
+            if (checker->types->field_resolutions[current] == SOL_AST_NONE
+                && checker->types->tuple_projections[current] == SOL_AST_NONE) return false;
+            current = node->as.field.base;
+        } else if (node->kind == SOL_EXPR_BINARY
+            && node->as.binary.operator_kind == SOL_TOKEN_LEFT_BRACKET) {
+            /* `base[index]` is a place when its base is one. */
+            current = node->as.binary.left;
+        } else {
+            break;
+        }
         *projected = true;
-        current = checker->syntax->expressions[current].as.field.base;
         if (current >= checker->syntax->expression_count) return false;
     }
     if (checker->syntax->expressions[current].kind != SOL_EXPR_PATH
@@ -5797,10 +5818,67 @@ static void sol_type_fail_statement(
     }
 }
 
+/* The element type of a `List<T>`; false for any other type. */
+static bool sol_type_list_element(
+    const SolTypeChecker *checker, SolType type, SolType *element
+) {
+    const SolTypeApplication *application = sol_type_application(checker->types, type);
+    const SolType *arguments = NULL;
+    size_t count = 0;
+    if (application == NULL || application->constructor != SOL_TYPE_CONSTRUCTOR_USER
+        || checker->list_definition == SOL_AST_NONE
+        || application->definition != checker->list_definition
+        || !sol_type_application_arguments(checker->types, type, &arguments, &count)
+        || count != 1) return false;
+    *element = arguments[0];
+    return true;
+}
+
+/* The key and value types of a `Map<K, V>`; false for any other type. */
+static bool sol_type_map_entry(
+    const SolTypeChecker *checker, SolType type, SolType *key, SolType *value
+) {
+    const SolTypeApplication *application = sol_type_application(checker->types, type);
+    const SolType *arguments = NULL;
+    size_t count = 0;
+    if (application == NULL || application->constructor != SOL_TYPE_CONSTRUCTOR_USER
+        || checker->map_definition == SOL_AST_NONE
+        || application->definition != checker->map_definition
+        || !sol_type_application_arguments(checker->types, type, &arguments, &count)
+        || count != 2) return false;
+    *key = arguments[0];
+    *value = arguments[1];
+    return true;
+}
+
+/* `List<element>`, or `Map<key, value>` when `value` is given. */
+static SolType sol_type_collection_of(
+    SolTypeChecker *checker, SolType key, const SolType *value
+) {
+    size_t count = value == NULL ? 1 : 2;
+    SolType *arguments = malloc(count * sizeof(*arguments));
+    if (arguments == NULL) {
+        checker->allocation_failed = true;
+        return (SolType){.kind = SOL_TYPE_ERROR};
+    }
+    arguments[0] = key;
+    if (value != NULL) arguments[1] = *value;
+    return sol_type_intern_application(checker, SOL_TYPE_CONSTRUCTOR_USER,
+        value == NULL ? checker->list_definition : checker->map_definition,
+        arguments, count);
+}
+
 /* Whether `+` joins two values of the type rather than adding them. */
 static bool sol_type_joinable(const SolTypeChecker *checker, SolType type) {
-    (void)checker;
-    return type.kind == SOL_TYPE_TEXT;
+    SolType element;
+    return type.kind == SOL_TYPE_TEXT || sol_type_list_element(checker, type, &element);
+}
+
+/* Whether a type declaration is one whose values only the compiler builds. */
+static bool sol_type_is_intrinsic(const SolTypeChecker *checker, SolDefId definition) {
+    return definition < checker->syntax->item_count
+        && checker->syntax->items[definition].intrinsic.start
+            != checker->syntax->items[definition].intrinsic.end;
 }
 
 static SolType sol_type_block(SolTypeChecker *checker, const SolExpr *block) {
@@ -5930,6 +6008,15 @@ static SolType sol_type_block(SolTypeChecker *checker, const SolExpr *block) {
                     ? (SolType){.kind = SOL_TYPE_UNIT}
                     : (SolType){.kind = SOL_TYPE_NEVER};
                 terminated = !falls_through;
+            }
+        } else if (statement->kind == SOL_STATEMENT_FOR) {
+            /* A `for` loop always ends, and may run no iteration at all, so
+               what follows it is reached whatever its body does. */
+            SolType loop = sol_type_expression(checker, statement->as.expression);
+            if (!terminated) {
+                result = loop.kind == SOL_TYPE_NEVER
+                    ? loop : (SolType){.kind = SOL_TYPE_UNIT};
+                terminated = loop.kind == SOL_TYPE_NEVER;
             }
         } else if (statement->kind == SOL_STATEMENT_BREAK
             || statement->kind == SOL_STATEMENT_CONTINUE) {
@@ -7738,6 +7825,13 @@ static SolType sol_type_record(SolTypeChecker *checker, const SolExpr *record) {
             ? (SolType){.kind = SOL_TYPE_NOMINAL, .definition = resolution.target}
             : (SolType){.kind = SOL_TYPE_ERROR};
     }
+    if (sol_type_is_intrinsic(checker, record_definition)) {
+        sol_type_arguments(checker, record->as.record.first_field);
+        sol_type_error(checker, "SOL-TYPE-038", record->span,
+            "this type has no fields to give: a list is written '[a, b]' and a map "
+            "'[key: value]'");
+        return (SolType){.kind = SOL_TYPE_ERROR};
+    }
     if (record_definition >= checker->types->definition_count
         || checker->syntax->items[record_definition].kind != SOL_ITEM_RECORD) {
         sol_type_arguments(checker, record->as.record.first_field);
@@ -8043,6 +8137,11 @@ static bool sol_type_pattern(
             checker->syntax->items[definition].name, pattern->name)) {
         sol_type_error(checker, "SOL-MATCH-001", pattern->span,
             "record pattern head must name the exact record type");
+        return false;
+    }
+    if (sol_type_is_intrinsic(checker, definition)) {
+        sol_type_error(checker, "SOL-TYPE-038", pattern->span,
+            "a list or a map has no fields for a pattern to match");
         return false;
     }
     bool valid = true;
@@ -9266,6 +9365,237 @@ static SolType sol_type_tuple_expression(
         SOL_AST_NONE, elements, count);
 }
 
+/*
+ * `[a, b]` or `[k: v]`. The element types are those of the expected type when
+ * it is a list or a map; otherwise the first element, or the first entry,
+ * fixes them, and every other element must have them too. An empty literal
+ * needs an expected type.
+ */
+static SolType sol_type_collection(SolTypeChecker *checker, const SolExpr *expression) {
+    bool is_map = expression->as.collection.is_map;
+    SolType parts[2] = {{.kind = SOL_TYPE_UNKNOWN}, {.kind = SOL_TYPE_UNKNOWN}};
+    size_t part_count = is_map ? 2 : 1;
+    if ((is_map ? checker->map_definition : checker->list_definition) == SOL_AST_NONE) {
+        sol_type_arguments(checker, expression->as.collection.first_element);
+        sol_type_error(checker, "SOL-TYPE-035", expression->span,
+            "lists and maps need the standard prelude, which this compilation lacks");
+        return (SolType){.kind = SOL_TYPE_ERROR};
+    }
+    bool expected = is_map
+        ? sol_type_map_entry(checker, checker->contextual_expected, &parts[0], &parts[1])
+        : sol_type_list_element(checker, checker->contextual_expected, &parts[0]);
+    if (expected) {
+        expected = sol_type_context_available(checker, parts[0], 0)
+            && (!is_map || sol_type_context_available(checker, parts[1], 0));
+    }
+    if (!expected) parts[0] = parts[1] = (SolType){.kind = SOL_TYPE_UNKNOWN};
+    bool valid = true;
+    size_t position = 0;
+    size_t traversed = 0;
+    for (SolArgumentId element = expression->as.collection.first_element;
+        element != SOL_AST_NONE && element < checker->syntax->argument_count
+            && traversed++ < checker->syntax->argument_count;
+        element = checker->syntax->arguments[element].next, ++position) {
+        SolExprId value = checker->syntax->arguments[element].value;
+        SolType *part = &parts[position % part_count];
+        SolType actual = sol_type_expression_expected(checker, value, *part);
+        if (actual.kind == SOL_TYPE_ERROR || actual.kind == SOL_TYPE_UNKNOWN) {
+            valid = false;
+        } else if (actual.kind == SOL_TYPE_NEVER) {
+            /* An element that does not complete fixes nothing. */
+        } else if (part->kind == SOL_TYPE_UNKNOWN) {
+            *part = actual;
+        } else if (!sol_type_assignable(checker, *part, actual, value)) {
+            sol_type_error_named(checker, "SOL-TYPE-035",
+                checker->syntax->expressions[value].span,
+                is_map ? "the keys of a map have one type and its values have one "
+                        "type, but this one does not have type "
+                    : "the elements of a list have one type, but this one does not "
+                        "have type ",
+                *part, "");
+            valid = false;
+        }
+    }
+    if (!valid) return (SolType){.kind = SOL_TYPE_ERROR};
+    for (size_t index = 0; index < part_count; ++index) {
+        if (parts[index].kind == SOL_TYPE_UNKNOWN) {
+            sol_type_error(checker, "SOL-TYPE-035", expression->span,
+                is_map ? "the types of this map's keys and values are unknown: say "
+                        "them where the map is used, as in "
+                        "'let name: Map<Text, Int64> = [:]'"
+                    : "the type of this list's elements is unknown: say it where the "
+                        "list is used, as in 'let name: List<Int64> = []'");
+            return (SolType){.kind = SOL_TYPE_ERROR};
+        }
+    }
+    if (!sol_type_arguments_are_data(checker, parts, part_count, expression->span)) {
+        return (SolType){.kind = SOL_TYPE_ERROR};
+    }
+    return sol_type_collection_of(checker, parts[0], is_map ? &parts[1] : NULL);
+}
+
+/* `base[index]`: an element of a list, by position, or the value a map holds
+   for a key. */
+static SolType sol_type_index(SolTypeChecker *checker, const SolExpr *expression) {
+    SolType base = sol_type_expression(checker, expression->as.binary.left);
+    SolType key = {.kind = SOL_TYPE_INT64};
+    SolType value = {.kind = SOL_TYPE_ERROR};
+    bool list = sol_type_list_element(checker, base, &value);
+    bool indexable = list || sol_type_map_entry(checker, base, &key, &value);
+    SolType index = indexable
+        ? sol_type_expression_expected(checker, expression->as.binary.right, key)
+        : sol_type_expression(checker, expression->as.binary.right);
+    if (base.kind == SOL_TYPE_ERROR || base.kind == SOL_TYPE_UNKNOWN) {
+        return (SolType){.kind = SOL_TYPE_ERROR};
+    }
+    if (!indexable) {
+        sol_type_error_named(checker, "SOL-TYPE-036", expression->span,
+            "only a list or a map can be indexed, but this value has type ", base, "");
+        return (SolType){.kind = SOL_TYPE_ERROR};
+    }
+    if (index.kind == SOL_TYPE_ERROR || index.kind == SOL_TYPE_UNKNOWN) {
+        return (SolType){.kind = SOL_TYPE_ERROR};
+    }
+    if (index.kind != SOL_TYPE_NEVER
+        && !sol_type_assignable(checker, key, index, expression->as.binary.right)) {
+        sol_type_error_named(checker, "SOL-TYPE-036",
+            checker->syntax->expressions[expression->as.binary.right].span,
+            list ? "a list is indexed by position, which has type "
+                : "this map is indexed by its keys, which have type ",
+            key, "");
+        return (SolType){.kind = SOL_TYPE_ERROR};
+    }
+    return value;
+}
+
+/*
+ * A `for` loop or a quantifier: `pattern in source { body }`. What is gone
+ * through is a list, a map or a range between two Int64 values and nothing
+ * else, which is what makes the number of iterations finite and known before
+ * the first one. The pattern always matches: a name or `_` for an element of
+ * a list or range, `(key, value)` for an entry of a map; the names it binds
+ * are immutable.
+ */
+static SolType sol_type_iteration(SolTypeChecker *checker, const SolExpr *expression) {
+    const SolSyntaxTree *syntax = checker->syntax;
+    SolIterationKind kind = expression->as.iteration.kind;
+    bool loop = kind == SOL_ITERATION_FOR;
+    const char *what = loop ? "a 'for' loop" : "a quantifier";
+    SolType source = sol_type_expression(checker, expression->as.iteration.source);
+    SolType element = {.kind = SOL_TYPE_ERROR};
+    SolType key = {.kind = SOL_TYPE_ERROR};
+    SolType value = {.kind = SOL_TYPE_ERROR};
+    bool map = false;
+    char message[200];
+    if (expression->as.iteration.range_end != SOL_AST_NONE) {
+        SolType end = sol_type_expression(checker, expression->as.iteration.range_end);
+        if ((source.kind != SOL_TYPE_INT64 && source.kind != SOL_TYPE_ERROR
+                && source.kind != SOL_TYPE_UNKNOWN)
+            || (end.kind != SOL_TYPE_INT64 && end.kind != SOL_TYPE_ERROR
+                && end.kind != SOL_TYPE_UNKNOWN)) {
+            sol_type_error(checker, "SOL-TYPE-037",
+                (SolSpan){syntax->expressions[expression->as.iteration.source].span.start,
+                    syntax->expressions[expression->as.iteration.range_end].span.end},
+                "the two bounds of a range 'a .. b' have type Int64");
+        } else if (source.kind == SOL_TYPE_INT64 && end.kind == SOL_TYPE_INT64) {
+            element = (SolType){.kind = SOL_TYPE_INT64};
+        }
+    } else if (sol_type_list_element(checker, source, &element)) {
+        /* The element type is set. */
+    } else if (sol_type_map_entry(checker, source, &key, &value)) {
+        map = true;
+        SolType *entry = malloc(2 * sizeof(*entry));
+        if (entry == NULL) {
+            checker->allocation_failed = true;
+        } else {
+            entry[0] = key;
+            entry[1] = value;
+            element = sol_type_intern_application(
+                checker, SOL_TYPE_CONSTRUCTOR_TUPLE, SOL_AST_NONE, entry, 2);
+        }
+    } else if (source.kind != SOL_TYPE_ERROR && source.kind != SOL_TYPE_UNKNOWN) {
+        (void)snprintf(message, sizeof(message),
+            "%s goes through a list, a map or a range 'a .. b', but this value has type ",
+            what);
+        sol_type_error_named(checker, "SOL-TYPE-037",
+            syntax->expressions[expression->as.iteration.source].span, message, source, "");
+    }
+
+    /* The pattern cannot fail to match, so the body runs once per element. */
+    SolPatternId pattern_id = expression->as.iteration.pattern;
+    const SolPattern *pattern = &syntax->patterns[pattern_id];
+    bool simple = pattern->kind == SOL_PATTERN_BINDING
+        || pattern->kind == SOL_PATTERN_WILDCARD;
+    bool pair = pattern->kind == SOL_PATTERN_TUPLE;
+    size_t children = 0;
+    for (SolPatternBindingId child = pattern->first_binding;
+        pair && child != SOL_AST_NONE && child < syntax->pattern_binding_count
+            && children <= syntax->pattern_binding_count;
+        child = syntax->pattern_bindings[child].next, ++children) {
+        SolPatternId part = syntax->pattern_bindings[child].pattern;
+        pair = part < syntax->pattern_count
+            && (syntax->patterns[part].kind == SOL_PATTERN_BINDING
+                || syntax->patterns[part].kind == SOL_PATTERN_WILDCARD);
+    }
+    pair = pair && children == 2;
+    bool pattern_valid = element.kind != SOL_TYPE_ERROR;
+    if (element.kind != SOL_TYPE_ERROR && (map ? !pair : !simple)) {
+        sol_type_error(checker, "SOL-TYPE-037", pattern->span,
+            map ? "an entry of a map is named '(key, value)'; either name may be '_'"
+                : "an element of a list or a range is named by one name or '_'");
+        pattern_valid = false;
+    }
+    if (pattern_valid) {
+        pattern_valid = sol_type_pattern(checker, pattern_id, element, 0);
+    } else {
+        sol_type_pattern_poison(checker, pattern_id, 0);
+    }
+
+    SolTypeLoopFrame outer_frame = {0};
+    bool framed = loop && checker->loop_overflow == 0 && checker->loop_count < 256;
+    if (framed) {
+        checker->loops[checker->loop_count++] = (SolTypeLoopFrame){0};
+    } else if (loop) {
+        ++checker->loop_overflow;
+        sol_type_error(checker, "SOL-TYPE-007", expression->span,
+            "nested loops exceed the limit of 256");
+    } else if (checker->loop_count != 0) {
+        /* `break` and `continue` in a quantifier's body do not parse, so
+           nothing it holds can reach the loop around it. */
+        outer_frame = checker->loops[checker->loop_count - 1];
+    }
+    const char *enclosing_context = checker->pure_context;
+    if (!loop) checker->pure_context = "the body of a quantifier";
+    SolType expected_body = loop ? (SolType){.kind = SOL_TYPE_UNKNOWN}
+        : kind == SOL_ITERATION_SUM ? (SolType){.kind = SOL_TYPE_INT64}
+        : (SolType){.kind = SOL_TYPE_BOOL};
+    SolType body = sol_type_expression_expected(
+        checker, expression->as.iteration.body, expected_body);
+    checker->pure_context = enclosing_context;
+    if (framed) --checker->loop_count;
+    else if (loop) --checker->loop_overflow;
+    else if (checker->loop_count != 0) checker->loops[checker->loop_count - 1] = outer_frame;
+
+    if (loop) {
+        if (body.kind != SOL_TYPE_UNIT && body.kind != SOL_TYPE_NEVER
+            && body.kind != SOL_TYPE_ERROR) {
+            sol_type_error(checker, "SOL-TYPE-002",
+                syntax->expressions[expression->as.iteration.body].span,
+                "a for body must have type Unit");
+        }
+        return (SolType){.kind = SOL_TYPE_UNIT};
+    }
+    if (body.kind != expected_body.kind && body.kind != SOL_TYPE_ERROR) {
+        sol_type_error(checker, "SOL-TYPE-037",
+            syntax->expressions[expression->as.iteration.body].span,
+            kind == SOL_ITERATION_SUM
+                ? "the body of 'sum' is the Int64 value to add for each element"
+                : "the body of 'all', 'any' and 'count' is a condition of type Bool");
+    }
+    return kind == SOL_ITERATION_ALL || kind == SOL_ITERATION_ANY
+        ? (SolType){.kind = SOL_TYPE_BOOL} : (SolType){.kind = SOL_TYPE_INT64};
+}
+
 static SolType sol_type_expression_contextual(
     SolTypeChecker *checker, SolExprId expression_id
 ) {
@@ -9389,6 +9719,10 @@ static SolType sol_type_expression_contextual(
         }
         case SOL_EXPR_BINARY: {
             SolTokenKind operator_kind = expression->as.binary.operator_kind;
+            if (operator_kind == SOL_TOKEN_LEFT_BRACKET) {
+                type = sol_type_index(checker, expression);
+                break;
+            }
             bool logical = operator_kind == SOL_TOKEN_AMP_AMP
                 || operator_kind == SOL_TOKEN_PIPE_PIPE;
             bool equality = operator_kind == SOL_TOKEN_EQUAL_EQUAL
@@ -9402,10 +9736,12 @@ static SolType sol_type_expression_contextual(
                 : (SolType){.kind = SOL_TYPE_INT64};
             /* Each operand of a comparison is the other's expected type; the
                one whose type does not depend on context is checked first. */
-            bool left_contextual = equality && sol_type_expression_needs_context(
+            /* The same holds for `+`, which joins two values of one type. */
+            bool paired = equality || operator_kind == SOL_TOKEN_PLUS;
+            bool left_contextual = paired && sol_type_expression_needs_context(
                 checker, expression->as.binary.left, 0
             );
-            bool right_contextual = equality && sol_type_expression_needs_context(
+            bool right_contextual = paired && sol_type_expression_needs_context(
                 checker, expression->as.binary.right, 0
             );
             SolType left;
@@ -9428,6 +9764,9 @@ static SolType sol_type_expression_contextual(
                compare two texts. */
             bool textual = (comparison || operator_kind == SOL_TOKEN_PLUS)
                 && left.kind == SOL_TYPE_TEXT && right.kind == SOL_TYPE_TEXT;
+            /* `+` also joins two lists of one element type. */
+            textual = textual || (operator_kind == SOL_TOKEN_PLUS && equal_types
+                && sol_type_joinable(checker, left));
             if (textual) expected = left;
             if ((equality && !equal_types)
                 || (!equality
@@ -9725,6 +10064,12 @@ static SolType sol_type_expression_contextual(
             break;
         case SOL_EXPR_HANDLE:
             type = sol_type_handle(checker, expression_id, expression);
+            break;
+        case SOL_EXPR_COLLECTION:
+            type = sol_type_collection(checker, expression);
+            break;
+        case SOL_EXPR_ITERATION:
+            type = sol_type_iteration(checker, expression);
             break;
         case SOL_EXPR_RESULT:
             if (!checker->in_contract || checker->contract_kind != SOL_CONTRACT_ENSURES) {
@@ -10728,7 +11073,19 @@ bool sol_type_check(
         .try_call = SOL_AST_NONE,
         .try_expression = SOL_AST_NONE,
         .callee_path = SOL_AST_NONE,
+        .list_definition = SOL_AST_NONE,
+        .map_definition = SOL_AST_NONE,
     };
+    for (size_t index = syntax == NULL || syntax->prelude_item_count > syntax->item_count
+            ? SIZE_MAX : syntax->item_count - syntax->prelude_item_count;
+        index != SIZE_MAX && index < syntax->item_count; ++index) {
+        SolSpan name = syntax->items[index].intrinsic;
+        if (name.end < name.start + 2 || name.end > source->length) continue;
+        SolIntrinsic intrinsic = sol_intrinsic_named(
+            source->text + name.start + 1, name.end - name.start - 2);
+        if (intrinsic == SOL_INTRINSIC_LIST) checker.list_definition = index;
+        if (intrinsic == SOL_INTRINSIC_MAP) checker.map_definition = index;
+    }
     if (types->expressions != NULL || types->error_types != NULL
         || types->function_errors != NULL || types->member_errors != NULL
         || types->trait_method_errors != NULL || types->expression_errors != NULL

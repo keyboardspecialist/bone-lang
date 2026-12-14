@@ -25,6 +25,11 @@ static const char *const names[SOL_WASM_RUNTIME_COUNT] = {
     [SOL_WASM_RUNTIME_TEXT_LENGTH] = "sol:text_length",
     [SOL_WASM_RUNTIME_INT_TO_TEXT] = "sol:int_to_text",
     [SOL_WASM_RUNTIME_TEXT_TO_INT] = "sol:text_to_int",
+    [SOL_WASM_RUNTIME_INDEX_FAILURE] = "sol:index_failure",
+    [SOL_WASM_RUNTIME_LIST_SLOT] = "sol:list_slot",
+    [SOL_WASM_RUNTIME_LIST_OWN] = "sol:list_own",
+    [SOL_WASM_RUNTIME_LIST_APPEND] = "sol:list_append",
+    [SOL_WASM_RUNTIME_LIST_CONCAT] = "sol:list_concat",
 };
 
 const char *sol_wasm_data_runtime_name(SolWasmRuntime routine) {
@@ -331,8 +336,179 @@ static void define_text_to_int(E e) {
     define(e, SOL_WASM_RUNTIME_TEXT_TO_INT, 1, 6, I64, block(e, NULL, all, 2, I64));
 }
 
+/*
+ * Lists
+ *
+ * `[owner][length][capacity][elements...]`. A list is immutable to everyone
+ * but the one variable whose token is its owner: assigning to an element or
+ * appending through that variable writes the object in place, and through
+ * any other it writes a copy the variable then owns. See "In-place update"
+ * in docs/wasm-backend.md for why that is never observable.
+ */
+
+enum { OWNER = SOL_WASM_COLLECTION_OWNER, COUNT = SOL_WASM_COLLECTION_COUNT,
+    CAPACITY = SOL_WASM_COLLECTION_CAPACITY, HEADER = SOL_WASM_COLLECTION_HEADER };
+
+SolWasmExpr sol_wasm_fresh_token(SolWasmEmitter *emitter) {
+    E e = emitter;
+    X items[2] = {
+        BinaryenGlobalSet(e->module, SOL_WASM_GLOBAL_OWNER,
+            add(e, BinaryenGlobalGet(e->module, SOL_WASM_GLOBAL_OWNER, I64), k(e, 1))),
+        BinaryenGlobalGet(e->module, SOL_WASM_GLOBAL_OWNER, I64),
+    };
+    e->owner_used = true;
+    return block(e, NULL, items, 2, I64);
+}
+
+/* The address of slot `index` (an expression) after a collection's header. */
+static X slot_address(E e, X collection, X index) {
+    return add(e, add(e, collection, k(e, 8 * HEADER)),
+        op(e, BinaryenShlInt64(), index, k(e, 3)));
+}
+
+static X words(E e, X count) {
+    return op(e, BinaryenShlInt64(), count, k(e, 3));
+}
+
+/* (index, length, span start, span end): the failure of `list[index]` with
+   an index that is no position in the list. Does not return. */
+static void define_index_failure(E e) {
+    enum { INDEX, LENGTH, START, END };
+    static const char *const parts[2] = {
+        "index ", " is out of range for a list of length ",
+    };
+    X text[2];
+    for (size_t part = 0; part < 2; ++part) {
+        text[part] = k(e, (int64_t)sol_wasm_static_text(e, parts[part], strlen(parts[part])));
+    }
+    X index = local(e, INDEX);
+    X length = local(e, LENGTH);
+    X buffer = BinaryenGlobalGet(e->module, SOL_WASM_GLOBAL_RENDER, I64);
+    X body[7] = {
+        BinaryenGlobalSet(e->module, SOL_WASM_GLOBAL_RENDER, alloc(e, k(e,
+            8 + (int64_t)sizeof(((SolInterpreterDiagnostic *)0)->message)))),
+        store(e, buffer, 0, k(e, 0)),
+        call(e, SOL_WASM_RUNTIME_RENDER_TEXT, &text[0], 1, NONE),
+        call(e, SOL_WASM_RUNTIME_RENDER_INT, &index, 1, NONE),
+        call(e, SOL_WASM_RUNTIME_RENDER_TEXT, &text[1], 1, NONE),
+        call(e, SOL_WASM_RUNTIME_RENDER_INT, &length, 1, NONE),
+        sol_wasm_fail_at_text(e, SOL_INTERPRETER_INDEX_OUT_OF_RANGE,
+            address(e, local(e, START)), address(e, local(e, END)),
+            BinaryenGlobalGet(e->module, SOL_WASM_GLOBAL_RENDER, I64)),
+    };
+    e->render_used = true;
+    define(e, SOL_WASM_RUNTIME_INDEX_FAILURE, 4, 0, NONE,
+        block(e, NULL, body, 7, UNREACHABLE));
+}
+
+/* (list, index, span start, span end) -> the address of the element, after
+   checking that the index is a position in the list. */
+static void define_list_slot(E e) {
+    enum { LIST, INDEX, START, END };
+    X failure[4] = {
+        local(e, INDEX), load(e, local(e, LIST), COUNT), local(e, START), local(e, END),
+    };
+    X body[2] = {
+        /* Unsigned, so a negative index is out of range as well. */
+        when(e, ge_u(e, local(e, INDEX), load(e, local(e, LIST), COUNT)),
+            call(e, SOL_WASM_RUNTIME_INDEX_FAILURE, failure, 4, NONE)),
+        slot_address(e, local(e, LIST), local(e, INDEX)),
+    };
+    define(e, SOL_WASM_RUNTIME_LIST_SLOT, 4, 0, I64, block(e, NULL, body, 2, I64));
+}
+
+/* (list, token) -> the list itself when the token owns it, else a copy that
+   the token owns. */
+static void define_list_own(E e) {
+    enum { LIST, TOKEN, LENGTH, COPY };
+    X body[8] = {
+        when(e, eq(e, load(e, local(e, LIST), OWNER), local(e, TOKEN)),
+            give(e, local(e, LIST))),
+        set(e, LENGTH, load(e, local(e, LIST), COUNT)),
+        set(e, COPY, alloc(e, words(e, add(e, local(e, LENGTH), k(e, HEADER))))),
+        store(e, local(e, COPY), OWNER, local(e, TOKEN)),
+        store(e, local(e, COPY), COUNT, local(e, LENGTH)),
+        store(e, local(e, COPY), CAPACITY, local(e, LENGTH)),
+        copy_bytes(e, add(e, local(e, COPY), k(e, 8 * HEADER)),
+            add(e, local(e, LIST), k(e, 8 * HEADER)), words(e, local(e, LENGTH))),
+        local(e, COPY),
+    };
+    define(e, SOL_WASM_RUNTIME_LIST_OWN, 2, 2, I64, block(e, NULL, body, 8, I64));
+}
+
+/*
+ * (list, token, more) -> the list with the elements of `more` after its own.
+ * A list the token owns that has room is extended in place; otherwise the
+ * result is a new list the token owns, with as much room again as it holds,
+ * so that appending one element at a time copies each element a bounded
+ * number of times.
+ */
+static void define_list_append(E e) {
+    enum { LIST, TOKEN, MORE, LENGTH, ADDED, TOTAL, ROOM, RESULT };
+    X in_place[3] = {
+        copy_bytes(e, slot_address(e, local(e, LIST), local(e, LENGTH)),
+            add(e, local(e, MORE), k(e, 8 * HEADER)), words(e, local(e, ADDED))),
+        store(e, local(e, LIST), COUNT, local(e, TOTAL)),
+        give(e, local(e, LIST)),
+    };
+    X body[12] = {
+        set(e, LENGTH, load(e, local(e, LIST), COUNT)),
+        set(e, ADDED, load(e, local(e, MORE), COUNT)),
+        set(e, TOTAL, add(e, local(e, LENGTH), local(e, ADDED))),
+        when(e, both(e, eq(e, load(e, local(e, LIST), OWNER), local(e, TOKEN)),
+                op(e, BinaryenLeUInt64(), local(e, TOTAL),
+                    load(e, local(e, LIST), CAPACITY))),
+            block(e, NULL, in_place, 3, UNREACHABLE)),
+        set(e, ROOM, BinaryenSelect(e->module, lt_u(e, local(e, TOTAL), k(e, 2)),
+            k(e, 4), op(e, BinaryenShlInt64(), local(e, TOTAL), k(e, 1)))),
+        set(e, RESULT, alloc(e, words(e, add(e, local(e, ROOM), k(e, HEADER))))),
+        store(e, local(e, RESULT), OWNER, local(e, TOKEN)),
+        store(e, local(e, RESULT), COUNT, local(e, TOTAL)),
+        store(e, local(e, RESULT), CAPACITY, local(e, ROOM)),
+        copy_bytes(e, add(e, local(e, RESULT), k(e, 8 * HEADER)),
+            add(e, local(e, LIST), k(e, 8 * HEADER)), words(e, local(e, LENGTH))),
+        copy_bytes(e, slot_address(e, local(e, RESULT), local(e, LENGTH)),
+            add(e, local(e, MORE), k(e, 8 * HEADER)), words(e, local(e, ADDED))),
+        local(e, RESULT),
+    };
+    define(e, SOL_WASM_RUNTIME_LIST_APPEND, 3, 5, I64, block(e, NULL, body, 12, I64));
+}
+
+/* (left, right) -> a new list, which no variable owns yet, holding the
+   elements of left followed by those of right. */
+static void define_list_concat(E e) {
+    enum { LEFT, RIGHT, LEFT_LENGTH, RIGHT_LENGTH, RESULT };
+    X body[9] = {
+        set(e, LEFT_LENGTH, load(e, local(e, LEFT), COUNT)),
+        set(e, RIGHT_LENGTH, load(e, local(e, RIGHT), COUNT)),
+        set(e, RESULT, alloc(e, words(e, add(e, k(e, HEADER),
+            add(e, local(e, LEFT_LENGTH), local(e, RIGHT_LENGTH)))))),
+        store(e, local(e, RESULT), OWNER, k(e, 0)),
+        store(e, local(e, RESULT), COUNT,
+            add(e, local(e, LEFT_LENGTH), local(e, RIGHT_LENGTH))),
+        store(e, local(e, RESULT), CAPACITY,
+            add(e, local(e, LEFT_LENGTH), local(e, RIGHT_LENGTH))),
+        copy_bytes(e, add(e, local(e, RESULT), k(e, 8 * HEADER)),
+            add(e, local(e, LEFT), k(e, 8 * HEADER)), words(e, local(e, LEFT_LENGTH))),
+        copy_bytes(e, slot_address(e, local(e, RESULT), local(e, LEFT_LENGTH)),
+            add(e, local(e, RIGHT), k(e, 8 * HEADER)), words(e, local(e, RIGHT_LENGTH))),
+        local(e, RESULT),
+    };
+    define(e, SOL_WASM_RUNTIME_LIST_CONCAT, 2, 3, I64, block(e, NULL, body, 9, I64));
+}
+
+SolWasmExpr sol_wasm_data_call(SolWasmEmitter *emitter, SolWasmRuntime routine,
+    SolWasmExpr *operands, size_t count) {
+    return call(emitter, routine, operands, (BinaryenIndex)count, I64);
+}
+
 void sol_wasm_define_data_runtime(SolWasmEmitter *emitter, SolWasmRuntime routine) {
     switch (routine) {
+        case SOL_WASM_RUNTIME_INDEX_FAILURE: define_index_failure(emitter); break;
+        case SOL_WASM_RUNTIME_LIST_SLOT: define_list_slot(emitter); break;
+        case SOL_WASM_RUNTIME_LIST_OWN: define_list_own(emitter); break;
+        case SOL_WASM_RUNTIME_LIST_APPEND: define_list_append(emitter); break;
+        case SOL_WASM_RUNTIME_LIST_CONCAT: define_list_concat(emitter); break;
         case SOL_WASM_RUNTIME_COPY_BYTES: define_copy_bytes(emitter); break;
         case SOL_WASM_RUNTIME_TEXT_CONCAT: define_text_concat(emitter); break;
         case SOL_WASM_RUNTIME_TEXT_COMPARE: define_text_compare(emitter); break;
@@ -385,6 +561,9 @@ SolWasmExpr sol_wasm_lower_intrinsic(SolWasmFunction *function) {
             return call(e, SOL_WASM_RUNTIME_INT_TO_TEXT, parameters, 1, I64);
         case SOL_INTRINSIC_TEXT_TO_INT:
             return call(e, SOL_WASM_RUNTIME_TEXT_TO_INT, parameters, 1, I64);
+        case SOL_INTRINSIC_LIST_LENGTH:
+        case SOL_INTRINSIC_MAP_LENGTH:
+            return load(e, parameters[0], COUNT);
         default:
             return sol_wasm_unsupported(e, callable->span, "this intrinsic");
     }

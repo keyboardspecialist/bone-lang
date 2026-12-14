@@ -54,7 +54,7 @@ static bool shape_pointer_add(ShapePointers *pointers, const void *pointer) {
 static bool value_shape_valid_recursive(const SolInterpreterValue *value,
     const SolInterpreterValue **ancestors, ShapePointers *owned, size_t depth) {
     if (value == NULL || depth >= 256 || (int)value->kind < 0
-        || value->kind > SOL_INTERPRETER_VALUE_BOUND_OPERATION) return false;
+        || value->kind > SOL_INTERPRETER_VALUE_MAP) return false;
     for (size_t index = 0; index < depth; ++index) {
         if (ancestors[index] == value) return false;
     }
@@ -97,6 +97,10 @@ static bool value_shape_valid_recursive(const SolInterpreterValue *value,
                 && shape_pointer_add(owned, value->as.callable.receiver)
                 && value_shape_valid_recursive(value->as.callable.receiver,
                     ancestors, owned, depth + 1);
+        case SOL_INTERPRETER_VALUE_LIST:
+        case SOL_INTERPRETER_VALUE_MAP:
+            /* Shared storage, built and kept well-formed by the interpreter. */
+            return value->as.collection != NULL && value->as.collection->references != 0;
         default: return true;
     }
 }
@@ -179,6 +183,11 @@ static void value_free_recursive(SolInterpreterValue *value, ValuePointers *poin
                 if (pointers->count != before) free(child);
             }
             break;
+        case SOL_INTERPRETER_VALUE_LIST:
+        case SOL_INTERPRETER_VALUE_MAP:
+            sol_interpreter_collection_release(value->as.collection,
+                value->kind == SOL_INTERPRETER_VALUE_MAP);
+            break;
         default: break;
     }
     value_clear(value);
@@ -257,9 +266,17 @@ bool sol_interpreter_value_clone(SolInterpreterValue *destination,
             return source->as.callable.receiver != NULL
                 && clone_pointer(&destination->as.callable.receiver,
                     source->as.callable.receiver);
+        case SOL_INTERPRETER_VALUE_LIST:
+        case SOL_INTERPRETER_VALUE_MAP:
+            /* A list or map is shared, not copied; see SolInterpreterCollection. */
+            if (source->as.collection->references == SIZE_MAX) goto fail;
+            destination->as.collection = source->as.collection;
+            ++destination->as.collection->references;
+            return true;
         case SOL_INTERPRETER_VALUE_INVALID: return true;
     }
 fail:
+    destination->kind = SOL_INTERPRETER_VALUE_INVALID;
     sol_interpreter_value_free(destination);
     return false;
 }
@@ -765,10 +782,18 @@ static bool value_equal(const SolInterpreterValue *left,
         case SOL_INTERPRETER_VALUE_DISTINCT:
             return left->as.distinct.definition == right->as.distinct.definition
                 && value_equal(left->as.distinct.value, right->as.distinct.value, supported);
+        case SOL_INTERPRETER_VALUE_LIST:
+        case SOL_INTERPRETER_VALUE_MAP:
+            return sol_interpreter_collections_equal(left, right, supported);
         default:
             *supported = false;
             return false;
     }
+}
+
+bool sol_interpreter_values_equal(const SolInterpreterValue *left,
+    const SolInterpreterValue *right, bool *supported) {
+    return value_equal(left, right, supported);
 }
 
 static SolIrTypeId substituted_type(Interpreter *interpreter,
@@ -955,6 +980,11 @@ static bool value_matches_type(Interpreter *interpreter,
                 matches = value->kind == SOL_INTERPRETER_VALUE_CAPABILITY
                     && value->as.capability.definition == type->definition
                     && capability_value_valid(ir, value, 0);
+            } else if (definition->intrinsic == SOL_INTRINSIC_LIST
+                || definition->intrinsic == SOL_INTRINSIC_MAP) {
+                /* The elements were checked when the collection was built. */
+                matches = value->kind == (definition->intrinsic == SOL_INTRINSIC_LIST
+                    ? SOL_INTERPRETER_VALUE_LIST : SOL_INTERPRETER_VALUE_MAP);
             } else if (definition->kind == SOL_IR_DEFINITION_RECORD) {
                 matches = value->kind == SOL_INTERPRETER_VALUE_RECORD
                     && value->as.aggregate.definition == type->definition
@@ -2053,6 +2083,11 @@ static Flow evaluate_binary(Interpreter *interpreter,
             if (comparison) sol_interpreter_value_bool(&output.value, boolean);
             else sol_interpreter_value_int64(&output.value, value);
         }
+    } else if (valid && left.value.kind == SOL_INTERPRETER_VALUE_LIST
+        && right.value.kind == SOL_INTERPRETER_VALUE_LIST
+        && operator_kind == SOL_TOKEN_PLUS) {
+        valid = sol_interpreter_list_concat(interpreter, &left.value, &right.value,
+            expression->span, &output.value);
     } else if (valid && left.value.kind == SOL_INTERPRETER_VALUE_TEXT
         && right.value.kind == SOL_INTERPRETER_VALUE_TEXT) {
         valid = sol_interpreter_text_binary(interpreter, operator_kind,
@@ -2549,58 +2584,10 @@ static Flow evaluate_block(Interpreter *interpreter,
             sol_interpreter_value_unit(&last.value);
             continue;
         }
-        Flow value;
-        if (statement->kind == SOL_IR_STATEMENT_ASSIGNMENT
-            && statement->operator_kind != SOL_TOKEN_EQUAL) {
-            const SolIrExpression *target = &ir->expressions[statement->target];
-            const SolIrPlace *place = &ir->places[target->as.place];
-            if (!charge_place_update(interpreter, place, statement->span)) {
-                sol_interpreter_value_free(&last.value);
-                cleanup_slice(interpreter, expression->as.block.cleanup);
-                return flow_new(FLOW_ERROR);
-            }
-            /* The target is read before the right-hand side runs. */
-            SolInterpreterValue *slot = local_place_slot(interpreter, place, NULL);
-            SolInterpreterValue old;
-            sol_interpreter_value_init(&old);
-            if (slot == NULL || (slot->kind != SOL_INTERPRETER_VALUE_INT64
-                    && slot->kind != SOL_INTERPRETER_VALUE_TEXT)
-                || !sol_interpreter_value_clone(&old, slot)) {
-                sol_interpreter_fail(interpreter, SOL_INTERPRETER_INTERNAL_INVARIANT,
-                    statement->span, "compound assignment target is unbound");
-                sol_interpreter_value_free(&last.value);
-                cleanup_slice(interpreter, expression->as.block.cleanup);
-                return flow_new(FLOW_ERROR);
-            }
-            value = evaluate(interpreter, statement->expression);
-            if (value.kind != FLOW_VALUE) {
-                sol_interpreter_value_free(&old);
-                sol_interpreter_value_free(&last.value);
-                cleanup_slice(interpreter, expression->as.block.cleanup);
-                return value;
-            }
-            SolInterpreterValue result;
-            sol_interpreter_value_init(&result);
-            int64_t sum = 0;
-            bool computed = old.kind == value.value.kind
-                && (old.kind == SOL_INTERPRETER_VALUE_TEXT
-                    ? sol_interpreter_text_binary(interpreter, SOL_TOKEN_PLUS,
-                        &old.as.text, &value.value.as.text, statement->span, &result)
-                    : compound_integer(interpreter, statement->operator_kind,
-                            old.as.integer, value.value.as.integer, statement->span, &sum)
-                        && sol_interpreter_value_int64(&result, sum));
-            sol_interpreter_value_free(&old);
-            sol_interpreter_value_free(&value.value);
-            if (!computed || !charge_place_update(interpreter, place, statement->span)) {
-                sol_interpreter_value_free(&result);
-                sol_interpreter_value_free(&last.value);
-                cleanup_slice(interpreter, expression->as.block.cleanup);
-                return flow_new(FLOW_ERROR);
-            }
-            value.value = result;
-        } else {
-            value = evaluate(interpreter, statement->expression);
-        }
+        /* An assignment stores its value itself and yields unit. */
+        Flow value = statement->kind == SOL_IR_STATEMENT_ASSIGNMENT
+            ? sol_interpreter_assign(interpreter, statement)
+            : evaluate(interpreter, statement->expression);
         if (value.kind != FLOW_VALUE) {
             sol_interpreter_value_free(&last.value);
             cleanup_slice(interpreter, expression->as.block.cleanup);
@@ -2621,21 +2608,6 @@ static Flow evaluate_block(Interpreter *interpreter,
                 return flow_new(FLOW_ERROR);
             }
             sol_interpreter_value_free(&value.value);
-            sol_interpreter_value_free(&last.value);
-            last = flow_new(FLOW_VALUE);
-            sol_interpreter_value_unit(&last.value);
-        } else if (statement->kind == SOL_IR_STATEMENT_ASSIGNMENT) {
-            const SolIrExpression *target = &ir->expressions[statement->target];
-            const SolIrPlace *place = &ir->places[target->as.place];
-            if ((statement->operator_kind == SOL_TOKEN_EQUAL
-                    && !charge_place_update(interpreter, place, statement->span))
-                || !update_place(interpreter, place, &value.value,
-                statement->span)) {
-                sol_interpreter_value_free(&value.value);
-                sol_interpreter_value_free(&last.value);
-                cleanup_slice(interpreter, expression->as.block.cleanup);
-                return flow_new(FLOW_ERROR);
-            }
             sol_interpreter_value_free(&last.value);
             last = flow_new(FLOW_VALUE);
             sol_interpreter_value_unit(&last.value);
@@ -2697,6 +2669,9 @@ static Flow evaluate(Interpreter *interpreter, SolIrExpressionId expression_id) 
             return output;
         case SOL_IR_EXPR_PLACE: {
             const SolIrPlace *place = &ir->places[expression->as.place];
+            if (sol_interpreter_place_indexed(ir, place)) {
+                return sol_interpreter_read_indexed(interpreter, expression, place);
+            }
             size_t projection_steps = place->projections.count;
             if (place->root_kind == SOL_IR_PLACE_ROOT_TEMPORARY) {
                 --projection_steps;
@@ -3043,6 +3018,10 @@ static Flow evaluate(Interpreter *interpreter, SolIrExpressionId expression_id) 
                 return flow_new(FLOW_ERROR);
             }
             return output;
+        case SOL_IR_EXPR_COLLECTION:
+            return sol_interpreter_collection(interpreter, expression);
+        case SOL_IR_EXPR_ITERATION:
+            return sol_interpreter_iteration(interpreter, expression);
         case SOL_IR_EXPR_COMPILE_TIME_HEAD:
             sol_interpreter_fail(interpreter, SOL_INTERPRETER_INVALID_IR, expression->span,
                 "contract-only or compile-time expression reached an ordinary body");
@@ -3154,9 +3133,82 @@ static void render_error(const SolIr *ir, const SolInterpreterValue *value,
             render_error(ir, value->as.distinct.value, buffer, capacity, length, depth + 1);
             render_text(buffer, capacity, length, ")");
             return;
+        case SOL_INTERPRETER_VALUE_LIST:
+        case SOL_INTERPRETER_VALUE_MAP: {
+            /* As written in source: `[a, b]`, `[k: v]`, `[]` and `[:]`. */
+            bool map = value->kind == SOL_INTERPRETER_VALUE_MAP;
+            const SolInterpreterCollection *collection = value->as.collection;
+            render_text(buffer, capacity, length, "[");
+            if (map && collection->count == 0) render_text(buffer, capacity, length, ":");
+            for (size_t index = 0; index < collection->count; ++index) {
+                if (index != 0) render_text(buffer, capacity, length, ", ");
+                render_error(ir, &collection->items[map ? 2 * index : index],
+                    buffer, capacity, length, depth + 1);
+                if (!map) continue;
+                render_text(buffer, capacity, length, ": ");
+                render_error(ir, &collection->items[2 * index + 1],
+                    buffer, capacity, length, depth + 1);
+            }
+            render_text(buffer, capacity, length, "]");
+            return;
+        }
         default:
             return;
     }
+}
+
+/* What interpreter_data.c uses of the evaluator. */
+
+Flow sol_interpreter_evaluate(Interpreter *interpreter, SolIrExpressionId expression) {
+    return evaluate(interpreter, expression);
+}
+
+Flow sol_interpreter_flow(FlowKind kind) {
+    return flow_new(kind);
+}
+
+bool sol_interpreter_clone(Interpreter *interpreter, SolSpan span,
+    SolInterpreterValue *destination, const SolInterpreterValue *source) {
+    return clone_runtime(interpreter, span, destination, source);
+}
+
+SolInterpreterValue *sol_interpreter_local(Interpreter *interpreter, SolIrLocalId local) {
+    return lookup_local(interpreter, local, NULL);
+}
+
+SolInterpreterValue *sol_interpreter_place_part(Interpreter *interpreter,
+    SolInterpreterValue *base, const SolIrProjection *projection) {
+    return place_field(interpreter, base, projection);
+}
+
+bool sol_interpreter_update_place(Interpreter *interpreter, const SolIrPlace *place,
+    SolInterpreterValue *value, SolSpan span) {
+    return update_place(interpreter, place, value, span);
+}
+
+bool sol_interpreter_charge_place(Interpreter *interpreter, const SolIrPlace *place,
+    SolSpan span) {
+    return charge_place_update(interpreter, place, span);
+}
+
+bool sol_interpreter_compound_integer(Interpreter *interpreter, SolTokenKind operator_kind,
+    int64_t left, int64_t right, SolSpan span, int64_t *result) {
+    return compound_integer(interpreter, operator_kind, left, right, span, result);
+}
+
+int sol_interpreter_match(Interpreter *interpreter, SolIrPatternId pattern,
+    const SolInterpreterValue *value, const SolInterpreterValue **leaves,
+    size_t *leaf_count, size_t leaf_capacity) {
+    return match_pattern(interpreter, pattern, value, leaves, leaf_count, leaf_capacity, 0);
+}
+
+bool sol_interpreter_bind(Interpreter *interpreter, SolIrLocalId local,
+    const SolInterpreterValue *value, SolSpan span) {
+    return bind_local(interpreter, interpreter->frame, local, value, span);
+}
+
+void sol_interpreter_unbind(Interpreter *interpreter, SolIrSlice cleanup) {
+    cleanup_arm_slice(interpreter, cleanup);
 }
 
 static SolInterpreterLimits default_limits(void) {

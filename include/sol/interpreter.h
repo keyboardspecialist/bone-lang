@@ -20,6 +20,8 @@ typedef enum {
     SOL_INTERPRETER_VALUE_CAPABILITY,
     SOL_INTERPRETER_VALUE_FUNCTION,
     SOL_INTERPRETER_VALUE_BOUND_OPERATION,
+    SOL_INTERPRETER_VALUE_LIST,
+    SOL_INTERPRETER_VALUE_MAP,
 } SolInterpreterValueKind;
 
 typedef struct SolInterpreterValue SolInterpreterValue;
@@ -52,6 +54,22 @@ typedef struct {
     SolInterpreterValue *receiver;
 } SolInterpreterCallableValue;
 
+/*
+ * The storage of a list or a map. Unlike every other value it is shared:
+ * cloning a list or map value adds a reference instead of copying, and
+ * freeing one drops it. The interpreter writes into a storage only while it
+ * holds the one reference to it, and copies it first otherwise, so sharing
+ * is never observable. A list holds `count` items; a map holds `count`
+ * entries as 2 * count items, each key before its value, in insertion order.
+ */
+typedef struct SolInterpreterCollection {
+    size_t references;
+    size_t count;
+    /* Items the allocation has room for. */
+    size_t capacity;
+    SolInterpreterValue *items;
+} SolInterpreterCollection;
+
 struct SolInterpreterValue {
     SolInterpreterValueKind kind;
     union {
@@ -62,6 +80,8 @@ struct SolInterpreterValue {
         SolInterpreterDistinct distinct;
         SolInterpreterCapability capability;
         SolInterpreterCallableValue callable;
+        /* Never NULL for SOL_INTERPRETER_VALUE_LIST and _MAP. */
+        SolInterpreterCollection *collection;
     } as;
 };
 
@@ -101,6 +121,10 @@ typedef enum {
     SOL_INTERPRETER_FAILS_VIOLATION,
     /* A failure (`fail`) reached the entry point without being recovered. */
     SOL_INTERPRETER_UNHANDLED_FAILURE,
+    /* `list[index]` with an index outside 0 .. length - 1. */
+    SOL_INTERPRETER_INDEX_OUT_OF_RANGE,
+    /* `map[key]` read for a key the map has no entry for. */
+    SOL_INTERPRETER_KEY_NOT_FOUND,
 } SolInterpreterCode;
 
 #define SOL_INTERPRETER_DIAGNOSTIC_FILE_CAPACITY 512

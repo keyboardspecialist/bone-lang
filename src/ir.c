@@ -1599,7 +1599,7 @@ static SolResolution sol_ir_callee_resolution(
     if (expression >= lowerer->hir->resolution_count) {
         return (SolResolution){SOL_RESOLUTION_ERROR, SOL_AST_NONE};
     }
-    return lowerer->hir->resolutions[expression];
+    return sol_type_path_resolution(lowerer->hir, lowerer->types, expression);
 }
 
 static bool sol_ir_append_operand(
@@ -2035,6 +2035,98 @@ static bool sol_ir_lower_call(
     return !lowerer->failed;
 }
 
+/* Whether the expression selects a part of its base: a record field, a tuple
+   element, the underlying value of a distinct value, or `base[index]`. */
+static bool sol_ir_is_projection(const SolIrLowerer *lowerer, SolExprId id) {
+    if (id >= lowerer->syntax->expression_count) return false;
+    const SolExpr *expression = &lowerer->syntax->expressions[id];
+    if (expression->kind == SOL_EXPR_BINARY) {
+        return expression->as.binary.operator_kind == SOL_TOKEN_LEFT_BRACKET;
+    }
+    return expression->kind == SOL_EXPR_FIELD
+        && (lowerer->types->field_resolutions[id] != SOL_AST_NONE
+            || lowerer->types->tuple_projections[id] != SOL_AST_NONE
+            || lowerer->types->value_projections[id]);
+}
+
+/*
+ * Lowers a chain of projections to one place: its root, which is a local when
+ * the chain starts at one and otherwise a temporary value, and one projection
+ * per step, outermost last.
+ */
+static bool sol_ir_lower_place(
+    SolIrLowerer *lowerer, SolExprId id, SolIrExpression *output
+) {
+    size_t expression_count = lowerer->syntax->expression_count;
+    size_t chain_count = 0;
+    SolExprId current = id;
+    SolExprId *chain = sol_ir_allocate(expression_count, sizeof(*chain), false);
+    if (chain == NULL) return false;
+    while (sol_ir_is_projection(lowerer, current)) {
+        if (chain_count >= expression_count) {
+            free(chain);
+            return false;
+        }
+        chain[chain_count++] = current;
+        const SolExpr *step = &lowerer->syntax->expressions[current];
+        current = step->kind == SOL_EXPR_FIELD ? step->as.field.base : step->as.binary.left;
+    }
+    if (current >= expression_count) {
+        free(chain);
+        return false;
+    }
+    SolIrPlace place = {
+        .root_kind = SOL_IR_PLACE_ROOT_TEMPORARY,
+        .local = SOL_IR_NONE,
+        .temporary = current,
+        .type = output->type,
+        .projections = {lowerer->ir->projection_count, chain_count},
+        .root_span = lowerer->syntax->expressions[current].span,
+    };
+    if (lowerer->syntax->expressions[current].kind == SOL_EXPR_PATH) {
+        SolResolution root = lowerer->hir->resolutions[current];
+        if (root.kind == SOL_RESOLUTION_LOCAL && root.target < lowerer->ir->local_count) {
+            place.root_kind = SOL_IR_PLACE_ROOT_LOCAL;
+            place.local = root.target;
+            place.temporary = SOL_IR_NONE;
+        }
+    }
+    for (size_t projection = chain_count; projection != 0; --projection) {
+        SolExprId step_id = chain[projection - 1];
+        const SolExpr *step = &lowerer->syntax->expressions[step_id];
+        SolIrTypeId type = sol_ir_type(lowerer, lowerer->types->expressions[step_id]);
+        SolIrProjection lowered = {
+            .type = type,
+            .field = SOL_IR_NONE,
+            .ordinal = SOL_IR_NONE,
+            .index = SOL_IR_NONE,
+            .span = step->span,
+        };
+        bool valid = type != SOL_IR_NONE;
+        if (step->kind == SOL_EXPR_BINARY) {
+            lowered.kind = SOL_IR_PROJECTION_INDEX;
+            lowered.index = step->as.binary.right;
+        } else if (lowerer->types->value_projections[step_id]) {
+            lowered.kind = SOL_IR_PROJECTION_VALUE;
+        } else if (lowerer->types->tuple_projections[step_id] != SOL_AST_NONE) {
+            lowered.kind = SOL_IR_PROJECTION_TUPLE_FIELD;
+            lowered.ordinal = lowerer->types->tuple_projections[step_id];
+            valid = valid && lowerer->types->field_resolutions[step_id] == SOL_AST_NONE;
+        } else {
+            lowered.kind = SOL_IR_PROJECTION_FIELD;
+            lowered.field = lowerer->types->field_resolutions[step_id];
+            valid = valid && lowered.field < lowerer->syntax->field_count;
+        }
+        if (!valid || !sol_ir_append_projection(lowerer, lowered)) {
+            free(chain);
+            return false;
+        }
+    }
+    free(chain);
+    output->kind = SOL_IR_EXPR_PLACE;
+    return sol_ir_append_place(lowerer, place, &output->as.place);
+}
+
 static bool sol_ir_lower_expressions(SolIrLowerer *lowerer) {
     size_t count = lowerer->syntax->expression_count;
     if (count != 0) {
@@ -2084,7 +2176,8 @@ static bool sol_ir_lower_expressions(SolIrLowerer *lowerer) {
                 break;
             case SOL_EXPR_UNIT: output->kind = SOL_IR_EXPR_UNIT; break;
             case SOL_EXPR_PATH: {
-                SolResolution resolution = lowerer->hir->resolutions[id];
+                SolResolution resolution = sol_type_path_resolution(
+                    lowerer->hir, lowerer->types, id);
                 if (resolution.kind == SOL_RESOLUTION_LOCAL) {
                     if (resolution.target >= lowerer->ir->local_count) return false;
                     output->kind = SOL_IR_EXPR_PLACE;
@@ -2138,6 +2231,10 @@ static bool sol_ir_lower_expressions(SolIrLowerer *lowerer) {
                 break;
             }
             case SOL_EXPR_BINARY:
+                if (source->as.binary.operator_kind == SOL_TOKEN_LEFT_BRACKET) {
+                    if (!sol_ir_lower_place(lowerer, id, output)) return false;
+                    break;
+                }
                 output->kind = SOL_IR_EXPR_BINARY;
                 output->as.binary.left = source->as.binary.left;
                 output->as.binary.operator_kind = source->as.binary.operator_kind;
@@ -2159,82 +2256,8 @@ static bool sol_ir_lower_expressions(SolIrLowerer *lowerer) {
             case SOL_EXPR_FIELD:
                 {
                 SolCapabilityMemberId bound_member = sol_ir_bound_member(lowerer, source);
-                if (lowerer->types->field_resolutions[id] != SOL_AST_NONE
-                    || lowerer->types->tuple_projections[id] != SOL_AST_NONE
-                    || lowerer->types->value_projections[id]) {
-                    size_t chain_count = 0;
-                    SolExprId current = id;
-                    SolExprId *chain = lowerer->syntax->expression_count == 0 ? NULL
-                        : sol_ir_allocate(lowerer->syntax->expression_count,
-                            sizeof(*chain), false);
-                    if (chain == NULL) return false;
-                    while (current < lowerer->syntax->expression_count
-                        && lowerer->syntax->expressions[current].kind == SOL_EXPR_FIELD
-                        && (lowerer->types->field_resolutions[current] != SOL_AST_NONE
-                            || lowerer->types->tuple_projections[current] != SOL_AST_NONE
-                            || lowerer->types->value_projections[current])) {
-                        if (chain_count >= lowerer->syntax->expression_count) {
-                            free(chain);
-                            return false;
-                        }
-                        chain[chain_count++] = current;
-                        current = lowerer->syntax->expressions[current].as.field.base;
-                    }
-                    if (current >= lowerer->syntax->expression_count) {
-                        free(chain);
-                        return false;
-                    }
-                    SolIrPlace place = {
-                        .root_kind = SOL_IR_PLACE_ROOT_TEMPORARY,
-                        .local = SOL_IR_NONE,
-                        .temporary = current,
-                        .type = output->type,
-                        .projections = {lowerer->ir->projection_count, chain_count},
-                        .root_span = lowerer->syntax->expressions[current].span,
-                    };
-                    if (current < lowerer->syntax->expression_count
-                        && lowerer->syntax->expressions[current].kind == SOL_EXPR_PATH) {
-                        SolResolution root = lowerer->hir->resolutions[current];
-                        if (root.kind == SOL_RESOLUTION_LOCAL
-                            && root.target < lowerer->ir->local_count) {
-                            place.root_kind = SOL_IR_PLACE_ROOT_LOCAL;
-                            place.local = root.target;
-                            place.temporary = SOL_IR_NONE;
-                        }
-                    }
-                    for (size_t projection = chain_count; projection != 0; --projection) {
-                        SolExprId field_expression = chain[projection - 1];
-                        SolIrFieldId field
-                            = lowerer->types->field_resolutions[field_expression];
-                        size_t ordinal
-                            = lowerer->types->tuple_projections[field_expression];
-                        SolIrTypeId type = sol_ir_type(lowerer,
-                            lowerer->types->expressions[field_expression]);
-                        bool tuple = ordinal != SOL_AST_NONE;
-                        bool underlying
-                            = lowerer->types->value_projections[field_expression];
-                        if ((!tuple && !underlying && field >= lowerer->syntax->field_count)
-                            || ((tuple || underlying) && field != SOL_AST_NONE)
-                            || type == SOL_IR_NONE
-                            || !sol_ir_append_projection(lowerer, (SolIrProjection){
-                                .kind = underlying ? SOL_IR_PROJECTION_VALUE
-                                    : tuple ? SOL_IR_PROJECTION_TUPLE_FIELD
-                                    : SOL_IR_PROJECTION_FIELD,
-                                .type = type,
-                                .field = underlying ? SOL_IR_NONE : field,
-                                .ordinal = tuple ? ordinal : SOL_IR_NONE,
-                                .index = SOL_IR_NONE,
-                                .span = lowerer->syntax->expressions[field_expression].span,
-                            })) {
-                            free(chain);
-                            return false;
-                        }
-                    }
-                    free(chain);
-                    output->kind = SOL_IR_EXPR_PLACE;
-                    if (!sol_ir_append_place(lowerer, place, &output->as.place)) {
-                        return false;
-                    }
+                if (sol_ir_is_projection(lowerer, id)) {
+                    if (!sol_ir_lower_place(lowerer, id, output)) return false;
                 } else if (lowerer->types->variant_resolutions[id] != SOL_AST_NONE
                     && lowerer->types->variant_resolutions[id]
                         < lowerer->syntax->variant_count
@@ -2376,6 +2399,24 @@ static bool sol_ir_lower_expressions(SolIrLowerer *lowerer) {
                 output->as.snapshot = snapshot;
                 break;
             }
+            case SOL_EXPR_COLLECTION:
+                output->kind = SOL_IR_EXPR_COLLECTION;
+                output->as.collection.is_map = source->as.collection.is_map;
+                output->as.collection.operands = sol_ir_positional_arguments(
+                    lowerer, source->as.collection.first_element);
+                break;
+            case SOL_EXPR_ITERATION:
+                /* The pattern and what it binds are lowered with the other
+                   patterns, in sol_ir_lower_statements_arms. */
+                output->kind = SOL_IR_EXPR_ITERATION;
+                output->as.iteration.kind = source->as.iteration.kind;
+                output->as.iteration.source = source->as.iteration.source;
+                output->as.iteration.range_end
+                    = source->as.iteration.range_end == SOL_AST_NONE
+                        ? SOL_IR_NONE : source->as.iteration.range_end;
+                output->as.iteration.pattern = SOL_IR_NONE;
+                output->as.iteration.body = source->as.iteration.body;
+                break;
             case SOL_EXPR_ERROR: return false;
         }
         if (output->kind != SOL_IR_EXPR_COMPILE_TIME_HEAD && output->type == SOL_IR_NONE) {
@@ -2584,6 +2625,9 @@ static bool sol_ir_lower_statements_arms(SolIrLowerer *lowerer) {
             output->kind = SOL_IR_STATEMENT_REQUIRE;
             output->condition = source->as.require_statement.condition;
             output->expression = source->as.require_statement.fallback_block;
+        } else if (source->kind == SOL_STATEMENT_FOR) {
+            output->kind = SOL_IR_STATEMENT_FOR;
+            output->expression = source->as.expression;
         } else {
             output->kind = source->kind == SOL_STATEMENT_RETURN
                 ? SOL_IR_STATEMENT_RETURN : SOL_IR_STATEMENT_EXPRESSION;
@@ -2609,6 +2653,22 @@ static bool sol_ir_lower_statements_arms(SolIrLowerer *lowerer) {
                 = lowerer->ir->cleanup_locals[output->cleanup.offset + right];
             lowerer->ir->cleanup_locals[output->cleanup.offset + right] = temporary;
         }
+    }
+    /* The pattern of a `for` loop or quantifier, and the names it binds. */
+    for (size_t index = 0; index < lowerer->syntax->expression_count; ++index) {
+        const SolExpr *source = &lowerer->syntax->expressions[index];
+        if (source->kind != SOL_EXPR_ITERATION) continue;
+        SolIrExpression *output = &lowerer->ir->expressions[index];
+        SolIrArm bound = {
+            .bindings = {lowerer->ir->root_count, 0},
+            .cleanup = {lowerer->ir->cleanup_local_count, 0},
+        };
+        if (!sol_ir_lower_pattern(lowerer, source->as.iteration.pattern,
+                &output->as.iteration.pattern)
+            || !sol_ir_collect_pattern_bindings(lowerer, output->as.iteration.pattern,
+                &bound, 0)) return false;
+        output->as.iteration.bindings = bound.bindings;
+        output->as.iteration.cleanup = bound.cleanup;
     }
     /* The error patterns of `fails` lines belong to no arm. */
     for (size_t index = 0; index < lowerer->syntax->contract_condition_count; ++index) {
@@ -3242,7 +3302,8 @@ static bool sol_ir_type_may_carry_authority(const SolIr *ir, SolIrTypeId type_id
 
 /* Whether `+` joins two values of the type rather than adding them. */
 static bool sol_ir_type_joinable(const SolIr *ir, SolIrTypeId type_id) {
-    return sol_ir_type_is(ir, type_id, SOL_IR_TYPE_TEXT);
+    return sol_ir_type_is(ir, type_id, SOL_IR_TYPE_TEXT)
+        || sol_ir_type_list_element(ir, type_id, NULL);
 }
 
 static bool sol_ir_roots_equal(const SolIr *ir, SolIrSlice left, SolIrSlice right) {
@@ -3340,6 +3401,24 @@ static bool sol_ir_place_types_valid(
                     != ir->type_ids[tuple->argument_offset + projection->ordinal]) {
                 return false;
             }
+            current = projection->type;
+            continue;
+        }
+        if (projection->kind == SOL_IR_PROJECTION_INDEX) {
+            SolIrTypeId key = SOL_IR_NONE;
+            SolIrTypeId value = SOL_IR_NONE;
+            if (projection->field != SOL_IR_NONE || projection->ordinal != SOL_IR_NONE
+                || projection->index >= ir->expression_count) return false;
+            SolIrTypeId index_type = ir->expressions[projection->index].type;
+            if (sol_ir_type_list_element(ir, current, &value)) {
+                if (!sol_ir_type_is(ir, index_type, SOL_IR_TYPE_INT64)
+                    && !sol_ir_type_is(ir, index_type, SOL_IR_TYPE_NEVER)) return false;
+            } else if (!sol_ir_type_map_entry(ir, current, &key, &value)
+                || !sol_ir_type_assignable(ir, index_type, key, (SolIrSlice){0, 0},
+                    (SolIrSlice){0, 0}, SOL_IR_NONE)) {
+                return false;
+            }
+            if (projection->type != value) return false;
             current = projection->type;
             continue;
         }
@@ -3552,6 +3631,11 @@ static bool sol_ir_expression_types_valid(
                 || operator_kind == SOL_TOKEN_LESS_EQUAL
                 || operator_kind == SOL_TOKEN_GREATER
                 || operator_kind == SOL_TOKEN_GREATER_EQUAL;
+            /* `+` also joins two lists of one type. */
+            if (operator_kind == SOL_TOKEN_PLUS && left == right
+                && sol_ir_type_list_element(ir, left, NULL)) {
+                return expression->type == left;
+            }
             /* `+` and the ordering operators also apply to two texts. */
             if (sol_ir_type_is(ir, left, SOL_IR_TYPE_TEXT)
                 && sol_ir_type_is(ir, right, SOL_IR_TYPE_TEXT)) {
@@ -3563,6 +3647,49 @@ static bool sol_ir_expression_types_valid(
                 || !sol_ir_type_is(ir, right, SOL_IR_TYPE_INT64)) return false;
             return sol_ir_type_is(ir, expression->type,
                 comparison ? SOL_IR_TYPE_BOOL : SOL_IR_TYPE_INT64);
+        }
+        case SOL_IR_EXPR_COLLECTION: {
+            SolIrSlice operands = expression->as.collection.operands;
+            SolIrTypeId parts[2] = {SOL_IR_NONE, SOL_IR_NONE};
+            size_t arity = expression->as.collection.is_map ? 2 : 1;
+            if (!(expression->as.collection.is_map
+                    ? sol_ir_type_map_entry(ir, expression->type, &parts[0], &parts[1])
+                    : sol_ir_type_list_element(ir, expression->type, &parts[0]))
+                || !sol_ir_slice_valid(operands, ir->operand_count)
+                || operands.count % arity != 0) return false;
+            for (size_t index = 0; index < operands.count; ++index) {
+                SolIrExpressionId value = ir->operands[operands.offset + index].value;
+                if (value >= ir->expression_count
+                    || !sol_ir_type_assignable(ir, ir->expressions[value].type,
+                        parts[index % arity], (SolIrSlice){0, 0}, (SolIrSlice){0, 0},
+                        SOL_IR_NONE)) return false;
+            }
+            return expression->capability_roots.count == 0
+                && expression->operation_roots.count == 0;
+        }
+        case SOL_IR_EXPR_ITERATION: {
+            SolIterationKind kind = expression->as.iteration.kind;
+            if ((int)kind < 0 || kind > SOL_ITERATION_SUM
+                || expression->as.iteration.source >= ir->expression_count
+                || expression->as.iteration.body >= ir->expression_count
+                || expression->as.iteration.pattern >= ir->pattern_count
+                || (expression->as.iteration.range_end != SOL_IR_NONE
+                    && expression->as.iteration.range_end >= ir->expression_count)) {
+                return false;
+            }
+            /* What is gone through is finite: a list, a map, or a range. */
+            SolIrTypeId source = ir->expressions[expression->as.iteration.source].type;
+            bool finite = expression->as.iteration.range_end != SOL_IR_NONE
+                ? sol_ir_type_is(ir, source, SOL_IR_TYPE_INT64)
+                    && sol_ir_type_is(ir,
+                        ir->expressions[expression->as.iteration.range_end].type,
+                        SOL_IR_TYPE_INT64)
+                : sol_ir_type_list_element(ir, source, NULL)
+                    || sol_ir_type_map_entry(ir, source, NULL, NULL);
+            return finite && sol_ir_type_is(ir, expression->type,
+                kind == SOL_ITERATION_FOR ? SOL_IR_TYPE_UNIT
+                    : kind == SOL_ITERATION_ALL || kind == SOL_ITERATION_ANY
+                        ? SOL_IR_TYPE_BOOL : SOL_IR_TYPE_INT64);
         }
         case SOL_IR_EXPR_CALL:
             return sol_ir_call_types_valid(ir, expression);
@@ -3779,6 +3906,47 @@ static bool sol_ir_executable_expression(
                         && local_callables[place->local] != callable_id)) return false;
             } else {
                 SOL_IR_EXEC(place->temporary);
+            }
+            for (size_t index = 0; index < place->projections.count; ++index) {
+                const SolIrProjection *projection
+                    = &ir->projections[place->projections.offset + index];
+                if (projection->kind == SOL_IR_PROJECTION_INDEX) {
+                    SOL_IR_EXEC(projection->index);
+                }
+            }
+            break;
+        }
+        case SOL_IR_EXPR_COLLECTION:
+            for (size_t index = 0; index < expression->as.collection.operands.count;
+                ++index) {
+                SOL_IR_EXEC(ir->operands[
+                    expression->as.collection.operands.offset + index].value);
+            }
+            break;
+        case SOL_IR_EXPR_ITERATION: {
+            SolIrSlice bindings = expression->as.iteration.bindings;
+            SOL_IR_EXEC(expression->as.iteration.source);
+            if (expression->as.iteration.range_end != SOL_IR_NONE) {
+                SOL_IR_EXEC(expression->as.iteration.range_end);
+            }
+            for (size_t binding = 0; binding < bindings.count; ++binding) {
+                SolIrLocalId local = ir->roots[bindings.offset + binding];
+                if (local >= ir->local_count || ir->locals[local].owner != owner
+                    || (local_callables[local] != SOL_IR_NONE
+                        && local_callables[local] != callable_id)) return false;
+                local_callables[local] = callable_id;
+                introduced[local] = true;
+            }
+            /* `break` and `continue` belong to a `for` loop; the body of a
+               quantifier has no loop to leave. */
+            bool loop = expression->as.iteration.kind == SOL_ITERATION_FOR;
+            bool saw_break = false;
+            if (!sol_ir_executable_expression(ir, expression->as.iteration.body,
+                    owner, callable_id, callable_result, states, statement_callables,
+                    local_callables, introduced, loop ? loop_depth + 1 : 0,
+                    loop ? &saw_break : NULL, diagnostics)) return false;
+            for (size_t binding = 0; binding < bindings.count; ++binding) {
+                introduced[ir->roots[bindings.offset + binding]] = false;
             }
             break;
         }
@@ -4123,6 +4291,14 @@ static bool sol_ir_validate_arena_ownership(
             operand_slice = expression->as.record.fields;
         } else if (expression->kind == SOL_IR_EXPR_TUPLE) {
             operand_slice = expression->as.tuple.operands;
+        } else if (expression->kind == SOL_IR_EXPR_COLLECTION) {
+            operand_slice = expression->as.collection.operands;
+        } else if (expression->kind == SOL_IR_EXPR_ITERATION
+            && sol_ir_slice_valid(expression->as.iteration.cleanup,
+                ir->cleanup_local_count)) {
+            for (size_t slot = 0; slot < expression->as.iteration.cleanup.count; ++slot) {
+                ++cleanups[expression->as.iteration.cleanup.offset + slot];
+            }
         }
         if (!sol_ir_slice_valid(operand_slice, ir->operand_count)) {
             free(statement_slots); free(statements); free(arm_slots); free(arms);
@@ -4681,6 +4857,21 @@ static bool sol_ir_validate_pattern_ownership(
         valid = ir->obligations[index].pattern == SOL_IR_NONE
             || sol_ir_validate_pattern_tree(ir, ir->obligations[index].pattern,
                 states, &binding, NULL, 0);
+    }
+    /* The pattern of a `for` loop or quantifier binds as an arm's does. */
+    for (size_t index = 0; valid && index < ir->expression_count; ++index) {
+        const SolIrExpression *expression = &ir->expressions[index];
+        if (expression->kind != SOL_IR_EXPR_ITERATION) continue;
+        SolIrArm bound = {
+            .bindings = expression->as.iteration.bindings,
+            .cleanup = expression->as.iteration.cleanup,
+        };
+        size_t binding = 0;
+        valid = sol_ir_slice_valid(bound.bindings, ir->root_count)
+            && sol_ir_slice_valid(bound.cleanup, ir->cleanup_local_count)
+            && sol_ir_validate_pattern_tree(ir, expression->as.iteration.pattern,
+                states, &binding, &bound, 0)
+            && binding == bound.bindings.count;
     }
     for (size_t index = 0; valid && index < ir->pattern_count; ++index) {
         valid = states[index] == 2;
@@ -5679,8 +5870,6 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
                 return sol_ir_error(diagnostics,
                     "malformed canonical IR index projection");
             }
-            return sol_ir_error(diagnostics,
-                "index projections are not canonical in the current IR");
         } else {
             if (projection->field != SOL_IR_NONE
                 || projection->ordinal != SOL_IR_NONE
@@ -5715,7 +5904,7 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
     }
     for (size_t index = 0; index < ir->expression_count; ++index) {
         const SolIrExpression *expression = &ir->expressions[index];
-        if ((int)expression->kind < 0 || expression->kind > SOL_IR_EXPR_BOUND_OPERATION
+        if ((int)expression->kind < 0 || expression->kind > SOL_IR_EXPR_ITERATION
             || (int)expression->local_use < 0
             || expression->local_use > SOL_IR_LOCAL_USE_UPDATE
             || expression->span.start > expression->span.end
@@ -6241,7 +6430,7 @@ static bool sol_ir_validate_impl(const SolIr *ir, SolDiagnostics *diagnostics,
             || statement->operator_kind == SOL_TOKEN_STAR_EQUAL
             || statement->operator_kind == SOL_TOKEN_SLASH_EQUAL
             || statement->operator_kind == SOL_TOKEN_PERCENT_EQUAL;
-        if ((int)statement->kind < 0 || statement->kind > SOL_IR_STATEMENT_FAIL
+        if ((int)statement->kind < 0 || statement->kind > SOL_IR_STATEMENT_FOR
             || statement->span.start > statement->span.end
             || statement->span.end > ir->source_length
             || (has_expression ? statement->expression >= ir->expression_count
@@ -7090,6 +7279,31 @@ bool sol_ir_type_option_payload(const SolIr *ir, SolIrTypeId type, SolIrTypeId *
         return false;
     }
     if (payload != NULL) *payload = ir->type_ids[entry->argument_offset];
+    return true;
+}
+
+static bool sol_ir_type_collection(const SolIr *ir, SolIrTypeId type,
+    SolIntrinsic intrinsic, size_t arity) {
+    if (ir == NULL || type >= ir->type_count) return false;
+    const SolIrType *entry = &ir->types[type];
+    return entry->kind == SOL_IR_TYPE_NOMINAL && entry->definition < ir->definition_count
+        && ir->definitions[entry->definition].intrinsic == intrinsic
+        && entry->argument_count == arity
+        && entry->argument_offset <= ir->type_id_count
+        && arity <= ir->type_id_count - entry->argument_offset;
+}
+
+bool sol_ir_type_list_element(const SolIr *ir, SolIrTypeId type, SolIrTypeId *element) {
+    if (!sol_ir_type_collection(ir, type, SOL_INTRINSIC_LIST, 1)) return false;
+    if (element != NULL) *element = ir->type_ids[ir->types[type].argument_offset];
+    return true;
+}
+
+bool sol_ir_type_map_entry(const SolIr *ir, SolIrTypeId type, SolIrTypeId *key,
+    SolIrTypeId *value) {
+    if (!sol_ir_type_collection(ir, type, SOL_INTRINSIC_MAP, 2)) return false;
+    if (key != NULL) *key = ir->type_ids[ir->types[type].argument_offset];
+    if (value != NULL) *value = ir->type_ids[ir->types[type].argument_offset + 1];
     return true;
 }
 

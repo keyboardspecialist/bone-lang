@@ -154,6 +154,14 @@ bool sol_parse(
     SolSyntaxTree *tree,
     SolDiagnostics *diagnostics
 );
+/*
+ * Whether the arena links of a collection or iteration expression are in
+ * range: what every pass checks before it follows them.
+ */
+bool sol_syntax_data_expression_valid(
+    const SolSyntaxTree *tree,
+    const SolExpr *expression
+);
 bool sol_syntax_contracts_validate(
     const SolSource *source,
     const SolSyntaxTree *tree

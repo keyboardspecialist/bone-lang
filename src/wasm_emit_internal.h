@@ -45,6 +45,11 @@ typedef enum {
     SOL_WASM_RUNTIME_TEXT_LENGTH,
     SOL_WASM_RUNTIME_INT_TO_TEXT,
     SOL_WASM_RUNTIME_TEXT_TO_INT,
+    SOL_WASM_RUNTIME_INDEX_FAILURE,
+    SOL_WASM_RUNTIME_LIST_SLOT,
+    SOL_WASM_RUNTIME_LIST_OWN,
+    SOL_WASM_RUNTIME_LIST_APPEND,
+    SOL_WASM_RUNTIME_LIST_CONCAT,
     SOL_WASM_RUNTIME_COUNT,
 } SolWasmRuntime;
 
@@ -69,6 +74,9 @@ typedef struct {
     bool render_defined;
     /* Some `fail` raises an error of this type. */
     bool is_error;
+    /* Whether a value of the type can hold a list or a map: 0 while unknown,
+       1 while being decided, 2 for no and 3 for yes. */
+    unsigned char holds_collection;
 } SolWasmType;
 
 /* What the type parameters in scope stand for. */
@@ -170,6 +178,10 @@ typedef struct {
     size_t frame_slots;
     /* Some emitted code raises, checks for or handles a failure. */
     bool failure_used;
+    /* Some emitted code builds a failure message at run time in `sol.render`. */
+    bool render_used;
+    /* Some emitted code hands out owner tokens. */
+    bool owner_used;
 } SolWasmEmitter;
 
 /* A growable list of expressions, used to build blocks. */
@@ -208,6 +220,9 @@ typedef struct {
     BinaryenIndex local_count;
     /* Wasm local of each Sol local, or SOL_WASM_NO_LOCAL; indexed by SolIrLocalId. */
     BinaryenIndex *local_slots;
+    /* Wasm local holding the owner token of each Sol local that can write a
+       list or map in place, or SOL_WASM_NO_LOCAL; indexed by SolIrLocalId. */
+    BinaryenIndex *token_slots;
     /* Wasm local of each `old(...)` snapshot; indexed by SolIrSnapshotId. */
     BinaryenIndex *snapshot_slots;
     /* Local holding what `result` names inside the ensures clause being lowered. */
@@ -233,6 +248,13 @@ typedef struct {
        goes (NULL: out of this function). */
     bool call_may_fail;
     const char *call_failure_label;
+    /* Set for the operand about to be lowered when it is a place whose value
+       is only looked at, not kept: reading it does not make the variable
+       give up the lists and maps it owns. Taken by that operand. */
+    bool lend;
+    /* For the call whose arguments are about to be lowered: whether it only
+       looks at what it takes by value; see call_lends. */
+    bool call_lends;
     /* The body branches to SOL_WASM_FAILED_LABEL somewhere. */
     bool fails;
     /* A `fails` guard branches to SOL_WASM_GUARDED_LABEL. */
@@ -242,6 +264,21 @@ typedef struct {
     size_t max_expression_depth;
     size_t max_call_operands;
 } SolWasmFunction;
+
+/*
+ * A list is `[owner][length][capacity][elements...]` and a map is
+ * `[owner][count][capacity][key, value, ...]`, a key before its value in
+ * insertion order. `owner` is the token of the one variable that may write
+ * the object in place, or 0; see "In-place update" in docs/wasm-backend.md.
+ */
+enum {
+    SOL_WASM_COLLECTION_OWNER,
+    SOL_WASM_COLLECTION_COUNT,
+    SOL_WASM_COLLECTION_CAPACITY,
+    SOL_WASM_COLLECTION_HEADER,
+};
+/* Source of owner tokens: the last one handed out. */
+#define SOL_WASM_GLOBAL_OWNER "sol.owner"
 
 #define SOL_WASM_NO_LOCAL UINT32_MAX
 #define SOL_WASM_STATIC_BASE 8u
@@ -333,6 +370,11 @@ void sol_wasm_define_data_runtime(SolWasmEmitter *emitter, SolWasmRuntime routin
 /* `left op right` for two texts: `+`, or one of the ordering operators. */
 SolWasmExpr sol_wasm_text_binary(SolWasmEmitter *emitter, SolTokenKind operator_kind,
     SolWasmExpr left, SolWasmExpr right);
+/* A call of a text or collection routine whose operands and result are i64. */
+SolWasmExpr sol_wasm_data_call(SolWasmEmitter *emitter, SolWasmRuntime routine,
+    SolWasmExpr *operands, size_t count);
+/* A new owner token: one no object has yet. */
+SolWasmExpr sol_wasm_fresh_token(SolWasmEmitter *emitter);
 /* The body of an intrinsic function, applied to the function's parameters. */
 SolWasmExpr sol_wasm_lower_intrinsic(SolWasmFunction *function);
 
@@ -342,6 +384,12 @@ SolWasmTypeId sol_wasm_type(SolWasmEmitter *emitter, const SolWasmTypeEnv *env,
     SolIrTypeId type, SolSpan span);
 /* The environment binding a nominal type's own parameters to its arguments. */
 SolWasmTypeEnv sol_wasm_nominal_env(const SolWasmEmitter *emitter, SolWasmTypeId type);
+/* Whether the type is the standard prelude's List, or its Map. */
+bool sol_wasm_type_is_list(const SolWasmEmitter *emitter, SolWasmTypeId type);
+bool sol_wasm_type_is_map(const SolWasmEmitter *emitter, SolWasmTypeId type);
+/* Whether a value of the type is, or holds somewhere inside it, a list or a
+   map: the only heap objects that are ever written in place. */
+bool sol_wasm_type_holds_collection(SolWasmEmitter *emitter, SolWasmTypeId type);
 /* `left == right` for two values of the type, as a Wasm condition (i32). */
 SolWasmExpr sol_wasm_equal(SolWasmEmitter *emitter, SolWasmTypeId type,
     SolWasmExpr left, SolWasmExpr right, SolSpan span);

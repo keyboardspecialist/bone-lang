@@ -946,7 +946,7 @@ static bool sol_resolver_validate(SolResolver *resolver) {
     }
     for (size_t index = 0; index < syntax->statement_count; ++index) {
         const SolStatement *statement = &syntax->statements[index];
-        if ((int)statement->kind < 0 || statement->kind > SOL_STATEMENT_FAIL) {
+        if ((int)statement->kind < 0 || statement->kind > SOL_STATEMENT_FOR) {
             sol_resolver_malformed(resolver);
             return false;
         }
@@ -961,6 +961,7 @@ static bool sol_resolver_validate(SolResolver *resolver) {
                 break;
             case SOL_STATEMENT_RETURN:
             case SOL_STATEMENT_EXPRESSION:
+            case SOL_STATEMENT_FOR:
                 value = statement->as.expression;
                 break;
             case SOL_STATEMENT_LOOP:
@@ -1045,9 +1046,13 @@ static bool sol_resolver_validate(SolResolver *resolver) {
     for (size_t index = 0; index < syntax->expression_count; ++index) {
         const SolExpr *expression = &syntax->expressions[index];
         bool valid = (int)expression->kind >= 0
-            && expression->kind <= SOL_EXPR_TYPE_APPLICATION
+            && expression->kind <= SOL_EXPR_ITERATION
             && sol_span_valid(resolver->source, expression->span);
         switch (expression->kind) {
+            case SOL_EXPR_COLLECTION:
+            case SOL_EXPR_ITERATION:
+                valid = valid && sol_syntax_data_expression_valid(syntax, expression);
+                break;
             case SOL_EXPR_PATH:
                 valid = valid && sol_span_valid(resolver->source, expression->as.name);
                 break;
@@ -1796,6 +1801,30 @@ static void sol_resolver_expression(SolResolver *resolver, SolExprId expression_
             break;
         case SOL_EXPR_RESULT:
             break;
+        case SOL_EXPR_COLLECTION:
+            sol_resolver_arguments(resolver, expression->as.collection.first_element);
+            break;
+        case SOL_EXPR_ITERATION: {
+            /* What is gone through is evaluated outside the scope of the
+               names the pattern binds, which only the body sees. */
+            sol_resolver_expression(resolver, expression->as.iteration.source);
+            if (expression->as.iteration.range_end != SOL_AST_NONE) {
+                sol_resolver_expression(resolver, expression->as.iteration.range_end);
+            }
+            size_t binding_mark = resolver->binding_count;
+            ++resolver->scope_depth;
+            sol_resolver_pattern_bindings(resolver, expression->as.iteration.pattern, 0);
+            /* `break` and `continue` belong to a `for` loop; a quantifier
+               has none, whatever loop it is written in. */
+            size_t outer_loops = resolver->loop_depth;
+            resolver->loop_depth = expression->as.iteration.kind == SOL_ITERATION_FOR
+                ? outer_loops + 1 : 0;
+            sol_resolver_expression(resolver, expression->as.iteration.body);
+            resolver->loop_depth = outer_loops;
+            resolver->binding_count = binding_mark;
+            --resolver->scope_depth;
+            break;
+        }
         case SOL_EXPR_OLD:
             sol_resolver_expression(resolver, expression->as.old_expression);
             break;
