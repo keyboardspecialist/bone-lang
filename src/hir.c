@@ -1,4 +1,5 @@
 #include "sol/hir.h"
+#include "sol/intrinsic.h"
 
 #include <stdint.h>
 #include <stdlib.h>
@@ -1852,15 +1853,31 @@ static void sol_resolver_collect_definitions(SolResolver *resolver) {
             .syntax_item = index,
             .is_entrypoint = item->is_entrypoint,
         };
-        if (item->intrinsic.start != item->intrinsic.end
-            && resolver->module->item_files[index] != resolver->prelude_scope) {
-            sol_diagnostics_add(
-                resolver->diagnostics,
-                "SOL-RESOLVE-014",
-                SOL_SEVERITY_ERROR,
-                item->intrinsic,
-                "@intrinsic is reserved for the standard prelude"
-            );
+        if (item->intrinsic.start != item->intrinsic.end) {
+            SolIntrinsic intrinsic = item->intrinsic.end - item->intrinsic.start < 2
+                ? SOL_INTRINSIC_NONE
+                : sol_intrinsic_named(
+                    resolver->source->text + item->intrinsic.start + 1,
+                    item->intrinsic.end - item->intrinsic.start - 2);
+            bool prelude = resolver->module->item_files[index] == resolver->prelude_scope;
+            /* The name must select an implementation of the declared kind,
+               and a function with no body to infer from declares its effects. */
+            bool selects = intrinsic != SOL_INTRINSIC_NONE
+                && (sol_intrinsic_is_type(intrinsic)
+                    ? item->kind == SOL_ITEM_RECORD
+                    : item->kind == SOL_ITEM_FUNCTION && item->body == SOL_AST_NONE
+                        && item->has_effect_clause);
+            if (!prelude || !selects) {
+                sol_diagnostics_add(
+                    resolver->diagnostics,
+                    "SOL-RESOLVE-014",
+                    SOL_SEVERITY_ERROR,
+                    item->intrinsic,
+                    !prelude ? "@intrinsic is reserved for the standard prelude"
+                        : "@intrinsic names no implementation the compiler "
+                            "supplies for this declaration"
+                );
+            }
         }
         if (item->is_entrypoint) {
             if (item->kind != SOL_ITEM_FUNCTION || !item->is_public
