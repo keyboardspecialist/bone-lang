@@ -2307,8 +2307,8 @@ static void test_trait_method_effects_and_metadata(void) {
 
     static const char mismatch[] =
         "module mismatch\n"
-        "trait Load { function load(self: Self) -> Text effects { panic } }\n"
-        "implementation Load for Int64 { function load(self: Self) -> Text effects { pure } { return \"ok\" } }\n";
+        "trait Load { function load(self: Self) -> Text effects { pure } }\n"
+        "implementation Load for Int64 { function load(self: Self) -> Text effects { panic } { return \"ok\" } }\n";
     CHECK(compile_source(&compilation, mismatch));
     CHECK(has_diagnostic(&compilation, "SOL-EFFECT-009"));
     free_compilation(&compilation);
