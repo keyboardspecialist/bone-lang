@@ -1503,6 +1503,10 @@ static void sol_effect_expression(SolEffectChecker *checker, SolExprId expressio
             sol_effect_expression(checker, expression->as.record.type);
             sol_effect_arguments(checker, expression->as.record.first_field);
             break;
+        case SOL_EXPR_RECORD_UPDATE:
+            sol_effect_expression(checker, expression->as.record_update.base);
+            sol_effect_arguments(checker, expression->as.record_update.first_field);
+            break;
         case SOL_EXPR_IF:
             sol_effect_expression(checker, expression->as.if_expr.condition);
             sol_effect_expression(checker, expression->as.if_expr.then_branch);
@@ -1801,7 +1805,7 @@ static bool sol_effect_validate_expression_arena(SolEffectChecker *checker) {
     for (size_t index = 0; index < syntax->expression_count; ++index) {
         const SolExpr *expression = &syntax->expressions[index];
         bool valid = (int)expression->kind >= 0
-            && expression->kind <= SOL_EXPR_ITERATION
+            && expression->kind <= SOL_EXPR_RECORD_UPDATE
             && sol_effect_span_valid(source, expression->span);
         switch (expression->kind) {
             case SOL_EXPR_COLLECTION:
@@ -1845,6 +1849,11 @@ static bool sol_effect_validate_expression_arena(SolEffectChecker *checker) {
                     && expression->as.record.type < syntax->expression_count
                     && (expression->as.record.first_field == SOL_AST_NONE
                         || expression->as.record.first_field < syntax->argument_count);
+                break;
+            case SOL_EXPR_RECORD_UPDATE:
+                valid = valid
+                    && expression->as.record_update.base < syntax->expression_count
+                    && expression->as.record_update.first_field < syntax->argument_count;
                 break;
             case SOL_EXPR_IF:
                 valid = valid
@@ -2310,6 +2319,25 @@ static bool sol_effect_build_expression_owners(SolEffectChecker *checker) {
                         owner,
                         expression_id,
                         expression->as.record.first_field,
+                        states,
+                        argument_owners,
+                        stack,
+                        &stack_count
+                    );
+                    break;
+                case SOL_EXPR_RECORD_UPDATE:
+                    valid = sol_effect_schedule_owned_expression(
+                        checker,
+                        owner,
+                        expression->as.record_update.base,
+                        states,
+                        stack,
+                        &stack_count
+                    ) && sol_effect_schedule_argument_expressions(
+                        checker,
+                        owner,
+                        expression_id,
+                        expression->as.record_update.first_field,
                         states,
                         argument_owners,
                         stack,

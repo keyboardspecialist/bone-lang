@@ -1610,11 +1610,41 @@ static SolWasmExpr lower_called(SolWasmFunction *function,
     return BinaryenUnreachable(module_of(function));
 }
 
+/* `base with { ... }`: the base, then the new values in declaration order,
+   then a fresh record holding each new value or the base's field. */
+static SolWasmExpr lower_record_update(SolWasmFunction *function,
+    const SolIrExpression *expression) {
+    const SolIr *ir = function->emitter->ir;
+    SolIrSlice fields = ir->definitions[expression->as.record.definition].fields;
+    SolIrSlice operands = expression->as.record.fields;
+    SolWasmExpr *slots = calloc(fields.count + 1, sizeof(*slots));
+    if (slots == NULL) return sol_wasm_internal_error(function->emitter, "out of memory");
+    SolWasmExprList list = {0};
+    BinaryenIndex base = new_local(function);
+    push(function, &list, set(function, base,
+        lower_expression(function, expression->as.record.base)));
+    for (size_t index = 0; index < operands.count; ++index) {
+        const SolIrOperand *operand = &ir->operands[operands.offset + index];
+        BinaryenIndex value = new_local(function);
+        push(function, &list, set(function, value, lower_expression(function, operand->value)));
+        slots[operand->formal - fields.offset] = get(function, value);
+    }
+    for (size_t index = 0; index < fields.count; ++index) {
+        if (slots[index] == NULL) slots[index] = load(function, get(function, base), index);
+    }
+    push(function, &list, allocate(function, slots, fields.count));
+    free(slots);
+    return sequence(function, &list, I64);
+}
+
 static SolWasmExpr lower_record(SolWasmFunction *function, const SolIrExpression *expression) {
     const SolIr *ir = function->emitter->ir;
     if (ir->definitions[expression->as.record.definition].kind
         == SOL_IR_DEFINITION_CAPABILITY) {
         return lower_capability_wrapper(function, expression);
+    }
+    if (expression->as.record.base != SOL_IR_NONE) {
+        return lower_record_update(function, expression);
     }
     /* Field operands are already in declaration order. */
     SolWasmExpr *values = lower_operands(function, expression->as.record.fields);

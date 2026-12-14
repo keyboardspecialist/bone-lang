@@ -258,7 +258,8 @@ static const char *sol_inspection_expr_kind(SolExprKind kind) {
     static const char *const names[] = {
         "error", "integer", "string", "bool", "unit", "path", "unary",
         "binary", "call", "field", "tuple", "record", "if", "match", "block",
-        "try", "handle", "result", "old", "type_application"
+        "try", "handle", "result", "old", "type_application", "collection",
+        "iteration", "record_update"
     };
     return (size_t)kind < sizeof(names) / sizeof(names[0]) ? names[kind] : "unknown";
 }
@@ -1461,7 +1462,7 @@ static bool sol_inspection_preflight(SolInspector *inspector) {
     }
     for (size_t index = 0; index < syntax->expression_count; ++index) {
         if ((int)syntax->expressions[index].kind < 0
-            || syntax->expressions[index].kind > SOL_EXPR_ITERATION
+            || syntax->expressions[index].kind > SOL_EXPR_RECORD_UPDATE
             || !sol_inspection_span_valid(syntax->expressions[index].span,
                 package->source.length)
             || (syntax->expressions[index].kind == SOL_EXPR_FIELD

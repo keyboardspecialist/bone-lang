@@ -1001,7 +1001,7 @@ static bool sol_resolver_validate(SolResolver *resolver) {
     for (size_t index = 0; index < syntax->expression_count; ++index) {
         const SolExpr *expression = &syntax->expressions[index];
         bool valid = (int)expression->kind >= 0
-            && expression->kind <= SOL_EXPR_ITERATION
+            && expression->kind <= SOL_EXPR_RECORD_UPDATE
             && sol_span_valid(resolver->source, expression->span);
         switch (expression->kind) {
             case SOL_EXPR_COLLECTION:
@@ -1045,6 +1045,11 @@ static bool sol_resolver_validate(SolResolver *resolver) {
                     && expression->as.record.type < syntax->expression_count
                     && (expression->as.record.first_field == SOL_AST_NONE
                         || expression->as.record.first_field < syntax->argument_count);
+                break;
+            case SOL_EXPR_RECORD_UPDATE:
+                valid = valid
+                    && expression->as.record_update.base < syntax->expression_count
+                    && expression->as.record_update.first_field < syntax->argument_count;
                 break;
             case SOL_EXPR_IF:
                 valid = valid
@@ -1734,6 +1739,10 @@ static void sol_resolver_expression(SolResolver *resolver, SolExprId expression_
         case SOL_EXPR_RECORD:
             sol_resolver_expression(resolver, expression->as.record.type);
             sol_resolver_arguments(resolver, expression->as.record.first_field);
+            break;
+        case SOL_EXPR_RECORD_UPDATE:
+            sol_resolver_expression(resolver, expression->as.record_update.base);
+            sol_resolver_arguments(resolver, expression->as.record_update.first_field);
             break;
         case SOL_EXPR_IF:
             sol_resolver_expression(resolver, expression->as.if_expr.condition);

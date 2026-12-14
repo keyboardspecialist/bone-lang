@@ -44,7 +44,8 @@ takes one program argument, given after `--`, as a value of its type
 - **Domain types** — nominal records and enums, tuples, distinct types and
   refined types with a checked predicate; `.value` reads the underlying
   value, and a refined type can name the error a validating `try Type(x)`
-  fails with.
+  fails with. `order with { total = 0 }` is a copy of a record with some
+  fields changed, so a contract can say what stays the same.
 - **Data** — text with concatenation, length, ordering and integer
   conversion; `List<T>` and insertion-ordered `Map<K, V>` with literals,
   indexing and `for` loops that need no termination measure
@@ -166,7 +167,7 @@ Programs to read:
 
 | Area | Status |
 | --- | --- |
-| Values | `Int64`, `Bool`, `Text`, `()`, records, enums, tuples, distinct and refined types (`.value`, `fails E` for a validating `try`); `Option` as an ordinary enum in the prelude |
+| Values | `Int64`, `Bool`, `Text`, `()`, records and record update (`with`), enums, tuples, distinct and refined types (`.value`, `fails E` for a validating `try`); `Option` as an ordinary enum in the prelude |
 | Data | text `+`, `+=`, ordering, `length`, `to_text`, `to_int`; `List<T>` and `Map<K, V>` in the prelude with literals, indexing, `get`, `remove`, `keys`, `length` and value equality, updated in place when that cannot be observed |
 | Control | `if`, `match` with exhaustive nested patterns and guards, variant tests (`shape is circle(_)`), `while`, `loop`, `for` over lists, maps and ranges, `panic`, `require … else`, `unreachable` |
 | Failure | `fails<E>` effects, `fail`, `try`, `recover` with error patterns, whole-error bindings and a success arm, inferred errors for private functions, unhandled-failure reporting |
