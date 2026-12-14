@@ -317,6 +317,10 @@ typedef enum {
     SOL_PATTERN_BINDING,
     SOL_PATTERN_RECORD,
     SOL_PATTERN_TUPLE,
+    /* An Int64 literal, `7` or `-1`: span covers the literal and its `-`. */
+    SOL_PATTERN_INTEGER,
+    /* A Text literal, `"add"`: span covers the quotes. */
+    SOL_PATTERN_TEXT,
 } SolPatternKind;
 
 typedef struct {

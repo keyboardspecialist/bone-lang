@@ -562,6 +562,33 @@ static void test_nested_pattern_formatting(void) {
     sol_formatted_free(&formatted);
 }
 
+static void test_literal_pattern_formatting(void) {
+    static const char source[] =
+        "module patterns\nfunction choose(value:Int64,word:Text)->Int64{\n"
+        "let found=word is\"add\"||value is - 1\n"
+        "return match(value,word){\n(- 1,\"a\")=>0,\n(1_000,_)=>1,\nsome(-2)=>2\n}\n}\n";
+    static const char expected[] =
+        "module patterns\n"
+        "function choose(value: Int64, word: Text) -> Int64 {\n"
+        "    let found = word is \"add\" || value is -1\n"
+        "    return match (value, word) {\n"
+        "        (-1, \"a\") => 0,\n"
+        "        (1_000, _) => 1,\n"
+        "        some(-2) => 2\n"
+        "    }\n"
+        "}\n";
+    SolFormatted formatted;
+    SolDiagnostics diagnostics;
+    sol_formatted_init(&formatted);
+    sol_diagnostics_init(&diagnostics);
+    CHECK(format_text(source, &formatted, &diagnostics));
+    CHECK(!sol_diagnostics_has_errors(&diagnostics));
+    check_output(&formatted, expected);
+    check_second_pass(&formatted);
+    sol_diagnostics_free(&diagnostics);
+    sol_formatted_free(&formatted);
+}
+
 static void test_keyword_and_parenthesis_spacing(void) {
     static const char source[] =
         "module spacing\nfunction pair(f:function(Int64)->Int64 effects{pure})->(Int64,Int64)effects{pure}{\n"
@@ -1043,6 +1070,7 @@ int main(void) {
     test_failure_effect_formatting();
     test_tuple_formatting();
     test_nested_pattern_formatting();
+    test_literal_pattern_formatting();
     test_keyword_and_parenthesis_spacing();
     test_trailing_comma_added_to_multiline_lists();
     test_trailing_comma_removed_from_single_line_lists();

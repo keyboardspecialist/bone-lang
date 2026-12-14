@@ -266,6 +266,7 @@ pattern is about exactly one of them, chosen by its shape:
 | `frozen`, `overdrawn(short)` | the error enum that has that variant |
 | `Rejected { code = c }` | the error record of that name |
 | `true`, `(left, right)` | the `Bool` or tuple error type |
+| `-1`, `"timeout"` | the `Int64` or `Text` error type |
 | `AccountError`, `Int64`, `Text`, `()` | that error type as a whole, by name: it matches every error of the type and binds nothing |
 | `other: AccountError`, `message: Text`, `missing: Option<Int64>` | that error type, written in full: it matches every error of the type and binds it |
 | `_` | the call's only error type; rejected when there are several |

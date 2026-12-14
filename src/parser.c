@@ -1413,6 +1413,19 @@ static SolPatternId sol_parser_pattern_depth(
             .first_binding = SOL_AST_NONE,
         });
     }
+    /* A literal pattern; `-` belongs to the literal, as in `-1`. */
+    if (token.kind == SOL_TOKEN_STRING || token.kind == SOL_TOKEN_INTEGER
+        || (token.kind == SOL_TOKEN_MINUS
+            && sol_parser_peek_kind(parser, 1) == SOL_TOKEN_INTEGER)) {
+        sol_parser_advance(parser);
+        SolToken literal = token;
+        if (token.kind == SOL_TOKEN_MINUS) literal = sol_parser_advance(parser);
+        return sol_parser_add_pattern(parser, (SolPattern){
+            .kind = token.kind == SOL_TOKEN_STRING ? SOL_PATTERN_TEXT : SOL_PATTERN_INTEGER,
+            .span = {.start = token.span.start, .end = literal.span.end},
+            .first_binding = SOL_AST_NONE,
+        });
+    }
     if (token.kind == SOL_TOKEN_LEFT_PAREN) {
         SolToken opening = sol_parser_advance(parser);
         if (sol_parser_kind(parser) == SOL_TOKEN_RIGHT_PAREN) {

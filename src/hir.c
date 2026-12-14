@@ -737,7 +737,7 @@ static bool sol_resolver_validate(SolResolver *resolver) {
     }
     for (size_t index = 0; index < syntax->pattern_count; ++index) {
         const SolPattern *pattern = &syntax->patterns[index];
-        if ((int)pattern->kind < 0 || pattern->kind > SOL_PATTERN_TUPLE
+        if ((int)pattern->kind < 0 || pattern->kind > SOL_PATTERN_TEXT
             || !sol_span_valid(resolver->source, pattern->span)
             || !sol_span_valid(resolver->source, pattern->name)
             || (pattern->first_binding != SOL_AST_NONE

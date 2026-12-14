@@ -266,7 +266,7 @@ static const char *sol_inspection_expr_kind(SolExprKind kind) {
 
 static const char *sol_inspection_pattern_kind(SolPatternKind kind) {
     static const char *const names[] = {
-        "wildcard", "variant", "bool", "binding", "record", "tuple"
+        "wildcard", "variant", "bool", "binding", "record", "tuple", "integer", "text"
     };
     return (size_t)kind < sizeof(names) / sizeof(names[0]) ? names[kind] : "unknown";
 }

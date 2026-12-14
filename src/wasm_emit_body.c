@@ -1613,6 +1613,23 @@ static void lower_pattern(SolWasmFunction *function, SolIrPatternId id,
                 BinaryenBinary(module, BinaryenNeInt64(), get(function, subject),
                     constant(function, pattern->boolean ? 1 : 0)), NULL));
             return;
+        case SOL_IR_PATTERN_INTEGER:
+            push(function, tests, BinaryenBreak(module, miss,
+                BinaryenBinary(module, BinaryenNeInt64(), get(function, subject),
+                    constant(function, pattern->integer)), NULL));
+            return;
+        case SOL_IR_PATTERN_TEXT: {
+            SolWasmExpr operands[2] = {
+                get(function, subject),
+                constant(function, (int64_t)sol_wasm_static_text(function->emitter,
+                    pattern->text, strlen(pattern->text))),
+            };
+            push(function, tests, BinaryenBreak(module, miss,
+                BinaryenUnary(module, BinaryenEqZInt32(), BinaryenCall(module,
+                    sol_wasm_runtime(function->emitter, SOL_WASM_RUNTIME_TEXT_EQUAL),
+                    operands, 2, BinaryenTypeInt32())), NULL));
+            return;
+        }
         case SOL_IR_PATTERN_VARIANT: {
             size_t tag = pattern->variant
                 - ir->definitions[ir->variants[pattern->variant].owner].variants.offset;
