@@ -830,6 +830,7 @@ void sol_patch_result_free(SolPatchResult *result) {
     }
     free(result->texts);
     free(result->output);
+    free(result->broken);
     sol_patch_result_init(result);
 }
 
@@ -959,7 +960,8 @@ SolPatchStatus sol_patch_apply(
     char **changed = NULL;
     size_t file_count = package->file_count;
     SolText out = {0};
-    SolContractDiffOptions report = {.source = SOL_DIFF_SOURCE_NONE};
+    SolText broken = {0};
+    SolContractDiffOptions report = {.source = SOL_DIFF_SOURCE_NONE, .newly_broken = &broken};
 
     SolPatchSyntax syntax = {.name = patch_name, .errors = &messages};
     if (!sol_patch_parse(patch, patch_length, &syntax, &operations)) {
@@ -1079,7 +1081,7 @@ SolPatchStatus sol_patch_apply(
         }
     }
     if (!sol_contract_diff_render(&out, &old_index, &new_index, &report)
-        || !sol_text_finish(&out)) {
+        || !sol_text_finish(&out) || (broken.length != 0 && !sol_text_finish(&broken))) {
         status = SOL_PATCH_NO_MEMORY;
         goto finish;
     }
@@ -1089,6 +1091,10 @@ SolPatchStatus sol_patch_apply(
     result->output = out.text;
     result->output_length = out.length;
     out.text = NULL;
+    if (broken.length != 0) {
+        result->broken = broken.text;
+        broken.text = NULL;
+    }
 
 finish:
     if (messages.length != 0 && sol_text_finish(&messages)) fputs(messages.text, errors);
@@ -1096,6 +1102,7 @@ finish:
     sol_text_free(&messages);
     sol_text_free(&out);
     sol_behavior_close(report.behavior);
+    sol_text_free(&broken);
     if (changed != NULL) {
         for (size_t index = 0; index < file_count; ++index) free(changed[index]);
     }

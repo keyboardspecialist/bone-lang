@@ -180,19 +180,51 @@ expect_failure(round_trip_again 1
 
 # ---- A postcondition the body does not keep -----------------------------------
 
-# The check reports the broken contract with an input; it does not reject the
-# patch.
+# A patch that newly breaks a contract is rejected: the report shows the broken
+# contract with an input, and nothing is written, also in a dry run.
 fresh_copy(broken_ensures)
-run_sol(broken_ensures patch "${package}" "${WORK_DIR}/broken_ensures.patch")
-expect_success(broken_ensures)
-if(NOT broken_ensures_output MATCHES "\n    ensures added:       result \\* 10 == amount\n    contract:            [^\n]*\n    contract broken:     on [0-9]+ of [0-9]+ [^\n]*inputs\n      with:              amount = [0-9]+\n      result:            stopped: ensures contract was not satisfied\n    behavior:            differs on "
-    OR NOT broken_ensures_output MATCHES "\n  honored:         0 functions honor their contracts on [^\n]*, 1 breaks one, ")
-    message(FATAL_ERROR "broken ensures report: ${broken_ensures_output}")
-endif()
+set(broken_report "\n    ensures added:       result \\* 10 == amount\n    contract:            [^\n]*\n    contract broken:     on [0-9]+ of [0-9]+ [^\n]*inputs\n      with:              amount = [0-9]+\n      result:            stopped: ensures contract was not satisfied\n    behavior:            differs on ")
+set(broken_rejection "^sol: patch rejected: it breaks the contract of shop.catalog::discount \\(--accept-broken writes it anyway\\); nothing was written\n$")
+foreach(mode "" --dry-run)
+    run_sol(broken_ensures patch ${mode} "${package}" "${WORK_DIR}/broken_ensures.patch")
+    if(NOT broken_ensures_result EQUAL 1 OR NOT broken_ensures_output MATCHES "${broken_report}"
+        OR NOT broken_ensures_output MATCHES "\n  honored:         0 functions honor their contracts on [^\n]*, 1 breaks one, "
+        OR NOT broken_ensures_error MATCHES "${broken_rejection}")
+        message(FATAL_ERROR "broken ensures ${mode}: exit ${broken_ensures_result}\n"
+            "${broken_ensures_output}${broken_ensures_error}")
+    endif()
+    expect_fixture_bytes(broken_ensures "${package}")
+endforeach()
+
+# --accept-broken writes it anyway.
+run_sol(accept_broken patch --accept-broken "${package}" "${WORK_DIR}/broken_ensures.patch")
+expect_success(accept_broken)
 file(READ "${package}/catalog.sol" broken_text)
-if(NOT broken_text MATCHES "ensures { result \\* 10 == amount }")
-    message(FATAL_ERROR "broken ensures was not written:\n${broken_text}")
+if(NOT accept_broken_output MATCHES "${broken_report}"
+    OR NOT broken_text MATCHES "ensures { result \\* 10 == amount }")
+    message(FATAL_ERROR "--accept-broken: ${accept_broken_output}\n${broken_text}")
 endif()
+
+# A contract that was broken before the patch does not reject it.
+run_sol(broken_show show "${package}" shop.catalog::discount)
+if(NOT broken_show_output MATCHES "^// [^\n]*  base fp:([0-9a-f]+)\n")
+    message(FATAL_ERROR "show after --accept-broken: ${broken_show_output}${broken_show_error}")
+endif()
+set(BROKEN_DISCOUNT_FP "${CMAKE_MATCH_1}")
+string(REGEX REPLACE "^// [^\n]*\n" "" broken_source "${broken_show_output}")
+string(REPLACE "    return amount / 10\n" "    let tenth = amount / 10\n    return tenth\n"
+    broken_source "${broken_source}")
+file(WRITE "${WORK_DIR}/already_broken.patch"
+    "sol-patch 1\n\nreplace shop.catalog::discount\nbase fp:${BROKEN_DISCOUNT_FP}\n<<<\n${broken_source}>>>\n")
+run_sol(already_broken patch "${package}" "${WORK_DIR}/already_broken.patch")
+expect_success(already_broken)
+file(READ "${package}/catalog.sol" already_text)
+if(NOT already_broken_output MATCHES "\n    contract broken:     on [0-9]+ of [0-9]+ [^\n]*inputs, as before the change\n"
+    OR NOT already_text MATCHES "let tenth = amount / 10")
+    message(FATAL_ERROR "already broken: ${already_broken_output}\n${already_text}")
+endif()
+
+# Without the behavior check nothing runs and nothing is rejected.
 fresh_copy(broken_ensures_quiet)
 run_sol(broken_ensures_quiet patch --dry-run --no-behavior "${package}" "${WORK_DIR}/broken_ensures.patch")
 expect_success(broken_ensures_quiet)

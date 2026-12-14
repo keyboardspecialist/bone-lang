@@ -590,6 +590,9 @@ typedef struct {
     bool source_body_only;
     /* Runs functions of both versions on generated inputs; may be NULL. */
     SolBehavior *behavior;
+    /* Receives the paths of the functions that newly break a contract; may
+       be NULL. */
+    SolText *newly_broken;
     size_t honored;
     size_t honored_nothing;
     size_t honored_broken;
@@ -1204,8 +1207,17 @@ static SolDiffChecked sol_diff_honored(SolDiffReport *report,
     } else if (check.verdict == SOL_BEHAVIOR_BROKEN) {
         /* What the old version broke on the same input is not the change's. */
         checked.kept = check.broken == check.broken_before;
-        if (checked.kept) ++report->honored_broken_before;
-        else ++report->honored_broken;
+        if (checked.kept) {
+            ++report->honored_broken_before;
+        } else {
+            ++report->honored_broken;
+            if (report->newly_broken != NULL) {
+                if (report->newly_broken->length != 0) {
+                    sol_text_append_string(report->newly_broken, ", ");
+                }
+                sol_declaration_append_path(report->newly_broken, declaration);
+            }
+        }
         example = true;
         size_t length = 0;
         if (!check.takes_arguments) {
@@ -1607,6 +1619,7 @@ bool sol_contract_diff_render(
         .new_index = new_index,
         .out = out,
         .source = options != NULL ? options->source : SOL_DIFF_SOURCE_NONE,
+        .newly_broken = options != NULL ? options->newly_broken : NULL,
     };
     /* Two programs with the same declarations are not run against each
        other. */
@@ -1628,7 +1641,9 @@ bool sol_contract_diff_render(
     if (!report.failed) sol_diff_summary(&report);
     free(pairs);
     free(matched);
-    if (report.failed) out->failed = true;
+    if (report.failed || (report.newly_broken != NULL && report.newly_broken->failed)) {
+        out->failed = true;
+    }
     return !out->failed;
 }
 

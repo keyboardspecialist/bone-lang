@@ -32,7 +32,10 @@
  *   with the same signature is run in both on the same inputs. A changed
  *   function gets a `behavior:` line, a function whose text is unchanged is
  *   reported, as `affected`, only when it was seen to behave differently, and
- *   the summary counts both.
+ *   the summary counts both;
+ * - newly_broken, with behavior: receives the paths of the functions that
+ *   broke a contract on an input the old version did not break it on in the
+ *   same way, separated by ", "; left empty when there are none.
  */
 typedef enum {
     SOL_DIFF_SOURCE_NONE,
@@ -43,6 +46,7 @@ typedef enum {
 typedef struct {
     SolContractDiffSource source;
     SolBehavior *behavior;
+    SolText *newly_broken;
 } SolContractDiffOptions;
 
 bool sol_contract_diff_render(

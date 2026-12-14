@@ -2137,7 +2137,7 @@ A summary ends the report: public API, effects, authority, contracts and failure
 
 == `sol patch`
 
-`sol patch [--dry-run] [--no-behavior] <package> <patch-file|->` applies a patch: a plain-text list of operations addressed to declarations. New declarations are literal source between `<<<` and `>>>` lines, not escaped.
+`sol patch [--dry-run] [--no-behavior] [--accept-broken] <package> <patch-file|->` applies a patch: a plain-text list of operations addressed to declarations. New declarations are literal source between `<<<` and `>>>` lines, not escaped.
 
 ```text
 sol-patch 1
@@ -2159,7 +2159,7 @@ remove <target>
 base fp:<16 hex digits>
 ```
 
-Applying a patch verifies every base fingerprint, splices the operations into the files by declaration span, formats the changed files, and checks the whole patched package. Files are written only if everything succeeds; otherwise nothing is written. The report lists each operation with its old and new fingerprints, the files written, and the contract delta of the change in the format of `sol diff --no-source`: the facet lines, then for each function the patch replaces or adds whether it honors its contract (`contract honored` or `contract broken`, with an input) and, for a replaced one, whether it behaves as before; an unchanged function that behaves differently because of what it calls is listed as `affected`. The source blocks are never printed: the patch holds the new text. `--no-behavior` leaves the runs out, giving the report of `sol diff --no-source --no-behavior`. What the runs find is reported and does not decide whether the patch applies: a patch whose function breaks its contract on an input is still written, with exit status 0. `--dry-run` reports without writing. A stale fingerprint, an unknown target or a patched package that does not check rejects the patch (exit status 1); a malformed patch exits with 2. Two patches that touch different declarations do not conflict; a real conflict shows up as a stale fingerprint or a failed check.
+Applying a patch verifies every base fingerprint, splices the operations into the files by declaration span, formats the changed files, and checks the whole patched package. Files are written only if everything succeeds; otherwise nothing is written. The report lists each operation with its old and new fingerprints, the files written, and the contract delta of the change in the format of `sol diff --no-source`: the facet lines, then for each function the patch replaces or adds whether it honors its contract (`contract honored` or `contract broken`, with an input) and, for a replaced one, whether it behaves as before; an unchanged function that behaves differently because of what it calls is listed as `affected`. The source blocks are never printed: the patch holds the new text. `--no-behavior` leaves the runs out, giving the report of `sol diff --no-source --no-behavior`. A patch that newly breaks a contract is rejected: a function it replaces, adds or affects stops on a contract on an input on which the old version did not stop in the same way. The report is printed in full, with the input, followed by `sol: patch rejected: it breaks the contract of <function> (--accept-broken writes it anyway); nothing was written`. A contract the old version already broke on the same inputs (`as before the change`) does not reject the patch, nor do a difference in behavior, a defect or a function that was not run; those are only reported. `--accept-broken` writes the patch anyway. With `--no-behavior` nothing is run, so nothing is rejected for a contract. `--dry-run` reports, and rejects, the same without writing. A stale fingerprint, an unknown target, a patched package that does not check or a newly broken contract rejects the patch (exit status 1); a malformed patch exits with 2. Two patches that touch different declarations do not conflict; a real conflict shows up as a stale fingerprint or a failed check.
 
 == `sol merge` and `sol merge-file`
 
@@ -2175,7 +2175,7 @@ Diagnostics have a stable code, a severity, a message and source locations, in h
 
 == Limits
 
-- `sol patch` reports a contract the patched code breaks on the inputs it tried but still applies the patch, and `sol merge` does not run the merged code.
+- `sol patch` rejects a newly broken contract only when one of the inputs it tries shows it, and `sol merge` does not run the merged code.
 - Contract clauses are compared as text, so an equivalent rewording is reported as changed (unknown).
 - Private declarations cannot carry `@stable`, so renaming one is a removal plus an addition. Members and locals have no identity and are matched by name.
 - Two different changes to the same declaration conflict, even when they touch different parts of its body.

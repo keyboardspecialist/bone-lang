@@ -51,6 +51,10 @@ typedef struct {
        --no-source` prints it, or `sol diff --no-source --no-behavior`. */
     char *output;
     size_t output_length;
+    /* Owned: the functions, separated by ", ", that broke a contract on an
+       input the old version did not break it on in the same way; NULL when
+       there are none or the behavior was not checked. */
+    char *broken;
 } SolPatchResult;
 
 void sol_patch_result_init(SolPatchResult *result);
@@ -65,8 +69,9 @@ void sol_patch_result_free(SolPatchResult *result);
  * errors, naming patch_name and line numbers. dry_run only changes the
  * wording of the file lines in the report. check_behavior runs the functions
  * the patch changes, adds or affects, as `sol diff` does: whether each one
- * honors its contract and behaves as before is reported, and does not decide
- * whether the patch applies.
+ * honors its contract and behaves as before is reported, and the functions
+ * that newly break a contract are named in result->broken for the caller to
+ * decide on.
  */
 SolPatchStatus sol_patch_apply(
     const SolPackage *package,
