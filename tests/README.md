@@ -76,9 +76,13 @@ match the interpreter byte for byte. `wasm-unsupported.txt` lists the cases
 the backend cannot compile yet; each must be rejected with `SOL-WASM-001`, and
 a listed case that starts working fails the run until it is removed, so the
 list only shrinks. CTest runs the corpus as `programs_interpreter` (label
-`cli`) and, in a Wasm build, `programs_wasm` (labels `cli wasm`) and
+`cli`) in a build without the Wasm backend. A Wasm build runs `programs_wasm`
+(labels `cli wasm`) instead, since it checks every interpreter run as well, and
 `programs_wasm_optimized` (`--wasm-optimized`: the same comparison for
-`sol run --wasm -O` and `sol test --wasm -O`; labels `cli wasm slow`).
+`sol run --wasm -O` and `sol test --wasm -O`; labels `cli wasm slow`). Each
+uses one worker per logical core (`SOL_TEST_JOBS`) and tells CTest so through
+the test's `PROCESSORS` property, so `ctest -j` does not oversubscribe the
+machine.
 
 To add a case, create the directory with its `.sol` files and a `case.json`
 naming the runs (the format is described at the top of `run.py`), run

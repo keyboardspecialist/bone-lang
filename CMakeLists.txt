@@ -402,25 +402,32 @@ if(BUILD_TESTING)
             -DPACKAGE_DIR=${SOL_TESTS_DIR}/conformance/e6
             -P ${SOL_TESTS_DIR}/conformance/test_e6_conformance.cmake)
 
-    # The program corpus: language behavior, checked on both back ends.
-    sol_add_test(programs_interpreter LABELS cli
-        COMMAND "${Python3_EXECUTABLE}" ${SOL_TESTS_DIR}/programs/run.py
-            --sol $<TARGET_FILE:sol>)
+    # The program corpus: language behavior, checked on both back ends. Each
+    # corpus test runs `sol` in SOL_TEST_JOBS worker processes and tells CTest
+    # so, so `ctest -j N` does not run it alongside N other tests. In a Wasm
+    # build programs_wasm checks every interpreter run against its expected
+    # output before comparing the module with it, so it replaces
+    # programs_interpreter there.
+    cmake_host_system_information(RESULT SOL_HOST_CORES QUERY NUMBER_OF_LOGICAL_CORES)
+    set(SOL_TEST_JOBS ${SOL_HOST_CORES} CACHE STRING
+        "Worker processes the program corpus tests use")
     if(SOL_ENABLE_WASM_BACKEND)
+        set(SOL_CORPUS_TESTS programs_wasm programs_wasm_optimized)
         sol_add_test(programs_wasm LABELS cli wasm
             COMMAND "${Python3_EXECUTABLE}" ${SOL_TESTS_DIR}/programs/run.py
-                --sol $<TARGET_FILE:sol> --wasm)
+                --sol $<TARGET_FILE:sol> --jobs ${SOL_TEST_JOBS} --wasm)
         # The same comparison with Binaryen's optimizer (`-O`); slow, so the
         # everyday `ctest -LE slow` leaves it to the full Wasm suite.
         sol_add_test(programs_wasm_optimized LABELS cli wasm slow
             COMMAND "${Python3_EXECUTABLE}" ${SOL_TESTS_DIR}/programs/run.py
-                --sol $<TARGET_FILE:sol> --wasm-optimized)
+                --sol $<TARGET_FILE:sol> --jobs ${SOL_TEST_JOBS} --wasm-optimized)
+    else()
+        set(SOL_CORPUS_TESTS programs_interpreter)
+        sol_add_test(programs_interpreter LABELS cli
+            COMMAND "${Python3_EXECUTABLE}" ${SOL_TESTS_DIR}/programs/run.py
+                --sol $<TARGET_FILE:sol> --jobs ${SOL_TEST_JOBS})
     endif()
-    # The corpus launches `sol` once or twice per run and grows with every new
-    # case, so its time depends on core count and on what else is running; give
-    # it room instead of the unit-test limit.
-    set_tests_properties(programs_interpreter PROPERTIES TIMEOUT 900)
-    if(SOL_ENABLE_WASM_BACKEND)
-        set_tests_properties(programs_wasm PROPERTIES TIMEOUT 900)
-    endif()
+    # Its time grows with every new case; give it room beyond the unit-test limit.
+    set_tests_properties(${SOL_CORPUS_TESTS} PROPERTIES
+        PROCESSORS ${SOL_TEST_JOBS} TIMEOUT 900)
 endif()
