@@ -1302,6 +1302,49 @@ static SolPatternId sol_parser_pattern_depth(
     bool bare_binding
 );
 
+/*
+ * In a `fails` clause, whether the token at the cursor begins the next guard
+ * line rather than continuing the expression that ended at `previous_end`:
+ * it starts a new line, and that line has a `when`. A `(` or `-` there would
+ * otherwise be read as a call or a subtraction (`(1, "low") when …` and
+ * `-1 when …` are guards whose errors are a tuple and a negative number).
+ */
+static bool sol_parser_at_next_fails_guard(SolParser *parser, size_t previous_end) {
+    if (parser->contract_context != SOL_PARSER_CONTRACT_FAILS) return false;
+    SolToken first = sol_parser_current(parser);
+    if (!sol_parser_has_line_break(parser, previous_end, first.span.start)) return false;
+    size_t mark = parser->cursor;
+    size_t depth = 0;
+    size_t end = first.span.start;
+    bool guard = false;
+    for (;;) {
+        SolToken token = sol_parser_current(parser);
+        if (token.kind == SOL_TOKEN_EOF) break;
+        if (depth == 0 && (token.kind == SOL_TOKEN_COMMA
+                || (end != first.span.start
+                    && sol_parser_has_line_break(parser, end, token.span.start)))) {
+            break;
+        }
+        if (token.kind == SOL_TOKEN_WHEN && depth == 0) {
+            guard = true;
+            break;
+        }
+        if (token.kind == SOL_TOKEN_LEFT_PAREN || token.kind == SOL_TOKEN_LEFT_BRACE
+            || token.kind == SOL_TOKEN_LEFT_BRACKET) {
+            ++depth;
+        } else if (token.kind == SOL_TOKEN_RIGHT_PAREN
+            || token.kind == SOL_TOKEN_RIGHT_BRACE
+            || token.kind == SOL_TOKEN_RIGHT_BRACKET) {
+            if (depth == 0) break;
+            --depth;
+        }
+        end = token.span.end;
+        sol_parser_advance(parser);
+    }
+    parser->cursor = mark;
+    return guard;
+}
+
 static bool sol_parser_pattern_child(
     SolParser *parser,
     SolPatternBindingId *first,
@@ -1923,6 +1966,10 @@ static SolExprId sol_parser_postfix_expression(SolParser *parser) {
                 )) {
                 break;
             }
+            if (sol_parser_at_next_fails_guard(
+                    parser, parser->tree->expressions[expression].span.end)) {
+                break;
+            }
             sol_parser_advance(parser);
             SolParsedArguments arguments = sol_parser_argument_list(parser, SOL_TOKEN_RIGHT_PAREN);
             if (!arguments.closed) {
@@ -2088,6 +2135,11 @@ static SolExprId sol_parser_expression(SolParser *parser, unsigned int minimum_p
         SolToken operator_token = sol_parser_current(parser);
         unsigned int precedence = sol_parser_binary_precedence(operator_token.kind);
         if (precedence < minimum_precedence || precedence == 0) {
+            break;
+        }
+        if (operator_token.kind == SOL_TOKEN_MINUS && left != SOL_AST_NONE
+            && sol_parser_at_next_fails_guard(
+                parser, parser->tree->expressions[left].span.end)) {
             break;
         }
         sol_parser_advance(parser);

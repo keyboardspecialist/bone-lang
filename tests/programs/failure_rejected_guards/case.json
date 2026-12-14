@@ -48,13 +48,6 @@
       "stderr": "failure_rejected_guards/missing_when.sol:10:32: error[SOL-PARSE-001]: expected 'when' and a condition after the error of a fails line; found }\n"
     },
     {
-      "name": "tuple_guard_without_comma",
-      "program": "tuple_guard_without_comma.sol",
-      "i64": [1],
-      "status": 1,
-      "stdout": ""
-    },
-    {
       "name": "old_pattern_form",
       "program": "old_pattern_form.sol",
       "i64": [1],

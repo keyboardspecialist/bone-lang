@@ -7780,8 +7780,9 @@ static bool sol_type_pattern(
             checker, SOL_LOCAL_PATTERN, pattern_id
         );
         if (local != SOL_AST_NONE) checker->types->locals[local] = expected;
+        /* `name: Type` says it binds; a bare name could have meant a variant. */
         SolDefId definition = sol_type_nominal_definition(checker, expected);
-        if (definition < checker->syntax->item_count
+        if (!pattern->has_type && definition < checker->syntax->item_count
             && checker->syntax->items[definition].kind == SOL_ITEM_ENUM
             && sol_type_find_variant(checker, definition, pattern->name) != SOL_AST_NONE) {
             sol_type_error(checker, "SOL-MATCH-001", pattern->span,
@@ -8558,6 +8559,11 @@ static bool sol_type_error_type_named(
     if (type.kind == SOL_TYPE_INT64) return sol_type_span_equal(checker->source, name, "Int64");
     if (type.kind == SOL_TYPE_BOOL) return sol_type_span_equal(checker->source, name, "Bool");
     if (type.kind == SOL_TYPE_TEXT) return sol_type_span_equal(checker->source, name, "Text");
+    if (type.kind == SOL_TYPE_PARAMETER) {
+        return type.definition < checker->syntax->type_parameter_count
+            && sol_type_name_equal(checker->source,
+                checker->syntax->type_parameters[type.definition].name, name);
+    }
     const SolTypeApplication *application = sol_type_application(checker->types, type);
     SolDefId definition = type.kind == SOL_TYPE_NOMINAL ? type.definition
         : application != NULL && application->constructor == SOL_TYPE_CONSTRUCTOR_USER
@@ -11053,6 +11059,53 @@ bool sol_type_check(
         }
     }
     free(applied_heads);
+
+    /* An expression names a type only as the head of something: of a field
+       access (`Color.red`), a call (`Cents(250)`), a record value
+       (`Point { x = 1 }`) or a type application. On its own it is no value. */
+    unsigned char *heads = calloc(syntax->expression_count, 1);
+    if (syntax->expression_count != 0 && heads == NULL) {
+        checker.allocation_failed = true;
+    } else {
+        for (size_t index = 0; index < syntax->expression_count; ++index) {
+            const SolExpr *expression = &syntax->expressions[index];
+            SolExprId head = expression->kind == SOL_EXPR_FIELD ? expression->as.field.base
+                : expression->kind == SOL_EXPR_CALL ? expression->as.call.callee
+                : expression->kind == SOL_EXPR_RECORD ? expression->as.record.type
+                : expression->kind == SOL_EXPR_TYPE_APPLICATION
+                    ? expression->as.type_application.base
+                : SOL_AST_NONE;
+            if (head < syntax->expression_count) heads[head] = 1;
+        }
+        for (size_t index = 0; index < syntax->expression_count; ++index) {
+            const SolExpr *expression = &syntax->expressions[index];
+            if (heads[index] || checker.types->expressions[index].kind == SOL_TYPE_ERROR
+                || (expression->kind != SOL_EXPR_PATH
+                    && expression->kind != SOL_EXPR_TYPE_APPLICATION)) continue;
+            SolExprId path = index;
+            size_t steps = 0;
+            while (path < syntax->expression_count
+                && syntax->expressions[path].kind == SOL_EXPR_TYPE_APPLICATION
+                && steps++ < syntax->expression_count) {
+                path = syntax->expressions[path].as.type_application.base;
+            }
+            if (path >= syntax->expression_count || path >= hir->resolution_count
+                || syntax->expressions[path].kind != SOL_EXPR_PATH
+                || hir->resolutions[path].kind != SOL_RESOLUTION_DEFINITION
+                || hir->resolutions[path].target >= syntax->item_count) continue;
+            SolDefId definition = hir->resolutions[path].target;
+            SolItemKind kind = syntax->items[definition].kind;
+            if (kind != SOL_ITEM_RECORD && kind != SOL_ITEM_ENUM && kind != SOL_ITEM_TYPE
+                && kind != SOL_ITEM_TRAIT && kind != SOL_ITEM_CAPABILITY) continue;
+            /* A generic type named without arguments is reported above. */
+            if (path == index && kind != SOL_ITEM_TRAIT && kind != SOL_ITEM_CAPABILITY
+                && sol_type_parameter_count(&checker, definition) != 0) continue;
+            sol_type_error(&checker, "SOL-TYPE-033", expression->span,
+                "a type name is not a value: write a value of the type, such as "
+                "one of its variants or a record with its fields");
+        }
+    }
+    free(heads);
 
     for (size_t index = 0; index < syntax->item_count; ++index) {
         const SolSyntaxItem *item = &syntax->items[index];

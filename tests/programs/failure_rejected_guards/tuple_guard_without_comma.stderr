@@ -1,3 +1,0 @@
-failure_rejected_guards/tuple_guard_without_comma.sol:8:17: error[SOL-PARSE-017]: expected a newline or ',' between contract conditions; found when
-failure_rejected_guards/tuple_guard_without_comma.sol:8:17: error[SOL-PARSE-011]: expected an expression; found when
-failure_rejected_guards/tuple_guard_without_comma.sol:8:22: error[SOL-PARSE-001]: expected 'when' and a condition after the error of a fails line; found identifier

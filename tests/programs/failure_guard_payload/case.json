@@ -126,6 +126,34 @@
       "status": 0,
       "stdout": "-1\n",
       "stderr": ""
+    },
+    {
+      "name": "negative_literal_first_guard",
+      "i64": [8, -5],
+      "status": 0,
+      "stdout": "-1\n",
+      "stderr": ""
+    },
+    {
+      "name": "negative_literal_second_guard",
+      "i64": [8, 500],
+      "status": 0,
+      "stdout": "-2\n",
+      "stderr": ""
+    },
+    {
+      "name": "negative_literal_guards_pass",
+      "i64": [8, 7],
+      "status": 0,
+      "stdout": "1\n",
+      "stderr": ""
+    },
+    {
+      "name": "negative_literal_guards_pass_zero",
+      "i64": [8, 0],
+      "status": 0,
+      "stdout": "0\n",
+      "stderr": ""
     }
   ]
 }

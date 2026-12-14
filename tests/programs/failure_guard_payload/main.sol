@@ -49,11 +49,11 @@ fails {
     return code
 }
 
-// A line that begins with ( continues the line before it, so the tuple guard needs the comma.
+// A new line with a `when` is the next guard, also when its error begins with ( or -.
 function ordered(low: Int64, high: Int64) -> Int64
 effects { fails<(Int64, Int64)>, fails<Text> }
 fails {
-    "equal" when low == high,
+    "equal" when low == high
     (high, low) when low > high
 }
 {
@@ -129,6 +129,25 @@ function inferred_code(value: Int64) -> Int64 effects { pure } {
     }
 }
 
+// Each line begins with -: a new line with a `when` starts the next guard,
+// it is not subtracted from the condition before it.
+function sign(value: Int64) -> Bool
+effects { fails<Int64> }
+fails {
+    -1 when value < 0
+    -2 when value > 100
+}
+{
+    return value > 0
+}
+
+function sign_code(value: Int64) -> Int64 effects { pure } {
+    return try sign(value) recover {
+        positive: Bool => if positive { 1 } else { 0 }
+        code: Int64 => code
+    }
+}
+
 // rule selects the guarded function; value is its argument
 @entry
 public function launch(rule: Int64, value: Int64) -> Int64 effects { pure } {
@@ -138,5 +157,6 @@ public function launch(rule: Int64, value: Int64) -> Int64 effects { pure } {
     if rule == 4 { return description_code(value) }
     if rule == 5 { return order_code(value) }
     if rule == 6 { return charge_code(value) }
+    if rule == 8 { return sign_code(value) }
     return inferred_code(value)
 }

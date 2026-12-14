@@ -452,7 +452,7 @@ static bool sol_structure_pattern(
             || (pattern->kind != SOL_PATTERN_BINDING
                 && pattern->kind != SOL_PATTERN_WILDCARD)
             || pattern->type_id >= validator->tree->type_count
-            || validator->tree->types[pattern->type_id].span.end != pattern->span.end
+            || validator->tree->types[pattern->type_id].span.end > pattern->span.end
             || validator->tree->types[pattern->type_id].span.start
                 < (pattern->kind == SOL_PATTERN_BINDING
                     ? pattern->name.end : pattern->span.start))) return false;
@@ -804,11 +804,11 @@ static bool sol_structure_clause_list(
                     || entry->error >= validator->tree->expression_count
                     || entry->expression >= validator->tree->expression_count
                     || validator->tree->expressions[entry->error].span.start
-                        != entry->span.start
+                        < entry->span.start
                     || validator->tree->expressions[entry->error].span.end
                         > validator->tree->expressions[entry->expression].span.start
                     || validator->tree->expressions[entry->expression].span.end
-                        != entry->span.end
+                        > entry->span.end
                     || !sol_structure_expression(validator, entry->error, context, 0)
                     || !sol_structure_expression(
                         validator, entry->expression, context, 0)) {

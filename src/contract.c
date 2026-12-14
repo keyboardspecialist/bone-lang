@@ -1061,6 +1061,60 @@ static bool sol_contract_call_is_pure(
     return callee.kind == SOL_TYPE_VARIANT;
 }
 
+/* Whether a parameter list has an `inout` parameter. */
+static bool sol_contract_parameters_exclusive(
+    const SolContractLowerer *lowerer, SolParameterId parameter
+) {
+    size_t traversed = 0;
+    while (parameter != SOL_AST_NONE && parameter < lowerer->syntax->parameter_count
+        && traversed++ < lowerer->syntax->parameter_count) {
+        if (lowerer->syntax->parameters[parameter].access == SOL_ACCESS_EXCLUSIVE) {
+            return true;
+        }
+        parameter = lowerer->syntax->parameters[parameter].next;
+    }
+    return false;
+}
+
+/* Whether what the call calls takes an `inout` argument, and so writes to a
+   place of its caller. */
+static bool sol_contract_call_writes(
+    const SolContractLowerer *lowerer,
+    const SolExpr *call
+) {
+    SolExprId call_id = (SolExprId)(call - lowerer->syntax->expressions);
+    SolType callee = lowerer->types->expressions[call->as.call.callee];
+    if (callee.kind == SOL_TYPE_FUNCTION && callee.definition < lowerer->syntax->item_count) {
+        return sol_contract_parameters_exclusive(lowerer,
+            lowerer->syntax->items[callee.definition].first_parameter);
+    }
+    if (callee.kind == SOL_TYPE_CAPABILITY_OPERATION
+        && callee.definition < lowerer->syntax->capability_member_count) {
+        return sol_contract_parameters_exclusive(lowerer,
+            lowerer->syntax->capability_members[callee.definition].first_parameter);
+    }
+    if (callee.kind == SOL_TYPE_FUNCTION_SIGNATURE
+        && callee.definition < lowerer->types->function_type_count) {
+        const SolFunctionType *type = &lowerer->types->function_types[callee.definition];
+        for (size_t index = 0; index < type->parameter_count; ++index) {
+            if (type->accesses[index] == SOL_ACCESS_EXCLUSIVE) return true;
+        }
+        return false;
+    }
+    if (callee.kind == SOL_TYPE_TRAIT_METHOD) {
+        const SolMethodResolution *method = sol_type_method_resolution(
+            lowerer->types, call_id);
+        size_t target = method != NULL
+            && method->kind == SOL_METHOD_RESOLUTION_REQUIREMENT
+            ? method->requirement
+            : method != NULL ? method->method : SOL_AST_NONE;
+        return target < lowerer->syntax->trait_method_count
+            && sol_contract_parameters_exclusive(lowerer,
+                lowerer->syntax->trait_methods[target].first_parameter);
+    }
+    return false;
+}
+
 static void sol_contract_statements(
     SolContractLowerer *lowerer,
     SolStatementId statement,
@@ -1211,6 +1265,16 @@ static void sol_contract_expression(
                     "SOL-CONTRACT-002",
                     expression->span,
                     "contract predicates may only call pure functions or operations"
+                );
+            } else if (sol_contract_call_writes(lowerer, expression)) {
+                /* A contract reads the state it describes; it does not
+                   change it. */
+                sol_contract_error(
+                    lowerer,
+                    "SOL-CONTRACT-002",
+                    expression->span,
+                    "contract predicates cannot call a function or operation that "
+                    "takes an inout argument"
                 );
             }
             sol_contract_expression(lowerer, expression->as.call.callee, in_old);

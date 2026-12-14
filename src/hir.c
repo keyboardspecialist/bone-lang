@@ -1744,6 +1744,8 @@ static void sol_resolver_expression(SolResolver *resolver, SolExprId expression_
                             "written as after 'fail' (an enum variant as Type.variant)"
                         : "unresolved name"
                 );
+                /* Said once for each line. */
+                resolver->fails_error = false;
             }
             break;
         }
