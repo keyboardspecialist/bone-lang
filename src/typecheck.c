@@ -1816,6 +1816,17 @@ bool sol_type_resolution_metadata_valid(
                 owner = sol_type_metadata_nominal_definition(
                     table, table->expressions[expression]
                 );
+                /* An update of a distinct or refined value names the fields
+                   of the record it wraps. */
+                const SolTypeRepresentation *wrapped
+                    = candidate->kind == SOL_EXPR_RECORD_UPDATE
+                        && owner < syntax->item_count
+                        && syntax->items[owner].kind == SOL_ITEM_TYPE
+                    ? sol_type_representation(table, owner) : NULL;
+                if (wrapped != NULL) {
+                    owner = sol_type_metadata_nominal_definition(
+                        table, wrapped->representation);
+                }
             } else {
                 SolExprId callee = candidate->as.call.callee;
                 if (callee < table->expression_count
@@ -8092,14 +8103,27 @@ static SolType sol_type_record(SolTypeChecker *checker, const SolExpr *record) {
 }
 
 /* `base with { field = value, ... }` has the type of `base`, which must be a
-   record of data; each named field must be one of its fields, named once,
-   and receive a value of that field's type. */
+   record of data, or a distinct or refined type whose representation is one;
+   each named field must be one of the record's fields, named once, and
+   receive a value of that field's type. */
 static SolType sol_type_record_update(SolTypeChecker *checker, const SolExpr *update) {
-    SolType record_type = sol_type_expression(checker, update->as.record_update.base);
-    SolDefId definition = sol_type_nominal_definition(checker, record_type);
-    if (record_type.kind == SOL_TYPE_ERROR) {
+    SolType base_type = sol_type_expression(checker, update->as.record_update.base);
+    if (base_type.kind == SOL_TYPE_ERROR) {
         sol_type_arguments(checker, update->as.record_update.first_field);
-        return record_type;
+        return base_type;
+    }
+    SolType record_type = base_type;
+    SolDefId definition = sol_type_nominal_definition(checker, base_type);
+    if (definition < checker->types->definition_count
+        && checker->syntax->items[definition].kind == SOL_ITEM_TYPE
+        && !sol_type_is_intrinsic(checker, definition)) {
+        const SolTypeRepresentation *wrapped
+            = sol_type_representation(checker->types, definition);
+        record_type = wrapped == NULL ? (SolType){.kind = SOL_TYPE_ERROR}
+            : base_type.kind == SOL_TYPE_APPLICATION
+            ? sol_type_member_template(checker, base_type, wrapped->representation)
+            : wrapped->representation;
+        definition = sol_type_nominal_definition(checker, record_type);
     }
     if (definition >= checker->types->definition_count
         || checker->syntax->items[definition].kind != SOL_ITEM_RECORD
@@ -8107,17 +8131,15 @@ static SolType sol_type_record_update(SolTypeChecker *checker, const SolExpr *up
         sol_type_arguments(checker, update->as.record_update.first_field);
         sol_type_error_named(checker, "SOL-TYPE-011",
             checker->syntax->expressions[update->as.record_update.base].span,
-            "'with' updates a record, but this value has type ", record_type,
-            definition < checker->types->definition_count
-                    && checker->syntax->items[definition].kind == SOL_ITEM_TYPE
-                ? "; update its '.value' and construct the type again" : "");
+            "'with' updates a record, or a distinct or refined type over one, "
+            "but this value has type ", base_type, "");
         return (SolType){.kind = SOL_TYPE_ERROR};
     }
-    if (!sol_type_is_data(checker, record_type)) {
+    if (!sol_type_is_data(checker, base_type)) {
         sol_type_arguments(checker, update->as.record_update.first_field);
         sol_type_error_named(checker, "SOL-TYPE-011",
             checker->syntax->expressions[update->as.record_update.base].span,
-            "'with' updates a record of data, but ", record_type,
+            "'with' updates a record of data, but ", base_type,
             " holds a capability or a function");
         return (SolType){.kind = SOL_TYPE_ERROR};
     }
@@ -8170,7 +8192,7 @@ static SolType sol_type_record_update(SolTypeChecker *checker, const SolExpr *up
             valid = false;
         }
     }
-    return valid ? record_type : (SolType){.kind = SOL_TYPE_ERROR};
+    return valid ? base_type : (SolType){.kind = SOL_TYPE_ERROR};
 }
 
 /* A pattern binding carries no authority provenance, so it may not hold a

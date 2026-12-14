@@ -2862,15 +2862,22 @@ static bool loop_measure_decreases(Interpreter *interpreter, const SolIrStatemen
 }
 
 /* `base with { ... }`: the record `base` evaluates to, then each new field
-   value in declaration order, each replacing the field it names. */
+   value in declaration order, each replacing the field it names. A distinct
+   or refined base has its record updated, and a refined one its predicate
+   checked again, as its construction does. */
 static Flow evaluate_record_update(Interpreter *interpreter,
     const SolIrExpression *expression) {
     const SolIr *ir = interpreter->request->ir;
     Flow output = evaluate(interpreter, expression->as.record.base);
     if (output.kind != FLOW_VALUE) return output;
     SolIrSlice fields = ir->definitions[expression->as.record.definition].fields;
-    if (output.value.kind != SOL_INTERPRETER_VALUE_RECORD
-        || output.value.as.aggregate.field_count != fields.count) {
+    SolInterpreterValue *record = &output.value;
+    if (expression->as.record.wrapper != SOL_IR_NONE) {
+        record = output.value.kind == SOL_INTERPRETER_VALUE_DISTINCT
+            ? output.value.as.distinct.value : NULL;
+    }
+    if (record == NULL || record->kind != SOL_INTERPRETER_VALUE_RECORD
+        || record->as.aggregate.field_count != fields.count) {
         sol_interpreter_value_free(&output.value);
         sol_interpreter_fail(interpreter, SOL_INTERPRETER_TYPE_INVARIANT,
             expression->span, "record update base runtime type is invalid");
@@ -2885,11 +2892,16 @@ static Flow evaluate_record_update(Interpreter *interpreter,
             return field;
         }
         SolInterpreterValue *slot
-            = &output.value.as.aggregate.fields[operand->formal - fields.offset];
+            = &record->as.aggregate.fields[operand->formal - fields.offset];
         sol_interpreter_value_free(slot);
         *slot = field.value;
     }
-    if (!new_value(interpreter, expression->span)) {
+    Flow failure = flow_new(FLOW_ERROR);
+    bool failed = false;
+    if ((expression->as.record.wrapper != SOL_IR_NONE
+            && !check_refinement(interpreter, expression->as.record.wrapper,
+                expression->type, expression->span, record, false, &failure, &failed))
+        || !new_value(interpreter, expression->span)) {
         sol_interpreter_value_free(&output.value);
         return flow_new(FLOW_ERROR);
     }

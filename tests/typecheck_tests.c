@@ -868,8 +868,15 @@ static void test_record_update(void) {
         "function one(pair: Pair) -> Pair { return pair with { left = 2 } }\n"
         "function generic(box: Box<Text>) -> Box<Text> { return box with { item = \"a\" } }\n"
         "function compared(pair: Pair) -> Bool { return pair with { ready = true } == pair }\n"
+        "type Tagged = distinct Box<Text>\n"
         "function inner(ordered: Ordered) -> Ordered {\n"
         "    return Ordered(ordered.value with { left = 1 })\n"
+        "}\n"
+        "function refined_update(ordered: Ordered) -> Ordered {\n"
+        "    return ordered with { left = 1 }\n"
+        "}\n"
+        "function distinct_update(tagged: Tagged) -> Tagged {\n"
+        "    return tagged with { item = \"b\" }\n"
         "}\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
@@ -884,20 +891,23 @@ static void test_invalid_record_update(void) {
         "capability Clock {}\n"
         "record Holder { clock: capability Clock, count: Int64, }\n"
         "type Ordered = refined Pair where self.left >= 0\n"
+        "type Count = distinct Int64\n"
         "function unknown(pair: Pair) -> Pair { return pair with { extra = 1 } }\n"
         "function repeated(pair: Pair) -> Pair { return pair with { left = 1, left = 2 } }\n"
         "function wrong(pair: Pair) -> Pair { return pair with { left = true } }\n"
         "function number(value: Int64) -> Int64 { return value with { left = 1 } }\n"
-        "function constrained(ordered: Ordered) -> Ordered { return ordered with { left = 1 } }\n"
+        "function wrapped(count: Count) -> Count { return count with { left = 1 } }\n"
+        "function misnamed(ordered: Ordered) -> Ordered { return ordered with { right = 1 } }\n"
         "function holder(held: Holder) -> Holder { return held with { count = 1 } }\n";
     TestCompilation compilation;
     CHECK(compile_source(&compilation, text));
     CHECK(diagnostic_at(&compilation, "SOL-TYPE-013", "extra"));
     CHECK(diagnostic_at(&compilation, "SOL-TYPE-013", "left"));
-    CHECK(diagnostic_count(&compilation, "SOL-TYPE-013") == 3);
+    CHECK(diagnostic_count(&compilation, "SOL-TYPE-013") == 4);
     CHECK(diagnostic_at(&compilation, "SOL-TYPE-013", "true"));
     CHECK(diagnostic_at(&compilation, "SOL-TYPE-011", "value"));
-    CHECK(diagnostic_at(&compilation, "SOL-TYPE-011", "ordered"));
+    CHECK(diagnostic_at(&compilation, "SOL-TYPE-011", "count"));
+    CHECK(diagnostic_at(&compilation, "SOL-TYPE-013", "right"));
     CHECK(diagnostic_at(&compilation, "SOL-TYPE-011", "held"));
     free_compilation(&compilation);
 

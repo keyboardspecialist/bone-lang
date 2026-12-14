@@ -2335,13 +2335,27 @@ static bool sol_ir_lower_expressions(SolIrLowerer *lowerer) {
                     ? sol_ir_positional_arguments(lowerer, source->as.record.first_field)
                     : sol_ir_field_arguments(lowerer, source->as.record.first_field);
                 output->as.record.base = SOL_IR_NONE;
+                output->as.record.wrapper = SOL_IR_NONE;
                 break;
             }
             case SOL_EXPR_RECORD_UPDATE: {
                 SolIrTypeId ir_type = sol_ir_type(lowerer, frontend_type);
                 if (ir_type == SOL_IR_NONE) return false;
                 output->kind = SOL_IR_EXPR_RECORD;
-                output->as.record.definition = lowerer->ir->types[ir_type].definition;
+                SolIrDefinitionId definition = lowerer->ir->types[ir_type].definition;
+                output->as.record.wrapper = SOL_IR_NONE;
+                if (definition < lowerer->ir->definition_count
+                    && (lowerer->ir->definitions[definition].kind
+                            == SOL_IR_DEFINITION_DISTINCT
+                        || lowerer->ir->definitions[definition].kind
+                            == SOL_IR_DEFINITION_REFINED)) {
+                    SolIrTypeId wrapped
+                        = lowerer->ir->definitions[definition].representation;
+                    if (wrapped >= lowerer->ir->type_count) return false;
+                    output->as.record.wrapper = definition;
+                    definition = lowerer->ir->types[wrapped].definition;
+                }
+                output->as.record.definition = definition;
                 output->as.record.fields = sol_ir_field_arguments(
                     lowerer, source->as.record_update.first_field);
                 output->as.record.base = source->as.record_update.base;
@@ -3767,6 +3781,15 @@ static bool sol_ir_expression_types_valid(
             return sol_ir_call_types_valid(ir, expression);
         case SOL_IR_EXPR_RECORD: {
             SolIrDefinitionId definition_id = expression->as.record.definition;
+            if (expression->as.record.wrapper != SOL_IR_NONE) {
+                /* The fields are the wrapped record's, typed against the
+                   wrapper's type arguments. */
+                return expression->as.record.wrapper < ir->definition_count
+                    && sol_ir_nominal_type(ir, expression->type,
+                        expression->as.record.wrapper)
+                    && definition_id < ir->definition_count
+                    && ir->definitions[definition_id].kind == SOL_IR_DEFINITION_RECORD;
+            }
             if (definition_id >= ir->definition_count
                 || !sol_ir_nominal_type(ir, expression->type, definition_id)) return false;
             const SolIrDefinition *definition = &ir->definitions[definition_id];
