@@ -1,0 +1,966 @@
+module typecheck
+
+use resolved.{DeclarationKind, Target}
+use syntax.{Argument, Expr, FieldValue, Mode, Parameter, Span, expr_span}
+use types.{Atom, Ty, any_vacant, kind_code, kind_name, loosely_equal, mentions, nominal_declaration, replace_self, substitute, vacant}
+
+// Calls, constructions, record literals and updates (`bone_type_call` and
+// the functions around it), and what a call can fail with.
+
+/// Where the `inout` written before an argument begins.
+function marker_start(c: Checker, value: Expr) -> Int64 effects { pure } {
+    let bytes = source_bytes(c)
+    var at = expr_span(value).start - 1
+    while at > 0 && bytes[at] is ' ' | '\t' | '\r' | '\n' decreases { at } { at -= 1 }
+    return at - 4
+}
+
+/// An argument is written `inout` exactly when its parameter is inout.
+function argument_marker(c: inout Checker, argument: Argument, mode: Mode, name: Text, position: Int64) -> ()
+effects { pure }
+{
+    if argument.marked == (mode == Mode.exclusive) { return }
+    let parameter = if name != "" { "parameter '" + name + "'" } else { "parameter " + to_text(position + 1) }
+    if argument.marked {
+        report(inout c, marker_start(c, argument.value), "BONE-TYPE-039",
+            parameter + " is not inout, so its argument is not written 'inout'")
+    } else {
+        report(inout c, c_start(argument.value), "BONE-TYPE-039",
+            "the argument to inout " + parameter + " must be written 'inout'")
+    }
+}
+
+/// A constructor has no inout parameters.
+function unmarked_arguments(c: inout Checker, arguments: List<Argument>) -> () effects { pure } {
+    for argument in arguments {
+        if argument.marked {
+            report(inout c, marker_start(c, argument.value), "BONE-TYPE-039",
+                "a constructor has no inout parameters, so no argument is written 'inout'")
+        }
+    }
+}
+
+/// Checks each argument where nothing is expected.
+function argument_types(c: inout Checker, d: Int64, arguments: List<Argument>) -> () effects { pure }
+decreases { deepest() - d }
+{
+    for argument in arguments { let _ = plain_type(inout c, d + 1, argument.value) }
+}
+
+/// Named arguments are written in declaration order: the last place
+/// matched and whether that was reported.
+function argument_order(c: inout Checker, order: inout (Int64, Bool), argument: Argument, matched: Int64) -> ()
+effects { pure }
+{
+    if matched < 0 { return }
+    let (last, reported) = order
+    if last >= 0 && matched < last {
+        if !reported {
+            let some(name) = argument.name else { return }
+            report(inout c, name.start, "BONE-TYPE-030", "named arguments must be written in declaration order")
+        }
+        order = (last, true)
+        return
+    }
+    order = (matched, reported)
+}
+
+/// Where an argument is reported: its name, or its value.
+function argument_at(argument: Argument) -> Int64 effects { pure } {
+    return match argument.name {
+        some(name) => name.start
+        none => c_start(argument.value)
+    }
+}
+
+/// The name a callee's path names, past its type arguments.
+function callee_path(callee: Expr) -> Expr effects { pure } {
+    return match callee {
+        parenthesized(_, inner) => callee_path(inner)
+        type_application(_, base, _) => callee_path(base)
+        _ => callee
+    }
+}
+
+function callee_target(c: Checker, callee: Expr) -> Target effects { pure } {
+    let path = callee_path(callee)
+    if get(c.overloads, key_of(c, path)) is some(selected) { return Target.declaration(selected) }
+    return match path {
+        name(span) => target_at(c, span)
+        _ => Target.unresolved
+    }
+}
+
+/// The function of the prelude whose first parameter takes the call's
+/// first argument; -1 after a report.
+function select_overload(c: inout Checker, d: Int64, call_start: Int64, callee: Expr, arguments: List<Argument>,
+    named: Int64) -> Int64
+effects { pure }
+decreases { deepest() - d }
+{
+    if length(arguments) == 0 {
+        report(inout c, call_start, "BONE-TYPE-006", "function call has the wrong number of arguments")
+        return -1
+    }
+    let actual = plain_type(inout c, d + 1, arguments[0].value)
+    if actual is error | unknown { return -1 }
+    let name = name_of(c, named)
+    for other in 0 .. length(c.entries) {
+        if !in_prelude(c, other) || c.entries[other].declared.lambda || kind_of(c, other) != DeclarationKind.function_
+            || name_of(c, other) != name {
+                continue
+            }
+        let parameters = function_of(c, other).parameters
+        if length(parameters) == 0 { continue }
+        let declared = written_in(inout c, c.entries[other].declared.source, parameters[0].written)
+        let declared_definition = nominal_declaration(declared)
+        let accepts = if declared_definition >= 0 {
+            nominal_declaration(actual) == declared_definition
+        } else {
+            kind_name(declared) == kind_name(actual) && loosely_equal(declared, actual)
+        }
+        if accepts { return other }
+    }
+    report_named(inout c, c_start(callee), "BONE-TYPE-034", "no function of this name takes a first argument of type ",
+        actual, "")
+    return -1
+}
+
+function call_type(c: inout Checker, d: Int64, key: (Int64, Int64, Int64), expression: Expr) -> Ty effects { pure }
+decreases { deepest() - d }
+{
+    let call(call_span, callee, arguments, receiver_marked) = expression else { return Ty.error }
+    let call_start = c_start(expression)
+    let path = callee_path(callee)
+    let path_key = key_of(c, path)
+    let enclosing = c.callee_path
+    c.callee_path = Option.some(path_key)
+    var callee_type = plain_type(inout c, d + 1, callee)
+    c.callee_path = enclosing
+    if callee_target(c, callee) is declaration(named) {
+        if overloaded(c, named) {
+            let selected = select_overload(inout c, d + 1, call_start, callee, arguments, named)
+            if selected < 0 {
+                argument_types(inout c, d + 1, arguments)
+                return Ty.error
+            }
+            callee_type = Ty.function_value(selected)
+            c.overloads[path_key] = selected
+            retype(inout c, path_key, callee_type)
+            if bare(callee) is type_application(_, _, _) {
+                let callee_key = key_of(c, callee)
+                c.expressions[callee_key] = (-1, type_at(c, callee_key))
+                callee_type = plain_type(inout c, d + 1, callee)
+            }
+        }
+    }
+    if callee_type is method(_, _) { return method_call(inout c, d + 1, key, expression, callee, arguments, receiver_marked) }
+    if receiver_marked && !(callee_type is error | unknown) {
+        report(inout c, call_span.start, "BONE-TYPE-039", "only a trait method call has a receiver to write 'inout'")
+    }
+    let resolution = callee_target(c, callee)
+    let declared_type = nominal_declaration(callee_type)
+    if resolution is declaration(named) {
+        if named == declared_type && kind_of(c, named) == DeclarationKind.type_ {
+            let explicit = bare(callee) is type_application(_, _, _)
+            if parameter_count(c, named) != 0 && !explicit {
+                argument_types(inout c, d + 1, arguments)
+                report(inout c, c_start(callee), "BONE-TYPE-024", "generic type construction requires explicit type arguments")
+                return Ty.error
+            }
+            unmarked_arguments(inout c, arguments)
+            return constructor_call(inout c, d + 1, key, call_start, arguments, callee_type, named)
+        }
+    }
+    var target = -1
+    var operation: Option<(Int64, Int64)> = Option.none
+    if resolution is declaration(named) {
+        if kind_of(c, named) == DeclarationKind.function_ { target = named }
+    }
+    if target < 0 {
+        match callee_type {
+            function_value(declaration) => { target = declaration }
+            operation(capability_id, index) => { operation = Option.some((capability_id, index)) }
+            _ => ()
+        }
+    }
+    if callee_type is constructor(_, _, _) {
+        unmarked_arguments(inout c, arguments)
+        return variant_call(inout c, d + 1, call_start, callee, arguments, callee_type)
+    }
+    if callee_type is signature(parameters, modes, result, _, _) {
+        var count = 0
+        for argument in arguments {
+            let actual = if count < length(parameters) {
+                expected_type(inout c, d + 1, argument.value, parameters[count])
+            } else {
+                plain_type(inout c, d + 1, argument.value)
+            }
+            if argument.name is some(name) {
+                report(inout c, name.start, "BONE-TYPE-012", "calls through function values require positional arguments")
+            }
+            if count < length(parameters) {
+                argument_marker(inout c, argument, modes[count], "", count)
+                if !assignable(inout c, parameters[count], actual, Option.some(c_start(argument.value))) {
+                    report(inout c, c_start(argument.value), "BONE-TYPE-005",
+                        "function argument type does not match parameter type")
+                }
+            }
+            count += 1
+        }
+        if count != length(parameters) {
+            report(inout c, call_start, "BONE-TYPE-006", "function call has the wrong number of arguments")
+        }
+        return result
+    }
+    if target < 0 && operation is none {
+        argument_types(inout c, d + 1, arguments)
+        if !(callee_type is unknown | error) {
+            report(inout c, c_start(callee), "BONE-TYPE-010", "expression is not callable")
+        }
+        return Ty.unknown
+    }
+    // The parameters, as written in the source of what is called.
+    let (parameters, owner_source, declared_result) = match operation {
+        some((capability_id, index)) => {
+            let member = members_of(c, capability_id)[index]
+            let source = c.entries[capability_id].declared.source
+            let found = (member.parameters, source, written_in(inout c, source, member.result))
+            found
+        }
+        none => (function_of(c, target).parameters, c.entries[target].declared.source, c.definitions[target])
+    }
+    var result = declared_result
+    let generic_count = if target < 0 { 0 } else { parameter_count(c, target) }
+    let explicit = bare(callee) is type_application(_, _, _)
+    var generic_arguments: List<Ty> = []
+    if explicit && generic_count != 0 {
+        generic_arguments = written_call_arguments(inout c, callee, generic_count)
+    } else {
+        for _ in 0 .. generic_count { generic_arguments += [Ty.unknown] }
+    }
+    let parameter_count = length(parameters)
+    var used: List<Bool> = []
+    var actual_types: List<Ty> = []
+    var actual_values: List<Expr> = []
+    for _ in 0 .. parameter_count {
+        used += [false]
+        actual_types += [Ty.unknown]
+        actual_values += [Expr.unit(Span { start = 0, end = 0 })]
+    }
+    var positional = 0
+    var seen_named = false
+    var order = (-1, false)
+    for argument in arguments {
+        var matched = -1
+        if argument.name is some(name) {
+            seen_named = true
+            let wanted = text_of(c, name)
+            for index in 0 .. parameter_count {
+                if slice(c.build.sources[owner_source].text, parameters[index].name.start, parameters[index].name.end)
+                    == wanted {
+                        matched = index
+                        break
+                    }
+            }
+            if matched < 0 {
+                report(inout c, name.start, "BONE-TYPE-012", "named argument does not match a parameter")
+            }
+            argument_order(inout c, inout order, argument, matched)
+        } else if seen_named {
+            report(inout c, c_start(argument.value), "BONE-TYPE-012", "positional arguments cannot follow named arguments")
+        } else if positional < parameter_count {
+            matched = positional
+            positional += 1
+        }
+        var contextual_type = Ty.unknown
+        if matched >= 0 {
+            contextual_type = written_in(inout c, owner_source, parameters[matched].written)
+            let known = generic_count != 0 && !(any argument_type in generic_arguments { argument_type is unknown | error })
+            if generic_count != 0 && (explicit || known) {
+                contextual_type = substitute(contextual_type, target, generic_arguments)
+            }
+        }
+        let actual = expected_type(inout c, d + 1, argument.value, contextual_type)
+        if matched >= 0 {
+            if used[matched] {
+                report(inout c, argument_at(argument), "BONE-TYPE-012", "parameter is supplied more than once")
+            }
+            used[matched] = true
+            let parameter = parameters[matched]
+            argument_marker(inout c, argument, parameter.mode,
+                slice(c.build.sources[owner_source].text, parameter.name.start, parameter.name.end), matched)
+            actual_types[matched] = actual
+            actual_values[matched] = argument.value
+            if generic_count != 0 && !explicit {
+                var conflict = false
+                let declared = written_in(inout c, owner_source, parameter.written)
+                let _ = infer_argument(inout c, declared, actual, target, inout generic_arguments, inout conflict)
+                if conflict {
+                    report(inout c, c_start(argument.value), "BONE-TYPE-017",
+                        "generic argument inference produced conflicting exact types")
+                }
+            }
+        }
+    }
+    if (any flag in used { !flag }) || length(arguments) != parameter_count {
+        report(inout c, call_start, "BONE-TYPE-006", "function call has the wrong number of arguments")
+    }
+    let complete = !(any argument_type in generic_arguments { argument_type is unknown | error | never })
+    if generic_count != 0 && !complete {
+        report(inout c, call_start, "BONE-TYPE-018", "generic call has an uninferred type argument")
+    }
+    if complete {
+        for index in 0 .. generic_count {
+            let bound = bound_of(c, target, index)
+            if bound >= 0 && !has_implementation(c, bound, generic_arguments[index]) {
+                report(inout c, call_start, "BONE-TYPE-022", "type argument does not satisfy its trait bound")
+            }
+        }
+        for index in 0 .. parameter_count {
+            if !used[index] { continue }
+            var expected = written_in(inout c, owner_source, parameters[index].written)
+            if generic_count != 0 { expected = substitute(expected, target, generic_arguments) }
+            if !assignable(inout c, expected, actual_types[index], Option.some(c_start(actual_values[index]))) {
+                report(inout c, c_start(actual_values[index]), "BONE-TYPE-005",
+                    "function argument type does not match parameter type")
+            }
+        }
+        if generic_count != 0 {
+            result = substitute(result, target, generic_arguments)
+            if !explicit && !arguments_are_data(inout c, generic_arguments, call_start) { result = Ty.error }
+        }
+    }
+    return result
+}
+
+function method_call(c: inout Checker, d: Int64, key: (Int64, Int64, Int64), expression: Expr, callee: Expr,
+    arguments: List<Argument>, receiver_marked: Bool) -> Ty
+effects { pure }
+decreases { deepest() - d }
+{
+    let field(_, base, name) = bare(callee) else { return Ty.error }
+    let receiver = plain_type(inout c, d + 1, base)
+    let (trait_id, _, _) = resolve_method(inout c, receiver, name)
+    let requirement = trait_method_named(c, trait_id, text_of(c, name))
+    if requirement < 0 { return Ty.error }
+    c.method_calls[key] = (trait_id, requirement)
+    let signature = members_of(c, trait_id)[requirement]
+    let trait_source = c.entries[trait_id].declared.source
+    let receiver_parameter = signature.parameters[0]
+    let self_type = replace_self(written_in(inout c, trait_source, receiver_parameter.written), receiver)
+    if !loosely_equal(self_type, receiver) {
+        report(inout c, c_start(callee), "BONE-TYPE-021", "method receiver does not match the implementation target")
+    }
+    let receiver_inout = receiver_parameter.mode == Mode.exclusive
+    if receiver_inout != receiver_marked {
+        let spelled = text_of(c, name)
+        if receiver_inout {
+            report(inout c, c_start(expression), "BONE-TYPE-039",
+                "the receiver of '" + spelled + "' is inout: write 'inout' before the call")
+        } else {
+            report(inout c, expr_span(expression).start, "BONE-TYPE-039",
+                "the receiver of '" + spelled + "' is not inout, so the call is not written 'inout'")
+        }
+    }
+    let parameters = slice(signature.parameters, 1, length(signature.parameters))
+    let parameter_count = length(parameters)
+    var used: List<Bool> = []
+    for _ in 0 .. parameter_count { used += [false] }
+    var positional = 0
+    var seen_named = false
+    var order = (-1, false)
+    for argument in arguments {
+        var matched = -1
+        if argument.name is some(argument_name) {
+            seen_named = true
+            let wanted = text_of(c, argument_name)
+            for index in 0 .. parameter_count {
+                if declared_text(c, trait_id, parameters[index].name) == wanted {
+                    matched = index
+                    break
+                }
+            }
+            if matched < 0 {
+                report(inout c, argument_name.start, "BONE-TYPE-012", "named argument does not match a parameter")
+            }
+            argument_order(inout c, inout order, argument, matched)
+        } else if seen_named {
+            report(inout c, c_start(argument.value), "BONE-TYPE-012", "positional arguments cannot follow named arguments")
+        } else if positional < parameter_count {
+            matched = positional
+            positional += 1
+        }
+        var expected = Ty.unknown
+        if matched >= 0 { expected = replace_self(written_in(inout c, trait_source, parameters[matched].written), receiver) }
+        let actual = expected_type(inout c, d + 1, argument.value, expected)
+        if matched >= 0 {
+            if used[matched] {
+                report(inout c, argument_at(argument), "BONE-TYPE-012", "parameter is supplied more than once")
+            } else {
+                used[matched] = true
+                let parameter = parameters[matched]
+                argument_marker(inout c, argument, parameter.mode, declared_text(c, trait_id, parameter.name), matched)
+                if !assignable(inout c, expected, actual, Option.some(c_start(argument.value))) {
+                    report(inout c, c_start(argument.value), "BONE-TYPE-005",
+                        "method argument type does not match parameter type")
+                }
+            }
+        }
+    }
+    if (any flag in used { !flag }) || length(arguments) != parameter_count {
+        report(inout c, c_start(expression), "BONE-TYPE-006", "method call has the wrong number of arguments")
+    }
+    return replace_self(written_in(inout c, trait_source, signature.result), receiver)
+}
+
+/// `Name(value)` for a distinct or refined type.
+function constructor_call(c: inout Checker, d: Int64, key: (Int64, Int64, Int64), call_start: Int64,
+    arguments: List<Argument>, result: Ty, definition: Int64) -> Ty
+effects { pure }
+decreases { deepest() - d }
+{
+    if length(arguments) != 1 || arguments[0].name is some(_) {
+        report(inout c, call_start, "BONE-TYPE-024", "type construction requires exactly one positional argument")
+        return Ty.error
+    }
+    let value = arguments[0].value
+    let representation = member_template(result, c.representations[definition])
+    let actual = expected_type(inout c, d + 1, value, representation)
+    if !assignable(inout c, representation, actual, Option.some(c_start(value))) {
+        report(inout c, c_start(value), "BONE-TYPE-024", "type constructor argument does not match its representation")
+        return Ty.error
+    }
+    c.constructions[key] = definition
+    return result
+}
+
+// Inference of the type arguments left out of a record literal or a
+// variant of a generic type.
+
+/// The type arguments known from the expected type, unknown for the others;
+/// none when owner is not a generic type written without arguments.
+function inference_begin(c: Checker, owner: Ty) -> Option<List<Ty>> effects { pure } {
+    let nominal(definition) = owner else { return Option.none }
+    let count = parameter_count(c, definition)
+    if count == 0 { return Option.none }
+    var arguments: List<Ty> = []
+    for _ in 0 .. count { arguments += [Ty.unknown] }
+    if c.expected is applied(expected_definition, expected_arguments) {
+        if expected_definition == definition && length(expected_arguments) == count {
+            for index in 0 .. count {
+                if context_available(c, expected_arguments[index], 0) { arguments[index] = expected_arguments[index] }
+            }
+        }
+    }
+    return Option.some(arguments)
+}
+
+/// Whether every type parameter of definition that type mentions is fixed.
+function determines(arguments: List<Ty>, definition: Int64, ty: Ty, depth: Int64) -> Bool effects { pure } {
+    if depth >= 256 { return false }
+    return match ty {
+        parameter(declaration, index) => {
+            if declaration == definition && index < length(arguments) { arguments[index] != Ty.unknown } else { true }
+        }
+        applied(_, inner) | tuple(inner) => all argument in inner { determines(arguments, definition, argument, depth + 1) }
+        signature(parameters, _, result, _, _) => {
+            (all item in parameters { determines(arguments, definition, item, depth + 1) })
+                && determines(arguments, definition, result, depth + 1)
+        }
+        _ => true
+    }
+}
+
+function inference_expected(arguments: List<Ty>, definition: Int64, declared: Ty) -> Ty effects { pure } {
+    if !determines(arguments, definition, declared, 0) { return Ty.unknown }
+    return substitute(declared, definition, arguments)
+}
+
+/// The instantiated type, or an error after a report at at.
+function inference_finish(c: inout Checker, arguments: List<Ty>, definition: Int64, erroneous: Bool, at: Int64) -> Ty
+effects { pure }
+{
+    let failed = erroneous || any argument in arguments { argument == Ty.error }
+    let unknown = any argument in arguments { argument == Ty.unknown }
+    if failed || unknown {
+        if !failed {
+            report(inout c, at, "BONE-TYPE-016",
+                "cannot infer the type arguments of this generic type; write them explicitly or use the value where its type is expected")
+        }
+        return Ty.error
+    }
+    if !arguments_are_data(inout c, arguments, at) { return Ty.error }
+    if any_vacant(arguments) { return Ty.error }
+    return Ty.applied(definition, arguments)
+}
+
+/// `Enum.variant(arguments)`.
+function variant_call(c: inout Checker, d: Int64, call_start: Int64, callee: Expr, arguments: List<Argument>,
+    constructor: Ty) -> Ty
+effects { pure }
+decreases { deepest() - d }
+{
+    let constructor(owner, variant, owner_at_call) = constructor else { return Ty.error }
+    var owner_type = owner_at_call
+    let source = c.entries[owner].declared.source
+    let fields = payload_of(variants_of(c, owner)[variant])
+    let field_count = length(fields)
+    var used: List<Bool> = []
+    for _ in 0 .. field_count { used += [false] }
+    let inference = inference_begin(c, owner_type)
+    var inferred: List<Ty> = match inference {
+        some(list) => list
+        none => []
+    }
+    var erroneous = false
+    var matched_fields: List<(Expr, Int64)> = []
+    var positional = 0
+    var seen_named = false
+    var order = (-1, false)
+    for argument in arguments {
+        var matched = -1
+        if argument.name is some(name) {
+            seen_named = true
+            let wanted = text_of(c, name)
+            for index in 0 .. field_count {
+                if declared_text(c, owner, fields[index].name) == wanted {
+                    matched = index
+                    break
+                }
+            }
+            argument_order(inout c, inout order, argument, matched)
+        } else if seen_named {
+            report(inout c, c_start(argument.value), "BONE-TYPE-014",
+                "positional payload arguments cannot follow named arguments")
+        } else if positional < field_count {
+            matched = positional
+            positional += 1
+        }
+        if matched < 0 {
+            let _ = plain_type(inout c, d + 1, argument.value)
+            report(inout c, argument_at(argument), "BONE-TYPE-014", "enum constructor has an unknown payload argument")
+        } else if used[matched] {
+            let _ = plain_type(inout c, d + 1, argument.value)
+            report(inout c, argument_at(argument), "BONE-TYPE-014",
+                "enum constructor supplies a payload field more than once")
+        } else {
+            used[matched] = true
+            matched_fields += [(argument.value, matched)]
+            let declared = written_in(inout c, source, fields[matched].written)
+            let expected = if inference is some(_) {
+                inference_expected(inferred, owner, declared)
+            } else {
+                member_template(owner_type, declared)
+            }
+            let actual = expected_type(inout c, d + 1, argument.value, expected)
+            if inference is some(_) {
+                if actual == Ty.error { erroneous = true }
+                var conflict = false
+                let _ = infer_argument(inout c, declared, actual, owner, inout inferred, inout conflict)
+            } else if !assignable(inout c, expected, actual, Option.some(c_start(argument.value))) {
+                report(inout c, c_start(argument.value), "BONE-TYPE-014", "enum constructor payload has the wrong type")
+            }
+        }
+    }
+    if inference is some(_) {
+        owner_type = inference_finish(inout c, inferred, owner, erroneous, c_start(callee))
+        if owner_type != Ty.error {
+            for (value, field) in matched_fields {
+                let expected = member_template(owner_type, written_in(inout c, source, fields[field].written))
+                if !assignable(inout c, expected, type_at(c, key_of(c, value)), Option.some(c_start(value))) {
+                    report(inout c, c_start(value), "BONE-TYPE-014", "enum constructor payload has the wrong type")
+                }
+            }
+        }
+        if bare(callee) is field(_, base, _) { retype(inout c, key_of(c, base), owner_type) }
+        retype(inout c, key_of(c, callee), if owner_type == Ty.error {
+            owner_type
+        } else {
+                Ty.constructor(owner, variant, owner_type)
+            })
+    }
+    if (any flag in used { !flag }) || length(arguments) != field_count {
+        report(inout c, call_start, "BONE-TYPE-014", "enum constructor has the wrong number of payload arguments")
+    }
+    return if owner_type == Ty.unknown { Ty.nominal(owner) } else { owner_type }
+}
+
+/// The value of a field of a record literal or update: `field` is
+/// `field = field`.
+function field_value(field: FieldValue) -> Expr effects { pure } {
+    return match field.value {
+        some(value) => value
+        none => Expr.name(field.name)
+    }
+}
+
+function record_type(c: inout Checker, d: Int64, expression: Expr, span: Span, type_name: Expr, fields: List<FieldValue>)
+    -> Ty
+effects { pure }
+decreases { deepest() - d }
+{
+    let resolution = callee_target(c, type_name)
+    var constructed = plain_type(inout c, d + 1, type_name)
+    let definition = nominal_declaration(constructed)
+    let record_start = c_start(expression)
+    if resolution is declaration(capability_id) {
+        if kind_of(c, capability_id) == DeclarationKind.capability_ {
+            return capability_construction(inout c, d + 1, record_start, capability_id, fields)
+        }
+    }
+    if definition >= 0 && is_intrinsic(c, definition) {
+        for field in fields { let _ = plain_type(inout c, d + 1, field_value(field)) }
+        report(inout c, record_start, "BONE-TYPE-038",
+            "this type has no fields to give: a list is written '[a, b]' and a map '[key: value]'")
+        return Ty.error
+    }
+    if definition < 0 || kind_of(c, definition) != DeclarationKind.record_ {
+        for field in fields { let _ = plain_type(inout c, d + 1, field_value(field)) }
+        report(inout c, record_start, "BONE-TYPE-011", "record construction requires a record type")
+        return Ty.error
+    }
+    let declared_fields = record_fields(c, definition)
+    let source = c.entries[definition].declared.source
+    var used: List<Bool> = []
+    for _ in declared_fields { used += [false] }
+    let inference = inference_begin(c, constructed)
+    var inferred: List<Ty> = match inference {
+        some(list) => list
+        none => []
+    }
+    var erroneous = false
+    var matched_fields: List<(Expr, Int64)> = []
+    for field in fields {
+        let value = field_value(field)
+        let wanted = text_of(c, field.name)
+        var matched = -1
+        for index in 0 .. length(declared_fields) {
+            if declared_text(c, definition, declared_fields[index].name) == wanted {
+                matched = index
+                break
+            }
+        }
+        if matched < 0 {
+            report(inout c, field.name.start, "BONE-TYPE-013", "record literal contains an unknown field")
+            let _ = plain_type(inout c, d + 1, value)
+        } else if used[matched] {
+            let _ = plain_type(inout c, d + 1, value)
+            report(inout c, field.name.start, "BONE-TYPE-013", "record literal supplies a field more than once")
+        } else {
+            used[matched] = true
+            matched_fields += [(value, matched)]
+            let declared = written_in(inout c, source, declared_fields[matched].written)
+            let expected = if inference is some(_) {
+                inference_expected(inferred, definition, declared)
+            } else {
+                member_template(constructed, declared)
+            }
+            let actual = expected_type(inout c, d + 1, value, expected)
+            if inference is some(_) {
+                if actual == Ty.error { erroneous = true }
+                var conflict = false
+                let _ = infer_argument(inout c, declared, actual, definition, inout inferred, inout conflict)
+            } else if !assignable(inout c, expected, actual, Option.some(c_start(value))) {
+                report(inout c, c_start(value), "BONE-TYPE-013", "record field value has the wrong type")
+            }
+        }
+    }
+    if inference is some(_) {
+        constructed = inference_finish(inout c, inferred, definition, erroneous, c_start(type_name))
+        if constructed != Ty.error {
+            for (value, field) in matched_fields {
+                let expected = member_template(constructed, written_in(inout c, source, declared_fields[field].written))
+                if !assignable(inout c, expected, type_at(c, key_of(c, value)), Option.some(c_start(value))) {
+                    report(inout c, c_start(value), "BONE-TYPE-013", "record field value has the wrong type")
+                }
+            }
+        }
+        retype(inout c, key_of(c, type_name), constructed)
+    }
+    if any flag in used { !flag } {
+        report(inout c, record_start, "BONE-TYPE-013", "record literal is missing a required field")
+    }
+    return constructed
+}
+
+/// `Capability { source = value }`, or `Capability {}` for one built on no
+/// source.
+function capability_construction(c: inout Checker, d: Int64, record_start: Int64, capability_id: Int64,
+    fields: List<FieldValue>) -> Ty
+effects { pure }
+decreases { deepest() - d }
+{
+    let some(source) = capability_source(c, capability_id) else {
+        let interface = is_interface(c, capability_id)
+        if !interface && length(fields) == 0 { return Ty.nominal(capability_id) }
+        for field in fields { let _ = plain_type(inout c, d + 1, field_value(field)) }
+        report(inout c, record_start, "BONE-TYPE-015", if interface {
+            "an interface cannot be constructed; construct a capability that implements it"
+        } else {
+                "a capability without a source is constructed with no fields"
+            })
+        return Ty.error
+    }
+    var valid = true
+    for field in fields {
+        let value = field_value(field)
+        let actual = plain_type(inout c, d + 1, value)
+        if text_of(c, field.name) != declared_text(c, capability_id, source.name) {
+            report(inout c, field.name.start, "BONE-TYPE-015", "derived capability construction only accepts its private source")
+            valid = false
+        } else {
+            let expected = written_in(inout c, c.entries[capability_id].declared.source, source.written)
+            if !assignable(inout c, expected, actual, Option.some(c_start(value))) {
+                report(inout c, c_start(value), "BONE-TYPE-015", "derived capability source has the wrong capability type")
+                valid = false
+            }
+        }
+    }
+    if length(fields) != 1 {
+        report(inout c, record_start, "BONE-TYPE-015", "derived capability construction requires exactly one source")
+        valid = false
+    }
+    return if valid { Ty.nominal(capability_id) } else { Ty.error }
+}
+
+function update_type(c: inout Checker, d: Int64, base_expression: Expr, fields: List<FieldValue>) -> Ty effects { pure }
+decreases { deepest() - d }
+{
+    let base = plain_type(inout c, d + 1, base_expression)
+    if base == Ty.error {
+        for field in fields { let _ = plain_type(inout c, d + 1, field_value(field)) }
+        return base
+    }
+    var record_ty = base
+    var definition = nominal_declaration(base)
+    if definition >= 0 && kind_of(c, definition) == DeclarationKind.type_ && !is_intrinsic(c, definition) {
+        record_ty = member_template(base, c.representations[definition])
+        definition = nominal_declaration(record_ty)
+    }
+    if definition < 0 || kind_of(c, definition) != DeclarationKind.record_ || is_intrinsic(c, definition) {
+        for field in fields { let _ = plain_type(inout c, d + 1, field_value(field)) }
+        report_named(inout c, c_start(base_expression), "BONE-TYPE-011",
+            "'with' updates a record, or a distinct or refined type over one, but this value has type ", base, "")
+        return Ty.error
+    }
+    if !is_data(c, base) {
+        for field in fields { let _ = plain_type(inout c, d + 1, field_value(field)) }
+        report_named(inout c, c_start(base_expression), "BONE-TYPE-011", "'with' updates a record of data, but ", base,
+            " holds a capability or a function")
+        return Ty.error
+    }
+    let declared_fields = record_fields(c, definition)
+    var valid = true
+    var named: List<Int64> = []
+    for field in fields {
+        let value = field_value(field)
+        let wanted = text_of(c, field.name)
+        var found = -1
+        for index in 0 .. length(declared_fields) {
+            if declared_text(c, definition, declared_fields[index].name) == wanted {
+                found = index
+                break
+            }
+        }
+        let repeated = found >= 0 && any earlier in named { earlier == found }
+        if found < 0 || repeated {
+            let _ = plain_type(inout c, d + 1, value)
+            report(inout c, field.name.start, "BONE-TYPE-013", if found < 0 {
+                "record update names an unknown field"
+            } else {
+                    "record update names a field more than once"
+                })
+            valid = false
+            named += [-1]
+            continue
+        }
+        named += [found]
+        let expected = member_template(record_ty,
+            written_in(inout c, c.entries[definition].declared.source, declared_fields[found].written))
+        let actual = expected_type(inout c, d + 1, value, expected)
+        if !assignable(inout c, expected, actual, Option.some(c_start(value))) {
+            report(inout c, c_start(value), "BONE-TYPE-013", "record field value has the wrong type")
+            valid = false
+        }
+    }
+    return if valid { base } else { Ty.error }
+}
+
+// Failure.
+
+/// What lets an error leave the code being checked.
+enum Owner { pure_code, member(declaration: Int64, index: Int64), method(declaration: Int64, index: Int64), test_body, routine(declaration: Int64) }
+
+function failure_owner(c: Checker) -> Owner effects { pure } {
+    if c.pure_context != "" { return Owner.pure_code }
+    if c.member >= 0 { return Owner.member(c.current, c.member) }
+    if c.trait_method >= 0 { return Owner.method(c.current, c.trait_method) }
+    if kind_of(c, c.current) == DeclarationKind.test_ { return Owner.test_body }
+    return Owner.routine(c.current)
+}
+
+/// Whether the function's errors are inferred from its body.
+function inferred_owner(c: Checker, owner: Owner) -> Bool effects { pure } {
+    let routine(declaration) = owner else { return false }
+    return kind_of(c, declaration) == DeclarationKind.function_ && !has_effect_clause(function_of(c, declaration))
+}
+
+function add_error(errors: List<Ty>, error: Ty) -> List<Ty> effects { pure } {
+    if any known in errors { known == error } { return errors }
+    return errors + [error]
+}
+
+function add_errors(errors: List<Ty>, more: List<Ty>) -> List<Ty> effects { pure } {
+    var all_errors = errors
+    for failure in more { all_errors = add_error(all_errors, failure) }
+    return all_errors
+}
+
+/// The errors of a function used as a callee or a value: known, or the
+/// function while they are still inferred.
+function function_failure(c: Checker, routine: Int64, known: inout List<Ty>, pending: inout List<Int64>) -> ()
+effects { pure }
+{
+    if kind_of(c, routine) != DeclarationKind.function_ { return }
+    if c.error_states[routine] == 2 {
+        known = add_errors(known, c.errors[routine])
+        return
+    }
+    if !(any other in pending { other == routine }) { pending += [routine] }
+}
+
+function value_failure(c: Checker, ty: Ty, known: inout List<Ty>, pending: inout List<Int64>) -> () effects { pure } {
+    match ty {
+        function_value(routine) => function_failure(c, routine, inout known, inout pending)
+        signature(_, _, _, row, _) => {
+            for atom in row {
+                if atom is failing(failure) { known = add_error(known, failure) }
+            }
+        }
+        operation(capability_id, index) => {
+            if get(c.member_errors, (capability_id, index)) is some(errors) { known = add_errors(known, errors) }
+        }
+        _ => ()
+    }
+}
+
+/// The errors a checked call or update can fail with, and the functions
+/// whose errors are still inferred.
+function call_failure(c: Checker, key: (Int64, Int64, Int64), expression: Expr, tried: Bool) -> (List<Ty>, List<Int64>)
+effects { pure }
+{
+    var known: List<Ty> = []
+    var pending: List<Int64> = []
+    match bare(expression) {
+        update(_, _, _) => {
+            let updated = nominal_declaration(type_at(c, key))
+            if tried && updated >= 0 && kind_of(c, updated) == DeclarationKind.type_
+                && c.refinement_errors[updated] != Ty.unknown {
+                    known = add_error(known, c.refinement_errors[updated])
+                }
+        }
+        call(_, callee, arguments, _) => {
+            if get(c.constructions, key) is some(constructed) {
+                if tried && c.refinement_errors[constructed] != Ty.unknown {
+                    known = add_error(known, c.refinement_errors[constructed])
+                }
+                return (known, pending)
+            }
+            if get(c.method_calls, key) is some(requirement) {
+                if get(c.member_errors, requirement) is some(errors) { known = add_errors(known, errors) }
+                return (known, pending)
+            }
+            let callee_type = type_at(c, key_of(c, callee))
+            let function_value(target) = callee_type else {
+                if callee_type is signature(_, _, _, _, _) | operation(_, _) {
+                    value_failure(c, callee_type, inout known, inout pending)
+                }
+                return (known, pending)
+            }
+            if kind_of(c, target) != DeclarationKind.function_ { return (known, pending) }
+            function_failure(c, target, inout known, inout pending)
+            if !has_effect_parameter(c, target) { return (known, pending) }
+            let parameters = function_of(c, target).parameters
+            let source = c.entries[target].declared.source
+            var index = 0
+            for argument in arguments {
+                if index >= length(parameters) { break }
+                let declared = get(c.written, written_key(c, target, parameters[index].written))
+                if declared is some(signature(_, _, _, _, tail)) {
+                    if tail == target { value_failure(c, type_at(c, key_of(c, argument.value)), inout known, inout pending) }
+                }
+                index += 1
+            }
+            let _ = source
+        }
+        _ => ()
+    }
+    return (known, pending)
+}
+
+/// The current function misuses failure, so what it is inferred to fail
+/// with says nothing reliable to its callers.
+function failure_doubted(c: inout Checker) -> () effects { pure } {
+    let owner = failure_owner(c)
+    if inferred_owner(c, owner) {
+        let routine(declaration) = owner else { return }
+        c.doubts[declaration] = true
+    }
+}
+
+/// Whether the call names a function whose inferred errors are in doubt.
+function call_doubted(c: Checker, expression: Expr) -> Bool effects { pure } {
+    let call(_, callee, _, _) = bare(expression) else { return false }
+    return match type_at(c, key_of(c, callee)) {
+        function_value(routine) => c.doubts[routine]
+        _ => false
+    }
+}
+
+/// An error leaves the current function: one that infers its errors gains
+/// it.
+function failure_propagates(c: inout Checker, known: List<Ty>, pending: List<Int64>) -> () effects { pure } {
+    let owner = failure_owner(c)
+    if !inferred_owner(c, owner) { return }
+    let routine(declaration) = owner else { return }
+    c.errors[declaration] = add_errors(c.errors[declaration], known)
+    for to in pending {
+        if !(any edge in c.failure_edges { edge == (declaration, to) }) { c.failure_edges += [(declaration, to)] }
+    }
+}
+
+/// The error a `fail` or a `fails` guard line expects: the one error type
+/// its owner declares.
+function single_declared_error(c: Checker, guard_line: Bool) -> Ty effects { pure } {
+    let owner = failure_owner(c)
+    let errors = match owner {
+        routine(declaration) => if inferred_owner(c, owner) { [] } else { c.errors[declaration] }
+        member(declaration, index) => match get(c.member_errors, (declaration, index)) {
+            some(list) => list
+            none => []
+        }
+        method(declaration, index) => if guard_line {
+            []
+        } else {
+            match get(c.member_errors, (declaration, index)) {
+                some(list) => list
+                none => []
+            }
+        }
+        _ => []
+    }
+    return if length(errors) == 1 { errors[0] } else { Ty.unknown }
+}
+
+/// `fail error`.
+function fail_statement(c: inout Checker, d: Int64, error_expression: Expr) -> () effects { pure }
+decreases { deepest() - d }
+{
+    let owner = failure_owner(c)
+    let error = expected_type(inout c, d + 1, error_expression, single_declared_error(c, false))
+    if error is error | unknown | never { return }
+    if owner is pure_code || !valid_error_type(c, error) { return }
+    let routine(declaration) = owner else { return }
+    if inferred_owner(c, owner) { c.errors[declaration] = add_error(c.errors[declaration], error) }
+}

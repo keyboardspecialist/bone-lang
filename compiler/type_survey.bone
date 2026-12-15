@@ -1,0 +1,344 @@
+module typecheck
+
+use resolved.{DeclarationKind, Target}
+use syntax.{Arm, Block, Clause, Declaration, Expr, FailsLine, Function, Header, Span, Statement, expr_span}
+use types.{Atom, Ty, any_vacant, kind_code, kind_name, loosely_equal, mentions, nominal_declaration, replace_self, substitute, vacant}
+
+// What the checker needs to know of every body before and after it checks
+// them: the lambdas, the names each declaration mentions, how locals are
+// called, and which expressions are heads, callees and calls.
+
+/// An expression the checks after the bodies look at.
+record Node {
+    /// 0 a name, 1 a type application, 2 a field, 3 a call, 4 a record
+    /// literal.
+    kind: Int64,
+    key: (Int64, Int64, Int64),
+    /// What it is the head of applies to: the base of a field, the callee
+    /// of a call, the type of a record literal, the base of a type
+    /// application.
+    head: Option<(Int64, Int64, Int64)>,
+    /// For a name or a type application, what the name past its type
+    /// arguments refers to.
+    target: Target,
+    /// The declaration (or lambda) whose body it is in.
+    owner: Int64,
+}
+
+/// What a walk over the bodies has found so far.
+record Walk {
+    source: Int64,
+    owner: Int64,
+    /// The declaration a lambda's names belong to.
+    top: Int64,
+    survey: Survey,
+}
+
+function survey(c: Checker) -> Survey effects { pure } {
+    var walk = Walk { source = 0, owner = 0, top = 0, survey = Survey { lambdas = [], names = [], named_calls = [], nodes = [] } }
+    for index in 0 .. length(c.entries) {
+        let entry = c.entries[index]
+        if entry.declared.lambda { continue }
+        walk.source = entry.declared.source
+        walk.owner = index
+        walk.top = index
+        match entry.tree.item {
+            function_item(declared) => walk_function(c, inout walk, declared)
+            test_item(_, body) => walk_expression(c, inout walk, body)
+            type_item(_, _, definition) => {
+                if definition is refined_type(_, predicate, failure) {
+                    walk_expression(c, inout walk, predicate)
+                    if failure is some(written) { walk_expression(c, inout walk, written) }
+                }
+            }
+            capability_item(_, _, _, operations) => {
+                for operation in operations { walk_function(c, inout walk, operation) }
+            }
+            trait_item(_, methods) | implementation_item(_, _, methods) => {
+                for method in methods { walk_function(c, inout walk, method) }
+            }
+            _ => ()
+        }
+    }
+    let ordered = sort_by(walk.survey.nodes, function(a: Node, b: Node) -> Bool effects { pure } {
+        let (a_source, a_start, a_end) = a.key
+        let (b_source, b_start, b_end) = b.key
+        a_source < b_source || (a_source == b_source && (a_end < b_end || (a_end == b_end && a_start > b_start)))
+    })
+    return walk.survey with { nodes = ordered }
+}
+
+function walk_function(c: Checker, walk: inout Walk, declared: Function) -> () effects { pure } {
+    for clause in declared.clauses {
+        match clause {
+            precondition(_, conditions) | postcondition(_, conditions) => {
+                for condition in conditions { walk_expression(c, inout walk, condition) }
+            }
+            failure(_, lines) => {
+                for line in lines {
+                    if line is guard(failure, condition) {
+                        walk_expression(c, inout walk, failure)
+                        walk_expression(c, inout walk, condition)
+                    }
+                }
+            }
+            measure(_, measure) => walk_expression(c, inout walk, measure)
+            _ => ()
+        }
+    }
+    if declared.body is some(body) { walk_block(c, inout walk, body) }
+}
+
+function walk_block(c: Checker, walk: inout Walk, block: Block) -> () effects { pure } {
+    for statement in block.statements { walk_statement(c, inout walk, statement) }
+}
+
+function walk_header(c: Checker, walk: inout Walk, header: Header) -> () effects { pure } {
+    walk_expression(c, inout walk, header.source)
+    if header.range_end is some(end) { walk_expression(c, inout walk, end) }
+    walk_block(c, inout walk, header.body)
+}
+
+function walk_statement(c: Checker, walk: inout Walk, statement: Statement) -> () effects { pure } {
+    match statement {
+        let_binding(_, _, _, value, else_block) | var_binding(_, _, _, value, else_block) => {
+            walk_expression(c, inout walk, value)
+            if else_block is some(block) { walk_block(c, inout walk, block) }
+        }
+        assignment(_, _, target, value) => {
+            walk_expression(c, inout walk, target)
+            walk_expression(c, inout walk, value)
+        }
+        return_statement(_, value) | expression(value) | panic_statement(_, value) | fail_statement(_, value) => {
+            walk_expression(c, inout walk, value)
+        }
+        while_loop(_, condition, clauses, body) => {
+            walk_expression(c, inout walk, condition)
+            if clauses.invariants is some(invariants) {
+                for condition_line in invariants { walk_expression(c, inout walk, condition_line) }
+            }
+            if clauses.measure is some(measure) { walk_expression(c, inout walk, measure) }
+            walk_block(c, inout walk, body)
+        }
+        loop_forever(_, clauses, body) => {
+            if clauses.invariants is some(invariants) {
+                for condition_line in invariants { walk_expression(c, inout walk, condition_line) }
+            }
+            if clauses.measure is some(measure) { walk_expression(c, inout walk, measure) }
+            walk_block(c, inout walk, body)
+        }
+        for_loop(_, header) => walk_header(c, inout walk, header)
+        require_statement(_, condition, else_block) => {
+            walk_expression(c, inout walk, condition)
+            walk_block(c, inout walk, else_block)
+        }
+        _ => ()
+    }
+}
+
+function walk_arms(c: Checker, walk: inout Walk, arms: List<Arm>) -> () effects { pure } {
+    for arm in arms {
+        if arm.guard is some(guard) { walk_expression(c, inout walk, guard) }
+        walk_expression(c, inout walk, arm.value)
+    }
+}
+
+/// The key of an expression of the source being walked.
+function walk_key(walk: Walk, expression: Expr) -> (Int64, Int64, Int64) effects { pure } {
+    let span = c_span(expression)
+    return (walk.source, span.start, span.end)
+}
+
+function add_node(walk: inout Walk, kind: Int64, expression: Expr, head: Option<Expr>, target: Target) -> ()
+effects { pure }
+{
+    let head_key = match head {
+        some(written) => Option.some(walk_key(walk, bare(written)))
+        none => Option.none
+    }
+    walk.survey.nodes += [Node { kind, key = walk_key(walk, bare(expression)), head = head_key, target, owner = walk.owner }]
+}
+
+/// What the name past a callee's or a head's type arguments refers to.
+function path_target(c: Checker, walk: Walk, expression: Expr) -> Target effects { pure } {
+    return match callee_path(expression) {
+        name(span) => match get(c.refs, (walk.source, span.start)) {
+            some(target) => target
+            none => Target.unresolved
+        }
+        _ => Target.unresolved
+    }
+}
+
+/// A name: written, or that of a field written without its value.
+function walk_name(c: Checker, walk: inout Walk, span: Span) -> () effects { pure } {
+    walk.survey.names += [(walk.top, walk.source, span.start)]
+    let target = match get(c.refs, (walk.source, span.start)) {
+        some(found) => found
+        none => Target.unresolved
+    }
+    walk.survey.nodes += [Node { kind = 0, key = (walk.source, span.start, span.end), head = Option.none, target, owner = walk.owner }]
+}
+
+function walk_expression(c: Checker, walk: inout Walk, expression: Expr) -> () effects { pure } {
+    match expression {
+        name(span) => walk_name(c, inout walk, span)
+        old(_, operand) | unary(_, _, operand) | parenthesized(_, operand) => walk_expression(c, inout walk, operand)
+        binary(_, _, left, right) | index(_, left, right) => {
+            walk_expression(c, inout walk, left)
+            walk_expression(c, inout walk, right)
+        }
+        is_test(_, value, _) => walk_expression(c, inout walk, value)
+        call(_, callee, arguments, _) => {
+            walk_expression(c, inout walk, callee)
+            for argument in arguments { walk_expression(c, inout walk, argument.value) }
+            if bare(callee) is name(span) {
+                let named = any argument in arguments { argument.name is some(_) }
+                walk.survey.named_calls += [(walk.source, span.start, named)]
+            }
+            add_node(inout walk, 3, expression, Option.some(callee), Target.unresolved)
+        }
+        field(_, base, _) => {
+            walk_expression(c, inout walk, base)
+            add_node(inout walk, 2, expression, Option.some(base), Target.unresolved)
+        }
+        type_application(_, base, _) => {
+            walk_expression(c, inout walk, base)
+            add_node(inout walk, 1, expression, Option.some(base), path_target(c, walk, expression))
+        }
+        tuple(_, elements) | list(_, elements) => {
+            for element in elements { walk_expression(c, inout walk, element) }
+        }
+        map(_, entries) => {
+            for (entry_key, entry_value) in entries {
+                walk_expression(c, inout walk, entry_key)
+                walk_expression(c, inout walk, entry_value)
+            }
+        }
+        record_literal(_, type_name, fields) => {
+            walk_expression(c, inout walk, type_name)
+            for field in fields {
+                match field.value {
+                    some(value) => walk_expression(c, inout walk, value)
+                    none => walk_name(c, inout walk, field.name)
+                }
+            }
+            add_node(inout walk, 4, expression, Option.some(type_name), Target.unresolved)
+        }
+        update(_, base, fields) => {
+            walk_expression(c, inout walk, base)
+            for field in fields {
+                match field.value {
+                    some(value) => walk_expression(c, inout walk, value)
+                    none => walk_name(c, inout walk, field.name)
+                }
+            }
+        }
+        block(inner) => walk_block(c, inout walk, inner)
+        conditional(_, condition, then_block, else_branch) => {
+            walk_expression(c, inout walk, condition)
+            walk_block(c, inout walk, then_block)
+            if else_branch is some(otherwise) { walk_expression(c, inout walk, otherwise) }
+        }
+        match_expr(_, value, arms) => {
+            walk_expression(c, inout walk, value)
+            walk_arms(c, inout walk, arms)
+        }
+        quantified(_, _, header) => walk_header(c, inout walk, header)
+        try_expr(_, operation, recovery) => {
+            walk_expression(c, inout walk, operation)
+            if recovery is some(arms) { walk_arms(c, inout walk, arms) }
+        }
+        lambda(span, parameters, result, row, body) => {
+            let some(lambda) = get(c.lambda_at, (walk.source, span.start)) else { return }
+            let clauses = match row {
+                some(entries) => [Clause.effect_row(span, entries)]
+                none => []
+            }
+            walk.survey.lambdas += [(lambda, Function {
+                span,
+                name = Span { start = span.start, end = span.start + 8 },
+                generics = [],
+                parameters,
+                result,
+                clauses,
+                body = Option.some(body),
+            })]
+            let owner = walk.owner
+            walk.owner = lambda
+            walk_block(c, inout walk, body)
+            walk.owner = owner
+        }
+        _ => ()
+    }
+}
+
+// The checks after the bodies.
+
+/// The calls of functions by name: (from, to), for the recursion check.
+function call_edges(c: Checker) -> List<(Int64, Int64)> effects { pure } {
+    var edges: List<(Int64, Int64)> = []
+    for node in c.survey.nodes {
+        if node.kind != 3 { continue }
+        let some(callee) = node.head else { continue }
+        if type_at(c, callee) is function_value(to) { edges += [(node.owner, to)] }
+    }
+    return edges
+}
+
+/// What `bone_type_check` reports after the recursion check: trait methods
+/// used other than as immediate calls, generic types named without
+/// arguments, and type names used as values.
+function after_bodies(c: inout Checker) -> () effects { pure } {
+    var callees: Map<(Int64, Int64, Int64), ()> = [:]
+    var applied: Map<(Int64, Int64, Int64), ()> = [:]
+    var heads: Map<(Int64, Int64, Int64), ()> = [:]
+    for node in c.survey.nodes {
+        let some(head) = node.head else { continue }
+        if node.kind == 3 { callees[head] = () }
+        if node.kind == 1 { applied[head] = () }
+        if node.kind == 2 && get(c.value_reads, node.key) is some(_) { continue }
+        heads[head] = ()
+    }
+    let keys = sort_by(keys_of(c.expressions), function(a: (Int64, Int64, Int64), b: (Int64, Int64, Int64)) -> Bool
+        effects { pure }
+        {
+            let (a_source, a_start, a_end) = a
+            let (b_source, b_start, b_end) = b
+            a_source < b_source || (a_source == b_source && (a_end < b_end || (a_end == b_end && a_start > b_start)))
+        })
+    for key in keys {
+        let (source, start, _) = key
+        if type_at(c, key) is method(_, _) && get(callees, key) is none {
+            c.source = source
+            report(inout c, start, "BONE-TYPE-021", "trait methods can only be used as immediate dot calls")
+        }
+    }
+    for key in keys {
+        let (source, start, _) = key
+        let nominal(definition) = type_at(c, key) else { continue }
+        if get(applied, key) is some(_) || !(kind_of(c, definition) is record_ | enum_ | type_)
+            || parameter_count(c, definition) == 0 {
+                continue
+            }
+        c.source = source
+        report(inout c, start, "BONE-TYPE-016", "generic type constructors require explicit type arguments")
+    }
+    for node in c.survey.nodes {
+        if !(node.kind is 0 | 1) || get(heads, node.key) is some(_) || type_at(c, node.key) == Ty.error { continue }
+        let declaration(definition) = node.target else { continue }
+        let kind = kind_of(c, definition)
+        if !(kind is record_ | enum_ | type_ | trait_ | capability_) { continue }
+        if node.kind == 0 && !(kind is trait_ | capability_) && parameter_count(c, definition) != 0 { continue }
+        let (source, start, _) = node.key
+        c.source = source
+        report(inout c, start, "BONE-TYPE-033",
+            "a type name is not a value: write a value of the type, such as one of its variants or a record with its fields")
+    }
+}
+
+function keys_of(expressions: Map<(Int64, Int64, Int64), (Int64, Ty)>) -> List<(Int64, Int64, Int64)> effects { pure } {
+    var found: List<(Int64, Int64, Int64)> = []
+    for (key, _) in expressions { found += [key] }
+    return found
+}

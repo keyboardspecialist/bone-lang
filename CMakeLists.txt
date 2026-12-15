@@ -491,6 +491,12 @@ if(BUILD_TESTING)
     bone_add_test(compiler_resolver LABELS cli slow
         COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/compiler_resolver.py
             --bone $<TARGET_FILE:bone> ${BONE_LEXER_EXAMPLE_WASM})
+    # Its type checker against the C type checker's diagnostics on every
+    # corpus file and package and altered copies, and against the types
+    # `bone inspect` lists.
+    bone_add_test(compiler_typecheck LABELS cli slow
+        COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/compiler_typecheck.py
+            --bone $<TARGET_FILE:bone> ${BONE_LEXER_EXAMPLE_WASM})
     # examples/json, a JSON formatter in Bone, against Python's json module on
     # a 4 MB generated document.
     bone_add_test(json_example LABELS cli slow

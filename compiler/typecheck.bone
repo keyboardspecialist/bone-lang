@@ -1,0 +1,1157 @@
+module typecheck
+
+use lexer.Diagnostic
+use load.{Build, Located}
+use resolved.{DeclarationKind, Declared, Local, LocalKind, Resolution, Role, Target}
+use syntax.{
+    Annotation,
+    Block,
+    Clause,
+    Declaration,
+    Definition,
+    Effect,
+    Expr,
+    FailsLine,
+    Function,
+    GenericParameter,
+    Item,
+    Mode,
+    Parameter,
+    Span,
+    Statement,
+    Type,
+    Visibility,
+    expr_span,
+    type_span,
+}
+use types.{Atom, Ty, any_vacant, kind_code, kind_name, loosely_equal, mentions, nominal_declaration, replace_self, substitute, vacant}
+
+// The type checker of `src/typecheck.c`, stage 1: the types of declarations
+// and expressions (see README.md). It runs the passes of
+// `bone_type_check` in the same order and reports their diagnostics in the
+// order the C checker does.
+
+/// A declaration as the checker sees it: what the resolver found, its tree
+/// (for a lambda, that of the declaration it is written in), and for a
+/// function or a lambda its signature and body.
+record Entry {
+    declared: Declared,
+    tree: Declaration,
+    routine: Option<Function>,
+    /// The declaration a lambda is written in; for any other, itself.
+    owner: Int64,
+}
+
+/// The facts a walk over every body gathers before the bodies are checked.
+record Survey {
+    /// Each lambda's declaration and its signature and body.
+    lambdas: List<(Int64, Function)>,
+    /// The names written in each declaration's bodies and clauses, by the
+    /// declaration (a lambda's are its owner's): (declaration, source, start).
+    names: List<(Int64, Int64, Int64)>,
+    /// The calls whose callee is a name, with whether one of the arguments
+    /// is named: (source, start of the callee, named).
+    named_calls: List<(Int64, Int64, Bool)>,
+    /// The names, type applications, fields, calls and record literals, in
+    /// the order the C parser makes them.
+    nodes: List<Node>,
+}
+
+/// The state of the checker, as the fields of `BoneTypeChecker`.
+record Checker {
+    build: Build,
+    resolution: Resolution,
+    entries: List<Entry>,
+    prelude: Int64,
+    /// What each name refers to, by (source, start).
+    refs: Map<(Int64, Int64), Target>,
+    /// The local declared at (source, start).
+    local_at: Map<(Int64, Int64), Int64>,
+    /// The lambda written at (source, start).
+    lambda_at: Map<(Int64, Int64), Int64>,
+    /// Each lambda's captures: (inner, outer).
+    captures: Map<Int64, List<(Int64, Int64)>>,
+    /// The parameter declared at (source, start).
+    parameters: Map<(Int64, Int64), Parameter>,
+    /// The type of each type written, by where it is written; resolved once.
+    written: Map<(Int64, Int64, Int64), Ty>,
+    /// The type of each expression and the pass it was found in.
+    expressions: Map<(Int64, Int64, Int64), (Int64, Ty)>,
+    pass: Int64,
+    locals: List<Ty>,
+    /// By declaration: a function's result type, a test's Bool, a type
+    /// declaration's own type.
+    definitions: List<Ty>,
+    /// By declaration: a distinct or refined type's representation, and the
+    /// error a refined type names.
+    representations: List<Ty>,
+    refinement_errors: List<Ty>,
+    /// By declaration: an implementation's target.
+    targets: List<Ty>,
+    diagnostics: List<Located>,
+    list_type: Int64,
+    map_type: Int64,
+    bytes_type: Int64,
+    survey: Survey,
+    /// Per local, from the survey: 1 when it is called with positional
+    /// arguments only, more when also with named ones.
+    call_uses: Map<Int64, Int64>,
+    // Failure.
+    /// By declaration: the errors a function declares, or as far as they
+    /// are inferred from its body.
+    errors: List<List<Ty>>,
+    /// By declaration: 0 while a function without an effects clause is
+    /// unchecked, 1 while its errors are inferred, 2 once they are known.
+    error_states: List<Int64>,
+    doubts: List<Bool>,
+    /// The declared errors of each capability operation and trait method,
+    /// by (declaration, index).
+    member_errors: Map<(Int64, Int64), List<Ty>>,
+    /// errors(from) includes errors(to).
+    failure_edges: List<(Int64, Int64)>,
+    // What is being checked.
+    source: Int64,
+    current: Int64,
+    member: Int64,
+    trait_method: Int64,
+    expected_return: Ty,
+    expected: Ty,
+    statement_position: Bool,
+    negation: Option<(Int64, Int64, Int64)>,
+    callee_path: Option<(Int64, Int64, Int64)>,
+    try_call: Option<(Int64, Int64, Int64)>,
+    pure_context: Text,
+    in_contract: Bool,
+    in_old: Bool,
+    in_ensures: Bool,
+    contract_result: Ty,
+    /// For each loop being checked: whether its body breaks and continues.
+    loops: List<(Bool, Bool)>,
+    loop_overflow: Int64,
+    depth: Int64,
+    depth_reported: Bool,
+    later_alternative: Int64,
+    // What the checks after the bodies need.
+    /// The types written as arguments of a named type or of a type
+    /// application, once resolved.
+    argument_keys: Map<(Int64, Int64, Int64), ()>,
+    /// The function of the prelude chosen for each call of an overloaded
+    /// name, by the key of the name.
+    overloads: Map<(Int64, Int64, Int64), Int64>,
+    /// The fields that read a value: true for a field of a record or a
+    /// tuple, which is a place, false for `.value`.
+    value_reads: Map<(Int64, Int64, Int64), Bool>,
+    /// The calls that construct a distinct or refined type, with it.
+    constructions: Map<(Int64, Int64, Int64), Int64>,
+    /// The method calls, with the trait and the method they call.
+    method_calls: Map<(Int64, Int64, Int64), (Int64, Int64)>,
+}
+
+/// A bound on how deep the checker's functions call one another, far above
+/// the limits on nesting: the measure of every recursive function on the
+/// expression cycle is `deepest() - d`.
+function deepest() -> Int64 effects { pure } {
+    return 1_000_000
+}
+
+/// The text of span in the source being checked.
+function text_of(c: Checker, span: Span) -> Text effects { pure } {
+    return slice(c.build.sources[c.source].text, span.start, span.end)
+}
+
+/// The text of span in the source of a declaration.
+function declared_text(c: Checker, declaration: Int64, span: Span) -> Text effects { pure } {
+    return slice(c.build.sources[c.entries[declaration].declared.source].text, span.start, span.end)
+}
+
+/// Reports an error at start in the source being checked.
+function report(c: inout Checker, start: Int64, code: Text, message: Text) -> () effects { pure } {
+    c.diagnostics += [Located { source = c.source, diagnostic = Diagnostic { code, start, message } }]
+}
+
+/// Reports an error that names a type: before, its spelling, after.
+function report_named(c: inout Checker, start: Int64, code: Text, before: Text, ty: Ty, after: Text) -> ()
+effects { pure }
+{
+    let spelled = spell(c, ty, 0)
+    report(inout c, start, code, before + spelled + after)
+}
+
+/// The key of an expression: where the C compiler spans it.
+function key_of(c: Checker, expression: Expr) -> (Int64, Int64, Int64) effects { pure } {
+    let span = c_span(expression)
+    return (c.source, span.start, span.end)
+}
+
+/// The span the C parser gives an expression: a parenthesized expression is
+/// its inner one, and an expression that begins with an operand begins
+/// where that operand does.
+function c_span(expression: Expr) -> Span effects { pure } {
+    return match expression {
+        parenthesized(_, inner) => c_span(inner)
+        binary(_, _, left, right) => Span { start = c_span(left).start, end = c_span(right).end }
+        unary(span, _, operand) => Span { start = span.start, end = c_span(operand).end }
+        index(span, base, _) | field(span, base, _) | type_application(span, base, _) | update(span, base, _) => {
+            Span { start = c_span(base).start, end = span.end }
+        }
+        call(span, callee, _, marked) => {
+            if marked { span } else { Span { start = c_span(callee).start, end = span.end } }
+        }
+        is_test(span, value, _) => Span { start = c_span(value).start, end = span.end }
+        _ => expr_span(expression)
+    }
+}
+
+function c_start(expression: Expr) -> Int64 effects { pure } {
+    return c_span(expression).start
+}
+
+/// The expression without its parentheses.
+function bare(expression: Expr) -> Expr effects { pure } {
+    return match expression {
+        parenthesized(_, inner) => bare(inner)
+        _ => expression
+    }
+}
+
+// The declarations.
+
+/// The generic parameters of a declaration's tree.
+function generics_of(declaration: Declaration) -> List<GenericParameter> effects { pure } {
+    return match declaration.item {
+        record_item(_, generics, _) | enum_item(_, generics, _) | type_item(_, generics, _) => generics
+        intrinsic_type(_, generics) => generics
+        function_item(declared) => declared.generics
+        _ => []
+    }
+}
+
+/// The type parameters of a declaration: its generic parameters that are
+/// not effect parameters. A lambda has none of its own.
+function type_parameters(c: Checker, declaration: Int64) -> List<GenericParameter> effects { pure } {
+    if c.entries[declaration].declared.lambda { return [] }
+    return filter(generics_of(c.entries[declaration].tree), function(parameter: GenericParameter) -> Bool
+        effects { pure }
+        {
+            !parameter.row
+        })
+}
+
+function parameter_count(c: Checker, declaration: Int64) -> Int64 effects { pure } {
+    return length(type_parameters(c, declaration))
+}
+
+/// Whether a function declares an effect parameter.
+function has_effect_parameter(c: Checker, declaration: Int64) -> Bool effects { pure } {
+    if c.entries[declaration].declared.lambda { return false }
+    return any parameter in generics_of(c.entries[declaration].tree) { parameter.row }
+}
+
+function kind_of(c: Checker, declaration: Int64) -> DeclarationKind effects { pure } {
+    return c.entries[declaration].declared.kind
+}
+
+/// The span the C compiler reports a declaration at: from its first
+/// annotation; a lambda's is the lambda.
+function item_span(c: Checker, declaration: Int64) -> Span effects { pure } {
+    return c.entries[declaration].declared.whole
+}
+
+/// The name of a declaration, where it is written.
+function name_span(c: Checker, declaration: Int64) -> Span effects { pure } {
+    let entry = c.entries[declaration]
+    if entry.declared.lambda {
+        return Span { start = entry.declared.span.start, end = entry.declared.span.start + 8 }
+    }
+    return entry.declared.span
+}
+
+function name_of(c: Checker, declaration: Int64) -> Text effects { pure } {
+    return declared_text(c, declaration, name_span(c, declaration))
+}
+
+function annotated(c: Checker, declaration: Int64, name: Text) -> Option<Annotation> effects { pure } {
+    for written in c.entries[declaration].tree.annotations {
+        if declared_text(c, declaration, written.name) == name { return Option.some(written) }
+    }
+    return Option.none
+}
+
+/// Whether a declaration is a type whose values only the compiler builds:
+/// `@intrinsic type`.
+function is_intrinsic(c: Checker, declaration: Int64) -> Bool effects { pure } {
+    return declaration >= 0 && declaration < length(c.entries) && annotated(c, declaration, "intrinsic") is some(_)
+}
+
+function function_of(c: Checker, declaration: Int64) -> Function effects { pure } {
+    let some(declared) = c.entries[declaration].routine else {
+        return Function {
+            span = Span { start = 0, end = 0 },
+            name = Span { start = 0, end = 0 },
+            generics = [],
+            parameters = [],
+            result = Type.unit(Span { start = 0, end = 0 }),
+            clauses = [],
+            body = Option.none,
+        }
+    }
+    return declared
+}
+
+function has_effect_clause(declared: Function) -> Bool effects { pure } {
+    return any clause in declared.clauses { clause is effect_row(_, _) }
+}
+
+/// The effects a function's clause lists, or none without one.
+function effect_entries(declared: Function) -> List<Effect> effects { pure } {
+    for clause in declared.clauses {
+        if clause is effect_row(_, entries) { return entries }
+    }
+    return []
+}
+
+/// The operations of a capability, the methods of a trait or an
+/// implementation.
+function members_of(c: Checker, declaration: Int64) -> List<Function> effects { pure } {
+    return match c.entries[declaration].tree.item {
+        capability_item(_, _, _, operations) => operations
+        trait_item(_, methods) | implementation_item(_, _, methods) => methods
+        _ => []
+    }
+}
+
+/// The function a member of the current declaration is, or a declaration's
+/// own function.
+function current_function(c: Checker) -> Function effects { pure } {
+    if c.member >= 0 { return members_of(c, c.current)[c.member] }
+    if c.trait_method >= 0 { return members_of(c, c.current)[c.trait_method] }
+    return function_of(c, c.current)
+}
+
+/// The place among the members of declaration of the one named name, or -1.
+function member_named(c: Checker, declaration: Int64, name: Text) -> Int64 effects { pure } {
+    if declaration < 0 { return -1 }
+    var index = 0
+    for member in members_of(c, declaration) {
+        if declared_text(c, declaration, member.name) == name { return index }
+        index += 1
+    }
+    return -1
+}
+
+/// The declaration a reference at span of the current source names.
+function target_at(c: Checker, span: Span) -> Target effects { pure } {
+    return match get(c.refs, (c.source, span.start)) {
+        some(target) => target
+        none => Target.unresolved
+    }
+}
+
+/// The declaration a name at span of a declaration's source refers to, or -1.
+function declaration_at(c: Checker, source: Int64, span: Span) -> Int64 effects { pure } {
+    return match get(c.refs, (source, span.start)) {
+        some(target) => match target {
+            declaration(id) => id
+            _ => -1
+        }
+        none => -1
+    }
+}
+
+/// The trait an implementation implements, or the interface a capability
+/// implements, or -1.
+function trait_of(c: Checker, declaration: Int64) -> Int64 effects { pure } {
+    let source = c.entries[declaration].declared.source
+    return match c.entries[declaration].tree.item {
+        implementation_item(trait_name, _, _) => declaration_at(c, source, trait_name)
+        capability_item(_, interface, _, _) => match interface {
+            some(span) => declaration_at(c, source, span)
+            none => -1
+        }
+        _ => -1
+    }
+}
+
+/// The trait that bounds the type parameter at index of declaration, or -1.
+function bound_of(c: Checker, declaration: Int64, index: Int64) -> Int64 effects { pure } {
+    let parameters = type_parameters(c, declaration)
+    if index >= length(parameters) { return -1 }
+    let some(bound) = parameters[index].bound else { return -1 }
+    return declaration_at(c, c.entries[declaration].declared.source, bound)
+}
+
+/// The package of a declaration: 0 for the root package, -1 for the prelude.
+function package_of(c: Checker, declaration: Int64) -> Int64 effects { pure } {
+    return c.build.sources[c.entries[declaration].declared.source].package
+}
+
+/// Whether the declaration is in the prelude.
+function in_prelude(c: Checker, declaration: Int64) -> Bool effects { pure } {
+    return c.entries[declaration].declared.source == c.prelude
+}
+
+// The entry.
+
+/// Checks the types of a build that resolved without errors, as `bone
+/// check` does after resolution; the diagnostics in the C checker's order,
+/// and the checker's tables.
+public function check_types(build: Build, resolution: Resolution) -> Typed effects { pure } {
+    var c = new_checker(build, resolution)
+    declarations(inout c)
+    representation_cycles(inout c)
+    reject_valueless_types(inout c)
+    validate_traits(inout c)
+    capability_source_cycles(inout c)
+    parameter_locals(inout c)
+    declared_failures(inout c)
+    contracts_of_items(inout c)
+    bodies(inout c)
+    let settled = length(c.diagnostics)
+    written_arguments_are_data(inout c)
+    settle_failures(inout c)
+    sort_from(inout c, settled)
+    reject_recursive_generics(inout c)
+    after_bodies(inout c)
+    entrypoints(inout c)
+    return Typed {
+        diagnostics = c.diagnostics,
+        expressions = c.expressions,
+        locals = c.locals,
+        definitions = c.definitions,
+    }
+}
+
+/// What checking a build found: its errors, and the types of its
+/// expressions, by (source, start, end), of its locals and of its
+/// declarations.
+public record Typed {
+    diagnostics: List<Located>,
+    expressions: Map<(Int64, Int64, Int64), (Int64, Ty)>,
+    locals: List<Ty>,
+    definitions: List<Ty>,
+}
+
+/// Sorts the diagnostics from index start on by where they are, as the C
+/// checker sorts those of the call sites (a stable insertion sort).
+function sort_from(c: inout Checker, start: Int64) -> () effects { pure } {
+    if start >= length(c.diagnostics) { return }
+    let tail = sort_by(slice(c.diagnostics, start, length(c.diagnostics)), function(a: Located, b: Located) -> Bool
+        effects { pure }
+        {
+            a.source < b.source || (a.source == b.source && a.diagnostic.start < b.diagnostic.start)
+        })
+    c.diagnostics = slice(c.diagnostics, 0, start) + tail
+}
+
+function new_checker(build: Build, resolution: Resolution) -> Checker effects { pure } {
+    let count = length(resolution.declarations)
+    var entries: List<Entry> = []
+    var lambda_at: Map<(Int64, Int64), Int64> = [:]
+    // The declarations that are not lambdas come first, in order, as the
+    // resolver numbers them.
+    var top = 0
+    for declared in resolution.declarations {
+        if declared.lambda {
+            lambda_at[(declared.source, declared.span.start)] = length(entries)
+            entries += [Entry { declared, tree = entries[top].tree, routine = Option.none, owner = top }]
+            continue
+        }
+        let tree = build.sources[declared.source].file.declarations[declared.index]
+        top = length(entries)
+        let routine = match tree.item {
+            function_item(declared_function) => Option.some(declared_function)
+            _ => Option.none
+        }
+        entries += [Entry { declared, tree, routine, owner = top }]
+    }
+    // A lambda belongs to the declaration whose source and index it shares.
+    var owners: Map<(Int64, Int64), Int64> = [:]
+    for id in 0 .. count {
+        let declared = entries[id].declared
+        if !declared.lambda { owners[(declared.source, declared.index)] = id }
+    }
+    for id in 0 .. count {
+        let declared = entries[id].declared
+        if declared.lambda {
+            let some(owner) = get(owners, (declared.source, declared.index)) else { continue }
+            entries[id] = Entry { declared, tree = entries[owner].tree, routine = Option.none, owner }
+        }
+    }
+    var refs: Map<(Int64, Int64), Target> = [:]
+    for reference in resolution.references {
+        if reference.role is name | type_name | trait_name | bound | alternative | effect {
+            refs[(reference.source, reference.span.start)] = reference.target
+        }
+    }
+    var local_at: Map<(Int64, Int64), Int64> = [:]
+    var captures: Map<Int64, List<(Int64, Int64)>> = [:]
+    var id = 0
+    for local in resolution.locals {
+        if local.kind == LocalKind.capture {
+            let known = match get(captures, local.owner) {
+                some(list) => list
+                none => []
+            }
+            captures[local.owner] = known + [(id, local.copies)]
+        } else if get(local_at, (local.source, local.span.start)) is none {
+            local_at[(local.source, local.span.start)] = id
+        }
+        id += 1
+    }
+    var c = Checker {
+        build,
+        resolution,
+        entries,
+        prelude = length(build.sources) - 1,
+        refs,
+        local_at,
+        lambda_at,
+        captures,
+        parameters = [:],
+        written = [:],
+        expressions = [:],
+        pass = 0,
+        locals = map(resolution.locals, function(local: Local) -> Ty effects { pure } { Ty.unknown }),
+        definitions = map(entries, function(entry: Entry) -> Ty effects { pure } { Ty.unit }),
+        representations = map(entries, function(entry: Entry) -> Ty effects { pure } { Ty.unknown }),
+        refinement_errors = map(entries, function(entry: Entry) -> Ty effects { pure } { Ty.unknown }),
+        targets = map(entries, function(entry: Entry) -> Ty effects { pure } { Ty.unknown }),
+        diagnostics = [],
+        list_type = -1,
+        map_type = -1,
+        bytes_type = -1,
+        survey = Survey { lambdas = [], names = [], named_calls = [], nodes = [] },
+        call_uses = [:],
+        errors = map(entries, function(entry: Entry) -> List<Ty> effects { pure } { [] }),
+        error_states = map(entries, function(entry: Entry) -> Int64 effects { pure } { 0 }),
+        doubts = map(entries, function(entry: Entry) -> Bool effects { pure } { false }),
+        member_errors = [:],
+        failure_edges = [],
+        source = 0,
+        current = 0,
+        member = -1,
+        trait_method = -1,
+        expected_return = Ty.unknown,
+        expected = Ty.unknown,
+        statement_position = false,
+        negation = Option.none,
+        callee_path = Option.none,
+        try_call = Option.none,
+        pure_context = "",
+        in_contract = false,
+        in_old = false,
+        in_ensures = false,
+        contract_result = Ty.unknown,
+        loops = [],
+        loop_overflow = 0,
+        depth = 0,
+        depth_reported = false,
+        later_alternative = 0,
+        argument_keys = [:],
+        overloads = [:],
+        value_reads = [:],
+        constructions = [:],
+        method_calls = [:],
+    }
+    for index in 0 .. count {
+        if in_prelude(c, index) && !entries[index].declared.lambda {
+            if annotated(c, index, "intrinsic") is some(written) {
+                if written.argument is some(argument) {
+                    let name = declared_text(c, index, argument)
+                    if name == "\"list\"" { c.list_type = index }
+                    if name == "\"map\"" { c.map_type = index }
+                    if name == "\"bytes\"" { c.bytes_type = index }
+                }
+            }
+        }
+    }
+    c.survey = survey(c)
+    for (lambda, declared) in c.survey.lambdas {
+        let entry = c.entries[lambda]
+        c.entries[lambda] = entry with { routine = Option.some(declared) }
+    }
+    for index in 0 .. count {
+        let entry = c.entries[index]
+        let source = entry.declared.source
+        if entry.declared.lambda {
+            for parameter in function_of(c, index).parameters { c.parameters[(source, parameter.name.start)] = parameter }
+            continue
+        }
+        match entry.tree.item {
+            capability_item(_, _, written_source, operations) => {
+                if written_source is some(parameter) { c.parameters[(source, parameter.name.start)] = parameter }
+                for operation in operations {
+                    for parameter in operation.parameters { c.parameters[(source, parameter.name.start)] = parameter }
+                }
+            }
+            trait_item(_, methods) | implementation_item(_, _, methods) => {
+                for method in methods {
+                    for parameter in method.parameters { c.parameters[(source, parameter.name.start)] = parameter }
+                }
+            }
+            function_item(declared) => {
+                for parameter in declared.parameters { c.parameters[(source, parameter.name.start)] = parameter }
+            }
+            _ => ()
+        }
+    }
+    for (source, start, named) in c.survey.named_calls {
+        let some(target) = get(c.refs, (source, start)) else { continue }
+        if target is local(local) {
+            let before = match get(c.call_uses, local) {
+                some(uses) => uses
+                none => 0
+            }
+            let use_bits = if named { 2 } else { 1 }
+            c.call_uses[local] = if before == 0 { use_bits } else if before == use_bits { before } else { 3 }
+        }
+    }
+    return c
+}
+
+/// The type a written type stands for; resolved once, where the C checker
+/// first resolves it, which reports what is wrong with it there.
+function written_in(c: inout Checker, source: Int64, written: Type) -> Ty effects { pure } {
+    let saved = c.source
+    c.source = source
+    let ty = written_type(inout c, written)
+    c.source = saved
+    return ty
+}
+
+// The passes before the bodies.
+
+/// The first pass of `bone_type_check`: every declaration's type, and the
+/// types its fields, variants, operations and target are written with.
+function declarations(c: inout Checker) -> () effects { pure } {
+    for index in ordered_items(c) {
+        c.current = index
+        let entry = c.entries[index]
+        c.source = entry.declared.source
+        if entry.declared.lambda {
+            c.definitions[index] = written_type(inout c, function_of(c, index).result)
+            continue
+        }
+        match entry.tree.item {
+            function_item(declared) => { c.definitions[index] = written_type(inout c, declared.result) }
+            test_item(_, _) => { c.definitions[index] = Ty.boolean }
+            record_item(_, _, fields) => {
+                c.definitions[index] = own_type(c, index)
+                var seen: List<Text> = []
+                for field in fields {
+                    let _ = written_type(inout c, field.written)
+                    let name = text_of(c, field.name)
+                    if any other in seen { other == name } {
+                        report(inout c, field.name.start, "BONE-TYPE-013", "record declares the same field more than once")
+                    }
+                    seen += [name]
+                }
+            }
+            intrinsic_type(_, _) => { c.definitions[index] = own_type(c, index) }
+            enum_item(_, _, variants) => {
+                c.definitions[index] = own_type(c, index)
+                var seen: List<Text> = []
+                for variant in variants {
+                    let name = text_of(c, variant.name)
+                    if any other in seen { other == name } {
+                        report(inout c, variant.name.start, "BONE-TYPE-014", "enum declares the same variant more than once")
+                    }
+                    seen += [name]
+                    if variant.fields is some(fields) {
+                        var payload: List<Text> = []
+                        for field in fields {
+                            let _ = written_type(inout c, field.written)
+                            let field_name = text_of(c, field.name)
+                            if any other in payload { other == field_name } {
+                                report(inout c, field.name.start, "BONE-TYPE-014",
+                                    "enum payload declares the same field more than once")
+                            }
+                            payload += [field_name]
+                        }
+                    }
+                }
+            }
+            type_item(_, _, definition) => {
+                c.definitions[index] = own_type(c, index)
+                let representation = match definition {
+                    distinct_type(written) | refined_type(written, _, _) => written
+                }
+                c.representations[index] = written_type(inout c, representation)
+            }
+            capability_item(_, _, written_source, operations) => {
+                c.definitions[index] = own_type(c, index)
+                if written_source is some(parameter) { let _ = written_type(inout c, parameter.written) }
+                var seen: List<Text> = []
+                for operation in operations {
+                    let _ = written_type(inout c, operation.result)
+                    let name = text_of(c, operation.name)
+                    if any other in seen { other == name } {
+                        report(inout c, operation.name.start, "BONE-TYPE-015",
+                            "capability declares the same operation more than once")
+                    }
+                    seen += [name]
+                    var parameter_names: List<Text> = []
+                    for parameter in operation.parameters {
+                        let _ = written_type(inout c, parameter.written)
+                        let parameter_name = text_of(c, parameter.name)
+                        if any other in parameter_names { other == parameter_name } {
+                            report(inout c, parameter.name.start, "BONE-TYPE-015",
+                                "capability operation declares the same parameter more than once")
+                        }
+                        parameter_names += [parameter_name]
+                    }
+                }
+            }
+            implementation_item(_, written_target, _) => {
+                let target = written_type(inout c, written_target)
+                c.targets[index] = target
+                if !closed_target(c, target, 0) {
+                    report(inout c, item_span(c, index).start, "BONE-TYPE-023",
+                        "implementation target must be an exact closed builtin or nominal type")
+                }
+            }
+            trait_item(_, _) => ()
+        }
+    }
+}
+
+/// The declarations in the C compiler's order: each with the lambdas written
+/// in it right after it, innermost first.
+function ordered_items(c: Checker) -> List<Int64> effects { pure } {
+    var lambdas: Map<Int64, List<Int64>> = [:]
+    for id in 0 .. length(c.entries) {
+        let entry = c.entries[id]
+        if entry.declared.lambda {
+            let known = match get(lambdas, entry.owner) {
+                some(list) => list
+                none => []
+            }
+            lambdas[entry.owner] = known + [id]
+        }
+    }
+    var order: List<Int64> = []
+    for id in 0 .. length(c.entries) {
+        if c.entries[id].declared.lambda { continue }
+        order += [id]
+        if get(lambdas, id) is some(written) {
+            // A lambda becomes an item when its parse ends.
+            order += sort_by(written, function(a: Int64, b: Int64) -> Bool effects { pure } {
+                c.entries[a].declared.span.end < c.entries[b].declared.span.end
+            })
+        }
+    }
+    return order
+}
+
+/// The type a declaration of a type declares.
+function own_type(c: Checker, declaration: Int64) -> Ty effects { pure } {
+    return Ty.nominal(declaration)
+}
+
+/// Whether an implementation's target is a builtin type, or a nominal type
+/// or an instance of a generic one all of whose arguments are such.
+function closed_target(c: Checker, ty: Ty, depth: Int64) -> Bool effects { pure } {
+    if depth >= 256 { return false }
+    return match ty {
+        int64 | boolean | text | unit => true
+        nominal(declaration) => kind_of(c, declaration) is record_ | enum_ | type_ && parameter_count(c, declaration) == 0
+        applied(_, arguments) => all argument in arguments { closed_target(c, argument, depth + 1) }
+        _ => false
+    }
+}
+
+/// Reports a distinct or refined type whose representation holds itself,
+/// or a capability.
+function representation_cycles(c: inout Checker) -> () effects { pure } {
+    for index in 0 .. length(c.entries) {
+        if c.entries[index].declared.lambda || kind_of(c, index) != DeclarationKind.type_ { continue }
+        if is_intrinsic(c, index) { continue }
+        c.source = c.entries[index].declared.source
+        let representation = c.representations[index]
+        if reaches(c, representation, index, 0, []) {
+            report(inout c, name_span(c, index).start, "BONE-TYPE-024", "type representation cycle")
+        } else if has_capability(c, representation, 0, [], false, true) {
+            let some(written) = representation_written(c, index) else { continue }
+            report(inout c, types_span(written).start, "BONE-TYPE-024", "type representations cannot contain capabilities")
+        }
+    }
+}
+
+function types_span(written: Type) -> Span effects { pure } {
+    return type_span(written)
+}
+
+function representation_written(c: Checker, declaration: Int64) -> Option<Type> effects { pure } {
+    return match c.entries[declaration].tree.item {
+        type_item(_, _, definition) => match definition {
+            distinct_type(written) | refined_type(written, _, _) => Option.some(written)
+        }
+        _ => Option.none
+    }
+}
+
+/// A derived capability whose source is, through other derived
+/// capabilities, itself.
+function capability_source_cycles(c: inout Checker) -> () effects { pure } {
+    for start in 0 .. length(c.entries) {
+        if c.entries[start].declared.lambda { continue }
+        let some(_) = capability_source(c, start) else { continue }
+        var current = start
+        for _ in 0 .. length(c.entries) {
+            let some(parameter) = capability_source(c, current) else { break }
+            let ty = written_in(inout c, c.entries[current].declared.source, parameter.written)
+            let some(next) = capability_declaration(c, ty) else { break }
+            current = next
+            if current == start {
+                c.source = c.entries[start].declared.source
+                report(inout c, name_span(c, start).start, "BONE-TYPE-015", "derived capability source cycle")
+                break
+            }
+        }
+    }
+}
+
+/// The source parameter of a derived capability.
+function capability_source(c: Checker, declaration: Int64) -> Option<Parameter> effects { pure } {
+    if c.entries[declaration].declared.lambda { return Option.none }
+    return match c.entries[declaration].tree.item {
+        capability_item(_, _, source, _) => source
+        _ => Option.none
+    }
+}
+
+/// The capability declaration a type names, if it names one.
+function capability_declaration(c: Checker, ty: Ty) -> Option<Int64> effects { pure } {
+    return match ty {
+        nominal(declaration) => if kind_of(c, declaration) == DeclarationKind.capability_ {
+            Option.some(declaration)
+        } else {
+            Option.none
+        }
+        _ => Option.none
+    }
+}
+
+function is_capability(c: Checker, ty: Ty) -> Bool effects { pure } {
+    return capability_declaration(c, ty) is some(_)
+}
+
+/// Every parameter's type, in the order of the locals; a method's `Self` is
+/// its implementation's target.
+function parameter_locals(c: inout Checker) -> () effects { pure } {
+    for id in 0 .. length(c.resolution.locals) {
+        let local = c.resolution.locals[id]
+        if local.kind != LocalKind.parameter { continue }
+        let some(parameter) = get(c.parameters, (local.source, local.span.start)) else { continue }
+        var ty = written_in(inout c, local.source, parameter.written)
+        if local.owner >= 0 && kind_of(c, local.owner) == DeclarationKind.implementation_ {
+            ty = replace_self(ty, c.targets[local.owner])
+        }
+        c.locals[id] = ty
+    }
+}
+
+/// The contract clauses of every function, then the predicates of refined
+/// types, then those of capability operations and trait methods.
+function contracts_of_items(c: inout Checker) -> () effects { pure } {
+    for index in 0 .. length(c.entries) {
+        if c.entries[index].declared.lambda || kind_of(c, index) != DeclarationKind.function_ { continue }
+        enter(inout c, index, -1, -1)
+        contracts(inout c, function_of(c, index).clauses, c.definitions[index])
+    }
+    for index in 0 .. length(c.entries) {
+        if c.entries[index].declared.lambda { continue }
+        let some(_) = representation_written(c, index) else { continue }
+        if c.entries[index].tree.item is type_item(_, _, refined_type(_, predicate, failure)) {
+            enter(inout c, index, -1, -1)
+            refinement(inout c, index, predicate, failure)
+        }
+    }
+    for index in 0 .. length(c.entries) {
+        if c.entries[index].declared.lambda || kind_of(c, index) != DeclarationKind.capability_ { continue }
+        var at = 0
+        for operation in members_of(c, index) {
+            enter(inout c, index, at, -1)
+            let result = written_type(inout c, operation.result)
+            contracts(inout c, operation.clauses, result)
+            at += 1
+        }
+    }
+    for index in 0 .. length(c.entries) {
+        if c.entries[index].declared.lambda || !(kind_of(c, index) is trait_ | implementation_) { continue }
+        var at = 0
+        for method in members_of(c, index) {
+            if any clause in method.clauses { !(clause is effect_row(_, _)) } {
+                enter(inout c, index, -1, at)
+                // A trait's clauses are typed once, with `Self` kept abstract.
+                var result = written_type(inout c, method.result)
+                if kind_of(c, index) == DeclarationKind.implementation_ { result = replace_self(result, c.targets[index]) }
+                contracts(inout c, method.clauses, result)
+            }
+            at += 1
+        }
+    }
+    c.trait_method = -1
+}
+
+/// Makes a declaration, or one of its members, the one being checked.
+function enter(c: inout Checker, declaration: Int64, member: Int64, trait_method: Int64) -> () effects { pure } {
+    c.current = declaration
+    c.member = member
+    c.trait_method = trait_method
+    c.source = c.entries[declaration].declared.source
+}
+
+/// The bodies: those of functions and tests, callee first; then the
+/// methods of implementations, whose diagnostics come before the functions';
+/// then the operations of capabilities.
+function bodies(c: inout Checker) -> () effects { pure } {
+    let function_start = length(c.diagnostics)
+    function_bodies(inout c)
+    let method_start = length(c.diagnostics)
+    for index in 0 .. length(c.entries) {
+        if c.entries[index].declared.lambda || !(kind_of(c, index) is trait_ | implementation_) { continue }
+        var at = 0
+        for method in members_of(c, index) {
+            if method.body is some(body) {
+                enter(inout c, index, -1, at)
+                c.expected_return = replace_self(written_type(inout c, method.result), c.targets[index])
+                c.pass += 1
+                let body_type = body_of(inout c, 0, body, c.expected_return)
+                if body_type != Ty.never && !assignable(inout c, c.expected_return, body_type, Option.none) {
+                    report(inout c, method.span.start, "BONE-TYPE-004",
+                        "implementation method body type does not match its result type")
+                }
+            }
+            at += 1
+        }
+    }
+    if length(c.diagnostics) > method_start && method_start > function_start {
+        let functions = slice(c.diagnostics, function_start, method_start)
+        let methods = slice(c.diagnostics, method_start, length(c.diagnostics))
+        c.diagnostics = slice(c.diagnostics, 0, function_start) + methods + functions
+    }
+    for index in 0 .. length(c.entries) {
+        if c.entries[index].declared.lambda || kind_of(c, index) != DeclarationKind.capability_ { continue }
+        var at = 0
+        for operation in members_of(c, index) {
+            if operation.body is some(body) {
+                enter(inout c, index, at, -1)
+                c.expected_return = written_type(inout c, operation.result)
+                c.pass += 1
+                let body_type = body_of(inout c, 0, body, c.expected_return)
+                if body_type != Ty.never && !assignable(inout c, c.expected_return, body_type, Option.none) {
+                    report(inout c, operation.span.start, "BONE-TYPE-004",
+                        "capability member body type does not match its result type")
+                }
+            }
+            at += 1
+        }
+    }
+    c.member = -1
+    c.trait_method = -1
+}
+
+/// Checks every function and test body, callee first, and leaves their
+/// diagnostics in the order of the declarations.
+function function_bodies(c: inout Checker) -> () effects { pure } {
+    let order = function_order(c)
+    let start = length(c.diagnostics)
+    var spans: Map<Int64, (Int64, Int64)> = [:]
+    for index in order {
+        if !has_effect_clause(function_of(c, index)) { c.error_states[index] = 1 }
+        let begin = length(c.diagnostics)
+        function_body(inout c, index)
+        spans[index] = (begin, length(c.diagnostics))
+        c.error_states[index] = 2
+    }
+    if length(c.diagnostics) == start { return }
+    var sorted: List<Located> = []
+    for index in 0 .. length(c.entries) {
+        let some((begin, end)) = get(spans, index) else { continue }
+        sorted += slice(c.diagnostics, begin, end)
+    }
+    c.diagnostics = slice(c.diagnostics, 0, start) + sorted
+}
+
+/// Checks the body of one function or test.
+function function_body(c: inout Checker, index: Int64) -> () effects { pure } {
+    enter(inout c, index, -1, -1)
+    c.expected_return = c.definitions[index]
+    c.pass += 1
+    let entry = c.entries[index]
+    let (body_type, test_body) = match entry.tree.item {
+        test_item(_, body) => (expression_expected(inout c, 0, body, Ty.boolean), true)
+        _ => {
+            let some(body) = function_of(c, index).body else { return }
+            (body_of(inout c, 0, body, c.expected_return), false)
+        }
+    }
+    if body_type != Ty.never && !assignable(inout c, c.expected_return, body_type, Option.none) {
+        let what = if test_body { "test body type mismatch: expected " } else { "function body type mismatch: expected " }
+        report(inout c, item_span(c, index).start, "BONE-TYPE-004",
+            what + kind_name(c.expected_return) + ", found " + kind_name(body_type))
+    }
+}
+
+/// The order in which function and test bodies are checked: a function
+/// whose errors are inferred comes before the functions that name it.
+function function_order(c: Checker) -> List<Int64> effects { pure } {
+    let count = length(c.entries)
+    var targets: List<List<Int64>> = map(c.entries, function(entry: Entry) -> List<Int64> effects { pure } { [] })
+    for (from, source, start) in c.survey.names {
+        let some(target) = get(c.refs, (source, start)) else { continue }
+        let declaration(to) = target else { continue }
+        if kind_of(c, to) != DeclarationKind.function_ || c.entries[to].declared.lambda { continue }
+        if has_effect_clause(function_of(c, to)) || from == to { continue }
+        targets[from] += [to]
+    }
+    var state: List<Int64> = map(c.entries, function(entry: Entry) -> Int64 effects { pure } { 0 })
+    var order: List<Int64> = []
+    for root in 0 .. count {
+        if state[root] != 0 { continue }
+        var stack: List<(Int64, Int64)> = [(root, 0)]
+        state[root] = 1
+        var steps = 0
+        while length(stack) > 0 && steps < count * count + count + 1 decreases { count * count + count + 1 - steps } {
+            steps += 1
+            let (node, cursor) = stack[length(stack) - 1]
+            if cursor < length(targets[node]) {
+                stack[length(stack) - 1] = (node, cursor + 1)
+                let next = targets[node][cursor]
+                if state[next] == 0 {
+                    state[next] = 1
+                    stack += [(next, 0)]
+                }
+                continue
+            }
+            state[node] = 2
+            let entry = c.entries[node]
+            let checked = match entry.tree.item {
+                function_item(declared) => declared.body is some(_)
+                test_item(_, _) => true
+                _ => false
+            }
+            if checked && !entry.declared.lambda { order += [node] }
+            stack = slice(stack, 0, length(stack) - 1)
+        }
+    }
+    return order
+}
+
+// The checks after the bodies.
+
+/// Every written type argument, of a type or of a call, that was resolved:
+/// it must be data (BONE-TYPE-032).
+function written_arguments_are_data(c: inout Checker) -> () effects { pure } {
+    for ((source, start, end), _) in c.argument_keys {
+        let some(ty) = get(c.written, (source, start, end)) else { continue }
+        if ty is error | unknown { continue }
+        c.source = source
+        if !is_data(c, ty) {
+            report_named(inout c, start, "BONE-TYPE-032", "a type argument must be data, but ", ty,
+                " is or holds a capability or a function")
+        }
+    }
+}
+
+/// Reports a function that calls itself, directly or through others, and is
+/// generic or effect-polymorphic.
+function reject_recursive_generics(c: inout Checker) -> () effects { pure } {
+    let count = length(c.entries)
+    var outgoing: List<List<Int64>> = map(c.entries, function(entry: Entry) -> List<Int64> effects { pure } { [] })
+    var incoming: List<List<Int64>> = map(c.entries, function(entry: Entry) -> List<Int64> effects { pure } { [] })
+    var self_edge: List<Bool> = map(c.entries, function(entry: Entry) -> Bool effects { pure } { false })
+    for (from, to) in call_edges(c) {
+        outgoing[from] = [to] + outgoing[from]
+        incoming[to] = [from] + incoming[to]
+        if from == to { self_edge[from] = true }
+    }
+    var state: List<Int64> = map(c.entries, function(entry: Entry) -> Int64 effects { pure } { 0 })
+    var order: List<Int64> = []
+    let limit = count * count + count + 1
+    for root in 0 .. count {
+        if state[root] != 0 { continue }
+        var stack: List<(Int64, Int64)> = [(root, 0)]
+        state[root] = 1
+        var steps = 0
+        while length(stack) > 0 && steps < limit decreases { limit - steps } {
+            steps += 1
+            let (node, cursor) = stack[length(stack) - 1]
+            if cursor < length(outgoing[node]) {
+                stack[length(stack) - 1] = (node, cursor + 1)
+                let next = outgoing[node][cursor]
+                if state[next] == 0 {
+                    state[next] = 1
+                    stack += [(next, 0)]
+                }
+                continue
+            }
+            state[node] = 2
+            order += [node]
+            stack = slice(stack, 0, length(stack) - 1)
+        }
+    }
+    var component: List<Int64> = map(c.entries, function(entry: Entry) -> Int64 effects { pure } { -1 })
+    var sizes: List<Int64> = []
+    var position = length(order)
+    while position > 0 decreases { position } {
+        position -= 1
+        let root = order[position]
+        if component[root] >= 0 { continue }
+        let number = length(sizes)
+        sizes += [0]
+        var stack = [root]
+        component[root] = number
+        var steps = 0
+        while length(stack) > 0 && steps < limit decreases { limit - steps } {
+            steps += 1
+            let current = stack[length(stack) - 1]
+            stack = slice(stack, 0, length(stack) - 1)
+            sizes[number] += 1
+            for source in incoming[current] {
+                if component[source] < 0 {
+                    component[source] = number
+                    stack += [source]
+                }
+            }
+        }
+    }
+    for routine in 0 .. count {
+        let recursive = self_edge[routine] || (component[routine] >= 0 && sizes[component[routine]] > 1)
+        if recursive && (parameter_count(c, routine) != 0 || has_effect_parameter(c, routine)) {
+            c.source = c.entries[routine].declared.source
+            report(inout c, name_span(c, routine).start, "BONE-TYPE-019",
+                "recursive generic or effect-polymorphic function calls are unsupported")
+        }
+    }
+}
+
+/// An entrypoint returns () or Int64 and takes owned parameters: root
+/// capabilities and data.
+function entrypoints(c: inout Checker) -> () effects { pure } {
+    for index in 0 .. length(c.entries) {
+        if c.entries[index].declared.lambda || annotated(c, index, "entry") is none { continue }
+        let some(declared) = c.entries[index].routine else { continue }
+        c.source = c.entries[index].declared.source
+        var valid = c.definitions[index] is unit | int64
+        for parameter in declared.parameters {
+            let ty = written_type(inout c, parameter.written)
+            if parameter.mode != Mode.owned || ty == Ty.error {
+                valid = false
+            } else if parameter.written is named(_, true, _, arguments) {
+                valid = valid && length(arguments) == 0 && match ty {
+                    nominal(capability_id) => kind_of(c, capability_id) == DeclarationKind.capability_
+                        && capability_source(c, capability_id) is none
+                    _ => false
+                }
+            } else if !is_data(c, ty) {
+                valid = false
+            }
+        }
+        if !valid {
+            report(inout c, item_span(c, index).start, "BONE-ENTRY-003",
+                "entrypoint must return () or Int64 and take owned parameters: root capabilities, which the host supplies, and data, which the program arguments supply")
+        }
+    }
+}
