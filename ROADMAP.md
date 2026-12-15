@@ -78,7 +78,7 @@ tooling, not the back end.
 | # | Contract track | Status |
 | --- | --- | --- |
 | C1 | Compact contract view: `sol contracts` | done |
-| C2 | Trustworthy contracts | in progress: loop clauses and recursion measures checked, evidence view done, empty contracts reported |
+| C2 | Trustworthy contracts | done: loop clauses and recursion measures checked, evidence view with boundary values, shrinking and seeds, empty contracts reported |
 | C3 | Contract delta between two versions | done |
 | C4 | Stronger contracts over data | done (with step 7) |
 | C5 | Measure the thesis | two experiments run, both inconclusive; review saved no context |
@@ -461,8 +461,14 @@ and contracts that say nothing, on stderr). Not yet done: selecting one declarat
   contract on its test calls and on generated inputs that satisfy `requires`,
   and prints above it whether the contract held, broke or stopped on a
   defect, with an input that shows it. The specification (Evidence status)
-  defines what "checked" means for each kind of clause. Still to do:
-  boundary values from refinements, shrinking and seeds (CON-16).
+  defines what "checked" means for each kind of clause.
+- Done: generated inputs start with boundary values (0, 1, -1, the least
+  and greatest `Int64`, empty texts, lists and maps, and the values at and
+  next to the bounds a refinement states against integer literals, also of
+  `length(self)`); the input shown for a broken contract, a defect or a
+  difference is shrunk while it fails the same way; `--seed N` on
+  `sol contracts --evidence`, `sol diff` and `sol patch` draws other inputs
+  and is named in the report (CON-16).
 - Done: `sol contracts --stats` names public functions with no postcondition
   and conditions that say nothing: constant ones, and ones that restate the
   refinement of a result or parameter type (specification, Contracts that
@@ -483,7 +489,8 @@ lines are.
 Honored: when any declaration differs, each changed or added top-level
 function is run in the new version on inputs its `requires` admits, with
 every contract checked as it runs: the calls the package's own tests make to
-it, and up to 200 generated inputs, the same on every run. Each distinct
+it, and up to 200 generated inputs, boundary values first, the same on every
+run unless `--seed` asks for others. Each distinct
 input counts once, and the line says how many came from the tests.
 The entry says `contract honored on n generated inputs`, `contract broken on
 b of n` with an input and the contract that stopped it (naming the function

@@ -70,13 +70,15 @@ bool sol_contract_diff_render_declaration(
 );
 
 /* Renders the delta of two successfully compiled sessions to stream, with the
-   source lines and the comparison of behavior that are asked for. */
+   source lines and the comparison of behavior that are asked for; seed
+   chooses the generated inputs, as for sol_behavior_open. */
 bool sol_compilation_contract_diff_render(
     FILE *stream,
     const SolCompilationSession *old_session,
     const SolCompilationSession *new_session,
     SolContractDiffSource source,
-    bool compare_behavior
+    bool compare_behavior,
+    uint64_t seed
 );
 
 /*

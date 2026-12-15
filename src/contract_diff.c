@@ -1593,6 +1593,10 @@ static void sol_diff_summary(SolDiffReport *report) {
     }
     sol_text_appendf(out, ", %zu same on %s, %zu not compared\n",
         report->behavior_same, inputs, report->behavior_not_compared);
+    uint64_t seed = sol_behavior_seed(report->behavior);
+    if (seed != 0) {
+        sol_text_appendf(out, "  seed:            %llu\n", (unsigned long long)seed);
+    }
 }
 
 bool sol_contract_diff_render(
@@ -1698,7 +1702,8 @@ bool sol_compilation_contract_diff_render(
     const SolCompilationSession *old_session,
     const SolCompilationSession *new_session,
     SolContractDiffSource source,
-    bool compare_behavior
+    bool compare_behavior,
+    uint64_t seed
 ) {
     SolDeclarationIndex old_index;
     SolDeclarationIndex new_index;
@@ -1708,7 +1713,7 @@ bool sol_compilation_contract_diff_render(
     SolContractDiffOptions options = {.source = source};
     if (compare_behavior) {
         options.behavior = sol_behavior_open(sol_compilation_program(old_session),
-            sol_compilation_program(new_session));
+            sol_compilation_program(new_session), seed);
     }
     bool complete = (!compare_behavior || options.behavior != NULL)
         && sol_compilation_declaration_index(old_session, &old_index)

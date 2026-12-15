@@ -115,8 +115,9 @@ foreach(line
     # What cannot be run says why.
     "rules::announce${changed}    contract check:      not run \\(takes a capability\\)\n    behavior:            not compared \\(takes a capability\\)\n"
     "rules::particular${changed}    contract check:      not run \\(no generated input satisfied its requires\\)\n    behavior:            not compared \\(no generated input satisfied its requires\\)\n"
-    # A changed signature is checked against its contract and not compared.
-    "    implementation:      also changed\n    contract check:      no ensures to check \\(ran on [0-9]+ generated inputs\\)\n    behavior:            not compared \\(its signature changed\\)\n"
+    # A changed signature is checked against its contract and not compared;
+    # the boundary values of Int64 make the new sum overflow.
+    "    implementation:      also changed\n    contract check:      no ensures to check \\(stopped on a defect on [0-9]+ of [0-9]+ generated inputs\\)\n      with:              amount = 9223372036854775807, extra = 1\n      result:            stopped: checked Int64 arithmetic overflow\n    behavior:            not compared \\(its signature changed\\)\n"
     # A rewrite that keeps its postcondition and its behavior.
     "rules::clamp${changed}    contract honored:    on [0-9]+ generated inputs\n    behavior:            same on [0-9]+ generated inputs\n"
     # A body that breaks its postcondition, and the unchanged caller it stops.
@@ -130,7 +131,7 @@ foreach(line
     # Added functions have nothing to be compared with and a contract to keep.
     "\nadded    function       behavior.rules::bonus  \\(public\\)\n    contract honored:    on [0-9]+ generated inputs\n"
     "\nadded    function       behavior.rules::penalty  \\(public\\)\n    contract broken:     on ${counted}      with:              hours = [0-9]+\n      result:            ${broken}\n"
-    "\n  honored:         3 functions honor their contracts on generated inputs, 3 break one, 1 breaks one as before, 6 state no ensures, 3 stop on a defect, 2 not checked\n  behavior:        9 functions differ \\(6 only where the contract is silent\\), 4 same on generated inputs, 3 not compared\n$")
+    "\n  honored:         3 functions honor their contracts on generated inputs, 3 break one, 1 breaks one as before, 5 state no ensures, 4 stop on a defect, 2 not checked\n  behavior:        9 functions differ \\(6 only where the contract is silent\\), 4 same on generated inputs, 3 not compared\n$")
     if(NOT behavior_output MATCHES "${line}")
         message(FATAL_ERROR "behavior report lacks: ${line}\n${behavior_output}")
     endif()
@@ -225,6 +226,33 @@ foreach(case one three option late_option)
         message(FATAL_ERROR "usage ${case} mismatch: ${${case}_result}\n${${case}_error}")
     endif()
 endforeach()
+
+# The input shown for a difference is shrunk to the smallest that still
+# differs in the same way: here the boundary the change moved.
+set(shrink_old "${FIXTURE_DIR}/shrink/old")
+set(shrink_new "${FIXTURE_DIR}/shrink/new")
+run_sol(shrink diff --no-source "${shrink_old}" "${shrink_new}")
+if(NOT shrink_result EQUAL 0
+    OR NOT shrink_output MATCHES "\n      with:              amount = 2500\n      was:               returned 250\n      now:               returned 251\n"
+    OR shrink_output MATCHES "seed")
+    message(FATAL_ERROR "shrink diff mismatch: ${shrink_result}\n${shrink_output}${shrink_error}")
+endif()
+# --seed draws other inputs and names the seed in the summary; the same seed
+# gives the same report.
+run_sol(seeded diff --no-source --seed 3 "${shrink_old}" "${shrink_new}")
+run_sol(seeded_again diff --seed 3 --no-source "${shrink_old}" "${shrink_new}")
+string(REPLACE "  seed:            3\n" "" seeded_rest "${seeded_output}")
+if(NOT seeded_result EQUAL 0
+    OR NOT seeded_output MATCHES "\n  behavior:        [^\n]*\n  seed:            3\n$"
+    OR NOT seeded_again_output STREQUAL seeded_output
+    OR seeded_rest STREQUAL shrink_output
+    OR NOT seeded_output MATCHES "\n      with:              amount = 2500\n")
+    message(FATAL_ERROR "seeded diff mismatch: ${seeded_result}\n${seeded_output}${seeded_error}")
+endif()
+run_sol(bad_seed diff --seed many "${shrink_old}" "${shrink_new}")
+if(NOT bad_seed_result EQUAL 2 OR NOT bad_seed_output STREQUAL "")
+    message(FATAL_ERROR "bad seed mismatch: ${bad_seed_result} ${bad_seed_error}")
+endif()
 
 # A changed recursion measure is reported, and counted in the summary.
 run_sol(measure diff --no-behavior "${FIXTURE_DIR}/measure/old" "${FIXTURE_DIR}/measure/new")
