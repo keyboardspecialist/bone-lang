@@ -1,0 +1,33 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "in_range",
+      "args": ["0"],
+      "status": 0,
+      "stderr": "",
+      "stdout": "-9223372036854775808\n"
+    },
+    {
+      "name": "shift_left_64",
+      "args": ["1"],
+      "status": 1,
+      "stdout": "-9223372036854775808\n",
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] bit_operations_contract/main.bone:10:31: requires contract was not satisfied\n"
+    },
+    {
+      "name": "shift_right_negative",
+      "args": ["2"],
+      "status": 1,
+      "stdout": "-9223372036854775808\n",
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] bit_operations_contract/main.bone:13:31: requires contract was not satisfied\n"
+    },
+    {
+      "name": "shift_right_logical_100",
+      "args": ["3"],
+      "status": 1,
+      "stdout": "-9223372036854775808\n",
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] bit_operations_contract/main.bone:16:31: requires contract was not satisfied\n"
+    }
+  ]
+}

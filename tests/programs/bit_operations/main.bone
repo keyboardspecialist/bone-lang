@@ -1,0 +1,137 @@
+module programs.bit_operations
+
+// The bit operations of the prelude act on the 64-bit two's complement
+// pattern and never overflow. shift_right fills with the sign bit (floor
+// division by 2^amount), shift_right_logical with zeros.
+
+function show(values: List<Int64>) -> Text effects { pure } {
+    var out = ""
+    for value in values {
+        out += to_text(value) + " "
+    }
+    return out + "\n"
+}
+
+/// Appends value as signed LEB128: seven bits per byte, low bits first.
+function put_signed(out: inout Bytes, value: Int64) -> () effects { pure } {
+    var rest = value
+    var more = true
+    var steps = 0
+    while more decreases { 10 - steps } {
+        let low = bit_and(rest, 0x7F)
+        rest = shift_right(rest, 7)
+        more = !((rest == 0 && bit_and(low, 0x40) == 0) || (rest == -1 && bit_and(low, 0x40) != 0))
+        out += [if more { bit_or(low, 0x80) } else { low }]
+        steps += 1
+    }
+}
+
+/// Appends value, read as 64 unsigned bits, as unsigned LEB128.
+function put_unsigned(out: inout Bytes, value: Int64) -> () effects { pure } {
+    var rest = value
+    var steps = 0
+    loop decreases { 10 - steps } {
+        let low = bit_and(rest, 0x7F)
+        rest = shift_right_logical(rest, 7)
+        steps += 1
+        if rest == 0 {
+            out += [low]
+            break
+        }
+        out += [bit_or(low, 0x80)]
+    }
+}
+
+record Read { value: Int64, next: Int64 }
+
+/// The signed value at offset and the offset after it.
+function read_signed(bytes: Bytes, offset: Int64) -> Read effects { pure } {
+    var value = 0
+    var shift = 0
+    var at = offset
+    while at < length(bytes) decreases { length(bytes) - at } {
+        let byte = bytes[at]
+        at += 1
+        value = bit_or(value, shift_left(bit_and(byte, 0x7F), shift))
+        shift += 7
+        if byte < 0x80 {
+            // Sign extension from the last byte's bit 6.
+            if shift < 64 && bit_and(byte, 0x40) != 0 {
+                value = bit_or(value, shift_left(-1, shift))
+            }
+            return Read { value = value, next = at }
+        }
+    }
+    return Read { value = value, next = at }
+}
+
+/// The unsigned value at offset and the offset after it.
+function read_unsigned(bytes: Bytes, offset: Int64) -> Read effects { pure } {
+    var value = 0
+    var shift = 0
+    var at = offset
+    while at < length(bytes) decreases { length(bytes) - at } {
+        let byte = bytes[at]
+        at += 1
+        value = bit_or(value, shift_left(bit_and(byte, 0x7F), shift))
+        shift += 7
+        if byte < 0x80 { return Read { value = value, next = at } }
+    }
+    return Read { value = value, next = at }
+}
+
+function hex(bytes: Bytes) -> Text effects { pure } {
+    var out = ""
+    for index in 0 .. length(bytes) {
+        if index > 0 { out += " " }
+        out += pad_start(to_text_base(bytes[index], 16), 2, "0")
+    }
+    return out + "\n"
+}
+
+@entry
+public function main(console: capability Console) -> () effects { console.write<console> } {
+    let least = -9223372036854775808
+    let most = 9223372036854775807
+    console.write(show([bit_and(12, 10), bit_or(12, 10), bit_xor(12, 10), bit_not(12)]))
+    console.write(show([bit_and(-1, 0xFF), bit_and(-256, 0xFF), bit_or(-8, 3), bit_xor(-1, least), bit_not(least), bit_not(-1)]))
+    console.write(show([shift_left(1, 0), shift_left(1, 63), shift_left(0x7F, 60), shift_left(-1, 63), shift_left(most, 1)]))
+    console.write(show([shift_right(-1, 63), shift_right(-1, 7), shift_right(-129, 7), shift_right(least, 63), shift_right(most, 62), shift_right(5, 0)]))
+    console.write(show([shift_right_logical(-1, 63), shift_right_logical(-1, 1), shift_right_logical(least, 63), shift_right_logical(-256, 56), shift_right_logical(5, 0)]))
+
+    // The Wasm specification's examples, and round trips.
+    var signed: Bytes = []
+    let values = [0, 1, -1, 63, -63, 64, -64, 624485, -123456, most, least]
+    for value in values {
+        put_signed(inout signed, value)
+    }
+    console.write(hex(signed))
+    var unsigned: Bytes = []
+    for value in values {
+        put_unsigned(inout unsigned, value)
+    }
+    console.write(hex(unsigned))
+    var offset = 0
+    var signed_back: List<Int64> = []
+    while offset < length(signed) decreases { length(signed) - offset } {
+        let read = read_signed(signed, offset)
+        signed_back += [read.value]
+        offset = read.next
+    }
+    offset = 0
+    var unsigned_back: List<Int64> = []
+    while offset < length(unsigned) decreases { length(unsigned) - offset } {
+        let read = read_unsigned(unsigned, offset)
+        unsigned_back += [read.value]
+        offset = read.next
+    }
+    console.write(show(signed_back))
+    console.write(if signed_back == values && unsigned_back == values { "round trips\n" } else { "differs\n" })
+
+    // UTF-16 surrogates: split U+1F600 and combine the pair again.
+    let code_point = 0x1F600
+    let high = bit_or(0xD800, shift_right(code_point - 0x10000, 10))
+    let low = bit_or(0xDC00, bit_and(code_point, 0x3FF))
+    let combined = 0x10000 + shift_left(bit_and(high, 0x3FF), 10) + bit_and(low, 0x3FF)
+    console.write(ascii_upper(to_text_base(high, 16) + " " + to_text_base(low, 16) + " " + to_text_base(combined, 16)) + "\n")
+}

@@ -421,18 +421,24 @@ Arguments are positional or named. Named arguments MUST be written in declaratio
 
 Operators, from loosest to tightest binding: `..`, which only separates the bounds of a range in a `for` loop or a quantifier, so `0 .. length(xs) - 1` needs no parentheses; `||`; `&&`; the comparisons `== != < <= > >=` and the variant test `is`, which do not chain (`is` beside another comparison, as in `a is p == b` or `a < b is true`, is `BONE-PARSE-001`; add parentheses); `+ -`; `* / %`; unary `!` and `-`; then the postfix forms: calls, field access `.name` and `.0`, indexing `[e]` and record update `with { … }` (@record-update), so `result == old(order) with { total = 0 }` compares `result` with the updated record. `&&` and `||` evaluate their right operand only when needed. Arithmetic is on `Int64` and is checked: overflow, division by zero and remainder by zero are runtime errors. Every result outside the range of `Int64`, whatever the operator (including `-` of the smallest `Int64` and the smallest `Int64` divided by or taken the remainder of by `-1`), stops with `BONE-RUNTIME-INTEGER-OVERFLOW` and the message `checked Int64 arithmetic overflow`; a zero divisor for `/` or `%` stops with `BONE-RUNTIME-DIVISION-BY-ZERO` and the message `integer division by zero`. `+` also joins two texts (@text) and two lists of one type (@lists). `<`, `<=`, `>` and `>=` apply to `Int64` and `Text`; `==` and `!=` apply to every type with structural equality (@equality).
 
-*Integers.* Besides the operators, the prelude has these functions on `Int64`.
+*Integers.* Besides the operators, the prelude has these functions on `Int64`. The bit operations act on the 64-bit two's complement pattern of their operands and never overflow; they are intrinsics, one machine operation each in both back ends.
 
 #spec-table(
   (1.3fr, 2.4fr),
   ([Function], [Result]),
   (
+    ([`bit_and`, `bit_or`, `bit_xor` \ `(a, b) -> Int64`], [The bits set in both, in either, in exactly one of `a` and `b`. `bit_and(x, 0xFF)` is the low byte of `x`, for every `x`.]),
+    ([`bit_not(value) -> Int64`], [Every bit inverted: `-value - 1`.]),
+    ([`shift_left(value, amount) -> Int64`], [The bits moved `amount` places toward the most significant, zeros entering; bits moved past the 64th are lost, so `shift_left(1, 63)` is the least `Int64`. Requires `0 <= amount <= 63`.]),
+    ([`shift_right(value, amount) -> Int64`], [The bits moved `amount` places toward the least significant, copies of the sign bit entering: the floor of `value / 2^amount`, so `shift_right(-1, 7)` is `-1`. Requires `0 <= amount <= 63`.]),
+    ([`shift_right_logical(value, amount) -> Int64`], [The same with zeros entering, so the result of a negative `value` is non-negative when `amount > 0`. Requires `0 <= amount <= 63`.]),
     ([`min`, `max` \ `(a, b) -> Int64`], [The smaller and the larger of `a` and `b`.]),
+    ([`abs(value) -> Int64`], [`value` without its sign. `abs` of the least `Int64` stops with `BONE-RUNTIME-INTEGER-OVERFLOW` at the call, as its negation does.]),
     ([`clamp(value, low, high) -> Int64`], [`value` limited to `low .. high` inclusive. Requires `low <= high`.]),
   ),
 )
 
-Decided by the owner on 2026-12-15.
+A shift amount outside `0 .. 64` is a precondition violation at the call, in every back end. Decided by the owner on 2026-12-15.
 
 == `for` loops <for>
 
@@ -1036,7 +1042,7 @@ Parameters, results and the fields of records and enums always have declared typ
   ([`Int64`, `Bool`, `Text` literals and equality, `()`, never], [Implemented]),
   ([Text `+`, `+=`, ordering, `length`, `to_text`, `to_int`], [Implemented]),
   ([Text byte offsets, slicing, searching, splitting, base conversion], [Implemented]),
-  ([`pad_start`, `ascii_upper`; the integer functions `min`, `max`, `clamp`], [Implemented]),
+  ([`pad_start`, `ascii_upper`; the integer functions `bit_and`, `bit_or`, `bit_xor`, `bit_not`, `shift_left`, `shift_right`, `shift_right_logical`, `min`, `max`, `abs`, `clamp`], [Implemented]),
   ([Text characters and code points; `Bytes`: literals, indexing, `length`, `get`, `+`, `+=`, `slice`, `find`, `to_bytes`, `to_text`, equality, ordering, program arguments], [Implemented]),
   ([Records, enums, tuples, structural equality], [Implemented]),
   ([Record update `with`], [Implemented]),
@@ -2476,6 +2482,52 @@ ensures { result > offset && is_boundary(text, result) }
     return next
 }
 
+/// The bits set in both a and b.
+@intrinsic("int.bit_and")
+public function bit_and(a: Int64, b: Int64) -> Int64
+effects { pure }
+
+/// The bits set in either of a and b.
+@intrinsic("int.bit_or")
+public function bit_or(a: Int64, b: Int64) -> Int64
+effects { pure }
+
+/// The bits set in exactly one of a and b.
+@intrinsic("int.bit_xor")
+public function bit_xor(a: Int64, b: Int64) -> Int64
+effects { pure }
+
+/// Every bit of value inverted: -value - 1.
+@intrinsic("int.bit_not")
+public function bit_not(value: Int64) -> Int64
+effects { pure }
+
+/// value's bits moved amount places up, zeros entering; bits past the 64th
+/// are lost.
+@intrinsic("int.shift_left")
+public function shift_left(value: Int64, amount: Int64) -> Int64
+effects { pure }
+requires { amount >= 0 && amount <= 63 }
+
+/// value's bits moved amount places down, copies of the sign bit entering:
+/// the floor of value / 2^amount.
+@intrinsic("int.shift_right")
+public function shift_right(value: Int64, amount: Int64) -> Int64
+effects { pure }
+requires { amount >= 0 && amount <= 63 }
+
+/// value's bits moved amount places down, zeros entering.
+@intrinsic("int.shift_right_logical")
+public function shift_right_logical(value: Int64, amount: Int64) -> Int64
+effects { pure }
+requires { amount >= 0 && amount <= 63 }
+
+/// value without its sign; the least Int64 overflows, as -value does.
+@intrinsic("int.abs")
+public function abs(value: Int64) -> Int64
+effects { pure }
+ensures { result >= 0 }
+
 /// The smaller of a and b.
 public function min(a: Int64, b: Int64) -> Int64
 effects { pure }
@@ -3634,7 +3686,7 @@ This document is version 0.1 of the specification of Bone. Earlier documents wer
 - In-place update of unshared lists, maps and texts, with amortized constant-time append (@runtime-representation).
 - Destructuring `let`, `let … else`, patterns in `for` and quantifier headers, alternatives `p | q`, and `Int64` range patterns (@destructuring, @for, @patterns).
 - Bare `return` in a function whose result type is `()` (@functions).
-- The integer functions `min`, `max` and `clamp` (@expressions), and the text functions `pad_start` and `ascii_upper` (@text).
+- The integer functions `bit_and`, `bit_or`, `bit_xor`, `bit_not`, `shift_left`, `shift_right`, `shift_right_logical`, `min`, `max`, `abs` and `clamp` (@expressions), and the text functions `pad_start` and `ascii_upper` (@text).
 
 == Changed
 

@@ -1000,6 +1000,37 @@ BoneWasmExpr bone_wasm_lower_intrinsic(BoneWasmFunction *function) {
             return call(e, BONE_WASM_RUNTIME_TEXT_LENGTH, parameters, 1, I64);
         case BONE_INTRINSIC_INT_TO_TEXT:
             return call(e, BONE_WASM_RUNTIME_INT_TO_TEXT, parameters, 1, I64);
+        case BONE_INTRINSIC_INT_ABS: {
+            /* The negation is checked and reports at the call, whose span
+               the caller left in the call-span global. */
+            e->call_span_used = true;
+            X span = BinaryenGlobalGet(e->module, BONE_WASM_GLOBAL_CALL_SPAN, I64);
+            X negate[3] = {
+                parameters[0],
+                BinaryenUnary(e->module, BinaryenWrapInt64(),
+                    op(e, BinaryenShrUInt64(), span, k(e, 32))),
+                BinaryenUnary(e->module, BinaryenWrapInt64(),
+                    BinaryenGlobalGet(e->module, BONE_WASM_GLOBAL_CALL_SPAN, I64)),
+            };
+            return BinaryenIf(e->module, lt_s(e, local(e, function->first_parameter), k(e, 0)),
+                call(e, BONE_WASM_RUNTIME_NEG, negate, 3, I64),
+                local(e, function->first_parameter));
+        }
+        case BONE_INTRINSIC_INT_BIT_AND:
+            return op(e, BinaryenAndInt64(), parameters[0], parameters[1]);
+        case BONE_INTRINSIC_INT_BIT_OR:
+            return op(e, BinaryenOrInt64(), parameters[0], parameters[1]);
+        case BONE_INTRINSIC_INT_BIT_XOR:
+            return op(e, BinaryenXorInt64(), parameters[0], parameters[1]);
+        case BONE_INTRINSIC_INT_BIT_NOT:
+            return op(e, BinaryenXorInt64(), parameters[0], k(e, -1));
+        /* The amount is 0 to 63 by the prelude's `requires`. */
+        case BONE_INTRINSIC_INT_SHIFT_LEFT:
+            return op(e, BinaryenShlInt64(), parameters[0], parameters[1]);
+        case BONE_INTRINSIC_INT_SHIFT_RIGHT:
+            return op(e, BinaryenShrSInt64(), parameters[0], parameters[1]);
+        case BONE_INTRINSIC_INT_SHIFT_RIGHT_LOGICAL:
+            return op(e, BinaryenShrUInt64(), parameters[0], parameters[1]);
         case BONE_INTRINSIC_TEXT_TO_INT:
             return call(e, BONE_WASM_RUNTIME_TEXT_TO_INT, parameters, 1, I64);
         case BONE_INTRINSIC_TEXT_BYTE_LENGTH:

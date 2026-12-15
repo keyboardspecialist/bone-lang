@@ -317,6 +317,52 @@ ensures { result > offset && is_boundary(text, result) }
     return next
 }
 
+/// The bits set in both a and b.
+@intrinsic("int.bit_and")
+public function bit_and(a: Int64, b: Int64) -> Int64
+effects { pure }
+
+/// The bits set in either of a and b.
+@intrinsic("int.bit_or")
+public function bit_or(a: Int64, b: Int64) -> Int64
+effects { pure }
+
+/// The bits set in exactly one of a and b.
+@intrinsic("int.bit_xor")
+public function bit_xor(a: Int64, b: Int64) -> Int64
+effects { pure }
+
+/// Every bit of value inverted: -value - 1.
+@intrinsic("int.bit_not")
+public function bit_not(value: Int64) -> Int64
+effects { pure }
+
+/// value's bits moved amount places up, zeros entering; bits past the 64th
+/// are lost.
+@intrinsic("int.shift_left")
+public function shift_left(value: Int64, amount: Int64) -> Int64
+effects { pure }
+requires { amount >= 0 && amount <= 63 }
+
+/// value's bits moved amount places down, copies of the sign bit entering:
+/// the floor of value / 2^amount.
+@intrinsic("int.shift_right")
+public function shift_right(value: Int64, amount: Int64) -> Int64
+effects { pure }
+requires { amount >= 0 && amount <= 63 }
+
+/// value's bits moved amount places down, zeros entering.
+@intrinsic("int.shift_right_logical")
+public function shift_right_logical(value: Int64, amount: Int64) -> Int64
+effects { pure }
+requires { amount >= 0 && amount <= 63 }
+
+/// value without its sign; the least Int64 overflows, as -value does.
+@intrinsic("int.abs")
+public function abs(value: Int64) -> Int64
+effects { pure }
+ensures { result >= 0 }
+
 /// The smaller of a and b.
 public function min(a: Int64, b: Int64) -> Int64
 effects { pure }
