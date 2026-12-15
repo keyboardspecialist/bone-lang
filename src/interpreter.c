@@ -2616,6 +2616,37 @@ static Flow invoke(Interpreter *interpreter, BoneIrCallableId callable_id,
 /* Every Int64 result outside the type's range, whatever the operator. */
 static const char overflow_message[] = "checked Int64 arithmetic overflow";
 
+static const char *comparison_text(BoneTokenKind operator_kind) {
+    switch (operator_kind) {
+        case BONE_TOKEN_EQUAL_EQUAL: return "==";
+        case BONE_TOKEN_BANG_EQUAL: return "!=";
+        case BONE_TOKEN_LESS: return "<";
+        case BONE_TOKEN_LESS_EQUAL: return "<=";
+        case BONE_TOKEN_GREATER: return ">";
+        case BONE_TOKEN_GREATER_EQUAL: return ">=";
+        default: return NULL;
+    }
+}
+
+/* A comparison that is a conjunct of a test being explained and is the first
+   to be false: keeps its operands, written as diagnostics write values. */
+static void explain_comparison(Interpreter *interpreter, const BoneIrExpression *expression,
+    const BoneInterpreterValue *left, const BoneInterpreterValue *right,
+    const BoneInterpreterValue *output) {
+    const BoneIr *ir = interpreter->request->ir;
+    BoneInterpreterExplanation *explain = interpreter->request->explain;
+    const char *text = comparison_text(expression->as.binary.operator_kind);
+    if (!interpreter->conjuncts[expression - ir->expressions] || text == NULL
+        || explain->conjunct != BONE_IR_NONE || output->kind != BONE_INTERPRETER_VALUE_BOOL
+        || output->as.boolean) return;
+    size_t length = 0;
+    free(explain->left);
+    free(explain->right);
+    explain->operator_text = text;
+    explain->left = bone_interpreter_value_render(ir, left, &length);
+    explain->right = bone_interpreter_value_render(ir, right, &length);
+}
+
 static Flow evaluate_binary(Interpreter *interpreter,
     const BoneIrExpression *expression) {
     Flow left = evaluate(interpreter, expression->as.binary.left);
@@ -2718,6 +2749,9 @@ static Flow evaluate_binary(Interpreter *interpreter,
             && operator_kind == BONE_TOKEN_PLUS) {
             output.value.kind = BONE_INTERPRETER_VALUE_BYTES;
         }
+    }
+    if (valid && interpreter->conjuncts != NULL) {
+        explain_comparison(interpreter, expression, &left.value, &right.value, &output.value);
     }
     bone_interpreter_value_free(&left.value);
     bone_interpreter_value_free(&right.value);
@@ -3560,7 +3594,7 @@ static Flow evaluate_block(Interpreter *interpreter,
     return last;
 }
 
-static Flow evaluate(Interpreter *interpreter, BoneIrExpressionId expression_id) {
+static Flow evaluate_expression(Interpreter *interpreter, BoneIrExpressionId expression_id) {
     const BoneIr *ir = interpreter->request->ir;
     const BoneIrExpression *expression = &ir->expressions[expression_id];
     if (!consume(interpreter, &interpreter->result->used.steps,
@@ -4131,6 +4165,88 @@ static BoneInterpreterLimits default_limits(void) {
 static bool interpret_run(Interpreter *interpreter, const BoneInterpreterRequest *request,
     BoneInterpreterResult *result, bool entry_point);
 
+static Flow evaluate(Interpreter *interpreter, BoneIrExpressionId expression_id) {
+    Flow flow = evaluate_expression(interpreter, expression_id);
+    if (interpreter->conjuncts != NULL && interpreter->conjuncts[expression_id]
+        && flow.kind == FLOW_VALUE && flow.value.kind == BONE_INTERPRETER_VALUE_BOOL
+        && !flow.value.as.boolean
+        && interpreter->request->explain->conjunct == BONE_IR_NONE) {
+        interpreter->request->explain->conjunct = expression_id;
+    }
+    return flow;
+}
+
+void bone_interpreter_explanation_free(BoneInterpreterExplanation *explanation) {
+    if (explanation == NULL) return;
+    free(explanation->source);
+    free(explanation->left);
+    free(explanation->right);
+    memset(explanation, 0, sizeof(*explanation));
+    explanation->conjunct = BONE_IR_NONE;
+}
+
+/* Marks the conjuncts of the final expression `id` (see
+   BoneInterpreterExplanation), and the blocks, `&&` and tests that hold them:
+   those are false only after a conjunct in them is. */
+static void mark_conjuncts(const BoneIr *ir, BoneIrExpressionId id, bool *marks,
+    size_t depth) {
+    while (id != BONE_IR_NONE && id < ir->expression_count && depth < 4096) {
+        marks[id] = true;
+        const BoneIrExpression *expression = &ir->expressions[id];
+        if (expression->kind == BONE_IR_EXPR_BLOCK) {
+            BoneIrSlice statements = expression->as.block.statements;
+            if (statements.count == 0) return;
+            const BoneIrStatement *last = &ir->statements[
+                ir->statement_ids[statements.offset + statements.count - 1]];
+            if (last->kind != BONE_IR_STATEMENT_EXPRESSION) return;
+            id = last->expression;
+        } else if (expression->kind == BONE_IR_EXPR_BINARY
+            && expression->as.binary.operator_kind == BONE_TOKEN_AMP_AMP) {
+            mark_conjuncts(ir, expression->as.binary.left, marks, depth + 1);
+            id = expression->as.binary.right;
+        } else if (expression->kind == BONE_IR_EXPR_MATCH && expression->as.match_expr.test
+            && expression->as.match_expr.arms.count != 0) {
+            id = ir->arms[ir->arm_ids[expression->as.match_expr.arms.offset]].body;
+        } else {
+            return;
+        }
+        ++depth;
+    }
+}
+
+/* Writes where the false conjunct is, and its source on one line. */
+static void explain_locate(const BoneIr *ir, BoneInterpreterExplanation *explain) {
+    if (explain->conjunct == BONE_IR_NONE) return;
+    const BoneIrExpression *conjunct = &ir->expressions[explain->conjunct];
+    BoneSpan span = conjunct->span;
+    if (conjunct->kind == BONE_IR_EXPR_MATCH && conjunct->as.match_expr.test
+        && conjunct->as.match_expr.arms.count != 0) {
+        /* A binding test's span takes in the conjuncts after it. */
+        const BoneIrArm *arm = &ir->arms[ir->arm_ids[conjunct->as.match_expr.arms.offset]];
+        if (arm->pattern != BONE_IR_NONE) span.end = ir->patterns[arm->pattern].span.end;
+    }
+    bone_interpreter_diagnostic_locate(ir, span, &explain->location);
+    if (ir->source_bytes == NULL || span.end > ir->source_length || span.end < span.start) return;
+    char *source = malloc(span.end - span.start + 1);
+    if (source == NULL) return;
+    size_t length = 0;
+    for (size_t index = span.start; index < span.end; ++index) {
+        char byte = ir->source_bytes[index];
+        if (byte == '\n' || byte == '\r') {
+            while (length != 0 && (source[length - 1] == ' ' || source[length - 1] == '\t')) {
+                --length;
+            }
+            while (index + 1 < span.end && (ir->source_bytes[index + 1] == ' '
+                || ir->source_bytes[index + 1] == '\t' || ir->source_bytes[index + 1] == '\n'
+                || ir->source_bytes[index + 1] == '\r')) ++index;
+            byte = ' ';
+        }
+        source[length++] = byte;
+    }
+    source[length] = '\0';
+    explain->source = source;
+}
+
 static bool interpret(const BoneInterpreterRequest *request, BoneInterpreterResult *result,
     bool entry_point) {
     if (result == NULL) return false;
@@ -4149,7 +4265,14 @@ static bool interpret(const BoneInterpreterRequest *request, BoneInterpreterResu
     Interpreter interpreter = {
         .request = &normalized, .result = result, .stack_base = stack_position(),
     };
+    BoneInterpreterExplanation *explain = request->test_entry ? request->explain : NULL;
+    if (explain != NULL) {
+        memset(explain, 0, sizeof(*explain));
+        explain->conjunct = BONE_IR_NONE;
+    }
     bool done = interpret_run(&interpreter, request, result, entry_point);
+    if (explain != NULL) explain_locate(request->ir, explain);
+    free(interpreter.conjuncts);
     frame_storage_release_spare(&interpreter);
     return done;
 }
@@ -4238,6 +4361,13 @@ static bool interpret_run(Interpreter *interpreter, const BoneInterpreterRequest
             && !entry_arguments_hold(interpreter, callable, arguments))) {
         free_values(arguments, entry->parameters.count);
         return false;
+    }
+    if (request->test_entry && request->explain != NULL) {
+        interpreter->conjuncts = calloc(request->ir->expression_count, sizeof(bool));
+        if (interpreter->conjuncts != NULL) {
+            mark_conjuncts(request->ir, request->ir->callables[callable].body,
+                interpreter->conjuncts, 0);
+        }
     }
     Flow flow = invoke(interpreter, callable, NULL, arguments,
         request->argument_count, request->type_arguments, request->type_argument_count,

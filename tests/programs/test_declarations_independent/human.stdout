@@ -4,7 +4,9 @@ FAIL "allocation then overflow" (test_declarations_independent/main.bone): runti
 PASS "allocation after overflow" (test_declarations_independent/main.bone)
 FAIL "precondition violated" (test_declarations_independent/main.bone): runtime at test_declarations_independent/main.bone:25:12: requires contract was not satisfied
 PASS "records after precondition" (test_declarations_independent/main.bone)
-FAIL "evaluates to false" (test_declarations_independent/main.bone): evaluated to false
+FAIL "evaluates to false" (test_declarations_independent/main.bone): 46:27 is false: churn(10) == 46
+  left:  45
+  right: 46
 FAIL "panic" (test_declarations_independent/main.bone): runtime at test_declarations_independent/main.bone:31:5: deliberate stop
 PASS "after panic" (test_declarations_independent/main.bone)
 9 tests, 4 passed, 5 failed

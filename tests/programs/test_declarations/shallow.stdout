@@ -1,5 +1,7 @@
 PASS "passes" (test_declarations/main.bone)
-FAIL "evaluates to false" (test_declarations/main.bone): evaluated to false
+FAIL "evaluates to false" (test_declarations/main.bone): 34:27 is false: norm(Point { x = 1, y = 1 }) == 3
+  left:  2
+  right: 3
 PASS "block body" (test_declarations/main.bone)
 FAIL "runtime overflow" (test_declarations/main.bone): runtime at test_declarations/main.bone:13:12: checked Int64 arithmetic overflow
 FAIL "division by zero" (test_declarations/main.bone): runtime at test_declarations/main.bone:43:25: integer division by zero

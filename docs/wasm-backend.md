@@ -985,6 +985,10 @@ under both modes.
   is compiled and instantiated once, and each test is called in turn on that
   instance with the output `bone test` would print. Tests stay independent
   because every exported call resets the module's state.
+  When a test is false, the interpreter evaluates it again to name the false
+  conjunct and the operands of a false comparison, so the module needs no
+  value printer; if the interpreter does not find it false, the report says
+  so.
 
 `-O` optimizes the module (see Optimization). With `bone run` or `bone test` it
 requires `--wasm`; elsewhere it is an unknown option.

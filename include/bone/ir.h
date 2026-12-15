@@ -402,7 +402,10 @@ typedef struct {
             BoneIrExpressionId else_branch;
             BoneIrSlice cleanup;
         } if_expr;
-        struct { BoneIrExpressionId scrutinee; BoneIrSlice arms; } match_expr;
+        /* `test` marks `value is pattern`: the first arm is the pattern,
+           with the value `true` and, for a binding test, the conjuncts after
+           it (`true && …`); the second arm is `_ => false`. */
+        struct { BoneIrExpressionId scrutinee; BoneIrSlice arms; bool test; } match_expr;
         struct { BoneIrSlice statements; BoneIrSlice cleanup; } block;
         /* `try call [recover { arms }]`. `success` is the arm among `arms`
            that takes the result of a call that returned, or BONE_IR_NONE:

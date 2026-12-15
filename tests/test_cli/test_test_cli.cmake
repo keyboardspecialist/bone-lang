@@ -37,7 +37,7 @@ if(NOT pass_output MATCHES "PASS \"truth\"" OR NOT pass_output MATCHES "2 tests,
 endif()
 
 run_test(false 1 "${FIXTURE_DIR}/false.bone" human)
-if(NOT false_output MATCHES "evaluated to false")
+if(NOT false_output MATCHES "FAIL \"false result\" \\([^)]*false.bone\\): 3:21 is false: false\n")
     message(FATAL_ERROR "false output mismatch: ${false_output}")
 endif()
 

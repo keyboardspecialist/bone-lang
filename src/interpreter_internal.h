@@ -70,6 +70,9 @@ typedef struct {
     int64_t measure;
     /* Arrays of frames that have ended, for the frames to come. */
     FrameStorage *spare;
+    /* When the request asks why a test is false: which expressions are the
+       conjuncts of its final expression (see BoneInterpreterExplanation). */
+    bool *conjuncts;
 } Interpreter;
 
 /*

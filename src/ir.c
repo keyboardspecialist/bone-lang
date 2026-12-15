@@ -2172,6 +2172,7 @@ static bool bone_ir_lower_expressions(BoneIrLowerer *lowerer) {
             case BONE_EXPR_MATCH: {
                 output->kind = BONE_IR_EXPR_MATCH;
                 output->as.match_expr.scrutinee = source->as.match_expr.scrutinee;
+                output->as.match_expr.test = source->as.match_expr.is_test;
                 output->as.match_expr.arms.offset = lowerer->ir->arm_id_count;
                 BoneMatchArmId arm = source->as.match_expr.first_arm;
                 while (arm != BONE_AST_NONE) {

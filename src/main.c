@@ -1445,8 +1445,23 @@ static int bone_test_path(const char *path, bool json, const BoneRunLimits *limi
         bool truth = executed && result.value.kind == BONE_INTERPRETER_VALUE_BOOL
             && result.value.as.boolean;
         const char *status = truth ? "passed" : executed ? "false" : "runtime_error";
+        /* Why a false test is false: the interpreter evaluates it again,
+           which gives the same result since a test receives no capabilities. */
+        BoneInterpreterExplanation explanation = {.conjunct = BONE_IR_NONE};
+        bool again_false = false;
+        if (executed && !truth) {
+            BoneInterpreterRequest again = request;
+            again.explain = &explanation;
+            BoneInterpreterResult second;
+            again_false = bone_validated_ir_interpret(validated, &again, &second)
+                && second.value.kind == BONE_INTERPRETER_VALUE_BOOL
+                && !second.value.as.boolean;
+            bone_interpreter_result_free(&second);
+        }
+        bool explained = again_false && explanation.conjunct != BONE_IR_NONE;
         const char *source_path = bone_validated_ir_path_at(validated, test.span);
         if (source_path == NULL || test.name == NULL) {
+            bone_interpreter_explanation_free(&explanation);
             bone_interpreter_result_free(&result);
             bone_wasm_cli_program_free(wasm_program);
             bone_validated_ir_free(validated);
@@ -1458,6 +1473,25 @@ static int bone_test_path(const char *path, bool json, const BoneRunLimits *limi
             fputs("{\"path\":", stdout); bone_print_json_string(stdout, source_path);
             fputs(",\"label\":", stdout); bone_print_json_string(stdout, test.name);
             fputs(",\"status\":", stdout); bone_print_json_string(stdout, status);
+            if (executed && !truth) {
+                fputs(",\"conjunct\":", stdout);
+                if (explained) {
+                    fprintf(stdout, "{\"offset\":%zu,\"line\":%zu,\"column\":%zu",
+                        explanation.location.file_offset, explanation.location.line,
+                        explanation.location.column);
+                    if (explanation.operator_text != NULL) {
+                        fputs(",\"operator\":", stdout);
+                        bone_print_json_string(stdout, explanation.operator_text);
+                        fputs(",\"left\":", stdout);
+                        bone_print_json_string(stdout, explanation.left == NULL
+                            ? "" : explanation.left);
+                        fputs(",\"right\":", stdout);
+                        bone_print_json_string(stdout, explanation.right == NULL
+                            ? "" : explanation.right);
+                    }
+                    fputc('}', stdout);
+                } else fputs("null", stdout);
+            }
             if (executed) fputs(",\"diagnostic\":null}", stdout);
             else {
                 fprintf(stdout, ",\"diagnostic\":{\"code\":%d,\"message\":",
@@ -1471,7 +1505,19 @@ static int bone_test_path(const char *path, bool json, const BoneRunLimits *limi
             fputs(truth ? "PASS " : "FAIL ", stdout);
             bone_print_json_string(stdout, test.name);
             printf(" (%s)", source_path);
-            if (executed && !truth) fputs(": evaluated to false", stdout);
+            if (explained) {
+                printf(": %zu:%zu is false: %s", explanation.location.line,
+                    explanation.location.column,
+                    explanation.source == NULL ? "" : explanation.source);
+                if (explanation.operator_text != NULL) {
+                    printf("\n  left:  %s\n  right: %s",
+                        explanation.left == NULL ? "?" : explanation.left,
+                        explanation.right == NULL ? "?" : explanation.right);
+                }
+            } else if (executed && !truth && !again_false) {
+                fputs(": evaluated to false, but not when evaluated again in the interpreter",
+                    stdout);
+            } else if (executed && !truth) fputs(": evaluated to false", stdout);
             else if (!executed) printf(": runtime at %s:%zu:%zu: %s",
                 result.diagnostic.file, result.diagnostic.line,
                 result.diagnostic.column, result.diagnostic.message);
@@ -1479,6 +1525,7 @@ static int bone_test_path(const char *path, bool json, const BoneRunLimits *limi
         }
         ++total;
         if (truth) ++passed;
+        bone_interpreter_explanation_free(&explanation);
         bone_interpreter_result_free(&result);
     }
     size_t failed = total - passed;

@@ -2107,7 +2107,15 @@ Together with the rules for loops and `for` (@for), a function without `diverge`
 
 == Tests <tests>
 
-`test "label" expression` declares a test; the expression, often a block, has type `Bool`. Tests are private, take no parameters, and have their effects inferred. `bone test` runs every test in a package: `true` passes; `false`, a runtime error, a violated contract or an unhandled failure fails. A test has no row to declare errors in, so it may `fail` with, and let propagate, any error type. Tests receive no capabilities.
+`test "label" expression` declares a test; the expression, often a block, has type `Bool`. Tests are private, take no parameters, and have their effects inferred. `bone test` runs every test in a package: `true` passes; `false`, a runtime error, a violated contract or an unhandled failure fails. When a test is false, `bone test` says which part: it evaluates the test again in the interpreter, which gives the same result since a test receives no capabilities, and reports the first false conjunct (@patterns) of the test's final expression --- the expression itself, or a block's last expression, taken again when that is a block --- with its location. When that conjunct is a comparison (`==`, `!=`, `<`, `<=`, `>`, `>=`), the report also gives the values of both operands, written as in diagnostics (@entry). If the second evaluation is not false, as when a WebAssembly run met a limit the interpreter does not, the report says so instead. The report never changes a result. A test has no row to declare errors in, so it may `fail` with, and let propagate, any error type. Tests receive no capabilities.
+
+```text
+FAIL "formats" (examples/json/tests.bone): 157:9 is false: format(value) == expected
+  left:  "[\n  1\n]\n"
+  right: "[1]\n"
+```
+
+Test reports decided by the owner on 2026-12-15.
 
 == Evidence status <evidence-status>
 
@@ -2143,6 +2151,7 @@ _held_ means that no input tried broke a contract or stopped the function; when 
   ([`invariant`, `decreases`, checked at run time in both back ends], [Implemented]),
   ([Measures for recursion, checked at run time in both back ends], [Implemented]),
   ([`test` declarations, `bone test`], [Implemented]),
+  ([`bone test` names the first false conjunct of a false test, with the operands of a comparison], [Implemented]),
   ([Quantifiers `all`, `any`, `count`, `sum` in contracts and code], [Implemented]),
   ([Evidence per function (`bone contracts --evidence`), contract-driven testing on generated inputs], [Implemented]),
   ([Reports of contracts that say nothing and of public functions with no postcondition (`bone contracts --stats`)], [Implemented]),
@@ -3493,6 +3502,7 @@ These are neither designed nor planned for now. Each line says what the item is 
     ([Language server], [Editor support. Waits on the language settling.]),
     ([Time and randomness], [Clock and entropy capabilities in the host profile. A program can declare a `Clock` interface and implement it in Bone (@interfaces); waits on a program that needs the host's clock or entropy.]),
     ([Networking], [Network capabilities. Waits on structured concurrency.]),
+    ([List patterns], [`[]`, `[x]`, `[first, ..rest]` in `match`. Indexing, `get` and `let … else` cover fixed positions, and a `..rest` binding would copy the rest of the list at every match; waits on a program that is clearly shorter with them and a list view that does not copy.]),
   ),
 )
 
@@ -3738,6 +3748,7 @@ This document is version 0.1 of the specification of Bone. Earlier documents wer
 - Binding tests `e is some(x)` in conditions, `&&` chains and guards (@patterns).
 - Bare `return` in a function whose result type is `()` (@functions).
 - The integer functions `bit_and`, `bit_or`, `bit_xor`, `bit_not`, `shift_left`, `shift_right`, `shift_right_logical`, `min`, `max`, `abs` and `clamp` (@expressions), and the text functions `pad_start` and `ascii_upper` (@text).
+- `bone test` names the false part of a false test, with the operands of a comparison (@tests).
 
 == Changed
 
@@ -3901,7 +3912,7 @@ Lambdas (@lambdas) have these codes:
 
 A mistake is reported once: a function whose body misuses failure is not also reported at its callers. `BONE-FAIL-001`, `-002`, `-003` and `-008` are decided when every function's errors are known, so they follow a file's other type errors, in source order among themselves.
 
-`bone run` with JSON output prints one `bone.run-result` object, version 2 (outcome, exit status, the program's standard output and standard error in base64 as `console` and `error_console`, diagnostic); `bone test` prints one `bone.test-results` object (each test's label, status and diagnostic, and totals). Load and usage failures use `bone.cli-error`.
+`bone run` with JSON output prints one `bone.run-result` object, version 2 (outcome, exit status, the program's standard output and standard error in base64 as `console` and `error_console`, diagnostic); `bone test` prints one `bone.test-results` object, version 1 (each test's label, status and diagnostic, and totals; a `false` test also has `"conjunct"`: the `offset`, `line` and `column` of its first false conjunct and, for a comparison, the `operator` and the rendered `left` and `right` operands, or `null` when the second evaluation finds none false). Load and usage failures use `bone.cli-error`.
 
 == Exit status
 
