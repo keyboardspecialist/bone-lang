@@ -1,0 +1,21 @@
+changed public enum billing.commands::Command
+  variant added: add_tier(minimum: Int64, rate: Int64)
+  variant added: set_cap(rate: Int64)
+changed public function billing.commands::execute (body)
+changed public function billing.commands::parse_commands (body)
+changed public type billing.pricing::DiscountPolicy (documentation)
+  predicate was: all i in 0 .. length(self.tiers) { self.tiers[i].rate.value <= self.cap.value && (i == 0 || self.tiers[i].min_subtotal.value > self.tiers[i - 1].min_subtotal.value && self.tiers[i].rate.value >= self.tiers[i - 1].rate.value) }
+  predicate now: all i in 1 .. length(self.tiers) { self.tiers[i].min_subtotal.value > self.tiers[i - 1].min_subtotal.value && self.tiers[i].rate.value >= self.tiers[i - 1].rate.value }
+changed public function billing.pricing::order_discount (body, documentation)
+added public function billing.pricing::tier_fits
+changed public function billing.pricing::volume_rate (documentation)
+  ensures added: result.value == 0 || any tier in policy.value.tiers { tier.rate == result && tier.min_subtotal.value <= subtotal.value }
+  ensures removed: result.value <= policy.value.cap.value
+  contract: changed (unknown)
+added public function billing.pricing::with_cap
+added public function billing.pricing::with_tier
+
+summary
+  public API: 3 added, 0 removed, 2 changed in signature or shape
+  contracts: 0 compatible, 0 may break callers, 1 unknown
+  behavior: unknown (not analyzed)

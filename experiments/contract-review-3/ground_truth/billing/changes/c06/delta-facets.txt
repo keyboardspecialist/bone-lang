@@ -1,0 +1,17 @@
+changed public enum billing.commands::Command
+  variant added: quote(customer: Text, day: Int64, lines: List<(Text, Int64)>, promos: List<Text>)
+changed public function billing.commands::execute (body)
+changed function billing.commands::invoice_command (body)
+changed public function billing.commands::parse_commands (body)
+added function billing.commands::prepare_order
+added function billing.commands::quote_command
+changed public function billing.invoices::build_invoice (body)
+  fails added: credit(_)
+  failure: fails more (may break callers)
+added function billing.invoices::check_buyer
+added function billing.invoices::price_order
+
+summary
+  public API: 0 added, 0 removed, 1 changed in signature or shape
+  failure: 0 compatible, 1 may break callers, 0 unknown
+  behavior: unknown (not analyzed)

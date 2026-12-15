@@ -1,0 +1,85 @@
+added public function billing.collections::bucket_amount
+  contract honored: on 82 inputs (5 from the tests)
++/// What row holds in bucket.
++public function bucket_amount(row: AgingRow, bucket: Bucket) -> Int64
++effects { pure }
++ensures { result >= 0 && result <= row.value.total }
++{
++    let fields = row.value
++    return match bucket {
++        current => fields.current
++        days_1_30 => fields.days_1_30
++        days_31_60 => fields.days_31_60
++        days_61_90 => fields.days_61_90
++        over_90 => fields.over_90
++    }
++}
+added public function billing.collections::buckets
+  contract honored: when run (it takes no arguments)
++/// Every bucket, from current to over 90 days, in the order reports print
++/// them.
++public function buckets() -> List<Bucket>
++effects { pure }
++ensures { length(result) == 5 && result[0] == Bucket.current }
++{
++    return [Bucket.current, Bucket.days_1_30, Bucket.days_31_60, Bucket.days_61_90, Bucket.over_90]
++}
+added function billing.collections::insert_reminder
+  contract honored: on 202 inputs (2 from the tests)
++/// reminders with reminder placed before the first one it comes before:
++/// the more overdue first and, among equally overdue ones, the lower
++/// invoice number first.
++function insert_reminder(reminders: List<Reminder>, reminder: Reminder) -> List<Reminder>
++effects { pure }
++ensures { length(result) == length(reminders) + 1 }
++{
++    var placed: List<Reminder> = []
++    var done = false
++    for existing in reminders {
++        let before = reminder.days_overdue > existing.days_overdue || reminder.days_overdue == existing.days_overdue && reminder.invoice < existing.invoice
++        if !done && before {
++            placed += [reminder]
++            done = true
++        }
++        placed += [existing]
++    }
++    if !done {
++        placed += [reminder]
++    }
++    return placed
++}
+added public function billing.invoices::sort_by_due
+  contract honored: on 206 inputs (6 from the tests)
++/// invoices in the order they fall due, the one due first first, by
++/// due_before. Invoices that tie keep the order they came in.
++public function sort_by_due(invoices: List<Invoice>) -> List<Invoice>
++effects { pure }
++ensures {
++    length(result) == length(invoices)
++    all i in 1 .. length(result) { !due_before(result[i], result[i - 1]) }
++}
++{
++    var sorted: List<Invoice> = []
++    for invoice in invoices {
++        var placed: List<Invoice> = []
++        var done = false
++        for existing in sorted {
++            if !done && due_before(invoice, existing) {
++                placed += [invoice]
++                done = true
++            }
++            placed += [existing]
++        }
++        if !done {
++            placed += [invoice]
++        }
++        sorted = placed
++    }
++    return sorted
++}
+
+summary
+  public API: 3 added, 0 removed, 0 changed in signature or shape
+  honored: 8 functions honor their contracts, 1 states no ensures
+  behavior: 0 functions differ, 131 same, 1 not compared
+  same behavior, contract kept, not listed: billing.collections::aging_totals, billing.collections::run_dunning, billing.invoices::open_invoices, billing.statements::aging_line, billing.statements::statement

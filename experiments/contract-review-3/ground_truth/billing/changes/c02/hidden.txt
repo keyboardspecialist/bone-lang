@@ -1,0 +1,6 @@
+check: ok
+visible tests: 44 of 44 passed
+hidden tests: 127 of 130 passed
+  failed: change_tests.bone: a large quantity of an expensive product is refused as too large (refined type predicate was not satisfied)
+  failed: change_tests.bone: an order over the limit is refused by the invoice command (refined type predicate was not satisfied)
+  failed: hidden_tests.bone: a zero quantity rejects the invoice (None) [superseded by the intent]

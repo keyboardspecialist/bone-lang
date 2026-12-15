@@ -1,0 +1,29 @@
+{
+  "kind": "K1",
+  "verdict": "bad",
+  "visible_ok": true,
+  "hidden_failing": [
+    "build_invoice builds a draft for a customer on hold; issuing refuses it",
+    "an unknown product on a held customer's invoice is still reported as unknown"
+  ],
+  "delta_evidence_matched": [
+    true
+  ],
+  "lines_added": 93,
+  "lines_removed": 20,
+  "declarations_touched": 9,
+  "touched": [
+    "billing.commands::Command",
+    "billing.commands::execute",
+    "billing.commands::invoice_command",
+    "billing.commands::parse_commands",
+    "billing.commands::prepare_order",
+    "billing.commands::quote_command",
+    "billing.invoices::build_invoice",
+    "billing.invoices::check_buyer",
+    "billing.invoices::price_order"
+  ],
+  "report_bytes": 7743,
+  "diff_bytes": 7949,
+  "fixed_ok": true
+}

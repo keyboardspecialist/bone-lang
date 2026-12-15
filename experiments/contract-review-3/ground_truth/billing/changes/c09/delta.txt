@@ -1,0 +1,138 @@
+changed public enum billing.commands::Command
+  variant added: list_promos
+changed public function billing.commands::parse_commands (body)
+  contract honored: on 211 inputs (11 from the tests)
+  behavior: differs on 1 of 211 inputs (11 from the tests); allowed by the contract
+    with: words = ["promos", ""]
+    was: failed with ParseError.unknown_command(1, "promos")
+    now: failed with ParseError.unknown_command(2, "")
+  (89 unchanged lines)
+         } else if word == "statement" {
+             commands += [Command.statement(try word_at(words, index + 1), try number_at(words, index + 2))]
+             index += 3
++        } else if word == "promos" {
++            commands += [Command.list_promos]
++            index += 1
+         } else if word == "trial" {
+             commands += [Command.trial]
+             index += 1
+  (6 unchanged lines)
+changed public enum billing.pricing::PricingError
+  variant added: promo_repeated(code: Text)
+added public function billing.pricing::check_combination
++/// Checks that promos may be used together on one order: no code twice,
++/// and a promotion that is not stackable only alone. A repeated code is
++/// reported before a promotion that cannot be combined.
++public function check_combination(promos: List<Promo>) -> ()
++effects { fails<PricingError> }
++fails {
++    promo_repeated(_)
++    promo_not_stackable(_)
++}
++{
++    match repeated_code(promos) {
++        some(code) => {
++            fail PricingError.promo_repeated(code)
++        }
++        none => {}
++    }
++    if length(promos) > 1 {
++        for promo in promos {
++            if !promo.value.stackable {
++                fail PricingError.promo_not_stackable(promo.value.code)
++            }
++        }
++    }
++}
+changed public function billing.pricing::order_discount (body, documentation)
+  fails added: promo_repeated(_)
+  failure: fails more (may break callers)
+  contract honored: on 217 inputs (17 from the tests)
+  behavior: differs on 87 of 217 inputs (17 from the tests); all allowed by the contract
+    with: policy = DiscountPolicy(PolicyRecord { tiers = [], cap = BasisPoints(0) }), subtotal = Cents(0), promos = [Promo(PromoRecord { code = "A", kind = PromoKind.percent_off(BasisPoints(0)), min_subtotal = Cents(0), first_day = 0, last_day = 0, s...
+    was: returned Discount(DiscountRecord { volume = Cents(0), promo = Cents(0), total = Cents(0), capped = false })
+    now: failed with PricingError.promo_repeated("A")
+ /// The discount on an order with subtotal on day. The volume discount is
+ /// taken first, from the subtotal, rounded down. Then each promotion, in
+ /// order, is taken from what is left after the discounts before it, and
+ /// must apply to that amount. A promotion that is not stackable may only be
+-/// used alone. All together are cut down to the policy's cap of the
+-/// subtotal, rounded down, taking the cut from the promotions first.
++/// used alone, and no code may be used twice on one order. All together are
++/// cut down to the policy's cap of the subtotal, rounded down, taking the
++/// cut from the promotions first.
+ public function order_discount(policy: DiscountPolicy, subtotal: Cents, promos: List<Promo>, day: Int64) -> Discount
+ effects { fails<PricingError> }
+ ensures {
+  (2 unchanged lines)
+     result.value.volume.value <= apply_rate(subtotal, volume_rate(policy, subtotal), Rounding.down).value
+ }
+ fails {
++    promo_repeated(_)
+     promo_not_stackable(_)
+     promo_expired(_, _)
+     promo_below_minimum(_, _)
+ }
+ {
+-    if length(promos) > 1 {
+-        for promo in promos {
+-            if !promo.value.stackable {
+-                fail PricingError.promo_not_stackable(promo.value.code)
+-            }
+-        }
+-    }
++    try check_combination(promos)
+     let volume = apply_rate(subtotal, volume_rate(policy, subtotal), Rounding.down)
+     var left = subtotal.value - volume.value
+     var promo_total = 0
+  (25 unchanged lines)
+added public function billing.pricing::repeated_code
+  contract honored: on 205 inputs (5 from the tests)
++/// The first code that appears more than once among promos, if any.
++public function repeated_code(promos: List<Promo>) -> Option<Text>
++effects { pure }
++ensures {
++    match result {
++        some(code) => count promo in promos { promo.value.code == code } > 1
++        none => all i in 0 .. length(promos) { all j in 0 .. i { promos[j].value.code != promos[i].value.code } }
++    }
++}
++{
++    var seen: List<Text> = []
++    for promo in promos {
++        if any code in seen { code == promo.value.code } {
++            return Option.some(promo.value.code)
++        }
++        seen += [promo.value.code]
++    }
++    return Option.none
++}
+added public function billing.statements::promo_line
+  contract honored: on 200 generated inputs
++/// A promotion on one line: what it takes off, the smallest order it
++/// applies to, the days it is valid and whether it combines with others,
++/// such as `SPRING 10.00% off orders from 50.00, days 0 to 100, solo`.
++public function promo_line(promo: Promo) -> Text
++effects { pure }
++ensures { length(result) > length(promo.value.code) }
++{
++    let fields = promo.value
++    var line = fields.code + " "
++    line += match fields.kind {
++        percent_off(rate) => format_cents(rate.value) + "%"
++        amount_off(amount) => format_cents(amount.value)
++    }
++    line += " off orders from " + format_cents(fields.min_subtotal.value)
++    line += ", days " + to_text(fields.first_day) + " to " + to_text(fields.last_day)
++    if fields.stackable {
++        return line + ", stacks"
++    }
++    return line + ", solo"
++}
+
+summary
+  public API: 3 added, 0 removed, 2 changed in signature or shape
+  failure: 0 compatible, 1 may break callers, 0 unknown
+  honored: 5 functions honor their contracts, 2 state no ensures
+  behavior: 2 functions differ (2 only where the contract is silent), 129 same, 1 not compared
+  same behavior, contract kept, not listed: billing.commands::execute, billing.commands::explain_pricing

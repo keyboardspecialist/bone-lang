@@ -1,0 +1,4 @@
+check: ok
+visible tests: 44 of 44 passed
+hidden tests: 129 of 130 passed
+  failed: hidden_tests.bone: a zero quantity rejects the invoice (None) [superseded by the intent]
