@@ -1,6 +1,9 @@
 # Bone
 
-**Explicit intent, safe implementation, reliable change.**
+**Read the bones, not the body.**
+
+*Bare bones. Hard guarantees.* Explicit intent, safe implementation, reliable
+change.
 
 Bone is an experimental programming language and a C17 compiler for it. The
 language makes assumptions that usually live in conventions explicit in the

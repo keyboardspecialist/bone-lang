@@ -137,7 +137,11 @@
   #v(0.25in)
   #text(size: 12pt)[December 14, 2026]
   #v(0.6in)
-  #text(size: 10pt, weight: "bold", fill: taupe)[A LANGUAGE FOR CONTRACT-BASED PROGRAMS]
+  #text(size: 15pt, weight: "bold", style: "italic", fill: umber)[Read the bones, not the body.]
+  #v(0.12in)
+  #text(size: 10pt, weight: "bold", fill: taupe)[BARE BONES. HARD GUARANTEES.]
+  #v(0.2in)
+  #text(size: 8.5pt, weight: "semibold", fill: taupe)[A LANGUAGE FOR CONTRACT-BASED PROGRAMS]
   #v(1fr)
   #block(width: 85%, inset: 12pt, fill: pale-ivory, stroke: 0.6pt + taupe, radius: 3pt)[
     #text(size: 8.5pt, weight: "bold", fill: umber)[STATUS]
@@ -2752,4 +2756,4 @@ An entry point that returns 1 or 2 overlaps with the driver's own statuses; the 
 Types, capabilities and traits use `UpperCamelCase`. Functions, parameters, fields, variants, modules and effect names use `snake_case`. Test labels are sentences. `@stable` tokens are dotted lowercase names ending in a version, `billing.discount.v1`.
 
 #v(1em)
-#align(center)[#text(size: 8pt, fill: taupe)[End of Design Specification v0.1]]
+#align(center)[#text(size: 8pt, fill: taupe)[End of Design Specification v0.1 · Bad to the bone.]]
