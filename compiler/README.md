@@ -3,7 +3,7 @@
 The start of Bone's compiler written in Bone (ROADMAP, "Now: self-hosting",
 step 2): a lexer and a recursive-descent parser for the whole
 grammar, which build a syntax tree of Bone enums and records with byte spans,
-the name resolution that follows them, and the first stage of the type
+the name resolution that follows them, and the first two stages of the type
 checker. They follow the C front end (`src/lexer.c`, `src/parser.c`,
 `src/package.c`, `src/hir.c`, `src/typecheck.c`) closely, so that the two
 accept the same files and report the same errors.
@@ -53,8 +53,10 @@ accept the same files and report the same errors.
   local. Beside it `type_rules.bone` (written types, assignability, traits,
   method lookup), `type_expressions.bone` (expressions), `type_calls.bone`
   (calls, constructions, error sets), `type_blocks.bone` (blocks, bindings,
-  `match`, patterns, `try`, contracts, settling errors) and
-  `type_survey.bone` (the walk that finds lambdas, calls and names before
+  `match`, patterns, `try`, contracts, settling errors),
+  `type_patterns.bone` (the analysis of patterns: exhaustiveness,
+  unreachable arms and alternatives, and whether a pattern matches every
+  value) and `type_survey.bone` (the walk that finds lambdas, calls and names before
   the bodies are checked).
 - `check.bone` (`check`): `check_paths`, the `--resolve`, `--references`,
   `--types` and `--typed` modes of the entry.
@@ -128,7 +130,7 @@ compiler before the next begins:
    `fails` clauses). Done.
 2. `match`: exhaustiveness, unreachable arms and alternatives, `is` tests
    that always hold, and the limits of that analysis (`BONE-MATCH-001`
-   for those, `BONE-MATCH-002`, `BONE-MATCH-004`, `BONE-FAIL-005`).
+   for those, `BONE-MATCH-002`, `BONE-MATCH-004`, `BONE-FAIL-005`). Done.
 3. Effects and capabilities: where a failure may occur and whether it is
    declared or handled (`BONE-FAIL-001` to `-004`, `-008`, `-009`), and the
    authority of capability values (`BONE-AUTHORITY-001` and the
@@ -136,28 +138,30 @@ compiler before the next begins:
 4. Contracts and ownership: `src/contract.c` and what `src/ir.c` checks,
    such as `BONE-TYPE-043`.
 
-Stage 1 reports everything the C type checker reports except what the
-later stages list. Where a decision of stage 1 depends on stage 2 (whether
-the pattern of `let … else` always matches), it takes the patterns that
-match every value as the C analysis does and leaves the rest to stage 2.
-Stage 2 should port `bone_type_match_useful` and the coverage of patterns,
-and replace `irrefutable` in `type_blocks.bone` with it.
+Stages 1 and 2 report everything the C type checker reports except what
+the later stages list. `type_patterns.bone` follows `bone_type_match_useful`
+step for step, with the same limits (64 levels, 8192 steps and cells), so
+that it gives up where the C analysis does. Its matrix holds the patterns of
+the syntax tree, a wildcard being none; a variant pattern's constructor is
+found by its name in the enum of its column's type, where the C checker
+keeps the variant it resolved, and an alternative is known by its span.
 
 `tests/compiler_typecheck.py` (CTest `compiler_typecheck`, label `slow`)
-checks every file and package of the corpus, and three altered copies of
+checks every file and package of the corpus, and four altered copies of
 the trees (the first `use` line removed, the first `Int64` written `Bool`,
-the first `true` written as a text), with both checkers. Of the units the C
+the first `true` written as a text, the last arm of the first `match` whose
+arms each take a line removed), with both checkers. Of the units the C
 compiler resolves: (a) when the C type checker reports nothing, the Bone one
-must report nothing: 2909 of 2909 agree; (b) when every C error is in the
-scope of stage 1, the Bone checker must report the same errors in order:
-1806 of 1806 agree; (c) 212 units have errors of later stages, and in each
-the Bone errors are the C errors without those. For each of the 450 packages
-the C compiler accepts, the type of each of 142205 expressions and 14478
-locals agrees with `bone inspect` (which shows type parameters, operations
-and trait methods by kind only). With a Release build on macOS x86-64,
-loading, resolving and checking the types of this package takes 1.0 s in
-WebAssembly (0.6 s without the types) and 15 s in the interpreter (5 s
-without); `bone check compiler` takes 0.07 s for every phase.
+must report nothing: 3666 of 3666 agree; (b) when every C error is in the
+scope of stages 1 and 2, the Bone checker must report the same errors in
+order: 2367 of 2367 agree; (c) 135 units have errors of later stages, and in
+each the Bone errors are the C errors without those. For each of the 450
+packages the C compiler accepts, the type of each of 145717 expressions and
+14902 locals agrees with `bone inspect` (which shows type parameters,
+operations and trait methods by kind only). With a Release build on macOS
+x86-64, loading, resolving and checking the types of this package takes
+1.2 s in WebAssembly (1.1 s before stage 2) and 20 s in the interpreter;
+`bone check compiler` takes 0.07 s for every phase.
 
 ## Notes on writing it in Bone
 
@@ -199,4 +203,6 @@ without); `bone check compiler` takes 0.07 s for every phase.
 - Bindings cannot be named like a variant of the type matched on, so a
   pattern over `Ty` binds `failure` where `error` would read best.
 - A line that starts with `(` continues the expression before it as a call,
-  so a tuple a block ends with is bound to a name first.
+  so a tuple a block ends with is bound to a name first, and no arm of a
+  `match` after the first can begin with a tuple pattern: `same` in
+  `type_patterns.bone` matches on one value and tests the other with `is`.
