@@ -23,8 +23,9 @@ The focus (owner, 2026-12-15). Each language feature is designed in
 `docs/design/`, approved by the owner, recorded in the specification, then
 built in both back ends with programs in `tests/programs`.
 
-1. **Language features the compiler needs**, as it finds them. Later: Swift's rule for `try`, so one `try` covers every failing call in
-   its operand.
+1. **Language features the compiler needs**, as it finds them. Later:
+   Swift's rule for `try`, so one `try` covers every failing call in its
+   operand.
 2. **The front end in Bone** (`compiler/`), compared with the C compiler on
    every corpus file (`tests/compiler_front_end.py`). Lexer and parser done;
    name resolution in progress; type and effect checks next.
