@@ -854,8 +854,55 @@ static void test_contract_diagnostics_and_recovery(void) {
     }
     CHECK(contextual >= 4);
     CHECK(duplicates == 1);
+    for (size_t index = 0; index < diagnostics.count; ++index) {
+        if (strcmp(diagnostics.items[index].code, "BONE-PARSE-008") == 0) {
+            CHECK(strcmp(diagnostics.items[index].message,
+                "a function has one requires clause; "
+                "write each condition on its own line in it") == 0);
+        }
+    }
     CHECK(tree.items[0].first_contract == 0);
     CHECK(tree.contract_clauses[0].next == 1);
+    check_ast_links(&tree);
+    bone_syntax_tree_free(&tree);
+    bone_diagnostics_free(&diagnostics);
+    bone_tokens_free(&tokens);
+    bone_source_free(&source);
+}
+
+/* A bare `return` returns `()`: its value begins on the line of `return`,
+   so `return` before a line break or `}` has none. */
+static void test_bare_return(void) {
+    static const char source_text[] =
+        "module bare\n"
+        "function f(flag: Bool) -> () {\n"
+        "    if flag { return }\n"
+        "    return\n"
+        "    f(true)\n"
+        "}\n";
+    BoneSource source;
+    BoneTokens tokens;
+    BoneDiagnostics diagnostics;
+    BoneSyntaxTree tree;
+    CHECK(bone_source_from_text(&source, "bare.bone", source_text));
+    bone_tokens_init(&tokens);
+    bone_diagnostics_init(&diagnostics);
+    bone_syntax_tree_init(&tree);
+    CHECK(bone_lex(&source, &tokens, &diagnostics));
+    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
+    CHECK(diagnostics.count == 0);
+    size_t returns = 0;
+    for (size_t index = 0; index < tree.statement_count; ++index) {
+        const BoneStatement *statement = &tree.statements[index];
+        if (statement->kind != BONE_STATEMENT_RETURN) continue;
+        ++returns;
+        CHECK(tree.expressions[statement->as.expression].kind == BONE_EXPR_UNIT);
+        /* The statement after the bare return is its own statement. */
+        if (returns == 2) {
+            CHECK(statement->next != BONE_AST_NONE);
+        }
+    }
+    CHECK(returns == 2);
     check_ast_links(&tree);
     bone_syntax_tree_free(&tree);
     bone_diagnostics_free(&diagnostics);
@@ -3644,6 +3691,7 @@ int main(void) {
     test_clause_order();
     test_structured_contract_syntax();
     test_contract_diagnostics_and_recovery();
+    test_bare_return();
     test_contract_rollback();
     test_capability_contract_rollback();
     test_carriage_return_positions();

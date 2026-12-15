@@ -364,7 +364,7 @@ Two annotations are available to programs: `@entry` marks the application entry 
 
 == Functions and calls <functions>
 
-A function declaration gives its name, optional type parameters, parameters with their types and modes, a result type, and then its clauses in this order, each at most once: `authority`, `effects`, `requires`, `ensures`, `fails` (Chapter 7). The body follows. A function whose result type is `()` may omit `return`; otherwise the body's last expression or a `return` gives the result.
+A function declaration gives its name, optional type parameters, parameters with their types and modes, a result type, and then its clauses in this order, each at most once: `authority`, `effects`, `requires`, `ensures`, `fails` (Chapter 7). The body follows. A function whose result type is `()` may omit `return`, and in it a bare `return` means `return ()`; in any other function, and in a lambda whose result type is not `()`, a bare `return` is `BONE-TYPE-004`. The value of `return` begins on the line of `return`, so a `return` at the end of a line, or before `}`, is bare. Otherwise the body's last expression or a `return` gives the result. Decided by the owner on 2026-12-15.
 
 #listing([Positional and named arguments.], ```bone
 module shapes
@@ -413,7 +413,7 @@ Arguments are positional or named. Named arguments MUST be written in declaratio
     ([`xs[i]`, `m[k]`], [Indexing a list by position or a map by key (@lists, @maps); also a place.]),
     ([`[a, b]`, `[k: v]`, `[]`, `[:]`], [List and map literals (@literals).]),
     ([`all x in s { c }`, `any`, `count`, `sum`], [Quantifiers over a list, a map or a range (@quantifiers).]),
-    ([`return e`], [Ends the function with a result.]),
+    ([`return e`, `return`], [Ends the function with a result; bare in a function that returns `()`.]),
     ([`panic "message"`, `require c else { … }`, `unreachable`], [Defensive stops (@defects).]),
     ([`fail e`, `try f(…)`, `try f(…) recover { pattern => e … }`], [Raising, propagating and recovering from a failure (Chapter 7).]),
   ),
@@ -496,6 +496,7 @@ What the body does is tracked as everywhere else: a `while` loop inside a `for` 
   ([`for` over lists, maps and ranges; `..`; `break` and `continue` in `for`], [Implemented]),
   ([Patterns in `for` and quantifier headers], [Implemented]),
   ([Named arguments in declaration order only], [Implemented]),
+  ([Bare `return` in a function that returns `()`], [Implemented]),
 ))
 
 = Types and data
@@ -1780,6 +1781,8 @@ A block that recovers from several calls at once; deriving the effect row from t
 `requires { … }` lists conditions the caller MUST establish; `ensures { … }` lists conditions the function guarantees on normal return. Conditions are separated by newlines or commas, and each MUST have type `Bool`. Each is resolved on its own in the scope of the signature: parameters and other declarations are visible, the body's locals are not.
 
 In `ensures`, `result` is the returned value, an `inout` parameter has its final value, and `old(e)` is the value of `e` on entry. Each `old(e)` is evaluated once, on entry, after the preconditions have passed, so `e` may mention only names that exist then: parameters, declarations and names `e` binds itself. A name the condition binds outside `old(…)`, by a quantifier, a `let` in a block or a `match` arm, does not exist on entry (`BONE-CONTRACT-003`): write `old(pair).0`, not `old(a)` after `let (a, b) = pair`. `old` is allowed only in `ensures` and does not nest.
+
+A declaration has at most one `requires` and one `ensures` block (`BONE-PARSE-008`). A block holds any number of conditions, one per line, which are checked in the order written, and a violation names the condition that was false. One block per clause gives `bone contracts` and `bone diff` one place to read each kind of condition. Decided by the owner on 2026-12-15.
 
 == Contract purity <purity>
 
@@ -3447,7 +3450,7 @@ binary_op       := "||" | "&&" | "==" | "!=" | "<" | "<=" | ">" | ">="
                  | "+" | "-" | "*" | "/" | "%"
 ```
 
-Notes. A public function declares `effects`; a private function may leave it out and has its row inferred (@rows). Trait methods, implementation methods and capability operations always declare it. Notes. Clauses appear in the order `authority`, `effects`, `requires`, `ensures`, `fails`, each at most once; capability operations and the method declarations of a trait may carry `requires`, `ensures` and `fails`, a capability operation with a body also `decreases`, and an implementation method `ensures`, `fails` and `decreases` but not `requires`. `try` binds to the call or update alone, the outermost operation of its operand, so `try f(x) == 5` compares the call's result and `try load(id) with { x = 1 }` covers the update but not `load(id)`. The patterns of a `recover` arm or a `fails` line may also be a bare type name. A `fails` line is a `pattern` when it has that shape and no `when`, and otherwise a guard; in a guard the first expression is the error. In a `recover` arm, `NAME ":" type` binds a whole value of that type and `"(" ")"` names the unit type; either, or a bare type name, is the success arm when the type is the call's result type (Chapter 7). `result` is valid only in `ensures`, and `old` only in `ensures`. `in`, `all`, `any`, `count` and `sum` are contextual words: they are read as written above only in the header of a `for` loop or a quantifier and are otherwise identifiers. `..` is valid only in a `source`, where it binds more loosely than every other operator, and between the literals of a range pattern. The `[` of an index is on the same line as the expression before it; a `[` that begins a line starts a literal. `@intrinsic`, a `type` without `=` and a function without a body are accepted only in the prelude. `with` is postfix, like `.` and a call. In an expression, `<…>` is read as type arguments only directly after a name or field and only when it closes before `(`, `.` or `{`; otherwise `<` is a comparison. A payloadless variant inside another pattern is written `name()`. A `|` that begins a line continues the pattern before it. In a `for` or quantifier header, and after `is` there, `..` after an integer literal belongs to the pattern. In a pattern, `"-" INTEGER` is one negative literal, not an operation. In the value of a `match` or `recover` arm, a `-` that begins a line outside any bracket opened in that value ends the value and begins the next arm. The pattern after `is` binds no names, and `is` does not chain with another comparison. As an expression, `if` requires `else`. A zero-arm `match` is valid only on an enum with no variants. A test's expression is usually a block. `function` followed by `(` in an expression begins a lambda, and `result` and `old` are not valid inside one (@lambdas).
+Notes. A public function declares `effects`; a private function may leave it out and has its row inferred (@rows). Trait methods, implementation methods and capability operations always declare it. Notes. Clauses appear in the order `authority`, `effects`, `requires`, `ensures`, `fails`, each at most once; capability operations and the method declarations of a trait may carry `requires`, `ensures` and `fails`, a capability operation with a body also `decreases`, and an implementation method `ensures`, `fails` and `decreases` but not `requires`. `try` binds to the call or update alone, the outermost operation of its operand, so `try f(x) == 5` compares the call's result and `try load(id) with { x = 1 }` covers the update but not `load(id)`. The patterns of a `recover` arm or a `fails` line may also be a bare type name. A `fails` line is a `pattern` when it has that shape and no `when`, and otherwise a guard; in a guard the first expression is the error. In a `recover` arm, `NAME ":" type` binds a whole value of that type and `"(" ")"` names the unit type; either, or a bare type name, is the success arm when the type is the call's result type (Chapter 7). `result` is valid only in `ensures`, and `old` only in `ensures`. `in`, `all`, `any`, `count` and `sum` are contextual words: they are read as written above only in the header of a `for` loop or a quantifier and are otherwise identifiers. `..` is valid only in a `source`, where it binds more loosely than every other operator, and between the literals of a range pattern. The `[` of an index is on the same line as the expression before it; a `[` that begins a line starts a literal. `@intrinsic`, a `type` without `=` and a function without a body are accepted only in the prelude. `with` is postfix, like `.` and a call. In an expression, `<…>` is read as type arguments only directly after a name or field and only when it closes before `(`, `.` or `{`; otherwise `<` is a comparison. A payloadless variant inside another pattern is written `name()`. A `|` that begins a line continues the pattern before it. In a `for` or quantifier header, and after `is` there, `..` after an integer literal belongs to the pattern. In a pattern, `"-" INTEGER` is one negative literal, not an operation. In the value of a `match` or `recover` arm, a `-` that begins a line outside any bracket opened in that value ends the value and begins the next arm. The pattern after `is` binds no names, and `is` does not chain with another comparison. The expression after `return` begins on the same line. As an expression, `if` requires `else`. A zero-arm `match` is valid only on an enum with no variants. A test's expression is usually a block. `function` followed by `(` in an expression begins a lambda, and `result` and `old` are not valid inside one (@lambdas).
 
 = Not part of Bone <not-part>
 
@@ -3555,6 +3558,7 @@ This document is version 0.1 of the specification of Bone. Earlier documents wer
 - The trailing-comma rule of `bone fmt` (@canonical).
 - In-place update of unshared lists, maps and texts, with amortized constant-time append (@runtime-representation).
 - Destructuring `let`, `let … else`, patterns in `for` and quantifier headers, alternatives `p | q`, and `Int64` range patterns (@destructuring, @for, @patterns).
+- Bare `return` in a function whose result type is `()` (@functions).
 
 == Changed
 
@@ -3685,6 +3689,17 @@ Patterns have these codes:
     ([`BONE-MATCH-003`], [The alternatives of a pattern bind different names, or one name with different types.]),
     ([`BONE-PARSE-016`], [Also: a range bound that is not an `Int64` literal; `||` in a pattern; a type name or `name: Type` among alternatives in `recover`; alternatives in a `fails` line.]),
     ([`BONE-MATCH-001`], [Also: an empty range; an unreachable alternative; an `else` block after a pattern that always matches.]),
+  ),
+)
+
+Bare `return` and the clauses of a function (decided by the owner on 2026-12-15) have these codes:
+
+#spec-table(
+  (1.25fr, 2.6fr),
+  ([Code], [Meaning]),
+  (
+    ([`BONE-TYPE-004`], [Also: a bare `return` in a function whose result type is not `()`.]),
+    ([`BONE-PARSE-008`], [A clause written twice. For a second `requires` or `ensures` the message is `a function has one ensures clause; write each condition on its own line in it`.]),
   ),
 )
 

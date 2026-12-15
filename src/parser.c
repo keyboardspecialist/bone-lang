@@ -3177,7 +3177,20 @@ static BoneStatementId bone_parser_statement(BoneParser *parser) {
                 : parser->tree->expressions[fallback].span.end,
         };
     } else if (bone_parser_match(parser, BONE_TOKEN_RETURN)) {
-        BoneExprId value = bone_parser_expression(parser, 1);
+        /* The value begins on the line of `return`; a bare `return` (at the
+           end of a line or before `}`) returns `()`, written as a unit with
+           an empty span after the keyword. */
+        BoneToken next = bone_parser_current(parser);
+        BoneExprId value;
+        if (next.kind == BONE_TOKEN_RIGHT_BRACE || next.kind == BONE_TOKEN_EOF
+            || bone_parser_has_line_break(parser, start.span.end, next.span.start)) {
+            value = bone_parser_add_expression(parser, (BoneExpr){
+                .kind = BONE_EXPR_UNIT,
+                .span = {.start = start.span.end, .end = start.span.end},
+            });
+        } else {
+            value = bone_parser_expression(parser, 1);
+        }
         bone_parser_check_multiline_record(parser, value);
         statement.kind = BONE_STATEMENT_RETURN;
         statement.as.expression = value;
@@ -4139,7 +4152,13 @@ static bool bone_parser_function(
                 "BONE-PARSE-008",
                 BONE_SEVERITY_ERROR,
                 clause_token.span,
-                "duplicate function clause"
+                clause == 2
+                    ? "a function has one requires clause; "
+                      "write each condition on its own line in it"
+                : clause == 3
+                    ? "a function has one ensures clause; "
+                      "write each condition on its own line in it"
+                    : "duplicate function clause"
             );
         }
         if (clause < last_clause) {
