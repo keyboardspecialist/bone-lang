@@ -146,12 +146,20 @@ Bone's own compiler.
    implemented in both back ends with programs in `tests/programs`:
    - a `Directory` capability scoped to roots given with `--dir`, standard
      error output, the process exit status, and `fails<E>` raised by the host;
-   - `Bytes` and `Byte`, and Text slicing, searching and splitting, designed
-     together;
+   - done: a `Directory` capability, standard error, the exit status and
+     host-raised failures (the item above);
+   - done: `Bytes`, and Text slicing, searching and splitting;
    - done: tuple unpacking in `let` and `for`, and or-patterns;
    - done: lambdas, anonymous functions that capture values when created,
      and the prelude's `map`, `filter`, `fold` and `sort_by`;
-   - memory reclamation in WebAssembly within one entry call.
+   - done: memory reclamation in WebAssembly within one entry call;
+   - in progress: character literals, `\u{…}` escapes, C++-style raw text
+     `R"(…)"` and `..=` (`docs/design/literals-and-escapes.md`); binding
+     `is`, bit operations, bare `return` and small helpers
+     (`docs/design/control-and-operators.md`);
+   - later, owner's decision 2026-12-15: Swift's rule for `try`, so that one
+     `try` covers every call in its operand that can fail (today it covers
+     the outermost operation only, so `try f(try g(x))` needs two).
 2. Real tools written in Bone, each a test of robustness and speed in both
    back ends, with timings recorded: a Bone lexer, a JSON reader and
    formatter, and the like.
