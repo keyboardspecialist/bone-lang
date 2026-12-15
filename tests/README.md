@@ -93,8 +93,8 @@ runs `examples/wasm_account`. Node before 16 is given
 `--experimental-wasm-bigint`.
 
 `lexer_example` (labels `cli slow`) lexes every `.bone` file of the corpus
-and the examples with `examples/lexer`, a lexer written in Bone, and with the
-C lexer (`tests/lexer_counts.c`), and requires the same number of tokens of
+and the examples with `examples/lexer`, which counts tokens with the Bone
+lexer of `compiler/`, and with the C lexer (`tests/lexer_counts.c`), and requires the same number of tokens of
 each kind; it then lexes a 1 MB input in the interpreter, and in a Wasm build
 in WebAssembly too, and prints the time each takes
 (`tests/lexer_example.py`). `lexer_example_tests` runs the example's own

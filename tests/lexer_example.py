@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Checks examples/lexer, a Bone lexer written in Bone, against the C lexer.
+"""Checks examples/lexer, which counts tokens with the Bone lexer of compiler/,
+against the C lexer.
 
     lexer_example.py --bone build/bone --counts build/bone_lexer_counts [--wasm]
 
 Every Bone file of the program corpus and the examples is lexed by both, and
 the number of tokens of each kind must agree. Then a 1 MB input, the
-example's own source repeated, is lexed in the interpreter (and with --wasm
+lexer's own source repeated, is lexed in the interpreter (and with --wasm
 in WebAssembly as well), and the time each takes is printed.
 """
 
@@ -59,7 +60,7 @@ def main():
                             f"  Bone lexer: {got!r}")
     print(f"{len(paths) - len(failures)}/{len(paths)} files lexed alike")
 
-    sample_path = os.path.join(EXAMPLE, "lexer.bone")
+    sample_path = os.path.join(ROOT, "compiler", "lexer.bone")
     with open(sample_path, "rb") as handle:
         sample = os.fsdecode(handle.read())
     copies = (1 << 20) // len(sample.encode()) + 1

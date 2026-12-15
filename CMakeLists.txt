@@ -453,7 +453,8 @@ if(BUILD_TESTING)
             COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/programs/js_host.py
                 --bone $<TARGET_FILE:bone> --node ${BONE_NODE_EXECUTABLE})
     endif()
-    # examples/lexer, a lexer in Bone, against the C lexer on every corpus file.
+    # examples/lexer, which counts tokens with the Bone lexer of compiler/,
+    # against the C lexer on every corpus file.
     add_executable(bone_lexer_counts tests/lexer_counts.c)
     target_link_libraries(bone_lexer_counts PRIVATE bone_compiler)
     bone_configure_target(bone_lexer_counts)

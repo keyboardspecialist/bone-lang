@@ -1,16 +1,17 @@
 # Lexer
 
-A lexer for Bone, written in Bone. It reads the source as `Bytes`, looks at
-one byte at a time by offset, and takes keywords out with `slice` and a
-`match` on `Text` literals, so it runs in time linear in the size of its
-input. It groups tokens as the C lexer (`src/lexer.c`) does them: whitespace,
-line breaks, comments, identifiers, keywords, integers (decimal and `0x`),
-texts, punctuation, and bytes that start no token.
+Counts the tokens of a Bone source with the Bone lexer of the front end in
+[`compiler/`](../../compiler), which it names as a dependency in
+`bone.package`. The lexer reads the source as `Bytes`, looks at one byte at a
+time by offset, and takes keywords out with `slice` and a `match` on `Text`
+literals, so it runs in time linear in the size of its input. This example
+groups its tokens as `tests/lexer_counts.c` groups the C lexer's: whitespace,
+line breaks, comments, identifiers, keywords, integers, texts, punctuation,
+and bytes that start no token.
 
-- `lexer.bone` holds the lexer: `token_at` reads the token at an offset,
-  `tokens` lists them, and `count` counts each kind without keeping them.
+- `count.bone` counts the tokens of each group without keeping them.
 - `main.bone` takes a source text and a number of copies, lexes the source
-  repeated that many times, and prints one `kind count` line per kind.
+  repeated that many times, and prints one `kind count` line per group.
 - `tests.bone` holds the `test` blocks.
 
 ## Running it
@@ -19,8 +20,8 @@ From the repository root, with a `bone` executable (for `--wasm`, one built
 with the WebAssembly back end):
 
 ```sh
-bone run examples/lexer -- "$(cat examples/lexer/lexer.bone)" 1
-bone run --wasm examples/lexer -- "$(cat examples/lexer/lexer.bone)" 100
+bone run examples/lexer -- "$(cat compiler/lexer.bone)" 1
+bone run --wasm examples/lexer -- "$(cat compiler/lexer.bone)" 100
 bone test examples/lexer
 ```
 

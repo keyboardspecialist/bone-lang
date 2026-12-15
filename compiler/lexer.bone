@@ -1,0 +1,557 @@
+module lexer
+
+/// What a token is: the kinds of the C lexer (`include/bone/token.h`), in its
+/// order. A keyword's kind is the keyword with `_` after it, since a variant
+/// cannot be named with a keyword.
+public enum Kind {
+    eof,
+    invalid,
+    whitespace,
+    newline,
+    line_comment,
+    block_comment,
+    identifier,
+    integer,
+    text,
+    module_,
+    use_,
+    public_,
+    private_,
+    record_,
+    enum_,
+    type_,
+    distinct_,
+    refined_,
+    where_,
+    capability_,
+    trait_,
+    implementation_,
+    for_,
+    function_,
+    borrow_,
+    inout_,
+    test_,
+    effects_,
+    requires_,
+    ensures_,
+    pure_,
+    require_,
+    panic_,
+    unreachable_,
+    let_,
+    var_,
+    return_,
+    if_,
+    else_,
+    match_,
+    with_,
+    true_,
+    false_,
+    loop_,
+    while_,
+    invariant_,
+    decreases_,
+    break_,
+    continue_,
+    fail_,
+    try_,
+    recover_,
+    fails_,
+    is_,
+    when_,
+    left_paren,
+    right_paren,
+    left_brace,
+    right_brace,
+    left_bracket,
+    right_bracket,
+    less,
+    greater,
+    less_equal,
+    greater_equal,
+    equal,
+    equal_equal,
+    bang,
+    bang_equal,
+    plus,
+    minus,
+    star,
+    slash,
+    percent,
+    plus_equal,
+    minus_equal,
+    star_equal,
+    slash_equal,
+    percent_equal,
+    amp_amp,
+    pipe_pipe,
+    dot,
+    comma,
+    colon,
+    at,
+    arrow,
+    fat_arrow,
+    dot_dot,
+    pipe,
+}
+
+/// A token: its kind and the bytes from start up to, not including, end.
+public record Token { kind: Kind, start: Int64, end: Int64 }
+
+/// An error found in a source: its code, the byte offset it is reported at,
+/// and its message, as the C compiler reports them.
+public record Diagnostic { code: Text, start: Int64, message: Text }
+
+/// The tokens of a source, layout and comments included, and the first error
+/// in it, if any. Lexing goes on after an error, as the C lexer does.
+public record Lexed { tokens: List<Token>, error: Option<Diagnostic> }
+
+function is_letter(byte: Int64) -> Bool effects { pure } {
+    return byte is 0x61 .. 0x7B | 0x41 .. 0x5B | 0x5F
+}
+
+function is_digit(byte: Int64) -> Bool effects { pure } {
+    return byte is 0x30 .. 0x3A
+}
+
+function is_hex_digit(byte: Int64) -> Bool effects { pure } {
+    return byte is 0x30 .. 0x3A | 0x61 .. 0x67 | 0x41 .. 0x47
+}
+
+/// The byte at offset, or -1 past the end.
+function byte_at(source: Bytes, offset: Int64) -> Int64 effects { pure } {
+    if offset >= 0 && offset < length(source) { return source[offset] }
+    return -1
+}
+
+/// The kind of a word: its keyword, or identifier.
+public function word_kind(word: Text) -> Kind effects { pure } {
+    return match word {
+        "module" => Kind.module_
+        "use" => Kind.use_
+        "public" => Kind.public_
+        "private" => Kind.private_
+        "record" => Kind.record_
+        "enum" => Kind.enum_
+        "type" => Kind.type_
+        "distinct" => Kind.distinct_
+        "refined" => Kind.refined_
+        "where" => Kind.where_
+        "capability" => Kind.capability_
+        "trait" => Kind.trait_
+        "implementation" => Kind.implementation_
+        "for" => Kind.for_
+        "function" => Kind.function_
+        "borrow" => Kind.borrow_
+        "inout" => Kind.inout_
+        "test" => Kind.test_
+        "effects" => Kind.effects_
+        "requires" => Kind.requires_
+        "ensures" => Kind.ensures_
+        "pure" => Kind.pure_
+        "require" => Kind.require_
+        "panic" => Kind.panic_
+        "unreachable" => Kind.unreachable_
+        "let" => Kind.let_
+        "var" => Kind.var_
+        "return" => Kind.return_
+        "if" => Kind.if_
+        "else" => Kind.else_
+        "match" => Kind.match_
+        "with" => Kind.with_
+        "true" => Kind.true_
+        "false" => Kind.false_
+        "loop" => Kind.loop_
+        "while" => Kind.while_
+        "invariant" => Kind.invariant_
+        "decreases" => Kind.decreases_
+        "break" => Kind.break_
+        "continue" => Kind.continue_
+        "fail" => Kind.fail_
+        "try" => Kind.try_
+        "recover" => Kind.recover_
+        "fails" => Kind.fails_
+        "is" => Kind.is_
+        "when" => Kind.when_
+        _ => Kind.identifier
+    }
+}
+
+/// Whether a kind is a keyword.
+public function is_keyword(kind: Kind) -> Bool effects { pure } {
+    return kind is module_ | use_ | public_ | private_ | record_ | enum_ | type_ | distinct_
+    | refined_ | where_ | capability_ | trait_ | implementation_ | for_ | function_ | borrow_
+    | inout_ | test_ | effects_ | requires_ | ensures_ | pure_ | require_ | panic_
+    | unreachable_ | let_ | var_ | return_ | if_ | else_ | match_ | with_ | true_ | false_
+    | loop_ | while_ | invariant_ | decreases_ | break_ | continue_ | fail_ | try_ | recover_
+    | fails_ | is_ | when_
+}
+
+/// Whether a kind is a word: an identifier, an integer, a text or a keyword.
+public function is_word(kind: Kind) -> Bool effects { pure } {
+    return kind is identifier | integer | text || is_keyword(kind)
+}
+
+/// Whether a kind is layout or a comment, which the parser skips.
+public function is_trivia(kind: Kind) -> Bool effects { pure } {
+    return kind is whitespace | newline | line_comment | block_comment
+}
+
+/// How diagnostics name a kind, as the C compiler names it.
+public function kind_name(kind: Kind) -> Text effects { pure } {
+    return match kind {
+        eof => "end of file"
+        invalid => "invalid token"
+        whitespace => "whitespace"
+        newline => "newline"
+        line_comment => "line comment"
+        block_comment => "block comment"
+        identifier => "identifier"
+        integer => "integer"
+        text => "string"
+        module_ => "module"
+        use_ => "use"
+        public_ => "public"
+        private_ => "private"
+        record_ => "record"
+        enum_ => "enum"
+        type_ => "type"
+        distinct_ => "distinct"
+        refined_ => "refined"
+        where_ => "where"
+        capability_ => "capability"
+        trait_ => "trait"
+        implementation_ => "implementation"
+        for_ => "for"
+        function_ => "function"
+        borrow_ => "borrow"
+        inout_ => "inout"
+        test_ => "test"
+        effects_ => "effects"
+        requires_ => "requires"
+        ensures_ => "ensures"
+        pure_ => "pure"
+        require_ => "require"
+        panic_ => "panic"
+        unreachable_ => "unreachable"
+        let_ => "let"
+        var_ => "var"
+        return_ => "return"
+        if_ => "if"
+        else_ => "else"
+        match_ => "match"
+        with_ => "with"
+        true_ => "true"
+        false_ => "false"
+        loop_ => "loop"
+        while_ => "while"
+        invariant_ => "invariant"
+        decreases_ => "decreases"
+        break_ => "break"
+        continue_ => "continue"
+        fail_ => "fail"
+        try_ => "try"
+        recover_ => "recover"
+        fails_ => "fails"
+        is_ => "is"
+        when_ => "when"
+        left_paren => "("
+        right_paren => ")"
+        left_brace => "{"
+        right_brace => "}"
+        left_bracket => "["
+        right_bracket => "]"
+        less => "<"
+        greater => ">"
+        less_equal => "<="
+        greater_equal => ">="
+        equal => "="
+        equal_equal => "=="
+        bang => "!"
+        bang_equal => "!="
+        plus => "+"
+        minus => "-"
+        star => "*"
+        slash => "/"
+        percent => "%"
+        plus_equal => "+="
+        minus_equal => "-="
+        star_equal => "*="
+        slash_equal => "/="
+        percent_equal => "%="
+        amp_amp => "&&"
+        pipe_pipe => "||"
+        dot => "."
+        comma => ","
+        colon => ":"
+        at => "@"
+        arrow => "->"
+        fat_arrow => "=>"
+        dot_dot => ".."
+        pipe => "|"
+    }
+}
+
+/// The offset after the letters, digits and `_` from start.
+function skip_word(source: Bytes, start: Int64) -> Int64 effects { pure }
+requires { start >= 0 && start <= length(source) }
+ensures { result >= start && result <= length(source) }
+{
+    var at = start
+    while at < length(source) && (is_letter(source[at]) || is_digit(source[at]))
+    decreases { length(source) - at } {
+        at += 1
+    }
+    return at
+}
+
+/// The end of a text literal that starts at start: after its closing quote,
+/// or at the line break or end that leaves it unterminated.
+function text_end(source: Bytes, start: Int64) -> Int64 effects { pure }
+requires { start >= 0 && start < length(source) }
+ensures { result > start && result <= length(source) }
+{
+    var at = start + 1
+    while at < length(source) decreases { length(source) - at } {
+        let byte = source[at]
+        if byte == 0x22 { return at + 1 }
+        if byte is 0x0A | 0x0D { return at }
+        at += if byte == 0x5C && at + 1 < length(source) { 2 } else { 1 }
+    }
+    return at
+}
+
+/// The end of a block comment that starts at start, which may nest, and how
+/// many comments are still open there: 0 when it is terminated.
+function comment_end(source: Bytes, start: Int64) -> (Int64, Int64) effects { pure }
+requires { start >= 0 && start + 2 <= length(source) }
+ensures { result.0 > start && result.0 <= length(source) }
+{
+    var at = start + 2
+    var depth = 1
+    while at < length(source) && depth > 0 decreases { length(source) - at } {
+        let pair = (source[at], byte_at(source, at + 1))
+        if pair == (0x2F, 0x2A) {
+            depth += 1
+            at += 2
+        } else if pair == (0x2A, 0x2F) {
+            depth -= 1
+            at += 2
+        } else {
+            at += 1
+        }
+    }
+    return (at, depth)
+}
+
+/// The kind of the operator or bracket at offset and its length, or
+/// `invalid` for a byte that starts none.
+function punctuation(source: Bytes, offset: Int64) -> (Kind, Int64) effects { pure }
+requires { offset >= 0 && offset < length(source) }
+{
+    let next = byte_at(source, offset + 1)
+    return match source[offset] {
+        0x28 => (Kind.left_paren, 1)
+        0x29 => (Kind.right_paren, 1)
+        0x7B => (Kind.left_brace, 1)
+        0x7D => (Kind.right_brace, 1)
+        0x5B => (Kind.left_bracket, 1)
+        0x5D => (Kind.right_bracket, 1)
+        0x2C => (Kind.comma, 1)
+        0x3A => (Kind.colon, 1)
+        0x40 => (Kind.at, 1)
+        0x2B => if next == 0x3D { (Kind.plus_equal, 2) } else { (Kind.plus, 1) }
+        0x2A => if next == 0x3D { (Kind.star_equal, 2) } else { (Kind.star, 1) }
+        0x25 => if next == 0x3D { (Kind.percent_equal, 2) } else { (Kind.percent, 1) }
+        0x2F => if next == 0x3D { (Kind.slash_equal, 2) } else { (Kind.slash, 1) }
+        0x21 => if next == 0x3D { (Kind.bang_equal, 2) } else { (Kind.bang, 1) }
+        0x3C => if next == 0x3D { (Kind.less_equal, 2) } else { (Kind.less, 1) }
+        0x3E => if next == 0x3D { (Kind.greater_equal, 2) } else { (Kind.greater, 1) }
+        0x2E => if next == 0x2E { (Kind.dot_dot, 2) } else { (Kind.dot, 1) }
+        0x2D => match next {
+            0x3E => (Kind.arrow, 2)
+            0x3D => (Kind.minus_equal, 2)
+            _ => (Kind.minus, 1)
+        }
+        0x3D => match next {
+            0x3D => (Kind.equal_equal, 2)
+            0x3E => (Kind.fat_arrow, 2)
+            _ => (Kind.equal, 1)
+        }
+        // & only doubled; | alone separates pattern alternatives.
+        0x26 => if next == 0x26 { (Kind.amp_amp, 2) } else { (Kind.invalid, 1) }
+        0x7C => if next == 0x7C { (Kind.pipe_pipe, 2) } else { (Kind.pipe, 1) }
+        _ => (Kind.invalid, 1)
+    }
+}
+
+/// The token that starts at offset.
+public function token_at(source: Bytes, offset: Int64) -> Token effects { pure }
+requires { offset >= 0 && offset < length(source) }
+ensures { result.start == offset && result.end > offset && result.end <= length(source) }
+{
+    let byte = source[offset]
+    let next = byte_at(source, offset + 1)
+    if byte is 0x20 | 0x09 {
+        var end = offset + 1
+        while end < length(source) && source[end] is 0x20 | 0x09
+        decreases { length(source) - end } {
+            end += 1
+        }
+        return Token { kind = Kind.whitespace, start = offset, end = end }
+    }
+    if byte is 0x0A | 0x0D {
+        let end = if byte == 0x0D && next == 0x0A { offset + 2 } else { offset + 1 }
+        return Token { kind = Kind.newline, start = offset, end = end }
+    }
+    if is_letter(byte) {
+        let end = skip_word(source, offset)
+        let some(word) = to_text(slice(source, offset, end)) else { unreachable }
+        return Token { kind = word_kind(word), start = offset, end = end }
+    }
+    if byte == 0x30 && next == 0x78 {
+        return Token { kind = Kind.integer, start = offset, end = skip_word(source, offset + 2) }
+    }
+    if is_digit(byte) {
+        var end = offset + 1
+        while end < length(source) && (is_digit(source[end]) || source[end] == 0x5F)
+        decreases { length(source) - end } {
+            end += 1
+        }
+        return Token { kind = Kind.integer, start = offset, end = end }
+    }
+    if byte == 0x22 {
+        return Token { kind = Kind.text, start = offset, end = text_end(source, offset) }
+    }
+    if byte == 0x2F && next == 0x2F {
+        var end = offset + 2
+        while end < length(source) && !(source[end] is 0x0A | 0x0D)
+        decreases { length(source) - end } {
+            end += 1
+        }
+        return Token { kind = Kind.line_comment, start = offset, end = end }
+    }
+    if byte == 0x2F && next == 0x2A {
+        let (end, _) = comment_end(source, offset)
+        return Token { kind = Kind.block_comment, start = offset, end = end }
+    }
+    let (kind, size) = punctuation(source, offset)
+    return Token { kind = kind, start = offset, end = offset + size }
+}
+
+/// Two lowercase hexadecimal digits for a byte.
+function hex_byte(byte: Int64) -> Text effects { pure }
+requires { byte >= 0 && byte <= 0xFF }
+{
+    let digits = to_text_base(byte, 16)
+    return if byte < 0x10 { "0" + digits } else { digits }
+}
+
+/// The first error in a token, as the C lexer reports it.
+function token_error(source: Bytes, token: Token) -> Option<Diagnostic> effects { pure }
+requires { token.start >= 0 && token.start < token.end && token.end <= length(source) }
+{
+    let Token { kind, start, end } = token
+    return match kind {
+        invalid => Option.some(Diagnostic {
+            code = "BONE-LEX-001",
+            start = start,
+            message = "invalid source byte 0x" + hex_byte(source[start]),
+        })
+        text => text_error(source, start, end)
+        block_comment => {
+            let (_, open) = comment_end(source, start)
+            if open == 0 {
+                Option.none
+            } else {
+                Option.some(Diagnostic {
+                    code = "BONE-LEX-003", start = start, message = "unterminated block comment",
+                })
+            }
+        }
+        integer => {
+            // `0x` and then hexadecimal digits with `_` between them.
+            if end - start < 2 || source[start + 1] != 0x78 { return Option.none }
+            var after_digit = false
+            var valid = true
+            for at in start + 2 .. end {
+                if source[at] == 0x5F {
+                    valid = valid && after_digit
+                    after_digit = false
+                } else {
+                    valid = valid && is_hex_digit(source[at])
+                    after_digit = true
+                }
+            }
+            if valid && after_digit {
+                Option.none
+            } else {
+                Option.some(Diagnostic {
+                    code = "BONE-LEX-004", start = start, message = "malformed hexadecimal literal",
+                })
+            }
+        }
+        _ => Option.none
+    }
+}
+
+/// The first error in the text literal from start to end: an escape other
+/// than `\n \r \t \\ \"`, or a missing closing quote.
+function text_error(source: Bytes, start: Int64, end: Int64) -> Option<Diagnostic> effects { pure }
+requires { start >= 0 && start < end && end <= length(source) }
+{
+    var at = start + 1
+    while at < end decreases { end - at } {
+        if source[at] == 0x5C && at + 1 < length(source) {
+            if !(source[at + 1] is 0x6E | 0x72 | 0x74 | 0x5C | 0x22) {
+                return Option.some(Diagnostic {
+                    code = "BONE-LEX-003", start = at, message = "unsupported string escape",
+                })
+            }
+            at += 2
+        } else {
+            at += 1
+        }
+    }
+    if end - start >= 2 && source[end - 1] == 0x22 && !escaped_quote(source, start, end) {
+        return Option.none
+    }
+    return Option.some(Diagnostic {
+        code = "BONE-LEX-002", start = start, message = "unterminated string literal",
+    })
+}
+
+/// Whether the last byte of the text literal from start to end, a quote, is
+/// escaped: the literal then ran to the end of the input.
+function escaped_quote(source: Bytes, start: Int64, end: Int64) -> Bool effects { pure }
+requires { start >= 0 && start < end && end <= length(source) }
+{
+    var at = start + 1
+    while at < end decreases { end - at } {
+        if source[at] == 0x5C && at + 1 < length(source) {
+            if at + 2 == end { return true }
+            at += 2
+        } else {
+            at += 1
+        }
+    }
+    return false
+}
+
+/// Every token of source, layout and comments included, and the first error.
+public function lex(source: Bytes) -> Lexed effects { pure }
+ensures { all token in result.tokens { token.end > token.start } }
+{
+    var found: List<Token> = []
+    var error: Option<Diagnostic> = Option.none
+    var offset = 0
+    while offset < length(source) decreases { length(source) - offset } {
+        let token = token_at(source, offset)
+        if error == Option.none && token.kind is invalid | text | block_comment | integer {
+            error = token_error(source, token)
+        }
+        found += [token]
+        offset = token.end
+    }
+    return Lexed { tokens = found, error = error }
+}

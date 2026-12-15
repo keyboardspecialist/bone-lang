@@ -21,7 +21,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 LEXER = os.path.join(ROOT, "examples", "lexer")
-with open(os.path.join(LEXER, "lexer.bone"), encoding="utf-8") as source:
+with open(os.path.join(ROOT, "compiler", "lexer.bone"), encoding="utf-8") as source:
     LEXER_SOURCE = source.read()
 TIMEOUT_SECONDS = 120
 
@@ -33,7 +33,7 @@ BENCHMARKS = [
     ("field_append", ["400000"]),
     ("state_threading", ["100000"]),
     ("deep_chain", ["200000", "50"]),
-    # examples/lexer over its own source repeated to 4 MB.
+    # examples/lexer over the source of its lexer repeated to 4 MB.
     ("lexer", [LEXER_SOURCE, str((4 << 20) // len(LEXER_SOURCE.encode()) + 1)]),
 ]
 
