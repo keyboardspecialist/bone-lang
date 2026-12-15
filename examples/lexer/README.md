@@ -25,7 +25,9 @@ bone run --wasm examples/lexer -- "$(cat compiler/lexer.bone)" 100
 bone test examples/lexer
 ```
 
-`tests/lexer_example.py` (CTest `lexer_example`, label `slow`) compares its
-counts with the C lexer's on every `.bone` file of the corpus and the
-examples, and times a 1 MB input in both back ends. In a Debug build the
-interpreter takes about 10 s for 1 MB and WebAssembly well under a second.
+`tests/lexer_example.py` (CTest `lexer_example`) compares its counts with
+the C lexer's on every `.bone` file of the corpus and the examples, and times
+a 1 MB input. In a Wasm build it builds the example once and its module does
+the lexing, with one file lexed in the interpreter as well; otherwise the
+interpreter does it all. In a Debug build the interpreter takes about 10 s
+for 1 MB and WebAssembly well under a second.
