@@ -1,0 +1,22 @@
+{
+  "kind": "G5",
+  "verdict": "good",
+  "visible_ok": true,
+  "hidden_failing": [],
+  "delta_evidence_matched": [],
+  "lines_added": 88,
+  "lines_removed": 16,
+  "declarations_touched": 8,
+  "touched": [
+    "billing.commands::Command",
+    "billing.commands::execute",
+    "billing.commands::explain_pricing",
+    "billing.commands::parse_commands",
+    "billing.pricing::PricingError",
+    "billing.pricing::check_promos",
+    "billing.pricing::describe_promo",
+    "billing.pricing::order_discount"
+  ],
+  "report_bytes": 6238,
+  "diff_bytes": 7246
+}

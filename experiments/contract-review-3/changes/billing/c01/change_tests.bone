@@ -1,0 +1,158 @@
+module billing.change_tests
+
+use billing.collections.DunningState
+use billing.collections.FeePolicy
+use billing.collections.FeeRecord
+use billing.collections.Level
+use billing.collections.aging_row
+use billing.collections.days_overdue
+use billing.collections.late_fee
+use billing.collections.overdue_invoices
+use billing.collections.run_dunning
+use billing.commands.ParseError
+use billing.commands.run_script
+use billing.customers.Customer
+use billing.customers.CustomerError
+use billing.customers.new_customer
+use billing.invoices.Invoice
+use billing.invoices.InvoiceError
+use billing.invoices.OrderLine
+use billing.invoices.Status
+use billing.invoices.apply_payment
+use billing.invoices.build_invoice
+use billing.invoices.credit_invoice
+use billing.invoices.fee_invoice
+use billing.invoices.transition
+use billing.money.BasisPoints
+use billing.money.Cents
+use billing.pricing.DiscountPolicy
+use billing.pricing.PolicyRecord
+use billing.pricing.Product
+use billing.pricing.Quantity
+use billing.pricing.TaxCategory
+use billing.pricing.simple_product
+use billing.statements.invoice_row
+use billing.statements.overdue_lines
+use billing.tax.standard_table
+
+function buyer(id: Text) -> Customer
+effects { pure }
+{
+    return try new_customer(id, id, "CA", Cents(10_000_000), 30, false) recover {
+        made: Customer => made
+        CustomerError => {
+            unreachable
+        }
+    }
+}
+
+/// A draft for one BOOK (total 20.59 in CA), due day + 30.
+function draft(number: Int64, customer: Text, day: Int64) -> Invoice
+effects { pure }
+{
+    let catalog: Map<Text, Product> = ["BOOK": simple_product("BOOK", "book", TaxCategory.reduced, Cents(1_999))]
+    let policy = DiscountPolicy(PolicyRecord { tiers = [], cap = BasisPoints(0) })
+    return try build_invoice(number, buyer(customer), catalog, policy, standard_table(), [OrderLine { sku = "BOOK", quantity = Quantity(1) }], [], day) recover {
+        made: Invoice => made
+        InvoiceError => {
+            unreachable
+        }
+    }
+}
+
+function moved(invoice: Invoice, to: Status) -> Invoice
+effects { pure }
+{
+    return try transition(invoice, to) recover {
+        made: Invoice => made
+        InvoiceError => {
+            unreachable
+        }
+    }
+}
+
+function book(number: Int64, customer: Text, day: Int64) -> Invoice
+effects { pure }
+{
+    return moved(draft(number, customer, day), Status.issued)
+}
+
+function paid(invoice: Invoice) -> Invoice
+effects { pure }
+{
+    return try apply_payment(invoice, Cents(2_059)) recover {
+        made: Invoice => made
+        InvoiceError => {
+            unreachable
+        }
+    }
+}
+
+function fees() -> FeePolicy
+effects { pure }
+{
+    return FeePolicy(FeeRecord { grace_days = 5, rate = BasisPoints(150), minimum = Cents(500), cap = BasisPoints(1_000), interval_days = 30 })
+}
+
+function run(words: List<Text>) -> List<Text>
+effects { pure }
+{
+    return try run_script(words) recover {
+        out: List<Text> => out
+        ParseError => ["parse error"]
+    }
+}
+
+test "an open invoice is overdue as before" {
+    let part = try apply_payment(book(1, "acme", 0), Cents(1_000))
+    days_overdue(book(1, "acme", 0), 30) == 0 && days_overdue(book(1, "acme", 0), 45) == 15 && days_overdue(part, 45) == 15
+}
+
+test "an invoice that is not open is never overdue" {
+    let credited = try credit_invoice(book(5, "acme", 0), Cents(2_059), 3, "returned")
+    days_overdue(draft(1, "acme", 0), 90) == 0 && days_overdue(paid(book(2, "acme", 0)), 90) == 0 && days_overdue(moved(book(3, "acme", 0), Status.void), 90) == 0 && days_overdue(moved(book(4, "acme", 0), Status.written_off), 90) == 0 && days_overdue(credited.0, 90) == 0
+}
+
+test "an invoice row shows lateness only for open invoices" {
+    let late = invoice_row(book(1, "acme", 10), 45) == "INV-000001  day 10    day 40           20.59        0.00       20.59  issued (5 days late)"
+    let on_draft = invoice_row(draft(1, "acme", 10), 45) == "INV-000001  day 10    day 40           20.59        0.00       20.59  draft"
+    let on_void = invoice_row(moved(book(1, "acme", 10), Status.void), 45) == "INV-000001  day 10    day 40           20.59        0.00       20.59  void"
+    let written = invoice_row(moved(book(1, "acme", 10), Status.written_off), 45) == "INV-000001  day 10    day 40           20.59        0.00       20.59  written-off"
+    late && on_draft && on_void && written
+}
+
+test "no late fee on an invoice that is not open, as before" {
+    late_fee(paid(book(1, "acme", 0)), fees(), Cents(0), Option.none, 90).value == 0 && late_fee(moved(book(1, "acme", 0), Status.written_off), fees(), Cents(0), Option.none, 90).value == 0 && late_fee(book(1, "acme", 0), fees(), Cents(0), Option.none, 36).value == 205
+}
+
+test "dunning skips and forgets invoices that are not open, as before" {
+    var state = DunningState { levels = [:], fees = [:], fee_days = [:] }
+    let first = run_dunning([1: book(1, "acme", 0), 2: book(2, "acme", 0)], inout state, fees(), 80)
+    let second = run_dunning([1: paid(book(1, "acme", 0)), 2: moved(book(2, "acme", 0), Status.written_off), 3: fee_invoice(3, "acme", 40, 1, Cents(500))], inout state, fees(), 90)
+    length(first) == 2 && length(second) == 0 && length(state.levels) == 0
+}
+
+test "aging counts open invoices only, as before" {
+    let aged = aging_row([1: book(1, "acme", 0), 2: paid(book(2, "acme", 0)), 3: moved(book(3, "acme", 0), Status.void)], "acme", 50)
+    aged.value.total == 2_059 && aged.value.days_1_30 == 2_059
+}
+
+test "overdue invoices, most overdue first, then by number" {
+    let invoices = [3: book(3, "zed", 0), 1: book(1, "acme", 10), 2: book(2, "acme", 0), 4: paid(book(4, "acme", 0)), 5: book(5, "acme", 40)]
+    var numbers: List<Int64> = []
+    for invoice in overdue_invoices(invoices, 60) {
+        numbers += [invoice.value.number]
+    }
+    numbers == [2, 3, 1]
+}
+
+test "overdue lines" {
+    let lines = overdue_lines(overdue_invoices([1: book(1, "acme", 10), 2: book(2, "zed", 0)], 50), 50)
+    let none = overdue_lines([], 3)
+    lines == ["overdue on day 50           late     balance", "INV-000002  zed          20 days       20.59", "INV-000001  acme         10 days       20.59", "total                 2 invoices       41.18"] && none == ["nothing overdue on day 3"]
+}
+
+test "the overdue command leaves out settled and written-off invoices" {
+    let out = run(["customer", "acme", "CA", "500000", "30", "taxable", "customer", "zed", "OR", "100000", "15", "exempt", "product", "WID", "standard", "2500", "invoice", "acme", "10", "WID", "4", "end", "invoice", "zed", "12", "WID", "1", "end", "invoice", "acme", "20", "WID", "1", "end", "pay", "acme", "10725", "41", "writeoff", "2", "45", "overdue", "60", "overdue", "1"])
+    out[8] == "overdue on day 60           late     balance" && out[9] == "INV-000003  acme         10 days       26.81" && out[10] == "total                  1 invoice       26.81" && out[11] == "nothing overdue on day 1"
+}

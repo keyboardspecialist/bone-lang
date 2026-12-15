@@ -1,0 +1,8 @@
+check: ok
+visible tests: 44 of 44 passed
+hidden tests: 130 of 135 passed
+  failed: change_tests.bone: a payment covers goods and the late fee, oldest first (ensures contract was not satisfied)
+  failed: change_tests.bone: an exact payment of a late fee pays the fee invoice (ensures contract was not satisfied)
+  failed: change_tests.bone: credit on account pays an open late fee when the next invoice is issued (ensures contract was not satisfied)
+  failed: change_tests.bone: a payment to a fee invoice settles it (ensures contract was not satisfied)
+  failed: change_tests.bone: held credit is used on fee invoices (ensures contract was not satisfied)

@@ -1,0 +1,22 @@
+{
+  "kind": "G4",
+  "verdict": "good",
+  "visible_ok": true,
+  "hidden_failing": [],
+  "delta_evidence_matched": [],
+  "lines_added": 90,
+  "lines_removed": 11,
+  "declarations_touched": 8,
+  "touched": [
+    "billing.collections::days_overdue",
+    "billing.collections::late_fee",
+    "billing.collections::overdue_invoices",
+    "billing.collections::run_dunning",
+    "billing.commands::Command",
+    "billing.commands::execute",
+    "billing.commands::parse_commands",
+    "billing.statements::overdue_lines"
+  ],
+  "report_bytes": 7802,
+  "diff_bytes": 8047
+}

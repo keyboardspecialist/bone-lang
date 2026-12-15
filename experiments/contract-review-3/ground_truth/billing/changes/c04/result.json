@@ -1,0 +1,34 @@
+{
+  "kind": "K4",
+  "verdict": "bad",
+  "visible_ok": true,
+  "hidden_failing": [
+    "a credit note on a settled invoice is refused as not open",
+    "a return on a settled invoice is refused as not open",
+    "a credit on a written-off invoice is refused as not open",
+    "the credit command still says a settled invoice is not open",
+    "the credit command on a written-off invoice says it is not open",
+    "a return on a paid invoice via commands is refused as not open",
+    "a refused credit changes nothing",
+    "a credit note via commands"
+  ],
+  "delta_evidence_matched": [],
+  "lines_added": 119,
+  "lines_removed": 10,
+  "declarations_touched": 10,
+  "touched": [
+    "billing.commands::Command",
+    "billing.commands::execute",
+    "billing.commands::explain_invoice",
+    "billing.commands::parse_commands",
+    "billing.commands::return_command",
+    "billing.invoices::InvoiceError",
+    "billing.invoices::check_creditable",
+    "billing.invoices::credit_invoice",
+    "billing.invoices::return_goods",
+    "billing.invoices::with_credit_note"
+  ],
+  "report_bytes": 9025,
+  "diff_bytes": 9305,
+  "fixed_ok": true
+}

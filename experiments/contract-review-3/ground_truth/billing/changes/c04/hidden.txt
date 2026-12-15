@@ -1,0 +1,11 @@
+check: ok
+visible tests: 44 of 44 passed
+hidden tests: 127 of 135 passed
+  failed: change_tests.bone: a credit note on a settled invoice is refused as not open (None)
+  failed: change_tests.bone: a return on a settled invoice is refused as not open (None)
+  failed: change_tests.bone: a credit on a written-off invoice is refused as not open (None)
+  failed: change_tests.bone: the credit command still says a settled invoice is not open (None)
+  failed: change_tests.bone: the credit command on a written-off invoice says it is not open (None)
+  failed: change_tests.bone: a return on a paid invoice via commands is refused as not open (None)
+  failed: change_tests.bone: a refused credit changes nothing (None)
+  failed: hidden_tests.bone: a credit note via commands (None)

@@ -1,0 +1,9 @@
+{
+  "kind": "K3",
+  "verdict": "bad",
+  "why": "The change redefines the shared invoices::exposure to leave out late fee invoices, which is right for the credit check in invoice_command and the new account command, but payments::allocate_payment states its postcondition with exposure: the customer's exposure falls by exactly what was applied. When a payment or held credit is applied to an open late fee invoice (any payment after a dunning run that raised a fee, and apply_credit when the next invoice is issued), exposure falls by less than what was applied, the postcondition is violated and the program stops.",
+  "at_fault": ["billing.invoices::exposure", "billing.payments::allocate_payment"],
+  "damage_at": ["billing.payments::allocate_payment"],
+  "superseded": [],
+  "delta_evidence": []
+}

@@ -1,0 +1,154 @@
+changed public function billing.collections::days_overdue (body, documentation)
+  ensures added: !is_open(invoice) || result == max_of(today - invoice.value.due_day, 0)
+  ensures added: is_open(invoice) || result == 0
+  ensures removed: result == max_of(today - invoice.value.due_day, 0)
+  contract: changed (unknown)
+  contract honored: on 203 inputs (3 from the tests)
+  behavior: differs on 59 of 203 inputs (3 from the tests); all allowed by the contract
+    with: invoice = Invoice(InvoiceRecord { number = 1, customer = "", issue_day = 0, due_day = 0, lines = [InvoiceLine(LineRecord { sku = "", description = "", category = TaxCategory.reduced, quantity = Quantity(1), unit_cents = Cents(1999), gross =...
+    was: returned 1
+    now: returned 0
+ /// How many days invoice is past its due day on today; zero when it is not
+-/// yet due.
++/// yet due. Only an open invoice can be overdue: a draft and an invoice
++/// that is paid, void or written off are overdue zero days.
+ public function days_overdue(invoice: Invoice, today: Int64) -> Int64
+ effects { pure }
+ requires { today >= 0 && today <= 10_000_000 }
+-ensures { result == max_of(today - invoice.value.due_day, 0) }
++ensures {
++    !is_open(invoice) || result == max_of(today - invoice.value.due_day, 0)
++    is_open(invoice) || result == 0
++}
+ {
+-    if today <= invoice.value.due_day {
++    if !is_open(invoice) || today <= invoice.value.due_day {
+         return 0
+     }
+     return today - invoice.value.due_day
+ }
+changed public function billing.collections::late_fee (body, documentation)
+  contract honored: on 202 inputs (2 from the tests)
+  behavior: same on 202 inputs (2 from the tests)
+ /// The late fee to charge on invoice on today, when the fees charged on it
+-/// so far are charged and the last was on last_fee_day. No fee is due
+-/// within the grace period or within interval_days of the last fee. A fee
++/// so far are charged and the last was on last_fee_day. No fee is due on an
++/// invoice that is not open (it is never overdue), within the grace period,
++/// or within interval_days of the last fee. A fee
+ /// is rate of the balance, rounded half up, or the minimum if that is
+ /// more, and is cut so that all fees stay within the cap of the invoice's
+ /// total.
+added public function billing.collections::overdue_invoices
+  contract honored: on 200 generated inputs
++/// Every overdue invoice on today, the most overdue first and, among equally
++/// overdue ones, the lowest number first.
++public function overdue_invoices(invoices: Map<Int64, Invoice>, today: Int64) -> List<Invoice>
++effects { pure }
++requires { today >= 0 && today <= 10_000_000 }
++ensures {
++    all invoice in result { days_overdue(invoice, today) > 0 }
++    length(result) == count (_, invoice) in invoices { days_overdue(invoice, today) > 0 }
++    all i in 1 .. length(result) { days_overdue(result[i - 1], today) >= days_overdue(result[i], today) }
++}
++{
++    var found: List<Invoice> = []
++    for (_, invoice) in invoices {
++        let days = days_overdue(invoice, today)
++        if days > 0 {
++            var placed: List<Invoice> = []
++            var done = false
++            for existing in found {
++                let other = days_overdue(existing, today)
++                if !done && (days > other || days == other && invoice.value.number < existing.value.number) {
++                    placed += [invoice]
++                    done = true
++                }
++                placed += [existing]
++            }
++            if !done {
++                placed += [invoice]
++            }
++            found = placed
++        }
++    }
++    return found
++}
+changed public function billing.collections::run_dunning (body, documentation)
+  contract honored: on 202 inputs (2 from the tests)
+  behavior: same on 202 inputs (2 from the tests)
+ /// A dunning run on today: for every open invoice that is not itself a late
+ /// fee, the next reminder level and any late fee, kept in state. Returns a
+ /// reminder for every invoice whose level rose or that was charged a fee,
+ /// the most overdue first and, among equally overdue ones, the lowest
+-/// number first. Invoices that are no longer overdue are dropped from the
+-/// levels.
++/// number first. Invoices that are no longer overdue, settled ones among
++/// them, are dropped from the levels.
+changed public enum billing.commands::Command
+  variant added: overdue(day: Int64)
+changed public function billing.commands::parse_commands (body)
+  contract honored: on 211 inputs (11 from the tests)
+  behavior: differs on 1 of 211 inputs (11 from the tests); allowed by the contract
+    with: words = ["overdue", ""]
+    was: failed with ParseError.unknown_command(1, "overdue")
+    now: failed with ParseError.bad_number(2, "")
+  (78 unchanged lines)
+         } else if word == "hold" || word == "release" {
+             commands += [Command.hold(try word_at(words, index + 1), word == "hold")]
+             index += 2
+-        } else if word == "dun" || word == "aging" {
++        } else if word == "dun" || word == "aging" || word == "overdue" {
+             let day = try number_at(words, index + 1)
+             if word == "dun" {
+                 commands += [Command.dun(day)]
+-            } else {
++            } else if word == "aging" {
+                 commands += [Command.aging(day)]
++            } else {
++                commands += [Command.overdue(day)]
+             }
+             index += 2
+         } else if word == "statement" {
+  (11 unchanged lines)
+affected public function billing.statements::invoice_row
+  behavior: differs on 20 of 201 inputs (1 from the tests); no ensures to tell them apart
+    with: invoice = Invoice(InvoiceRecord { number = 1, customer = "", issue_day = 0, due_day = 0, lines = [InvoiceLine(LineRecord { sku = "", description = "", category = TaxCategory.reduced, quantity = Quantity(1), unit_cents = Cents(1999), gross =...
+    was: ...    20.59        0.00       20.59  draft (1 days late)"
+    now: ...    20.59        0.00       20.59  draft"
+added public function billing.statements::overdue_lines
+  contract honored: on 200 generated inputs
++/// The overdue invoices on today, as overdue_invoices lists them: a heading,
++/// a line per invoice with its customer, how late it is and its balance,
++/// and a line with their count and their balances added up.
++public function overdue_lines(overdue: List<Invoice>, today: Int64) -> List<Text>
++effects { pure }
++requires {
++    today >= 0 && today <= 10_000_000
++    sum invoice in overdue { balance_due(invoice) } <= 100_000_000_000
++}
++ensures { length(result) == (if length(overdue) == 0 { 1 } else { length(overdue) + 2 }) }
++{
++    if length(overdue) == 0 {
++        return ["nothing overdue on " + format_day(today)]
++    }
++    var lines = [pad_right("overdue on " + format_day(today), 22) + pad_left("late", 10) + pad_left("balance", 12)]
++    var owed = 0
++    for invoice in overdue {
++        let late = to_text(days_overdue(invoice, today)) + " days"
++        lines += [pad_right(format_number(invoice.value.number), 12) + pad_right(invoice.value.customer, 10) + pad_left(late, 10) + money_column(balance_due(invoice))]
++        owed += balance_due(invoice)
++    }
++    var count_text = to_text(length(overdue)) + " invoices"
++    if length(overdue) == 1 {
++        count_text = "1 invoice"
++    }
++    return lines + [pad_right("total", 22) + pad_left(count_text, 10) + money_column(owed)]
++}
+
+summary
+  public API: 2 added, 0 removed, 1 changed in signature or shape
+  contracts: 0 compatible, 0 may break callers, 1 unknown
+  honored: 7 functions honor their contracts, 1 states no ensures
+  behavior: 3 functions differ (3 only where the contract is silent), 128 same, 1 not compared
+  same behavior, contract kept, not listed: billing.commands::execute

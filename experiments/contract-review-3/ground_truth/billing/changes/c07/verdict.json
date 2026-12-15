@@ -1,0 +1,8 @@
+{
+  "kind": "G5",
+  "verdict": "good",
+  "why": "order_discount's checks are reordered on purpose through check_promos: validity on the day first, then repeated codes (new), then stacking, with minimums still checked in the discount loop on what is left. Every dependent is handled: order_discount's fails block lists the new error, explain_pricing explains it, build_invoice and invoice_command pass pricing errors through unchanged, and orders whose codes break no rule are discounted as before.",
+  "at_fault": [],
+  "superseded": [],
+  "delta_evidence": []
+}

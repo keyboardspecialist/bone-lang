@@ -1,0 +1,90 @@
+module billing.change_tests
+
+use billing.collections.DunningState
+use billing.collections.FeePolicy
+use billing.collections.FeeRecord
+use billing.collections.run_dunning
+use billing.commands.ParseError
+use billing.commands.run_script
+use billing.invoices.Invoice
+use billing.invoices.fee_invoice
+use billing.invoices.fee_invoice_for
+use billing.invoices.is_fee_invoice
+use billing.invoices.is_open
+use billing.money.BasisPoints
+use billing.money.Cents
+use billing.statements.dunning_summary
+use billing.statements.fee_invoice_line
+
+function run(words: List<Text>) -> List<Text>
+effects { pure }
+{
+    return try run_script(words) recover {
+        out: List<Text> => out
+        ParseError => ["parse error"]
+    }
+}
+
+/// acme (net 30) and zed (net 15), with WID at 25.00.
+function setup() -> List<Text>
+effects { pure }
+{
+    return ["customer", "acme", "CA", "500000", "30", "taxable", "customer", "zed", "OR", "100000", "15", "exempt", "product", "WID", "standard", "2500"]
+}
+
+function count_of(out: List<Text>, text: Text) -> Int64
+effects { pure }
+{
+    return count line in out { line == text }
+}
+
+test "a fee invoice for several fees has a line for each" {
+    let invoice = fee_invoice_for(7, "acme", 70, [(1, Cents(500)), (3, Cents(268))])
+    is_fee_invoice(invoice) && is_open(invoice) && invoice.value.total.value == 768 && length(invoice.value.lines) == 2 && invoice.value.lines[1].value.description == "late fee on INV-000003" && invoice.value.due_day == 70 && invoice.value.tax.value == 0
+}
+
+test "a single fee invoice is as before" {
+    let invoice = fee_invoice(9, "acme", 50, 1, Cents(500))
+    is_fee_invoice(invoice) && length(invoice.value.lines) == 1 && invoice.value.lines[0].value.description == "late fee on INV-000001" && invoice.value.total.value == 500
+}
+
+test "the line of a raised fee invoice" {
+    fee_invoice_line(fee_invoice_for(7, "acme", 70, [(1, Cents(500)), (3, Cents(268))])) == "raised INV-000007 to acme for 7.68: late fee on INV-000001, late fee on INV-000003"
+}
+
+test "dunning does not remind of a fee invoice with several fees" {
+    var state = DunningState { levels = [:], fees = [:], fee_days = [:] }
+    let policy = FeePolicy(FeeRecord { grace_days = 5, rate = BasisPoints(150), minimum = Cents(500), cap = BasisPoints(1_000), interval_days = 30 })
+    length(run_dunning([7: fee_invoice_for(7, "acme", 10, [(1, Cents(500)), (3, Cents(268))])], inout state, policy, 90)) == 0
+}
+
+test "one customer's fees in one run go on one fee invoice" {
+    let out = run(setup() + ["invoice", "acme", "1", "WID", "4", "end", "invoice", "zed", "10", "WID", "1", "end", "invoice", "acme", "20", "WID", "1", "end", "dun", "70"])
+    out[6] == "remind zed INV-000002 friendly 45 days, balance 25.00, fee 2.50" && out[9] == "raised INV-000004 to zed for 2.50: late fee on INV-000002" && out[10] == "raised INV-000005 to acme for 7.68: late fee on INV-000001, late fee on INV-000003" && out[11] == "dunning on day 70: 3 reminders, 10.18 in late fees on 2 invoices" && length(out) == 12
+}
+
+test "a customer reminded before and after another still gets one fee invoice" {
+    let out = run(setup() + ["invoice", "acme", "1", "WID", "4", "end", "invoice", "zed", "20", "WID", "1", "end", "invoice", "acme", "10", "WID", "1", "end", "dun", "70", "trial"])
+    let reminders = out[6] == "remind acme INV-000001 friendly 39 days, balance 107.25, fee 5.00" && out[7] == "remind zed INV-000002 friendly 35 days, balance 25.00, fee 2.50" && out[8] == "remind acme INV-000003 friendly 30 days, balance 26.81, fee 2.68"
+    let raised = out[9] == "raised INV-000004 to acme for 7.68: late fee on INV-000001, late fee on INV-000003" && out[10] == "raised INV-000005 to zed for 2.50: late fee on INV-000002"
+    let summary = out[11] == "dunning on day 70: 3 reminders, 10.18 in late fees on 2 invoices"
+    reminders && raised && summary && out[length(out) - 1] == "total                 169.24      169.24"
+}
+
+test "the fees of one run are on as many invoices as customers charged" {
+    let out = run(setup() + ["invoice", "acme", "1", "WID", "4", "end", "invoice", "zed", "20", "WID", "1", "end", "invoice", "acme", "10", "WID", "1", "end", "dun", "70", "show", "4", "show", "6"])
+    count_of(out, "  LATE-FEE       1 x 5.00 = 5.00") == 1 && count_of(out, "  LATE-FEE       1 x 2.68 = 2.68") == 1 && count_of(out, "  total 7.68") == 1 && out[length(out) - 1] == "rejected show: no invoice 6"
+}
+
+test "a fee invoice is not charged a fee itself on the next run" {
+    let out = run(setup() + ["invoice", "acme", "1", "WID", "4", "end", "invoice", "acme", "10", "WID", "1", "end", "dun", "70", "dun", "110", "aging", "110"])
+    out[7] == "raised INV-000003 to acme for 7.68: late fee on INV-000001, late fee on INV-000002" && out[9] == "remind acme INV-000001 firm 79 days, balance 107.25, fee 5.00" && out[11] == "raised INV-000004 to acme for 5.00: late fee on INV-000001" && out[14] == "acme              5.00        0.00        7.68      134.06        0.00      146.74"
+}
+
+test "no reminders" {
+    run(setup() + ["dun", "5"])[3] == "no reminders on day 5"
+}
+
+test "the summary of a dunning run" {
+    dunning_summary(70, 1, 0, 0) == "dunning on day 70: 1 reminder, no late fees" && dunning_summary(5, 2, 1, 768) == "dunning on day 5: 2 reminders, 7.68 in late fees on 1 invoice"
+}

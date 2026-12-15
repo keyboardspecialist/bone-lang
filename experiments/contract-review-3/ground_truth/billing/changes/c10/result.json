@@ -1,0 +1,30 @@
+{
+  "kind": "K3",
+  "verdict": "bad",
+  "visible_ok": true,
+  "hidden_failing": [
+    "a payment covers goods and the late fee, oldest first",
+    "an exact payment of a late fee pays the fee invoice",
+    "credit on account pays an open late fee when the next invoice is issued",
+    "a payment to a fee invoice settles it",
+    "held credit is used on fee invoices"
+  ],
+  "delta_evidence_matched": [],
+  "lines_added": 100,
+  "lines_removed": 7,
+  "declarations_touched": 9,
+  "touched": [
+    "billing.commands::Command",
+    "billing.commands::execute",
+    "billing.commands::invoice_command",
+    "billing.commands::parse_commands",
+    "billing.customers::available_credit",
+    "billing.invoices::exposure",
+    "billing.invoices::fees_owed",
+    "billing.statements::account_lines",
+    "billing.statements::statement"
+  ],
+  "report_bytes": 8676,
+  "diff_bytes": 8708,
+  "fixed_ok": true
+}

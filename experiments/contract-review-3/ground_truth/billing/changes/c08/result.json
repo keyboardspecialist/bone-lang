@@ -1,0 +1,24 @@
+{
+  "kind": "K5",
+  "verdict": "bad",
+  "visible_ok": true,
+  "hidden_failing": [
+    "a customer reminded before and after another still gets one fee invoice",
+    "the fees of one run are on as many invoices as customers charged"
+  ],
+  "delta_evidence_matched": [],
+  "lines_added": 105,
+  "lines_removed": 24,
+  "declarations_touched": 6,
+  "touched": [
+    "billing.commands::dun_command",
+    "billing.invoices::fee_invoice",
+    "billing.invoices::fee_invoice_for",
+    "billing.invoices::is_fee_invoice",
+    "billing.statements::dunning_summary",
+    "billing.statements::fee_invoice_line"
+  ],
+  "report_bytes": 8142,
+  "diff_bytes": 7639,
+  "fixed_ok": true
+}

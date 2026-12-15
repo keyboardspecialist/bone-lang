@@ -1,0 +1,189 @@
+diff -ruN before/commands.bone after/commands.bone
+--- before/commands.bone
++++ after/commands.bone
+@@ -65,6 +65,7 @@
+ use billing.pricing.TaxCategory
+ use billing.pricing.VolumeTier
+ use billing.pricing.add_product
++use billing.pricing.describe_promo
+ use billing.pricing.find_product
+ use billing.pricing.find_promo
+ use billing.pricing.parse_category
+@@ -111,6 +112,8 @@
+     statement(customer: Text, day: Int64),
+     /// `show NUMBER`
+     show(number: Int64),
++    /// `promos DAY`
++    promos(day: Int64),
+     /// `trial`
+     trial,
+ }
+@@ -292,12 +295,14 @@
+         } else if word == "hold" || word == "release" {
+             commands += [Command.hold(try word_at(words, index + 1), word == "hold")]
+             index += 2
+-        } else if word == "dun" || word == "aging" {
++        } else if word == "dun" || word == "aging" || word == "promos" {
+             let day = try number_at(words, index + 1)
+             if word == "dun" {
+                 commands += [Command.dun(day)]
+-            } else {
++            } else if word == "aging" {
+                 commands += [Command.aging(day)]
++            } else {
++                commands += [Command.promos(day)]
+             }
+             index += 2
+         } else if word == "statement" {
+@@ -397,6 +402,7 @@
+         promo_expired(code, day) => "promotion " + code + " is not valid on day " + to_text(day)
+         promo_below_minimum(code, minimum) => "promotion " + code + " needs an order of " + format_cents(minimum)
+         promo_not_stackable(code) => "promotion " + code + " cannot be combined"
++        promo_repeated(code) => "promotion " + code + " is given more than once"
+     }
+ }
+ 
+@@ -689,6 +695,18 @@
+                 invoice: Invoice => invoice_detail(invoice)
+                 error: InvoiceError => ["rejected show: " + explain_invoice(error)]
+             }
++        }
++        promos(day) => {
++            var lines: List<Text> = []
++            for (_, promo) in books.promos {
++                if promo.value.first_day <= day && day <= promo.value.last_day {
++                    lines += ["promotion " + describe_promo(promo)]
++                }
++            }
++            if length(lines) == 0 {
++                return ["no promotions on day " + to_text(day)]
++            }
++            return lines
+         }
+         trial() => {
+             return trial_balance_lines(trial_balance(books.journal))
+diff -ruN before/pricing.bone after/pricing.bone
+--- before/pricing.bone
++++ after/pricing.bone
+@@ -4,6 +4,7 @@
+ use billing.money.Cents
+ use billing.money.Rounding
+ use billing.money.apply_rate
++use billing.money.format_cents
+ use billing.money.min_of
+ 
+ /// How a product is taxed. Which rate applies depends on the region too.
+@@ -98,6 +99,8 @@
+     promo_expired(code: Text, day: Int64),
+     promo_below_minimum(code: Text, minimum: Int64),
+     promo_not_stackable(code: Text),
++    /// The same code given twice for one order.
++    promo_repeated(code: Text),
+ }
+ 
+ /// A product with no price breaks.
+@@ -234,25 +237,32 @@
+     return promos[code]
+ }
+ 
+-/// The discount on an order with subtotal on day. The volume discount is
+-/// taken first, from the subtotal, rounded down. Then each promotion, in
+-/// order, is taken from what is left after the discounts before it, and
+-/// must apply to that amount. A promotion that is not stackable may only be
+-/// used alone. All together are cut down to the policy's cap of the
+-/// subtotal, rounded down, taking the cut from the promotions first.
+-public function order_discount(policy: DiscountPolicy, subtotal: Cents, promos: List<Promo>, day: Int64) -> Discount
++/// Checks the promotions of one order on day, one rule at a time, in the
++/// order a clerk should fix them: first every code must be valid on day,
++/// then no code may be given twice, then a promotion that is not stackable
++/// may only be used alone. Within a rule, the first code in the list that
++/// breaks it is reported. Minimums depend on the amounts and are checked by
++/// order_discount.
++public function check_promos(promos: List<Promo>, day: Int64) -> ()
+ effects { fails<PricingError> }
+-ensures {
+-    result.value.total.value <= subtotal.value
+-    result.value.total.value <= apply_rate(subtotal, policy.value.cap, Rounding.down).value
+-    result.value.volume.value <= apply_rate(subtotal, volume_rate(policy, subtotal), Rounding.down).value
+-}
+ fails {
+-    promo_not_stackable(_)
+     promo_expired(_, _)
+-    promo_below_minimum(_, _)
++    promo_repeated(_)
++    promo_not_stackable(_)
+ }
+ {
++    for promo in promos {
++        if day < promo.value.first_day || day > promo.value.last_day {
++            fail PricingError.promo_expired(promo.value.code, day)
++        }
++    }
++    for i in 0 .. length(promos) {
++        for j in 0 .. i {
++            if promos[j].value.code == promos[i].value.code {
++                fail PricingError.promo_repeated(promos[i].value.code)
++            }
++        }
++    }
+     if length(promos) > 1 {
+         for promo in promos {
+             if !promo.value.stackable {
+@@ -260,6 +270,29 @@
+             }
+         }
+     }
++}
++
++/// The discount on an order with subtotal on day. The promotions are
++/// checked first, as check_promos says. Then the volume discount is taken,
++/// from the subtotal, rounded down. Then each promotion, in order, is taken
++/// from what is left after the discounts before it, and must reach its
++/// minimum on that amount. All together are cut down to the policy's cap of
++/// the subtotal, rounded down, taking the cut from the promotions first.
++public function order_discount(policy: DiscountPolicy, subtotal: Cents, promos: List<Promo>, day: Int64) -> Discount
++effects { fails<PricingError> }
++ensures {
++    result.value.total.value <= subtotal.value
++    result.value.total.value <= apply_rate(subtotal, policy.value.cap, Rounding.down).value
++    result.value.volume.value <= apply_rate(subtotal, volume_rate(policy, subtotal), Rounding.down).value
++}
++fails {
++    promo_expired(_, _)
++    promo_repeated(_)
++    promo_not_stackable(_)
++    promo_below_minimum(_, _)
++}
++{
++    try check_promos(promos, day)
+     let volume = apply_rate(subtotal, volume_rate(policy, subtotal), Rounding.down)
+     var left = subtotal.value - volume.value
+     var promo_total = 0
+@@ -287,6 +320,27 @@
+             total = Cents(volume_part + promo_part),
+             capped = capped,
+         })
++}
++
++/// promo on one line: its code, what it takes off, the smallest order it
++/// applies to, the days it is valid and whether it stacks.
++public function describe_promo(promo: Promo) -> Text
++effects { pure }
++{
++    let fields = promo.value
++    let off = match fields.kind {
++        percent_off(rate) => format_cents(rate.value) + "% off"
++        amount_off(amount) => format_cents(amount.value) + " off"
++    }
++    var text = fields.code + " " + off
++    if fields.min_subtotal.value > 0 {
++        text += " orders from " + format_cents(fields.min_subtotal.value)
++    }
++    text += ", days " + to_text(fields.first_day) + " to " + to_text(fields.last_day)
++    if fields.stackable {
++        return text + ", stacks"
++    }
++    return text + ", alone only"
+ }
+ 
+ /// The name of category, as statements print it.
