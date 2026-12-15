@@ -1,0 +1,12 @@
+module programs.or_patterns_rejected.recursive_not_exhaustive
+
+enum Tree {
+    leaf(at: Int64),
+    negated(at: Int64, operand: Tree),
+}
+
+function position(tree: Tree) -> Int64 effects { pure } {
+    return match tree {
+        leaf(at) | negated(at, leaf(_)) => at
+    }
+}

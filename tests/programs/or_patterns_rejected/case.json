@@ -63,6 +63,20 @@
       "status": 1,
       "stdout": "",
       "stderr": "or_patterns_rejected/double_bar.bone:11:13: error[BONE-PARSE-016]: '||' is not a pattern; separate alternatives with '|'; found ||\n"
+    },
+    {
+      "name": "recursive_unreachable",
+      "program": "recursive_unreachable.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "or_patterns_rejected/recursive_unreachable.bone:11:20: error[BONE-MATCH-001]: this alternative is unreachable: every value it matches is matched before it\n"
+    },
+    {
+      "name": "recursive_not_exhaustive",
+      "program": "recursive_not_exhaustive.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "or_patterns_rejected/recursive_not_exhaustive.bone:9:12: error[BONE-MATCH-001]: match expression is not exhaustive\n"
     }
   ]
 }

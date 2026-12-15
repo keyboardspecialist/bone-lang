@@ -7090,6 +7090,21 @@ static bool bone_type_match_useful(
         && checker->syntax->items[definition].kind == BONE_ITEM_ENUM;
     bool complete = types[0].kind == BONE_TYPE_BOOL || product || closed_enum;
 
+    /* A wildcard against a column with no constructor in any row is useful
+       exactly when the rest of the candidate is useful against the rows'
+       rest, whatever the type's constructors: trying each of them would only
+       repeat that question, and for a recursive enum, whose payloads hold the
+       enum again, would repeat it until the analysis gives up. */
+    if (!has_direct && complete) {
+        bool column_constructor = false;
+        for (size_t row = 0; !column_constructor && row < matrix->row_count; ++row) {
+            BoneMatchConstructor ignored;
+            column_constructor = bone_type_pattern_constructor(checker,
+                matrix->cells[row * matrix->column_count].pattern, &ignored);
+        }
+        complete = column_constructor;
+    }
+
     BoneMatchConstructor constructors[2] = {{0}};
     size_t constructor_count = 0;
     BoneVariantId enum_constructor = BONE_AST_NONE;
