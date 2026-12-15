@@ -333,13 +333,16 @@ A source file is UTF-8 text with the extension `.bone`. It begins with a `module
 - *Contextual words.* `in`, `all`, `any`, `count` and `sum` are not reserved. They are read specially only in the header of a `for` loop (`for x in`) and of a quantifier (`all x in`, `all(k, v) in`, …, @quantifiers); everywhere else they are ordinary identifiers, so a variable may be named `count` or `sum`.
 - *Integer literals* are decimal and may use `_` between digits: `1_000_000`. A literal must fit in `Int64`.
 - *Hexadecimal literals* are `0x` followed by one or more digits `0`–`9`, `a`–`f`, `A`–`F`, with `_` between digits: `0x7f`, `0xFFFF_FFFF`. The value MUST fit in `Int64`, with the same allowance for `-` before the smallest value as a decimal literal. `0x` with no digit, a digit outside the base, or `_` not between digits is `BONE-LEX-004`. A hexadecimal literal is an `Int64` literal everywhere, including patterns; `bone fmt` keeps its spelling. Decided by the owner on 2026-12-14.
-- *Text literals* are written in double quotes. The escapes are `\n`, `\r`, `\t`, `\\` and `\"`; any other escape is an error. Braces in a text literal are ordinary characters.
+- *Text literals* are written in double quotes, on one line. Braces in a text literal are ordinary characters. A line break or the end of the file before the closing quote is `BONE-LEX-002`.
+- *Escapes.* In text and character literals, `\n`, `\r` and `\t` are a line feed, a carriage return and a tab; `\\`, `\"` and `\'` are the character after the backslash; and `\u{h}`, where `h` is one to six hexadecimal digits in either case, is the character with code point `h`. The code point MUST be a Unicode scalar value: at most `0x10FFFF` and outside `0xD800`–`0xDFFF`. `\u` without braces, with no digit, more than six digits or a character other than a hexadecimal digit, or with a value that is not a scalar value, is `BONE-LEX-006`. `\'` is accepted in a text literal and `\"` in a character literal, so one table serves both. Any other character after `\` is `BONE-LEX-003`; there is no `\0`, `\b`, `\f`, `\x` or octal escape (write `\u{0}`, `\u{8}`, `\u{C}`). In a text literal `\u{h}` stands for the UTF-8 encoding of the character, so `"\u{E9}"` and `"é"` are the same text, and `"\u{0}"` is a text of one character. Every literal's bytes, as written in the file, MUST be well-formed UTF-8 (`BONE-LEX-007`), so every text a literal denotes is valid UTF-8; texts from the host keep their byte-wise rules (@text). Decided by the owner on 2026-12-15.
+- *Character literals* are one character, or one escape, in single quotes: `'a'`, `'"'`, `'\''`, `'\n'`, `'é'`, `'\u{1F600}'`. A character literal is an `Int64` literal whose value is the character's code point, and it may stand wherever an integer literal may, including patterns, the bounds of ranges and after the `-` of a negative literal pattern: `'a'` is 97, `'é'` is 233 and `'\u{1F600}'` is 128512. A character is one Unicode scalar value, so `é` written as `e` followed by a combining accent is two characters. An empty literal, more than one character, a `'` that is not escaped, a line break or the end of the file before the closing quote is `BONE-LEX-005`. For a character below 128 the code point is also its UTF-8 byte, so `bytes[i] == '{'` compares a byte; a character literal of 128 or more as an element of a bytes literal is `BONE-TYPE-041`, since its code point is not the byte the reader sees (write `to_bytes("é")`). Comparing or matching a character literal with a `Text` is the usual type error (`BONE-TYPE-002`, `BONE-MATCH-001`), whose message says that the literal is a code point. There is no `Char` type (@text). Decided by the owner on 2026-12-15.
+- *Raw text literals* are Bone's literal for text with quotes, backslashes or several lines, as in C++: `R"(…)"`, or `R"delim(…)delim"` with a delimiter of up to 16 characters, each printable ASCII other than a space, `(`, `)` and `\`. `R` directly followed by `"` begins one; anywhere else `R` is an ordinary identifier, so `R + 1` and `R ("x")` are names, and in `fooR"x"` the identifier `fooR` is followed by a text literal. The value is every byte between the `(` and the first `)` that is followed by the delimiter and `"`, verbatim: there are no escapes, so `R"({"a": "\n"})"` holds a backslash and an `n`, and no indentation is stripped. The literal may span lines; each line break in it, a CR LF pair or a CR in the file, reads as a line feed, so the value does not depend on the file's line endings, and there is no line feed at either end that is not written between the parentheses. Its bytes MUST be well-formed UTF-8 (`BONE-LEX-007`). A delimiter that is too long or holds another character, a missing `(`, or the end of the file before the closing `)`, delimiter and `"`, is `BONE-LEX-002`. A raw text literal stands wherever a quoted text literal may: in an expression, as a test label, and as a pattern, where it matches the text it holds, so `R"(\n)"` and `"\\n"` are one pattern. Only the argument of an annotation, which is read as written, MUST be a quoted text (`BONE-PARSE-001`). Decided by the owner on 2026-12-15.
 - *Comments* are `// …` to the end of the line and `/* … */`, which nests. A `///` comment directly above a declaration is its documentation; it travels with the declaration in the contract view, in patches and in merges.
 - Statements are separated by newlines: a statement that begins on the line where the one before it ends is `BONE-PARSE-001`, so `{ let x = 1 return x }` is rejected and `{ return x }` is not. There are no semicolons, and a comma does not separate statements. The `[` of an index MUST be on the same line as what it indexes; a `[` at the start of a line begins a list literal. Likewise a `(` at the start of a line continues the previous expression as a call.
 
 == Canonical form <canonical>
 
-`bone fmt` produces the one canonical spelling of a file: four-space indentation, one level for each earlier line that opened a bracket still open, so that `totals([` or `decide(Claim {` indents what follows once and its closing line returns to the opening line's indentation. A line that continues an expression or a signature, because it begins with a binary operator (`&&`, `==`, `+`, `->`, `|`, …) or the line before it ends with one, is indented one level more, and what its brackets enclose is indented from it; inside a bracket whose contents begin on the line that opened it, as in `totals(a + b` above `+ c)`, the bracket's level is enough. A unary `-` or `!` begins no continuation. So in a multi-line signature `-> List<U>` is indented once, while the `effects`, `requires`, `ensures` and `fails` clauses and the `{` of the body, each a line of its own, stay at the level of the declaration. It normalizes spacing around operators and delimiters, writes LF line endings and one final newline, and collapses runs of blank lines. It keeps tokens, comments, declaration order and deliberate line breaks, except that it sorts the names of a grouped import (@imports), and it never rewrites a file that does not parse. `bone fmt --check` reports files that are not canonical; `--stdout` prints one formatted file. Canonical text is what declaration fingerprints are computed from (Chapter 11), so formatting never changes a fingerprint. A list is _multi-line_ when a line break separates its last item from its closing delimiter. A multi-line list ends with exactly one trailing comma, directly after its last item and before any comment; any other list has none, and an empty list never has one. The rule applies to the fields of records, the variants and payload fields of enums, parameters, arguments, the fields of record literals and record patterns, tuple expressions, types and patterns, variant sub-patterns, type parameters and type arguments, and the elements and entries of list and map literals. Effect rows, contract conditions, `fails` lines and `match` and `recover` arms are left as written, since there a comma is an alternative to a newline. `bone fmt` adds and removes commas by this rule; it never moves line breaks.
+`bone fmt` produces the one canonical spelling of a file: four-space indentation, one level for each earlier line that opened a bracket still open, so that `totals([` or `decide(Claim {` indents what follows once and its closing line returns to the opening line's indentation. A line that continues an expression or a signature, because it begins with a binary operator (`&&`, `==`, `+`, `->`, `|`, …) or the line before it ends with one, is indented one level more, and what its brackets enclose is indented from it; inside a bracket whose contents begin on the line that opened it, as in `totals(a + b` above `+ c)`, the bracket's level is enough. A unary `-` or `!` begins no continuation. So in a multi-line signature `-> List<U>` is indented once, while the `effects`, `requires`, `ensures` and `fails` clauses and the `{` of the body, each a line of its own, stay at the level of the declaration. It normalizes spacing around operators and delimiters, writes LF line endings and one final newline, and collapses runs of blank lines. It keeps tokens, comments, declaration order and deliberate line breaks, except that it sorts the names of a grouped import (@imports), and it never rewrites a file that does not parse. It keeps the spelling of every literal: `'a'`, `97` and `0x61` stay as written, and so do escapes. It never changes the bytes of a raw text literal (@lexical): the lines inside one are neither indented nor stripped of trailing spaces, whatever the code around it does. `bone fmt --check` reports files that are not canonical; `--stdout` prints one formatted file. Canonical text is what declaration fingerprints are computed from (Chapter 11), so formatting never changes a fingerprint. A list is _multi-line_ when a line break separates its last item from its closing delimiter. A multi-line list ends with exactly one trailing comma, directly after its last item and before any comment; any other list has none, and an empty list never has one. The rule applies to the fields of records, the variants and payload fields of enums, parameters, arguments, the fields of record literals and record patterns, tuple expressions, types and patterns, variant sub-patterns, type parameters and type arguments, and the elements and entries of list and map literals. Effect rows, contract conditions, `fails` lines and `match` and `recover` arms are left as written, since there a comma is an alternative to a newline. `bone fmt` adds and removes commas by this rule; it never moves line breaks.
 
 == Declarations
 
@@ -419,7 +422,7 @@ Arguments are positional or named. Named arguments MUST be written in declaratio
   ),
 )
 
-Operators, from loosest to tightest binding: `..`, which only separates the bounds of a range in a `for` loop or a quantifier, so `0 .. length(xs) - 1` needs no parentheses; `||`; `&&`; the comparisons `== != < <= > >=` and the variant test `is`, which do not chain (`is` beside another comparison, as in `a is p == b` or `a < b is true`, is `BONE-PARSE-001`; add parentheses); `+ -`; `* / %`; unary `!` and `-`; then the postfix forms: calls, field access `.name` and `.0`, indexing `[e]` and record update `with { … }` (@record-update), so `result == old(order) with { total = 0 }` compares `result` with the updated record. `&&` and `||` evaluate their right operand only when needed. Arithmetic is on `Int64` and is checked: overflow, division by zero and remainder by zero are runtime errors. Every result outside the range of `Int64`, whatever the operator (including `-` of the smallest `Int64` and the smallest `Int64` divided by or taken the remainder of by `-1`), stops with `BONE-RUNTIME-INTEGER-OVERFLOW` and the message `checked Int64 arithmetic overflow`; a zero divisor for `/` or `%` stops with `BONE-RUNTIME-DIVISION-BY-ZERO` and the message `integer division by zero`. `+` also joins two texts (@text) and two lists of one type (@lists). `<`, `<=`, `>` and `>=` apply to `Int64` and `Text`; `==` and `!=` apply to every type with structural equality (@equality).
+Operators, from loosest to tightest binding: `..`, which only separates the bounds of a range in a `for` loop, a quantifier or a pattern, and `..=`, which only separates the bounds of a closed range pattern (@patterns), so `0 .. length(xs) - 1` needs no parentheses; `||`; `&&`; the comparisons `== != < <= > >=` and the variant test `is`, which do not chain (`is` beside another comparison, as in `a is p == b` or `a < b is true`, is `BONE-PARSE-001`; add parentheses); `+ -`; `* / %`; unary `!` and `-`; then the postfix forms: calls, field access `.name` and `.0`, indexing `[e]` and record update `with { … }` (@record-update), so `result == old(order) with { total = 0 }` compares `result` with the updated record. `&&` and `||` evaluate their right operand only when needed. Arithmetic is on `Int64` and is checked: overflow, division by zero and remainder by zero are runtime errors. Every result outside the range of `Int64`, whatever the operator (including `-` of the smallest `Int64` and the smallest `Int64` divided by or taken the remainder of by `-1`), stops with `BONE-RUNTIME-INTEGER-OVERFLOW` and the message `checked Int64 arithmetic overflow`; a zero divisor for `/` or `%` stops with `BONE-RUNTIME-DIVISION-BY-ZERO` and the message `integer division by zero`. `+` also joins two texts (@text) and two lists of one type (@lists). `<`, `<=`, `>` and `>=` apply to `Int64` and `Text`; `==` and `!=` apply to every type with structural equality (@equality).
 
 *Integers.* Besides the operators, the prelude has these functions on `Int64`. The bit operations act on the 64-bit two's complement pattern of their operands and never overflow; they are intrinsics, one machine operation each in both back ends.
 
@@ -508,6 +511,8 @@ What the body does is tracked as everywhere else: a `while` loop inside a `for` 
 #status-table((
   ([Files, modules, lexical rules, keywords, comments, doc comments, digit separators], [Implemented]),
   ([ASCII-only identifiers], [Implemented (the lexer rejects non-ASCII bytes outside literals and comments)]),
+  ([Character literals; the escapes `\'` and `\u{h}`; well-formed UTF-8 in literals], [Implemented]),
+  ([Raw text literals, `R"(…)"`, kept verbatim by `bone fmt`], [Implemented]),
   ([`bone fmt` canonical spacing, indentation and line endings], [Implemented]),
   ([Trailing-comma rule], [Implemented]),
   ([Expressions, statements and operators above], [Implemented]),
@@ -600,13 +605,13 @@ test "text operations" {
 
 *Preconditions of the prelude.* A violated `requires` of a prelude function, or of an operation of a prelude capability or of an implementation of one, stops the program with `BONE-RUNTIME-REQUIRE-VIOLATION` located at the call that entered the prelude, not at the clause, since the clause is not in the program's source. No prelude function written in Bone violates another prelude function's precondition, so a violation is always the program's. Decided by the owner on 2026-12-14.
 
-There is no `Char` type: a character is a `Text`, and a code point an `Int64`. There is no `for` over a text; iterate `code_points(text)`, or the offsets from `0` with `next_boundary`. Graphemes and interpolation are listed under Later (Chapter 12).
+There is no `Char` type: a character is a `Text`, and a code point an `Int64`, written as a character literal, `'é'` (@lexical). There is no `for` over a text; iterate `code_points(text)`, or the offsets from `0` with `next_boundary`. Graphemes and interpolation are listed under Later (Chapter 12).
 
 == Bytes <bytes>
 
 `Bytes` is an immutable sequence of bytes. It is a type of the prelude, like `List`, and is not generic. A byte is an `Int64` from 0 to 255; there is no `Byte` type. Decided by the owner on 2026-12-14.
 
-- A list literal where `Bytes` is expected is a bytes literal: `let header: Bytes = [0x00, 0x61, 0x73, 0x6d]`. `[]` is the empty bytes. Every element MUST be an `Int64`; an element that is a constant outside 0 to 255 is `BONE-TYPE-041`, and any other element outside that range stops the program with `BONE-RUNTIME-BYTE-OUT-OF-RANGE` and the message `N is not a byte (0 to 255)`, located at the element. The elements are evaluated from left to right, and each is checked when it has been evaluated.
+- A list literal where `Bytes` is expected is a bytes literal: `let header: Bytes = [0x00, 0x61, 0x73, 0x6d]`. `[]` is the empty bytes. Every element MUST be an `Int64`; an element that is a constant outside 0 to 255, or a character literal of 128 or more (@lexical), is `BONE-TYPE-041`, and any other element outside that range stops the program with `BONE-RUNTIME-BYTE-OUT-OF-RANGE` and the message `N is not a byte (0 to 255)`, located at the element. The elements are evaluated from left to right, and each is checked when it has been evaluated.
 - `bytes[i]` is the byte at position `i` as an `Int64`, in constant time. An index outside `0 .. length(bytes) - 1` stops with `BONE-RUNTIME-INDEX-OUT-OF-RANGE` and the message `index N is out of range for bytes of length M`. `bytes[i]` is not a place: assigning to it is `BONE-TYPE-025`.
 - `length(bytes)` is the number of bytes, in constant time; `get(bytes, i)` is `Option.some` of the byte or `Option.none`.
 - `a + b` joins two byte strings. `p += e` appends to bytes held in a place (@mutation), in amortized constant time per byte added, under the same rules as text (@collection-values). `p += [e1, e2]` appends the elements without building the literal first, checking each as above; every element is checked before any is appended. A list literal beside a `Bytes` operand of `+`, `==` or `!=` is a bytes literal, as it is on the right of `+=`: `out + [0x0a]`.
@@ -838,13 +843,13 @@ An implementation method may declare fewer effects than the trait's method, neve
 `match` tries its arms in order. Patterns are:
 
 - `_`, which matches anything; `true` and `false`;
-- an `Int64` literal, `0`, `1_000` or `-1`, and a `Text` literal, `"add"`, written as in an expression (@literals) and matching the one value they name; the `-` of a negative literal belongs to the pattern, which has no other arithmetic;
+- an `Int64` literal, `0`, `1_000`, `-1`, `0x7B` or `'{'`, and a `Text` literal, `"add"`, written as in an expression (@literals) and matching the one value they name; the `-` of a negative literal belongs to the pattern, which has no other arithmetic;
 - an identifier, which binds the value;
 - a variant with sub-patterns for its payload, `circle(radius)`; a payloadless variant is written bare at the top of an arm (`empty`) and as `empty()` inside another pattern, where a bare identifier is always a binding;
 - a tuple of patterns, `(left, true)`;
 - a record pattern, `Placed { shape, x = 0 }`, in which unnamed fields are not examined;
 - alternatives, `red | green`, which match what any one of them matches;
-- an `Int64` range, `0 .. 10`, which matches the integers from the first literal up to but not including the second.
+- an `Int64` range, `0 .. 10`, which matches the integers from the first literal up to but not including the second, and a closed range, `'a' ..= 'z'`, which matches both bounds and the integers between.
 
 Arms are separated by a newline or a comma; two arms on one line without a comma, `match b { true => false false => true }`, are `BONE-PARSE-001`. A line that begins with `(` continues the arm value before it, so a tuple pattern after an arm value on the line above needs the comma. A line that begins with `-` starts the next arm.
 
@@ -861,7 +866,7 @@ An arm may have a guard, `pattern if condition => value`. Guards are pure (@puri
 - Exhaustiveness counts an arm with alternatives as one arm per alternative. An alternative is unreachable when every value it matches is already matched by an earlier arm without a guard or by an earlier alternative of the same pattern (`BONE-MATCH-001`). So is an arm all of whose alternatives are unreachable.
 - In a `recover` arm every alternative MUST concern the same error type (`BONE-FAIL-007`). Bare type names, `name: Type` and `()` are not alternatives (`BONE-PARSE-016`). A `fails` line is one pattern without alternatives; write one line per alternative (`BONE-PARSE-016`).
 
-*Ranges.* `low .. high`, where `low` and `high` are `Int64` literals and either may be negative, matches the `Int64` values from `low` up to but not including `high`, as `..` does in a `for` loop: `0 .. 10` matches the ten values 0 to 9. A range MUST have `low < high`; an empty range matches nothing and is `BONE-MATCH-001`. A bound that is not a literal is `BONE-PARSE-016`. A literal out of the range of `Int64` is `BONE-TYPE-029`. Like an integer literal, a range matches only a value of exactly `Int64` (`BONE-MATCH-001`). Ranges and literals may overlap, and the first arm that matches wins. An arm whose range is covered by earlier guardless literals and ranges in the same position, with nothing else to match, is unreachable (`BONE-MATCH-001`). An `Int64` position is exhaustive only with a `_` or a binding there, whatever ranges and literals cover (`BONE-MATCH-001`). In the header of a `for` loop or quantifier, `x is 0 .. 10` reads `0 .. 10` as the pattern; to compare a range with a source, write the comparison in the body.
+*Ranges.* `low .. high`, where `low` and `high` are `Int64` literals and either may be negative, matches the `Int64` values from `low` up to but not including `high`, as `..` does in a `for` loop: `0 .. 10` matches the ten values 0 to 9. A range MUST have `low < high`; an empty range matches nothing and is `BONE-MATCH-001`. A bound that is not a literal is `BONE-PARSE-016`. A literal out of the range of `Int64` is `BONE-TYPE-029`. Like an integer literal, a range matches only a value of exactly `Int64` (`BONE-MATCH-001`). Ranges and literals may overlap, and the first arm that matches wins. An arm whose range is covered by earlier guardless literals and ranges in the same position, with nothing else to match, is unreachable (`BONE-MATCH-001`). An `Int64` position is exhaustive only with a `_` or a binding there, whatever ranges and literals cover (`BONE-MATCH-001`). In the header of a `for` loop or quantifier, `x is 0 .. 10` reads `0 .. 10` as the pattern; to compare a range with a source, write the comparison in the body. `low ..= high` is the closed range: it matches the values from `low` to `high`, both included, and MUST have `low <= high` (`BONE-MATCH-001` otherwise); `5 ..= 5` matches 5 alone, and `0 ..= 0x7FFF_FFFF_FFFF_FFFF` reaches the largest `Int64`. The bounds of either kind are any `Int64` literals, decimal, hexadecimal or character, and may be mixed: `'0' ..= 0x39`. A half-open range whose high bound is a character literal is `BONE-PARSE-016`, whose message suggests `..=`: `'a' .. 'z'` would leave out `'z'`. `..=` is not a range in a `for` loop or a quantifier (`BONE-PARSE-030`). Decided by the owner on 2026-12-15.
 
 Decided with the owner on 2026-12-14.
 
@@ -892,9 +897,18 @@ public function digit_kind(code: Int64) -> Text effects { pure } {
     }
 }
 
+public function hex_value(byte: Int64) -> Int64 effects { pure } {
+    return match byte {
+        '0' ..= '9' => byte - '0'
+        'a' ..= 'f' | 'A' ..= 'F' => (byte - 'A') % 32 + 10
+        _ => -1
+    }
+}
+
 test "alternatives and ranges" {
     let operator = Token.minus is plus | minus
     operator && precedence(Token.star) == 2 && digit_kind(55) == "digit" && digit_kind(122) == "letter"
+    && hex_value('7') == 7 && hex_value('c') == 12 && hex_value('g') == -1
 }
 ```)
 
@@ -1103,7 +1117,7 @@ Parameters, results and the fields of records and enums always have declared typ
   ([Generics over data, traits with one bound, static dispatch], [Implemented]),
   ([Patterns, guards, exhaustiveness, zero-arm `match`], [Implemented]),
   ([`Int64` and `Text` literal patterns], [Implemented]),
-  ([Or-patterns and `Int64` range patterns], [Implemented]),
+  ([Or-patterns and `Int64` range patterns, half-open and closed], [Implemented]),
   ([`List<T>`, `Map<K, V>`: literals, `+`, `+=`, indexing and index places, `get`, `length`, `remove`, `keys`, equality], [Implemented]),
   ([Element-type inference for collection literals], [Implemented]),
   ([In-place update of unshared lists, maps and texts; amortized constant-time append and element assignment], [Implemented]),
@@ -1768,7 +1782,7 @@ An entry point may declare `fails<E>`. A failure that reaches the host ends the 
   ([Value], [Rendering]),
   (
     ([`Int64`, `Bool`, `()`], [`42`, `-7`, `true`, `()`]),
-    ([`Text`], [In double quotes, with `"`, `\`, newline, carriage return and tab written `\"`, `\\`, `\n`, `\r`, `\t`.]),
+    ([`Text`], [In double quotes, with `"`, `\`, line feed, carriage return and tab written `\"`, `\\`, `\n`, `\r`, `\t`, and every other code point below 32, and 127, written `\u{h}` in uppercase hexadecimal without leading zeros: `"\u{1B}[0m"`. Other bytes are written as they are, so a rendered text is a literal that reads back as the same text, and a terminal never receives a control sequence from a diagnostic. Decided by the owner on 2026-12-15.]),
     ([Tuple, record], [`(1, "a")`; `Rejected { code = 3, reason = "late" }`, `Empty {}`.]),
     ([Enum value], [`AccountError.frozen`, `AccountError.overdrawn(10)`; type arguments are not shown (`Option.some(3)`).]),
     ([Distinct or refined value], [`Cents(250)`.]),
@@ -3036,7 +3050,7 @@ An application has exactly one entry point, a public function marked `@entry`, w
 
 The entry point's parameters are the program's inputs, and every one is owned. A parameter whose type is a root capability is supplied by the host (@host). Every other parameter has a data type, any data type, and is bound to a program argument: the arguments given after `--`, in order, go to the data parameters in declaration order. Capability and data parameters may be mixed. No type is special, so an entry point is declared like any other function and can be called by tests like one.
 
-- *How an argument is written.* An `Int64` is written in decimal, by the rules of the prelude's `to_int`, or as `0x` and hexadecimal digits, `0x7f`, after the optional `-`. A `Bool` is `true` or `false`. A `Text` is the argument exactly as given. A `Bytes` is a list of bytes, each written as an `Int64` is, from 0 to 255: `[0x00, 0x61]`, `[]`. A value of any other type is written in Bone literal syntax and read as a value of the parameter's type: `Point { x = 1, y = 2 }` (fields in any order, each once), `Shape.circle(2)`, `Option.some(4)`, `[1, 2]`, `[]`, `["a": 1]`, `[:]`, `(1, true)`, `Count(3)` for a distinct or refined type. Inside such a value a text is quoted, with the escapes `\"`, `\\`, `\n`, `\r` and `\t`. This is the form in which values appear in diagnostics, so a value a diagnostic showed can be passed back as it was shown. Only literals and constructors are read: no function is called and no effect is performed.
+- *How an argument is written.* An `Int64` is written in decimal, by the rules of the prelude's `to_int`, or as `0x` and hexadecimal digits, `0x7f`, after the optional `-`. A `Bool` is `true` or `false`. A `Text` is the argument exactly as given. A `Bytes` is a list of bytes, each written as an `Int64` is, from 0 to 255: `[0x00, 0x61]`, `[]`. A value of any other type is written in Bone literal syntax and read as a value of the parameter's type: `Point { x = 1, y = 2 }` (fields in any order, each once), `Shape.circle(2)`, `Option.some(4)`, `[1, 2]`, `[]`, `["a": 1]`, `[:]`, `(1, true)`, `Count(3)` for a distinct or refined type. Inside such a value a text is quoted, with the escapes of a text literal (@lexical). This is the form in which values appear in diagnostics, so a value a diagnostic showed can be passed back as it was shown. Only literals and constructors are read: no function is called and no effect is performed.
 - *Refinements* are checked by the program when it starts, before the entry point's body runs: an argument for a refined type, or holding one, must satisfy its predicate. The refined values are checked in parameter order, and within an argument depth first in the order the value holds them (a record's fields and a variant's payload in declaration order, a list's items and a map's entries in order, a map entry's key before its value), each one's representation before the refined value itself. The first that does not hold is a runtime error, `BONE-RUNTIME-REFINEMENT-VIOLATION`, reported at the entry point's declaration with the message `argument N for 'name: Type': the predicate of R does not hold`, where N is the argument's position among the data parameters, counted from 1, and R is the refined type. A predicate that fails while it is evaluated is that runtime error instead. A value of a generic refined type cannot be given as an argument.
 - *Arity.* The number of arguments must equal the number of data parameters, except that a final `List<T>` parameter takes all remaining arguments, none or many, each read as a `T`. A program that wants its arguments as plain text declares `arguments: List<Text>`.
 - *Bad arguments.* A wrong number of arguments, or an argument that does not parse or has the wrong type, is a usage error: `bone run` exits with status 2 and a message naming the parameter, and the program does not start. With `--diagnostic-format=json` the message is a `bone.cli-error` object of kind `usage`.
@@ -3479,7 +3493,7 @@ These are neither designed nor planned for now. Each line says what the item is 
   ([Item], [What it is, and what it waits on]),
   (
     ([Native back ends for ARM and x86], [Compiling to machine code without a Wasm runtime. Left open deliberately; no route is chosen. LLVM is ruled out as a dependency. Until then native execution is available by compiling a built module ahead of time with a Wasm engine. A second back end is also the point at which a shared lowered form between the typed IR and the emitters becomes worth having. Waits on a real need that Wasm does not meet.]),
-    ([Text interpolation], [Embedding values in text literals. Text operations exist (@text); waits on deciding whether `{` in a literal becomes special.]),
+    ([Text interpolation], [Embedding values in text literals. Text operations exist (@text); waits on a design. `{` stays an ordinary character, and an escape such as `\(` is free for it; raw text literals never interpolate.]),
     ([Sets and other library algorithms], [A set type and similar functions. They can be written in Bone over `List` and `Map`, as `map`, `filter`, `fold` and `sort_by` are (@prelude); waits on demand from real programs.]),
     ([`Float64`], [One floating-point type with defined NaN behavior. Waits on a real program that needs it.]),
     ([Decimal numbers], [Fixed-scale decimals for money and measurements. Waits on a real program that needs them.]),
@@ -3707,6 +3721,10 @@ This document is version 0.1 of the specification of Bone. Earlier documents wer
 - Grouped imports, `use a.b.{C, D}`, sorted by `bone fmt` (@imports).
 - `Int64` and `Text` literal patterns (@patterns).
 - Hexadecimal integer literals, `0x7f` (@lexical).
+- The escapes `\'` and `\u{h}` in text literals and program arguments (@lexical).
+- Character literals, `'a'`, which are `Int64` code points (@lexical).
+- Closed range patterns, `'a' ..= 'z'` (@patterns).
+- Raw text literals, `R"(…)"` and `R"delim(…)delim"`, which may span lines (@lexical).
 - The `inout` marker at the call site, `f(inout x)`, and before a method call whose receiver is `inout`, `inout counter.bump()` (@parameter-modes).
 - Text operations: `+`, `+=`, ordering, `length`, `to_text`, `to_int` (@text).
 - Byte offsets in texts, `byte_length`, `is_boundary`, `slice`, `find`, `find_from`, `matches_at`, `contains`, `starts_with`, `ends_with`, `split`, `join`, `trim`, `replace`, `next_boundary`, `to_text_base` and `to_int_base` (@text).
@@ -3767,6 +3785,8 @@ This document is version 0.1 of the specification of Bone. Earlier documents wer
 - Type parameters range over data only; a capability or a function is not a type argument (@generics).
 - Function values not bound to a capability are copyable data (@value-semantics).
 - A record, or an enum with no base case, that contains itself is rejected (@records).
+- A text literal's bytes must be well-formed UTF-8, and an escape must name a Unicode scalar value (@lexical).
+- A rendered text writes the control characters other than line feed, carriage return and tab as `\u{h}`, in both back ends and the JavaScript host (@unhandled).
 - Every `Int64` overflow, including negating the smallest value, reports `checked Int64 arithmetic overflow` (@expressions).
 - `panic` and failure messages are printed whole (@runtime-errors).
 - `bone test` runs the root package's tests only (@packages).
@@ -3847,10 +3867,15 @@ Texts, bytes, lists, maps, `for` and quantifiers have these codes:
   (1.25fr, 2.6fr),
   ([Code], [Meaning]),
   (
+    ([`BONE-LEX-002`], [A text literal with no closing quote on its line; a raw text literal with a malformed delimiter, or with no closing `)`, delimiter and `"`.]),
+    ([`BONE-LEX-003`], [An unknown escape in a text or character literal; an unterminated block comment.]),
     ([`BONE-LEX-004`], [A malformed hexadecimal literal.]),
+    ([`BONE-LEX-005`], [A malformed character literal: empty, more than one character, or no closing quote on its line.]),
+    ([`BONE-LEX-006`], [A malformed `\u{…}` escape, or one whose value is a surrogate or above `0x10FFFF`.]),
+    ([`BONE-LEX-007`], [A text, character or raw text literal whose bytes are not well-formed UTF-8.]),
     ([`BONE-PARSE-028`], [`@intrinsic` on something other than a function or a type.]),
     ([`BONE-PARSE-029`], [A list or map literal that mixes elements and `key: value` entries.]),
-    ([`BONE-PARSE-030`], [A malformed `for` or quantifier header.]),
+    ([`BONE-PARSE-030`], [A malformed `for` or quantifier header, among them a range written with `..=`.]),
     ([`BONE-RESOLVE-014`], [`@intrinsic` outside the prelude.]),
     ([`BONE-TYPE-020`], [A generic function used as a value.]),
     ([`BONE-TYPE-034`], [A prelude function that is intrinsic or declared several times used as a value; no declaration of an overloaded prelude name such as `length` or `get` takes a first argument of the given type.]),
@@ -3858,7 +3883,7 @@ Texts, bytes, lists, maps, `for` and quantifiers have these codes:
     ([`BONE-TYPE-036`], [Indexing something other than a list, map or bytes, or with an index of the wrong type.]),
     ([`BONE-TYPE-037`], [A `for` or quantifier source that is not a list, map or range; a map entry not named by a pair of patterns; range bounds that are not `Int64`; a quantifier body of the wrong type.]),
     ([`BONE-TYPE-038`], [A list or map written or matched as a record.]),
-    ([`BONE-TYPE-041`], [An element of a bytes literal, or of `p += [...]` on bytes, that is not an `Int64`, or a constant outside 0 to 255.]),
+    ([`BONE-TYPE-041`], [An element of a bytes literal, or of `p += [...]` on bytes, that is not an `Int64`, a constant outside 0 to 255, or a character literal of 128 or more.]),
     ([`BONE-TYPE-025`], [Also: assigning to a loop variable, through a place not rooted in a `var` or `inout` parameter, or to `.value`.]),
     ([`BONE-OWNERSHIP-004`], [Also: an element of a list or map passed as `inout` or `borrow`, or the `.value` of a distinct or refined value passed as `inout`.]),
     ([`BONE-CONTRACT-003`], [Also: `old(…)` that mentions a name the contract binds outside it, such as a quantifier's.]),
@@ -3877,8 +3902,8 @@ Patterns have these codes:
     ([`BONE-MATCH-004`], [A pattern that can fail to match where only an irrefutable one is allowed: a `let` without `else`, the header of a `for` loop or a quantifier.]),
     ([`BONE-PARSE-032`], [A pattern after `var`.]),
     ([`BONE-MATCH-003`], [The alternatives of a pattern bind different names, or one name with different types.]),
-    ([`BONE-PARSE-016`], [Also: a range bound that is not an `Int64` literal; `||` in a pattern; a type name or `name: Type` among alternatives in `recover`; alternatives in a `fails` line.]),
-    ([`BONE-MATCH-001`], [Also: an empty range; an unreachable alternative; an `else` block after a pattern that always matches.]),
+    ([`BONE-PARSE-016`], [Also: a range bound that is not an `Int64` literal; a half-open range whose high bound is a character literal; `||` in a pattern; a type name or `name: Type` among alternatives in `recover`; alternatives in a `fails` line.]),
+    ([`BONE-MATCH-001`], [Also: an empty range, or a closed range with `low > high`; an unreachable alternative; an `else` block after a pattern that always matches.]),
   ),
 )
 

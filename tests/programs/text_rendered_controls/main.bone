@@ -1,0 +1,12 @@
+module programs.text_rendered_controls
+
+enum Problem {
+    bad(text: Text),
+}
+
+/// Fails with a text holding control characters, so that the failure
+/// renders them as the escapes that read back as them.
+@entry
+public function main() -> () effects { fails<Problem> } {
+    fail Problem.bad("\u{1B}[0m\u{0}\u{7F}\u{1F}\t\"\\é")
+}

@@ -1,0 +1,11 @@
+yes {"a": [1, "\n"]}
+yes
+module demo
+
+function answer() -> Int64 effects { pure } {
+    return 42
+}|
+0 1
+yes 13
+backslash n, line feed
+4

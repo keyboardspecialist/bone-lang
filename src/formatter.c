@@ -105,7 +105,7 @@ static bool bone_format_is_word(BoneTokenKind kind) {
 }
 
 static bool bone_format_is_keyword(BoneTokenKind kind) {
-    return kind > BONE_TOKEN_STRING && kind <= BONE_TOKEN_WHEN;
+    return kind > BONE_TOKEN_CHARACTER && kind <= BONE_TOKEN_WHEN;
 }
 
 static bool bone_format_is_binary(BoneTokenKind kind) {
@@ -130,6 +130,7 @@ static bool bone_format_is_binary(BoneTokenKind kind) {
         case BONE_TOKEN_ARROW:
         case BONE_TOKEN_FAT_ARROW:
         case BONE_TOKEN_DOT_DOT:
+        case BONE_TOKEN_DOT_DOT_EQUAL:
         case BONE_TOKEN_PIPE:
             return true;
         default:

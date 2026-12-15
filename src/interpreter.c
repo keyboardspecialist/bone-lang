@@ -845,11 +845,11 @@ static int match_pattern(Interpreter *interpreter, BoneIrPatternId id,
             && value->as.integer == pattern->integer;
     }
     if (pattern->kind == BONE_IR_PATTERN_TEXT) {
-        size_t length = strlen(pattern->text);
+        size_t length = pattern->text.length;
         return value->kind == BONE_INTERPRETER_VALUE_TEXT
             && value->as.text.length == length
             && (length == 0
-                || memcmp(value->as.text.bytes, pattern->text, length) == 0);
+                || memcmp(value->as.text.bytes, pattern->text.bytes, length) == 0);
     }
     if (pattern->kind == BONE_IR_PATTERN_BINDING) {
         if (pattern->slot >= leaf_capacity) return -1;
@@ -862,7 +862,7 @@ static int match_pattern(Interpreter *interpreter, BoneIrPatternId id,
         const BoneIrPatternChild *bounds = &ir->pattern_children[pattern->children.offset];
         return pattern->children.count == 2 && value->kind == BONE_INTERPRETER_VALUE_INT64
             && value->as.integer >= ir->patterns[bounds[0].pattern].integer
-            && value->as.integer < ir->patterns[bounds[1].pattern].integer;
+            && value->as.integer <= ir->patterns[bounds[1].pattern].integer;
     }
     if (pattern->kind == BONE_IR_PATTERN_OR) {
         /* The first alternative that matches binds; the rest are not tried. */
@@ -3621,16 +3621,16 @@ static Flow evaluate_expression(Interpreter *interpreter, BoneIrExpressionId exp
             bone_interpreter_value_bool(&output.value, expression->as.boolean);
             return output;
         case BONE_IR_EXPR_STRING:
-            if (strlen(expression->as.string) > interpreter->request->limits.text_bytes
+            if (expression->as.string.length > interpreter->request->limits.text_bytes
                     - interpreter->result->used.text_bytes) {
                 bone_interpreter_fail(interpreter, BONE_INTERPRETER_TEXT_LIMIT, expression->span,
                     "text byte limit exceeded");
                 return flow_new(FLOW_ERROR);
             }
             if (!new_value(interpreter, expression->span)
-                || !bone_interpreter_value_text(&output.value, expression->as.string,
-                    strlen(expression->as.string))) return flow_new(FLOW_ERROR);
-            interpreter->result->used.text_bytes += strlen(expression->as.string);
+                || !bone_interpreter_value_text(&output.value, expression->as.string.bytes,
+                    expression->as.string.length)) return flow_new(FLOW_ERROR);
+            interpreter->result->used.text_bytes += expression->as.string.length;
             return output;
         case BONE_IR_EXPR_UNIT:
             if (!new_value(interpreter, expression->span)) return flow_new(FLOW_ERROR);
@@ -3994,8 +3994,17 @@ static void render_node(const BoneIr *ir, const BoneInterpreterValue *value,
                 const char *escape = byte == '"' ? "\\\"" : byte == '\\' ? "\\\\"
                     : byte == '\n' ? "\\n" : byte == '\r' ? "\\r"
                     : byte == '\t' ? "\\t" : NULL;
-                if (escape != NULL) render_text(out, escape);
-                else render_bytes(out, &byte, 1);
+                if (escape != NULL) {
+                    render_text(out, escape);
+                } else if ((unsigned char)byte < 32 || byte == 127) {
+                    /* Another control character, as the escape that reads
+                       back as it: "\u{1B}". */
+                    char code[8];
+                    (void)snprintf(code, sizeof(code), "\\u{%X}", (unsigned int)byte);
+                    render_text(out, code);
+                } else {
+                    render_bytes(out, &byte, 1);
+                }
             }
             render_text(out, "\"");
             return;

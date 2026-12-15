@@ -39,6 +39,7 @@ WHOLE = ["arith_add", "capability_inputs", "capability_failure_after_output",
          "files_create_directory", "files_invalid_path", "files_symbolic_link_refused",
          "files_two_roots_by_name", "files_wrapper_propagates", "files_text_not_validated",
          "files_bytes_round_trip", "files_subdirectory", "files_read_only_view",
+         "text_rendered_controls",
          "files_read_only_root", "example_word_count", "example_json"]
 SOME = {
     "entry_arguments": [

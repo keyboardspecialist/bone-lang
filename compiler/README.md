@@ -59,8 +59,9 @@ takes at most 256 arguments) and 15 s in the interpreter; with a Debug build,
   at its first error is most calls.
 - There is no `if let`: `let some(x) = e else { … }` serves where the other
   case leaves the function, a `match` elsewhere.
-- There are no character literals; bytes are compared with hexadecimal
-  integers (`0x22` for `"`), with a comment where the byte is not obvious.
+- Bytes are compared with character literals, `source[at] == '"'`, and
+  classes of them with closed ranges, `'a' ..= 'z'`; the UTF-8 table is
+  written in hexadecimal, as the Unicode standard writes it.
 - There are no bit operations; the formatter keeps one `List<Bool>` per fact
   where the C formatter keeps one byte of flags per token.
 - The value of an `if` used as a statement must be `()`, so a call made for

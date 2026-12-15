@@ -6,8 +6,8 @@ Counts the tokens of a Bone source with the Bone lexer of the front end in
 time by offset, and takes keywords out with `slice` and a `match` on `Text`
 literals, so it runs in time linear in the size of its input. This example
 groups its tokens as `tests/lexer_counts.c` groups the C lexer's: whitespace,
-line breaks, comments, identifiers, keywords, integers, texts, punctuation,
-and bytes that start no token.
+line breaks, comments, identifiers, keywords, integers, characters, texts,
+punctuation, and bytes that start no token.
 
 - `count.bone` counts the tokens of each group without keeping them.
 - `main.bone` takes a source text and a number of copies, lexes the source

@@ -1,0 +1,5 @@
+module programs.literal_text_raw_rejected.long_delimiter
+
+function f() -> Text effects { pure } {
+    return R"abcdefghijklmnopq(text)abcdefghijklmnopq"
+}

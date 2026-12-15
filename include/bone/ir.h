@@ -319,6 +319,13 @@ typedef struct {
     BoneAccessMode access;
 } BoneIrOperand;
 
+/* The bytes of a text literal, owned by the IR. A literal may hold a NUL,
+   `"\u{0}"`; bytes[length] is a NUL as well. */
+typedef struct {
+    char *bytes;
+    size_t length;
+} BoneIrText;
+
 typedef struct {
     BoneIrExpressionKind kind;
     BoneIrLocalUse local_use;
@@ -328,7 +335,7 @@ typedef struct {
     BoneIrSlice operation_roots;
     union {
         int64_t integer;
-        char *string;
+        BoneIrText string;
         bool boolean;
         BoneIrPlaceId place;
         BoneIrDefinitionId definition;
@@ -474,8 +481,8 @@ typedef enum {
     /* Alternatives: the children are tried in order, and the first that
        matches binds. */
     BONE_IR_PATTERN_OR,
-    /* Two BONE_IR_PATTERN_INTEGER children, the low bound and the excluded
-       high bound. */
+    /* Two BONE_IR_PATTERN_INTEGER children, the low and the high bound,
+       both included: `low .. high` is lowered to [low, high - 1]. */
     BONE_IR_PATTERN_RANGE,
 } BoneIrPatternKind;
 
@@ -487,7 +494,7 @@ typedef struct {
     /* The value of a BONE_IR_PATTERN_INTEGER or BONE_IR_PATTERN_TEXT; text is
        the decoded literal, owned by the IR, and NULL for every other kind. */
     int64_t integer;
-    char *text;
+    BoneIrText text;
     BoneIrVariantId variant;
     BoneIrDefinitionId definition;
     /* A BONE_IR_PATTERN_BINDING's local, and its position among the

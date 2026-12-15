@@ -1,0 +1,3 @@
+literal_text_raw_rejected/space_in_delimiter.bone:4:12: error[BONE-LEX-002]: a raw text literal begins with R", a delimiter of at most 16 characters other than spaces, parentheses and backslashes, and '('
+literal_text_raw_rejected/space_in_delimiter.bone:4:26: error[BONE-LEX-002]: unterminated string literal
+literal_text_raw_rejected/space_in_delimiter.bone:4:16: error[BONE-PARSE-001]: expected a newline between statements; found identifier

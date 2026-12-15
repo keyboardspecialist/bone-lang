@@ -339,6 +339,32 @@ static void test_continuation_indentation(void) {
         "}\n");
 }
 
+/* A raw text literal's bytes are its value: lines inside it keep their
+   indentation and trailing spaces, whatever the code around it does. */
+static void test_raw_text_is_kept(void) {
+    check_formats_to(
+        "module raw\n"
+        "function f(x: Bool) -> Text effects { pure } {\n"
+        "if x {\n"
+        "return \"a\" +\n"
+        "R\"--(\n"
+        "  two  \n"
+        "\tthree)--\" +R\"(\\n)\"\n"
+        "}\n"
+        "return R\"()\"+[ 'a' ]\n"
+        "}\n",
+        "module raw\n"
+        "function f(x: Bool) -> Text effects { pure } {\n"
+        "    if x {\n"
+        "        return \"a\" +\n"
+        "            R\"--(\n"
+        "  two  \n"
+        "\tthree)--\" + R\"(\\n)\"\n"
+        "    }\n"
+        "    return R\"()\" + ['a']\n"
+        "}\n");
+}
+
 static void test_malformed_source_preserves_output(void) {
     static const char malformed[] =
         "module broken\nrecord Missing { value: Int64\n";
@@ -1226,6 +1252,7 @@ int main(void) {
     test_angle_canonicality();
     test_blank_line_collapse_and_final_newline();
     test_continuation_indentation();
+    test_raw_text_is_kept();
     test_malformed_source_preserves_output();
     test_embedded_nul_is_rejected();
     test_access_qualifiers();

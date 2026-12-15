@@ -3121,6 +3121,42 @@ static void test_failure_effect_diagnostics(void) {
         "module hex\nfunction f() -> Int64 { return 0x0 + 0xFF_ff + 0x1_2_3 }\n",
         "BONE-LEX-004") == 0);
 
+    /* A literal's bytes are well-formed UTF-8: no stray continuation byte,
+       overlong encoding, surrogate or truncated sequence. */
+    static const char *const ill_formed[] = {"a\xff", "\x80", "\xc0\xaf", "\xed\xa0\x80",
+        "\xe2\x82", "\xf4\x90\x80\x80"};
+    for (size_t index = 0; index < sizeof(ill_formed) / sizeof(ill_formed[0]); ++index) {
+        char text[128];
+        (void)snprintf(text, sizeof(text),
+            "module utf\nfunction f() -> Text { return \"%s\" }\n", ill_formed[index]);
+        CHECK(parse_diagnostic_count(text, "BONE-LEX-007") >= 1);
+    }
+    CHECK(parse_diagnostic_count(
+        "module utf\nfunction f() -> Text { return \"\xc3\xa9\xe2\x82\xac\xf0\x9f\x98\x80\" }\n",
+        "BONE-LEX-007") == 0);
+
+    /* A raw text literal is well-formed UTF-8 too, and ends at `)`, its
+       delimiter and `"`; `R` before anything but `"` is a name. */
+    CHECK(parse_diagnostic_count(
+        "module raw\nfunction f() -> Text { return R\"x(\xff)\")x\" }\n", "BONE-LEX-007") == 1);
+    CHECK(parse_diagnostic_count(
+        "module raw\nfunction f() -> Text { return R\"x(a)\" }\n", "BONE-LEX-002") == 1);
+    CHECK(parse_diagnostic_count(
+        "module raw\nfunction f(R: Text) -> Text { return R + R\"(\")\" + R }\n", "BONE-LEX-002")
+        == 0);
+
+    /* A character literal holds one character or escape. */
+    static const char *const characters[] = {"''", "'ab'", "'a", "'e\xcc\x81'"};
+    for (size_t index = 0; index < sizeof(characters) / sizeof(characters[0]); ++index) {
+        char text[128];
+        (void)snprintf(text, sizeof(text),
+            "module character\nfunction f() -> Int64 { return %s }\n", characters[index]);
+        CHECK(parse_diagnostic_count(text, "BONE-LEX-005") == 1);
+    }
+    CHECK(parse_diagnostic_count(
+        "module character\nfunction f() -> Int64 { return '\\'' + '\"' + '\xc3\xa9' + '\\u{1F600}' }\n",
+        "BONE-LEX-005") == 0);
+
     /* `?` is no token any more. */
     static const char question[] =
         "module question\nfunction f(x: Int64) -> Int64 { return x? }\n";

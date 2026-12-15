@@ -349,8 +349,19 @@ static void define_render_byte(BoneWasmEmitter *emitter) {
 
 static BoneWasmExpr byte_at(BoneWasmEmitter *emitter, BinaryenIndex text, BinaryenIndex index);
 
+/* The hexadecimal digit, `0`–`9` or `A`–`F`, for a value from 0 to 15:
+   digit and copy are two copies of the expression that computes it. */
+static BoneWasmExpr hex_digit(BoneWasmEmitter *emitter, BoneWasmExpr digit, BoneWasmExpr copy) {
+    return BinaryenSelect(emitter->module,
+        binary(emitter, BinaryenLtUInt64(), BinaryenExpressionCopy(digit, emitter->module),
+            bone_wasm_i64(emitter, 10)),
+        binary(emitter, BinaryenAddInt64(), digit, bone_wasm_i64(emitter, '0')),
+        binary(emitter, BinaryenAddInt64(), copy, bone_wasm_i64(emitter, 'A' - 10)));
+}
+
 /* (text): appends a Text's bytes as they are, or (quoted) in double quotes
-   with `"`, `\`, newline, carriage return and tab escaped. */
+   with `"`, `\`, newline, carriage return and tab escaped, and every other
+   control character written `\u{h}`. */
 static void define_render_text(BoneWasmEmitter *emitter, bool quoted) {
     BinaryenModuleRef module = emitter->module;
     const BinaryenType i64 = BinaryenTypeInt64();
@@ -371,6 +382,29 @@ static void define_render_text(BoneWasmEmitter *emitter, bool quoted) {
         render_byte_call(emitter, bone_wasm_i64(emitter, '\\')),
         render_byte_call(emitter, escaped),
     };
+    /* `\u{1B}`: one hexadecimal digit below 16, two from 16. */
+    BoneWasmExpr high = binary(emitter, BinaryenShrUInt64(), local_get(emitter, BYTE, i64),
+        bone_wasm_i64(emitter, 4));
+    BoneWasmExpr low = binary(emitter, BinaryenAndInt64(), local_get(emitter, BYTE, i64),
+        bone_wasm_i64(emitter, 15));
+    BoneWasmExpr control[6] = {
+        render_byte_call(emitter, bone_wasm_i64(emitter, '\\')),
+        render_byte_call(emitter, bone_wasm_i64(emitter, 'u')),
+        render_byte_call(emitter, bone_wasm_i64(emitter, '{')),
+        BinaryenIf(module,
+            binary(emitter, BinaryenGeUInt64(), local_get(emitter, BYTE, i64),
+                bone_wasm_i64(emitter, 16)),
+            render_byte_call(emitter, hex_digit(emitter, high,
+                BinaryenExpressionCopy(high, module))),
+            NULL),
+        render_byte_call(emitter, hex_digit(emitter, low, BinaryenExpressionCopy(low, module))),
+        render_byte_call(emitter, bone_wasm_i64(emitter, '}')),
+    };
+    BoneWasmExpr is_control = BinaryenBinary(module, BinaryenOrInt32(),
+        binary(emitter, BinaryenLtUInt64(), local_get(emitter, BYTE, i64),
+            bone_wasm_i64(emitter, 32)),
+        binary(emitter, BinaryenEqInt64(), local_get(emitter, BYTE, i64),
+            bone_wasm_i64(emitter, 127)));
     BoneWasmExpr step[5] = {
         BinaryenBreak(module, "done",
             binary(emitter, BinaryenGeUInt64(), local_get(emitter, INDEX, i64),
@@ -381,7 +415,9 @@ static void define_render_text(BoneWasmEmitter *emitter, bool quoted) {
                 binary(emitter, BinaryenNeInt64(), BinaryenExpressionCopy(escaped, module),
                     bone_wasm_i64(emitter, 0)),
                 BinaryenBlock(module, NULL, escape, 2, BinaryenTypeNone()),
-                render_byte_call(emitter, byte))
+                BinaryenIf(module, is_control,
+                    BinaryenBlock(module, NULL, control, 6, BinaryenTypeNone()),
+                    render_byte_call(emitter, byte)))
             : render_byte_call(emitter, byte),
         BinaryenLocalSet(module, INDEX, binary(emitter, BinaryenAddInt64(),
             local_get(emitter, INDEX, i64), bone_wasm_i64(emitter, 1))),

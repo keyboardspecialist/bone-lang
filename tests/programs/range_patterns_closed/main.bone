@@ -1,0 +1,54 @@
+module programs.range_patterns_closed
+
+// A closed range `low ..= high` matches both bounds and the values between.
+// Its bounds are any Int64 literals, mixed as needed.
+
+function hex_value(code: Int64) -> Int64 effects { pure } {
+    return match code {
+        '0' ..= '9' => code - '0'
+        'a' ..= 'f' | 'A' ..= 'F' => (code - 'A') % 32 + 10
+        _ => -1
+    }
+}
+
+function size(value: Int64) -> Text effects { pure } {
+    return match value {
+        -9223372036854775808 ..= -1 => "negative"
+        0 ..= 0 => "zero"
+        1 .. 10 => "small"
+        10 ..= 0x7FFF_FFFF_FFFF_FFFE => "large"
+        0x7FFF_FFFF_FFFF_FFFF ..= 0x7FFF_FFFF_FFFF_FFFF => "largest"
+        _ => "none"
+    }
+}
+
+/// UTF-8 lead bytes, by the ranges the standard writes.
+function lead(byte: Int64) -> Int64 effects { pure } {
+    return match byte {
+        0x00 ..= 0x7F => 1
+        0xC2 ..= 0xDF => 2
+        0xE0 ..= 0xEF => 3
+        0xF0 ..= 0xF4 => 4
+        _ => 0
+    }
+}
+
+@entry
+public function launch(console: capability Console) -> ()
+effects { console.write<console> }
+{
+    var hex = ""
+    for code in ['0', '7', '9', 'a', 'c', 'f', 'g', 'A', 'F', 'G', '/', ':'] {
+        hex += to_text(hex_value(code)) + " "
+    }
+    console.write(hex + "\n")
+    let largest = 9223372036854775807
+    console.write(size(-9223372036854775807 - 1) + " " + size(-1) + " " + size(0) + " "
+        + size(9) + " " + size(10) + " " + size(largest - 1) + " " + size(largest) + "\n")
+    console.write(to_text(lead(0x41)) + to_text(lead(0x80)) + to_text(lead(0xC2))
+        + to_text(lead(0xDF)) + to_text(lead(0xE0)) + to_text(lead(0xF4)) + to_text(lead(0xF5))
+        + "\n")
+    let digit = 'z' is '0' ..= '9' || '5' is '0' ..= '9'
+    let some('0' ..= 0x39) = Option.some('3') else { return () }
+    console.write(if digit { "digit\n" } else { "no digit\n" })
+}

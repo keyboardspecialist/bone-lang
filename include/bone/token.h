@@ -16,6 +16,8 @@ typedef enum {
     BONE_TOKEN_IDENTIFIER,
     BONE_TOKEN_INTEGER,
     BONE_TOKEN_STRING,
+    /* `'a'`: an Int64 literal, the code point of the one character. */
+    BONE_TOKEN_CHARACTER,
 
     BONE_TOKEN_MODULE,
     BONE_TOKEN_USE,
@@ -99,6 +101,8 @@ typedef enum {
     BONE_TOKEN_FAT_ARROW,
     /* `..`, between the bounds of a range in `for` and the quantifiers. */
     BONE_TOKEN_DOT_DOT,
+    /* `..=`, between the bounds of a closed range pattern. */
+    BONE_TOKEN_DOT_DOT_EQUAL,
     /* `|`, between the alternatives of a pattern. */
     BONE_TOKEN_PIPE,
 } BoneTokenKind;

@@ -1,0 +1,8 @@
+module programs.range_patterns_rejected.character_half_open
+
+function f(value: Int64) -> Int64 effects { pure } {
+    return match value {
+        'a' .. 'z' => 1
+        _ => 0
+    }
+}

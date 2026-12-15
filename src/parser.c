@@ -1440,6 +1440,12 @@ static bool bone_parser_pattern_child(
     return true;
 }
 
+/* Whether a token is an Int64 literal: decimal, hexadecimal or a
+   character, `'a'`. */
+static bool bone_parser_integer_literal(BoneTokenKind kind) {
+    return kind == BONE_TOKEN_INTEGER || kind == BONE_TOKEN_CHARACTER;
+}
+
 /* One alternative of a pattern: a pattern without a `|` at its top. */
 static BonePatternId bone_parser_alternative(
     BoneParser *parser,
@@ -1462,9 +1468,9 @@ static BonePatternId bone_parser_alternative(
         });
     }
     /* A literal pattern; `-` belongs to the literal, as in `-1`. */
-    if (token.kind == BONE_TOKEN_STRING || token.kind == BONE_TOKEN_INTEGER
+    if (token.kind == BONE_TOKEN_STRING || bone_parser_integer_literal(token.kind)
         || (token.kind == BONE_TOKEN_MINUS
-            && bone_parser_peek_kind(parser, 1) == BONE_TOKEN_INTEGER)) {
+            && bone_parser_integer_literal(bone_parser_peek_kind(parser, 1)))) {
         bone_parser_advance(parser);
         BoneToken literal = token;
         if (token.kind == BONE_TOKEN_MINUS) literal = bone_parser_advance(parser);
@@ -1473,22 +1479,30 @@ static BonePatternId bone_parser_alternative(
             .span = {.start = token.span.start, .end = literal.span.end},
             .first_binding = BONE_AST_NONE,
         });
-        if (token.kind == BONE_TOKEN_STRING || bone_parser_kind(parser) != BONE_TOKEN_DOT_DOT
-            || low == BONE_AST_NONE) {
+        BoneTokenKind separator = bone_parser_kind(parser);
+        if (token.kind == BONE_TOKEN_STRING || low == BONE_AST_NONE
+            || (separator != BONE_TOKEN_DOT_DOT && separator != BONE_TOKEN_DOT_DOT_EQUAL)) {
             return low;
         }
-        /* A range, `low .. high`: both bounds are Int64 literals. */
-        bone_parser_advance(parser);
+        /* A range, `low .. high` or `low ..= high`: both bounds are Int64
+           literals. */
+        BoneToken range = bone_parser_advance(parser);
         BoneToken high = bone_parser_current(parser);
         bool negative = high.kind == BONE_TOKEN_MINUS
-            && bone_parser_peek_kind(parser, 1) == BONE_TOKEN_INTEGER;
-        if (high.kind != BONE_TOKEN_INTEGER && !negative) {
+            && bone_parser_integer_literal(bone_parser_peek_kind(parser, 1));
+        if (!bone_parser_integer_literal(high.kind) && !negative) {
             bone_parser_error(parser, "BONE-PARSE-016", high,
                 "a range bound is an Int64 literal");
             return BONE_AST_NONE;
         }
         bone_parser_advance(parser);
         BoneToken high_literal = negative ? bone_parser_advance(parser) : high;
+        if (separator == BONE_TOKEN_DOT_DOT && high_literal.kind == BONE_TOKEN_CHARACTER) {
+            /* `'a' .. 'z'` would leave out `'z'`. */
+            bone_diagnostics_add(parser->diagnostics, "BONE-PARSE-016", BONE_SEVERITY_ERROR,
+                range.span, "a range written with '..' leaves out its high bound; "
+                "write '..=' to include a character bound");
+        }
         BonePatternId upper = bone_parser_add_pattern(parser, (BonePattern){
             .kind = BONE_PATTERN_INTEGER,
             .span = {.start = high.span.start, .end = high_literal.span.end},
@@ -1505,6 +1519,7 @@ static BonePatternId bone_parser_alternative(
             .kind = BONE_PATTERN_RANGE,
             .span = {.start = token.span.start, .end = high_literal.span.end},
             .first_binding = first,
+            .bool_value = separator == BONE_TOKEN_DOT_DOT_EQUAL,
         });
     }
     if (token.kind == BONE_TOKEN_LEFT_PAREN) {
@@ -1660,7 +1675,7 @@ static BonePatternId bone_parser_pattern_depth(
     BonePatternId last = first;
     while (last != BONE_AST_NONE) {
         BoneToken separator = bone_parser_current(parser);
-        if (separator.kind == BONE_TOKEN_DOT_DOT) {
+        if (separator.kind == BONE_TOKEN_DOT_DOT || separator.kind == BONE_TOKEN_DOT_DOT_EQUAL) {
             bone_parser_error(parser, "BONE-PARSE-016", separator,
                 "a range bound is an Int64 literal");
             return BONE_AST_NONE;
@@ -2060,7 +2075,12 @@ static BoneExprId bone_parser_iteration(
     BoneExprId source = pattern == BONE_AST_NONE ? BONE_AST_NONE
         : bone_parser_expression(parser, 1);
     BoneExprId range_end = BONE_AST_NONE;
-    if (source != BONE_AST_NONE && bone_parser_match(parser, BONE_TOKEN_DOT_DOT)) {
+    if (source != BONE_AST_NONE && bone_parser_kind(parser) == BONE_TOKEN_DOT_DOT_EQUAL) {
+        bone_parser_error(parser, "BONE-PARSE-030", bone_parser_current(parser),
+            "a range to go through is written 'low .. high'; '..=' only closes a range pattern");
+    }
+    if (source != BONE_AST_NONE && (bone_parser_match(parser, BONE_TOKEN_DOT_DOT)
+            || bone_parser_match(parser, BONE_TOKEN_DOT_DOT_EQUAL))) {
         range_end = bone_parser_expression(parser, 1);
     }
     parser->suppress_record_literal = previous_suppression;
@@ -2300,7 +2320,7 @@ static BoneExprId bone_parser_lambda(BoneParser *parser) {
 
 static BoneExprId bone_parser_primary_expression(BoneParser *parser) {
     BoneToken token = bone_parser_current(parser);
-    if (token.kind == BONE_TOKEN_INTEGER) {
+    if (bone_parser_integer_literal(token.kind)) {
         bone_parser_advance(parser);
         return bone_parser_add_expression(parser, (BoneExpr){
             .kind = BONE_EXPR_INTEGER,
@@ -3140,7 +3160,7 @@ static bool bone_parser_at_let_pattern(BoneParser *parser) {
         BoneTokenKind second = bone_parser_peek_kind(parser, 1);
         return second == BONE_TOKEN_LEFT_PAREN || second == BONE_TOKEN_LEFT_BRACE;
     }
-    return first == BONE_TOKEN_LEFT_PAREN || first == BONE_TOKEN_INTEGER
+    return first == BONE_TOKEN_LEFT_PAREN || bone_parser_integer_literal(first)
         || first == BONE_TOKEN_STRING || first == BONE_TOKEN_TRUE
         || first == BONE_TOKEN_FALSE || first == BONE_TOKEN_MINUS;
 }
@@ -5018,6 +5038,12 @@ static BoneParsedAnnotation bone_parser_annotation(BoneParser *parser) {
     }
     BoneToken argument = bone_parser_current(parser);
     if (!bone_parser_expect(parser, BONE_TOKEN_STRING, "expected a string annotation argument")) {
+        return (BoneParsedAnnotation){0};
+    }
+    if (parser->source->text[argument.span.start] == 'R') {
+        /* An identity or intrinsic name is read as written. */
+        bone_parser_error(parser, "BONE-PARSE-001", argument,
+            "an annotation argument is a text in double quotes, not a raw text");
         return (BoneParsedAnnotation){0};
     }
     if (!bone_parser_expect(parser, BONE_TOKEN_RIGHT_PAREN, "expected ')' after annotation")) {

@@ -55,6 +55,41 @@
       "status": 1,
       "stdout": "",
       "stderr": "range_patterns_rejected/ranges_are_not_exhaustive.bone:4:12: error[BONE-MATCH-001]: match expression is not exhaustive: a literal pattern matches only the value it names; cover the rest with '_' or a binding\n"
+    },
+    {
+      "name": "character_half_open",
+      "program": "character_half_open.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "range_patterns_rejected/character_half_open.bone:5:13: error[BONE-PARSE-016]: a range written with '..' leaves out its high bound; write '..=' to include a character bound\n"
+    },
+    {
+      "name": "reversed_closed",
+      "program": "reversed_closed.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "range_patterns_rejected/reversed_closed.bone:5:9: error[BONE-MATCH-001]: this range matches nothing: its first bound must not be greater than its second\n"
+    },
+    {
+      "name": "covered_closed",
+      "program": "covered_closed.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "range_patterns_rejected/covered_closed.bone:7:9: error[BONE-MATCH-001]: match arm is structurally unreachable\n"
+    },
+    {
+      "name": "closed_for",
+      "program": "closed_for.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "range_patterns_rejected/closed_for.bone:5:16: error[BONE-PARSE-030]: a range to go through is written 'low .. high'; '..=' only closes a range pattern; found ..=\n"
+    },
+    {
+      "name": "closed_quantifier",
+      "program": "closed_quantifier.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "range_patterns_rejected/closed_quantifier.bone:4:23: error[BONE-PARSE-030]: a range to go through is written 'low .. high'; '..=' only closes a range pattern; found ..=\n"
     }
   ]
 }

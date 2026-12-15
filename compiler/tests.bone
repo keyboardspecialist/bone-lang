@@ -34,10 +34,10 @@ test "keywords, identifiers and punctuation" {
     ]
 }
 
-test "two-byte operators, literals and comments" {
+test "multi-byte operators, literals and comments" {
     kinds("a->b ..= 0x1F \"q\\\"\" // c\r\n/* /* */ */") == [
-        Kind.identifier, Kind.arrow, Kind.identifier, Kind.whitespace, Kind.dot_dot,
-        Kind.equal, Kind.whitespace, Kind.integer, Kind.whitespace, Kind.text,
+        Kind.identifier, Kind.arrow, Kind.identifier, Kind.whitespace, Kind.dot_dot_equal,
+        Kind.whitespace, Kind.integer, Kind.whitespace, Kind.text,
         Kind.whitespace, Kind.line_comment, Kind.newline, Kind.block_comment,
     ]
 }
@@ -47,7 +47,7 @@ test "the first error of the lexer, where the C lexer reports it" {
     error == Option.some(Diagnostic {
         code = "BONE-LEX-003",
         start = 10,
-        message = "unsupported string escape",
+        message = "unsupported escape",
     })
 }
 

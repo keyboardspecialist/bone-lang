@@ -1,0 +1,5 @@
+module programs.literal_characters_rejected.surrogate
+
+function f(x: Int64, t: Text) -> Bool effects { pure } {
+    return x == '\u{D800}'
+}

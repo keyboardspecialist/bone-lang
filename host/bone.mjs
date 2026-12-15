@@ -134,8 +134,9 @@ function render(types, index, value) {
         case INT64: return String(value);
         case BOOL: return String(value);
         case UNIT: return '()';
-        case TEXT: return `"${decoder.decode(value).replace(/["\\\n\r\t]/g,
-            (character) => ESCAPES[character])}"`;
+        case TEXT: return `"${decoder.decode(value).replace(/["\\\u0000-\u001f\u007f]/g,
+            (character) => ESCAPES[character]
+                || `\\u{${character.charCodeAt(0).toString(16).toUpperCase()}}`)}"`;
         case BYTES: return `[${Array.from(value, (byte) =>
             `0x${byte.toString(16).padStart(2, '0')}`).join(', ')}]`;
         case TUPLE: return `(${each(type.members, value)})`;

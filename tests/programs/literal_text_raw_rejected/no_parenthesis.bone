@@ -1,0 +1,5 @@
+module programs.literal_text_raw_rejected.no_parenthesis
+
+function f() -> Text effects { pure } {
+    return R"text"
+}

@@ -13,6 +13,7 @@ public enum Kind {
     identifier,
     integer,
     text,
+    character,
     module_,
     use_,
     public_,
@@ -92,6 +93,7 @@ public enum Kind {
     arrow,
     fat_arrow,
     dot_dot,
+    dot_dot_equal,
     pipe,
 }
 
@@ -107,15 +109,15 @@ public record Diagnostic { code: Text, start: Int64, message: Text }
 public record Lexed { tokens: List<Token>, error: Option<Diagnostic> }
 
 function is_letter(byte: Int64) -> Bool effects { pure } {
-    return byte is 0x61 .. 0x7B | 0x41 .. 0x5B | 0x5F
+    return byte is 'a' ..= 'z' | 'A' ..= 'Z' | '_'
 }
 
 function is_digit(byte: Int64) -> Bool effects { pure } {
-    return byte is 0x30 .. 0x3A
+    return byte is '0' ..= '9'
 }
 
 function is_hex_digit(byte: Int64) -> Bool effects { pure } {
-    return byte is 0x30 .. 0x3A | 0x61 .. 0x67 | 0x41 .. 0x47
+    return byte is '0' ..= '9' | 'a' ..= 'f' | 'A' ..= 'F'
 }
 
 /// The byte at offset, or -1 past the end.
@@ -187,9 +189,9 @@ public function is_keyword(kind: Kind) -> Bool effects { pure } {
         | fails_ | is_ | when_
 }
 
-/// Whether a kind is a word: an identifier, an integer, a text or a keyword.
+/// Whether a kind is a word: an identifier, a literal or a keyword.
 public function is_word(kind: Kind) -> Bool effects { pure } {
-    return kind is identifier | integer | text || is_keyword(kind)
+    return kind is identifier | integer | text | character || is_keyword(kind)
 }
 
 /// Whether a kind is layout or a comment, which the parser skips.
@@ -209,6 +211,7 @@ public function kind_name(kind: Kind) -> Text effects { pure } {
         identifier => "identifier"
         integer => "integer"
         text => "string"
+        character => "character"
         module_ => "module"
         use_ => "use"
         public_ => "public"
@@ -288,6 +291,7 @@ public function kind_name(kind: Kind) -> Text effects { pure } {
         arrow => "->"
         fat_arrow => "=>"
         dot_dot => ".."
+        dot_dot_equal => "..="
         pipe => "|"
     }
 }
@@ -305,20 +309,105 @@ ensures { result >= start && result <= length(source) }
     return at
 }
 
-/// The end of a text literal that starts at start: after its closing quote,
-/// or at the line break or end that leaves it unterminated.
-function text_end(source: Bytes, start: Int64) -> Int64 effects { pure }
+/// The end of a text or character literal that starts at start with the
+/// byte quote: after its closing quote, or at the line break or end that
+/// leaves it unterminated.
+function quoted_end(source: Bytes, start: Int64, quote: Int64) -> Int64 effects { pure }
 requires { start >= 0 && start < length(source) }
 ensures { result > start && result <= length(source) }
 {
     var at = start + 1
     while at < length(source) decreases { length(source) - at } {
         let byte = source[at]
-        if byte == 0x22 { return at + 1 }
-        if byte is 0x0A | 0x0D { return at }
-        at += if byte == 0x5C && at + 1 < length(source) { 2 } else { 1 }
+        if byte == quote { return at + 1 }
+        if byte is '\n' | '\r' { return at }
+        at += if byte == '\\' && at + 1 < length(source) { 2 } else { 1 }
     }
     return at
+}
+
+/// The offset of the `(` that ends the delimiter of the raw text literal
+/// that starts at start, or of the byte where the delimiter goes wrong: its
+/// bytes are at most 16 of printable ASCII other than a space, a parenthesis
+/// and a backslash.
+function raw_open(source: Bytes, start: Int64) -> Int64 effects { pure }
+requires { start >= 0 && start + 2 <= length(source) }
+ensures { result >= start + 2 && result <= length(source) }
+{
+    var at = start + 2
+    while at < length(source) && at - start - 2 < 16 && is_delimiter(source[at])
+    decreases { length(source) - at } {
+        at += 1
+    }
+    return at
+}
+
+/// Whether a byte may be part of a raw text literal's delimiter.
+function is_delimiter(byte: Int64) -> Bool effects { pure } {
+    return byte is '!' ..= '~' && !(byte is '(' | ')' | '\\')
+}
+
+/// The offset of the `)` that closes the raw text literal whose `(` is at
+/// open, or -1 when nothing does: a `)`, the delimiter, and a quote.
+function raw_close(source: Bytes, start: Int64, open: Int64) -> Int64 effects { pure }
+requires { start >= 0 && start + 2 <= open && open < length(source) }
+{
+    let size = open - start - 2
+    var close = open + 1
+    while close + size + 2 <= length(source) decreases { length(source) - close } {
+        let closing = source[close] == ')' && source[close + size + 1] == '"'
+        if closing && slice(source, close + 1, close + size + 1) == slice(source, start + 2, open) {
+            return close
+        }
+        close += 1
+    }
+    return -1
+}
+
+/// The end of the raw text literal that starts at start: after its closing
+/// quote, or where its delimiter goes wrong, or at the end of the source.
+function raw_end(source: Bytes, start: Int64) -> Int64 effects { pure }
+requires { start >= 0 && start + 2 <= length(source) }
+ensures { result >= start + 2 && result <= length(source) }
+{
+    let open = raw_open(source, start)
+    if open >= length(source) || source[open] != '(' { return open }
+    let close = raw_close(source, start, open)
+    return if close < 0 { length(source) } else { close + open - start }
+}
+
+/// The first error in the raw text literal from start to end: a malformed
+/// delimiter, bytes that are not UTF-8, or no closing `)`, delimiter and
+/// quote.
+function raw_error(source: Bytes, start: Int64, end: Int64) -> Option<Diagnostic> effects { pure }
+requires { start >= 0 && start + 2 <= end && end <= length(source) }
+{
+    let open = raw_open(source, start)
+    if open >= length(source) || source[open] != '(' {
+        return Option.some(Diagnostic {
+            code = "BONE-LEX-002",
+            start = start,
+            message = "a raw text literal begins with R\", a delimiter of at most 16 characters other than spaces, parentheses and backslashes, and '('",
+        })
+    }
+    let close = raw_close(source, start, open)
+    var at = open + 1
+    let body_end = if close < 0 { end } else { close }
+    while at < body_end decreases { body_end - at } {
+        let size = utf8_length(source, at, body_end)
+        if size == 0 {
+            return Option.some(Diagnostic {
+                code = "BONE-LEX-007",
+                start = at,
+                message = "a literal must be well-formed UTF-8; byte 0x" + hex_byte(source[at]) + " is not",
+            })
+        }
+        at += size
+    }
+    if close >= 0 { return Option.none }
+    return Option.some(Diagnostic {
+        code = "BONE-LEX-002", start = start, message = "unterminated raw text literal",
+    })
 }
 
 /// The end of a block comment that starts at start, which may nest, and how
@@ -331,10 +420,10 @@ ensures { result.0 > start && result.0 <= length(source) }
     var depth = 1
     while at < length(source) && depth > 0 decreases { length(source) - at } {
         let pair = (source[at], byte_at(source, at + 1))
-        if pair == (0x2F, 0x2A) {
+        if pair == ('/', '*') {
             depth += 1
             at += 2
-        } else if pair == (0x2A, 0x2F) {
+        } else if pair == ('*', '/') {
             depth -= 1
             at += 2
         } else {
@@ -351,36 +440,42 @@ requires { offset >= 0 && offset < length(source) }
 {
     let next = byte_at(source, offset + 1)
     return match source[offset] {
-        0x28 => (Kind.left_paren, 1)
-        0x29 => (Kind.right_paren, 1)
-        0x7B => (Kind.left_brace, 1)
-        0x7D => (Kind.right_brace, 1)
-        0x5B => (Kind.left_bracket, 1)
-        0x5D => (Kind.right_bracket, 1)
-        0x2C => (Kind.comma, 1)
-        0x3A => (Kind.colon, 1)
-        0x40 => (Kind.at, 1)
-        0x2B => if next == 0x3D { (Kind.plus_equal, 2) } else { (Kind.plus, 1) }
-        0x2A => if next == 0x3D { (Kind.star_equal, 2) } else { (Kind.star, 1) }
-        0x25 => if next == 0x3D { (Kind.percent_equal, 2) } else { (Kind.percent, 1) }
-        0x2F => if next == 0x3D { (Kind.slash_equal, 2) } else { (Kind.slash, 1) }
-        0x21 => if next == 0x3D { (Kind.bang_equal, 2) } else { (Kind.bang, 1) }
-        0x3C => if next == 0x3D { (Kind.less_equal, 2) } else { (Kind.less, 1) }
-        0x3E => if next == 0x3D { (Kind.greater_equal, 2) } else { (Kind.greater, 1) }
-        0x2E => if next == 0x2E { (Kind.dot_dot, 2) } else { (Kind.dot, 1) }
-        0x2D => match next {
-            0x3E => (Kind.arrow, 2)
-            0x3D => (Kind.minus_equal, 2)
+        '(' => (Kind.left_paren, 1)
+        ')' => (Kind.right_paren, 1)
+        '{' => (Kind.left_brace, 1)
+        '}' => (Kind.right_brace, 1)
+        '[' => (Kind.left_bracket, 1)
+        ']' => (Kind.right_bracket, 1)
+        ',' => (Kind.comma, 1)
+        ':' => (Kind.colon, 1)
+        '@' => (Kind.at, 1)
+        '+' => if next == '=' { (Kind.plus_equal, 2) } else { (Kind.plus, 1) }
+        '*' => if next == '=' { (Kind.star_equal, 2) } else { (Kind.star, 1) }
+        '%' => if next == '=' { (Kind.percent_equal, 2) } else { (Kind.percent, 1) }
+        '/' => if next == '=' { (Kind.slash_equal, 2) } else { (Kind.slash, 1) }
+        '!' => if next == '=' { (Kind.bang_equal, 2) } else { (Kind.bang, 1) }
+        '<' => if next == '=' { (Kind.less_equal, 2) } else { (Kind.less, 1) }
+        '>' => if next == '=' { (Kind.greater_equal, 2) } else { (Kind.greater, 1) }
+        '.' => if next != '.' {
+            (Kind.dot, 1)
+        } else if byte_at(source, offset + 2) == '=' {
+            (Kind.dot_dot_equal, 3)
+        } else {
+            (Kind.dot_dot, 2)
+        }
+        '-' => match next {
+            '>' => (Kind.arrow, 2)
+            '=' => (Kind.minus_equal, 2)
             _ => (Kind.minus, 1)
         }
-        0x3D => match next {
-            0x3D => (Kind.equal_equal, 2)
-            0x3E => (Kind.fat_arrow, 2)
+        '=' => match next {
+            '=' => (Kind.equal_equal, 2)
+            '>' => (Kind.fat_arrow, 2)
             _ => (Kind.equal, 1)
         }
         // & only doubled; | alone separates pattern alternatives.
-        0x26 => if next == 0x26 { (Kind.amp_amp, 2) } else { (Kind.invalid, 1) }
-        0x7C => if next == 0x7C { (Kind.pipe_pipe, 2) } else { (Kind.pipe, 1) }
+        '&' => if next == '&' { (Kind.amp_amp, 2) } else { (Kind.invalid, 1) }
+        '|' => if next == '|' { (Kind.pipe_pipe, 2) } else { (Kind.pipe, 1) }
         _ => (Kind.invalid, 1)
     }
 }
@@ -392,46 +487,52 @@ ensures { result.start == offset && result.end > offset && result.end <= length(
 {
     let byte = source[offset]
     let next = byte_at(source, offset + 1)
-    if byte is 0x20 | 0x09 {
+    if byte is ' ' | '\t' {
         var end = offset + 1
-        while end < length(source) && source[end] is 0x20 | 0x09
+        while end < length(source) && source[end] is ' ' | '\t'
         decreases { length(source) - end } {
             end += 1
         }
         return Token { kind = Kind.whitespace, start = offset, end = end }
     }
-    if byte is 0x0A | 0x0D {
-        let end = if byte == 0x0D && next == 0x0A { offset + 2 } else { offset + 1 }
+    if byte is '\n' | '\r' {
+        let end = if byte == '\r' && next == '\n' { offset + 2 } else { offset + 1 }
         return Token { kind = Kind.newline, start = offset, end = end }
+    }
+    if byte == 'R' && next == '"' {
+        return Token { kind = Kind.text, start = offset, end = raw_end(source, offset) }
     }
     if is_letter(byte) {
         let end = skip_word(source, offset)
         let some(word) = to_text(slice(source, offset, end)) else { unreachable }
         return Token { kind = word_kind(word), start = offset, end = end }
     }
-    if byte == 0x30 && next == 0x78 {
+    if byte == '0' && next == 'x' {
         return Token { kind = Kind.integer, start = offset, end = skip_word(source, offset + 2) }
     }
     if is_digit(byte) {
         var end = offset + 1
-        while end < length(source) && (is_digit(source[end]) || source[end] == 0x5F)
+        while end < length(source) && (is_digit(source[end]) || source[end] == '_')
         decreases { length(source) - end } {
             end += 1
         }
         return Token { kind = Kind.integer, start = offset, end = end }
     }
-    if byte == 0x22 {
-        return Token { kind = Kind.text, start = offset, end = text_end(source, offset) }
+    if byte == '"' {
+        return Token { kind = Kind.text, start = offset, end = quoted_end(source, offset, byte) }
     }
-    if byte == 0x2F && next == 0x2F {
+    if byte == '\'' {
+        return Token { kind = Kind.character, start = offset, end = quoted_end(source, offset, byte) }
+    }
+    if byte == '/' && next == '/' {
         var end = offset + 2
-        while end < length(source) && !(source[end] is 0x0A | 0x0D)
+        while end < length(source) && !(source[end] is '\n' | '\r')
         decreases { length(source) - end } {
             end += 1
         }
         return Token { kind = Kind.line_comment, start = offset, end = end }
     }
-    if byte == 0x2F && next == 0x2A {
+    if byte == '/' && next == '*' {
         let (end, _) = comment_end(source, offset)
         return Token { kind = Kind.block_comment, start = offset, end = end }
     }
@@ -458,7 +559,8 @@ requires { token.start >= 0 && token.start < token.end && token.end <= length(so
             start = start,
             message = "invalid source byte 0x" + hex_byte(source[start]),
         })
-        text => text_error(source, start, end)
+        text => if source[start] == 'R' { raw_error(source, start, end) } else { text_error(source, start, end) }
+        character => character_error(source, start, end)
         block_comment => {
             let (_, open) = comment_end(source, start)
             if open == 0 {
@@ -471,11 +573,11 @@ requires { token.start >= 0 && token.start < token.end && token.end <= length(so
         }
         integer => {
             // `0x` and then hexadecimal digits with `_` between them.
-            if end - start < 2 || source[start + 1] != 0x78 { return Option.none }
+            if end - start < 2 || source[start + 1] != 'x' { return Option.none }
             var after_digit = false
             var valid = true
             for at in start + 2 .. end {
-                if source[at] == 0x5F {
+                if source[at] == '_' {
                     valid = valid && after_digit
                     after_digit = false
                 } else {
@@ -495,30 +597,137 @@ requires { token.start >= 0 && token.start < token.end && token.end <= length(so
     }
 }
 
-/// The first error in the text literal from start to end: an escape other
-/// than `\n \r \t \\ \"`, or a missing closing quote.
+/// The first error in the text literal from start to end: one among its
+/// characters, or a missing closing quote.
 function text_error(source: Bytes, start: Int64, end: Int64) -> Option<Diagnostic> effects { pure }
 requires { start >= 0 && start < end && end <= length(source) }
 {
-    var at = start + 1
-    while at < end decreases { end - at } {
-        if source[at] == 0x5C && at + 1 < length(source) {
-            if !(source[at + 1] is 0x6E | 0x72 | 0x74 | 0x5C | 0x22) {
-                return Option.some(Diagnostic {
-                    code = "BONE-LEX-003", start = at, message = "unsupported string escape",
-                })
-            }
-            at += 2
-        } else {
-            at += 1
-        }
-    }
-    if end - start >= 2 && source[end - 1] == 0x22 && !escaped_quote(source, start, end) {
-        return Option.none
-    }
+    let terminated = end - start >= 2 && source[end - 1] == '"' && !escaped_quote(source, start, end)
+    let (error, _) = literal_body(source, start + 1, if terminated { end - 1 } else { end })
+    if error is some(_) || terminated { return error }
     return Option.some(Diagnostic {
         code = "BONE-LEX-002", start = start, message = "unterminated string literal",
     })
+}
+
+/// The first error in the character literal from start to end: one in its
+/// character, a missing closing quote, or other than one character.
+function character_error(source: Bytes, start: Int64, end: Int64) -> Option<Diagnostic>
+effects { pure }
+requires { start >= 0 && start < end && end <= length(source) }
+{
+    let terminated = end - start >= 2 && source[end - 1] == '\'' && !escaped_quote(source, start, end)
+    let (error, characters) = literal_body(source, start + 1, if terminated { end - 1 } else { end })
+    if error is some(_) || (terminated && characters == 1) { return error }
+    let message = if terminated {
+        "a character literal holds one character; write a text in double quotes"
+    } else {
+        "unterminated character literal"
+    }
+    return Option.some(Diagnostic { code = "BONE-LEX-005", start = start, message = message })
+}
+
+/// The value of a hexadecimal digit.
+function hex_value(byte: Int64) -> Int64 effects { pure } {
+    return match byte {
+        '0' ..= '9' => byte - '0'
+        'a' ..= 'f' => byte - 'a' + 10
+        _ => byte - 'A' + 10
+    }
+}
+
+/// Reads the escape whose backslash is at offset at, before end: the offset
+/// after it and the code of its error, or "" when it is valid. After an
+/// invalid escape reading goes on after the backslash and the byte after it.
+function escape(source: Bytes, at: Int64, end: Int64) -> (Int64, Text) effects { pure }
+requires { at >= 0 && at + 1 < end && end <= length(source) }
+ensures { result.0 > at }
+{
+    let escaped = source[at + 1]
+    if escaped is 'n' | 'r' | 't' | '\\' | '"' | '\'' { return (at + 2, "") }
+    if escaped != 'u' { return (at + 2, "BONE-LEX-003") }
+    // \u{h}: one to six hexadecimal digits naming a Unicode scalar value.
+    var next = at + 2
+    if next >= end || source[next] != '{' { return (at + 2, "BONE-LEX-006") }
+    next += 1
+    var value = 0
+    var digits = 0
+    while next < end && is_hex_digit(source[next]) && digits < 7 decreases { end - next } {
+        value = value * 16 + hex_value(source[next])
+        digits += 1
+        next += 1
+    }
+    let closed = digits >= 1 && digits <= 6 && next < end && source[next] == '}'
+    if !closed || value > 0x10FFFF || (value >= 0xD800 && value < 0xE000) {
+        return (at + 2, "BONE-LEX-006")
+    }
+    return (next + 1, "")
+}
+
+/// The length of the well-formed UTF-8 sequence at offset at, before end, or
+/// 0 when the bytes there are not one.
+function utf8_length(source: Bytes, at: Int64, end: Int64) -> Int64 effects { pure }
+requires { at >= 0 && at < end && end <= length(source) }
+{
+    let first = source[at]
+    if first < 0x80 { return 1 }
+    // The size of the sequence and the range of its second byte.
+    let (size, low, high) = match first {
+        0xC2 ..= 0xDF => (2, 0x80, 0xBF)
+        0xE0 => (3, 0xA0, 0xBF)
+        0xE1 ..= 0xEC | 0xEE ..= 0xEF => (3, 0x80, 0xBF)
+        0xED => (3, 0x80, 0x9F)
+        0xF0 => (4, 0x90, 0xBF)
+        0xF1 ..= 0xF3 => (4, 0x80, 0xBF)
+        0xF4 => (4, 0x80, 0x8F)
+        _ => (0, 0, 0)
+    }
+    if size == 0 || at + size > end || source[at + 1] < low || source[at + 1] > high {
+        return 0
+    }
+    for next in at + 2 .. at + size {
+        if !(source[next] is 0x80 ..= 0xBF) { return 0 }
+    }
+    return size
+}
+
+/// The first error among the characters of a quoted literal from start up
+/// to end, its quotes excluded, and how many characters it has: an escape,
+/// a UTF-8 sequence and a byte that is not part of one are one each.
+function literal_body(source: Bytes, start: Int64, end: Int64) -> (Option<Diagnostic>, Int64)
+effects { pure }
+requires { start >= 0 && start <= end && end <= length(source) }
+{
+    var error: Option<Diagnostic> = Option.none
+    var count = 0
+    var at = start
+    while at < end decreases { end - at } {
+        if source[at] == '\\' && at + 1 < end {
+            let (next, code) = escape(source, at, end)
+            if error == Option.none && code == "BONE-LEX-003" {
+                error = Option.some(Diagnostic { code = code, start = at, message = "unsupported escape" })
+            } else if error == Option.none && code == "BONE-LEX-006" {
+                error = Option.some(Diagnostic {
+                    code = code,
+                    start = at,
+                    message = "a \\u escape is \\u{h} with one to six hexadecimal digits naming a Unicode scalar value",
+                })
+            }
+            at = next
+        } else {
+            let size = utf8_length(source, at, end)
+            if size == 0 && error == Option.none {
+                error = Option.some(Diagnostic {
+                    code = "BONE-LEX-007",
+                    start = at,
+                    message = "a literal must be well-formed UTF-8; byte 0x" + hex_byte(source[at]) + " is not",
+                })
+            }
+            at += if size == 0 { 1 } else { size }
+        }
+        count += 1
+    }
+    return (error, count)
 }
 
 /// Whether the last byte of the text literal from start to end, a quote, is
@@ -528,7 +737,7 @@ requires { start >= 0 && start < end && end <= length(source) }
 {
     var at = start + 1
     while at < end decreases { end - at } {
-        if source[at] == 0x5C && at + 1 < length(source) {
+        if source[at] == '\\' && at + 1 < length(source) {
             if at + 2 == end { return true }
             at += 2
         } else {
@@ -547,7 +756,7 @@ ensures { all token in result.tokens { token.end > token.start } }
     var offset = 0
     while offset < length(source) decreases { length(source) - offset } {
         let token = token_at(source, offset)
-        if error == Option.none && token.kind is invalid | text | block_comment | integer {
+        if error == Option.none && token.kind is invalid | text | character | block_comment | integer {
             error = token_error(source, token)
         }
         found += [token]

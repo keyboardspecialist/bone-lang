@@ -1,0 +1,7 @@
+module programs.range_patterns_rejected.closed_for
+
+function f(value: Int64) -> Int64 effects { pure } {
+    var total = 0
+    for i in 0 ..= value { total += i }
+    return total
+}

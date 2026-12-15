@@ -2042,7 +2042,7 @@ static void lower_pattern(BoneWasmFunction *function, BoneIrPatternId id,
                 BinaryenBinary(module, BinaryenLtSInt64(), get(function, subject),
                     constant(function, ir->patterns[bounds[0].pattern].integer)), NULL));
             push(function, tests, BinaryenBreak(module, miss,
-                BinaryenBinary(module, BinaryenGeSInt64(), get(function, subject),
+                BinaryenBinary(module, BinaryenGtSInt64(), get(function, subject),
                     constant(function, ir->patterns[bounds[1].pattern].integer)), NULL));
             return;
         }
@@ -2050,7 +2050,7 @@ static void lower_pattern(BoneWasmFunction *function, BoneIrPatternId id,
             BoneWasmExpr operands[2] = {
                 get(function, subject),
                 constant(function, (int64_t)bone_wasm_static_text(function->emitter,
-                    pattern->text, strlen(pattern->text))),
+                    pattern->text.bytes, pattern->text.length)),
             };
             push(function, tests, BinaryenBreak(module, miss,
                 BinaryenUnary(module, BinaryenEqZInt32(), BinaryenCall(module,
@@ -2689,7 +2689,7 @@ static BoneWasmExpr lower_expression(BoneWasmFunction *function, BoneIrExpressio
         case BONE_IR_EXPR_STRING:
             /* Static, so never counted: no reference to take. */
             result = constant(function, (int64_t)bone_wasm_static_text(function->emitter,
-                expression->as.string, strlen(expression->as.string)));
+                expression->as.string.bytes, expression->as.string.length));
             break;
         case BONE_IR_EXPR_PLACE:
             result = lower_place(function, expression);

@@ -255,7 +255,7 @@ decreases { deepest() - d }
                 fail found("BONE-PARSE-001", name, "expected a field name or tuple index after '.'")
             }
             advance(inout p)
-            if name.kind == Kind.integer && name.end - name.start > 1 && p.source[name.start] == 0x30 {
+            if name.kind == Kind.integer && name.end - name.start > 1 && p.source[name.start] == '0' {
                 fail found("BONE-PARSE-024", name,
                     "tuple projection indices cannot contain leading zeros")
             }
@@ -414,6 +414,10 @@ decreases { deepest() - d }
     let suppressed = p.suppress_record_literal
     p.suppress_record_literal = true
     let source = try expression(inout p, d + 1, 1)
+    if kind(p) == Kind.dot_dot_equal {
+        fail found("BONE-PARSE-030", current(p),
+            "a range to go through is written 'low .. high'; '..=' only closes a range pattern")
+    }
     let range_end = if accept(inout p, Kind.dot_dot) {
         Option.some(try expression(inout p, d + 1, 1))
     } else {
@@ -614,7 +618,7 @@ decreases { deepest() - d }
     let token = current(p)
     let span = span_of(token)
     match token.kind {
-        integer => {
+        integer | character => {
             advance(inout p)
             return Expr.integer(span)
         }

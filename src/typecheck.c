@@ -6204,7 +6204,8 @@ static size_t bone_type_pattern_child_count(
 /*
  * The Int64 values a literal or range pattern matches, as the inclusive
  * interval [*low, *high]; false when it is neither or a bound does not parse.
- * A range's high bound is excluded, so an empty range has *low > *high.
+ * A half-open range's high bound is excluded, so an empty range has
+ * *low > *high.
  */
 static bool bone_type_pattern_interval(
     const BoneTypeChecker *checker, BonePatternId pattern_id, int64_t *low, int64_t *high
@@ -6226,6 +6227,10 @@ static bool bone_type_pattern_interval(
             checker->syntax->patterns[first->pattern].span, low)
         || !bone_integer_pattern_value(checker->source,
             checker->syntax->patterns[second->pattern].span, &end)) return false;
+    if (pattern->bool_value) {
+        *high = end;
+        return true;
+    }
     if (end == INT64_MIN) {
         *high = INT64_MIN;
         if (*low == INT64_MIN) *low = INT64_MAX;
@@ -6330,8 +6335,9 @@ static bool bone_type_pattern(
         int64_t high = 0;
         if (valid && bone_type_pattern_interval(checker, pattern_id, &low, &high)
             && low > high) {
-            bone_type_error(checker, "BONE-MATCH-001", pattern->span,
-                "this range matches nothing: its first bound must be less than its second");
+            bone_type_error(checker, "BONE-MATCH-001", pattern->span, pattern->bool_value
+                ? "this range matches nothing: its first bound must not be greater than its second"
+                : "this range matches nothing: its first bound must be less than its second");
             return false;
         }
         return valid;
@@ -6347,9 +6353,13 @@ static bool bone_type_pattern(
                 ? NULL : bone_type_representation(checker->types, nominal);
             bool over = representation != NULL
                 && representation->representation.kind == literal;
+            bool character = integer && checker->source->text[pattern->span.start] == '\'';
             bone_type_error(checker, "BONE-MATCH-001", pattern->span,
                 integer
                     ? (over ? "an integer pattern requires an exact Int64 value; match on '.value'"
+                        : character && expected.kind == BONE_TYPE_TEXT
+                        ? "a character literal is an Int64 code point; a text pattern is "
+                          "written in double quotes"
                         : "an integer pattern requires an exact Int64 value")
                     : (over ? "a text pattern requires an exact Text value; match on '.value'"
                         : "a text pattern requires an exact Text value"));
@@ -8144,6 +8154,15 @@ static BoneType bone_type_bytes_literal(BoneTypeChecker *checker, const BoneExpr
             bone_type_error_named(checker, "BONE-TYPE-041", node->span,
                 "a byte is an Int64 from 0 to 255, but this element has type ", actual, "");
             valid = false;
+        } else if (literal && node->kind == BONE_EXPR_INTEGER && constant >= 128
+            && checker->source->text[node->span.start] == '\'') {
+            /* Its code point is not the byte its UTF-8 encoding begins with. */
+            char message[128];
+            (void)snprintf(message, sizeof(message),
+                "a character literal is a code point, %lld, not a byte; "
+                "write to_bytes with a text for its UTF-8 bytes", (long long)constant);
+            bone_type_error(checker, "BONE-TYPE-041", node->span, message);
+            valid = false;
         } else if (literal && (constant < 0 || constant > 255)) {
             char message[64];
             (void)snprintf(message, sizeof(message), "%lld is not a byte (0 to 255)",
@@ -8698,11 +8717,24 @@ static BoneType bone_type_expression_contextual(
             if ((equality && !equal_types)
                 || (!equality
                     && (!bone_type_equal(left, expected) || !bone_type_equal(right, expected)))) {
+                /* `text == 'a'` compares a text with a code point. */
+                const BoneExpr *operands[2] = {
+                    &checker->syntax->expressions[expression->as.binary.left],
+                    &checker->syntax->expressions[expression->as.binary.right],
+                };
+                bool character = false;
+                for (size_t side = 0; side < 2; ++side) {
+                    character = character || (operands[side]->kind == BONE_EXPR_INTEGER
+                        && checker->source->text[operands[side]->span.start] == '\''
+                        && (side == 0 ? right : left).kind == BONE_TYPE_TEXT);
+                }
                 bone_type_error(
                     checker,
                     "BONE-TYPE-002",
                     expression->span,
-                    "invalid operand types for binary operator"
+                    character ? "invalid operand types for binary operator: a character "
+                        "literal is an Int64 code point, and a text is written in double quotes"
+                        : "invalid operand types for binary operator"
                 );
             } else if (equality && equal_types
                 && left.kind != BONE_TYPE_ERROR && left.kind != BONE_TYPE_UNKNOWN

@@ -1,0 +1,31 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "values",
+      "args": ["Option.some((\"caf\\u{e9}\", \"\\'\", \"\\u{0}\"))"],
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "unknown_escape_in_an_argument",
+      "args": ["Option.some((\"\\b\", \"\", \"\"))"],
+      "status": 2,
+      "stderr": "bone: argument 1 ('Option.some((\"\\b\", \"\", \"\"))') for 'words: Option<(Text, Text, Text)>': unknown escape '\\b' at offset 14\n",
+      "stdout": ""
+    },
+    {
+      "name": "malformed_escape_in_an_argument",
+      "args": ["Option.some((\"\\u{D800}\", \"\", \"\"))"],
+      "status": 2,
+      "stderr": "bone: argument 1 ('Option.some((\"\\u{D800}\", \"\", \"\"))') for 'words: Option<(Text, Text, Text)>': malformed '\\u' escape at offset 14: write \\u{h} with one to six hexadecimal digits naming a Unicode scalar value\n",
+      "stdout": ""
+    },
+    {
+      "name": "rendered_controls_read_back",
+      "args": ["Option.some((\"\\u{1B}[0m\\u{0}\\u{7F}\\u{1F}\\t\\\"\\\\é\", \"\", \"\"))"],
+      "status": 0,
+      "stderr": ""
+    }
+  ]
+}

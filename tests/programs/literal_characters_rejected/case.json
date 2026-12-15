@@ -1,0 +1,67 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "empty",
+      "program": "empty.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "literal_characters_rejected/empty.bone:4:17: error[BONE-LEX-005]: a character literal holds one character; write a text in double quotes\n"
+    },
+    {
+      "name": "two_characters",
+      "program": "two_characters.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "literal_characters_rejected/two_characters.bone:4:17: error[BONE-LEX-005]: a character literal holds one character; write a text in double quotes\n"
+    },
+    {
+      "name": "unterminated",
+      "program": "unterminated.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "literal_characters_rejected/unterminated.bone:4:17: error[BONE-LEX-005]: unterminated character literal\n"
+    },
+    {
+      "name": "quote_unescaped",
+      "program": "quote_unescaped.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "nul_escape",
+      "program": "nul_escape.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "literal_characters_rejected/nul_escape.bone:4:18: error[BONE-LEX-003]: unsupported escape\n"
+    },
+    {
+      "name": "surrogate",
+      "program": "surrogate.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "literal_characters_rejected/surrogate.bone:4:18: error[BONE-LEX-006]: a \\u escape is \\u{h} with one to six hexadecimal digits naming a Unicode scalar value\n"
+    },
+    {
+      "name": "compared_with_text",
+      "program": "compared_with_text.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "literal_characters_rejected/compared_with_text.bone:4:12: error[BONE-TYPE-002]: invalid operand types for binary operator: a character literal is an Int64 code point, and a text is written in double quotes\n"
+    },
+    {
+      "name": "matched_against_text",
+      "program": "matched_against_text.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "literal_characters_rejected/matched_against_text.bone:4:17: error[BONE-MATCH-001]: a character literal is an Int64 code point; a text pattern is written in double quotes\n"
+    },
+    {
+      "name": "non_ascii_byte",
+      "program": "non_ascii_byte.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "literal_characters_rejected/non_ascii_byte.bone:4:30: error[BONE-TYPE-041]: a character literal is a code point, 233, not a byte; write to_bytes with a text for its UTF-8 bytes\n"
+    }
+  ]
+}

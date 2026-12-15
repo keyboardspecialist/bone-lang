@@ -48,7 +48,7 @@ decreases { 2 * (64 - depth) + 1 }
     var alternatives = [first]
     loop decreases { length(p.tokens) - p.at } {
         let separator = current(p)
-        if separator.kind == Kind.dot_dot {
+        if separator.kind is dot_dot | dot_dot_equal {
             fail found("BONE-PARSE-016", separator, "a range bound is an Int64 literal")
         }
         if separator.kind != Kind.pipe { break }
@@ -84,16 +84,20 @@ decreases { 2 * (64 - depth) }
         advance(inout p)
         return Pattern.text(span_of(token))
     }
-    if token.kind == Kind.integer || (token.kind == Kind.minus && peek(p, 1) == Kind.integer) {
+    if token.kind is integer | character || (token.kind == Kind.minus && peek(p, 1) is integer | character) {
         let low = try integer_literal(inout p)
-        if kind(p) != Kind.dot_dot { return Pattern.integer(low) }
-        // A range, `low .. high`: both bounds are Int64 literals.
-        advance(inout p)
+        if !(kind(p) is dot_dot | dot_dot_equal) { return Pattern.integer(low) }
+        // A range, `low .. high` or `low ..= high`: both bounds are Int64 literals.
+        let range = advance(inout p)
         let high = current(p)
-        if !(high.kind == Kind.integer || (high.kind == Kind.minus && peek(p, 1) == Kind.integer)) {
+        if !(high.kind is integer | character || (high.kind == Kind.minus && peek(p, 1) is integer | character)) {
             fail found("BONE-PARSE-016", high, "a range bound is an Int64 literal")
         }
         let upper = try integer_literal(inout p)
+        if range.kind == Kind.dot_dot && previous(p).kind == Kind.character {
+            fail error_at("BONE-PARSE-016", range.start,
+                "a range written with '..' leaves out its high bound; write '..=' to include a character bound")
+        }
         return Pattern.range(Span { start = low.start, end = upper.end }, low, upper)
     }
     if token.kind == Kind.left_paren {

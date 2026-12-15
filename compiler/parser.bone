@@ -155,7 +155,7 @@ function span_of(token: Token) -> Span effects { pure } {
 function line_break(p: Parser, start: Int64, end: Int64) -> Bool effects { pure } {
     var at = start
     while at < end decreases { end - at } {
-        if p.source[at] is 0x0A | 0x0D { return true }
+        if p.source[at] is '\n' | '\r' { return true }
         at += 1
     }
     return false

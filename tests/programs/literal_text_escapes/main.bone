@@ -1,0 +1,35 @@
+module programs.literal_text_escapes
+
+/// Names the text: a pattern spelled with an escape matches the text it
+/// denotes.
+function name(text: Text) -> Text effects { pure } {
+    return match text {
+        "caf\u{E9}" => "coffee"
+        "\'" => "quote"
+        "\u{0}" => "nul"
+        _ => "other"
+    }
+}
+
+function yes(value: Bool) -> Text effects { pure } {
+    return if value { "yes" } else { "no" }
+}
+
+/// Prints the escapes' values, and what the texts of the program argument
+/// hold: a value written as a literal, with the same escapes.
+@entry
+public function main(console: capability Console, words: Option<(Text, Text, Text)>) -> ()
+effects { console.write<console> } {
+    console.write(yes("\u{48}\u{e9}" == "Hé") + "\n")
+    console.write(to_text(byte_length("\u{1F600}")) + " " + to_text(length("\u{1F600}")) + "\n")
+    console.write(yes("\'" == "'") + " " + yes("\u{27}" == "'") + "\n")
+    console.write(to_text(length("\u{0}")) + " " + to_text(byte_length("a\u{0}b")) + "\n")
+    console.write(yes(to_bytes("\u{0}asm") == [0x00, 0x61, 0x73, 0x6D]) + "\n")
+    console.write(yes("\u{10FFFF}" == "\u{10ffff}") + "\n")
+    console.write(name("café") + " " + name("'") + " " + name("\u{0}") + " " + name("") + "\n")
+    console.write("[\t] \\ \"\n")
+    let some((first, second, third)) = words else { return () }
+    for word in [first, second, third] {
+        console.write(to_text(byte_length(word)) + " " + name(word) + "\n")
+    }
+}
