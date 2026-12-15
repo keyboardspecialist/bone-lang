@@ -115,7 +115,9 @@ static bool expression_counted(BoneWasmFunction *function, BoneIrExpressionId id
  * owns: one reference to it is that code's to keep or release. A construct
  * that only looks at an operand borrows it instead where it can (see
  * lower_borrowed). Every local holding a counted value owns its reference;
- * a parameter is borrowed from the caller.
+ * a parameter is borrowed from the caller, unless the function moves it on
+ * (wasm_emit_moves.c), when the caller passes it a reference of its own. A
+ * read of a local that nothing reads after it moves the local's reference.
  */
 
 static void push_index(BoneWasmFunction *function, BinaryenIndex **items, size_t *count,
@@ -230,6 +232,38 @@ static bool local_owned(BoneWasmFunction *function, BoneIrLocalId local) {
     const BoneIrLocal *entry = &function->emitter->ir->locals[local];
     return entry->kind != BONE_IR_LOCAL_PARAMETER
         && counted(function, entry->type, (BoneSpan){0, 0});
+}
+
+/* Whether the parameter at `index` is passed to this body unit as a
+   reference it owns (see wasm_emit_moves.c). */
+static bool parameter_owned(BoneWasmFunction *function, size_t index) {
+    const BoneIr *ir = function->emitter->ir;
+    if (function->instance->kind != BONE_WASM_UNIT_BODY
+        || !bone_wasm_parameter_owned(function->emitter, function->instance->callable, index)) {
+        return false;
+    }
+    const BoneIrLocal *entry = &ir->locals[ir->roots[function->callable->parameters.offset
+        + index]];
+    return counted(function, entry->type, function->callable->span);
+}
+
+/* Whether a read of the whole local, at `id`, takes the local's reference:
+   the local owns one, and nothing reads the local after `id`. */
+static bool moves_local(BoneWasmFunction *function, BoneIrExpressionId id,
+    BoneIrLocalId local) {
+    const BoneIr *ir = function->emitter->ir;
+    if (function->instance->kind != BONE_WASM_UNIT_BODY
+        || !bone_wasm_is_move(function->emitter, function->instance->callable, id)) {
+        return false;
+    }
+    if (local_owned(function, local)) return true;
+    const BoneIrSlice parameters = function->callable->parameters;
+    for (size_t index = 0; index < parameters.count; ++index) {
+        if (ir->roots[parameters.offset + index] == local) {
+            return parameter_owned(function, index);
+        }
+    }
+    return false;
 }
 
 static BinaryenIndex local_slot(BoneWasmFunction *function, BoneIrLocalId local) {
@@ -775,9 +809,23 @@ static void drop_borrowed(BoneWasmFunction *function, Borrowed borrowed,
     }
 }
 
-/* Reads a place as an owned value: one more reference to what it holds. */
+/* Reads a place as an owned value: one more reference to what it holds, or
+   the local's own on its last use, which leaves 0 in the local. */
 static BoneWasmExpr lower_place(BoneWasmFunction *function, const BoneIrExpression *expression) {
-    const BoneIrPlace *place = &function->emitter->ir->places[expression->as.place];
+    const BoneIr *ir = function->emitter->ir;
+    const BoneIrPlace *place = &ir->places[expression->as.place];
+    if (place->root_kind == BONE_IR_PLACE_ROOT_LOCAL && place->projections.count == 0
+        && moves_local(function, (BoneIrExpressionId)(expression - ir->expressions),
+            place->local)) {
+        /* Still live for a `break` on a path that did not move it. */
+        BinaryenIndex slot = local_slot(function, place->local);
+        BinaryenIndex value = new_local(function);
+        BoneWasmExpr steps[3] = {
+            set(function, value, get(function, slot)), set(function, slot, constant(function, 0)),
+            get(function, value),
+        };
+        return BinaryenBlock(module_of(function), NULL, steps, 3, I64);
+    }
     BinaryenIndex root;
     BoneWasmExpr value = read_place(function, place, &root);
     if (counted(function, expression->type, expression->span)) value = retain(function, value);
@@ -1239,16 +1287,43 @@ static BoneWasmExpr cell_argument(BoneWasmFunction *function, CallArguments *arg
     return get(function, address);
 }
 
+/*
+ * The operands, in order. A parameter `callee` owns (BONE_IR_NONE: none) is
+ * passed a reference of its own, held until the call takes it, so a failure
+ * of a later operand releases it.
+ */
 static void lower_arguments(BoneWasmFunction *function, CallArguments *arguments,
-    size_t leading, BoneIrExpressionId scope) {
+    size_t leading, BoneIrExpressionId scope, BoneIrCallableId callee) {
     const BoneIr *ir = function->emitter->ir;
+    BinaryenIndex *held = malloc((arguments->operands.count + 1) * sizeof(*held));
+    if (held == NULL) {
+        (void)bone_wasm_internal_error(function->emitter, "out of memory");
+        return;
+    }
     for (size_t index = 0; index < arguments->operands.count; ++index) {
         const BoneIrOperand *operand = &ir->operands[arguments->operands.offset + index];
         arguments->cells[index] = SIZE_MAX;
-        arguments->values[leading + index] = operand->access == BONE_ACCESS_EXCLUSIVE
-            ? cell_argument(function, arguments, operand->value, &arguments->cells[index])
-            : borrow_argument(function, arguments, operand->value, scope);
+        held[index] = BONE_WASM_NO_LOCAL;
+        if (operand->access == BONE_ACCESS_EXCLUSIVE) {
+            arguments->values[leading + index] = cell_argument(function, arguments,
+                operand->value, &arguments->cells[index]);
+        } else if (callee != BONE_IR_NONE
+            && bone_wasm_parameter_owned(function->emitter, callee, operand->formal)
+            && expression_counted(function, operand->value)) {
+            held[index] = hold(function, &arguments->setup,
+                lower_expression(function, operand->value));
+        } else {
+            arguments->values[leading + index] = borrow_argument(function, arguments,
+                operand->value, scope);
+        }
     }
+    /* Taken only now, so a `break` in a later operand drops them. */
+    for (size_t index = 0; index < arguments->operands.count; ++index) {
+        if (held[index] != BONE_WASM_NO_LOCAL) {
+            arguments->values[leading + index] = take(function, held[index]);
+        }
+    }
+    free(held);
 }
 
 /* The call's two trailing span arguments, for callees that check depth themselves. */
@@ -1401,7 +1476,8 @@ static BoneWasmExpr lower_function_call(BoneWasmFunction *function,
     if (!start_arguments(function, expression->as.call.operands, 0, 0, &arguments)) {
         return BinaryenUnreachable(module_of(function));
     }
-    lower_arguments(function, &arguments, 0, (BoneIrExpressionId)(expression - ir->expressions));
+    lower_arguments(function, &arguments, 0, (BoneIrExpressionId)(expression - ir->expressions),
+        expression->as.call.callable);
     BoneWasmExpr call = call_body(function, callee_unit(function, expression),
         arguments.values, arguments.count, expression->span, expression->as.call.callable);
     return finish_call(function, call, &arguments, expression->span);
@@ -1438,7 +1514,7 @@ static BoneWasmExpr lower_method_call(BoneWasmFunction *function,
     arguments.values[0] = expression->as.call.receiver_access == BONE_ACCESS_EXCLUSIVE
         ? cell_argument(function, &arguments, expression->as.call.receiver, &cell)
         : borrow_argument(function, &arguments, expression->as.call.receiver, scope);
-    lower_arguments(function, &arguments, 1, scope);
+    lower_arguments(function, &arguments, 1, scope, BONE_IR_NONE);
     BoneWasmExpr call = call_body(function,
         bone_wasm_unit(function->emitter, BONE_WASM_UNIT_BODY, method),
         arguments.values, arguments.count, expression->span, method);
@@ -1498,7 +1574,7 @@ static BoneWasmExpr lower_value_call(BoneWasmFunction *function,
     BinaryenIndex callee = new_local(function);
     push(function, &arguments.setup, set(function, callee,
         borrow_argument(function, &arguments, expression->as.call.callee, scope)));
-    lower_arguments(function, &arguments, 1, scope);
+    lower_arguments(function, &arguments, 1, scope, BONE_IR_NONE);
     arguments.values[0] = load(function, get(function, callee), 1);
     span_arguments(function, &arguments, expression->span);
     return finish_call(function, call_function_value(function, callee, &arguments),
@@ -1521,7 +1597,7 @@ static BoneWasmExpr lower_operation_call(BoneWasmFunction *function,
     BoneIrExpressionId scope = (BoneIrExpressionId)(expression - ir->expressions);
     arguments.values[0] = borrow_argument(function, &arguments, callee->as.operation.receiver,
         scope);
-    lower_arguments(function, &arguments, 1, scope);
+    lower_arguments(function, &arguments, 1, scope, BONE_IR_NONE);
     span_arguments(function, &arguments, expression->span);
     BoneWasmExpr call = BinaryenCall(module_of(function),
         bone_wasm_unit(function->emitter, BONE_WASM_UNIT_OPERATION,
@@ -2912,6 +2988,13 @@ BoneWasmExpr bone_wasm_lower_function(BoneWasmFunction *function) {
     CallerMeasure caller = {0};
     if (recursive) caller = enter_measure(function, &list);
     bind_frame(function, &list, true);
+    /* A parameter the caller passed a reference of its own is released on
+       exit, unless the body moved it on. */
+    for (size_t index = 0; index < callable->parameters.count; ++index) {
+        if (!parameter_owned(function, index)) continue;
+        push_index(function, &function->owned, &function->owned_count,
+            &function->owned_capacity, parameter_index(function, index));
+    }
     for (size_t index = 0; index < inputs; ++index) {
         entry_values[index] = BONE_WASM_NO_LOCAL;
         if (!ensures || input_exclusive(function, index)
@@ -3134,6 +3217,14 @@ BoneWasmExpr bone_wasm_lower_function_value(BoneWasmFunction *function) {
     size_t count;
     BoneWasmExpr *values = forward_parameters(function, NULL, 0, &count);
     if (values == NULL) return BinaryenUnreachable(module);
+    /* The caller lends what the body may own. */
+    for (size_t index = 0; index < count; ++index) {
+        if (bone_wasm_parameter_owned(function->emitter, function->instance->callable, index)
+            && counted(function, function->emitter->ir->locals[function->emitter->ir->roots[
+                function->callable->parameters.offset + index]].type, function->callable->span)) {
+            values[index] = retain(function, values[index]);
+        }
+    }
     BoneWasmExpr children[2] = {
         enter(function, span_parameter(function, 0), span_parameter(function, 1)),
         BinaryenCall(module, bone_wasm_unit(function->emitter, BONE_WASM_UNIT_BODY,

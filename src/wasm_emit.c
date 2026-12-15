@@ -976,6 +976,7 @@ static void emitter_free(BoneWasmEmitter *emitter) {
         free(emitter->instances[index].evidence);
     }
     free(emitter->instances);
+    bone_wasm_moves_free(emitter);
     free(emitter->instance_slots);
     free(emitter->text_slots);
     free(emitter->slots);

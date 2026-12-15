@@ -216,8 +216,10 @@ corpus checks the two against each other (`list_value_semantics_*`,
   interpreter also copies once per call.)
 - A `for` loop over a variable that the body writes copies that variable's
   list once, since the loop holds the list.
-- A value passed to a function is shared with the caller while the call
-  runs, so a function that changes its parameter's value copies it first.
+- A value passed to a function that changes it is copied first, unless the
+  caller's read was its last use of the variable (see Last uses below):
+  `state = step(state)` changes the state in place, while
+  `next = step(state)` followed by a read of `state` copies it once.
 
 ### Runtime routines
 
@@ -312,10 +314,10 @@ part of one without retaining it, unless something evaluated alongside could
 assign to that variable (the IR answers this statically), in which case it
 takes a reference for the duration and releases it after.
 
-- *Parameters are borrowed.* The caller keeps its reference while the call
-  runs; a callee that stores, returns or changes a parameter retains or
-  copies it as for any other variable. A function does not release its
-  parameters.
+- *Parameters are borrowed* unless the function moves them on (below): the
+  caller keeps its reference while the call runs, and a callee that stores,
+  returns or changes a parameter retains or copies it as for any other
+  variable.
 - *Locals.* A `let` or `var` binding owns its value; assigning releases the
   old value after storing the new one; the end of a block, a loop iteration,
   a `match` arm, `break`, `continue`, `return` and every failure exit release
@@ -327,6 +329,44 @@ takes a reference for the duration and releases it after.
   place, releasing the value it held.
 - *Failures.* `fail` moves the error into the failure globals; an arm of
   `recover` that binds it releases it after the arm when its type is counted.
+
+### Last uses
+
+A read of a variable that nothing reads after it takes the variable's
+reference instead of adding one, and leaves 0 in the variable, which the
+releases at the end of its scope ignore (`src/wasm_emit_moves.c`). The rule is
+syntactic and errs toward no move. In a block, a read is the last use of a
+variable when it is the only mention of the variable in its statement, no
+later statement of the block mentions it, the variable's life ends with the
+block (it is bound in the block, by the `match` arm or loop the block is the
+body of, or it is a parameter and the block is the function's body), and no
+loop inside the statement can run the read twice. In `x = e`, a read of `x`
+that is the only mention of `x` in `e` is a last use when `e` contains no
+`break` or `continue`: `x` is overwritten as soon as `e` has a value, and if
+`e` fails, nothing reads `x` again, since a failure either leaves the
+function or is recovered by an arm inside `e`, which would be another
+mention. A mention is anything that names the variable: a read, a place
+written, an `inout` argument.
+
+A plain function (not a method or an operation) *owns* a parameter that its
+body moves on, unless it has `ensures` clauses, which read the parameters as
+they were passed: its callers pass such a parameter a reference of their own,
+by moving it on a last use or retaining it otherwise, and the function
+releases the parameter at every exit unless it moved it. A function value's
+unit, which callers reach without knowing the function, retains the
+arguments for the parameters the function owns. So in
+
+```bone
+function step(state: State, value: Int64) -> State effects { pure } {
+    var next = state
+    next.seen += [value]
+    return next
+}
+```
+
+`state = step(state, index)` hands `step` the only reference to the state,
+`var next = state` hands it on to `next`, and the append is in place: the
+loop is linear instead of quadratic.
 
 ### What memory a program needs
 
@@ -345,26 +385,27 @@ contents.
 
 ### Measured
 
-macOS x86-64, Debug build of the compiler, time and peak resident memory of
-`bone run --wasm` and `bone run --wasm -O`, before reclamation (`ef2470b`)
-and after; the programs are in `tests/stress/memory/` (run
-`tests/stress/memory/run.py`), and `lexer` is `examples/lexer` on its large
-input. "limit" is `Wasm memory limit exceeded`.
+macOS x86-64, Debug build of the compiler, median time of five runs and peak
+resident memory of `bone run --wasm` and `bone run --wasm -O`, before
+reclamation (`ef2470b`) and after; the programs are in `tests/stress/memory/`
+(run `tests/stress/memory/run.py`), and `lexer` is `examples/lexer` on 4 MB of
+input. "limit" is `Wasm memory limit exceeded`. The interpreter is unchanged
+(`lexer`: 42.7 s / 8.3 MB).
 
 | Program | Wasm before | Wasm after | Wasm `-O` before | Wasm `-O` after |
 | --- | --- | --- | --- | --- |
-| `list_build` | 0.06 s / 27.2 MB | 0.07 s / 21.5 MB | 0.08 s / 29.4 MB | 0.10 s / 24.1 MB |
-| `map_keys` | 0.08 s / 16.4 MB | 0.09 s / 17.0 MB | 0.12 s / 18.8 MB | 0.14 s / 19.8 MB |
-| `text_build` | 0.05 s / 20.5 MB | 0.06 s / 20.6 MB | 0.06 s / 22.3 MB | 0.08 s / 22.9 MB |
-| `text_churn` | limit | 1.88 s / 16.7 MB | limit | 1.70 s / 18.6 MB |
-| `field_append` | limit | 0.06 s / 21.9 MB | limit | 0.08 s / 24.5 MB |
-| `state_threading` | limit | 7.88 s / 27.7 MB | limit | 5.51 s / 30.3 MB |
-| `deep_chain` | 0.18 s / 255.5 MB | 0.36 s / 22.6 MB | 0.19 s / 257.1 MB | 0.34 s / 24.6 MB |
-| `lexer` | 0.47 s / 184.8 MB | 0.67 s / 29.7 MB | 0.51 s / 190.3 MB | 0.55 s / 35.8 MB |
+| `list_build` | 0.06 s / 27.2 MB | 0.06 s / 21.7 MB | 0.08 s / 29.4 MB | 0.09 s / 24.2 MB |
+| `map_keys` | 0.08 s / 16.5 MB | 0.09 s / 17.3 MB | 0.13 s / 19.0 MB | 0.13 s / 20.0 MB |
+| `text_build` | 0.05 s / 20.7 MB | 0.05 s / 20.8 MB | 0.06 s / 22.3 MB | 0.07 s / 22.8 MB |
+| `text_churn` | limit | 1.44 s / 16.6 MB | limit | 1.34 s / 18.8 MB |
+| `field_append` | limit | 0.05 s / 22.1 MB | limit | 0.08 s / 24.6 MB |
+| `state_threading` | limit | 0.05 s / 18.9 MB | limit | 0.07 s / 21.4 MB |
+| `deep_chain` | 0.17 s / 255.4 MB | 0.29 s / 22.7 MB | 0.19 s / 257.0 MB | 0.29 s / 24.6 MB |
+| `lexer` | 0.47 s / 185.2 MB | 0.47 s / 30.8 MB | 0.51 s / 190.9 MB | 0.51 s / 36.5 MB |
 
-`state_threading` passes a growing list through a function that returns it
-changed; the list is shared with the caller during the call, so each call
-copies it and the run is quadratic (the interpreter is too).
+Without last uses, `state_threading` took 7.9 s: each call copied the list it
+was given. `deep_chain` spends its extra time freeing 10 million objects that
+were never freed before.
 
 ## Functions and calls
 

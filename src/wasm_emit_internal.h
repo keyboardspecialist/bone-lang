@@ -177,6 +177,18 @@ typedef struct {
     size_t prefix;
 } BoneWasmArgumentPrefix;
 
+/* The last uses of locals in one callable's body; see wasm_emit_moves.c. */
+typedef struct {
+    bool analyzed;
+    /* The place reads that move, sorted. */
+    BoneIrExpressionId *ids;
+    size_t count;
+    size_t capacity;
+    /* Per parameter, whether the callable owns it: its caller passes a
+       reference the callable releases. NULL when it owns none. */
+    bool *owned;
+} BoneWasmMoves;
+
 typedef struct {
     const BoneIr *ir;
     const BoneWasmEmitRequest *request;
@@ -243,6 +255,8 @@ typedef struct {
     /* Some prelude function reports a violated `requires` at its call, whose
        span the call leaves in `bone.call.span`. */
     bool call_span_used;
+    /* Per callable, allocated on first use. */
+    BoneWasmMoves *moves;
     /* The local and snapshot slots of the function being
        emitted, all BONE_WASM_NO_LOCAL between functions; see BoneWasmFunction. */
     BinaryenIndex *slots;
@@ -500,6 +514,14 @@ bool bone_wasm_define_memory_runtime(BoneWasmEmitter *emitter, BoneWasmRuntime r
 /* A new object of `size` bytes of the shape, whose count is one. */
 BoneWasmExpr bone_wasm_alloc(BoneWasmEmitter *emitter, BoneWasmExpr size, size_t shape);
 /* As bone_wasm_alloc, with the shape computed at run time. */
+/* Last uses and owned parameters; see wasm_emit_moves.c. */
+const BoneWasmMoves *bone_wasm_moves(BoneWasmEmitter *emitter, BoneIrCallableId callable);
+bool bone_wasm_is_move(BoneWasmEmitter *emitter, BoneIrCallableId callable,
+    BoneIrExpressionId id);
+bool bone_wasm_parameter_owned(BoneWasmEmitter *emitter, BoneIrCallableId callable,
+    size_t parameter);
+void bone_wasm_moves_free(BoneWasmEmitter *emitter);
+
 BoneWasmExpr bone_wasm_alloc_shaped(BoneWasmEmitter *emitter, BoneWasmExpr size,
     BoneWasmExpr shape);
 /* `bone.render` set to a new empty Text at the top of the heap, which the
