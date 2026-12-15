@@ -80,9 +80,10 @@ function load(directory, map = new Map(), prefix = '') {
 
 // Replaces the tree below directory with the Map's.
 function store(directory, map) {
-    for (const name of fs.readdirSync(directory)) {
-        fs.rmdirSync(path.join(directory, name), { recursive: true });
-    }
+    // rmSync since Node 14.14; rmdirSync no longer removes files after Node 16.
+    const remove = fs.rmSync ? (full) => fs.rmSync(full, { recursive: true, force: true })
+        : (full) => fs.rmdirSync(full, { recursive: true });
+    for (const name of fs.readdirSync(directory)) remove(path.join(directory, name));
     for (const [key, value] of [...map].sort(([left], [right]) => left.length - right.length)) {
         const full = path.join(directory, ...key.split('/'));
         if (value === null) fs.mkdirSync(full, { recursive: true });
