@@ -1,0 +1,167 @@
+changed public enum billing.commands::Command
+  variant added: return_goods(number: Int64, sku: Text, quantity: Int64, day: Int64)
+affected function billing.commands::credit_command
+  behavior: differs on 1 of 200 generated inputs; no ensures to tell them apart
+    with: books = Books { customers = [:], catalog = [:], promos = [:], policy = DiscountPolicy(PolicyRecord { tiers = [], cap = BasisPoints(0) }), taxes = TaxTable(TableRecord { rules = [] }), fees = FeePolicy(FeeRecord { grace_days = 0, rate = Basi...
+    was: failed with InvoiceError.not_open(1)
+    now: failed with InvoiceError.over_balance(1, 0)
+changed public function billing.commands::parse_commands (body)
+  contract honored: on 211 inputs (11 from the tests)
+  behavior: differs on 1 of 211 inputs (11 from the tests); allowed by the contract
+    with: words = ["return", ""]
+    was: failed with ParseError.unknown_command(1, "return")
+    now: failed with ParseError.bad_number(2, "")
+  (61 unchanged lines)
+                 commands += [Command.refund(customer, amount, day)]
+             }
+             index += 4
++        } else if word == "return" {
++            let number = try number_at(words, index + 1)
++            let sku = try word_at(words, index + 2)
++            commands += [Command.return_goods(number, sku, try number_at(words, index + 3), try number_at(words, index + 4))]
++            index += 5
+         } else if word == "credit" {
+             commands += [Command.credit(try number_at(words, index + 1), try number_at(words, index + 2), try number_at(words, index + 3))]
+             index += 4
+  (34 unchanged lines)
+added function billing.commands::return_command
++/// Takes quantity units of sku returned from invoice number off it with a
++/// credit note, and posts it.
++function return_command(books: inout Books, number: Int64, sku: Text, quantity: Int64, day: Int64) -> Text
++effects { fails<InvoiceError> }
++{
++    let invoice = try find_invoice(books.invoices, number)
++    if quantity < 1 || quantity > 10_000 {
++        fail InvoiceError.over_returned(number, sku, quantity)
++    }
++    let returned = try return_goods(invoice, sku, Quantity(quantity), day)
++    books.invoices[number] = returned.0
++    books.notes += [returned.1]
++    record_entry(inout books, day, "return on " + format_number(number), credit_note_postings(returned.1))
++    return "returned " + to_text(quantity) + " " + sku + " on " + format_number(number) + ", credited " + format_cents(returned.1.amount.value) + ", tax " + format_cents(returned.1.tax_part.value) + ", balance " + format_cents(balance_due(returned.0))
++}
+changed public enum billing.invoices::InvoiceError
+  variant added: not_on_invoice(number: Int64, sku: Text)
+  variant added: over_returned(number: Int64, sku: Text, bought: Int64)
+added function billing.invoices::check_creditable
++/// Checks that amount may be taken off invoice by a credit note: amount must
++/// not be more than what is left to pay, and the invoice must be open.
++function check_creditable(invoice: Invoice, amount: Cents) -> ()
++effects { fails<InvoiceError> }
++fails {
++    InvoiceError.over_balance(invoice.value.number, balance_due(invoice)) when amount.value > balance_due(invoice)
++    InvoiceError.not_open(invoice.value.number) when !is_open(invoice)
++}
++{
++}
+changed public function billing.invoices::credit_invoice (body)
+  fails added: not_open(_)
+  fails added: over_balance(_, _)
+  fails removed: InvoiceError.not_open(invoice.value.number) when !is_open(invoice)
+  fails removed: InvoiceError.over_balance(invoice.value.number, balance_due(invoice)) when amount.value > balance_due(invoice)
+  failure: changed (unknown)
+  contract honored: on 201 inputs (1 from the tests)
+  behavior: differs on 53 of 201 inputs (1 from the tests); all allowed by the contract
+    with: invoice = Invoice(InvoiceRecord { number = 1, customer = "", issue_day = 0, due_day = 0, lines = [InvoiceLine(LineRecord { sku = "", description = "", category = TaxCategory.reduced, quantity = Quantity(1), unit_cents = Cents(1999), gross =...
+    was: failed with InvoiceError.not_open(1)
+    now: failed with InvoiceError.over_balance(1, 0)
+  (10 unchanged lines)
+     result.1.tax_part.value <= invoice.value.tax.value
+ }
+ fails {
+-    InvoiceError.not_open(invoice.value.number) when !is_open(invoice)
+-    InvoiceError.over_balance(invoice.value.number, balance_due(invoice)) when amount.value > balance_due(invoice)
++    not_open(_)
++    over_balance(_, _)
+ }
+ {
+-    var fields = invoice.value
+-    let net = fields.total.value - fields.tax.value
+-    let parts = allocate(amount, [net, fields.tax.value])
+-    fields.credited = Cents(fields.credited.value + amount.value)
+-    if fields.paid.value + fields.credited.value == fields.total.value {
+-        fields.status = Status.paid
+-    }
+-    let note = CreditNote { invoice = fields.number, day = day, amount = amount, tax_part = parts[1], reason = reason }
+-    return (Invoice(fields), note)
++    try check_creditable(invoice, amount)
++    let net = invoice.value.total.value - invoice.value.tax.value
++    let parts = allocate(amount, [net, invoice.value.tax.value])
++    return with_credit_note(invoice, amount, parts[1], day, reason)
+ }
+added public function billing.invoices::return_goods
+  contract honored: on 200 generated inputs
++/// A credit note on day for quantity units of sku returned from invoice, and
++/// the invoice with it taken off. What is given back is the returned units'
++/// share of the line's net amount and of the line's tax, each rounded half
++/// up; the tax share is the note's tax part. The return is refused, as a
++/// credit note of that amount would be, when the invoice is not open or the
++/// amount is more than is left to pay.
++public function return_goods(invoice: Invoice, sku: Text, quantity: Quantity, day: Int64) -> (Invoice, CreditNote)
++effects { fails<InvoiceError> }
++ensures {
++    result.0.value.credited.value == invoice.value.credited.value + result.1.amount.value
++    result.1.invoice == invoice.value.number && result.1.tax_part.value <= result.1.amount.value
++}
++fails {
++    not_on_invoice(_, _)
++    over_returned(_, _, _)
++    not_open(_)
++    over_balance(_, _)
++}
++{
++    var found: Option<LineRecord> = Option.none
++    for item in invoice.value.lines {
++        if item.value.sku == sku && found == Option.none {
++            found = Option.some(item.value)
++        }
++    }
++    let line = match found {
++        some(fields) => fields
++        none => {
++            fail InvoiceError.not_on_invoice(invoice.value.number, sku)
++        }
++    }
++    if quantity.value > line.quantity.value {
++        fail InvoiceError.over_returned(invoice.value.number, sku, line.quantity.value)
++    }
++    let net = divide(line.net.value * quantity.value, line.quantity.value, Rounding.half_up)
++    let tax = divide(line.tax.value * quantity.value, line.quantity.value, Rounding.half_up)
++    if net + tax == 0 {
++        fail InvoiceError.not_on_invoice(invoice.value.number, sku)
++    }
++    try check_creditable(invoice, Cents(net + tax))
++    return with_credit_note(invoice, Cents(net + tax), Cents(tax), day, "returned " + to_text(quantity.value) + " " + sku)
++}
+added function billing.invoices::with_credit_note
+  contract broken: on 24 of 59 inputs (1 from the tests)
+    with: invoice = Invoice(InvoiceRecord { number = 1, customer = "", issue_day = 0, due_day = 0, lines = [InvoiceLine(LineRecord { sku = "", description = "", category = TaxCategory.reduced, quantity = Quantity(1), unit_cents = Cents(1999), gross =...
+    result: stopped: refined type predicate was not satisfied
++/// invoice with a credit note for amount, of which tax_part is tax, taken
++/// off on day, and the note.
++function with_credit_note(invoice: Invoice, amount: Cents, tax_part: Cents, day: Int64, reason: Text) -> (Invoice, CreditNote)
++effects { pure }
++requires {
++    amount.value > 0 && amount.value <= balance_due(invoice)
++    tax_part.value <= amount.value && tax_part.value <= invoice.value.tax.value
++}
++ensures {
++    result.0.value.credited.value == invoice.value.credited.value + amount.value
++    result.1.amount == amount && result.1.tax_part == tax_part && result.1.invoice == invoice.value.number
++}
++{
++    var fields = invoice.value
++    fields.credited = Cents(fields.credited.value + amount.value)
++    if fields.paid.value + fields.credited.value == fields.total.value {
++        fields.status = Status.paid
++    }
++    let note = CreditNote { invoice = fields.number, day = day, amount = amount, tax_part = tax_part, reason = reason }
++    return (Invoice(fields), note)
++}
+
+summary
+  public API: 1 added, 0 removed, 2 changed in signature or shape
+  failure: 0 compatible, 0 may break callers, 1 unknown
+  honored: 4 functions honor their contracts, 1 breaks one, 4 state no ensures
+  behavior: 3 functions differ (3 only where the contract is silent), 128 same, 1 not compared
+  same behavior, contract kept, not listed: billing.commands::execute, billing.commands::explain_invoice

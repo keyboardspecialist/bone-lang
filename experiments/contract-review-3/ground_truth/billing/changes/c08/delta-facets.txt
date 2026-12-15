@@ -1,0 +1,10 @@
+changed function billing.commands::dun_command (body, documentation)
+changed public function billing.invoices::fee_invoice (body)
+added public function billing.invoices::fee_invoice_for
+changed public function billing.invoices::is_fee_invoice (body, documentation)
+added public function billing.statements::dunning_summary
+added public function billing.statements::fee_invoice_line
+
+summary
+  public API: 3 added, 0 removed, 0 changed in signature or shape
+  behavior: unknown (not analyzed)

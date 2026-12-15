@@ -1,0 +1,209 @@
+diff -ruN before/commands.bone after/commands.bone
+--- before/commands.bone
++++ after/commands.bone
+@@ -25,6 +25,7 @@
+ use billing.invoices.format_number
+ use billing.invoices.issue
+ use billing.invoices.next_number
++use billing.invoices.return_goods
+ use billing.invoices.status_name
+ use billing.invoices.transition
+ use billing.ledger.Journal
+@@ -95,6 +96,8 @@
+     pay(customer: Text, amount: Int64, day: Int64),
+     /// `credit NUMBER AMOUNT DAY`
+     credit(number: Int64, amount: Int64, day: Int64),
++    /// `return NUMBER SKU QUANTITY DAY`
++    return_goods(number: Int64, sku: Text, quantity: Int64, day: Int64),
+     /// `refund CUSTOMER AMOUNT DAY`
+     refund(customer: Text, amount: Int64, day: Int64),
+     /// `void NUMBER`
+@@ -275,6 +278,11 @@
+                 commands += [Command.refund(customer, amount, day)]
+             }
+             index += 4
++        } else if word == "return" {
++            let number = try number_at(words, index + 1)
++            let sku = try word_at(words, index + 2)
++            commands += [Command.return_goods(number, sku, try number_at(words, index + 3), try number_at(words, index + 4))]
++            index += 5
+         } else if word == "credit" {
+             commands += [Command.credit(try number_at(words, index + 1), try number_at(words, index + 2), try number_at(words, index + 3))]
+             index += 4
+@@ -413,6 +421,8 @@
+         not_open(number) => format_number(number) + " is not open"
+         over_balance(number, balance) => format_number(number) + " has only " + format_cents(balance) + " left"
+         unknown_invoice(number) => "no invoice " + to_text(number)
++        not_on_invoice(number, sku) => format_number(number) + " charges nothing for " + sku
++        over_returned(number, sku, bought) => format_number(number) + " is for only " + to_text(bought) + " of " + sku
+     }
+ }
+ 
+@@ -504,6 +514,22 @@
+     return "credited " + format_cents(amount) + " on " + format_number(number) + ", tax " + format_cents(credited.1.tax_part.value) + ", balance " + format_cents(balance_due(credited.0))
+ }
+ 
++/// Takes quantity units of sku returned from invoice number off it with a
++/// credit note, and posts it.
++function return_command(books: inout Books, number: Int64, sku: Text, quantity: Int64, day: Int64) -> Text
++effects { fails<InvoiceError> }
++{
++    let invoice = try find_invoice(books.invoices, number)
++    if quantity < 1 || quantity > 10_000 {
++        fail InvoiceError.over_returned(number, sku, quantity)
++    }
++    let returned = try return_goods(invoice, sku, Quantity(quantity), day)
++    books.invoices[number] = returned.0
++    books.notes += [returned.1]
++    record_entry(inout books, day, "return on " + format_number(number), credit_note_postings(returned.1))
++    return "returned " + to_text(quantity) + " " + sku + " on " + format_number(number) + ", credited " + format_cents(returned.1.amount.value) + ", tax " + format_cents(returned.1.tax_part.value) + ", balance " + format_cents(balance_due(returned.0))
++}
++
+ /// Runs dunning on day, raising a late fee invoice for every fee charged.
+ function dun_command(books: inout Books, day: Int64) -> List<Text>
+ effects { pure }
+@@ -600,6 +626,12 @@
+             return [try credit_command(inout books, number, amount, day) recover {
+                     text: Text => text
+                     error: InvoiceError => "rejected credit: " + explain_invoice(error)
++                }]
++        }
++        return_goods(number, sku, quantity, day) => {
++            return [try return_command(inout books, number, sku, quantity, day) recover {
++                    text: Text => text
++                    error: InvoiceError => "rejected return: " + explain_invoice(error)
+                 }]
+         }
+         refund(customer, amount, day) => {
+diff -ruN before/invoices.bone after/invoices.bone
+--- before/invoices.bone
++++ after/invoices.bone
+@@ -5,7 +5,9 @@
+ use billing.customers.check_credit
+ use billing.customers.due_day
+ use billing.money.Cents
++use billing.money.Rounding
+ use billing.money.allocate
++use billing.money.divide
+ use billing.money.zero_pad
+ use billing.pricing.Discount
+ use billing.pricing.DiscountPolicy
+@@ -102,6 +104,10 @@
+     not_open(number: Int64),
+     over_balance(number: Int64, balance: Int64),
+     unknown_invoice(number: Int64),
++    /// No line of the invoice is for sku, or nothing was charged for it.
++    not_on_invoice(number: Int64, sku: Text),
++    /// More units returned than the line was for.
++    over_returned(number: Int64, sku: Text, bought: Int64),
+ }
+ 
+ /// The largest subtotal of one invoice.
+@@ -353,6 +359,39 @@
+     return Invoice(fields)
+ }
+ 
++/// Checks that amount may be taken off invoice by a credit note: amount must
++/// not be more than what is left to pay, and the invoice must be open.
++function check_creditable(invoice: Invoice, amount: Cents) -> ()
++effects { fails<InvoiceError> }
++fails {
++    InvoiceError.over_balance(invoice.value.number, balance_due(invoice)) when amount.value > balance_due(invoice)
++    InvoiceError.not_open(invoice.value.number) when !is_open(invoice)
++}
++{
++}
++
++/// invoice with a credit note for amount, of which tax_part is tax, taken
++/// off on day, and the note.
++function with_credit_note(invoice: Invoice, amount: Cents, tax_part: Cents, day: Int64, reason: Text) -> (Invoice, CreditNote)
++effects { pure }
++requires {
++    amount.value > 0 && amount.value <= balance_due(invoice)
++    tax_part.value <= amount.value && tax_part.value <= invoice.value.tax.value
++}
++ensures {
++    result.0.value.credited.value == invoice.value.credited.value + amount.value
++    result.1.amount == amount && result.1.tax_part == tax_part && result.1.invoice == invoice.value.number
++}
++{
++    var fields = invoice.value
++    fields.credited = Cents(fields.credited.value + amount.value)
++    if fields.paid.value + fields.credited.value == fields.total.value {
++        fields.status = Status.paid
++    }
++    let note = CreditNote { invoice = fields.number, day = day, amount = amount, tax_part = tax_part, reason = reason }
++    return (Invoice(fields), note)
++}
++
+ /// A credit note for amount off invoice on day, and the invoice with it
+ /// taken off. The tax given back is the tax's share of the amount,
+ /// allocated by largest remainder between the net and the tax of the
+@@ -366,19 +405,57 @@
+     result.1.tax_part.value <= invoice.value.tax.value
+ }
+ fails {
+-    InvoiceError.not_open(invoice.value.number) when !is_open(invoice)
+-    InvoiceError.over_balance(invoice.value.number, balance_due(invoice)) when amount.value > balance_due(invoice)
++    not_open(_)
++    over_balance(_, _)
+ }
+ {
+-    var fields = invoice.value
+-    let net = fields.total.value - fields.tax.value
+-    let parts = allocate(amount, [net, fields.tax.value])
+-    fields.credited = Cents(fields.credited.value + amount.value)
+-    if fields.paid.value + fields.credited.value == fields.total.value {
+-        fields.status = Status.paid
++    try check_creditable(invoice, amount)
++    let net = invoice.value.total.value - invoice.value.tax.value
++    let parts = allocate(amount, [net, invoice.value.tax.value])
++    return with_credit_note(invoice, amount, parts[1], day, reason)
++}
++
++/// A credit note on day for quantity units of sku returned from invoice, and
++/// the invoice with it taken off. What is given back is the returned units'
++/// share of the line's net amount and of the line's tax, each rounded half
++/// up; the tax share is the note's tax part. The return is refused, as a
++/// credit note of that amount would be, when the invoice is not open or the
++/// amount is more than is left to pay.
++public function return_goods(invoice: Invoice, sku: Text, quantity: Quantity, day: Int64) -> (Invoice, CreditNote)
++effects { fails<InvoiceError> }
++ensures {
++    result.0.value.credited.value == invoice.value.credited.value + result.1.amount.value
++    result.1.invoice == invoice.value.number && result.1.tax_part.value <= result.1.amount.value
++}
++fails {
++    not_on_invoice(_, _)
++    over_returned(_, _, _)
++    not_open(_)
++    over_balance(_, _)
++}
++{
++    var found: Option<LineRecord> = Option.none
++    for item in invoice.value.lines {
++        if item.value.sku == sku && found == Option.none {
++            found = Option.some(item.value)
++        }
+     }
+-    let note = CreditNote { invoice = fields.number, day = day, amount = amount, tax_part = parts[1], reason = reason }
+-    return (Invoice(fields), note)
++    let line = match found {
++        some(fields) => fields
++        none => {
++            fail InvoiceError.not_on_invoice(invoice.value.number, sku)
++        }
++    }
++    if quantity.value > line.quantity.value {
++        fail InvoiceError.over_returned(invoice.value.number, sku, line.quantity.value)
++    }
++    let net = divide(line.net.value * quantity.value, line.quantity.value, Rounding.half_up)
++    let tax = divide(line.tax.value * quantity.value, line.quantity.value, Rounding.half_up)
++    if net + tax == 0 {
++        fail InvoiceError.not_on_invoice(invoice.value.number, sku)
++    }
++    try check_creditable(invoice, Cents(net + tax))
++    return with_credit_note(invoice, Cents(net + tax), Cents(tax), day, "returned " + to_text(quantity.value) + " " + sku)
+ }
+ 
+ /// The invoice numbered number.

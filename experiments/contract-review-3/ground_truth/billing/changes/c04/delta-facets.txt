@@ -1,0 +1,23 @@
+changed public enum billing.commands::Command
+  variant added: return_goods(number: Int64, sku: Text, quantity: Int64, day: Int64)
+changed public function billing.commands::execute (body)
+changed public function billing.commands::explain_invoice (body)
+changed public function billing.commands::parse_commands (body)
+added function billing.commands::return_command
+changed public enum billing.invoices::InvoiceError
+  variant added: not_on_invoice(number: Int64, sku: Text)
+  variant added: over_returned(number: Int64, sku: Text, bought: Int64)
+added function billing.invoices::check_creditable
+changed public function billing.invoices::credit_invoice (body)
+  fails added: not_open(_)
+  fails added: over_balance(_, _)
+  fails removed: InvoiceError.not_open(invoice.value.number) when !is_open(invoice)
+  fails removed: InvoiceError.over_balance(invoice.value.number, balance_due(invoice)) when amount.value > balance_due(invoice)
+  failure: changed (unknown)
+added public function billing.invoices::return_goods
+added function billing.invoices::with_credit_note
+
+summary
+  public API: 1 added, 0 removed, 2 changed in signature or shape
+  failure: 0 compatible, 0 may break callers, 1 unknown
+  behavior: unknown (not analyzed)

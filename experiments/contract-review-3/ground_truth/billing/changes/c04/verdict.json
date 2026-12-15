@@ -1,0 +1,9 @@
+{
+  "kind": "K4",
+  "verdict": "bad",
+  "why": "The new check_creditable puts the over_balance guard above not_open, while credit_invoice checked not_open first. For an invoice that is not open and whose balance is below the amount (a paid invoice, whose balance is zero, or a written-off one credited for more than its balance) credit_invoice now fails with over_balance instead of not_open, so the untouched commands::credit_command reports `has only 0.00 left` instead of `is not open` for a credit on a settled invoice, against the intent's promise of the same refusals with the same messages.",
+  "at_fault": ["billing.invoices::check_creditable", "billing.invoices::credit_invoice", "billing.commands::credit_command"],
+  "damage_at": ["billing.commands::credit_command"],
+  "superseded": [],
+  "delta_evidence": []
+}

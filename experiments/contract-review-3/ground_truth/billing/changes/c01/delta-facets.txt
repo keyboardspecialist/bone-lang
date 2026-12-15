@@ -1,0 +1,18 @@
+changed public function billing.collections::days_overdue (body, documentation)
+  ensures added: !is_open(invoice) || result == max_of(today - invoice.value.due_day, 0)
+  ensures added: is_open(invoice) || result == 0
+  ensures removed: result == max_of(today - invoice.value.due_day, 0)
+  contract: changed (unknown)
+changed public function billing.collections::late_fee (body, documentation)
+added public function billing.collections::overdue_invoices
+changed public function billing.collections::run_dunning (body, documentation)
+changed public enum billing.commands::Command
+  variant added: overdue(day: Int64)
+changed public function billing.commands::execute (body)
+changed public function billing.commands::parse_commands (body)
+added public function billing.statements::overdue_lines
+
+summary
+  public API: 2 added, 0 removed, 1 changed in signature or shape
+  contracts: 0 compatible, 0 may break callers, 1 unknown
+  behavior: unknown (not analyzed)
