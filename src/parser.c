@@ -3630,6 +3630,15 @@ static bool bone_parser_function(
         if (kind == BONE_TOKEN_IDENTIFIER
             && bone_token_text_equal(parser->source, current, "authority")) {
             bone_parser_advance(parser);
+            if (last_clause != 0) {
+                bone_diagnostics_add(
+                    parser->diagnostics,
+                    "BONE-PARSE-009",
+                    BONE_SEVERITY_ERROR,
+                    current.span,
+                    "function clauses must be ordered as authority, effects, requires, ensures, fails, decreases"
+                );
+            }
             if (member && member_effect_owner == BONE_EFFECT_OWNER_TRAIT_METHOD) {
                 bone_parser_error(
                     parser,
@@ -3787,7 +3796,7 @@ static bool bone_parser_function(
                 "BONE-PARSE-009",
                 BONE_SEVERITY_ERROR,
                 clause_token.span,
-                "function clauses must be ordered as effects, requires, ensures, fails, decreases"
+                "function clauses must be ordered as authority, effects, requires, ensures, fails, decreases"
             );
         }
         seen[clause] = true;

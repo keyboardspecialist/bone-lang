@@ -2873,6 +2873,19 @@ static void test_failure_effect_diagnostics(void) {
         "function early(value: Int64) -> Bool fails { Int64 }\n"
         "effects { fails<Int64> } { return true }\n",
         "BONE-PARSE-009") == 1);
+    /* `authority` comes before every other clause. */
+    CHECK(parse_diagnostic_count(
+        "module order\n"
+        "capability Files { operation read() -> Int64 }\n"
+        "function late(files: capability Files) -> capability Files effects { pure }\n"
+        "authority { result derives_from files } { return files }\n",
+        "BONE-PARSE-009") == 1);
+    CHECK(parse_diagnostic_count(
+        "module order\n"
+        "capability Files { operation read() -> Int64 }\n"
+        "function first(files: capability Files) -> capability Files\n"
+        "authority { result derives_from files } effects { pure } { return files }\n",
+        "BONE-PARSE-009") == 0);
     CHECK(parse_diagnostic_count(
         "module order\n"
         "function twice(value: Int64) -> Bool effects { fails<Int64> }\n"

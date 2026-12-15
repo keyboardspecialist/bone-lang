@@ -1891,7 +1891,7 @@ static void test_terminating_statements_runtime(void) {
         "function required_return(flag: Bool) -> Int64 "
             "{ require flag else { return 9 }\nreturn 7 }\n"
         "function keep(flag: Bool, value: capability Token) -> capability Token "
-            "effects { panic } authority { result derives_from value } "
+            "authority { result derives_from value } effects { panic } "
             "{ require flag else { let consumed = value\npanic \"no\" }\n"
             "return value }\n"
         "function required_break() -> Int64 effects { diverge } { var value = 0\n"
