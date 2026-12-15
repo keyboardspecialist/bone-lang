@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-"""Checks the resolver in compiler/ against the C compiler.
-
-    compiler_resolver.py --bone build/bone [--wasm]
+"""The resolver in compiler/ against the C compiler: what compiler_checks.py
+compares after name resolution.
 
 The Bone resolver loads and resolves every Bone file of the program corpus,
 the examples, the prelude and compiler/ itself, each on its own as
@@ -19,20 +18,14 @@ For every package that the C compiler checks without errors, the references
 the Bone resolver finds must be those `bone inspect` lists: each declaration's
 name, each import, each name in an expression and each type, trait and bound
 that refers to a declaration, and each name that refers to a local, with the
-local's kind, name and owner. The program runs in WebAssembly with --wasm,
-else in the interpreter, and the time it takes is printed.
+local's kind, name and owner.
 """
 
-import argparse
 import glob
 import json
 import os
 import re
 import shutil
-import subprocess
-import sys
-import tempfile
-import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PACKAGE = os.path.join(ROOT, "compiler")
@@ -127,14 +120,14 @@ def describe(diagnostic):
             f"error[{diagnostic['code']}]: {diagnostic['message']}")
 
 
-def in_c(bone, root, unit):
-    """What the C compiler makes of unit up to the end of name resolution:
-    ("load",), ("parse", errors) or ("resolve", errors); whether it stopped
-    at its limit of 256 diagnostics, and so reports only the first; and
-    whether it checks unit without errors."""
-    done = subprocess.run([bone, "check", "--diagnostic-format=json", unit],
-                          capture_output=True, cwd=root)
-    lines = done.stdout.decode().splitlines()
+def in_c(output, status):
+    """What the C compiler makes of a unit up to the end of name resolution,
+    from the output and exit status of `bone check
+    --diagnostic-format=json`: ("load",),
+    ("parse", errors) or ("resolve", errors); whether it stopped at its
+    limit of 256 diagnostics, and so reports only the first; and whether it
+    checks the unit without errors."""
+    lines = output.decode().splitlines()
     data = json.loads(lines[0])
     limited = len(lines) > 1 and "diagnostic limit exceeded" in lines[1]
     if isinstance(data, dict):
@@ -144,49 +137,25 @@ def in_c(bone, root, unit):
         return ("parse", [describe(d) for d in errors]), limited, False
     if errors and all(from_resolver(d) for d in errors):
         return ("resolve", [describe(d) for d in errors]), limited, False
-    return ("resolve", []), False, done.returncode == 0
+    return ("resolve", []), False, status == 0
 
 
-def in_bone(bone, wasm, root, units, references):
-    """What the Bone resolver makes of each unit, its references when asked
-    for, and the time it takes."""
-    results = {}
-    found = {}
-    elapsed = 0.0
-    # A run takes at most 256 arguments.
-    for first in range(0, len(units), 250):
-        command = [bone, "run"] + (["--wasm"] if wasm else []) + [
-            PACKAGE, "--dir=source=" + root, "--dir=prelude=" + os.path.join(ROOT, "src"), "--",
-            "--references" if references else "--resolve"] + units[first:first + 250]
-        start = time.monotonic()
-        done = subprocess.run(command, capture_output=True)
-        elapsed += time.monotonic() - start
-        if done.returncode != 0:
-            raise RuntimeError(f"bone run compiler exited with {done.returncode}: "
-                               f"{done.stderr.decode(errors='replace')}")
-        lines = done.stdout.decode().split("\n")
-        at = 0
-        while at < len(lines) and lines[at]:
-            _, unit, verdict, *rest = lines[at].split(" ", 3)
-            at += 1
-            if verdict == "load":
-                results[unit] = ("load",)
-                continue
-            count = int(rest[0])
-            listed = lines[at:at + count]
-            at += count
-            if verdict == "references":
-                found[unit] = sorted(listed)
-            else:
-                results[unit] = (verdict, listed)
-    return results, found, elapsed
+def in_bone(sections):
+    """What the Bone resolver makes of a unit, from the sections the
+    compiler printed for it, or None when it printed nothing."""
+    if sections is None:
+        return None
+    if "load" in sections:
+        return ("load",)
+    for verdict in ("parse", "resolve"):
+        if verdict in sections:
+            return (verdict, sections[verdict])
+    return None
 
 
-def inspected(bone, root, unit):
-    """The references `bone inspect` lists for unit, outside the prelude, as
-    the Bone resolver prints them."""
-    done = subprocess.run([bone, "inspect", unit], capture_output=True, cwd=root)
-    artifacts = json.loads(done.stdout)["artifacts"]
+def inspected(artifacts):
+    """The references `bone inspect` lists for a unit, outside the prelude,
+    as the Bone resolver prints them."""
     syntax = artifacts["syntax"]
     hir = artifacts["hir"]
 
@@ -219,64 +188,49 @@ def inspected(bone, root, unit):
     return sorted(lines)
 
 
-def compare(bone, wasm, root, label, references):
-    """Compares the two resolvers on every unit below root; the failures."""
+def compare(label, kind, units, bone, c, listing):
+    """Compares the two resolvers on units, the files or the packages of a
+    tree: bone maps each unit to the sections the Bone compiler printed for
+    it, c to what the C compiler made of it (see compiler_checks.py). With
+    listing, the references are compared too. Prints the counts; returns
+    the failures."""
     failures = []
-    for kind, units, listing in [("files", files(root), False), ("packages", packages(root), references)]:
-        got, found, elapsed = in_bone(bone, wasm, root, units, listing)
-        stages = {"load": 0, "parse": 0, "resolve": 0}
-        errors = 0
-        clean = 0
-        alike = 0
-        checked = 0
-        for unit in units:
-            expected, limited, checks = in_c(bone, root, unit)
-            stages[expected[0]] += 1
-            if expected[0] == "resolve":
-                errors += len(expected[1])
-                clean += not expected[1]
-            result = got.get(unit)
-            if limited and result is not None and len(result) == 2:
-                # The C compiler reports the first 256 and stops.
-                result = (result[0], result[1][:len(expected[1])])
-            if result == expected:
-                alike += 1
-            else:
-                failures.append(f"{label} {unit}:\n  C: {expected!r:.2000}\n  Bone: {got.get(unit)!r:.2000}")
-            if listing and checks:
-                checked += 1
-                wanted = inspected(bone, root, unit)
-                if found.get(unit) != wanted:
-                    have = found.get(unit, [])
-                    missing = sorted(set(wanted) - set(have))[:10]
-                    extra = sorted(set(have) - set(wanted))[:10]
-                    failures.append(f"{label} {unit}: references differ\n  only in C: {missing}\n"
-                                    f"  only in Bone: {extra}")
-        print(f"{label} {kind}: {alike}/{len(units)} alike ({stages['load']} not loaded, "
-              f"{stages['parse']} rejected by the parser, {stages['resolve'] - clean} by the "
-              f"resolver with {errors} errors, {clean} resolved) in {elapsed:.2f} s"
-              + (f"; references alike in {checked - len([f for f in failures if 'references' in f])}"
-                 f"/{checked} packages" if listing else ""))
+    stages = {"load": 0, "parse": 0, "resolve": 0}
+    errors = 0
+    clean = 0
+    alike = 0
+    checked = 0
+    differing = 0
+    for unit in units:
+        expected, limited, checks = c[unit]["resolver"]
+        sections = bone.get(unit)
+        stages[expected[0]] += 1
+        if expected[0] == "resolve":
+            errors += len(expected[1])
+            clean += not expected[1]
+        got = in_bone(sections)
+        result = got
+        if limited and result is not None and len(result) == 2:
+            # The C compiler reports the first 256 and stops.
+            result = (result[0], result[1][:len(expected[1])])
+        if result == expected:
+            alike += 1
+        else:
+            failures.append(f"{label} {unit}:\n  C: {expected!r:.2000}\n  Bone: {got!r:.2000}")
+        if listing and checks:
+            checked += 1
+            wanted = c[unit]["references"]
+            have = sorted((sections or {}).get("references", []))
+            if "references" not in (sections or {}) or have != wanted:
+                differing += 1
+                missing = sorted(set(wanted) - set(have))[:10]
+                extra = sorted(set(have) - set(wanted))[:10]
+                failures.append(f"{label} {unit}: references differ\n  only in C: {missing}\n"
+                                f"  only in Bone: {extra}")
+    print(f"{label} {kind}: {alike}/{len(units)} alike ({stages['load']} not loaded, "
+          f"{stages['parse']} rejected by the parser, {stages['resolve'] - clean} by the "
+          f"resolver with {errors} errors, {clean} resolved)"
+          + (f"; references alike in {checked - differing}/{checked} packages" if listing else ""))
     return failures
 
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--bone", required=True)
-    parser.add_argument("--wasm", action="store_true")
-    options = parser.parse_args()
-    bone = os.path.abspath(options.bone)
-
-    print("wasm" if options.wasm else "interpreter")
-    failures = compare(bone, options.wasm, ROOT, "corpus", True)
-    for label, change in [("unimported", without_import), ("doubled", doubled)]:
-        with tempfile.TemporaryDirectory() as directory:
-            altered(directory, change)
-            failures += compare(bone, options.wasm, directory, label, False)
-    for failure in failures:
-        print(failure, file=sys.stderr)
-    return 1 if failures else 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())

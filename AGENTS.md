@@ -35,6 +35,8 @@ both the default and the Wasm-enabled build before committing.
   expected output, run through both the interpreter and the Wasm backend.
 - Compiler-internal behavior (diagnostics, a specific pass) belongs in the C
   unit tests under `tests/`.
+- A test that runs a Bone program many times builds it once and reuses the
+  module, and independent runs go in parallel (`tests/bone_runs.py`).
 - Assert behavior a user could observe. Avoid assertions that break when the
   implementation is refactored without changing behavior.
 

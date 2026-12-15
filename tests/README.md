@@ -18,7 +18,7 @@ cmake --build build
 ## Run
 
 ```sh
-ctest --test-dir build -LE slow -j 8            # everyday run, a few seconds
+ctest --test-dir build -LE slow -j 8            # everyday run
 ctest --test-dir build -R '^interpreter$' --output-on-failure   # one test
 build/bone_interpreter_tests                     # or run the executable directly
 ```
@@ -30,10 +30,10 @@ Every test has labels:
 | `unit` | C tests of the compiler library (front end, IR, interpreter, ...) |
 | `cli`  | CMake scripts that run `bone` and check exit codes and output |
 | `wasm` | Needs the Wasm backend; only registered in a Wasm build |
-| `slow` | Added to tests that take more than about 10 s in a Debug build; only `run_cli` and `programs_wasm_optimized` in a Wasm build |
+| `slow` | Tests that take minutes in a Debug build: in a build without the Wasm backend, the scripts that interpret a Bone program many times (`lexer_example`, `json_example`, `compiler_front_end`, `compiler_checks`); a Wasm build has none |
 
-Non-slow tests time out after 120 s (180 s with sanitizers), slow tests after
-1800 s. `ctest -N -L <label>` lists what a label selects.
+Non-slow tests time out after 120 s (180 s with sanitizers; 900 s for the
+corpus and the Bone-program scripts), slow tests after 1800 s. `ctest -N -L <label>` lists what a label selects.
 
 ## Wasm backend tests
 
@@ -48,11 +48,11 @@ cmake -S . -B build-wasm -G Ninja -DCMAKE_BUILD_TYPE=Debug \
   -DBONE_BINARYEN_ROOT="$PWD/.deps/wasm/binaryen-129" \
   -DBONE_WASMTIME_ROOT="$PWD/.deps/wasm/wasmtime-49.0.1"
 cmake --build build-wasm
-ctest --test-dir build-wasm -L wasm -LE slow -j 8
+ctest --test-dir build-wasm -j 8
 ```
 
-In a Wasm build `run_cli` is `slow`, because every `bone` launch loads the Wasm
-libraries. `wasm_backend_config_rejections` checks that configuring with a
+A Wasm build has no `slow` tests: the scripts that run Bone programs build
+them once and run the modules. `wasm_backend_config_rejections` checks that configuring with a
 missing dependency root or a wrong Binaryen or Wasmtime version fails.
 
 ## Program corpus
@@ -77,9 +77,9 @@ the backend cannot compile yet; each must be rejected with `BONE-WASM-001`, and
 a listed case that starts working fails the run until it is removed, so the
 list only shrinks. CTest runs the corpus as `programs_interpreter` (label
 `cli`) in a build without the Wasm backend. A Wasm build runs `programs_wasm`
-(labels `cli wasm`) instead, since it checks every interpreter run as well, and
-`programs_wasm_optimized` (`--wasm-optimized`: the same comparison for
-`bone run --wasm -O` and `bone test --wasm -O`; labels `cli wasm slow`). Each
+(labels `cli wasm`) instead, since it checks every interpreter run as well,
+and compares both `bone run --wasm` and `bone run --wasm -O` (with `bone test`
+likewise) with it (`--wasm --wasm-optimized`). Each
 uses one worker per logical core (`BONE_TEST_JOBS`) and tells CTest so through
 the test's `PROCESSORS` property, so `ctest -j` does not oversubscribe the
 machine.
@@ -92,31 +92,44 @@ JavaScript values for runs whose arguments are written Bone values). It also
 runs `examples/wasm_account`. Node before 16 is given
 `--experimental-wasm-bigint`.
 
-`lexer_example` (labels `cli slow`) lexes every `.bone` file of the corpus
-and the examples with `examples/lexer`, which counts tokens with the Bone
-lexer of `compiler/`, and with the C lexer (`tests/lexer_counts.c`), and requires the same number of tokens of
-each kind; it then lexes a 1 MB input in the interpreter, and in a Wasm build
-in WebAssembly too, and prints the time each takes
-(`tests/lexer_example.py`). `lexer_example_tests` runs the example's own
-tests.
+`lexer_example` (label `cli`, and `slow` without the Wasm backend) lexes every `.bone` file of the corpus and
+the examples with `examples/lexer`, which counts tokens with the Bone lexer
+of `compiler/`, and with the C lexer (`tests/lexer_counts.c`), and requires
+the same number of tokens of each kind; it then lexes a 1 MB input and prints
+the time it takes (`tests/lexer_example.py`). In a Wasm build the example is
+built once and its module does this, and the interpreter lexes one file;
+otherwise the interpreter does all of it. `lexer_example_tests` runs the
+example's own tests.
 
-`compiler_front_end` (labels `cli slow`) runs the Bone front end of
-`compiler/` over every `.bone` file of the corpus, the examples, the prelude
-and `compiler/` itself, and over two altered copies of each (its middle line
-dropped; cut after two thirds of its lines). Where `bone fmt` formats a file,
-the Bone parser's tree, printed back as source, must be exactly what `bone fmt`
-prints; where it rejects one, the first error must agree in code, line,
-column and message (`tests/compiler_front_end.py`). In a Wasm build the
-program runs in WebAssembly, else in the interpreter. `compiler_tests` runs
+`compiler_front_end` runs the Bone front end of `compiler/` over every
+`.bone` file of the corpus, the examples, the prelude and `compiler/` itself,
+and over two altered copies of each (its middle line dropped; cut after two
+thirds of its lines). Where `bone fmt` formats a file, the Bone parser's
+tree, printed back as source, must be exactly what `bone fmt` prints; where
+it rejects one, the errors must agree in code, line, column and message
+(`tests/compiler_front_end.py`). `compiler_checks` compares the Bone
+resolver and type checker with the C compiler's diagnostics and with the
+references and types `bone inspect` lists, on the corpus and altered copies
+(`tests/compiler_checks.py`, with the rules of each comparison in
+`tests/compiler_resolver.py` and `tests/compiler_typecheck.py`). In a Wasm
+build both run the module the fixture test `compiler_module` builds with
+`bone build -O` (labels `cli wasm`); without the Wasm backend they run the
+package in the interpreter and are labeled `cli slow`. `compiler_tests` runs
 the package's own tests.
 
-`json_example` (labels `cli slow`) formats a generated 4 MB JSON document
-with `examples/json`, a JSON reader and formatter written in Bone, in the
-interpreter, and in a Wasm build in WebAssembly too, and requires exactly the
-output of Python's `json.dumps(..., indent=2, ensure_ascii=False)`
-(`tests/json_example.py`). The corpus case `example_json` runs the example on
-small files, valid and not, in every back end and the JavaScript host, and
-runs its tests.
+`json_example` (label `cli`, and `slow` without the Wasm backend) formats a generated 4 MB JSON document with
+`examples/json`, a JSON reader and formatter written in Bone, and requires
+exactly the output of Python's `json.dumps(..., indent=2,
+ensure_ascii=False)` (`tests/json_example.py`). In a Wasm build the module
+formats the 4 MB document and the interpreter one a 16th of the size;
+otherwise the interpreter formats the 4 MB one. The corpus case
+`example_json` runs the example on small files, valid and not, in every back
+end and the JavaScript host, and runs its tests.
+
+The scripts that run a Bone program many times share `tests/bone_runs.py`:
+they build the program once and run its module, pass up to 250 inputs to a
+run in batches of about the same size, and run in `BONE_TEST_JOBS` worker
+processes, which they tell CTest through `PROCESSORS`.
 
 To add a case, create the directory with its `.bone` files and a `case.json`
 naming the runs (the format is described at the top of `run.py`), run
@@ -135,7 +148,10 @@ All registration is in the top-level `CMakeLists.txt`.
   register it with `bone_add_test(<name> LABELS cli COMMAND ${CMAKE_COMMAND}
   -DBONE_EXECUTABLE=$<TARGET_FILE:bone> ... -P <script>)`. See
   `tests/check_invalid.cmake` for a small example.
-- Add `slow` to `LABELS` if the test takes more than about 10 s.
+- Keep a test fast: a test that runs a Bone program many times builds it
+  once and reuses the module, and runs independent work in parallel
+  (`tests/bone_runs.py`). Add `slow` to `LABELS` only if it still takes
+  minutes.
 
 C tests link `bone_compiler`, the same library the `bone` binary links; it has
 no test hooks. Stress baselines live in `tests/stress/` (see its README) and
