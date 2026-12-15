@@ -17,7 +17,7 @@ order of work.
 | Text operations: `+`, `+=`, ordering by code point, `length`, `to_text`, `to_int`; byte offsets, `slice`, `find`, `matches_at`, `split`, `join`, `trim`, `replace`, `to_text_base`, `to_int_base`, `pad_start`, `ascii_upper`; `min`, `max`, `abs`, `clamp`; bit operations `bit_and`, `bit_or`, `bit_xor`, `bit_not`, `shift_left`, `shift_right`, `shift_right_logical` ([data-layer.md](data-layer.md)) | yes | yes |
 | `Bytes`: literals with expected type `Bytes`, `bytes[i]`, `length`, `get`, `+`, `+=`, `slice`, `find`, `to_bytes`, `to_text`, equality, bytewise ordering, program arguments; code points of a text ([specification](specification.typ), Bytes) | yes | yes |
 | `List<T>`: literals, `+`, `+=`, indexing as a place, `length`, `get`, value equality | yes | yes (in-place update, [wasm-backend.md](wasm-backend.md)) |
-| `Map<K, V>`: literals, insertion order, `m[k]` as a place, `get`, `remove`, `keys`, `length`, order-independent equality; linear lookup | yes | yes |
+| `Map<K, V>`: literals, insertion order, `m[k]` as a place, `get`, `remove`, `keys`, `length`, order-independent equality; hashed lookup | yes | yes |
 | `for` over a list, a map or a range `a .. b`, without `decreases`, with a pattern in the header | yes | yes |
 | Quantifiers `all`, `any`, `count`, `sum` in code and contracts | yes | yes |
 | `.value` of distinct and refined values; refined types with `fails E` and `try Type(x)` | yes | yes |

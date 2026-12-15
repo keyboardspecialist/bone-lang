@@ -379,8 +379,15 @@ static void define_children(E e) {
         BinaryenBreak(module, "items", NULL, NULL),
     }, 4, UNREACHABLE))}, 1, NONE);
     /* A list's elements are one slot each and its flag is bit 0; a map's
-       entries are two, its keys' flag bit 0 and its values' bit 1. */
-    X collection[5] = {
+       entries are two, its keys' flag bit 0 and its values' bit 1. A map
+       that is freed frees its index, which nothing else refers to. */
+    X index = load(e, local(e, OBJECT), BONE_WASM_COLLECTION_INDEX);
+    X collection[6] = {
+        when(e, op32(e, BinaryenAndInt32(), eq(e, local(e, KIND), k(e, BONE_WASM_SHAPE_MAP)),
+                op32(e, BinaryenAndInt32(), eq(e, local(e, RETAIN), k(e, 0)),
+                    ne(e, index, k(e, 0)))),
+            call(e, BONE_WASM_RUNTIME_FREE_BLOCK,
+                (X[]){BinaryenExpressionCopy(index, module)}, 1, NONE)),
         when(e, eq(e, shr(e, local(e, WORD), k(e, 8)), k(e, 0)), BinaryenReturn(module, NULL)),
         set(e, LIMIT, load(e, local(e, OBJECT), BONE_WASM_COLLECTION_COUNT)),
         set(e, INDEX, local(e, FIRST)),
@@ -404,7 +411,7 @@ static void define_children(E e) {
         when(e, eq(e, local(e, KIND), k(e, BONE_WASM_SHAPE_ENUM)),
             block(e, NULL, variant, 4, NONE)),
         BinaryenIf(module, eq(e, local(e, KIND), k(e, BONE_WASM_SHAPE_SLOTS)),
-            block(e, NULL, slots, 3, NONE), block(e, NULL, collection, 5, NONE)),
+            block(e, NULL, slots, 3, NONE), block(e, NULL, collection, 6, NONE)),
     };
     define(e, BONE_WASM_RUNTIME_CHILDREN, 3, 8, NONE, block(e, NULL, body, 6, NONE));
 }
@@ -426,7 +433,8 @@ static void define_free_block(E e) {
  * (object, shape) -> a copy of one level of the object, with the shape and a
  * count of one, whose counted slots refer to what the object's do, each of
  * those retained. A list or map is copied with as much room as it has
- * elements or entries; anything else, its whole block.
+ * elements or entries, and a map without its index; anything else, its
+ * whole block.
  */
 static void define_copy(E e) {
     enum { OBJECT, SHAPE, KIND, BYTES, COPY };
@@ -444,9 +452,11 @@ static void define_copy(E e) {
             sub(e, block_size(e, local(e, OBJECT)), k(e, 8)))),
         set(e, COPY, bone_wasm_alloc_shaped(e, local(e, BYTES), local(e, SHAPE))),
         copy_words(e, local(e, COPY), local(e, OBJECT), local(e, BYTES)),
-        BinaryenIf(module, BinaryenExpressionCopy(collection, module),
+        BinaryenIf(module, BinaryenExpressionCopy(collection, module), block(e, NULL, (X[]){
+            store(e, local(e, COPY), BONE_WASM_COLLECTION_INDEX, k(e, 0)),
             store(e, local(e, COPY), BONE_WASM_COLLECTION_CAPACITY,
-                load(e, local(e, COPY), BONE_WASM_COLLECTION_COUNT)), NULL),
+                load(e, local(e, COPY), BONE_WASM_COLLECTION_COUNT)),
+        }, 2, NONE), NULL),
         call(e, BONE_WASM_RUNTIME_CHILDREN, (X[]){local(e, COPY), k(e, 1), k(e, 0)}, 3, NONE),
     };
     X all[2] = {block(e, NULL, body, 6, NONE), local(e, COPY)};

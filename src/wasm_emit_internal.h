@@ -70,6 +70,7 @@ typedef enum {
     BONE_WASM_RUNTIME_BYTE_CHECK,
     BONE_WASM_RUNTIME_LIST_APPEND,
     BONE_WASM_RUNTIME_LIST_CONCAT,
+    BONE_WASM_RUNTIME_TEXT_HASH,
     BONE_WASM_RUNTIME_COUNT,
 } BoneWasmRuntime;
 
@@ -89,6 +90,11 @@ typedef struct {
     bool equality_requested;
     bool equality_defined;
     BoneSpan equality_span;
+    /* Hash helper, which agrees with equality (see bone_wasm_hash): wanted,
+       and defined. */
+    bool hash_requested;
+    bool hash_defined;
+    BoneSpan hash_span;
     /* Helper that renders a value of the type as text: wanted, and defined. */
     bool render_requested;
     bool render_defined;
@@ -367,11 +373,15 @@ void bone_wasm_slot_set(BoneWasmFunction *function, BinaryenIndex *slot, Binarye
 
 /*
  * A list is `[reserved][length][capacity][elements...]` and a map is
- * `[reserved][count][capacity][key, value, ...]`, a key before its value in
- * insertion order. The reserved word is always 0.
+ * `[index][count][capacity][key, value, ...]`, a key before its value in
+ * insertion order. A list's reserved word is always 0. A map's first word is
+ * 0 or its index, an object only the map refers to that finds an entry by
+ * the hash of its key (see "Maps" in wasm_emit_data.c); whoever builds a map
+ * writes 0 there.
  */
 enum {
     BONE_WASM_COLLECTION_RESERVED,
+    BONE_WASM_COLLECTION_INDEX = BONE_WASM_COLLECTION_RESERVED,
     BONE_WASM_COLLECTION_COUNT,
     BONE_WASM_COLLECTION_CAPACITY,
     BONE_WASM_COLLECTION_HEADER,
@@ -400,10 +410,11 @@ enum {
  *   LEAF   no references: a text, or an object with no counted slot. Shape 0.
  *   SLOTS  detail words follow, a bitmask over the object's slots (64 each):
  *          the counted ones. Records, tuples, capabilities, function values.
- *   LIST   `[owner][length][capacity][elements...]`; detail 1 when the
+ *   LIST   `[reserved][length][capacity][elements...]`; detail 1 when the
  *          elements are counted, else 0.
- *   MAP    `[owner][count][capacity][key, value...]`; detail bit 0 when the
- *          keys are counted, bit 1 when the values are.
+ *   MAP    `[index][count][capacity][key, value...]`; detail bit 0 when the
+ *          keys are counted, bit 1 when the values are. The index, when
+ *          there is one, is freed with the map.
  *   ENUM   `[tag][payload...]`; detail words follow, one per tag: the shape
  *          (SLOTS or LEAF) of a value with that tag.
  */
@@ -571,12 +582,17 @@ BoneWasmExpr bone_wasm_text_binary(BoneWasmEmitter *emitter, BoneTokenKind opera
  *   INSERT (map, key) -> the map, held alone, with an entry for the key
  *          (value 0), which is the map itself unless it had to grow
  *   REMOVE (map, key) -> the map without the key's entry (a new reference)
+ *   INDEX  (map) -> the map's index, built from its entries
+ *   PROBE  (map, key) -> the address of the index slot that holds the key's
+ *          entry, or that an entry for it would take
  */
 typedef enum {
     BONE_WASM_MAP_FIND,
     BONE_WASM_MAP_SLOT,
     BONE_WASM_MAP_INSERT,
     BONE_WASM_MAP_REMOVE,
+    BONE_WASM_MAP_INDEX,
+    BONE_WASM_MAP_PROBE,
 } BoneWasmMapHelper;
 /* A call of a helper of the map type; its operands and result are i64. */
 BoneWasmExpr bone_wasm_map_call(BoneWasmEmitter *emitter, BoneWasmTypeId map,
@@ -610,7 +626,12 @@ size_t bone_wasm_slots_shape(BoneWasmEmitter *emitter, const bool *counted, size
 /* `left == right` for two values of the type, as a Wasm condition (i32). */
 BoneWasmExpr bone_wasm_equal(BoneWasmEmitter *emitter, BoneWasmTypeId type,
     BoneWasmExpr left, BoneWasmExpr right, BoneSpan span);
-/* Defines the equality helpers requested so far; false when there were none. */
+/* A hash of a value of the type (i64) that agrees with `==`: equal values
+   have equal hashes. */
+BoneWasmExpr bone_wasm_hash(BoneWasmEmitter *emitter, BoneWasmTypeId type,
+    BoneWasmExpr value, BoneSpan span);
+/* Defines the equality and hash helpers requested so far; false when there
+   were none. */
 bool bone_wasm_define_equalities(BoneWasmEmitter *emitter);
 /* The run-time tag of an error type in `bone.pending`: nonzero, one per type. */
 int64_t bone_wasm_error_tag(BoneWasmEmitter *emitter, BoneWasmTypeId type);

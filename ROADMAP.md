@@ -68,7 +68,6 @@ address that). Open:
   levels; `--max-steps` uses engine fuel, so step limits differ from the
   interpreter; memory never shrinks.
 - A refinement predicate that constructs its own type is `BONE-WASM-001`.
-- Map lookup is linear.
 - Record-literal fields are evaluated in declaration order, not written
   order (record literals not yet decided).
 - A block statement cannot follow a statement that ends in a name.

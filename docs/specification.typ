@@ -1062,7 +1062,7 @@ bone: runtime error [BONE-RUNTIME-INDEX-OUT-OF-RANGE] bounds.bone:6:12: index 3 
 
 - `[k1: v1, k2: v2]` is a map literal and `[:]` the empty map (@literals). A key written twice in a literal keeps the position of its first occurrence and the value of its last.
 - A map remembers insertion order, and iteration (`for (k, v) in m`, quantifiers) and `keys(m)` follow it, so a program visits entries in the same order in every run and in both back ends. Replacing the value of a key keeps its position; removing a key keeps the order of the others; inserting a removed key again puts it at the end.
-- Keys are compared with `==`, so a key may be of any data type: `Int64`, `Text`, a record, an enum, a tuple, even a list. Looking up a key compares it with the keys in turn: lookup takes time linear in the number of entries.
+- Keys are compared with `==`, so a key may be of any data type: `Int64`, `Text`, a record, an enum, a tuple, even a list. Maps are hashed: looking up, inserting or replacing a key takes expected constant time, in both back ends; `remove` takes time linear in the number of entries, since it keeps the order of the others. The hash is internal to each back end and never observable: it agrees with `==` and does not affect iteration order. Decided by the owner on 2026-12-15.
 - `m[k]` is the value for key `k`. Reading a key the map does not hold is a defect: the program stops with `BONE-RUNTIME-KEY-NOT-FOUND` and the message `the map has no entry for this key`, located at the `m[k]` expression.
 - `m[k] = v` inserts the entry, or replaces its value, in a map held in a `var` local or an `inout` parameter. `m[k] += 1`, `m[k].field = v` and `m[k][i] = v` read the entry first, so they need the key to be present (a defect otherwise).
 - `get(m, k)` returns `Option<V>`; `remove(m, k)` returns the map without the key's entry (the same map when it has none); `length(m)` is the number of entries; `keys(m)` is a `List<K>` of the keys in insertion order.
@@ -3208,7 +3208,6 @@ A value never refers to itself, directly or through other values. A value is bui
 
 == Limits of the data layer <data-gaps>
 
-- Looking up a map key is linear in the number of entries, so building a map of $n$ entries one key at a time takes time quadratic in $n$.
 - An `inout` argument is copied once in each call that writes it, in both back ends, when the call can fail, when the argument is part of a variable (`inout order.items`), or when the callee's contract takes `old(…)` of it other than as the argument of `length` or `byte_length`: appending one element per such call is quadratic over many calls.
 - Memory freed during an entry call is reused but never returned to the host: a WebAssembly memory does not shrink, so the module keeps the size its largest moment needed until the instance is discarded.
 - A refinement predicate that constructs a value of its own type is rejected by the WebAssembly back end (`BONE-WASM-001`); the interpreter stops at the call-depth limit when it runs.
@@ -3239,7 +3238,8 @@ A value never refers to itself, directly or through other values. A value is bui
   ([Budgets for texts, lists, maps, `for` and quantifiers], [Implemented]),
   ([In-place update of lists, maps and texts in both back ends], [Implemented]),
   ([Memory reclamation within an entry call in WebAssembly; bounded memory for bounded live data], [Implemented]),
-  ([Map lookup faster than linear; no copy for every `inout` argument], [Not supported (known gap, @data-gaps)]),
+  ([Hashed map lookup, insertion and update in both back ends], [Implemented]),
+  ([No copy for every `inout` argument], [Not supported (known gap, @data-gaps)]),
   ([Stable module interface; self-describing built modules], [Implemented]),
   ([Refined entry arguments checked by the program, in both back ends], [Implemented]),
   ([JavaScript host for built modules (`host/bone.mjs`)], [Implemented]),

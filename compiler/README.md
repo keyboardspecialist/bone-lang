@@ -130,7 +130,4 @@ and dependencies given as absolute paths or paths outside the directory
   bindings) or take the whole record (`loop_clauses`).
 - A call may not read a field of a value it also takes `inout`, so the
   resolver binds `r.top` and the like to a `let` before such a call.
-- Looking a key up in a `Map` is linear, so the resolver keeps its own hash
-  table of declarations by name, a list of buckets.
-- `Bytes` cannot be iterated with `for`; hashing and comparing bytes use
-  index loops.
+- `Bytes` cannot be iterated with `for`; comparing bytes uses index loops.

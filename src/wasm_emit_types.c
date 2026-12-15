@@ -561,16 +561,197 @@ static void define_equality(BoneWasmEmitter *emitter, BoneWasmTypeId id) {
         BinaryenTypeInt32(), NULL, 0, body);
 }
 
+/* Hashes */
+
+static void hash_name(BoneWasmTypeId type, char *name, size_t capacity) {
+    (void)snprintf(name, capacity, "bone:hash:%zu", type);
+}
+
+BoneWasmExpr bone_wasm_hash(BoneWasmEmitter *emitter, BoneWasmTypeId id,
+    BoneWasmExpr value, BoneSpan span) {
+    BinaryenModuleRef module = emitter->module;
+    BoneWasmType *type = &emitter->types[id];
+    switch (type->kind) {
+        case BONE_IR_TYPE_INT64:
+        case BONE_IR_TYPE_BOOL:
+        case BONE_IR_TYPE_UNIT:
+        case BONE_IR_TYPE_NEVER:
+            return value;
+        case BONE_IR_TYPE_TEXT:
+            return BinaryenCall(module, bone_wasm_runtime(emitter, BONE_WASM_RUNTIME_TEXT_HASH),
+                &value, 1, BinaryenTypeInt64());
+        case BONE_IR_TYPE_NOMINAL: {
+            const BoneIrDefinition *definition = &emitter->ir->definitions[type->definition];
+            if (bone_wasm_type_is_bytes(emitter, id)) {
+                return BinaryenCall(module,
+                    bone_wasm_runtime(emitter, BONE_WASM_RUNTIME_TEXT_HASH), &value, 1,
+                    BinaryenTypeInt64());
+            }
+            if (definition->kind == BONE_IR_DEFINITION_DISTINCT
+                || definition->kind == BONE_IR_DEFINITION_REFINED) {
+                BoneWasmTypeEnv env = bone_wasm_nominal_env(emitter, id);
+                return bone_wasm_hash(emitter,
+                    bone_wasm_type(emitter, &env, definition->representation, span),
+                    value, span);
+            }
+            if (definition->kind != BONE_IR_DEFINITION_RECORD
+                && definition->kind != BONE_IR_DEFINITION_ENUM) break;
+        }
+        /* fall through */
+        case BONE_IR_TYPE_TUPLE: {
+            char name[40];
+            hash_name(id, name, sizeof(name));
+            if (!type->hash_requested) {
+                type->hash_requested = true;
+                type->hash_span = span;
+            }
+            return BinaryenCall(module, name, &value, 1, BinaryenTypeInt64());
+        }
+        default: break;
+    }
+    return bone_wasm_unsupported(emitter, span,
+        "hashing capabilities and function values");
+}
+
+/* The locals of a hash helper, after its parameter. */
+enum { HASHED, HASH, HASH_COUNT, HASH_INDEX };
+
+/* hash = mix(hash, part): two statements. */
+static BoneWasmExpr hash_into(BoneWasmEmitter *emitter, BoneWasmExpr part) {
+    BinaryenModuleRef module = emitter->module;
+    BoneWasmExpr steps[2] = {
+        BinaryenLocalSet(module, HASH, BinaryenBinary(module, BinaryenMulInt64(),
+            BinaryenBinary(module, BinaryenXorInt64(), operand(emitter, HASH), part),
+            bone_wasm_i64(emitter, (int64_t)UINT64_C(0x9E3779B97F4A7C15)))),
+        BinaryenLocalSet(module, HASH, BinaryenBinary(module, BinaryenXorInt64(),
+            operand(emitter, HASH), BinaryenBinary(module, BinaryenShrUInt64(),
+                operand(emitter, HASH), bone_wasm_i64(emitter, 32)))),
+    };
+    return BinaryenBlock(module, NULL, steps, 2, BinaryenTypeNone());
+}
+
+static BoneWasmExpr hash_slot(BoneWasmEmitter *emitter, BoneWasmTypeId type, size_t slot,
+    BoneSpan span) {
+    return hash_into(emitter, bone_wasm_hash(emitter, type,
+        bone_wasm_load(emitter, operand(emitter, HASHED), slot), span));
+}
+
+/* Mixes in the IR fields in the slice, stored from first_slot on. */
+static BoneWasmExpr hash_fields(BoneWasmEmitter *emitter, const BoneWasmTypeEnv *env,
+    BoneIrSlice fields, size_t first_slot, BoneSpan span) {
+    BoneWasmExprList steps = {0};
+    for (size_t index = 0; index < fields.count; ++index) {
+        BoneWasmTypeId field = bone_wasm_type(emitter, env,
+            emitter->ir->fields[fields.offset + index].type, span);
+        (void)bone_wasm_list_push(emitter, &steps, hash_slot(emitter, field,
+            first_slot + index, span));
+    }
+    BoneWasmExpr block = BinaryenBlock(emitter->module, NULL, steps.items,
+        (BinaryenIndex)steps.count, BinaryenTypeNone());
+    bone_wasm_list_free(&steps);
+    return block;
+}
+
+/*
+ * A list mixes in its length and then its elements in order. A map adds up
+ * the hashes of its keys, which does not depend on their order, as equality
+ * does not; equal maps hold equal keys.
+ */
+static BoneWasmExpr hash_items(BoneWasmEmitter *emitter, BoneWasmTypeId id, BoneSpan span) {
+    BinaryenModuleRef module = emitter->module;
+    bool map = bone_wasm_type_is_map(emitter, id);
+    BoneWasmTypeId item = emitter->types[id].arguments[0];
+    BoneWasmExpr part = bone_wasm_hash(emitter, item,
+        map ? map_entry_part(emitter, HASHED, HASH_INDEX, 0)
+            : list_element(emitter, HASHED, HASH_INDEX),
+        span);
+    BoneWasmExpr step[4] = {
+        BinaryenBreak(module, "items.done", BinaryenBinary(module, BinaryenGeUInt64(),
+            operand(emitter, HASH_INDEX), operand(emitter, HASH_COUNT)), NULL),
+        map ? BinaryenLocalSet(module, HASH, BinaryenBinary(module, BinaryenAddInt64(),
+                operand(emitter, HASH), part))
+            : hash_into(emitter, part),
+        BinaryenLocalSet(module, HASH_INDEX, BinaryenBinary(module, BinaryenAddInt64(),
+            operand(emitter, HASH_INDEX), bone_wasm_i64(emitter, 1))),
+        BinaryenBreak(module, "items", NULL, NULL),
+    };
+    BoneWasmExpr loop = BinaryenLoop(module, "items",
+        BinaryenBlock(module, NULL, step, 4, BinaryenTypeUnreachable()));
+    BoneWasmExpr body[4] = {
+        BinaryenLocalSet(module, HASH_COUNT,
+            bone_wasm_load(emitter, operand(emitter, HASHED), BONE_WASM_COLLECTION_COUNT)),
+        map ? BinaryenNop(module) : hash_into(emitter, operand(emitter, HASH_COUNT)),
+        BinaryenBlock(module, "items.done", &loop, 1, BinaryenTypeNone()),
+        map ? hash_into(emitter, operand(emitter, HASH_COUNT)) : BinaryenNop(module),
+    };
+    return BinaryenBlock(module, NULL, body, 4, BinaryenTypeNone());
+}
+
+static void define_hash(BoneWasmEmitter *emitter, BoneWasmTypeId id) {
+    const BoneIr *ir = emitter->ir;
+    BinaryenModuleRef module = emitter->module;
+    /* Copied: defining nested hashes may move the type table. */
+    BoneWasmType type = emitter->types[id];
+    BoneSpan span = type.hash_span;
+    BoneWasmExpr body;
+    if (bone_wasm_type_is_list(emitter, id) || bone_wasm_type_is_map(emitter, id)) {
+        body = hash_items(emitter, id, span);
+    } else if (type.kind == BONE_IR_TYPE_TUPLE) {
+        BoneWasmExprList steps = {0};
+        for (size_t index = 0; index < type.argument_count; ++index) {
+            (void)bone_wasm_list_push(emitter, &steps,
+                hash_slot(emitter, emitter->types[id].arguments[index], index, span));
+        }
+        body = BinaryenBlock(module, NULL, steps.items, (BinaryenIndex)steps.count,
+            BinaryenTypeNone());
+        bone_wasm_list_free(&steps);
+    } else if (ir->definitions[type.definition].kind == BONE_IR_DEFINITION_RECORD) {
+        BoneWasmTypeEnv env = bone_wasm_nominal_env(emitter, id);
+        body = hash_fields(emitter, &env, ir->definitions[type.definition].fields, 0, span);
+    } else {
+        /* An enum value: its tag, then the payload of that tag. */
+        BoneWasmTypeEnv env = bone_wasm_nominal_env(emitter, id);
+        BoneIrSlice variants = ir->definitions[type.definition].variants;
+        BoneWasmExprList steps = {0};
+        (void)bone_wasm_list_push(emitter, &steps,
+            hash_into(emitter, bone_wasm_load(emitter, operand(emitter, HASHED), 0)));
+        for (size_t index = 0; index < variants.count; ++index) {
+            BoneIrSlice fields = ir->variants[variants.offset + index].fields;
+            if (fields.count == 0) continue;
+            (void)bone_wasm_list_push(emitter, &steps, BinaryenIf(module,
+                BinaryenBinary(module, BinaryenEqInt64(),
+                    bone_wasm_load(emitter, operand(emitter, HASHED), 0),
+                    bone_wasm_i64(emitter, (int64_t)index)),
+                hash_fields(emitter, &env, fields, 1, span), NULL));
+        }
+        body = BinaryenBlock(module, NULL, steps.items, (BinaryenIndex)steps.count,
+            BinaryenTypeNone());
+        bone_wasm_list_free(&steps);
+    }
+    BoneWasmExpr all[2] = {body, operand(emitter, HASH)};
+    char name[40];
+    hash_name(id, name, sizeof(name));
+    BinaryenType parameter = BinaryenTypeInt64();
+    BinaryenType locals[3] = {BinaryenTypeInt64(), BinaryenTypeInt64(), BinaryenTypeInt64()};
+    (void)BinaryenAddFunction(module, name, parameter, BinaryenTypeInt64(), locals, 3,
+        BinaryenBlock(module, NULL, all, 2, BinaryenTypeInt64()));
+}
+
 bool bone_wasm_define_equalities(BoneWasmEmitter *emitter) {
-    /* A map type's helpers compare its keys, so the two feed each other. */
+    /* A map type's helpers compare and hash its keys, so they feed each other. */
     bool defined = bone_wasm_define_map_helpers(emitter);
     /* Defining one helper can request more, which extend the table. */
     for (size_t id = 0; id < emitter->type_count; ++id) {
-        if (!emitter->types[id].equality_requested
-            || emitter->types[id].equality_defined) continue;
-        emitter->types[id].equality_defined = true;
-        define_equality(emitter, id);
-        defined = true;
+        if (emitter->types[id].equality_requested && !emitter->types[id].equality_defined) {
+            emitter->types[id].equality_defined = true;
+            define_equality(emitter, id);
+            defined = true;
+        }
+        if (emitter->types[id].hash_requested && !emitter->types[id].hash_defined) {
+            emitter->types[id].hash_defined = true;
+            define_hash(emitter, id);
+            defined = true;
+        }
     }
     return defined;
 }

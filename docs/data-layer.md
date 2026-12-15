@@ -250,9 +250,26 @@ equal values; insertion order does not matter for equality, although it
 matters for iteration. There is no `+` on maps.
 
 *Settled: keys and lookup.* `K` and `V` are data, as for lists. Any data type
-can be a key: `Int64`, `Text`, records, enums, tuples, lists, maps. Lookup
-compares the key with each stored key in insertion order, so it takes time
-linear in the number of entries; there is no hashing.
+can be a key: `Int64`, `Text`, records, enums, tuples, lists, maps. Maps are
+hashed (decided by the owner on 2026-12-15): looking a key up, inserting one
+and replacing a value take expected constant time in both back ends; `remove`
+takes time linear in the number of entries, as it builds the map without the
+key with the others in order. The hash is never observable: it agrees with
+`==` and iteration follows insertion order.
+
+*Representation.* A map keeps its entries, key then value, in insertion order,
+as before, and next to them an index: a hash table of entry positions with
+linear probing. Each back end hashes a key structurally from its type, so
+that equal keys hash alike: integers and Booleans by value, text and bytes
+over their bytes, records, tuples and enum values (tag first) by their parts,
+lists by length and elements, and maps by the sum of their keys' hashes,
+which does not depend on order. The index is built on the first lookup in a
+map that lacks one (a map built by the host or by entry arguments, a copy, a
+map that `remove` returned), at most a quarter full, and an insertion adds to
+it until it would be more than half full; then it is dropped and the next
+lookup builds it twice as large. Map equality looks each key of one map up in
+the other's index. The interpreter's index is in `src/interpreter_data.c`; the
+Wasm layout is in [wasm-backend.md](wasm-backend.md), "Text, lists and maps".
 
 *Settled: places.* `m[k] = v` inserts or replaces when the root of the place is
 a `var` or `inout` parameter. A compound assignment or a deeper place
@@ -448,8 +465,8 @@ part of this step.
 *Settled.* The interpreter's step, value and text budgets apply to the new
 values. A list or map storage counts one value node; building or copying one
 counts one node and one step per item; a map lookup counts one step per key
-compared; each iteration of a `for` loop or quantifier counts one step plus
-its body. Reading any value out of a variable counts one node: values share
+it compares (usually one, as the map is hashed); each iteration of a `for`
+loop or quantifier counts one step plus its body. Reading any value out of a variable counts one node: values share
 their parts instead of being copied (specification, "Representation and
 in-place update"), and `==` counts one step per pair of parts it compares
 below the two values. For text, `a + b` counts the bytes of its result
@@ -496,17 +513,20 @@ resident memory):
 | --- | --- | --- | --- |
 | build a 200,000-element `List<Int64>` with `+=`, then rewrite every element by index twice | 1.87 s / 23 MB | 0.15 s / 28 MB | 0.17 s / 30 MB |
 | 4,000 `Int64` keys inserted and each value updated, plus 1,000 `Text` keys | 0.29 s / 8 MB | 0.18 s / 17 MB | 0.23 s / 19 MB |
+| `map_hashed_many_entries` with 200,000: 200,000 `Int64` keys and 50,000 `Text` keys inserted, read, overwritten and iterated, 20 removes, maps compared that were built in reverse order | 3.9 s / 94 MB | 0.27 s / 52 MB | 0.39 s / 59 MB |
 | 400,000 text `+=` building 2.2 MB | 0.92 s / 19 MB | 0.15 s / 25 MB | 0.16 s / 27 MB |
 
 The list case is linear (400,000 elements: 3.5 s in the interpreter, 0.18 s
-in Wasm). The map case is quadratic in the number of entries by design,
-because lookup is linear: 8,000 entries take about four times as long. The
-corpus cases `list_large_build_and_update`, `map_large_build_and_update` and
-`text_large_build` time out or exceed the Wasm memory limit if this regresses.
+in Wasm). The map rows were measured before maps were hashed, except the last;
+with linear lookup the last program took 42 s in the interpreter and 2.6 s in
+Wasm at 20,000 (Release build; 0.15 s and 0.06 s now), and did not finish
+at 200,000. The corpus cases
+`list_large_build_and_update`, `map_large_build_and_update`,
+`map_hashed_many_entries` and `text_large_build` time out or exceed the Wasm
+memory limit if this regresses.
 
 **Known gaps.**
 
-- Map lookup is linear in the number of entries.
 - An `inout` argument is copied when the callee first writes it, in each
   call, in both back ends, when the call can fail (a failed call leaves it as
   it was), when the argument is part of a variable (`inout order.items`), or

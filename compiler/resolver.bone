@@ -52,9 +52,8 @@ record Resolver {
     declarations: List<Declared>,
     /// The tree of each declaration that is not a lambda, by its index.
     trees: List<Declaration>,
-    /// The declarations that are not lambdas by the hash of their names, in
-    /// order.
-    buckets: List<List<Int64>>,
+    /// The declarations that are not lambdas by name, in order.
+    named: Map<Text, List<Int64>>,
     /// Each source's imports, in the order of its `use` lines.
     imports: List<List<Imported>>,
     locals: List<Local>,
@@ -97,16 +96,12 @@ record Resolver {
     parameters: List<(Int64, Int64)>,
 }
 
-/// How many buckets the declarations' names hash into.
-function bucket_count() -> Int64 effects { pure } {
-    return 4093
-}
-
-function hash(name: Text) -> Int64 effects { pure } {
-    let bytes = to_bytes(name)
-    var value = 0
-    for index in 0 .. length(bytes) { value = (value * 31 + bytes[index]) % bucket_count() }
-    return value
+/// The declarations that are not lambdas named name, in order.
+function declarations_named(r: Resolver, name: Text) -> List<Int64> effects { pure } {
+    return match get(r.named, name) {
+        some(ids) => ids
+        none => []
+    }
 }
 
 /// The text of span in the current source.
@@ -126,8 +121,6 @@ effects { pure }
 /// the names in every body. The diagnostics are the C resolver's, in its
 /// order.
 public function resolve(build: Build) -> Resolution effects { pure } {
-    var buckets: List<List<Int64>> = []
-    for _ in 0 .. bucket_count() { buckets += [[]] }
     var modules: List<Text> = []
     var scopes: List<Text> = []
     var imports: List<List<Imported>> = []
@@ -148,7 +141,7 @@ public function resolve(build: Build) -> Resolution effects { pure } {
         scopes,
         declarations = [],
         trees = [],
-        buckets,
+        named = [:],
         imports,
         locals = [],
         references = [],
@@ -397,19 +390,6 @@ function intrinsic_kind(name: Text) -> Option<Bool> effects { pure } {
     return Option.none
 }
 
-/// A set of texts, hashed.
-record Texts { buckets: List<List<Text>> }
-
-/// Adds key to the set; false when it was there.
-function added(set: inout Texts, key: Text) -> Bool effects { pure } {
-    let bucket = hash(key)
-    for present in set.buckets[bucket] {
-        if present == key { return false }
-    }
-    set.buckets[bucket] += [key]
-    return true
-}
-
 /// Whether a function declares its effects.
 function has_effects(clauses: List<Clause>) -> Bool effects { pure } {
     return any clause in clauses { clause is effect_row(_, _) }
@@ -419,8 +399,7 @@ function has_effects(clauses: List<Clause>) -> Bool effects { pure } {
 /// own: a duplicate in its module, a misplaced `@intrinsic`, `@entry` or
 /// `@stable`, an identity another declaration has.
 function collect(r: inout Resolver) -> () effects { pure } {
-    var identities = Texts { buckets = [] }
-    for _ in 0 .. bucket_count() { identities.buckets += [[]] }
+    var identities: Map<Text, ()> = [:]
     var tests: List<(Text, Text)> = []
     var entries = 0
     let source_count = length(r.sources)
@@ -449,7 +428,6 @@ function collect(r: inout Resolver) -> () effects { pure } {
             }]
             r.trees += [declaration]
             index += 1
-            let bucket = hash(name)
             if kind == DeclarationKind.test_ {
                 let value = literal_value(source, name_span)
                 if any(scope, label) in tests { scope == r.scopes[file] && label == value } {
@@ -457,7 +435,7 @@ function collect(r: inout Resolver) -> () effects { pure } {
                 }
                 tests += [(r.scopes[file], value)]
             } else {
-                for previous in r.buckets[bucket] {
+                for previous in declarations_named(r, name) {
                     let other = r.declarations[previous]
                     if other.kind == DeclarationKind.test_ { continue }
                     // The prelude may declare several functions of one name;
@@ -466,13 +444,14 @@ function collect(r: inout Resolver) -> () effects { pure } {
                         && file == r.prelude {
                             continue
                         }
-                    if r.scopes[other.source] == r.scopes[file] && other.name == name {
+                    if r.scopes[other.source] == r.scopes[file] {
                         report(inout r, file, name_span.start, "BONE-RESOLVE-001", "duplicate declaration in module")
                         break
                     }
                 }
             }
-            r.buckets[bucket] += [id]
+            if get(r.named, name) is none { r.named[name] = [] }
+            r.named[name] += [id]
             let tested = kind == DeclarationKind.test_
             if !tested && annotation(source, declaration.annotations, "intrinsic") is some(argument) {
                 let known = if argument.end - argument.start < 2 {
@@ -533,13 +512,14 @@ function collect(r: inout Resolver) -> () effects { pure } {
                 none => qualifier + "current\n" + module_name + "\n" + kind_name(kind) + "\n"
                     + normalized(source, name_span)
             }
-            if !added(inout identities, identity) {
+            if get(identities, identity) is some(_) {
                 let at = match stable {
                     some(written) => written.start
                     none => name_span.start
                 }
                 report(inout r, file, at, "BONE-IDENTITY-003", "semantic declaration identity collides within the package")
             }
+            identities[identity] = ()
         }
     }
 }
@@ -547,23 +527,22 @@ function collect(r: inout Resolver) -> () effects { pure } {
 /// The declaration a name names where a source is: one of its module's,
 /// one it imports, or a public one of the prelude, in that order; or -1.
 function visible(r: Resolver, source: Int64, name: Text) -> Int64 effects { pure } {
-    let bucket = r.buckets[hash(name)]
     let scope = r.scopes[source]
-    for id in bucket {
+    let named = declarations_named(r, name)
+    for id in named {
         let declaration = r.declarations[id]
-        if declaration.kind != DeclarationKind.test_ && declaration.name == name
-            && r.scopes[declaration.source] == scope {
-                return id
-            }
+        if declaration.kind != DeclarationKind.test_ && r.scopes[declaration.source] == scope {
+            return id
+        }
     }
     for imported in r.imports[source] {
         if imported.target >= 0 && imported.spelling == name { return imported.target }
     }
     if source != r.prelude {
-        for id in bucket {
+        for id in named {
             let declaration = r.declarations[id]
             if declaration.source == r.prelude && declaration.exported
-                && declaration.kind != DeclarationKind.test_ && declaration.name == name {
+                && declaration.kind != DeclarationKind.test_ {
                     return id
                 }
         }
@@ -648,9 +627,9 @@ effects { pure }
     var public_count = 0
     var private_found = false
     var target = -1
-    for id in r.buckets[hash(spelling)] {
+    for id in declarations_named(r, spelling) {
         let declaration = r.declarations[id]
-        if declaration.kind == DeclarationKind.test_ || declaration.name != spelling { continue }
+        if declaration.kind == DeclarationKind.test_ { continue }
         let at = declaration.source
         let reachable = if at == r.prelude { !reached } else { r.sources[at].package == package }
         if !reachable || r.modules[at] != module_name { continue }
@@ -691,9 +670,9 @@ effects { pure }
             r.imports[file][previous].target = -1
         }
     }
-    for id in r.buckets[hash(spelling)] {
+    for id in declarations_named(r, spelling) {
         let declaration = r.declarations[id]
-        if r.scopes[declaration.source] == r.scopes[file] && declaration.name == spelling {
+        if r.scopes[declaration.source] == r.scopes[file] {
             report(inout r, file, name_span.start, "BONE-RESOLVE-012",
                 "imported spelling collides with a module declaration")
             r.imports[file][index].target = -1

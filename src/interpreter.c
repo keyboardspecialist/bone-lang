@@ -328,6 +328,7 @@ static void value_release(BoneInterpreterValue *value, BoneValueWalk *walk) {
             BoneInterpreterValue *items = collection->items;
             size_t count = value->kind == BONE_INTERPRETER_VALUE_MAP
                 ? 2 * collection->count : collection->count;
+            free(collection->index);
             free(collection);
             free_values_later(walk, items, count, items);
             break;
@@ -1052,17 +1053,96 @@ static bool charge_place_update(Interpreter *interpreter, const BoneIrPlace *pla
     return true;
 }
 
+/* Mixes one more word into a hash. */
+static uint64_t hash_mix(uint64_t hash, uint64_t word) {
+    hash = (hash ^ word) * UINT64_C(0x9E3779B97F4A7C15);
+    return hash ^ (hash >> 32);
+}
+
+bool bone_interpreter_value_hash(const BoneInterpreterValue *value, uint64_t *hash) {
+    BoneValueWalk walk = {.size = sizeof(const BoneInterpreterValue *)};
+    uint64_t result = 0;
+    bool hashed = true;
+    const BoneInterpreterValue *node = value;
+    do {
+        result = hash_mix(result, (uint64_t)node->kind);
+        switch (node->kind) {
+            case BONE_INTERPRETER_VALUE_INT64:
+                result = hash_mix(result, (uint64_t)node->as.integer);
+                break;
+            case BONE_INTERPRETER_VALUE_BOOL:
+                result = hash_mix(result, node->as.boolean);
+                break;
+            case BONE_INTERPRETER_VALUE_TEXT:
+            case BONE_INTERPRETER_VALUE_BYTES: {
+                /* FNV-1a over the bytes. */
+                uint64_t bytes = UINT64_C(0xCBF29CE484222325);
+                for (size_t index = 0; index < node->as.text.length; ++index) {
+                    bytes = (bytes ^ (unsigned char)node->as.text.bytes[index])
+                        * UINT64_C(0x100000001B3);
+                }
+                result = hash_mix(result, bytes);
+                break;
+            }
+            case BONE_INTERPRETER_VALUE_TUPLE:
+            case BONE_INTERPRETER_VALUE_RECORD:
+            case BONE_INTERPRETER_VALUE_ENUM:
+                result = hash_mix(result, node->as.aggregate.variant);
+                for (size_t index = 0; hashed && index < node->as.aggregate.field_count;
+                    ++index) {
+                    const BoneInterpreterValue *part = &node->as.aggregate.fields[index];
+                    hashed = bone_value_walk_push(&walk, &part);
+                }
+                break;
+            case BONE_INTERPRETER_VALUE_DISTINCT:
+                if (node->as.distinct.value != NULL) {
+                    hashed = bone_value_walk_push(&walk, &node->as.distinct.value);
+                }
+                break;
+            case BONE_INTERPRETER_VALUE_LIST: {
+                const BoneInterpreterCollection *list = node->as.collection;
+                result = hash_mix(result, list->count);
+                for (size_t index = 0; hashed && index < list->count; ++index) {
+                    const BoneInterpreterValue *part = &list->items[index];
+                    hashed = bone_value_walk_push(&walk, &part);
+                }
+                break;
+            }
+            case BONE_INTERPRETER_VALUE_MAP: {
+                /* Equal maps hold the same keys in whatever order: the sum
+                   of the keys' hashes does not depend on the order. */
+                const BoneInterpreterCollection *map = node->as.collection;
+                uint64_t keys = 0;
+                for (size_t index = 0; hashed && index < map->count; ++index) {
+                    uint64_t key = 0;
+                    hashed = bone_interpreter_value_hash(&map->items[2 * index], &key);
+                    keys += key;
+                }
+                result = hash_mix(hash_mix(result, map->count), keys);
+                break;
+            }
+            default:
+                break;
+        }
+    } while (hashed && bone_value_walk_pop(&walk, &node));
+    bone_value_walk_free(&walk);
+    *hash = result;
+    return hashed;
+}
+
 /*
  * One step of structural equality: two values to compare, or a search of the
- * map `right` for the key of entry `index` of the map `left`, at the entry
- * `probe` places after the same position. A searching step is `trying` while
- * the comparison of the two keys runs above it on the stack.
+ * map `right` for the key of entry `index` of the map `left`, whose hash is
+ * `hash`, at the slot of the right map's index `probe` places after the first
+ * the hash points at. A searching step is `trying` while the comparison of
+ * the two keys runs above it on the stack.
  */
 typedef struct {
     const BoneInterpreterValue *left;
     const BoneInterpreterValue *right;
     size_t index;
     size_t probe;
+    uint64_t hash;
     bool search;
     bool trying;
 } EqualStep;
@@ -1100,7 +1180,7 @@ static bool equal_node(BoneValueWalk *walk, const BoneInterpreterValue *left,
             /* Pushed last to first, so they are compared first to last. */
             for (size_t index = left->as.aggregate.field_count; index-- > 0;) {
                 if (!equal_push(walk, (EqualStep){&left->as.aggregate.fields[index],
-                    &right->as.aggregate.fields[index], 0, 0, false, false},
+                    &right->as.aggregate.fields[index], 0, 0, 0, false, false},
                     supported)) return false;
             }
             return true;
@@ -1108,7 +1188,7 @@ static bool equal_node(BoneValueWalk *walk, const BoneInterpreterValue *left,
             if (left->as.distinct.definition != right->as.distinct.definition) return false;
             return left->as.distinct.value == right->as.distinct.value
                 || equal_push(walk, (EqualStep){left->as.distinct.value,
-                    right->as.distinct.value, 0, 0, false, false}, supported);
+                    right->as.distinct.value, 0, 0, 0, false, false}, supported);
         case BONE_INTERPRETER_VALUE_LIST: {
             const BoneInterpreterCollection *a = left->as.collection;
             const BoneInterpreterCollection *b = right->as.collection;
@@ -1116,7 +1196,7 @@ static bool equal_node(BoneValueWalk *walk, const BoneInterpreterValue *left,
             if (a->count != b->count) return false;
             for (size_t index = a->count; index-- > 0;) {
                 if (!equal_push(walk, (EqualStep){&a->items[index], &b->items[index],
-                    0, 0, false, false}, supported)) return false;
+                    0, 0, 0, false, false}, supported)) return false;
             }
             return true;
         }
@@ -1125,7 +1205,7 @@ static bool equal_node(BoneValueWalk *walk, const BoneInterpreterValue *left,
                in the other mean the same associations. */
             if (left->as.collection == right->as.collection) return true;
             if (left->as.collection->count != right->as.collection->count) return false;
-            return equal_push(walk, (EqualStep){left, right, 0, 0, true, false}, supported);
+            return equal_push(walk, (EqualStep){left, right, 0, 0, 0, true, false}, supported);
         default:
             *supported = false;
             return false;
@@ -1134,12 +1214,11 @@ static bool equal_node(BoneValueWalk *walk, const BoneInterpreterValue *left,
 
 /* Structural equality of values of any depth, without recursing. Two maps are
    equal when they hold the same keys with equal values, in whatever order;
-   the entry at the same position is tried first, which makes maps built in
-   the same order cheap to compare. */
+   each key of the left map is looked up in the right one's index. */
 static bool value_equal(const BoneInterpreterValue *left,
     const BoneInterpreterValue *right, bool *supported, size_t *compared, size_t bound) {
     BoneValueWalk walk = {.size = sizeof(EqualStep)};
-    EqualStep step = {left, right, 0, 0, false, false};
+    EqualStep step = {left, right, 0, 0, 0, false, false};
     bool result = equal_push(&walk, step, supported);
     *compared = 0;
     while (result && bone_value_walk_pop(&walk, &step)) {
@@ -1155,23 +1234,30 @@ static bool value_equal(const BoneInterpreterValue *left,
             equal = equal_node(&walk, step.left, step.right, supported);
         } else {
             const BoneInterpreterCollection *a = step.left->as.collection;
-            const BoneInterpreterCollection *b = step.right->as.collection;
-            size_t other = (step.index + step.probe) % (b->count == 0 ? 1 : b->count);
-            if (step.trying) {
+            BoneInterpreterCollection *b = step.right->as.collection;
+            if (step.index == a->count) continue;
+            if (!step.trying && step.probe == 0
+                && (!bone_interpreter_map_index(b)
+                    || !bone_interpreter_value_hash(&a->items[2 * step.index], &step.hash))) {
+                *supported = false;
+            }
+            size_t other = *supported
+                ? b->index[(step.hash + step.probe) & (b->index_size - 1)] : 0;
+            if (!*supported) {
+                equal = false;
+            } else if (step.trying) {
                 /* The keys are equal: the values must be too. */
                 equal = equal_push(&walk, (EqualStep){step.left, step.right,
-                        step.index + 1, 0, true, false}, supported)
+                        step.index + 1, 0, 0, true, false}, supported)
                     && equal_push(&walk, (EqualStep){&a->items[2 * step.index + 1],
-                        &b->items[2 * other + 1], 0, 0, false, false}, supported);
-            } else if (step.index == a->count) {
-                continue;
-            } else if (step.probe == b->count) {
+                        &b->items[2 * (other - 1) + 1], 0, 0, 0, false, false}, supported);
+            } else if (other == 0) {
                 equal = false;
             } else {
                 step.trying = true;
                 equal = equal_push(&walk, step, supported)
                     && equal_push(&walk, (EqualStep){&a->items[2 * step.index],
-                        &b->items[2 * other], 0, 0, false, false}, supported);
+                        &b->items[2 * (other - 1)], 0, 0, 0, false, false}, supported);
             }
         }
         if (!*supported) {

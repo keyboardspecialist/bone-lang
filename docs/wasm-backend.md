@@ -47,7 +47,7 @@ Every Bone value is one Wasm `i64`.
 | `Text` | pointer to `[length: i64][bytes…]` (UTF-8, not validated) |
 | `Bytes` | as `Text`: pointer to `[length: i64][bytes…]` |
 | `List<T>` | pointer to `[reserved: i64][length: i64][capacity: i64][elements…]`, one 8-byte slot per element |
-| `Map<K, V>` | pointer to `[reserved: i64][count: i64][capacity: i64][key, value, key, value…]`, entries in insertion order |
+| `Map<K, V>` | pointer to `[index: i64][count: i64][capacity: i64][key, value, key, value…]`, entries in insertion order; `index` is 0 or the map's hash index (below) |
 | record, tuple | pointer to one 8-byte slot per field, in declaration order |
 | enum (`Option` is an ordinary one) | pointer to `[tag: i64][payload slots…]`; the tag is the variant's ordinal in its declaration (`none`=0, `some`=1) |
 | distinct, refined | the representation of the underlying type |
@@ -95,8 +95,8 @@ The data layer ([data-layer.md](data-layer.md)) is compiled from the same IR
 constructs the interpreter executes (`src/interpreter_data.c` defines what
 each operation means); the code is in `src/wasm_emit_data.c` (runtime
 routines and intrinsics), `src/wasm_emit_body.c` (literals, indexing, places,
-`for` and quantifiers) and `src/wasm_emit_types.c` (equality and the map
-helpers' key comparison).
+`for` and quantifiers) and `src/wasm_emit_types.c` (equality and the hash
+of keys).
 
 - **Text** keeps its representation. Every routine works on bytes, as the
   interpreter does, so text from the host that is not valid UTF-8 behaves the
@@ -118,7 +118,7 @@ helpers' key comparison).
   on bytes are `bone:slice` and `bone:find` without the boundary test.
 - **A list literal** `[a, b, c]` is one object with length and capacity
   equal to its element count. `xs + ys` (`bone:list_concat`) is a new list
-  with no spare capacity. The first word of a list or map is reserved: it is
+  with no spare capacity. The first word of a list is reserved: it is
   written 0 and never read, and stays so that module interface version 1 is
   unchanged. `length` reads the length slot.
   `xs[i]` calls `bone:list_slot`, which compares the index with the length
@@ -126,18 +126,40 @@ helpers' key comparison).
   a failure goes through `bone:index_failure`, which builds the message
   `index N is out of range for a list of length M` and reports
   `INDEX_OUT_OF_RANGE` at the `xs[i]` span.
-- **A map** stores its entries in insertion order. Each concrete map type gets
-  four helpers, emitted when the type is used: `bone:map_find:<type>` (the
-  position of a key, or -1), `bone:map_slot:<type>` (the address of a key's
-  value; an absent key reports `KEY_NOT_FOUND`, "the map has no entry for this
-  key", at the `m[k]` span), `bone:map_insert:<type>` (adds an entry for a
-  key that has none, at the end) and `bone:map_remove:<type>` (a new map
-  without the key, the others in order; the map itself when the key
-  is absent). Keys are compared with the key type's `==` helper, one key
-  after another, so lookup is linear in the number of entries; there is no
-  hashing. A map literal allocates a map with room for every entry and inserts
-  the entries one by one, so a key written twice keeps its first position and
-  its last value. `get(m, k)` builds `Option.some(value)` or returns the
+- **A map** stores its entries in insertion order and finds them through its
+  *index*, which its first word points to: a leaf object `[mask: i64][slot:
+  i32…]` of `mask + 1` slots (a power of two, at least 8), each 0 or one more
+  than the position of an entry, placed by the hash of the entry's key with
+  linear probing. Only the map refers to its index. A map built by the host,
+  a copy (`bone:copy` writes 0 there) and a map `remove` returns have none;
+  the first lookup in a map with entries builds one at most a quarter full.
+  An insertion adds the new entry to the index, or, when the index would be
+  more than half full, frees it so that the next lookup builds it twice as
+  large; so lookup, insertion and replacement take expected constant time.
+  When a map is freed, `bone:children` frees its index. A host writes 0 in
+  the first word and never reads it, so module interface version 1 is
+  unchanged.
+
+  Keys are hashed from their type: `Int64`, `Bool` and `()` by value, text and
+  bytes by `bone:text_hash` (FNV-1a over the bytes), and records, tuples, enum
+  values (tag, then that tag's payload), lists (length, then elements) and
+  maps (their count and the sum of their keys' hashes, which does not depend
+  on order) by a helper `bone:hash:<type>`, emitted when the type is used, as
+  equality's is. Equal values hash alike; the slot is the hash, mixed, under
+  the mask. Each concrete map type gets six helpers, emitted when the type is
+  used: `bone:map_index:<type>` (builds the index), `bone:map_probe:<type>`
+  (the slot of the index that holds a key's entry or that an entry for it
+  would take; keys are compared with the key type's `==` helper),
+  `bone:map_find:<type>` (the position of a key, or -1; a map without entries
+  gets no index), `bone:map_slot:<type>` (the address of a key's value; an
+  absent key reports `KEY_NOT_FOUND`, "the map has no entry for this key", at
+  the `m[k]` span), `bone:map_insert:<type>` (adds an entry for a key that
+  has none, at the end) and `bone:map_remove:<type>` (a new map without the
+  key, the others in order, in time linear in the entries; the map itself
+  when the key is absent). Map equality looks each key of the left map up in
+  the right one. A map literal allocates a map with room for every entry and
+  inserts the entries one by one, so a key written twice keeps its first
+  position and its last value. `get(m, k)` builds `Option.some(value)` or returns the
   shared `none`; `remove` calls the remove helper; `keys` and `get` on a list
   are ordinary Bone functions in the prelude.
 - **`for` and quantifiers** evaluate what they go through once, into locals,
@@ -232,14 +254,14 @@ uses it (a routine may pull in the ones it calls): `bone:copy_bytes`,
 `bone:text_concat`, `bone:text_compare`, `bone:text_length`,
 `bone:text_append`, `bone:text_reserve`, `bone:int_to_text`,
 `bone:text_to_int`, `bone:index_failure`, `bone:list_slot`,
-`bone:list_append` and `bone:list_concat`, plus the four helpers and the
-equality helper of each map type used, and the equality helper of each list
-type compared. The counting routines (Memory) are part of every module that
+`bone:list_append`, `bone:list_concat` and `bone:text_hash`, plus the six
+helpers and the equality helper of each map type used, the equality helper
+of each list type compared, and the hash helper of each key type that needs
+one. The counting routines (Memory) are part of every module that
 allocates. A program that uses none of the data layer gets none of this.
 
 ### Limits
 
-- Map lookup is linear; there is no hashing.
 - An `inout` list or map is copied on each call that writes it (above).
 - A refinement predicate that constructs a value of its own type is rejected
   with `BONE-WASM-001`; the interpreter reports the call-depth limit at run
@@ -283,8 +305,8 @@ says which slots of the object refer to other counted objects; shapes are
 shared between types that have the same one. A shape is a leaf (no counted
 slots: texts, bytes, lists of integers), a bitmask of slots (records, tuples,
 an enum's payload, function values, capabilities), a list whose elements are
-counted, a map whose keys, values or both are counted, or an enum, which
-names the slot shape of each variant's tag. Integers, Booleans and `()` are
+counted, a map whose keys, values or both are counted (a freed map frees its
+index too), or an enum, which names the slot shape of each variant's tag. Integers, Booleans and `()` are
 not counted; neither are host handles.
 
 Static data (text literals, the shared payload-free enum values, plain

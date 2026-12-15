@@ -101,6 +101,12 @@ typedef struct BoneInterpreterCollection {
     /* Items the allocation has room for. */
     size_t capacity;
     BoneInterpreterValue *items;
+    /* A map's hash index over its keys, which the interpreter builds on the
+       first lookup and keeps up to date (see map_index in interpreter_data.c);
+       one who builds a map leaves it NULL. `index_size` slots, a power of two,
+       each 0 or one more than the position of an entry. */
+    size_t *index;
+    size_t index_size;
 } BoneInterpreterCollection;
 
 struct BoneInterpreterValue {
