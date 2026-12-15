@@ -23,6 +23,115 @@ public capability Configuration {
     function read(key: Text) -> Option<Text> effects { configuration.read<Self> }
 }
 
+/// Why a file operation failed. path is the path the operation was given.
+public enum FileError {
+    not_found(path: Text),
+    already_exists(path: Text),
+    not_a_file(path: Text),
+    not_a_directory(path: Text),
+    symbolic_link(path: Text),
+    denied(path: Text),
+    too_large(path: Text),
+    other(path: Text, reason: Text),
+}
+
+/// What a name in a directory is.
+public enum EntryKind { file, directory, link, other }
+
+/// One name in a directory and what it is.
+public record Entry {
+    name: Text,
+    kind: EntryKind,
+}
+
+/// A directory the host grants for reading, given with `--dir=NAME=PATH`.
+public capability ReadDirectory {
+    /// The contents of the regular file at path, unchanged and not validated.
+    function read_text(path: Text) -> Text
+    effects { filesystem.read<Self>, fails<FileError> }
+    requires { valid_path(path) }
+
+    /// The contents of the regular file at path.
+    function read_bytes(path: Text) -> Bytes
+    effects { filesystem.read<Self>, fails<FileError> }
+    requires { valid_path(path) }
+
+    /// The entries of the directory at path, ordered by name, bytewise.
+    function entries(path: Text) -> List<Entry>
+    effects { filesystem.read<Self>, fails<FileError> }
+    requires { valid_path(path) }
+
+    /// What path names, without following a final symbolic link, or none.
+    function kind(path: Text) -> Option<EntryKind>
+    effects { filesystem.read<Self>, fails<FileError> }
+    requires { valid_path(path) }
+
+    /// Whether path names anything.
+    function exists(path: Text) -> Bool
+    effects { filesystem.read<Self>, fails<FileError> }
+    requires { valid_path(path) }
+
+    /// The directory at path, with the same access.
+    function subdirectory(path: Text) -> capability ReadDirectory
+    authority { result derives_from Self }
+    effects { filesystem.read<Self>, fails<FileError> }
+    requires { valid_path(path) }
+}
+
+/// A directory the host grants for reading and writing.
+public capability Directory {
+    /// The contents of the regular file at path, unchanged and not validated.
+    function read_text(path: Text) -> Text
+    effects { filesystem.read<Self>, fails<FileError> }
+    requires { valid_path(path) }
+
+    /// The contents of the regular file at path.
+    function read_bytes(path: Text) -> Bytes
+    effects { filesystem.read<Self>, fails<FileError> }
+    requires { valid_path(path) }
+
+    /// The entries of the directory at path, ordered by name, bytewise.
+    function entries(path: Text) -> List<Entry>
+    effects { filesystem.read<Self>, fails<FileError> }
+    requires { valid_path(path) }
+
+    /// What path names, without following a final symbolic link, or none.
+    function kind(path: Text) -> Option<EntryKind>
+    effects { filesystem.read<Self>, fails<FileError> }
+    requires { valid_path(path) }
+
+    /// Whether path names anything.
+    function exists(path: Text) -> Bool
+    effects { filesystem.read<Self>, fails<FileError> }
+    requires { valid_path(path) }
+
+    /// The directory at path, with the same access.
+    function subdirectory(path: Text) -> capability Directory
+    authority { result derives_from Self }
+    effects { filesystem.read<Self>, fails<FileError> }
+    requires { valid_path(path) }
+
+    /// The same directory, for reading only.
+    function read_only() -> capability ReadDirectory
+    authority { result derives_from Self }
+    effects { pure }
+
+    /// Creates the file at path or replaces its contents.
+    function write_text(path: Text, contents: Text) -> ()
+    effects { filesystem.write<Self>, fails<FileError> }
+    requires { valid_path(path) && path != "" }
+
+    /// Creates the file at path or replaces its contents.
+    function write_bytes(path: Text, contents: Bytes) -> ()
+    effects { filesystem.write<Self>, fails<FileError> }
+    requires { valid_path(path) && path != "" }
+
+    /// Creates one directory; its parent must exist.
+    function create_directory(path: Text) -> ()
+    effects { filesystem.write<Self>, fails<FileError> }
+    requires { valid_path(path) && path != "" }
+}
+
 /// The number of characters in text.
 @stable("bone.prelude.length.text")
 @intrinsic("text.length")
@@ -354,6 +463,32 @@ public function find(bytes: Bytes, needle: Bytes) -> Option<Int64>
 effects { pure }
 {
     return find_from(bytes, needle, 0)
+}
+
+/// Whether path is a path relative to a directory capability: "" for the
+/// directory itself, or components joined by single `/` bytes, each 1 to 255
+/// bytes, not `.` or `..`, with no `/`, `\` or NUL byte; at most 4096 bytes.
+public function valid_path(path: Text) -> Bool
+effects { pure }
+{
+    let bytes = to_bytes(path)
+    let count = length(bytes)
+    if count > 4096 { return false }
+    if count == 0 { return true }
+    var start = 0
+    for index in 0 .. count + 1 {
+        if index == count || bytes[index] == 0x2F {
+            let size = index - start
+            if size == 0 || size > 255 { return false }
+            if bytes[start] == 0x2E && (size == 1 || (size == 2 && bytes[start + 1] == 0x2E)) {
+                return false
+            }
+            start = index + 1
+        } else if bytes[index] == 0x5C || bytes[index] == 0x00 {
+            return false
+        }
+    }
+    return true
 }
 
 /// The scalar value the character at offset encodes, or 65533 (U+FFFD) when

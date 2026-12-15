@@ -1,0 +1,11 @@
+module programs.files_read_only_root
+
+use programs.files_read_only_root.lines.count_lines
+
+@entry
+public function launch(source: capability ReadDirectory, console: capability Console) -> ()
+effects { filesystem.read<source>, console.write<console>, fails<FileError> } {
+    console.write(to_text(try count_lines(source)) + " lines\n")
+    let sub = try source.subdirectory("")
+    console.write(to_text(try count_lines(sub)) + " lines in the same directory\n")
+}

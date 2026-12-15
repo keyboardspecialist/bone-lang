@@ -11,6 +11,7 @@
 #include "bone/package.h"
 #include "bone/patch.h"
 #include "bone/source.h"
+#include "host_files.h"
 #include "validated_ir_internal.h"
 #include "wasm_cli.h"
 
@@ -38,7 +39,7 @@ static void bone_print_usage(FILE *stream) {
         "       bone merge [--dry-run] <base> <ours> <theirs> -o <output-directory>\n"
         "       bone merge-file <base.bone> <ours.bone> <theirs.bone> [<path-label>]\n"
         "       bone test [--wasm [-O]] [--diagnostic-format=human|json] [--max-steps=N] [--max-depth=N] <file.bone|package-directory>\n"
-        "       bone run [--wasm [-O]] [--diagnostic-format=human|json] [--max-steps=N] [--max-depth=N] [--config=KEY=VALUE ...] <file.bone|package-directory|module.wasm> [-- arguments...]\n"
+        "       bone run [--wasm [-O]] [--diagnostic-format=human|json] [--max-steps=N] [--max-depth=N] [--config=KEY=VALUE ...] [--dir=NAME=PATH ...] <file.bone|package-directory|module.wasm> [-- arguments...]\n"
         "       bone build [-O] <file.bone|package-directory> -o <out.wasm>\n"
         "       bone fmt [--check|--stdout] <file.bone|package-directory>\n"
         "       bone --version\n",
@@ -777,6 +778,13 @@ typedef struct {
     size_t capacity;
 } BoneRunOutput;
 
+/* One --dir=NAME=PATH. */
+typedef struct {
+    const char *name;
+    size_t name_length;
+    const char *path;
+} BoneRunDirectory;
+
 typedef struct {
     bool json;
     /* Execute through the Wasm backend instead of the interpreter. */
@@ -793,6 +801,10 @@ typedef struct {
        only for JSON output, which reports it in the run result. */
     BoneRunOutput console;
     BoneRunOutput error_console;
+    /* The --dir options, and the directories bound to the entry's roots. */
+    const BoneRunDirectory *directories;
+    size_t directory_count;
+    BoneHostFiles *files;
 } BoneRunHost;
 
 static void bone_run_host_failure(
@@ -834,12 +846,14 @@ static const char *bone_run_output(bool json, int fd, BoneRunOutput *output,
 
 static bool bone_run_console_write(
     void *context,
+    uint64_t receiver,
     const BoneHostValue *arguments,
     size_t argument_count,
     BoneHostValue *result,
     BoneInterpreterHostFailure *failure
 ) {
     BoneRunHost *host = context;
+    (void)receiver;
     if (argument_count != 1 || arguments[0].kind != BONE_HOST_VALUE_TEXT) {
         bone_run_host_failure(failure, "Console.write received an invalid argument");
         return false;
@@ -856,12 +870,14 @@ static bool bone_run_console_write(
 
 static bool bone_run_error_console_write(
     void *context,
+    uint64_t receiver,
     const BoneHostValue *arguments,
     size_t argument_count,
     BoneHostValue *result,
     BoneInterpreterHostFailure *failure
 ) {
     BoneRunHost *host = context;
+    (void)receiver;
     if (argument_count != 1 || arguments[0].kind != BONE_HOST_VALUE_TEXT) {
         bone_run_host_failure(failure, "ErrorConsole.write received an invalid argument");
         return false;
@@ -878,12 +894,14 @@ static bool bone_run_error_console_write(
 
 static bool bone_run_configuration_read(
     void *context,
+    uint64_t receiver,
     const BoneHostValue *arguments,
     size_t argument_count,
     BoneHostValue *result,
     BoneInterpreterHostFailure *failure
 ) {
     BoneRunHost *host = context;
+    (void)receiver;
     if (argument_count != 1 || arguments[0].kind != BONE_HOST_VALUE_TEXT) {
         bone_run_host_failure(failure, "Configuration.read received an invalid argument");
         return false;
@@ -1008,9 +1026,9 @@ static void bone_run_render_runtime_error(
     fprintf(stdout, ",\"offset\":%zu}}\n", result->diagnostic.file_offset);
 }
 
-/* The host serves the prelude's Console, ErrorConsole and Configuration, and
-   nothing else: any other capability is built by the program, from these or
-   from nothing. */
+/* The host serves the prelude's Console, ErrorConsole, Configuration,
+   ReadDirectory and Directory, and nothing else: any other capability is built
+   by the program, from these or from nothing. */
 static bool bone_run_wire_host(
     const BoneValidatedIr *validated,
     BoneHostRegistry *registry,
@@ -1024,18 +1042,33 @@ static bool bone_run_wire_host(
         = bone_ir_prelude_definition(&validated->ir, "ErrorConsole");
     BoneIrDefinitionId configuration
         = bone_ir_prelude_definition(&validated->ir, "Configuration");
+    BoneIrDefinitionId read_directory
+        = bone_ir_prelude_definition(&validated->ir, "ReadDirectory");
+    BoneIrDefinitionId directory = bone_ir_prelude_definition(&validated->ir, "Directory");
+    size_t file_operation_count = 0;
+    const BoneHostFileOperation *file_operations
+        = bone_host_file_operations(&file_operation_count);
+    bool served_files = false;
     for (size_t index = 0; index < entrypoint.parameter_count; ++index) {
         BoneEntrypointParameterView parameter;
         if (!bone_validated_ir_entrypoint_parameter_at(validated, index, &parameter)) return false;
         if (parameter.capability == NULL) continue;
+        bool files = parameter.capability_definition == read_directory
+            || parameter.capability_definition == directory;
         if (parameter.capability_definition != console
             && parameter.capability_definition != error_console
-            && parameter.capability_definition != configuration) {
-            *message = "the host supplies only the capabilities Console, ErrorConsole and "
-                "Configuration";
+            && parameter.capability_definition != configuration && !files) {
+            *message = "the host supplies only the capabilities Console, ErrorConsole, "
+                "Configuration, ReadDirectory and Directory";
             return false;
         }
         if (!bone_host_registry_bind_root(registry, index)) return false;
+        for (size_t operation = 0; files && operation < file_operation_count; ++operation) {
+            if (strcmp(file_operations[operation].capability, parameter.capability) == 0
+                && !bone_host_registry_allow(registry, index,
+                    file_operations[operation].operation, file_operations[operation].callback,
+                    host->files)) return false;
+        }
         if (parameter.capability_definition == console
             && !bone_host_registry_allow(
                 registry, index, "write", bone_run_console_write, host)) return false;
@@ -1045,6 +1078,15 @@ static bool bone_run_wire_host(
         if (parameter.capability_definition == configuration
             && !bone_host_registry_allow(
                 registry, index, "read", bone_run_configuration_read, host)) return false;
+        served_files = served_files || files;
+    }
+    /* The directories a root's operations mint (subdirectory, read_only). */
+    for (size_t operation = 0; served_files && operation < file_operation_count; ++operation) {
+        BoneIrDefinitionId minted = strcmp(file_operations[operation].capability,
+            "Directory") == 0 ? directory : read_directory;
+        if (!bone_host_registry_allow_minted(registry, minted,
+                file_operations[operation].operation, file_operations[operation].callback,
+                host->files)) return false;
     }
     return true;
 }
@@ -1091,6 +1133,67 @@ static int bone_run_reject_arguments(BoneArgumentsOutcome bound, const char *mes
     return 2;
 }
 
+/*
+ * Grants each root parameter, of type Directory or ReadDirectory, the
+ * directory its --dir names, opened as the root whose handle is the
+ * parameter's position plus 1. 0, or the usage status 2 once reported.
+ */
+static int bone_run_bind_directories(BoneRunHost *host, const char *entry, size_t count,
+    const char *const *names, const char *const *capabilities, const char *path, bool json) {
+    char message[512];
+    message[0] = '\0';
+    for (size_t option = 0; option < host->directory_count && message[0] == '\0';
+        ++option) {
+        const BoneRunDirectory *directory = &host->directories[option];
+        bool root = false;
+        for (size_t index = 0; index < count; ++index) {
+            root = root || (capabilities[index] != NULL
+                && (strcmp(capabilities[index], "Directory") == 0
+                    || strcmp(capabilities[index], "ReadDirectory") == 0)
+                && strlen(names[index]) == directory->name_length
+                && memcmp(names[index], directory->name, directory->name_length) == 0);
+        }
+        for (size_t prior = 0; root && prior < option; ++prior) {
+            if (host->directories[prior].name_length == directory->name_length
+                && memcmp(host->directories[prior].name, directory->name,
+                    directory->name_length) == 0) {
+                (void)snprintf(message, sizeof(message), "--dir=%.*s is given more than once",
+                    (int)directory->name_length, directory->name);
+            }
+        }
+        if (!root) {
+            (void)snprintf(message, sizeof(message),
+                "--dir=%.*s names no Directory or ReadDirectory parameter of %s",
+                (int)directory->name_length, directory->name, entry);
+        }
+    }
+    for (size_t index = 0; index < count && message[0] == '\0'; ++index) {
+        if (capabilities[index] == NULL || (strcmp(capabilities[index], "Directory") != 0
+            && strcmp(capabilities[index], "ReadDirectory") != 0)) continue;
+        const BoneRunDirectory *directory = NULL;
+        for (size_t option = 0; option < host->directory_count; ++option) {
+            if (strlen(names[index]) == host->directories[option].name_length
+                && memcmp(names[index], host->directories[option].name,
+                    host->directories[option].name_length) == 0) {
+                directory = &host->directories[option];
+            }
+        }
+        const char *reason = NULL;
+        if (directory == NULL) {
+            (void)snprintf(message, sizeof(message),
+                "no --dir for the parameter '%s: capability %s'", names[index],
+                capabilities[index]);
+        } else if (!bone_host_files_open_root(host->files, (uint64_t)index + 1,
+                strcmp(capabilities[index], "Directory") == 0 ? "Directory" : "ReadDirectory",
+                directory->path, &reason)) {
+            (void)snprintf(message, sizeof(message), "--dir=%s=%s: %s", names[index],
+                directory->path, reason);
+        }
+    }
+    if (message[0] == '\0') return 0;
+    return bone_run_reject_arguments(BONE_ARGUMENTS_REJECTED, message, path, json);
+}
+
 /* Runs a module as built (and frees it): it reports as the program it was
    built from, as `bone run --wasm` on that program would. */
 static int bone_run_module(BoneWasmCliProgram *program, bool json, BoneRunHost *host,
@@ -1103,7 +1206,25 @@ static int bone_run_module(BoneWasmCliProgram *program, bool json, BoneRunHost *
         .error_console_write = bone_run_error_console_write,
         .configuration_read = bone_run_configuration_read,
         .context = host,
+        .files = host->files,
     };
+    size_t parameter_count = bone_wasm_cli_parameter_count(program);
+    const char **names = calloc(parameter_count + 1, sizeof(*names));
+    const char **capabilities = calloc(parameter_count + 1, sizeof(*capabilities));
+    for (size_t index = 0; names != NULL && capabilities != NULL && index < parameter_count;
+        ++index) {
+        bone_wasm_cli_parameter(program, index, &names[index], &capabilities[index]);
+    }
+    int bound_status = names == NULL || capabilities == NULL
+        ? bone_cli_infrastructure_failure(path, json, "out of memory")
+        : bone_run_bind_directories(host, bone_wasm_cli_entry(program), parameter_count,
+            names, capabilities, path, json);
+    free(names);
+    free(capabilities);
+    if (bound_status != 0) {
+        bone_wasm_cli_program_free(program);
+        return bound_status;
+    }
     BoneInterpreterResult result;
     bone_interpreter_result_init(&result);
     bool returned = false;
@@ -1191,6 +1312,28 @@ static int bone_run_program(const char *path, bool json, BoneRunHost *host,
             host->optimize, &program);
         bone_validated_ir_free(validated);
         return compiled ? bone_run_module(program, json, host, limits) : 1;
+    }
+    size_t parameter_count = entrypoint.parameter_count;
+    const char **names = calloc(parameter_count + 1, sizeof(*names));
+    const char **capabilities = calloc(parameter_count + 1, sizeof(*capabilities));
+    for (size_t index = 0; names != NULL && capabilities != NULL && index < parameter_count;
+        ++index) {
+        BoneEntrypointParameterView parameter;
+        if (bone_validated_ir_entrypoint_parameter_at(validated, index, &parameter)) {
+            names[index] = parameter.name;
+            capabilities[index] = parameter.capability;
+        }
+    }
+    int bound_status = names == NULL || capabilities == NULL
+        ? bone_cli_infrastructure_failure(path, json, "out of memory")
+        : bone_run_bind_directories(host, entrypoint.name, parameter_count, names,
+            capabilities, path, json);
+    free(names);
+    free(capabilities);
+    if (bound_status != 0) {
+        bone_host_registry_free(registry);
+        bone_validated_ir_free(validated);
+        return bound_status;
     }
     BoneArgumentsOutcome bound = bone_host_registry_bind_arguments(registry,
         host->arguments, host->argument_count);
@@ -1726,6 +1869,8 @@ static int bone_main(int argc, char **argv) {
         BoneRunConfiguration configuration[BONE_RUN_INPUT_LIMIT];
         size_t configuration_count = 0;
         size_t configuration_bytes = 0;
+        BoneRunDirectory directories[BONE_RUN_INPUT_LIMIT];
+        size_t directory_count = 0;
         BoneRunLimits limits = bone_run_default_limits();
         for (int index = 2; index < argc; ++index) {
             const char *current = argv[index];
@@ -1786,6 +1931,22 @@ static int bone_main(int argc, char **argv) {
                     .value_length = value_length,
                 };
                 configuration_bytes += key_length + value_length;
+            } else if (strncmp(current, "--dir=", 6) == 0) {
+                const char *entry = current + 6;
+                const char *equal = strchr(entry, '=');
+                if (equal == NULL || equal == entry || equal[1] == '\0') {
+                    fputs("bone: --dir requires a non-empty NAME=PATH\n", stderr);
+                    return 2;
+                }
+                if (directory_count == BONE_RUN_INPUT_LIMIT) {
+                    fputs("bone: application directory limit exceeded\n", stderr);
+                    return 2;
+                }
+                directories[directory_count++] = (BoneRunDirectory){
+                    .name = entry,
+                    .name_length = (size_t)(equal - entry),
+                    .path = equal + 1,
+                };
             } else if (current[0] == '-') {
                 fprintf(stderr, "bone: unknown option '%s'\n", current);
                 return 2;
@@ -1814,13 +1975,20 @@ static int bone_main(int argc, char **argv) {
             .argument_count = argument_count,
             .configuration = configuration,
             .configuration_count = configuration_count,
+            .directories = directories,
+            .directory_count = directory_count,
+            .files = bone_host_files_create(),
         };
+        if (host.files == NULL) {
+            return bone_cli_infrastructure_failure(path, json,
+                "cannot construct application host inputs");
+        }
         if (configuration_count != 0) {
             host.configuration_values = calloc(
                 configuration_count, sizeof(*host.configuration_values));
         }
         if (configuration_count != 0 && host.configuration_values == NULL) {
-            free(host.configuration_values);
+            bone_host_files_free(host.files);
             return bone_cli_infrastructure_failure(path, json,
                 "cannot construct application host inputs");
         }
@@ -1843,6 +2011,7 @@ static int bone_main(int argc, char **argv) {
         free(host.console.bytes);
         free(host.error_console.bytes);
         free(host.configuration_values);
+        bone_host_files_free(host.files);
         return result;
     }
 

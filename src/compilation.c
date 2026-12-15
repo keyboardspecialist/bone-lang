@@ -623,14 +623,61 @@ static void bone_host_registry_set_error(BoneHostRegistry *registry, const char 
     }
 }
 
+/* Data a host can build and read: Int64, Bool, Text, Bytes, (), and tuples,
+   lists, Options, records and enums of those. */
 static bool bone_host_type_supported(const BoneIr *ir, BoneIrTypeId id, size_t depth) {
     if (id >= ir->type_count || depth > ir->type_count) return false;
     const BoneIrType *type = &ir->types[id];
     if (type->kind == BONE_IR_TYPE_INT64 || type->kind == BONE_IR_TYPE_BOOL
-        || type->kind == BONE_IR_TYPE_TEXT || type->kind == BONE_IR_TYPE_UNIT) return true;
-    BoneIrTypeId payload = BONE_IR_NONE;
-    return bone_ir_type_option_payload(ir, id, &payload)
-        && bone_host_type_supported(ir, payload, depth + 1);
+        || type->kind == BONE_IR_TYPE_TEXT || type->kind == BONE_IR_TYPE_UNIT
+        || bone_ir_type_is_bytes(ir, id)) return true;
+    if (type->kind == BONE_IR_TYPE_TUPLE) {
+        for (size_t index = 0; index < type->argument_count; ++index) {
+            if (!bone_host_type_supported(ir, ir->type_ids[type->argument_offset + index],
+                    depth + 1)) return false;
+        }
+        return true;
+    }
+    BoneIrTypeId element = BONE_IR_NONE;
+    if (bone_ir_type_option_payload(ir, id, &element)
+        || bone_ir_type_list_element(ir, id, &element)) {
+        return bone_host_type_supported(ir, element, depth + 1);
+    }
+    if (type->kind != BONE_IR_TYPE_NOMINAL || type->argument_count != 0
+        || type->definition >= ir->definition_count) return false;
+    const BoneIrDefinition *definition = &ir->definitions[type->definition];
+    if (definition->generic_parameters.count != 0) return false;
+    if (definition->kind == BONE_IR_DEFINITION_RECORD
+        && definition->intrinsic == BONE_INTRINSIC_NONE) {
+        for (size_t index = 0; index < definition->fields.count; ++index) {
+            if (!bone_host_type_supported(ir,
+                    ir->fields[definition->fields.offset + index].type, depth + 1)) return false;
+        }
+        return true;
+    }
+    if (definition->kind == BONE_IR_DEFINITION_ENUM) {
+        for (size_t variant = 0; variant < definition->variants.count; ++variant) {
+            BoneIrSlice fields = ir->variants[definition->variants.offset + variant].fields;
+            for (size_t index = 0; index < fields.count; ++index) {
+                if (!bone_host_type_supported(ir, ir->fields[fields.offset + index].type,
+                        depth + 1)) return false;
+            }
+        }
+        return true;
+    }
+    return false;
+}
+
+/* The capability a host operation mints, or BONE_IR_NONE when it returns data. */
+BoneIrDefinitionId bone_host_operation_mints(const BoneIr *ir, BoneIrCallableId callable_id) {
+    const BoneIrCallable *callable = &ir->callables[callable_id];
+    if (callable->result_authority_kind != BONE_IR_AUTHORITY_SELF
+        || callable->result >= ir->type_count
+        || ir->types[callable->result].kind != BONE_IR_TYPE_NOMINAL
+        || ir->types[callable->result].definition >= ir->definition_count
+        || ir->definitions[ir->types[callable->result].definition].kind
+            != BONE_IR_DEFINITION_CAPABILITY) return BONE_IR_NONE;
+    return ir->types[callable->result].definition;
 }
 
 bool bone_host_operation_supported_internal(
@@ -642,12 +689,16 @@ bool bone_host_operation_supported_internal(
     if (callable->kind != BONE_IR_CALLABLE_CAPABILITY || callable->body != BONE_IR_NONE
         || callable->generic_parameters.count != 0
         || callable->effect_parameters.count != 0
-        || callable->effect_parameter != BONE_IR_NONE
-        || callable->result_authority_kind != BONE_IR_AUTHORITY_NONE
-        || callable->effects.count != 1
-        || !bone_host_type_supported(ir, callable->result, 0)) return false;
-    const BoneIrEffect *effect = &ir->effects[callable->effects.offset];
-    if (effect->authority_kind != BONE_IR_AUTHORITY_SELF) return false;
+        || callable->effect_parameter != BONE_IR_NONE) return false;
+    if (bone_host_operation_mints(ir, callable_id) == BONE_IR_NONE
+        && (callable->result_authority_kind != BONE_IR_AUTHORITY_NONE
+            || !bone_host_type_supported(ir, callable->result, 0))) return false;
+    for (size_t index = 0; index < callable->effects.count; ++index) {
+        const BoneIrEffect *effect = &ir->effects[callable->effects.offset + index];
+        if (effect->error_type != BONE_IR_NONE
+            ? !bone_host_type_supported(ir, effect->error_type, 0)
+            : effect->authority_kind != BONE_IR_AUTHORITY_SELF) return false;
+    }
     for (size_t index = 0; index < callable->parameters.count; ++index) {
         BoneIrLocalId local = ir->roots[callable->parameters.offset + index];
         if (local >= ir->local_count || ir->locals[local].access == BONE_ACCESS_EXCLUSIVE
@@ -741,27 +792,20 @@ bool bone_host_registry_bind_root(BoneHostRegistry *registry, size_t parameter) 
     return true;
 }
 
-bool bone_host_registry_allow(
+static bool bone_host_registry_add(
     BoneHostRegistry *registry,
     size_t parameter,
+    BoneIrDefinitionId capability,
     const char *operation,
     BoneHostOperation callback,
     void *context
 ) {
-    if (registry == NULL || operation == NULL || callback == NULL
-        || parameter >= registry->root_count) return false;
     if (registry->grant_count >= BONE_HOST_OPERATION_LIMIT) {
         bone_host_registry_set_error(registry, "host operation limit exceeded");
         return false;
     }
-    if (!registry->roots[parameter].bound) {
-        bone_host_registry_set_error(registry,
-            "entrypoint capability root must be bound before allowing operations");
-        return false;
-    }
     const BoneIr *ir = &registry->validated->ir;
-    BoneIrCallableId callable = bone_host_find_operation(
-        ir, registry->roots[parameter].capability, operation);
+    BoneIrCallableId callable = bone_host_find_operation(ir, capability, operation);
     if (callable == BONE_IR_NONE
         || !bone_host_operation_supported_internal(ir, callable)) {
         bone_host_registry_set_error(registry,
@@ -798,6 +842,39 @@ bool bone_host_registry_allow(
     };
     registry->error[0] = '\0';
     return true;
+}
+
+bool bone_host_registry_allow(
+    BoneHostRegistry *registry,
+    size_t parameter,
+    const char *operation,
+    BoneHostOperation callback,
+    void *context
+) {
+    if (registry == NULL || operation == NULL || callback == NULL
+        || parameter >= registry->root_count) return false;
+    if (!registry->roots[parameter].bound) {
+        bone_host_registry_set_error(registry,
+            "entrypoint capability root must be bound before allowing operations");
+        return false;
+    }
+    return bone_host_registry_add(registry, parameter, registry->roots[parameter].capability,
+        operation, callback, context);
+}
+
+bool bone_host_registry_allow_minted(
+    BoneHostRegistry *registry,
+    size_t definition,
+    const char *operation,
+    BoneHostOperation callback,
+    void *context
+) {
+    if (registry == NULL || operation == NULL || callback == NULL
+        || definition >= registry->validated->ir.definition_count
+        || registry->validated->ir.definitions[definition].kind
+            != BONE_IR_DEFINITION_CAPABILITY) return false;
+    return bone_host_registry_add(registry, BONE_HOST_MINTED, definition, operation,
+        callback, context);
 }
 
 const char *bone_host_registry_error(const BoneHostRegistry *registry) {

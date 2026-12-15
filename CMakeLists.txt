@@ -156,7 +156,7 @@ bone_configure_target(bone_compiler STRICT)
 set(THREADS_PREFER_PTHREAD_FLAG ON)
 find_package(Threads REQUIRED)
 
-add_executable(bone src/main.c src/wasm_cli.c)
+add_executable(bone src/main.c src/wasm_cli.c src/host_files.c)
 target_link_libraries(bone PRIVATE bone_compiler Threads::Threads)
 if(BONE_ENABLE_WASM_BACKEND)
     # The emitter, which links Binaryen, is a module `bone` loads only when it

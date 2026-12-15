@@ -1,0 +1,12 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "refused",
+      "dirs": {"source": "inside", "outside": "outside"},
+      "links": {"source/escape": "../outside", "source/secret_link": "../outside/secret.txt", "source/up": ".."},
+      "status": 0,
+      "stderr": ""
+    }
+  ]
+}

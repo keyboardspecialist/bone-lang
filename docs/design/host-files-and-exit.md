@@ -1,12 +1,13 @@
 # Design: files, standard error and exit status in the host profile
 
 Status: approved by the owner on 2026-12-14, with every recommendation in
-section 3. Implemented: `ErrorConsole`, the `error_console` field of the JSON
-run result (version 2) and the exit status in all four hosts (`program.main`
-in `host/bone.mjs`). `ErrorConsole.write` joined module interface version 1
-rather than waiting for version 2, since a module that does not take an
-`ErrorConsole` is unchanged. Directories, `FileError`, host-raised failure and
-module interface version 2 come later.
+section 3, and implemented. `ErrorConsole.write` joined module interface
+version 1 rather than waiting for version 2, since a module that does not take
+an `ErrorConsole` is unchanged. Where the implementation differs from the text
+below, the specification (@host, @host-files, @host-failure, @wasm) is
+authoritative: `valid_path` is written in Bone rather than an intrinsic, a
+missing effect is `BONE-EFFECT-002`, and a `recover` must be exhaustive, so
+the listing's `recover` also passes other errors on.
 Assumes the parallel `Bytes`/`Byte` design: a prelude type `Bytes`, an
 immutable byte string, represented in WebAssembly as a `Text` is
 (`[length: i64][bytes…]`).

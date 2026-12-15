@@ -1,0 +1,5 @@
+the other root holds secret.txt
+own.txt: inside
+escape/secret.txt: symbolic_link(escape/secret.txt)
+secret_link: symbolic_link(secret_link)
+up/outside/secret.txt: symbolic_link(up/outside/secret.txt)

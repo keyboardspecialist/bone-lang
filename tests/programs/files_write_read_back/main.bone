@@ -1,0 +1,25 @@
+module programs.files_write_read_back
+
+function attempt(out: borrow capability Directory, path: Text, contents: Text) -> Text
+effects { filesystem.write<out> } {
+    try out.write_text(path, contents) recover {
+        not_found(at) => { return "not_found(" + at + ")" }
+        not_a_file(at) => { return "not_a_file(" + at + ")" }
+        symbolic_link(at) => { return "symbolic_link(" + at + ")" }
+        error: FileError => { return "other failure" }
+    }
+    return "written"
+}
+
+@entry
+public function launch(out: capability Directory, console: capability Console) -> ()
+effects { filesystem.read<out>, filesystem.write<out>, console.write<console>, fails<FileError> } {
+    console.write(attempt(out, "a.txt", "a longer first text\n") + "\n")
+    console.write(try out.read_text("a.txt"))
+    console.write(attempt(out, "a.txt", "short\n") + "\n")
+    console.write(try out.read_text("a.txt"))
+    console.write(attempt(out, "missing/a.txt", "x") + "\n")
+    console.write(attempt(out, "d", "x") + "\n")
+    console.write(attempt(out, "link", "replaced\n") + "\n")
+    console.write(try out.read_text("target.txt"))
+}

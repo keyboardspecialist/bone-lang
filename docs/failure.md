@@ -73,10 +73,14 @@ fails {
 - A capability operation may declare `fails<E>` like a function, with or
   without a body. An interface's operation that declares it lets each
   implementation written in Bone fail with that error; an implementation may
-  declare fewer errors, not more (`BONE-EFFECT-011`). The host cannot raise an
-  error: the operations `bone run` provides declare none, and an embedding host
-  recognizes an operation it provides by its having exactly its one own
-  effect.
+  declare fewer errors, not more (`BONE-EFFECT-011`). The host can raise an
+  error of a bodyless operation's row: the call then ends as if the
+  operation's body had executed `fail e` at the call, its `ensures` is not
+  checked and the pattern lines of its `fails` block are; an error of no
+  declared type is `BONE-RUNTIME-TYPE-INVARIANT` (specification, "Failure
+  raised by the host"). In the C embedding API a host operation returns a
+  `BONE_HOST_VALUE_FAILED` value; in a built module, an import whose
+  operation can fail returns an outcome object (`docs/wasm-backend.md`).
 
 ## Raising: `fail`
 

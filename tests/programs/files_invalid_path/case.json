@@ -1,0 +1,78 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "valid",
+      "dirs": {"source": "tree"},
+      "args": ["a.txt"],
+      "status": 0,
+      "stdout": "fine\n",
+      "stderr": ""
+    },
+    {
+      "name": "absolute",
+      "dirs": {"source": "tree"},
+      "args": ["/etc/passwd"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] files_invalid_path/main.bone:10:27: requires contract was not satisfied\n"
+    },
+    {
+      "name": "parent",
+      "dirs": {"source": "tree"},
+      "args": [".."],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] files_invalid_path/main.bone:10:27: requires contract was not satisfied\n"
+    },
+    {
+      "name": "parent_inside",
+      "dirs": {"source": "tree"},
+      "args": ["a/../b"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] files_invalid_path/main.bone:10:27: requires contract was not satisfied\n"
+    },
+    {
+      "name": "double_slash",
+      "dirs": {"source": "tree"},
+      "args": ["a//b"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] files_invalid_path/main.bone:10:27: requires contract was not satisfied\n"
+    },
+    {
+      "name": "trailing_slash",
+      "dirs": {"source": "tree"},
+      "args": ["a/"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] files_invalid_path/main.bone:10:27: requires contract was not satisfied\n"
+    },
+    {
+      "name": "dot",
+      "dirs": {"source": "tree"},
+      "args": ["."],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] files_invalid_path/main.bone:10:27: requires contract was not satisfied\n"
+    },
+    {
+      "name": "long_component",
+      "dirs": {"source": "tree"},
+      "args": ["xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] files_invalid_path/main.bone:10:27: requires contract was not satisfied\n"
+    },
+    {
+      "name": "guarded",
+      "dirs": {"source": "tree"},
+      "config": {"guarded": "yes"},
+      "args": ["/etc/passwd"],
+      "status": 0,
+      "stdout": "invalid\n",
+      "stderr": ""
+    }
+  ]
+}

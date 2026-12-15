@@ -1061,13 +1061,11 @@ typedef struct {
 } Host;
 
 static bool host_read(void *context, const BoneIr *ir,
-    BoneIrCallableId operation, void *root,
-    const BoneInterpreterValue *private_source,
+    BoneIrCallableId operation, const BoneInterpreterCapability *receiver,
     const BoneInterpreterValue *arguments, size_t argument_count,
     BoneInterpreterValue *result, BoneInterpreterHostFailure *failure) {
     Host *host = context;
-    (void)root;
-    (void)private_source;
+    (void)receiver;
     (void)arguments;
     (void)argument_count;
     ++host->calls;
@@ -1098,20 +1096,18 @@ static bool host_read(void *context, const BoneIr *ir,
     }
     const char *owner = ir->definitions[ir->callables[operation].owner].name;
     int64_t value = strcmp(owner, "Mock") == 0 ? 99 : 41;
-    if (root == host->special_root) value = host->special_value;
+    if (receiver->root == host->special_root) value = host->special_value;
     return bone_interpreter_value_int64(result, value);
 }
 
 static bool host_borrow_argument(void *context, const BoneIr *ir,
-    BoneIrCallableId operation, void *root,
-    const BoneInterpreterValue *private_source,
+    BoneIrCallableId operation, const BoneInterpreterCapability *receiver,
     const BoneInterpreterValue *arguments, size_t argument_count,
     BoneInterpreterValue *result, BoneInterpreterHostFailure *failure) {
     int *calls = context;
     (void)ir;
     (void)operation;
-    (void)root;
-    (void)private_source;
+    (void)receiver;
     (void)failure;
     ++*calls;
     if (arguments == NULL || argument_count != 1) return false;

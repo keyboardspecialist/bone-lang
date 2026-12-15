@@ -1,0 +1,35 @@
+module programs.files_valid_path_table
+
+/// A text of count bytes "a".
+function repeated(count: Int64) -> Text
+effects { pure } {
+    var text = ""
+    for _ in 0 .. count {
+        text += "a"
+    }
+    return text
+}
+
+test "accepted paths" {
+    valid_path("") && valid_path("a") && valid_path("notes.txt") && valid_path("a/b/c")
+        && valid_path(".hidden") && valid_path("a..b") && valid_path("...")
+        && valid_path("ünïcode/файл") && valid_path(repeated(255))
+        && valid_path(repeated(255) + "/" + repeated(255))
+}
+
+test "rejected forms" {
+    !valid_path("/etc/passwd") && !valid_path("/") && !valid_path("..") && !valid_path(".")
+        && !valid_path("a/../b") && !valid_path("a/./b") && !valid_path("a//b")
+        && !valid_path("a/") && !valid_path("./a") && !valid_path("a\\b")
+        && !valid_path("a" + code_point_text(0) + "b") && !valid_path(repeated(256))
+}
+
+test "at most 4096 bytes" {
+    var long = repeated(255)
+    for _ in 0 .. 15 {
+        long += "/" + repeated(255)
+    }
+    // 16 components of 255 bytes and 15 separators: 4095 bytes.
+    valid_path(long) && valid_path(long + "/") == false && !valid_path(long + "/ab")
+        && valid_path(slice(long, 0, 4094) + "a")
+}

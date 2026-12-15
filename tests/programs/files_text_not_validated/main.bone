@@ -1,0 +1,18 @@
+module programs.files_text_not_validated
+
+@entry
+public function launch(out: capability Directory, console: capability Console) -> ()
+effects { filesystem.read<out>, filesystem.write<out>, console.write<console>, fails<FileError> } {
+    try out.write_bytes("raw", [0x61, 0xFF, 0xC3, 0x62])
+    let text = try out.read_text("raw")
+    console.write("byte_length " + to_text(byte_length(text)) + "\n")
+    console.write("length " + to_text(length(text)) + "\n")
+    let valid = match to_text(to_bytes(text)) {
+        some(_) => "valid"
+        none => "not valid UTF-8"
+    }
+    console.write(valid + "\n")
+    try out.write_text("copy", text)
+    let copied = try out.read_bytes("copy")
+    console.write(if copied == to_bytes(text) { "same bytes\n" } else { "different bytes\n" })
+}

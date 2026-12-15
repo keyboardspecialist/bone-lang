@@ -1,0 +1,12 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "round_trip",
+      "dirs": {"out": null},
+      "written": {"out/empty.bin": ""},
+      "status": 0,
+      "stderr": ""
+    }
+  ]
+}

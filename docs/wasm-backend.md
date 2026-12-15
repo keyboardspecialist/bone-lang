@@ -563,8 +563,9 @@ in module `bone`, named `<Capability>.<operation>`, taking the capability handle
 followed by the operation's arguments and returning its result, all as `i64`
 in the representation above. Only operations that are actually reachable are
 imported, so a pure program has no imports. The host supplies the prelude's
-`Console`, `ErrorConsole` and `Configuration` and nothing else, so a built
-module's imports are among the four listed in Module interface.
+`Console`, `ErrorConsole`, `Configuration`, `ReadDirectory` and `Directory`
+and nothing else, so a built module's imports are among those listed in
+Module interface.
 
 Each capability operation that is called gets one dispatch function, which
 does what the interpreter's `run_operation` does. An operation with a body
@@ -574,18 +575,27 @@ interface and calls that implementation's dispatch function, whose contract
 list checks the interface's clauses before its own; a receiver the host
 supplied calls the import, and the dispatch function checks the interface
 operation's `requires` and `ensures` around it. An interface the entry point
-takes no parameter of is never served by the host, so its dispatch function
-ends in `unreachable` rather than an import.
+takes no parameter of, and that no operation of a capability the host serves
+mints, is never served by the host, so its dispatch function ends in
+`unreachable` rather than an import.
 
-A host function reports failure by trapping. Before calling an import the
+A host function reports a defect by trapping. Before calling an import the
 dispatch function stores the call's span in the failure span globals, so the
-host only supplies the code and message.
+host only supplies the code and message. An operation whose row has
+`fails<E>` gets an outcome object back instead of its result (see Imports):
+on tag 0 the dispatch function goes on with the result; on any other tag it
+makes the error the pending failure at the call's span, as a `fail` there
+would, checks it against the operation's `fails` block and returns, so the
+failure propagates to the caller's `try` like any other. A tag of no error
+type of the row is `BONE-RUNTIME-TYPE-INVARIANT`.
 
 `bone run --wasm` builds the module `bone build` would write, in memory, and
 runs it exactly as `bone run module.wasm` runs a built one: through the
 module's description, without the compiler's view of the program. It serves
-`Console.write`, `ErrorConsole.write` and `Configuration.read` with the
-callbacks `bone run` gives the interpreter, and `bone:argument` with the values it read from the program
+`Console.write`, `ErrorConsole.write`, `Configuration.read` and the directory
+operations with the callbacks `bone run` gives the interpreter (the
+directories through `src/host_files.c`, so the two back ends agree by
+construction), and `bone:argument` with the values it read from the program
 arguments, by the description's types, with the reader the interpreter uses
 (`src/entry_arguments.c`); the module checks the refined values among them
 itself (see Arguments). Both back ends therefore accept and reject the same
@@ -594,8 +604,10 @@ arguments with the same messages.
 ## Module interface
 
 This is the stable interface of a module `bone build` writes: everything a host
-must provide and may rely on. It is version 1, the version recorded in the
-description below; a change a host could observe changes that number. `bone
+must provide and may rely on. It is version 2, the version recorded in the
+description below; a change a host could observe changes that number.
+Version 2 extends version 1 with outcome objects and the directory imports,
+and a host of version 2 runs modules of both versions. `bone
 run module.wasm` is one host of it, and needs neither the program's source nor
 the compiler's front end. A JavaScript host can implement it with the standard
 `WebAssembly` API and no WASI: the module uses WebAssembly 1.0 with exported
@@ -627,9 +639,29 @@ point can reach:
 | `Console.write` | `(console: i64, text: i64) -> i64` | writes the `Text`'s bytes to standard output and returns `0` |
 | `ErrorConsole.write` | `(error_console: i64, text: i64) -> i64` | writes the `Text`'s bytes to standard error and returns `0` |
 | `Configuration.read` | `(configuration: i64, key: i64) -> i64` | the value configured for the `Text` key, as an `Option<Text>`: an object `[0]` for none or `[1][text]` for some, built with `bone_alloc` |
+| `ReadDirectory.<operation>`, `Directory.<operation>` | `(directory: i64, arguments: i64…) -> i64` | the operation of the specification's Files and directories on the directory, with its `Text` and `Bytes` arguments; returns an outcome object |
+
+The directory operations are `read_text`, `read_bytes`, `entries`, `kind`,
+`exists` and `subdirectory` of both capabilities, and `read_only`,
+`write_text`, `write_bytes` and `create_directory` of `Directory`. Each but
+`read_only` fails with `FileError`, so each returns an _outcome object_ built with `bone_alloc`: `[0][value]` when it
+returned `value`, or `[k][error]` when it failed with an error of the k-th
+error type of its row (here always `[1][FileError]`). `FileError`,
+`EntryKind`, `Entry`, `List<Entry>` and `Option<EntryKind>` use the
+representation of any enum, record, list and option (see Values), and
+`Bytes` that of `Text`. The module makes a failure the call's own, at the
+call's span. `subdirectory` and `read_only` return a capability the host
+mints: a handle it chooses, not 0 and not the handle of any other capability
+in the same entry call (`bone run` counts them up from 2^32), which the module
+boxes as a capability of the operation's result type. A handle is valid until
+the entry call returns. A handle that is not one the host gave for that
+capability fails with code 5.
 
 `bone build` refuses an entry point that takes any capability other than the
-prelude's `Console`, `ErrorConsole` and `Configuration`.
+prelude's `Console`, `ErrorConsole`, `Configuration`, `ReadDirectory` and
+`Directory`. A root, a parameter of `ReadDirectory` or `Directory`, is bound
+by the parameter's `name` when the module runs (`bone run module.wasm
+--dir=NAME=PATH`).
 
 `ErrorConsole.write` was added to version 1 on 2026-12-14 without changing
 the version: a module that does not take an `ErrorConsole` is exactly what it
@@ -767,8 +799,9 @@ list(x)     := count x…
   (a generic refined type among them), 13 a function type, 14 `Bytes`.
   `written` is the type as source writes it (`Map<Text, Int64>`); `name` is a
   named type's own name, without type arguments, and empty otherwise. A
-  parameter of kind 11 is a capability parameter (`Console`, `ErrorConsole`
-  or `Configuration`); every other parameter is a data parameter.
+  parameter of kind 11 is a capability parameter (`Console`, `ErrorConsole`,
+  `Configuration`, `ReadDirectory` or `Directory`); every other parameter is a
+  data parameter.
 - `file` is one source file of the program: its path and the bytes
   `[start, end]` it occupies in the aggregated source. `source_length` is the
   length of that source. Each `line` is the distance from the previous line's
@@ -797,6 +830,7 @@ const program = await instantiate(bytes, {
     write: (bytes) => { /* a Uint8Array: one Console.write */ },
     writeError: (bytes) => { /* one ErrorConsole.write */ },
     configuration: { mode: 'test' },          // or a Map
+    directories: { source: 'notes', out: new Map() },  // paths (Node) or Maps
 });
 try {
     const result = program.run([42n, 'Ada', { x: 1n, y: 2n }]);   // the entry's result
@@ -821,6 +855,16 @@ try {
 - `options.configuration` answers `Configuration.read`: a `Map` or plain
   object from keys to texts (strings, or `Uint8Array`s of bytes). An absent key
   reads `Option.none`.
+- `options.directories` grants the roots: a `Map` or plain object from root
+  parameter names to roots. A root is a path (Node only), served with
+  synchronous `fs` calls under the rules of `bone run`, `lstat` on each
+  component, or a `Map` from paths below the root (`'notes/a.txt'`) to
+  `Uint8Array`s (files) and `null` (directories), which the program's writes
+  update; a directory is also implied by any path below it. A `Map` holds no
+  symbolic links. A missing or extra root throws a `TypeError` with `bone
+  run`'s message when the entry is called. The Node path checks with `lstat`
+  before it opens, so a file swapped for a link in between is a race the C
+  host does not have.
 - `run(args)` calls the entry. `args` holds one JavaScript value per data
   parameter, in order; as with `bone run`, when the last data parameter is a
   `List`, it takes every value left over, one item each. Values are converted
@@ -901,8 +945,8 @@ under both modes.
 - `bone build [-O] <file.bone|package-directory> -o <out.wasm>` writes the
   module, followed by its description (see Module interface).
 - `bone run <out.wasm> …` runs such a module from its description alone: no
-  source, no front end and no Binaryen. A module whose description has
-  another version is refused.
+  source, no front end and no Binaryen. A module whose description has a
+  version other than 1 or 2 is refused.
 - `bone run --wasm [-O] …` builds the same module in memory and runs it the
   same way; it accepts the same arguments as `bone run`. A construct the
   backend does not support yet is a compile-time `BONE-WASM-001` diagnostic.

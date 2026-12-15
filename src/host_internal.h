@@ -15,7 +15,11 @@ typedef struct {
     BoneInterpreterValue input;
 } BoneHostRoot;
 
+/* The parameter of a grant for capabilities that host operations mint. */
+#define BONE_HOST_MINTED SIZE_MAX
+
 typedef struct {
+    /* The root's parameter, or BONE_HOST_MINTED. */
     size_t parameter;
     BoneIrCallableId callable;
     BoneHostOperation callback;
@@ -36,5 +40,7 @@ bool bone_host_operation_supported_internal(
     const BoneIr *ir,
     BoneIrCallableId callable
 );
+/* The capability a host operation mints, or BONE_IR_NONE when it returns data. */
+BoneIrDefinitionId bone_host_operation_mints(const BoneIr *ir, BoneIrCallableId callable);
 
 #endif

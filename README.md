@@ -35,9 +35,12 @@ effects { console.write<console> } {
 
 The entry point receives console authority as a parameter; nothing in the
 program can write to the console without being handed that capability.
-`Console`, `ErrorConsole` (standard error) and `Configuration`, the
-capabilities `bone run` supplies, are declared in the standard prelude, so
-programs use them without declaring them. The
+`Console`, `ErrorConsole` (standard error), `Configuration`, and the
+directories `ReadDirectory` and `Directory`, the capabilities `bone run`
+supplies, are declared in the standard prelude, so programs use them without
+declaring them. A directory is granted to the entry parameter it names
+(`bone run tool.bone --dir=source=notes`); its paths cannot leave it, and
+symbolic links below it are never followed. The
 `effects` row says which operations the function may perform and on which
 capability. The entry point's other parameters are the program's inputs: each
 takes one program argument, given after `--`, as a value of its type
@@ -138,6 +141,7 @@ The Wasm backend is optional and needs Binaryen and Wasmtime; see
 ./build/bone check tests/valid.bone                # type, effect and ownership checks
 ./build/bone test examples/expense_policy         # run authored tests
 ./build/bone run examples/lexer -- "$(cat examples/lexer/lexer.bone)" 1  # a lexer written in Bone counts its own tokens
+./build/bone run examples/word_count --dir=source=docs  # lines, words and bytes of every file below a directory
 ./build/bone fmt --check tests/valid.bone          # canonical formatting
 ./build/bone contracts examples/expense_policy    # declarations without bodies
 ./build/bone contracts --targets examples/expense_policy  # with identities and fingerprints

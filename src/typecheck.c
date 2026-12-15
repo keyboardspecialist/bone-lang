@@ -3405,6 +3405,23 @@ static BoneProvenanceId bone_type_expression_origin(
     if (expression->kind == BONE_EXPR_IF || expression->kind == BONE_EXPR_MATCH) {
         return bone_type_join_expression_origin(checker, expression, expression_origins);
     }
+    /* `try call` is what the call returns, when it returns, or with
+       `recover` what an arm that does not leave produces. */
+    if (expression->kind == BONE_EXPR_TRY) {
+        BoneProvenanceId origin = BONE_PROVENANCE_NONE;
+        bool have_value = false;
+        if (!bone_type_join_origin(checker, expression->as.try_expr.call, expression_origins,
+                &origin, &have_value)) return BONE_PROVENANCE_NONE;
+        BoneMatchArmId arm_id = expression->as.try_expr.first_arm;
+        size_t traversed = 0;
+        while (arm_id != BONE_AST_NONE && traversed++ < checker->syntax->match_arm_count) {
+            const BoneMatchArm *arm = &checker->syntax->match_arms[arm_id];
+            if (!bone_type_join_origin(checker, arm->value, expression_origins, &origin,
+                    &have_value)) return BONE_PROVENANCE_NONE;
+            arm_id = arm->next;
+        }
+        return have_value ? origin : BONE_PROVENANCE_NONE;
+    }
     return BONE_PROVENANCE_NONE;
 }
 

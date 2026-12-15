@@ -31,6 +31,17 @@ case.json:
           "max_steps": 1000,          --max-steps=N
           "interpreter_only": false,  skip the Wasm comparison for this run (step
                                       limits count different units per back end)
+          "dirs": {"source": "tree", "out": null},
+                                      --dir=NAME=PATH for each root parameter: a
+                                      fresh copy of that subdirectory of the case,
+                                      or an empty directory for null, made for
+                                      every execution in a new temporary directory
+          "links": {"source/up": ".."},
+                                      symbolic links made there after the copy,
+                                      named relative to the temporary directory
+          "written": {"out/a.txt": "text", "out/new": null, "out/b": false},
+                                      what the run must leave there: a file with
+                                      this text, a directory (null), nothing (false)
           "status": 0,                expected exit status
           "stdout": "250\\n",          expected output, when it fits on one line;
           "stderr": ""                longer output lives in <name>.stdout/.stderr
@@ -55,6 +66,7 @@ import argparse
 import concurrent.futures
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -114,7 +126,37 @@ def build(bone, path, mode, directory):
     return module if done.returncode == 0 else None
 
 
-def command(bone, case, run, mode, module=None):
+def prepare_directories(case, run, scratch):
+    """Makes the run's directories in scratch; the --dir options that grant them."""
+    options = []
+    for name, fixture in run.get("dirs", {}).items():
+        target = os.path.join(scratch, name)
+        if fixture is None:
+            os.mkdir(target)
+        else:
+            shutil.copytree(os.path.join(ROOT, case["name"], fixture), target, symlinks=True)
+        options.append(f"--dir={name}={target}")
+    for link, destination in run.get("links", {}).items():
+        os.symlink(destination, os.path.join(scratch, link))
+    return options
+
+
+def written(run, scratch):
+    """What the run left at each path its "written" names."""
+    found = {}
+    for path in run.get("written", {}):
+        full = os.path.join(scratch, path)
+        if os.path.isdir(full) and not os.path.islink(full):
+            found[path] = None
+        elif os.path.isfile(full) and not os.path.islink(full):
+            with open(full, "rb") as handle:
+                found[path] = handle.read().decode("utf-8", "backslashreplace")
+        else:
+            found[path] = False
+    return found
+
+
+def command(bone, case, run, mode, module=None, directories=()):
     path = program_path(case, run)
     argv = [bone, run.get("command", "run")]
     if module is not None:
@@ -128,6 +170,7 @@ def command(bone, case, run, mode, module=None):
     if "max_steps" in run:
         argv.append(f"--max-steps={run['max_steps']}")
     argv += [f"--config={key}={value}" for key, value in run.get("config", {}).items()]
+    argv += directories
     argv.append(path)
     if "args" in run:
         argv += ["--", *run["args"]]
@@ -135,17 +178,22 @@ def command(bone, case, run, mode, module=None):
 
 
 def execute(bone, case, run, mode=None, module=None):
-    try:
-        done = subprocess.run(command(bone, case, run, mode, module), cwd=ROOT,
-                              stdin=subprocess.DEVNULL, capture_output=True,
-                              timeout=TIMEOUT_SECONDS)
-    except subprocess.TimeoutExpired:
-        return {"status": "timeout", "stdout": "", "stderr": ""}
-    return {
-        "status": done.returncode,
-        "stdout": done.stdout.decode("utf-8", "backslashreplace"),
-        "stderr": done.stderr.decode("utf-8", "backslashreplace"),
-    }
+    with tempfile.TemporaryDirectory(prefix="bone-run-") as scratch:
+        directories = prepare_directories(case, run, scratch)
+        try:
+            done = subprocess.run(command(bone, case, run, mode, module, directories),
+                                  cwd=ROOT, stdin=subprocess.DEVNULL, capture_output=True,
+                                  timeout=TIMEOUT_SECONDS)
+        except subprocess.TimeoutExpired:
+            return {"status": "timeout", "stdout": "", "stderr": ""}
+        outcome = {
+            "status": done.returncode,
+            "stdout": done.stdout.decode("utf-8", "backslashreplace"),
+            "stderr": done.stderr.decode("utf-8", "backslashreplace"),
+        }
+        if "written" in run:
+            outcome["written"] = written(run, scratch)
+        return outcome
 
 
 def stream_file(case, run, stream):
@@ -154,6 +202,8 @@ def stream_file(case, run, stream):
 
 def expected(case, run):
     result = {"status": run.get("status")}
+    if "written" in run:
+        result["written"] = run["written"]
     for stream in ("stdout", "stderr"):
         path = stream_file(case, run, stream)
         if stream in run:
@@ -169,6 +219,8 @@ def expected(case, run):
 def record(case, run, actual):
     """Stores an interpreter outcome as the run's expectation."""
     run["status"] = actual["status"]
+    if "written" in actual:
+        run["written"] = actual["written"]
     for stream in ("stdout", "stderr"):
         text = actual[stream]
         path = stream_file(case, run, stream)
@@ -202,10 +254,10 @@ def save(case):
 
 def describe(label, want, got):
     lines = [f"  {label}:"]
-    for key in ("status", "stdout", "stderr"):
-        if want[key] != got[key]:
-            lines.append(f"    {key}: expected {want[key]!r}")
-            lines.append(f"    {key}:      got {got[key]!r}")
+    for key in ("status", "stdout", "stderr", "written"):
+        if want.get(key) != got.get(key):
+            lines.append(f"    {key}: expected {want.get(key)!r}")
+            lines.append(f"    {key}:      got {got.get(key)!r}")
     return "\n".join(lines)
 
 

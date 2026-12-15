@@ -576,7 +576,7 @@ test "text operations" {
 
 `length(text)` counts characters and takes time in proportion to the bytes. A program that walks a text by position uses `byte_length` and byte offsets, which are constant time to compare and to step over ASCII.
 
-*Preconditions of the prelude.* A violated `requires` of a prelude function stops the program with `BONE-RUNTIME-REQUIRE-VIOLATION` located at the call that entered the prelude, not at the clause, since the clause is not in the program's source. No prelude function written in Bone violates another prelude function's precondition, so a violation is always the program's. Decided by the owner on 2026-12-14.
+*Preconditions of the prelude.* A violated `requires` of a prelude function, or of an operation of a prelude capability or of an implementation of one, stops the program with `BONE-RUNTIME-REQUIRE-VIOLATION` located at the call that entered the prelude, not at the clause, since the clause is not in the program's source. No prelude function written in Bone violates another prelude function's precondition, so a violation is always the program's. Decided by the owner on 2026-12-14.
 
 There is no `Char` type: a character is a `Text`, and a code point an `Int64`. There is no `for` over a text; iterate `code_points(text)`, or the offsets from `0` with `next_boundary`. Graphemes and interpolation are listed under Later (Chapter 12).
 
@@ -1691,9 +1691,11 @@ function sign(value: Int64) -> Int64 effects { pure } {
 }
 ```)
 
-== Known gaps
+== Failure raised by the host <host-failure>
 
-- The host cannot raise an error. The operations `bone run` provides declare no `fails<E>`, and an embedding host recognizes an operation it provides by its having exactly its one own effect. An interface's operation may declare `fails<E>`; the implementations written in Bone raise those errors.
+A host operation may declare `fails<E>`. When the host raises an error, the call ends as if the operation's body had executed `fail e` at the call: `ensures` is not checked, the pattern lines of the `fails` block of the operation's interface, if it has one, are checked against the error, and the error propagates to the caller's `try` like any other. A failure that reaches the host is `BONE-RUNTIME-UNHANDLED-FAILURE` at the operation call (@unhandled). An error that is not of one of the operation's declared error types stops the run with `BONE-RUNTIME-TYPE-INVARIANT`. Decided by the owner on 2026-12-14.
+
+An embedding host may provide an operation that is a bodyless member of a capability, is not generic, takes no `inout` parameter and has only effects on `Self` and `fails<E>` in its row, possibly none. Its parameters, result and error types are data the host can build: `Int64`, `Bool`, `Text`, `Bytes`, `()`, and tuples, lists, records and enums of those. Its result may also be a capability that derives from `Self`, which the host mints. A host that provides an operation for a root provides every operation of the root's capability that performs an effect the entry point declares on that root.
 
 == Not in this version
 
@@ -1703,7 +1705,7 @@ A block that recovers from several calls at once; deriving the effect row from t
   ([`fails<E>`, `fail`, `try`, `recover`, `fails` guards and error patterns, unhandled-failure reporting], [Implemented]),
   ([Whole-error bindings and the success arm in `recover`], [Implemented]),
   ([Inferred errors for private functions], [Implemented]),
-  ([`fails<E>` raised by the host], [Not supported (known gap)]),
+  ([`fails<E>` raised by the host], [Implemented]),
   ([Refined types that fail with an error when constructed with `try`], [Implemented]),
   ([Prelude `Option<T>` enum], [Implemented]),
   ([`panic`, `require … else`, runtime errors as defects], [Implemented]),
@@ -2061,7 +2063,7 @@ Identities are what the contract tools match declarations by (Chapter 11). Priva
 
 == The prelude and the standard library <prelude>
 
-There is one prelude, a Bone source file (module `bone.prelude`, `src/prelude.bone` in the compiler) compiled with every package. Its public declarations are visible in every module without `use`, after the module's own declarations and its imports, so a module that declares its own `Option`, `List` or `length` uses that one. The module name `bone.prelude` is reserved (`BONE-RESOLVE-013`). The prelude declares `Option` (@option), the host capabilities `Console`, `ErrorConsole` and `Configuration` (@host), the text functions (@text), `List` (@lists) and `Map` (@maps).
+There is one prelude, a Bone source file (module `bone.prelude`, `src/prelude.bone` in the compiler) compiled with every package. Its public declarations are visible in every module without `use`, after the module's own declarations and its imports, so a module that declares its own `Option`, `List` or `length` uses that one. The module name `bone.prelude` is reserved (`BONE-RESOLVE-013`). The prelude declares `Option` (@option), the host capabilities `Console`, `ErrorConsole` and `Configuration` (@host), the directory capabilities `ReadDirectory` and `Directory` with the types of their operations `FileError`, `EntryKind` and `Entry` and `valid_path` (@host-files), the text functions (@text), `List` (@lists) and `Map` (@maps).
 
 *Intrinsics.* What cannot be written in Bone is declared in the prelude as an ordinary declaration marked `@intrinsic("name")`, which the compiler implements once in the interpreter and once in WebAssembly. An intrinsic type, such as `List<T>`, is declared without a body; an intrinsic function has a signature, an effect row and contracts but no body. Its contracts are checked like any other function's, and a call to it counts toward the call depth. `@intrinsic` applies only to a function or a type (`BONE-PARSE-028`) and only in the prelude (`BONE-RESOLVE-014`). Everything else in the prelude is ordinary Bone: `get` on a list and `keys` are written in Bone on top of the intrinsics. The operators and syntax of the data layer --- `+`, `+=` and ordering on texts and bytes, `+` on lists, literals, indexing, `for` and quantifiers --- are compiled directly, not as calls.
 
@@ -2093,6 +2095,115 @@ public capability ErrorConsole {
 public capability Configuration {
     /// The value given for key, or none.
     function read(key: Text) -> Option<Text> effects { configuration.read<Self> }
+}
+
+/// Why a file operation failed. path is the path the operation was given.
+public enum FileError {
+    not_found(path: Text),
+    already_exists(path: Text),
+    not_a_file(path: Text),
+    not_a_directory(path: Text),
+    symbolic_link(path: Text),
+    denied(path: Text),
+    too_large(path: Text),
+    other(path: Text, reason: Text),
+}
+
+/// What a name in a directory is.
+public enum EntryKind { file, directory, link, other }
+
+/// One name in a directory and what it is.
+public record Entry {
+    name: Text,
+    kind: EntryKind,
+}
+
+/// A directory the host grants for reading, given with `--dir=NAME=PATH`.
+public capability ReadDirectory {
+    /// The contents of the regular file at path, unchanged and not validated.
+    function read_text(path: Text) -> Text
+    effects { filesystem.read<Self>, fails<FileError> }
+    requires { valid_path(path) }
+
+    /// The contents of the regular file at path.
+    function read_bytes(path: Text) -> Bytes
+    effects { filesystem.read<Self>, fails<FileError> }
+    requires { valid_path(path) }
+
+    /// The entries of the directory at path, ordered by name, bytewise.
+    function entries(path: Text) -> List<Entry>
+    effects { filesystem.read<Self>, fails<FileError> }
+    requires { valid_path(path) }
+
+    /// What path names, without following a final symbolic link, or none.
+    function kind(path: Text) -> Option<EntryKind>
+    effects { filesystem.read<Self>, fails<FileError> }
+    requires { valid_path(path) }
+
+    /// Whether path names anything.
+    function exists(path: Text) -> Bool
+    effects { filesystem.read<Self>, fails<FileError> }
+    requires { valid_path(path) }
+
+    /// The directory at path, with the same access.
+    function subdirectory(path: Text) -> capability ReadDirectory
+    authority { result derives_from Self }
+    effects { filesystem.read<Self>, fails<FileError> }
+    requires { valid_path(path) }
+}
+
+/// A directory the host grants for reading and writing.
+public capability Directory {
+    /// The contents of the regular file at path, unchanged and not validated.
+    function read_text(path: Text) -> Text
+    effects { filesystem.read<Self>, fails<FileError> }
+    requires { valid_path(path) }
+
+    /// The contents of the regular file at path.
+    function read_bytes(path: Text) -> Bytes
+    effects { filesystem.read<Self>, fails<FileError> }
+    requires { valid_path(path) }
+
+    /// The entries of the directory at path, ordered by name, bytewise.
+    function entries(path: Text) -> List<Entry>
+    effects { filesystem.read<Self>, fails<FileError> }
+    requires { valid_path(path) }
+
+    /// What path names, without following a final symbolic link, or none.
+    function kind(path: Text) -> Option<EntryKind>
+    effects { filesystem.read<Self>, fails<FileError> }
+    requires { valid_path(path) }
+
+    /// Whether path names anything.
+    function exists(path: Text) -> Bool
+    effects { filesystem.read<Self>, fails<FileError> }
+    requires { valid_path(path) }
+
+    /// The directory at path, with the same access.
+    function subdirectory(path: Text) -> capability Directory
+    authority { result derives_from Self }
+    effects { filesystem.read<Self>, fails<FileError> }
+    requires { valid_path(path) }
+
+    /// The same directory, for reading only.
+    function read_only() -> capability ReadDirectory
+    authority { result derives_from Self }
+    effects { pure }
+
+    /// Creates the file at path or replaces its contents.
+    function write_text(path: Text, contents: Text) -> ()
+    effects { filesystem.write<Self>, fails<FileError> }
+    requires { valid_path(path) && path != "" }
+
+    /// Creates the file at path or replaces its contents.
+    function write_bytes(path: Text, contents: Bytes) -> ()
+    effects { filesystem.write<Self>, fails<FileError> }
+    requires { valid_path(path) && path != "" }
+
+    /// Creates one directory; its parent must exist.
+    function create_directory(path: Text) -> ()
+    effects { filesystem.write<Self>, fails<FileError> }
+    requires { valid_path(path) && path != "" }
 }
 
 /// The number of characters in text.
@@ -2428,6 +2539,32 @@ effects { pure }
     return find_from(bytes, needle, 0)
 }
 
+/// Whether path is a path relative to a directory capability: "" for the
+/// directory itself, or components joined by single `/` bytes, each 1 to 255
+/// bytes, not `.` or `..`, with no `/`, `\` or NUL byte; at most 4096 bytes.
+public function valid_path(path: Text) -> Bool
+effects { pure }
+{
+    let bytes = to_bytes(path)
+    let count = length(bytes)
+    if count > 4096 { return false }
+    if count == 0 { return true }
+    var start = 0
+    for index in 0 .. count + 1 {
+        if index == count || bytes[index] == 0x2F {
+            let size = index - start
+            if size == 0 || size > 255 { return false }
+            if bytes[start] == 0x2E && (size == 1 || (size == 2 && bytes[start + 1] == 0x2E)) {
+                return false
+            }
+            start = index + 1
+        } else if bytes[index] == 0x5C || bytes[index] == 0x00 {
+            return false
+        }
+    }
+    return true
+}
+
 /// The scalar value the character at offset encodes, or 65533 (U+FFFD) when
 /// its bytes are not the shortest UTF-8 encoding of a scalar value.
 public function code_point_at(text: Text, offset: Int64) -> Int64
@@ -2588,7 +2725,9 @@ effects { console.write<console> } {
 
 == Host profile <host>
 
-`bone run` supplies these capabilities, and the program arguments as the entry point's data parameters (@entry). The standard prelude declares `Console`, `ErrorConsole` and `Configuration` with exactly these operations (@prelude), so a program uses them without declaring them. The host recognizes an entry point's capability parameter by its type: a parameter of the prelude's `Console`, `ErrorConsole` or `Configuration` gets that capability. A program that declares its own capability named `Console` hides the prelude's, as a module's own `Option` does; it is an ordinary capability of that program, which `bone run` does not supply, whatever its operations. An entry point that takes a capability parameter of any other type does not start (`BONE-RUN-003`): the program builds the capabilities it implements itself (@interfaces). The host checks every grant and reads every argument before any Bone code runs; the program then checks the refined values among the arguments (@entry).
+`bone run` supplies these capabilities, and the program arguments as the entry point's data parameters (@entry). The standard prelude declares `Console`, `ErrorConsole`, `Configuration`, `ReadDirectory` and `Directory` with exactly these operations (@prelude), so a program uses them without declaring them. The host recognizes an entry point's capability parameter by its type, which MUST be one of those five prelude capabilities. A program that declares its own capability with one of these names hides the prelude's, as a module's own `Option` does; it is an ordinary capability of that program, which `bone run` does not supply, whatever its operations. An entry point that takes a capability parameter of any other type does not start (`BONE-RUN-003`): the program builds the capabilities it implements itself (@interfaces). The host checks every grant and reads every argument before any Bone code runs; the program then checks the refined values among the arguments (@entry).
+
+*Roots.* A parameter of type `capability Directory` or `capability ReadDirectory` is a _root_. `--dir=NAME=PATH` grants the directory at `PATH` to the root parameter named `NAME`. Every root MUST be granted exactly once, and every `--dir` MUST name a root; the order of the options has no meaning. `PATH` is resolved once, before the program starts, following symbolic links, and MUST name a directory the host can open. From then on the root is that directory, even if it is renamed. The parameter's type decides the access: nothing can be written through a `ReadDirectory` root, whatever the file system would allow. A missing, unknown or repeated grant, a malformed `--dir`, and a `PATH` that is not an openable directory are usage errors: `bone run` exits with status 2 and the program does not start, as for bad arguments (`bone: no --dir for the parameter 'source: capability ReadDirectory'`, `bone: --dir=out names no Directory or ReadDirectory parameter of launch`, `bone: --dir=source is given more than once`, `bone: --dir=source=src: not a directory`). Roots are bound by name, so the command line reads like the signature. Decided by the owner on 2026-12-14.
 
 #spec-table(
   (1.5fr, 2fr),
@@ -2597,19 +2736,83 @@ effects { console.write<console> } {
     ([`Console.write(value: Text) -> ()` \ `effects { console.write<Self> }`], [Writes the bytes to standard output, with no added newline.]),
     ([`ErrorConsole.write(value: Text) -> ()` \ `effects { error_console.write<Self> }`], [Writes the bytes to standard error, with no added newline.]),
     ([`Configuration.read(key: Text) -> Option<Text>` \ `effects { configuration.read<Self> }`], [The value given with `--config=KEY=VALUE`, or `Option.none`. The process environment is never consulted.]),
+    ([`read_text`, `read_bytes`], [The contents of the regular file at `path`, unchanged and not validated.]),
+    ([`entries`], [One `Entry` for each name in the directory at `path` except `.` and `..`, ordered by name, bytewise.]),
+    ([`kind`, `exists`], [What `path` names, or `Option.none` and `false` when it names nothing.]),
+    ([`subdirectory`], [A capability for the directory at `path`, with the receiver's access.]),
+    ([`read_only`], [A `ReadDirectory` for the receiver's directory.]),
+    ([`write_text`, `write_bytes`], [Creates the regular file at `path`, or replaces its contents, with exactly these bytes.]),
+    ([`create_directory`], [Creates the directory at `path`.]),
   ),
 )
 
-There is no console input, file system, network, clock or randomness in the host profile. A program whose entry point needs other capabilities is hosted by embedding: through the compiler's C interface, or by a WebAssembly host that provides the imports.
+The last rows are the operations of `ReadDirectory` and `Directory` (@host-files); `Directory` has all of them, `ReadDirectory` those that only read. There is no console input, network, clock, randomness or environment in the host profile, and a file is reachable only through a root (@host-files). A program whose entry point needs other capabilities is hosted by embedding: through the compiler's C interface, or by a WebAssembly host that provides the imports.
 
 *Standard error.* `ErrorConsole` is a capability of its own, not an operation of `Console`, so a function handed standard output cannot write to standard error, and a Bone implementation of `Console` is unaffected. Decided by the owner on 2026-12-14. Standard error is shared with the driver: what a program writes with `ErrorConsole` comes before any runtime error the driver prints. With `--diagnostic-format=json` the program's writes go to neither stream: they are the base64 fields `console` and `error_console` of the `bone.run-result` object (@diagnostics).
 
 ```text
 bone run [--wasm [-O]] [--diagnostic-format=human|json] [--max-steps=N] [--max-depth=N]
-        [--config=KEY=VALUE ...] <file.bone|package|module.wasm> [-- arguments...]
+        [--config=KEY=VALUE ...] [--dir=NAME=PATH ...] <file.bone|package|module.wasm> [-- arguments...]
 ```
 
-Given a module that `bone build` wrote, `bone run` runs it as built, with the same arguments, limits, output, exit status and diagnostics as `bone run --wasm` on the program it was built from. Diagnostics name that program, whose source the module carries.
+Given a module that `bone build` wrote, `bone run` runs it as built, with the same arguments, directories, limits, output, exit status and diagnostics as `bone run --wasm` on the program it was built from. Diagnostics name that program, whose source the module carries.
+
+== Files and directories <host-files>
+
+*Paths.* The `path` of an operation is a `Text` relative to the capability's directory. `""` names the directory itself; any other path is one or more components joined by single `/` bytes. A component is 1 to 255 bytes, is not `.` or `..`, and contains no `/`, `\` or NUL byte; a path is at most 4096 bytes. `valid_path(path)` is exactly this rule. Every operation `requires` it, and the writing operations also require `path != ""`, so an absolute path, `..`, `a//b` or `a/` is a defect (`BONE-RUNTIME-REQUIRE-VIOLATION` at the call) and never reaches the host. A path that comes from outside the program can be tested with `valid_path` first.
+
+*Resolution.* The host resolves a path one component at a time from the capability's directory. Every component but the last MUST name a directory that is not a symbolic link; the last is looked up without following a symbolic link. A missing component fails with `not_found`, a component that is not a directory with `not_a_directory`, and a symbolic link on the path with `symbolic_link`, except that `kind`, `exists` and `entries` report a final symbolic link as `EntryKind.link`. No symbolic link below a root is ever followed, so no path reaches a file outside the root through one. Decided by the owner on 2026-12-14. Hard links are not detected, and on a case-insensitive file system two texts may name one file.
+
+*Errors.* Every error holds the `path` the operation was given, never a host path, so a message is the same on every machine.
+
+#spec-table(
+  (1fr, 2.6fr),
+  ([Error], [When]),
+  (
+    ([`not_found`], [A component does not exist; for a write or `create_directory`, a parent does not.]),
+    ([`already_exists`], [`create_directory` on a path that names anything.]),
+    ([`not_a_file`], [Reading or writing a path that names a directory, device, socket or FIFO. A file that is not regular is never opened.]),
+    ([`not_a_directory`], [`entries` or `subdirectory` on something other than a directory, or a component before the last that is not one.]),
+    ([`symbolic_link`], [A symbolic link on the path, other than the final one that `kind`, `exists` and `entries` report.]),
+    ([`denied`], [The operating system refused access.]),
+    ([`too_large`], [Reading a file longer than 64 MiB (67,108,864 bytes); the size is checked before reading.]),
+    ([`other`], [Any other failure of the operating system; `reason` is the host's description and is not stable across hosts.]),
+  ),
+)
+
+`kind` and `exists` report a missing name, or a missing directory on the way to it, as `Option.none` and `false`; they fail only when the path cannot be followed. A write is not atomic: a failed write may leave a partial file. Files are created with mode `0666` and directories with `0777`, less the process's umask.
+
+*Attenuation.* `read_only()` and `subdirectory(path)` return a new capability, minted by the host, whose authority derives from the receiver (@wrappers): an effect performed on it counts as an effect on the receiver's source, as a wrapper's does. The receiver is borrowed, so a program keeps its `Directory` and can give a library a `ReadDirectory` of one subdirectory. `subdirectory` fails unless `path` names a directory; operations through the new capability resolve their paths from that directory and cannot reach above it. Decided by the owner on 2026-12-14. A program may implement `ReadDirectory` or `Directory` in Bone (@interfaces), as a fixed tree in a test for example; its `subdirectory` can only fail, since a capability written in Bone cannot mint one that derives from `Self`.
+
+*Budgets.* Each host operation counts one host call. In the interpreter the texts and bytes it returns count against the text budget, and each `Entry` of `entries` counts one value and one step; in WebAssembly they count against the memory limit (@wasm).
+
+#listing([A tool with two roots. `bone run bundle.bone --dir=source=notes --dir=target=out` writes `out/bundle.txt` and exits with 0, or with 3 when it skipped a file it may not read. If `out/bundle.txt` is a directory, the run stops with `unhandled failure: FileError.not_a_file("bundle.txt")` at the call of `write_text`.], ```bone
+module bundle
+
+@entry
+public function bundle(source: capability ReadDirectory, target: capability Directory,
+    errors: capability ErrorConsole) -> Int64
+effects { filesystem.read<source>, filesystem.write<target>, error_console.write<errors>, fails<FileError> }
+{
+    let found = try source.entries("")
+    var bundled = ""
+    var skipped = 0
+    for entry in found {
+        if entry.kind == EntryKind.file {
+            bundled += try source.read_text(entry.name) recover {
+                denied(path) => {
+                    errors.write("skipped " + path + "\n")
+                    skipped += 1
+                    ""
+                }
+                error: FileError => { fail error }
+            }
+        }
+    }
+    try target.write_text("bundle.txt", bundled)
+    return if skipped == 0 { 0 } else { 3 }
+}
+```)
 
 == Runtime errors <runtime-errors>
 
@@ -2630,7 +2833,7 @@ The WebAssembly backend compiles the same typed representation the interpreter e
 - *Host.* A host-provided capability operation is an import in module `bone` named `Capability.operation`; only reachable operations are imported. `bone run --wasm` serves them with the same host profile and admission checks as the interpreter. The exported entry point takes the handles of its capability parameters and boxes each into a capability value; it gets each data parameter from the import `bone:argument`, which the host serves with the value in the module's representation; `bone run` reads it from the program arguments with the reader the interpreter uses. The module then checks the refined values among the arguments itself, in the order and with the failure the interpreter uses (@entry), so a host only places values.
 - *Differences.* The step limit is enforced with engine fuel, so a runaway program stops at a different point; the interpreter's value and text limits correspond to the memory limit. Equality and the rendering of an unhandled failure make one call per level of a value's nesting on a stack sized from the call-depth limit, so a value that a loop nests several hundred thousand levels deep can exhaust it, which is reported as an internal error. The interpreter's value and text budgets count what a run builds; the WebAssembly memory limit bounds what it holds at once.
 
-`bone build [-O] <package> -o out.wasm` writes a module; `bone run --wasm` and `bone test --wasm` compile in memory and execute, and `bone run out.wasm` runs a module that `bone build` wrote. Besides its code, such a module has a custom section named `bone` that describes its program: the entry point's parameters and their types, the source files' paths and line table for locating failures, and its stack frame size, but not the program's source. `bone run` runs a built module from that description alone, and `bone run --wasm` builds the same module in memory and runs it the same way. `bone build` refuses an entry point that takes a capability other than `Console`, `ErrorConsole` and `Configuration`. `-O` runs Binaryen's optimizer without changing behavior. The backend is present in builds configured with `BONE_ENABLE_WASM_BACKEND=ON`. The module interface is stable (version 1): the entry export under its Bone name, its memory and allocator, the failure globals and the numbered failure codes, the imports `bone:argument`, `Console.write`, `ErrorConsole.write` and `Configuration.read`, and the description's format are specified in `docs/wasm-backend.md` (Module interface). A host needs no WASI. `host/bone.mjs`, one dependency-free ES module, is such a host for Node.js and browsers: it reads the description, converts JavaScript values to the entry point's parameter types, serves `Console`, `ErrorConsole` and `Configuration`, throws a failure with the code, message and source location `bone run` reports, and with `main` returns the exit status `bone run` would use (@entry).
+`bone build [-O] <package> -o out.wasm` writes a module; `bone run --wasm` and `bone test --wasm` compile in memory and execute, and `bone run out.wasm` runs a module that `bone build` wrote. Besides its code, such a module has a custom section named `bone` that describes its program: the entry point's parameters and their types, the source files' paths and line table for locating failures, and its stack frame size, but not the program's source. `bone run` runs a built module from that description alone, and `bone run --wasm` builds the same module in memory and runs it the same way. `bone build` refuses an entry point that takes a capability other than `Console`, `ErrorConsole`, `Configuration`, `ReadDirectory` and `Directory`; a module's roots are granted when it runs, with `--dir` as for a program. `-O` runs Binaryen's optimizer without changing behavior. The backend is present in builds configured with `BONE_ENABLE_WASM_BACKEND=ON`. The module interface is stable (version 2, which extends version 1; a host of version 2 runs both): the entry export under its Bone name, its memory and allocator, the failure globals and the numbered failure codes, the imports `bone:argument`, `Console.write`, `ErrorConsole.write`, `Configuration.read` and one `ReadDirectory.<operation>` or `Directory.<operation>` per operation the program can reach, and the description's format are specified in `docs/wasm-backend.md` (Module interface). An import of an operation that can fail returns an object `[tag][value]`: tag 0 with the result, or tag k with an error of the k-th error type of its row, which the module makes the call's failure exactly as a `fail` at the call would (@host-failure). A host needs no WASI. `host/bone.mjs`, one dependency-free ES module, is such a host for Node.js and browsers: it reads the description, converts JavaScript values to the entry point's parameter types, serves `Console`, `ErrorConsole`, `Configuration` and directories (as Node paths, or as `Map`s from paths to bytes for browsers and tests), throws a failure with the code, message and source location `bone run` reports, and with `main` returns the exit status `bone run` would use (@entry).
 
 == Representation and in-place update <runtime-representation>
 
@@ -2668,6 +2871,7 @@ A value never refers to itself, directly or through other values. A value is bui
   ([Reference interpreter, limits], [Implemented]),
   ([`@entry`, capability and typed data parameters bound to program arguments, exit status], [Implemented]),
   ([Host profile: `Console`, `ErrorConsole` and `Configuration`, declared in the prelude], [Implemented]),
+  ([Directories: `ReadDirectory`, `Directory` and `--dir`, in both back ends and `host/bone.mjs`], [Implemented]),
   ([WebAssembly backend, `bone build`, `--wasm`, `-O`], [Implemented (optional build)]),
   ([Budgets for texts, lists, maps, `for` and quantifiers], [Implemented]),
   ([In-place update of lists, maps and texts in both back ends], [Implemented]),
@@ -2954,12 +3158,12 @@ These are neither designed nor planned for now. Each line says what the item is 
     ([Static proof], [Proving contracts for all executions instead of checking them in each. Waits on the contract surface settling; no prover is planned.]),
     ([Structured concurrency], [Concurrent child tasks with a bounded lifetime, and suspension as an effect. Waits on a WebAssembly host that needs asynchrony.]),
     ([Dependency-qualified identities], [Declaration identities that span forks and vendored copies. A dependency's identities are qualified by its directory relative to the root (@identity); waits on a package registry.]),
-    ([Versioned data schemas], [Records with wire-format versions and migrations. Waits on a host boundary that persists or transmits data.]),
+    ([Versioned data schemas], [Records with wire-format versions and migrations. Files are a host boundary that persists data (@host-files); waits on programs whose stored data outlives a change of its types.]),
     ([Package registry], [Publishing, signing and fetching packages. Path dependencies exist (@packages); waits on packages shared beyond one repository.]),
     ([Reproducible builds], [Bit-identical outputs from identical inputs, stated as a guarantee. Waits on a release process that needs it.]),
-    ([WebAssembly Component Model], [Interfaces and worlds as the host boundary. The module interface is stable (version 1, @wasm); waits on a host that needs the Component Model.]),
+    ([WebAssembly Component Model], [Interfaces and worlds as the host boundary. The module interface is stable (version 2, @wasm); waits on a host that needs the Component Model.]),
     ([Incremental compilation], [Recompiling only what changed. Waits on compile times that need it.]),
-    ([Validated deserialization], [Reading external data into typed values. Refined types that fail with an error exist (@refined); waits on a host boundary that delivers structured data.]),
+    ([Validated deserialization], [Reading external data into typed values. Refined types that fail with an error exist (@refined), and files deliver texts and bytes (@host-files); waits on a design for parsing them into typed values.]),
     ([Diagnostic repairs], [Machine-applicable repair candidates in diagnostics. Waits on stable diagnostic subjects.]),
     ([Approval policies], [Checks that flag new capabilities or weakened contracts in a change. Waits on use of `bone diff` in review.]),
     ([`bone new`, `bone explain`], [Project scaffolding; explanations of diagnostic codes. Waits on use of `bone.package` manifests; on a stable code catalog.]),
@@ -3192,6 +3396,10 @@ This document is version 0.1 of the specification of Bone. Earlier documents wer
 - A JavaScript host for built modules, `host/bone.mjs` (@wasm).
 - `main` in `host/bone.mjs`, which returns the exit status `bone run` would use, so all four hosts agree on it (@entry).
 - Standard error: the prelude capability `ErrorConsole`, served by `bone run`, built modules (the import `ErrorConsole.write`, added to module interface version 1) and `host/bone.mjs`, and the field `error_console` of the JSON run result, which is now version 2 (@host, @wasm).
+- Failure raised by the host: a host operation may fail with an error of its row, and may return a capability it mints that derives from its receiver (@host-failure).
+- Directories: the prelude capabilities `ReadDirectory` and `Directory`, granted by name with `bone run --dir=NAME=PATH`, with paths that cannot leave the directory and symbolic links never followed; `subdirectory` and `read_only` attenuate one with a capability the host mints (@host, @host-files).
+- Module interface version 2: an import of an operation that can fail returns an outcome object, a capability the host mints is a handle the module boxes, and the imports of the directory operations; version 1 modules still run (@wasm).
+- A violated `requires` of an operation of a prelude capability is reported at the program's call (@text).
 - `bone contracts --evidence`: whether each function's contract held when it was run (@evidence-status).
 - `bone contracts --stats` names contracts that say nothing and public functions with no postcondition (@empty-contracts).
 - `bone contracts <package> <target>…` shows the named declarations and the contracts they depend on; `--calls` adds those their bodies call (@contracts-selection).

@@ -1,0 +1,4 @@
+PASS "accepted paths" (files_valid_path_table/main.bone)
+PASS "rejected forms" (files_valid_path_table/main.bone)
+PASS "at most 4096 bytes" (files_valid_path_table/main.bone)
+3 tests, 3 passed, 0 failed

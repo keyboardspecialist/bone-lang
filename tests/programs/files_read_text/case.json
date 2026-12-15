@@ -1,0 +1,40 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "reads",
+      "dirs": {"source": "tree"},
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "json",
+      "dirs": {"source": "tree"},
+      "json": true,
+      "status": 0,
+      "stdout": "{\"schema\":\"bone.run-result\",\"version\":2,\"outcome\":\"returned\",\"console\":{\"encoding\":\"base64\",\"data\":\"Zmlyc3QgbGluZQpzZWNvbmQgbGluZQptaXNzaW5nIGFic2VudC50eHQK\"},\"error_console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":0,\"diagnostic\":null}\n",
+      "stderr": ""
+    },
+    {
+      "name": "no_dir",
+      "args": [],
+      "status": 2,
+      "stdout": "",
+      "stderr": "bone: no --dir for the parameter 'source: capability ReadDirectory'\n"
+    },
+    {
+      "name": "no_dir_json",
+      "json": true,
+      "status": 2,
+      "stdout": "{\"schema\":\"bone.cli-error/1\",\"kind\":\"usage\",\"message\":\"no --dir for the parameter 'source: capability ReadDirectory'\",\"path\":\"files_read_text/main.bone\"}\n",
+      "stderr": ""
+    },
+    {
+      "name": "unknown_dir",
+      "dirs": {"source": "tree", "target": null},
+      "status": 2,
+      "stdout": "",
+      "stderr": "bone: --dir=target names no Directory or ReadDirectory parameter of launch\n"
+    }
+  ]
+}
