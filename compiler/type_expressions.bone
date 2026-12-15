@@ -575,9 +575,14 @@ decreases { deepest() - d }
         }
         tested(_, value, pattern, word, _, then) => {
             let scrutinee = plain_type(inout c, d + 1, value)
-            let _ = pattern_type(inout c, pattern, scrutinee, 0)
+            // The arms of the match: the pattern, then `_`, written at `is`.
+            let valid = pattern_type(inout c, pattern, scrutinee, 0)
+            var overflow_reported = false
+            if valid { overflow_reported = test_arm(inout c, span, [], pattern, scrutinee, false) }
             c.expected = expected
             let first = shaped_type(inout c, d + 1, then, dropped, false)
+            let rows = if valid { [Option.some(pattern)] } else { [] }
+            let _ = test_arm(inout c, span, rows, Pattern.wildcard(word), scrutinee, overflow_reported)
             let unmatched = Expr.boolean(word, false)
             let second = if dropped {
                 statement_type(inout c, d + 1, unmatched)
@@ -604,6 +609,24 @@ decreases { deepest() - d }
     }
     if !top { c.expressions[key] = (c.pass, ty) }
     return ty
+}
+
+/// Checks that an arm of the match an `is` test stands for adds to the
+/// rows before it; whether the analysis gave up and that is reported. Only
+/// the `_` arm can be unreachable, and the two arms are exhaustive.
+function test_arm(c: inout Checker, span: Span, rows: List<Option<Pattern>>, pattern: Pattern, scrutinee: Ty,
+    overflow_reported: Bool) -> Bool
+effects { pure }
+{
+    let (useful, overflow) = arm_useful(inout c, rows, Option.some(pattern), scrutinee)
+    if overflow && !overflow_reported {
+        report_overflow(inout c, pattern_span(pattern).start)
+        return true
+    }
+    if !overflow && !useful {
+        report(inout c, span.start, "BONE-MATCH-001", "'is' test always holds: its pattern matches every value")
+    }
+    return overflow_reported
 }
 
 // What decides the order operands and branches are checked in.
@@ -1144,7 +1167,10 @@ decreases { deepest() - d }
             "an entry of a map is named by a pair of patterns, '(key, value)'; either may be '_'")
         element = Ty.error
     }
-    let _ = pattern_coverage(inout c, pattern, element)
+    if pattern_coverage(inout c, pattern, element) == Coverage.partial {
+        report(inout c, pattern_span(pattern).start, "BONE-MATCH-004",
+            what + " visits every element, so its pattern must match every one; test the element in the body instead")
+    }
     let framed = looping && c.loop_overflow == 0 && length(c.loops) < 256
     var outer = (false, false)
     if framed {

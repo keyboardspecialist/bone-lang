@@ -301,7 +301,7 @@ function normalized(source: Source, span: Span) -> Text effects { pure } {
 
 /// The value of a text literal: its bytes, with escapes and the layout of a
 /// raw text read as the C lexer reads them.
-function literal_value(source: Source, span: Span) -> Text effects { pure } {
+public function text_value(source: Source, span: Span) -> Text effects { pure } {
     let bytes = source.bytes
     var value: Bytes = []
     if bytes[span.start] == 'R' {
@@ -425,7 +425,7 @@ function collect(r: inout Resolver) -> () effects { pure } {
             r.trees += [declaration]
             index += 1
             if kind == DeclarationKind.test_ {
-                let value = literal_value(source, name_span)
+                let value = text_value(source, name_span)
                 if any(scope, label) in tests { scope == r.scopes[file] && label == value } {
                     report(inout r, file, name_span.start, "BONE-RESOLVE-001", "duplicate test label in module")
                 }

@@ -216,16 +216,24 @@ decreases { deepest() - d }
         some(name) => get(c.local_at, (c.source, name.start))
         none => Option.none
     }
-    let covers_all = match simple {
-        some(_) => true
-        none => match pattern {
-            some(written) => pattern_coverage(inout c, written, value)
-            none => true
+    // A destructuring `let` matches every value of its type, unless an
+    // `else` block leaves when the value does not match.
+    var coverage = Coverage.total
+    if simple is none {
+        if pattern is some(written) {
+            coverage = pattern_coverage(inout c, written, value)
+            if coverage == Coverage.partial && else_block is none {
+                report(inout c, pattern_span(written).start, "BONE-MATCH-004",
+                    "this pattern does not match every value of its type; add 'else { … }' that leaves, or use 'match'")
+            }
         }
     }
     if else_block is some(block) {
         let leaves = plain_type(inout c, d + 1, Expr.block(block))
-        if !covers_all && !(leaves is never | error) {
+        if coverage == Coverage.total {
+            report(inout c, block.span.start, "BONE-MATCH-001",
+                "this else block never runs: the pattern matches every value of its type")
+        } else if !(leaves is never | error) {
             report(inout c, block.span.start, "BONE-TYPE-002",
                 "the else block of a 'let' must leave: end it with 'return', 'fail', 'panic', 'break' or 'continue'")
         }
@@ -316,8 +324,21 @@ decreases { deepest() - d }
     var have_result = false
     var result = Ty.unknown
     var deferred: List<Arm> = []
+    // The patterns of the unguarded arms so far.
+    var rows: List<Option<Pattern>> = []
+    var overflow_reported = false
     for arm in arms {
-        let _ = pattern_type(inout c, arm.pattern, scrutinee, 0)
+        if pattern_type(inout c, arm.pattern, scrutinee, 0) {
+            let at = pattern_span(arm.pattern).start
+            let (useful, overflow) = arm_useful(inout c, rows, Option.some(arm.pattern), scrutinee)
+            if overflow && !overflow_reported {
+                report_overflow(inout c, at)
+                overflow_reported = true
+            } else if !overflow && !useful {
+                report(inout c, at, "BONE-MATCH-001", "match arm is structurally unreachable")
+            }
+            if arm.guard is none { rows += [Option.some(arm.pattern)] }
+        }
         if arm.guard is some(guard) { guard_type(inout c, d + 1, guard, "match guard must have exact type Bool") }
         if dropped {
             result = dropped_branch(result, statement_type(inout c, d + 1, arm.value), !have_result)
@@ -350,8 +371,17 @@ decreases { deepest() - d }
             result = Ty.error
         }
     }
+    let uninhabited = !inhabited(c, scrutinee)
+    if !uninhabited {
+        let (absent, overflow) = missing(c, rows, scrutinee)
+        if overflow && !overflow_reported {
+            report_overflow(inout c, c_start(expression))
+        } else if !overflow && absent {
+            report(inout c, c_start(expression), "BONE-MATCH-001", not_exhaustive(rows))
+        }
+    }
     if have_result { return result }
-    return if inhabited(c, scrutinee) { Ty.error } else { Ty.never }
+    return if uninhabited { Ty.never } else { Ty.error }
 }
 
 /// A guard: a pure condition of type Bool.
@@ -363,65 +393,6 @@ decreases { deepest() - d }
     let ty = expected_type(inout c, d + 1, guard, Ty.boolean)
     c.pure_context = enclosing
     if !(ty is boolean | error) { report(inout c, c_start(guard), "BONE-TYPE-003", message) }
-}
-
-/// Whether a type may have a value (`bone_type_maybe_finitely_inhabited`).
-function inhabited(c: Checker, ty: Ty) -> Bool effects { pure } {
-    var steps = 0
-    let result = inhabitation(c, ty, [], 0, inout steps)
-    return result != 1 && result != 2
-}
-
-/// 0 inhabited, 1 empty, 2 a cycle, 3 indeterminate.
-function inhabitation(c: Checker, ty: Ty, stack: List<Ty>, depth: Int64, steps: inout Int64) -> Int64 effects { pure }
-decreases { 2 * (64 - depth) }
-{
-    if depth >= 64 || steps >= 1024 { return 3 }
-    steps += 1
-    if ty == Ty.never { return 1 }
-    if ty is unknown | error | parameter(_, _) | self_type(_) { return 3 }
-    if any seen in stack { seen == ty } { return 2 }
-    let deeper = stack + [ty]
-    if ty is tuple(elements) {
-        var result = 0
-        for element in elements {
-            let child = inhabitation(c, element, deeper, depth + 1, inout steps)
-            if child == 1 { return child }
-            if child == 3 { result = 3 } else if child == 2 && result == 0 { result = 2 }
-        }
-        return result
-    }
-    let definition = nominal_declaration(ty)
-    if definition < 0 { return 0 }
-    if kind_of(c, definition) == DeclarationKind.record_ {
-        return fields_inhabitation(c, ty, definition, record_fields(c, definition), deeper, depth + 1, inout steps)
-    }
-    if kind_of(c, definition) != DeclarationKind.enum_ { return 0 }
-    var result = 1
-    for variant in variants_of(c, definition) {
-        let constructor = fields_inhabitation(c, ty, definition, payload_of(variant), deeper, depth + 1, inout steps)
-        if constructor == 0 { return 0 }
-        if constructor == 3 { result = 3 } else if constructor == 2 && result == 1 { result = 2 }
-    }
-    return result
-}
-
-function fields_inhabitation(c: Checker, owner: Ty, definition: Int64, fields: List<Field>, stack: List<Ty>,
-    depth: Int64, steps: inout Int64) -> Int64
-effects { pure }
-decreases { 2 * (64 - depth) + 1 }
-{
-    var result = 0
-    for field in fields {
-        let field_type = match get(c.written, written_key(c, definition, field.written)) {
-            some(ty) => member_template(owner, ty)
-            none => Ty.unknown
-        }
-        let child = inhabitation(c, field_type, stack, depth, inout steps)
-        if child == 1 { return child }
-        if child == 3 { result = 3 } else if child == 2 && result == 0 { result = 2 }
-    }
-    return result
 }
 
 // Patterns.
@@ -690,84 +661,6 @@ function poison(c: inout Checker, pattern: Pattern, depth: Int64) -> () effects 
     }
 }
 
-/// Types a pattern that names the parts of a value and tells whether it
-/// surely matches every value of the type. Stage 1 decides only what the
-/// structure of the pattern shows; the exhaustiveness analysis of stage 2
-/// decides the rest (`bone_type_pattern_coverage`).
-function pattern_coverage(c: inout Checker, pattern: Pattern, ty: Ty) -> Bool effects { pure } {
-    if ty is error | unknown | never {
-        poison(inout c, pattern, 0)
-        return ty == Ty.never
-    }
-    if !pattern_type(inout c, pattern, ty, 0) {
-        poison(inout c, pattern, 0)
-        return false
-    }
-    if !inhabited(c, ty) { return true }
-    return irrefutable(c, pattern, ty, 0)
-}
-
-/// Whether a pattern matches every value of the type by its structure
-/// alone.
-function irrefutable(c: Checker, pattern: Pattern, ty: Ty, depth: Int64) -> Bool effects { pure } {
-    if depth >= 64 { return false }
-    return match pattern {
-        wildcard(_) | binding(_) | typed(_, _, _) => true
-        tuple(_, elements) => match ty {
-            tuple(element_types) => {
-                if length(element_types) != length(elements) {
-                    false
-                } else {
-                    var all_match = true
-                    var index = 0
-                    for element in elements {
-                        all_match = all_match && irrefutable(c, element, element_types[index], depth + 1)
-                        index += 1
-                    }
-                    all_match
-                }
-            }
-            _ => false
-        }
-        record_pattern(_, _, fields) => {
-            let definition = nominal_declaration(ty)
-            if definition < 0 {
-                false
-            } else {
-                all field in fields {
-                    match field.pattern {
-                        some(inner) => {
-                            let found = field_named(c, definition, c.build.sources[c.source].text, field.name)
-                            found >= 0 && irrefutable(c, inner, field_template(c, ty, definition,
-                                record_fields(c, definition)[found]), depth + 1)
-                        }
-                        none => true
-                    }
-                }
-            }
-        }
-        alternatives(_, alternatives) => any alternative in alternatives { irrefutable(c, alternative, ty, depth + 1) }
-        _ => false
-    }
-}
-
-function field_named(c: Checker, definition: Int64, text: Text, name: Span) -> Int64 effects { pure } {
-    let wanted = slice(text, name.start, name.end)
-    var index = 0
-    for field in record_fields(c, definition) {
-        if declared_text(c, definition, field.name) == wanted { return index }
-        index += 1
-    }
-    return -1
-}
-
-function field_template(c: Checker, owner: Ty, definition: Int64, field: Field) -> Ty effects { pure } {
-    return match get(c.written, written_key(c, definition, field.written)) {
-        some(ty) => member_template(owner, ty)
-        none => Ty.unknown
-    }
-}
-
 // Error patterns, of `recover` arms and `fails` lines.
 
 function names_builtin(c: Checker, ty: Ty, name: Span) -> Bool effects { pure } {
@@ -995,6 +888,10 @@ decreases { deepest() - d }
     var have_result = false
     var result = Ty.unknown
     var deferred: List<Arm> = []
+    // Each arm's error type, or -1; its row of the analysis, none for an
+    // arm that tests the type alone; and whether it has a guard.
+    var arm_rows: List<(Int64, Option<Pattern>, Bool)> = []
+    var overflow_reported = false
     for arm in arms {
         var error_index = -1
         var result_arm = false
@@ -1006,19 +903,41 @@ decreases { deepest() - d }
             result_arm = takes
             rejected = rejected || (error_index < 0 && !result_arm)
         }
+        let arm_start = pattern_span(arm.pattern).start
         if result_arm {
-            if !result_taken {
-                if arm.guard is some(guard) {
-                    report(inout c, c_start(guard), "BONE-FAIL-012",
-                        "the arm for the call's result cannot have a guard: it takes every result")
-                    rejected = true
-                }
+            // One arm takes every result, so it has no guard and no second.
+            if result_taken {
+                report(inout c, arm_start, "BONE-MATCH-001", "recover arm is structurally unreachable")
+            } else if arm.guard is some(guard) {
+                report(inout c, c_start(guard), "BONE-FAIL-012",
+                    "the arm for the call's result cannot have a guard: it takes every result")
+                rejected = true
             }
             result_taken = true
         }
-        if error_index >= 0 { mentioned[error_index] = true }
+        var row: Option<Pattern> = Option.none
+        if error_index >= 0 {
+            // A bare name that names the error type tests the type alone.
+            if bare_name(arm.pattern) is none || error_fits(c, arm.pattern, known[error_index]) {
+                row = Option.some(arm.pattern)
+            }
+            // The arm is reachable when it adds to the earlier unguarded
+            // arms for the same error type.
+            var rows: List<Option<Pattern>> = []
+            for (earlier_index, earlier_row, guarded) in arm_rows {
+                if earlier_index == error_index && !guarded { rows += [earlier_row] }
+            }
+            let (useful, overflow) = arm_useful(inout c, rows, row, known[error_index])
+            if overflow && !overflow_reported {
+                report_overflow(inout c, arm_start)
+                overflow_reported = true
+            } else if !overflow && !useful {
+                report(inout c, arm_start, "BONE-MATCH-001", "recover arm is structurally unreachable")
+            }
+            mentioned[error_index] = true
+        }
+        arm_rows += [(error_index, row, arm.guard is some(_))]
         if arm.guard is some(guard) { guard_type(inout c, d + 1, guard, "recover guard must have exact type Bool") }
-        let arm_start = pattern_span(arm.pattern).start
         if dropped {
             result = dropped_branch(result, statement_type(inout c, d + 1, arm.value), !have_result)
             have_result = true
@@ -1060,6 +979,28 @@ decreases { deepest() - d }
                 "the arms of a recover block that takes the call's result must all produce the same type or leave the function")
             result = Ty.error
         }
+    }
+    // The arms are exhaustive for every error type they mention; after a
+    // rejected arm the rows are incomplete, so that is not judged.
+    var error_index = 0
+    for failure in known {
+        if rejected { break }
+        if mentioned[error_index] && inhabited(c, failure) {
+            var rows: List<Option<Pattern>> = []
+            for (index, row, guarded) in arm_rows {
+                if index == error_index && !guarded { rows += [row] }
+            }
+            let (absent, overflow) = missing(c, rows, failure)
+            if overflow && !overflow_reported {
+                report_overflow(inout c, try_start)
+                overflow_reported = true
+            } else if !overflow && absent {
+                report_named(inout c, try_start, "BONE-FAIL-005", "recover arms are not exhaustive for the error type ",
+                    failure, "")
+                rejected = true
+            }
+        }
+        error_index += 1
     }
     if rejected { failure_doubted(inout c) }
     var propagated: List<Ty> = []
