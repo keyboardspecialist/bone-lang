@@ -53,7 +53,7 @@ void bone_value_walk_free(BoneValueWalk *walk) {
     walk->capacity = 0;
 }
 
-/* The pointers a value is made of, to tell that none is reached twice. */
+/* The nodes of a value a walk has reached. */
 typedef struct {
     const void **slots;
     size_t count;
@@ -66,6 +66,16 @@ static size_t pointer_hash(const void *pointer, size_t capacity) {
     bits *= UINT64_C(0xff51afd7ed558ccd);
     bits ^= bits >> 33;
     return (size_t)bits & (capacity - 1);
+}
+
+static bool pointer_set_has(const PointerSet *set, const void *pointer) {
+    if (set->capacity == 0) return false;
+    size_t at = pointer_hash(pointer, set->capacity);
+    while (set->slots[at] != NULL) {
+        if (set->slots[at] == pointer) return true;
+        at = (at + 1) & (set->capacity - 1);
+    }
+    return false;
 }
 
 /* False when the pointer is there already or there is no room for it. */
@@ -96,18 +106,25 @@ static bool pointer_set_add(PointerSet *set, const void *pointer) {
     return true;
 }
 
-/* Whether one node is well formed and reached for the first time; what it
-   holds is pushed to be checked in turn. */
-static bool shape_node_valid(const BoneInterpreterValue *value, PointerSet *seen,
-    BoneValueWalk *walk) {
-    if (!pointer_set_add(seen, value)
-        || (int)value->kind < 0 || value->kind > BONE_INTERPRETER_VALUE_MAP) return false;
+/* A node of a value to check, or to leave once what it holds is checked. */
+typedef struct {
+    const BoneInterpreterValue *value;
+    bool leaving;
+} ShapeStep;
+
+static bool shape_push(BoneValueWalk *walk, const BoneInterpreterValue *value) {
+    ShapeStep step = {value, false};
+    return bone_value_walk_push(walk, &step);
+}
+
+/* Whether one node is well formed; what it holds is pushed to be checked in
+   turn. */
+static bool shape_node_valid(const BoneInterpreterValue *value, BoneValueWalk *walk) {
+    if ((int)value->kind < 0 || value->kind > BONE_INTERPRETER_VALUE_MAP) return false;
     const BoneInterpreterValue *child = NULL;
     switch (value->kind) {
         case BONE_INTERPRETER_VALUE_INVALID: return false;
-        case BONE_INTERPRETER_VALUE_TEXT:
-            return value->as.text.bytes != NULL
-                && pointer_set_add(seen, value->as.text.bytes);
+        case BONE_INTERPRETER_VALUE_TEXT: return value->as.text.bytes != NULL;
         case BONE_INTERPRETER_VALUE_TUPLE:
             if (value->as.aggregate.definition != BONE_IR_NONE
                 || value->as.aggregate.variant != BONE_IR_NONE
@@ -119,8 +136,7 @@ static bool shape_node_valid(const BoneInterpreterValue *value, PointerSet *seen
             if ((value->as.aggregate.field_count == 0)
                 != (value->as.aggregate.fields == NULL)) return false;
             for (size_t index = 0; index < value->as.aggregate.field_count; ++index) {
-                const BoneInterpreterValue *field = &value->as.aggregate.fields[index];
-                if (!bone_value_walk_push(walk, &field)) return false;
+                if (!shape_push(walk, &value->as.aggregate.fields[index])) return false;
             }
             return true;
         case BONE_INTERPRETER_VALUE_DISTINCT:
@@ -142,25 +158,36 @@ static bool shape_node_valid(const BoneInterpreterValue *value, PointerSet *seen
             return value->as.collection != NULL && value->as.collection->references != 0;
         default: return true;
     }
-    return child == NULL || bone_value_walk_push(walk, &child);
+    return child == NULL || shape_push(walk, child);
 }
 
 /*
  * Whether a value given from outside the program (an entry argument or a
- * host operation's result) is a tree: well-formed nodes, none reached twice,
- * so that no part is shared or contains itself. The program's own values
- * are trees by construction.
+ * host operation's result) is well formed and contains no part of itself.
+ * Its parts may be shared, as those of a value the interpreter built are.
  */
 static bool value_shape_valid(const BoneInterpreterValue *value) {
-    PointerSet seen = {0};
-    BoneValueWalk walk = {.size = sizeof(value)};
-    bool valid = value != NULL;
-    while (valid) {
-        valid = shape_node_valid(value, &seen, &walk);
-        if (!bone_value_walk_pop(&walk, &value)) break;
-    }
+    if (value == NULL) return false;
+    /* Nodes being checked, and nodes checked with all they hold. */
+    PointerSet open = {0};
+    PointerSet done = {0};
+    BoneValueWalk walk = {.size = sizeof(ShapeStep)};
+    ShapeStep step = {value, false};
+    bool valid = true;
+    do {
+        if (step.leaving) {
+            valid = pointer_set_add(&done, step.value);
+            continue;
+        }
+        if (pointer_set_has(&done, step.value)) continue;
+        /* A node still open is one that contains itself. */
+        ShapeStep leave = {step.value, true};
+        valid = pointer_set_add(&open, step.value) && bone_value_walk_push(&walk, &leave)
+            && shape_node_valid(step.value, &walk);
+    } while (valid && bone_value_walk_pop(&walk, &step));
     bone_value_walk_free(&walk);
-    free(seen.slots);
+    free(open.slots);
+    free(done.slots);
     return valid;
 }
 
@@ -168,7 +195,73 @@ void bone_interpreter_value_init(BoneInterpreterValue *value) {
     if (value != NULL) value_clear(value);
 }
 
-/* A value whose storage is still to be released, and a block to free after it. */
+/*
+ * The blocks values share (see BoneInterpreterText): a header that counts
+ * the values referring to the block, followed by its parts or bytes.
+ */
+typedef union {
+    size_t references;
+    max_align_t align;
+} BlockHeader;
+
+static BlockHeader *block_header(const void *payload) {
+    return (BlockHeader *)(uintptr_t)((const unsigned char *)payload - sizeof(BlockHeader));
+}
+
+/* A block of `bytes` bytes, referred to once; NULL when memory runs out. */
+static void *block_new(size_t bytes, bool zeroed) {
+    if (bytes > SIZE_MAX - sizeof(BlockHeader)) return NULL;
+    BlockHeader *header = zeroed ? calloc(1, sizeof(BlockHeader) + bytes)
+        : malloc(sizeof(BlockHeader) + bytes);
+    if (header == NULL) return NULL;
+    header->references = 1;
+    return header + 1;
+}
+
+static bool block_shared(const void *payload) {
+    return payload != NULL && block_header(payload)->references > 1;
+}
+
+/* One more value refers to the block; false when the count would overflow. */
+static bool block_retain(const void *payload) {
+    if (payload == NULL) return true;
+    BlockHeader *header = block_header(payload);
+    if (header->references == SIZE_MAX) return false;
+    ++header->references;
+    return true;
+}
+
+/* One value fewer refers to the block: true when it was the last, and the
+   block is to be freed with what it holds. */
+static bool block_drop(const void *payload) {
+    return payload != NULL && --block_header(payload)->references == 0;
+}
+
+BoneInterpreterValue *bone_interpreter_parts_new(size_t count) {
+    if (count == 0 || count > SIZE_MAX / sizeof(BoneInterpreterValue)) return NULL;
+    return block_new(count * sizeof(BoneInterpreterValue), true);
+}
+
+char *bone_interpreter_text_block(size_t bytes) {
+    return block_new(bytes, false);
+}
+
+char *bone_interpreter_text_block_resize(char *bytes, size_t capacity) {
+    if (capacity > SIZE_MAX - sizeof(BlockHeader)) return NULL;
+    BlockHeader *header = realloc(block_header(bytes), sizeof(BlockHeader) + capacity);
+    return header == NULL ? NULL : (char *)(header + 1);
+}
+
+bool bone_interpreter_text_shared(const BoneInterpreterText *text) {
+    return block_shared(text->bytes);
+}
+
+void bone_interpreter_text_drop(BoneInterpreterText *text) {
+    if (block_drop(text->bytes)) free(block_header(text->bytes));
+    text->bytes = NULL;
+}
+
+/* A value whose parts are still to be released, and a block to free after it. */
 typedef struct {
     BoneInterpreterValue *value;
     void *block;
@@ -183,47 +276,47 @@ static void free_later(BoneValueWalk *walk, BoneInterpreterValue *value, void *b
     free(block);
 }
 
-/* Frees an array of values once the walk has released each of them. */
+/* Frees an array of values once the walk has released each of them; the
+   allocation to free is `block`. */
 static void free_values_later(BoneValueWalk *walk, BoneInterpreterValue *values,
-    size_t count) {
+    size_t count, void *block) {
     if (values == NULL) return;
-    FreeItem block = {NULL, values};
-    if (!bone_value_walk_push(walk, &block)) {
+    FreeItem item = {NULL, block};
+    if (!bone_value_walk_push(walk, &item)) {
         for (size_t index = 0; index < count; ++index) {
             bone_interpreter_value_free(&values[index]);
         }
-        free(values);
+        free(block);
         return;
     }
     for (size_t index = 0; index < count; ++index) free_later(walk, &values[index], NULL);
+}
+
+/* Drops a reference to a block of parts, releasing them at the last. */
+static void parts_release(BoneValueWalk *walk, BoneInterpreterValue *parts, size_t count) {
+    if (block_drop(parts)) free_values_later(walk, parts, count, block_header(parts));
 }
 
 /* Releases what a value owns directly and defers the values inside it. */
 static void value_release(BoneInterpreterValue *value, BoneValueWalk *walk) {
     switch (value->kind) {
         case BONE_INTERPRETER_VALUE_TEXT:
-            free(value->as.text.bytes);
+            bone_interpreter_text_drop(&value->as.text);
             break;
         case BONE_INTERPRETER_VALUE_TUPLE:
         case BONE_INTERPRETER_VALUE_RECORD:
         case BONE_INTERPRETER_VALUE_ENUM:
-            free_values_later(walk, value->as.aggregate.fields,
-                value->as.aggregate.field_count);
+            parts_release(walk, value->as.aggregate.fields, value->as.aggregate.field_count);
             break;
         case BONE_INTERPRETER_VALUE_DISTINCT:
-            if (value->as.distinct.value != NULL) {
-                free_later(walk, value->as.distinct.value, value->as.distinct.value);
-            }
+            parts_release(walk, value->as.distinct.value, 1);
             break;
         case BONE_INTERPRETER_VALUE_CAPABILITY:
-            if (value->as.capability.source != NULL) {
-                free_later(walk, value->as.capability.source, value->as.capability.source);
-            }
+            parts_release(walk, value->as.capability.source, 1);
             break;
+        case BONE_INTERPRETER_VALUE_FUNCTION:
         case BONE_INTERPRETER_VALUE_BOUND_OPERATION:
-            if (value->as.callable.receiver != NULL) {
-                free_later(walk, value->as.callable.receiver, value->as.callable.receiver);
-            }
+            parts_release(walk, value->as.callable.receiver, 1);
             break;
         case BONE_INTERPRETER_VALUE_LIST:
         case BONE_INTERPRETER_VALUE_MAP: {
@@ -234,7 +327,7 @@ static void value_release(BoneInterpreterValue *value, BoneValueWalk *walk) {
             size_t count = value->kind == BONE_INTERPRETER_VALUE_MAP
                 ? 2 * collection->count : collection->count;
             free(collection);
-            free_values_later(walk, items, count);
+            free_values_later(walk, items, count, items);
             break;
         }
         default: break;
@@ -254,82 +347,136 @@ void bone_interpreter_value_free(BoneInterpreterValue *value) {
     bone_value_walk_free(&walk);
 }
 
-typedef struct {
-    BoneInterpreterValue *destination;
-    const BoneInterpreterValue *source;
-} ClonePair;
-
-/* Room for one value to be copied into, deferred until the walk reaches it. */
-static bool clone_into(BoneValueWalk *walk, BoneInterpreterValue **destination,
-    const BoneInterpreterValue *source) {
-    *destination = NULL;
-    if (source == NULL) return true;
-    *destination = calloc(1, sizeof(**destination));
-    ClonePair pair = {*destination, source};
-    return *destination != NULL && bone_value_walk_push(walk, &pair);
-}
-
-/* Copies one node; what it holds is pushed to be copied in turn. On failure
-   the destination is still a value that can be freed. */
-static bool clone_node(BoneValueWalk *walk, BoneInterpreterValue *destination,
-    const BoneInterpreterValue *source) {
-    bone_interpreter_value_init(destination);
-    switch (source->kind) {
-        case BONE_INTERPRETER_VALUE_TEXT:
-            return bone_interpreter_value_text(destination, source->as.text.bytes,
-                source->as.text.length);
+/* The block of parts a value holds, and how many; NULL when it holds none. */
+static BoneInterpreterValue *value_parts(const BoneInterpreterValue *value, size_t *count) {
+    *count = 1;
+    switch (value->kind) {
         case BONE_INTERPRETER_VALUE_TUPLE:
         case BONE_INTERPRETER_VALUE_RECORD:
-        case BONE_INTERPRETER_VALUE_ENUM: {
-            size_t count = source->as.aggregate.field_count;
-            BoneInterpreterValue *fields = count == 0 ? NULL : calloc(count, sizeof(*fields));
-            if (count != 0 && fields == NULL) return false;
-            destination->kind = source->kind;
-            destination->as.aggregate = source->as.aggregate;
-            destination->as.aggregate.fields = fields;
-            for (size_t index = 0; index < count; ++index) {
-                ClonePair pair = {&fields[index], &source->as.aggregate.fields[index]};
-                if (!bone_value_walk_push(walk, &pair)) return false;
-            }
-            return true;
-        }
-        case BONE_INTERPRETER_VALUE_DISTINCT:
-            destination->kind = source->kind;
-            destination->as.distinct.definition = source->as.distinct.definition;
-            return clone_into(walk, &destination->as.distinct.value,
-                source->as.distinct.value);
-        case BONE_INTERPRETER_VALUE_CAPABILITY:
-            destination->kind = source->kind;
-            destination->as.capability = source->as.capability;
-            return clone_into(walk, &destination->as.capability.source,
-                source->as.capability.source);
+        case BONE_INTERPRETER_VALUE_ENUM:
+            *count = value->as.aggregate.field_count;
+            return value->as.aggregate.fields;
+        case BONE_INTERPRETER_VALUE_DISTINCT: return value->as.distinct.value;
+        case BONE_INTERPRETER_VALUE_CAPABILITY: return value->as.capability.source;
         case BONE_INTERPRETER_VALUE_FUNCTION:
-        case BONE_INTERPRETER_VALUE_BOUND_OPERATION:
-            destination->kind = source->kind;
-            destination->as.callable.callable = source->as.callable.callable;
-            return clone_into(walk, &destination->as.callable.receiver,
-                source->as.callable.receiver);
-        case BONE_INTERPRETER_VALUE_LIST:
-        case BONE_INTERPRETER_VALUE_MAP:
-            /* A list or map is shared, not copied; see BoneInterpreterCollection. */
-            if (source->as.collection->references == SIZE_MAX) return false;
-            *destination = *source;
-            ++destination->as.collection->references;
-            return true;
+        case BONE_INTERPRETER_VALUE_BOUND_OPERATION: return value->as.callable.receiver;
         default:
-            *destination = *source;
-            return true;
+            *count = 0;
+            return NULL;
+    }
+}
+
+static void value_set_parts(BoneInterpreterValue *value, BoneInterpreterValue *parts) {
+    switch (value->kind) {
+        case BONE_INTERPRETER_VALUE_TUPLE:
+        case BONE_INTERPRETER_VALUE_RECORD:
+        case BONE_INTERPRETER_VALUE_ENUM: value->as.aggregate.fields = parts; break;
+        case BONE_INTERPRETER_VALUE_DISTINCT: value->as.distinct.value = parts; break;
+        case BONE_INTERPRETER_VALUE_CAPABILITY: value->as.capability.source = parts; break;
+        default: value->as.callable.receiver = parts; break;
     }
 }
 
 bool bone_interpreter_value_clone(BoneInterpreterValue *destination,
     const BoneInterpreterValue *source) {
     if (destination == NULL || source == NULL || destination == source) return false;
+    size_t count = 0;
+    bool shared = true;
+    if (source->kind == BONE_INTERPRETER_VALUE_TEXT) {
+        shared = block_retain(source->as.text.bytes);
+    } else if (source->kind == BONE_INTERPRETER_VALUE_LIST
+        || source->kind == BONE_INTERPRETER_VALUE_MAP) {
+        shared = source->as.collection->references != SIZE_MAX;
+        if (shared) ++source->as.collection->references;
+    } else {
+        shared = block_retain(value_parts(source, &count));
+    }
+    if (!shared) {
+        bone_interpreter_value_init(destination);
+        return false;
+    }
+    *destination = *source;
+    return true;
+}
+
+bool bone_interpreter_value_own(BoneInterpreterValue *value) {
+    if (value == NULL) return false;
+    if (value->kind == BONE_INTERPRETER_VALUE_TEXT) {
+        BoneInterpreterText *text = &value->as.text;
+        if (!block_shared(text->bytes)) return true;
+        char *bytes = bone_interpreter_text_block(text->length + 1);
+        if (bytes == NULL) return false;
+        memcpy(bytes, text->bytes, text->length + 1);
+        bone_interpreter_text_drop(text);
+        text->bytes = bytes;
+        text->capacity = 0;
+        return true;
+    }
+    size_t count = 0;
+    BoneInterpreterValue *parts = value_parts(value, &count);
+    if (!block_shared(parts)) return true;
+    BoneInterpreterValue *own = bone_interpreter_parts_new(count);
+    if (own == NULL) return false;
+    for (size_t index = 0; index < count; ++index) {
+        if (!bone_interpreter_value_clone(&own[index], &parts[index])) {
+            for (size_t made = 0; made < index; ++made) bone_interpreter_value_free(&own[made]);
+            free(block_header(own));
+            return false;
+        }
+    }
+    (void)block_drop(parts);
+    value_set_parts(value, own);
+    return true;
+}
+
+typedef struct {
+    BoneInterpreterValue *destination;
+    const BoneInterpreterValue *source;
+} ClonePair;
+
+/* Copies one node of a borrowed value into blocks of its own; what it holds
+   is pushed to be copied in turn. On failure the destination is still a
+   value that can be freed. */
+static bool import_node(BoneValueWalk *walk, BoneInterpreterValue *destination,
+    const BoneInterpreterValue *source) {
+    bone_interpreter_value_init(destination);
+    switch (source->kind) {
+        case BONE_INTERPRETER_VALUE_TEXT:
+            return bone_interpreter_value_text(destination, source->as.text.bytes,
+                source->as.text.length);
+        case BONE_INTERPRETER_VALUE_LIST:
+        case BONE_INTERPRETER_VALUE_MAP:
+            /* The storage of a list or map is shared as it is. */
+            return bone_interpreter_value_clone(destination, source);
+        default: break;
+    }
+    size_t count = 0;
+    const BoneInterpreterValue *parts = value_parts(source, &count);
+    *destination = *source;
+    if (parts == NULL) return true;
+    BoneInterpreterValue *own = bone_interpreter_parts_new(count);
+    value_set_parts(destination, own);
+    if (own == NULL) {
+        bone_interpreter_value_init(destination);
+        return false;
+    }
+    for (size_t index = 0; index < count; ++index) {
+        ClonePair pair = {&own[index], &parts[index]};
+        if (!bone_value_walk_push(walk, &pair)) return false;
+    }
+    return true;
+}
+
+/* A value of shared blocks equal to a borrowed one, which may be made of any
+   memory. Its parts are copied, and shared parts copied once for each place
+   that refers to them. */
+static bool value_import(BoneInterpreterValue *destination,
+    const BoneInterpreterValue *source) {
     BoneValueWalk walk = {.size = sizeof(ClonePair)};
     ClonePair pair = {destination, source};
     bool copied = true;
     do {
-        copied = clone_node(&walk, pair.destination, pair.source);
+        copied = import_node(&walk, pair.destination, pair.source);
     } while (copied && bone_value_walk_pop(&walk, &pair));
     if (!copied) {
         /* What was not reached yet is still zeroed, and frees as nothing. */
@@ -338,7 +485,6 @@ bool bone_interpreter_value_clone(BoneInterpreterValue *destination,
     bone_value_walk_free(&walk);
     return copied;
 }
-
 bool bone_interpreter_value_int64(BoneInterpreterValue *value, int64_t integer) {
     if (value == NULL) return false;
     bone_interpreter_value_init(value);
@@ -358,7 +504,7 @@ bool bone_interpreter_value_bool(BoneInterpreterValue *value, bool boolean) {
 bool bone_interpreter_value_text(BoneInterpreterValue *value,
     const char *bytes, size_t length) {
     if (value == NULL || (length != 0 && bytes == NULL) || length == SIZE_MAX) return false;
-    char *copy = malloc(length + 1);
+    char *copy = bone_interpreter_text_block(length + 1);
     if (copy == NULL) return false;
     if (length != 0) memcpy(copy, bytes, length);
     copy[length] = '\0';
@@ -385,7 +531,7 @@ bool bone_interpreter_value_option(BoneInterpreterValue *value, const BoneIr *ir
     value->as.aggregate.definition = option.definition;
     value->as.aggregate.variant = payload == NULL ? option.none : option.some;
     if (payload == NULL) return true;
-    value->as.aggregate.fields = calloc(1, sizeof(*value->as.aggregate.fields));
+    value->as.aggregate.fields = bone_interpreter_parts_new(1);
     if (value->as.aggregate.fields == NULL) {
         bone_interpreter_value_init(value);
         return false;
@@ -407,11 +553,9 @@ bool bone_interpreter_value_capability(BoneInterpreterValue *value,
     value->as.capability.definition = definition;
     value->as.capability.root = root;
     if (private_source == NULL) return true;
-    value->as.capability.source = malloc(sizeof(*value->as.capability.source));
+    value->as.capability.source = bone_interpreter_parts_new(1);
     if (value->as.capability.source == NULL
         || !bone_interpreter_value_clone(value->as.capability.source, private_source)) {
-        free(value->as.capability.source);
-        value->as.capability.source = NULL;
         bone_interpreter_value_free(value);
         return false;
     }
@@ -559,70 +703,74 @@ static bool new_value(Interpreter *interpreter, BoneSpan span) {
         span, "value node");
 }
 
-/* The nodes and text bytes of a value; false when they cannot be counted. */
-static bool value_metrics(const BoneInterpreterValue *value,
-    size_t *nodes, size_t *text_bytes) {
+/*
+ * Whether copying a borrowed value takes at most `nodes` value nodes and
+ * `text_bytes` bytes of text, counted as a tree: a part it refers to from two
+ * places is copied twice. Each is reduced by what the copy takes; the count
+ * stops at the first bound it would exceed, and `*text` tells which one.
+ */
+static bool value_fits(const BoneInterpreterValue *value, size_t *nodes,
+    size_t *text_bytes, bool *text) {
     BoneValueWalk walk = {.size = sizeof(value)};
-    bool counted = true;
+    bool fits = true;
+    *text = false;
     do {
-        if (*nodes == SIZE_MAX) {
-            counted = false;
+        if (*nodes == 0) {
+            fits = false;
             break;
         }
-        ++*nodes;
-        const BoneInterpreterValue *child = NULL;
-        switch (value->kind) {
-            case BONE_INTERPRETER_VALUE_TEXT:
-                counted = value->as.text.length <= SIZE_MAX - *text_bytes;
-                if (counted) *text_bytes += value->as.text.length;
+        --*nodes;
+        if (value->kind == BONE_INTERPRETER_VALUE_TEXT) {
+            if (value->as.text.length > *text_bytes) {
+                *text = true;
+                fits = false;
                 break;
-            case BONE_INTERPRETER_VALUE_TUPLE:
-            case BONE_INTERPRETER_VALUE_RECORD:
-            case BONE_INTERPRETER_VALUE_ENUM:
-                for (size_t index = 0; counted
-                    && index < value->as.aggregate.field_count; ++index) {
-                    const BoneInterpreterValue *field = &value->as.aggregate.fields[index];
-                    counted = bone_value_walk_push(&walk, &field);
-                }
-                break;
-            case BONE_INTERPRETER_VALUE_DISTINCT: child = value->as.distinct.value; break;
-            case BONE_INTERPRETER_VALUE_CAPABILITY: child = value->as.capability.source; break;
-            case BONE_INTERPRETER_VALUE_BOUND_OPERATION:
-                child = value->as.callable.receiver;
-                break;
-            default: break;
+            }
+            *text_bytes -= value->as.text.length;
+            continue;
         }
-        if (counted && child != NULL) counted = bone_value_walk_push(&walk, &child);
-    } while (counted && bone_value_walk_pop(&walk, &value));
+        size_t count = 0;
+        const BoneInterpreterValue *parts = value->kind == BONE_INTERPRETER_VALUE_LIST
+            || value->kind == BONE_INTERPRETER_VALUE_MAP ? NULL : value_parts(value, &count);
+        for (size_t index = 0; fits && parts != NULL && index < count; ++index) {
+            const BoneInterpreterValue *part = &parts[index];
+            fits = bone_value_walk_push(&walk, &part);
+        }
+    } while (fits && bone_value_walk_pop(&walk, &value));
     bone_value_walk_free(&walk);
-    return counted;
+    return fits;
 }
 
-static bool reserve_clone(Interpreter *interpreter, BoneSpan span,
-    const BoneInterpreterValue *value) {
-    size_t nodes = 0;
-    size_t bytes = 0;
-    if (!value_metrics(value, &nodes, &bytes)
-        || nodes > interpreter->request->limits.value_nodes
-            - interpreter->result->used.value_nodes) {
-        bone_interpreter_fail(interpreter, BONE_INTERPRETER_VALUE_LIMIT, span,
-            "value node limit exceeded");
+/* Copies a borrowed value for the program to hold, charging every node and
+   text byte the copy takes. */
+static bool import_runtime(Interpreter *interpreter, BoneSpan span,
+    BoneInterpreterValue *destination, const BoneInterpreterValue *source) {
+    size_t nodes = interpreter->request->limits.value_nodes
+        - interpreter->result->used.value_nodes;
+    size_t bytes = interpreter->request->limits.text_bytes
+        - interpreter->result->used.text_bytes;
+    bool text = false;
+    if (!value_fits(source, &nodes, &bytes, &text)) {
+        bone_interpreter_fail(interpreter,
+            text ? BONE_INTERPRETER_TEXT_LIMIT : BONE_INTERPRETER_VALUE_LIMIT, span,
+            text ? "text byte limit exceeded" : "value node limit exceeded");
         return false;
     }
-    if (bytes > interpreter->request->limits.text_bytes
-            - interpreter->result->used.text_bytes) {
-        bone_interpreter_fail(interpreter, BONE_INTERPRETER_TEXT_LIMIT, span,
-            "text byte limit exceeded");
+    interpreter->result->used.value_nodes = interpreter->request->limits.value_nodes - nodes;
+    interpreter->result->used.text_bytes = interpreter->request->limits.text_bytes - bytes;
+    if (!value_import(destination, source)) {
+        bone_interpreter_fail(interpreter, BONE_INTERPRETER_INTERNAL_INVARIANT, span,
+            "runtime value allocation failed");
         return false;
     }
-    interpreter->result->used.value_nodes += nodes;
-    interpreter->result->used.text_bytes += bytes;
     return true;
 }
 
+/* Another holder of a value the program has: it shares the value's parts and
+   counts as one value node. */
 static bool clone_runtime(Interpreter *interpreter, BoneSpan span,
     BoneInterpreterValue *destination, const BoneInterpreterValue *source) {
-    if (!reserve_clone(interpreter, span, source)) return false;
+    if (!new_value(interpreter, span)) return false;
     if (!bone_interpreter_value_clone(destination, source)) {
         bone_interpreter_fail(interpreter, BONE_INTERPRETER_INTERNAL_INVARIANT, span,
             "runtime value allocation failed");
@@ -786,11 +934,21 @@ static BoneInterpreterValue *place_field(Interpreter *interpreter,
     return &base->as.aggregate.fields[projection->field - fields.offset];
 }
 
+/*
+ * The slot a place reached through fields alone selects in a local, about to
+ * be written or moved from: each value on the way is made the only holder of
+ * its parts first. NULL, with the failure recorded, when memory runs out.
+ */
 static BoneInterpreterValue *local_place_slot(Interpreter *interpreter,
     const BoneIrPlace *place, Frame **owner) {
     BoneInterpreterValue *slot = lookup_local(interpreter, place->local, owner);
     const BoneIr *ir = interpreter->request->ir;
     for (size_t index = 0; index < place->projections.count; ++index) {
+        if (!bone_interpreter_value_own(slot)) {
+            bone_interpreter_fail(interpreter, BONE_INTERPRETER_INTERNAL_INVARIANT,
+                place->root_span, "runtime value allocation failed");
+            return NULL;
+        }
         slot = place_field(interpreter, slot,
             &ir->projections[place->projections.offset + index]);
     }
@@ -802,21 +960,23 @@ static const BoneIrPlace *runtime_expression_place(const BoneIr *ir,
     return &ir->places[ir->expressions[expression].as.place];
 }
 
-static void update_place(Interpreter *interpreter, const BoneIrPlace *place,
+/* Stores a value, which is taken, in a local or a part of one; false when
+   memory ran out on the way. */
+static bool update_place(Interpreter *interpreter, const BoneIrPlace *place,
     BoneInterpreterValue *value) {
     if (place->projections.count == 0) {
         update_local(interpreter, place->local, value);
-        return;
+        return true;
     }
-    BoneInterpreterValue *slot = lookup_local(interpreter, place->local, NULL);
-    const BoneIr *ir = interpreter->request->ir;
-    for (size_t index = 0; index < place->projections.count; ++index) {
-        slot = place_field(interpreter, slot,
-            &ir->projections[place->projections.offset + index]);
+    BoneInterpreterValue *slot = local_place_slot(interpreter, place, NULL);
+    if (slot == NULL) {
+        bone_interpreter_value_free(value);
+        return false;
     }
-    if (slot->kind != BONE_INTERPRETER_VALUE_INVALID) bone_interpreter_value_free(slot);
+    bone_interpreter_value_free(slot);
     *slot = *value;
     bone_interpreter_value_init(value);
+    return true;
 }
 
 static bool charge_place_update(Interpreter *interpreter, const BoneIrPlace *place,
@@ -861,8 +1021,9 @@ static bool equal_node(BoneValueWalk *walk, const BoneInterpreterValue *left,
         case BONE_INTERPRETER_VALUE_BOOL: return left->as.boolean == right->as.boolean;
         case BONE_INTERPRETER_VALUE_TEXT:
             return left->as.text.length == right->as.text.length
-                && memcmp(left->as.text.bytes, right->as.text.bytes,
-                    left->as.text.length) == 0;
+                && (left->as.text.bytes == right->as.text.bytes
+                    || memcmp(left->as.text.bytes, right->as.text.bytes,
+                        left->as.text.length) == 0);
         case BONE_INTERPRETER_VALUE_UNIT: return true;
         case BONE_INTERPRETER_VALUE_TUPLE:
         case BONE_INTERPRETER_VALUE_RECORD:
@@ -872,6 +1033,8 @@ static bool equal_node(BoneValueWalk *walk, const BoneInterpreterValue *left,
                 || left->as.aggregate.field_count != right->as.aggregate.field_count) {
                 return false;
             }
+            /* Shared parts are equal to themselves. */
+            if (left->as.aggregate.fields == right->as.aggregate.fields) return true;
             /* Pushed last to first, so they are compared first to last. */
             for (size_t index = left->as.aggregate.field_count; index-- > 0;) {
                 if (!equal_push(walk, (EqualStep){&left->as.aggregate.fields[index],
@@ -880,8 +1043,9 @@ static bool equal_node(BoneValueWalk *walk, const BoneInterpreterValue *left,
             }
             return true;
         case BONE_INTERPRETER_VALUE_DISTINCT:
-            return left->as.distinct.definition == right->as.distinct.definition
-                && equal_push(walk, (EqualStep){left->as.distinct.value,
+            if (left->as.distinct.definition != right->as.distinct.definition) return false;
+            return left->as.distinct.value == right->as.distinct.value
+                || equal_push(walk, (EqualStep){left->as.distinct.value,
                     right->as.distinct.value, 0, 0, false, false}, supported);
         case BONE_INTERPRETER_VALUE_LIST: {
             const BoneInterpreterCollection *a = left->as.collection;
@@ -911,13 +1075,21 @@ static bool equal_node(BoneValueWalk *walk, const BoneInterpreterValue *left,
    the entry at the same position is tried first, which makes maps built in
    the same order cheap to compare. */
 static bool value_equal(const BoneInterpreterValue *left,
-    const BoneInterpreterValue *right, bool *supported) {
+    const BoneInterpreterValue *right, bool *supported, size_t *compared, size_t bound) {
     BoneValueWalk walk = {.size = sizeof(EqualStep)};
     EqualStep step = {left, right, 0, 0, false, false};
     bool result = equal_push(&walk, step, supported);
+    *compared = 0;
     while (result && bone_value_walk_pop(&walk, &step)) {
         bool equal = true;
+        if (!step.search && *compared == bound) {
+            /* Comparing further would exceed the budget the caller has. */
+            ++*compared;
+            result = false;
+            break;
+        }
         if (!step.search) {
+            ++*compared;
             equal = equal_node(&walk, step.left, step.right, supported);
         } else {
             const BoneInterpreterCollection *a = step.left->as.collection;
@@ -960,7 +1132,8 @@ static bool value_equal(const BoneInterpreterValue *left,
 
 bool bone_interpreter_values_equal(const BoneInterpreterValue *left,
     const BoneInterpreterValue *right, bool *supported) {
-    return value_equal(left, right, supported);
+    size_t compared = 0;
+    return value_equal(left, right, supported, &compared, SIZE_MAX);
 }
 
 /*
@@ -1907,7 +2080,7 @@ static Flow invoke_operation(Interpreter *interpreter,
         goto host_done;
     }
     Flow flow = flow_new(FLOW_VALUE);
-    if (!clone_runtime(interpreter, span, &flow.value, &borrowed)) goto host_done;
+    if (!import_runtime(interpreter, span, &flow.value, &borrowed)) goto host_done;
     if (!validate_authority(interpreter, operation, receiver, &flow.value, span)) {
         bone_interpreter_value_free(&flow.value);
         goto host_done;
@@ -2126,8 +2299,7 @@ static Flow invoke(Interpreter *interpreter, BoneIrCallableId callable_id,
     for (size_t index = 0; bound && interpreter->depth == 1 && index < argument_count;
         ++index) {
         BoneIrLocalId local = ir->roots[callable->parameters.offset + index];
-        if (!value_shape_valid(&arguments[index])
-            || !value_matches_type(interpreter, &arguments[index],
+        if (!value_matches_type(interpreter, &arguments[index],
                 ir->locals[local].type, receiver)) {
             bone_interpreter_fail(interpreter, BONE_INTERPRETER_INVALID_REQUEST,
                 span, "call argument does not match its substituted IR type");
@@ -2262,10 +2434,18 @@ static Flow evaluate_binary(Interpreter *interpreter,
     bool valid = new_value(interpreter, expression->span);
     if (valid && (operator_kind == BONE_TOKEN_EQUAL_EQUAL
         || operator_kind == BONE_TOKEN_BANG_EQUAL)) {
+        /* A step for each pair of parts compared below the values. */
         bool supported = true;
-        bool equal = value_equal(&left.value, &right.value, &supported);
-        bone_interpreter_value_bool(&output.value,
-            operator_kind == BONE_TOKEN_EQUAL_EQUAL ? equal : !equal);
+        size_t compared = 0;
+        size_t room = interpreter->request->limits.steps - interpreter->result->used.steps;
+        bool equal = value_equal(&left.value, &right.value, &supported, &compared,
+            room == SIZE_MAX ? room : room + 1);
+        valid = bone_interpreter_charge_steps(interpreter, expression->span,
+            compared == 0 ? 0 : compared - 1);
+        if (valid) {
+            bone_interpreter_value_bool(&output.value,
+                operator_kind == BONE_TOKEN_EQUAL_EQUAL ? equal : !equal);
+        }
     } else if (valid && left.value.kind == BONE_INTERPRETER_VALUE_BOOL
         && right.value.kind == BONE_INTERPRETER_VALUE_BOOL
         && (operator_kind == BONE_TOKEN_AMP_AMP || operator_kind == BONE_TOKEN_PIPE_PIPE)) {
@@ -2436,13 +2616,17 @@ static Flow evaluate_call(Interpreter *interpreter,
     switch (expression->as.call.kind) {
         case BONE_IR_CALL_ENUM_CONSTRUCTOR:
             if (new_value(interpreter, expression->span)) {
+                BoneInterpreterValue *fields = count == 0 ? NULL
+                    : bone_interpreter_parts_new(count);
+                if (count != 0 && fields == NULL) break;
+                if (count != 0) memcpy(fields, arguments, count * sizeof(*fields));
+                memset(arguments, 0, count * sizeof(*arguments));
                 output.kind = FLOW_VALUE;
                 output.value.kind = BONE_INTERPRETER_VALUE_ENUM;
                 output.value.as.aggregate.definition = expression->as.call.definition;
                 output.value.as.aggregate.variant = expression->as.call.variant;
-                output.value.as.aggregate.fields = arguments;
+                output.value.as.aggregate.fields = fields;
                 output.value.as.aggregate.field_count = count;
-                arguments = NULL;
             }
             break;
         case BONE_IR_CALL_DISTINCT_CONSTRUCTOR: {
@@ -2455,7 +2639,7 @@ static Flow evaluate_call(Interpreter *interpreter,
                 output.kind = FLOW_VALUE;
                 output.value.kind = BONE_INTERPRETER_VALUE_DISTINCT;
                 output.value.as.distinct.definition = expression->as.call.definition;
-                output.value.as.distinct.value = malloc(sizeof(*output.value.as.distinct.value));
+                output.value.as.distinct.value = bone_interpreter_parts_new(1);
                 if (output.value.as.distinct.value == NULL) output.kind = FLOW_ERROR;
                 else {
                     *output.value.as.distinct.value = arguments[0];
@@ -2533,16 +2717,21 @@ static Flow evaluate_call(Interpreter *interpreter,
         }
     }
     if (output.kind != FLOW_ERROR
-        && receiver_writeback.kind != BONE_INTERPRETER_VALUE_INVALID) {
-        update_place(interpreter, runtime_expression_place(ir,
-            expression->as.call.receiver), &receiver_writeback);
+        && receiver_writeback.kind != BONE_INTERPRETER_VALUE_INVALID
+        && !update_place(interpreter, runtime_expression_place(ir,
+            expression->as.call.receiver), &receiver_writeback)) {
+        bone_interpreter_value_free(&output.value);
+        output = flow_new(FLOW_ERROR);
     }
     for (size_t index = 0; output.kind != FLOW_ERROR && index < count; ++index) {
         if (writebacks[index].kind == BONE_INTERPRETER_VALUE_INVALID) continue;
         BoneIrExpressionId actual = ir->operands[
             expression->as.call.operands.offset + index].value;
-        update_place(interpreter, runtime_expression_place(ir, actual),
-            &writebacks[index]);
+        if (!update_place(interpreter, runtime_expression_place(ir, actual),
+                &writebacks[index])) {
+            bone_interpreter_value_free(&output.value);
+            output = flow_new(FLOW_ERROR);
+        }
     }
     free_values(arguments, count);
     free_values(writebacks, count);
@@ -2709,10 +2898,19 @@ static Flow evaluate_record_update(Interpreter *interpreter,
     Flow output = evaluate(interpreter, expression->as.record.base);
     if (output.kind != FLOW_VALUE) return output;
     BoneIrSlice fields = ir->definitions[expression->as.record.definition].fields;
+    /* The base may share its parts with other values; the update changes
+       a copy of them that it alone holds. */
     BoneInterpreterValue *record = &output.value;
-    if (expression->as.record.wrapper != BONE_IR_NONE) {
-        record = output.value.kind == BONE_INTERPRETER_VALUE_DISTINCT
-            ? output.value.as.distinct.value : NULL;
+    bool owned = bone_interpreter_value_own(record);
+    if (owned && expression->as.record.wrapper != BONE_IR_NONE) {
+        record = output.value.as.distinct.value;
+        owned = bone_interpreter_value_own(record);
+    }
+    if (!owned) {
+        bone_interpreter_value_free(&output.value);
+        bone_interpreter_fail(interpreter, BONE_INTERPRETER_INTERNAL_INVARIANT,
+            expression->span, "runtime value allocation failed");
+        return flow_new(FLOW_ERROR);
     }
     for (size_t index = 0; index < expression->as.record.fields.count; ++index) {
         const BoneIrOperand *operand
@@ -2988,20 +3186,33 @@ static Flow evaluate(Interpreter *interpreter, BoneIrExpressionId expression_id)
                 for (size_t index = 0; index < place->projections.count; ++index) {
                     const BoneIrProjection *projection
                         = &ir->projections[place->projections.offset + index];
-                    BoneInterpreterValue *slot = place_field(interpreter,
-                        &output.value, projection);
-                    BoneInterpreterValue selected = *slot;
-                    bone_interpreter_value_init(slot);
+                    /* The part is shared with whatever else holds the
+                       value, which is then released. */
+                    BoneInterpreterValue selected;
+                    bool shared = bone_interpreter_value_clone(&selected,
+                        place_field(interpreter, &output.value, projection));
                     bone_interpreter_value_free(&output.value);
+                    if (!shared) {
+                        bone_interpreter_fail(interpreter,
+                            BONE_INTERPRETER_INTERNAL_INVARIANT, projection->span,
+                            "runtime value allocation failed");
+                        return flow_new(FLOW_ERROR);
+                    }
                     output.value = selected;
                 }
                 return output;
             } else {
                 Frame *owner = NULL;
-                BoneInterpreterValue *value = place->projections.count == 0
-                    ? lookup_local(interpreter, place->local, &owner)
-                    : local_place_slot(interpreter, place, &owner);
                 bool move = expression->local_use == BONE_IR_LOCAL_USE_MOVE;
+                BoneInterpreterValue *value = lookup_local(interpreter, place->local, &owner);
+                if (move && place->projections.count != 0) {
+                    value = local_place_slot(interpreter, place, &owner);
+                    if (value == NULL) return flow_new(FLOW_ERROR);
+                }
+                for (size_t index = 0; !move && index < place->projections.count; ++index) {
+                    value = place_field(interpreter, value,
+                        &ir->projections[place->projections.offset + index]);
+                }
                 if (move) {
                     output.value = *value;
                     bone_interpreter_value_init(value);
@@ -3029,7 +3240,7 @@ static Flow evaluate(Interpreter *interpreter, BoneIrExpressionId expression_id)
             }
             output.value.kind = BONE_INTERPRETER_VALUE_BOUND_OPERATION;
             output.value.as.callable.callable = expression->as.operation.callable;
-            output.value.as.callable.receiver = malloc(sizeof(*output.value.as.callable.receiver));
+            output.value.as.callable.receiver = bone_interpreter_parts_new(1);
             if (output.value.as.callable.receiver == NULL) {
                 bone_interpreter_value_free(&receiver.value);
                 return flow_new(FLOW_ERROR);
@@ -3063,73 +3274,69 @@ static Flow evaluate(Interpreter *interpreter, BoneIrExpressionId expression_id)
                 return evaluate_record_update(interpreter, expression);
             }
             size_t count = expression->as.record.fields.count;
-            BoneInterpreterValue *fields = count == 0 ? NULL : calloc(count, sizeof(*fields));
+            BoneInterpreterValue *fields = count == 0 ? NULL : bone_interpreter_parts_new(count);
             if (count != 0 && fields == NULL) return flow_new(FLOW_ERROR);
+            output.value.kind = BONE_INTERPRETER_VALUE_RECORD;
+            output.value.as.aggregate.definition = expression->as.record.definition;
+            output.value.as.aggregate.variant = BONE_IR_NONE;
+            output.value.as.aggregate.fields = fields;
+            output.value.as.aggregate.field_count = count;
             for (size_t index = 0; index < count; ++index) {
                 Flow field = evaluate(interpreter, ir->operands[
                     expression->as.record.fields.offset + index
                 ].value);
                 if (field.kind != FLOW_VALUE) {
-                    free_values(fields, index);
+                    bone_interpreter_value_free(&output.value);
                     return field;
                 }
                 fields[index] = field.value;
             }
             if (!new_value(interpreter, expression->span)) {
-                free_values(fields, count);
+                bone_interpreter_value_free(&output.value);
                 return flow_new(FLOW_ERROR);
             }
             if (ir->definitions[expression->as.record.definition].kind
                 == BONE_IR_DEFINITION_CAPABILITY) {
                 /* A capability built on no source holds no authority root. */
+                BoneInterpreterValue record = output.value;
+                bone_interpreter_value_init(&output.value);
                 output.value.kind = BONE_INTERPRETER_VALUE_CAPABILITY;
                 output.value.as.capability.definition = expression->as.record.definition;
-                if (count == 0) {
-                    output.value.as.capability.root = NULL;
-                    output.value.as.capability.source = NULL;
-                    return output;
-                }
+                if (count == 0) return output;
                 output.value.as.capability.root = fields[0].as.capability.root;
-                output.value.as.capability.source = malloc(
-                    sizeof(*output.value.as.capability.source));
+                output.value.as.capability.source = bone_interpreter_parts_new(1);
                 if (output.value.as.capability.source == NULL) {
-                    free_values(fields, count);
+                    bone_interpreter_value_free(&record);
                     return flow_new(FLOW_ERROR);
                 }
                 *output.value.as.capability.source = fields[0];
                 bone_interpreter_value_init(&fields[0]);
-                free_values(fields, count);
-            } else {
-                output.value.kind = BONE_INTERPRETER_VALUE_RECORD;
-                output.value.as.aggregate.definition = expression->as.record.definition;
-                output.value.as.aggregate.variant = BONE_IR_NONE;
-                output.value.as.aggregate.fields = fields;
-                output.value.as.aggregate.field_count = count;
+                bone_interpreter_value_free(&record);
             }
             return output;
         }
         case BONE_IR_EXPR_TUPLE: {
             size_t count = expression->as.tuple.operands.count;
-            BoneInterpreterValue *elements = calloc(count, sizeof(*elements));
+            BoneInterpreterValue *elements = bone_interpreter_parts_new(count);
             if (elements == NULL) return flow_new(FLOW_ERROR);
-            for (size_t index = 0; index < count; ++index) {
-                Flow element = evaluate(interpreter, ir->operands[
-                    expression->as.tuple.operands.offset + index].value);
-                if (element.kind != FLOW_VALUE) {
-                    free_values(elements, index);
-                    return element;
-                }
-                elements[index] = element.value;
-            }
-            if (!new_value(interpreter, expression->span)) {
-                free_values(elements, count);
-                return flow_new(FLOW_ERROR);
-            }
             output.value.kind = BONE_INTERPRETER_VALUE_TUPLE;
             output.value.as.aggregate.definition = BONE_IR_NONE;
             output.value.as.aggregate.variant = BONE_IR_NONE;
             output.value.as.aggregate.fields = elements;
             output.value.as.aggregate.field_count = count;
+            for (size_t index = 0; index < count; ++index) {
+                Flow element = evaluate(interpreter, ir->operands[
+                    expression->as.tuple.operands.offset + index].value);
+                if (element.kind != FLOW_VALUE) {
+                    bone_interpreter_value_free(&output.value);
+                    return element;
+                }
+                elements[index] = element.value;
+            }
+            if (!new_value(interpreter, expression->span)) {
+                bone_interpreter_value_free(&output.value);
+                return flow_new(FLOW_ERROR);
+            }
             return output;
         }
         case BONE_IR_EXPR_VARIANT:
@@ -3418,9 +3625,9 @@ BoneInterpreterValue *bone_interpreter_place_part(Interpreter *interpreter,
     return place_field(interpreter, base, projection);
 }
 
-void bone_interpreter_update_place(Interpreter *interpreter, const BoneIrPlace *place,
+bool bone_interpreter_update_place(Interpreter *interpreter, const BoneIrPlace *place,
     BoneInterpreterValue *value) {
-    update_place(interpreter, place, value);
+    return update_place(interpreter, place, value);
 }
 
 bool bone_interpreter_charge_place(Interpreter *interpreter, const BoneIrPlace *place,
@@ -3536,13 +3743,35 @@ static bool interpret(const BoneInterpreterRequest *request, BoneInterpreterResu
             return false;
         }
     }
-    if (entry_point && !entry_arguments_hold(&interpreter, callable, request->arguments)) {
+    /* The arguments are borrowed: the run holds copies of its own. */
+    BoneInterpreterValue *arguments = entry->parameters.count == 0 ? NULL
+        : calloc(entry->parameters.count, sizeof(*arguments));
+    if (entry->parameters.count != 0 && arguments == NULL) {
+        bone_interpreter_fail(&interpreter, BONE_INTERPRETER_INTERNAL_INVARIANT, entry->span,
+            "argument allocation failed");
         return false;
     }
-    Flow flow = invoke(&interpreter, callable, NULL, request->arguments,
+    bool imported = true;
+    for (size_t index = 0; imported && index < entry->parameters.count; ++index) {
+        imported = value_shape_valid(&request->arguments[index]);
+        if (!imported) {
+            bone_interpreter_fail(&interpreter, BONE_INTERPRETER_INVALID_REQUEST, entry->span,
+                "call argument does not match its substituted IR type");
+        } else {
+            imported = import_runtime(&interpreter, entry->span, &arguments[index],
+                &request->arguments[index]);
+        }
+    }
+    if (!imported || (entry_point
+            && !entry_arguments_hold(&interpreter, callable, arguments))) {
+        free_values(arguments, entry->parameters.count);
+        return false;
+    }
+    Flow flow = invoke(&interpreter, callable, NULL, arguments,
         request->argument_count, request->type_arguments, request->type_argument_count,
         request->evidence.items, request->evidence.count, NULL,
         request->argument_writebacks, request->ir->callables[callable].span);
+    free_values(arguments, entry->parameters.count);
     if (flow.kind == FLOW_ERROR) {
         if (result->diagnostic.code == BONE_INTERPRETER_OK) {
             bone_interpreter_fail(&interpreter, BONE_INTERPRETER_INTERNAL_INVARIANT,

@@ -1,0 +1,86 @@
+module programs.value_sharing
+
+// Records, tuples, enum values, distinct values and texts read out of a
+// variable are values of their own: changing one copy, in place or through
+// a field, never changes another, however the copies were made.
+
+enum Chain {
+    end,
+    link(head: Int64, tail: Chain),
+}
+
+type Name = distinct Text
+
+record Inner { label: Text, count: Int64 }
+
+record Outer { inner: Inner, pair: (Int64, Text), name: Name }
+
+/// The sum of the heads of at most `limit` links.
+function total(chain: Chain, limit: Int64) -> Int64 effects { pure } {
+    var sum = 0
+    var rest = chain
+    for index in 0 .. limit {
+        match rest {
+            end => { break }
+            link(head, tail) => {
+                sum += head
+                rest = tail
+            }
+        }
+    }
+    return sum
+}
+
+function show(outer: Outer) -> Text effects { pure } {
+    return outer.inner.label + "/" + to_text(outer.inner.count) + "/"
+        + to_text(outer.pair.0) + "/" + outer.pair.1 + "/" + outer.name.value
+}
+
+function relabel(outer: inout Outer, label: Text) -> () effects { pure } {
+    outer.inner.label += label
+    outer.pair.1 = label
+}
+
+@entry
+public function launch(console: capability Console, count: Int64) -> ()
+effects { console.write<console> }
+{
+    // A chain built one link at a time, each link holding the one before.
+    var chain = Chain.end
+    let empty = chain
+    for index in 0 .. count {
+        chain = Chain.link(index, chain)
+    }
+    console.write("chain " + to_text(total(chain, count)) + " empty " + to_text(total(empty, count)) + "\n")
+
+    // Writes through fields of one copy.
+    var a = Outer { inner = Inner { label = "a", count = 1 },
+        pair = (2, "two"), name = Name("first") }
+    let b = a
+    a.inner.count = 10
+    a.pair.1 += "!"
+    a.inner.label += "+"
+    var c = a
+    c.name = Name("third")
+    c.inner = Inner { label = "c", count = 3 }
+    console.write("a " + show(a) + "\nb " + show(b) + "\nc " + show(c) + "\n")
+
+    // An inout argument and the variable it was copied from.
+    let before = c
+    relabel(inout c, "x")
+    console.write("relabeled " + show(c) + " before " + show(before) + "\n")
+
+    // A record update leaves the record it started from as it was.
+    let updated = b with { name = Name("updated") }
+    console.write("updated " + show(updated) + " b " + show(b) + "\n")
+
+    // A text extended after it was copied, and the copy extended too.
+    var text = "ab"
+    let kept = text
+    text += "cd"
+    var also = kept
+    also += "ef"
+    console.write(text + " " + kept + " " + also + "\n")
+    console.write("equal " + to_text(if (updated with { name = Name("first") }) == b { 1 } else { 0 }) + to_text(if a == b { 1 } else { 0 })
+        + to_text(if kept + "ef" == also { 1 } else { 0 }) + "\n")
+}

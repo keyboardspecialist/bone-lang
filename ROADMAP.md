@@ -93,8 +93,7 @@ experiments so far were inconclusive, largely because the `bone diff` report
 is larger than the text diff it describes.
 
 1. C3: make the report smaller than the diff it describes.
-2. Performance that larger packages hit: the interpreter copies a value on
-   every variable read (loop-built chains are quadratic); compile time grows
+2. Performance that larger packages hit: compile time grows
    quadratically with the number of functions; a full `bone diff` of a
    3,500-line package takes about a minute.
 3. C1: one declaration together with what it depends on.
@@ -147,8 +146,6 @@ one commit and is recorded in the specification when it lands.
    work). Still to do:
    - Wasm's generated equality and failure rendering call once per level,
      so a value some 200,000 levels deep exhausts its stack.
-   - The interpreter copies a data value whole when it reads it from a
-     variable, so building a chain in a loop is quadratic.
    - An entry argument may be nested at most 64 levels.
 
 ### 1. Reset the repository — done
@@ -303,8 +300,7 @@ and known gaps"):
 - A list or map passed as an `inout` argument is copied in every call that
   writes it, so appending one element per call is quadratic.
 - In Wasm, `+=` on a text in a field, element or map value rebuilds the text,
-  and memory is never freed within an entry call; in the interpreter, reading
-  a long text out of a variable copies it.
+  and memory is never freed within an entry call.
 - A refinement predicate that constructs its own type is `BONE-WASM-001` in the
   Wasm backend.
 - Nesting loops and quantifiers about 20 deep makes compilation very slow, and

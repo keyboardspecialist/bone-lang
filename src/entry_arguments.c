@@ -161,7 +161,7 @@ static bool read_fields(Reader *reader, size_t first, size_t count, size_t depth
     BoneInterpreterValue *aggregate) {
     aggregate->as.aggregate.field_count = count;
     if (count == 0) return true;
-    aggregate->as.aggregate.fields = calloc(count, sizeof(BoneInterpreterValue));
+    aggregate->as.aggregate.fields = bone_interpreter_parts_new(count);
     if (aggregate->as.aggregate.fields == NULL) return exhausted(reader);
     for (size_t index = 0; index < count; ++index) {
         if (index != 0 && !expect(reader, ',')) return false;
@@ -246,7 +246,7 @@ static bool read_named(Reader *reader, size_t type_index, size_t depth,
             size_t count = type->count;
             value->as.aggregate.field_count = count;
             if (count != 0) {
-                value->as.aggregate.fields = calloc(count, sizeof(BoneInterpreterValue));
+                value->as.aggregate.fields = bone_interpreter_parts_new(count);
                 if (value->as.aggregate.fields == NULL) return exhausted(reader);
             }
             if (!expect(reader, '{')) return false;
@@ -312,7 +312,7 @@ static bool read_named(Reader *reader, size_t type_index, size_t depth,
         case BONE_DESCRIBED_REFINED:
             value->kind = BONE_INTERPRETER_VALUE_DISTINCT;
             value->as.distinct.definition = type->definition;
-            value->as.distinct.value = calloc(1, sizeof(BoneInterpreterValue));
+            value->as.distinct.value = bone_interpreter_parts_new(1);
             if (value->as.distinct.value == NULL) return exhausted(reader);
             return expect(reader, '(') && read_value(reader,
                 description->members[type->first].type, depth + 1, value->as.distinct.value)

@@ -381,10 +381,13 @@ part of this step.
 values. A list or map storage counts one value node; building or copying one
 counts one node and one step per item; a map lookup counts one step per key
 compared; each iteration of a `for` loop or quantifier counts one step plus
-its body. For text, `a + b` counts the bytes of its result against the text
-budget, `+=` counts the bytes it adds (the whole result when the right-hand
-side itself assigns to the target), and reading a text out of a variable
-counts its bytes, as before. The Wasm back end has no step or text budget,
+its body. Reading any value out of a variable counts one node: values share
+their parts instead of being copied (specification, "Representation and
+in-place update"), and `==` counts one step per pair of parts it compares
+below the two values. For text, `a + b` counts the bytes of its result
+against the text budget, and `+=` counts the bytes it adds, plus those it
+copies when the text is shared (the whole result when the right-hand side
+itself assigns to the target). The Wasm back end has no step or text budget,
 unchanged: it has the call-depth limit and the memory limit
 ([feature-status.md](feature-status.md), "Differences").
 
@@ -445,8 +448,6 @@ corpus cases `list_large_build_and_update`, `map_large_build_and_update` and
   in a field, list element or map value is rebuilt by each `+=` (the
   interpreter grows it in place). Memory is never freed during an entry call,
   so a loop that produces garbage texts or lists grows memory.
-- Interpreter: texts are not shared, so reading a long text out of a variable
-  copies it, and a loop that both appends to a long text and reads it is slow.
 - A refinement predicate that constructs a value of its own type is rejected
   by the Wasm back end (`BONE-WASM-001`); the interpreter reports the call-depth
   limit at run time.

@@ -71,7 +71,7 @@ static bool make_option(BoneInterpreterValue *value, const BoneIrOption *option,
     value->as.aggregate.definition = option->definition;
     value->as.aggregate.variant = payload == NULL ? option->none : option->some;
     if (payload == NULL) return true;
-    value->as.aggregate.fields = calloc(1, sizeof(*value->as.aggregate.fields));
+    value->as.aggregate.fields = bone_interpreter_parts_new(1);
     if (value->as.aggregate.fields == NULL) return false;
     value->as.aggregate.field_count = 1;
     return bone_interpreter_value_clone(&value->as.aggregate.fields[0], payload);
@@ -87,7 +87,7 @@ static bool make_variant(BoneInterpreterValue *value, const BoneIr *ir, const ch
         value->as.aggregate.definition = ir->variants[index].owner;
         value->as.aggregate.variant = index;
         if (payload == NULL) return true;
-        value->as.aggregate.fields = calloc(1, sizeof(*value->as.aggregate.fields));
+        value->as.aggregate.fields = bone_interpreter_parts_new(1);
         if (value->as.aggregate.fields == NULL) return false;
         value->as.aggregate.field_count = 1;
         return bone_interpreter_value_clone(&value->as.aggregate.fields[0], payload);
@@ -1257,8 +1257,7 @@ static void test_computed_bound_operations(void) {
         bone_interpreter_value_init(&bypass[0]);
         bypass[0].kind = BONE_INTERPRETER_VALUE_BOUND_OPERATION;
         bypass[0].as.callable.callable = other_offset;
-        bypass[0].as.callable.receiver = malloc(
-            sizeof(*bypass[0].as.callable.receiver));
+        bypass[0].as.callable.receiver = bone_interpreter_parts_new(1);
         CHECK(bypass[0].as.callable.receiver != NULL);
         if (bypass[0].as.callable.receiver != NULL) {
             CHECK(bone_interpreter_value_clone(bypass[0].as.callable.receiver,
@@ -1748,7 +1747,7 @@ static void test_regions_and_deterministic_cleanup(void) {
     argument.as.aggregate.definition = payload;
     argument.as.aggregate.variant = item;
     argument.as.aggregate.field_count = 1;
-    argument.as.aggregate.fields = calloc(1, sizeof(*argument.as.aggregate.fields));
+    argument.as.aggregate.fields = bone_interpreter_parts_new(1);
     CHECK(argument.as.aggregate.fields != NULL);
     if (argument.as.aggregate.fields != NULL) {
         CHECK(bone_interpreter_value_text(argument.as.aggregate.fields, "match", 5));
