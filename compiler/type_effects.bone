@@ -147,11 +147,11 @@ function root_of(source: Int64, parameter: Parameter) -> (Int64, Int64) effects 
 
 // Declared rows.
 
-/// The span of an effect, its name, and its argument.
-function effect_parts(entry: Effect) -> (Span, Span, Option<Span>) effects { pure } {
+/// The span of an effect, its name, and its argument, in the source text.
+function effect_parts(text: Text, entry: Effect) -> (Span, Span, Option<Span>) effects { pure } {
     return match entry {
-        pure_effect(span) => (span, span, Option.none)
-        panic_effect(span) => (span, Span { start = span.start, end = span.start + 5 }, Option.none)
+        pure_effect(span) => (span, Span { start = span.start, end = span.start + 4 }, keyword_argument(text, span, 4))
+        panic_effect(span) => (span, Span { start = span.start, end = span.start + 5 }, keyword_argument(text, span, 5))
         fails_effect(span, failure) => (span, Span { start = span.start, end = span.start + 5 }, Option.some(type_span(failure)))
         named(span, path, argument) => {
             let name = Span { start = path[0].start, end = path[length(path) - 1].end }
@@ -167,6 +167,21 @@ function effect_parts(entry: Effect) -> (Span, Span, Option<Span>) effects { pur
     }
 }
 
+/// The argument of `pure<…>` or `panic<…>`, whose keyword takes size bytes:
+/// what is written between the angle brackets, without the layout around
+/// it.
+function keyword_argument(text: Text, span: Span, size: Int64) -> Option<Span> effects { pure } {
+    if span.end <= span.start + size { return Option.none }
+    let bytes = to_bytes(text)
+    var start = span.start + size
+    while start < span.end && (bytes[start] == '<' || bytes[start] == ' ' || bytes[start] == '\n') decreases { span.end - start } {
+        start += 1
+    }
+    var end = span.end
+    while end > start && (bytes[end - 1] == '>' || bytes[end - 1] == ' ' || bytes[end - 1] == '\n') decreases { end } { end -= 1 }
+    return Option.some(Span { start, end })
+}
+
 /// Validates the row a declaration writes and normalizes it
 /// (`bone_effect_validate_and_normalize_row`).
 function declared_row(c: Checker, e: inout EffectState, source: Int64, entries: List<Effect>, owner_start: Int64,
@@ -178,10 +193,13 @@ effects { pure }
     var saw_pure = false
     var index = 0
     for entry in entries {
-        let (span, name, argument) = effect_parts(entry)
-        if entry is pure_effect(_) { saw_pure = true }
+        let (span, name, argument) = effect_parts(c.build.sources[source].text, entry)
+        if entry is pure_effect(_) {
+            saw_pure = true
+            if argument is some(_) { effect_error(inout e, span.start, "BONE-EFFECT-001", "pure cannot have an effect argument") }
+        }
         for previous in slice(entries, 0, index) {
-            let (_, previous_name, previous_argument) = effect_parts(previous)
+            let (_, previous_name, previous_argument) = effect_parts(c.build.sources[source].text, previous)
             let same_argument = match argument {
                 some(written) => match previous_argument {
                     some(earlier) => compact_in(c, source, written) == compact_in(c, source, earlier)
@@ -337,7 +355,7 @@ function declared_rows(c: Checker, e: inout EffectState) -> () effects { pure } 
                 effect_error(inout e, method.span.start, "BONE-EFFECT-005", "trait and implementation methods require explicit effects")
             }
             for entry in effect_entries(method) {
-                let (span, _, argument) = effect_parts(entry)
+                let (span, _, argument) = effect_parts(c.build.sources[source].text, entry)
                 let some(written) = argument else { continue }
                 if entry is fails_effect(_, _) { continue }
                 let dependent = source_text(c, source, written) == "Self" || any parameter in method.parameters {

@@ -188,7 +188,12 @@ function normalize_effects(c: inout Checker, owner: Span, row: Row) -> List<Atom
         listed(entries) => {
             for entry in entries {
                 match entry {
-                    pure_effect(_) => { saw_pure = true }
+                    pure_effect(span) => {
+                        saw_pure = true
+                        if keyword_argument(c.build.sources[c.source].text, span, 4) is some(_) {
+                            report(inout c, span.start, "BONE-EFFECT-001", "pure cannot have an effect argument")
+                        }
+                    }
                     fails_effect(_, failure) => {
                         let error_type = written_type(inout c, failure)
                         if error_type == Ty.error { continue }
