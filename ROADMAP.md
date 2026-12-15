@@ -115,6 +115,13 @@ is larger than the text diff it describes.
    a checked `bone patch`, landing is `bone merge` with the behavior check,
    and files are an export; git keeps the history. Storage is open (the
    note proposes SQLite; not settled). Early proposal, design only, in [docs/declaration-store.md](docs/declaration-store.md).
+   To discuss with the owner: how many agents can work on the same source
+   file without worktrees or git. Evidence so far (2026-12-15): parallel
+   agents in worktrees conflicted at merge in `compiler/format.bone` and
+   `examples/json/*.bone` while touching different declarations, and two
+   agents editing `compiler/` at once had to be told which files to stay
+   out of. The store would remove the Bone-file conflicts; the spec,
+   README and ROADMAP conflicts are outside it, as the note says.
 6. Proposed, needs the owner's decision: static call-site and bounds
    checks, then C6. Within a package, show at compile time that each call
    meets the callee's `requires` and refined parameter types, and that
