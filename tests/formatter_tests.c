@@ -279,7 +279,14 @@ static void test_continuation_indentation(void) {
        to it. A unary `-` or `!` begins no continuation. */
     check_formats_to(
         "module continuation\n"
-
+        "function map<T, U>(list: List<T>, transform: function(T) -> U effects { pure })\n"
+        "-> List<U>\n"
+        "effects { pure }\n"
+        "ensures { length(result) == length(list)\n"
+        "&& true }\n"
+        "{\n"
+        "return []\n"
+        "}\n"
         "function f(a: Int64, b: Int64) -> Bool {\n"
         "let total = a +\n"
         "b\n"
@@ -299,7 +306,14 @@ static void test_continuation_indentation(void) {
         "}\n"
         "}\n",
         "module continuation\n"
-
+        "function map<T, U>(list: List<T>, transform: function(T) -> U effects { pure })\n"
+        "    -> List<U>\n"
+        "effects { pure }\n"
+        "ensures { length(result) == length(list)\n"
+        "        && true }\n"
+        "{\n"
+        "    return []\n"
+        "}\n"
         "function f(a: Int64, b: Int64) -> Bool {\n"
         "    let total = a +\n"
         "        b\n"

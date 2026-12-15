@@ -207,7 +207,6 @@ static bool bone_format_is_operator(
 ) {
     if (angle == BONE_FORMAT_ANGLE_COMPARISON) return true;
     if (token.kind == BONE_TOKEN_IS) return true;
-    if (token.kind == BONE_TOKEN_ARROW) return false;
     return bone_format_is_binary(token.kind) && !unary;
 }
 
