@@ -15,13 +15,21 @@
  *     is `result` or a parameter: the same expression with `self` for
  *     `x.value`, or an Int64 bound no tighter than the predicate's bounds.
  * Appends one "contracts: says nothing: <module::name> <clause> <condition>:
- * <reason>\n" line per such condition of the declaration.
+ * <reason>\n" line per such condition of the declaration. refined lists the
+ * positions in the index of its refined type declarations, from
+ * bone_contract_vacuity_refined_types.
  */
 void bone_contract_vacuity_append(
     BoneText *out,
     const BoneDeclarationIndex *index,
-    const BoneIndexDeclaration *declaration
+    const BoneIndexDeclaration *declaration,
+    const size_t *refined,
+    size_t refined_count
 );
+
+/* The positions of the index's refined type declarations, allocated; NULL
+   with *count 0 when there are none or memory runs out. */
+size_t *bone_contract_vacuity_refined_types(const BoneDeclarationIndex *index, size_t *count);
 
 /*
  * True when a public top-level function states no `ensures` although it

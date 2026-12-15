@@ -98,9 +98,8 @@ is larger than the text diff it describes.
 2. Performance that larger packages hit: the interpreter copies a value on
    every variable read (loop-built chains are quadratic); a full `bone diff`
    of a 3,500-line package takes about a minute. Compile time is now about
-   linear in the number of functions (done, see step 8), except that
-   `bone contracts` still chooses the declarations it shows by comparing each
-   name it reads with every type declaration.
+   linear in the number of functions (done, see step 8), including
+   `bone contracts`, whose selection now indexes declarations by name.
 3. C1: one declaration together with what it depends on. Done:
    `bone contracts <package> <target>…` and `--calls`.
 4. C5: a third experiment, with changes a careful diff reader gets wrong

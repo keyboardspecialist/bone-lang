@@ -22,6 +22,11 @@ typedef struct {
 typedef struct {
     const BoneDeclarationIndex *index;
     BoneViewMark *marks;
+    /* Type declarations and functions by name: a chained hash table whose
+       chains run through next, ending in SIZE_MAX. */
+    size_t *heads;
+    size_t *next;
+    size_t bucket_mask;
 } BoneViewState;
 
 static bool bone_view_is_space(char byte) {
@@ -90,6 +95,36 @@ static bool bone_view_is_type_declaration(const BoneSyntaxItem *item) {
         || item->kind == BONE_ITEM_TRAIT;
 }
 
+static size_t bone_view_name_hash(const BoneSource *source, BoneSpan name) {
+    uint64_t hash = 1469598103934665603u;
+    for (size_t offset = name.start; offset < name.end; ++offset) {
+        hash = (hash ^ (unsigned char)source->text[offset]) * 1099511628211u;
+    }
+    return (size_t)hash;
+}
+
+/* Indexes the declarations a name can show; false when out of memory. */
+static bool bone_view_index_names(BoneViewState *state) {
+    size_t count = state->index->declaration_count;
+    size_t buckets = 1;
+    while (buckets < count * 2) buckets *= 2;
+    state->heads = malloc(buckets * sizeof(*state->heads));
+    state->next = malloc((count == 0 ? 1 : count) * sizeof(*state->next));
+    if (state->heads == NULL || state->next == NULL) return false;
+    state->bucket_mask = buckets - 1;
+    for (size_t bucket = 0; bucket < buckets; ++bucket) state->heads[bucket] = SIZE_MAX;
+    for (size_t index = count; index-- > 0;) {
+        const BoneSyntaxItem *item = bone_view_item(state, index);
+        state->next[index] = SIZE_MAX;
+        if (!bone_view_is_type_declaration(item) && item->kind != BONE_ITEM_FUNCTION) continue;
+        size_t bucket = bone_view_name_hash(&bone_view_file(state, index)->source, item->name)
+            & state->bucket_mask;
+        state->next[index] = state->heads[bucket];
+        state->heads[bucket] = index;
+    }
+    return true;
+}
+
 /*
  * Marks every type declaration named like the given span as shown, and every
  * function too when the name is called. Reports whether one was newly shown,
@@ -107,7 +142,8 @@ static bool bone_view_show_named(
     bool changed = false;
     bool found = false;
     bool shown = false;
-    for (size_t index = 0; index < state->index->declaration_count; ++index) {
+    size_t bucket = bone_view_name_hash(source, name) & state->bucket_mask;
+    for (size_t index = state->heads[bucket]; index != SIZE_MAX; index = state->next[index]) {
         const BoneSyntaxItem *item = bone_view_item(state, index);
         if (!(bone_view_is_type_declaration(item) || (call && item->kind == BONE_ITEM_FUNCTION))
             || !bone_view_span_equal(source, name,
@@ -338,6 +374,8 @@ static bool bone_view_assemble(const BoneViewState *state,
     BoneText vacuous = {0};
     size_t next = 0;
     const BoneDeclarationIndex *index = state->index;
+    size_t refined_count = 0;
+    size_t *refined = bone_contract_vacuity_refined_types(index, &refined_count);
     for (size_t file_index = 0; file_index < index->file_count; ++file_index) {
         const BoneIndexFile *file = &index->files[file_index];
         bool module_written = false;
@@ -350,7 +388,8 @@ static bool bone_view_assemble(const BoneViewState *state,
                     ? "contracts: no postcondition: " : ", ");
                 bone_declaration_append_path(&lacking, &index->declarations[next]);
             }
-            bone_contract_vacuity_append(&vacuous, index, &index->declarations[next]);
+            bone_contract_vacuity_append(&vacuous, index, &index->declarations[next],
+                refined, refined_count);
             if (!module_written) {
                 if (out.length != 0) bone_text_append(&out, "\n", 1);
                 bone_text_append_string(&out, "module ");
@@ -382,6 +421,7 @@ static bool bone_view_assemble(const BoneViewState *state,
         && bone_text_finish(&out);
     bone_text_free(&raw);
     bone_text_free(&vacuous);
+    free(refined);
     if (!complete) {
         bone_text_free(&lacking);
         bone_text_free(&out);
@@ -422,6 +462,7 @@ bool bone_contract_view_render(
         state.marks = calloc(index->declaration_count, sizeof(*state.marks));
         complete = state.marks != NULL;
     }
+    complete = complete && bone_view_index_names(&state);
     for (size_t position = 0; complete && position < index->declaration_count; ++position) {
         const BoneIndexDeclaration *declaration = &index->declarations[position];
         const BoneSyntaxItem *item = bone_declaration_item(index, declaration);
@@ -435,6 +476,8 @@ bool bone_contract_view_render(
         complete = view->unresolved != NULL;
     }
     free(state.marks);
+    free(state.heads);
+    free(state.next);
     if (!complete) bone_contract_view_free(view);
     return complete;
 }
