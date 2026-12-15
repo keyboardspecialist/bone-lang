@@ -29,6 +29,6 @@ test "two-byte operators, literals and comments" {
 }
 
 test "a byte that starts no token is invalid, and a text may be unterminated" {
-    let counts = count(to_bytes("a | b # \"open\n"))
+    let counts = count(to_bytes("a & b # \"open\n"))
     counts.invalid == 2 && counts.text == 1 && counts.newline == 1 && counts.identifier == 2
 }
