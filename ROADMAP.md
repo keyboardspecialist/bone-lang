@@ -115,18 +115,28 @@ is larger than the text diff it describes.
    a checked `bone patch`, landing is `bone merge` with the behavior check,
    and files are an export; git keeps the history. Storage is open (the
    note proposes SQLite; not settled). Early proposal, design only, in [docs/declaration-store.md](docs/declaration-store.md).
-6. Tool parity: `bone merge` runs the behavior check; `--evidence` and
+6. Proposed, needs the owner's decision: static call-site and bounds
+   checks, then C6. Within a package, show at compile time that each call
+   meets the callee's `requires` and refined parameter types, and that
+   arithmetic over known ranges cannot overflow or leave a refined type;
+   report a refuted obligation with a concrete input, and say for a broken
+   contract whether any caller in the package can produce the input. No
+   SMT: intervals over `Int64`, variant sets and callee contracts as
+   summaries; run-time checks stay. Then C6, an authoring experiment on the
+   C5 intents with and without these checks. Design only, in
+   [docs/static-checks.md](docs/static-checks.md).
+7. Tool parity: `bone merge` runs the behavior check; `--evidence` and
    `bone diff` run implementation methods.
-7. Tuple unpacking, requested by the owner: `let (a, b) = pair` and
+8. Tuple unpacking, requested by the owner: `let (a, b) = pair` and
    `for (x, y) in pairs` over a list of tuples, with `_` for an unused
    element; nested tuple patterns as in `match`. Today neither parses, and
    the specification says to bind the pair and `match` on it. A language
    change: the exact rules go in `docs/specification.typ` with the owner
    before it lands.
-8. On demand: `fails<E>` on host operations, very deep values in Wasm,
+9. On demand: `fails<E>` on host operations, very deep values in Wasm,
    entry arguments nested past 64 levels, generic refined entry arguments.
-9. After v0.1, by design and with the owner: closures and callbacks that use
-   capabilities.
+10. After v0.1, by design and with the owner: closures and callbacks that use
+    capabilities.
 
 ### Self-hosting and real tools (owner's decision, 2026-12-14)
 
