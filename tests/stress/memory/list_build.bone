@@ -1,0 +1,19 @@
+module memory.list_build
+
+/// Builds a list of `count` integers with `+=`, then rewrites every element
+/// by index twice.
+@entry
+public function main(console: capability Console, count: Int64) -> Int64
+effects { console.write<console> } {
+    var values: List<Int64> = []
+    for index in 0 .. count {
+        values += [index]
+    }
+    for round in 0 .. 2 {
+        for index in 0 .. length(values) {
+            values[index] = (values[index] * 3 + round) % 1000003
+        }
+    }
+    console.write(to_text(sum value in values { value } % 1000003) + "\n")
+    return 0
+}

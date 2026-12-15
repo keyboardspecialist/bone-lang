@@ -109,14 +109,19 @@ static bool is_text(BoneWasmFunction *function, BoneIrTypeId type, BoneSpan span
 
 /* Heap values */
 
-/* `[slot 0][slot 1]...`: a fresh object holding the given values, in order. */
-static BoneWasmExpr allocate(BoneWasmFunction *function, BoneWasmExpr *slots, size_t count) {
-    BinaryenModuleRef module = module_of(function);
+/* The shape of the objects a value of the type points to. */
+static size_t shape_of(BoneWasmFunction *function, BoneIrTypeId type, BoneSpan span) {
+    return bone_wasm_shape(function->emitter, concrete(function, type, span));
+}
+
+/* `[slot 0][slot 1]...`: a fresh object of the shape holding the given
+   values, in order. */
+static BoneWasmExpr allocate(BoneWasmFunction *function, size_t shape, BoneWasmExpr *slots,
+    size_t count) {
     BoneWasmExprList list = {0};
     BinaryenIndex object = new_local(function);
-    BoneWasmExpr size = constant(function, (int64_t)(8 * count));
-    push(function, &list, set(function, object, BinaryenCall(module,
-        bone_wasm_runtime(function->emitter, BONE_WASM_RUNTIME_ALLOC), &size, 1, I64)));
+    push(function, &list, set(function, object, bone_wasm_alloc(function->emitter,
+        constant(function, (int64_t)(8 * count)), shape)));
     for (size_t index = 0; index < count; ++index) {
         push(function, &list, store(function, get(function, object), index, slots[index]));
     }
@@ -125,8 +130,8 @@ static BoneWasmExpr allocate(BoneWasmFunction *function, BoneWasmExpr *slots, si
 }
 
 /* `[tag][payload...]`; a payload-free value is one shared static object. */
-static BoneWasmExpr tagged(BoneWasmFunction *function, size_t tag, BoneWasmExpr *payload,
-    size_t count) {
+static BoneWasmExpr tagged(BoneWasmFunction *function, size_t shape, size_t tag,
+    BoneWasmExpr *payload, size_t count) {
     if (count == 0) {
         return constant(function, (int64_t)bone_wasm_static_tag(function->emitter, tag));
     }
@@ -134,7 +139,7 @@ static BoneWasmExpr tagged(BoneWasmFunction *function, size_t tag, BoneWasmExpr 
     if (slots == NULL) return bone_wasm_internal_error(function->emitter, "out of memory");
     slots[0] = constant(function, (int64_t)tag);
     memcpy(slots + 1, payload, count * sizeof(*slots));
-    BoneWasmExpr object = allocate(function, slots, count + 1);
+    BoneWasmExpr object = allocate(function, shape, slots, count + 1);
     free(slots);
     return object;
 }
@@ -655,9 +660,8 @@ static BoneWasmExpr lower_collection(BoneWasmFunction *function,
            evaluated. */
         BoneWasmExprList list = {0};
         BinaryenIndex bytes = new_local(function);
-        BoneWasmExpr size = constant(function, (int64_t)(8 + operands.count));
-        push(function, &list, set(function, bytes, BinaryenCall(module_of(function),
-            bone_wasm_runtime(function->emitter, BONE_WASM_RUNTIME_ALLOC), &size, 1, I64)));
+        push(function, &list, set(function, bytes, bone_wasm_alloc(function->emitter,
+            constant(function, (int64_t)(8 + operands.count)), 0)));
         push(function, &list, store(function, get(function, bytes), 0,
             constant(function, (int64_t)operands.count)));
         for (size_t index = 0; index < operands.count; ++index) {
@@ -684,10 +688,9 @@ static BoneWasmExpr lower_collection(BoneWasmFunction *function,
         BinaryenIndex map = new_local(function);
         BinaryenIndex key = new_local(function);
         BinaryenIndex value = new_local(function);
-        BoneWasmExpr size = constant(function,
-            (int64_t)(8 * (BONE_WASM_COLLECTION_HEADER + operands.count)));
-        push(function, &list, set(function, map, BinaryenCall(module_of(function),
-            bone_wasm_runtime(function->emitter, BONE_WASM_RUNTIME_ALLOC), &size, 1, I64)));
+        push(function, &list, set(function, map, bone_wasm_alloc(function->emitter,
+            constant(function, (int64_t)(8 * (BONE_WASM_COLLECTION_HEADER + operands.count))),
+            bone_wasm_shape(function->emitter, type))));
         push(function, &list, store(function, get(function, map),
             BONE_WASM_COLLECTION_OWNER, constant(function, 0)));
         push(function, &list, store(function, get(function, map),
@@ -721,8 +724,8 @@ static BoneWasmExpr lower_collection(BoneWasmFunction *function,
         slots[BONE_WASM_COLLECTION_HEADER + index] = lower_expression(function,
             ir->operands[operands.offset + index].value);
     }
-    BoneWasmExpr object = allocate(function, slots,
-        operands.count + BONE_WASM_COLLECTION_HEADER);
+    BoneWasmExpr object = allocate(function, shape_of(function, expression->type,
+        expression->span), slots, operands.count + BONE_WASM_COLLECTION_HEADER);
     free(slots);
     return object;
 }
@@ -1346,7 +1349,7 @@ static BoneWasmExpr lower_bound_operation(BoneWasmFunction *function,
         constant(function, (int64_t)index),
         lower_expression(function, expression->as.operation.receiver),
     };
-    return allocate(function, slots, 2);
+    return allocate(function, shape_of(function, expression->type, expression->span), slots, 2);
 }
 
 /* `Capability { source }`, or `Capability {}` for one built on no source. */
@@ -1359,7 +1362,10 @@ static BoneWasmExpr lower_capability(BoneWasmFunction *function,
         fields.count == 0 ? constant(function, 0)
             : lower_expression(function, ir->operands[fields.offset].value),
     };
-    return allocate(function, slots, 2);
+    /* The payload of one built on a source is that capability. */
+    static const bool counted[2] = {false, true};
+    return allocate(function, fields.count == 0 ? 0
+        : bone_wasm_slots_shape(function->emitter, counted, 2), slots, 2);
 }
 
 static bool refinement_owned(const BoneIrObligation *obligation,
@@ -1526,7 +1532,8 @@ static BoneWasmExpr lower_called(BoneWasmFunction *function,
             return lower_distinct_constructor(function, expression);
         case BONE_IR_CALL_ENUM_CONSTRUCTOR:
             if ((values = lower_operands(function, operands)) == NULL) break;
-            result = tagged(function, expression->as.call.variant
+            result = tagged(function, shape_of(function, expression->type, expression->span),
+                expression->as.call.variant
                 - ir->definitions[expression->as.call.definition].variants.offset,
                 values, operands.count);
             free(values);
@@ -1569,7 +1576,8 @@ static BoneWasmExpr lower_record_update(BoneWasmFunction *function,
     for (size_t index = 0; index < fields.count; ++index) {
         if (slots[index] == NULL) slots[index] = load(function, get(function, base), index);
     }
-    BoneWasmExpr record = allocate(function, slots, fields.count);
+    BoneWasmExpr record = allocate(function, shape_of(function, expression->type,
+        expression->span), slots, fields.count);
     free(slots);
     /* A distinct or refined value is the record it wraps. */
     const char *outer_label = function->call_failure_label;
@@ -1593,7 +1601,8 @@ static BoneWasmExpr lower_record(BoneWasmFunction *function, const BoneIrExpress
     /* Field operands are already in declaration order. */
     BoneWasmExpr *values = lower_operands(function, expression->as.record.fields);
     if (values == NULL) return BinaryenUnreachable(module_of(function));
-    BoneWasmExpr object = allocate(function, values, expression->as.record.fields.count);
+    BoneWasmExpr object = allocate(function, shape_of(function, expression->type,
+        expression->span), values, expression->as.record.fields.count);
     free(values);
     return object;
 }
@@ -1601,7 +1610,8 @@ static BoneWasmExpr lower_record(BoneWasmFunction *function, const BoneIrExpress
 static BoneWasmExpr lower_tuple(BoneWasmFunction *function, const BoneIrExpression *expression) {
     BoneWasmExpr *values = lower_operands(function, expression->as.tuple.operands);
     if (values == NULL) return BinaryenUnreachable(module_of(function));
-    BoneWasmExpr object = allocate(function, values, expression->as.tuple.operands.count);
+    BoneWasmExpr object = allocate(function, shape_of(function, expression->type,
+        expression->span), values, expression->as.tuple.operands.count);
     free(values);
     return object;
 }
@@ -2313,7 +2323,7 @@ static BoneWasmExpr lower_expression(BoneWasmFunction *function, BoneIrExpressio
         case BONE_IR_EXPR_RECORD: result = lower_record(function, expression); break;
         case BONE_IR_EXPR_TUPLE: result = lower_tuple(function, expression); break;
         case BONE_IR_EXPR_VARIANT:
-            result = tagged(function, expression->as.variant.variant
+            result = tagged(function, 0, expression->as.variant.variant
                 - ir->definitions[ir->variants[expression->as.variant.variant].owner]
                     .variants.offset, NULL, 0);
             break;
@@ -2748,10 +2758,9 @@ BoneWasmExpr bone_wasm_lower_function(BoneWasmFunction *function) {
     BoneWasmExpr frame = sequence(function, &list, I64);
     if (function->cells == BONE_WASM_NO_LOCAL) return frame;
     /* This activation's inout cells, allocated once however often they are used. */
-    BoneWasmExpr size = constant(function, (int64_t)(8 * function->cell_count));
     BoneWasmExpr children[2] = {
-        set(function, function->cells, BinaryenCall(module,
-            bone_wasm_runtime(function->emitter, BONE_WASM_RUNTIME_ALLOC), &size, 1, I64)),
+        set(function, function->cells, bone_wasm_alloc(function->emitter,
+            constant(function, (int64_t)(8 * function->cell_count)), 0)),
         frame,
     };
     return BinaryenBlock(module, NULL, children, 2, I64);

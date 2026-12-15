@@ -130,6 +130,11 @@ static void data_put_i64(BoneWasmEmitter *emitter, uint64_t value) {
     }
 }
 
+/* The header of a static object, which is never counted or freed. */
+static void data_put_sticky_header(BoneWasmEmitter *emitter) {
+    data_put_i64(emitter, BONE_WASM_STICKY);
+}
+
 /* Lookup tables */
 
 uint64_t bone_wasm_hash_bytes(uint64_t hash, const void *bytes, size_t length) {
@@ -260,9 +265,10 @@ size_t bone_wasm_static_text(BoneWasmEmitter *emitter, const char *bytes, size_t
         emitter->texts = texts;
         emitter->text_capacity = capacity;
     }
-    /* [length: i64][bytes...], padded so every object starts 8-aligned. */
+    /* [header][length: i64][bytes...], padded so every object starts 8-aligned. */
     size_t padded = length > SIZE_MAX - 7 ? SIZE_MAX : (length + 7) & ~(size_t)7;
-    if (padded > UINT32_MAX || !data_reserve(emitter, 8 + padded)) return 0;
+    if (padded > UINT32_MAX || !data_reserve(emitter, 16 + padded)) return 0;
+    data_put_sticky_header(emitter);
     size_t address = BONE_WASM_STATIC_BASE + emitter->data_length;
     data_put_i64(emitter, (uint64_t)length);
     if (length != 0) memcpy(emitter->data + emitter->data_length, bytes, length);
@@ -288,11 +294,48 @@ size_t bone_wasm_static_tag(BoneWasmEmitter *emitter, size_t tag) {
         emitter->tag_objects = objects;
         emitter->tag_object_count = count;
     }
-    if (emitter->tag_objects[tag] == 0 && data_reserve(emitter, 8)) {
+    if (emitter->tag_objects[tag] == 0 && data_reserve(emitter, 16)) {
+        data_put_sticky_header(emitter);
         emitter->tag_objects[tag] = BONE_WASM_STATIC_BASE + emitter->data_length;
         data_put_i64(emitter, (uint64_t)tag);
     }
     return emitter->tag_objects[tag];
+}
+
+size_t bone_wasm_static_shape(BoneWasmEmitter *emitter, const uint64_t *words, size_t count) {
+    /* A module has a few dozen shapes; equal ones share their entry. */
+    for (size_t index = 0; index < emitter->shape_count; ++index) {
+        size_t offset = emitter->shapes[index] - BONE_WASM_STATIC_BASE;
+        bool same = offset + 8 * count <= emitter->data_length;
+        for (size_t word = 0; same && word < count; ++word) {
+            uint64_t stored = 0;
+            for (size_t byte = 0; byte < 8; ++byte) {
+                stored |= (uint64_t)emitter->data[offset + 8 * word + byte] << (8 * byte);
+            }
+            same = stored == words[word];
+        }
+        if (same) return emitter->shapes[index] / 8;
+    }
+    if (emitter->shape_count == emitter->shape_capacity) {
+        size_t capacity = emitter->shape_capacity == 0 ? 16 : emitter->shape_capacity * 2;
+        size_t *shapes = capacity > SIZE_MAX / sizeof(*shapes) ? NULL
+            : realloc(emitter->shapes, capacity * sizeof(*shapes));
+        if (shapes == NULL) {
+            (void)bone_wasm_internal_error(emitter, "out of memory");
+            return 0;
+        }
+        emitter->shapes = shapes;
+        emitter->shape_capacity = capacity;
+    }
+    if (!data_reserve(emitter, 8 * count)) return 0;
+    size_t address = BONE_WASM_STATIC_BASE + emitter->data_length;
+    if (address / 8 >= (size_t)1 << 24) {
+        (void)bone_wasm_internal_error(emitter, "too much static data for a shape");
+        return 0;
+    }
+    for (size_t word = 0; word < count; ++word) data_put_i64(emitter, words[word]);
+    emitter->shapes[emitter->shape_count++] = address;
+    return address / 8;
 }
 
 /* Units */
@@ -399,7 +442,8 @@ size_t bone_wasm_table_index(BoneWasmEmitter *emitter, const char *function) {
 
 size_t bone_wasm_static_function(BoneWasmEmitter *emitter, size_t table_index) {
     if (table_index >= emitter->table_count) return 0;
-    if (emitter->table_values[table_index] == 0 && data_reserve(emitter, 16)) {
+    if (emitter->table_values[table_index] == 0 && data_reserve(emitter, 24)) {
+        data_put_sticky_header(emitter);
         emitter->table_values[table_index] = BONE_WASM_STATIC_BASE + emitter->data_length;
         data_put_i64(emitter, (uint64_t)table_index);
         data_put_i64(emitter, 0);
@@ -711,8 +755,10 @@ static void define_entry(BoneWasmEmitter *emitter, BoneIrCallableId callable_id,
     BinaryenIndex found = result + 2;
     BinaryenIndex first = result + 3;
     BoneWasmExprList body = {0};
+    BoneWasmExpr base = bone_wasm_i64(emitter, (int64_t)heap_base);
     BoneWasmExpr resets[7] = {
-        BinaryenGlobalSet(module, GLOBAL_HEAP, bone_wasm_i64(emitter, (int64_t)heap_base)),
+        BinaryenCall(module, bone_wasm_runtime(emitter, BONE_WASM_RUNTIME_RESET), &base, 1,
+            BinaryenTypeNone()),
         BinaryenGlobalSet(module, GLOBAL_DEPTH, bone_wasm_i64(emitter, 0)),
         BinaryenGlobalSet(module, BONE_WASM_GLOBAL_MEASURE_CYCLE, bone_wasm_i64(emitter, 0)),
         BinaryenGlobalSet(module, BONE_WASM_EXPORT_FAILURE_CODE, bone_wasm_i32(emitter, 0)),
@@ -731,10 +777,9 @@ static void define_entry(BoneWasmEmitter *emitter, BoneIrCallableId callable_id,
         if (is_capability(ir, type)) {
             /* The value is `[definition][handle]`, as for any capability. */
             types[handle] = i64;
-            BoneWasmExpr size = bone_wasm_i64(emitter, 16);
             BoneWasmExpr box[4] = {
-                BinaryenLocalSet(module, boxed, BinaryenCall(module,
-                    bone_wasm_runtime(emitter, BONE_WASM_RUNTIME_ALLOC), &size, 1, i64)),
+                BinaryenLocalSet(module, boxed,
+                    bone_wasm_alloc(emitter, bone_wasm_i64(emitter, 16), 0)),
                 bone_wasm_store(emitter, BinaryenLocalGet(module, boxed, i64), 0,
                     bone_wasm_i64(emitter, (int64_t)ir->types[type].definition)),
                 bone_wasm_store(emitter, BinaryenLocalGet(module, boxed, i64), 1,
@@ -946,6 +991,7 @@ static void emitter_free(BoneWasmEmitter *emitter) {
     free(emitter->argument_prefixes);
     bone_wasm_types_free(emitter);
     free(emitter->tag_objects);
+    free(emitter->shapes);
     free(emitter->texts);
     free(emitter->data);
     if (emitter->module != NULL) BinaryenModuleDispose(emitter->module);
@@ -1010,6 +1056,12 @@ bool bone_wasm_emit(
     };
     BinaryenModuleSetFeatures(emitter.module,
         BinaryenFeatureMVP() | BinaryenFeatureMutableGlobals());
+    /* Static data begins with the free-list heads, all empty. */
+    if (data_reserve(&emitter, 8 * BONE_WASM_CLASS_COUNT)) {
+        for (size_t index = 0; index < BONE_WASM_CLASS_COUNT; ++index) {
+            data_put_i64(&emitter, 0);
+        }
+    }
 
     for (size_t index = 0; index < request->entry_count; ++index) {
         if (entry_supported(&emitter,

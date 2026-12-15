@@ -1,0 +1,19 @@
+module memory.text_churn
+
+/// Doubles a text to 64 KiB, then `count` times builds a new 64 KiB text from
+/// it and drops it.
+@entry
+public function main(console: capability Console, count: Int64) -> Int64
+effects { console.write<console> } {
+    var chunk = "x"
+    while length(chunk) < 65536 decreases { 65536 - length(chunk) } {
+        chunk = chunk + chunk
+    }
+    var total = 0
+    for index in 0 .. count {
+        let piece = chunk + to_text(index)
+        total = (total + length(piece)) % 1000003
+    }
+    console.write(to_text(total) + "\n")
+    return 0
+}

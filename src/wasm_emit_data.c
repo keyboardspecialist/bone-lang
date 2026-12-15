@@ -117,8 +117,10 @@ static X call(E e, BoneWasmRuntime routine, X *operands, BinaryenIndex count,
     return BinaryenCall(e->module, bone_wasm_runtime(e, routine), operands, count, result);
 }
 
+/* A new object without counted slots: a text, or a list or map whose
+   routine is given no shape. */
 static X alloc(E e, X bytes) {
-    return call(e, BONE_WASM_RUNTIME_ALLOC, &bytes, 1, I64);
+    return bone_wasm_alloc(e, bytes, 0);
 }
 
 static X block(E e, const char *name, X *items, size_t count, BinaryenType type) {
@@ -611,10 +613,8 @@ static void define_out_of_range(E e, BoneWasmRuntime routine, const char *what) 
     }
     X index = local(e, INDEX);
     X length = local(e, LENGTH);
-    X buffer = BinaryenGlobalGet(e->module, BONE_WASM_GLOBAL_RENDER, I64);
-    X body[7] = {
-        BinaryenGlobalSet(e->module, BONE_WASM_GLOBAL_RENDER, alloc(e, k(e, 8))),
-        store(e, buffer, 0, k(e, 0)),
+    X body[6] = {
+        bone_wasm_render_start(e),
         call(e, BONE_WASM_RUNTIME_RENDER_TEXT, &text[0], 1, NONE),
         call(e, BONE_WASM_RUNTIME_RENDER_INT, &index, 1, NONE),
         call(e, BONE_WASM_RUNTIME_RENDER_TEXT, &text[1], 1, NONE),
@@ -623,8 +623,7 @@ static void define_out_of_range(E e, BoneWasmRuntime routine, const char *what) 
             address(e, local(e, START)), address(e, local(e, END)),
             BinaryenGlobalGet(e->module, BONE_WASM_GLOBAL_RENDER, I64)),
     };
-    e->render_used = true;
-    define(e, routine, 4, 0, NONE, block(e, NULL, body, 7, UNREACHABLE));
+    define(e, routine, 4, 0, NONE, block(e, NULL, body, 6, UNREACHABLE));
 }
 
 /* (bytes, index, span start, span end) -> the byte at the index, after
@@ -649,9 +648,8 @@ static void define_byte_check(E e) {
     static const char *const suffix = " is not a byte (0 to 255)";
     X value = local(e, VALUE);
     X text = k(e, (int64_t)bone_wasm_static_text(e, suffix, strlen(suffix)));
-    X failure[5] = {
-        BinaryenGlobalSet(e->module, BONE_WASM_GLOBAL_RENDER, alloc(e, k(e, 8))),
-        store(e, BinaryenGlobalGet(e->module, BONE_WASM_GLOBAL_RENDER, I64), 0, k(e, 0)),
+    X failure[4] = {
+        bone_wasm_render_start(e),
         call(e, BONE_WASM_RUNTIME_RENDER_INT, &value, 1, NONE),
         call(e, BONE_WASM_RUNTIME_RENDER_TEXT, &text, 1, NONE),
         bone_wasm_fail_at_text(e, BONE_INTERPRETER_BYTE_OUT_OF_RANGE,
@@ -660,10 +658,9 @@ static void define_byte_check(E e) {
     };
     X body[2] = {
         /* Unsigned, so a negative value is out of range as well. */
-        when(e, lt_u(e, k(e, 255), local(e, VALUE)), block(e, NULL, failure, 5, UNREACHABLE)),
+        when(e, lt_u(e, k(e, 255), local(e, VALUE)), block(e, NULL, failure, 4, UNREACHABLE)),
         local(e, VALUE),
     };
-    e->render_used = true;
     define(e, BONE_WASM_RUNTIME_BYTE_CHECK, 3, 0, I64, block(e, NULL, body, 2, I64));
 }
 
@@ -1011,6 +1008,12 @@ static X found_option(BoneWasmFunction *function, X text, X needle, X start,
     return block(e, NULL, items, 2, I64);
 }
 
+/* The shape of what the intrinsic function returns. */
+static size_t result_shape(BoneWasmFunction *function) {
+    return bone_wasm_shape(function->emitter, bone_wasm_type(function->emitter,
+        &function->env, function->callable->result, function->callable->span));
+}
+
 BoneWasmExpr bone_wasm_lower_intrinsic(BoneWasmFunction *function) {
     E e = function->emitter;
     const BoneIrCallable *callable = function->callable;
@@ -1050,7 +1053,7 @@ BoneWasmExpr bone_wasm_lower_intrinsic(BoneWasmFunction *function) {
             if (!option_shape(e, &none, &some_tag)) return BinaryenUnreachable(e->module);
             BinaryenIndex some = function->parameter_count + function->local_count++;
             X present[4] = {
-                set(e, some, alloc(e, k(e, 16))),
+                set(e, some, bone_wasm_alloc(e, k(e, 16), result_shape(function))),
                 store(e, local(e, some), 0, k(e, some_tag)),
                 store(e, local(e, some), 1, parameters[0]),
                 local(e, some),
@@ -1077,7 +1080,7 @@ BoneWasmExpr bone_wasm_lower_intrinsic(BoneWasmFunction *function) {
             BinaryenIndex entry = function->parameter_count + function->local_count++;
             BinaryenIndex found = function->parameter_count + function->local_count++;
             X present[4] = {
-                set(e, found, alloc(e, k(e, 16))),
+                set(e, found, bone_wasm_alloc(e, k(e, 16), result_shape(function))),
                 store(e, local(e, found), 0, k(e, some_tag)),
                 store(e, local(e, found), 1, load(e,
                     entry_address(e, local(e, function->first_parameter),

@@ -341,11 +341,23 @@ memory limit if in-place update regresses.
 
 ## Memory
 
-The module defines and exports one linear memory, `memory`. Allocation is a
-bump pointer; nothing is freed during an entry call, and the heap is reset at
-the start of each exported entry call. Static data (text literals) lives below
-the heap base. `bone_alloc(size: i64) -> i64` is exported so a host can build
-values (for example a `Text` result) in guest memory. Exhausting the configured
+The module defines and exports one linear memory, `memory`. Every heap object
+is preceded by an 8-byte header at `address - 8`, `[count: u32][class: u8]
+[shape: u24]`, so the layouts above, which start at the address a value
+holds, are unchanged. `bone:alloc(size, shape)` rounds the object and its
+header up to a size class (16 and 24 bytes, then four classes per power of
+two), takes a block of that class from the class's free list when it has
+one, and otherwise bumps the heap pointer, growing memory as needed. The free
+lists' heads begin static data; nothing is freed yet, so they stay empty. The
+heap is reset, and the free lists emptied, at the start of each exported entry
+call. Static data (text literals, the shared payload-free enum values, plain
+function values) lives below the heap base, each object with a header whose
+count is `0xFFFFFFFF`: never counted or freed. The *shape* is the address
+(divided by 8) of an entry in static data that says which slots of the object
+refer to other objects; shapes are shared between types that have the same
+one. `bone_alloc(size: i64) -> i64` is exported so a host can build values
+(for example a `Text` result) in guest memory; it returns such a never-freed
+object. Exhausting the configured
 maximum memory is a runtime failure, not a trap without a code: it is reported
 as `VALUE_LIMIT` with the message "Wasm memory limit exceeded" and no source
 location, since the interpreter has no directly corresponding limit.
