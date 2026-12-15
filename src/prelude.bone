@@ -436,10 +436,8 @@ public function ascii_upper(text: Text) -> Text
 effects { pure }
 ensures { byte_length(result) == byte_length(text) }
 {
-    let bytes = to_bytes(text)
     var upper: Bytes = []
-    for index in 0 .. length(bytes) {
-        let byte = bytes[index]
+    for byte in to_bytes(text) {
         upper += [if byte is 0x61 .. 0x7B { byte - 0x20 } else { byte }]
     }
     match to_text(upper) {

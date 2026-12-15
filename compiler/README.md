@@ -130,4 +130,3 @@ and dependencies given as absolute paths or paths outside the directory
   bindings) or take the whole record (`loop_clauses`).
 - A call may not read a field of a value it also takes `inout`, so the
   resolver binds `r.top` and the like to a `let` before such a call.
-- `Bytes` cannot be iterated with `for`; comparing bytes uses index loops.

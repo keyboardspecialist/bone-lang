@@ -537,15 +537,7 @@ function facts(tokens: List<Token>, file: File) -> Facts effects { pure } {
 /// Whether the name at left comes no later than the one at right in byte
 /// order.
 function names_ordered(source: Bytes, left: Span, right: Span) -> Bool effects { pure } {
-    var index = 0
-    while index < left.end - left.start && index < right.end - right.start
-    decreases { left.end - left.start - index } {
-        let a = source[left.start + index]
-        let b = source[right.start + index]
-        if a != b { return a < b }
-        index += 1
-    }
-    return left.end - left.start <= right.end - right.start
+    return slice(source, left.start, left.end) <= slice(source, right.start, right.end)
 }
 
 /// The source with the names of every import group in byte order, each name

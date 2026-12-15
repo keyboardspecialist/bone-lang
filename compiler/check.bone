@@ -25,8 +25,7 @@ effects {
 }
 {
     let references = arguments[0] == "--references"
-    for index in 1 .. length(arguments) {
-        let path = arguments[index]
+    for path in slice(arguments, 1, length(arguments)) {
         if !valid_path(path) || path == "" {
             errors.write("compiler: " + path + ": not a path below the directory\n")
             return 3

@@ -369,12 +369,9 @@ function literal_value(source: Source, span: Span) -> Text effects { pure } {
 function valid_identity(source: Source, span: Span) -> Bool effects { pure } {
     let bytes = source.bytes
     if span.end < span.start + 3 || bytes[span.start] != '"' || bytes[span.end - 1] != '"' { return false }
-    for at in span.start + 1 .. span.end - 1 {
-        if !(bytes[at] is 'a' ..= 'z' | 'A' ..= 'Z' | '0' ..= '9' | '.' | '_' | '-' | ':' | '/') {
-            return false
-        }
+    return all byte in slice(bytes, span.start + 1, span.end - 1) {
+        byte is 'a' ..= 'z' | 'A' ..= 'Z' | '0' ..= '9' | '.' | '_' | '-' | ':' | '/'
     }
-    return true
 }
 
 /// The names `@intrinsic` may give, and whether each is a type.
@@ -402,8 +399,7 @@ function collect(r: inout Resolver) -> () effects { pure } {
     var identities: Map<Text, ()> = [:]
     var tests: List<(Text, Text)> = []
     var entries = 0
-    let source_count = length(r.sources)
-    for file in 0 .. source_count {
+    for file in 0 .. length(r.sources) {
         let source = r.sources[file]
         let module_name = r.modules[file]
         var index = 0
@@ -564,9 +560,7 @@ function resolve_imports(r: inout Resolver) -> () effects { pure } {
                 some(group) => { names = group }
                 none => {
                     names = [module_path[length(module_path) - 1]]
-                    var shorter: List<Span> = []
-                    for index in 0 .. length(module_path) - 1 { shorter += [module_path[index]] }
-                    module_path = shorter
+                    module_path = slice(module_path, 0, length(module_path) - 1)
                 }
             }
             var first_in_group = true
@@ -608,16 +602,11 @@ effects { pure }
         if target >= 0 {
             reached = true
             package = target
-            var rest: List<Text> = []
-            for index in 1 .. length(module_path) {
-                rest += [slice(text, module_path[index].start, module_path[index].end)]
-            }
-            module_name = join(rest, ".")
-        } else {
-            module_name = join(map(module_path, function(span: Span) -> Text effects { pure } {
-                slice(text, span.start, span.end)
-            }), ".")
         }
+        let path = if target >= 0 { slice(module_path, 1, length(module_path)) } else { module_path }
+        module_name = join(map(path, function(span: Span) -> Text effects { pure } {
+            slice(text, span.start, span.end)
+        }), ".")
     }
     var module_found = false
     for index in 0 .. length(r.sources) {

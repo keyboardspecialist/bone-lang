@@ -65,8 +65,8 @@ ensures { result.0 >= 1 && result.1 >= 1 && result.1 <= offset + 1 }
 {
     var line = 1
     var column = 1
-    for index in 0 .. offset {
-        match input[index] {
+    for byte in slice(input, 0, offset) {
+        match byte {
             '\n' => {
                 line += 1
                 column = 1

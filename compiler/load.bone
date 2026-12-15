@@ -295,9 +295,7 @@ function joined(directory: Text, relative: Text) -> Option<Text> effects { pure 
         if component == "" || component == "." { continue }
         if component == ".." {
             if length(kept) == 0 { return Option.none }
-            var shorter: List<Text> = []
-            for index in 0 .. length(kept) - 1 { shorter += [kept[index]] }
-            kept = shorter
+            kept = slice(kept, 0, length(kept) - 1)
         } else {
             kept += [component]
         }
