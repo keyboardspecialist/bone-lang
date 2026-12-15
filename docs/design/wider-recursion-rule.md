@@ -581,7 +581,9 @@ No question is open: the owner took the widening of §3.2.
 5. Follow-up in `compiler/`, separate and optional: the rewrites of §2.4,
    then delete `d` and the measure from the 36 functions of class D and
    `depth` from `needs_context`, and update `compiler/README.md`. Check with
-   `bone check compiler` and the C/Bone type-check comparison.
+   `bone check compiler` and the C/Bone type-check comparison. Done: the
+   37 measures are gone, and `d` with them. `needs_context` keeps its
+   `depth`, not as a measure but as the limit of 256 the C function has.
 
 Each commit passes the fast suite in the default and the Wasm build.
 

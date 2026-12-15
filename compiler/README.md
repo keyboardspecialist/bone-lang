@@ -188,12 +188,23 @@ x86-64, loading, resolving and checking the types of this package takes
 - The value of an `if` used as a statement must be `()`, so a call made for
   its effect on an `inout` parser whose result is not needed is written
   `let _ = advance(inout p)` when it ends such a block.
-- Every recursive function without a measure must pass a strict part of one
-  parameter on each call of its cycle. The resolver walks expressions,
+- A recursive function without a measure must pass a part of one chosen
+  parameter on each call of its cycle, and a strict part on some call of
+  every cycle (specification, Recursion). The resolver walks expressions,
   conditions, lambdas and loop clauses; where two of these called one
   another with the same value, they are merged into one function
   (`expression` takes a flag that says whether a condition keeps its
-  bindings) or take the whole record (`loop_clauses`).
+  bindings) or take the whole record (`loop_clauses`). The type checker's
+  cycle through expressions, blocks and statements needs no measure either:
+  a function that would recurse on two parts of a node (`match_type`,
+  `try_type`, `binding_effect`) takes the node and binds its parts with
+  `let … else` or a `match`; a block is checked through `block_expected`,
+  not as a new `Expr.block`; a lambda's body is taken from its node, not
+  from the checker's tables; the elements of a map are visited in place
+  rather than gathered in a list; and `&&` and `is` are checked on the tree
+  itself: the C parser makes a test that binds names take the conjuncts
+  after it into its first arm, so that test, and each `&&` on the way to it,
+  stays open in a list until the conjunction ends.
 - A call may not read a field of a value it also takes `inout`, so the
   resolver binds `r.top` and the like to a `let` before such a call.
 - The type checker keys what it learns of an expression by its file and
