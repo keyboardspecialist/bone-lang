@@ -276,7 +276,8 @@ static void test_continuation_indentation(void) {
     /* A line that begins with a binary operator, or follows a line that ends
        with one, continues an expression and is indented once more; what its
        brackets enclose is indented from it, and their closing line returns
-       to it. A unary `-` or `!` begins no continuation. */
+       to it. Inside a bracket whose contents begin on its own line, the
+       bracket's level is enough. A unary `-` or `!` begins no continuation. */
     check_formats_to(
         "module continuation\n"
         "function map<T, U>(list: List<T>, transform: function(T) -> U effects { pure })\n"
@@ -290,6 +291,8 @@ static void test_continuation_indentation(void) {
         "function f(a: Int64, b: Int64) -> Bool {\n"
         "let total = a +\n"
         "b\n"
+        "let sum = g(a + b\n"
+        "+ total)\n"
         "// a comment\n"
         "let ok = total == 1\n"
         "&& g(\n"
@@ -310,13 +313,15 @@ static void test_continuation_indentation(void) {
         "    -> List<U>\n"
         "effects { pure }\n"
         "ensures { length(result) == length(list)\n"
-        "        && true }\n"
+        "    && true }\n"
         "{\n"
         "    return []\n"
         "}\n"
         "function f(a: Int64, b: Int64) -> Bool {\n"
         "    let total = a +\n"
         "        b\n"
+        "    let sum = g(a + b\n"
+        "        + total)\n"
         "    // a comment\n"
         "    let ok = total == 1\n"
         "        && g(\n"

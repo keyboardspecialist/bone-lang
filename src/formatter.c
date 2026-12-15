@@ -392,14 +392,17 @@ static bool bone_format_render_raw(
         free(angle_roles);
         return false;
     }
-    /* The brackets open, each with the output line it was opened on and
-       whether that line continues an expression. A line is indented once for
-       each earlier line that opened a bracket still open, and once more for
-       each of those lines that is a continuation, so `f(function(x: Int64)
-       -> Int64 {` indents what follows it once. A line that continues an
-       expression, by beginning with a binary operator or following a line
-       that ends with one, is indented once more itself. */
-    struct { size_t line; bool continues; } *open = tokens->count == 0 ? NULL
+    /* The brackets open, each with the output line it was opened on,
+       whether that line continues an expression, and whether the bracket's
+       contents begin on that line. A line is indented once for each earlier
+       line that opened a bracket still open, and once more for each of those
+       lines that is a continuation, so `f(function(x: Int64) -> Int64 {`
+       indents what follows it once. A line that continues an expression, by
+       beginning with a binary operator or following a line that ends with
+       one, is indented once more itself, unless the innermost bracket open
+       has contents on its first line, as in `f(a + b` above `+ c)`: there
+       the bracket's indentation already sets the line off. */
+    struct { size_t line; bool continues; bool hanging; } *open = tokens->count == 0 ? NULL
         : malloc(tokens->count * sizeof(*open));
     if (tokens->count != 0 && open == NULL) {
         free(beginnings);
@@ -459,7 +462,8 @@ static bool bone_format_render_raw(
             /* A closing bracket goes back to the line that opened it. */
             size_t limit = open_count;
             size_t token_depth = 0;
-            line_continues = !closer && (operator || previous_operator);
+            line_continues = !closer && (operator || previous_operator)
+                && !(open_count != 0 && open[open_count - 1].hanging);
             if (line_continues) ++token_depth;
             if (closer && limit != 0) {
                 size_t opened = open[--limit].line;
@@ -480,16 +484,20 @@ static bool bone_format_render_raw(
         } else if (token.kind == BONE_TOKEN_RIGHT_BRACE) {
             in_import_group = false;
         }
+        bool comment = token.kind == BONE_TOKEN_LINE_COMMENT
+            || token.kind == BONE_TOKEN_BLOCK_COMMENT;
+        if (!comment && open_count != 0 && open[open_count - 1].line == line) {
+            open[open_count - 1].hanging = true;
+        }
         if (token.kind == BONE_TOKEN_LEFT_BRACE || token.kind == BONE_TOKEN_LEFT_PAREN
             || token.kind == BONE_TOKEN_LEFT_BRACKET) {
             open[open_count].line = line;
+            open[open_count].hanging = false;
             open[open_count++].continues = line_continues;
         } else if (closer && open_count != 0) {
             --open_count;
         }
-        if (token.kind != BONE_TOKEN_LINE_COMMENT && token.kind != BONE_TOKEN_BLOCK_COMMENT) {
-            previous_operator = operator;
-        }
+        if (!comment) previous_operator = operator;
         previous = token.kind;
         previous_angle = current_angle;
         previous_unary = current_unary;
