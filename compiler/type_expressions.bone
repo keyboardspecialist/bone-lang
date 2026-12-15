@@ -559,9 +559,7 @@ decreases { deepest() - d }
             c.expected = expected
             if !loosely_equal(left_type, Ty.boolean) || !loosely_equal(right_type, Ty.boolean) {
                 let character = match (left, right) {
-                    (plain(l), _) => is_character(c, l) && right_type == Ty.text
-                    _ => false
-                } || match (left, right) {
+                    (plain(l), _) if is_character(c, l) && right_type == Ty.text => true
                     (_, plain(r)) => is_character(c, r) && left_type == Ty.text
                     _ => false
                 }

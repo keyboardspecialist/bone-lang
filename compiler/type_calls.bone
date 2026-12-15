@@ -225,8 +225,7 @@ decreases { deepest() - d }
         some((capability_id, index)) => {
             let member = members_of(c, capability_id)[index]
             let source = c.entries[capability_id].declared.source
-            let found = (member.parameters, source, written_in(inout c, source, member.result))
-            found
+            (member.parameters, source, written_in(inout c, source, member.result))
         }
         none => (function_of(c, target).parameters, c.entries[target].declared.source, c.definitions[target])
     }

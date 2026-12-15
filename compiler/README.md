@@ -202,7 +202,3 @@ x86-64, loading, resolving and checking the types of this package takes
   inspected types line up with the C compiler's.
 - Bindings cannot be named like a variant of the type matched on, so a
   pattern over `Ty` binds `failure` where `error` would read best.
-- A line that starts with `(` continues the expression before it as a call,
-  so a tuple a block ends with is bound to a name first, and no arm of a
-  `match` after the first can begin with a tuple pattern: `same` in
-  `type_patterns.bone` matches on one value and tests the other with `is`.

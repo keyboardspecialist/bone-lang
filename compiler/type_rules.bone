@@ -507,13 +507,11 @@ function assignable(c: inout Checker, expected: Ty, actual: Ty, at: Option<Int64
                 }
                 return false
             }
-            let found = (function_of(c, declaration).parameters, c.definitions[declaration])
-            found
+            (function_of(c, declaration).parameters, c.definitions[declaration])
         }
         operation(capability_id, index) => {
             let operation = members_of(c, capability_id)[index]
-            let found = (operation.parameters, written_in(inout c, c.entries[capability_id].declared.source, operation.result))
-            found
+            (operation.parameters, written_in(inout c, c.entries[capability_id].declared.source, operation.result))
         }
         _ => { return loosely_equal(expected, actual) }
     }
