@@ -138,7 +138,7 @@ function accept(p: inout Parser, k: Kind) -> Bool effects { pure } {
 /// Whether token is the identifier word.
 function is_word(p: Parser, token: Token, word: Text) -> Bool effects { pure } {
     return token.kind == Kind.identifier && token.end - token.start == byte_length(word)
-    && matches_at(p.text, token.start, word)
+        && matches_at(p.text, token.start, word)
 }
 
 /// Whether the token distance after the current one is the identifier word.
@@ -207,5 +207,5 @@ effects { fails<Diagnostic> }
 /// Whether a kind begins a declaration.
 function is_declaration_start(k: Kind) -> Bool effects { pure } {
     return k is at | public_ | private_ | record_ | enum_ | type_ | capability_ | trait_
-    | implementation_ | function_ | test_
+        | implementation_ | function_ | test_
 }

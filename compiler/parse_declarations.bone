@@ -170,7 +170,7 @@ function declaration(p: inout Parser) -> Declaration effects { fails<Diagnostic>
 
 /// `<T, U: Trait, effects E>` after a declaration's name, or nothing.
 function generic_parameters(p: inout Parser, type_supported: Bool, effect_supported: Bool)
--> List<GenericParameter>
+    -> List<GenericParameter>
 effects { fails<Diagnostic> }
 {
     var parameters: List<GenericParameter> = []
@@ -333,7 +333,7 @@ effects { fails<Diagnostic> }
 /// Fails unless the source of a return authority is `Self` in a member, or
 /// a capability parameter of a function.
 function check_authority_source(p: Parser, member: Bool, parameters: List<Parameter>, source: Token)
--> ()
+    -> ()
 effects { fails<Diagnostic> }
 {
     let written = slice(p.text, source.start, source.end)
@@ -416,9 +416,9 @@ effects { fails<Diagnostic> }
         let line_end = previous(p).end
         let next = current(p)
         if !accept(inout p, Kind.comma) && !(next.kind is right_brace | eof)
-        && !line_break(p, line_end, next.start) {
-            fail found("BONE-PARSE-017", next, "expected a newline or ',' between contract conditions")
-        }
+            && !line_break(p, line_end, next.start) {
+                fail found("BONE-PARSE-017", next, "expected a newline or ',' between contract conditions")
+            }
     }
     let closing = current(p)
     if clause == 4 && length(lines) == 0 && closing.kind == Kind.right_brace {

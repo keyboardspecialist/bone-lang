@@ -177,7 +177,7 @@ function first_binding(pattern: Pattern) -> Option<Span> effects { pure } {
     return match pattern {
         binding(span) => Option.some(span)
         wildcard(_) | boolean(_, _) | integer(_) | text(_) | range(_, _, _) | typed(_, _, _) =>
-        Option.none
+            Option.none
         variant(_, _, payload) => match payload {
             some(elements) => first_binding_of(elements)
             none => Option.none

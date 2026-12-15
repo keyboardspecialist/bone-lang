@@ -180,11 +180,11 @@ public function word_kind(word: Text) -> Kind effects { pure } {
 /// Whether a kind is a keyword.
 public function is_keyword(kind: Kind) -> Bool effects { pure } {
     return kind is module_ | use_ | public_ | private_ | record_ | enum_ | type_ | distinct_
-    | refined_ | where_ | capability_ | trait_ | implementation_ | for_ | function_ | borrow_
-    | inout_ | test_ | effects_ | requires_ | ensures_ | pure_ | require_ | panic_
-    | unreachable_ | let_ | var_ | return_ | if_ | else_ | match_ | with_ | true_ | false_
-    | loop_ | while_ | invariant_ | decreases_ | break_ | continue_ | fail_ | try_ | recover_
-    | fails_ | is_ | when_
+        | refined_ | where_ | capability_ | trait_ | implementation_ | for_ | function_ | borrow_
+        | inout_ | test_ | effects_ | requires_ | ensures_ | pure_ | require_ | panic_
+        | unreachable_ | let_ | var_ | return_ | if_ | else_ | match_ | with_ | true_ | false_
+        | loop_ | while_ | invariant_ | decreases_ | break_ | continue_ | fail_ | try_ | recover_
+        | fails_ | is_ | when_
 }
 
 /// Whether a kind is a word: an identifier, an integer, a text or a keyword.

@@ -62,9 +62,9 @@ decreases { deepest() - d }
         if compares { comparison = operator.kind }
         let left_end = expr_span(left).end
         if operator.kind == Kind.minus
-        && (at_next_arm(p, left_end) || at_next_fails_guard(p, left_end)) {
-            break
-        }
+            && (at_next_arm(p, left_end) || at_next_fails_guard(p, left_end)) {
+                break
+            }
         advance(inout p)
         if operator.kind == Kind.is_ {
             left = try is_test(inout p, left, operator)
@@ -235,9 +235,9 @@ decreases { deepest() - d }
         } else if k == Kind.left_paren {
             // A line that begins `() =>` is the next arm of a recover block.
             if peek(p, 1) == Kind.right_paren && peek(p, 2) == Kind.fat_arrow
-            && line_break(p, span.end, current(p).start) {
-                break
-            }
+                && line_break(p, span.end, current(p).start) {
+                    break
+                }
             if at_next_fails_guard(p, span.end) { break }
             advance(inout p)
             let (arguments, end) = try argument_list(inout p, d + 1)
@@ -261,12 +261,12 @@ decreases { deepest() - d }
             }
             value = Expr.field(Span { start = span.start, end = name.end }, value, span_of(name))
         } else if k == Kind.left_brace && !p.suppress_record_literal
-        && !line_break(p, span.end, current(p).start) {
-            if !path_like { break }
-            advance(inout p)
-            let (fields, end) = try record_fields(inout p, d + 1)
-            value = Expr.record_literal(Span { start = span.start, end }, value, fields)
-        } else if k == Kind.with_ && peek(p, 1) == Kind.left_brace {
+            && !line_break(p, span.end, current(p).start) {
+                if !path_like { break }
+                advance(inout p)
+                let (fields, end) = try record_fields(inout p, d + 1)
+                value = Expr.record_literal(Span { start = span.start, end }, value, fields)
+            } else if k == Kind.with_ && peek(p, 1) == Kind.left_brace {
             advance(inout p)
             let open = advance(inout p)
             let (fields, end) = try record_fields(inout p, d + 1)
@@ -392,9 +392,9 @@ decreases { deepest() - d }
 {
     let binding = current(p)
     let pattern = if binding.kind == Kind.left_paren
-    || (binding.kind == Kind.identifier && peek(p, 1) == Kind.left_paren) {
-        try alternative(inout p, 1, true)
-    } else if binding.kind == Kind.identifier && peek(p, 1) == Kind.left_brace {
+        || (binding.kind == Kind.identifier && peek(p, 1) == Kind.left_paren) {
+            try alternative(inout p, 1, true)
+        } else if binding.kind == Kind.identifier && peek(p, 1) == Kind.left_brace {
         fail found("BONE-PARSE-030", binding,
             "a record pattern does not name the elements of a loop; write a name and destructure it with 'let' in the body")
     } else if binding.kind == Kind.identifier {
@@ -552,10 +552,10 @@ decreases { deepest() - d }
     if accept(inout p, Kind.effects_) { row = Option.some(try effect_clause(inout p, 0)) }
     let clause = current(p)
     if clause.kind is requires_ | ensures_ | fails_ | decreases_ | effects_
-    || is_word(p, clause, "authority") {
-        fail found("BONE-PARSE-033", clause,
-            "a lambda has no contract, authority or decreases clause: declare a named function for one")
-    }
+        || is_word(p, clause, "authority") {
+            fail found("BONE-PARSE-033", clause,
+                "a lambda has no contract, authority or decreases clause: declare a named function for one")
+        }
     // The body is a function body of its own: loops, arms and contract
     // clauses around the lambda do not reach into it.
     let outer = p

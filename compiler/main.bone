@@ -27,7 +27,7 @@ public function line_and_column(source: Bytes, offset: Int64) -> (Int64, Int64) 
 public function describe(source: Bytes, diagnostic: Diagnostic) -> Text effects { pure } {
     let (line, column) = line_and_column(source, diagnostic.start)
     return to_text(line) + ":" + to_text(column) + ": error[" + diagnostic.code + "]: "
-    + diagnostic.message
+        + diagnostic.message
 }
 
 /// Formats each file at paths below source as `bone fmt` would. For each
