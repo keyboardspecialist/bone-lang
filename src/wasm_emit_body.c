@@ -188,6 +188,20 @@ static BoneWasmExpr drop(BoneWasmFunction *function, BinaryenIndex local) {
     return clear(function, local);
 }
 
+/* `value`, of the expression `branch`, as the value of `construct`: a
+   construct in statement position drops it and has the value () instead
+   (bone_ir_drops_value). */
+static BoneWasmExpr branch_value(BoneWasmFunction *function, BoneIrExpressionId construct,
+    BoneIrExpressionId branch, BoneWasmExpr value) {
+    if (!bone_ir_drops_value(function->emitter->ir, construct, branch)) return value;
+    BoneWasmExpr steps[2] = {
+        expression_counted(function, branch) ? release(function, value)
+            : BinaryenDrop(module_of(function), value),
+        constant(function, 0),
+    };
+    return BinaryenBlock(module_of(function), NULL, steps, 2, I64);
+}
+
 /* The reference a live local holds, which it gives up: the local is 0 after. */
 static BoneWasmExpr take(BoneWasmFunction *function, BinaryenIndex local) {
     make_dead(function, local);
@@ -1992,9 +2006,11 @@ static void relive_scope(BoneWasmFunction *function, BoneIrSlice cleanup) {
    then-branch, and before the else-branch for those bound before the
    condition turned out false. */
 static BoneWasmExpr lower_if(BoneWasmFunction *function, const BoneIrExpression *expression) {
+    BoneIrExpressionId id = (BoneIrExpressionId)(expression - function->emitter->ir->expressions);
     BoneIrSlice cleanup = expression->as.if_expr.cleanup;
     BoneWasmExpr condition = lower_expression(function, expression->as.if_expr.condition);
-    BoneWasmExpr then_branch = lower_expression(function, expression->as.if_expr.then_branch);
+    BoneWasmExpr then_branch = branch_value(function, id, expression->as.if_expr.then_branch,
+        lower_expression(function, expression->as.if_expr.then_branch));
     BoneWasmExprList after = {0};
     release_scope(function, cleanup, &after);
     then_branch = then(function, then_branch, &after);
@@ -2002,7 +2018,8 @@ static BoneWasmExpr lower_if(BoneWasmFunction *function, const BoneIrExpression 
     release_scope(function, cleanup, &before);
     BoneWasmExpr else_branch = expression->as.if_expr.else_branch == BONE_IR_NONE
         ? constant(function, 0)
-        : lower_expression(function, expression->as.if_expr.else_branch);
+        : branch_value(function, id, expression->as.if_expr.else_branch,
+            lower_expression(function, expression->as.if_expr.else_branch));
     if (before.count != 0) {
         push(function, &before, else_branch);
         else_branch = sequence(function, &before, I64);
@@ -2133,9 +2150,9 @@ static void lower_pattern(BoneWasmFunction *function, BoneIrPatternId id,
  * released), and the body's value leaves for `done`, the arm's names
  * released. The subject is live again afterwards for the next arm.
  */
-static void lower_arm(BoneWasmFunction *function, const BoneIrArm *arm, const char *miss,
-    const char *done, BinaryenIndex held, BinaryenIndex released, BoneWasmExprList *tests,
-    BoneWasmExprList *bindings) {
+static void lower_arm(BoneWasmFunction *function, BoneIrExpressionId construct,
+    const BoneIrArm *arm, const char *miss, const char *done, BinaryenIndex held,
+    BinaryenIndex released, BoneWasmExprList *tests, BoneWasmExprList *bindings) {
     BinaryenModuleRef module = module_of(function);
     for (size_t binding = 0; binding < bindings->count; ++binding) {
         push(function, tests, bindings->items[binding]);
@@ -2155,7 +2172,8 @@ static void lower_arm(BoneWasmFunction *function, const BoneIrArm *arm, const ch
     if (released != BONE_WASM_NO_LOCAL) {
         push(function, tests, release(function, get(function, released)));
     }
-    BoneWasmExpr body = lower_expression(function, arm->body);
+    BoneWasmExpr body = branch_value(function, construct, arm->body,
+        lower_expression(function, arm->body));
     BoneWasmExprList after = {0};
     release_scope(function, arm->cleanup, &after);
     push(function, tests, BinaryenBreak(module, done, NULL, then(function, body, &after)));
@@ -2184,8 +2202,8 @@ static BoneWasmExpr lower_match(BoneWasmFunction *function, const BoneIrExpressi
         BoneWasmExprList tests = {0};
         BoneWasmExprList bindings = {0};
         lower_pattern(function, arm->pattern, subject, miss, &tests, &bindings);
-        lower_arm(function, arm, miss, done, scrutinee.temporary, BONE_WASM_NO_LOCAL, &tests,
-            &bindings);
+        lower_arm(function, (BoneIrExpressionId)(expression - ir->expressions), arm, miss,
+            done, scrutinee.temporary, BONE_WASM_NO_LOCAL, &tests, &bindings);
         BoneWasmExpr attempt = BinaryenBlock(module, miss, tests.items,
             (BinaryenIndex)tests.count, BinaryenTypeNone());
         bone_wasm_list_free(&tests);
@@ -2212,6 +2230,7 @@ static BoneWasmExpr lower_match(BoneWasmFunction *function, const BoneIrExpressi
  */
 static BoneWasmExpr lower_try(BoneWasmFunction *function, const BoneIrExpression *expression) {
     const BoneIr *ir = function->emitter->ir;
+    BoneIrExpressionId id = (BoneIrExpressionId)(expression - ir->expressions);
     BinaryenModuleRef module = module_of(function);
     BoneIrSlice arms = expression->as.try_expr.arms;
     char done[24];
@@ -2230,7 +2249,8 @@ static BoneWasmExpr lower_try(BoneWasmFunction *function, const BoneIrExpression
     BoneWasmExprList list = {0};
     BoneWasmExpr returned;
     if (success == BONE_IR_NONE) {
-        returned = BinaryenBreak(module, done, NULL, call);
+        returned = BinaryenBreak(module, done, NULL,
+            branch_value(function, id, expression->as.try_expr.call, call));
     } else {
         /* The arm for the call's result: its pattern binds the value or
            ignores it, and its body is the value of the expression. A failure
@@ -2247,7 +2267,8 @@ static BoneWasmExpr lower_try(BoneWasmFunction *function, const BoneIrExpression
             push(function, &taken, set(function, value, call));
         }
         lower_pattern(function, arm->pattern, value, caught, &taken, &bindings);
-        lower_arm(function, arm, caught, done, held, BONE_WASM_NO_LOCAL, &taken, &bindings);
+        lower_arm(function, id, arm, caught, done, held, BONE_WASM_NO_LOCAL, &taken,
+            &bindings);
         if (held != BONE_WASM_NO_LOCAL) make_dead(function, held);
         returned = sequence(function, &taken, BinaryenTypeUnreachable());
     }
@@ -2275,7 +2296,7 @@ static BoneWasmExpr lower_try(BoneWasmFunction *function, const BoneIrExpression
                 constant(function, bone_wasm_error_tag(function->emitter,
                     concrete(function, pattern->type, pattern->span)))), NULL));
         lower_pattern(function, arm->pattern, subject, miss, &tests, &bindings);
-        lower_arm(function, arm, miss, done, BONE_WASM_NO_LOCAL,
+        lower_arm(function, id, arm, miss, done, BONE_WASM_NO_LOCAL,
             counted(function, pattern->type, pattern->span) ? subject : BONE_WASM_NO_LOCAL,
             &tests, &bindings);
         BoneWasmExpr attempt = BinaryenBlock(module, miss, tests.items,
@@ -2668,7 +2689,8 @@ static BoneWasmExpr lower_block(BoneWasmFunction *function, const BoneIrExpressi
         const BoneIrStatement *statement
             = &ir->statements[ir->statement_ids[statements.offset + index]];
         if (index + 1 == statements.count && statement_yields_value(statement)) {
-            value = lower_expression(function, statement->expression);
+            value = branch_value(function, (BoneIrExpressionId)(expression - ir->expressions),
+                statement->expression, lower_expression(function, statement->expression));
         } else {
             push(function, &list, lower_statement(function, statement));
         }

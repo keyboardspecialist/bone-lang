@@ -2840,6 +2840,100 @@ static bool bone_ir_lower_files(BoneIrLowerer *lowerer) {
     return true;
 }
 
+bool bone_ir_drops_value(const BoneIr *ir, BoneIrExpressionId construct,
+    BoneIrExpressionId branch) {
+    if (branch == BONE_IR_NONE) return false;
+    BoneIrTypeKind outer = ir->types[ir->expressions[construct].type].kind;
+    BoneIrTypeKind inner = ir->types[ir->expressions[branch].type].kind;
+    return outer == BONE_IR_TYPE_UNIT && inner != BONE_IR_TYPE_UNIT
+        && inner != BONE_IR_TYPE_NEVER;
+}
+
+/* Whether the value of the expression may be dropped: it is (), or a call
+   produced it that can change something besides producing its value, since
+   it passes an `inout` argument or receiver or has a non-empty effect row. */
+static bool bone_ir_droppable(const BoneIr *ir, BoneIrExpressionId id) {
+    const BoneIrExpression *expression = &ir->expressions[id];
+    BoneIrTypeKind type = ir->types[expression->type].kind;
+    if (type == BONE_IR_TYPE_UNIT || type == BONE_IR_TYPE_NEVER) return true;
+    if (expression->kind == BONE_IR_EXPR_TRY) {
+        return bone_ir_droppable(ir, expression->as.try_expr.call);
+    }
+    if (expression->kind != BONE_IR_EXPR_CALL) return false;
+    /* The callee's own row counts as written, with an effect-row parameter
+       that this call happens to instantiate with no effects. */
+    BoneIrCallableId callee = expression->as.call.callable;
+    if (expression->as.call.effects.count != 0
+        || expression->as.call.effect_parameter != BONE_IR_NONE
+        || (callee != BONE_IR_NONE && (ir->callables[callee].effects.count != 0
+            || ir->callables[callee].effect_parameter != BONE_IR_NONE))
+        || (expression->as.call.receiver != BONE_IR_NONE
+            && expression->as.call.receiver_access == BONE_ACCESS_EXCLUSIVE)) return true;
+    for (size_t index = 0; index < expression->as.call.operands.count; ++index) {
+        if (ir->operands[expression->as.call.operands.offset + index].access
+            == BONE_ACCESS_EXCLUSIVE) return true;
+    }
+    return false;
+}
+
+/* Reports a value dropped in statement position that may not be dropped. */
+static void bone_ir_check_dropped(const BoneIr *ir, BoneIrExpressionId value, bool dropped,
+    BoneDiagnostics *diagnostics, bool *valid) {
+    if (!dropped || bone_ir_droppable(ir, value)) return;
+    const BoneIrExpression *expression = &ir->expressions[value];
+    bool comparison = expression->kind == BONE_IR_EXPR_BINARY
+        && expression->as.binary.operator_kind == BONE_TOKEN_EQUAL_EQUAL;
+    bone_diagnostics_add(diagnostics, "BONE-TYPE-043", BONE_SEVERITY_ERROR, expression->span,
+        "unused value: only () or the result of a call that passes 'inout' or has "
+        "effects is dropped silently; write 'let _ = …' to drop it%s",
+        comparison ? "; did you mean '='?" : "");
+    *valid = false;
+}
+
+/*
+ * Reports with BONE-TYPE-043 each value dropped in statement position that
+ * may not be: that of every expression statement but a block's last, and
+ * the value a block, `if`, `match` or `try … recover` in statement position
+ * drops (bone_ir_drops_value). Needs every call's effect row. False when it
+ * reported one.
+ */
+static bool bone_ir_check_dropped_values(const BoneIr *ir, BoneDiagnostics *diagnostics) {
+    bool valid = true;
+    for (BoneIrExpressionId id = 0; id < ir->expression_count; ++id) {
+        const BoneIrExpression *expression = &ir->expressions[id];
+        if (expression->kind == BONE_IR_EXPR_BLOCK) {
+            BoneIrSlice statements = expression->as.block.statements;
+            for (size_t index = 0; index < statements.count; ++index) {
+                const BoneIrStatement *statement
+                    = &ir->statements[ir->statement_ids[statements.offset + index]];
+                if (statement->kind != BONE_IR_STATEMENT_EXPRESSION) continue;
+                bone_ir_check_dropped(ir, statement->expression,
+                    index + 1 != statements.count
+                        || bone_ir_drops_value(ir, id, statement->expression),
+                    diagnostics, &valid);
+            }
+        } else if (expression->kind == BONE_IR_EXPR_IF) {
+            BoneIrExpressionId branches[2] = {
+                expression->as.if_expr.then_branch, expression->as.if_expr.else_branch,
+            };
+            for (size_t index = 0; index < 2; ++index) {
+                bone_ir_check_dropped(ir, branches[index],
+                    bone_ir_drops_value(ir, id, branches[index]), diagnostics, &valid);
+            }
+        } else if (expression->kind == BONE_IR_EXPR_MATCH
+            || expression->kind == BONE_IR_EXPR_TRY) {
+            BoneIrSlice arms = expression->kind == BONE_IR_EXPR_MATCH
+                ? expression->as.match_expr.arms : expression->as.try_expr.arms;
+            for (size_t index = 0; index < arms.count; ++index) {
+                BoneIrExpressionId body = ir->arms[ir->arm_ids[arms.offset + index]].body;
+                bone_ir_check_dropped(ir, body, bone_ir_drops_value(ir, id, body),
+                    diagnostics, &valid);
+            }
+        }
+    }
+    return valid;
+}
+
 /* A capability of type `actual` is accepted where one of type `expected` is
    expected: the same capability, or one that implements it. */
 bool bone_ir_capability_accepts(const BoneIr *ir, BoneIrDefinitionId expected,
@@ -3030,7 +3124,10 @@ bool bone_ir_lower_scoped(
             }
         }
     }
+    bool kept = !valid || lowerer.failed
+        || bone_ir_check_dropped_values(&lowered, diagnostics);
     if (valid && !lowerer.failed) valid = bone_ir_analyze_ownership(&lowered, diagnostics);
+    valid = valid && kept;
     if (valid && !lowerer.failed) valid = bone_ir_check_recursion(&lowered, diagnostics);
     bone_ir_free_maps(&lowerer);
     if (!valid || lowerer.failed) {

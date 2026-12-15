@@ -408,7 +408,7 @@ Arguments are positional or named. Named arguments MUST be written in declaratio
     ([`let x = e`, `let x: T = e`, `let (a, b) = e`, `let p = e else { … }`], [Immutable binding, or destructuring, with a block that leaves when the value does not match (@destructuring).]),
     ([`var x = e`, `var x: T = e`], [Mutable local (@bindings).]),
     ([`p = e`, `p += e` (`-=`, `*=`, `/=`, `%=`)], [Assignment to a place: a `var` local or `inout` parameter, or a path of fields, tuple elements and indexes rooted in one (@mutation). Compound assignment is checked `Int64` arithmetic; `+=` also appends to a `Text` or a list.]),
-    ([`if c { … } else { … }`], [Expression; without `else` it is a statement.]),
+    ([`if c { … } else { … }`], [Expression; without `else`, or where its value is not used, it is a statement (see below).]),
     ([`match e { pattern => e … }`], [Exhaustive match (@patterns).]),
     ([`e is pattern`], [Whether a value matches a pattern, as a `Bool` (@patterns).]),
     ([`while c { … }`, `loop { … }`], [Loops, with optional `invariant` and `decreases` clauses (@loops); `break` and `continue` apply to the innermost loop.]),
@@ -421,6 +421,15 @@ Arguments are positional or named. Named arguments MUST be written in declaratio
     ([`fail e`, `try f(…)`, `try f(…) recover { pattern => e … }`], [Raising, propagating and recovering from a failure (Chapter 7).]),
   ),
 )
+
+*Statement position.* An expression is in _statement position_ when nothing uses its value:
+
+- a statement of a block that is not the block's last expression, and the last expression of a block whose value is not used: the body of a `while`, `loop` or `for`, the block of an `if` without `else`, the body of a function or lambda whose result type is `()`, and a block in statement position;
+- the branches of an `if` with `else`, the arms of a `match`, and the arms of a `recover`, when the `if`, `match` or `try` is itself in statement position.
+
+A block, `if`, `match` or `try … recover` in statement position has type `()` (`Never` when none of its branches completes), and its branches need not have one type.
+
+*Dropped values.* The value of an expression in statement position is dropped. A value of type `()` is dropped silently. Any other value may be dropped only when the expression is a call --- of a function, an operation, a method or a function value, with or without `try` --- that can change something besides producing its value: it passes an `inout` argument or receiver, or its effect row is not empty, counting `panic`, `diverge`, `fails<E>` and an effect-row parameter. So `advance(inout p)`, `inout seen.insert(key)` and `try parse(text)` may stand alone. Any other expression in statement position whose type is not `()` is `BONE-TYPE-043`: a comparison (`x == 1`, where `x = 1` was meant), a name, a literal, a field, an operator, a record update, a lambda, or a call of a pure function without `inout` arguments, which computes a value and throws it away. To drop such a value deliberately, bind it to `_`: `let _ = width(span)`. Decided by the owner on 2026-12-15.
 
 Operators, from loosest to tightest binding: `..`, which only separates the bounds of a range in a `for` loop, a quantifier or a pattern, and `..=`, which only separates the bounds of a closed range pattern (@patterns), so `0 .. length(xs) - 1` needs no parentheses; `||`; `&&`; the comparisons `== != < <= > >=` and the variant test `is`, which do not chain (`is` beside another comparison, as in `a is p == b` or `a < b is true`, is `BONE-PARSE-001`; add parentheses); `+ -`; `* / %`; unary `!` and `-`; then the postfix forms: calls, field access `.name` and `.0`, indexing `[e]` and record update `with { … }` (@record-update), so `result == old(order) with { total = 0 }` compares `result` with the updated record. `&&` and `||` evaluate their right operand only when needed. Arithmetic is on `Int64` and is checked: overflow, division by zero and remainder by zero are runtime errors. Every result outside the range of `Int64`, whatever the operator (including `-` of the smallest `Int64` and the smallest `Int64` divided by or taken the remainder of by `-1`), stops with `BONE-RUNTIME-INTEGER-OVERFLOW` and the message `checked Int64 arithmetic overflow`; a zero divisor for `/` or `%` stops with `BONE-RUNTIME-DIVISION-BY-ZERO` and the message `integer division by zero`. `+` also joins two texts (@text) and two lists of one type (@lists). `<`, `<=`, `>` and `>=` apply to `Int64` and `Text`; `==` and `!=` apply to every type with structural equality (@equality).
 
@@ -456,7 +465,7 @@ The header gives a pattern for each element: `_`, a name, a tuple pattern in par
 - The source, and both bounds of a range, are evaluated exactly once, before the first iteration. Changing the variable the source came from inside the body does not change what the loop visits.
 - The loop variables are fresh immutable bindings in each iteration; assigning to one is `BONE-TYPE-025`. They are not visible after the loop.
 - `break` and `continue` apply to the innermost loop, as in `while`, and each MUST be the last statement of its block. `return`, `fail` and `try` work inside the body as anywhere else.
-- `for` is a statement. Its body is a block of type `()` (a body that ends in a value is `BONE-TYPE-002`), and a `for` cannot appear where an expression is expected, including in a contract or refinement predicate (`BONE-PARSE-011`, or `BONE-PARSE-022` inside a block there). Quantifiers (@quantifiers) are the expression form.
+- `for` is a statement. Its body is a block of type `()` (its last expression is in statement position, @expressions), and a `for` cannot appear where an expression is expected, including in a contract or refinement predicate (`BONE-PARSE-011`, or `BONE-PARSE-022` inside a block there). Quantifiers (@quantifiers) are the expression form.
 - `a .. b` exists only in the header of a `for` loop and of a quantifier. It is not a value: it cannot be bound, passed or returned (`BONE-PARSE-011`).
 
 #listing([`for` over a list, a map and a range; `continue`; the source is evaluated once.], ```bone
@@ -521,6 +530,7 @@ What the body does is tracked as everywhere else: a `while` loop inside a `for` 
   ([Patterns in `for` and quantifier headers], [Implemented]),
   ([Named arguments in declaration order only], [Implemented]),
   ([Bare `return` in a function that returns `()`], [Implemented]),
+  ([Dropped values in statement position; `BONE-TYPE-043`], [Implemented]),
 ))
 
 = Types and data
@@ -3792,6 +3802,7 @@ This document is version 0.1 of the specification of Bone. Earlier documents wer
 - A rendered text writes the control characters other than line feed, carriage return and tab as `\u{h}`, in both back ends and the JavaScript host (@unhandled).
 - Every `Int64` overflow, including negating the smallest value, reports `checked Int64 arithmetic overflow` (@expressions).
 - `panic` and failure messages are printed whole (@runtime-errors).
+- A value may be dropped where nothing uses it, including at the end of a loop body, an `if` without `else` and a `()` function; a dropped value that is not `()` and that no call that passes `inout` or has effects produced is rejected (`BONE-TYPE-043`, @expressions).
 - `bone test` runs the root package's tests only (@packages).
 - Native back ends are left open, without LLVM, instead of ruled out (@later).
 - Callbacks that use capabilities, which v0.3 planned, are deferred past v0.1 (@callbacks, @not-part).
@@ -3936,6 +3947,17 @@ Lambdas (@lambdas) have these codes:
     ([`BONE-OWNERSHIP-004`], [Also: passing a captured name as `inout`.]),
     ([`BONE-OWNERSHIP-003`], [Also: a lambda that captures a local an `inout` argument of the same call holds.]),
     ([`BONE-CONTRACT-003`], [Also: `old` or `result` inside a lambda, even one written in a contract.]),
+  ),
+)
+
+Dropped values (decided by the owner on 2026-12-15) have these codes:
+
+#spec-table(
+  (1.25fr, 2.6fr),
+  ([Code], [Meaning]),
+  (
+    ([`BONE-TYPE-043`], [A value dropped in statement position that is not `()` and not the result of a call that passes an `inout` argument or has a non-empty effect row. For `==` the message adds: `did you mean '='?`]),
+    ([`BONE-TYPE-002`, `BONE-TYPE-004`, `BONE-TYPE-008`], [No longer: a loop body, the block of an `if` without `else`, or a `()` function body that ends in a value.]),
   ),
 )
 

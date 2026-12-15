@@ -1278,13 +1278,13 @@ static void test_front_end_regressions(void) {
         "    if n > 0 { 1 }\n"
         "    return 0\n"
         "}\n",
-        "BONE-TYPE-008");
+        "BONE-TYPE-043");
     check_rejected(
         "module branches\n"
         "function value(n: Int64) -> Int64 effects { pure } {\n"
         "    if n > 0 { 1 }\n"
         "}\n",
-        "BONE-TYPE-008");
+        "BONE-TYPE-004");
 
     /* A loop that can repeat needs a termination measure unless its function
        declares the diverge effect. */
@@ -1687,6 +1687,75 @@ static void test_lambdas(void) {
 
 /* A capability implements an interface by providing each of its operations
    with the same signature, no more effects and no extra `requires`. */
+#define DROPPED_PRELUDE \
+    "module dropped\n" \
+    "record Span { start: Int64, end: Int64 }\n" \
+    "function width(span: Span) -> Int64 effects { pure } { return span.end - span.start }\n" \
+    "function grow(span: inout Span) -> Int64 effects { pure } {\n" \
+    "    span.end += 1\n" \
+    "    return span.end\n" \
+    "}\n"
+
+/* A value nothing uses may be dropped when it is () or a call that passes
+   `inout` or has effects produced it (specification, Expressions and
+   statements); anything else is BONE-TYPE-043. */
+static void test_dropped_values(void) {
+    check_rejected_with(
+        DROPPED_PRELUDE
+        "function f(x: Int64) -> Int64 effects { pure } {\n"
+        "    var v = x\n"
+        "    v == 2\n"
+        "    return v\n"
+        "}\n",
+        "BONE-TYPE-043", "did you mean '='?");
+    check_rejected(
+        DROPPED_PRELUDE
+        "function f(span: Span) -> Int64 effects { pure } {\n"
+        "    width(span)\n"
+        "    return 0\n"
+        "}\n",
+        "BONE-TYPE-043");
+    check_rejected(
+        DROPPED_PRELUDE
+        "function f(span: Span) -> () effects { pure } {\n"
+        "    span.start\n"
+        "}\n",
+        "BONE-TYPE-043");
+    check_rejected(
+        DROPPED_PRELUDE
+        "function f(span: inout Span) -> () effects { pure } {\n"
+        "    if span.start > 0 { grow(inout span) } else { width(span) }\n"
+        "}\n",
+        "BONE-TYPE-043");
+    check_rejected(
+        DROPPED_PRELUDE
+        "function f(span: inout Span) -> () effects { pure } {\n"
+        "    match span.start { 0 => grow(inout span), _ => span.end }\n"
+        "}\n",
+        "BONE-TYPE-043");
+    check_tests_pass(
+        DROPPED_PRELUDE
+        "function apply<effects E>(f: function(Int64) -> Int64 effects E, x: Int64) -> Int64 "
+        "effects { E } {\n"
+        "    return f(x)\n"
+        "}\n"
+        "function risky(x: Int64) -> Int64 effects { panic } { return x }\n"
+        "function read(configuration: borrow capability Configuration) -> () "
+        "effects { configuration.read<configuration> } {\n"
+        "    configuration.read(\"key\")\n"
+        "}\n"
+        "function grown(span: Span) -> Int64 effects { panic } {\n"
+        "    var s = span\n"
+        "    let _ = width(s)\n"
+        "    risky(1)\n"
+        "    apply(function(x: Int64) -> Int64 { x }, 1)\n"
+        "    if s.start == 0 { grow(inout s) }\n"
+        "    match s.start { 0 => grow(inout s), _ => () }\n"
+        "    return s.end\n"
+        "}\n"
+        "test \"grown\" grown(Span { start = 0, end = 1 }) == 3\n", 1);
+}
+
 static void test_capability_interfaces(void) {
     check_rejected_with(
         CLOCK_INTERFACE
@@ -2106,6 +2175,7 @@ int main(void) {
     test_lambdas();
     test_method_contracts();
     test_capability_interfaces();
+    test_dropped_values();
     if (failures != 0) {
         fprintf(stderr, "%d compilation test%s failed\n",
             failures, failures == 1 ? "" : "s");
