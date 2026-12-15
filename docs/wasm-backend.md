@@ -540,8 +540,8 @@ module's description, without the compiler's view of the program. It serves
 `Console.write` and `Configuration.read` with the callbacks `sol run` gives
 the interpreter, and `sol:argument` with the values it read from the program
 arguments, by the description's types, with the reader the interpreter uses
-(`src/entry_arguments.c`); the refined values among them are checked by the
-module (see Arguments). Both back ends therefore accept and reject the same
+(`src/entry_arguments.c`); the module checks the refined values among them
+itself (see Arguments). Both back ends therefore accept and reject the same
 arguments with the same messages.
 
 ## Module interface
@@ -568,7 +568,6 @@ host below).
 | `sol_failure_span_start`, `sol_failure_span_end` | mutable `i32` globals | where the failure happened: byte offsets in the program's aggregated source |
 | `sol_failure_message` | mutable `i64` global | the address of the failure's message, a `Text`, or `0` |
 | `sol_call_depth_limit` | mutable `i64` global | the call-depth limit; `sol build` sets it to `sol run`'s default, and a host may change it before a call |
-| `check:<n>` | function `(value: i64) -> i64` | the predicate check of one refined type (see Arguments); each is named in the description |
 
 ### Imports
 
@@ -604,16 +603,27 @@ through 255.
 
 ### Arguments
 
-A value of a refined type must satisfy the type's predicate. A host that
-builds argument values checks each refined value it builds, in the order it
-builds them and before it calls the entry: it places the representation (the
-value written inside `Name(…)`) in memory with `sol_alloc` and calls the
-type's `check:<n>` export with its address or value. The check returns its
-argument when the predicate holds; otherwise it fails like any call, with code
-20 when the predicate does not hold and with the predicate's own failure when
-evaluating it failed. A check resets the call depth and failure state but not
-the heap; the entry call that follows does. A generic refined type has no
-check, and an argument of one cannot be given.
+A host places a refined value as its representation (the value written inside
+`Name(…)`) and does not check it: the module does. Once the entry has every
+data argument, and before the program's body runs, it checks the refined
+values among them, as the interpreter does: in parameter order, and within a
+value depth first in the order the value holds them (a record's fields and a
+variant's payload in declaration order, a list's items and a map's entries in
+order, a map entry's key before its value), each one's representation before
+the refined value itself. The first value whose predicate does not hold ends
+the call with code 20, `SOL-RUNTIME-REFINEMENT-VIOLATION`, at the entry
+point's declaration, with a message that names the argument and the type:
+
+```text
+argument 2 for 'plan: Plan': the predicate of Share does not hold
+```
+
+The argument's number is its position among the data parameters, counted from
+1, and the parameter is written as the description writes it (a final `List`
+parameter is named as itself, whichever argument held the item). A predicate
+that fails while it is evaluated (a division by zero, for example) ends the
+call with that failure instead, at its own location. A generic refined type is
+described as kind 12, so no host can give a value of one.
 
 `sol run` reads the program arguments as values written the way Sol writes
 them (`Point { x = 1, y = 2 }`, `Shape.circle(2)`, `[1, 2]`, `["a": 1]`,
@@ -675,7 +685,7 @@ that many bytes of UTF-8.
 description := version program:text entry:text entry_offset result frame_bytes
                list(parameter) list(type) list(file) source_length list(line)
 parameter   := name:text type
-type        := kind written:text name:text members [checker:text]
+type        := kind written:text name:text members
 members     := list(variant)                    when kind is enum (8)
              | list(member)                     otherwise
 member      := name:text type
@@ -697,9 +707,9 @@ list(x)     := count x…
   5 `List<T>` (member: the element), 6 `Map<K, V>` (members: key and value),
   7 record (members: the fields, named, in declaration order), 8 enum
   (variants in declaration order; a value's tag is the variant's position), 9
-  distinct type (member: the representation), 10 refined type (member: the
-  representation; then `checker`, the name of its check export, empty for a
-  generic type), 11 capability, 12 any other named type, 13 a function type.
+  distinct type (member: the representation), 10 refined type that is not
+  generic (member: the representation), 11 capability, 12 any other named type
+  (a generic refined type among them), 13 a function type.
   `written` is the type as source writes it (`Map<Text, Int64>`); `name` is a
   named type's own name, without type arguments, and empty otherwise. A
   parameter of kind 11 is a capability parameter (`Console` or
@@ -760,13 +770,13 @@ try {
   from a `Map`, an array of pairs, or (for `Text` keys) a plain object, a
   record from an object with every field, an enum from its variant's name
   (`'none'`) or a one-key object holding the payload (`{ some: [5n] }`), and a
-  distinct or refined value from its representation. A refined value is
-  checked by the type's `check:<n>` export as the shim converts it. `run`
-  returns the result as a `BigInt` for `-> Int64` and `undefined` for `-> ()`.
+  distinct or refined value from its representation; the module checks the
+  refined values (see Arguments). `run` returns the result as a `BigInt` for
+  `-> Int64` and `undefined` for `-> ()`.
 - A value that does not fit throws a `TypeError` with `sol run`'s message
-  less the argument text it quotes (`argument 9 for 'count: Count': 11 is not
-  a valid Count`, or `launch takes 2 arguments, but 1 was given (a: Int64, b:
-  Int64)`).
+  less the argument text it quotes (`argument 4 for 'point: Point': field 'y'
+  of Point is missing`, or `launch takes 2 arguments, but 1 was given (a:
+  Int64, b: Int64)`).
 - A failure throws a `SolFailure`, an `Error` with `code` (the name, such as
   `SOL-RUNTIME-INTEGER-OVERFLOW`), `message`, `file`, `line`, `column` and
   `offset` (from the file's start), located through the description as above.

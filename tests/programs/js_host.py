@@ -34,7 +34,9 @@ SOME = {
         "none", "missing_field", "unknown_field", "unknown_variant", "int_min", "int_max",
         "int_leading_zeros", "int_negative_zero", "int_two_values"],
     "entry_refined_arguments": [
-        "holds", "first_written_field_rejected", "predicate_fails", "rest_item_rejected"],
+        "holds", "fields_in_declaration_order", "parameters_in_order", "refined_record_rejected",
+        "representation_before_value", "map_value_rejected", "generic_field_predicate_fails",
+        "generic_field_rejected", "rest_items_in_order"],
 }
 QUOTED_ARGUMENT = re.compile(r"^(sol: argument \d+) \('.*'\)( for ')", re.MULTILINE)
 

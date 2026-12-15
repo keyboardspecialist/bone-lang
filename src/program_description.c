@@ -32,7 +32,6 @@ void sol_program_description_free(SolProgramDescription *description) {
     for (size_t index = 0; index < description->type_count; ++index) {
         free(description->types[index].written);
         free(description->types[index].name);
-        free(description->types[index].checker);
     }
     free(description->types);
     for (size_t index = 0; index < description->member_count; ++index) {
@@ -298,23 +297,17 @@ static size_t describe_nominal(Builder *builder, SolIrTypeId type_id, const Scop
                 ir->fields + source->fields.offset, source->fields.count, false, &inner);
         }
     } else if (definition->kind == SOL_IR_DEFINITION_DISTINCT
-        || definition->kind == SOL_IR_DEFINITION_REFINED) {
-        bool refined = definition->kind == SOL_IR_DEFINITION_REFINED;
-        kind = refined ? SOL_DESCRIBED_REFINED : SOL_DESCRIBED_DISTINCT;
+        || (definition->kind == SOL_IR_DEFINITION_REFINED && type->argument_count == 0)) {
+        /* A program checks the refined values among its arguments, but not
+           those of a generic refined type, which no argument can give. */
+        kind = definition->kind == SOL_IR_DEFINITION_REFINED ? SOL_DESCRIBED_REFINED
+            : SOL_DESCRIBED_DISTINCT;
         count = 1;
         first = reserve_members(builder, 1);
         size_t representation = first == SIZE_MAX ? SIZE_MAX
             : describe(builder, definition->representation, &inner);
         built = representation != SIZE_MAX;
         if (built) out->members[first].type = representation;
-        if (built && refined && type->argument_count == 0) {
-            char checker[48];
-            (void)snprintf(checker, sizeof(checker), SOL_DESCRIPTION_CHECKER_FORMAT,
-                type->definition);
-            out->types[index].checker = copy_text(checker);
-            built = out->types[index].checker != NULL;
-            if (!built) builder->failure = "out of memory";
-        }
     } else if (definition->kind == SOL_IR_DEFINITION_CAPABILITY) {
         kind = SOL_DESCRIBED_CAPABILITY;
     }
@@ -552,7 +545,6 @@ uint8_t *sol_program_description_encode(const SolProgramDescription *description
         } else {
             put_members(&bytes, description, type->first, type->count);
         }
-        if (type->kind == SOL_DESCRIBED_REFINED) put_text(&bytes, type->checker);
     }
     put_number(&bytes, description->file_count);
     for (size_t index = 0; index < description->file_count; ++index) {
@@ -732,7 +724,6 @@ const char *sol_program_description_decode(const uint8_t *bytes, size_t length,
                 (void)add_members(&reader, out, &member_capacity, &item->first, &item->count);
             }
         }
-        if (type->kind == SOL_DESCRIBED_REFINED) type->checker = take_text(&reader, true);
     }
     out->file_count = take_count(&reader);
     out->files = take_array(&reader, out->file_count, sizeof(*out->files));

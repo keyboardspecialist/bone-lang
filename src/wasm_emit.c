@@ -1,5 +1,7 @@
 #include "wasm_emit_internal.h"
 
+#include "program_description.h"
+
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -497,9 +499,64 @@ static bool entry_supported(SolWasmEmitter *emitter, const SolIrCallable *callab
     return true;
 }
 
+static bool is_capability(const SolIr *ir, SolIrTypeId type_id) {
+    const SolIrType *type = &ir->types[type_id];
+    return type->kind == SOL_IR_TYPE_NOMINAL && type->definition < ir->definition_count
+        && ir->definitions[type->definition].kind == SOL_IR_DEFINITION_CAPABILITY;
+}
+
+static SolIrTypeId parameter_type(const SolIr *ir, const SolIrCallable *callable,
+    size_t parameter) {
+    return ir->locals[ir->roots[callable->parameters.offset + parameter]].type;
+}
+
 /*
- * The exported entry: start from a clean heap, depth and failure state, then
- * call the entry instance exactly as any other caller would.
+ * Requests the checks of the refined values among the entry's arguments and
+ * the texts that name each argument in a failure, while static data and
+ * runtime routines can still be added.
+ */
+static void prepare_argument_checks(SolWasmEmitter *emitter, SolIrCallableId callable_id) {
+    const SolIr *ir = emitter->ir;
+    const SolIrCallable *callable = &ir->callables[callable_id];
+    SolProgramDescription description;
+    bool described = false;
+    for (size_t index = 0; !emitter->failed && index < callable->parameters.count; ++index) {
+        SolIrTypeId type = parameter_type(ir, callable, index);
+        char name[48];
+        if (is_capability(ir, type) || !sol_wasm_refinements_check(emitter,
+                sol_wasm_type(emitter, NULL, type, callable->span), name, sizeof(name))) {
+            continue;
+        }
+        const char *reason = NULL;
+        if (!described && !sol_program_description_build(ir, callable_id, &description,
+                &reason)) {
+            (void)sol_wasm_internal_error(emitter, reason);
+            return;
+        }
+        described = true;
+        char *prefix = sol_program_argument_violation_prefix(&description, index);
+        SolWasmArgumentPrefix *prefixes = realloc(emitter->argument_prefixes,
+            (emitter->argument_prefix_count + 1) * sizeof(*prefixes));
+        if (prefix == NULL || prefixes == NULL) {
+            free(prefix);
+            (void)sol_wasm_internal_error(emitter, "out of memory");
+            break;
+        }
+        emitter->argument_prefixes = prefixes;
+        prefixes[emitter->argument_prefix_count++] = (SolWasmArgumentPrefix){
+            .entry = callable_id, .parameter = index,
+            .prefix = sol_wasm_static_text(emitter, prefix, strlen(prefix)),
+        };
+        free(prefix);
+        (void)sol_wasm_runtime(emitter, SOL_WASM_RUNTIME_TEXT_CONCAT);
+    }
+    if (described) sol_program_description_free(&description);
+}
+
+/*
+ * The exported entry: start from a clean heap, depth and failure state, get
+ * the data arguments from the host and check the refined values among them,
+ * then call the entry instance exactly as any other caller would.
  */
 static void define_entry(SolWasmEmitter *emitter, SolIrCallableId callable_id,
     size_t heap_base, char **export_name) {
@@ -516,49 +573,19 @@ static void define_entry(SolWasmEmitter *emitter, SolIrCallableId callable_id,
         free(arguments);
         return;
     }
-    /* The export takes a handle for each capability parameter; a data
-       parameter's value comes from the host once the heap is reset. */
+    /* The export takes a handle for each capability parameter. */
     size_t handles = 0;
-    /* After the handles: the result, then the capability being boxed. */
-    BinaryenIndex boxed = 1;
     for (size_t index = 0; index < count; ++index) {
-        const SolIrType *type = &ir->types[ir->locals[
-            ir->roots[callable->parameters.offset + index]].type];
-        boxed += type->kind == SOL_IR_TYPE_NOMINAL
-            && type->definition < ir->definition_count
-            && ir->definitions[type->definition].kind == SOL_IR_DEFINITION_CAPABILITY;
+        handles += is_capability(ir, parameter_type(ir, callable, index));
     }
-    for (size_t index = 0; index < count; ++index) {
-        const SolIrType *type = &ir->types[ir->locals[
-            ir->roots[callable->parameters.offset + index]].type];
-        bool capability = type->kind == SOL_IR_TYPE_NOMINAL
-            && type->definition < ir->definition_count
-            && ir->definitions[type->definition].kind == SOL_IR_DEFINITION_CAPABILITY;
-        if (capability) {
-            /* The value is `[definition][handle]`, as for any capability. */
-            types[handles] = i64;
-            SolWasmExpr size = sol_wasm_i64(emitter, 16);
-            SolWasmExpr box[4] = {
-                BinaryenLocalSet(module, boxed, BinaryenCall(module,
-                    sol_wasm_runtime(emitter, SOL_WASM_RUNTIME_ALLOC), &size, 1, i64)),
-                sol_wasm_store(emitter, BinaryenLocalGet(module, boxed, i64), 0,
-                    sol_wasm_i64(emitter, (int64_t)type->definition)),
-                sol_wasm_store(emitter, BinaryenLocalGet(module, boxed, i64), 1,
-                    BinaryenLocalGet(module, (BinaryenIndex)handles++, i64)),
-                BinaryenLocalGet(module, boxed, i64),
-            };
-            arguments[index] = BinaryenBlock(module, NULL, box, 4, i64);
-        } else {
-            SolWasmExpr position = sol_wasm_i64(emitter, (int64_t)index);
-            arguments[index] = BinaryenCall(module, argument_import(emitter), &position, 1, i64);
-        }
-    }
-    SolWasmExpr span[2] = {
-        sol_wasm_offset(emitter, callable->span.start), sol_wasm_offset(emitter, callable->span.end),
-    };
-    /* A failure nothing recovered from is still pending when the entry returns. */
+    /* After the handles: the result, the capability being boxed, what a
+       check found, then one local per parameter. */
     BinaryenIndex result = (BinaryenIndex)handles;
-    SolWasmExpr body[12] = {
+    BinaryenIndex boxed = result + 1;
+    BinaryenIndex found = result + 2;
+    BinaryenIndex first = result + 3;
+    SolWasmExprList body = {0};
+    SolWasmExpr resets[7] = {
         BinaryenGlobalSet(module, GLOBAL_HEAP, sol_wasm_i64(emitter, (int64_t)heap_base)),
         BinaryenGlobalSet(module, GLOBAL_DEPTH, sol_wasm_i64(emitter, 0)),
         BinaryenGlobalSet(module, SOL_WASM_GLOBAL_MEASURE_CYCLE, sol_wasm_i64(emitter, 0)),
@@ -566,23 +593,80 @@ static void define_entry(SolWasmEmitter *emitter, SolIrCallableId callable_id,
         BinaryenGlobalSet(module, SOL_WASM_EXPORT_FAILURE_SPAN_START, sol_wasm_i32(emitter, 0)),
         BinaryenGlobalSet(module, SOL_WASM_EXPORT_FAILURE_SPAN_END, sol_wasm_i32(emitter, 0)),
         BinaryenGlobalSet(module, SOL_WASM_EXPORT_FAILURE_MESSAGE, sol_wasm_i64(emitter, 0)),
-        BinaryenCall(module, sol_wasm_runtime(emitter, SOL_WASM_RUNTIME_ENTER), span, 2,
-            BinaryenTypeNone()),
-        emitter->failure_used
-            ? BinaryenGlobalSet(module, SOL_WASM_GLOBAL_PENDING, sol_wasm_i64(emitter, 0))
-            : BinaryenNop(module),
-        BinaryenLocalSet(module, result,
-            BinaryenCall(module, sol_wasm_unit(emitter, SOL_WASM_UNIT_BODY, callable_id),
-                arguments, (BinaryenIndex)count, i64)),
-        emitter->failure_used
-            ? BinaryenIf(module,
-                BinaryenBinary(module, BinaryenNeInt64(),
-                    BinaryenGlobalGet(module, SOL_WASM_GLOBAL_PENDING, i64),
-                    sol_wasm_i64(emitter, 0)),
-                BinaryenCall(module, SOL_WASM_UNHANDLED, NULL, 0, BinaryenTypeNone()), NULL)
-            : BinaryenNop(module),
-        BinaryenLocalGet(module, result, i64),
     };
+    for (size_t index = 0; index < 7; ++index) {
+        (void)sol_wasm_list_push(emitter, &body, resets[index]);
+    }
+    /* A data parameter's value comes from the host once the heap is reset. */
+    size_t handle = 0;
+    for (size_t index = 0; index < count; ++index) {
+        SolIrTypeId type = parameter_type(ir, callable, index);
+        BinaryenIndex local = first + (BinaryenIndex)index;
+        if (is_capability(ir, type)) {
+            /* The value is `[definition][handle]`, as for any capability. */
+            types[handle] = i64;
+            SolWasmExpr size = sol_wasm_i64(emitter, 16);
+            SolWasmExpr box[4] = {
+                BinaryenLocalSet(module, boxed, BinaryenCall(module,
+                    sol_wasm_runtime(emitter, SOL_WASM_RUNTIME_ALLOC), &size, 1, i64)),
+                sol_wasm_store(emitter, BinaryenLocalGet(module, boxed, i64), 0,
+                    sol_wasm_i64(emitter, (int64_t)ir->types[type].definition)),
+                sol_wasm_store(emitter, BinaryenLocalGet(module, boxed, i64), 1,
+                    BinaryenLocalGet(module, (BinaryenIndex)handle++, i64)),
+                BinaryenLocalGet(module, boxed, i64),
+            };
+            (void)sol_wasm_list_push(emitter, &body, BinaryenLocalSet(module, local,
+                BinaryenBlock(module, NULL, box, 4, i64)));
+        } else {
+            SolWasmExpr position = sol_wasm_i64(emitter, (int64_t)index);
+            (void)sol_wasm_list_push(emitter, &body, BinaryenLocalSet(module, local,
+                BinaryenCall(module, argument_import(emitter), &position, 1, i64)));
+        }
+        arguments[index] = BinaryenLocalGet(module, local, i64);
+    }
+    /* In parameter order, a refined value that does not hold stops the call. */
+    for (size_t index = 0; index < emitter->argument_prefix_count; ++index) {
+        const SolWasmArgumentPrefix *prefix = &emitter->argument_prefixes[index];
+        if (prefix->entry != callable_id) continue;
+        char name[48];
+        (void)sol_wasm_refinements_check(emitter, sol_wasm_type(emitter, NULL,
+            parameter_type(ir, callable, prefix->parameter), callable->span), name,
+            sizeof(name));
+        SolWasmExpr value = BinaryenLocalGet(module,
+            first + (BinaryenIndex)prefix->parameter, i64);
+        SolWasmExpr message[2] = {
+            sol_wasm_i64(emitter, (int64_t)prefix->prefix), BinaryenLocalGet(module, found, i64),
+        };
+        (void)sol_wasm_list_push(emitter, &body, BinaryenLocalSet(module, found,
+            BinaryenCall(module, name, &value, 1, i64)));
+        (void)sol_wasm_list_push(emitter, &body, BinaryenIf(module,
+            BinaryenBinary(module, BinaryenNeInt64(), BinaryenLocalGet(module, found, i64),
+                sol_wasm_i64(emitter, 0)),
+            sol_wasm_fail_text(emitter, SOL_INTERPRETER_REFINEMENT_VIOLATION, callable->span,
+                sol_wasm_data_call(emitter, SOL_WASM_RUNTIME_TEXT_CONCAT, message, 2)),
+            NULL));
+    }
+    SolWasmExpr span[2] = {
+        sol_wasm_offset(emitter, callable->span.start), sol_wasm_offset(emitter, callable->span.end),
+    };
+    (void)sol_wasm_list_push(emitter, &body, BinaryenCall(module,
+        sol_wasm_runtime(emitter, SOL_WASM_RUNTIME_ENTER), span, 2, BinaryenTypeNone()));
+    /* A failure nothing recovered from is still pending when the entry returns. */
+    if (emitter->failure_used) {
+        (void)sol_wasm_list_push(emitter, &body,
+            BinaryenGlobalSet(module, SOL_WASM_GLOBAL_PENDING, sol_wasm_i64(emitter, 0)));
+    }
+    (void)sol_wasm_list_push(emitter, &body, BinaryenLocalSet(module, result,
+        BinaryenCall(module, sol_wasm_unit(emitter, SOL_WASM_UNIT_BODY, callable_id),
+            arguments, (BinaryenIndex)count, i64)));
+    if (emitter->failure_used) {
+        (void)sol_wasm_list_push(emitter, &body, BinaryenIf(module,
+            BinaryenBinary(module, BinaryenNeInt64(),
+                BinaryenGlobalGet(module, SOL_WASM_GLOBAL_PENDING, i64),
+                sol_wasm_i64(emitter, 0)),
+            BinaryenCall(module, SOL_WASM_UNHANDLED, NULL, 0, BinaryenTypeNone()), NULL));
+    }
+    (void)sol_wasm_list_push(emitter, &body, BinaryenLocalGet(module, result, i64));
     char name[48];
     (void)snprintf(name, sizeof(name), "entry:%zu", callable_id);
     size_t export_capacity = strlen(callable->name) + 32;
@@ -594,40 +678,22 @@ static void define_entry(SolWasmEmitter *emitter, SolIrCallableId callable_id,
     } else {
         (void)snprintf(*export_name, export_capacity, "%s", callable->name);
     }
-    (void)BinaryenAddFunction(module, name, BinaryenTypeCreate(types, (BinaryenIndex)handles),
-        i64, (BinaryenType[]){i64, i64}, 2, BinaryenBlock(module, NULL, body, 12, i64));
-    if (*export_name != NULL) (void)BinaryenAddFunctionExport(module, name, *export_name);
+    size_t local_count = 3 + count;
+    BinaryenType *locals = malloc(local_count * sizeof(*locals));
+    if (locals == NULL) {
+        (void)sol_wasm_internal_error(emitter, "out of memory");
+    } else {
+        for (size_t index = 0; index < local_count; ++index) locals[index] = i64;
+        (void)BinaryenAddFunction(module, name,
+            BinaryenTypeCreate(types, (BinaryenIndex)handles), i64, locals,
+            (BinaryenIndex)local_count,
+            BinaryenBlock(module, NULL, body.items, (BinaryenIndex)body.count, i64));
+        if (*export_name != NULL) (void)BinaryenAddFunctionExport(module, name, *export_name);
+    }
+    free(locals);
+    sol_wasm_list_free(&body);
     free(types);
     free(arguments);
-}
-
-/*
- * The exported check of a refined definition's predicate: from a clean call
- * depth and failure state, but on the heap as it is, since the host placed
- * the value there.
- */
-static void define_check(SolWasmEmitter *emitter, SolIrDefinitionId definition) {
-    BinaryenModuleRef module = emitter->module;
-    const BinaryenType i64 = BinaryenTypeInt64();
-    SolWasmExpr value = BinaryenLocalGet(module, 0, i64);
-    SolWasmExpr body[8] = {
-        BinaryenGlobalSet(module, GLOBAL_DEPTH, sol_wasm_i64(emitter, 0)),
-        BinaryenGlobalSet(module, SOL_WASM_GLOBAL_MEASURE_CYCLE, sol_wasm_i64(emitter, 0)),
-        BinaryenGlobalSet(module, SOL_WASM_EXPORT_FAILURE_CODE, sol_wasm_i32(emitter, 0)),
-        BinaryenGlobalSet(module, SOL_WASM_EXPORT_FAILURE_SPAN_START, sol_wasm_i32(emitter, 0)),
-        BinaryenGlobalSet(module, SOL_WASM_EXPORT_FAILURE_SPAN_END, sol_wasm_i32(emitter, 0)),
-        BinaryenGlobalSet(module, SOL_WASM_EXPORT_FAILURE_MESSAGE, sol_wasm_i64(emitter, 0)),
-        emitter->failure_used
-            ? BinaryenGlobalSet(module, SOL_WASM_GLOBAL_PENDING, sol_wasm_i64(emitter, 0))
-            : BinaryenNop(module),
-        BinaryenCall(module, sol_wasm_unit(emitter, SOL_WASM_UNIT_REFINEMENT, definition),
-            &value, 1, i64),
-    };
-    char name[48];
-    (void)snprintf(name, sizeof(name), "check:%zu", definition);
-    (void)BinaryenAddFunction(module, name, BinaryenTypeCreate((BinaryenType[]){i64}, 1),
-        i64, NULL, 0, BinaryenBlock(module, NULL, body, 8, i64));
-    (void)BinaryenAddFunctionExport(module, name, name);
 }
 
 /* Module assembly */
@@ -744,6 +810,7 @@ static void emitter_free(SolWasmEmitter *emitter) {
     free(emitter->imports);
     free(emitter->table);
     free(emitter->table_values);
+    free(emitter->argument_prefixes);
     sol_wasm_types_free(emitter);
     free(emitter->tag_objects);
     free(emitter->texts);
@@ -811,27 +878,21 @@ bool sol_wasm_emit(
     BinaryenModuleSetFeatures(emitter.module,
         BinaryenFeatureMVP() | BinaryenFeatureMutableGlobals());
 
-    for (size_t index = 0; index < request->check_count; ++index) {
-        SolIrDefinitionId definition = request->checks[index];
-        if (definition >= request->ir->definition_count
-            || request->ir->definitions[definition].kind != SOL_IR_DEFINITION_REFINED
-            || request->ir->definitions[definition].generic_parameters.count != 0) {
-            (void)sol_wasm_internal_error(&emitter, "a check of no plain refined type");
-        } else {
-            (void)sol_wasm_unit(&emitter, SOL_WASM_UNIT_REFINEMENT, definition);
-        }
-    }
     for (size_t index = 0; index < request->entry_count; ++index) {
         if (entry_supported(&emitter,
                 &request->ir->callables[request->entries[index]])) {
             (void)sol_wasm_unit(&emitter, SOL_WASM_UNIT_BODY, request->entries[index]);
+            prepare_argument_checks(&emitter, request->entries[index]);
         }
     }
+    bool defined;
     do {
         while (emitter.next_instance < emitter.instance_count) {
             emit_unit(&emitter, emitter.next_instance++);
         }
-    } while (sol_wasm_define_equalities(&emitter));
+        defined = sol_wasm_define_equalities(&emitter);
+        defined = sol_wasm_define_refinements_checks(&emitter) || defined;
+    } while (defined);
     /* Every error type is known now; rendering them requests no more units. */
     if (emitter.failure_used) {
         sol_wasm_define_unhandled(&emitter);
@@ -852,9 +913,6 @@ bool sol_wasm_emit(
     for (size_t index = 0; !emitter.failed && index < request->entry_count; ++index) {
         define_entry(&emitter, request->entries[index], heap_base, &output->exports[index]);
         output->export_count = index + 1;
-    }
-    for (size_t index = 0; !emitter.failed && index < request->check_count; ++index) {
-        define_check(&emitter, request->checks[index]);
     }
 
     if (!emitter.failed && !BinaryenModuleValidate(emitter.module)) {

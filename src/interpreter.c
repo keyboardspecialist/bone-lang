@@ -10,6 +10,7 @@
 #include "validated_ir_internal.h"
 #include "host_internal.h"
 #include "interpreter_internal.h"
+#include "program_description.h"
 
 /* Approximate native stack position; real frame addresses stay comparable
    even when a sanitizer relocates addressable locals. */
@@ -1601,11 +1602,13 @@ static bool refresh_contract_writebacks(Interpreter *interpreter, Frame *contrac
  * Checks the predicate of the refined type a construction builds. A predicate
  * that does not hold is a defect, unless the construction is marked with
  * `try` and the type names an error: then `*failure` is that failure and
- * `*failed` is set. False when the construction cannot produce a value.
+ * `*failed` is set; or unless `violated` is given, which is then set instead.
+ * False when the construction cannot produce a value.
  */
 static bool check_refinement(Interpreter *interpreter,
     SolIrDefinitionId definition_id, SolIrTypeId type, SolSpan span,
-    const SolInterpreterValue *value, bool tried, Flow *failure, bool *failed) {
+    const SolInterpreterValue *value, bool tried, Flow *failure, bool *failed,
+    bool *violated) {
     const SolIr *ir = interpreter->request->ir;
     const SolIrDefinition *definition = &ir->definitions[definition_id];
     if (definition->kind != SOL_IR_DEFINITION_REFINED) return true;
@@ -1646,6 +1649,8 @@ static bool check_refinement(Interpreter *interpreter,
                     *failure = error;
                     *failed = true;
                 }
+            } else if (!satisfied && violated != NULL) {
+                *violated = true;
             } else if (!satisfied) {
                 sol_interpreter_fail(interpreter, SOL_INTERPRETER_REFINEMENT_VIOLATION,
                     ir->expressions[obligation->predicate].span,
@@ -1656,6 +1661,126 @@ static bool check_refinement(Interpreter *interpreter,
     interpreter->frame = saved;
     frame_release(interpreter, &refinement);
     return satisfied;
+}
+
+/*
+ * Checks the refined values inside an entry argument, depth first in the order
+ * the value holds them (fields in declaration order, items and entries in
+ * order, a map entry's key before its value) and each one's representation
+ * before the value itself. False when the walk stopped: a predicate failed,
+ * which is the run's failure, or one did not hold, and `*violated` is its type.
+ * A generic refined type is not checked: no argument can give one.
+ */
+static bool argument_refinements_hold(Interpreter *interpreter, SolValueWalk *scopes,
+    size_t scope, const SolInterpreterValue *value, SolIrTypeId type_id, SolSpan span,
+    SolIrDefinitionId *violated) {
+    const SolIr *ir = interpreter->request->ir;
+    type_id = substituted_type(interpreter, scopes, scope, type_id);
+    if (type_id == SOL_IR_NONE) return true;
+    const SolIrType *type = &ir->types[type_id];
+    if (type->kind == SOL_IR_TYPE_TUPLE) {
+        for (size_t index = 0; index < type->argument_count; ++index) {
+            if (!argument_refinements_hold(interpreter, scopes, scope,
+                &value->as.aggregate.fields[index],
+                ir->type_ids[type->argument_offset + index], span, violated)) return false;
+        }
+        return true;
+    }
+    if (type->kind != SOL_IR_TYPE_NOMINAL || type->definition >= ir->definition_count) {
+        return true;
+    }
+    SolIrTypeId key = SOL_IR_NONE;
+    SolIrTypeId element = SOL_IR_NONE;
+    if (sol_ir_type_list_element(ir, type_id, &element)
+        || sol_ir_type_map_entry(ir, type_id, &key, &element)) {
+        const SolInterpreterCollection *collection = value->as.collection;
+        size_t width = key == SOL_IR_NONE ? 1 : 2;
+        for (size_t index = 0; index < width * collection->count; ++index) {
+            if (!argument_refinements_hold(interpreter, scopes, scope,
+                &collection->items[index], width == 2 && index % 2 == 0 ? key : element,
+                span, violated)) return false;
+        }
+        return true;
+    }
+    const SolIrDefinition *definition = &ir->definitions[type->definition];
+    /* Inside the definition its parameters stand for the type's arguments. */
+    size_t outer = scopes->count;
+    size_t inner = scope;
+    if (type->argument_count != 0) {
+        TypeScope arguments = {
+            .parent = scope,
+            .offset = definition->generic_parameters.offset,
+            .count = type->argument_count,
+            .arguments = ir->type_ids + type->argument_offset,
+        };
+        inner = scopes->count;
+        if (!sol_value_walk_push(scopes, &arguments)) {
+            sol_interpreter_fail(interpreter, SOL_INTERPRETER_INTERNAL_INVARIANT, span,
+                "argument check allocation failed");
+            return false;
+        }
+    }
+    bool held = true;
+    if (definition->kind == SOL_IR_DEFINITION_RECORD
+        || definition->kind == SOL_IR_DEFINITION_ENUM) {
+        SolIrSlice fields = definition->kind == SOL_IR_DEFINITION_RECORD
+            ? definition->fields : ir->variants[value->as.aggregate.variant].fields;
+        for (size_t index = 0; held && index < fields.count; ++index) {
+            held = argument_refinements_hold(interpreter, scopes, inner,
+                &value->as.aggregate.fields[index], ir->fields[fields.offset + index].type,
+                span, violated);
+        }
+    } else if (definition->kind == SOL_IR_DEFINITION_DISTINCT
+        || definition->kind == SOL_IR_DEFINITION_REFINED) {
+        held = argument_refinements_hold(interpreter, scopes, inner,
+            value->as.distinct.value, definition->representation, span, violated);
+        if (held && definition->kind == SOL_IR_DEFINITION_REFINED
+            && type->argument_count == 0) {
+            Flow failure = flow_new(FLOW_ERROR);
+            bool failed = false;
+            bool unsatisfied = false;
+            held = check_refinement(interpreter, type->definition, type_id, span,
+                value->as.distinct.value, false, &failure, &failed, &unsatisfied);
+            if (unsatisfied) *violated = type->definition;
+        }
+    }
+    scopes->count = outer;
+    return held;
+}
+
+/*
+ * Before the entry point runs, the refined values among its arguments are
+ * checked, in parameter order; one whose predicate does not hold stops the
+ * run with SOL-RUNTIME-REFINEMENT-VIOLATION at the entry's declaration, as a
+ * built module does (docs/wasm-backend.md, "Arguments").
+ */
+static bool entry_arguments_hold(Interpreter *interpreter, SolIrCallableId callable,
+    const SolInterpreterValue *arguments) {
+    const SolIr *ir = interpreter->request->ir;
+    const SolIrCallable *entry = &ir->callables[callable];
+    SolValueWalk scopes = {.size = sizeof(TypeScope)};
+    SolIrDefinitionId violated = SOL_IR_NONE;
+    size_t parameter = 0;
+    bool held = true;
+    for (; held && parameter < entry->parameters.count; ++parameter) {
+        held = argument_refinements_hold(interpreter, &scopes, NO_SCOPE,
+            &arguments[parameter], ir->locals[ir->roots[entry->parameters.offset + parameter]].type,
+            entry->span, &violated);
+    }
+    sol_value_walk_free(&scopes);
+    if (violated == SOL_IR_NONE) return held;
+    SolProgramDescription description;
+    const char *reason = NULL;
+    char *prefix = NULL;
+    if (sol_program_description_build(ir, callable, &description, &reason)) {
+        prefix = sol_program_argument_violation_prefix(&description, parameter - 1);
+        sol_program_description_free(&description);
+    }
+    sol_interpreter_fail(interpreter, SOL_INTERPRETER_REFINEMENT_VIOLATION, entry->span,
+        "%s" SOL_ARGUMENT_VIOLATION_FORMAT, prefix == NULL ? "" : prefix,
+        ir->definitions[violated].name);
+    free(prefix);
+    return false;
 }
 
 static void free_values(SolInterpreterValue *values, size_t count) {
@@ -2368,7 +2493,7 @@ static Flow evaluate_call(Interpreter *interpreter,
             bool failed = false;
             if (!check_refinement(interpreter, expression->as.call.definition,
                     expression->type, expression->span, &arguments[0], tried,
-                    &output, &failed)) {
+                    &output, &failed, NULL)) {
                 /* A defect, or a failure under `try`, which `output` holds. */
             } else if (new_value(interpreter, expression->span)) {
                 output.kind = FLOW_VALUE;
@@ -2650,7 +2775,7 @@ static Flow evaluate_record_update(Interpreter *interpreter,
     bool failed = false;
     if ((expression->as.record.wrapper != SOL_IR_NONE
             && !check_refinement(interpreter, expression->as.record.wrapper,
-                expression->type, expression->span, record, tried, &failure, &failed))
+                expression->type, expression->span, record, tried, &failure, &failed, NULL))
         || !new_value(interpreter, expression->span)) {
         sol_interpreter_value_free(&output.value);
         if (!failed) return flow_new(FLOW_ERROR);
@@ -3377,10 +3502,9 @@ static SolInterpreterLimits default_limits(void) {
     };
 }
 
-bool sol_interpret(
-    const SolInterpreterRequest *request,
-    SolInterpreterResult *result
-) {
+/* Runs the request; `entry_point` checks the refined values among its arguments first. */
+static bool interpret(const SolInterpreterRequest *request, SolInterpreterResult *result,
+    bool entry_point) {
     if (result == NULL) return false;
     sol_interpreter_result_init(result);
     if (request == NULL || request->ir == NULL) {
@@ -3456,6 +3580,9 @@ bool sol_interpret(
             return false;
         }
     }
+    if (entry_point && !entry_arguments_hold(&interpreter, callable, request->arguments)) {
+        return false;
+    }
     Flow flow = invoke(&interpreter, callable, NULL, request->arguments,
         request->argument_count, request->type_arguments, request->type_argument_count,
         request->evidence.items, request->evidence.count, NULL,
@@ -3480,6 +3607,13 @@ bool sol_interpret(
     }
     result->value = flow.value;
     return true;
+}
+
+bool sol_interpret(
+    const SolInterpreterRequest *request,
+    SolInterpreterResult *result
+) {
+    return interpret(request, result, false);
 }
 
 bool sol_validated_ir_interpret(
@@ -3545,7 +3679,7 @@ bool sol_validated_ir_refinement_holds(
     Flow failure = flow_new(FLOW_ERROR);
     bool failed = false;
     return check_refinement(&interpreter, definition, refined->declared_type,
-        refined->span, value, false, &failure, &failed);
+        refined->span, value, false, &failure, &failed, NULL);
 }
 
 static const SolHostGrant *host_registry_grant(
@@ -3983,7 +4117,7 @@ bool sol_validated_ir_interpret_entrypoint(
     SolHostExecution execution = {.registry = registry};
     sol_interpreter_value_init(&execution.pending_result);
     hosted.host_context = &execution;
-    bool executed = sol_interpret(&hosted, result);
+    bool executed = interpret(&hosted, result, true);
     if (execution.has_pending_result) {
         host_borrowed_result_free(&execution.pending_result);
     }

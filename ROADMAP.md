@@ -411,9 +411,10 @@ Known smaller issues, to fix alongside:
   `programs_js_host` checks corpus programs through it under Node.
 - Stable, documented export names and failure codes for built modules.
   Done: docs/wasm-backend.md, "Module interface" (version 1): entry export,
-  memory and `sol_alloc`, failure globals and numbered codes, `check:<n>`
-  predicate checks, the imports `sol:argument`, `Console.write` and
-  `Configuration.read`; no WASI needed.
+  memory and `sol_alloc`, failure globals and numbered codes, the imports
+  `sol:argument`, `Console.write` and `Configuration.read`; no WASI needed.
+  The module checks the refined values among its arguments itself, as the
+  interpreter does, so a host only places values.
 - A built module that describes itself. Done: the custom section `sol` holds
   a description (entry parameters and their types, file and line tables,
   frame size) instead of the source and compiler identity; `sol run

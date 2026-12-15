@@ -6,8 +6,10 @@
 //     const program = await instantiate(bytes, { write, configuration });
 //     const result = program.run(['2', 3n]);   // BigInt, or undefined for -> ()
 //
-// A failure of the program throws a SolFailure; a rejected argument throws a
-// TypeError. Both carry the message `sol run` prints.
+// A failure of the program throws a SolFailure, as does a refined argument
+// whose predicate does not hold, which the module checks itself; an argument
+// that does not fit its type throws a TypeError. Both carry the message `sol
+// run` prints.
 
 const VERSION = 1;
 
@@ -29,7 +31,7 @@ const CODES = {
     24: 'SOL-RUNTIME-INDEX-OUT-OF-RANGE', 25: 'SOL-RUNTIME-KEY-NOT-FOUND',
     26: 'SOL-RUNTIME-INVARIANT-VIOLATION', 27: 'SOL-RUNTIME-DECREASES-VIOLATION',
 };
-const UNBOUND_OPERATION = 5, HOST_ERROR = 6, TYPE_INVARIANT = 4, REFINEMENT_VIOLATION = 20;
+const UNBOUND_OPERATION = 5, HOST_ERROR = 6, TYPE_INVARIANT = 4;
 
 const ESCAPES = { '"': '\\"', '\\': '\\\\', '\n': '\\n', '\r': '\\r', '\t': '\\t' };
 
@@ -85,7 +87,6 @@ function describe(bytes) {
         const type = { kind: number(), written: text(), name: text() };
         if (type.kind === ENUM) type.variants = list(() => ({ name: text(), members: list(member) }));
         else type.members = list(member);
-        if (type.kind === REFINED) type.checker = text();
         return type;
     });
     description.files = list(() => ({ path: text(), start: number(), end: number() }));
@@ -342,22 +343,8 @@ export async function instantiate(source, options = {}) {
                 }
                 return { tag, values: payload.map((item, at) => convert(variant.members[at].type, item)) };
             }
-            case DISTINCT:
+            case DISTINCT: case REFINED:
                 return convert(member(0), value);
-            case REFINED: {
-                const converted = convert(member(0), value);
-                if (!type.checker) throw `a value of the generic refined type ${name} cannot be checked`;
-                try {
-                    call(type.checker, place(member(0), converted));
-                } catch (failure) {
-                    if (!(failure instanceof SolFailure)) throw failure;
-                    const shownValue = render(types, member(0), converted);
-                    throw failure.code === CODES[REFINEMENT_VIOLATION]
-                        ? `${shownValue} is not a valid ${name}`
-                        : `the predicate of ${name} could not be checked on ${shownValue}: ${failure.message}`;
-                }
-                return converted;
-            }
             default:
                 throw `a value of ${name} cannot be given as an argument`;
         }

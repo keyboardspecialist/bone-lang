@@ -46,16 +46,16 @@
     {
       "name": "refinement_rejected",
       "args": ["42", "true", "Ada Lovelace", "Point { x = 1, y = 2 }", "Shape.circle(2)", "[1, 2, 3]", "[\"tea\": 3, \"cake\": 5]", "Option.some(\"Ada \\\"the first\\\" ☃\")", "Count(11)"],
-      "status": 2,
+      "status": 1,
       "stdout": "",
-      "stderr": "sol: argument 9 ('Count(11)') for 'count: Count': 11 is not a valid Count\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-REFINEMENT-VIOLATION] entry_arguments/main.sol:39:1: argument 9 for 'count: Count': the predicate of Count does not hold\n"
     },
     {
       "name": "refinement_rejected_zero",
       "args": ["42", "true", "Ada Lovelace", "Point { x = 1, y = 2 }", "Shape.circle(2)", "[1, 2, 3]", "[\"tea\": 3, \"cake\": 5]", "Option.some(\"Ada \\\"the first\\\" ☃\")", "Count(0)"],
-      "status": 2,
+      "status": 1,
       "stdout": "",
-      "stderr": "sol: argument 9 ('Count(0)') for 'count: Count': 0 is not a valid Count\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-REFINEMENT-VIOLATION] entry_arguments/main.sol:39:1: argument 9 for 'count: Count': the predicate of Count does not hold\n"
     },
     {
       "name": "too_few",

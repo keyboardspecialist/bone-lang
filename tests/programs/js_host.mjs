@@ -14,6 +14,7 @@ const VALUES = (() => {
     const every = [42n, true, 'Ada Lovelace', { x: 1n, y: 2n }, { circle: [2n] }, [1n, 2n, 3n],
         new Map([['tea', 3n], ['cake', 5n]]), { some: ['Ada "the first" ☃'] }, 3n];
     const replace = (at, value) => every.map((item, index) => (index === at ? value : item));
+    const split = { first: 1n, second: 2n };
     return {
         'entry_arguments/every_kind': every,
         'entry_arguments/other_forms': [-7, false, '', { y: -2n, x: 5n }, { rectangle: [2n, 3n] }, [],
@@ -28,10 +29,18 @@ const VALUES = (() => {
         'entry_arguments/missing_field': replace(3, { x: 1n }),
         'entry_arguments/unknown_field': replace(3, { x: 1n, y: 2n, z: 3n }),
         'entry_arguments/unknown_variant': replace(4, { hexagon: [2n] }),
-        'entry_refined_arguments/holds': [{ second: 20n, first: 30n }, 1n, 100n],
-        'entry_refined_arguments/first_written_field_rejected': [{ second: 200n, first: 0n }],
-        'entry_refined_arguments/predicate_fails': [{ first: 0n, second: 200n }],
-        'entry_refined_arguments/rest_item_rejected': [{ first: 1n, second: 2n }, 3n, 101n, 0n],
+        'entry_refined_arguments/holds': [{ second: 20n, first: 30n },
+            { even: [{ first: 1n, second: 2n }] }, 1n, 100n],
+        'entry_refined_arguments/fields_in_declaration_order': [{ second: 200n, first: 0n }, 'nothing'],
+        'entry_refined_arguments/parameters_in_order': [{ first: 1n, second: 200n }, 'nothing', 0n],
+        'entry_refined_arguments/refined_record_rejected': [split, { even: [{ first: 5n, second: 2n }] }],
+        'entry_refined_arguments/representation_before_value': [split,
+            { even: [{ first: 5n, second: 200n }] }],
+        'entry_refined_arguments/map_value_rejected': [split, { named: [{ a: 1n, b: 300n }] }],
+        'entry_refined_arguments/generic_field_predicate_fails': [split,
+            { paired: [[1n, { item: 0n }]] }],
+        'entry_refined_arguments/generic_field_rejected': [split, { paired: [[1n, { item: 500n }]] }],
+        'entry_refined_arguments/rest_items_in_order': [split, 'nothing', 3n, 101n, 0n],
     };
 })();
 

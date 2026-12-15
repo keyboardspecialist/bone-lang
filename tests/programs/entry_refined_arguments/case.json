@@ -3,38 +3,73 @@
   "runs": [
     {
       "name": "holds",
-      "args": ["Split { second = Share(20), first = Share(30) }", "Share(1)", "Share(100)"],
+      "args": ["Split { second = Share(20), first = Share(30) }", "Plan.even(Ordered(Split { first = Share(1), second = Share(2) }))", "Share(1)", "Share(100)"],
       "status": 0,
       "stdout": "total: 151\n",
       "stderr": ""
     },
     {
-      "name": "first_written_field_rejected",
-      "args": ["Split { second = Share(200), first = Share(0) }"],
-      "status": 2,
+      "name": "fields_in_declaration_order",
+      "args": ["Split { second = Share(200), first = Share(0) }", "Plan.nothing"],
+      "status": 1,
       "stdout": "",
-      "stderr": "sol: argument 1 ('Split { second = Share(200), first = Share(0) }') for 'split: Split': 200 is not a valid Share\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] entry_refined_arguments/main.sol:9:34: integer division by zero\n"
     },
     {
-      "name": "predicate_fails",
-      "args": ["Split { first = Share(0), second = Share(200) }"],
-      "status": 2,
+      "name": "parameters_in_order",
+      "args": ["Split { first = Share(1), second = Share(200) }", "Plan.nothing", "Share(0)"],
+      "status": 1,
       "stdout": "",
-      "stderr": "sol: argument 1 ('Split { first = Share(0), second = Share(200) }') for 'split: Split': the predicate of Share could not be checked on 0: integer division by zero\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-REFINEMENT-VIOLATION] entry_refined_arguments/main.sol:29:1: argument 1 for 'split: Split': the predicate of Share does not hold\n"
     },
     {
-      "name": "rest_item_rejected",
-      "args": ["Split { first = Share(1), second = Share(2) }", "Share(3)", "Share(101)", "Share(0)"],
-      "status": 2,
+      "name": "refined_record_rejected",
+      "args": ["Split { first = Share(1), second = Share(2) }", "Plan.even(Ordered(Split { first = Share(5), second = Share(2) }))"],
+      "status": 1,
       "stdout": "",
-      "stderr": "sol: argument 3 ('Share(101)') for 'rest: Share': 101 is not a valid Share\n"
+      "stderr": "sol: runtime error [SOL-RUNTIME-REFINEMENT-VIOLATION] entry_refined_arguments/main.sol:29:1: argument 2 for 'plan: Plan': the predicate of Ordered does not hold\n"
+    },
+    {
+      "name": "representation_before_value",
+      "args": ["Split { first = Share(1), second = Share(2) }", "Plan.even(Ordered(Split { first = Share(5), second = Share(200) }))"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-REFINEMENT-VIOLATION] entry_refined_arguments/main.sol:29:1: argument 2 for 'plan: Plan': the predicate of Share does not hold\n"
+    },
+    {
+      "name": "map_value_rejected",
+      "args": ["Split { first = Share(1), second = Share(2) }", "Plan.named([\"a\": Share(1), \"b\": Share(300)])"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-REFINEMENT-VIOLATION] entry_refined_arguments/main.sol:29:1: argument 2 for 'plan: Plan': the predicate of Share does not hold\n"
+    },
+    {
+      "name": "generic_field_predicate_fails",
+      "args": ["Split { first = Share(1), second = Share(2) }", "Plan.paired((Share(1), Wrap { item = Share(0) }))"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-DIVISION-BY-ZERO] entry_refined_arguments/main.sol:9:34: integer division by zero\n"
+    },
+    {
+      "name": "generic_field_rejected",
+      "args": ["Split { first = Share(1), second = Share(2) }", "Plan.paired((Share(1), Wrap { item = Share(500) }))"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-REFINEMENT-VIOLATION] entry_refined_arguments/main.sol:29:1: argument 2 for 'plan: Plan': the predicate of Share does not hold\n"
+    },
+    {
+      "name": "rest_items_in_order",
+      "args": ["Split { first = Share(1), second = Share(2) }", "Plan.nothing", "Share(3)", "Share(101)", "Share(0)"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "sol: runtime error [SOL-RUNTIME-REFINEMENT-VIOLATION] entry_refined_arguments/main.sol:29:1: argument 3 for 'rest: List<Share>': the predicate of Share does not hold\n"
     },
     {
       "name": "rest_item_rejected_json",
-      "args": ["Split { first = Share(1), second = Share(2) }", "Share(101)"],
+      "args": ["Split { first = Share(1), second = Share(2) }", "Plan.nothing", "Share(101)"],
       "json": true,
-      "status": 2,
-      "stdout": "{\"schema\":\"sol.cli-error/1\",\"kind\":\"usage\",\"message\":\"argument 2 ('Share(101)') for 'rest: Share': 101 is not a valid Share\",\"path\":\"entry_refined_arguments/main.sol\"}\n",
+      "status": 1,
+      "stdout": "{\"schema\":\"sol.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"SOL-RUNTIME-REFINEMENT-VIOLATION\",\"message\":\"argument 3 for 'rest: List<Share>': the predicate of Share does not hold\",\"path\":\"entry_refined_arguments/main.sol\",\"offset\":778}}\n",
       "stderr": ""
     }
   ]

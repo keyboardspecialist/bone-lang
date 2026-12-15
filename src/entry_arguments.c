@@ -16,17 +16,15 @@
  * value is read as the interpreter writes one (sol_interpreter_value_render),
  * guided by the type it must have, so a value that a diagnostic or `sol diff`
  * showed can be passed back as it was shown. Only literals and constructors
- * are read: nothing runs except the predicates of refined types, through the
- * caller's check. The types come from a program description, so the same
- * reader serves the interpreter and a built module.
+ * are read and nothing runs: the program checks the predicates of the refined
+ * values among them when it starts. The types come from a program
+ * description, so the same reader serves the interpreter and a built module.
  */
 
 #define VALUE_DEPTH 64
 
 typedef struct {
     const SolProgramDescription *description;
-    SolRefinementCheck check;
-    void *context;
     const char *text;
     size_t at;
     /* Why the value was not read; empty while it is being read. */
@@ -222,32 +220,6 @@ static bool read_collection(Reader *reader, size_t key, size_t element, size_t d
     return expect(reader, ']');
 }
 
-/* Checks a refined value just read; value is its representation. */
-static bool check_refinement(Reader *reader, size_t type_index,
-    const SolInterpreterValue *value) {
-    const SolDescribedType *type = type_at(reader, type_index);
-    if (type->checker == NULL) {
-        return reject(reader, "a value of the generic refined type %s cannot be checked",
-            type->name);
-    }
-    char message[160] = "";
-    SolRefinementOutcome outcome = reader->check(reader->context, reader->description,
-        type_index, value, message, sizeof(message));
-    if (outcome == SOL_REFINEMENT_HOLDS) return true;
-    if (outcome == SOL_REFINEMENT_EXHAUSTED) return exhausted(reader);
-    char *shown = sol_program_description_render(reader->description,
-        reader->description->members[type->first].type, value);
-    if (shown == NULL) return exhausted(reader);
-    if (outcome == SOL_REFINEMENT_VIOLATED) {
-        (void)reject(reader, "%s is not a valid %s", shown, type->name);
-    } else {
-        (void)reject(reader, "the predicate of %s could not be checked on %s: %s",
-            type->name, shown, message);
-    }
-    free(shown);
-    return false;
-}
-
 static bool read_named(Reader *reader, size_t type_index, size_t depth,
     SolInterpreterValue *value) {
     const SolProgramDescription *description = reader->description;
@@ -342,13 +314,9 @@ static bool read_named(Reader *reader, size_t type_index, size_t depth,
             value->as.distinct.definition = type->definition;
             value->as.distinct.value = calloc(1, sizeof(SolInterpreterValue));
             if (value->as.distinct.value == NULL) return exhausted(reader);
-            if (!expect(reader, '(') || !read_value(reader,
+            return expect(reader, '(') && read_value(reader,
                 description->members[type->first].type, depth + 1, value->as.distinct.value)
-                || !expect(reader, ')')) {
-                return false;
-            }
-            return type->kind != SOL_DESCRIBED_REFINED
-                || check_refinement(reader, type_index, value->as.distinct.value);
+                && expect(reader, ')');
         default:
             return reject(reader, "a value of %s cannot be given as an argument", type->name);
     }
@@ -440,8 +408,8 @@ static bool is_data(const SolProgramDescription *description, size_t parameter) 
 }
 
 SolArgumentsOutcome sol_program_read_arguments(const SolProgramDescription *description,
-    const char *const *arguments, size_t count, SolRefinementCheck check, void *context,
-    SolInterpreterValue *values, char *error, size_t capacity) {
+    const char *const *arguments, size_t count, SolInterpreterValue *values, char *error,
+    size_t capacity) {
     if (description == NULL || description->entry == NULL || capacity == 0
         || (count != 0 && arguments == NULL)) {
         return SOL_ARGUMENTS_EXHAUSTED;
@@ -478,7 +446,7 @@ SolArgumentsOutcome sol_program_read_arguments(const SolProgramDescription *desc
             description->entry, rest == SIZE_MAX ? "" : "at least ", fixed,
             fixed == 1 ? "" : "s", count, count == 1 ? "was" : "were", signature);
     }
-    Reader reader = {.description = description, .check = check, .context = context};
+    Reader reader = {.description = description};
     size_t next = 0;
     for (size_t index = 0; index < description->parameter_count; ++index) {
         if (!is_data(description, index)) continue;
@@ -533,22 +501,20 @@ SolArgumentsOutcome sol_program_read_arguments(const SolProgramDescription *desc
     return SOL_ARGUMENTS_BOUND;
 }
 
-/* The interpreter checks a refined argument with the program it runs. */
-static SolRefinementOutcome interpreter_check(void *context,
-    const SolProgramDescription *description, size_t type,
-    const SolInterpreterValue *value, char *message, size_t capacity) {
-    const SolValidatedIr *validated = context;
-    SolInterpreterResult check;
-    bool holds = sol_validated_ir_refinement_holds(validated,
-        description->types[type].definition, value, NULL, &check);
-    SolRefinementOutcome outcome = holds ? SOL_REFINEMENT_HOLDS
-        : check.diagnostic.code == SOL_INTERPRETER_REFINEMENT_VIOLATION
-            ? SOL_REFINEMENT_VIOLATED : SOL_REFINEMENT_FAILED;
-    if (outcome == SOL_REFINEMENT_FAILED) {
-        (void)snprintf(message, capacity, "%s", check.diagnostic.message);
+char *sol_program_argument_violation_prefix(const SolProgramDescription *description,
+    size_t parameter) {
+    size_t position = 1;
+    for (size_t index = 0; index < parameter; ++index) position += is_data(description, index);
+    const SolDescribedMember *named = &description->parameters[parameter];
+    const char *written = description->types[named->type].written;
+#define PREFIX "argument %zu for '%s: %s': "
+    int length = snprintf(NULL, 0, PREFIX, position, named->name, written);
+    char *prefix = length < 0 ? NULL : malloc((size_t)length + 1);
+    if (prefix != NULL) {
+        (void)snprintf(prefix, (size_t)length + 1, PREFIX, position, named->name, written);
     }
-    sol_interpreter_result_free(&check);
-    return outcome;
+#undef PREFIX
+    return prefix;
 }
 
 SolArgumentsOutcome sol_host_registry_bind_arguments(
@@ -579,8 +545,7 @@ SolArgumentsOutcome sol_host_registry_bind_arguments(
         sol_interpreter_value_init(&values[index]);
     }
     SolArgumentsOutcome outcome = sol_program_read_arguments(&description, arguments, count,
-        interpreter_check, (void *)registry->validated, values, registry->error,
-        sizeof(registry->error));
+        values, registry->error, sizeof(registry->error));
     for (size_t index = 0; index < registry->root_count; ++index) {
         if (outcome == SOL_ARGUMENTS_BOUND && registry->roots[index].capability == SOL_IR_NONE) {
             sol_interpreter_value_free(&registry->roots[index].input);

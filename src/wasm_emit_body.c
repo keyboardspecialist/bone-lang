@@ -2705,9 +2705,27 @@ SolWasmExpr sol_wasm_lower_function_value(SolWasmFunction *function) {
     return BinaryenBlock(module, NULL, children, 2, I64);
 }
 
+/*
+ * Whether a value of a refined type that is not generic satisfies the type's
+ * predicate: 1 or 0. A predicate that fails is that failure.
+ */
 SolWasmExpr sol_wasm_lower_refinement(SolWasmFunction *function,
     SolIrDefinitionId definition) {
-    const SolIrDefinition *refined = &function->emitter->ir->definitions[definition];
-    return refined_value(function, definition, refined->declared_type, refined->span,
-        get(function, 0), false);
+    const SolIr *ir = function->emitter->ir;
+    const SolIrDefinition *refined = &ir->definitions[definition];
+    function->refinements[function->refinement_depth++] = definition;
+    function->env = sol_wasm_nominal_env(function->emitter,
+        concrete(function, refined->declared_type, refined->span));
+    function->refinement_self = 0;
+    SolWasmExprList list = {0};
+    for (size_t index = 0; index < ir->obligation_count; ++index) {
+        const SolIrObligation *obligation = &ir->obligations[index];
+        if (!refinement_owned(obligation, definition)) continue;
+        push(function, &list, BinaryenIf(module_of(function),
+            negated(function, truthy(function, lower_expression(function,
+                obligation->predicate))),
+            BinaryenReturn(module_of(function), sol_wasm_i64(function->emitter, 0)), NULL));
+    }
+    push(function, &list, sol_wasm_i64(function->emitter, 1));
+    return sequence(function, &list, I64);
 }

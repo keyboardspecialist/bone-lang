@@ -35,7 +35,8 @@ typedef enum {
     SOL_DESCRIBED_ENUM,
     /* Member: the representation. */
     SOL_DESCRIBED_DISTINCT,
-    /* Member: the representation; checked by the module's export `checker`. */
+    /* Member: the representation. A generic refined type is described as
+       SOL_DESCRIBED_OTHER: no argument can give a value of one. */
     SOL_DESCRIBED_REFINED,
     /* A capability, which the host supplies. */
     SOL_DESCRIBED_CAPABILITY,
@@ -67,9 +68,6 @@ typedef struct {
     /* members[first .. first + count), or variants[...] for an enum. */
     size_t first;
     size_t count;
-    /* A refined type's predicate check export, or NULL when the type is
-       generic and its values cannot be checked. */
-    char *checker;
     /* Built from the IR only, for the interpreter: the definition, and the
        IR id of an enum's first variant. SOL_IR_NONE and 0 when decoded. */
     SolIrDefinitionId definition;
@@ -112,9 +110,6 @@ typedef struct {
     size_t line_count;
 } SolProgramDescription;
 
-/* The export that checks a refined definition's predicate. */
-#define SOL_DESCRIPTION_CHECKER_FORMAT "check:%zu"
-
 /*
  * Describes the program; entry may be SOL_IR_NONE for the source locations
  * only. On failure *reason says why (static: "out of memory" when memory ran
@@ -139,30 +134,27 @@ void sol_program_description_locate(const SolProgramDescription *description,
 char *sol_program_description_render(const SolProgramDescription *description,
     size_t type, const SolInterpreterValue *value);
 
-typedef enum {
-    SOL_REFINEMENT_HOLDS,
-    SOL_REFINEMENT_VIOLATED,
-    /* The predicate itself failed; the message says how. */
-    SOL_REFINEMENT_FAILED,
-    SOL_REFINEMENT_EXHAUSTED,
-} SolRefinementOutcome;
-
-/*
- * Checks the predicate of the refined type on value, its representation. On
- * SOL_REFINEMENT_FAILED, writes the failure's message to message.
- */
-typedef SolRefinementOutcome (*SolRefinementCheck)(void *context,
-    const SolProgramDescription *description, size_t type,
-    const SolInterpreterValue *value, char *message, size_t capacity);
-
 /*
  * Reads the program arguments as the values of the entry's data parameters
  * (see sol_host_registry_bind_arguments): values has one slot per parameter,
  * initialized; the data parameters' slots are filled. On
- * SOL_ARGUMENTS_REJECTED, error says why.
+ * SOL_ARGUMENTS_REJECTED, error says why. Refined values are read, not
+ * checked: the program checks them when it starts.
  */
 SolArgumentsOutcome sol_program_read_arguments(const SolProgramDescription *description,
-    const char *const *arguments, size_t count, SolRefinementCheck check, void *context,
-    SolInterpreterValue *values, char *error, size_t capacity);
+    const char *const *arguments, size_t count, SolInterpreterValue *values, char *error,
+    size_t capacity);
+
+/*
+ * The message of SOL-RUNTIME-REFINEMENT-VIOLATION for an entry argument
+ * holding a value of the refined type `refined` that does not satisfy its
+ * predicate: the prefix names the argument (its position among the data
+ * parameters, counted from 1, and the parameter), the rest names the type.
+ * Both back ends report it at the entry point's declaration. The prefix is
+ * NULL when memory runs out.
+ */
+char *sol_program_argument_violation_prefix(const SolProgramDescription *description,
+    size_t parameter);
+#define SOL_ARGUMENT_VIOLATION_FORMAT "the predicate of %s does not hold"
 
 #endif

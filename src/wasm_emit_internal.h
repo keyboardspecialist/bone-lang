@@ -79,6 +79,10 @@ typedef struct {
     /* The helpers of a map type (see SolWasmMapHelper): wanted, and defined. */
     bool map_requested;
     bool map_defined;
+    /* The check of the refined values inside a value (see
+       sol_wasm_refinements_check): wanted, and defined. */
+    bool refinements_requested;
+    bool refinements_defined;
     /* Whether a value of the type can hold a list or a map, and whether it
        can hold a text: 0 while unknown, 1 while being decided, 2 for no and
        3 for yes. Indexed by SolWasmHeld. */
@@ -115,8 +119,9 @@ typedef enum {
     /* A function used as a value: (unused, parameters..., call span) -> result. */
     SOL_WASM_UNIT_VALUE,
     /*
-     * The predicate check of a refined definition, whose id stands in the
-     * instance's `callable`: (representation) -> representation.
+     * The predicate of a refined definition that is not generic, whose id
+     * stands in the instance's `callable`: (representation) -> 1 when it
+     * holds, 0 when it does not.
      */
     SOL_WASM_UNIT_REFINEMENT,
 } SolWasmUnitKind;
@@ -146,6 +151,14 @@ typedef struct {
     /* "<Capability>.<operation>", owned. */
     char *name;
 } SolWasmImport;
+
+/* The static Text that names an entry argument holding refined values, which
+   begins the message of the failure that reports one that does not hold. */
+typedef struct {
+    SolIrCallableId entry;
+    size_t parameter;
+    size_t prefix;
+} SolWasmArgumentPrefix;
 
 typedef struct {
     const SolIr *ir;
@@ -181,6 +194,9 @@ typedef struct {
     size_t *table_values;
     size_t table_count;
     size_t table_capacity;
+
+    SolWasmArgumentPrefix *argument_prefixes;
+    size_t argument_prefix_count;
 
     /* Host operations imported so far. */
     SolWasmImport *imports;
@@ -439,6 +455,19 @@ SolWasmExpr sol_wasm_equal(SolWasmEmitter *emitter, SolWasmTypeId type,
 bool sol_wasm_define_equalities(SolWasmEmitter *emitter);
 /* The run-time tag of an error type in `sol.pending`: nonzero, one per type. */
 int64_t sol_wasm_error_tag(SolWasmEmitter *emitter, SolWasmTypeId type);
+/*
+ * The check of the refined values inside a value of the type, for an entry
+ * argument: (value) -> 0 when every one satisfies its type's predicate, else
+ * the address of the Text that says which type's does not (see
+ * SOL_ARGUMENT_VIOLATION_FORMAT). It checks them depth first in the order the
+ * value holds them, each one's representation before the value itself, and
+ * stops at the first that does not hold. Writes its function's name; false
+ * when the type holds no refined value to check.
+ */
+bool sol_wasm_refinements_check(SolWasmEmitter *emitter, SolWasmTypeId type, char *name,
+    size_t capacity);
+/* Defines the checks requested so far; false when there were none. */
+bool sol_wasm_define_refinements_checks(SolWasmEmitter *emitter);
 /* Defines the render helpers requested so far; false when there were none. */
 bool sol_wasm_define_renderers(SolWasmEmitter *emitter);
 /* Defines SOL_WASM_UNHANDLED once every error type is known. */

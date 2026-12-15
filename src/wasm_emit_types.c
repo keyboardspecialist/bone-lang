@@ -1,5 +1,7 @@
 #include "wasm_emit_internal.h"
 
+#include "program_description.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -445,6 +447,237 @@ bool sol_wasm_define_equalities(SolWasmEmitter *emitter) {
             || emitter->types[id].equality_defined) continue;
         emitter->types[id].equality_defined = true;
         define_equality(emitter, id);
+        defined = true;
+    }
+    return defined;
+}
+
+/* Argument checks */
+
+typedef struct {
+    SolWasmTypeId *items;
+    size_t count;
+    size_t capacity;
+} TypeList;
+
+static bool type_list_add(SolWasmEmitter *emitter, TypeList *list, SolWasmTypeId id) {
+    if (list->count == list->capacity) {
+        size_t capacity = list->capacity == 0 ? 8 : 2 * list->capacity;
+        SolWasmTypeId *items = realloc(list->items, capacity * sizeof(*items));
+        if (items == NULL) {
+            (void)sol_wasm_internal_error(emitter, "out of memory");
+            return false;
+        }
+        list->items = items;
+        list->capacity = capacity;
+    }
+    list->items[list->count++] = id;
+    return true;
+}
+
+/* A refined type whose values are checked: one that is not generic, since no
+   argument can give a value of a generic one. */
+static bool checked_refined(const SolWasmEmitter *emitter, SolWasmTypeId id) {
+    const SolWasmType *type = &emitter->types[id];
+    return type->kind == SOL_IR_TYPE_NOMINAL && type->argument_count == 0
+        && type->definition < emitter->ir->definition_count
+        && emitter->ir->definitions[type->definition].kind == SOL_IR_DEFINITION_REFINED;
+}
+
+static void field_types(SolWasmEmitter *emitter, const SolWasmTypeEnv *env,
+    SolIrSlice fields, TypeList *out) {
+    SolSpan nowhere = {0, 0};
+    for (size_t index = 0; index < fields.count; ++index) {
+        (void)type_list_add(emitter, out, sol_wasm_type(emitter, env,
+            emitter->ir->fields[fields.offset + index].type, nowhere));
+    }
+}
+
+/* The types of the values a value of the type holds directly. */
+static void type_parts(SolWasmEmitter *emitter, SolWasmTypeId id, TypeList *out) {
+    const SolIr *ir = emitter->ir;
+    /* Copied: looking at nested types may move the type table. */
+    SolWasmType type = emitter->types[id];
+    if (type.kind == SOL_IR_TYPE_TUPLE || sol_wasm_type_is_list(emitter, id)
+        || sol_wasm_type_is_map(emitter, id)) {
+        for (size_t index = 0; index < type.argument_count; ++index) {
+            (void)type_list_add(emitter, out, type.arguments[index]);
+        }
+        return;
+    }
+    if (type.kind != SOL_IR_TYPE_NOMINAL || type.definition >= ir->definition_count) return;
+    const SolIrDefinition *definition = &ir->definitions[type.definition];
+    SolWasmTypeEnv env = sol_wasm_nominal_env(emitter, id);
+    if (definition->kind == SOL_IR_DEFINITION_RECORD) {
+        field_types(emitter, &env, definition->fields, out);
+    } else if (definition->kind == SOL_IR_DEFINITION_ENUM) {
+        for (size_t index = 0; index < definition->variants.count; ++index) {
+            field_types(emitter, &env, ir->variants[definition->variants.offset + index].fields,
+                out);
+        }
+    } else if (definition->kind == SOL_IR_DEFINITION_DISTINCT || checked_refined(emitter, id)) {
+        SolSpan nowhere = {0, 0};
+        (void)type_list_add(emitter, out,
+            sol_wasm_type(emitter, &env, definition->representation, nowhere));
+    }
+}
+
+/* Whether a value of the type can hold a refined value that is checked. */
+static bool holds_refined(SolWasmEmitter *emitter, SolWasmTypeId id) {
+    TypeList seen = {0};
+    TypeList pending = {0};
+    bool holds = false;
+    (void)type_list_add(emitter, &pending, id);
+    while (!holds && pending.count != 0) {
+        SolWasmTypeId next = pending.items[--pending.count];
+        bool known = false;
+        for (size_t index = 0; !known && index < seen.count; ++index) {
+            known = seen.items[index] == next;
+        }
+        if (known || !type_list_add(emitter, &seen, next)) continue;
+        holds = checked_refined(emitter, next);
+        type_parts(emitter, next, &pending);
+    }
+    free(seen.items);
+    free(pending.items);
+    return holds;
+}
+
+bool sol_wasm_refinements_check(SolWasmEmitter *emitter, SolWasmTypeId id, char *name,
+    size_t capacity) {
+    if (!holds_refined(emitter, id)) return false;
+    emitter->types[id].refinements_requested = true;
+    (void)snprintf(name, capacity, "sol:refinements:%zu", id);
+    return true;
+}
+
+enum { CHECKED, FOUND, ITEM, ITEMS };
+
+/* Checks the part, of the type, that `value` reads, if it can hold a refined
+   value; the function returns what that check found, if anything. */
+static void check_part(SolWasmEmitter *emitter, SolWasmExprList *list, SolWasmTypeId part,
+    SolWasmExpr value) {
+    BinaryenModuleRef module = emitter->module;
+    char name[48];
+    if (!sol_wasm_refinements_check(emitter, part, name, sizeof(name))) return;
+    (void)sol_wasm_list_push(emitter, list, BinaryenLocalSet(module, FOUND,
+        BinaryenCall(module, name, &value, 1, BinaryenTypeInt64())));
+    (void)sol_wasm_list_push(emitter, list, BinaryenIf(module,
+        BinaryenBinary(module, BinaryenNeInt64(), operand(emitter, FOUND),
+            sol_wasm_i64(emitter, 0)),
+        BinaryenReturn(module, operand(emitter, FOUND)), NULL));
+}
+
+/* Checks the fields, of the types in `parts` from `first` on, stored from slot `slot`. */
+static void check_slots(SolWasmEmitter *emitter, SolWasmExprList *list,
+    const TypeList *parts, size_t first, size_t count, size_t slot) {
+    for (size_t index = 0; index < count; ++index) {
+        check_part(emitter, list, parts->items[first + index],
+            sol_wasm_load(emitter, operand(emitter, CHECKED), slot + index));
+    }
+}
+
+/* Checks each item of a list or entry of a map, in order. */
+static SolWasmExpr check_items(SolWasmEmitter *emitter, const TypeList *parts, bool map) {
+    BinaryenModuleRef module = emitter->module;
+    SolWasmExprList step = {0};
+    (void)sol_wasm_list_push(emitter, &step, BinaryenBreak(module, "items.done",
+        BinaryenBinary(module, BinaryenGeUInt64(), operand(emitter, ITEM),
+            operand(emitter, ITEMS)), NULL));
+    for (size_t part = 0; part < parts->count; ++part) {
+        check_part(emitter, &step, parts->items[part], map
+            ? map_entry_part(emitter, CHECKED, ITEM, part)
+            : list_element(emitter, CHECKED, ITEM));
+    }
+    (void)sol_wasm_list_push(emitter, &step, BinaryenLocalSet(module, ITEM,
+        BinaryenBinary(module, BinaryenAddInt64(), operand(emitter, ITEM),
+            sol_wasm_i64(emitter, 1))));
+    (void)sol_wasm_list_push(emitter, &step, BinaryenBreak(module, "items", NULL, NULL));
+    SolWasmExpr loop[2] = {
+        BinaryenLocalSet(module, ITEMS,
+            sol_wasm_load(emitter, operand(emitter, CHECKED), SOL_WASM_COLLECTION_COUNT)),
+        BinaryenLoop(module, "items", BinaryenBlock(module, NULL, step.items,
+            (BinaryenIndex)step.count, BinaryenTypeNone())),
+    };
+    sol_wasm_list_free(&step);
+    return BinaryenBlock(module, "items.done", loop, 2, BinaryenTypeNone());
+}
+
+static void define_refinements_check(SolWasmEmitter *emitter, SolWasmTypeId id) {
+    const SolIr *ir = emitter->ir;
+    BinaryenModuleRef module = emitter->module;
+    const BinaryenType i64 = BinaryenTypeInt64();
+    SolWasmType type = emitter->types[id];
+    TypeList parts = {0};
+    type_parts(emitter, id, &parts);
+    SolWasmExprList body = {0};
+    if (sol_wasm_type_is_list(emitter, id) || sol_wasm_type_is_map(emitter, id)) {
+        (void)sol_wasm_list_push(emitter, &body,
+            check_items(emitter, &parts, sol_wasm_type_is_map(emitter, id)));
+    } else if (type.kind == SOL_IR_TYPE_NOMINAL
+        && ir->definitions[type.definition].kind == SOL_IR_DEFINITION_ENUM) {
+        /* `[tag][payload...]`: the payload of the value's variant. */
+        SolIrSlice variants = ir->definitions[type.definition].variants;
+        size_t first = 0;
+        for (size_t variant = 0; variant < variants.count; ++variant) {
+            size_t count = ir->variants[variants.offset + variant].fields.count;
+            SolWasmExprList payload = {0};
+            check_slots(emitter, &payload, &parts, first, count, 1);
+            first += count;
+            if (payload.count == 0) continue;
+            (void)sol_wasm_list_push(emitter, &body, BinaryenIf(module,
+                BinaryenBinary(module, BinaryenEqInt64(),
+                    sol_wasm_load(emitter, operand(emitter, CHECKED), 0),
+                    sol_wasm_i64(emitter, (int64_t)variant)),
+                BinaryenBlock(module, NULL, payload.items, (BinaryenIndex)payload.count,
+                    BinaryenTypeNone()), NULL));
+            sol_wasm_list_free(&payload);
+        }
+    } else if (type.kind == SOL_IR_TYPE_NOMINAL
+        && (ir->definitions[type.definition].kind == SOL_IR_DEFINITION_DISTINCT
+            || checked_refined(emitter, id))) {
+        /* The same representation as the underlying value. */
+        check_part(emitter, &body, parts.items[0], operand(emitter, CHECKED));
+        if (checked_refined(emitter, id)) {
+            SolWasmExpr value = operand(emitter, CHECKED);
+            const char *refined = ir->definitions[type.definition].name;
+            size_t length = (size_t)snprintf(NULL, 0, SOL_ARGUMENT_VIOLATION_FORMAT, refined);
+            char *message = malloc(length + 1);
+            if (message == NULL) {
+                (void)sol_wasm_internal_error(emitter, "out of memory");
+            } else {
+                (void)snprintf(message, length + 1, SOL_ARGUMENT_VIOLATION_FORMAT, refined);
+                (void)sol_wasm_list_push(emitter, &body, BinaryenIf(module,
+                    BinaryenUnary(module, BinaryenEqZInt64(), BinaryenCall(module,
+                        sol_wasm_unit(emitter, SOL_WASM_UNIT_REFINEMENT, type.definition),
+                        &value, 1, i64)),
+                    BinaryenReturn(module, sol_wasm_i64(emitter,
+                        (int64_t)sol_wasm_static_text(emitter, message, length))), NULL));
+                free(message);
+            }
+        }
+    } else {
+        /* A tuple or record: one slot per element or field. */
+        check_slots(emitter, &body, &parts, 0, parts.count, 0);
+    }
+    (void)sol_wasm_list_push(emitter, &body, sol_wasm_i64(emitter, 0));
+    char name[48];
+    (void)snprintf(name, sizeof(name), "sol:refinements:%zu", id);
+    BinaryenType locals[3] = {i64, i64, i64};
+    (void)BinaryenAddFunction(module, name, i64, i64, locals, 3,
+        BinaryenBlock(module, NULL, body.items, (BinaryenIndex)body.count, i64));
+    sol_wasm_list_free(&body);
+    free(parts.items);
+}
+
+bool sol_wasm_define_refinements_checks(SolWasmEmitter *emitter) {
+    bool defined = false;
+    /* Defining one check can request more, which extend the table. */
+    for (size_t id = 0; id < emitter->type_count; ++id) {
+        if (!emitter->types[id].refinements_requested
+            || emitter->types[id].refinements_defined) continue;
+        emitter->types[id].refinements_defined = true;
+        define_refinements_check(emitter, id);
         defined = true;
     }
     return defined;
