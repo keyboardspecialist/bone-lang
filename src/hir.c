@@ -1,4 +1,5 @@
 #include "bone/hir.h"
+#include "bone/lexer.h"
 #include "bone/intrinsic.h"
 
 #include <stdint.h>
@@ -114,29 +115,6 @@ static bool bone_span_equal(const BoneSource *source, BoneSpan left, BoneSpan ri
     size_t right_length = right.end - right.start;
     return left_length == right_length
         && memcmp(source->text + left.start, source->text + right.start, left_length) == 0;
-}
-
-static int bone_string_next_byte(const BoneSource *source, BoneSpan span, size_t *cursor) {
-    if (*cursor + 1 >= span.end) return -1;
-    unsigned char byte = (unsigned char)source->text[(*cursor)++];
-    if (byte != '\\') return (int)byte;
-    if (*cursor + 1 >= span.end) return -1;
-    byte = (unsigned char)source->text[(*cursor)++];
-    if (byte == 'n') return '\n';
-    if (byte == 'r') return '\r';
-    if (byte == 't') return '\t';
-    return (int)byte;
-}
-
-static bool bone_string_span_equal(const BoneSource *source, BoneSpan left, BoneSpan right) {
-    size_t left_cursor = left.start + 1;
-    size_t right_cursor = right.start + 1;
-    for (;;) {
-        int left_byte = bone_string_next_byte(source, left, &left_cursor);
-        int right_byte = bone_string_next_byte(source, right, &right_cursor);
-        if (left_byte != right_byte) return false;
-        if (left_byte < 0) return true;
-    }
 }
 
 static int bone_path_next_byte(const BoneSource *source, BoneSpan span, size_t *cursor) {
@@ -571,10 +549,23 @@ static size_t bone_resolver_name_hash(
     const BoneResolver *resolver, BoneSpan name, bool test
 ) {
     uint64_t hash = UINT64_C(14695981039346656037);
-    size_t cursor = test ? name.start + 1 : name.start;
+    if (test) {
+        /* A test label is hashed by its value, so that spellings of one
+           label meet in one bucket. */
+        char *bytes = NULL;
+        size_t length = 0;
+        if (bone_text_literal_value(resolver->source, name, &bytes, &length)) {
+            for (size_t index = 0; index < length; ++index) {
+                hash ^= (unsigned char)bytes[index];
+                hash *= UINT64_C(1099511628211);
+            }
+        }
+        free(bytes);
+        return (size_t)(hash % resolver->name_bucket_count);
+    }
+    size_t cursor = name.start;
     int byte;
-    while ((byte = test ? bone_string_next_byte(resolver->source, name, &cursor)
-                : bone_path_next_byte(resolver->source, name, &cursor)) >= 0) {
+    while ((byte = bone_path_next_byte(resolver->source, name, &cursor)) >= 0) {
         hash ^= (unsigned char)byte;
         hash *= UINT64_C(1099511628211);
     }
@@ -1263,7 +1254,7 @@ static void bone_resolver_collect_definitions(BoneResolver *resolver) {
                     resolver,
                     resolver->module->item_files[previous],
                     resolver->module->item_files[index]
-                ) && ((tests && bone_string_span_equal(
+                ) && ((tests && bone_text_literals_equal(
                         resolver->source,
                         resolver->module->definitions[previous].name,
                         item->name

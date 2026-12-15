@@ -47,7 +47,7 @@ test "the first error of the lexer, where the C lexer reports it" {
     error == Option.some(Diagnostic {
         code = "BONE-LEX-003",
         start = 10,
-        message = "unsupported string escape",
+        message = "unsupported escape",
     })
 }
 

@@ -123,6 +123,139 @@ static bool bone_is_identifier_continue(unsigned char byte) {
     return byte == '_' || isalnum(byte) != 0;
 }
 
+size_t bone_utf8_decode(const char *text, size_t length, uint32_t *code_point) {
+    const unsigned char *bytes = (const unsigned char *)text;
+    if (length == 0) return 0;
+    uint32_t value = bytes[0];
+    size_t count;
+    uint32_t least;
+    if (value < 0x80) {
+        *code_point = value;
+        return 1;
+    } else if (value >= 0xC2 && value <= 0xDF) {
+        count = 2;
+        value &= 0x1F;
+        least = 0x80;
+    } else if (value >= 0xE0 && value <= 0xEF) {
+        count = 3;
+        value &= 0x0F;
+        least = 0x800;
+    } else if (value >= 0xF0 && value <= 0xF4) {
+        count = 4;
+        value &= 0x07;
+        least = 0x10000;
+    } else {
+        return 0;
+    }
+    if (length < count) return 0;
+    for (size_t index = 1; index < count; ++index) {
+        if ((bytes[index] & 0xC0) != 0x80) return 0;
+        value = (value << 6) | (bytes[index] & 0x3F);
+    }
+    if (value < least || value > 0x10FFFF || (value >= 0xD800 && value <= 0xDFFF)) return 0;
+    *code_point = value;
+    return count;
+}
+
+size_t bone_utf8_encode(uint32_t code_point, char output[4]) {
+    if (code_point < 0x80) {
+        output[0] = (char)code_point;
+        return 1;
+    }
+    if (code_point < 0x800) {
+        output[0] = (char)(0xC0 | (code_point >> 6));
+        output[1] = (char)(0x80 | (code_point & 0x3F));
+        return 2;
+    }
+    if (code_point < 0x10000) {
+        output[0] = (char)(0xE0 | (code_point >> 12));
+        output[1] = (char)(0x80 | ((code_point >> 6) & 0x3F));
+        output[2] = (char)(0x80 | (code_point & 0x3F));
+        return 3;
+    }
+    output[0] = (char)(0xF0 | (code_point >> 18));
+    output[1] = (char)(0x80 | ((code_point >> 12) & 0x3F));
+    output[2] = (char)(0x80 | ((code_point >> 6) & 0x3F));
+    output[3] = (char)(0x80 | (code_point & 0x3F));
+    return 4;
+}
+
+BoneEscape bone_escape_read(
+    const char *text, size_t length, size_t *index, uint32_t *code_point
+) {
+    size_t at = *index + 1;
+    char escaped = at < length ? text[at] : '\0';
+    *index += 2;
+    switch (escaped) {
+        case 'n': *code_point = '\n'; return BONE_ESCAPE_VALID;
+        case 'r': *code_point = '\r'; return BONE_ESCAPE_VALID;
+        case 't': *code_point = '\t'; return BONE_ESCAPE_VALID;
+        case '\\': case '"': case '\'':
+            *code_point = (unsigned char)escaped;
+            return BONE_ESCAPE_VALID;
+        case 'u': break;
+        default: return BONE_ESCAPE_UNKNOWN;
+    }
+    /* `\u{h}`: one to six hexadecimal digits naming a scalar value. After a
+       malformed one, reading goes on after the `\u`. */
+    ++at;
+    if (at >= length || text[at] != '{') return BONE_ESCAPE_MALFORMED;
+    ++at;
+    uint32_t value = 0;
+    size_t digits = 0;
+    while (at < length && isxdigit((unsigned char)text[at]) != 0 && digits < 7) {
+        unsigned char digit = (unsigned char)text[at];
+        value = value * 16 + (uint32_t)(isdigit(digit) != 0 ? digit - '0' : tolower(digit) - 'a' + 10);
+        ++digits;
+        ++at;
+    }
+    if (digits == 0 || digits > 6 || at >= length || text[at] != '}'
+        || value > 0x10FFFF || (value >= 0xD800 && value <= 0xDFFF)) {
+        return BONE_ESCAPE_MALFORMED;
+    }
+    *code_point = value;
+    *index = at + 1;
+    return BONE_ESCAPE_VALID;
+}
+
+/* Checks the characters of a quoted literal from start up to end, its
+   quotes excluded: every escape (BONE-LEX-003, BONE-LEX-006) and every
+   other byte (BONE-LEX-007). Returns how many characters there are. */
+static size_t bone_lex_literal_body(
+    const BoneSource *source, BoneDiagnostics *diagnostics, size_t start, size_t end
+) {
+    size_t count = 0;
+    size_t at = start;
+    while (at < end) {
+        size_t from = at;
+        uint32_t code_point = 0;
+        if (source->text[at] == '\\' && at + 1 < end) {
+            BoneEscape escape = bone_escape_read(source->text, end, &at, &code_point);
+            if (escape == BONE_ESCAPE_UNKNOWN) {
+                bone_diagnostics_add(diagnostics, "BONE-LEX-003", BONE_SEVERITY_ERROR,
+                    (BoneSpan){.start = from, .end = from + 2}, "unsupported escape");
+            } else if (escape == BONE_ESCAPE_MALFORMED) {
+                bone_diagnostics_add(diagnostics, "BONE-LEX-006", BONE_SEVERITY_ERROR,
+                    (BoneSpan){.start = from, .end = from + 2},
+                    "a \\u escape is \\u{h} with one to six hexadecimal digits naming "
+                    "a Unicode scalar value");
+            }
+        } else {
+            size_t size = bone_utf8_decode(source->text + at, end - at, &code_point);
+            if (size == 0) {
+                bone_diagnostics_add(diagnostics, "BONE-LEX-007", BONE_SEVERITY_ERROR,
+                    (BoneSpan){.start = at, .end = at + 1},
+                    "a literal must be well-formed UTF-8; byte 0x%02x is not",
+                    (unsigned int)(unsigned char)source->text[at]);
+                size = 1;
+            }
+            at += size;
+        }
+        ++count;
+    }
+    return count;
+}
+
 static bool bone_lex_string(
     const BoneSource *source,
     BoneTokens *tokens,
@@ -142,23 +275,10 @@ static bool bone_lex_string(
         if (current == '\n' || current == '\r') {
             break;
         }
-        if (current == '\\' && *cursor + 1 < source->length) {
-            char escaped = source->text[*cursor + 1];
-            if (escaped != 'n' && escaped != 'r' && escaped != 't'
-                && escaped != '\\' && escaped != '"') {
-                bone_diagnostics_add(
-                    diagnostics,
-                    "BONE-LEX-003",
-                    BONE_SEVERITY_ERROR,
-                    (BoneSpan){.start = *cursor, .end = *cursor + 2},
-                    "unsupported string escape"
-                );
-            }
-            *cursor += 2;
-        } else {
-            ++*cursor;
-        }
+        *cursor += current == '\\' && *cursor + 1 < source->length ? 2 : 1;
     }
+    (void)bone_lex_literal_body(source, diagnostics, start + 1,
+        terminated ? *cursor - 1 : *cursor);
     if (!terminated) {
         bone_diagnostics_add(
             diagnostics,
@@ -520,17 +640,32 @@ bool bone_integer_pattern_value(
         (BoneSpan){.start = literal, .end = span.end}, value);
 }
 
-/* The next byte of a text literal's value at *index, or -1 at its end. */
-static int bone_text_literal_next(const BoneSource *source, BoneSpan span, size_t *index) {
-    if (*index + 1 >= span.end) return -1;
-    char value = source->text[(*index)++];
-    if (value == '\\' && *index + 1 < span.end) {
-        value = source->text[(*index)++];
-        if (value == 'n') value = '\n';
-        else if (value == 'r') value = '\r';
-        else if (value == 't') value = '\t';
+bool bone_text_literal_value(
+    const BoneSource *source, BoneSpan span, char **bytes, size_t *length
+) {
+    if (source == NULL || source->text == NULL || span.end > source->length
+        || span.end - span.start < 2) return false;
+    size_t capacity = span.end - span.start;
+    char *decoded = malloc(capacity + 1);
+    if (decoded == NULL) return false;
+    size_t count = 0;
+    size_t end = span.end - 1;
+    for (size_t index = span.start + 1; index < end;) {
+        uint32_t code_point = 0;
+        size_t from = index;
+        if (source->text[index] == '\\' && index + 1 < end
+            && bone_escape_read(source->text, end, &index, &code_point) == BONE_ESCAPE_VALID) {
+            /* An escape is never shorter than its UTF-8 encoding. */
+            count += bone_utf8_encode(code_point, decoded + count);
+        } else {
+            index = from + 1;
+            decoded[count++] = source->text[from];
+        }
     }
-    return (unsigned char)value;
+    decoded[count] = '\0';
+    *bytes = decoded;
+    *length = count;
+    return true;
 }
 
 bool bone_text_literals_equal(
@@ -538,17 +673,17 @@ bool bone_text_literals_equal(
     BoneSpan left,
     BoneSpan right
 ) {
-    if (source == NULL || source->text == NULL || left.end > source->length
-        || right.end > source->length || left.end - left.start < 2
-        || right.end - right.start < 2) return false;
-    size_t left_index = left.start + 1;
-    size_t right_index = right.start + 1;
-    for (;;) {
-        int left_byte = bone_text_literal_next(source, left, &left_index);
-        int right_byte = bone_text_literal_next(source, right, &right_index);
-        if (left_byte != right_byte) return false;
-        if (left_byte < 0) return true;
-    }
+    char *left_bytes = NULL;
+    char *right_bytes = NULL;
+    size_t left_length = 0;
+    size_t right_length = 0;
+    bool equal = bone_text_literal_value(source, left, &left_bytes, &left_length)
+        && bone_text_literal_value(source, right, &right_bytes, &right_length)
+        && left_length == right_length
+        && memcmp(left_bytes, right_bytes, left_length) == 0;
+    free(left_bytes);
+    free(right_bytes);
+    return equal;
 }
 
 const char *bone_token_kind_name(BoneTokenKind kind) {

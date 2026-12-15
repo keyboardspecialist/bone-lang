@@ -1,4 +1,5 @@
 #include "bone/compilation.h"
+#include "bone/lexer.h"
 
 #include "host_internal.h"
 #include "interpreter_internal.h"
@@ -125,7 +126,7 @@ static bool read_integer(Reader *reader, int64_t *value) {
     return true;
 }
 
-/* A text in double quotes, with `\"`, `\\`, `\n`, `\r` and `\t`. */
+/* A text in double quotes, with the escapes of a text literal. */
 static bool read_text(Reader *reader, BoneInterpreterValue *value) {
     skip_space(reader);
     if (reader->text[reader->at] != '"') {
@@ -140,22 +141,27 @@ static bool read_text(Reader *reader, BoneInterpreterValue *value) {
         length += reader->text[start + length] == '\\' && reader->text[start + length + 1]
             != '\0' ? 2 : 1;
     }
+    /* An escape is never shorter than its UTF-8 encoding. */
     char *bytes = malloc(length + 1);
     if (bytes == NULL) return exhausted(reader);
     size_t written = 0;
-    for (size_t index = 0; index < length; ++index) {
-        char byte = reader->text[start + index];
-        if (byte == '\\') {
-            char escaped = reader->text[start + ++index];
-            byte = escaped == 'n' ? '\n' : escaped == 'r' ? '\r' : escaped == 't' ? '\t'
-                : escaped == '"' || escaped == '\\' ? escaped : '\0';
-            if (byte == '\0') {
-                free(bytes);
-                return reject(reader, "unknown escape '\\%c' at offset %zu", escaped,
-                    start + index - 1);
-            }
+    for (size_t index = 0; index < length;) {
+        if (reader->text[start + index] != '\\') {
+            bytes[written++] = reader->text[start + index++];
+            continue;
         }
-        bytes[written++] = byte;
+        size_t escape = index;
+        uint32_t code_point = 0;
+        BoneEscape read = bone_escape_read(reader->text + start, length, &index, &code_point);
+        if (read != BONE_ESCAPE_VALID) {
+            free(bytes);
+            return read == BONE_ESCAPE_UNKNOWN
+                ? reject(reader, "unknown escape '\\%c' at offset %zu",
+                    reader->text[start + escape + 1], start + escape)
+                : reject(reader, "malformed '\\u' escape at offset %zu: write \\u{h} with "
+                    "one to six hexadecimal digits naming a Unicode scalar value", start + escape);
+        }
+        written += bone_utf8_encode(code_point, bytes + written);
     }
     reader->at = start + length + 1;
     bool built = bone_interpreter_value_text(value, bytes, written);

@@ -495,30 +495,121 @@ requires { token.start >= 0 && token.start < token.end && token.end <= length(so
     }
 }
 
-/// The first error in the text literal from start to end: an escape other
-/// than `\n \r \t \\ \"`, or a missing closing quote.
+/// The first error in the text literal from start to end: one among its
+/// characters, or a missing closing quote.
 function text_error(source: Bytes, start: Int64, end: Int64) -> Option<Diagnostic> effects { pure }
 requires { start >= 0 && start < end && end <= length(source) }
 {
-    var at = start + 1
-    while at < end decreases { end - at } {
-        if source[at] == 0x5C && at + 1 < length(source) {
-            if !(source[at + 1] is 0x6E | 0x72 | 0x74 | 0x5C | 0x22) {
-                return Option.some(Diagnostic {
-                    code = "BONE-LEX-003", start = at, message = "unsupported string escape",
-                })
-            }
-            at += 2
-        } else {
-            at += 1
-        }
-    }
-    if end - start >= 2 && source[end - 1] == 0x22 && !escaped_quote(source, start, end) {
-        return Option.none
-    }
+    let terminated = end - start >= 2 && source[end - 1] == 0x22 && !escaped_quote(source, start, end)
+    let (error, _) = literal_body(source, start + 1, if terminated { end - 1 } else { end })
+    if error is some(_) || terminated { return error }
     return Option.some(Diagnostic {
         code = "BONE-LEX-002", start = start, message = "unterminated string literal",
     })
+}
+
+/// The value of a hexadecimal digit.
+function hex_value(byte: Int64) -> Int64 effects { pure } {
+    return match byte {
+        0x30 .. 0x3A => byte - 0x30
+        0x61 .. 0x67 => byte - 0x57
+        _ => byte - 0x37
+    }
+}
+
+/// Reads the escape whose backslash is at offset at, before end: the offset
+/// after it and the code of its error, or "" when it is valid. After an
+/// invalid escape reading goes on after the backslash and the byte after it.
+function escape(source: Bytes, at: Int64, end: Int64) -> (Int64, Text) effects { pure }
+requires { at >= 0 && at + 1 < end && end <= length(source) }
+ensures { result.0 > at }
+{
+    let escaped = source[at + 1]
+    // n r t \ " '
+    if escaped is 0x6E | 0x72 | 0x74 | 0x5C | 0x22 | 0x27 { return (at + 2, "") }
+    if escaped != 0x75 { return (at + 2, "BONE-LEX-003") }
+    // \u{h}: one to six hexadecimal digits naming a Unicode scalar value.
+    var next = at + 2
+    if next >= end || source[next] != 0x7B { return (at + 2, "BONE-LEX-006") }
+    next += 1
+    var value = 0
+    var digits = 0
+    while next < end && is_hex_digit(source[next]) && digits < 7 decreases { end - next } {
+        value = value * 16 + hex_value(source[next])
+        digits += 1
+        next += 1
+    }
+    let closed = digits >= 1 && digits <= 6 && next < end && source[next] == 0x7D
+    if !closed || value > 0x10FFFF || (value >= 0xD800 && value < 0xE000) {
+        return (at + 2, "BONE-LEX-006")
+    }
+    return (next + 1, "")
+}
+
+/// The length of the well-formed UTF-8 sequence at offset at, before end, or
+/// 0 when the bytes there are not one.
+function utf8_length(source: Bytes, at: Int64, end: Int64) -> Int64 effects { pure }
+requires { at >= 0 && at < end && end <= length(source) }
+{
+    let first = source[at]
+    if first < 0x80 { return 1 }
+    // The size of the sequence and the range of its second byte.
+    let (size, low, high) = match first {
+        0xC2 .. 0xE0 => (2, 0x80, 0xC0)
+        0xE0 => (3, 0xA0, 0xC0)
+        0xE1 .. 0xED | 0xEE .. 0xF0 => (3, 0x80, 0xC0)
+        0xED => (3, 0x80, 0xA0)
+        0xF0 => (4, 0x90, 0xC0)
+        0xF1 .. 0xF4 => (4, 0x80, 0xC0)
+        0xF4 => (4, 0x80, 0x90)
+        _ => (0, 0, 0)
+    }
+    if size == 0 || at + size > end || source[at + 1] < low || source[at + 1] >= high {
+        return 0
+    }
+    for next in at + 2 .. at + size {
+        if source[next] < 0x80 || source[next] >= 0xC0 { return 0 }
+    }
+    return size
+}
+
+/// The first error among the characters of a quoted literal from start up
+/// to end, its quotes excluded, and how many characters it has: an escape,
+/// a UTF-8 sequence and a byte that is not part of one are one each.
+function literal_body(source: Bytes, start: Int64, end: Int64) -> (Option<Diagnostic>, Int64)
+effects { pure }
+requires { start >= 0 && start <= end && end <= length(source) }
+{
+    var error: Option<Diagnostic> = Option.none
+    var count = 0
+    var at = start
+    while at < end decreases { end - at } {
+        if source[at] == 0x5C && at + 1 < end {
+            let (next, code) = escape(source, at, end)
+            if error == Option.none && code == "BONE-LEX-003" {
+                error = Option.some(Diagnostic { code = code, start = at, message = "unsupported escape" })
+            } else if error == Option.none && code == "BONE-LEX-006" {
+                error = Option.some(Diagnostic {
+                    code = code,
+                    start = at,
+                    message = "a \\u escape is \\u{h} with one to six hexadecimal digits naming a Unicode scalar value",
+                })
+            }
+            at = next
+        } else {
+            let size = utf8_length(source, at, end)
+            if size == 0 && error == Option.none {
+                error = Option.some(Diagnostic {
+                    code = "BONE-LEX-007",
+                    start = at,
+                    message = "a literal must be well-formed UTF-8; byte 0x" + hex_byte(source[at]) + " is not",
+                })
+            }
+            at += if size == 0 { 1 } else { size }
+        }
+        count += 1
+    }
+    return (error, count)
 }
 
 /// Whether the last byte of the text literal from start to end, a quote, is

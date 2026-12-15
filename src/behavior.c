@@ -1180,13 +1180,14 @@ static void add_literals(const BoneIr *ir, BoneSpan span, int64_t *integers,
             if (!known && *integer_count < capacity) {
                 integers[(*integer_count)++] = expression->as.integer;
             }
-        } else if (expression->kind == BONE_IR_EXPR_STRING && expression->as.string != NULL) {
+        } else if (expression->kind == BONE_IR_EXPR_STRING
+            && expression->as.string.bytes != NULL) {
             bool known = false;
             for (size_t other = 0; !known && other < *text_count; ++other) {
-                known = strcmp(texts[other], expression->as.string) == 0;
+                known = strcmp(texts[other], expression->as.string.bytes) == 0;
             }
             if (!known && *text_count < capacity) {
-                texts[(*text_count)++] = expression->as.string;
+                texts[(*text_count)++] = expression->as.string.bytes;
             }
         }
     }

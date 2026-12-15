@@ -845,11 +845,11 @@ static int match_pattern(Interpreter *interpreter, BoneIrPatternId id,
             && value->as.integer == pattern->integer;
     }
     if (pattern->kind == BONE_IR_PATTERN_TEXT) {
-        size_t length = strlen(pattern->text);
+        size_t length = pattern->text.length;
         return value->kind == BONE_INTERPRETER_VALUE_TEXT
             && value->as.text.length == length
             && (length == 0
-                || memcmp(value->as.text.bytes, pattern->text, length) == 0);
+                || memcmp(value->as.text.bytes, pattern->text.bytes, length) == 0);
     }
     if (pattern->kind == BONE_IR_PATTERN_BINDING) {
         if (pattern->slot >= leaf_capacity) return -1;
@@ -3580,16 +3580,16 @@ static Flow evaluate(Interpreter *interpreter, BoneIrExpressionId expression_id)
             bone_interpreter_value_bool(&output.value, expression->as.boolean);
             return output;
         case BONE_IR_EXPR_STRING:
-            if (strlen(expression->as.string) > interpreter->request->limits.text_bytes
+            if (expression->as.string.length > interpreter->request->limits.text_bytes
                     - interpreter->result->used.text_bytes) {
                 bone_interpreter_fail(interpreter, BONE_INTERPRETER_TEXT_LIMIT, expression->span,
                     "text byte limit exceeded");
                 return flow_new(FLOW_ERROR);
             }
             if (!new_value(interpreter, expression->span)
-                || !bone_interpreter_value_text(&output.value, expression->as.string,
-                    strlen(expression->as.string))) return flow_new(FLOW_ERROR);
-            interpreter->result->used.text_bytes += strlen(expression->as.string);
+                || !bone_interpreter_value_text(&output.value, expression->as.string.bytes,
+                    expression->as.string.length)) return flow_new(FLOW_ERROR);
+            interpreter->result->used.text_bytes += expression->as.string.length;
             return output;
         case BONE_IR_EXPR_UNIT:
             if (!new_value(interpreter, expression->span)) return flow_new(FLOW_ERROR);

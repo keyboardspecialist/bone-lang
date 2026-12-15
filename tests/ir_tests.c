@@ -441,7 +441,7 @@ static void test_context_probes_and_escapes(void) {
     for (size_t index = 0; index < compilation.ir.expression_count; ++index) {
         const BoneIrExpression *expression = &compilation.ir.expressions[index];
         if (expression->kind == BONE_IR_EXPR_STRING
-            && strcmp(expression->as.string, "a\n\t\\\"b") == 0) decoded = true;
+            && strcmp(expression->as.string.bytes, "a\n\t\\\"b") == 0) decoded = true;
     }
     CHECK(decoded);
     free_compilation(&compilation);

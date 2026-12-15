@@ -1,0 +1,5 @@
+module programs.literal_text_escapes_rejected.no_digits
+
+function f() -> Text effects { pure } {
+    return "a\u{}"
+}

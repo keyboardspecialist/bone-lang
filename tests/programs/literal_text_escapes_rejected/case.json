@@ -1,0 +1,47 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "bad_escape",
+      "program": "bad_escape.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "literal_text_escapes_rejected/bad_escape.bone:4:14: error[BONE-LEX-003]: unsupported escape\n"
+    },
+    {
+      "name": "no_digits",
+      "program": "no_digits.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "literal_text_escapes_rejected/no_digits.bone:4:14: error[BONE-LEX-006]: a \\u escape is \\u{h} with one to six hexadecimal digits naming a Unicode scalar value\n"
+    },
+    {
+      "name": "surrogate",
+      "program": "surrogate.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "literal_text_escapes_rejected/surrogate.bone:4:19: error[BONE-LEX-006]: a \\u escape is \\u{h} with one to six hexadecimal digits naming a Unicode scalar value\n"
+    },
+    {
+      "name": "above_unicode",
+      "program": "above_unicode.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "literal_text_escapes_rejected/above_unicode.bone:4:13: error[BONE-LEX-006]: a \\u escape is \\u{h} with one to six hexadecimal digits naming a Unicode scalar value\n"
+    },
+    {
+      "name": "too_many_digits",
+      "program": "too_many_digits.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "literal_text_escapes_rejected/too_many_digits.bone:4:13: error[BONE-LEX-006]: a \\u escape is \\u{h} with one to six hexadecimal digits naming a Unicode scalar value\n"
+    },
+    {
+      "name": "no_braces",
+      "program": "no_braces.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "literal_text_escapes_rejected/no_braces.bone:4:13: error[BONE-LEX-006]: a \\u escape is \\u{h} with one to six hexadecimal digits naming a Unicode scalar value\n"
+    }
+  ]
+}

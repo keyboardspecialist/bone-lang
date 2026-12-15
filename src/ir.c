@@ -82,7 +82,7 @@ void bone_ir_free(BoneIr *ir) {
     for (size_t index = 0; index < ir->variant_count; ++index) free(ir->variants[index].name);
     for (size_t index = 0; index < ir->expression_count; ++index) {
         BoneIrExpression *expression = &ir->expressions[index];
-        if (expression->kind == BONE_IR_EXPR_STRING) free(expression->as.string);
+        if (expression->kind == BONE_IR_EXPR_STRING) free(expression->as.string.bytes);
     }
     for (size_t index = 0; index < ir->effect_count; ++index) free(ir->effects[index].name);
     for (size_t index = 0; index < ir->generic_parameter_count; ++index) {
@@ -110,7 +110,7 @@ void bone_ir_free(BoneIr *ir) {
     free(ir->arm_ids);
     free(ir->obligation_ids);
     for (size_t index = 0; ir->patterns != NULL && index < ir->pattern_count; ++index) {
-        free(ir->patterns[index].text);
+        free(ir->patterns[index].text.bytes);
     }
     free(ir->patterns);
     free(ir->pattern_children);
@@ -311,9 +311,6 @@ static BoneIrDefinitionKind bone_ir_definition_kind(const BoneSyntaxItem *item) 
 }
 
 static BoneIrTypeId bone_ir_type(BoneIrLowerer *lowerer, BoneType type);
-static bool bone_ir_decode_string(
-    BoneIrLowerer *lowerer, BoneSpan span, char **output
-);
 static BoneIrSlice bone_ir_effect_row(
     BoneIrLowerer *lowerer, const BoneEffectAtom *atoms, size_t count
 );
@@ -1182,7 +1179,9 @@ static bool bone_ir_lower_declarations(BoneIrLowerer *lowerer) {
         if (source->kind == BONE_ITEM_TEST) {
             free(definition->name);
             definition->name = NULL;
-            if (!bone_ir_decode_string(lowerer, source->name, &definition->name)) return false;
+            size_t length = 0;
+            if (!bone_text_literal_value(lowerer->source, source->name, &definition->name,
+                    &length)) return false;
         }
         if (definition->name == NULL) return false;
     }
@@ -1198,9 +1197,9 @@ static bool bone_ir_lower_declarations(BoneIrLowerer *lowerer) {
         if (item->kind == BONE_ITEM_TEST) {
             free(lowerer->ir->callables[callable].name);
             lowerer->ir->callables[callable].name = NULL;
-            if (!bone_ir_decode_string(
-                lowerer, item->name, &lowerer->ir->callables[callable].name
-            )) return false;
+            size_t length = 0;
+            if (!bone_text_literal_value(lowerer->source, item->name,
+                    &lowerer->ir->callables[callable].name, &length)) return false;
         }
         lowerer->definition_callables[index] = callable;
         lowerer->ir->definitions[index].callable = callable;
@@ -1574,28 +1573,6 @@ static BoneCapabilityMemberId bone_ir_bound_member(
         member = candidate->next;
     }
     return BONE_AST_NONE;
-}
-
-static bool bone_ir_decode_string(
-    BoneIrLowerer *lowerer, BoneSpan span, char **output
-) {
-    size_t capacity = span.end - span.start - 1;
-    char *decoded = bone_ir_allocate(capacity, 1, false);
-    if (decoded == NULL) return false;
-    size_t count = 0;
-    for (size_t index = span.start + 1; index + 1 < span.end; ++index) {
-        char value = lowerer->source->text[index];
-        if (value == '\\' && index + 2 < span.end) {
-            value = lowerer->source->text[++index];
-            if (value == 'n') value = '\n';
-            else if (value == 'r') value = '\r';
-            else if (value == 't') value = '\t';
-        }
-        decoded[count++] = value;
-    }
-    decoded[count] = '\0';
-    *output = decoded;
-    return true;
 }
 
 static bool bone_ir_append_instantiated_effect(
@@ -2009,7 +1986,8 @@ static bool bone_ir_lower_expressions(BoneIrLowerer *lowerer) {
             }
             case BONE_EXPR_STRING:
                 output->kind = BONE_IR_EXPR_STRING;
-                if (!bone_ir_decode_string(lowerer, source->span, &output->as.string)) return false;
+                if (!bone_text_literal_value(lowerer->source, source->span,
+                        &output->as.string.bytes, &output->as.string.length)) return false;
                 break;
             case BONE_EXPR_BOOL:
                 output->kind = BONE_IR_EXPR_BOOL;
@@ -2326,7 +2304,8 @@ static bool bone_ir_lower_pattern(
         if (!bone_integer_pattern_value(
             lowerer->source, source->span, &pattern->integer)) return false;
     } else if (source->kind == BONE_PATTERN_TEXT) {
-        if (!bone_ir_decode_string(lowerer, source->span, &pattern->text)) return false;
+        if (!bone_text_literal_value(lowerer->source, source->span,
+                &pattern->text.bytes, &pattern->text.length)) return false;
     } else if (source->kind == BONE_PATTERN_VARIANT && !type_test) {
         pattern->variant = lowerer->types->pattern_variant_resolutions[source_id];
     } else if (source->kind == BONE_PATTERN_RECORD) {
