@@ -27,9 +27,9 @@ built in both back ends with programs in `tests/programs`.
    Swift's rule for `try`, so one `try` covers every failing call in its
    operand.
 2. **The front end in Bone** (`compiler/`), compared with the C compiler on
-   every corpus file (`tests/compiler_front_end.py`). Lexer, parser and
-   name resolution (`tests/compiler_resolver.py`) done; type and effect
-   checks next.
+   every corpus file (`tests/compiler_front_end.py`). Lexer, parser,
+   name resolution and types done; patterns, effects, then contracts and
+   ownership next (stages in `compiler/README.md`).
 3. **A back end in Bone** that writes Wasm directly, without Binaryen.
    Bootstrap: the C compiler builds the Bone compiler, which rebuilds itself
    until the output stops changing.
