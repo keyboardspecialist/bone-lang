@@ -21,8 +21,9 @@ others:
 
 For every package the C compiler checks without errors, the type the Bone
 checker gives each expression and each local outside the prelude must be
-the one `bone inspect` lists. The program runs in WebAssembly with --wasm,
-else in the interpreter; the counts and the time it takes are printed.
+the one `bone inspect` lists. Then the effect checker on the corpus (see
+compare_effects). The program runs in WebAssembly with --wasm, else in the
+interpreter; the counts and the time it takes are printed.
 """
 
 import argparse
@@ -338,9 +339,133 @@ def main():
             totals.update(counts)
     print(f"total: (a) {totals['accepted alike']}/{totals['accepted']}, (b) {totals['in scope alike']}/"
           f"{totals['in scope']}, (c) {totals['out of scope']}, types {totals['typed alike']}/{totals['typed']}")
+    failures += compare_effects(bone, options.wasm)
     for failure in failures:
         print(failure, file=sys.stderr)
     return 1 if failures else 0
+
+
+# The effect checker (src/effectcheck.c) runs once the types check. Of the
+# BONE-EFFECT-010 errors it reports, only these are its own: the others come
+# from validating guards as contract predicates (src/contract.c).
+EFFECT_CHECKER_010 = ("effect requires an explicit lexical capability authority",
+                      "static authority is unavailable; use a lexical capability parameter")
+
+
+def compare_effects(bone, wasm):
+    """Compares the Bone effect checker with the C one on every unit of the
+    corpus whose types check: the same effect errors in order, and for every
+    package the C compiler accepts, the same row for each function, lambda
+    and test outside the prelude as `bone inspect` lists. The compiler is
+    built once; the C runs go in parallel. Returns the failures."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    def effect_error(diagnostic):
+        code = diagnostic["code"]
+        return (code.startswith("BONE-EFFECT-") and not from_type_checker(diagnostic)
+                and (code != "BONE-EFFECT-010" or diagnostic["message"] in EFFECT_CHECKER_010))
+
+    def in_c(unit, rows):
+        done = subprocess.run([bone, "check", "--diagnostic-format=json", unit], capture_output=True, cwd=ROOT)
+        data = json.loads(done.stdout.decode().splitlines()[0])
+        if isinstance(data, dict):
+            return None
+        errors = [d for d in data if d["severity"] == "error"]
+        if any(resolver.from_loader(d) or resolver.from_resolver(d) or from_type_checker(d) for d in errors):
+            return None
+        return [resolver.describe(d) for d in errors if effect_error(d)], c_rows(unit) if rows and not errors else None
+
+    def c_rows(unit):
+        inspected_unit = subprocess.run([bone, "inspect", unit], capture_output=True, cwd=ROOT)
+        artifacts = json.loads(inspected_unit.stdout)["artifacts"]
+        declared = {}
+        for definition in artifacts["hir"]["definitions"]:
+            span = artifacts["syntax"]["declarations"][int(definition["syntaxDeclaration"].split(":")[1])]["span"]
+            declared[definition["semanticId"]] = f"{span['file']} {span['start']}"
+        applications = {application["id"]: application for application in artifacts["types"]["applications"]}
+
+        def spell(ty):
+            simple = {"int64": "Int64", "bool": "Bool", "text": "Text", "unit": "()"}
+            if ty["kind"] in simple:
+                return simple[ty["kind"]]
+            if ty["kind"] == "nominal":
+                return "{" + declared[ty["definition"]] + "}"
+            application = applications[ty["snapshotRef"]]
+            arguments = ", ".join(spell(argument) for argument in application["arguments"])
+            if application["constructor"] == "tuple":
+                return "(" + arguments + ")"
+            return "{" + declared[application["definition"]] + "}<" + arguments + ">"
+
+        lines = []
+        for row in artifacts["effects"]["rows"]:
+            place = declared.get(row["owner"], "<prelude>")
+            if row["ownerKind"] != "function" or place.startswith("<prelude>"):
+                continue
+            line = (f"row {place} {'inferred' if row['inferred'] else 'declared'} "
+                    f"{'closed' if row['rowTail'] is None else 'open'}")
+            for atom in row["atoms"]:
+                authority = atom["authority"]
+                line += "; " + ("fails " + spell(atom["error"]) if authority["kind"] == "error" else
+                                f"{atom['name']} {authority['kind']}" + (f" {authority['parameter']}"
+                                                                         if authority["parameter"] else ""))
+            lines.append(line)
+        return sorted(lines)
+
+    with tempfile.TemporaryDirectory() as directory:
+        program = [PACKAGE]
+        if wasm:
+            program = [os.path.join(directory, "compiler.wasm")]
+            subprocess.run([bone, "build", PACKAGE, "-o", program[0]], check=True, capture_output=True)
+
+        def in_bone(units):
+            done = subprocess.run([bone, "run"] + program + ["--dir=source=" + ROOT,
+                                  "--dir=prelude=" + os.path.join(ROOT, "src"), "--", "--effects"] + units,
+                                  capture_output=True)
+            if done.returncode != 0:
+                raise RuntimeError(f"bone run compiler exited with {done.returncode}: "
+                                   f"{done.stderr.decode(errors='replace')[-4000:]}")
+            found = collections.defaultdict(dict)
+            lines = done.stdout.decode().split("\n")
+            at = 0
+            while at < len(lines) and lines[at]:
+                _, unit, verdict, *rest = lines[at].split(" ", 3)
+                count = 0 if verdict == "load" else int(rest[0])
+                found[unit][verdict] = lines[at + 1:at + 1 + count]
+                at += 1 + count
+            return found
+
+        units = [(unit, False) for unit in resolver.files(ROOT)] + [(unit, True) for unit in resolver.packages(ROOT)]
+        start = time.monotonic()
+        with ThreadPoolExecutor(os.cpu_count()) as pool:
+            got = {}
+            for found in pool.map(in_bone, [[unit for unit, _ in units[first:first + 100]]
+                                            for first in range(0, len(units), 100)]):
+                got.update(found)
+            expected = list(pool.map(lambda unit: in_c(*unit), units))
+    failures = []
+    counts = collections.Counter()
+    for (unit, _), wanted in zip(units, expected):
+        if wanted is None:
+            continue
+        errors, rows = wanted
+        counts["checked"] += 1
+        counts["rejected"] += bool(errors)
+        if got[unit].get("effects") != errors:
+            failures.append(f"effects {unit}:\n  C: {errors!r:.3000}\n  Bone: {got[unit].get('effects')!r:.3000}")
+        elif errors:
+            counts["rejected alike"] += 1
+        if rows is not None:
+            counts["rows"] += len(rows)
+            if sorted(got[unit].get("rows", [])) != rows:
+                have = set(got[unit].get("rows", []))
+                failures.append(f"effect rows {unit}: only in C {sorted(set(rows) - have)[:5]}, "
+                                f"only in Bone {sorted(have - set(rows))[:5]}")
+            else:
+                counts["packages alike"] += 1
+    print(f"effects: {counts['checked']} units whose types check, {counts['rejected alike']}/{counts['rejected']} "
+          f"rejected alike; rows alike in {counts['packages alike']} packages, {counts['rows']} rows; "
+          f"{time.monotonic() - start:.2f} s")
+    return failures
 
 
 if __name__ == "__main__":

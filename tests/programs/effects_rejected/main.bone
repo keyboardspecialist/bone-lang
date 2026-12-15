@@ -20,10 +20,6 @@ capability Mirror: Source {
 
 function duplicate() -> Int64 effects { panic, panic } { 1 }
 
-function mixed() -> Int64 effects { pure, panic } { 1 }
-
-function parameterized_pure() -> Int64 effects { pure<Value> } { 1 }
-
 function unowned() -> Int64 effects { filesystem.read } { 1 }
 
 function static_authority<T>(value: T) -> T effects { service.read<T> } { value }

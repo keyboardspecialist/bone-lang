@@ -569,7 +569,7 @@ function call_row(c: Checker, e: inout EffectState, call_start: Int64, function_
     -> EffectRow
 effects { pure }
 {
-    var row = empty_row() with { atoms = [] }
+    var row = empty_row()
     for atom in e.functions[function_id].atoms { row = with_atom(row, atom) }
     let source = c.entries[function_id].declared.source
     let parameters = function_of(c, function_id).parameters
