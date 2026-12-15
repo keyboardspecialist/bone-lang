@@ -2103,6 +2103,42 @@ static void release_operation_contracts(Interpreter *interpreter,
     frame_release(interpreter, operation_frame);
 }
 
+/* The type of the index-th `fails<E>` of the operation's row, from 1, or
+   BONE_IR_NONE. */
+static BoneIrTypeId host_error_type(const BoneIr *ir, const BoneIrCallable *operation,
+    size_t index) {
+    for (size_t effect = 0; effect < operation->effects.count; ++effect) {
+        BoneIrTypeId error = ir->effects[operation->effects.offset + effect].error_type;
+        if (error != BONE_IR_NONE && --index == 0) return error;
+    }
+    return BONE_IR_NONE;
+}
+
+/* A list a host operation returned counts one value and one step for each
+   item, and the texts and bytes in it count against the text budget. */
+static bool charge_host_list(Interpreter *interpreter, const BoneInterpreterValue *value,
+    BoneSpan span) {
+    if (value->kind != BONE_INTERPRETER_VALUE_LIST) return true;
+    const BoneInterpreterLimits *limits = &interpreter->request->limits;
+    BoneInterpreterLimits *used = &interpreter->result->used;
+    for (size_t index = 0; index < value->as.collection->count; ++index) {
+        size_t nodes = limits->value_nodes - used->value_nodes;
+        size_t bytes = limits->text_bytes - used->text_bytes;
+        bool text = false;
+        if (!consume(interpreter, &used->steps, limits->steps, BONE_INTERPRETER_STEP_LIMIT,
+                span, "step")) return false;
+        if (!value_fits(&value->as.collection->items[index], &nodes, &bytes, &text)) {
+            bone_interpreter_fail(interpreter,
+                text ? BONE_INTERPRETER_TEXT_LIMIT : BONE_INTERPRETER_VALUE_LIMIT, span,
+                text ? "text byte limit exceeded" : "value node limit exceeded");
+            return false;
+        }
+        used->value_nodes = limits->value_nodes - nodes;
+        used->text_bytes = limits->text_bytes - bytes;
+    }
+    return true;
+}
+
 /* An operation with a body is called like a function: it may lie on a cycle
    of measured callables, through an interface. A host operation is not. */
 static Flow invoke_operation(Interpreter *interpreter,
@@ -2154,7 +2190,7 @@ static Flow invoke_operation(Interpreter *interpreter,
     }
     if (interpreter->request->host_allows != NULL
         && !interpreter->request->host_allows(interpreter->request->host_context,
-            interpreter->request->ir, callable, receiver->as.capability.root)) {
+            interpreter->request->ir, callable, &receiver->as.capability)) {
         bone_interpreter_fail(interpreter, BONE_INTERPRETER_UNBOUND_OPERATION, span,
             "capability operation '%s' is not allowed for this root", operation->name);
         goto host_done;
@@ -2166,8 +2202,8 @@ static Flow invoke_operation(Interpreter *interpreter,
     bone_interpreter_value_init(&borrowed);
     BoneInterpreterHostFailure failure = {0};
     bool ok = interpreter->request->host_operation(interpreter->request->host_context,
-        interpreter->request->ir, callable, receiver->as.capability.root,
-        receiver->as.capability.source, arguments, argument_count, &borrowed, &failure);
+        interpreter->request->ir, callable, &receiver->as.capability,
+        arguments, argument_count, &borrowed, &failure);
     if (!ok) {
         size_t length = 0;
         const char *message = bone_interpreter_host_failure_message(&failure, &length);
@@ -2175,14 +2211,33 @@ static Flow invoke_operation(Interpreter *interpreter,
             (int)length, message);
         goto host_done;
     }
-    if (!value_shape_valid(&borrowed)
-        || !value_matches_type(interpreter, &borrowed, operation->result, receiver)) {
+    /* What the host returned, or the error it raised: the call then ends as
+       if the operation's body had failed at the call. */
+    BoneIrTypeId type = failure.error_index == 0 ? operation->result
+        : host_error_type(ir, operation, failure.error_index);
+    if (type == BONE_IR_NONE || !value_shape_valid(&borrowed)
+        || !value_matches_type(interpreter, &borrowed, type, receiver)) {
         bone_interpreter_fail(interpreter, BONE_INTERPRETER_TYPE_INVARIANT, span,
-            "host operation result does not match its IR type");
+            failure.error_index == 0 ? "host operation result does not match its IR type"
+                : "host operation error is not of a type the operation fails with");
         goto host_done;
     }
-    Flow flow = flow_new(FLOW_VALUE);
-    if (!import_runtime(interpreter, span, &flow.value, &borrowed)) goto host_done;
+    Flow flow = flow_new(failure.error_index == 0 ? FLOW_VALUE : FLOW_FAIL);
+    if (!import_runtime(interpreter, span, &flow.value, &borrowed)
+        || !charge_host_list(interpreter, &flow.value, span)) {
+        bone_interpreter_value_free(&flow.value);
+        goto host_done;
+    }
+    if (failure.error_index != 0) {
+        flow.error_type = type;
+        flow.fail_span = span;
+        if (!check_fails_failed(interpreter, callable, &flow)) {
+            bone_interpreter_value_free(&flow.value);
+            goto host_done;
+        }
+        error = flow;
+        goto host_done;
+    }
     if (!validate_authority(interpreter, operation, receiver, &flow.value, span)) {
         bone_interpreter_value_free(&flow.value);
         goto host_done;
@@ -4045,19 +4100,25 @@ bool bone_validated_ir_refinement_holds(
     return holds;
 }
 
+/*
+ * The grant for an operation on a host capability: the root's own, for the
+ * capability the entrypoint received (whose handle is its position plus 1),
+ * or the one for capabilities of its definition that the host mints.
+ */
 static const BoneHostGrant *host_registry_grant(
     const BoneHostRegistry *registry,
-    void *root,
+    const BoneInterpreterCapability *receiver,
     BoneIrCallableId callable
 ) {
     size_t parameter = SIZE_MAX;
     for (size_t index = 0; index < registry->root_count; ++index) {
-        if (root == &registry->roots[index]) {
+        if (receiver->root == &registry->roots[index]) {
             parameter = index;
             break;
         }
     }
-    if (parameter == SIZE_MAX) return NULL;
+    if (parameter == SIZE_MAX || receiver->source != NULL || receiver->handle == 0) return NULL;
+    if (receiver->handle != (uint64_t)parameter + 1) parameter = BONE_HOST_MINTED;
     for (size_t index = 0; index < registry->grant_count; ++index) {
         if (registry->grants[index].parameter == parameter
             && registry->grants[index].callable == callable) return &registry->grants[index];
@@ -4068,7 +4129,6 @@ static const BoneHostGrant *host_registry_grant(
 typedef struct {
     const BoneHostRegistry *registry;
     BoneInterpreterValue pending_result;
-    bool has_pending_result;
 } BoneHostExecution;
 
 static void host_value_view_free(BoneHostValue *value) {
@@ -4077,17 +4137,39 @@ static void host_value_view_free(BoneHostValue *value) {
         host_value_view_free((BoneHostValue *)value->as.option.value);
         free((BoneHostValue *)value->as.option.value);
     }
+    if (value->kind == BONE_HOST_VALUE_TUPLE || value->kind == BONE_HOST_VALUE_RECORD
+        || value->kind == BONE_HOST_VALUE_LIST || value->kind == BONE_HOST_VALUE_ENUM) {
+        BoneHostValue *items = (BoneHostValue *)value->as.aggregate.items;
+        for (size_t index = 0; index < value->as.aggregate.count; ++index) {
+            host_value_view_free(&items[index]);
+        }
+        free(items);
+    }
     memset(value, 0, sizeof(*value));
 }
 
-static bool host_value_view_child(
+static bool host_value_view(
     const BoneIr *ir,
     const BoneInterpreterValue *source,
     BoneHostValue *output,
     size_t depth
 );
 
-/* A host sees the prelude's Option<T> as BONE_HOST_VALUE_OPTION. */
+/* Views of count values as the items of an aggregate view. */
+static bool host_value_view_items(const BoneIr *ir, const BoneInterpreterValue *values,
+    size_t count, BoneHostValue *output, size_t depth) {
+    BoneHostValue *items = count == 0 ? NULL : calloc(count, sizeof(*items));
+    if (count != 0 && items == NULL) return false;
+    output->as.aggregate.items = items;
+    for (size_t index = 0; index < count; ++index) {
+        output->as.aggregate.count = index + 1;
+        if (!host_value_view(ir, &values[index], &items[index], depth + 1)) return false;
+    }
+    return true;
+}
+
+/* A host sees the prelude's Option<T> as BONE_HOST_VALUE_OPTION. On failure
+   output holds what was made so far, for host_value_view_free. */
 static bool host_value_view(
     const BoneIr *ir,
     const BoneInterpreterValue *source,
@@ -4106,135 +4188,216 @@ static bool host_value_view(
             output->as.boolean = source->as.boolean;
             return true;
         case BONE_INTERPRETER_VALUE_TEXT:
-            output->kind = BONE_HOST_VALUE_TEXT;
+        case BONE_INTERPRETER_VALUE_BYTES:
+            output->kind = source->kind == BONE_INTERPRETER_VALUE_TEXT
+                ? BONE_HOST_VALUE_TEXT : BONE_HOST_VALUE_BYTES;
             output->as.text.bytes = source->as.text.bytes;
             output->as.text.length = source->as.text.length;
             return true;
         case BONE_INTERPRETER_VALUE_UNIT:
             output->kind = BONE_HOST_VALUE_UNIT;
             return true;
+        case BONE_INTERPRETER_VALUE_TUPLE:
+        case BONE_INTERPRETER_VALUE_RECORD:
+            output->kind = source->kind == BONE_INTERPRETER_VALUE_TUPLE
+                ? BONE_HOST_VALUE_TUPLE : BONE_HOST_VALUE_RECORD;
+            return host_value_view_items(ir, source->as.aggregate.fields,
+                source->as.aggregate.field_count, output, depth);
+        case BONE_INTERPRETER_VALUE_LIST:
+            output->kind = BONE_HOST_VALUE_LIST;
+            return host_value_view_items(ir, source->as.collection->items,
+                source->as.collection->count, output, depth);
         case BONE_INTERPRETER_VALUE_ENUM: {
             BoneIrOption option;
-            if (!bone_ir_prelude_option(ir, &option)
-                || source->as.aggregate.definition != option.definition) return false;
-            output->kind = BONE_HOST_VALUE_OPTION;
-            if (source->as.aggregate.variant == option.none) {
-                return source->as.aggregate.field_count == 0;
+            if (bone_ir_prelude_option(ir, &option)
+                && source->as.aggregate.definition == option.definition) {
+                output->kind = BONE_HOST_VALUE_OPTION;
+                if (source->as.aggregate.variant == option.none) return true;
+                BoneHostValue *payload = calloc(1, sizeof(*payload));
+                output->as.option.value = payload;
+                return payload != NULL && source->as.aggregate.field_count == 1
+                    && host_value_view(ir, &source->as.aggregate.fields[0], payload, depth + 1);
             }
-            return source->as.aggregate.variant == option.some
-                && source->as.aggregate.field_count == 1
-                && host_value_view_child(
-                    ir, &source->as.aggregate.fields[0], output, depth);
+            const BoneIrDefinition *definition
+                = &ir->definitions[source->as.aggregate.definition];
+            output->kind = BONE_HOST_VALUE_ENUM;
+            output->as.aggregate.variant
+                = source->as.aggregate.variant - definition->variants.offset;
+            return host_value_view_items(ir, source->as.aggregate.fields,
+                source->as.aggregate.field_count, output, depth);
         }
         default:
             return false;
     }
-}
-
-static bool host_value_view_child(
-    const BoneIr *ir,
-    const BoneInterpreterValue *source,
-    BoneHostValue *output,
-    size_t depth
-) {
-    output->as.option.value = calloc(1, sizeof(*output->as.option.value));
-    if (output->as.option.value == NULL
-        || !host_value_view(ir, source,
-            (BoneHostValue *)output->as.option.value, depth + 1)) {
-        host_value_view_free(output);
-        return false;
-    }
-    return true;
 }
 
 static bool host_value_result(
     const BoneIr *ir,
     BoneIrTypeId type_id,
     const BoneHostValue *source,
+    const BoneInterpreterCapability *receiver,
+    BoneInterpreterValue *output,
+    size_t depth
+);
+
+/* The values of count items of the given types, in fresh parts of output. */
+static bool host_value_result_items(const BoneIr *ir, const BoneIrTypeId *types,
+    const BoneIrField *fields, size_t count, const BoneHostValue *source,
+    BoneInterpreterValue *output, size_t depth) {
+    if (source->as.aggregate.count != count
+        || (count != 0 && source->as.aggregate.items == NULL)) return false;
+    if (count == 0) return true;
+    BoneInterpreterValue *parts = bone_interpreter_parts_new(count);
+    if (parts == NULL) return false;
+    output->as.aggregate.fields = parts;
+    output->as.aggregate.field_count = count;
+    for (size_t index = 0; index < count; ++index) {
+        if (!host_value_result(ir, types != NULL ? types[index] : fields[index].type,
+                &source->as.aggregate.items[index], NULL, &parts[index], depth + 1)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/*
+ * The value of a host result of the given type, built of shared blocks;
+ * false when it is not one. On failure output holds what was made so far,
+ * which bone_interpreter_value_free releases. A capability is one the host
+ * mints from receiver.
+ */
+static bool host_value_result(
+    const BoneIr *ir,
+    BoneIrTypeId type_id,
+    const BoneHostValue *source,
+    const BoneInterpreterCapability *receiver,
     BoneInterpreterValue *output,
     size_t depth
 ) {
-    static char empty_text;
-    if (type_id >= ir->type_count || source == NULL || output == NULL
-        || depth > ir->type_count) return false;
+    bone_interpreter_value_init(output);
+    if (type_id >= ir->type_count || source == NULL || depth > 256) return false;
     const BoneIrType *type = &ir->types[type_id];
+    BoneIrTypeId element = BONE_IR_NONE;
+    BoneIrOption option;
     switch (type->kind) {
         case BONE_IR_TYPE_INT64:
-            if (source->kind != BONE_HOST_VALUE_INT64) return false;
-            output->kind = BONE_INTERPRETER_VALUE_INT64;
-            output->as.integer = source->as.integer;
-            return true;
+            return source->kind == BONE_HOST_VALUE_INT64
+                && bone_interpreter_value_int64(output, source->as.integer);
         case BONE_IR_TYPE_BOOL:
-            if (source->kind != BONE_HOST_VALUE_BOOL) return false;
-            output->kind = BONE_INTERPRETER_VALUE_BOOL;
-            output->as.boolean = source->as.boolean;
-            return true;
+            return source->kind == BONE_HOST_VALUE_BOOL
+                && bone_interpreter_value_bool(output, source->as.boolean);
         case BONE_IR_TYPE_TEXT:
-            if (source->kind != BONE_HOST_VALUE_TEXT
-                || (source->as.text.length != 0 && source->as.text.bytes == NULL)) return false;
-            output->kind = BONE_INTERPRETER_VALUE_TEXT;
-            output->as.text.bytes = source->as.text.bytes == NULL
-                ? &empty_text : (char *)source->as.text.bytes;
-            output->as.text.length = source->as.text.length;
-            return true;
+            return source->kind == BONE_HOST_VALUE_TEXT
+                && bone_interpreter_value_text(output, source->as.text.bytes,
+                    source->as.text.length);
         case BONE_IR_TYPE_UNIT:
-            if (source->kind != BONE_HOST_VALUE_UNIT) return false;
-            output->kind = BONE_INTERPRETER_VALUE_UNIT;
-            return true;
-        case BONE_IR_TYPE_NOMINAL: {
-            BoneIrOption option;
-            BoneIrTypeId payload = BONE_IR_NONE;
-            if (!bone_ir_prelude_option(ir, &option)
-                || !bone_ir_type_option_payload(ir, type_id, &payload)
-                || source->kind != BONE_HOST_VALUE_OPTION) {
-                return false;
-            }
-            output->kind = BONE_INTERPRETER_VALUE_ENUM;
-            output->as.aggregate.definition = option.definition;
-            output->as.aggregate.variant = source->as.option.value == NULL
-                ? option.none : option.some;
-            if (source->as.option.value == NULL) return true;
-            output->as.aggregate.fields = calloc(1, sizeof(*output->as.aggregate.fields));
-            if (output->as.aggregate.fields == NULL) return false;
-            output->as.aggregate.field_count = 1;
-            return host_value_result(ir, payload, source->as.option.value,
-                &output->as.aggregate.fields[0], depth + 1);
-        }
+            return source->kind == BONE_HOST_VALUE_UNIT && bone_interpreter_value_unit(output);
+        case BONE_IR_TYPE_TUPLE:
+            if (source->kind != BONE_HOST_VALUE_TUPLE) return false;
+            output->kind = BONE_INTERPRETER_VALUE_TUPLE;
+            output->as.aggregate.definition = BONE_IR_NONE;
+            output->as.aggregate.variant = BONE_IR_NONE;
+            return host_value_result_items(ir, ir->type_ids + type->argument_offset, NULL,
+                type->argument_count, source, output, depth);
+        case BONE_IR_TYPE_NOMINAL:
+            break;
         default:
             return false;
     }
-}
-
-/* Releases the containers of a converted host result; its text is the host's. */
-static void host_borrowed_result_free(BoneInterpreterValue *value) {
-    if (value == NULL) return;
-    if (value->kind == BONE_INTERPRETER_VALUE_ENUM) {
-        for (size_t index = 0; index < value->as.aggregate.field_count; ++index) {
-            host_borrowed_result_free(&value->as.aggregate.fields[index]);
-        }
-        free(value->as.aggregate.fields);
+    if (bone_ir_type_is_bytes(ir, type_id)) {
+        if (source->kind != BONE_HOST_VALUE_BYTES
+            || !bone_interpreter_value_text(output, source->as.text.bytes,
+                source->as.text.length)) return false;
+        output->kind = BONE_INTERPRETER_VALUE_BYTES;
+        return true;
     }
-    bone_interpreter_value_init(value);
+    if (bone_ir_type_option_payload(ir, type_id, &element)) {
+        if (source->kind != BONE_HOST_VALUE_OPTION || !bone_ir_prelude_option(ir, &option)) {
+            return false;
+        }
+        output->kind = BONE_INTERPRETER_VALUE_ENUM;
+        output->as.aggregate.definition = option.definition;
+        output->as.aggregate.variant = source->as.option.value == NULL
+            ? option.none : option.some;
+        if (source->as.option.value == NULL) return true;
+        output->as.aggregate.fields = bone_interpreter_parts_new(1);
+        if (output->as.aggregate.fields == NULL) return false;
+        output->as.aggregate.field_count = 1;
+        return host_value_result(ir, element, source->as.option.value, NULL,
+            &output->as.aggregate.fields[0], depth + 1);
+    }
+    if (bone_ir_type_list_element(ir, type_id, &element)) {
+        size_t count = source->as.aggregate.count;
+        if (source->kind != BONE_HOST_VALUE_LIST
+            || (count != 0 && source->as.aggregate.items == NULL)
+            || count > SIZE_MAX / sizeof(BoneInterpreterValue)) return false;
+        BoneInterpreterCollection *collection = calloc(1, sizeof(*collection));
+        BoneInterpreterValue *items = count == 0 ? NULL : calloc(count, sizeof(*items));
+        if (collection == NULL || (count != 0 && items == NULL)) {
+            free(collection);
+            free(items);
+            return false;
+        }
+        *collection = (BoneInterpreterCollection){
+            .references = 1, .count = count, .capacity = count, .items = items,
+        };
+        output->kind = BONE_INTERPRETER_VALUE_LIST;
+        output->as.collection = collection;
+        for (size_t index = 0; index < count; ++index) {
+            if (!host_value_result(ir, element, &source->as.aggregate.items[index], NULL,
+                    &items[index], depth + 1)) return false;
+        }
+        return true;
+    }
+    if (type->definition >= ir->definition_count || type->argument_count != 0) return false;
+    const BoneIrDefinition *definition = &ir->definitions[type->definition];
+    if (definition->kind == BONE_IR_DEFINITION_CAPABILITY) {
+        if (source->kind != BONE_HOST_VALUE_CAPABILITY || receiver == NULL
+            || source->as.capability.handle == 0) return false;
+        output->kind = BONE_INTERPRETER_VALUE_CAPABILITY;
+        output->as.capability.definition = type->definition;
+        output->as.capability.root = receiver->root;
+        output->as.capability.handle = source->as.capability.handle;
+        return true;
+    }
+    if (definition->kind == BONE_IR_DEFINITION_RECORD) {
+        if (source->kind != BONE_HOST_VALUE_RECORD) return false;
+        output->kind = BONE_INTERPRETER_VALUE_RECORD;
+        output->as.aggregate.definition = type->definition;
+        output->as.aggregate.variant = BONE_IR_NONE;
+        return host_value_result_items(ir, NULL, ir->fields + definition->fields.offset,
+            definition->fields.count, source, output, depth);
+    }
+    if (definition->kind == BONE_IR_DEFINITION_ENUM) {
+        if (source->kind != BONE_HOST_VALUE_ENUM
+            || source->as.aggregate.variant >= definition->variants.count) return false;
+        BoneIrVariantId variant = definition->variants.offset + source->as.aggregate.variant;
+        output->kind = BONE_INTERPRETER_VALUE_ENUM;
+        output->as.aggregate.definition = type->definition;
+        output->as.aggregate.variant = variant;
+        return host_value_result_items(ir, NULL, ir->fields + ir->variants[variant].fields.offset,
+            ir->variants[variant].fields.count, source, output, depth);
+    }
+    return false;
 }
 
 static bool host_registry_allows(
     void *context,
     const BoneIr *ir,
     BoneIrCallableId operation,
-    void *root
+    const BoneInterpreterCapability *receiver
 ) {
     const BoneHostExecution *execution = context;
     const BoneHostRegistry *registry = execution == NULL ? NULL : execution->registry;
     return registry != NULL && ir == &registry->validated->ir
-        && host_registry_grant(registry, root, operation) != NULL;
+        && host_registry_grant(registry, receiver, operation) != NULL;
 }
 
 static bool host_registry_dispatch(
     void *context,
     const BoneIr *ir,
     BoneIrCallableId operation,
-    void *root,
-    const BoneInterpreterValue *private_source,
+    const BoneInterpreterCapability *receiver,
     const BoneInterpreterValue *arguments,
     size_t argument_count,
     BoneInterpreterValue *result,
@@ -4243,31 +4406,30 @@ static bool host_registry_dispatch(
     BoneHostExecution *execution = context;
     const BoneHostRegistry *registry = execution == NULL ? NULL : execution->registry;
     const BoneHostGrant *grant = registry == NULL || ir != &registry->validated->ir
-        || private_source != NULL
-        ? NULL : host_registry_grant(registry, root, operation);
+        ? NULL : host_registry_grant(registry, receiver, operation);
     if (grant == NULL) return false;
-    if (execution->has_pending_result) {
-        host_borrowed_result_free(&execution->pending_result);
-        execution->has_pending_result = false;
-    }
+    bone_interpreter_value_free(&execution->pending_result);
     BoneHostValue *views = argument_count == 0
         ? NULL : calloc(argument_count, sizeof(*views));
     if (views == NULL && argument_count != 0) return false;
     bool valid = true;
-    for (size_t index = 0; index < argument_count; ++index) {
-        if (!host_value_view(ir, &arguments[index], &views[index], 0)) {
-            valid = false;
-            break;
-        }
+    for (size_t index = 0; valid && index < argument_count; ++index) {
+        valid = host_value_view(ir, &arguments[index], &views[index], 0);
     }
     BoneHostValue host_result = {0};
     bool succeeded = valid && grant->callback(
-        grant->context, views, argument_count, &host_result, failure);
+        grant->context, receiver->handle, views, argument_count, &host_result, failure);
     bool converted = false;
-    if (succeeded) {
-        bone_interpreter_value_init(&execution->pending_result);
+    if (succeeded && host_result.kind == BONE_HOST_VALUE_FAILED) {
+        const BoneIrCallable *callable = &ir->callables[operation];
+        BoneIrTypeId error = host_result.as.failed.index == 0 ? BONE_IR_NONE
+            : host_error_type(ir, callable, host_result.as.failed.index);
+        failure->error_index = host_result.as.failed.index;
+        converted = error != BONE_IR_NONE && host_value_result(ir, error,
+            host_result.as.failed.error, NULL, &execution->pending_result, 0);
+    } else if (succeeded) {
         converted = host_value_result(ir, ir->callables[operation].result,
-            &host_result, &execution->pending_result, 0);
+            &host_result, receiver, &execution->pending_result, 0);
     }
     for (size_t index = 0; index < argument_count; ++index) {
         host_value_view_free(&views[index]);
@@ -4275,33 +4437,22 @@ static bool host_registry_dispatch(
     free(views);
     if (!succeeded) return false;
     if (!converted) {
-        host_borrowed_result_free(&execution->pending_result);
-        return false;
+        /* Reported as a result or error that does not match its type. */
+        bone_interpreter_value_free(&execution->pending_result);
+        *result = (BoneInterpreterValue){.kind = BONE_INTERPRETER_VALUE_INVALID};
+        return true;
     }
-    execution->has_pending_result = true;
     *result = execution->pending_result;
     return true;
-}
-
-static bool host_entry_effect_matches(
-    const BoneIr *ir,
-    const BoneIrCallable *entry,
-    size_t parameter,
-    const BoneIrEffect *operation_effect
-) {
-    BoneIrLocalId root = ir->roots[entry->parameters.offset + parameter];
-    for (size_t index = 0; index < entry->effects.count; ++index) {
-        const BoneIrEffect *effect = &ir->effects[entry->effects.offset + index];
-        if (effect->authority_kind == BONE_IR_AUTHORITY_LOCAL
-            && effect->authority == root
-            && strcmp(effect->name, operation_effect->name) == 0) return true;
-    }
-    return false;
 }
 
 static bool host_invalid_result(BoneInterpreterResult *result, const char *format, ...)
     __attribute__((format(printf, 2, 3)));
 
+/*
+ * Every root is bound, and every host operation that performs an effect the
+ * entrypoint declares on a root is a host operation and allowed on it.
+ */
 static bool host_registry_preflight(
     const BoneHostRegistry *registry,
     const BoneIrCallable *entry,
@@ -4312,16 +4463,6 @@ static bool host_registry_preflight(
         if (registry->roots[index].capability != BONE_IR_NONE && !registry->roots[index].bound) {
             return host_invalid_result(result,
                 "entrypoint capability parameter %zu has no bound host root", index);
-        }
-    }
-    for (size_t index = 0; index < registry->grant_count; ++index) {
-        const BoneHostGrant *grant = &registry->grants[index];
-        const BoneIrCallable *operation = &ir->callables[grant->callable];
-        const BoneIrEffect *effect = &ir->effects[operation->effects.offset];
-        if (!host_entry_effect_matches(ir, entry, grant->parameter, effect)) {
-            return host_invalid_result(result,
-                "allowed host operation '%s' is not declared by the entrypoint",
-                operation->name);
         }
     }
     for (size_t effect_index = 0; effect_index < entry->effects.count; ++effect_index) {
@@ -4338,42 +4479,42 @@ static bool host_registry_preflight(
                 break;
             }
         }
-        if (parameter == SIZE_MAX) {
+        if (parameter == SIZE_MAX || registry->roots[parameter].capability == BONE_IR_NONE) {
             return host_invalid_result(result,
                 "entrypoint effect refers to undeclared authority");
         }
         const BoneIrDefinition *capability
             = &ir->definitions[registry->roots[parameter].capability];
-        BoneIrCallableId required = BONE_IR_NONE;
+        BoneInterpreterCapability root = {
+            .definition = registry->roots[parameter].capability,
+            .root = (void *)&registry->roots[parameter],
+            .handle = (uint64_t)parameter + 1,
+        };
+        bool named = false;
         for (size_t member = 0; member < capability->members.count; ++member) {
             BoneIrCallableId callable
                 = ir->members[capability->members.offset + member].callable;
             const BoneIrCallable *operation = &ir->callables[callable];
-            if (operation->body != BONE_IR_NONE || operation->effects.count != 1) continue;
-            const BoneIrEffect *operation_effect
-                = &ir->effects[operation->effects.offset];
-            if (strcmp(effect->name, operation_effect->name) != 0) continue;
+            bool performs = false;
+            for (size_t index = 0; index < operation->effects.count; ++index) {
+                performs = performs || strcmp(effect->name,
+                    ir->effects[operation->effects.offset + index].name) == 0;
+            }
+            if (operation->body != BONE_IR_NONE || !performs) continue;
+            named = true;
             if (!bone_host_operation_supported_internal(ir, callable)) {
                 return host_invalid_result(result,
                     "entrypoint effect '%s' names an unsupported host operation",
                     effect->name);
             }
-            if (required != BONE_IR_NONE) {
+            if (host_registry_grant(registry, &root, callable) == NULL) {
                 return host_invalid_result(result,
-                    "entrypoint effect '%s' ambiguously names multiple host operations",
-                    effect->name);
+                    "entrypoint host operation '%s' is not allowed", operation->name);
             }
-            required = callable;
         }
-        if (required == BONE_IR_NONE) {
+        if (!named) {
             return host_invalid_result(result,
                 "entrypoint effect '%s' names no host operation", effect->name);
-        }
-        if (host_registry_grant(
-                registry, (void *)&registry->roots[parameter], required
-            ) == NULL) {
-            return host_invalid_result(result,
-                "entrypoint host operation '%s' is not allowed", ir->callables[required].name);
         }
     }
     return true;
@@ -4459,6 +4600,10 @@ bool bone_validated_ir_interpret_entrypoint(
             initialized = false;
             break;
         }
+        /* A root's handle is its position, counted from 1. */
+        if (root->capability != BONE_IR_NONE) {
+            arguments[index].as.capability.handle = (uint64_t)index + 1;
+        }
     }
     if (!initialized) {
         free_values(arguments, entrypoint.parameter_count);
@@ -4481,9 +4626,7 @@ bool bone_validated_ir_interpret_entrypoint(
     bone_interpreter_value_init(&execution.pending_result);
     hosted.host_context = &execution;
     bool executed = interpret(&hosted, result, true);
-    if (execution.has_pending_result) {
-        host_borrowed_result_free(&execution.pending_result);
-    }
+    bone_interpreter_value_free(&execution.pending_result);
     free_values(arguments, entrypoint.parameter_count);
     return executed;
 }

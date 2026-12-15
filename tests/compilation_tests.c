@@ -40,16 +40,14 @@ typedef struct {
 } SafeHost;
 
 static bool probe_host(void *context, const BoneIr *ir,
-    BoneIrCallableId operation, void *root,
-    const BoneInterpreterValue *private_source,
+    BoneIrCallableId operation, const BoneInterpreterCapability *receiver,
     const BoneInterpreterValue *arguments, size_t argument_count,
     BoneInterpreterValue *result, BoneInterpreterHostFailure *failure) {
     HostProbe *probe = context;
     probe->invoked = true;
     probe->escaped = ir;
     (void)operation;
-    (void)root;
-    (void)private_source;
+    (void)receiver;
     (void)arguments;
     (void)argument_count;
     (void)result;
@@ -57,10 +55,11 @@ static bool probe_host(void *context, const BoneIr *ir,
     return false;
 }
 
-static bool safe_console(void *context, const BoneHostValue *arguments,
+static bool safe_console(void *context, uint64_t receiver, const BoneHostValue *arguments,
     size_t argument_count, BoneHostValue *result,
     BoneInterpreterHostFailure *failure) {
     SafeHost *host = context;
+    (void)receiver;
     ++host->calls;
     if (host->fail_console) {
         static const char message[] = "console unavailable";
@@ -79,10 +78,11 @@ static bool safe_console(void *context, const BoneHostValue *arguments,
     return true;
 }
 
-static bool safe_configuration(void *context,
+static bool safe_configuration(void *context, uint64_t receiver,
     const BoneHostValue *arguments, size_t argument_count,
     BoneHostValue *result, BoneInterpreterHostFailure *failure) {
     SafeHost *host = context;
+    (void)receiver;
     (void)failure;
     ++host->calls;
     if (argument_count != 1 || arguments[0].kind != BONE_HOST_VALUE_TEXT) {
@@ -93,10 +93,11 @@ static bool safe_configuration(void *context,
     return true;
 }
 
-static bool safe_wrong_result(void *context, const BoneHostValue *arguments,
+static bool safe_wrong_result(void *context, uint64_t receiver, const BoneHostValue *arguments,
     size_t argument_count, BoneHostValue *result,
     BoneInterpreterHostFailure *failure) {
     SafeHost *host = context;
+    (void)receiver;
     (void)arguments;
     (void)failure;
     ++host->calls;
@@ -106,10 +107,11 @@ static bool safe_wrong_result(void *context, const BoneHostValue *arguments,
     return true;
 }
 
-static bool safe_alias_result(void *context, const BoneHostValue *arguments,
+static bool safe_alias_result(void *context, uint64_t receiver, const BoneHostValue *arguments,
     size_t argument_count, BoneHostValue *result,
     BoneInterpreterHostFailure *failure) {
     SafeHost *host = context;
+    (void)receiver;
     (void)failure;
     ++host->calls;
     if (argument_count != 1) return false;
@@ -658,7 +660,7 @@ static void test_host_preflight_and_results(void) {
         "module unsupported_host\n"
         "capability Console { function write(value: Text) -> () "
         "effects { console.write<Self> } }\n"
-        "capability Unsupported { function pair() -> (Int64, Int64) "
+        "capability Unsupported { function pair() -> Map<Text, Int64> "
         "effects { unsupported.pair<Self> } }\n"
         "@entry public function launch(console: capability Console, "
         "unsupported: capability Unsupported) -> () "
@@ -726,8 +728,178 @@ static void test_host_preflight_and_results(void) {
     CHECK(bone_host_registry_bind_root(registry, 0));
     CHECK(bone_host_registry_allow(registry, 0, "count", safe_wrong_result, &host));
     CHECK(!bone_validated_ir_interpret_entrypoint(validated, registry, &request, &result));
-    CHECK(result.diagnostic.code == BONE_INTERPRETER_HOST_ERROR);
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_TYPE_INVARIANT);
     bone_interpreter_result_free(&result);
+    bone_host_registry_free(registry);
+    bone_validated_ir_free(validated);
+}
+
+/* A host that serves Store: load(name) by name, and child, which mints. */
+typedef struct {
+    uint64_t receivers[8];
+    size_t calls;
+    BoneHostValue fields[4];
+    BoneHostValue items[2];
+    BoneHostValue error;
+    BoneHostValue name;
+} RaisingHost;
+
+static bool raising_load(void *context, uint64_t receiver, const BoneHostValue *arguments,
+    size_t argument_count, BoneHostValue *result, BoneInterpreterHostFailure *failure) {
+    RaisingHost *host = context;
+    (void)failure;
+    if (argument_count != 1 || arguments[0].kind != BONE_HOST_VALUE_TEXT) return false;
+    host->receivers[host->calls++ % 8] = receiver;
+    char mode = arguments[0].as.text.length == 0 ? '?' : arguments[0].as.text.bytes[0];
+    if (mode == 'a') {
+        /* [Item { name = "x", size = 3 }, Item { name = "y", size = 4 }] */
+        for (size_t index = 0; index < 2; ++index) {
+            host->fields[2 * index] = (BoneHostValue){.kind = BONE_HOST_VALUE_TEXT,
+                .as.text = {index == 0 ? "x" : "y", 1}};
+            host->fields[2 * index + 1] = (BoneHostValue){.kind = BONE_HOST_VALUE_INT64,
+                .as.integer = 3 + (int64_t)index};
+            host->items[index] = (BoneHostValue){.kind = BONE_HOST_VALUE_RECORD,
+                .as.aggregate = {0, &host->fields[2 * index], 2}};
+        }
+        *result = (BoneHostValue){.kind = BONE_HOST_VALUE_LIST,
+            .as.aggregate = {0, host->items, 2}};
+        return true;
+    }
+    if (mode == 'e') {
+        /* An empty list, which the operation's ensures would reject. */
+        *result = (BoneHostValue){.kind = BONE_HOST_VALUE_LIST};
+        return true;
+    }
+    /* b: Problem.missing(name); c: Problem.other, which its fails block does
+       not allow; d: an error of no declared type; t: an error of the wrong
+       shape. */
+    host->name = arguments[0];
+    host->error = mode == 'b'
+        ? (BoneHostValue){.kind = BONE_HOST_VALUE_ENUM, .as.aggregate = {0, &host->name, 1}}
+        : mode == 't' ? (BoneHostValue){.kind = BONE_HOST_VALUE_TEXT, .as.text = {"", 0}}
+        : (BoneHostValue){.kind = BONE_HOST_VALUE_ENUM, .as.aggregate = {1, NULL, 0}};
+    *result = (BoneHostValue){.kind = BONE_HOST_VALUE_FAILED,
+        .as.failed = {mode == 'd' ? 2 : 1, &host->error}};
+    return true;
+}
+
+static bool raising_child(void *context, uint64_t receiver, const BoneHostValue *arguments,
+    size_t argument_count, BoneHostValue *result, BoneInterpreterHostFailure *failure) {
+    RaisingHost *host = context;
+    (void)arguments;
+    (void)argument_count;
+    (void)failure;
+    host->receivers[host->calls++ % 8] = receiver;
+    *result = (BoneHostValue){.kind = BONE_HOST_VALUE_CAPABILITY, .as.capability = {7}};
+    return true;
+}
+
+static void test_host_raised_failure(void) {
+    static const char source[] =
+        "module host_raises\n"
+        "enum Problem { missing(name: Text), other }\n"
+        "record Item { name: Text, size: Int64 }\n"
+        "capability Store {\n"
+        " function load(name: Text) -> List<Item>\n"
+        " effects { store.read<Self>, fails<Problem> }\n"
+        " ensures { length(result) > 0 }\n"
+        " fails { missing(_) }\n"
+        " function child(name: Text) -> capability Store\n"
+        " authority { result derives_from Self }\n"
+        " effects { store.read<Self>, fails<Problem> }\n"
+        "}\n"
+        "@entry public function launch(store: capability Store, mode: Text) -> Int64\n"
+        "effects { store.read<store>, fails<Problem> } {\n"
+        " let sub = try store.child(\"x\")\n"
+        " let items = try sub.load(mode) recover {\n"
+        "  missing(name) => { return 100 + byte_length(name) }\n"
+        "  other => { return 200 }\n"
+        " }\n"
+        " var total = 0\n"
+        " for item in items { total += item.size }\n"
+        " return total\n"
+        "}\n";
+    BoneCompilationSession *session = bone_compilation_create();
+    CHECK(bone_compilation_compile_text(session, "raises.bone", source)
+        == BONE_COMPILATION_SUCCEEDED);
+    BoneValidatedIr *validated = NULL;
+    CHECK(bone_compilation_take_ir(session, &validated) == BONE_COMPILATION_SUCCEEDED);
+    bone_compilation_free(session);
+    if (validated == NULL) return;
+    BoneEntrypointParameterView store;
+    CHECK(bone_validated_ir_entrypoint_parameter_at(validated, 0, &store));
+    static const struct {
+        const char *mode;
+        BoneInterpreterCode code;
+        int64_t value;
+    } cases[] = {
+        {"a", BONE_INTERPRETER_OK, 7},
+        {"bee", BONE_INTERPRETER_OK, 103},
+        {"c", BONE_INTERPRETER_FAILS_VIOLATION, 0},
+        {"d", BONE_INTERPRETER_TYPE_INVARIANT, 0},
+        {"t", BONE_INTERPRETER_TYPE_INVARIANT, 0},
+        {"e", BONE_INTERPRETER_ENSURE_VIOLATION, 0},
+    };
+    for (size_t index = 0; index < sizeof(cases) / sizeof(cases[0]); ++index) {
+        RaisingHost host = {0};
+        BoneHostRegistry *registry = bone_host_registry_create(validated);
+        CHECK(bone_host_registry_bind_root(registry, 0));
+        CHECK(bone_host_registry_allow(registry, 0, "child", raising_child, &host));
+        CHECK(bone_host_registry_allow(registry, 0, "load", raising_load, &host));
+        /* The capability child mints: its own grant. */
+        CHECK(bone_host_registry_allow_minted(registry, store.capability_definition, "load",
+            raising_load, &host));
+        const char *arguments[] = {cases[index].mode};
+        CHECK(bone_host_registry_bind_arguments(registry, arguments, 1)
+            == BONE_ARGUMENTS_BOUND);
+        BoneInterpreterRequest request = {0};
+        BoneInterpreterResult result;
+        bool returned = bone_validated_ir_interpret_entrypoint(validated, registry, &request,
+            &result);
+        CHECK(returned == (cases[index].code == BONE_INTERPRETER_OK));
+        CHECK(result.diagnostic.code == cases[index].code);
+        if (returned) CHECK(result.value.as.integer == cases[index].value);
+        /* child on the root, then load on what it minted. */
+        CHECK(host.calls == 2 && host.receivers[0] == 1 && host.receivers[1] == 7);
+        bone_interpreter_result_free(&result);
+        bone_host_registry_free(registry);
+    }
+
+    /* Without a grant for minted capabilities, load on one is not allowed. */
+    RaisingHost host = {0};
+    BoneHostRegistry *registry = bone_host_registry_create(validated);
+    CHECK(bone_host_registry_bind_root(registry, 0));
+    CHECK(bone_host_registry_allow(registry, 0, "child", raising_child, &host));
+    CHECK(bone_host_registry_allow(registry, 0, "load", raising_load, &host));
+    /* Only capabilities can be minted. */
+    CHECK(!bone_host_registry_allow_minted(registry, 0, "load", raising_load, &host));
+    const char *arguments[] = {"a"};
+    CHECK(bone_host_registry_bind_arguments(registry, arguments, 1) == BONE_ARGUMENTS_BOUND);
+    BoneInterpreterRequest request = {0};
+    BoneInterpreterResult result;
+    CHECK(!bone_validated_ir_interpret_entrypoint(validated, registry, &request, &result));
+    CHECK(result.diagnostic.code == BONE_INTERPRETER_UNBOUND_OPERATION);
+    bone_interpreter_result_free(&result);
+    bone_host_registry_free(registry);
+    bone_validated_ir_free(validated);
+
+    /* An error type that holds a map is not data a host can build. */
+    static const char map_error[] =
+        "module map_error\n"
+        "record Bad { counts: Map<Text, Int64> }\n"
+        "capability Store { function load() -> Int64 "
+        "effects { store.read<Self>, fails<Bad> } }\n"
+        "@entry public function launch(store: capability Store) -> Int64 "
+        "effects { store.read<store>, fails<Bad> } { return try store.load() }\n";
+    session = bone_compilation_create();
+    CHECK(bone_compilation_compile_text(session, "bad.bone", map_error)
+        == BONE_COMPILATION_SUCCEEDED);
+    validated = NULL;
+    CHECK(bone_compilation_take_ir(session, &validated) == BONE_COMPILATION_SUCCEEDED);
+    bone_compilation_free(session);
+    registry = bone_host_registry_create(validated);
+    CHECK(bone_host_registry_bind_root(registry, 0));
+    CHECK(!bone_host_registry_allow(registry, 0, "load", raising_load, &host));
     bone_host_registry_free(registry);
     bone_validated_ir_free(validated);
 }
@@ -1717,6 +1889,7 @@ int main(void) {
     test_safe_host_registry();
     test_root_specific_allowlist();
     test_host_preflight_and_results();
+    test_host_raised_failure();
     test_invalid_arguments_and_state();
     test_source_bytes_validation_and_retry();
     test_paths_and_scopes();

@@ -834,12 +834,14 @@ static const char *bone_run_output(bool json, int fd, BoneRunOutput *output,
 
 static bool bone_run_console_write(
     void *context,
+    uint64_t receiver,
     const BoneHostValue *arguments,
     size_t argument_count,
     BoneHostValue *result,
     BoneInterpreterHostFailure *failure
 ) {
     BoneRunHost *host = context;
+    (void)receiver;
     if (argument_count != 1 || arguments[0].kind != BONE_HOST_VALUE_TEXT) {
         bone_run_host_failure(failure, "Console.write received an invalid argument");
         return false;
@@ -856,12 +858,14 @@ static bool bone_run_console_write(
 
 static bool bone_run_error_console_write(
     void *context,
+    uint64_t receiver,
     const BoneHostValue *arguments,
     size_t argument_count,
     BoneHostValue *result,
     BoneInterpreterHostFailure *failure
 ) {
     BoneRunHost *host = context;
+    (void)receiver;
     if (argument_count != 1 || arguments[0].kind != BONE_HOST_VALUE_TEXT) {
         bone_run_host_failure(failure, "ErrorConsole.write received an invalid argument");
         return false;
@@ -878,12 +882,14 @@ static bool bone_run_error_console_write(
 
 static bool bone_run_configuration_read(
     void *context,
+    uint64_t receiver,
     const BoneHostValue *arguments,
     size_t argument_count,
     BoneHostValue *result,
     BoneInterpreterHostFailure *failure
 ) {
     BoneRunHost *host = context;
+    (void)receiver;
     if (argument_count != 1 || arguments[0].kind != BONE_HOST_VALUE_TEXT) {
         bone_run_host_failure(failure, "Configuration.read received an invalid argument");
         return false;

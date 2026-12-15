@@ -3405,6 +3405,10 @@ static BoneProvenanceId bone_type_expression_origin(
     if (expression->kind == BONE_EXPR_IF || expression->kind == BONE_EXPR_MATCH) {
         return bone_type_join_expression_origin(checker, expression, expression_origins);
     }
+    /* `try call` is what the call returns, when it returns. */
+    if (expression->kind == BONE_EXPR_TRY && !expression->as.try_expr.has_recover) {
+        return expression_origins[expression->as.try_expr.call];
+    }
     return BONE_PROVENANCE_NONE;
 }
 

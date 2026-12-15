@@ -560,7 +560,7 @@ static bool host_operation(HostState *state, BoneWasmHostCall *call, const int64
     if (!host_text(call, arguments[1], &text)) return host_invalid_value(call);
     BoneInterpreterHostFailure failure = {0};
     memset(result, 0, sizeof(*result));
-    if (!callback(state->host->context, &text, 1, result, &failure)) {
+    if (!callback(state->host->context, (uint64_t)handle, &text, 1, result, &failure)) {
         size_t length = 0;
         const char *message = bone_interpreter_host_failure_message(&failure, &length);
         bone_wasm_host_fail(call, (int32_t)BONE_INTERPRETER_HOST_ERROR, message, length);

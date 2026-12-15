@@ -68,6 +68,10 @@ typedef struct {
     BoneIrDefinitionId definition;
     void *root;
     BoneInterpreterValue *source;
+    /* The host's handle for a capability the host supplied or minted (the
+       result of a host operation that derives from its receiver); 0 for
+       one the program built. */
+    uint64_t handle;
 } BoneInterpreterCapability;
 
 typedef struct {
@@ -186,26 +190,31 @@ typedef struct BoneInterpreterHostFailure {
        returns. length is authoritative; NUL is forbidden. */
     const char *bytes;
     size_t length;
+    /* Set by a callback that returns true to raise its result as an error of
+       the operation instead of returning it: the position, counted from 1,
+       of the error's type among the `fails<E>` effects of the operation's
+       row, in declaration order. 0 when the operation returned. */
+    size_t error_index;
 } BoneInterpreterHostFailure;
 
 /*
  * Raw trusted-interpreter callback. bone_validated_ir_interpret rejects requests
  * containing this callback because a validated handle never exposes its IR.
- * A safe application host profile is deferred to E3.
  *
  * The callback writes a borrowed value view to result. Its storage remains
  * host-owned, may alias callback inputs, and must remain valid until the
  * enclosing interpretation call returns. The interpreter validates and
- * deep-clones it synchronously after the callback. On failure, the callback may
- * point failure at its message, which the interpreter copies whole; length zero
+ * deep-clones it synchronously after the callback. A callback that returns
+ * true with failure->error_index set raises result as that error (see
+ * BoneInterpreterHostFailure). On failure (false), the callback may point
+ * failure at its message, which the interpreter copies whole; length zero
  * selects the default failure message.
  */
 typedef bool (*BoneInterpreterHostOperation)(
     void *context,
     const BoneIr *ir,
     BoneIrCallableId operation,
-    void *root,
-    const BoneInterpreterValue *private_source,
+    const BoneInterpreterCapability *receiver,
     const BoneInterpreterValue *arguments,
     size_t argument_count,
     BoneInterpreterValue *result,
@@ -217,7 +226,7 @@ typedef bool (*BoneInterpreterHostAllows)(
     void *context,
     const BoneIr *ir,
     BoneIrCallableId operation,
-    void *root
+    const BoneInterpreterCapability *receiver
 );
 
 /* Told of each call of a top-level function without type parameters that the

@@ -1689,9 +1689,11 @@ function sign(value: Int64) -> Int64 effects { pure } {
 }
 ```)
 
-== Known gaps
+== Failure raised by the host <host-failure>
 
-- The host cannot raise an error. The operations `bone run` provides declare no `fails<E>`, and an embedding host recognizes an operation it provides by its having exactly its one own effect. An interface's operation may declare `fails<E>`; the implementations written in Bone raise those errors.
+A host operation may declare `fails<E>`. When the host raises an error, the call ends as if the operation's body had executed `fail e` at the call: `ensures` is not checked, the pattern lines of the `fails` block of the operation's interface, if it has one, are checked against the error, and the error propagates to the caller's `try` like any other. A failure that reaches the host is `BONE-RUNTIME-UNHANDLED-FAILURE` at the operation call (@unhandled). An error that is not of one of the operation's declared error types stops the run with `BONE-RUNTIME-TYPE-INVARIANT`. Decided by the owner on 2026-12-14.
+
+An embedding host may provide an operation that is a bodyless member of a capability, is not generic, takes no `inout` parameter and has only effects on `Self` and `fails<E>` in its row, possibly none. Its parameters, result and error types are data the host can build: `Int64`, `Bool`, `Text`, `Bytes`, `()`, and tuples, lists, records and enums of those. Its result may also be a capability that derives from `Self`, which the host mints. A host that provides an operation for a root provides every operation of the root's capability that performs an effect the entry point declares on that root.
 
 == Not in this version
 
@@ -1701,7 +1703,7 @@ A block that recovers from several calls at once; deriving the effect row from t
   ([`fails<E>`, `fail`, `try`, `recover`, `fails` guards and error patterns, unhandled-failure reporting], [Implemented]),
   ([Whole-error bindings and the success arm in `recover`], [Implemented]),
   ([Inferred errors for private functions], [Implemented]),
-  ([`fails<E>` raised by the host], [Not supported (known gap)]),
+  ([`fails<E>` raised by the host], [Implemented]),
   ([Refined types that fail with an error when constructed with `try`], [Implemented]),
   ([Prelude `Option<T>` enum], [Implemented]),
   ([`panic`, `require … else`, runtime errors as defects], [Implemented]),
@@ -3235,6 +3237,7 @@ This document is version 0.1 of the specification of Bone. Earlier documents wer
 - A JavaScript host for built modules, `host/bone.mjs` (@wasm).
 - `main` in `host/bone.mjs`, which returns the exit status `bone run` would use, so all four hosts agree on it (@entry).
 - Standard error: the prelude capability `ErrorConsole`, served by `bone run`, built modules (the import `ErrorConsole.write`, added to module interface version 1) and `host/bone.mjs`, and the field `error_console` of the JSON run result, which is now version 2 (@host, @wasm).
+- Failure raised by the host: a host operation may fail with an error of its row, and may return a capability it mints that derives from its receiver (@host-failure).
 - `bone contracts --evidence`: whether each function's contract held when it was run (@evidence-status).
 - `bone contracts --stats` names contracts that say nothing and public functions with no postcondition (@empty-contracts).
 - `bone contracts <package> <target>…` shows the named declarations and the contracts they depend on; `--calls` adds those their bodies call (@contracts-selection).
