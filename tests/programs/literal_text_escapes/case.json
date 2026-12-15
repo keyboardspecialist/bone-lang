@@ -20,6 +20,12 @@
       "status": 2,
       "stderr": "bone: argument 1 ('Option.some((\"\\u{D800}\", \"\", \"\"))') for 'words: Option<(Text, Text, Text)>': malformed '\\u' escape at offset 14: write \\u{h} with one to six hexadecimal digits naming a Unicode scalar value\n",
       "stdout": ""
+    },
+    {
+      "name": "rendered_controls_read_back",
+      "args": ["Option.some((\"\\u{1B}[0m\\u{0}\\u{7F}\\u{1F}\\t\\\"\\\\é\", \"\", \"\"))"],
+      "status": 0,
+      "stderr": ""
     }
   ]
 }

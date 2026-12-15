@@ -3943,8 +3943,17 @@ static void render_node(const BoneIr *ir, const BoneInterpreterValue *value,
                 const char *escape = byte == '"' ? "\\\"" : byte == '\\' ? "\\\\"
                     : byte == '\n' ? "\\n" : byte == '\r' ? "\\r"
                     : byte == '\t' ? "\\t" : NULL;
-                if (escape != NULL) render_text(out, escape);
-                else render_bytes(out, &byte, 1);
+                if (escape != NULL) {
+                    render_text(out, escape);
+                } else if ((unsigned char)byte < 32 || byte == 127) {
+                    /* Another control character, as the escape that reads
+                       back as it: "\u{1B}". */
+                    char code[8];
+                    (void)snprintf(code, sizeof(code), "\\u{%X}", (unsigned int)byte);
+                    render_text(out, code);
+                } else {
+                    render_bytes(out, &byte, 1);
+                }
             }
             render_text(out, "\"");
             return;

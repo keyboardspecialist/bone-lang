@@ -852,8 +852,17 @@ static void render(const BoneProgramDescription *description, size_t type_index,
                 const char *escape = byte == '"' ? "\\\"" : byte == '\\' ? "\\\\"
                     : byte == '\n' ? "\\n" : byte == '\r' ? "\\r"
                     : byte == '\t' ? "\\t" : NULL;
-                if (escape != NULL) puts_text(out, escape);
-                else put(out, &byte, 1);
+                if (escape != NULL) {
+                    puts_text(out, escape);
+                } else if ((unsigned char)byte < 32 || byte == 127) {
+                    /* Another control character, as the escape that reads
+                       back as it: "\u{1B}". */
+                    char code[8];
+                    (void)snprintf(code, sizeof(code), "\\u{%X}", (unsigned int)byte);
+                    puts_text(out, code);
+                } else {
+                    put(out, &byte, 1);
+                }
             }
             puts_text(out, "\"");
             return;

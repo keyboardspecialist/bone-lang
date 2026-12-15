@@ -428,7 +428,7 @@ both back ends:
 |---|---|
 | `Int64` | decimal: `42`, `-7` |
 | `Bool`, `()` | `true`, `false`, `()` |
-| `Text` | in double quotes, with `"`, `\`, newline, carriage return and tab written `\"`, `\\`, `\n`, `\r`, `\t` |
+| `Text` | in double quotes, with `"`, `\`, line feed, carriage return and tab written `\"`, `\\`, `\n`, `\r`, `\t`, and every other code point below 32, and 127, written `\u{h}` (`"\u{1B}[0m"`) |
 | tuple | `(1, "a")` |
 | record | `Rejected { code = 3, reason = "late" }`, or `Empty {}` |
 | enum value | `AccountError.frozen`, `AccountError.overdrawn(10)` |

@@ -1709,7 +1709,7 @@ An entry point may declare `fails<E>`. A failure that reaches the host ends the 
   ([Value], [Rendering]),
   (
     ([`Int64`, `Bool`, `()`], [`42`, `-7`, `true`, `()`]),
-    ([`Text`], [In double quotes, with `"`, `\`, newline, carriage return and tab written `\"`, `\\`, `\n`, `\r`, `\t`.]),
+    ([`Text`], [In double quotes, with `"`, `\`, line feed, carriage return and tab written `\"`, `\\`, `\n`, `\r`, `\t`, and every other code point below 32, and 127, written `\u{h}` in uppercase hexadecimal without leading zeros: `"\u{1B}[0m"`. Other bytes are written as they are, so a rendered text is a literal that reads back as the same text, and a terminal never receives a control sequence from a diagnostic. Decided by the owner on 2026-12-15.]),
     ([Tuple, record], [`(1, "a")`; `Rejected { code = 3, reason = "late" }`, `Empty {}`.]),
     ([Enum value], [`AccountError.frozen`, `AccountError.overdrawn(10)`; type arguments are not shown (`Option.some(3)`).]),
     ([Distinct or refined value], [`Cents(250)`.]),
@@ -3592,6 +3592,7 @@ This document is version 0.1 of the specification of Bone. Earlier documents wer
 - Function values not bound to a capability are copyable data (@value-semantics).
 - A record, or an enum with no base case, that contains itself is rejected (@records).
 - A text literal's bytes must be well-formed UTF-8, and an escape must name a Unicode scalar value (@lexical).
+- A rendered text writes the control characters other than line feed, carriage return and tab as `\u{h}`, in both back ends and the JavaScript host (@unhandled).
 - Every `Int64` overflow, including negating the smallest value, reports `checked Int64 arithmetic overflow` (@expressions).
 - `panic` and failure messages are printed whole (@runtime-errors).
 - `bone test` runs the root package's tests only (@packages).
