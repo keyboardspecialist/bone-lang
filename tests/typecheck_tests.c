@@ -3571,6 +3571,50 @@ static void test_nested_binding_named_as_a_variant(void) {
     free_compilation(&compilation);
 }
 
+/* A bare name at the top of an arm is a variant: one the enum lacks is
+   reported as such whether or not the arm's value uses the name. */
+static void test_bare_name_at_the_top_of_an_arm(void) {
+    static const char prefix[] =
+        "module m\n"
+        "enum Color { red, green }\n";
+    static const char *const values[] = {"2", "if other == Color.red { 3 } else { 2 }"};
+    char text[1024];
+    for (size_t index = 0; index < 2; ++index) {
+        snprintf(text, sizeof(text), "%s"
+            "function f(c: Color) -> Int64 {\n"
+            "    return match c {\n"
+            "        red => 1\n"
+            "        other => %s\n"
+            "    }\n}\n", prefix, values[index]);
+        TestCompilation compilation;
+        CHECK(compile_source(&compilation, text));
+        CHECK(has_message(&compilation, "BONE-MATCH-001", "enum Color has no variant 'other'"));
+        CHECK(diagnostic_count(&compilation, "BONE-RESOLVE-002") == index);
+        free_compilation(&compilation);
+    }
+    /* The variant exists, and its name is still not a value. */
+    snprintf(text, sizeof(text), "%s%s", prefix,
+        "function f(c: Color) -> Int64 {\n"
+        "    return match c {\n"
+        "        red | green if red == Color.red => 1\n"
+        "        _ => 0\n"
+        "    }\n}\n");
+    TestCompilation compilation;
+    CHECK(compile_source(&compilation, text));
+    CHECK(diagnostic_count(&compilation, "BONE-RESOLVE-002") == 1);
+    CHECK(has_message(&compilation, "BONE-RESOLVE-002", "is a variant and binds nothing"));
+    CHECK(diagnostic_count(&compilation, "BONE-MATCH-001") == 0);
+    free_compilation(&compilation);
+    /* Elsewhere an unresolved name is reported as before. */
+    snprintf(text, sizeof(text), "%s%s", prefix,
+        "function f(c: Color) -> Int64 {\n"
+        "    return match c {\n"
+        "        red => other\n"
+        "        _ => 0\n"
+        "    }\n}\n");
+    check_diagnostic(text, "BONE-RESOLVE-002", 1, "other");
+}
+
 static void test_alternatives_and_ranges(void) {
     static const char valid[] =
         "module m\n"
@@ -3754,6 +3798,7 @@ int main(void) {
     test_destructuring_let();
     test_alternatives_and_ranges();
     test_nested_binding_named_as_a_variant();
+    test_bare_name_at_the_top_of_an_arm();
     if (failures != 0) {
         fprintf(stderr, "%d type-checking test failure(s)\n", failures);
         return 1;

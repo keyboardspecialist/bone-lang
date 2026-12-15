@@ -38,6 +38,10 @@ typedef struct {
     /* Resolving the error of a `fails` guard line, for the wording of an
        unresolved name there. */
     bool fails_error;
+    /* The match arms whose guard or value is being resolved, innermost
+       first: a name a bare variant at the top of one of them has is left
+       to the type checker to report. */
+    const struct BoneResolverArm *arms;
     /* The caller's file scopes followed by the prelude's scope, if any. */
     const BoneHirFileScope *scopes;
     size_t scope_count;
@@ -59,6 +63,11 @@ typedef struct {
     bool allocation_failed;
     bool traversal_limit_reported;
 } BoneResolver;
+
+typedef struct BoneResolverArm {
+    BonePatternId pattern;
+    const struct BoneResolverArm *outer;
+} BoneResolverArm;
 
 void bone_hir_module_init(BoneHirModule *module) {
     memset(module, 0, sizeof(*module));
@@ -975,15 +984,42 @@ static void bone_resolver_condition_scope(BoneResolver *resolver, BoneExprId exp
     --resolver->scope_depth;
 }
 
-/* Resolves the arms of a `match` or of a `recover` block. */
-static void bone_resolver_arms(BoneResolver *resolver, BoneMatchArmId arm_id) {
+/* Whether a pattern at the top of a match arm is the bare name `name`, or
+   has it as an alternative: a variant, which binds nothing. */
+static bool bone_resolver_bare_variant(
+    const BoneResolver *resolver, BonePatternId pattern_id, BoneSpan name
+) {
+    const BonePattern *pattern = &resolver->syntax->patterns[pattern_id];
+    if (pattern->kind == BONE_PATTERN_VARIANT) {
+        return pattern->first_binding == BONE_AST_NONE
+            && pattern->span.end == pattern->name.end
+            && bone_span_equal(resolver->source, pattern->name, name);
+    }
+    if (pattern->kind != BONE_PATTERN_OR) return false;
+    for (BonePatternBindingId child = pattern->first_binding; child != BONE_AST_NONE;
+        child = resolver->syntax->pattern_bindings[child].next) {
+        if (bone_resolver_bare_variant(
+                resolver, resolver->syntax->pattern_bindings[child].pattern, name)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* Resolves the arms of a `match` (`match_arms`) or of a `recover` block. */
+static void bone_resolver_arms(
+    BoneResolver *resolver, BoneMatchArmId arm_id, bool match_arms
+) {
     while (arm_id != BONE_AST_NONE) {
         const BoneMatchArm *arm = &resolver->syntax->match_arms[arm_id];
         size_t binding_mark = resolver->binding_count;
         ++resolver->scope_depth;
         bone_resolver_pattern_bindings(resolver, arm->pattern);
+        BoneResolverArm frame = {arm->pattern, resolver->arms};
+        if (match_arms) resolver->arms = &frame;
         if (arm->guard != BONE_AST_NONE) bone_resolver_condition(resolver, arm->guard);
         bone_resolver_expression(resolver, arm->value);
+        resolver->arms = frame.outer;
         resolver->binding_count = binding_mark;
         --resolver->scope_depth;
         arm_id = arm->next;
@@ -992,7 +1028,7 @@ static void bone_resolver_arms(BoneResolver *resolver, BoneMatchArmId arm_id) {
 
 static void bone_resolver_match(BoneResolver *resolver, const BoneExpr *expression) {
     bone_resolver_expression(resolver, expression->as.match_expr.scrutinee);
-    bone_resolver_arms(resolver, expression->as.match_expr.first_arm);
+    bone_resolver_arms(resolver, expression->as.match_expr.first_arm, true);
 }
 
 static void bone_resolver_arguments(BoneResolver *resolver, BoneArgumentId argument_id) {
@@ -1155,7 +1191,15 @@ static void bone_resolver_expression(BoneResolver *resolver, BoneExprId expressi
                 resolution = bone_resolver_lookup(resolver, expression->as.name);
             }
             resolver->module->resolutions[expression_id] = resolution;
-            if (resolution.kind == BONE_RESOLUTION_ERROR) {
+            const BoneResolverArm *arm = resolver->arms;
+            while (arm != NULL && resolution.kind == BONE_RESOLUTION_ERROR
+                && !bone_resolver_bare_variant(resolver, arm->pattern, expression->as.name)) {
+                arm = arm->outer;
+            }
+            /* `other => other`, where the pattern was meant to bind: the type
+               checker reports the name, after the pattern, which may not be a
+               variant of the enum matched. */
+            if (resolution.kind == BONE_RESOLUTION_ERROR && arm == NULL) {
                 bone_diagnostics_add(
                     resolver->diagnostics,
                     "BONE-RESOLVE-002",
@@ -1228,7 +1272,7 @@ static void bone_resolver_expression(BoneResolver *resolver, BoneExprId expressi
             break;
         case BONE_EXPR_TRY:
             bone_resolver_expression(resolver, expression->as.try_expr.call);
-            bone_resolver_arms(resolver, expression->as.try_expr.first_arm);
+            bone_resolver_arms(resolver, expression->as.try_expr.first_arm, false);
             break;
         case BONE_EXPR_RESULT:
             break;

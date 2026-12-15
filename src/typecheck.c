@@ -6396,8 +6396,14 @@ static bool bone_type_pattern(
         }
         BoneVariantId variant = bone_type_find_variant(checker, definition, pattern->name);
         if (variant == BONE_AST_NONE) {
-            bone_type_error(checker, "BONE-MATCH-001", pattern->name,
-                "enum has no variant with this name");
+            char message[320];
+            snprintf(message, sizeof(message), "enum %.*s has no variant '%.*s'",
+                (int)(checker->syntax->items[definition].name.end
+                    - checker->syntax->items[definition].name.start),
+                checker->source->text + checker->syntax->items[definition].name.start,
+                (int)(pattern->name.end - pattern->name.start),
+                checker->source->text + pattern->name.start);
+            bone_type_error(checker, "BONE-MATCH-001", pattern->name, message);
             return false;
         }
         checker->types->pattern_variant_resolutions[pattern_id] = variant;
@@ -8617,7 +8623,13 @@ static BoneType bone_type_expression_contextual(
             break;
         case BONE_EXPR_PATH: {
             BoneResolution resolution = checker->hir->resolutions[expression_id];
-            if (resolution.kind == BONE_RESOLUTION_REFINEMENT_SELF) {
+            if (resolution.kind == BONE_RESOLUTION_ERROR) {
+                /* The resolver left only the name of a bare variant at the top
+                   of an enclosing arm unresolved (see bone_resolver_arms). */
+                bone_type_error(checker, "BONE-RESOLVE-002", expression->as.name,
+                    "unresolved name: a bare name at the top of a match arm is a variant "
+                    "and binds nothing; write '_' to match any value");
+            } else if (resolution.kind == BONE_RESOLUTION_REFINEMENT_SELF) {
                 type = bone_type_representation(checker->types, resolution.target)
                     ->representation;
             } else if (resolution.kind == BONE_RESOLUTION_LOCAL
