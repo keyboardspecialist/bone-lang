@@ -100,8 +100,7 @@ bone run --wasm compiler --dir=source=. --dir=prelude=src -- --types compiler ex
 bone test compiler
 ```
 
-`tests/compiler_front_end.py` (CTest `compiler_front_end`, label `slow`)
-runs it over every `.bone` file of the corpus, the examples, the prelude and
+`tests/compiler_front_end.py` (CTest `compiler_front_end`) runs it over every `.bone` file of the corpus, the examples, the prelude and
 this package, and over two altered copies of each, and compares the result
 with `bone fmt` and every diagnostic of the C compiler's lexer and parser,
 in order. On 891 files and their 1782 altered copies, every result agrees.
@@ -111,8 +110,8 @@ file that is not UTF-8, of which the corpus has none: `parse` rejects it with
 one error, while the C lexer reports each invalid byte outside a literal
 and the parser goes on.
 
-`tests/compiler_resolver.py` (CTest `compiler_resolver`, label `slow`)
-resolves every file of the same corpus on its own, and every package
+`tests/compiler_resolver.py`, run by `tests/compiler_checks.py` (CTest
+`compiler_checks`), resolves every file of the same corpus on its own, and every package
 directory of `tests/programs`, `examples` and this package, and compares the
 verdict and the diagnostics with `bone check --diagnostic-format=json`: the
 stage that stops (loading, lexing and parsing, or resolution) and, for the
@@ -169,8 +168,8 @@ the syntax tree, a wildcard being none; a variant pattern's constructor is
 found by its name in the enum of its column's type, where the C checker
 keeps the variant it resolved, and an alternative is known by its span.
 
-`tests/compiler_typecheck.py` (CTest `compiler_typecheck`, label `slow`)
-checks every file and package of the corpus, and four altered copies of
+`tests/compiler_typecheck.py`, run by `tests/compiler_checks.py` (CTest
+`compiler_checks`), checks every file and package of the corpus, and four altered copies of
 the trees (the first `use` line removed, the first `Int64` written `Bool`,
 the first `true` written as a text, the last arm of the first `match` whose
 arms each take a line removed), with both checkers. Of the units the C
@@ -191,6 +190,14 @@ the rest of the corpus has none. With a Release build on macOS x86-64,
 loading, resolving and checking the types of this package takes 1.26 s in
 WebAssembly (1.22 s before stage 3), and with its effects 1.38 s;
 `bone check compiler` takes 0.1 s for every phase.
+
+In a Wasm build the CTest fixture `compiler_module` builds this package once
+with `bone build -O` into the build directory, and `compiler_front_end` and
+`compiler_checks` run that module, about 250 units to a run, with the runs,
+`bone check` and `bone inspect` in parallel. One `--types` run serves both
+the resolver's and the type checker's comparison, since it prints the
+resolver's verdict first. Without the Wasm backend they run the package in
+the interpreter and are labeled `slow`.
 
 ## Notes on writing it in Bone
 

@@ -11,10 +11,10 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-# The default, macOS and sanitizer jobs run the fast suite (`ctest -LE slow`).
-# The Wasm job runs every test in the Wasm build, including `run_cli`, which is
-# `slow` there only because each Wasm-enabled `bone` launch loads the Wasm
-# libraries.
+# The default, macOS and sanitizer jobs run the fast suite (`ctest -LE slow`),
+# which without the Wasm backend leaves out the compiler/ comparisons that run
+# in the interpreter (`compiler_front_end`, `compiler_checks`). The Wasm job
+# runs every test in the Wasm build, where nothing is `slow`.
 jobs:
   test:
     runs-on: ubuntu-latest
