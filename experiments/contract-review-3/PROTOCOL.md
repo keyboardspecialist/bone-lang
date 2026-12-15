@@ -259,4 +259,23 @@ The splits matter as much as the totals:
 
 ## Changes after this commit
 
-None yet.
+Recorded before any change was written and before any subject run.
+
+1. **What "far from the diff" means for K1.** A K1 change alters a contract,
+   and in Bone a failure or effect added deep in a call chain must be
+   declared by every caller up to the public functions, so the declarations
+   whose contract changed are touched by the change. For K1, "far" means
+   that the clause contradicting the intent originates at least two calls
+   below the declarations the intent talks about, in a change large enough
+   that it is one clause among many lines. For K2 to K4 the declaration where
+   the damage shows must be one the change does not touch; `establish.py`
+   checks it.
+2. **The materials given to subjects were brought up to date with the
+   language.** The cheat sheet now shows `inout` at the call site, the
+   prelude's `Console` and `Configuration` and typed entry parameters, and
+   the separators; the guide to `delta.txt` describes the report as the tool
+   now prints it (C3). No arm is told to read the guide first, since the Both
+   arm must not be steered toward either half of its directory. Every arm is
+   told to open `answer.json` with its file-reading tool before writing it,
+   which the second experiment's runner required (that protocol, changes
+   after the commit, 6).

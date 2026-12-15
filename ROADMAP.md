@@ -105,7 +105,10 @@ is larger than the text diff it describes.
 3. C1: one declaration together with what it depends on. Done:
    `bone contracts <package> <target>…` and `--calls`.
 4. C5: a third experiment, with changes a careful diff reader gets wrong
-   and an arm that has both the source and the report.
+   and an arm that has both the source and the report. In progress: the
+   protocol, the packages brought up to date and the harness are in
+   [experiments/contract-review-3](experiments/contract-review-3/README.md);
+   the changes are written next, then the 240 runs.
 5. Tool parity: `bone merge` runs the behavior check; `--evidence` and
    `bone diff` run implementation methods.
 6. On demand: `fails<E>` on host operations, very deep values in Wasm,
