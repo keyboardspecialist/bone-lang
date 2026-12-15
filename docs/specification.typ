@@ -1806,7 +1806,6 @@ _held_ means that no input tried broke a contract or stopped the function; when 
 == Planned contract features
 
 - *Contract-driven testing beyond the first version:* boundary values from refinements, shrinking to the smallest failing input, and seeds.
-- *Reports of contracts that say nothing*, such as a postcondition that follows from the result type alone, and of public functions with no postcondition.
 
 None of these has settled syntax.
 
@@ -1822,6 +1821,7 @@ None of these has settled syntax.
   ([`test` declarations, `sol test`], [Implemented]),
   ([Quantifiers `all`, `any`, `count`, `sum` in contracts and code], [Implemented]),
   ([Evidence per function (`sol contracts --evidence`), contract-driven testing on generated inputs], [Implemented]),
+  ([Reports of contracts that say nothing and of public functions with no postcondition (`sol contracts --stats`)], [Implemented]),
 ))
 
 = Modules, packages and identity
@@ -2135,13 +2135,29 @@ A declaration's text is its canonical source including the `///` comments direct
 
 == `sol contracts` <sol-contracts>
 
-`sol contracts <package>` prints the package with every implementation removed: type declarations in full; for every function, capability operation and trait method its documentation, signature, effects (including `fails<E>`), `authority`, `requires`, `ensures` and `fails`; refined types with their predicates. By default it shows public declarations and the private types they mention; `--all` shows everything. It never lists the prelude, which is the same for every program (@prelude). `--stats` reports the size of the view against the source and how many public functions state a postcondition or a `fails` block. `--targets` precedes every declaration with a comment giving its target, identity and fingerprint, so a patch can be written without opening bodies:
+`sol contracts <package>` prints the package with every implementation removed: type declarations in full; for every function, capability operation and trait method its documentation, signature, effects (including `fails<E>`), `authority`, `requires`, `ensures` and `fails`; refined types with their predicates. By default it shows public declarations and the private types they mention; `--all` shows everything. It never lists the prelude, which is the same for every program (@prelude). `--stats` reports the size of the view against the source and how many public functions state a postcondition or a `fails` block, and names the contracts that say nothing (@empty-contracts). `--targets` precedes every declaration with a comment giving its target, identity and fingerprint, so a patch can be written without opening bodies:
 
 ```text
 // function bank.account::withdraw  sem:1:3eabaf7c0d73dc38fa2b0bc8233aa013  base fp:8256822041afb648
 ```
 
 `--evidence` runs each function that states a contract on its test calls and on generated inputs and precedes it with one `// evidence:` line saying whether its contract held (@evidence-status); with `--stats` it also counts the functions whose contract held, broke, stopped on a defect or could not be run, and those no test calls. The rest of the view is unchanged.
+
+=== Contracts that say nothing <empty-contracts>
+
+`--stats` also names, on standard error, the public functions with no postcondition and the conditions that say nothing, among the top-level functions the view shows (so `--all` adds the private ones). The rules are syntactic and decide nothing they cannot be sure of; a condition they miss is not reported:
+
+```text
+contracts: no postcondition: shop.orders::total, shop.orders::settle
+contracts: says nothing: shop.orders::restock requires 1 + 1 == 2: it mentions no parameter
+contracts: says nothing: shop.orders::restock ensures result.value > 0: the type Count states it
+```
+
+- *No postcondition:* a public function with no `ensures` that returns a value or has an `inout` parameter. A `fails` block does not count: it says when the function fails, not what it returns. A function that returns `()` and has no `inout` parameter is not named, since a postcondition could only restate its parameters.
+- *Constant:* a `requires` or `ensures` condition in which no parameter, `result` or `old` appears. It holds on every call, and says nothing, or on none, and the function can never be called or never return.
+- *Restates a refinement:* a condition each of whose `&&` operands is `x.value` compared with something the refinement predicate of x's type already states, where x is `result` or a parameter declared with a refined type of the package. An operand is stated when it is one of the predicate's `&&` operands with `x.value` for `self`, or when it compares `x.value` with an `Int64` literal (`<`, `<=`, `>`, `>=`, `==`, `!=`) and the literal bounds of the predicate imply it: with `type Count = refined Int64 where self > 0 && self <= 1000`, `result.value >= 0`, `result.value != 0` and `result.value < 5000` all say nothing, `result.value > 1` does.
+
+Nothing is run to find these; whether a contract that held on every input says more than its types is not decided. Methods, capability operations and `fails` guards are not examined.
 
 Showing one declaration together with what it depends on is planned. Doc comments in the contract view are the package's documentation; there is no separate documentation generator.
 

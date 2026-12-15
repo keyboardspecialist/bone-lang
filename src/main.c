@@ -1425,6 +1425,7 @@ static int sol_contracts_path(const char *path, bool json, bool all, bool stats,
             view.public_functions == 1 ? "" : "s",
             view.public_functions_with_requires, view.public_functions_with_ensures,
             view.public_functions_with_fails);
+        fputs(view.findings, stderr);
         if (evidence) {
             fprintf(stderr,
                 "contracts: %zu function%s with a contract: %zu held (%zu without ensures), "

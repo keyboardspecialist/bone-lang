@@ -42,8 +42,37 @@ file(READ "${FIXTURE_DIR}/expected/package.txt" expected_package)
 string(LENGTH "${expected_package}" view_bytes)
 if(NOT stats_result EQUAL 0 OR NOT stats_output STREQUAL expected_package
     OR NOT stats_error MATCHES "^contracts: source [0-9]+ bytes, view ${view_bytes} bytes \\([0-9]+\\.[0-9]%\\)\n"
-    OR NOT stats_error MATCHES "\ncontracts: 5 public functions, 2 with requires, 2 with ensures, 0 with fails\n$")
+    OR NOT stats_error MATCHES "\ncontracts: 5 public functions, 2 with requires, 2 with ensures, 0 with fails\n"
+    OR NOT stats_error MATCHES "\ncontracts: no postcondition: contracts.main::launch, contracts.orders::total, contracts.orders::settle\n$")
     message(FATAL_ERROR "stats mismatch: ${stats_result}\n${stats_output}${stats_error}")
+endif()
+
+# --stats names the public functions with no postcondition and each condition
+# that says nothing; a meaningful contract is not named, and a function that
+# returns () and changes no argument needs no postcondition.
+set(vacuity "${FIXTURE_DIR}/vacuity")
+run_sol(vacuity contracts --stats "${vacuity}")
+run_sol(vacuity_plain contracts "${vacuity}")
+string(REGEX REPLACE "^contracts: source [^\n]*\n" "" vacuity_report "${vacuity_error}")
+set(vacuity_expected [=[
+contracts: 9 public functions, 5 with requires, 5 with ensures, 1 with fails
+contracts: no postcondition: vacuity.main::unchecked, vacuity.main::checked, vacuity.main::bump
+contracts: says nothing: vacuity.main::constant requires 1 + 1 == 2: it mentions no parameter
+contracts: says nothing: vacuity.main::constant ensures true: it mentions neither result nor a parameter
+contracts: says nothing: vacuity.main::restated requires count.value > 0 && count.value <= 1000: the type Count states it
+contracts: says nothing: vacuity.main::restated ensures result.value > 0: the type Count states it
+contracts: says nothing: vacuity.main::bounds requires count.value >= -5: the type Count states it
+contracts: says nothing: vacuity.main::bounds ensures result.value != 0 && result.value < 5000: the type Count states it
+]=])
+string(REGEX REPLACE "^\n" "" vacuity_expected "${vacuity_expected}")
+if(NOT vacuity_result EQUAL 0 OR NOT vacuity_output STREQUAL vacuity_plain_output
+    OR NOT vacuity_report STREQUAL vacuity_expected)
+    message(FATAL_ERROR "vacuity report mismatch: ${vacuity_result}\n${vacuity_error}")
+endif()
+# --all reports on the private functions it shows too.
+run_sol(vacuity_all contracts --stats --all "${vacuity}")
+if(NOT vacuity_all_error MATCHES "\ncontracts: says nothing: vacuity.main::hidden ensures true: it mentions neither result nor a parameter\n$")
+    message(FATAL_ERROR "vacuity --all mismatch: ${vacuity_all_error}")
 endif()
 
 # --evidence puts one line above each function that states a contract, saying
