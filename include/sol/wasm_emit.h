@@ -60,13 +60,6 @@ typedef struct {
      */
     const SolIrCallableId *entries;
     size_t entry_count;
-    /*
-     * Refined definitions (not generic) whose predicate the module exports a
-     * check of, as "check:<definition id>": (value) -> value, given the
-     * representation; it fails as constructing the refined value would.
-     */
-    const SolIrDefinitionId *checks;
-    size_t check_count;
     /* Initial call-depth limit; same meaning as SolInterpreterLimits.call_depth. */
     size_t call_depth_limit;
     /* Linear-memory ceiling in 64 KiB pages; 0 selects the default. */

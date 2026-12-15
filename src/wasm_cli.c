@@ -290,35 +290,22 @@ static uint8_t *build_module(const SolValidatedIr *validated, bool json,
         *reason = "the host supplies only the capabilities Console and Configuration";
         return NULL;
     }
-    /* The module checks the predicate of each refined type an argument can hold. */
-    SolIrDefinitionId *checks = calloc(description.type_count + 1, sizeof(*checks));
-    size_t check_count = 0;
-    for (size_t index = 0; checks != NULL && index < description.type_count; ++index) {
-        if (description.types[index].checker != NULL) {
-            checks[check_count++] = description.types[index].definition;
-        }
-    }
     SolIrCallableId entries[1] = {entry.callable};
     SolWasmEmitRequest request = {
         .ir = ir,
         .entries = entries,
         .entry_count = 1,
-        .checks = checks,
-        .check_count = check_count,
         .call_depth_limit = call_depth_limit,
         .optimize = optimize,
     };
     SolWasmModule module = {0};
     uint8_t *bytes = NULL;
-    if (checks == NULL) {
-        *reason = "out of memory";
-    } else if (emit(validated, json, &request, &module)) {
+    if (emit(validated, json, &request, &module)) {
         description.frame_bytes = module.frame_bytes;
         bytes = module_with_description(&module, &description, length);
         if (bytes == NULL) *reason = "out of memory";
     }
     module_free(&module);
-    free(checks);
     sol_program_description_free(&description);
     return bytes;
 }
@@ -797,54 +784,6 @@ static bool translate(const SolProgramDescription *description, SolWasmHostOutco
     return returned;
 }
 
-/* A refined value is checked by calling the module's check of its type. */
-typedef struct {
-    const SolWasmCliProgram *program;
-    SolWasmHostInstance *instance;
-    const SolWasmHostRequest *request;
-    size_t type;
-    const SolInterpreterValue *value;
-} Check;
-
-static bool place_checked_value(void *context, SolWasmHostCall *call, int64_t *arguments) {
-    const Check *check = context;
-    const SolProgramDescription *description = &check->program->description;
-    return value_to_guest(description,
-        description->members[description->types[check->type].first].type, check->value,
-        call, &arguments[0]);
-}
-
-static SolRefinementOutcome module_check(void *context,
-    const SolProgramDescription *description, size_t type,
-    const SolInterpreterValue *value, char *message, size_t capacity) {
-    Check *check = context;
-    check->type = type;
-    check->value = value;
-    SolWasmHostRequest request = *check->request;
-    request.entry = description->types[type].checker;
-    request.argument_count = 1;
-    request.prepare = place_checked_value;
-    request.prepare_context = check;
-    SolWasmHostOutcome outcome;
-    (void)sol_wasm_host_call(check->instance, &request, &outcome);
-    SolRefinementOutcome checked = outcome.status == SOL_WASM_HOST_RETURNED
-        ? SOL_REFINEMENT_HOLDS
-        : outcome.status == SOL_WASM_HOST_FAILED
-            && outcome.failure_code == (int32_t)SOL_INTERPRETER_REFINEMENT_VIOLATION
-            ? SOL_REFINEMENT_VIOLATED : SOL_REFINEMENT_FAILED;
-    if (checked == SOL_REFINEMENT_FAILED) {
-        SolInterpreterResult result;
-        sol_interpreter_result_init(&result);
-        (void)translate(description, &outcome, SOL_IR_TYPE_UNIT,
-            description->entry_offset, &result);
-        (void)snprintf(message, capacity, "%s", result.diagnostic.message);
-        sol_interpreter_result_free(&result);
-    } else {
-        sol_wasm_host_outcome_free(&outcome);
-    }
-    return checked;
-}
-
 SolArgumentsOutcome sol_wasm_cli_run_entrypoint(const SolWasmCliProgram *program,
     const SolWasmCliHost *host, const char *const *arguments, size_t argument_count,
     const SolInterpreterLimits *limits, SolInterpreterResult *result, bool *returned,
@@ -888,9 +827,8 @@ SolArgumentsOutcome sol_wasm_cli_run_entrypoint(const SolWasmCliProgram *program
         (void)translate(description, &ran, SOL_IR_TYPE_UNIT, description->entry_offset,
             result);
     } else if (outcome == SOL_ARGUMENTS_BOUND) {
-        Check check = {.program = program, .instance = instance, .request = &request};
         outcome = sol_program_read_arguments(description, arguments, argument_count,
-            module_check, &check, values, error, capacity);
+            values, error, capacity);
         if (outcome == SOL_ARGUMENTS_BOUND) {
             (void)sol_wasm_host_call(instance, &request, &ran);
             *returned = translate(description, &ran,

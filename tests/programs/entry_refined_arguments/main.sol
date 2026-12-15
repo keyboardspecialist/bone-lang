@@ -1,8 +1,11 @@
 module programs.entry_refined_arguments
 
-// A refined argument is checked as it is read, wherever it is nested, and
-// before the program starts: a value the predicate rejects, or a predicate
-// that fails on the value, is an argument error.
+// The program checks the refined values among its arguments before its body
+// runs: in parameter order, depth first in the order a value holds them
+// (fields in declaration order, items in order), each one's representation
+// before the value itself. A value the predicate rejects is a refinement
+// violation that names the argument; a predicate that fails on the value is
+// that failure.
 type Share = refined Int64 where 100 / self >= 1
 
 record Split {
@@ -10,8 +13,21 @@ record Split {
     second: Share,
 }
 
+type Ordered = refined Split where self.first.value <= self.second.value
+
+record Wrap<T> {
+    item: T,
+}
+
+enum Plan {
+    nothing,
+    even(split: Ordered),
+    named(shares: Map<Text, Share>),
+    paired(pair: (Share, Wrap<Share>)),
+}
+
 @entry
-public function launch(console: capability Console, split: Split, rest: List<Share>) -> ()
+public function launch(console: capability Console, split: Split, plan: Plan, rest: List<Share>) -> ()
 effects { console.write<console> } {
     var total = split.first.value + split.second.value
     for share in rest { total += share.value }
