@@ -78,7 +78,7 @@ tooling, not the back end.
 | # | Contract track | Status |
 | --- | --- | --- |
 | C1 | Compact contract view: `sol contracts` | done |
-| C2 | Trustworthy contracts | in progress: loop clauses and recursion measures checked, evidence view done |
+| C2 | Trustworthy contracts | in progress: loop clauses and recursion measures checked, evidence view done, empty contracts reported |
 | C3 | Contract delta between two versions | done |
 | C4 | Stronger contracts over data | done (with step 7) |
 | C5 | Measure the thesis | two experiments run, both inconclusive; review saved no context |
@@ -446,8 +446,8 @@ describes). A summary reports the size of the view against the source and how
 many public functions state a postcondition.
 
 Status: `sol contracts [--all] [--stats]` exists (public declarations plus the
-private types they mention, or everything; size and postcondition summary on
-stderr). Not yet done: selecting one declaration and its dependencies.
+private types they mention, or everything; size and postcondition summary,
+and contracts that say nothing, on stderr). Not yet done: selecting one declaration and its dependencies.
 
 ### C2. Trustworthy contracts
 
@@ -463,8 +463,10 @@ stderr). Not yet done: selecting one declaration and its dependencies.
   defect, with an input that shows it. The specification (Evidence status)
   defines what "checked" means for each kind of clause. Still to do:
   boundary values from refinements, shrinking and seeds (CON-16).
-- Report contracts that say nothing (for example a postcondition that follows
-  from the result type alone) and public functions with no postcondition.
+- Done: `sol contracts --stats` names public functions with no postcondition
+  and conditions that say nothing: constant ones, and ones that restate the
+  refinement of a result or parameter type (specification, Contracts that
+  say nothing). The rules are syntactic; nothing is run to find these.
 
 ### C3. Contract delta
 

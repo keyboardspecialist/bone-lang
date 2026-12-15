@@ -1,5 +1,7 @@
 #include "sol/contract_view.h"
 
+#include "sol/contract_vacuity.h"
+
 #include "sol/declaration_index.h"
 #include "sol/parser.h"
 #include "sol/token.h"
@@ -283,6 +285,8 @@ static bool sol_view_assemble(const SolViewState *state, bool targets,
     SolContractViewNote note, void *context, SolContractView *view) {
     SolText out = {0};
     SolText raw = {0};
+    SolText lacking = {0};
+    SolText vacuous = {0};
     size_t next = 0;
     const SolDeclarationIndex *index = state->index;
     for (size_t file_index = 0; file_index < index->file_count; ++file_index) {
@@ -292,6 +296,12 @@ static bool sol_view_assemble(const SolViewState *state, bool targets,
             && index->declarations[next].file == file_index; ++next) {
             sol_view_count_function(view, &file->tree, sol_view_item(state, next));
             if (!state->marks[next].shown) continue;
+            if (sol_contract_lacks_postcondition(index, &index->declarations[next])) {
+                sol_text_append_string(&lacking, lacking.length == 0
+                    ? "contracts: no postcondition: " : ", ");
+                sol_declaration_append_path(&lacking, &index->declarations[next]);
+            }
+            sol_contract_vacuity_append(&vacuous, index, &index->declarations[next]);
             if (!module_written) {
                 if (out.length != 0) sol_text_append(&out, "\n", 1);
                 sol_text_append_string(&out, "module ");
@@ -314,12 +324,18 @@ static bool sol_view_assemble(const SolViewState *state, bool targets,
             sol_view_append_normalized(&out, &raw);
         }
     }
-    bool complete = !raw.failed && sol_text_finish(&out);
+    if (lacking.length != 0) sol_text_append(&lacking, "\n", 1);
+    sol_text_append(&lacking, vacuous.text, vacuous.length);
+    bool complete = !raw.failed && !vacuous.failed && sol_text_finish(&lacking)
+        && sol_text_finish(&out);
     sol_text_free(&raw);
+    sol_text_free(&vacuous);
     if (!complete) {
+        sol_text_free(&lacking);
         sol_text_free(&out);
         return false;
     }
+    view->findings = lacking.text;
     view->text = out.text;
     view->length = out.length;
     view->capacity = out.capacity;
@@ -332,6 +348,7 @@ void sol_contract_view_init(SolContractView *view) {
 
 void sol_contract_view_free(SolContractView *view) {
     free(view->text);
+    free(view->findings);
     sol_contract_view_init(view);
 }
 

@@ -26,6 +26,12 @@ struct SolContractView {
     size_t public_functions_with_requires;
     size_t public_functions_with_ensures;
     size_t public_functions_with_fails;
+    /*
+     * Owned, NUL-terminated `--stats` lines naming the public functions with
+     * no postcondition and the conditions that say nothing, among the
+     * functions shown (sol/contract_vacuity.h); empty when there are none.
+     */
+    char *findings;
 };
 
 typedef struct SolContractView SolContractView;

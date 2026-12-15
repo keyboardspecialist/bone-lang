@@ -94,6 +94,7 @@ set(SOL_COMPILER_SOURCES
     src/contract.c
     src/contract_diff.c
     src/contract_evidence.c
+    src/contract_vacuity.c
     src/contract_view.c
     src/declaration_index.c
     src/diagnostic.c
