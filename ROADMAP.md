@@ -139,7 +139,14 @@ is larger than the text diff it describes.
    `p | q` and `Int64` range patterns (decided 2026-12-14).
 9. On demand: `fails<E>` on host operations, very deep values in Wasm,
    entry arguments nested past 64 levels, generic refined entry arguments.
-10. After v0.1, by design and with the owner: callbacks and lambdas that use
+10. After v0.1, a later language version (owner, 2026-12-15): capabilities
+   as authority within the program, not only from the host. Program-defined
+   capabilities that only their module can create, that carry data (refined
+   authority, such as a refund limit for one account), are attenuated as
+   they are passed down, and are flagged by `bone diff` when they spread.
+   Takes in callbacks that use capabilities (next item). The owner considers
+   it a major direction; it is designed after self-hosting.
+11. After v0.1, by design and with the owner: callbacks and lambdas that use
     capabilities.
 
 ### Self-hosting and real tools (owner's decision, 2026-12-14)
@@ -169,7 +176,11 @@ Bone's own compiler.
      the outermost operation only, so `try f(try g(x))` needs two).
 2. Real tools written in Bone, each a test of robustness and speed in both
    back ends, with timings recorded: a Bone lexer, a JSON reader and
-   formatter, and the like.
+   formatter, and the like. On the docket (owner, 2026-12-15): the classic
+   command-line tools other new languages are proving themselves with,
+   such as `grep`, `awk`, `wc`, `sed`, `sort`, `uniq`, `cut`, `head`/`tail`,
+   each compared with the system tool on the same inputs and timed.
+   Self-hosting comes first; these fill in around it.
 3. The front end in Bone: lexer, parser and checks, compared with the C
    compiler on every program of the corpus (tokens, trees, diagnostics).
    Started: `compiler/` holds the lexer and the parser. On every file of the
