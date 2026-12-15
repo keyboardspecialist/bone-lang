@@ -15,17 +15,42 @@
 
 /* Concrete types */
 
+static uint64_t type_hash(BoneIrTypeKind kind, BoneIrDefinitionId definition,
+    const BoneWasmTypeId *arguments, size_t count) {
+    uint64_t hash = bone_wasm_hash_bytes(BONE_WASM_HASH_SEED, &kind, sizeof(kind));
+    hash = bone_wasm_hash_bytes(hash, &definition, sizeof(definition));
+    return count == 0 ? hash : bone_wasm_hash_bytes(hash, arguments, count * sizeof(*arguments));
+}
+
+static uint64_t stored_type_hash(const BoneWasmEmitter *emitter, size_t id) {
+    const BoneWasmType *type = &emitter->types[id];
+    return type_hash(type->kind, type->definition, type->arguments, type->argument_count);
+}
+
+typedef struct {
+    BoneIrTypeKind kind;
+    BoneIrDefinitionId definition;
+    const BoneWasmTypeId *arguments;
+    size_t count;
+} TypeKey;
+
+static bool type_matches(const BoneWasmEmitter *emitter, size_t id, const void *key) {
+    const TypeKey *wanted = key;
+    const BoneWasmType *type = &emitter->types[id];
+    return type->kind == wanted->kind && type->definition == wanted->definition
+        && type->argument_count == wanted->count
+        && (wanted->count == 0 || memcmp(type->arguments, wanted->arguments,
+            wanted->count * sizeof(*wanted->arguments)) == 0);
+}
+
 static BoneWasmTypeId intern(BoneWasmEmitter *emitter, BoneIrTypeKind kind,
     BoneIrDefinitionId definition, const BoneWasmTypeId *arguments, size_t count) {
-    for (size_t index = 0; index < emitter->type_count; ++index) {
-        const BoneWasmType *type = &emitter->types[index];
-        if (type->kind == kind && type->definition == definition
-            && type->argument_count == count
-            && (count == 0
-                || memcmp(type->arguments, arguments, count * sizeof(*arguments)) == 0)) {
-            return index;
-        }
-    }
+    if (!bone_wasm_index_table_reserve(emitter, &emitter->type_slots,
+            &emitter->type_slot_count, emitter->type_count, stored_type_hash)) return 0;
+    TypeKey key = {kind, definition, arguments, count};
+    size_t *found = bone_wasm_index_table_find(emitter->type_slots, emitter->type_slot_count,
+        type_hash(kind, definition, arguments, count), type_matches, emitter, &key);
+    if (*found != SIZE_MAX) return *found;
     if (emitter->type_count == emitter->type_capacity) {
         size_t capacity = emitter->type_capacity == 0 ? 16 : emitter->type_capacity * 2;
         BoneWasmType *types = capacity > SIZE_MAX / sizeof(*types) ? NULL
@@ -46,6 +71,7 @@ static BoneWasmTypeId intern(BoneWasmEmitter *emitter, BoneIrTypeKind kind,
     emitter->types[emitter->type_count] = (BoneWasmType){
         .kind = kind, .definition = definition, .arguments = copy, .argument_count = count,
     };
+    *found = emitter->type_count;
     return emitter->type_count++;
 }
 
@@ -168,8 +194,11 @@ void bone_wasm_types_free(BoneWasmEmitter *emitter) {
         free(emitter->types[index].arguments);
     }
     free(emitter->types);
+    free(emitter->type_slots);
     emitter->types = NULL;
     emitter->type_count = 0;
+    emitter->type_slots = NULL;
+    emitter->type_slot_count = 0;
 }
 
 /* Equality */

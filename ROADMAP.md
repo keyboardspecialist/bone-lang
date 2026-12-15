@@ -96,9 +96,11 @@ is larger than the text diff it describes.
    0.96 of the diff over the 38 recorded changes, 0.77 over the second
    experiment's twenty; see C3).
 2. Performance that larger packages hit: the interpreter copies a value on
-   every variable read (loop-built chains are quadratic); compile time grows
-   quadratically with the number of functions; a full `bone diff` of a
-   3,500-line package takes about a minute.
+   every variable read (loop-built chains are quadratic); a full `bone diff`
+   of a 3,500-line package takes about a minute. Compile time is now about
+   linear in the number of functions (done, see step 8), except that
+   `bone contracts` still chooses the declarations it shows by comparing each
+   name it reads with every type declaration.
 3. C1: one declaration together with what it depends on. Done:
    `bone contracts <package> <target>…` and `--calls`.
 4. C5: a third experiment, with changes a careful diff reader gets wrong
@@ -415,8 +417,14 @@ Failure, known gaps ([docs/failure.md](docs/failure.md)):
 
 Known smaller issues, to fix alongside:
 
-- Compile time grows quadratically with the number of functions (9,000
-  functions take about 16 s in a debug build).
+- Compile time grew quadratically with the number of functions (9,000
+  functions took about 16 s in a debug build). Done: name lookup, local and
+  type interning, Wasm unit and text interning and per-function state no
+  longer scan or clear whole-program tables. `bone check` of 9,000 functions
+  takes 0.35 s in a debug build; `bone check` and `bone build` of 27,000
+  functions in 270 modules take 0.5 s and 0.9 s in a release build (35 s and
+  38 s before; packages whose functions read record fields stopped at the
+  compiler's arena limit from about 3,000 functions).
 
 ### 9. Packaging
 

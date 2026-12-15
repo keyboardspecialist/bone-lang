@@ -180,6 +180,12 @@ typedef struct {
     BoneWasmStaticText *texts;
     size_t text_count;
     size_t text_capacity;
+    /* Open-addressed tables of indices into instances and texts, for finding
+       one that exists; see bone_wasm_index_table_find. */
+    size_t *instance_slots;
+    size_t instance_slot_count;
+    size_t *text_slots;
+    size_t text_slot_count;
     /* Address of the shared payload-free object `[tag]` per tag, or 0. */
     size_t *tag_objects;
     size_t tag_object_count;
@@ -187,6 +193,8 @@ typedef struct {
     BoneWasmType *types;
     size_t type_count;
     size_t type_capacity;
+    size_t *type_slots;
+    size_t type_slot_count;
 
     /* Function table: names of the functions callable through a value. */
     char (*table)[48];
@@ -215,6 +223,9 @@ typedef struct {
     bool owner_used;
     /* Some emitted code appends to a text in place. */
     bool spare_used;
+    /* The local, token, spare and snapshot slots of the function being
+       emitted, all BONE_WASM_NO_LOCAL between functions; see BoneWasmFunction. */
+    BinaryenIndex *slots;
 } BoneWasmEmitter;
 
 /* A growable list of expressions, used to build blocks. */
@@ -254,6 +265,12 @@ typedef struct {
     BinaryenIndex *spare_slots;
     /* Wasm local of each `old(...)` snapshot; indexed by BoneIrSnapshotId. */
     BinaryenIndex *snapshot_slots;
+    /* The slot arrays above belong to the emitter and serve every function:
+       these are the entries this function set, which are cleared when it is
+       done. See bone_wasm_slot_set. */
+    BinaryenIndex **set_slots;
+    size_t set_slot_count;
+    size_t set_slot_capacity;
     /* Local holding what `result` names inside the ensures clause being lowered. */
     BinaryenIndex contract_result;
     /* Local holding `self` inside the refinement predicate being lowered. */
@@ -292,6 +309,26 @@ typedef struct {
     size_t max_expression_depth;
     size_t max_call_operands;
 } BoneWasmFunction;
+
+/* FNV-1a over bytes, continuing from hash; start from BONE_WASM_HASH_SEED. */
+#define BONE_WASM_HASH_SEED UINT64_C(14695981039346656037)
+uint64_t bone_wasm_hash_bytes(uint64_t hash, const void *bytes, size_t length);
+/*
+ * An open-addressed table of indices into an array of count entries, at most
+ * half full, SIZE_MAX marking an empty slot. Reserve makes room for one more
+ * entry, rehashing the entries with stored_hash when the table grows; find
+ * returns the slot holding an entry that matches key, or the empty slot where
+ * such an entry would go.
+ */
+bool bone_wasm_index_table_reserve(BoneWasmEmitter *emitter, size_t **slots,
+    size_t *slot_count, size_t count,
+    uint64_t (*stored_hash)(const BoneWasmEmitter *, size_t));
+size_t *bone_wasm_index_table_find(size_t *slots, size_t slot_count, uint64_t hash,
+    bool (*matches)(const BoneWasmEmitter *, size_t, const void *),
+    const BoneWasmEmitter *emitter, const void *key);
+
+/* Sets an entry of one of a function's slot arrays. */
+void bone_wasm_slot_set(BoneWasmFunction *function, BinaryenIndex *slot, BinaryenIndex value);
 
 /*
  * A list is `[owner][length][capacity][elements...]` and a map is

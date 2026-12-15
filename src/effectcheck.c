@@ -37,7 +37,10 @@ typedef struct {
     const BoneTypeTable *types;
     BoneEffectTable *effects;
     BoneDiagnostics *diagnostics;
-    unsigned char *visited;
+    /* Per expression, the walk that last visited it; a walk starts with
+       ++walk. */
+    size_t *visited;
+    size_t walk;
     unsigned char *reported_substitutions;
     BoneEffectEdge *edges;
     size_t *first_outgoing;
@@ -1097,7 +1100,7 @@ static void bone_effect_arguments(BoneEffectChecker *checker, BoneArgumentId arg
 }
 
 static void bone_effect_expression(BoneEffectChecker *checker, BoneExprId expression_id) {
-    if (checker->visited[expression_id]) return;
+    if (checker->visited[expression_id] == checker->walk) return;
     if (checker->depth >= 256) {
         if (!checker->depth_reported) {
             bone_effect_error(
@@ -1110,7 +1113,7 @@ static void bone_effect_expression(BoneEffectChecker *checker, BoneExprId expres
         }
         return;
     }
-    checker->visited[expression_id] = 1;
+    checker->visited[expression_id] = checker->walk;
     ++checker->depth;
     const BoneExpr *expression = &checker->syntax->expressions[expression_id];
     switch (expression->kind) {
@@ -1248,11 +1251,7 @@ static void bone_effect_walk_function(
 ) {
     const BoneSyntaxItem *item = &checker->syntax->items[function];
     if (item->body == BONE_AST_NONE) return;
-    memset(
-        checker->visited,
-        0,
-        checker->syntax->expression_count * sizeof(*checker->visited)
-    );
+    ++checker->walk;
     checker->current_function = function;
     checker->current_member = BONE_AST_NONE;
     checker->current_trait_method = BONE_AST_NONE;
@@ -1267,11 +1266,7 @@ static void bone_effect_walk_member(
 ) {
     const BoneCapabilityMember *member = &checker->syntax->capability_members[member_id];
     if (member->body == BONE_AST_NONE) return;
-    memset(
-        checker->visited,
-        0,
-        checker->syntax->expression_count * sizeof(*checker->visited)
-    );
+    ++checker->walk;
     checker->current_function = member->owner_item;
     checker->current_member = member_id;
     checker->current_trait_method = BONE_AST_NONE;
@@ -1286,8 +1281,7 @@ static void bone_effect_walk_trait_method(
 ) {
     const BoneTraitMethod *method = &checker->syntax->trait_methods[method_id];
     if (method->body == BONE_AST_NONE) return;
-    memset(checker->visited, 0,
-        checker->syntax->expression_count * sizeof(*checker->visited));
+    ++checker->walk;
     checker->current_function = method->owner_item;
     checker->current_member = BONE_AST_NONE;
     checker->current_trait_method = method_id;
@@ -1673,6 +1667,7 @@ bool bone_effect_check(
         .diagnostics = diagnostics,
         .current_member = BONE_AST_NONE,
         .current_trait_method = BONE_AST_NONE,
+        .walk = 1,
     };
     if (!bone_effect_allocate_table(&checker)) return false;
     checker.visited = calloc(syntax->expression_count, sizeof(*checker.visited));
