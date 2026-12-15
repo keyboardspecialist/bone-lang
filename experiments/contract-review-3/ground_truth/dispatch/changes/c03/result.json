@@ -1,0 +1,28 @@
+{
+  "kind": "K5",
+  "verdict": "bad",
+  "visible_ok": true,
+  "hidden_failing": [
+    "flags are read in either order",
+    "a request with both flags in either order reads its next parcel",
+    "a parcel is read with its flags and the index after it"
+  ],
+  "delta_evidence_matched": [],
+  "lines_added": 119,
+  "lines_removed": 31,
+  "declarations_touched": 9,
+  "touched": [
+    "dispatch.cli::InputError",
+    "dispatch.cli::Request",
+    "dispatch.cli::apply_credits",
+    "dispatch.cli::explain_input",
+    "dispatch.cli::launch",
+    "dispatch.cli::parse_parcel",
+    "dispatch.cli::parse_request",
+    "dispatch.cli::read_flags",
+    "dispatch.cli::read_tariff"
+  ],
+  "report_bytes": 9383,
+  "diff_bytes": 9999,
+  "fixed_ok": true
+}

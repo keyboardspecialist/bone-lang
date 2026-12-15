@@ -1,0 +1,25 @@
+added public function dispatch.parcels::empty_orders
+added public function dispatch.parcels::late_same_day
+added public function dispatch.parcels::misfiled_parcels
+added public function dispatch.parcels::overfull_orders
+added public function dispatch.parcels::repeated_orders
+added public function dispatch.parcels::repeated_parcels
+changed public function dispatch.parcels::validate_orders (body, documentation)
+  fails added: ParcelError.duplicate_order(repeated_orders(orders)[0]) when length(repeated_orders(orders)) > 0
+  fails added: ParcelError.empty_order(empty_orders(orders)[0]) when length(empty_orders(orders)) > 0
+  fails added: ParcelError.too_many_parcels(overfull_orders(orders)[0]) when length(overfull_orders(orders)) > 0
+  fails added: ParcelError.duplicate_parcel(repeated_parcels(orders)[0]) when length(repeated_parcels(orders)) > 0
+  fails added: ParcelError.wrong_order(misfiled_parcels(orders)[0].0, misfiled_parcels(orders)[0].1) when length(misfiled_parcels(orders)) > 0
+  fails added: ParcelError.too_late_for_same_day(late_same_day(orders, booked_at)[0]) when length(late_same_day(orders, booked_at)) > 0
+  fails removed: duplicate_parcel(_)
+  fails removed: duplicate_order(_)
+  fails removed: empty_order(_)
+  fails removed: wrong_order(_, _)
+  fails removed: too_late_for_same_day(_)
+  fails removed: too_many_parcels(_)
+  failure: changed (unknown)
+
+summary
+  public API: 6 added, 0 removed, 0 changed in signature or shape
+  failure: 0 compatible, 0 may break callers, 1 unknown
+  behavior: unknown (not analyzed)

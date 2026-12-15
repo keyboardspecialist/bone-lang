@@ -1,0 +1,246 @@
+diff -ruN before/loading.bone after/loading.bone
+--- before/loading.bone
++++ after/loading.bone
+@@ -4,7 +4,7 @@
+ use dispatch.fleet.can_carry
+ use dispatch.fleet.largest_first
+ use dispatch.parcels.Parcel
+-use dispatch.parcels.chargeable_grams
++use dispatch.parcels.volumetric_grams
+ use dispatch.time.larger
+ use dispatch.time.round_div
+ 
+@@ -120,25 +120,26 @@
+     return removed
+ }
+ 
+-/// Whether first should be placed before second: heavier by chargeable
++/// Whether first should be placed before second: heavier by volumetric
+ /// weight first, then the smaller id.
+ function place_before(first: Parcel, second: Parcel) -> Bool
+ effects { pure }
+ {
+-    let a = chargeable_grams(first)
+-    let b = chargeable_grams(second)
++    let a = volumetric_grams(first)
++    let b = volumetric_grams(second)
+     if a != b {
+         return a > b
+     }
+     return first.id < second.id
+ }
+ 
+-/// parcels, heaviest by chargeable weight first.
++/// parcels, heaviest by volumetric weight first, so that the parcels that
++/// take the most room are placed while there is most room left.
+ public function heaviest_first(parcels: List<Parcel>) -> List<Parcel>
+ effects { pure }
+ ensures {
+     length(result) == length(parcels)
+-    all i in 1 .. length(result) { chargeable_grams(result[i - 1]) >= chargeable_grams(result[i]) }
++    all i in 1 .. length(result) { volumetric_grams(result[i - 1]) >= volumetric_grams(result[i]) }
+ }
+ {
+     var sorted: List<Parcel> = []
+@@ -168,10 +169,11 @@
+ }
+ 
+ /// Assigns parcels to the fleet by first-fit decreasing: the parcels,
+-/// heaviest by chargeable weight first, each go to the first vehicle, in
+-/// the order largest_first fills them, that can still take it. A parcel no
+-/// vehicle can take is left unassigned. There is one load per vehicle,
+-/// empty ones included.
++/// heaviest by volumetric weight first (the room a parcel takes, not the
++/// weight it is charged by), each go to the first vehicle, in the order
++/// largest_first fills them, that can still take it. A parcel no vehicle
++/// can take is left unassigned. There is one load per vehicle, empty ones
++/// included.
+ public function first_fit_decreasing(parcels: List<Parcel>, fleet: List<Vehicle>) -> Assignment
+ effects { pure }
+ ensures {
+diff -ruN before/parcels.bone after/parcels.bone
+--- before/parcels.bone
++++ after/parcels.bone
+@@ -2,6 +2,7 @@
+ 
+ use dispatch.geo.Point
+ use dispatch.time.Window
++use dispatch.time.ceil_div
+ use dispatch.time.larger
+ 
+ /// A parcel's weight in grams: at least 1 gram and at most 40 kilograms.
+@@ -58,10 +59,23 @@
+     return 200
+ }
+ 
+-/// The weight a parcel is charged and sorted by: its weight, or its volume
+-/// at 200 grams a liter when that is more.
+-public function chargeable_grams(parcel: Parcel) -> Int64
++/// Whether parcel is bulky: it takes up 30 liters or more. A bulky parcel
++/// is charged for the room it takes in the vehicle and needs two hands at
++/// the door; a smaller one is charged by its weight alone, however light it
++/// is for its size.
++public function is_bulky(parcel: Parcel) -> Bool
+ effects { pure }
++ensures { result == (parcel.volume.value >= 30) }
++{
++    return parcel.volume.value >= 30
++}
++
++/// The room a parcel takes, as a weight: its weight, or its volume at 200
++/// grams a liter when that is more. Parcels are sorted for loading by it,
++/// since what fills a vehicle is the room parcels take and not what they
++/// are charged; a light parcel of 20 liters takes the room of 4 kilograms.
++public function volumetric_grams(parcel: Parcel) -> Int64
++effects { pure }
+ ensures {
+     result >= parcel.weight.value
+     result >= parcel.volume.value * grams_per_liter()
+@@ -69,6 +83,23 @@
+ }
+ {
+     return larger(parcel.weight.value, parcel.volume.value * grams_per_liter())
++}
++
++/// The weight a parcel is charged by: for a bulky parcel its volumetric
++/// weight rounded up to the next half kilogram, as carriers do; for any
++/// other parcel its weight.
++public function chargeable_grams(parcel: Parcel) -> Int64
++effects { pure }
++ensures {
++    result >= parcel.weight.value
++    is_bulky(parcel) || result == parcel.weight.value
++    !is_bulky(parcel) || (result % 500 == 0 && result >= volumetric_grams(parcel) && result - volumetric_grams(parcel) < 500)
++}
++{
++    if !is_bulky(parcel) {
++        return parcel.weight.value
++    }
++    return ceil_div(volumetric_grams(parcel), 500) * 500
+ }
+ 
+ /// The rank of a priority, most urgent highest.
+diff -ruN before/pricing.bone after/pricing.bone
+--- before/pricing.bone
++++ after/pricing.bone
+@@ -7,6 +7,7 @@
+ use dispatch.parcels.Parcel
+ use dispatch.parcels.Priority
+ use dispatch.parcels.chargeable_grams
++use dispatch.parcels.is_bulky
+ use dispatch.parcels.max_parcels_per_order
+ use dispatch.time.ceil_div
+ use dispatch.time.larger
+@@ -31,10 +32,16 @@
+ /// cents.
+ public type Tariff = refined RawTariff where self.central > 0 && self.central <= self.inner && self.inner <= self.outer && self.outer <= self.remote && self.remote <= 100000 && self.fuel_percent >= 0 && self.fuel_percent <= 50 && self.minimum >= 0 && self.minimum <= 100000 && self.minimum % 5 == 0
+ 
+-/// How one parcel's fee is made up, in cents.
++/// How one parcel's fee is made up, in cents. grams is the weight the
++/// parcel was charged by; liters and bulky say how much room it takes and
++/// whether it was charged for that room, so that a quote can show why a
++/// light parcel costs more than its weight.
+ public record FeeLine {
+     parcel: Text,
+     zone: Zone,
++    grams: Int64,
++    liters: Int64,
++    bulky: Bool,
+     base: Int64,
+     weight: Int64,
+     priority: Int64,
+@@ -130,11 +137,14 @@
+     }
+ }
+ 
+-/// The charge for handling with care: 2.50 for a fragile parcel and 1.00
+-/// for one that needs a signature.
++/// The charge for handling with care: 2.50 for a fragile parcel, 1.00 for
++/// one that needs a signature and 3.00 for a bulky one.
+ public function handling_charge(parcel: Parcel) -> Int64
+ effects { pure }
+-ensures { result >= 0 && result <= 350 }
++ensures {
++    result >= 0 && result <= 650
++    !is_bulky(parcel) || result >= 300
++}
+ {
+     var charge = 0
+     if parcel.fragile {
+@@ -143,23 +153,35 @@
+     if parcel.signature {
+         charge += 100
+     }
++    if is_bulky(parcel) {
++        charge += 300
++    }
+     return charge
+ }
+ 
+-/// The fee for one parcel sent from depot under tariff.
++/// The fee for one parcel sent from depot under tariff: the base fee of
++/// its zone, the weight charge for its chargeable weight, the priority
++/// surcharge and the handling charge. A bulky parcel pays for its volume
++/// when that weighs more than the parcel itself, and for its handling.
+ public function parcel_fee(tariff: Tariff, depot: Point, parcel: Parcel) -> FeeLine
+ effects { pure }
+ ensures {
+     result.parcel == parcel.id
++    result.grams == chargeable_grams(parcel)
++    result.liters == parcel.volume.value
++    result.bulky == is_bulky(parcel)
++    result.weight == weight_charge(result.grams)
++    result.handling == handling_charge(parcel)
+     result.total == result.base + result.weight + result.priority + result.handling
+ }
+ {
+     let zone = zone_of(depot, parcel.destination)
+     let base = zone_fee(tariff, zone)
+-    let weight = weight_charge(chargeable_grams(parcel))
++    let grams = chargeable_grams(parcel)
++    let weight = weight_charge(grams)
+     let priority = priority_surcharge(parcel.priority, base)
+     let handling = handling_charge(parcel)
+-    return FeeLine { parcel = parcel.id, zone = zone, base = base, weight = weight, priority = priority, handling = handling, total = base + weight + priority + handling }
++    return FeeLine { parcel = parcel.id, zone = zone, grams = grams, liters = parcel.volume.value, bulky = is_bulky(parcel), base = base, weight = weight, priority = priority, handling = handling, total = base + weight + priority + handling }
+ }
+ 
+ /// The discount for an order of parcels: none for one, 5 percent for two
+diff -ruN before/reports.bone after/reports.bone
+--- before/reports.bone
++++ after/reports.bone
+@@ -226,7 +226,9 @@
+ }
+ 
+ /// The quote for an order as lines: one per parcel with its zone and fee,
+-/// then the subtotal, discount, fuel and total.
++/// then the subtotal, discount, fuel and total. A bulky parcel's line ends
++/// with its volume and the weight it was charged by, in kilograms with one
++/// decimal, as in `bulky 32 l as 6.5 kg`.
+ public function quote_lines(price: Quote) -> List<Text>
+ effects { pure }
+ ensures { length(result) == length(price.value.lines) + 2 }
+@@ -236,6 +238,9 @@
+         var text = "  " + pad_right(line.parcel, 8) + " " + pad_right(zone_name(line.zone), 7) + " " + pad_left(format_money(line.total), 8)
+         if line.priority > 0 {
+             text += " incl. priority " + format_money(line.priority)
++        }
++        if line.bulky {
++            text += " bulky " + to_text(line.liters) + " l as " + to_text(line.grams / 1000) + "." + to_text(line.grams % 1000 / 100) + " kg"
+         }
+         lines += [text]
+     }
+diff -ruN before/tests.bone after/tests.bone
+--- before/tests.bone
++++ after/tests.bone
+@@ -147,7 +147,9 @@
+ test "a bulky parcel is charged by volume" {
+     var light = parcel("a", 0, 0, 500, Priority.standard, 480, 600)
+     light.volume = Liters(10)
+-    chargeable_grams(light) == 2000
++    let small = chargeable_grams(light)
++    light.volume = Liters(30)
++    small == 500 && chargeable_grams(light) == 6000
+ }
+ 
+ test "urgent parcels come first, then the earlier closing window" {

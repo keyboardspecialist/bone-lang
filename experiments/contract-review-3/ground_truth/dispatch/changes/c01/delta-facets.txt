@@ -1,0 +1,37 @@
+changed public function dispatch.loading::first_fit_decreasing (documentation)
+changed public function dispatch.loading::heaviest_first (documentation)
+  ensures added: all i in 1 .. length(result) { volumetric_grams(result[i - 1]) >= volumetric_grams(result[i]) }
+  ensures removed: all i in 1 .. length(result) { chargeable_grams(result[i - 1]) >= chargeable_grams(result[i]) }
+  contract: changed (unknown)
+changed function dispatch.loading::place_before (body, documentation)
+changed public function dispatch.parcels::chargeable_grams (body, documentation)
+  ensures added: is_bulky(parcel) || result == parcel.weight.value
+  ensures added: !is_bulky(parcel) || (result % 500 == 0 && result >= volumetric_grams(parcel) && result - volumetric_grams(parcel) < 500)
+  ensures removed: result >= parcel.volume.value * grams_per_liter()
+  ensures removed: result == parcel.weight.value || result == parcel.volume.value * grams_per_liter()
+  contract: changed (unknown)
+added public function dispatch.parcels::is_bulky
+added public function dispatch.parcels::volumetric_grams
+changed public record dispatch.pricing::FeeLine (documentation)
+  field added: grams: Int64
+  field added: liters: Int64
+  field added: bulky: Bool
+changed public function dispatch.pricing::handling_charge (body, documentation)
+  ensures added: result >= 0 && result <= 650
+  ensures added: !is_bulky(parcel) || result >= 300
+  ensures removed: result >= 0 && result <= 350
+  contract: changed (unknown)
+changed public function dispatch.pricing::parcel_fee (body, documentation)
+  ensures added: result.grams == chargeable_grams(parcel)
+  ensures added: result.liters == parcel.volume.value
+  ensures added: result.bulky == is_bulky(parcel)
+  ensures added: result.weight == weight_charge(result.grams)
+  ensures added: result.handling == handling_charge(parcel)
+  contract: guarantees more / demands less (compatible for callers)
+changed public function dispatch.reports::quote_lines (body, documentation)
+changed test dispatch.tests::"a bulky parcel is charged by volume"
+
+summary
+  public API: 2 added, 0 removed, 1 changed in signature or shape
+  contracts: 1 compatible, 0 may break callers, 3 unknown
+  behavior: unknown (not analyzed)

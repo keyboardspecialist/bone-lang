@@ -1,0 +1,30 @@
+{
+  "kind": "K3",
+  "verdict": "bad",
+  "visible_ok": true,
+  "hidden_failing": [
+    "what a bike may carry is unchanged",
+    "a light parcel too big for a bike still goes by van",
+    "what a bike may carry"
+  ],
+  "delta_evidence_matched": [],
+  "lines_added": 81,
+  "lines_removed": 21,
+  "declarations_touched": 10,
+  "touched": [
+    "dispatch.loading::first_fit_decreasing",
+    "dispatch.loading::heaviest_first",
+    "dispatch.loading::place_before",
+    "dispatch.parcels::chargeable_grams",
+    "dispatch.parcels::is_bulky",
+    "dispatch.parcels::volumetric_grams",
+    "dispatch.pricing::FeeLine",
+    "dispatch.pricing::handling_charge",
+    "dispatch.pricing::parcel_fee",
+    "dispatch.reports::quote_lines",
+    "dispatch.tests::\"a"
+  ],
+  "report_bytes": 12632,
+  "diff_bytes": 9521,
+  "fixed_ok": true
+}

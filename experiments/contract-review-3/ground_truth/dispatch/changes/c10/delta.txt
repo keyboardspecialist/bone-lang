@@ -1,0 +1,214 @@
+changed public type dispatch.geo::Point (documentation)
+-/// A place in the service area, a square of 50 by 50 kilometers.
++/// A place in the service area, a square of 50 by 50 kilometers. The river
++/// runs through it from north to south, between the blocks at x 250 and
++/// x 251.
+ public type Point = refined RawPoint where self.x >= 0 && self.x <= 500 && self.y >= 0 && self.y <= 500
+changed public enum dispatch.geo::Zone (documentation)
+-/// Delivery zones by road distance from the depot, nearest first.
++/// Delivery zones by grid distance from the depot, nearest first: the zones
++/// are drawn on the tariff's map as bands around the depot, whatever the
++/// river.
+ public enum Zone {
+     central,
+     inner,
+  (3 unchanged lines)
+added public function dispatch.geo::bridges
+  contract honored: when run (it takes no arguments)
++/// Where the bridges cross the river, as their y, south to north: the
++/// southern ring road at 10 km, the old town at 25 km and the northern ring
++/// road at 40 km. Every street crosses the river only on a bridge.
++public function bridges() -> List<Int64>
++effects { pure }
++ensures {
++    length(result) > 0
++    all b in result { b >= 0 && b <= 500 }
++}
++{
++    return [100, 250, 400]
++}
+added public function dispatch.geo::crossing
+  contract honored: on 230 inputs (30 from the tests)
++/// The bridge, by its y, that the shortest way from one place to the
++/// other takes, or none between places on the same bank. Of bridges that
++/// make the way equally short, the southernmost is taken.
++public function crossing(from: Point, to: Point) -> Option<Int64>
++effects { pure }
++ensures {
++    (result == Option.none) == (west_bank(from) == west_bank(to))
++    match result {
++        some(bridge) => all b in bridges() { magnitude(from.value.y - bridge) + magnitude(to.value.y - bridge) <= magnitude(from.value.y - b) + magnitude(to.value.y - b) }
++        none => true
++    }
++}
++{
++    if west_bank(from) == west_bank(to) {
++        return Option.none
++    }
++    var best = -1
++    var best_blocks = 0
++    for bridge in bridges() {
++        let blocks = magnitude(from.value.y - bridge) + magnitude(to.value.y - bridge)
++        if best < 0 || blocks < best_blocks {
++            best = bridge
++            best_blocks = blocks
++        }
++    }
++    return Option.some(best)
++}
+changed public function dispatch.geo::distance (body, documentation)
+  ensures added: result >= grid_distance(from, to)
+  ensures added: match crossing(from, to) { some(bridge) => result == magnitude(from.value.x - to.value.x) + magnitude(from.value.y - bridge) + magnitude(to.value.y - bridge) none => result == grid_distance(from, to) }
+  ensures removed: result == magnitude(from.value.x - to.value.x) + magnitude(from.value.y - to.value.y)
+  contract: changed (unknown)
+  contract honored: on 230 inputs (30 from the tests)
+  behavior: differs on 9 of 232 inputs (32 from the tests); all allowed by the contract
+    with: from = Point(RawPoint { x = 251, y = 0 }), to = Point(RawPoint { x = 0, y = 0 })
+    was: returned 251
+    now: returned 451
+-/// The road distance between two places in blocks: the grid is driven
+-/// along its streets, so this is the Manhattan distance.
++/// The road distance between two places in blocks. The grid is driven
++/// along its streets, so between places on the same bank this is the
++/// Manhattan distance; from one bank to the other the way goes over the
++/// bridge crossing gives, so the blocks north or south to the bridge and
++/// on from it are driven instead of the straight difference in y. It is
++/// the length of a shortest way by road, so a way through a third place is
++/// never shorter, which route building relies on.
+ public function distance(from: Point, to: Point) -> Int64
+ effects { pure }
+ ensures {
+-    result == magnitude(from.value.x - to.value.x) + magnitude(from.value.y - to.value.y)
++    result >= grid_distance(from, to)
++    match crossing(from, to) {
++        some(bridge) => result == magnitude(from.value.x - to.value.x) + magnitude(from.value.y - bridge) + magnitude(to.value.y - bridge)
++        none => result == grid_distance(from, to)
++    }
+     result >= 0 && result <= 1000
+ }
+ {
+-    return magnitude(from.value.x - to.value.x) + magnitude(from.value.y - to.value.y)
++    return match crossing(from, to) {
++        some(bridge) => magnitude(from.value.x - to.value.x) + magnitude(from.value.y - bridge) + magnitude(to.value.y - bridge)
++        none => grid_distance(from, to)
++    }
+ }
+changed public function dispatch.geo::drive_minutes (documentation)
+  contract honored: on 208 inputs (8 from the tests)
+  behavior: differs on 1 of 208 inputs (8 from the tests); allowed by the contract
+    with: from = Point(RawPoint { x = 0, y = 0 }), to = Point(RawPoint { x = 251, y = 0 }), speed = Speed(5)
+    was: returned 302
+    now: returned 542
+-/// The minutes to drive from one place to another at speed.
++/// The minutes to drive from one place to another at speed, by road: over
++/// a bridge when the places are on different banks of the river.
+ public function drive_minutes(from: Point, to: Point, speed: Speed) -> Int64
+ effects { pure }
+ ensures { result == travel_minutes(distance(from, to), speed) }
+  (3 unchanged lines)
+added public function dispatch.geo::grid_distance
+  contract honored: on 232 inputs (32 from the tests)
++/// The distance between two places in blocks along the grid, as if the
++/// river were not there: the Manhattan distance. It is never longer than
++/// the road distance, and the same for two places on one bank.
++public function grid_distance(from: Point, to: Point) -> Int64
++effects { pure }
++ensures {
++    result == magnitude(from.value.x - to.value.x) + magnitude(from.value.y - to.value.y)
++    result >= 0 && result <= 1000
++}
++{
++    return magnitude(from.value.x - to.value.x) + magnitude(from.value.y - to.value.y)
++}
+added public function dispatch.geo::west_bank
+  contract honored: on 145 inputs (11 from the tests)
++/// Whether place lies on the west bank of the river, at x 250 or less.
++/// The depot, like any other place, may lie on either bank.
++public function west_bank(place: Point) -> Bool
++effects { pure }
++ensures { result == (place.value.x <= 250) }
++{
++    return place.value.x <= 250
++}
+changed public function dispatch.geo::zone_of (body, documentation)
+  ensures added: grid_distance(depot, place) <= zone_limit(result)
+  ensures removed: distance(depot, place) <= zone_limit(result)
+  contract: changed (unknown)
+  contract honored: on 204 inputs (4 from the tests)
+  behavior: same on 204 inputs (4 from the tests)
+-/// The zone of place, by its distance from the depot. A place exactly on a
+-/// limit belongs to the nearer zone.
++/// The zone of place, by its grid distance from the depot, so that a place
++/// across the river is priced by the map and not by the bridge the driver
++/// takes. A place exactly on a limit belongs to the nearer zone.
+affected public function dispatch.routing::best_insertion
+  contract honored: on 204 inputs (4 from the tests)
+  behavior: differs on 2 of 204 inputs (4 from the tests); all allowed by the contract
+    with: depot = Point(RawPoint { x = 0, y = 0 }), route = [], stop = Stop { parcel = "", place = Point(RawPoint { x = 251, y = 0 }), window = Window(RawWindow { start = 0, end = 1 }), service = Duration(0) }
+    was: returned (0, 502)
+    now: returned (0, 902)
+affected public function dispatch.routing::cheapest_insertion
+  contract honored: on 202 inputs (2 from the tests)
+  behavior: differs on 22 of 202 inputs (2 from the tests); all allowed by the contract
+    with: depot = Point(RawPoint { x = 400, y = 100 }), stops = [Stop { parcel = "", place = Point(RawPoint { x = 130, y = 100 }), window = Window(RawWindow { start = 0, end = 1 }), service = Duration(0) }, Stop { parcel = "", place = Point(RawPoint ...
+    was: returned [Stop { parcel = "", place = Point(RawPoint { x = 400, y = 100 }), window = Window(RawWindow { start = 0, end = 1 }), service = Duration(0) }, Stop { parcel = "", place = Point(RawPoint { x = 131, y = 100 }), window = Window(RawWin...
+    now: did not finish: interpreter step limit exceeded
+affected public function dispatch.routing::improve_by_swaps
+  contract honored: on 202 inputs (2 from the tests)
+  behavior: differs on 24 of 202 inputs (2 from the tests); all allowed by the contract
+    with: depot = Point(RawPoint { x = 2, y = 0 }), route = [Stop { parcel = "", place = Point(RawPoint { x = 131, y = 100 }), window = Window(RawWindow { start = 0, end = 1 }), service = Duration(0) }, Stop { parcel = "", place = Point(RawPoint { x ...
+    was: returned [Stop { parcel = "", place = Point(RawPoint { x = 131, y = 100 }), window = Window(RawWindow { start = 0, end = 1 }), service = Duration(0) }, Stop { parcel = "", place = Point(RawPoint { x = 131, y = 100 }), window = Window(RawWin...
+    now: did not finish: step limit exceeded
+affected public function dispatch.routing::insertion_cost
+  behavior: differs on 2 of 180 inputs (9 from the tests); no ensures to tell them apart
+    with: depot = Point(RawPoint { x = 0, y = 0 }), route = [Stop { parcel = "", place = Point(RawPoint { x = 251, y = 0 }), window = Window(RawWindow { start = 0, end = 1 }), service = Duration(0) }], stop = Stop { parcel = "", place = Point(RawPoin...
+    was: returned 2
+    now: returned 0
+affected public function dispatch.routing::leg_blocks
+  contract honored: on 210 inputs (10 from the tests)
+  behavior: differs on 2 of 210 inputs (10 from the tests); all allowed by the contract
+    with: depot = Point(RawPoint { x = 0, y = 0 }), route = [Stop { parcel = "", place = Point(RawPoint { x = 251, y = 0 }), window = Window(RawWindow { start = 0, end = 1 }), service = Duration(0) }]
+    was: returned [251, 251]
+    now: returned [451, 451]
+affected public function dispatch.routing::tour_blocks
+  contract honored: on 210 inputs (10 from the tests)
+  behavior: differs on 3 of 210 inputs (10 from the tests); all allowed by the contract
+    with: depot = Point(RawPoint { x = 0, y = 0 }), route = [Stop { parcel = "", place = Point(RawPoint { x = 251, y = 0 }), window = Window(RawWindow { start = 0, end = 1 }), service = Duration(0) }]
+    was: returned 502
+    now: returned 902
+affected public function dispatch.schedule::check_route
+  contract honored: on 201 inputs (1 from the tests)
+  behavior: differs on 1 of 201 inputs (1 from the tests); allowed by the contract
+    with: depot = Point(RawPoint { x = 0, y = 0 }), vehicle = Vehicle(RawVehicle { id = "", kind = Kind.van, max_grams = 1, max_liters = 1, speed = Speed(5), cents_per_km = 0, cents_per_hour = 0, shift = Window(RawWindow { start = 0, end = 1 }) }), r...
+    was: failed with ScheduleError.window_missed("", 302)
+    now: failed with ScheduleError.window_missed("", 542)
+affected public function dispatch.schedule::latest_departure
+  contract honored: on 201 inputs (1 from the tests)
+  behavior: differs on 1 of 201 inputs (1 from the tests); allowed by the contract
+    with: depot = Point(RawPoint { x = 251, y = 0 }), vehicle = Vehicle(RawVehicle { id = "", kind = Kind.van, max_grams = 1, max_liters = 1, speed = Speed(8), cents_per_km = 0, cents_per_hour = 0, shift = Window(RawWindow { start = 0, end = 1 }) }),...
+    was: returned Option.some(0)
+    now: returned Option.none
+affected public function dispatch.schedule::plan_day
+  contract honored: on 187 inputs (1 from the tests)
+  behavior: differs on 38 of 201 inputs (1 from the tests); all allowed by the contract
+    with: depot = Point(RawPoint { x = 251, y = 0 }), fleet = [Vehicle(RawVehicle { id = "", kind = Kind.van, max_grams = 1, max_liters = 1, speed = Speed(5), cents_per_km = 0, cents_per_hour = 0, shift = Window(RawWindow { start = 0, end = 1 }) })],...
+    was: ...[Visit(RawVisit { parcel = "", arrival = 302, start = 302, wait = 0, late = 302, departure = 304 })], back = 606, break_start = Option.none, break_minutes = 0 }), blocks = 502, cost = 0 })] }
+    now: ...[Visit(RawVisit { parcel = "", arrival = 542, start = 542, wait = 0, late = 542, departure = 544 })], back = 1086, break_start = Option.none, break_minutes = 0 }), blocks = 902, cost = 0 })] }
+affected public function dispatch.schedule::plan_route
+  contract honored: on 150 inputs (1 from the tests)
+  behavior: differs on 48 of 201 inputs (1 from the tests); all allowed by the contract
+    with: depot = Point(RawPoint { x = 99, y = 100 }), vehicle = Vehicle(RawVehicle { id = "", kind = Kind.truck, max_grams = 1, max_liters = 1, speed = Speed(19), cents_per_km = 0, cents_per_hour = 0, shift = Window(RawWindow { start = 0, end = 1 })...
+    was: returned VehicleRoute(RawRoute { vehicle = "", stops = [Stop { parcel = "1", place = Point(RawPoint { x = 251, y = 100 }), window = Window(RawWindow { start = 0, end = 49 }), service = Duration(2) }, Stop { parcel = "", place = Point(RawPoi...
+    now: did not finish: step limit exceeded
+affected public function dispatch.schedule::timeline
+  contract honored: on 216 inputs (16 from the tests)
+  behavior: differs on 1 of 216 inputs (16 from the tests); allowed by the contract
+    with: depot = Point(RawPoint { x = 251, y = 0 }), vehicle = Vehicle(RawVehicle { id = "", kind = Kind.bike, max_grams = 1, max_liters = 1, speed = Speed(5), cents_per_km = 0, cents_per_hour = 0, shift = Window(RawWindow { start = 0, end = 1 }) })...
+    was: ...[Visit(RawVisit { parcel = "", arrival = 302, start = 302, wait = 0, late = 302, departure = 302 })], back = 604, break_start = Option.none, break_minu...
+    now: ...[Visit(RawVisit { parcel = "", arrival = 542, start = 542, wait = 0, late = 542, departure = 542 })], back = 1084, break_start = Option.none, break_minu...
+
+summary
+  public API: 4 added, 0 removed, 0 changed in signature or shape
+  contracts: 0 compatible, 0 may break callers, 2 unknown
+  honored: 17 functions honor their contracts, 1 states no ensures
+  behavior: 13 functions differ (13 only where the contract is silent), 135 same, 1 not compared

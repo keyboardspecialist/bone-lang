@@ -1,0 +1,69 @@
+module dispatch.change_tests
+
+use dispatch.geo.Speed
+use dispatch.geo.Zone
+use dispatch.geo.bridges
+use dispatch.geo.crossing
+use dispatch.geo.distance
+use dispatch.geo.drive_minutes
+use dispatch.geo.grid_distance
+use dispatch.geo.nearest
+use dispatch.geo.point
+use dispatch.geo.west_bank
+use dispatch.geo.zone_of
+use dispatch.parcels.Grams
+use dispatch.parcels.Liters
+use dispatch.parcels.Parcel
+use dispatch.parcels.Priority
+use dispatch.pricing.parcel_fee
+use dispatch.pricing.standard_tariff
+use dispatch.routing.insertion_cost
+use dispatch.routing.nearest_neighbor
+use dispatch.routing.route_ids
+use dispatch.routing.stops_for
+use dispatch.routing.tour_blocks
+use dispatch.time.window
+
+function to(id: Text, x: Int64, y: Int64) -> Parcel
+effects { pure }
+requires { x >= 0 && x <= 500 && y >= 0 && y <= 500 }
+{
+    return Parcel { id = id, order = "o1", weight = Grams(1000), volume = Liters(2), priority = Priority.standard, destination = point(x, y), window = window(480, 900), fragile = false, signature = false }
+}
+
+test "the banks and the bridges" {
+    west_bank(point(250, 0)) && !west_bank(point(251, 0)) && bridges() == [100, 250, 400]
+}
+
+test "on one bank the road distance is the grid distance" {
+    distance(point(10, 20), point(13, 16)) == 7 && distance(point(300, 0), point(260, 480)) == 520 && grid_distance(point(300, 0), point(260, 480)) == 520 && crossing(point(10, 20), point(250, 400)) == Option.none
+}
+
+test "across the river the way goes over the nearest bridge" {
+    let from = point(240, 200)
+    let other = point(260, 200)
+    grid_distance(from, other) == 20 && crossing(from, other) == Option.some(250) && distance(from, other) == 120 && distance(other, from) == 120 && distance(point(240, 100), point(251, 100)) == 11 && distance(point(0, 500), point(500, 0)) == 1000
+}
+
+test "of two bridges equally far the southern one is taken" {
+    crossing(point(240, 175), point(260, 175)) == Option.some(100) && distance(point(240, 175), point(260, 175)) == 170
+}
+
+test "zones keep the grid distance" {
+    let depot = point(240, 200)
+    let line = parcel_fee(standard_tariff(), depot, to("a", 260, 200))
+    zone_of(depot, point(260, 200)) == Zone.central && zone_of(depot, point(300, 150)) == Zone.outer && line.zone == Zone.central && line.base == 450
+}
+
+test "drives, nearest places and routes go by road" {
+    let depot = point(240, 200)
+    let stops = stops_for([to("across", 260, 200), to("west", 200, 200)])
+    drive_minutes(depot, point(260, 200), Speed(30)) == 24 && nearest(depot, [point(260, 200), point(200, 200)]) == Option.some(1) && route_ids(nearest_neighbor(depot, stops)) == ["west", "across"] && tour_blocks(depot, stops) == 120 + 160 + 40
+}
+
+test "a detour through a third place is never shorter" {
+    let depot = point(240, 200)
+    let route = stops_for([to("a", 260, 200)])
+    let stop = stops_for([to("b", 245, 300)])[0]
+    insertion_cost(depot, route, stop, 0) >= 0 && insertion_cost(depot, route, stop, 1) >= 0 && distance(depot, point(260, 200)) <= distance(depot, point(250, 250)) + distance(point(250, 250), point(260, 200))
+}
