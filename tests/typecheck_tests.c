@@ -1155,7 +1155,7 @@ static void test_nested_bare_enum_variant_ambiguity(void) {
     bool explained = false;
     for (size_t index = 0; index < compilation.diagnostics.count; ++index) {
         explained = explained || strstr(compilation.diagnostics.items[index].message,
-            "write variant()") != NULL;
+            "write 'none()'") != NULL;
     }
     CHECK(explained);
     free_compilation(&compilation);
@@ -3540,6 +3540,37 @@ static void test_destructuring_let(void) {
     free_compilation(&compilation);
 }
 
+/* A binding inside a pattern collides with a variant of the enum its own
+   position holds, never with a variant of another enum. */
+static void test_nested_binding_named_as_a_variant(void) {
+    static const char prefix[] =
+        "module m\n"
+        "enum Token { word, error }\n"
+        "enum Expr { number(value: Int64), error(at: Int64) }\n"
+        "enum Line { guard(error: Expr, note: Text), plain(error: Text) }\n";
+    char text[1024];
+    /* `error` holds a Text: Token's variant has nothing to do with it. */
+    snprintf(text, sizeof(text), "%s%s", prefix,
+        "function f(line: Line) -> Int64 {\n"
+        "    return match line {\n"
+        "        plain(error) => length(error)\n"
+        "        guard(_, error) => length(error)\n"
+        "    }\n}\n");
+    check_diagnostic(text, "BONE-MATCH-001", 0, NULL);
+    /* `error` would match an Expr, and Expr has a variant `error`. */
+    snprintf(text, sizeof(text), "%s%s", prefix,
+        "function f(line: Line) -> Int64 {\n"
+        "    return match line {\n"
+        "        guard(error, _) => 1\n"
+        "        plain(_) => 0\n"
+        "    }\n}\n");
+    TestCompilation compilation;
+    CHECK(compile_source(&compilation, text));
+    CHECK(diagnostic_at(&compilation, "BONE-MATCH-001", "error"));
+    CHECK(has_message(&compilation, "BONE-MATCH-001", "value of Expr, which has a variant 'error'"));
+    free_compilation(&compilation);
+}
+
 static void test_alternatives_and_ranges(void) {
     static const char valid[] =
         "module m\n"
@@ -3722,6 +3753,7 @@ int main(void) {
     test_collection_and_iteration_diagnostics();
     test_destructuring_let();
     test_alternatives_and_ranges();
+    test_nested_binding_named_as_a_variant();
     if (failures != 0) {
         fprintf(stderr, "%d type-checking test failure(s)\n", failures);
         return 1;

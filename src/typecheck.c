@@ -6299,8 +6299,20 @@ static bool bone_type_pattern(
         if (!pattern->has_type && definition < checker->syntax->item_count
             && checker->syntax->items[definition].kind == BONE_ITEM_ENUM
             && bone_type_find_variant(checker, definition, pattern->name) != BONE_AST_NONE) {
-            bone_type_error(checker, "BONE-MATCH-001", pattern->span,
-                "nested bare enum variant is a binding; write variant() to match the variant, or rename it to bind");
+            /* The enum is the type of this position, not the one matched. */
+            char spelling[96];
+            char message[320];
+            bone_type_spell(checker, expected, spelling, sizeof(spelling), 0);
+            snprintf(message, sizeof(message),
+                "'%.*s' binds a value of %s, which has a variant '%.*s'; write '%.*s()' "
+                "to match the variant, or rename the binding",
+                (int)(pattern->name.end - pattern->name.start),
+                checker->source->text + pattern->name.start, spelling,
+                (int)(pattern->name.end - pattern->name.start),
+                checker->source->text + pattern->name.start,
+                (int)(pattern->name.end - pattern->name.start),
+                checker->source->text + pattern->name.start);
+            bone_type_error(checker, "BONE-MATCH-001", pattern->span, message);
             return false;
         }
         if (!bone_type_pattern_binding_safe(checker, expected)) {
