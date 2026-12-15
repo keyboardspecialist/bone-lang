@@ -46,6 +46,12 @@ built in both back ends with programs in `tests/programs`.
 - **Static checks** ([docs/static-checks.md](docs/static-checks.md)): show
   call-site `requires` and ranges hold at compile time, no SMT; then an
   authoring experiment on semantic patches (C6).
+- **Stronger contract enforcement** (noted 2026-12-15, not designed): the
+  Bone compiler in `compiler/` is a C transliteration that states almost no
+  contracts (2 of 36 public functions) and threads one `inout` context
+  everywhere. Candidates: an `inout` record's write set inferred, shown and
+  declared on public functions; public functions state `ensures` or say
+  `ensures nothing`; vacuous contracts are errors. Private helpers stay free.
 
 ## Contract tools
 
