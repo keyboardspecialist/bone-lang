@@ -2860,7 +2860,7 @@ static Flow create_lambda(Interpreter *interpreter, const BoneIrExpression *expr
 
 /* Calls a lambda's value with the type arguments and evidence it holds. */
 static Flow invoke_lambda(Interpreter *interpreter, const BoneInterpreterValue *closure,
-    const BoneInterpreterValue *arguments, size_t argument_count,
+    BoneInterpreterValue *arguments, size_t argument_count,
     BoneInterpreterValue *writebacks, BoneSpan span) {
     const BoneIr *ir = interpreter->request->ir;
     BoneIrCallableId callable = closure->as.callable.callable;
