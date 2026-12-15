@@ -1,6 +1,6 @@
 module parser
 
-use lexer.{Diagnostic, Kind, Token}
+use lexer.{Kind, Token}
 use syntax.{
     Argument,
     Arm,
@@ -37,16 +37,19 @@ function binary_precedence(k: Kind) -> Int64 effects { pure } {
 }
 
 /// An expression whose binary operators bind at least as tightly as minimum.
-function expression(p: inout Parser, d: Int64, minimum: Int64) -> Expr
-effects { fails<Diagnostic> }
+/// No error abandons an expression: what cannot be read is reported, and
+/// stands as an error expression where the C parser makes one.
+function expression(p: inout Parser, d: Int64, minimum: Int64) -> Expr effects { pure }
 decreases { deepest() - d }
 {
     if p.expression_depth >= 256 {
-        fail error_at("BONE-PARSE-013", current(p).start,
-            "expression nesting exceeds the compiler limit of 256")
+        let token = current(p)
+        report(inout p, error_at("BONE-PARSE-013", token.start,
+            "expression nesting exceeds the compiler limit of 256"))
+        return Expr.error(span_of(token))
     }
     p.expression_depth += 1
-    var left = try unary(inout p, d + 1)
+    var left = unary(inout p, d + 1)
     // The last comparison that produced left: `is` does not chain with any
     // comparison, itself included.
     var comparison = Kind.eof
@@ -56,20 +59,26 @@ decreases { deepest() - d }
         if precedence < minimum || precedence == 0 { break }
         let compares = precedence == 3 || precedence == 4
         if compares && comparison != Kind.eof && (operator.kind == Kind.is_ || comparison == Kind.is_) {
-            fail found("BONE-PARSE-001", operator,
-                "'is' does not chain with another comparison; add parentheses")
+            report(inout p, found("BONE-PARSE-001", operator,
+                "'is' does not chain with another comparison; add parentheses"))
         }
         if compares { comparison = operator.kind }
-        let left_end = expr_span(left).end
+        let left_end = expr_span(bare(left)).end
         if operator.kind == Kind.minus
             && (at_next_arm(p, left_end) || at_next_fails_guard(p, left_end)) {
                 break
             }
-        advance(inout p)
+        step(inout p)
         if operator.kind == Kind.is_ {
-            left = try is_test(inout p, left, operator)
+            left = is_test(inout p, left, operator)
         } else {
-            let right = try expression(inout p, d + 1, precedence + 1)
+            let right = expression(inout p, d + 1, precedence + 1)
+            // A test that binds names may be a conjunct, whose names the
+            // conjuncts after it see, but no other operand.
+            if operator.kind != Kind.amp_amp {
+                reject_binding_tests(inout p, left)
+                reject_binding_tests(inout p, right)
+            }
             left = Expr.binary(Span { start = expr_span(left).start, end = expr_span(right).end },
                 operator.kind, left, right)
         }
@@ -79,26 +88,24 @@ decreases { deepest() - d }
 }
 
 /// An expression parsed where a record literal is allowed again.
-function nested_expression(p: inout Parser, d: Int64, minimum: Int64) -> Expr
-effects { fails<Diagnostic> }
+function nested_expression(p: inout Parser, d: Int64, minimum: Int64) -> Expr effects { pure }
 decreases { deepest() - d }
 {
     let suppressed = p.suppress_record_literal
     p.suppress_record_literal = false
-    let value = try expression(inout p, d + 1, minimum)
+    let value = expression(inout p, d + 1, minimum)
     p.suppress_record_literal = suppressed
     return value
 }
 
 /// An expression where a record literal is not allowed: a condition, a
 /// `match` value, a loop's source.
-function condition(p: inout Parser, d: Int64) -> Expr
-effects { fails<Diagnostic> }
+function condition(p: inout Parser, d: Int64) -> Expr effects { pure }
 decreases { deepest() - d }
 {
     let suppressed = p.suppress_record_literal
     p.suppress_record_literal = true
-    let value = try expression(inout p, d + 1, 1)
+    let value = expression(inout p, d + 1, 1)
     p.suppress_record_literal = suppressed
     return value
 }
@@ -121,159 +128,211 @@ function at_next_arm(p: Parser, previous_end: Int64) -> Bool effects { pure } {
     return depth == 0
 }
 
-/// `value is pattern`, after the `is`. The pattern binds no names.
-function is_test(p: inout Parser, value: Expr, is_token: Token) -> Expr
-effects { fails<Diagnostic> }
-{
+/// `value is pattern`, after the `is`. A pattern that binds names makes a
+/// binding test.
+function is_test(p: inout Parser, value: Expr, is_token: Token) -> Expr effects { pure } {
+    let start = expr_span(value).start
     let suppressed = p.suppress_record_pattern
     p.suppress_record_pattern = p.suppress_record_literal
-    let tested = try pattern(inout p)
+    let tested = pattern(inout p)
     p.suppress_record_pattern = suppressed
-    match first_binding(tested) {
-        some(name) => {
-            fail error_at("BONE-PARSE-016", name.start, "an 'is' pattern cannot bind '"
-                + slice(p.text, name.start, name.end) + "'; use 'match' to bind names "
-                + "(a payloadless variant inside a pattern is written 'name()')")
-        }
-        none => ()
+    if p.abandoned {
+        p.abandoned = false
+        return Expr.error(Span { start, end = is_token.end })
     }
-    let start = expr_span(value).start
     return Expr.is_test(Span { start, end = pattern_span(tested).end }, value, tested)
 }
 
-function unary(p: inout Parser, d: Int64) -> Expr
-effects { fails<Diagnostic> }
+/// Reports each binding test among the conjuncts of value, an operand of an
+/// operator other than `&&`, where its names could be unbound when read.
+function reject_binding_tests(p: inout Parser, value: Expr) -> () effects { pure } {
+    match value {
+        parenthesized(_, inner) => reject_binding_tests(inout p, inner)
+        binary(_, operator, left, right) => {
+            if operator == Kind.amp_amp {
+                reject_binding_tests(inout p, left)
+                reject_binding_tests(inout p, right)
+            }
+        }
+        is_test(_, _, tested) => {
+            if first_binding(tested) is some(_) {
+                report(inout p, error_at("BONE-PARSE-034", pattern_span(tested).start,
+                    "a test that binds names must be a condition or a conjunct of one, not the operand of '!', '||' or another operator; use 'match' or 'let ... else'"))
+            }
+        }
+        _ => ()
+    }
+}
+
+function unary(p: inout Parser, d: Int64) -> Expr effects { pure }
 decreases { deepest() - d }
 {
     let operator = current(p)
-    if operator.kind == Kind.try_ { return try try_expression(inout p, d + 1) }
-    if operator.kind == Kind.inout_ { return try inout_expression(inout p, d + 1) }
-    if !(operator.kind is bang | minus) { return try postfix(inout p, d + 1) }
-    advance(inout p)
-    let operand = try expression(inout p, d + 1, 7)
+    if operator.kind == Kind.try_ { return try_expression(inout p, d + 1) }
+    if operator.kind == Kind.inout_ { return inout_expression(inout p, d + 1) }
+    if !(operator.kind is bang | minus) { return postfix(inout p, d + 1) }
+    step(inout p)
+    let operand = expression(inout p, d + 1, 7)
+    reject_binding_tests(inout p, operand)
     return Expr.unary(Span { start = operator.start, end = expr_span(operand).end }, operator.kind,
         operand)
 }
 
 /// `inout` before a call argument passes it to an `inout` parameter; before
 /// a method call, `inout counter.bump()`, it marks the call's receiver.
-function inout_expression(p: inout Parser, d: Int64) -> Expr
-effects { fails<Diagnostic> }
+function inout_expression(p: inout Parser, d: Int64) -> Expr effects { pure }
 decreases { deepest() - d }
 {
     let at_argument = p.at == p.argument_start
     let marker = advance(inout p)
-    let operand = try postfix(inout p, d + 1)
-    match operand {
+    let operand = postfix(inout p, d + 1)
+    match bare(operand) {
         call(span, callee, arguments, _) => {
-            if callee is field(_, _, _) {
+            if bare(callee) is field(_, _, _) {
                 return Expr.call(Span { start = marker.start, end = span.end }, callee, arguments,
                     true)
             }
         }
         _ => ()
     }
-    if !at_argument {
-        fail error_at("BONE-PARSE-031", marker.start,
-            "'inout' must be written before a call argument or a method call")
+    if at_argument {
+        p.marked = Option.some(expr_span(operand))
+        p.marker = span_of(marker)
+    } else if !(bare(operand) is error(_)) {
+        report(inout p, error_at("BONE-PARSE-031", marker.start,
+            "'inout' must be written before a call argument or a method call"))
     }
-    p.marked = Option.some(expr_span(operand))
-    p.marker = span_of(marker)
     return operand
 }
 
 /// `try operation` and `try operation recover { arms }`: the operation is a
 /// call or a record update.
-function try_expression(p: inout Parser, d: Int64) -> Expr
-effects { fails<Diagnostic> }
+function try_expression(p: inout Parser, d: Int64) -> Expr effects { pure }
 decreases { deepest() - d }
 {
     let try_token = advance(inout p)
     let operation = if kind(p) == Kind.inout_ {
-        try inout_expression(inout p, d + 1)
+        inout_expression(inout p, d + 1)
     } else {
-        try postfix(inout p, d + 1)
+        postfix(inout p, d + 1)
     }
-    if !(operation is call(_, _, _, _) | update(_, _, _)) {
-        fail error_at("BONE-PARSE-027", try_token.start,
-            "'try' must be written directly before a call or a record update")
+    var span = Span { start = try_token.start, end = expr_span(operation).end }
+    if !(bare(operation) is call(_, _, _, _) | update(_, _, _)) {
+        if !(bare(operation) is error(_)) {
+            report(inout p, error_at("BONE-PARSE-027", try_token.start,
+                "'try' must be written directly before a call or a record update"))
+        }
+        return Expr.error(span)
     }
-    if !accept(inout p, Kind.recover_) {
-        return Expr.try_expr(Span { start = try_token.start, end = expr_span(operation).end },
-            operation, Option.none)
+    if !accept(inout p, Kind.recover_) { return Expr.try_expr(span, operation, Option.none) }
+    span = Span { start = try_token.start, end = previous(p).end }
+    var recovery: List<Arm> = []
+    if expect(inout p, Kind.left_brace, "expected '{' after 'recover'") {
+        if kind(p) == Kind.right_brace {
+            report_current(inout p, "BONE-PARSE-027", "a recover block needs at least one arm")
+        }
+        recovery = arms(inout p, d + 1, true)
+        let closing = current(p)
+        expect(inout p, Kind.right_brace, "expected '}' after recover arms")
+        span = Span { start = try_token.start, end = closing.end }
     }
-    try expect(inout p, Kind.left_brace, "expected '{' after 'recover'")
-    if kind(p) == Kind.right_brace {
-        fail found("BONE-PARSE-027", current(p), "a recover block needs at least one arm")
+    return Expr.try_expr(span, operation, Option.some(recovery))
+}
+
+/// An expression without the parentheses around it, which the C parser
+/// does not keep: what it decides by an expression's kind or where it ends,
+/// it decides by this.
+function bare(value: Expr) -> Expr effects { pure } {
+    return match value {
+        parenthesized(_, inner) => bare(inner)
+        _ => value
     }
-    let recovery = try arms(inout p, d + 1, true)
-    let closing = try expect(inout p, Kind.right_brace, "expected '}' after recover arms")
-    return Expr.try_expr(Span { start = try_token.start, end = closing.end }, operation,
-        Option.some(recovery))
 }
 
 function is_path_like(value: Expr) -> Bool effects { pure } {
-    return value is name(_) | field(_, _, _) | type_application(_, _, _)
+    return bare(value) is name(_) | field(_, _, _) | type_application(_, _, _)
 }
 
 /// A primary expression and the calls, fields, indexes, type arguments,
 /// record literals and updates after it.
-function postfix(p: inout Parser, d: Int64) -> Expr
-effects { fails<Diagnostic> }
+function postfix(p: inout Parser, d: Int64) -> Expr effects { pure }
 decreases { deepest() - d }
 {
-    var value = try primary(inout p, d + 1)
+    var value = primary(inout p, d + 1)
     loop decreases { length(p.tokens) - p.at } {
         let k = kind(p)
         let span = expr_span(value)
+        let value_end = expr_span(bare(value)).end
         let path_like = is_path_like(value)
         let closing = if k == Kind.less && path_like { expression_type_arguments(p) } else { -1 }
         if closing >= 0 {
-            let arguments = try type_arguments(inout p, 0)
+            let arguments = type_arguments(inout p, 0)
+            if p.abandoned {
+                p.abandoned = false
+                break
+            }
             value = Expr.type_application(Span { start = span.start, end = p.tokens[closing].end },
                 value, arguments)
         } else if k == Kind.left_paren {
             // A line that begins `() =>` is the next arm of a recover block.
             if peek(p, 1) == Kind.right_paren && peek(p, 2) == Kind.fat_arrow
-                && line_break(p, span.end, current(p).start) {
+                && line_break(p, value_end, current(p).start) {
                     break
                 }
-            if at_next_fails_guard(p, span.end) { break }
-            advance(inout p)
-            let (arguments, end) = try argument_list(inout p, d + 1)
+            if at_next_fails_guard(p, value_end) { break }
+            step(inout p)
+            let (arguments, closed, end) = argument_list(inout p, d + 1)
+            if !closed {
+                value = Expr.error(Span { start = span.start, end })
+                break
+            }
             value = Expr.call(Span { start = span.start, end }, value, arguments, false)
-        } else if k == Kind.left_bracket && !line_break(p, span.end, current(p).start) {
+        } else if k == Kind.left_bracket && !line_break(p, value_end, current(p).start) {
             // On a new line `[` begins a list, not an index.
-            advance(inout p)
-            let index = try nested_expression(inout p, d + 1, 1)
-            let bracket = try expect(inout p, Kind.right_bracket, "expected ']' after the index")
+            step(inout p)
+            let index = nested_expression(inout p, d + 1, 1)
+            let bracket = current(p)
+            if !expect(inout p, Kind.right_bracket, "expected ']' after the index") {
+                value = Expr.error(Span { start = span.start, end = bracket.start })
+                break
+            }
             value = Expr.index(Span { start = span.start, end = bracket.end }, value, index)
         } else if k == Kind.dot {
-            advance(inout p)
+            step(inout p)
             let name = current(p)
             if !(name.kind is identifier | integer) {
-                fail found("BONE-PARSE-001", name, "expected a field name or tuple index after '.'")
+                report(inout p, found("BONE-PARSE-001", name, "expected a field name or tuple index after '.'"))
+                break
             }
-            advance(inout p)
+            step(inout p)
             if name.kind == Kind.integer && name.end - name.start > 1 && p.source[name.start] == '0' {
-                fail found("BONE-PARSE-024", name,
-                    "tuple projection indices cannot contain leading zeros")
+                report(inout p, found("BONE-PARSE-024", name,
+                    "tuple projection indices cannot contain leading zeros"))
             }
             value = Expr.field(Span { start = span.start, end = name.end }, value, span_of(name))
         } else if k == Kind.left_brace && !p.suppress_record_literal
-            && !line_break(p, span.end, current(p).start) {
+            && !line_break(p, value_end, current(p).start) {
                 if !path_like { break }
-                advance(inout p)
-                let (fields, end) = try record_fields(inout p, d + 1)
+                step(inout p)
+                let (fields, closed, end) = record_fields(inout p, d + 1)
+                if !closed {
+                    value = Expr.error(Span { start = span.start, end })
+                    break
+                }
                 value = Expr.record_literal(Span { start = span.start, end }, value, fields)
             } else if k == Kind.with_ && peek(p, 1) == Kind.left_brace {
-            advance(inout p)
+            step(inout p)
             let open = advance(inout p)
-            let (fields, end) = try record_fields(inout p, d + 1)
-            if length(fields) == 0 {
-                fail error_at("BONE-PARSE-001", open.start, "a record update names at least one field")
+            let (fields, closed, end) = record_fields(inout p, d + 1)
+            if closed && length(fields) == 0 {
+                report(inout p, error_at("BONE-PARSE-001", open.start, "a record update names at least one field"))
             }
-            value = Expr.update(Span { start = span.start, end }, value, fields)
+            if !closed || length(fields) == 0 {
+                value = Expr.error(Span { start = span.start, end })
+                if !closed { break }
+            } else {
+                value = Expr.update(Span { start = span.start, end }, value, fields)
+            }
         } else {
             break
         }
@@ -281,13 +340,13 @@ decreases { deepest() - d }
     return value
 }
 
-/// The arguments of a call after its `(`, and the end of its `)`.
-function argument_list(p: inout Parser, d: Int64) -> (List<Argument>, Int64)
-effects { fails<Diagnostic> }
+/// The arguments of a call after its `(`, whether its `)` closes them, and
+/// the end of that `)` or of the token found instead.
+function argument_list(p: inout Parser, d: Int64) -> (List<Argument>, Bool, Int64) effects { pure }
 decreases { deepest() - d }
 {
     var arguments: List<Argument> = []
-    if accept(inout p, Kind.right_paren) { return (arguments, previous(p).end) }
+    if accept(inout p, Kind.right_paren) { return (arguments, true, previous(p).end) }
     loop decreases { length(p.tokens) - p.at } {
         var name: Option<Span> = Option.none
         if kind(p) == Kind.identifier && peek(p, 1) == Kind.equal {
@@ -299,49 +358,51 @@ decreases { deepest() - d }
         let enclosing_marker = p.marker
         p.argument_start = p.at
         p.marked = Option.none
-        let value = try nested_expression(inout p, d + 1, 1)
-        let marked = match p.marked {
-            some(operand) => {
-                if operand != expr_span(value) {
-                    fail error_at("BONE-PARSE-031", p.marker.start,
-                        "'inout' must be written before a whole argument")
-                }
-                true
-            }
-            none => false
+        let value = nested_expression(inout p, d + 1, 1)
+        let marked = p.marked == Option.some(expr_span(value))
+        if p.marked is some(_) && !marked {
+            let marker = p.marker
+            report(inout p, error_at("BONE-PARSE-031", marker.start,
+                "'inout' must be written before a whole argument"))
         }
         p.argument_start = enclosing_start
         p.marked = enclosing_marked
         p.marker = enclosing_marker
         arguments += [Argument { name, marked, value }]
         if accept(inout p, Kind.right_paren) { break }
-        try expect(inout p, Kind.comma, "expected ',' between arguments")
+        if !expect(inout p, Kind.comma, "expected ',' between arguments") {
+            return (arguments, false, current(p).end)
+        }
         if accept(inout p, Kind.right_paren) { break }
     }
-    return (arguments, previous(p).end)
+    return (arguments, true, previous(p).end)
 }
 
-/// The fields of a record literal or update after its `{`, and the end of
-/// its `}`.
-function record_fields(p: inout Parser, d: Int64) -> (List<FieldValue>, Int64)
-effects { fails<Diagnostic> }
+/// The fields of a record literal or update after its `{`, whether its `}`
+/// closes them, and the end of that `}` or of the token found instead.
+function record_fields(p: inout Parser, d: Int64) -> (List<FieldValue>, Bool, Int64) effects { pure }
 decreases { deepest() - d }
 {
     var fields: List<FieldValue> = []
-    if accept(inout p, Kind.right_brace) { return (fields, previous(p).end) }
+    if accept(inout p, Kind.right_brace) { return (fields, true, previous(p).end) }
     loop decreases { length(p.tokens) - p.at } {
-        let name = span_of(try expect(inout p, Kind.identifier, "expected a record field name"))
+        let name = current(p)
+        if !expect(inout p, Kind.identifier, "expected a record field name") {
+            return (fields, false, current(p).end)
+        }
         let value = if accept(inout p, Kind.equal) {
-            Option.some(try nested_expression(inout p, d + 1, 1))
+            Option.some(nested_expression(inout p, d + 1, 1))
         } else {
             Option.none
         }
-        fields += [FieldValue { name, value }]
+        fields += [FieldValue { name = span_of(name), value }]
         if accept(inout p, Kind.right_brace) { break }
-        try expect(inout p, Kind.comma, "expected ',' between record fields")
+        if !expect(inout p, Kind.comma, "expected ',' between record fields") {
+            return (fields, false, current(p).end)
+        }
         if accept(inout p, Kind.right_brace) { break }
     }
-    return (fields, previous(p).end)
+    return (fields, true, previous(p).end)
 }
 
 /// The quantifier a word names, when it begins a quantifier: `all`, `any`,
@@ -384,46 +445,58 @@ function at_quantifier(p: Parser) -> Option<Quantifier> effects { pure } {
     return Option.none
 }
 
-/// The rest of a `for` loop or a quantifier after its first word:
-/// `pattern in source { body }` or `pattern in from .. to { body }`.
-function iteration(p: inout Parser, d: Int64, for_loop: Bool) -> Header
-effects { fails<Diagnostic> }
+/// The rest of a `for` loop or a quantifier after its first word, keyword:
+/// `pattern in source { body }` or `pattern in from .. to { body }`. Its
+/// header, none after an error, and its span.
+function iteration(p: inout Parser, d: Int64, for_loop: Bool, keyword: Token) -> (Option<Header>, Span)
+effects { pure }
 decreases { deepest() - d }
 {
     let binding = current(p)
-    let pattern = if binding.kind == Kind.left_paren
+    var pattern = Pattern.error(span_of(binding))
+    var has_pattern = true
+    var rejected = false
+    if binding.kind == Kind.left_paren
         || (binding.kind == Kind.identifier && peek(p, 1) == Kind.left_paren) {
-            try alternative(inout p, 1, true)
+            pattern = alternative(inout p, 1, true)
         } else if binding.kind == Kind.identifier && peek(p, 1) == Kind.left_brace {
-        fail found("BONE-PARSE-030", binding,
-            "a record pattern does not name the elements of a loop; write a name and destructure it with 'let' in the body")
+        report(inout p, found("BONE-PARSE-030", binding,
+            "a record pattern does not name the elements of a loop; write a name and destructure it with 'let' in the body"))
+        pattern = pattern_depth(inout p, 1, true)
+        rejected = true
     } else if binding.kind == Kind.identifier {
-        advance(inout p)
-        if is_word(p, binding, "_") { Pattern.wildcard(span_of(binding)) } else {
+        step(inout p)
+        pattern = if is_word(p, binding, "_") { Pattern.wildcard(span_of(binding)) } else {
             Pattern.binding(span_of(binding))
         }
     } else {
-        fail found("BONE-PARSE-030", binding,
-            "expected a name, '_' or a tuple pattern such as '(key, value)' for what each element is called")
+        report(inout p, found("BONE-PARSE-030", binding,
+            "expected a name, '_' or a tuple pattern such as '(key, value)' for what each element is called"))
+        has_pattern = false
+    }
+    if p.abandoned {
+        p.abandoned = false
+        has_pattern = false
     }
     let in_token = current(p)
-    if !is_word(p, in_token, "in") {
-        fail found("BONE-PARSE-030", in_token, "expected 'in' and the list, map or range to go through")
-    }
-    advance(inout p)
-    let suppressed = p.suppress_record_literal
-    p.suppress_record_literal = true
-    let source = try expression(inout p, d + 1, 1)
-    if kind(p) == Kind.dot_dot_equal {
-        fail found("BONE-PARSE-030", current(p),
-            "a range to go through is written 'low .. high'; '..=' only closes a range pattern")
-    }
-    let range_end = if accept(inout p, Kind.dot_dot) {
-        Option.some(try expression(inout p, d + 1, 1))
+    if is_word(p, in_token, "in") {
+        step(inout p)
     } else {
-        Option.none
+        report(inout p, found("BONE-PARSE-030", in_token, "expected 'in' and the list, map or range to go through"))
+        has_pattern = false
     }
-    p.suppress_record_literal = suppressed
+    var source = Expr.error(span_of(current(p)))
+    var range_end: Option<Expr> = Option.none
+    if has_pattern {
+        source = condition(inout p, d + 1)
+        if kind(p) == Kind.dot_dot_equal {
+            report_current(inout p, "BONE-PARSE-030",
+                "a range to go through is written 'low .. high'; '..=' only closes a range pattern")
+        }
+        if accept(inout p, Kind.dot_dot) || accept(inout p, Kind.dot_dot_equal) {
+            range_end = Option.some(condition(inout p, d + 1))
+        }
+    }
     let outer_loops = p.loop_depth
     let outer_quantifier = p.quantifier_body
     if for_loop {
@@ -433,64 +506,75 @@ decreases { deepest() - d }
         p.loop_depth = 0
         p.quantifier_body = true
     }
-    let body = try block(inout p, d + 1)
+    let braced = kind(p) == Kind.left_brace
+    let body = block(inout p, d + 1)
     p.loop_depth = outer_loops
     p.quantifier_body = outer_quantifier
-    return Header { pattern, source, range_end, body }
+    let span = Span { start = keyword.start, end = body.span.end }
+    if rejected || !has_pattern || !braced { return (Option.none, span) }
+    return (Option.some(Header { pattern, source, range_end, body }), span)
 }
 
 /// `(e)`, `(a, b)` or `()`, at its `(`.
-function parenthesized(p: inout Parser, d: Int64) -> Expr
-effects { fails<Diagnostic> }
+function parenthesized(p: inout Parser, d: Int64) -> Expr effects { pure }
 decreases { deepest() - d }
 {
     let opening = advance(inout p)
     if accept(inout p, Kind.right_paren) {
         return Expr.unit(Span { start = opening.start, end = previous(p).end })
     }
-    try no_tuple_element_name(p)
-    let first = try nested_expression(inout p, d + 1, 1)
+    skip_tuple_element_name(inout p)
+    let first = nested_expression(inout p, d + 1, 1)
     if accept(inout p, Kind.right_paren) {
         return Expr.parenthesized(Span { start = opening.start, end = previous(p).end }, first)
     }
-    try expect(inout p, Kind.comma, "expected ',' or ')' after tuple expression element")
-    if kind(p) == Kind.right_paren {
-        fail found("BONE-PARSE-024", current(p), "single-element tuple expressions are reserved")
-    }
     var elements = [first]
-    loop decreases { length(p.tokens) - p.at } {
-        try no_tuple_element_name(p)
-        elements += [try nested_expression(inout p, d + 1, 1)]
+    var valid = expect(inout p, Kind.comma, "expected ',' or ')' after tuple expression element")
+    var closing = current(p)
+    if valid && accept(inout p, Kind.right_paren) {
+        closing = previous(p)
+        report(inout p, found("BONE-PARSE-024", closing, "single-element tuple expressions are reserved"))
+        valid = false
+    }
+    while valid decreases { length(p.tokens) - p.at } {
+        skip_tuple_element_name(inout p)
+        elements += [nested_expression(inout p, d + 1, 1)]
         if length(elements) == 17 {
-            fail found("BONE-PARSE-024", current(p),
+            report_current(inout p, "BONE-PARSE-024",
                 "tuple expressions cannot contain more than 16 elements")
         }
-        if accept(inout p, Kind.right_paren) { break }
-        try expect(inout p, Kind.comma, "expected ',' between tuple expression elements")
-        if accept(inout p, Kind.right_paren) { break }
+        if accept(inout p, Kind.right_paren) {
+            closing = previous(p)
+            break
+        }
+        if !expect(inout p, Kind.comma, "expected ',' between tuple expression elements") { break }
+        if accept(inout p, Kind.right_paren) {
+            closing = previous(p)
+            break
+        }
     }
-    return Expr.tuple(Span { start = opening.start, end = previous(p).end }, elements)
+    return Expr.tuple(Span { start = opening.start, end = closing.end }, elements)
 }
 
-/// Fails at `name =` where a tuple expression's element begins. The C
-/// parser reports it at the name with the kind of an end of file.
-function no_tuple_element_name(p: Parser) -> () effects { fails<Diagnostic> } {
+/// Reports and skips `name =` where a tuple expression's element begins.
+/// The C parser reports it at the name with the kind of an end of file.
+function skip_tuple_element_name(p: inout Parser) -> () effects { pure } {
     if kind(p) == Kind.identifier && peek(p, 1) == Kind.equal {
-        let name = current(p)
-        fail found("BONE-PARSE-024", name with { kind = Kind.eof },
-            "tuple expression elements cannot be named")
+        let name = advance(inout p)
+        step(inout p)
+        report(inout p, found("BONE-PARSE-024", name with { kind = Kind.eof },
+            "tuple expression elements cannot be named"))
     }
 }
 
 /// `[a, b]`, `[]`, `[k: v]`, `[:]`. The first element decides which it is.
-function collection(p: inout Parser, d: Int64) -> Expr
-effects { fails<Diagnostic> }
+function collection(p: inout Parser, d: Int64) -> Expr effects { pure }
 decreases { deepest() - d }
 {
     let opening = advance(inout p)
     if kind(p) == Kind.colon && peek(p, 1) == Kind.right_bracket {
-        advance(inout p)
-        advance(inout p)
+        step(inout p)
+        step(inout p)
         return Expr.map(Span { start = opening.start, end = previous(p).end }, [])
     }
     if accept(inout p, Kind.right_bracket) {
@@ -501,65 +585,106 @@ decreases { deepest() - d }
     var is_map = false
     var first = true
     loop decreases { length(p.tokens) - p.at } {
-        let key = try nested_expression(inout p, d + 1, 1)
+        let key = nested_expression(inout p, d + 1, 1)
         let pair = kind(p) == Kind.colon
         if first { is_map = pair }
         first = false
         if pair != is_map {
-            fail found("BONE-PARSE-029", current(p), if is_map {
+            report_current(inout p, "BONE-PARSE-029", if is_map {
                 "expected ':' and a value after the key of a map entry"
             } else {
                     "a list element cannot be followed by ':'; a map gives every entry as 'key: value'"
                 })
         }
         if pair {
-            advance(inout p)
-            entries += [(key, try nested_expression(inout p, d + 1, 1))]
-        } else {
+            step(inout p)
+            let value = nested_expression(inout p, d + 1, 1)
+            if is_map { entries += [(key, value)] }
+        } else if !is_map {
             elements += [key]
         }
         if accept(inout p, Kind.right_bracket) { break }
-        try expect(inout p, Kind.comma, if is_map {
+        if !expect(inout p, Kind.comma, if is_map {
             "expected ',' or ']' after a map entry"
         } else {
                 "expected ',' or ']' after a list element"
-            })
+            }) {
+            return Expr.error(Span { start = opening.start, end = current(p).start })
+        }
         if accept(inout p, Kind.right_bracket) { break }
     }
     let span = Span { start = opening.start, end = previous(p).end }
     return if is_map { Expr.map(span, entries) } else { Expr.list(span, elements) }
 }
 
+/// After an error in a lambda, skips the rest of it: up to and including the
+/// block that ends it, or to a closing bracket or comma outside brackets.
+function skip_lambda(p: inout Parser, start: Token, opened: Int64) -> Expr effects { pure } {
+    var depth = opened
+    loop decreases { length(p.tokens) - p.at } {
+        let k = kind(p)
+        if k == Kind.eof || (depth == 0 && k is right_paren | right_bracket | right_brace | comma) {
+            break
+        }
+        step(inout p)
+        if k is left_paren | left_bracket | left_brace {
+            depth += 1
+        } else if k is right_paren | right_bracket && depth != 0 {
+            depth -= 1
+        } else if k == Kind.right_brace && depth != 0 {
+            depth -= 1
+            if depth == 0 { break }
+        }
+    }
+    return Expr.error(span_of(start))
+}
+
 /// `function(x: T) -> R effects { … } { body }`, at `function`.
-function lambda(p: inout Parser, d: Int64) -> Expr
-effects { fails<Diagnostic> }
+function lambda(p: inout Parser, d: Int64) -> Expr effects { pure }
 decreases { deepest() - d }
 {
     let keyword = advance(inout p)
+    let error = Expr.error(span_of(keyword))
     if kind(p) == Kind.identifier {
-        fail found("BONE-PARSE-033", current(p),
+        report_current(inout p, "BONE-PARSE-033",
             "a lambda has no name: declare a named function at the top level, or write 'function(' for a lambda")
+        return skip_lambda(inout p, keyword, 0)
     }
-    try expect(inout p, Kind.left_paren, "expected '(' after 'function'")
+    if !expect(inout p, Kind.left_paren, "expected '(' after 'function'") { return error }
     if kind(p) == Kind.identifier && peek(p, 1) is comma | right_paren {
-        fail found("BONE-PARSE-033", current(p),
+        report_current(inout p, "BONE-PARSE-033",
             "every parameter of a lambda has a type: write 'name: Type'")
+        return skip_lambda(inout p, keyword, 1)
     }
-    let parameters = try parameter_list(inout p)
+    let parameters = parameter_list(inout p)
+    if p.abandoned {
+        p.abandoned = false
+        return error
+    }
     if kind(p) != Kind.arrow {
-        fail found("BONE-PARSE-033", current(p),
+        report_current(inout p, "BONE-PARSE-033",
             "a lambda writes its result type: 'function(...) -> Type { ... }'")
+        return skip_lambda(inout p, keyword, 0)
     }
-    advance(inout p)
-    let result = try parse_type(inout p, 0)
+    step(inout p)
+    let result = parse_type(inout p, 0)
     var row: Option<List<Effect>> = Option.none
-    if accept(inout p, Kind.effects_) { row = Option.some(try effect_clause(inout p, 0)) }
+    if !p.abandoned && accept(inout p, Kind.effects_) { row = Option.some(effect_clause(inout p, 0)) }
+    if p.abandoned {
+        p.abandoned = false
+        return error
+    }
     let clause = current(p)
     if clause.kind is requires_ | ensures_ | fails_ | decreases_ | effects_
         || is_word(p, clause, "authority") {
-            fail found("BONE-PARSE-033", clause,
-                "a lambda has no contract, authority or decreases clause: declare a named function for one")
+            report(inout p, found("BONE-PARSE-033", clause,
+                "a lambda has no contract, authority or decreases clause: declare a named function for one"))
+            return skip_lambda(inout p, keyword, 0)
         }
+    if kind(p) != Kind.left_brace {
+        report_current(inout p, "BONE-PARSE-001", "expected the body of the lambda")
+        return error
+    }
     // The body is a function body of its own: loops, arms and contract
     // clauses around the lambda do not reach into it.
     let outer = p
@@ -572,10 +697,7 @@ decreases { deepest() - d }
     p.suppress_record_literal = false
     p.suppress_record_pattern = false
     p.quantifier_body = false
-    if kind(p) != Kind.left_brace {
-        fail found("BONE-PARSE-001", current(p), "expected the body of the lambda")
-    }
-    let body = try block(inout p, d + 1)
+    let body = block(inout p, d + 1)
     p.loop_depth = outer.loop_depth
     p.statement_if = outer.statement_if
     p.arm_value_start = outer.arm_value_start
@@ -590,12 +712,13 @@ decreases { deepest() - d }
 }
 
 /// The parameters of a function or lambda after its `(`, up to its `)`.
-function parameter_list(p: inout Parser) -> List<Parameter> effects { fails<Diagnostic> } {
+/// Every error abandons the parse.
+function parameter_list(p: inout Parser) -> List<Parameter> effects { pure } {
     var parameters: List<Parameter> = []
     if accept(inout p, Kind.right_paren) { return parameters }
-    loop decreases { length(p.tokens) - p.at } {
-        let name = span_of(try expect(inout p, Kind.identifier, "expected a parameter name"))
-        try expect(inout p, Kind.colon, "expected ':' after the parameter name")
+    while !p.abandoned decreases { length(p.tokens) - p.at } {
+        let name = span_of(need(inout p, Kind.identifier, "expected a parameter name"))
+        need(inout p, Kind.colon, "expected ':' after the parameter name")
         let mode = if accept(inout p, Kind.borrow_) {
             Mode.shared
         } else if accept(inout p, Kind.inout_) {
@@ -603,98 +726,102 @@ function parameter_list(p: inout Parser) -> List<Parameter> effects { fails<Diag
         } else {
             Mode.owned
         }
-        parameters += [Parameter { name, mode, written = try parse_type(inout p, 0) }]
+        parameters += [Parameter { name, mode, written = parse_type(inout p, 0) }]
         if accept(inout p, Kind.right_paren) { break }
-        try expect(inout p, Kind.comma, "expected ',' between parameters")
+        need(inout p, Kind.comma, "expected ',' between parameters")
         if accept(inout p, Kind.right_paren) { break }
     }
     return parameters
 }
 
-function primary(p: inout Parser, d: Int64) -> Expr
-effects { fails<Diagnostic> }
+function primary(p: inout Parser, d: Int64) -> Expr effects { pure }
 decreases { deepest() - d }
 {
     let token = current(p)
     let span = span_of(token)
     match token.kind {
         integer | character => {
-            advance(inout p)
+            step(inout p)
             return Expr.integer(span)
         }
         text => {
-            advance(inout p)
+            step(inout p)
             return Expr.text(span)
         }
         true_ | false_ => {
-            advance(inout p)
+            step(inout p)
             return Expr.boolean(span, token.kind == Kind.true_)
         }
-        left_bracket => { return try collection(inout p, d + 1) }
-        function_ => { return try lambda(inout p, d + 1) }
-        left_brace => { return Expr.block(try block(inout p, d + 1)) }
-        left_paren => { return try parenthesized(inout p, d + 1) }
-        if_ => { return try conditional(inout p, d + 1) }
-        match_ => { return try match_expression(inout p, d + 1) }
+        left_bracket => { return collection(inout p, d + 1) }
+        function_ => { return lambda(inout p, d + 1) }
+        left_brace => { return Expr.block(block(inout p, d + 1)) }
+        left_paren => { return parenthesized(inout p, d + 1) }
+        if_ => { return conditional(inout p, d + 1) }
+        match_ => { return match_expression(inout p, d + 1) }
         identifier => ()
-        _ => { fail found("BONE-PARSE-011", token, "expected an expression") }
+        _ => {
+            report(inout p, found("BONE-PARSE-011", token, "expected an expression"))
+            if !(token.kind is eof | right_brace | right_paren | comma) { step(inout p) }
+            return Expr.error(span)
+        }
     }
     let contract = p.context != Context.outside
     if contract && is_word(p, token, "result") {
-        advance(inout p)
+        step(inout p)
         if p.context != Context.postcondition {
-            fail found("BONE-PARSE-017", token, "'result' is only available in ensures clauses")
+            report(inout p, found("BONE-PARSE-017", token, "'result' is only available in ensures clauses"))
         }
         return Expr.result(span)
     }
     if contract && is_word(p, token, "old") {
-        advance(inout p)
+        step(inout p)
         if p.context != Context.postcondition {
-            fail found("BONE-PARSE-017", token, "'old' is only available in ensures clauses")
+            report(inout p, found("BONE-PARSE-017", token, "'old' is only available in ensures clauses"))
         }
-        try expect(inout p, Kind.left_paren, "expected '(' after 'old'")
-        let operand = try nested_expression(inout p, d + 1, 1)
-        let closing = try expect(inout p, Kind.right_paren, "expected ')' after old expression")
+        if !expect(inout p, Kind.left_paren, "expected '(' after 'old'") { return Expr.error(span) }
+        let operand = nested_expression(inout p, d + 1, 1)
+        let closing = current(p)
+        expect(inout p, Kind.right_paren, "expected ')' after old expression")
         return Expr.old(Span { start = token.start, end = closing.end }, operand)
     }
-    match at_quantifier(p) {
-        some(quantifier) => {
-            advance(inout p)
-            let header = try iteration(inout p, d + 1, false)
-            return Expr.quantified(Span { start = token.start, end = header.body.span.end },
-                quantifier, header)
+    if at_quantifier(p) is some(quantifier) {
+        step(inout p)
+        let (header, whole) = iteration(inout p, d + 1, false, token)
+        return if header is some(parsed) { Expr.quantified(whole, quantifier, parsed) } else {
+            Expr.error(whole)
         }
-        none => ()
     }
+    step(inout p)
     if p.lambda_in_contract && (is_word(p, token, "result") || is_word(p, token, "old")) {
-        fail error_at("BONE-CONTRACT-003", token.start, "'" + slice(p.text, token.start, token.end)
-            + "' is not available inside a lambda, even one written in a contract")
+        let message = "'" + slice(p.text, token.start, token.end)
+            + "' is not available inside a lambda, even one written in a contract"
+        report(inout p, error_at("BONE-CONTRACT-003", token.start, message))
+        return Expr.error(span)
     }
-    advance(inout p)
     return Expr.name(span)
 }
 
 /// `if c { … } else …`, at `if`.
-function conditional(p: inout Parser, d: Int64) -> Expr
-effects { fails<Diagnostic> }
+function conditional(p: inout Parser, d: Int64) -> Expr effects { pure }
 decreases { deepest() - d }
 {
     let statement_if = p.statement_if == p.at + 1
     p.statement_if = 0
     let if_token = advance(inout p)
-    let tested = try condition(inout p, d + 1)
-    let then_block = try block(inout p, d + 1)
+    let tested = condition(inout p, d + 1)
+    let then_block = block(inout p, d + 1)
     var else_branch: Option<Expr> = Option.none
     if !accept(inout p, Kind.else_) {
         if !statement_if {
-            fail found("BONE-PARSE-012", current(p),
+            report_current(inout p, "BONE-PARSE-012",
                 "an expression-valued 'if' requires an 'else' branch")
+            else_branch = Option.some(Expr.error(span_of(current(p))))
         }
     } else if kind(p) == Kind.if_ {
         if statement_if { p.statement_if = p.at + 1 }
-        else_branch = Option.some(try nested_expression(inout p, d + 1, 1))
+        else_branch = Option.some(nested_expression(inout p, d + 1, 1))
     } else {
-        else_branch = Option.some(Expr.block(try block(inout p, d + 1)))
+        else_branch = Option.some(Expr.block(block(inout p, d + 1)))
     }
     let end = match else_branch {
         some(branch) => expr_span(branch).end
@@ -704,66 +831,103 @@ decreases { deepest() - d }
 }
 
 /// `match value { arms }`, at `match`.
-function match_expression(p: inout Parser, d: Int64) -> Expr
-effects { fails<Diagnostic> }
+function match_expression(p: inout Parser, d: Int64) -> Expr effects { pure }
 decreases { deepest() - d }
 {
     let match_token = advance(inout p)
-    let value = try condition(inout p, d + 1)
-    try expect(inout p, Kind.left_brace, "expected '{' after match value")
-    let found_arms = try arms(inout p, d + 1, false)
-    let closing = try expect(inout p, Kind.right_brace, "expected '}' after match arms")
+    let value = condition(inout p, d + 1)
+    if !expect(inout p, Kind.left_brace, "expected '{' after match value") {
+        return Expr.error(span_of(match_token))
+    }
+    let found_arms = arms(inout p, d + 1, false)
+    let closing = current(p)
+    expect(inout p, Kind.right_brace, "expected '}' after match arms")
     return Expr.match_expr(Span { start = match_token.start, end = closing.end }, value, found_arms)
 }
 
-/// The arms of a `match` or `recover` block up to its closing brace.
-function arms(p: inout Parser, d: Int64, recovering: Bool) -> List<Arm>
-effects { fails<Diagnostic> }
+/// The arms of a `match` or `recover` block up to its closing brace. After
+/// an arm whose pattern or `=>` has an error, parsing goes on after the arm.
+function arms(p: inout Parser, d: Int64, recovering: Bool) -> List<Arm> effects { pure }
 decreases { deepest() - d }
 {
     var found_arms: List<Arm> = []
+    let errors_before = length(p.diagnostics)
     var separated = true
     while !(kind(p) is right_brace | eof) decreases { length(p.tokens) - p.at } {
         let start = current(p)
+        let arm_start = p.at
         let typed = recovering && (kind(p) == Kind.identifier && peek(p, 1) == Kind.colon
             || kind(p) == Kind.left_paren && peek(p, 1) == Kind.right_paren)
-        let arm_pattern = if typed { try typed_pattern(inout p) } else { try pattern(inout p) }
-        if typed && kind(p) == Kind.pipe {
-            fail found("BONE-PARSE-016", current(p),
+        let arm_pattern = if typed { typed_pattern(inout p) } else { pattern(inout p) }
+        var valid = !p.abandoned
+        p.abandoned = false
+        if valid && typed && kind(p) == Kind.pipe {
+            report_current(inout p, "BONE-PARSE-016",
                 "'name: Type' and '()' name a whole type and are not alternatives; write one arm for each")
+            valid = false
         }
         // After `is` a `||` is the Boolean operator; in an arm it is not.
-        if kind(p) == Kind.pipe_pipe {
-            fail found("BONE-PARSE-016", current(p), "'||' is not a pattern; separate alternatives with '|'")
+        if valid && kind(p) == Kind.pipe_pipe {
+            report_current(inout p, "BONE-PARSE-016", "'||' is not a pattern; separate alternatives with '|'")
+            valid = false
         }
-        let guard = if accept(inout p, Kind.if_) {
-            Option.some(try expression(inout p, d + 1, 1))
-        } else {
-            Option.none
+        var guard: Option<Expr> = Option.none
+        if valid && accept(inout p, Kind.if_) { guard = Option.some(expression(inout p, d + 1, 1)) }
+        if !valid || !expect(inout p, Kind.fat_arrow, "expected '=>' after match pattern") {
+            p.at = arm_start
+            skip_arm(inout p, d + 1)
+            continue
         }
-        try expect(inout p, Kind.fat_arrow, "expected '=>' after match pattern")
         let outer_arm = p.arm_value_start
         p.arm_value_start = p.at + 1
-        let value = try nested_expression(inout p, d + 1, 1)
+        let value = nested_expression(inout p, d + 1, 1)
         p.arm_value_start = outer_arm
         found_arms += [Arm { pattern = arm_pattern, guard, value }]
-        if !separated {
-            fail found("BONE-PARSE-001", start, "expected a newline or ',' between arms")
-        }
+        require_separator(inout p, separated, errors_before, start, "expected a newline or ',' between arms")
         separated = is_separated(inout p, true)
     }
     return found_arms
 }
 
+/// Skips an arm with an error, from its start: to after its value and the
+/// comma that ends it, or to the brace that closes the arms.
+function skip_arm(p: inout Parser, d: Int64) -> () effects { pure }
+decreases { deepest() - d }
+{
+    var parentheses = 0
+    var braces = 0
+    loop decreases { length(p.tokens) - p.at } {
+        let k = kind(p)
+        if k == Kind.eof { return }
+        if k == Kind.left_paren {
+            parentheses += 1
+        } else if k == Kind.right_paren && parentheses != 0 {
+            parentheses -= 1
+        } else if k == Kind.left_brace {
+            braces += 1
+        } else if k == Kind.right_brace {
+            if braces == 0 { return }
+            braces -= 1
+        } else if k == Kind.fat_arrow && parentheses == 0 && braces == 0 {
+            step(inout p)
+            nested_expression(inout p, d + 1, 1)
+            accept(inout p, Kind.comma)
+            return
+        }
+        step(inout p)
+        if k == Kind.comma && parentheses == 0 && braces == 0 { return }
+    }
+}
+
 /// The two patterns only a `recover` arm has, each naming a type in full:
 /// `name: Type` and `()`.
-function typed_pattern(p: inout Parser) -> Pattern effects { fails<Diagnostic> } {
+function typed_pattern(p: inout Parser) -> Pattern effects { pure } {
     let first = current(p)
     var name: Option<Span> = Option.none
     if first.kind == Kind.identifier {
         name = Option.some(span_of(advance(inout p)))
         let _ = advance(inout p)
     }
-    let written = try parse_type(inout p, 0)
+    let written = parse_type(inout p, 0)
     return Pattern.typed(Span { start = first.start, end = type_span(written).end }, name, written)
 }

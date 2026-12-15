@@ -1,6 +1,6 @@
 module parser
 
-use lexer.{Diagnostic, Kind}
+use lexer.Kind
 use syntax.{FieldPattern, Pattern, Span, pattern_span}
 
 /// In a `fails` clause, whether the token at index begins the next guard line
@@ -39,25 +39,27 @@ function at_next_fails_guard(p: Parser, previous_end: Int64) -> Bool effects { p
 }
 
 /// A pattern: one alternative, or several separated by `|`. A bare name binds
-/// when bare is true, and is a variant otherwise.
-function pattern_depth(p: inout Parser, depth: Int64, bare: Bool) -> Pattern
-effects { fails<Diagnostic> }
+/// when bare is true, and is a variant otherwise. Every error abandons the
+/// parse.
+function pattern_depth(p: inout Parser, depth: Int64, bare: Bool) -> Pattern effects { pure }
 decreases { 2 * (64 - depth) + 1 }
 {
-    let first = try alternative(inout p, depth, bare)
+    let first = alternative(inout p, depth, bare)
     var alternatives = [first]
-    loop decreases { length(p.tokens) - p.at } {
+    while !p.abandoned decreases { length(p.tokens) - p.at } {
         let separator = current(p)
         if separator.kind is dot_dot | dot_dot_equal {
-            fail found("BONE-PARSE-016", separator, "a range bound is an Int64 literal")
+            abandon(inout p, found("BONE-PARSE-016", separator, "a range bound is an Int64 literal"))
+            break
         }
         if separator.kind != Kind.pipe { break }
         if p.context == Context.failure {
-            fail found("BONE-PARSE-016", separator,
-                "a fails line is one pattern without alternatives; write one line for each alternative")
+            abandon(inout p, found("BONE-PARSE-016", separator,
+                "a fails line is one pattern without alternatives; write one line for each alternative"))
+            break
         }
-        advance(inout p)
-        alternatives += [try alternative(inout p, depth, bare)]
+        step(inout p)
+        alternatives += [alternative(inout p, depth, bare)]
     }
     if length(alternatives) == 1 { return first }
     let last = alternatives[length(alternatives) - 1]
@@ -65,68 +67,76 @@ decreases { 2 * (64 - depth) + 1 }
         Span { start = pattern_span(first).start, end = pattern_span(last).end }, alternatives)
 }
 
-function pattern(p: inout Parser) -> Pattern effects { fails<Diagnostic> } {
-    return try pattern_depth(inout p, 0, false)
+function pattern(p: inout Parser) -> Pattern effects { pure } {
+    return pattern_depth(inout p, 0, false)
 }
 
 /// One alternative of a pattern: a pattern without a `|` at its top.
-function alternative(p: inout Parser, depth: Int64, bare: Bool) -> Pattern
-effects { fails<Diagnostic> }
+function alternative(p: inout Parser, depth: Int64, bare: Bool) -> Pattern effects { pure }
 decreases { 2 * (64 - depth) }
 {
     let token = current(p)
-    if depth >= 64 { fail found("BONE-PARSE-016", token, "pattern nesting is too deep") }
+    let error = Pattern.error(span_of(token))
+    if depth >= 64 {
+        abandon(inout p, found("BONE-PARSE-016", token, "pattern nesting is too deep"))
+        return error
+    }
     if token.kind is true_ | false_ {
-        advance(inout p)
+        step(inout p)
         return Pattern.boolean(span_of(token), token.kind == Kind.true_)
     }
     if token.kind == Kind.text {
-        advance(inout p)
+        step(inout p)
         return Pattern.text(span_of(token))
     }
     if token.kind is integer | character || (token.kind == Kind.minus && peek(p, 1) is integer | character) {
-        let low = try integer_literal(inout p)
+        let low = integer_literal(inout p)
         if !(kind(p) is dot_dot | dot_dot_equal) { return Pattern.integer(low) }
         // A range, `low .. high` or `low ..= high`: both bounds are Int64 literals.
         let range = advance(inout p)
         let high = current(p)
         if !(high.kind is integer | character || (high.kind == Kind.minus && peek(p, 1) is integer | character)) {
-            fail found("BONE-PARSE-016", high, "a range bound is an Int64 literal")
+            abandon(inout p, found("BONE-PARSE-016", high, "a range bound is an Int64 literal"))
+            return error
         }
-        let upper = try integer_literal(inout p)
+        let upper = integer_literal(inout p)
         if range.kind == Kind.dot_dot && previous(p).kind == Kind.character {
-            fail error_at("BONE-PARSE-016", range.start,
-                "a range written with '..' leaves out its high bound; write '..=' to include a character bound")
+            report(inout p, error_at("BONE-PARSE-016", range.start,
+                "a range written with '..' leaves out its high bound; write '..=' to include a character bound"))
         }
         return Pattern.range(Span { start = low.start, end = upper.end }, low, upper)
     }
     if token.kind == Kind.left_paren {
         let opening = advance(inout p)
         if kind(p) == Kind.right_paren {
-            fail found("BONE-PARSE-016", current(p), "unit is not a pattern")
+            let unit = advance(inout p)
+            abandon(inout p, found("BONE-PARSE-016", unit, "unit is not a pattern"))
+            return error
         }
         var elements: List<Pattern> = []
-        loop decreases { length(p.tokens) - p.at } {
-            elements += [try pattern_depth(inout p, depth + 1, true)]
+        while !p.abandoned decreases { length(p.tokens) - p.at } {
+            elements += [pattern_depth(inout p, depth + 1, true)]
             if kind(p) != Kind.right_paren {
-                let _ = try expect(inout p, Kind.comma, "expected ',' between tuple pattern elements")
+                let _ = need(inout p, Kind.comma, "expected ',' between tuple pattern elements")
             }
             if accept(inout p, Kind.right_paren) {
                 if length(elements) == 1 {
-                    fail found("BONE-PARSE-016", opening, "singleton tuple patterns are reserved")
+                    abandon(inout p, found("BONE-PARSE-016", opening, "singleton tuple patterns are reserved"))
                 }
                 break
             }
         }
         if length(elements) > 16 {
-            fail found("BONE-PARSE-016", opening, "tuple patterns support at most 16 elements")
+            abandon(inout p, found("BONE-PARSE-016", opening, "tuple patterns support at most 16 elements"))
         }
         return Pattern.tuple(Span { start = opening.start, end = previous(p).end }, elements)
     }
     if token.kind != Kind.identifier {
-        fail found("BONE-PARSE-016", token, "expected a match pattern")
+        step(inout p)
+        abandon(inout p, found("BONE-PARSE-016", token, "expected a match pattern"))
+        return error
     }
-    advance(inout p)
+    step(inout p)
     let name = span_of(token)
     if is_word(p, token, "_") { return Pattern.wildcard(name) }
     // A bare name ends a `fails` pattern line when the next line is a guard,
@@ -136,16 +146,16 @@ decreases { 2 * (64 - depth) }
     }
     if !(depth == 0 && p.suppress_record_pattern) && accept(inout p, Kind.left_brace) {
         var fields: List<FieldPattern> = []
-        while !accept(inout p, Kind.right_brace) decreases { length(p.tokens) - p.at } {
-            let field = span_of(try expect(inout p, Kind.identifier, "expected a record pattern field"))
+        while !p.abandoned && !accept(inout p, Kind.right_brace) decreases { length(p.tokens) - p.at } {
+            let field = span_of(need(inout p, Kind.identifier, "expected a record pattern field"))
             let child = if accept(inout p, Kind.equal) {
-                Option.some(try pattern_depth(inout p, depth + 1, true))
+                Option.some(pattern_depth(inout p, depth + 1, true))
             } else {
                 Option.none
             }
             fields += [FieldPattern { name = field, pattern = child }]
             if accept(inout p, Kind.right_brace) { break }
-            try expect(inout p, Kind.comma, "expected ',' between record pattern fields")
+            need(inout p, Kind.comma, "expected ',' between record pattern fields")
             if accept(inout p, Kind.right_brace) { break }
         }
         return Pattern.record_pattern(Span { start = token.start, end = previous(p).end }, name, fields)
@@ -153,10 +163,10 @@ decreases { 2 * (64 - depth) }
     if accept(inout p, Kind.left_paren) {
         var payload: List<Pattern> = []
         if !accept(inout p, Kind.right_paren) {
-            loop decreases { length(p.tokens) - p.at } {
-                payload += [try pattern_depth(inout p, depth + 1, true)]
+            while !p.abandoned decreases { length(p.tokens) - p.at } {
+                payload += [pattern_depth(inout p, depth + 1, true)]
                 if accept(inout p, Kind.right_paren) { break }
-                try expect(inout p, Kind.comma, "expected ',' between pattern bindings")
+                need(inout p, Kind.comma, "expected ',' between pattern bindings")
                 if accept(inout p, Kind.right_paren) { break }
             }
         }
@@ -167,7 +177,7 @@ decreases { 2 * (64 - depth) }
 }
 
 /// An Int64 literal pattern, `7` or `-1`: its span, the `-` included.
-function integer_literal(p: inout Parser) -> Span effects { fails<Diagnostic> } {
+function integer_literal(p: inout Parser) -> Span effects { pure } {
     let first = advance(inout p)
     if first.kind == Kind.minus {
         let literal = advance(inout p)
@@ -180,8 +190,8 @@ function integer_literal(p: inout Parser) -> Span effects { fails<Diagnostic> } 
 function first_binding(pattern: Pattern) -> Option<Span> effects { pure } {
     return match pattern {
         binding(span) => Option.some(span)
-        wildcard(_) | boolean(_, _) | integer(_) | text(_) | range(_, _, _) | typed(_, _, _) =>
-            Option.none
+        wildcard(_) | boolean(_, _) | integer(_) | text(_) | range(_, _, _) | typed(_, _, _)
+            | error(_) => Option.none
         variant(_, _, payload) => match payload {
             some(elements) => first_binding_of(elements)
             none => Option.none

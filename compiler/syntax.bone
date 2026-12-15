@@ -20,6 +20,8 @@ public enum Type {
     parenthesized(span: Span, inner: Type),
     /// `function(A, inout B) -> R effects { … }` or `effects E`.
     function_type(span: Span, parameters: List<(Mode, Type)>, result: Type, row: Row),
+    /// What stands for a type the parser could not read.
+    error(span: Span),
 }
 
 /// The effects of a function type: listed, or an effect-row parameter.
@@ -64,6 +66,8 @@ public enum Pattern {
     alternatives(span: Span, alternatives: List<Pattern>),
     /// In a `recover` arm, `name: Type`, or `()` with no name.
     typed(span: Span, name: Option<Span>, written: Type),
+    /// What stands for a pattern the parser could not read.
+    error(span: Span),
 }
 
 /// `field` or `field = pattern` in a record pattern.
@@ -135,6 +139,9 @@ public enum Expr {
     /// `function(x: T) -> R effects { … } { body }`.
     lambda(span: Span, parameters: List<Parameter>, result: Type, row: Option<List<Effect>>,
         body: Block),
+    /// What stands for an expression the parser could not read, where the C
+    /// parser makes an error expression.
+    error(span: Span),
 }
 
 /// What a `for` loop or a quantifier goes through: `pattern in source { body }`
@@ -267,7 +274,7 @@ public record File { module_path: List<Span>, imports: List<Import>, declaration
 /// The span of an expression.
 public function expr_span(expression: Expr) -> Span effects { pure } {
     return match expression {
-        integer(span) | text(span) | unit(span) | name(span) | result(span) => span
+        integer(span) | text(span) | unit(span) | name(span) | result(span) | error(span) => span
         boolean(span, _) | old(span, _) => span
         unary(span, _, _) | binary(span, _, _, _) | is_test(span, _, _) => span
         call(span, _, _, _) | index(span, _, _) | field(span, _, _) => span
@@ -282,7 +289,7 @@ public function expr_span(expression: Expr) -> Span effects { pure } {
 /// The span of a pattern.
 public function pattern_span(pattern: Pattern) -> Span effects { pure } {
     return match pattern {
-        wildcard(span) | binding(span) | integer(span) | text(span) => span
+        wildcard(span) | binding(span) | integer(span) | text(span) | error(span) => span
         boolean(span, _) | tuple(span, _) | alternatives(span, _) => span
         range(span, _, _) | variant(span, _, _) | record_pattern(span, _, _) | typed(span, _, _) => span
     }
@@ -291,7 +298,7 @@ public function pattern_span(pattern: Pattern) -> Span effects { pure } {
 /// The span of a type.
 public function type_span(written: Type) -> Span effects { pure } {
     return match written {
-        unit(span) => span
+        unit(span) | error(span) => span
         tuple(span, _) | parenthesized(span, _) => span
         named(span, _, _, _) | function_type(span, _, _, _) => span
     }

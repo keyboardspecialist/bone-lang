@@ -32,7 +32,7 @@ public function describe(source: Bytes, diagnostic: Diagnostic) -> Text effects 
 
 /// Formats each file at paths below source as `bone fmt` would. For each
 /// file it prints `@@ path ok N` and the N bytes of the formatted source, or
-/// `@@ path error ` and the first error in the file, on one line. Exits
+/// `@@ path error N` and the N errors in the file, one on each line. Exits
 /// with 3 when a file cannot be read.
 @entry
 public function main(source: capability ReadDirectory, console: capability Console,
@@ -51,8 +51,10 @@ effects { filesystem.read<source>, console.write<console>, error_console.write<e
             }
         }
         let formatted = try format_source(input) recover {
-            diagnostic: Diagnostic => {
-                console.write("@@ " + path + " error " + describe(input, diagnostic) + "\n")
+            diagnostics: List<Diagnostic> => {
+                var report = "@@ " + path + " error " + to_text(length(diagnostics)) + "\n"
+                for diagnostic in diagnostics { report += describe(input, diagnostic) + "\n" }
+                console.write(report)
                 continue
             }
         }

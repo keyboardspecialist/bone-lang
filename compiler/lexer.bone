@@ -104,9 +104,9 @@ public record Token { kind: Kind, start: Int64, end: Int64 }
 /// and its message, as the C compiler reports them.
 public record Diagnostic { code: Text, start: Int64, message: Text }
 
-/// The tokens of a source, layout and comments included, and the first error
-/// in it, if any. Lexing goes on after an error, as the C lexer does.
-public record Lexed { tokens: List<Token>, error: Option<Diagnostic> }
+/// The tokens of a source, layout and comments included, and the errors in
+/// it. Lexing goes on after an error, as the C lexer does.
+public record Lexed { tokens: List<Token>, errors: List<Diagnostic> }
 
 function is_letter(byte: Int64) -> Bool effects { pure } {
     return byte is 'a' ..= 'z' | 'A' ..= 'Z' | '_'
@@ -376,38 +376,42 @@ ensures { result >= start + 2 && result <= length(source) }
     return if close < 0 { length(source) } else { close + open - start }
 }
 
-/// The first error in the raw text literal from start to end: a malformed
-/// delimiter, bytes that are not UTF-8, or no closing `)`, delimiter and
-/// quote.
-function raw_error(source: Bytes, start: Int64, end: Int64) -> Option<Diagnostic> effects { pure }
+/// The errors in the raw text literal from start to end: a malformed
+/// delimiter, or else each byte that is not UTF-8, then a missing closing
+/// `)`, delimiter and quote.
+function raw_errors(source: Bytes, start: Int64, end: Int64) -> List<Diagnostic> effects { pure }
 requires { start >= 0 && start + 2 <= end && end <= length(source) }
 {
     let open = raw_open(source, start)
     if open >= length(source) || source[open] != '(' {
-        return Option.some(Diagnostic {
+        return [Diagnostic {
             code = "BONE-LEX-002",
             start = start,
             message = "a raw text literal begins with R\", a delimiter of at most 16 characters other than spaces, parentheses and backslashes, and '('",
-        })
+        }]
     }
+    var errors: List<Diagnostic> = []
     let close = raw_close(source, start, open)
     var at = open + 1
     let body_end = if close < 0 { end } else { close }
     while at < body_end decreases { body_end - at } {
         let size = utf8_length(source, at, body_end)
-        if size == 0 {
-            return Option.some(Diagnostic {
-                code = "BONE-LEX-007",
-                start = at,
-                message = "a literal must be well-formed UTF-8; byte 0x" + hex_byte(source[at]) + " is not",
-            })
-        }
-        at += size
+        if size == 0 { errors += [not_utf8(source, at)] }
+        at += max(size, 1)
     }
-    if close >= 0 { return Option.none }
-    return Option.some(Diagnostic {
-        code = "BONE-LEX-002", start = start, message = "unterminated raw text literal",
-    })
+    if close >= 0 { return errors }
+    return errors + [Diagnostic { code = "BONE-LEX-002", start = start, message = "unterminated raw text literal" }]
+}
+
+/// The error for a byte of a literal that is not part of a UTF-8 sequence.
+function not_utf8(source: Bytes, at: Int64) -> Diagnostic effects { pure }
+requires { at >= 0 && at < length(source) }
+{
+    return Diagnostic {
+        code = "BONE-LEX-007",
+        start = at,
+        message = "a literal must be well-formed UTF-8; byte 0x" + hex_byte(source[at]) + " is not",
+    }
 }
 
 /// The end of a block comment that starts at start, which may nest, and how
@@ -548,32 +552,30 @@ requires { byte >= 0 && byte <= 0xFF }
     return if byte < 0x10 { "0" + digits } else { digits }
 }
 
-/// The first error in a token, as the C lexer reports it.
-function token_error(source: Bytes, token: Token) -> Option<Diagnostic> effects { pure }
+/// The errors in a token, as the C lexer reports them.
+function token_errors(source: Bytes, token: Token) -> List<Diagnostic> effects { pure }
 requires { token.start >= 0 && token.start < token.end && token.end <= length(source) }
 {
     let Token { kind, start, end } = token
     return match kind {
-        invalid => Option.some(Diagnostic {
+        invalid => [Diagnostic {
             code = "BONE-LEX-001",
             start = start,
             message = "invalid source byte 0x" + hex_byte(source[start]),
-        })
-        text => if source[start] == 'R' { raw_error(source, start, end) } else { text_error(source, start, end) }
-        character => character_error(source, start, end)
+        }]
+        text => if source[start] == 'R' { raw_errors(source, start, end) } else { text_errors(source, start, end) }
+        character => character_errors(source, start, end)
         block_comment => {
             let (_, open) = comment_end(source, start)
             if open == 0 {
-                Option.none
+                []
             } else {
-                Option.some(Diagnostic {
-                    code = "BONE-LEX-003", start = start, message = "unterminated block comment",
-                })
+                [Diagnostic { code = "BONE-LEX-003", start = start, message = "unterminated block comment" }]
             }
         }
         integer => {
             // `0x` and then hexadecimal digits with `_` between them.
-            if end - start < 2 || source[start + 1] != 'x' { return Option.none }
+            if end - start < 2 || source[start + 1] != 'x' { return [] }
             var after_digit = false
             var valid = true
             for at in start + 2 .. end {
@@ -586,45 +588,44 @@ requires { token.start >= 0 && token.start < token.end && token.end <= length(so
                 }
             }
             if valid && after_digit {
-                Option.none
+                []
             } else {
-                Option.some(Diagnostic {
-                    code = "BONE-LEX-004", start = start, message = "malformed hexadecimal literal",
-                })
+                [Diagnostic { code = "BONE-LEX-004", start = start, message = "malformed hexadecimal literal" }]
             }
         }
-        _ => Option.none
+        _ => []
     }
 }
 
-/// The first error in the text literal from start to end: one among its
-/// characters, or a missing closing quote.
-function text_error(source: Bytes, start: Int64, end: Int64) -> Option<Diagnostic> effects { pure }
+/// The errors in the text literal from start to end: those among its
+/// characters, then a missing closing quote.
+function text_errors(source: Bytes, start: Int64, end: Int64) -> List<Diagnostic> effects { pure }
 requires { start >= 0 && start < end && end <= length(source) }
 {
     let terminated = end - start >= 2 && source[end - 1] == '"' && !escaped_quote(source, start, end)
-    let (error, _) = literal_body(source, start + 1, if terminated { end - 1 } else { end })
-    if error is some(_) || terminated { return error }
-    return Option.some(Diagnostic {
-        code = "BONE-LEX-002", start = start, message = "unterminated string literal",
-    })
+    let (errors, _) = literal_body(source, start + 1, if terminated { end - 1 } else { end })
+    if terminated { return errors }
+    return errors + [Diagnostic { code = "BONE-LEX-002", start = start, message = "unterminated string literal" }]
 }
 
-/// The first error in the character literal from start to end: one in its
-/// character, a missing closing quote, or other than one character.
-function character_error(source: Bytes, start: Int64, end: Int64) -> Option<Diagnostic>
+/// The errors in the character literal from start to end: those in its
+/// characters, then a missing closing quote, or, when there is no other
+/// error, other than one character.
+function character_errors(source: Bytes, start: Int64, end: Int64) -> List<Diagnostic>
 effects { pure }
 requires { start >= 0 && start < end && end <= length(source) }
 {
     let terminated = end - start >= 2 && source[end - 1] == '\'' && !escaped_quote(source, start, end)
-    let (error, characters) = literal_body(source, start + 1, if terminated { end - 1 } else { end })
-    if error is some(_) || (terminated && characters == 1) { return error }
-    let message = if terminated {
-        "a character literal holds one character; write a text in double quotes"
-    } else {
-        "unterminated character literal"
+    let (errors, characters) = literal_body(source, start + 1, if terminated { end - 1 } else { end })
+    if !terminated {
+        return errors + [Diagnostic { code = "BONE-LEX-005", start = start, message = "unterminated character literal" }]
     }
-    return Option.some(Diagnostic { code = "BONE-LEX-005", start = start, message = message })
+    if characters == 1 || length(errors) > 0 { return errors }
+    return [Diagnostic {
+        code = "BONE-LEX-005",
+        start = start,
+        message = "a character literal holds one character; write a text in double quotes",
+    }]
 }
 
 /// The value of a hexadecimal digit.
@@ -691,43 +692,37 @@ requires { at >= 0 && at < end && end <= length(source) }
     return size
 }
 
-/// The first error among the characters of a quoted literal from start up
-/// to end, its quotes excluded, and how many characters it has: an escape,
-/// a UTF-8 sequence and a byte that is not part of one are one each.
-function literal_body(source: Bytes, start: Int64, end: Int64) -> (Option<Diagnostic>, Int64)
+/// The errors among the characters of a quoted literal from start up to
+/// end, its quotes excluded, and how many characters it has: an escape, a
+/// UTF-8 sequence and a byte that is not part of one are one each.
+function literal_body(source: Bytes, start: Int64, end: Int64) -> (List<Diagnostic>, Int64)
 effects { pure }
 requires { start >= 0 && start <= end && end <= length(source) }
 {
-    var error: Option<Diagnostic> = Option.none
+    var errors: List<Diagnostic> = []
     var count = 0
     var at = start
     while at < end decreases { end - at } {
         if source[at] == '\\' && at + 1 < end {
             let (next, code) = escape(source, at, end)
-            if error == Option.none && code == "BONE-LEX-003" {
-                error = Option.some(Diagnostic { code = code, start = at, message = "unsupported escape" })
-            } else if error == Option.none && code == "BONE-LEX-006" {
-                error = Option.some(Diagnostic {
+            if code == "BONE-LEX-003" {
+                errors += [Diagnostic { code = code, start = at, message = "unsupported escape" }]
+            } else if code == "BONE-LEX-006" {
+                errors += [Diagnostic {
                     code = code,
                     start = at,
                     message = "a \\u escape is \\u{h} with one to six hexadecimal digits naming a Unicode scalar value",
-                })
+                }]
             }
             at = next
         } else {
             let size = utf8_length(source, at, end)
-            if size == 0 && error == Option.none {
-                error = Option.some(Diagnostic {
-                    code = "BONE-LEX-007",
-                    start = at,
-                    message = "a literal must be well-formed UTF-8; byte 0x" + hex_byte(source[at]) + " is not",
-                })
-            }
-            at += if size == 0 { 1 } else { size }
+            if size == 0 { errors += [not_utf8(source, at)] }
+            at += max(size, 1)
         }
         count += 1
     }
-    return (error, count)
+    return (errors, count)
 }
 
 /// Whether the last byte of the text literal from start to end, a quote, is
@@ -747,20 +742,18 @@ requires { start >= 0 && start < end && end <= length(source) }
     return false
 }
 
-/// Every token of source, layout and comments included, and the first error.
+/// Every token of source, layout and comments included, and the errors.
 public function lex(source: Bytes) -> Lexed effects { pure }
 ensures { all token in result.tokens { token.end > token.start } }
 {
     var found: List<Token> = []
-    var error: Option<Diagnostic> = Option.none
+    var errors: List<Diagnostic> = []
     var offset = 0
     while offset < length(source) decreases { length(source) - offset } {
         let token = token_at(source, offset)
-        if error == Option.none && token.kind is invalid | text | character | block_comment | integer {
-            error = token_error(source, token)
-        }
+        errors += token_errors(source, token)
         found += [token]
         offset = token.end
     }
-    return Lexed { tokens = found, error = error }
+    return Lexed { tokens = found, errors }
 }

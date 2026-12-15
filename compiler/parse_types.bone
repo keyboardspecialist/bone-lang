@@ -1,37 +1,40 @@
 module parser
 
-use lexer.{Diagnostic, Kind, Token}
+use lexer.{Kind, Token}
 use syntax.{Effect, Mode, Row, Span, Type}
 
-/// A type. d is how deep the type functions have called one another.
-function parse_type(p: inout Parser, d: Int64) -> Type
-effects { fails<Diagnostic> }
+/// A type. d is how deep the type functions have called one another. Most
+/// errors abandon the parse.
+function parse_type(p: inout Parser, d: Int64) -> Type effects { pure }
 decreases { deepest() - d }
 {
     let first = current(p)
     if first.kind is borrow_ | inout_ {
-        fail found("BONE-PARSE-021", first,
-            "borrow and inout are allowed only as callable parameter qualifiers")
+        report(inout p, found("BONE-PARSE-021", first,
+            "borrow and inout are allowed only as callable parameter qualifiers"))
+        step(inout p)
+        return parse_type(inout p, d + 1)
     }
     if p.type_depth >= 256 {
-        fail error_at("BONE-PARSE-010", first.start, "type nesting exceeds the compiler limit of 256")
+        abandon(inout p, error_at("BONE-PARSE-010", first.start,
+            "type nesting exceeds the compiler limit of 256"))
+        return Type.error(span_of(first))
     }
     p.type_depth += 1
-    let parsed = try type_body(inout p, d + 1, first)
+    let parsed = type_body(inout p, d + 1, first)
     p.type_depth -= 1
     return parsed
 }
 
-function type_body(p: inout Parser, d: Int64, first: Token) -> Type
-effects { fails<Diagnostic> }
+function type_body(p: inout Parser, d: Int64, first: Token) -> Type effects { pure }
 decreases { deepest() - d }
 {
     if kind(p) == Kind.function_ && peek(p, 1) == Kind.left_paren {
-        advance(inout p)
-        advance(inout p)
+        step(inout p)
+        step(inout p)
         var parameters: List<(Mode, Type)> = []
         if !accept(inout p, Kind.right_paren) {
-            loop decreases { length(p.tokens) - p.at } {
+            while !p.abandoned decreases { length(p.tokens) - p.at } {
                 let mode = if accept(inout p, Kind.borrow_) {
                     Mode.shared
                 } else if accept(inout p, Kind.inout_) {
@@ -39,19 +42,19 @@ decreases { deepest() - d }
                 } else {
                     Mode.owned
                 }
-                parameters += [(mode, try parse_type(inout p, d + 1))]
+                parameters += [(mode, parse_type(inout p, d + 1))]
                 if accept(inout p, Kind.right_paren) { break }
-                try expect(inout p, Kind.comma, "expected ',' or ')' after function parameter type")
+                need(inout p, Kind.comma, "expected ',' or ')' after function parameter type")
                 if accept(inout p, Kind.right_paren) { break }
             }
         }
-        try expect(inout p, Kind.arrow, "expected '->' after function parameter types")
-        let result = try parse_type(inout p, d + 1)
-        try expect(inout p, Kind.effects_, "expected 'effects' after function return type")
+        need(inout p, Kind.arrow, "expected '->' after function parameter types")
+        let result = parse_type(inout p, d + 1)
+        need(inout p, Kind.effects_, "expected 'effects' after function return type")
         let row = if kind(p) == Kind.identifier {
             Row.parameter(span_of(advance(inout p)))
         } else {
-            Row.listed(try effect_clause(inout p, d + 1))
+            Row.listed(effect_clause(inout p, d + 1))
         }
         return Type.function_type(Span { start = first.start, end = previous(p).end }, parameters,
             result, row)
@@ -60,99 +63,107 @@ decreases { deepest() - d }
         if accept(inout p, Kind.right_paren) {
             return Type.unit(Span { start = first.start, end = previous(p).end })
         }
-        try no_tuple_type_name(p)
-        let element = try parse_type(inout p, d + 1)
+        skip_tuple_type_name(inout p)
+        let element = parse_type(inout p, d + 1)
         if accept(inout p, Kind.right_paren) {
             return Type.parenthesized(Span { start = first.start, end = previous(p).end }, element)
         }
-        try expect(inout p, Kind.comma, "expected ',' or ')' after tuple type element")
-        if kind(p) == Kind.right_paren {
-            fail found("BONE-PARSE-024", current(p), "single-element tuple types are reserved")
-        }
+        need(inout p, Kind.comma, "expected ',' or ')' after tuple type element")
         var elements = [element]
-        loop decreases { length(p.tokens) - p.at } {
-            try no_tuple_type_name(p)
-            elements += [try parse_type(inout p, d + 1)]
-            if length(elements) == 17 {
-                fail found("BONE-PARSE-024", current(p),
-                    "tuple types cannot contain more than 16 elements")
+        if accept(inout p, Kind.right_paren) {
+            report_previous(inout p, "BONE-PARSE-024", "single-element tuple types are reserved")
+        } else {
+            while !p.abandoned decreases { length(p.tokens) - p.at } {
+                skip_tuple_type_name(inout p)
+                elements += [parse_type(inout p, d + 1)]
+                if length(elements) == 17 {
+                    report_current(inout p, "BONE-PARSE-024",
+                        "tuple types cannot contain more than 16 elements")
+                }
+                if accept(inout p, Kind.right_paren) { break }
+                need(inout p, Kind.comma, "expected ',' between tuple type elements")
+                if accept(inout p, Kind.right_paren) { break }
             }
-            if accept(inout p, Kind.right_paren) { break }
-            try expect(inout p, Kind.comma, "expected ',' between tuple type elements")
-            if accept(inout p, Kind.right_paren) { break }
         }
         return Type.tuple(Span { start = first.start, end = previous(p).end }, elements)
     }
     let is_capability = accept(inout p, Kind.capability_)
-    let names = try path(inout p, "expected a type name")
-    let arguments = try type_arguments(inout p, d + 1)
+    let names = path(inout p, "expected a type name")
+    let arguments = type_arguments(inout p, d + 1)
     return Type.named(Span { start = first.start, end = previous(p).end }, is_capability, names,
         arguments)
 }
 
-/// Fails at `name:` where a tuple type's element begins.
-function no_tuple_type_name(p: Parser) -> () effects { fails<Diagnostic> } {
+/// Reports and skips `name:` where a tuple type's element begins.
+function skip_tuple_type_name(p: inout Parser) -> () effects { pure } {
     if kind(p) == Kind.identifier && peek(p, 1) == Kind.colon {
-        fail found("BONE-PARSE-024", current(p), "tuple type elements cannot be named")
+        report_current(inout p, "BONE-PARSE-024", "tuple type elements cannot be named")
+        step(inout p)
+        let _ = advance(inout p)
     }
 }
 
 /// `<A, B>` after a type's name, or nothing.
-function type_arguments(p: inout Parser, d: Int64) -> List<Type>
-effects { fails<Diagnostic> }
+function type_arguments(p: inout Parser, d: Int64) -> List<Type> effects { pure }
 decreases { deepest() - d }
 {
     var arguments: List<Type> = []
     if !accept(inout p, Kind.less) { return arguments }
     if accept(inout p, Kind.greater) {
-        fail found("BONE-PARSE-006", previous(p), "generic argument lists cannot be empty")
+        report_previous(inout p, "BONE-PARSE-006", "generic argument lists cannot be empty")
+        p.abandoned = true
     }
-    loop decreases { length(p.tokens) - p.at } {
-        arguments += [try parse_type(inout p, d + 1)]
+    while !p.abandoned decreases { length(p.tokens) - p.at } {
+        arguments += [parse_type(inout p, d + 1)]
         if accept(inout p, Kind.greater) { break }
-        try expect(inout p, Kind.comma, "expected ',' between generic arguments")
+        need(inout p, Kind.comma, "expected ',' between generic arguments")
         if accept(inout p, Kind.greater) { break }
     }
     return arguments
 }
 
 /// `{ effect, … }` after `effects`.
-function effect_clause(p: inout Parser, d: Int64) -> List<Effect>
-effects { fails<Diagnostic> }
+function effect_clause(p: inout Parser, d: Int64) -> List<Effect> effects { pure }
 decreases { deepest() - d }
 {
-    try expect(inout p, Kind.left_brace, "expected an effects block")
+    need(inout p, Kind.left_brace, "expected an effects block")
     var entries: List<Effect> = []
+    let errors_before = length(p.diagnostics)
     var separated = true
     while !(kind(p) is right_brace | eof) decreases { length(p.tokens) - p.at } {
         let first = current(p)
-        let entry = if accept(inout p, Kind.pure_) {
-            Effect.pure_effect(span_of(first))
-        } else if accept(inout p, Kind.panic_) {
-            Effect.panic_effect(span_of(first))
-        } else if accept(inout p, Kind.fails_) {
-            try expect(inout p, Kind.less, "expected '<' and an error type after 'fails'")
-            let error = try parse_type(inout p, d + 1)
-            let closing = try expect(inout p, Kind.greater, "expected '>' after the error type")
+        let entry = if accept(inout p, Kind.fails_) {
+            need(inout p, Kind.less, "expected '<' and an error type after 'fails'")
+            let error = parse_type(inout p, d + 1)
+            let closing = need(inout p, Kind.greater, "expected '>' after the error type")
             Effect.fails_effect(Span { start = first.start, end = closing.end }, error)
         } else {
-            let names = try path(inout p, "expected an effect name")
-            if accept(inout p, Kind.less) {
-                let argument = try path(inout p, "expected an effect argument")
-                let closing = try expect(inout p, Kind.greater, "expected '>' after effect argument")
-                Effect.named(Span { start = first.start, end = closing.end }, names,
-                    Option.some(argument))
+            // Like a name, `pure` and `panic` may be followed by an argument,
+            // which the checks reject.
+            let names = if first.kind is pure_ | panic_ {
+                step(inout p)
+                [span_of(first)]
             } else {
-                Effect.named(Span { start = first.start, end = previous(p).end }, names, Option.none)
+                path(inout p, "expected an effect name")
+            }
+            var argument: Option<List<Span>> = Option.none
+            if accept(inout p, Kind.less) {
+                argument = Option.some(path(inout p, "expected an effect argument"))
+                let _ = need(inout p, Kind.greater, "expected '>' after effect argument")
+            }
+            let span = Span { start = first.start, end = previous(p).end }
+            match first.kind {
+                pure_ => Effect.pure_effect(span)
+                panic_ => Effect.panic_effect(span)
+                _ => Effect.named(span, names, argument)
             }
         }
         entries += [entry]
-        if !separated {
-            fail found("BONE-PARSE-001", first, "expected a newline or ',' between effects")
-        }
+        require_separator(inout p, separated, errors_before, first,
+            "expected a newline or ',' between effects")
         separated = is_separated(inout p, true)
     }
-    try expect(inout p, Kind.right_brace, "expected '}' after effects")
+    need(inout p, Kind.right_brace, "expected '}' after effects")
     return entries
 }
 

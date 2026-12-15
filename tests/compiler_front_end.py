@@ -6,8 +6,9 @@
 The Bone parser reads every Bone file of the program corpus, the examples,
 the prelude and compiler/ itself, and prints each file back as canonical
 source. For a file `bone fmt` accepts, that must be what `bone fmt` prints;
-for a file it rejects, the Bone parser's first error must be the C
-compiler's first one, in code, line, column and message. Two altered copies
+for a file it rejects, the Bone front end's errors must be the C
+compiler's, all of them and in order, in code, line, column and message:
+those of the lexer, or else those of the parser. Two altered copies
 of each file, one without its middle line and one cut short, go through the
 same comparison, which reaches far more of the parser's errors than the
 corpus does. The program runs in WebAssembly with --wasm, else in the
@@ -38,16 +39,19 @@ def corpus():
 
 
 def in_c(bone, directory, path):
-    """What `bone fmt` makes of path: ("ok", text) or ("error", first error)."""
+    """What `bone fmt` makes of path: ("ok", text) or ("error", errors)."""
     done = subprocess.run([bone, "fmt", "--stdout", os.path.join(directory, path)],
                           capture_output=True)
     if done.returncode == 0:
         return ("ok", done.stdout)
+    errors = []
     for line in done.stderr.decode(errors="replace").splitlines():
         match = DIAGNOSTIC.match(line)
         if match:
-            return ("error", match.group(1))
-    raise RuntimeError(f"bone fmt {path}: {done.stderr.decode(errors='replace')}")
+            errors.append(match.group(1))
+    if not errors:
+        raise RuntimeError(f"bone fmt {path}: {done.stderr.decode(errors='replace')}")
+    return ("error", errors)
 
 
 def in_bone(bone, wasm, directory, paths):
@@ -77,7 +81,13 @@ def in_bone(bone, wasm, directory, paths):
                 results[path] = ("ok", output[at:at + size])
                 at += size
             else:
-                results[path] = ("error", rest)
+                count = int(rest)
+                errors = []
+                for _ in range(count):
+                    end = output.index(b"\n", at)
+                    errors.append(output[at:end].decode())
+                    at = end + 1
+                results[path] = ("error", errors)
     return results, elapsed
 
 
@@ -106,13 +116,16 @@ def compare(bone, wasm, directory, paths):
     got, elapsed = in_bone(bone, wasm, directory, paths)
     failures = []
     formatted = 0
+    errors = 0
     for path in paths:
         expected = in_c(bone, directory, path)
         formatted += expected[0] == "ok"
+        if expected[0] == "error":
+            errors += len(expected[1])
         if got.get(path) != expected:
-            failures.append(f"{path}:\n  C: {expected!r:.400}\n  Bone: {got.get(path)!r:.400}")
+            failures.append(f"{path}:\n  C: {expected!r:.1000}\n  Bone: {got.get(path)!r:.1000}")
     print(f"{len(paths) - len(failures)}/{len(paths)} alike "
-          f"({formatted} formatted, {len(paths) - formatted} rejected) "
+          f"({formatted} formatted, {len(paths) - formatted} rejected with {errors} errors) "
           f"in {elapsed:.2f} s")
     return failures
 

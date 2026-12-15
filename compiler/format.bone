@@ -114,7 +114,7 @@ function walk_type(f: inout Facts, written: Type) -> () effects { pure } {
             for argument in arguments { walk_type(inout f, argument) }
             close_after(inout f, last_end(type_ends(arguments)))
         }
-        unit(_) => ()
+        unit(_) | error(_) => ()
         tuple(_, elements) => {
             for element in elements { walk_type(inout f, element) }
             close_after(inout f, last_end(type_ends(elements)))
@@ -139,7 +139,7 @@ function walk_type(f: inout Facts, written: Type) -> () effects { pure } {
 function walk_effects(f: inout Facts, entries: List<Effect>) -> () effects { pure } {
     for entry in entries {
         match entry {
-            fails_effect(_, error) => walk_type(inout f, error)
+            fails_effect(_, failure) => walk_type(inout f, failure)
             _ => ()
         }
     }
@@ -422,8 +422,8 @@ function walk_function(f: inout Facts, declared: Function) -> () effects { pure 
             failure(_, lines) => {
                 for line in lines {
                     match line {
-                        guard(error, condition) => {
-                            walk_expr(inout f, error)
+                        guard(failure, condition) => {
+                            walk_expr(inout f, failure)
                             walk_expr(inout f, condition)
                         }
                         error_pattern(pattern) => walk_pattern(inout f, pattern)
@@ -828,8 +828,8 @@ function render(source: Bytes, tokens: List<Token>, f: Facts) -> Bytes effects {
     return output
 }
 
-/// source as `bone fmt` formats it, or the first error in it.
-public function format_source(source: Bytes) -> Bytes effects { fails<Diagnostic> } {
+/// source as `bone fmt` formats it, or the errors in it.
+public function format_source(source: Bytes) -> Bytes effects { fails<List<Diagnostic>> } {
     let file = try parse(source)
     let tokens = lex(source).tokens
     let sorted = sort_imports(source, tokens, file)
