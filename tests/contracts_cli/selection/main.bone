@@ -1,0 +1,45 @@
+module selection.main
+
+use selection.types.Account
+use selection.types.Cents
+use selection.types.Ledger
+
+/// The balance an account holds; used in a contract.
+function balance_of(account: Account) -> Int64 effects { pure } {
+    return account.balance.value
+}
+
+/// Clamps an amount at zero; called only from a body.
+public function clamp(amount: Int64) -> Cents
+effects { pure }
+ensures { result.value >= 0 }
+{
+    return Cents(floor(amount))
+}
+
+/// Called only from clamp's body, so not even --calls on withdraw shows it.
+function floor(amount: Int64) -> Int64 effects { pure } {
+    if amount < 0 {
+        return 0
+    }
+    return amount
+}
+
+/// Takes an amount out of an account, never below zero.
+public function withdraw(account: Account, amount: Int64) -> Account
+effects { pure }
+requires { amount >= 0 }
+ensures { balance_of(result) <= balance_of(account) }
+{
+    return Account { owner = account.owner, balance = clamp(account.balance.value - amount) }
+}
+
+/// Doubles an amount; it shares no dependency with withdraw.
+@stable("selection.double.v1")
+public function double(amount: Cents) -> Int64 effects { pure } {
+    return amount.value * 2
+}
+
+public function count(ledger: Ledger) -> Int64 effects { pure } {
+    return ledger.accounts
+}

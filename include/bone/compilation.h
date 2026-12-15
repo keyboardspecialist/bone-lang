@@ -242,23 +242,7 @@ bool bone_compilation_inspection_render(
  */
 bool bone_compilation_contract_view_render(
     const BoneCompilationSession *session,
-    bool all,
-    BoneContractView *view
-);
-/* As above; with targets, each declaration has a target header comment. */
-bool bone_compilation_contract_view_render_targets(
-    const BoneCompilationSession *session,
-    bool all,
-    bool targets,
-    BoneContractView *view
-);
-/* As above, with a note above each declaration (see bone/contract_view.h). */
-bool bone_compilation_contract_view_render_noted(
-    const BoneCompilationSession *session,
-    bool all,
-    bool targets,
-    BoneContractViewNote note,
-    void *context,
+    const BoneContractViewOptions *options,
     BoneContractView *view
 );
 /*

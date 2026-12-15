@@ -139,6 +139,8 @@ The Wasm backend is optional and needs Binaryen and Wasmtime; see
 ./build/bone contracts --targets examples/expense_policy  # with identities and fingerprints
 ./build/bone contracts --evidence examples/expense_policy # with whether each contract held when run
 ./build/bone contracts --evidence --seed 7 examples/expense_policy  # the same on other generated inputs; a broken contract is shown with a shrunk input
+./build/bone contracts examples/expense_policy expense_policy.policy::decide  # one function and the contracts it depends on
+./build/bone contracts --calls examples/expense_policy expense_policy.policy::decide  # and the contracts of what its body calls
 ./build/bone diff old-package new-package         # how the contracts changed, whether the new code honors them and behaves as before on the calls the tests make and on generated inputs, and source where that leaves a question
 ./build/bone show examples/expense_policy expense_policy.policy::decide  # one declaration
 ./build/bone patch --dry-run <package> change.patch      # apply a patch addressed to declarations; reports the contract delta and whether the patched functions honor their contracts and behave as before, and rejects a patch that newly breaks a contract

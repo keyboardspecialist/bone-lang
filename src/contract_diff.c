@@ -1748,35 +1748,8 @@ BoneShowOutcome bone_compilation_show_render(
         bone_text_append(&out, declaration->text, declaration->text_length);
     } else {
         outcome = BONE_SHOW_NOT_FOUND;
-        if (count == 0) {
-            bone_text_appendf(&out, "bone: no declaration matches target '%s'\n", target);
-            if (strstr(target, "::") == NULL && strncmp(target, "stable:", 7) != 0
-                && strncmp(target, "sem:1:", 6) != 0) {
-                bone_text_append_string(&out, "bone: a target is [kind] module.path::name, "
-                    "stable:<token> or sem:1:<32 hex digits>\n");
-            }
-            BoneText candidates = {0};
-            bone_declaration_append_candidates(&candidates, &index, target);
-            if (bone_text_finish(&candidates) && candidates.length != 0) {
-                bone_text_append_string(&out, "candidates:\n");
-                bone_text_append(&out, candidates.text, candidates.length);
-            } else if (candidates.failed) {
-                out.failed = true;
-            }
-            bone_text_free(&candidates);
-        } else {
-            bone_text_appendf(&out, "bone: target '%s' is ambiguous; candidates:\n", target);
-            for (size_t position = 0; position < count && position < 16; ++position) {
-                const BoneIndexDeclaration *declaration = &index.declarations[matches[position]];
-                bone_text_appendf(&out, "  %s ", bone_declaration_kind_word(declaration->kind));
-                bone_declaration_append_path(&out, declaration);
-                if (declaration->has_id) {
-                    bone_text_append_string(&out, "  ");
-                    bone_declaration_append_id(&out, declaration->id);
-                }
-                bone_text_append_string(&out, "\n");
-            }
-        }
+        bone_declaration_append_unresolved(&out, &index, target, matches, count,
+            sizeof(matches) / sizeof(matches[0]));
     }
     if (!bone_text_finish(&out)) {
         outcome = BONE_SHOW_NO_MEMORY;

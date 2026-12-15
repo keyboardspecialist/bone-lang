@@ -32,38 +32,14 @@ struct BoneContractView {
      * functions shown (bone/contract_vacuity.h); empty when there are none.
      */
     char *findings;
+    /*
+     * Owned, NUL-terminated message when a target does not name exactly one
+     * declaration; nothing else is set then. NULL otherwise.
+     */
+    char *unresolved;
 };
 
 typedef struct BoneContractView BoneContractView;
-
-void bone_contract_view_init(BoneContractView *view);
-void bone_contract_view_free(BoneContractView *view);
-
-/*
- * Renders the view of a successfully parsed and checked package. With all
- * false, only public declarations are shown, plus every non-public type,
- * capability or trait declaration they refer to (transitively), and
- * implementations whose trait and target type are both visible. Returns false
- * only when memory runs out; the view is then left empty.
- */
-bool bone_contract_view_render(
-    const BonePackage *package,
-    bool all,
-    BoneContractView *view
-);
-
-/*
- * Renders the same view from a declaration index of the package (see
- * bone/declaration_index.h). With targets, each declaration is preceded by its
- * target header comment: kind, module::name, semantic ID and fingerprint.
- */
-bool bone_contract_view_render_index(
-    const BoneDeclarationIndex *index,
-    const BonePackage *package,
-    bool all,
-    bool targets,
-    BoneContractView *view
-);
 
 /*
  * A line to print, as a `//` comment, above a shown declaration: NULL for
@@ -73,14 +49,43 @@ bool bone_contract_view_render_index(
 typedef const char *(*BoneContractViewNote)(void *context,
     const BoneIndexDeclaration *declaration, bool has_clauses);
 
-/* As bone_contract_view_render_index, with a note above each declaration. */
-bool bone_contract_view_render_noted(
+/*
+ * What the view shows. It starts from a set of declarations: the named
+ * targets (as bone_declaration_resolve accepts them) when there are any, else
+ * every declaration with all, else the public ones. It then adds, until
+ * nothing changes, every type, capability or trait declaration named in the
+ * text shown of a declaration already in it, every function called there (so
+ * in a signature, `requires`, `ensures` or `fails`, never in a body), and
+ * every implementation whose trait and target type are both shown. With
+ * calls, what the targets' own bodies name and call is added too, one level:
+ * those declarations bring their contracts' dependencies but not their
+ * bodies' calls.
+ */
+typedef struct {
+    bool all;
+    const char *const *targets;
+    size_t target_count;
+    bool calls;
+    /* Precede each declaration by its target header comment: kind,
+       module::name, semantic ID and fingerprint. */
+    bool headers;
+    /* Optional line above each declaration. */
+    BoneContractViewNote note;
+    void *context;
+} BoneContractViewOptions;
+
+void bone_contract_view_init(BoneContractView *view);
+void bone_contract_view_free(BoneContractView *view);
+
+/*
+ * Renders the view of a successfully parsed and checked package from its
+ * declaration index (see bone/declaration_index.h) into an initialized view.
+ * Returns false only when memory runs out; the view is then left empty.
+ */
+bool bone_contract_view_render(
     const BoneDeclarationIndex *index,
     const BonePackage *package,
-    bool all,
-    bool targets,
-    BoneContractViewNote note,
-    void *context,
+    const BoneContractViewOptions *options,
     BoneContractView *view
 );
 

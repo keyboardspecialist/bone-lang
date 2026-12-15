@@ -1,0 +1,30 @@
+module selection.main
+
+/// The balance an account holds; used in a contract.
+function balance_of(account: Account) -> Int64 effects { pure }
+
+/// Clamps an amount at zero; called only from a body.
+public function clamp(amount: Int64) -> Cents
+effects { pure }
+ensures { result.value >= 0 }
+
+/// Takes an amount out of an account, never below zero.
+public function withdraw(account: Account, amount: Int64) -> Account
+effects { pure }
+requires { amount >= 0 }
+ensures { balance_of(result) <= balance_of(account) }
+
+module selection.types
+
+/// A balance in cents, never negative.
+public type Cents = refined Int64 where self >= 0
+
+/// Who an account belongs to.
+public record Owner {
+    name: Text,
+}
+
+public record Account {
+    owner: Owner,
+    balance: Cents,
+}

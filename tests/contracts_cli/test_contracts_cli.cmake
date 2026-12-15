@@ -155,8 +155,67 @@ if(NOT unknown_result EQUAL 2 OR NOT unknown_error STREQUAL "bone: unknown optio
     OR NOT unknown_output STREQUAL "")
     message(FATAL_ERROR "unknown option mismatch: ${unknown_result} ${unknown_error}")
 endif()
-run_bone(two contracts "${package}" "${invalid}")
-if(NOT two_result EQUAL 2
-    OR NOT two_error STREQUAL "bone: contracts accepts one source file or package directory\n")
-    message(FATAL_ERROR "two operands mismatch: ${two_result} ${two_error}")
+
+# Targets after the package select declarations, as `bone show` names them:
+# the view shows them and the contracts of what they depend on, never a body.
+# A function brings the types in its signature, transitively through their
+# definitions, and the functions its contracts call.
+set(selection "${FIXTURE_DIR}/selection")
+expect_view(selection_withdraw selection_withdraw.txt "${selection}" selection.main::withdraw)
+# A refined type reached through a parameter keeps its predicate.
+expect_view(selection_double selection_double.txt "${selection}" selection.main::double)
+expect_view(selection_stable selection_double.txt "${selection}" stable:selection.double.v1)
+# --calls adds the contracts of what the targets' bodies call, one level.
+expect_view(selection_calls selection_calls.txt --calls "${selection}" selection.main::withdraw)
+
+# A semantic ID from --targets selects the same declaration; several targets
+# give one view, in source order like the full view.
+run_bone(headers contracts --targets "${selection}" selection.main::double)
+string(REGEX MATCH "function selection.main::double  (sem:1:[0-9a-f]+)" ignored "${headers_output}")
+expect_view(selection_id selection_double.txt "${selection}" "${CMAKE_MATCH_1}")
+run_bone(both contracts "${selection}" selection.main::double selection.main::withdraw)
+run_bone(withdraw_only contracts "${selection}" selection.main::withdraw)
+if(NOT both_result EQUAL 0 OR NOT both_output MATCHES "public function withdraw"
+    OR NOT both_output MATCHES "public function double[^\n]*\n\nmodule selection.types\n"
+    OR NOT withdraw_only_output MATCHES "^module selection.main\n")
+    message(FATAL_ERROR "two targets mismatch: ${both_result}\n${both_output}${both_error}")
+endif()
+
+# --evidence and --stats describe the selected view.
+run_bone(selected_evidence contracts --evidence --stats "${selection}" selection.main::withdraw)
+string(LENGTH "${selected_evidence_output}" selected_bytes)
+if(NOT selected_evidence_result EQUAL 0
+    OR NOT selected_evidence_output MATCHES "// evidence: runtime-checked; held on [0-9]+ generated inputs; no test calls it\n/// Takes"
+    OR NOT selected_evidence_error MATCHES "view ${selected_bytes} bytes"
+    OR NOT selected_evidence_error MATCHES "\ncontracts: 1 function with a contract: 1 held")
+    message(FATAL_ERROR "selected evidence mismatch: ${selected_evidence_result}\n"
+        "${selected_evidence_output}${selected_evidence_error}")
+endif()
+
+# The default view follows the same rule from the public declarations, so it
+# shows a private helper that a public contract calls, and no private body.
+run_bone(selection_public contracts "${selection}")
+if(NOT selection_public_output MATCHES "\nfunction balance_of\\(account: Account\\) -> Int64 effects { pure }\n"
+    OR selection_public_output MATCHES "floor")
+    message(FATAL_ERROR "default view mismatch:\n${selection_public_output}")
+endif()
+
+# A target that names no declaration fails as `bone show` does, with no view.
+run_bone(show_missing show "${selection}" selection.main::nothing)
+run_bone(missing_target contracts "${selection}" selection.main::withdraw selection.main::nothing)
+if(NOT missing_target_result EQUAL 1 OR NOT missing_target_output STREQUAL ""
+    OR NOT missing_target_error STREQUAL show_missing_error
+    OR NOT missing_target_error MATCHES "^bone: no declaration matches target 'selection.main::nothing'\ncandidates:\n")
+    message(FATAL_ERROR "unknown target mismatch: ${missing_target_result}\n"
+        "${missing_target_output}${missing_target_error}")
+endif()
+run_bone(all_targets contracts --all "${selection}" selection.main::double)
+if(NOT all_targets_result EQUAL 2
+    OR NOT all_targets_error STREQUAL "bone: contracts --all shows every declaration; it takes no targets\n")
+    message(FATAL_ERROR "--all with a target mismatch: ${all_targets_result} ${all_targets_error}")
+endif()
+run_bone(calls_alone contracts --calls "${selection}")
+if(NOT calls_alone_result EQUAL 2
+    OR NOT calls_alone_error STREQUAL "bone: contracts --calls needs a target\n")
+    message(FATAL_ERROR "--calls without a target mismatch: ${calls_alone_result} ${calls_alone_error}")
 endif()

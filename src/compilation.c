@@ -443,29 +443,7 @@ bool bone_compilation_inspection_render(
 
 bool bone_compilation_contract_view_render(
     const BoneCompilationSession *session,
-    bool all,
-    BoneContractView *view
-) {
-    return view != NULL && session != NULL
-        && session->state == BONE_SESSION_COMPILED && session->frontend_live
-        && bone_contract_view_render(&session->package, all, view);
-}
-
-bool bone_compilation_contract_view_render_targets(
-    const BoneCompilationSession *session,
-    bool all,
-    bool targets,
-    BoneContractView *view
-) {
-    return bone_compilation_contract_view_render_noted(session, all, targets, NULL, NULL, view);
-}
-
-bool bone_compilation_contract_view_render_noted(
-    const BoneCompilationSession *session,
-    bool all,
-    bool targets,
-    BoneContractViewNote note,
-    void *context,
+    const BoneContractViewOptions *options,
     BoneContractView *view
 ) {
     if (view == NULL || session == NULL || session->state != BONE_SESSION_COMPILED
@@ -473,8 +451,7 @@ bool bone_compilation_contract_view_render_noted(
     BoneDeclarationIndex index;
     bone_declaration_index_init(&index);
     bool complete = bone_declaration_index_build(&index, &session->package, &session->hir)
-        && bone_contract_view_render_noted(&index, &session->package, all, targets, note,
-            context, view);
+        && bone_contract_view_render(&index, &session->package, options, view);
     bone_declaration_index_free(&index);
     return complete;
 }
