@@ -9,8 +9,10 @@ compile to WebAssembly with identical behavior.
 1. Working programs over process. A change is done when the behavior works,
    has a test, and the fast suite passes. No receipts, evidence indexes,
    cursors, or sign-off documents.
-2. The interpreter (`src/interpreter.c`) defines the semantics. The Wasm backend
-   must agree with it; the program corpus in `tests/programs/` checks that.
+2. Until the Bone compiler bootstraps, the interpreter (`src/interpreter.c`)
+   defines the semantics. The Wasm backend must agree with it; the program
+   corpus in `tests/programs/` checks that. After the bootstrap, the
+   specification and the corpus's expected outputs are the reference.
 3. Prefer deleting code to guarding it. Do not add validators that re-derive
    what a builder just built, test hooks in production code, or tests that pin
    internal counters, allocation counts, or output hashes.

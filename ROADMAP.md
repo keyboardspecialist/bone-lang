@@ -107,8 +107,10 @@ address that). Open:
 
 - No formal validation regime: done means it works, has a test and the fast
   suite passes.
-- The interpreter defines the semantics; the Wasm backend is tested against
-  it, and compiles the typed IR directly.
+- Until the bootstrap the interpreter defines the semantics; the Wasm backend
+  is tested against it, and compiles the typed IR directly. After it, the
+  specification and the corpus's expected outputs are the reference, and no
+  implementation is privileged (owner, 2026-12-15).
 - WebAssembly is the first target, not the only one. A second back end is when
   a shared lowered form is introduced.
 - Failure is an effect (`fails<E>`, `try`, `recover`), not a value
