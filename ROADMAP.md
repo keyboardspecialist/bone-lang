@@ -69,8 +69,8 @@ v0.1 is done when:
 | 7 | Data layer | done |
 | 11 | Apply the specification review to the compiler | done |
 | 8 | Remaining language friction | design items done; smaller issues open |
-| 9 | Packaging | path dependencies done; host shim, export names, self-describing module open |
-| 10 | Workspace cleanup and merge to `master` | last |
+| 9 | Packaging | done |
+| 10 | Workspace cleanup, rename to Bone, merge to `master` | done (2026-12-14) |
 
 The contract track runs alongside the steps above; it touches the front end and
 tooling, not the back end.
@@ -85,7 +85,29 @@ tooling, not the back end.
 | C6 | Semantic patches | first version done; patches that break a contract are rejected |
 | C7 | Declaration-level merge | first version done |
 
-### Next: approved cleanups (2026-12-14), in this order
+### After v0.1: the order (agreed 2026-12-14)
+
+v0.1 is merged. What comes next is decided by the thesis: whether a reviewer
+or agent working from contracts does better than one reading the code. Both
+experiments so far were inconclusive, largely because the `bone diff` report
+is larger than the text diff it describes.
+
+1. C3: make the report smaller than the diff it describes.
+2. Performance that larger packages hit: the interpreter copies a value on
+   every variable read (loop-built chains are quadratic); compile time grows
+   quadratically with the number of functions; a full `bone diff` of a
+   3,500-line package takes about a minute.
+3. C1: one declaration together with what it depends on.
+4. C5: a third experiment, with changes a careful diff reader gets wrong
+   and an arm that has both the source and the report.
+5. Tool parity: `bone merge` runs the behavior check; `--evidence` and
+   `bone diff` run implementation methods.
+6. On demand: `fails<E>` on host operations, very deep values in Wasm,
+   entry arguments nested past 64 levels, generic refined entry arguments.
+7. After v0.1, by design and with the owner: closures and callbacks that use
+   capabilities.
+
+### Approved cleanups (2026-12-14), all done
 
 Agreed with the owner after an audit of rules left by earlier work. Each is
 one commit and is recorded in the specification when it lands.
