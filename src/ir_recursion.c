@@ -589,6 +589,14 @@ static unsigned char part_of(const Parts *parts, BoneIrExpressionId id, size_t d
                 ? part_of(parts, last->expression, depth + 1) : NOT_PART;
         }
         case BONE_IR_EXPR_CALL: {
+            /* A variant with one field built around a strict part is no
+               larger than the value that part came from. */
+            if (expression->as.call.kind == BONE_IR_CALL_ENUM_CONSTRUCTOR) {
+                BoneIrSlice operands = expression->as.call.operands;
+                return operands.count == 1
+                    && part_of(parts, ir->operands[operands.offset].value, depth + 1) == STRICT
+                    ? PART : NOT_PART;
+            }
             /* A helper's result is a part of its argument for an input of
                its summary. */
             BoneIrCallableId callee = expression->as.call.callable;

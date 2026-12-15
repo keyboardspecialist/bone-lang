@@ -1493,6 +1493,15 @@ static void test_recursion_parts_rejected(void) {
         "    return 1 + walk(Tree.node(l, Tree.leaf))\n"
         "}\n",
         "BONE-CONTRACT-006");
+    /* A one-field variant around a one-field variant around a strict part
+       may be larger than the parameter. */
+    check_rejected(
+        RECURSION_TREES
+        "function walk(w: Wrap) -> Int64 effects { pure } {\n"
+        "    let one(inner) = w else { return 0 }\n"
+        "    return 1 + walk(Wrap.one(Wrap.one(inner)))\n"
+        "}\n",
+        "BONE-CONTRACT-006");
     /* A function that may panic is not a helper. */
     check_rejected(
         RECURSION_TREES
