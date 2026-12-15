@@ -1,0 +1,8 @@
+chain 4999950000 empty 0
+a a+/10/2/two!/first
+b a/1/2/two/first
+c c/3/2/two!/third
+relabeled cx/3/2/x/third before c/3/2/two!/third
+updated a/1/2/two/updated b a/1/2/two/first
+abcd ab abef
+equal 101

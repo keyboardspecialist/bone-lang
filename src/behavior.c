@@ -596,7 +596,7 @@ static bool generate_fields(Generator *generator, const BoneIrTypeId *types,
     aggregate->as.aggregate.fields = NULL;
     aggregate->as.aggregate.field_count = count;
     if (count == 0) return true;
-    BoneInterpreterValue *values = calloc(count, sizeof(*values));
+    BoneInterpreterValue *values = bone_interpreter_parts_new(count);
     if (values == NULL) {
         generator->exhausted = true;
         return false;
@@ -849,11 +849,14 @@ static bool generate_nominal(Generator *generator, BoneIrTypeId type_id,
                 generator->unsupported = "takes a refined type with type parameters";
                 return false;
             }
-            BoneInterpreterValue *inside = malloc(sizeof(*inside));
+            BoneInterpreterValue *inside = bone_interpreter_parts_new(1);
             if (inside == NULL) {
                 generator->exhausted = true;
                 return false;
             }
+            value->kind = BONE_INTERPRETER_VALUE_DISTINCT;
+            value->as.distinct.definition = type->definition;
+            value->as.distinct.value = inside;
             bool found = false;
             size_t seen = generator->seen_count;
             Bounds stated = {0};
@@ -865,11 +868,7 @@ static bool generate_nominal(Generator *generator, BoneIrTypeId type_id,
                 bone_interpreter_value_init(inside);
                 generator->bounds = &stated;
                 if (!generate(generator, definition->representation, &inner, depth + 1,
-                    inside)) {
-                    bone_interpreter_value_free(inside);
-                    free(inside);
-                    return false;
-                }
+                    inside)) return false;
                 found = !refined;
                 if (refined) {
                     BoneInterpreterResult check;
@@ -880,7 +879,7 @@ static bool generate_nominal(Generator *generator, BoneIrTypeId type_id,
                 if (!found) bone_interpreter_value_free(inside);
             }
             if (!found) {
-                free(inside);
+                bone_interpreter_value_free(value);
                 generator->seen_count = seen;
                 const Witnesses *known = generator->witnesses == NULL ? NULL
                     : &generator->witnesses[type->definition];
@@ -895,9 +894,6 @@ static bool generate_nominal(Generator *generator, BoneIrTypeId type_id,
                 generator->rejected = true;
                 return false;
             }
-            value->kind = BONE_INTERPRETER_VALUE_DISTINCT;
-            value->as.distinct.definition = type->definition;
-            value->as.distinct.value = inside;
             return true;
         }
         default:
@@ -1019,7 +1015,7 @@ static bool translate_fields(Translation *translation, const BoneInterpreterValu
     target->as.aggregate.field_count = count;
     target->as.aggregate.fields = NULL;
     if (count == 0) return true;
-    target->as.aggregate.fields = calloc(count, sizeof(*target->as.aggregate.fields));
+    target->as.aggregate.fields = bone_interpreter_parts_new(count);
     if (target->as.aggregate.fields == NULL) {
         translation->exhausted = true;
         return false;
@@ -1110,12 +1106,11 @@ static bool translate(Translation *translation, const BoneInterpreterValue *sour
                 translation->changed = true;
                 return false;
             }
-            BoneInterpreterValue *inside = malloc(sizeof(*inside));
+            BoneInterpreterValue *inside = bone_interpreter_parts_new(1);
             if (inside == NULL) {
                 translation->exhausted = true;
                 return false;
             }
-            bone_interpreter_value_init(inside);
             target->kind = BONE_INTERPRETER_VALUE_DISTINCT;
             target->as.distinct.definition = new_id;
             target->as.distinct.value = inside;
@@ -1882,11 +1877,20 @@ static void shrink_value(Shrink *shrink, BoneInterpreterValue *slot, size_t dept
             /* fall through */
         case BONE_INTERPRETER_VALUE_TUPLE:
         case BONE_INTERPRETER_VALUE_RECORD:
+            /* Its parts may be shared; they are changed in a copy of its own. */
+            if (!bone_interpreter_value_own(slot)) {
+                shrink->exhausted = true;
+                break;
+            }
             for (size_t index = 0; index < slot->as.aggregate.field_count; ++index) {
                 shrink_value(shrink, &slot->as.aggregate.fields[index], depth + 1);
             }
             break;
         case BONE_INTERPRETER_VALUE_DISTINCT:
+            if (!bone_interpreter_value_own(slot)) {
+                shrink->exhausted = true;
+                break;
+            }
             shrink_value(shrink, slot->as.distinct.value, depth + 1);
             break;
         default:

@@ -26,11 +26,27 @@ typedef enum {
 
 typedef struct BoneInterpreterValue BoneInterpreterValue;
 
+/*
+ * Values are immutable and share what they are built from. A value's parts
+ * (the bytes of a text, the fields of a record, tuple or enum value, the
+ * value inside a distinct value, a capability's source, a bound operation's
+ * receiver) live in a block that counts the values referring to it: cloning
+ * a value adds a reference instead of copying, and freeing one drops it. The
+ * interpreter writes into a block only while one value refers to it, and
+ * copies it first otherwise, so sharing is never observable.
+ *
+ * A value that is freed with bone_interpreter_value_free must have been
+ * built from such blocks: by the constructors below, with parts from
+ * bone_interpreter_parts_new, or by the interpreter. A value the interpreter
+ * is only given to read (an entry argument, a host operation's result) may
+ * instead be a borrowed tree of any memory; the interpreter copies it.
+ */
+
 typedef struct {
     char *bytes;
     size_t length;
-    /* Bytes allocated, when the text was given room to grow where it is;
-       0 when the allocation holds exactly the text and its terminator. */
+    /* Bytes the block has room for, when the text was given room to grow
+       where it is; 0 when it holds exactly the text and its terminator. */
     size_t capacity;
 } BoneInterpreterText;
 
@@ -58,12 +74,10 @@ typedef struct {
 } BoneInterpreterCallableValue;
 
 /*
- * The storage of a list or a map. Unlike every other value it is shared:
- * cloning a list or map value adds a reference instead of copying, and
- * freeing one drops it. The interpreter writes into a storage only while it
- * holds the one reference to it, and copies it first otherwise, so sharing
- * is never observable. A list holds `count` items; a map holds `count`
- * entries as 2 * count items, each key before its value, in insertion order.
+ * The storage of a list or a map, shared like the parts of other values (see
+ * above) but with its count of references in the open, since a caller may
+ * build one itself. A list holds `count` items; a map holds `count` entries
+ * as 2 * count items, each key before its value, in insertion order.
  */
 typedef struct BoneInterpreterCollection {
     size_t references;
@@ -253,8 +267,17 @@ typedef struct BoneInterpreterResult {
 
 void bone_interpreter_value_init(BoneInterpreterValue *value);
 void bone_interpreter_value_free(BoneInterpreterValue *value);
+/* Shares source, which must be built from shared blocks: destination refers
+   to the same parts. False only when a reference count would overflow. */
 bool bone_interpreter_value_clone(BoneInterpreterValue *destination,
     const BoneInterpreterValue *source);
+/* A block for `count` parts of a value, initialized and referred to once;
+   NULL when memory runs out or count is 0. */
+BoneInterpreterValue *bone_interpreter_parts_new(size_t count);
+/* Makes the value the only one referring to its own parts (not to theirs),
+   copying them when they are shared, so that they can be changed in place.
+   False when memory runs out. */
+bool bone_interpreter_value_own(BoneInterpreterValue *value);
 bool bone_interpreter_value_int64(BoneInterpreterValue *value, int64_t integer);
 bool bone_interpreter_value_bool(BoneInterpreterValue *value, bool boolean);
 bool bone_interpreter_value_text(BoneInterpreterValue *value,

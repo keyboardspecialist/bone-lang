@@ -48,8 +48,8 @@ bool bone_interpreter_charge_text(Interpreter *interpreter, BoneSpan span, size_
 
 /* Text */
 
-/* A text value that takes ownership of `bytes`, which holds `length` bytes
-   and a terminating NUL. */
+/* A text value that takes ownership of `bytes`, a text block that holds
+   `length` bytes and a terminating NUL. */
 static void text_adopt(BoneInterpreterValue *value, char *bytes, size_t length) {
     bone_interpreter_value_init(value);
     value->kind = BONE_INTERPRETER_VALUE_TEXT;
@@ -79,7 +79,7 @@ bool bone_interpreter_text_binary(Interpreter *interpreter, BoneTokenKind operat
         if (left->length >= SIZE_MAX - right->length
             || !bone_interpreter_charge_text(interpreter, span,
                 left->length + right->length)) return false;
-        char *bytes = malloc(left->length + right->length + 1);
+        char *bytes = bone_interpreter_text_block(left->length + right->length + 1);
         if (bytes == NULL) return allocation_failed(interpreter, span);
         if (left->length != 0) memcpy(bytes, left->bytes, left->length);
         if (right->length != 0) memcpy(bytes + left->length, right->bytes, right->length);
@@ -97,20 +97,28 @@ bool bone_interpreter_text_binary(Interpreter *interpreter, BoneTokenKind operat
 }
 
 /*
- * Extends a text with the bytes of another where it is, for `place += more`
- * when nothing else can hold or change what the place holds. The allocation
- * grows by doubling, so building a text piece by piece copies each byte a
- * bounded number of times. Only the bytes added are charged.
+ * Extends a text with the bytes of another, for `place += more` when nothing
+ * can change what the place holds meanwhile. A text no other value shares is
+ * extended where it is, its block growing by doubling, so building a text
+ * piece by piece copies each byte a bounded number of times; a shared one is
+ * copied first. The bytes added are charged, and those of a copy.
  */
 static bool text_append(Interpreter *interpreter, BoneInterpreterText *text,
     const BoneInterpreterText *more, BoneSpan span) {
+    bool shared = bone_interpreter_text_shared(text);
     if (more->length >= SIZE_MAX / 2 - text->length - 1
-        || !bone_interpreter_charge_text(interpreter, span, more->length)) return false;
+        || !bone_interpreter_charge_text(interpreter, span,
+            more->length + (shared ? text->length : 0))) return false;
     size_t needed = text->length + more->length + 1;
-    if (needed > text->capacity) {
+    if (shared || needed > text->capacity) {
         size_t capacity = needed < 16 ? 16 : needed * 2;
-        char *bytes = realloc(text->bytes, capacity);
+        char *bytes = shared ? bone_interpreter_text_block(capacity)
+            : bone_interpreter_text_block_resize(text->bytes, capacity);
         if (bytes == NULL) return allocation_failed(interpreter, span);
+        if (shared) {
+            memcpy(bytes, text->bytes, text->length);
+            bone_interpreter_text_drop(text);
+        }
         text->bytes = bytes;
         text->capacity = capacity;
     }
@@ -459,7 +467,8 @@ static Flow keys_evaluate(Interpreter *interpreter, const BoneIrPlace *place,
 
 typedef enum {
     PLACE_READ,
-    /* The slot is about to be written: storages on the way are made owned. */
+    /* The slot is about to be written: every value on the way is made the only
+       holder of its parts and storage. */
     PLACE_WRITE,
     /* As PLACE_WRITE, and a key the last step's map lacks gets a new entry. */
     PLACE_INSERT,
@@ -477,8 +486,12 @@ static BoneInterpreterValue *place_slot(Interpreter *interpreter, BoneInterprete
         const BoneIrProjection *projection
             = &ir->projections[place->projections.offset + index];
         if (projection->kind != BONE_IR_PROJECTION_INDEX) {
-            slot = slot->kind == BONE_INTERPRETER_VALUE_INVALID ? NULL
-                : bone_interpreter_place_part(interpreter, slot, projection);
+            if (slot->kind == BONE_INTERPRETER_VALUE_INVALID) return NULL;
+            if (use != PLACE_READ && !bone_interpreter_value_own(slot)) {
+                (void)allocation_failed(interpreter, projection->span);
+                return NULL;
+            }
+            slot = bone_interpreter_place_part(interpreter, slot, projection);
             continue;
         }
         const BoneInterpreterValue *key = &keys->values[index];
@@ -674,8 +687,7 @@ Flow bone_interpreter_assign(Interpreter *interpreter, const BoneIrStatement *st
             bone_interpreter_value_free(&value.value);
         } else if (!bone_interpreter_place_indexed(ir, place)) {
             /* A local or a part of one that no list or map lies on the way to. */
-            bone_interpreter_update_place(interpreter, place, &value.value);
-            stored = true;
+            stored = bone_interpreter_update_place(interpreter, place, &value.value);
         } else {
             BoneInterpreterValue *root = bone_interpreter_local(interpreter, place->local);
             BoneInterpreterValue *slot

@@ -95,11 +95,12 @@ is larger than the text diff it describes.
 1. Done: C3, make the report smaller than the diff it describes (median
    0.96 of the diff over the 38 recorded changes, 0.77 over the second
    experiment's twenty; see C3).
-2. Performance that larger packages hit: the interpreter copies a value on
-   every variable read (loop-built chains are quadratic); a full `bone diff`
-   of a 3,500-line package takes about a minute. Compile time is now about
-   linear in the number of functions (done, see step 8), including
-   `bone contracts`, whose selection now indexes declarations by name.
+2. Done: performance that larger packages hit. The interpreter shares values
+   on read instead of copying them, so loop-built chains are linear; compile
+   time is about linear in the number of functions (see step 8), including
+   `bone contracts`; a full `bone diff` of a 3,500-line package takes 7 to 11
+   seconds (it took 20 to 46), much of it now spent locating the failures of
+   generated inputs that refinements reject.
 3. C1: one declaration together with what it depends on. Done:
    `bone contracts <package> <target>…` and `--calls`.
 4. C5: a third experiment, with changes a careful diff reader gets wrong
@@ -151,8 +152,6 @@ one commit and is recorded in the specification when it lands.
    work). Still to do:
    - Wasm's generated equality and failure rendering call once per level,
      so a value some 200,000 levels deep exhausts its stack.
-   - The interpreter copies a data value whole when it reads it from a
-     variable, so building a chain in a loop is quadratic.
    - An entry argument may be nested at most 64 levels.
 
 ### 1. Reset the repository — done
@@ -307,8 +306,7 @@ and known gaps"):
 - A list or map passed as an `inout` argument is copied in every call that
   writes it, so appending one element per call is quadratic.
 - In Wasm, `+=` on a text in a field, element or map value rebuilds the text,
-  and memory is never freed within an entry call; in the interpreter, reading
-  a long text out of a variable copies it.
+  and memory is never freed within an entry call.
 - A refinement predicate that constructs its own type is `BONE-WASM-001` in the
   Wasm backend.
 - Nesting loops and quantifiers about 20 deep makes compilation very slow, and

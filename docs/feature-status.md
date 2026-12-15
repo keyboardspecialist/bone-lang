@@ -54,8 +54,7 @@ algorithms, closures, methods called with a dot, floating point.
   is never freed during an entry call.
 - **Performance of collections.** Both back ends update lists, maps and text
   variables in place when no other holder can see it. A text in a field,
-  element or map value is grown in place by `+=` only in the interpreter, and
-  reading a long text out of a variable copies it only in the interpreter.
+  element or map value is grown in place by `+=` only in the interpreter.
 - **A refinement predicate that constructs its own type** is rejected by the
   Wasm backend (`BONE-WASM-001`); the interpreter runs it and reports the
   call-depth limit.

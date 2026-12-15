@@ -28,9 +28,12 @@ typedef struct {
 } Flow;
 
 typedef struct Frame Frame;
+typedef struct FrameStorage FrameStorage;
 
 struct Frame {
     Frame *parent;
+    /* Where the arrays below are kept (interpreter.c). */
+    FrameStorage *storage;
     BoneInterpreterValue *locals;
     bool *bound;
     bool *registered;
@@ -65,6 +68,8 @@ typedef struct {
        measure, and while contracts are evaluated. */
     size_t measure_cycle;
     int64_t measure;
+    /* Arrays of frames that have ended, for the frames to come. */
+    FrameStorage *spare;
 } Interpreter;
 
 /*
@@ -97,7 +102,7 @@ bool bone_interpreter_charge_text(Interpreter *interpreter, BoneSpan span, size_
 /* The evaluator, for the data layer. */
 Flow bone_interpreter_evaluate(Interpreter *interpreter, BoneIrExpressionId expression);
 Flow bone_interpreter_flow(FlowKind kind);
-/* A copy of a value for the program to hold, charged to the budgets. */
+/* Another holder of a value, sharing its parts, charged as one value node. */
 bool bone_interpreter_clone(Interpreter *interpreter, BoneSpan span,
     BoneInterpreterValue *destination, const BoneInterpreterValue *source);
 /* The slot of a bound local in the innermost frame that binds it, or NULL. */
@@ -106,8 +111,8 @@ BoneInterpreterValue *bone_interpreter_local(Interpreter *interpreter, BoneIrLoc
 BoneInterpreterValue *bone_interpreter_place_part(Interpreter *interpreter,
     BoneInterpreterValue *base, const BoneIrProjection *projection);
 /* Stores a value, which is taken, in a local or in a part of one reached
-   through fields alone. */
-void bone_interpreter_update_place(Interpreter *interpreter, const BoneIrPlace *place,
+   through fields alone; false when the run failed. */
+bool bone_interpreter_update_place(Interpreter *interpreter, const BoneIrPlace *place,
     BoneInterpreterValue *value);
 /* One step per projection of a place that is about to be written. */
 bool bone_interpreter_charge_place(Interpreter *interpreter, const BoneIrPlace *place,
@@ -126,6 +131,18 @@ int bone_interpreter_match(Interpreter *interpreter, BoneIrPatternId pattern,
 bool bone_interpreter_bind(Interpreter *interpreter, BoneIrLocalId local,
     const BoneInterpreterValue *value, BoneSpan span);
 void bone_interpreter_unbind(Interpreter *interpreter, BoneIrSlice cleanup);
+
+/* The shared blocks text bytes are kept in (see BoneInterpreterText). */
+
+/* A block for `bytes` bytes of text, referred to once; NULL when memory runs out. */
+char *bone_interpreter_text_block(size_t bytes);
+/* The block of a text referred to once, grown or shrunk to `capacity` bytes;
+   NULL, with the block as it was, when memory runs out. */
+char *bone_interpreter_text_block_resize(char *bytes, size_t capacity);
+/* Whether another value refers to the bytes of the text too. */
+bool bone_interpreter_text_shared(const BoneInterpreterText *text);
+/* Drops the text's reference to its bytes, freeing them at the last. */
+void bone_interpreter_text_drop(BoneInterpreterText *text);
 
 /* Lists and maps (interpreter_data.c). */
 
