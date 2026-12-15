@@ -1,0 +1,57 @@
+module lexer.count
+
+use compiler.lexer.{is_keyword, token_at}
+
+/// How many tokens of each kind a source has. The kinds group the
+/// compiler's: every keyword is a keyword, every operator and bracket
+/// punctuation.
+public record Counts {
+    whitespace: Int64,
+    newline: Int64,
+    comment: Int64,
+    identifier: Int64,
+    keyword: Int64,
+    integer: Int64,
+    text: Int64,
+    punctuation: Int64,
+    invalid: Int64,
+}
+
+/// Counts the tokens of source without keeping them.
+public function count(source: Bytes) -> Counts effects { pure } {
+    var counts = Counts {
+        whitespace = 0, newline = 0, comment = 0, identifier = 0, keyword = 0, integer = 0,
+        text = 0, punctuation = 0, invalid = 0,
+    }
+    var offset = 0
+    while offset < length(source) decreases { length(source) - offset } {
+        let token = token_at(source, offset)
+        match token.kind {
+            whitespace => { counts.whitespace += 1 }
+            newline => { counts.newline += 1 }
+            line_comment | block_comment => { counts.comment += 1 }
+            identifier => { counts.identifier += 1 }
+            integer => { counts.integer += 1 }
+            text => { counts.text += 1 }
+            invalid => { counts.invalid += 1 }
+            _ => {
+                if is_keyword(token.kind) { counts.keyword += 1 } else { counts.punctuation += 1 }
+            }
+        }
+        offset = token.end
+    }
+    return counts
+}
+
+/// The counts, one `kind count` line each.
+public function report(counts: Counts) -> Text effects { pure } {
+    return "whitespace " + to_text(counts.whitespace) + "\n"
+    + "newline " + to_text(counts.newline) + "\n"
+    + "comment " + to_text(counts.comment) + "\n"
+    + "identifier " + to_text(counts.identifier) + "\n"
+    + "keyword " + to_text(counts.keyword) + "\n"
+    + "integer " + to_text(counts.integer) + "\n"
+    + "text " + to_text(counts.text) + "\n"
+    + "punctuation " + to_text(counts.punctuation) + "\n"
+    + "invalid " + to_text(counts.invalid) + "\n"
+}

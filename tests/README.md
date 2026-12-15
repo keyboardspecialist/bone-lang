@@ -93,12 +93,22 @@ runs `examples/wasm_account`. Node before 16 is given
 `--experimental-wasm-bigint`.
 
 `lexer_example` (labels `cli slow`) lexes every `.bone` file of the corpus
-and the examples with `examples/lexer`, a lexer written in Bone, and with the
-C lexer (`tests/lexer_counts.c`), and requires the same number of tokens of
+and the examples with `examples/lexer`, which counts tokens with the Bone
+lexer of `compiler/`, and with the C lexer (`tests/lexer_counts.c`), and requires the same number of tokens of
 each kind; it then lexes a 1 MB input in the interpreter, and in a Wasm build
 in WebAssembly too, and prints the time each takes
 (`tests/lexer_example.py`). `lexer_example_tests` runs the example's own
 tests.
+
+`compiler_front_end` (labels `cli slow`) runs the Bone front end of
+`compiler/` over every `.bone` file of the corpus, the examples, the prelude
+and `compiler/` itself, and over two altered copies of each (its middle line
+dropped; cut after two thirds of its lines). Where `bone fmt` formats a file,
+the Bone parser's tree, printed back as source, must be exactly what `bone fmt`
+prints; where it rejects one, the first error must agree in code, line,
+column and message (`tests/compiler_front_end.py`). In a Wasm build the
+program runs in WebAssembly, else in the interpreter. `compiler_tests` runs
+the package's own tests.
 
 `json_example` (labels `cli slow`) formats a generated 4 MB JSON document
 with `examples/json`, a JSON reader and formatter written in Bone, in the

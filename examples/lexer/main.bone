@@ -1,7 +1,7 @@
 module lexer.main
 
-use lexer.lexer.count
-use lexer.lexer.report
+use lexer.count.count
+use lexer.count.report
 
 /// Lexes source, repeated copies times, and prints how many tokens of each
 /// kind it has.

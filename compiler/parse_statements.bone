@@ -1,0 +1,268 @@
+module parser
+
+use lexer.{Diagnostic, Kind}
+use syntax.{Block, Expr, LoopClauses, Pattern, Span, Statement, Type, expr_span}
+
+/// `{ statements }`. Statements are separated by line breaks.
+function block(p: inout Parser, d: Int64) -> Block
+effects { fails<Diagnostic> }
+decreases { deepest() - d }
+{
+    let opening = try expect(inout p, Kind.left_brace, "expected a block")
+    let suppressed = p.suppress_record_literal
+    p.suppress_record_literal = false
+    var statements: List<Statement> = []
+    var separated = true
+    while !(kind(p) is right_brace | eof) decreases { length(p.tokens) - p.at } {
+        let start = current(p)
+        statements += [try statement(inout p, d + 1)]
+        if !separated { fail found("BONE-PARSE-001", start, "expected a newline between statements") }
+        separated = is_separated(inout p, false)
+    }
+    let closing = try expect(inout p, Kind.right_brace, "expected '}' after block")
+    p.suppress_record_literal = suppressed
+    return Block { span = Span { start = opening.start, end = closing.end }, statements }
+}
+
+/// Fails when a record literal's `{` is on the line after its type name.
+function check_multiline_record(p: Parser, value: Expr) -> () effects { fails<Diagnostic> } {
+    if kind(p) == Kind.left_brace && is_path_like(value)
+    && line_break(p, expr_span(value).end, current(p).start) {
+        fail error_at("BONE-PARSE-015", current(p).start,
+            "a record literal's opening brace must be on the same line as its type")
+    }
+}
+
+/// Whether what follows `let` or `var` is a pattern rather than one name.
+function at_let_pattern(p: Parser) -> Bool effects { pure } {
+    let first = kind(p)
+    if first == Kind.identifier { return peek(p, 1) is left_paren | left_brace }
+    return first is left_paren | integer | text | true_ | false_ | minus
+}
+
+function is_assignment(k: Kind) -> Bool effects { pure } {
+    return k is equal | plus_equal | minus_equal | star_equal | slash_equal | percent_equal
+}
+
+function statement(p: inout Parser, d: Int64) -> Statement
+effects { fails<Diagnostic> }
+decreases { deepest() - d }
+{
+    let start = current(p)
+    if (p.context != Context.outside || p.quantifier_body) && start.kind is fail_ | panic_
+    | unreachable_ | require_ | loop_ | while_ | for_ | break_ | continue_ {
+        fail found("BONE-PARSE-022", start, if p.context != Context.outside {
+            "this statement is not allowed in contract or refinement predicates"
+        } else {
+                "this statement is not allowed in the body of a quantifier"
+            })
+    }
+    return match start.kind {
+        let_ | var_ => try binding(inout p, d + 1)
+        panic_ => {
+            advance(inout p)
+            let message = try expression(inout p, d + 1, 1)
+            try check_multiline_record(p, message)
+            Statement.panic_statement(Span { start = start.start, end = expr_span(message).end },
+                message)
+        }
+        fail_ => {
+            advance(inout p)
+            let error = try expression(inout p, d + 1, 1)
+            try check_multiline_record(p, error)
+            Statement.fail_statement(Span { start = start.start, end = expr_span(error).end }, error)
+        }
+        unreachable_ => {
+            advance(inout p)
+            Statement.unreachable_statement(span_of(start))
+        }
+        require_ => {
+            advance(inout p)
+            let tested = try condition(inout p, d + 1)
+            try expect(inout p, Kind.else_, "expected 'else' after require condition")
+            let fallback = try block(inout p, d + 1)
+            Statement.require_statement(Span { start = start.start, end = fallback.span.end }, tested,
+                fallback)
+        }
+        return_ => {
+            advance(inout p)
+            let value = try expression(inout p, d + 1, 1)
+            try check_multiline_record(p, value)
+            Statement.return_statement(Span { start = start.start, end = expr_span(value).end }, value)
+        }
+        for_ => {
+            advance(inout p)
+            let header = try iteration(inout p, d + 1, true)
+            Statement.for_loop(Span { start = start.start, end = header.body.span.end }, header)
+        }
+        loop_ | while_ => try loop_statement(inout p, d + 1)
+        break_ | continue_ => {
+            advance(inout p)
+            let word = if start.kind == Kind.break_ { "'break'" } else { "'continue'" }
+            if p.loop_depth == 0 {
+                fail found("BONE-PARSE-001", start, word + " is only valid inside a loop")
+            }
+            if kind(p) != Kind.right_brace {
+                fail found("BONE-PARSE-001", current(p), word + " must be the final statement in its block")
+            }
+            if start.kind == Kind.break_ {
+                Statement.break_statement(span_of(start))
+            } else {
+                Statement.continue_statement(span_of(start))
+            }
+        }
+        _ => {
+            p.statement_if = if start.kind == Kind.if_ { p.at + 1 } else { 0 }
+            let value = try expression(inout p, d + 1, 1)
+            try check_multiline_record(p, value)
+            if is_assignment(kind(p)) {
+                let operator = advance(inout p)
+                let assigned = try expression(inout p, d + 1, 1)
+                try check_multiline_record(p, assigned)
+                Statement.assignment(
+                    Span { start = expr_span(value).start, end = expr_span(assigned).end },
+                    operator.kind, value, assigned)
+            } else {
+                Statement.expression(value)
+            }
+        }
+    }
+}
+
+/// `let …` or `var …`, at its keyword.
+function binding(p: inout Parser, d: Int64) -> Statement
+effects { fails<Diagnostic> }
+decreases { deepest() - d }
+{
+    let keyword = advance(inout p)
+    let mutable = keyword.kind == Kind.var_
+    let name = current(p)
+    var bound = Pattern.binding(span_of(name))
+    if at_let_pattern(p) {
+        // At the top of a `let` pattern a bare name binds.
+        bound = try pattern_depth(inout p, 0, true)
+        if mutable {
+            fail error_at("BONE-PARSE-032", keyword.start,
+                "'var' declares one name; destructure with 'let' and copy the parts into a 'var'")
+        }
+    } else {
+        let _ = try expect(inout p, Kind.identifier, if mutable {
+            "expected a binding name after 'var'"
+        } else {
+                "expected a binding name after 'let'"
+            })
+    }
+    var annotation: Option<Type> = Option.none
+    if accept(inout p, Kind.colon) { annotation = Option.some(try parse_type(inout p, 0)) }
+    try expect(inout p, Kind.equal, if mutable {
+        "a var binding must be initialized"
+    } else if annotation is some(_) {
+            "expected '=' after the binding's type"
+        } else {
+            "expected '=' after binding name"
+        })
+    let value = try expression(inout p, d + 1, 1)
+    try check_multiline_record(p, value)
+    var else_block: Option<Block> = Option.none
+    var end = expr_span(value).end
+    if accept(inout p, Kind.else_) {
+        let fallback = try block(inout p, d + 1)
+        end = fallback.span.end
+        else_block = Option.some(fallback)
+    }
+    let span = Span { start = keyword.start, end }
+    if mutable {
+        return Statement.var_binding(span, span_of(name), annotation, value, else_block)
+    }
+    return Statement.let_binding(span, bound, annotation, value, else_block)
+}
+
+/// `while c … { … }` or `loop … { … }`, at its keyword.
+function loop_statement(p: inout Parser, d: Int64) -> Statement
+effects { fails<Diagnostic> }
+decreases { deepest() - d }
+{
+    let keyword = advance(inout p)
+    p.loop_depth += 1
+    let tested = if keyword.kind == Kind.while_ {
+        Option.some(try condition(inout p, d + 1))
+    } else {
+        Option.none
+    }
+    var invariants: Option<List<Expr>> = Option.none
+    var measure: Option<Expr> = Option.none
+    while kind(p) is invariant_ | decreases_ decreases { length(p.tokens) - p.at } {
+        let clause = advance(inout p)
+        if clause.kind == Kind.invariant_ {
+            if invariants is some(_) {
+                fail found("BONE-PARSE-020", clause, "a loop may have at most one invariant clause")
+            }
+            if measure is some(_) {
+                fail found("BONE-PARSE-020", clause, "invariant must precede decreases")
+            }
+            invariants = Option.some(try loop_invariant(inout p, d + 1))
+        } else {
+            if measure is some(_) {
+                fail found("BONE-PARSE-020", clause, "a loop may have at most one decreases clause")
+            }
+            measure = Option.some(try loop_measure(inout p, d + 1))
+        }
+    }
+    let body = try block(inout p, d + 1)
+    p.loop_depth -= 1
+    let span = Span { start = keyword.start, end = body.span.end }
+    let clauses = LoopClauses { invariants, measure }
+    return match tested {
+        some(c) => Statement.while_loop(span, c, clauses, body)
+        none => Statement.loop_forever(span, clauses, body)
+    }
+}
+
+/// The block of a loop's `invariant` clause.
+function loop_invariant(p: inout Parser, d: Int64) -> List<Expr>
+effects { fails<Diagnostic> }
+decreases { deepest() - d }
+{
+    try expect(inout p, Kind.left_brace, "expected an invariant block")
+    var conditions: List<Expr> = []
+    while !(kind(p) is right_brace | eof) decreases { length(p.tokens) - p.at } {
+        if accept(inout p, Kind.comma) {
+            fail found("BONE-PARSE-020", previous(p), "expected an invariant expression before ','")
+        }
+        let held = try condition(inout p, d + 1)
+        conditions += [held]
+        let next = current(p)
+        if accept(inout p, Kind.comma) {
+            if kind(p) == Kind.right_brace {
+                fail found("BONE-PARSE-020", current(p), "expected an invariant expression after ','")
+            }
+        } else if !(next.kind is right_brace | eof) && !line_break(p, expr_span(held).end, next.start) {
+            fail found("BONE-PARSE-020", next, "expected a newline or ',' between invariant expressions")
+        }
+    }
+    if length(conditions) == 0 {
+        fail found("BONE-PARSE-020", current(p), "an invariant block requires at least one expression")
+    }
+    try expect(inout p, Kind.right_brace, "expected '}' after invariant expressions")
+    return conditions
+}
+
+/// The block of a loop's `decreases` clause.
+function loop_measure(p: inout Parser, d: Int64) -> Expr
+effects { fails<Diagnostic> }
+decreases { deepest() - d }
+{
+    try expect(inout p, Kind.left_brace, "expected a decreases block")
+    if kind(p) == Kind.right_brace {
+        fail found("BONE-PARSE-020", current(p), "a decreases block requires exactly one expression")
+    }
+    if kind(p) == Kind.eof {
+        fail found("BONE-PARSE-001", current(p), "expected '}' after decreases expression")
+    }
+    let measure = try condition(inout p, d + 1)
+    if !(kind(p) is right_brace | eof) {
+        fail found("BONE-PARSE-020", current(p), "a decreases block contains exactly one expression")
+    }
+    try expect(inout p, Kind.right_brace, "expected '}' after decreases expression")
+    return measure
+}

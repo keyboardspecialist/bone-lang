@@ -1,0 +1,63 @@
+module main
+
+use format.format_source
+use lexer.Diagnostic
+
+/// The line and column of a byte offset, both from 1: a line ends at `\n`,
+/// `\r\n` or `\r`, and a column counts bytes.
+public function line_and_column(source: Bytes, offset: Int64) -> (Int64, Int64) effects { pure } {
+    var line = 1
+    var line_start = 0
+    var index = 0
+    while index < offset && index < length(source) decreases { length(source) - index } {
+        let byte = source[index]
+        if byte == 10 || byte == 13 {
+            if byte == 13 && index + 1 < length(source) && source[index + 1] == 10 {
+                index += 1
+            }
+            line += 1
+            line_start = index + 1
+        }
+        index += 1
+    }
+    return (line, offset - line_start + 1)
+}
+
+/// A diagnostic as the C compiler prints it, without the path.
+public function describe(source: Bytes, diagnostic: Diagnostic) -> Text effects { pure } {
+    let (line, column) = line_and_column(source, diagnostic.start)
+    return to_text(line) + ":" + to_text(column) + ": error[" + diagnostic.code + "]: "
+    + diagnostic.message
+}
+
+/// Formats each file at paths below source as `bone fmt` would. For each
+/// file it prints `@@ path ok N` and the N bytes of the formatted source, or
+/// `@@ path error ` and the first error in the file, on one line. Exits
+/// with 3 when a file cannot be read.
+@entry
+public function main(source: capability ReadDirectory, console: capability Console,
+    errors: capability ErrorConsole, paths: List<Text>) -> Int64
+effects { filesystem.read<source>, console.write<console>, error_console.write<errors> }
+{
+    for path in paths {
+        if !valid_path(path) || path == "" {
+            errors.write("compiler: " + path + ": not a path to a file below the directory\n")
+            return 3
+        }
+        let input = try source.read_bytes(path) recover {
+            _: FileError => {
+                errors.write("compiler: " + path + ": cannot be read\n")
+                return 3
+            }
+        }
+        let formatted = try format_source(input) recover {
+            diagnostic: Diagnostic => {
+                console.write("@@ " + path + " error " + describe(input, diagnostic) + "\n")
+                continue
+            }
+        }
+        let some(text) = to_text(formatted) else { unreachable }
+        console.write("@@ " + path + " ok " + to_text(length(formatted)) + "\n" + text)
+    }
+    return 0
+}

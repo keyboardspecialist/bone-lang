@@ -140,7 +140,7 @@ The Wasm backend is optional and needs Binaryen and Wasmtime; see
 ./build/bone run examples/unit_price_recovery -- 1000 4   # arguments bind to the entry's parameters
 ./build/bone check tests/valid.bone                # type, effect and ownership checks
 ./build/bone test examples/expense_policy         # run authored tests
-./build/bone run examples/lexer -- "$(cat examples/lexer/lexer.bone)" 1  # a lexer written in Bone counts its own tokens
+./build/bone run examples/lexer -- "$(cat compiler/lexer.bone)" 1  # the Bone lexer of compiler/ counts its own tokens
 ./build/bone run examples/word_count --dir=source=docs  # lines, words and bytes of every file below a directory
 ./build/bone run examples/json --dir=source=tests/programs/example_json/files -- document.json  # formats JSON, or says where it is wrong
 ./build/bone fmt --check tests/valid.bone          # canonical formatting

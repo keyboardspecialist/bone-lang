@@ -1,31 +1,17 @@
 module lexer.tests
 
-use lexer.lexer.Kind
-use lexer.lexer.Token
-use lexer.lexer.count
-use lexer.lexer.tokens
+use lexer.count.count
 
 test "keywords, identifiers and punctuation" {
-    let found = tokens(to_bytes("let x2 = y"))
-    found == [
-        Token { kind = Kind.keyword, start = 0, end = 3 },
-        Token { kind = Kind.whitespace, start = 3, end = 4 },
-        Token { kind = Kind.identifier, start = 4, end = 6 },
-        Token { kind = Kind.whitespace, start = 6, end = 7 },
-        Token { kind = Kind.punctuation, start = 7, end = 8 },
-        Token { kind = Kind.whitespace, start = 8, end = 9 },
-        Token { kind = Kind.identifier, start = 9, end = 10 },
-    ]
+    let counts = count(to_bytes("let x2 = y"))
+    counts.keyword == 1 && counts.identifier == 2 && counts.punctuation == 1
+    && counts.whitespace == 3
 }
 
 test "two-byte operators, literals and comments" {
-    let found = tokens(to_bytes("a->b ..= 0x1F \"q\\\"\" // c\r\n/* /* */ */"))
-    let kinds = [
-        Kind.identifier, Kind.punctuation, Kind.identifier, Kind.whitespace,
-        Kind.punctuation, Kind.punctuation, Kind.whitespace, Kind.integer, Kind.whitespace,
-        Kind.text, Kind.whitespace, Kind.comment, Kind.newline, Kind.comment,
-    ]
-    length(found) == length(kinds) && all i in 0 .. length(kinds) { found[i].kind == kinds[i] }
+    let counts = count(to_bytes("a->b ..= 0x1F \"q\\\"\" // c\r\n/* /* */ */"))
+    counts.punctuation == 3 && counts.integer == 1 && counts.text == 1 && counts.comment == 2
+    && counts.newline == 1
 }
 
 test "a byte that starts no token is invalid, and a text may be unterminated" {
