@@ -1,0 +1,24 @@
+module programs.prelude_int_helpers
+
+// min, max and clamp from the prelude (shadow.bone: a module's own
+// function of the same name shadows the prelude's).
+
+function show(values: List<Int64>) -> Text effects { pure } {
+    var out = ""
+    for value in values {
+        out += to_text(value) + " "
+    }
+    return out + "\n"
+}
+
+@entry
+public function main(console: capability Console, mode: Int64) -> () effects { console.write<console> } {
+    let least = -9223372036854775808
+    let most = 9223372036854775807
+    console.write(show([min(1, 2), min(2, 1), min(-3, -3), min(least, most), max(least, most)]))
+    console.write(show([max(1, 2), max(2, 1), max(0, -1)]))
+    console.write(show([clamp(-4, 0, 10), clamp(4, 0, 10), clamp(14, 0, 10), clamp(7, 7, 7)]))
+    if mode == 1 {
+        console.write(show([clamp(1, 5, 4)]))
+    }
+}

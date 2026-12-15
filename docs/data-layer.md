@@ -107,7 +107,10 @@ by the owner on 2026-12-14; the specification (Text) states the rules.
 - `split`, `join`, `trim`, `replace` and `next_boundary` are Bone in the
   prelude, on top of the search functions.
 - `to_text_base(value, base)` and `to_int_base(text, base)` convert in bases
-  2 to 36.
+  2 to 36. `pad_start(text, width, fill)` pads on the left and
+  `ascii_upper(text)` turns `a`–`z` into `A`–`Z`, so
+  `pad_start(ascii_upper(to_text_base(233, 16)), 4, "0")` is `"00E9"`.
+- `min`, `max` and `clamp` on `Int64` are Bone in the prelude.
 - A violated `requires` of a prelude function (`slice` outside the text, a
   base of 37) stops the program at the program's call, not at the clause.
 - `Bytes` is an immutable byte string in the prelude. A list literal where

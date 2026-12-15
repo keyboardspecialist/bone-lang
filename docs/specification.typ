@@ -421,6 +421,19 @@ Arguments are positional or named. Named arguments MUST be written in declaratio
 
 Operators, from loosest to tightest binding: `..`, which only separates the bounds of a range in a `for` loop or a quantifier, so `0 .. length(xs) - 1` needs no parentheses; `||`; `&&`; the comparisons `== != < <= > >=` and the variant test `is`, which do not chain (`is` beside another comparison, as in `a is p == b` or `a < b is true`, is `BONE-PARSE-001`; add parentheses); `+ -`; `* / %`; unary `!` and `-`; then the postfix forms: calls, field access `.name` and `.0`, indexing `[e]` and record update `with { … }` (@record-update), so `result == old(order) with { total = 0 }` compares `result` with the updated record. `&&` and `||` evaluate their right operand only when needed. Arithmetic is on `Int64` and is checked: overflow, division by zero and remainder by zero are runtime errors. Every result outside the range of `Int64`, whatever the operator (including `-` of the smallest `Int64` and the smallest `Int64` divided by or taken the remainder of by `-1`), stops with `BONE-RUNTIME-INTEGER-OVERFLOW` and the message `checked Int64 arithmetic overflow`; a zero divisor for `/` or `%` stops with `BONE-RUNTIME-DIVISION-BY-ZERO` and the message `integer division by zero`. `+` also joins two texts (@text) and two lists of one type (@lists). `<`, `<=`, `>` and `>=` apply to `Int64` and `Text`; `==` and `!=` apply to every type with structural equality (@equality).
 
+*Integers.* Besides the operators, the prelude has these functions on `Int64`.
+
+#spec-table(
+  (1.3fr, 2.4fr),
+  ([Function], [Result]),
+  (
+    ([`min`, `max` \ `(a, b) -> Int64`], [The smaller and the larger of `a` and `b`.]),
+    ([`clamp(value, low, high) -> Int64`], [`value` limited to `low .. high` inclusive. Requires `low <= high`.]),
+  ),
+)
+
+Decided by the owner on 2026-12-15.
+
 == `for` loops <for>
 
 A `for` loop visits the elements of a finite source, one per iteration:
@@ -571,6 +584,8 @@ test "text operations" {
     ([`next_boundary(text, offset) -> Int64`], [The offset after the character at `offset`. Requires a boundary before the end.]),
     ([`code_points(text) -> List<Int64>`], [`code_point_at` of every character, in order. Its length is `length(text)`.]),
     ([`code_point_text(value) -> Text`], [The text of the one scalar value `value`. Requires `0 <= value <= 0x10FFFF` and `value` outside `0xD800 .. 0xDFFF`.]),
+    ([`pad_start(text, width, fill) -> Text`], [`text` preceded by copies of the one character `fill` up to `width` characters; `text` when it is that long already. `pad_start(to_text_base(233, 16), 4, "0")` is `"00e9"`. Requires `length(fill) == 1`.]),
+    ([`ascii_upper(text) -> Text`], [`text` with `a`–`z` replaced by `A`–`Z`; other characters, including other letters, unchanged. `ascii_upper(to_text_base(255, 16))` is `"FF"`.]),
     ([`to_text_base(value, base) -> Text` \ `to_int_base(text, base) -> Option<Int64>`], [`value` in base 2 to 36 with digits `0`–`9`, `a`–`z` and a leading `-` when negative; and its inverse, which accepts either case of letter, rejects a `+`, a prefix, `_` and an empty digit string, and is `Option.none` outside `Int64`. Both require `2 <= base <= 36`.]),
   ),
 )
@@ -1021,6 +1036,7 @@ Parameters, results and the fields of records and enums always have declared typ
   ([`Int64`, `Bool`, `Text` literals and equality, `()`, never], [Implemented]),
   ([Text `+`, `+=`, ordering, `length`, `to_text`, `to_int`], [Implemented]),
   ([Text byte offsets, slicing, searching, splitting, base conversion], [Implemented]),
+  ([`pad_start`, `ascii_upper`; the integer functions `min`, `max`, `clamp`], [Implemented]),
   ([Text characters and code points; `Bytes`: literals, indexing, `length`, `get`, `+`, `+=`, `slice`, `find`, `to_bytes`, `to_text`, equality, ordering, program arguments], [Implemented]),
   ([Records, enums, tuples, structural equality], [Implemented]),
   ([Record update `with`], [Implemented]),
@@ -2132,7 +2148,7 @@ Identities are what the contract tools match declarations by (Chapter 11). Priva
 
 == The prelude and the standard library <prelude>
 
-There is one prelude, a Bone source file (module `bone.prelude`, `src/prelude.bone` in the compiler) compiled with every package. Its public declarations are visible in every module without `use`, after the module's own declarations and its imports, so a module that declares its own `Option`, `List` or `length` uses that one. The module name `bone.prelude` is reserved (`BONE-RESOLVE-013`). The prelude declares `Option` (@option), the host capabilities `Console`, `ErrorConsole` and `Configuration` (@host), the directory capabilities `ReadDirectory` and `Directory` with the types of their operations `FileError`, `EntryKind` and `Entry` and `valid_path` (@host-files), the text functions (@text), `List` (@lists) and `Map` (@maps), and the list functions `map`, `filter`, `fold` and `sort_by`, which take a function value such as a lambda (@lambdas). `sort_by` is stable, and since it is fixed Bone code, a comparator that is not a consistent order gives the same permutation in both back ends.
+There is one prelude, a Bone source file (module `bone.prelude`, `src/prelude.bone` in the compiler) compiled with every package. Its public declarations are visible in every module without `use`, after the module's own declarations and its imports, so a module that declares its own `Option`, `List` or `length` uses that one. The module name `bone.prelude` is reserved (`BONE-RESOLVE-013`). The prelude declares `Option` (@option), the host capabilities `Console`, `ErrorConsole` and `Configuration` (@host), the directory capabilities `ReadDirectory` and `Directory` with the types of their operations `FileError`, `EntryKind` and `Entry` and `valid_path` (@host-files), the integer functions (@expressions), the text functions (@text), `List` (@lists) and `Map` (@maps), and the list functions `map`, `filter`, `fold` and `sort_by`, which take a function value such as a lambda (@lambdas). `sort_by` is stable, and since it is fixed Bone code, a comparator that is not a consistent order gives the same permutation in both back ends.
 
 *Intrinsics.* What cannot be written in Bone is declared in the prelude as an ordinary declaration marked `@intrinsic("name")`, which the compiler implements once in the interpreter and once in WebAssembly. An intrinsic type, such as `List<T>`, is declared without a body; an intrinsic function has a signature, an effect row and contracts but no body. Its contracts are checked like any other function's, and a call to it counts toward the call depth. `@intrinsic` applies only to a function or a type (`BONE-PARSE-028`) and only in the prelude (`BONE-RESOLVE-014`). Everything else in the prelude is ordinary Bone: `get` on a list and `keys` are written in Bone on top of the intrinsics. The operators and syntax of the data layer --- `+`, `+=` and ordering on texts and bytes, `+` on lists, literals, indexing, `for` and quantifiers --- are compiled directly, not as calls.
 
@@ -2460,6 +2476,33 @@ ensures { result > offset && is_boundary(text, result) }
     return next
 }
 
+/// The smaller of a and b.
+public function min(a: Int64, b: Int64) -> Int64
+effects { pure }
+ensures { result <= a && result <= b && (result == a || result == b) }
+{
+    if a <= b { return a }
+    return b
+}
+
+/// The larger of a and b.
+public function max(a: Int64, b: Int64) -> Int64
+effects { pure }
+ensures { result >= a && result >= b && (result == a || result == b) }
+{
+    if a >= b { return a }
+    return b
+}
+
+/// value limited to low .. high, both included.
+public function clamp(value: Int64, low: Int64, high: Int64) -> Int64
+effects { pure }
+requires { low <= high }
+ensures { result >= low && result <= high }
+{
+    return min(max(value, low), high)
+}
+
 /// value in base 2 to 36, with digits 0-9 and a-z and a leading `-` when it
 /// is negative.
 public function to_text_base(value: Int64, base: Int64) -> Text
@@ -2481,6 +2524,38 @@ requires { base >= 2 && base <= 36 }
     }
     if value < 0 { return "-" + spelled }
     return spelled
+}
+
+/// text preceded by copies of fill, so that it is width characters long;
+/// text itself when it is already that long.
+public function pad_start(text: Text, width: Int64, fill: Text) -> Text
+effects { pure }
+requires { length(fill) == 1 }
+ensures { length(result) == max(width, length(text)) }
+{
+    var padded = ""
+    for _ in length(text) .. width {
+        padded += fill
+    }
+    return padded + text
+}
+
+/// text with the letters a to z replaced by A to Z, every other character
+/// unchanged.
+public function ascii_upper(text: Text) -> Text
+effects { pure }
+ensures { byte_length(result) == byte_length(text) }
+{
+    let bytes = to_bytes(text)
+    var upper: Bytes = []
+    for index in 0 .. length(bytes) {
+        let byte = bytes[index]
+        upper += [if byte is 0x61 .. 0x7B { byte - 0x20 } else { byte }]
+    }
+    match to_text(upper) {
+        some(converted) => { return converted }
+        none => { unreachable }
+    }
 }
 
 /// The integer text spells in base 2 to 36: an optional `-` and digits 0-9
@@ -3559,6 +3634,7 @@ This document is version 0.1 of the specification of Bone. Earlier documents wer
 - In-place update of unshared lists, maps and texts, with amortized constant-time append (@runtime-representation).
 - Destructuring `let`, `let … else`, patterns in `for` and quantifier headers, alternatives `p | q`, and `Int64` range patterns (@destructuring, @for, @patterns).
 - Bare `return` in a function whose result type is `()` (@functions).
+- The integer functions `min`, `max` and `clamp` (@expressions), and the text functions `pad_start` and `ascii_upper` (@text).
 
 == Changed
 

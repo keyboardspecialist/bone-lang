@@ -1,0 +1,26 @@
+module programs.text_pad_upper
+
+// pad_start and ascii_upper from the prelude: with to_text_base they spell
+// padded and uppercase digits.
+
+function quoted(text: Text) -> Text effects { pure } {
+    return "[" + text + "]\n"
+}
+
+@entry
+public function main(console: capability Console, mode: Int64) -> () effects { console.write<console> } {
+    console.write(quoted(pad_start(to_text_base(233, 16), 4, "0")))
+    console.write(quoted(pad_start("longer", 3, " ")))
+    console.write(quoted(pad_start("same", 4, "-")))
+    console.write(quoted(pad_start("x", 0, "-")))
+    console.write(quoted(pad_start("x", -2, "-")))
+    console.write(quoted(pad_start("", 3, "·")))
+    console.write(quoted(pad_start("é", 3, "é")))
+    console.write(quoted(ascii_upper(to_text_base(255, 16))))
+    console.write(quoted(ascii_upper("U+00e9 é ß z_a{`")))
+    console.write(quoted(ascii_upper("")))
+    console.write(quoted("U+" + pad_start(ascii_upper(to_text_base(233, 16)), 4, "0")))
+    if mode == 1 {
+        console.write(quoted(pad_start("x", 3, "ab")))
+    }
+}

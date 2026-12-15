@@ -1,0 +1,26 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "helpers",
+      "program": "main.bone",
+      "args": ["0"],
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "clamp_bounds",
+      "program": "main.bone",
+      "args": ["1"],
+      "status": 1,
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] prelude_int_helpers/main.bone:22:29: requires contract was not satisfied\n"
+    },
+    {
+      "name": "shadow",
+      "program": "shadow.bone",
+      "status": 0,
+      "stderr": "",
+      "stdout": "30 3\n"
+    }
+  ]
+}

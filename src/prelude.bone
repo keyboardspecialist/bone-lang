@@ -317,6 +317,33 @@ ensures { result > offset && is_boundary(text, result) }
     return next
 }
 
+/// The smaller of a and b.
+public function min(a: Int64, b: Int64) -> Int64
+effects { pure }
+ensures { result <= a && result <= b && (result == a || result == b) }
+{
+    if a <= b { return a }
+    return b
+}
+
+/// The larger of a and b.
+public function max(a: Int64, b: Int64) -> Int64
+effects { pure }
+ensures { result >= a && result >= b && (result == a || result == b) }
+{
+    if a >= b { return a }
+    return b
+}
+
+/// value limited to low .. high, both included.
+public function clamp(value: Int64, low: Int64, high: Int64) -> Int64
+effects { pure }
+requires { low <= high }
+ensures { result >= low && result <= high }
+{
+    return min(max(value, low), high)
+}
+
 /// value in base 2 to 36, with digits 0-9 and a-z and a leading `-` when it
 /// is negative.
 public function to_text_base(value: Int64, base: Int64) -> Text
@@ -338,6 +365,38 @@ requires { base >= 2 && base <= 36 }
     }
     if value < 0 { return "-" + spelled }
     return spelled
+}
+
+/// text preceded by copies of fill, so that it is width characters long;
+/// text itself when it is already that long.
+public function pad_start(text: Text, width: Int64, fill: Text) -> Text
+effects { pure }
+requires { length(fill) == 1 }
+ensures { length(result) == max(width, length(text)) }
+{
+    var padded = ""
+    for _ in length(text) .. width {
+        padded += fill
+    }
+    return padded + text
+}
+
+/// text with the letters a to z replaced by A to Z, every other character
+/// unchanged.
+public function ascii_upper(text: Text) -> Text
+effects { pure }
+ensures { byte_length(result) == byte_length(text) }
+{
+    let bytes = to_bytes(text)
+    var upper: Bytes = []
+    for index in 0 .. length(bytes) {
+        let byte = bytes[index]
+        upper += [if byte is 0x61 .. 0x7B { byte - 0x20 } else { byte }]
+    }
+    match to_text(upper) {
+        some(converted) => { return converted }
+        none => { unreachable }
+    }
 }
 
 /// The integer text spells in base 2 to 36: an optional `-` and digits 0-9
