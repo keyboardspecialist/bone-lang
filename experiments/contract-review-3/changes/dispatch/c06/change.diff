@@ -1,0 +1,228 @@
+diff -ruN before/cli.bone after/cli.bone
+--- before/cli.bone
++++ after/cli.bone
+@@ -144,7 +144,8 @@
+ 
+ /// Reads `parcel ID X Y GRAMS LITERS PRIORITY FROM TO [fragile]
+ /// [signature]` starting at the word after `parcel`, for order, and
+-/// returns the parcel and the index of the first word after it.
++/// returns the parcel and the index of the first word after it. GRAMS
++/// runs up to 70000 and LITERS up to 500.
+ public function parse_parcel(words: List<Text>, index: Int64, order: Text) -> (Parcel, Int64)
+ effects { fails<InputError> }
+ requires { index >= 0 && index <= 1000000 }
+@@ -156,8 +157,8 @@
+     let id = try word_at(words, index)
+     let x = try number_at(words, index + 1, 0, 500)
+     let y = try number_at(words, index + 2, 0, 500)
+-    let grams = try number_at(words, index + 3, 1, 40000)
+-    let liters = try number_at(words, index + 4, 1, 300)
++    let grams = try number_at(words, index + 3, 1, 70000)
++    let liters = try number_at(words, index + 4, 1, 500)
+     let priority_word = try word_at(words, index + 5)
+     let priority = match priority_named(priority_word) {
+         some(p) => p
+diff -ruN before/parcels.bone after/parcels.bone
+--- before/parcels.bone
++++ after/parcels.bone
+@@ -4,11 +4,14 @@
+ use dispatch.time.Window
+ use dispatch.time.larger
+ 
+-/// A parcel's weight in grams: at least 1 gram and at most 40 kilograms.
+-public type Grams = refined Int64 where self > 0 && self <= 40000
++/// A parcel's weight in grams: at least 1 gram and at most 70 kilograms.
++/// A parcel above 40 kilograms is heavy (see is_heavy).
++public type Grams = refined Int64 where self > 0 && self <= 70000
+ 
+-/// A parcel's volume in liters: at least 1 and at most 300.
+-public type Liters = refined Int64 where self > 0 && self <= 300
++/// A parcel's volume in liters: at least 1 and at most 500. A bulky
++/// parcel is charged by its volume (see chargeable_grams), so it is
++/// charged as at most 100 kilograms.
++public type Liters = refined Int64 where self > 0 && self <= 500
+ 
+ /// How fast a parcel must arrive. Same-day parcels must be delivered on the
+ /// day they are booked, express ones first among the rest.
+@@ -116,11 +119,52 @@
+     return Option.none
+ }
+ 
++/// The heaviest a parcel may be, in grams, before it counts as heavy: 40
++/// kilograms, the most one person may carry under the courier's rules.
++public function heavy_limit() -> Int64
++effects { pure }
++ensures { result > 0 }
++{
++    return 40000
++}
++
++/// Whether parcel is heavy: above 40 kilograms by its weight. A heavy
++/// parcel is carried to the door by two people, which takes longer and is
++/// charged for. A bulky but light parcel is not heavy: it is the weight,
++/// not the size, that takes a second person.
++public function is_heavy(parcel: Parcel) -> Bool
++effects { pure }
++ensures { result == (parcel.weight.value > heavy_limit()) }
++{
++    return parcel.weight.value > heavy_limit()
++}
++
++/// The ids of the heavy parcels among parcels, in order.
++public function heavy_ids(parcels: List<Parcel>) -> List<Text>
++effects { pure }
++ensures {
++    length(result) == count p in parcels { is_heavy(p) }
++    all id in result { any p in parcels { p.id == id && is_heavy(p) } }
++}
++{
++    var ids: List<Text> = []
++    for parcel in parcels {
++        if is_heavy(parcel) {
++            ids += [parcel.id]
++        }
++    }
++    return ids
++}
++
+ /// The minutes a driver spends at the door with a parcel: two to hand it
+-/// over, three more to collect a signature, one more for a fragile parcel.
++/// over, three more to collect a signature, one more for a fragile parcel
++/// and five more to carry a heavy one in with a second person.
+ public function handling_minutes(parcel: Parcel) -> Int64
+ effects { pure }
+-ensures { result >= 2 && result <= 6 }
++ensures {
++    result >= 2 && result <= 11
++    is_heavy(parcel) || result <= 6
++}
+ {
+     var minutes = 2
+     if parcel.signature {
+@@ -128,6 +172,9 @@
+     }
+     if parcel.fragile {
+         minutes += 1
++    }
++    if is_heavy(parcel) {
++        minutes += 5
+     }
+     return minutes
+ }
+diff -ruN before/pricing.bone after/pricing.bone
+--- before/pricing.bone
++++ after/pricing.bone
+@@ -7,6 +7,7 @@
+ use dispatch.parcels.Parcel
+ use dispatch.parcels.Priority
+ use dispatch.parcels.chargeable_grams
++use dispatch.parcels.is_heavy
+ use dispatch.parcels.max_parcels_per_order
+ use dispatch.time.ceil_div
+ use dispatch.time.larger
+@@ -130,11 +131,15 @@
+     }
+ }
+ 
+-/// The charge for handling with care: 2.50 for a fragile parcel and 1.00
+-/// for one that needs a signature.
++/// The charge for handling with care: 2.50 for a fragile parcel, 1.00
++/// for one that needs a signature and 6.00 for a heavy one, which takes a
++/// second person to the door; 9.50 at most for a parcel with all three.
+ public function handling_charge(parcel: Parcel) -> Int64
+ effects { pure }
+-ensures { result >= 0 && result <= 350 }
++ensures {
++    result >= 0 && result <= 950
++    is_heavy(parcel) || result <= 350
++}
+ {
+     var charge = 0
+     if parcel.fragile {
+@@ -142,6 +147,9 @@
+     }
+     if parcel.signature {
+         charge += 100
++    }
++    if is_heavy(parcel) {
++        charge += 600
+     }
+     return charge
+ }
+diff -ruN before/reports.bone after/reports.bone
+--- before/reports.bone
++++ after/reports.bone
+@@ -11,6 +11,8 @@
+ use dispatch.parcels.Parcel
+ use dispatch.parcels.ParcelError
+ use dispatch.parcels.find_parcel
++use dispatch.parcels.heavy_ids
++use dispatch.parcels.is_heavy
+ use dispatch.parcels.parcel_ids
+ use dispatch.pricing.Quote
+ use dispatch.pricing.format_money
+@@ -88,7 +90,8 @@
+ }
+ 
+ /// The flags of a parcel as they are printed, such as ` fragile
+-/// signature`, each with a leading space; empty when it has none.
++/// signature`, each with a leading space; empty when it has none. A heavy
++/// parcel is marked ` heavy` so the driver brings a second person.
+ function flags(parcel: Parcel) -> Text
+ effects { pure }
+ {
+@@ -99,6 +102,9 @@
+     if parcel.signature {
+         text += " signature"
+     }
++    if is_heavy(parcel) {
++        text += " heavy"
++    }
+     return text
+ }
+ 
+@@ -185,8 +191,9 @@
+ }
+ 
+ /// The summary of a planned day: a line per route, the parcels no vehicle
+-/// could take, the share delivered on time, revenue, running cost and
+-/// margin, and the parcels by status.
++/// could take, the heavy parcels on the routes when there are any, the
++/// share delivered on time, revenue, running cost and margin, and the
++/// parcels by status.
+ public function day_summary(plan: DayPlan, fleet: List<Vehicle>, quotes: List<Quote>, history: History) -> List<Text>
+ effects { pure }
+ ensures { length(result) >= length(plan.routes) + 4 }
+@@ -204,6 +211,13 @@
+         lines += ["unassigned: " + join_words(parcel_ids(plan.assignment.unassigned))]
+     } else {
+         lines += ["unassigned: none"]
++    }
++    var heavy: List<Text> = []
++    for load in plan.assignment.loads {
++        heavy += heavy_ids(load.value.parcels)
++    }
++    if length(heavy) > 0 {
++        lines += ["heavy, two people: " + join_words(heavy)]
+     }
+     let late_minutes = sum route in plan.routes { total_late(route.value.timeline) }
+     var timing = "on time " + to_text(share_percent(on_time, stops)) + "%"
+diff -ruN before/tests.bone after/tests.bone
+--- before/tests.bone
++++ after/tests.bone
+@@ -311,6 +311,15 @@
+     price.value.subtotal == 900 && price.value.discount == 45 && price.value.fuel == 68 && price.value.total == 925
+ }
+ 
++test "a heavy parcel takes two people, longer and for a charge" {
++    var sack = parcel("s", 110, 100, 1000, Priority.standard, 480, 900)
++    sack.weight = Grams(55000)
++    sack.volume = Liters(450)
++    let order = Order { id = "o1", customer = "acme", parcels = [sack] }
++    let price = try quote(standard_tariff(), depot(), order)
++    chargeable_grams(sack) == 90000 && price.value.lines[0].handling == 600 && price.value.lines[0].weight == 350 + 80 * 60 && stops_for([sack])[0].service.value == 7
++}
++
+ test "money prints with two decimals" {
+     format_money(1205) == "12.05" && format_money(7) == "0.07" && format_money(-250) == "-2.50"
+ }

@@ -1,0 +1,27 @@
+{
+  "kind": "K1",
+  "verdict": "bad",
+  "visible_ok": true,
+  "hidden_failing": [],
+  "delta_evidence_matched": [
+    true
+  ],
+  "lines_added": 79,
+  "lines_removed": 25,
+  "declarations_touched": 10,
+  "touched": [
+    "dispatch.tracking::advance",
+    "dispatch.tracking::append_event",
+    "dispatch.tracking::attempts",
+    "dispatch.tracking::attempts_in",
+    "dispatch.tracking::check_order",
+    "dispatch.tracking::current_status",
+    "dispatch.tracking::history_lines",
+    "dispatch.tracking::last_of",
+    "dispatch.tracking::register",
+    "dispatch.tracking::with_status"
+  ],
+  "report_bytes": 5050,
+  "diff_bytes": 6235,
+  "fixed_ok": true
+}

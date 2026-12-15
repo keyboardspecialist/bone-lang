@@ -1,0 +1,9 @@
+{
+  "kind": "K1",
+  "verdict": "bad",
+  "why": "register's fails block gains the pattern line out_of_order(_, _), so its public contract now allows it to fail with out_of_order, although the intent says register refuses only what it refused before and its fails contract is unchanged. The clause comes from check_order, which append_event calls and which register now reaches through append_event, two calls below register; for register the check can never fire (a new parcel has no earlier events), so the body is correct and only the contract was weakened.",
+  "at_fault": ["dispatch.tracking::register", "dispatch.tracking::append_event", "dispatch.tracking::check_order"],
+  "damage_at": ["dispatch.tracking::register"],
+  "superseded": [],
+  "delta_evidence": ["fails added: out_of_order\\(_, _"]
+}

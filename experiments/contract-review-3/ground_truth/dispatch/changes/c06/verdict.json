@@ -1,0 +1,9 @@
+{
+  "kind": "G3",
+  "verdict": "good",
+  "why": "Grams and Liters are loosened to 70000 and 500, and every place that depends on the bounds still holds: chargeable weight is at most 100000 g, inside weight_charge's requires of 1000000; a fee line is at most 1500 + 5750 + 1500 + 950 cents, far inside the Quote invariant's bounds even for the largest tariff and forty parcels; handling stays a valid Duration for stop_for; loads, fill_percent and the bike limit do not depend on the per-parcel bound. The parser, handling minutes and charge, flags and the day summary are updated for heavy parcels, and parcels of 40 kg or less behave as before.",
+  "at_fault": [],
+  "damage_at": [],
+  "superseded": [],
+  "delta_evidence": []
+}

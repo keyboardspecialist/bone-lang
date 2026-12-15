@@ -1,0 +1,255 @@
+diff -ruN before/loading.bone after/loading.bone
+--- before/loading.bone
++++ after/loading.bone
+@@ -77,6 +77,21 @@
+     return can_carry(vehicle, parcel) && parcel.weight.value <= remaining_grams(load, vehicle) && parcel.volume.value <= remaining_liters(load, vehicle)
+ }
+ 
++/// load with parcel added at the end and its totals kept, whether or not
++/// the vehicle can take it; add_parcel and first_fit_decreasing check that.
++function with_parcel(load: Load, parcel: Parcel) -> Load
++effects { pure }
++ensures {
++    result.value.vehicle == load.value.vehicle
++    result.value.parcels == load.value.parcels + [parcel]
++    result.value.grams == load.value.grams + parcel.weight.value
++    result.value.liters == load.value.liters + parcel.volume.value
++}
++{
++    let raw = load.value
++    return Load(RawLoad { vehicle = raw.vehicle, parcels = raw.parcels + [parcel], grams = raw.grams + parcel.weight.value, liters = raw.liters + parcel.volume.value })
++}
++
+ /// Puts parcel into load on vehicle.
+ public function add_parcel(load: inout Load, vehicle: Vehicle, parcel: Parcel) -> ()
+ effects { fails<LoadError> }
+@@ -92,8 +107,7 @@
+     LoadError.over_volume(vehicle.value.id, parcel.volume.value - remaining_liters(load, vehicle)) when parcel.volume.value > remaining_liters(load, vehicle)
+ }
+ {
+-    let raw = load.value
+-    load = Load(RawLoad { vehicle = raw.vehicle, parcels = raw.parcels + [parcel], grams = raw.grams + parcel.weight.value, liters = raw.liters + parcel.volume.value })
++    load = with_parcel(load, parcel)
+ }
+ 
+ /// Takes the parcel with id out of load and returns it.
+@@ -189,8 +203,7 @@
+         var placed = false
+         for index in 0 .. length(vehicles) {
+             if !placed && fits(loads[index], vehicles[index], parcel) {
+-                let raw = loads[index].value
+-                loads[index] = Load(RawLoad { vehicle = raw.vehicle, parcels = raw.parcels + [parcel], grams = raw.grams + parcel.weight.value, liters = raw.liters + parcel.volume.value })
++                loads[index] = with_parcel(loads[index], parcel)
+                 placed = true
+             }
+         }
+diff -ruN before/routing.bone after/routing.bone
+--- before/routing.bone
++++ after/routing.bone
+@@ -139,6 +139,46 @@
+     return sorted
+ }
+ 
++/// stops without the one at index, the others in the same order.
++function without(stops: List<Stop>, index: Int64) -> List<Stop>
++effects { pure }
++requires { index >= 0 && index < length(stops) }
++ensures {
++    length(result) == length(stops) - 1
++    all i in 0 .. length(result) { result[i] == (if i < index { stops[i] } else { stops[i + 1] }) }
++}
++{
++    var rest: List<Stop> = []
++    for position in 0 .. length(stops) {
++        if position != index {
++            rest += [stops[position]]
++        }
++    }
++    return rest
++}
++
++/// The position in stops of the stop nearest to here. Of stops at the same
++/// distance, the one whose window closes first wins, then the smaller id,
++/// then the earlier position.
++function nearest_index(here: Point, stops: List<Stop>) -> Int64
++effects { pure }
++requires { length(stops) > 0 }
++ensures {
++    result >= 0 && result < length(stops)
++    all s in stops { distance(here, stops[result].place) <= distance(here, s.place) }
++}
++{
++    var best = 0
++    for index in 1 .. length(stops) {
++        let to_candidate = distance(here, stops[index].place)
++        let to_best = distance(here, stops[best].place)
++        if to_candidate < to_best || (to_candidate == to_best && earlier_tie(stops[index], stops[best])) {
++            best = index
++        }
++    }
++    return best
++}
++
+ /// A route through stops built by always driving to the nearest stop not
+ /// yet visited, starting from depot. Of stops at the same distance, the
+ /// one whose window closes first is visited first, then the smaller id.
+@@ -150,24 +190,10 @@
+     var route: List<Stop> = []
+     var here = depot
+     while length(left) > 0 decreases { length(left) } {
+-        var best = 0
+-        for index in 1 .. length(left) {
+-            let candidate = left[index]
+-            let to_candidate = distance(here, candidate.place)
+-            let to_best = distance(here, left[best].place)
+-            if to_candidate < to_best || (to_candidate == to_best && earlier_tie(candidate, left[best])) {
+-                best = index
+-            }
+-        }
+-        route += [left[best]]
+-        here = left[best].place
+-        var rest: List<Stop> = []
+-        for index in 0 .. length(left) {
+-            if index != best {
+-                rest += [left[index]]
+-            }
+-        }
+-        left = rest
++        let next = nearest_index(here, left)
++        route += [left[next]]
++        here = left[next].place
++        left = without(left, next)
+     }
+     return route
+ }
+@@ -245,12 +271,7 @@
+         }
+     }
+     var route = [stops[first]]
+-    var left: List<Stop> = []
+-    for index in 0 .. length(stops) {
+-        if index != first {
+-            left += [stops[index]]
+-        }
+-    }
++    var left = without(stops, first)
+     while length(left) > 0 decreases { length(left) } {
+         var chosen = 0
+         var chosen_position = 0
+@@ -264,13 +285,7 @@
+             }
+         }
+         route = insert_at(route, left[chosen], chosen_position)
+-        var rest: List<Stop> = []
+-        for index in 0 .. length(left) {
+-            if index != chosen {
+-                rest += [left[index]]
+-            }
+-        }
+-        left = rest
++        left = without(left, chosen)
+     }
+     return route
+ }
+diff -ruN before/schedule.bone after/schedule.bone
+--- before/schedule.bone
++++ after/schedule.bone
+@@ -156,35 +156,51 @@
+     return plan.value.back - plan.value.depart
+ }
+ 
+-/// Whether plan fits vehicle's shift: it leaves no earlier than the shift
+-/// starts, a break the shift needs is taken by the deadline when the route
+-/// runs past it, and the vehicle is back, with any break still owed, by
+-/// the end of the shift.
+-public function fits_shift(plan: Timeline, vehicle: Vehicle) -> Bool
++/// How plan stands with the driver's break on vehicle's shift: first, the
++/// minutes into the shift at which the break is missed, or none when it is
++/// not; second, the minutes of break still owed when the vehicle is back.
++/// A break taken after the deadline is missed when it starts; a break not
++/// taken is missed when the vehicle comes back after the deadline, and is
++/// owed in full otherwise.
++function break_standing(plan: Timeline, vehicle: Vehicle) -> (Option<Int64>, Int64)
+ effects { pure }
++ensures { result.1 == 0 || result.1 == plan.value.break_minutes }
+ {
+     let shift = vehicle.value.shift.value
+-    if plan.value.depart < shift.start {
+-        return false
+-    }
+     let deadline = shift.start + break_deadline()
+-    let finish = match plan.value.break_start {
++    return match plan.value.break_start {
+         some(at) => {
+             if at > deadline {
+-                return false
++                (Option.some(at - shift.start), 0)
++            } else {
++                (Option.none, 0)
+             }
+-            plan.value.back
+         }
+         none => {
+             if plan.value.break_minutes > 0 && plan.value.back > deadline {
+-                return false
++                (Option.some(plan.value.back - shift.start), plan.value.break_minutes)
++            } else {
++                (Option.none, plan.value.break_minutes)
+             }
+-            plan.value.back + plan.value.break_minutes
+         }
+     }
+-    return finish <= shift.end
+ }
+ 
++/// Whether plan fits vehicle's shift: it leaves no earlier than the shift
++/// starts, a break the shift needs is taken by the deadline when the route
++/// runs past it, and the vehicle is back, with any break still owed, by
++/// the end of the shift.
++public function fits_shift(plan: Timeline, vehicle: Vehicle) -> Bool
++effects { pure }
++{
++    let shift = vehicle.value.shift.value
++    if plan.value.depart < shift.start {
++        return false
++    }
++    let standing = break_standing(plan, vehicle)
++    return standing.0 == Option.none && plan.value.back + standing.1 <= shift.end
++}
++
+ /// The times of route as timeline gives them, or the first reason the
+ /// route cannot be driven: leaving before the shift, a visit that misses
+ /// its window, a missed break, or overrunning the shift.
+@@ -209,24 +225,16 @@
+             fail ScheduleError.window_missed(visit.value.parcel, visit.value.late)
+         }
+     }
+-    let shift = vehicle.value.shift.value
+-    let deadline = shift.start + break_deadline()
+-    let owed = match plan.value.break_start {
+-        some(at) => {
+-            if at > deadline {
+-                fail ScheduleError.break_missed(at - shift.start)
+-            }
+-            0
++    let standing = break_standing(plan, vehicle)
++    match standing.0 {
++        some(worked) => {
++            fail ScheduleError.break_missed(worked)
+         }
+-        none => {
+-            if plan.value.break_minutes > 0 && plan.value.back > deadline {
+-                fail ScheduleError.break_missed(plan.value.back - shift.start)
+-            }
+-            plan.value.break_minutes
+-        }
++        none => {}
+     }
+-    if plan.value.back + owed > shift.end {
+-        fail ScheduleError.shift_overrun(plan.value.back + owed - shift.end)
++    let finish = plan.value.back + standing.1
++    if finish > vehicle.value.shift.value.end {
++        fail ScheduleError.shift_overrun(finish - vehicle.value.shift.value.end)
+     }
+     return plan
+ }

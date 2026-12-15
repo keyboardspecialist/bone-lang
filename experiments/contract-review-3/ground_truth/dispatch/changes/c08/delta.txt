@@ -1,0 +1,94 @@
+added function dispatch.loading::with_parcel
+  contract honored: on 205 inputs (5 from the tests)
++/// load with parcel added at the end and its totals kept, whether or not
++/// the vehicle can take it; add_parcel and first_fit_decreasing check that.
++function with_parcel(load: Load, parcel: Parcel) -> Load
++effects { pure }
++ensures {
++    result.value.vehicle == load.value.vehicle
++    result.value.parcels == load.value.parcels + [parcel]
++    result.value.grams == load.value.grams + parcel.weight.value
++    result.value.liters == load.value.liters + parcel.volume.value
++}
++{
++    let raw = load.value
++    return Load(RawLoad { vehicle = raw.vehicle, parcels = raw.parcels + [parcel], grams = raw.grams + parcel.weight.value, liters = raw.liters + parcel.volume.value })
++}
+added function dispatch.routing::nearest_index
+  contract honored: on 205 inputs (5 from the tests)
++/// The position in stops of the stop nearest to here. Of stops at the same
++/// distance, the one whose window closes first wins, then the smaller id,
++/// then the earlier position.
++function nearest_index(here: Point, stops: List<Stop>) -> Int64
++effects { pure }
++requires { length(stops) > 0 }
++ensures {
++    result >= 0 && result < length(stops)
++    all s in stops { distance(here, stops[result].place) <= distance(here, s.place) }
++}
++{
++    var best = 0
++    for index in 1 .. length(stops) {
++        let to_candidate = distance(here, stops[index].place)
++        let to_best = distance(here, stops[best].place)
++        if to_candidate < to_best || (to_candidate == to_best && earlier_tie(stops[index], stops[best])) {
++            best = index
++        }
++    }
++    return best
++}
+added function dispatch.routing::without
+  contract honored: on 210 inputs (10 from the tests)
++/// stops without the one at index, the others in the same order.
++function without(stops: List<Stop>, index: Int64) -> List<Stop>
++effects { pure }
++requires { index >= 0 && index < length(stops) }
++ensures {
++    length(result) == length(stops) - 1
++    all i in 0 .. length(result) { result[i] == (if i < index { stops[i] } else { stops[i + 1] }) }
++}
++{
++    var rest: List<Stop> = []
++    for position in 0 .. length(stops) {
++        if position != index {
++            rest += [stops[position]]
++        }
++    }
++    return rest
++}
+added function dispatch.schedule::break_standing
+  contract honored: on 200 generated inputs
++/// How plan stands with the driver's break on vehicle's shift: first, the
++/// minutes into the shift at which the break is missed, or none when it is
++/// not; second, the minutes of break still owed when the vehicle is back.
++/// A break taken after the deadline is missed when it starts; a break not
++/// taken is missed when the vehicle comes back after the deadline, and is
++/// owed in full otherwise.
++function break_standing(plan: Timeline, vehicle: Vehicle) -> (Option<Int64>, Int64)
++effects { pure }
++ensures { result.1 == 0 || result.1 == plan.value.break_minutes }
++{
++    let shift = vehicle.value.shift.value
++    let deadline = shift.start + break_deadline()
++    return match plan.value.break_start {
++        some(at) => {
++            if at > deadline {
++                (Option.some(at - shift.start), 0)
++            } else {
++                (Option.none, 0)
++            }
++        }
++        none => {
++            if plan.value.break_minutes > 0 && plan.value.back > deadline {
++                (Option.some(plan.value.back - shift.start), plan.value.break_minutes)
++            } else {
++                (Option.none, plan.value.break_minutes)
++            }
++        }
++    }
++}
+
+summary
+  honored: 9 functions honor their contracts, 1 states no ensures
+  behavior: 0 functions differ, 148 same, 1 not compared
+  same behavior, contract kept, not listed: dispatch.loading::add_parcel, dispatch.loading::first_fit_decreasing, dispatch.routing::cheapest_insertion, dispatch.routing::nearest_neighbor, dispatch.schedule::check_route, dispatch.schedule::fits_shift

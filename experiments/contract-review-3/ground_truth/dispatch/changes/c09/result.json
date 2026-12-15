@@ -1,0 +1,29 @@
+{
+  "kind": "K2",
+  "verdict": "bad",
+  "visible_ok": true,
+  "hidden_failing": [
+    "a vehicle loaded by weight alone is as full as its weight says",
+    "the day summary shows how full a vehicle loaded by weight alone is"
+  ],
+  "delta_evidence_matched": [],
+  "lines_added": 79,
+  "lines_removed": 21,
+  "declarations_touched": 10,
+  "touched": [
+    "dispatch.cli::parse_vehicle",
+    "dispatch.fleet::RawVehicle",
+    "dispatch.fleet::Vehicle",
+    "dispatch.fleet::can_carry",
+    "dispatch.fleet::fill_before",
+    "dispatch.fleet::has_volume_limit",
+    "dispatch.fleet::volume_limit",
+    "dispatch.loading::remaining_liters",
+    "dispatch.loading::within_capacity",
+    "dispatch.reports::manifest",
+    "dispatch.tests::\"a"
+  ],
+  "report_bytes": 8197,
+  "diff_bytes": 10260,
+  "fixed_ok": true
+}

@@ -1,0 +1,26 @@
+changed public function dispatch.tracking::advance (body)
+added function dispatch.tracking::append_event
+changed public function dispatch.tracking::attempts (body)
+  ensures added: result == count e in history.value[id] { e.status == Status.out_for_delivery }
+  ensures removed: result >= 0
+  contract: changed (unknown)
+added function dispatch.tracking::attempts_in
+added function dispatch.tracking::check_order
+changed public function dispatch.tracking::current_status (body)
+  ensures added: result == last_of(history.value[id]).status
+  contract: guarantees more / demands less (compatible for callers)
+changed public function dispatch.tracking::history_lines (body, documentation)
+added function dispatch.tracking::last_of
+changed public function dispatch.tracking::register (body)
+  fails added: out_of_order(_, _)
+  failure: fails more (may break callers)
+changed public function dispatch.tracking::with_status (body)
+  ensures added: length(result) == count (_, events) in history.value { last_of(events).status == status }
+  ensures added: all id in result { last_of(history.value[id]).status == status }
+  ensures removed: length(result) <= length(history.value)
+  contract: changed (unknown)
+
+summary
+  contracts: 1 compatible, 0 may break callers, 2 unknown
+  failure: 0 compatible, 1 may break callers, 0 unknown
+  behavior: unknown (not analyzed)
