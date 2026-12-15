@@ -3,7 +3,7 @@
 // No dependencies; needs WebAssembly with the BigInt integration.
 //
 //     import { instantiate, BoneFailure } from './bone.mjs';
-//     const program = await instantiate(bytes, { write, configuration });
+//     const program = await instantiate(bytes, { write, writeError, configuration });
 //     const result = program.run(['2', 3n]);   // BigInt, or undefined for -> ()
 //
 // A failure of the program throws a BoneFailure, as does a refined argument
@@ -152,6 +152,9 @@ function render(types, index, value) {
  * options.write(bytes): receives each Console.write's bytes (a Uint8Array);
  *   by default they go to standard output in Node and to console.log, a line
  *   at a time, elsewhere.
+ * options.writeError(bytes): receives each ErrorConsole.write's bytes; by
+ *   default they go to standard error in Node and to console.error, a line at
+ *   a time, elsewhere.
  * options.configuration: what Configuration.read answers, as a Map or plain
  *   object from keys to texts (strings or Uint8Arrays); absent keys read none.
  */
@@ -161,7 +164,8 @@ export async function instantiate(source, options = {}) {
     if (sections.length !== 1) throw new Error('the module has no Bone description');
     const description = describe(new Uint8Array(sections[0]));
     const { types, parameters } = description;
-    const write = options.write || defaultWriter();
+    const write = options.write || defaultWriter('stdout', (line) => console.log(line));
+    const writeError = options.writeError || defaultWriter('stderr', (line) => console.error(line));
     const configuration = options.configuration instanceof Map ? options.configuration
         : new Map(Object.entries(options.configuration || {}));
 
@@ -228,16 +232,24 @@ export async function instantiate(source, options = {}) {
             fail(UNBOUND_OPERATION, `capability operation '${operation}' is not allowed for this root`);
         }
     };
+    const output = (writer, text) => {
+        try {
+            writer(textAt(text));
+        } catch (error) {
+            fail(HOST_ERROR, error instanceof Error ? error.message : String(error));
+        }
+    };
     const imports = {
         bone: {
             'bone:argument': (position) => place(parameters[Number(position)].type, values[Number(position)]),
             'Console.write': (handle, text) => {
                 capability(handle, 'Console', 'write');
-                try {
-                    write(textAt(text));
-                } catch (error) {
-                    fail(HOST_ERROR, error instanceof Error ? error.message : String(error));
-                }
+                output(write, text);
+                return 0n;
+            },
+            'ErrorConsole.write': (handle, text) => {
+                capability(handle, 'ErrorConsole', 'write');
+                output(writeError, text);
                 return 0n;
             },
             'Configuration.read': (handle, key) => {
@@ -270,6 +282,7 @@ export async function instantiate(source, options = {}) {
                 where.file, where.line, where.column, where.offset);
         } finally {
             if (!options.write) flush(write);
+            if (!options.writeError) flush(writeError);
         }
     };
 
@@ -396,23 +409,24 @@ function shown(value) {
         : Array.isArray(value) ? 'an array' : value === null ? 'null' : typeof value;
 }
 
-// Console output: Node's standard output, or console.log a line at a time.
-function defaultWriter() {
-    const stdout = typeof process === 'object' && process.stdout;
-    if (stdout && typeof stdout.write === 'function') return (bytes) => { stdout.write(bytes); };
+// Console output: Node's standard output or error (stream), or log (console.log
+// or console.error) a line at a time.
+function defaultWriter(stream, log) {
+    const node = typeof process === 'object' && process[stream];
+    if (node && typeof node.write === 'function') return (bytes) => { node.write(bytes); };
     const lines = new TextDecoder();
     let pending = '';
     const write = (bytes) => {
         pending += lines.decode(bytes, { stream: true });
         const end = pending.lastIndexOf('\n');
         if (end >= 0) {
-            console.log(pending.slice(0, end));
+            log(pending.slice(0, end));
             pending = pending.slice(end + 1);
         }
     };
     write.flush = () => {
         pending += lines.decode();
-        if (pending !== '') console.log(pending);
+        if (pending !== '') log(pending);
         pending = '';
     };
     return write;

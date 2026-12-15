@@ -10,7 +10,7 @@
       "name": "json",
       "json": true,
       "status": 1,
-      "stdout": "{\"schema\":\"bone.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"YmVmb3JlCmFmdGVyCmZpcnN0IG9rCmJlZm9yZQo=\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"BONE-RUNTIME-DIVISION-BY-ZERO\",\"message\":\"integer division by zero\",\"path\":\"capability_failure_after_output/main.bone\",\"offset\":208}}\n",
+      "stdout": "{\"schema\":\"bone.run-result\",\"version\":2,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"YmVmb3JlCmFmdGVyCmZpcnN0IG9rCmJlZm9yZQo=\"},\"error_console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"BONE-RUNTIME-DIVISION-BY-ZERO\",\"message\":\"integer division by zero\",\"path\":\"capability_failure_after_output/main.bone\",\"offset\":208}}\n",
       "stderr": ""
     }
   ]

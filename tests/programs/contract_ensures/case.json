@@ -27,7 +27,7 @@
       "args": ["-5", "10"],
       "json": true,
       "status": 1,
-      "stdout": "{\"schema\":\"bone.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"BONE-RUNTIME-ENSURE-VIOLATION\",\"message\":\"ensures contract was not satisfied\",\"path\":\"contract_ensures/main.bone\",\"offset\":137}}\n",
+      "stdout": "{\"schema\":\"bone.run-result\",\"version\":2,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"error_console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"BONE-RUNTIME-ENSURE-VIOLATION\",\"message\":\"ensures contract was not satisfied\",\"path\":\"contract_ensures/main.bone\",\"offset\":137}}\n",
       "stderr": ""
     }
   ]

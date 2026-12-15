@@ -772,6 +772,12 @@ typedef struct {
 } BoneRunConfiguration;
 
 typedef struct {
+    char *bytes;
+    size_t length;
+    size_t capacity;
+} BoneRunOutput;
+
+typedef struct {
     bool json;
     /* Execute through the Wasm backend instead of the interpreter. */
     bool wasm;
@@ -783,9 +789,10 @@ typedef struct {
     BoneRunConfiguration *configuration;
     BoneHostValue *configuration_values;
     size_t configuration_count;
-    char *console;
-    size_t console_length;
-    size_t console_capacity;
+    /* What the program wrote to standard output and standard error; kept
+       only for JSON output, which reports it in the run result. */
+    BoneRunOutput console;
+    BoneRunOutput error_console;
 } BoneRunHost;
 
 static void bone_run_host_failure(
@@ -794,6 +801,35 @@ static void bone_run_host_failure(
 ) {
     failure->bytes = message;
     failure->length = strlen(message);
+}
+
+/* Writes bytes the program wrote to fd or, for JSON output, keeps them for the
+   run result; NULL, or why it could not. */
+static const char *bone_run_output(bool json, int fd, BoneRunOutput *output,
+    const char *bytes, size_t length) {
+    if (!json) {
+        return bone_write_all(fd, bytes, length) ? NULL : "cannot write application output";
+    }
+    if (length > BONE_RUN_CONSOLE_BYTE_LIMIT - output->length) {
+        return "application output limit exceeded";
+    }
+    size_t required = output->length + length;
+    if (required > output->capacity) {
+        size_t capacity = output->capacity == 0 ? 256 : output->capacity;
+        while (capacity < required) {
+            size_t next = capacity > BONE_RUN_CONSOLE_BYTE_LIMIT / 2
+                ? BONE_RUN_CONSOLE_BYTE_LIMIT : capacity * 2;
+            if (next <= capacity) break;
+            capacity = next;
+        }
+        char *grown = realloc(output->bytes, capacity);
+        if (grown == NULL) return "cannot buffer application output";
+        output->bytes = grown;
+        output->capacity = capacity;
+    }
+    if (length != 0) memcpy(output->bytes + output->length, bytes, length);
+    output->length += length;
+    return NULL;
 }
 
 static bool bone_run_console_write(
@@ -808,37 +844,33 @@ static bool bone_run_console_write(
         bone_run_host_failure(failure, "Console.write received an invalid argument");
         return false;
     }
-    const char *bytes = arguments[0].as.text.bytes;
-    size_t length = arguments[0].as.text.length;
-    if (!host->json) {
-        if (!bone_write_all(STDOUT_FILENO, bytes, length)) {
-            bone_run_host_failure(failure, "cannot write application console output");
-            return false;
-        }
-    } else {
-        if (length > BONE_RUN_CONSOLE_BYTE_LIMIT - host->console_length) {
-            bone_run_host_failure(failure, "application console output limit exceeded");
-            return false;
-        }
-        size_t required = host->console_length + length;
-        if (required > host->console_capacity) {
-            size_t capacity = host->console_capacity == 0 ? 256 : host->console_capacity;
-            while (capacity < required) {
-                size_t next = capacity > BONE_RUN_CONSOLE_BYTE_LIMIT / 2
-                    ? BONE_RUN_CONSOLE_BYTE_LIMIT : capacity * 2;
-                if (next <= capacity) break;
-                capacity = next;
-            }
-            char *console = realloc(host->console, capacity);
-            if (console == NULL) {
-                bone_run_host_failure(failure, "cannot buffer application console output");
-                return false;
-            }
-            host->console = console;
-            host->console_capacity = capacity;
-        }
-        if (length != 0) memcpy(host->console + host->console_length, bytes, length);
-        host->console_length += length;
+    const char *error = bone_run_output(host->json, STDOUT_FILENO, &host->console,
+        arguments[0].as.text.bytes, arguments[0].as.text.length);
+    if (error != NULL) {
+        bone_run_host_failure(failure, error);
+        return false;
+    }
+    result->kind = BONE_HOST_VALUE_UNIT;
+    return true;
+}
+
+static bool bone_run_error_console_write(
+    void *context,
+    const BoneHostValue *arguments,
+    size_t argument_count,
+    BoneHostValue *result,
+    BoneInterpreterHostFailure *failure
+) {
+    BoneRunHost *host = context;
+    if (argument_count != 1 || arguments[0].kind != BONE_HOST_VALUE_TEXT) {
+        bone_run_host_failure(failure, "ErrorConsole.write received an invalid argument");
+        return false;
+    }
+    const char *error = bone_run_output(host->json, STDERR_FILENO, &host->error_console,
+        arguments[0].as.text.bytes, arguments[0].as.text.length);
+    if (error != NULL) {
+        bone_run_host_failure(failure, error);
+        return false;
     }
     result->kind = BONE_HOST_VALUE_UNIT;
     return true;
@@ -926,10 +958,12 @@ static void bone_print_base64(FILE *stream, const char *bytes, size_t length) {
 }
 
 static void bone_run_json_prefix(FILE *stream, const char *outcome, const BoneRunHost *host) {
-    fputs("{\"schema\":\"bone.run-result\",\"version\":1,\"outcome\":", stream);
+    fputs("{\"schema\":\"bone.run-result\",\"version\":2,\"outcome\":", stream);
     bone_print_json_string(stream, outcome);
     fputs(",\"console\":{\"encoding\":\"base64\",\"data\":", stream);
-    bone_print_base64(stream, host->console, host->console_length);
+    bone_print_base64(stream, host->console.bytes, host->console.length);
+    fputs("},\"error_console\":{\"encoding\":\"base64\",\"data\":", stream);
+    bone_print_base64(stream, host->error_console.bytes, host->error_console.length);
     fputc('}', stream);
 }
 
@@ -973,8 +1007,9 @@ static void bone_run_render_runtime_error(
     fprintf(stdout, ",\"offset\":%zu}}\n", result->diagnostic.file_offset);
 }
 
-/* The host serves the prelude's Console and Configuration, and nothing else:
-   any other capability is built by the program, from these or from nothing. */
+/* The host serves the prelude's Console, ErrorConsole and Configuration, and
+   nothing else: any other capability is built by the program, from these or
+   from nothing. */
 static bool bone_run_wire_host(
     const BoneValidatedIr *validated,
     BoneHostRegistry *registry,
@@ -984,6 +1019,8 @@ static bool bone_run_wire_host(
     BoneEntrypointView entrypoint;
     if (!bone_validated_ir_entrypoint(validated, &entrypoint)) return false;
     BoneIrDefinitionId console = bone_ir_prelude_definition(&validated->ir, "Console");
+    BoneIrDefinitionId error_console
+        = bone_ir_prelude_definition(&validated->ir, "ErrorConsole");
     BoneIrDefinitionId configuration
         = bone_ir_prelude_definition(&validated->ir, "Configuration");
     for (size_t index = 0; index < entrypoint.parameter_count; ++index) {
@@ -991,14 +1028,19 @@ static bool bone_run_wire_host(
         if (!bone_validated_ir_entrypoint_parameter_at(validated, index, &parameter)) return false;
         if (parameter.capability == NULL) continue;
         if (parameter.capability_definition != console
+            && parameter.capability_definition != error_console
             && parameter.capability_definition != configuration) {
-            *message = "the host supplies only the capabilities Console and Configuration";
+            *message = "the host supplies only the capabilities Console, ErrorConsole and "
+                "Configuration";
             return false;
         }
         if (!bone_host_registry_bind_root(registry, index)) return false;
         if (parameter.capability_definition == console
             && !bone_host_registry_allow(
                 registry, index, "write", bone_run_console_write, host)) return false;
+        if (parameter.capability_definition == error_console
+            && !bone_host_registry_allow(
+                registry, index, "write", bone_run_error_console_write, host)) return false;
         if (parameter.capability_definition == configuration
             && !bone_host_registry_allow(
                 registry, index, "read", bone_run_configuration_read, host)) return false;
@@ -1057,6 +1099,7 @@ static int bone_run_module(BoneWasmCliProgram *program, bool json, BoneRunHost *
     bone_run_apply_limits(&request, limits);
     BoneWasmCliHost wasm_host = {
         .console_write = bone_run_console_write,
+        .error_console_write = bone_run_error_console_write,
         .configuration_read = bone_run_configuration_read,
         .context = host,
     };
@@ -1796,7 +1839,8 @@ static int bone_main(int argc, char **argv) {
             .limits = &limits,
         };
         int result = bone_run_task_execute(&task);
-        free(host.console);
+        free(host.console.bytes);
+        free(host.error_console.bytes);
         free(host.configuration_values);
         return result;
     }

@@ -11,6 +11,12 @@ public capability Console {
     function write(value: Text) -> () effects { console.write<Self> }
 }
 
+/// Standard error, supplied by the host to an entry point that takes it.
+public capability ErrorConsole {
+    /// Writes value to standard error, with no added newline.
+    function write(value: Text) -> () effects { error_console.write<Self> }
+}
+
 /// The host's configuration values, given with `--config=KEY=VALUE`.
 public capability Configuration {
     /// The value given for key, or none.

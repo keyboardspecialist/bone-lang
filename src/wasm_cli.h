@@ -74,6 +74,7 @@ bool bone_wasm_cli_returns_status(const BoneWasmCliProgram *program);
 /* The host operations `bone run` supplies: the callbacks it gives the interpreter. */
 typedef struct {
     BoneHostOperation console_write;
+    BoneHostOperation error_console_write;
     BoneHostOperation configuration_read;
     void *context;
 } BoneWasmCliHost;

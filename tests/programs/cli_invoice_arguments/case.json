@@ -34,7 +34,7 @@
       "args": ["100", "125"],
       "json": true,
       "status": 1,
-      "stdout": "{\"schema\":\"bone.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"BONE-RUNTIME-ENSURE-VIOLATION\",\"message\":\"ensures contract was not satisfied\",\"path\":\"cli_invoice_arguments/main.bone\",\"offset\":179}}\n",
+      "stdout": "{\"schema\":\"bone.run-result\",\"version\":2,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"error_console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"BONE-RUNTIME-ENSURE-VIOLATION\",\"message\":\"ensures contract was not satisfied\",\"path\":\"cli_invoice_arguments/main.bone\",\"offset\":179}}\n",
       "stderr": ""
     },
     {

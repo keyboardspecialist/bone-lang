@@ -35,9 +35,9 @@ effects { console.write<console> } {
 
 The entry point receives console authority as a parameter; nothing in the
 program can write to the console without being handed that capability.
-`Console` and `Configuration`, the capabilities `bone run` supplies, are
-declared in the standard prelude, so programs use them without declaring
-them. The
+`Console`, `ErrorConsole` (standard error) and `Configuration`, the
+capabilities `bone run` supplies, are declared in the standard prelude, so
+programs use them without declaring them. The
 `effects` row says which operations the function may perform and on which
 capability. The entry point's other parameters are the program's inputs: each
 takes one program argument, given after `--`, as a value of its type
@@ -207,7 +207,7 @@ Programs to read:
 | Mutation | `var` locals, assignment to fields, elements and map entries, `borrow` and `inout` parameters; capabilities and bound capability operations are move-only |
 | Effects | inferred and declared effect rows, capabilities, capability interfaces implemented in Bone (dynamic dispatch, contracts binding every implementation), capability wrappers |
 | Contracts | `requires`, `ensures`, `old`, quantifiers (`all`, `any`, `count`, `sum`), `fails` guards (`error when condition`) and error patterns, refinement predicates, contracts on capability operations, implementation methods and trait methods (a trait method's clauses bind every implementation), loop `invariant` and `decreases` clauses, and `decreases` measures on recursive functions and methods, all checked at run time |
-| Hosting | console output, explicit configuration values, and program arguments as typed entry-point parameters of any data type |
+| Hosting | standard output and standard error, explicit configuration values, and program arguments as typed entry-point parameters of any data type |
 | Contract tools | `bone contracts`, `bone diff`, `bone show`, `bone patch`, `bone merge`, `bone merge-file` |
 | WebAssembly | the whole language above: `bone build` writes a module, `bone run --wasm` and `bone test --wasm` execute through it with the same output as the interpreter, and `host/bone.mjs` runs it in Node.js and browsers (optional backend; see [docs/feature-status.md](docs/feature-status.md) for the differences in limits) |
 

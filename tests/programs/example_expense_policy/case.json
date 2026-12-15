@@ -5,7 +5,7 @@
       "name": "unhosted_capabilities",
       "status": 1,
       "stdout": "",
-      "stderr": "bone: application error [BONE-RUN-003] example_expense_policy: the host supplies only the capabilities Console and Configuration\n"
+      "stderr": "bone: application error [BONE-RUN-003] example_expense_policy: the host supplies only the capabilities Console, ErrorConsole and Configuration\n"
     },
     {
       "name": "tests",

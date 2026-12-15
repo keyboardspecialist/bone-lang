@@ -36,7 +36,7 @@
       "args": ["fixture"],
       "json": true,
       "status": 0,
-      "stdout": "{\"schema\":\"bone.run-result\",\"version\":1,\"outcome\":\"returned\",\"console\":{\"encoding\":\"base64\",\"data\":\"RTYgb2sK\"},\"exit_status\":0,\"diagnostic\":null}\n",
+      "stdout": "{\"schema\":\"bone.run-result\",\"version\":2,\"outcome\":\"returned\",\"console\":{\"encoding\":\"base64\",\"data\":\"RTYgb2sK\"},\"error_console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":0,\"diagnostic\":null}\n",
       "stderr": ""
     },
     {
@@ -44,7 +44,7 @@
       "config": {"mode": "panic"},
       "json": true,
       "status": 1,
-      "stdout": "{\"schema\":\"bone.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"BONE-RUNTIME-PANIC\",\"message\":\"conformance failure\",\"path\":\"conformance_e6/core.bone\",\"offset\":1750}}\n",
+      "stdout": "{\"schema\":\"bone.run-result\",\"version\":2,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"error_console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"BONE-RUNTIME-PANIC\",\"message\":\"conformance failure\",\"path\":\"conformance_e6/core.bone\",\"offset\":1750}}\n",
       "stderr": ""
     },
     {

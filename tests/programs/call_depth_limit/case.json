@@ -83,7 +83,7 @@
       "max_depth": 129,
       "json": true,
       "status": 1,
-      "stdout": "{\"schema\":\"bone.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"BONE-RUNTIME-CALL-DEPTH-LIMIT\",\"message\":\"call depth limit exceeded\",\"path\":\"call_depth_limit/main.bone\",\"offset\":174}}\n",
+      "stdout": "{\"schema\":\"bone.run-result\",\"version\":2,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"error_console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"BONE-RUNTIME-CALL-DEPTH-LIMIT\",\"message\":\"call depth limit exceeded\",\"path\":\"call_depth_limit/main.bone\",\"offset\":174}}\n",
       "stderr": ""
     }
   ]

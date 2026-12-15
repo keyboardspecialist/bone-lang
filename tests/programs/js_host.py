@@ -26,7 +26,8 @@ REPOSITORY = os.path.dirname(os.path.dirname(ROOT))
 # Cases whose runs are all checked, and cases of which only the named runs are
 # (the others are written Bone values whose parsing the shim does not do).
 WHOLE = ["arith_add", "capability_inputs", "capability_failure_after_output",
-         "capability_host_text_values", "cli_configuration", "cli_exit_negative"]
+         "capability_host_text_values", "cli_configuration", "cli_exit_negative",
+         "error_console_write", "error_console_then_panic"]
 SOME = {
     "entry_arguments": [
         "every_kind", "other_forms", "unicode_text", "payload_free_variant", "rest_three",

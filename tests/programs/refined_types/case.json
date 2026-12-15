@@ -41,7 +41,7 @@
       "args": ["101", "10"],
       "json": true,
       "status": 1,
-      "stdout": "{\"schema\":\"bone.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"BONE-RUNTIME-REFINEMENT-VIOLATION\",\"message\":\"refined type predicate was not satisfied\",\"path\":\"refined_types/main.bone\",\"offset\":66}}\n",
+      "stdout": "{\"schema\":\"bone.run-result\",\"version\":2,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"error_console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"BONE-RUNTIME-REFINEMENT-VIOLATION\",\"message\":\"refined type predicate was not satisfied\",\"path\":\"refined_types/main.bone\",\"offset\":66}}\n",
       "stderr": ""
     }
   ]

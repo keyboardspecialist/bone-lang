@@ -516,8 +516,8 @@ in module `bone`, named `<Capability>.<operation>`, taking the capability handle
 followed by the operation's arguments and returning its result, all as `i64`
 in the representation above. Only operations that are actually reachable are
 imported, so a pure program has no imports. The host supplies the prelude's
-`Console` and `Configuration` and nothing else, so a built module's imports
-are among the three listed in Module interface.
+`Console`, `ErrorConsole` and `Configuration` and nothing else, so a built
+module's imports are among the four listed in Module interface.
 
 Each capability operation that is called gets one dispatch function, which
 does what the interpreter's `run_operation` does. An operation with a body
@@ -537,8 +537,8 @@ host only supplies the code and message.
 `bone run --wasm` builds the module `bone build` would write, in memory, and
 runs it exactly as `bone run module.wasm` runs a built one: through the
 module's description, without the compiler's view of the program. It serves
-`Console.write` and `Configuration.read` with the callbacks `bone run` gives
-the interpreter, and `bone:argument` with the values it read from the program
+`Console.write`, `ErrorConsole.write` and `Configuration.read` with the
+callbacks `bone run` gives the interpreter, and `bone:argument` with the values it read from the program
 arguments, by the description's types, with the reader the interpreter uses
 (`src/entry_arguments.c`); the module checks the refined values among them
 itself (see Arguments). Both back ends therefore accept and reject the same
@@ -578,10 +578,17 @@ point can reach:
 | --- | --- | --- |
 | `bone:argument` | `(position: i64) -> i64` | the value of the entry's data parameter at `position` (counting every parameter from 0) |
 | `Console.write` | `(console: i64, text: i64) -> i64` | writes the `Text`'s bytes to standard output and returns `0` |
+| `ErrorConsole.write` | `(error_console: i64, text: i64) -> i64` | writes the `Text`'s bytes to standard error and returns `0` |
 | `Configuration.read` | `(configuration: i64, key: i64) -> i64` | the value configured for the `Text` key, as an `Option<Text>`: an object `[0]` for none or `[1][text]` for some, built with `bone_alloc` |
 
 `bone build` refuses an entry point that takes any capability other than the
-prelude's `Console` and `Configuration`.
+prelude's `Console`, `ErrorConsole` and `Configuration`.
+
+`ErrorConsole.write` was added to version 1 on 2026-12-14 without changing
+the version: a module that does not take an `ErrorConsole` is exactly what it
+was, and a module that does imports `ErrorConsole.write` like any other
+operation, so a host written before then refuses it when it instantiates the
+module (a missing import) rather than running it differently.
 
 ### Calling the entry
 
@@ -712,8 +719,8 @@ list(x)     := count x…
   (a generic refined type among them), 13 a function type.
   `written` is the type as source writes it (`Map<Text, Int64>`); `name` is a
   named type's own name, without type arguments, and empty otherwise. A
-  parameter of kind 11 is a capability parameter (`Console` or
-  `Configuration`); every other parameter is a data parameter.
+  parameter of kind 11 is a capability parameter (`Console`, `ErrorConsole`
+  or `Configuration`); every other parameter is a data parameter.
 - `file` is one source file of the program: its path and the bytes
   `[start, end]` it occupies in the aggregated source. `source_length` is the
   length of that source. Each `line` is the distance from the previous line's
@@ -740,6 +747,7 @@ import { instantiate, BoneFailure } from './host/bone.mjs';
 
 const program = await instantiate(bytes, {
     write: (bytes) => { /* a Uint8Array: one Console.write */ },
+    writeError: (bytes) => { /* one ErrorConsole.write */ },
     configuration: { mode: 'test' },          // or a Map
 });
 try {
@@ -758,6 +766,9 @@ try {
   it output goes to `process.stdout` in Node and to `console.log`, a line at a
   time, elsewhere. A `write` that throws fails the call with
   `BONE-RUNTIME-HOST-ERROR` and the exception's message.
+- `options.writeError(bytes)` receives the bytes of each `ErrorConsole.write`,
+  in the same way. Without it they go to `process.stderr` in Node and to
+  `console.error`, a line at a time, elsewhere.
 - `options.configuration` answers `Configuration.read`: a `Map` or plain
   object from keys to texts (strings, or `Uint8Array`s of bytes). An absent key
   reads `Option.none`.

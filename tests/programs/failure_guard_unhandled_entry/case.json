@@ -76,7 +76,7 @@
       "args": ["0", "13"],
       "json": true,
       "status": 1,
-      "stdout": "{\"schema\":\"bone.run-result\",\"version\":1,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"BONE-RUNTIME-UNHANDLED-FAILURE\",\"message\":\"unhandled failure: Rejected { code = 13, reason = \\\"reserved\\\" }\",\"path\":\"failure_guard_unhandled_entry/main.bone\",\"offset\":270}}\n",
+      "stdout": "{\"schema\":\"bone.run-result\",\"version\":2,\"outcome\":\"runtime_error\",\"console\":{\"encoding\":\"base64\",\"data\":\"\"},\"error_console\":{\"encoding\":\"base64\",\"data\":\"\"},\"exit_status\":null,\"diagnostic\":{\"code\":\"BONE-RUNTIME-UNHANDLED-FAILURE\",\"message\":\"unhandled failure: Rejected { code = 13, reason = \\\"reserved\\\" }\",\"path\":\"failure_guard_unhandled_entry/main.bone\",\"offset\":270}}\n",
       "stderr": ""
     },
     {

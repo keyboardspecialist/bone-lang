@@ -33,6 +33,7 @@
 #define BONE_WASM_IMPORT_ARGUMENT "bone:argument"
 /* The host's capability operations: `<Capability>.<operation>`. */
 #define BONE_WASM_IMPORT_CONSOLE_WRITE "Console.write"
+#define BONE_WASM_IMPORT_ERROR_CONSOLE_WRITE "ErrorConsole.write"
 #define BONE_WASM_IMPORT_CONFIGURATION_READ "Configuration.read"
 
 #define BONE_WASM_UNSUPPORTED_CODE "BONE-WASM-001"

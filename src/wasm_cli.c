@@ -261,10 +261,12 @@ static uint8_t *module_with_description(const BoneWasmModule *module,
 /* Whether every capability the entry takes is one the host supplies. */
 static bool host_supplies(const BoneIr *ir, const BoneProgramDescription *description) {
     BoneIrDefinitionId console = bone_ir_prelude_definition(ir, "Console");
+    BoneIrDefinitionId error_console = bone_ir_prelude_definition(ir, "ErrorConsole");
     BoneIrDefinitionId configuration = bone_ir_prelude_definition(ir, "Configuration");
     for (size_t index = 0; index < description->parameter_count; ++index) {
         const BoneDescribedType *type = &description->types[description->parameters[index].type];
         if (type->kind == BONE_DESCRIBED_CAPABILITY && type->definition != console
+            && type->definition != error_console
             && type->definition != configuration) return false;
     }
     return true;
@@ -287,7 +289,8 @@ static uint8_t *build_module(const BoneValidatedIr *validated, bool json,
     if (!bone_program_description_build(ir, entry.callable, &description, reason)) return NULL;
     if (!host_supplies(ir, &description)) {
         bone_program_description_free(&description);
-        *reason = "the host supplies only the capabilities Console and Configuration";
+        *reason = "the host supplies only the capabilities Console, ErrorConsole and "
+            "Configuration";
         return NULL;
     }
     BoneIrCallableId entries[1] = {entry.callable};
@@ -536,12 +539,9 @@ static bool host_text(BoneWasmHostCall *call, int64_t value, BoneHostValue *outp
  * parameter of that capability: handles are parameter positions, from 1.
  */
 static bool host_operation(HostState *state, BoneWasmHostCall *call, const int64_t *arguments,
-    size_t argument_count, bool console, BoneHostValue *result) {
+    size_t argument_count, const char *capability, const char *operation,
+    BoneHostOperation callback, BoneHostValue *result) {
     const BoneProgramDescription *description = state->description;
-    const char *capability = console ? "Console" : "Configuration";
-    const char *operation = console ? "write" : "read";
-    BoneHostOperation callback = state->host == NULL ? NULL
-        : console ? state->host->console_write : state->host->configuration_read;
     int64_t handle = argument_count == 2 ? arguments[0] : 0;
     const BoneDescribedType *type = handle < 1 || (uint64_t)handle > description->parameter_count
         ? NULL : &description->types[description->parameters[handle - 1].type];
@@ -579,7 +579,21 @@ static bool console_write(void *context, BoneWasmHostCall *call, const int64_t *
     size_t argument_count, int64_t *result) {
     HostState *state = context;
     BoneHostValue written;
-    if (!host_operation(state, call, arguments, argument_count, true, &written)) return false;
+    if (!host_operation(state, call, arguments, argument_count, "Console", "write",
+            state->host == NULL ? NULL : state->host->console_write, &written)) return false;
+    *result = 0;
+    return written.kind == BONE_HOST_VALUE_UNIT || host_result_mismatch(call);
+}
+
+/* ErrorConsole.write(error_console, text) -> () */
+static bool error_console_write(void *context, BoneWasmHostCall *call,
+    const int64_t *arguments, size_t argument_count, int64_t *result) {
+    HostState *state = context;
+    BoneHostValue written;
+    if (!host_operation(state, call, arguments, argument_count, "ErrorConsole", "write",
+            state->host == NULL ? NULL : state->host->error_console_write, &written)) {
+        return false;
+    }
     *result = 0;
     return written.kind == BONE_HOST_VALUE_UNIT || host_result_mismatch(call);
 }
@@ -589,7 +603,8 @@ static bool configuration_read(void *context, BoneWasmHostCall *call,
     const int64_t *arguments, size_t argument_count, int64_t *result) {
     HostState *state = context;
     BoneHostValue read;
-    if (!host_operation(state, call, arguments, argument_count, false, &read)) return false;
+    if (!host_operation(state, call, arguments, argument_count, "Configuration", "read",
+            state->host == NULL ? NULL : state->host->configuration_read, &read)) return false;
     const BoneHostValue *value = read.as.option.value;
     if (read.kind != BONE_HOST_VALUE_OPTION
         || (value != NULL && (value->kind != BONE_HOST_VALUE_TEXT
@@ -699,8 +714,8 @@ static bool argument_import(void *context, BoneWasmHostCall *call, const int64_t
  */
 #define FUEL_PER_STEP 16u
 
-/* The three imports a module can have; a module imports only those it uses. */
-#define IMPORT_COUNT 3
+/* The imports a module can have; a module imports only those it uses. */
+#define IMPORT_COUNT 4
 
 static void host_imports(HostState *state, BoneWasmHostImport imports[IMPORT_COUNT]) {
     imports[0] = (BoneWasmHostImport){
@@ -714,6 +729,10 @@ static void host_imports(HostState *state, BoneWasmHostImport imports[IMPORT_COU
     imports[2] = (BoneWasmHostImport){
         .name = BONE_WASM_IMPORT_CONFIGURATION_READ, .parameter_count = 2,
         .function = configuration_read, .context = state,
+    };
+    imports[3] = (BoneWasmHostImport){
+        .name = BONE_WASM_IMPORT_ERROR_CONSOLE_WRITE, .parameter_count = 2,
+        .function = error_console_write, .context = state,
     };
 }
 

@@ -1065,7 +1065,7 @@ A public function MUST declare its row. A private function's row is inferred fro
 
 An effect row says what may happen; a capability value says which authority enables it. A capability declaration lists operations. Either none of them has a body or all of them have one (`BONE-PARSE-019`):
 
-- A capability whose operations have no bodies is an _interface_. The host provides the operations of an interface it knows: `bone run` provides the prelude's `Console` and `Configuration` (@host); an embedding host may provide others. Any capability may also implement an interface in Bone (@interfaces).
+- A capability whose operations have no bodies is an _interface_. The host provides the operations of an interface it knows: `bone run` provides the prelude's `Console`, `ErrorConsole` and `Configuration` (@host); an embedding host may provide others. Any capability may also implement an interface in Bone (@interfaces).
 - A capability whose operations have bodies is ordinary Bone code. It may use the capabilities it holds: its source, when it is a wrapper (@wrappers).
 
 A function receives a capability as a parameter, `console: capability Console`, and calls its operations, `console.write("…")`. Authority comes into a program only through the entry point: the host supplies a capability for each of its capability parameters. A capability whose operations are Bone code and that has no source holds no authority and is built from nothing, `FixedClock {}`; its operations can reach no host operation. An interface cannot be built (`BONE-TYPE-015`). Capability operations may carry `requires` and `ensures` clauses, which are checked around every call, including calls served by the host.
@@ -1881,7 +1881,7 @@ Identities are what the contract tools match declarations by (Chapter 11). Priva
 
 == The prelude and the standard library <prelude>
 
-There is one prelude, a Bone source file (module `bone.prelude`, `src/prelude.bone` in the compiler) compiled with every package. Its public declarations are visible in every module without `use`, after the module's own declarations and its imports, so a module that declares its own `Option`, `List` or `length` uses that one. The module name `bone.prelude` is reserved (`BONE-RESOLVE-013`). The prelude declares `Option` (@option), the host capabilities `Console` and `Configuration` (@host), the text functions (@text), `List` (@lists) and `Map` (@maps).
+There is one prelude, a Bone source file (module `bone.prelude`, `src/prelude.bone` in the compiler) compiled with every package. Its public declarations are visible in every module without `use`, after the module's own declarations and its imports, so a module that declares its own `Option`, `List` or `length` uses that one. The module name `bone.prelude` is reserved (`BONE-RESOLVE-013`). The prelude declares `Option` (@option), the host capabilities `Console`, `ErrorConsole` and `Configuration` (@host), the text functions (@text), `List` (@lists) and `Map` (@maps).
 
 *Intrinsics.* What cannot be written in Bone is declared in the prelude as an ordinary declaration marked `@intrinsic("name")`, which the compiler implements once in the interpreter and once in WebAssembly. An intrinsic type, such as `List<T>`, is declared without a body; an intrinsic function has a signature, an effect row and contracts but no body. Its contracts are checked like any other function's, and a call to it counts toward the call depth. `@intrinsic` applies only to a function or a type (`BONE-PARSE-028`) and only in the prelude (`BONE-RESOLVE-014`). Everything else in the prelude is ordinary Bone: `get` on a list and `keys` are written in Bone on top of the intrinsics. The operators and syntax of the data layer --- `+`, `+=` and ordering on texts, `+` on lists, literals, indexing, `for` and quantifiers --- are compiled directly, not as calls.
 
@@ -1901,6 +1901,12 @@ public enum Option<T> {
 public capability Console {
     /// Writes value to standard output, with no added newline.
     function write(value: Text) -> () effects { console.write<Self> }
+}
+
+/// Standard error, supplied by the host to an entry point that takes it.
+public capability ErrorConsole {
+    /// Writes value to standard error, with no added newline.
+    function write(value: Text) -> () effects { error_console.write<Self> }
 }
 
 /// The host's configuration values, given with `--config=KEY=VALUE`.
@@ -2037,18 +2043,21 @@ effects { console.write<console> } {
 
 == Host profile <host>
 
-`bone run` supplies these capabilities, and the program arguments as the entry point's data parameters (@entry). The standard prelude declares `Console` and `Configuration` with exactly these operations (@prelude), so a program uses them without declaring them. The host recognizes an entry point's capability parameter by its type: a parameter of the prelude's `Console` or `Configuration` gets that capability. A program that declares its own capability named `Console` hides the prelude's, as a module's own `Option` does; it is an ordinary capability of that program, which `bone run` does not supply, whatever its operations. An entry point that takes a capability parameter of any other type does not start (`BONE-RUN-003`): the program builds the capabilities it implements itself (@interfaces). The host checks every grant and reads every argument before any Bone code runs; the program then checks the refined values among the arguments (@entry).
+`bone run` supplies these capabilities, and the program arguments as the entry point's data parameters (@entry). The standard prelude declares `Console`, `ErrorConsole` and `Configuration` with exactly these operations (@prelude), so a program uses them without declaring them. The host recognizes an entry point's capability parameter by its type: a parameter of the prelude's `Console`, `ErrorConsole` or `Configuration` gets that capability. A program that declares its own capability named `Console` hides the prelude's, as a module's own `Option` does; it is an ordinary capability of that program, which `bone run` does not supply, whatever its operations. An entry point that takes a capability parameter of any other type does not start (`BONE-RUN-003`): the program builds the capabilities it implements itself (@interfaces). The host checks every grant and reads every argument before any Bone code runs; the program then checks the refined values among the arguments (@entry).
 
 #spec-table(
   (1.5fr, 2fr),
   ([Operation], [Behavior]),
   (
     ([`Console.write(value: Text) -> ()` \ `effects { console.write<Self> }`], [Writes the bytes to standard output, with no added newline.]),
+    ([`ErrorConsole.write(value: Text) -> ()` \ `effects { error_console.write<Self> }`], [Writes the bytes to standard error, with no added newline.]),
     ([`Configuration.read(key: Text) -> Option<Text>` \ `effects { configuration.read<Self> }`], [The value given with `--config=KEY=VALUE`, or `Option.none`. The process environment is never consulted.]),
   ),
 )
 
 There is no console input, file system, network, clock or randomness in the host profile. A program whose entry point needs other capabilities is hosted by embedding: through the compiler's C interface, or by a WebAssembly host that provides the imports.
+
+*Standard error.* `ErrorConsole` is a capability of its own, not an operation of `Console`, so a function handed standard output cannot write to standard error, and a Bone implementation of `Console` is unaffected. Decided by the owner on 2026-12-14. Standard error is shared with the driver: what a program writes with `ErrorConsole` comes before any runtime error the driver prints. With `--diagnostic-format=json` the program's writes go to neither stream: they are the base64 fields `console` and `error_console` of the `bone.run-result` object (@diagnostics).
 
 ```text
 bone run [--wasm [-O]] [--diagnostic-format=human|json] [--max-steps=N] [--max-depth=N]
@@ -2076,7 +2085,7 @@ The WebAssembly backend compiles the same typed representation the interpreter e
 - *Host.* A host-provided capability operation is an import in module `bone` named `Capability.operation`; only reachable operations are imported. `bone run --wasm` serves them with the same host profile and admission checks as the interpreter. The exported entry point takes the handles of its capability parameters and boxes each into a capability value; it gets each data parameter from the import `bone:argument`, which the host serves with the value in the module's representation; `bone run` reads it from the program arguments with the reader the interpreter uses. The module then checks the refined values among the arguments itself, in the order and with the failure the interpreter uses (@entry), so a host only places values.
 - *Differences.* The step limit is enforced with engine fuel, so a runaway program stops at a different point; the interpreter's value and text limits correspond to the memory limit. Equality and the rendering of an unhandled failure make one call per level of a value's nesting on a stack sized from the call-depth limit, so a value that a loop nests several hundred thousand levels deep can exhaust it, which is reported as an internal error.
 
-`bone build [-O] <package> -o out.wasm` writes a module; `bone run --wasm` and `bone test --wasm` compile in memory and execute, and `bone run out.wasm` runs a module that `bone build` wrote. Besides its code, such a module has a custom section named `bone` that describes its program: the entry point's parameters and their types, the source files' paths and line table for locating failures, and its stack frame size, but not the program's source. `bone run` runs a built module from that description alone, and `bone run --wasm` builds the same module in memory and runs it the same way. `bone build` refuses an entry point that takes a capability other than `Console` and `Configuration`. `-O` runs Binaryen's optimizer without changing behavior. The backend is present in builds configured with `BONE_ENABLE_WASM_BACKEND=ON`. The module interface is stable (version 1): the entry export under its Bone name, its memory and allocator, the failure globals and the numbered failure codes, the imports `bone:argument`, `Console.write` and `Configuration.read`, and the description's format are specified in `docs/wasm-backend.md` (Module interface). A host needs no WASI. `host/bone.mjs`, one dependency-free ES module, is such a host for Node.js and browsers: it reads the description, converts JavaScript values to the entry point's parameter types, serves `Console` and `Configuration`, and throws a failure with the code, message and source location `bone run` reports.
+`bone build [-O] <package> -o out.wasm` writes a module; `bone run --wasm` and `bone test --wasm` compile in memory and execute, and `bone run out.wasm` runs a module that `bone build` wrote. Besides its code, such a module has a custom section named `bone` that describes its program: the entry point's parameters and their types, the source files' paths and line table for locating failures, and its stack frame size, but not the program's source. `bone run` runs a built module from that description alone, and `bone run --wasm` builds the same module in memory and runs it the same way. `bone build` refuses an entry point that takes a capability other than `Console`, `ErrorConsole` and `Configuration`. `-O` runs Binaryen's optimizer without changing behavior. The backend is present in builds configured with `BONE_ENABLE_WASM_BACKEND=ON`. The module interface is stable (version 1): the entry export under its Bone name, its memory and allocator, the failure globals and the numbered failure codes, the imports `bone:argument`, `Console.write`, `ErrorConsole.write` and `Configuration.read`, and the description's format are specified in `docs/wasm-backend.md` (Module interface). A host needs no WASI. `host/bone.mjs`, one dependency-free ES module, is such a host for Node.js and browsers: it reads the description, converts JavaScript values to the entry point's parameter types, serves `Console`, `ErrorConsole` and `Configuration`, and throws a failure with the code, message and source location `bone run` reports.
 
 == Representation and in-place update <runtime-representation>
 
@@ -2111,7 +2120,7 @@ In WebAssembly a list is an object `[owner][length][capacity][elements…]` with
 #status-table((
   ([Reference interpreter, limits], [Implemented]),
   ([`@entry`, capability and typed data parameters bound to program arguments, exit status], [Implemented]),
-  ([Host profile: `Console` and `Configuration`, declared in the prelude], [Implemented]),
+  ([Host profile: `Console`, `ErrorConsole` and `Configuration`, declared in the prelude], [Implemented]),
   ([WebAssembly backend, `bone build`, `--wasm`, `-O`], [Implemented (optional build)]),
   ([Budgets for texts, lists, maps, `for` and quantifiers], [Implemented]),
   ([In-place update of lists, maps and texts in both back ends], [Implemented]),
@@ -2628,6 +2637,7 @@ This document is version 0.1 of the specification of Bone. Earlier documents wer
 - Coherence of implementations: an implementation lives in the package of its trait or of its type (`BONE-TYPE-040`, @traits).
 - Self-describing built modules, `bone run module.wasm`, and a stable module interface, version 1 (@wasm).
 - A JavaScript host for built modules, `host/bone.mjs` (@wasm).
+- Standard error: the prelude capability `ErrorConsole`, served by `bone run`, built modules (the import `ErrorConsole.write`, added to module interface version 1) and `host/bone.mjs`, and the field `error_console` of the JSON run result, which is now version 2 (@host, @wasm).
 - `bone contracts --evidence`: whether each function's contract held when it was run (@evidence-status).
 - `bone contracts --stats` names contracts that say nothing and public functions with no postcondition (@empty-contracts).
 - `bone contracts <package> <target>…` shows the named declarations and the contracts they depend on; `--calls` adds those their bodies call (@contracts-selection).
@@ -2753,7 +2763,7 @@ Texts, lists, maps, `for` and quantifiers have these codes:
 
 A mistake is reported once: a function whose body misuses failure is not also reported at its callers. `BONE-FAIL-001`, `-002`, `-003` and `-008` are decided when every function's errors are known, so they follow a file's other type errors, in source order among themselves.
 
-`bone run` with JSON output prints one `bone.run-result` object (outcome, exit status, base64 console output, diagnostic); `bone test` prints one `bone.test-results` object (each test's label, status and diagnostic, and totals). Load and usage failures use `bone.cli-error`.
+`bone run` with JSON output prints one `bone.run-result` object, version 2 (outcome, exit status, the program's standard output and standard error in base64 as `console` and `error_console`, diagnostic); `bone test` prints one `bone.test-results` object (each test's label, status and diagnostic, and totals). Load and usage failures use `bone.cli-error`.
 
 == Exit status
 
