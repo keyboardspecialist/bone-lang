@@ -2334,6 +2334,13 @@ static bool bone_ir_lower_pattern(
         lowerer->ir->pattern_children[edge_index].pattern = child_pattern;
         child = source_edge->next;
     }
+    if (source->kind == BONE_PATTERN_RANGE && !source->bool_value && child_count == 2) {
+        /* Every range is stored closed. A half-open range has low < high,
+           so high - 1 cannot overflow. */
+        BoneIrPattern *range = &lowerer->ir->patterns[source_id];
+        lowerer->ir->patterns[lowerer->ir->pattern_children[
+            range->children.offset + 1].pattern].integer -= 1;
+    }
     *result = source_id;
     return true;
 }

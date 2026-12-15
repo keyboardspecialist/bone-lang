@@ -2017,7 +2017,7 @@ static void lower_pattern(BoneWasmFunction *function, BoneIrPatternId id,
                 BinaryenBinary(module, BinaryenLtSInt64(), get(function, subject),
                     constant(function, ir->patterns[bounds[0].pattern].integer)), NULL));
             push(function, tests, BinaryenBreak(module, miss,
-                BinaryenBinary(module, BinaryenGeSInt64(), get(function, subject),
+                BinaryenBinary(module, BinaryenGtSInt64(), get(function, subject),
                     constant(function, ir->patterns[bounds[1].pattern].integer)), NULL));
             return;
         }

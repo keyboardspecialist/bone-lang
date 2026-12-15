@@ -862,7 +862,7 @@ static int match_pattern(Interpreter *interpreter, BoneIrPatternId id,
         const BoneIrPatternChild *bounds = &ir->pattern_children[pattern->children.offset];
         return pattern->children.count == 2 && value->kind == BONE_INTERPRETER_VALUE_INT64
             && value->as.integer >= ir->patterns[bounds[0].pattern].integer
-            && value->as.integer < ir->patterns[bounds[1].pattern].integer;
+            && value->as.integer <= ir->patterns[bounds[1].pattern].integer;
     }
     if (pattern->kind == BONE_IR_PATTERN_OR) {
         /* The first alternative that matches binds; the rest are not tried. */

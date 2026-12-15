@@ -605,7 +605,7 @@ function sort_imports(source: Bytes, tokens: List<Token>, file: File) -> Bytes e
 function is_binary(kind: Kind) -> Bool effects { pure } {
     return kind is less_equal | greater_equal | equal | equal_equal | bang_equal | plus | minus
     | star | slash | percent | plus_equal | minus_equal | star_equal | slash_equal
-    | percent_equal | amp_amp | pipe_pipe | arrow | fat_arrow | dot_dot | pipe
+    | percent_equal | amp_amp | pipe_pipe | arrow | fat_arrow | dot_dot | dot_dot_equal | pipe
 }
 
 function is_opening(kind: Kind) -> Bool effects { pure } {

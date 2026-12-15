@@ -421,7 +421,7 @@ Arguments are positional or named. Named arguments MUST be written in declaratio
   ),
 )
 
-Operators, from loosest to tightest binding: `..`, which only separates the bounds of a range in a `for` loop or a quantifier, so `0 .. length(xs) - 1` needs no parentheses; `||`; `&&`; the comparisons `== != < <= > >=` and the variant test `is`, which do not chain (`is` beside another comparison, as in `a is p == b` or `a < b is true`, is `BONE-PARSE-001`; add parentheses); `+ -`; `* / %`; unary `!` and `-`; then the postfix forms: calls, field access `.name` and `.0`, indexing `[e]` and record update `with { … }` (@record-update), so `result == old(order) with { total = 0 }` compares `result` with the updated record. `&&` and `||` evaluate their right operand only when needed. Arithmetic is on `Int64` and is checked: overflow, division by zero and remainder by zero are runtime errors. Every result outside the range of `Int64`, whatever the operator (including `-` of the smallest `Int64` and the smallest `Int64` divided by or taken the remainder of by `-1`), stops with `BONE-RUNTIME-INTEGER-OVERFLOW` and the message `checked Int64 arithmetic overflow`; a zero divisor for `/` or `%` stops with `BONE-RUNTIME-DIVISION-BY-ZERO` and the message `integer division by zero`. `+` also joins two texts (@text) and two lists of one type (@lists). `<`, `<=`, `>` and `>=` apply to `Int64` and `Text`; `==` and `!=` apply to every type with structural equality (@equality).
+Operators, from loosest to tightest binding: `..`, which only separates the bounds of a range in a `for` loop, a quantifier or a pattern, and `..=`, which only separates the bounds of a closed range pattern (@patterns), so `0 .. length(xs) - 1` needs no parentheses; `||`; `&&`; the comparisons `== != < <= > >=` and the variant test `is`, which do not chain (`is` beside another comparison, as in `a is p == b` or `a < b is true`, is `BONE-PARSE-001`; add parentheses); `+ -`; `* / %`; unary `!` and `-`; then the postfix forms: calls, field access `.name` and `.0`, indexing `[e]` and record update `with { … }` (@record-update), so `result == old(order) with { total = 0 }` compares `result` with the updated record. `&&` and `||` evaluate their right operand only when needed. Arithmetic is on `Int64` and is checked: overflow, division by zero and remainder by zero are runtime errors. Every result outside the range of `Int64`, whatever the operator (including `-` of the smallest `Int64` and the smallest `Int64` divided by or taken the remainder of by `-1`), stops with `BONE-RUNTIME-INTEGER-OVERFLOW` and the message `checked Int64 arithmetic overflow`; a zero divisor for `/` or `%` stops with `BONE-RUNTIME-DIVISION-BY-ZERO` and the message `integer division by zero`. `+` also joins two texts (@text) and two lists of one type (@lists). `<`, `<=`, `>` and `>=` apply to `Int64` and `Text`; `==` and `!=` apply to every type with structural equality (@equality).
 
 == `for` loops <for>
 
@@ -825,7 +825,7 @@ An implementation method may declare fewer effects than the trait's method, neve
 - a tuple of patterns, `(left, true)`;
 - a record pattern, `Placed { shape, x = 0 }`, in which unnamed fields are not examined;
 - alternatives, `red | green`, which match what any one of them matches;
-- an `Int64` range, `0 .. 10`, which matches the integers from the first literal up to but not including the second.
+- an `Int64` range, `0 .. 10`, which matches the integers from the first literal up to but not including the second, and a closed range, `'a' ..= 'z'`, which matches both bounds and the integers between.
 
 Arms are separated by a newline or a comma; two arms on one line without a comma, `match b { true => false false => true }`, are `BONE-PARSE-001`. A line that begins with `(` continues the arm value before it, so a tuple pattern after an arm value on the line above needs the comma. A line that begins with `-` starts the next arm.
 
@@ -842,7 +842,7 @@ An arm may have a guard, `pattern if condition => value`. Guards are pure (@puri
 - Exhaustiveness counts an arm with alternatives as one arm per alternative. An alternative is unreachable when every value it matches is already matched by an earlier arm without a guard or by an earlier alternative of the same pattern (`BONE-MATCH-001`). So is an arm all of whose alternatives are unreachable.
 - In a `recover` arm every alternative MUST concern the same error type (`BONE-FAIL-007`). Bare type names, `name: Type` and `()` are not alternatives (`BONE-PARSE-016`). A `fails` line is one pattern without alternatives; write one line per alternative (`BONE-PARSE-016`).
 
-*Ranges.* `low .. high`, where `low` and `high` are `Int64` literals and either may be negative, matches the `Int64` values from `low` up to but not including `high`, as `..` does in a `for` loop: `0 .. 10` matches the ten values 0 to 9. A range MUST have `low < high`; an empty range matches nothing and is `BONE-MATCH-001`. A bound that is not a literal is `BONE-PARSE-016`. A literal out of the range of `Int64` is `BONE-TYPE-029`. Like an integer literal, a range matches only a value of exactly `Int64` (`BONE-MATCH-001`). Ranges and literals may overlap, and the first arm that matches wins. An arm whose range is covered by earlier guardless literals and ranges in the same position, with nothing else to match, is unreachable (`BONE-MATCH-001`). An `Int64` position is exhaustive only with a `_` or a binding there, whatever ranges and literals cover (`BONE-MATCH-001`). In the header of a `for` loop or quantifier, `x is 0 .. 10` reads `0 .. 10` as the pattern; to compare a range with a source, write the comparison in the body.
+*Ranges.* `low .. high`, where `low` and `high` are `Int64` literals and either may be negative, matches the `Int64` values from `low` up to but not including `high`, as `..` does in a `for` loop: `0 .. 10` matches the ten values 0 to 9. A range MUST have `low < high`; an empty range matches nothing and is `BONE-MATCH-001`. A bound that is not a literal is `BONE-PARSE-016`. A literal out of the range of `Int64` is `BONE-TYPE-029`. Like an integer literal, a range matches only a value of exactly `Int64` (`BONE-MATCH-001`). Ranges and literals may overlap, and the first arm that matches wins. An arm whose range is covered by earlier guardless literals and ranges in the same position, with nothing else to match, is unreachable (`BONE-MATCH-001`). An `Int64` position is exhaustive only with a `_` or a binding there, whatever ranges and literals cover (`BONE-MATCH-001`). In the header of a `for` loop or quantifier, `x is 0 .. 10` reads `0 .. 10` as the pattern; to compare a range with a source, write the comparison in the body. `low ..= high` is the closed range: it matches the values from `low` to `high`, both included, and MUST have `low <= high` (`BONE-MATCH-001` otherwise); `5 ..= 5` matches 5 alone, and `0 ..= 0x7FFF_FFFF_FFFF_FFFF` reaches the largest `Int64`. The bounds of either kind are any `Int64` literals, decimal, hexadecimal or character, and may be mixed: `'0' ..= 0x39`. A half-open range whose high bound is a character literal is `BONE-PARSE-016`, whose message suggests `..=`: `'a' .. 'z'` would leave out `'z'`. `..=` is not a range in a `for` loop or a quantifier (`BONE-PARSE-030`). Decided by the owner on 2026-12-15.
 
 Decided with the owner on 2026-12-14.
 
@@ -873,9 +873,18 @@ public function digit_kind(code: Int64) -> Text effects { pure } {
     }
 }
 
+public function hex_value(byte: Int64) -> Int64 effects { pure } {
+    return match byte {
+        '0' ..= '9' => byte - '0'
+        'a' ..= 'f' | 'A' ..= 'F' => (byte - 'A') % 32 + 10
+        _ => -1
+    }
+}
+
 test "alternatives and ranges" {
     let operator = Token.minus is plus | minus
     operator && precedence(Token.star) == 2 && digit_kind(55) == "digit" && digit_kind(122) == "letter"
+    && hex_value('7') == 7 && hex_value('c') == 12 && hex_value('g') == -1
 }
 ```)
 
@@ -1033,7 +1042,7 @@ Parameters, results and the fields of records and enums always have declared typ
   ([Generics over data, traits with one bound, static dispatch], [Implemented]),
   ([Patterns, guards, exhaustiveness, zero-arm `match`], [Implemented]),
   ([`Int64` and `Text` literal patterns], [Implemented]),
-  ([Or-patterns and `Int64` range patterns], [Implemented]),
+  ([Or-patterns and `Int64` range patterns, half-open and closed], [Implemented]),
   ([`List<T>`, `Map<K, V>`: literals, `+`, `+=`, indexing and index places, `get`, `length`, `remove`, `keys`, equality], [Implemented]),
   ([Element-type inference for collection literals], [Implemented]),
   ([In-place update of unshared lists, maps and texts; amortized constant-time append and element assignment], [Implemented]),
@@ -3522,6 +3531,7 @@ This document is version 0.1 of the specification of Bone. Earlier documents wer
 - Hexadecimal integer literals, `0x7f` (@lexical).
 - The escapes `\'` and `\u{h}` in text literals and program arguments (@lexical).
 - Character literals, `'a'`, which are `Int64` code points (@lexical).
+- Closed range patterns, `'a' ..= 'z'` (@patterns).
 - The `inout` marker at the call site, `f(inout x)`, and before a method call whose receiver is `inout`, `inout counter.bump()` (@parameter-modes).
 - Text operations: `+`, `+=`, ordering, `length`, `to_text`, `to_int` (@text).
 - Byte offsets in texts, `byte_length`, `is_boundary`, `slice`, `find`, `find_from`, `matches_at`, `contains`, `starts_with`, `ends_with`, `split`, `join`, `trim`, `replace`, `next_boundary`, `to_text_base` and `to_int_base` (@text).
@@ -3667,7 +3677,7 @@ Texts, bytes, lists, maps, `for` and quantifiers have these codes:
     ([`BONE-LEX-007`], [A literal whose bytes are not well-formed UTF-8.]),
     ([`BONE-PARSE-028`], [`@intrinsic` on something other than a function or a type.]),
     ([`BONE-PARSE-029`], [A list or map literal that mixes elements and `key: value` entries.]),
-    ([`BONE-PARSE-030`], [A malformed `for` or quantifier header.]),
+    ([`BONE-PARSE-030`], [A malformed `for` or quantifier header, among them a range written with `..=`.]),
     ([`BONE-RESOLVE-014`], [`@intrinsic` outside the prelude.]),
     ([`BONE-TYPE-020`], [A generic function used as a value.]),
     ([`BONE-TYPE-034`], [A prelude function that is intrinsic or declared several times used as a value; no declaration of an overloaded prelude name such as `length` or `get` takes a first argument of the given type.]),
@@ -3694,8 +3704,8 @@ Patterns have these codes:
     ([`BONE-MATCH-004`], [A pattern that can fail to match where only an irrefutable one is allowed: a `let` without `else`, the header of a `for` loop or a quantifier.]),
     ([`BONE-PARSE-032`], [A pattern after `var`.]),
     ([`BONE-MATCH-003`], [The alternatives of a pattern bind different names, or one name with different types.]),
-    ([`BONE-PARSE-016`], [Also: a range bound that is not an `Int64` literal; `||` in a pattern; a type name or `name: Type` among alternatives in `recover`; alternatives in a `fails` line.]),
-    ([`BONE-MATCH-001`], [Also: an empty range; an unreachable alternative; an `else` block after a pattern that always matches.]),
+    ([`BONE-PARSE-016`], [Also: a range bound that is not an `Int64` literal; a half-open range whose high bound is a character literal; `||` in a pattern; a type name or `name: Type` among alternatives in `recover`; alternatives in a `fails` line.]),
+    ([`BONE-MATCH-001`], [Also: an empty range, or a closed range with `low > high`; an unreachable alternative; an `else` block after a pattern that always matches.]),
   ),
 )
 

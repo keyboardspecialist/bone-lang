@@ -93,6 +93,7 @@ public enum Kind {
     arrow,
     fat_arrow,
     dot_dot,
+    dot_dot_equal,
     pipe,
 }
 
@@ -290,6 +291,7 @@ public function kind_name(kind: Kind) -> Text effects { pure } {
         arrow => "->"
         fat_arrow => "=>"
         dot_dot => ".."
+        dot_dot_equal => "..="
         pipe => "|"
     }
 }
@@ -370,7 +372,13 @@ requires { offset >= 0 && offset < length(source) }
         0x21 => if next == 0x3D { (Kind.bang_equal, 2) } else { (Kind.bang, 1) }
         0x3C => if next == 0x3D { (Kind.less_equal, 2) } else { (Kind.less, 1) }
         0x3E => if next == 0x3D { (Kind.greater_equal, 2) } else { (Kind.greater, 1) }
-        0x2E => if next == 0x2E { (Kind.dot_dot, 2) } else { (Kind.dot, 1) }
+        0x2E => if next != 0x2E {
+            (Kind.dot, 1)
+        } else if byte_at(source, offset + 2) == 0x3D {
+            (Kind.dot_dot_equal, 3)
+        } else {
+            (Kind.dot_dot, 2)
+        }
         0x2D => match next {
             0x3E => (Kind.arrow, 2)
             0x3D => (Kind.minus_equal, 2)

@@ -6204,7 +6204,8 @@ static size_t bone_type_pattern_child_count(
 /*
  * The Int64 values a literal or range pattern matches, as the inclusive
  * interval [*low, *high]; false when it is neither or a bound does not parse.
- * A range's high bound is excluded, so an empty range has *low > *high.
+ * A half-open range's high bound is excluded, so an empty range has
+ * *low > *high.
  */
 static bool bone_type_pattern_interval(
     const BoneTypeChecker *checker, BonePatternId pattern_id, int64_t *low, int64_t *high
@@ -6226,6 +6227,10 @@ static bool bone_type_pattern_interval(
             checker->syntax->patterns[first->pattern].span, low)
         || !bone_integer_pattern_value(checker->source,
             checker->syntax->patterns[second->pattern].span, &end)) return false;
+    if (pattern->bool_value) {
+        *high = end;
+        return true;
+    }
     if (end == INT64_MIN) {
         *high = INT64_MIN;
         if (*low == INT64_MIN) *low = INT64_MAX;
@@ -6330,8 +6335,9 @@ static bool bone_type_pattern(
         int64_t high = 0;
         if (valid && bone_type_pattern_interval(checker, pattern_id, &low, &high)
             && low > high) {
-            bone_type_error(checker, "BONE-MATCH-001", pattern->span,
-                "this range matches nothing: its first bound must be less than its second");
+            bone_type_error(checker, "BONE-MATCH-001", pattern->span, pattern->bool_value
+                ? "this range matches nothing: its first bound must not be greater than its second"
+                : "this range matches nothing: its first bound must be less than its second");
             return false;
         }
         return valid;

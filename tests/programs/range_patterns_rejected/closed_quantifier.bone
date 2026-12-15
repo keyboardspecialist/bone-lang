@@ -1,0 +1,5 @@
+module programs.range_patterns_rejected.closed_quantifier
+
+function f(value: Int64) -> Bool effects { pure } {
+    return all i in 0 ..= value { i >= 0 }
+}

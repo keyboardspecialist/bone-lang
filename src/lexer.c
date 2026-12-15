@@ -507,7 +507,13 @@ bool bone_lex(
                 }
                 break;
             case '.':
-                if (cursor + 1 < source->length && source->text[cursor + 1] == '.') {
+                if (cursor + 2 < source->length && source->text[cursor + 1] == '.'
+                    && source->text[cursor + 2] == '=') {
+                    if (!bone_tokens_add(tokens, BONE_TOKEN_DOT_DOT_EQUAL, cursor, cursor + 3)) {
+                        return false;
+                    }
+                    cursor += 3;
+                } else if (cursor + 1 < source->length && source->text[cursor + 1] == '.') {
                     BONE_ADD_DOUBLE(BONE_TOKEN_DOT_DOT);
                 } else {
                     BONE_ADD_SINGLE(BONE_TOKEN_DOT);
@@ -765,7 +771,7 @@ const char *bone_token_kind_name(BoneTokenKind kind) {
         "fail", "try", "recover", "fails", "is", "when", "(", ")", "{", "}", "[",
         "]", "<", ">", "<=", ">=", "=", "==", "!", "!=", "+", "-", "*",
         "/", "%", "+=", "-=", "*=", "/=", "%=", "&&", "||", ".", ",", ":", "@", "->", "=>",
-        "..", "|",
+        "..", "..=", "|",
     };
     size_t count = sizeof(names) / sizeof(names[0]);
     size_t index = (size_t)kind;

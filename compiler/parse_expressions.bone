@@ -414,6 +414,10 @@ decreases { deepest() - d }
     let suppressed = p.suppress_record_literal
     p.suppress_record_literal = true
     let source = try expression(inout p, d + 1, 1)
+    if kind(p) == Kind.dot_dot_equal {
+        fail found("BONE-PARSE-030", current(p),
+            "a range to go through is written 'low .. high'; '..=' only closes a range pattern")
+    }
     let range_end = if accept(inout p, Kind.dot_dot) {
         Option.some(try expression(inout p, d + 1, 1))
     } else {

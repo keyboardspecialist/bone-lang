@@ -8,9 +8,9 @@ test "keywords, identifiers and punctuation" {
     && counts.whitespace == 3
 }
 
-test "two-byte operators, literals and comments" {
+test "multi-byte operators, literals and comments" {
     let counts = count(to_bytes("a->b ..= 0x1F \"q\\\"\" // c\r\n/* /* */ */"))
-    counts.punctuation == 3 && counts.integer == 1 && counts.text == 1 && counts.comment == 2
+    counts.punctuation == 2 && counts.integer == 1 && counts.text == 1 && counts.comment == 2
     && counts.newline == 1
 }
 
