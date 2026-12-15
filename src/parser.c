@@ -144,6 +144,14 @@ static BoneToken bone_parser_advance(BoneParser *parser) {
     return token;
 }
 
+/* The end of the last token consumed: a parenthesized expression's own span
+   leaves out its parentheses, so source text is cut at tokens instead. */
+static size_t bone_parser_consumed_end(const BoneParser *parser) {
+    size_t index = parser->cursor;
+    while (index > 0 && bone_token_is_trivia(parser->tokens->items[index - 1].kind)) --index;
+    return index == 0 ? 0 : parser->tokens->items[index - 1].span.end;
+}
+
 static bool bone_parser_match(BoneParser *parser, BoneTokenKind kind) {
     if (bone_parser_kind(parser) != kind) {
         return false;
@@ -3137,7 +3145,7 @@ static bool bone_parser_contract_clause(
                 parser->contract_context = previous_context;
                 return false;
             }
-            line_end = parser->tree->expressions[error].span.end;
+            line_end = bone_parser_consumed_end(parser);
             conditioned = bone_parser_expect(parser, BONE_TOKEN_WHEN,
                 "expected 'when' and a condition after the error of a fails line");
             if (!conditioned) {
@@ -3150,14 +3158,14 @@ static bool bone_parser_contract_clause(
                 parser->contract_context = previous_context;
                 return false;
             }
-            line_end = parser->tree->patterns[pattern].span.end;
+            line_end = bone_parser_consumed_end(parser);
         }
         BoneExprId expression = conditioned ? bone_parser_expression(parser, 1) : BONE_AST_NONE;
         if (conditioned && expression == BONE_AST_NONE) {
             parser->contract_context = previous_context;
             return false;
         }
-        if (conditioned) line_end = parser->tree->expressions[expression].span.end;
+        if (conditioned) line_end = bone_parser_consumed_end(parser);
         BoneContractConditionId condition = bone_parser_add_contract_condition(
             parser,
             (BoneContractCondition){
@@ -3949,13 +3957,14 @@ static bool bone_parser_type_declaration(
         }
         BoneParserContractContext previous_context = parser->contract_context;
         parser->contract_context = BONE_PARSER_CONTRACT_REQUIRES;
+        size_t predicate_start = bone_parser_current(parser).span.start;
         BoneExprId predicate = bone_parser_expression(parser, 1);
         parser->contract_context = previous_context;
         if (predicate == BONE_AST_NONE
             || parser->tree->expressions[predicate].kind == BONE_EXPR_ERROR) {
             return false;
         }
-        end = parser->tree->expressions[predicate].span.end;
+        end = bone_parser_consumed_end(parser);
         /* `fails error`: what `try Type(value)` fails with when the
            predicate does not hold. */
         BoneExprId error = BONE_AST_NONE;
@@ -3977,7 +3986,7 @@ static bool bone_parser_type_declaration(
                 || parser->tree->expressions[error].kind == BONE_EXPR_ERROR) {
                 return false;
             }
-            end = parser->tree->expressions[error].span.end;
+            end = bone_parser_consumed_end(parser);
         }
         BoneContractClauseId clause = bone_parser_add_contract_clause(
             parser,
@@ -3997,7 +4006,7 @@ static bool bone_parser_type_declaration(
                 .pattern = BONE_AST_NONE,
                 .error = error,
                 .span = {
-                    .start = parser->tree->expressions[predicate].span.start,
+                    .start = predicate_start,
                     .end = end,
                 },
                 .expression = predicate,

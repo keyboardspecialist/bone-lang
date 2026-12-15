@@ -273,3 +273,9 @@ if(NOT measure_result EQUAL 0
     OR NOT measure_output MATCHES "\n  contracts: [^\n]*; 1 recursion measure changed\n")
     message(FATAL_ERROR "measure diff mismatch: ${measure_result}\n${measure_output}${measure_error}")
 endif()
+
+# A clause that ends in a parenthesized operand is printed whole.
+run_bone(parens diff --no-behavior "${FIXTURE_DIR}/parens/old" "${FIXTURE_DIR}/parens/new")
+if(NOT parens_output MATCHES "\n  ensures added: result == \\(days == 0\\)\n  ensures removed: \\(result == true\\) == \\(days == 0\\)\n")
+    message(FATAL_ERROR "parenthesized clause mismatch: ${parens_result}\n${parens_output}${parens_error}")
+endif()

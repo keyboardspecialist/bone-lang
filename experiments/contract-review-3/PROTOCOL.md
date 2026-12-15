@@ -279,3 +279,10 @@ Recorded before any change was written and before any subject run.
    told to open `answer.json` with its file-reading tool before writing it,
    which the second experiment's runner required (that protocol, changes
    after the commit, 6).
+3. **`bone diff` printed some clauses without their last character.** A
+   contract condition's text ended where its expression ended, and a
+   parenthesized expression's span leaves out its parentheses, so
+   `(result == x) == (days == 0)` was printed without the final `)`. The
+   parser now ends a condition at its last token. Fixed before any change
+   was written and before any report was produced; it changes no verdict
+   and no count, only the text of such clauses.
