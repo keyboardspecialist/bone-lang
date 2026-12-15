@@ -1,0 +1,11 @@
+runs: 240 | audited: 240 | without transcript: 0 | flagged: 10
+ FLAG both/haiku/2/dispatch/c02 (agent-a8c3f96e2ac59b376.jsonl) | programs: ['python3']
+ FLAG contract/opus/1/billing/c01 (agent-a1ae787abeefd11f2.jsonl) | outside: ['/tmp/x1', '/tmp/x2']
+ FLAG contract/opus/1/billing/c09 (agent-a1de60dfadc54d804.jsonl) | outside: ['/tmp/c09a.txt', '/tmp/c09b.txt', '/tmp/c09ea.txt', '/tmp/c09eb.txt']
+ FLAG contract/opus/1/dispatch/c06 (agent-aad042618f03463c1.jsonl) | programs: ['<(']
+ FLAG contract/opus/2/billing/c09 (agent-aac76bd8d4e9b9f06.jsonl) | outside: ['/tmp/c09_a.txt', '/tmp/c09_b.txt', '/tmp/c09_ea.txt', '/tmp/c09_eb.txt']
+ FLAG contract/opus/2/dispatch/c06 (agent-a3515fd81924df10d.jsonl) | outside: ['/tmp/c06a', '/tmp/c06b']
+ FLAG source/haiku/2/billing/c03 (agent-a14cbe5ca989f458d.jsonl) | outside: ['relative or private: {"command": "cd /Users/jsobotka/bone-review-3/runs/source/haiku/2/billing/c03/source && sed -n 140,185p invoices.bone && echo ---- && grep -n \\"function sum\\\\|s']
+ FLAG source/haiku/2/dispatch/c04 (agent-a570e98784c107fad.jsonl) | outside: ['relative or private: {"command": "cd /Users/jsobotka/bone-review-3/runs/source/haiku/2/dispatch/c04/source && grep -n \'^test \' tests.bone | sed \'s/^/  /\' ; echo ....; grep -n -A12 \'']
+ FLAG source/opus/2/billing/c02 (agent-a72f1df342b7febf6.jsonl) | programs: ['python3']
+ FLAG source/opus/2/billing/c10 (agent-a54c214a93f9a9dbb.jsonl) | outside: ['relative or private: {"command": "cd /Users/jsobotka/bone-review-3/runs/source/opus/2/billing/c10/source && sed -n 75,150p payments.bone; grep -n \\"exposure\\\\|ensures\\\\|verif\\\\|prov']

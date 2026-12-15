@@ -1,0 +1,33 @@
+| | Correct | Bad approved | Good rejected | Defect located | Context | Net context |
+| --- | --- | --- | --- | --- | --- | --- |
+| source | 78/80 (97.5%) | 0/40 | 2/40 | 40/40 | 43070.5 | 23561.5 |
+| source, opus | 38/40 (95.0%) | 0/20 | 2/20 | 20/20 | 35799.5 | 16304.5 |
+| source, haiku | 40/40 (100.0%) | 0/20 | 0/20 | 20/20 | 50341.4 | 30818.4 |
+| contract | 67/80 (83.8%) | 5/40 | 7/40 | 34/35 | 44474.5 | 24963.5 |
+| contract, opus | 37/40 (92.5%) | 1/20 | 2/20 | 18/19 | 38886.5 | 19389.5 |
+| contract, haiku | 30/40 (75.0%) | 4/20 | 5/20 | 16/16 | 50062.5 | 30537.5 |
+| both | 70/80 (87.5%) | 2/40 | 7/40 | 38/38 | 44764.1 | 25255.1 |
+| both, opus | 34/40 (85.0%) | 2/20 | 4/20 | 18/18 | 38599.0 | 19104.0 |
+| both, haiku | 36/40 (90.0%) | 0/20 | 3/20 | 20/20 | 50929.2 | 31406.2 |
+
+| Kind | Source correct | Contract correct | Both correct |
+| --- | --- | --- | --- |
+| K1 | 8/8 | 8/8 | 8/8 |
+| K2 | 8/8 | 5/8 | 6/8 |
+| K3 | 8/8 | 6/8 | 8/8 |
+| K4 | 8/8 | 8/8 | 8/8 |
+| K5 | 8/8 | 8/8 | 8/8 |
+| G1 | 8/8 | 8/8 | 8/8 |
+| G2 | 6/8 | 5/8 | 4/8 |
+| G3 | 8/8 | 4/8 | 5/8 |
+| G4 | 8/8 | 7/8 | 7/8 |
+| G5 | 8/8 | 8/8 | 8/8 |
+
+reading: {"contract/all": {"runs": 80, "show_calls_mean": 9.1, "runs_with_show": 77, "declarations_opened_share_mean": 2.9, "source_seen_share_mean": 14.7}, "contract/opus": {"runs": 40, "show_calls_mean": 9.7, "runs_with_show": 38, "declarations_opened_share_mean": 3.0, "source_seen_share_mean": 15.3}, "contract/haiku": {"runs": 40, "show_calls_mean": 8.5, "runs_with_show": 39, "declarations_opened_share_mean": 2.7, "source_seen_share_mean": 14.1}, "both/all": {"runs": 80, "show_calls_mean": 1.7, "runs_with_show": 46, "declarations_opened_share_mean": 0.6, "source_seen_share_mean": 6.4}, "both/opus": {"runs": 40, "show_calls_mean": 2.7, "runs_with_show": 32, "declarations_opened_share_mean": 1.0, "source_seen_share_mean": 7.7}, "both/haiku": {"runs": 40, "show_calls_mean": 0.7, "runs_with_show": 14, "declarations_opened_share_mean": 0.3, "source_seen_share_mean": 5.0}}
+both arm, what was read: {"bad, correct": {"runs": 38, "read_report": 37, "read_source": 38}, "bad, wrong": {"runs": 2, "read_report": 2, "read_source": 2}, "good, correct": {"runs": 32, "read_report": 32, "read_source": 32}, "good, wrong": {"runs": 8, "read_report": 8, "read_source": 8}}
+decision rule, pooled: {"contract_vs_source": {"accuracy_gap_points": 13.7, "false_approval_gap_points": 12.5, "net_context_ratio": 1.06, "reading": "inconclusive"}, "both_vs_source": {"accuracy_gain_points": -10.0, "false_approval_gap_points": 5.0, "false_rejection_gap_points": 12.5, "net_context_ratio": 1.07, "extra_tokens_per_extra_correct_decision": null, "reading": "the report misleads", "cost": "net context ratio 1.07"}, "source_correct_share": 97.5, "at_ceiling": true, "ceiling_note": "the Source arm decided more than 95% correctly: the accuracy readings are at the ceiling and only the context comparison is informative"}
+decision rule, opus: {"contract_vs_source": {"accuracy_gap_points": 2.5, "false_approval_gap_points": 5.0, "net_context_ratio": 1.19, "reading": "inconclusive"}, "both_vs_source": {"accuracy_gain_points": -10.0, "false_approval_gap_points": 10.0, "false_rejection_gap_points": 10.0, "net_context_ratio": 1.17, "extra_tokens_per_extra_correct_decision": null, "reading": "the report misleads", "cost": "net context ratio 1.17"}, "source_correct_share": 95.0, "at_ceiling": false, "ceiling_note": null}
+decision rule, haiku: {"contract_vs_source": {"accuracy_gap_points": 25.0, "false_approval_gap_points": 20.0, "net_context_ratio": 0.99, "reading": "counts against the thesis"}, "both_vs_source": {"accuracy_gain_points": -10.0, "false_approval_gap_points": 0.0, "false_rejection_gap_points": 15.0, "net_context_ratio": 1.02, "extra_tokens_per_extra_correct_decision": null, "reading": "the report misleads", "cost": "net context ratio 1.02"}, "source_correct_share": 100.0, "at_ceiling": true, "ceiling_note": "the Source arm decided more than 95% correctly: the accuracy readings are at the ceiling and only the context comparison is informative"}
+runs scored: 240, flagged: 2
+  flagged: contract/haiku/2/billing/c09
+  flagged: both/haiku/1/dispatch/c02

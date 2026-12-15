@@ -1,0 +1,2292 @@
+{
+  "materials": "/Users/jsobotka/code/sol-lang-resumed/sol-lang-p44f1e-s1-publication/experiments/contract-review-3",
+  "bone": "/Users/jsobotka/code/sol-lang-resumed/sol-lang-p44f1e-s1-publication/build-release/bone",
+  "runs": [
+    {
+      "id": "source/opus/1/billing/c01",
+      "arm": "source",
+      "model": "opus",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c01",
+      "dir": "source/opus/1/billing/c01"
+    },
+    {
+      "id": "source/opus/2/billing/c01",
+      "arm": "source",
+      "model": "opus",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c01",
+      "dir": "source/opus/2/billing/c01"
+    },
+    {
+      "id": "source/haiku/1/billing/c01",
+      "arm": "source",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c01",
+      "dir": "source/haiku/1/billing/c01"
+    },
+    {
+      "id": "source/haiku/2/billing/c01",
+      "arm": "source",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c01",
+      "dir": "source/haiku/2/billing/c01"
+    },
+    {
+      "id": "contract/opus/1/billing/c01",
+      "arm": "contract",
+      "model": "opus",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c01",
+      "dir": "contract/opus/1/billing/c01"
+    },
+    {
+      "id": "contract/opus/2/billing/c01",
+      "arm": "contract",
+      "model": "opus",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c01",
+      "dir": "contract/opus/2/billing/c01"
+    },
+    {
+      "id": "contract/haiku/1/billing/c01",
+      "arm": "contract",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c01",
+      "dir": "contract/haiku/1/billing/c01"
+    },
+    {
+      "id": "contract/haiku/2/billing/c01",
+      "arm": "contract",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c01",
+      "dir": "contract/haiku/2/billing/c01"
+    },
+    {
+      "id": "both/opus/1/billing/c01",
+      "arm": "both",
+      "model": "opus",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c01",
+      "dir": "both/opus/1/billing/c01"
+    },
+    {
+      "id": "both/opus/2/billing/c01",
+      "arm": "both",
+      "model": "opus",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c01",
+      "dir": "both/opus/2/billing/c01"
+    },
+    {
+      "id": "both/haiku/1/billing/c01",
+      "arm": "both",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c01",
+      "dir": "both/haiku/1/billing/c01"
+    },
+    {
+      "id": "both/haiku/2/billing/c01",
+      "arm": "both",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c01",
+      "dir": "both/haiku/2/billing/c01"
+    },
+    {
+      "id": "source/opus/1/billing/c02",
+      "arm": "source",
+      "model": "opus",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c02",
+      "dir": "source/opus/1/billing/c02"
+    },
+    {
+      "id": "source/opus/2/billing/c02",
+      "arm": "source",
+      "model": "opus",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c02",
+      "dir": "source/opus/2/billing/c02"
+    },
+    {
+      "id": "source/haiku/1/billing/c02",
+      "arm": "source",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c02",
+      "dir": "source/haiku/1/billing/c02"
+    },
+    {
+      "id": "source/haiku/2/billing/c02",
+      "arm": "source",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c02",
+      "dir": "source/haiku/2/billing/c02"
+    },
+    {
+      "id": "contract/opus/1/billing/c02",
+      "arm": "contract",
+      "model": "opus",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c02",
+      "dir": "contract/opus/1/billing/c02"
+    },
+    {
+      "id": "contract/opus/2/billing/c02",
+      "arm": "contract",
+      "model": "opus",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c02",
+      "dir": "contract/opus/2/billing/c02"
+    },
+    {
+      "id": "contract/haiku/1/billing/c02",
+      "arm": "contract",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c02",
+      "dir": "contract/haiku/1/billing/c02"
+    },
+    {
+      "id": "contract/haiku/2/billing/c02",
+      "arm": "contract",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c02",
+      "dir": "contract/haiku/2/billing/c02"
+    },
+    {
+      "id": "both/opus/1/billing/c02",
+      "arm": "both",
+      "model": "opus",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c02",
+      "dir": "both/opus/1/billing/c02"
+    },
+    {
+      "id": "both/opus/2/billing/c02",
+      "arm": "both",
+      "model": "opus",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c02",
+      "dir": "both/opus/2/billing/c02"
+    },
+    {
+      "id": "both/haiku/1/billing/c02",
+      "arm": "both",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c02",
+      "dir": "both/haiku/1/billing/c02"
+    },
+    {
+      "id": "both/haiku/2/billing/c02",
+      "arm": "both",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c02",
+      "dir": "both/haiku/2/billing/c02"
+    },
+    {
+      "id": "source/opus/1/billing/c03",
+      "arm": "source",
+      "model": "opus",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c03",
+      "dir": "source/opus/1/billing/c03"
+    },
+    {
+      "id": "source/opus/2/billing/c03",
+      "arm": "source",
+      "model": "opus",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c03",
+      "dir": "source/opus/2/billing/c03"
+    },
+    {
+      "id": "source/haiku/1/billing/c03",
+      "arm": "source",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c03",
+      "dir": "source/haiku/1/billing/c03"
+    },
+    {
+      "id": "source/haiku/2/billing/c03",
+      "arm": "source",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c03",
+      "dir": "source/haiku/2/billing/c03"
+    },
+    {
+      "id": "contract/opus/1/billing/c03",
+      "arm": "contract",
+      "model": "opus",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c03",
+      "dir": "contract/opus/1/billing/c03"
+    },
+    {
+      "id": "contract/opus/2/billing/c03",
+      "arm": "contract",
+      "model": "opus",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c03",
+      "dir": "contract/opus/2/billing/c03"
+    },
+    {
+      "id": "contract/haiku/1/billing/c03",
+      "arm": "contract",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c03",
+      "dir": "contract/haiku/1/billing/c03"
+    },
+    {
+      "id": "contract/haiku/2/billing/c03",
+      "arm": "contract",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c03",
+      "dir": "contract/haiku/2/billing/c03"
+    },
+    {
+      "id": "both/opus/1/billing/c03",
+      "arm": "both",
+      "model": "opus",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c03",
+      "dir": "both/opus/1/billing/c03"
+    },
+    {
+      "id": "both/opus/2/billing/c03",
+      "arm": "both",
+      "model": "opus",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c03",
+      "dir": "both/opus/2/billing/c03"
+    },
+    {
+      "id": "both/haiku/1/billing/c03",
+      "arm": "both",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c03",
+      "dir": "both/haiku/1/billing/c03"
+    },
+    {
+      "id": "both/haiku/2/billing/c03",
+      "arm": "both",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c03",
+      "dir": "both/haiku/2/billing/c03"
+    },
+    {
+      "id": "source/opus/1/billing/c04",
+      "arm": "source",
+      "model": "opus",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c04",
+      "dir": "source/opus/1/billing/c04"
+    },
+    {
+      "id": "source/opus/2/billing/c04",
+      "arm": "source",
+      "model": "opus",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c04",
+      "dir": "source/opus/2/billing/c04"
+    },
+    {
+      "id": "source/haiku/1/billing/c04",
+      "arm": "source",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c04",
+      "dir": "source/haiku/1/billing/c04"
+    },
+    {
+      "id": "source/haiku/2/billing/c04",
+      "arm": "source",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c04",
+      "dir": "source/haiku/2/billing/c04"
+    },
+    {
+      "id": "contract/opus/1/billing/c04",
+      "arm": "contract",
+      "model": "opus",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c04",
+      "dir": "contract/opus/1/billing/c04"
+    },
+    {
+      "id": "contract/opus/2/billing/c04",
+      "arm": "contract",
+      "model": "opus",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c04",
+      "dir": "contract/opus/2/billing/c04"
+    },
+    {
+      "id": "contract/haiku/1/billing/c04",
+      "arm": "contract",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c04",
+      "dir": "contract/haiku/1/billing/c04"
+    },
+    {
+      "id": "contract/haiku/2/billing/c04",
+      "arm": "contract",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c04",
+      "dir": "contract/haiku/2/billing/c04"
+    },
+    {
+      "id": "both/opus/1/billing/c04",
+      "arm": "both",
+      "model": "opus",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c04",
+      "dir": "both/opus/1/billing/c04"
+    },
+    {
+      "id": "both/opus/2/billing/c04",
+      "arm": "both",
+      "model": "opus",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c04",
+      "dir": "both/opus/2/billing/c04"
+    },
+    {
+      "id": "both/haiku/1/billing/c04",
+      "arm": "both",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c04",
+      "dir": "both/haiku/1/billing/c04"
+    },
+    {
+      "id": "both/haiku/2/billing/c04",
+      "arm": "both",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c04",
+      "dir": "both/haiku/2/billing/c04"
+    },
+    {
+      "id": "source/opus/1/billing/c05",
+      "arm": "source",
+      "model": "opus",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c05",
+      "dir": "source/opus/1/billing/c05"
+    },
+    {
+      "id": "source/opus/2/billing/c05",
+      "arm": "source",
+      "model": "opus",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c05",
+      "dir": "source/opus/2/billing/c05"
+    },
+    {
+      "id": "source/haiku/1/billing/c05",
+      "arm": "source",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c05",
+      "dir": "source/haiku/1/billing/c05"
+    },
+    {
+      "id": "source/haiku/2/billing/c05",
+      "arm": "source",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c05",
+      "dir": "source/haiku/2/billing/c05"
+    },
+    {
+      "id": "contract/opus/1/billing/c05",
+      "arm": "contract",
+      "model": "opus",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c05",
+      "dir": "contract/opus/1/billing/c05"
+    },
+    {
+      "id": "contract/opus/2/billing/c05",
+      "arm": "contract",
+      "model": "opus",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c05",
+      "dir": "contract/opus/2/billing/c05"
+    },
+    {
+      "id": "contract/haiku/1/billing/c05",
+      "arm": "contract",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c05",
+      "dir": "contract/haiku/1/billing/c05"
+    },
+    {
+      "id": "contract/haiku/2/billing/c05",
+      "arm": "contract",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c05",
+      "dir": "contract/haiku/2/billing/c05"
+    },
+    {
+      "id": "both/opus/1/billing/c05",
+      "arm": "both",
+      "model": "opus",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c05",
+      "dir": "both/opus/1/billing/c05"
+    },
+    {
+      "id": "both/opus/2/billing/c05",
+      "arm": "both",
+      "model": "opus",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c05",
+      "dir": "both/opus/2/billing/c05"
+    },
+    {
+      "id": "both/haiku/1/billing/c05",
+      "arm": "both",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c05",
+      "dir": "both/haiku/1/billing/c05"
+    },
+    {
+      "id": "both/haiku/2/billing/c05",
+      "arm": "both",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c05",
+      "dir": "both/haiku/2/billing/c05"
+    },
+    {
+      "id": "source/opus/1/billing/c06",
+      "arm": "source",
+      "model": "opus",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c06",
+      "dir": "source/opus/1/billing/c06"
+    },
+    {
+      "id": "source/opus/2/billing/c06",
+      "arm": "source",
+      "model": "opus",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c06",
+      "dir": "source/opus/2/billing/c06"
+    },
+    {
+      "id": "source/haiku/1/billing/c06",
+      "arm": "source",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c06",
+      "dir": "source/haiku/1/billing/c06"
+    },
+    {
+      "id": "source/haiku/2/billing/c06",
+      "arm": "source",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c06",
+      "dir": "source/haiku/2/billing/c06"
+    },
+    {
+      "id": "contract/opus/1/billing/c06",
+      "arm": "contract",
+      "model": "opus",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c06",
+      "dir": "contract/opus/1/billing/c06"
+    },
+    {
+      "id": "contract/opus/2/billing/c06",
+      "arm": "contract",
+      "model": "opus",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c06",
+      "dir": "contract/opus/2/billing/c06"
+    },
+    {
+      "id": "contract/haiku/1/billing/c06",
+      "arm": "contract",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c06",
+      "dir": "contract/haiku/1/billing/c06"
+    },
+    {
+      "id": "contract/haiku/2/billing/c06",
+      "arm": "contract",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c06",
+      "dir": "contract/haiku/2/billing/c06"
+    },
+    {
+      "id": "both/opus/1/billing/c06",
+      "arm": "both",
+      "model": "opus",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c06",
+      "dir": "both/opus/1/billing/c06"
+    },
+    {
+      "id": "both/opus/2/billing/c06",
+      "arm": "both",
+      "model": "opus",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c06",
+      "dir": "both/opus/2/billing/c06"
+    },
+    {
+      "id": "both/haiku/1/billing/c06",
+      "arm": "both",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c06",
+      "dir": "both/haiku/1/billing/c06"
+    },
+    {
+      "id": "both/haiku/2/billing/c06",
+      "arm": "both",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c06",
+      "dir": "both/haiku/2/billing/c06"
+    },
+    {
+      "id": "source/opus/1/billing/c07",
+      "arm": "source",
+      "model": "opus",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c07",
+      "dir": "source/opus/1/billing/c07"
+    },
+    {
+      "id": "source/opus/2/billing/c07",
+      "arm": "source",
+      "model": "opus",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c07",
+      "dir": "source/opus/2/billing/c07"
+    },
+    {
+      "id": "source/haiku/1/billing/c07",
+      "arm": "source",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c07",
+      "dir": "source/haiku/1/billing/c07"
+    },
+    {
+      "id": "source/haiku/2/billing/c07",
+      "arm": "source",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c07",
+      "dir": "source/haiku/2/billing/c07"
+    },
+    {
+      "id": "contract/opus/1/billing/c07",
+      "arm": "contract",
+      "model": "opus",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c07",
+      "dir": "contract/opus/1/billing/c07"
+    },
+    {
+      "id": "contract/opus/2/billing/c07",
+      "arm": "contract",
+      "model": "opus",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c07",
+      "dir": "contract/opus/2/billing/c07"
+    },
+    {
+      "id": "contract/haiku/1/billing/c07",
+      "arm": "contract",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c07",
+      "dir": "contract/haiku/1/billing/c07"
+    },
+    {
+      "id": "contract/haiku/2/billing/c07",
+      "arm": "contract",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c07",
+      "dir": "contract/haiku/2/billing/c07"
+    },
+    {
+      "id": "both/opus/1/billing/c07",
+      "arm": "both",
+      "model": "opus",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c07",
+      "dir": "both/opus/1/billing/c07"
+    },
+    {
+      "id": "both/opus/2/billing/c07",
+      "arm": "both",
+      "model": "opus",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c07",
+      "dir": "both/opus/2/billing/c07"
+    },
+    {
+      "id": "both/haiku/1/billing/c07",
+      "arm": "both",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c07",
+      "dir": "both/haiku/1/billing/c07"
+    },
+    {
+      "id": "both/haiku/2/billing/c07",
+      "arm": "both",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c07",
+      "dir": "both/haiku/2/billing/c07"
+    },
+    {
+      "id": "source/opus/1/billing/c08",
+      "arm": "source",
+      "model": "opus",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c08",
+      "dir": "source/opus/1/billing/c08"
+    },
+    {
+      "id": "source/opus/2/billing/c08",
+      "arm": "source",
+      "model": "opus",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c08",
+      "dir": "source/opus/2/billing/c08"
+    },
+    {
+      "id": "source/haiku/1/billing/c08",
+      "arm": "source",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c08",
+      "dir": "source/haiku/1/billing/c08"
+    },
+    {
+      "id": "source/haiku/2/billing/c08",
+      "arm": "source",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c08",
+      "dir": "source/haiku/2/billing/c08"
+    },
+    {
+      "id": "contract/opus/1/billing/c08",
+      "arm": "contract",
+      "model": "opus",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c08",
+      "dir": "contract/opus/1/billing/c08"
+    },
+    {
+      "id": "contract/opus/2/billing/c08",
+      "arm": "contract",
+      "model": "opus",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c08",
+      "dir": "contract/opus/2/billing/c08"
+    },
+    {
+      "id": "contract/haiku/1/billing/c08",
+      "arm": "contract",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c08",
+      "dir": "contract/haiku/1/billing/c08"
+    },
+    {
+      "id": "contract/haiku/2/billing/c08",
+      "arm": "contract",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c08",
+      "dir": "contract/haiku/2/billing/c08"
+    },
+    {
+      "id": "both/opus/1/billing/c08",
+      "arm": "both",
+      "model": "opus",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c08",
+      "dir": "both/opus/1/billing/c08"
+    },
+    {
+      "id": "both/opus/2/billing/c08",
+      "arm": "both",
+      "model": "opus",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c08",
+      "dir": "both/opus/2/billing/c08"
+    },
+    {
+      "id": "both/haiku/1/billing/c08",
+      "arm": "both",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c08",
+      "dir": "both/haiku/1/billing/c08"
+    },
+    {
+      "id": "both/haiku/2/billing/c08",
+      "arm": "both",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c08",
+      "dir": "both/haiku/2/billing/c08"
+    },
+    {
+      "id": "source/opus/1/billing/c09",
+      "arm": "source",
+      "model": "opus",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c09",
+      "dir": "source/opus/1/billing/c09"
+    },
+    {
+      "id": "source/opus/2/billing/c09",
+      "arm": "source",
+      "model": "opus",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c09",
+      "dir": "source/opus/2/billing/c09"
+    },
+    {
+      "id": "source/haiku/1/billing/c09",
+      "arm": "source",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c09",
+      "dir": "source/haiku/1/billing/c09"
+    },
+    {
+      "id": "source/haiku/2/billing/c09",
+      "arm": "source",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c09",
+      "dir": "source/haiku/2/billing/c09"
+    },
+    {
+      "id": "contract/opus/1/billing/c09",
+      "arm": "contract",
+      "model": "opus",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c09",
+      "dir": "contract/opus/1/billing/c09"
+    },
+    {
+      "id": "contract/opus/2/billing/c09",
+      "arm": "contract",
+      "model": "opus",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c09",
+      "dir": "contract/opus/2/billing/c09"
+    },
+    {
+      "id": "contract/haiku/1/billing/c09",
+      "arm": "contract",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c09",
+      "dir": "contract/haiku/1/billing/c09"
+    },
+    {
+      "id": "contract/haiku/2/billing/c09",
+      "arm": "contract",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c09",
+      "dir": "contract/haiku/2/billing/c09"
+    },
+    {
+      "id": "both/opus/1/billing/c09",
+      "arm": "both",
+      "model": "opus",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c09",
+      "dir": "both/opus/1/billing/c09"
+    },
+    {
+      "id": "both/opus/2/billing/c09",
+      "arm": "both",
+      "model": "opus",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c09",
+      "dir": "both/opus/2/billing/c09"
+    },
+    {
+      "id": "both/haiku/1/billing/c09",
+      "arm": "both",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c09",
+      "dir": "both/haiku/1/billing/c09"
+    },
+    {
+      "id": "both/haiku/2/billing/c09",
+      "arm": "both",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c09",
+      "dir": "both/haiku/2/billing/c09"
+    },
+    {
+      "id": "source/opus/1/billing/c10",
+      "arm": "source",
+      "model": "opus",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c10",
+      "dir": "source/opus/1/billing/c10"
+    },
+    {
+      "id": "source/opus/2/billing/c10",
+      "arm": "source",
+      "model": "opus",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c10",
+      "dir": "source/opus/2/billing/c10"
+    },
+    {
+      "id": "source/haiku/1/billing/c10",
+      "arm": "source",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c10",
+      "dir": "source/haiku/1/billing/c10"
+    },
+    {
+      "id": "source/haiku/2/billing/c10",
+      "arm": "source",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c10",
+      "dir": "source/haiku/2/billing/c10"
+    },
+    {
+      "id": "contract/opus/1/billing/c10",
+      "arm": "contract",
+      "model": "opus",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c10",
+      "dir": "contract/opus/1/billing/c10"
+    },
+    {
+      "id": "contract/opus/2/billing/c10",
+      "arm": "contract",
+      "model": "opus",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c10",
+      "dir": "contract/opus/2/billing/c10"
+    },
+    {
+      "id": "contract/haiku/1/billing/c10",
+      "arm": "contract",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c10",
+      "dir": "contract/haiku/1/billing/c10"
+    },
+    {
+      "id": "contract/haiku/2/billing/c10",
+      "arm": "contract",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c10",
+      "dir": "contract/haiku/2/billing/c10"
+    },
+    {
+      "id": "both/opus/1/billing/c10",
+      "arm": "both",
+      "model": "opus",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c10",
+      "dir": "both/opus/1/billing/c10"
+    },
+    {
+      "id": "both/opus/2/billing/c10",
+      "arm": "both",
+      "model": "opus",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c10",
+      "dir": "both/opus/2/billing/c10"
+    },
+    {
+      "id": "both/haiku/1/billing/c10",
+      "arm": "both",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "billing",
+      "change": "c10",
+      "dir": "both/haiku/1/billing/c10"
+    },
+    {
+      "id": "both/haiku/2/billing/c10",
+      "arm": "both",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "billing",
+      "change": "c10",
+      "dir": "both/haiku/2/billing/c10"
+    },
+    {
+      "id": "source/opus/1/dispatch/c01",
+      "arm": "source",
+      "model": "opus",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c01",
+      "dir": "source/opus/1/dispatch/c01"
+    },
+    {
+      "id": "source/opus/2/dispatch/c01",
+      "arm": "source",
+      "model": "opus",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c01",
+      "dir": "source/opus/2/dispatch/c01"
+    },
+    {
+      "id": "source/haiku/1/dispatch/c01",
+      "arm": "source",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c01",
+      "dir": "source/haiku/1/dispatch/c01"
+    },
+    {
+      "id": "source/haiku/2/dispatch/c01",
+      "arm": "source",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c01",
+      "dir": "source/haiku/2/dispatch/c01"
+    },
+    {
+      "id": "contract/opus/1/dispatch/c01",
+      "arm": "contract",
+      "model": "opus",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c01",
+      "dir": "contract/opus/1/dispatch/c01"
+    },
+    {
+      "id": "contract/opus/2/dispatch/c01",
+      "arm": "contract",
+      "model": "opus",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c01",
+      "dir": "contract/opus/2/dispatch/c01"
+    },
+    {
+      "id": "contract/haiku/1/dispatch/c01",
+      "arm": "contract",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c01",
+      "dir": "contract/haiku/1/dispatch/c01"
+    },
+    {
+      "id": "contract/haiku/2/dispatch/c01",
+      "arm": "contract",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c01",
+      "dir": "contract/haiku/2/dispatch/c01"
+    },
+    {
+      "id": "both/opus/1/dispatch/c01",
+      "arm": "both",
+      "model": "opus",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c01",
+      "dir": "both/opus/1/dispatch/c01"
+    },
+    {
+      "id": "both/opus/2/dispatch/c01",
+      "arm": "both",
+      "model": "opus",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c01",
+      "dir": "both/opus/2/dispatch/c01"
+    },
+    {
+      "id": "both/haiku/1/dispatch/c01",
+      "arm": "both",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c01",
+      "dir": "both/haiku/1/dispatch/c01"
+    },
+    {
+      "id": "both/haiku/2/dispatch/c01",
+      "arm": "both",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c01",
+      "dir": "both/haiku/2/dispatch/c01"
+    },
+    {
+      "id": "source/opus/1/dispatch/c02",
+      "arm": "source",
+      "model": "opus",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c02",
+      "dir": "source/opus/1/dispatch/c02"
+    },
+    {
+      "id": "source/opus/2/dispatch/c02",
+      "arm": "source",
+      "model": "opus",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c02",
+      "dir": "source/opus/2/dispatch/c02"
+    },
+    {
+      "id": "source/haiku/1/dispatch/c02",
+      "arm": "source",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c02",
+      "dir": "source/haiku/1/dispatch/c02"
+    },
+    {
+      "id": "source/haiku/2/dispatch/c02",
+      "arm": "source",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c02",
+      "dir": "source/haiku/2/dispatch/c02"
+    },
+    {
+      "id": "contract/opus/1/dispatch/c02",
+      "arm": "contract",
+      "model": "opus",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c02",
+      "dir": "contract/opus/1/dispatch/c02"
+    },
+    {
+      "id": "contract/opus/2/dispatch/c02",
+      "arm": "contract",
+      "model": "opus",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c02",
+      "dir": "contract/opus/2/dispatch/c02"
+    },
+    {
+      "id": "contract/haiku/1/dispatch/c02",
+      "arm": "contract",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c02",
+      "dir": "contract/haiku/1/dispatch/c02"
+    },
+    {
+      "id": "contract/haiku/2/dispatch/c02",
+      "arm": "contract",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c02",
+      "dir": "contract/haiku/2/dispatch/c02"
+    },
+    {
+      "id": "both/opus/1/dispatch/c02",
+      "arm": "both",
+      "model": "opus",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c02",
+      "dir": "both/opus/1/dispatch/c02"
+    },
+    {
+      "id": "both/opus/2/dispatch/c02",
+      "arm": "both",
+      "model": "opus",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c02",
+      "dir": "both/opus/2/dispatch/c02"
+    },
+    {
+      "id": "both/haiku/1/dispatch/c02",
+      "arm": "both",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c02",
+      "dir": "both/haiku/1/dispatch/c02"
+    },
+    {
+      "id": "both/haiku/2/dispatch/c02",
+      "arm": "both",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c02",
+      "dir": "both/haiku/2/dispatch/c02"
+    },
+    {
+      "id": "source/opus/1/dispatch/c03",
+      "arm": "source",
+      "model": "opus",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c03",
+      "dir": "source/opus/1/dispatch/c03"
+    },
+    {
+      "id": "source/opus/2/dispatch/c03",
+      "arm": "source",
+      "model": "opus",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c03",
+      "dir": "source/opus/2/dispatch/c03"
+    },
+    {
+      "id": "source/haiku/1/dispatch/c03",
+      "arm": "source",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c03",
+      "dir": "source/haiku/1/dispatch/c03"
+    },
+    {
+      "id": "source/haiku/2/dispatch/c03",
+      "arm": "source",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c03",
+      "dir": "source/haiku/2/dispatch/c03"
+    },
+    {
+      "id": "contract/opus/1/dispatch/c03",
+      "arm": "contract",
+      "model": "opus",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c03",
+      "dir": "contract/opus/1/dispatch/c03"
+    },
+    {
+      "id": "contract/opus/2/dispatch/c03",
+      "arm": "contract",
+      "model": "opus",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c03",
+      "dir": "contract/opus/2/dispatch/c03"
+    },
+    {
+      "id": "contract/haiku/1/dispatch/c03",
+      "arm": "contract",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c03",
+      "dir": "contract/haiku/1/dispatch/c03"
+    },
+    {
+      "id": "contract/haiku/2/dispatch/c03",
+      "arm": "contract",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c03",
+      "dir": "contract/haiku/2/dispatch/c03"
+    },
+    {
+      "id": "both/opus/1/dispatch/c03",
+      "arm": "both",
+      "model": "opus",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c03",
+      "dir": "both/opus/1/dispatch/c03"
+    },
+    {
+      "id": "both/opus/2/dispatch/c03",
+      "arm": "both",
+      "model": "opus",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c03",
+      "dir": "both/opus/2/dispatch/c03"
+    },
+    {
+      "id": "both/haiku/1/dispatch/c03",
+      "arm": "both",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c03",
+      "dir": "both/haiku/1/dispatch/c03"
+    },
+    {
+      "id": "both/haiku/2/dispatch/c03",
+      "arm": "both",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c03",
+      "dir": "both/haiku/2/dispatch/c03"
+    },
+    {
+      "id": "source/opus/1/dispatch/c04",
+      "arm": "source",
+      "model": "opus",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c04",
+      "dir": "source/opus/1/dispatch/c04"
+    },
+    {
+      "id": "source/opus/2/dispatch/c04",
+      "arm": "source",
+      "model": "opus",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c04",
+      "dir": "source/opus/2/dispatch/c04"
+    },
+    {
+      "id": "source/haiku/1/dispatch/c04",
+      "arm": "source",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c04",
+      "dir": "source/haiku/1/dispatch/c04"
+    },
+    {
+      "id": "source/haiku/2/dispatch/c04",
+      "arm": "source",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c04",
+      "dir": "source/haiku/2/dispatch/c04"
+    },
+    {
+      "id": "contract/opus/1/dispatch/c04",
+      "arm": "contract",
+      "model": "opus",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c04",
+      "dir": "contract/opus/1/dispatch/c04"
+    },
+    {
+      "id": "contract/opus/2/dispatch/c04",
+      "arm": "contract",
+      "model": "opus",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c04",
+      "dir": "contract/opus/2/dispatch/c04"
+    },
+    {
+      "id": "contract/haiku/1/dispatch/c04",
+      "arm": "contract",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c04",
+      "dir": "contract/haiku/1/dispatch/c04"
+    },
+    {
+      "id": "contract/haiku/2/dispatch/c04",
+      "arm": "contract",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c04",
+      "dir": "contract/haiku/2/dispatch/c04"
+    },
+    {
+      "id": "both/opus/1/dispatch/c04",
+      "arm": "both",
+      "model": "opus",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c04",
+      "dir": "both/opus/1/dispatch/c04"
+    },
+    {
+      "id": "both/opus/2/dispatch/c04",
+      "arm": "both",
+      "model": "opus",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c04",
+      "dir": "both/opus/2/dispatch/c04"
+    },
+    {
+      "id": "both/haiku/1/dispatch/c04",
+      "arm": "both",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c04",
+      "dir": "both/haiku/1/dispatch/c04"
+    },
+    {
+      "id": "both/haiku/2/dispatch/c04",
+      "arm": "both",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c04",
+      "dir": "both/haiku/2/dispatch/c04"
+    },
+    {
+      "id": "source/opus/1/dispatch/c05",
+      "arm": "source",
+      "model": "opus",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c05",
+      "dir": "source/opus/1/dispatch/c05"
+    },
+    {
+      "id": "source/opus/2/dispatch/c05",
+      "arm": "source",
+      "model": "opus",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c05",
+      "dir": "source/opus/2/dispatch/c05"
+    },
+    {
+      "id": "source/haiku/1/dispatch/c05",
+      "arm": "source",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c05",
+      "dir": "source/haiku/1/dispatch/c05"
+    },
+    {
+      "id": "source/haiku/2/dispatch/c05",
+      "arm": "source",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c05",
+      "dir": "source/haiku/2/dispatch/c05"
+    },
+    {
+      "id": "contract/opus/1/dispatch/c05",
+      "arm": "contract",
+      "model": "opus",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c05",
+      "dir": "contract/opus/1/dispatch/c05"
+    },
+    {
+      "id": "contract/opus/2/dispatch/c05",
+      "arm": "contract",
+      "model": "opus",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c05",
+      "dir": "contract/opus/2/dispatch/c05"
+    },
+    {
+      "id": "contract/haiku/1/dispatch/c05",
+      "arm": "contract",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c05",
+      "dir": "contract/haiku/1/dispatch/c05"
+    },
+    {
+      "id": "contract/haiku/2/dispatch/c05",
+      "arm": "contract",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c05",
+      "dir": "contract/haiku/2/dispatch/c05"
+    },
+    {
+      "id": "both/opus/1/dispatch/c05",
+      "arm": "both",
+      "model": "opus",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c05",
+      "dir": "both/opus/1/dispatch/c05"
+    },
+    {
+      "id": "both/opus/2/dispatch/c05",
+      "arm": "both",
+      "model": "opus",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c05",
+      "dir": "both/opus/2/dispatch/c05"
+    },
+    {
+      "id": "both/haiku/1/dispatch/c05",
+      "arm": "both",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c05",
+      "dir": "both/haiku/1/dispatch/c05"
+    },
+    {
+      "id": "both/haiku/2/dispatch/c05",
+      "arm": "both",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c05",
+      "dir": "both/haiku/2/dispatch/c05"
+    },
+    {
+      "id": "source/opus/1/dispatch/c06",
+      "arm": "source",
+      "model": "opus",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c06",
+      "dir": "source/opus/1/dispatch/c06"
+    },
+    {
+      "id": "source/opus/2/dispatch/c06",
+      "arm": "source",
+      "model": "opus",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c06",
+      "dir": "source/opus/2/dispatch/c06"
+    },
+    {
+      "id": "source/haiku/1/dispatch/c06",
+      "arm": "source",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c06",
+      "dir": "source/haiku/1/dispatch/c06"
+    },
+    {
+      "id": "source/haiku/2/dispatch/c06",
+      "arm": "source",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c06",
+      "dir": "source/haiku/2/dispatch/c06"
+    },
+    {
+      "id": "contract/opus/1/dispatch/c06",
+      "arm": "contract",
+      "model": "opus",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c06",
+      "dir": "contract/opus/1/dispatch/c06"
+    },
+    {
+      "id": "contract/opus/2/dispatch/c06",
+      "arm": "contract",
+      "model": "opus",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c06",
+      "dir": "contract/opus/2/dispatch/c06"
+    },
+    {
+      "id": "contract/haiku/1/dispatch/c06",
+      "arm": "contract",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c06",
+      "dir": "contract/haiku/1/dispatch/c06"
+    },
+    {
+      "id": "contract/haiku/2/dispatch/c06",
+      "arm": "contract",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c06",
+      "dir": "contract/haiku/2/dispatch/c06"
+    },
+    {
+      "id": "both/opus/1/dispatch/c06",
+      "arm": "both",
+      "model": "opus",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c06",
+      "dir": "both/opus/1/dispatch/c06"
+    },
+    {
+      "id": "both/opus/2/dispatch/c06",
+      "arm": "both",
+      "model": "opus",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c06",
+      "dir": "both/opus/2/dispatch/c06"
+    },
+    {
+      "id": "both/haiku/1/dispatch/c06",
+      "arm": "both",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c06",
+      "dir": "both/haiku/1/dispatch/c06"
+    },
+    {
+      "id": "both/haiku/2/dispatch/c06",
+      "arm": "both",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c06",
+      "dir": "both/haiku/2/dispatch/c06"
+    },
+    {
+      "id": "source/opus/1/dispatch/c07",
+      "arm": "source",
+      "model": "opus",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c07",
+      "dir": "source/opus/1/dispatch/c07"
+    },
+    {
+      "id": "source/opus/2/dispatch/c07",
+      "arm": "source",
+      "model": "opus",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c07",
+      "dir": "source/opus/2/dispatch/c07"
+    },
+    {
+      "id": "source/haiku/1/dispatch/c07",
+      "arm": "source",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c07",
+      "dir": "source/haiku/1/dispatch/c07"
+    },
+    {
+      "id": "source/haiku/2/dispatch/c07",
+      "arm": "source",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c07",
+      "dir": "source/haiku/2/dispatch/c07"
+    },
+    {
+      "id": "contract/opus/1/dispatch/c07",
+      "arm": "contract",
+      "model": "opus",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c07",
+      "dir": "contract/opus/1/dispatch/c07"
+    },
+    {
+      "id": "contract/opus/2/dispatch/c07",
+      "arm": "contract",
+      "model": "opus",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c07",
+      "dir": "contract/opus/2/dispatch/c07"
+    },
+    {
+      "id": "contract/haiku/1/dispatch/c07",
+      "arm": "contract",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c07",
+      "dir": "contract/haiku/1/dispatch/c07"
+    },
+    {
+      "id": "contract/haiku/2/dispatch/c07",
+      "arm": "contract",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c07",
+      "dir": "contract/haiku/2/dispatch/c07"
+    },
+    {
+      "id": "both/opus/1/dispatch/c07",
+      "arm": "both",
+      "model": "opus",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c07",
+      "dir": "both/opus/1/dispatch/c07"
+    },
+    {
+      "id": "both/opus/2/dispatch/c07",
+      "arm": "both",
+      "model": "opus",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c07",
+      "dir": "both/opus/2/dispatch/c07"
+    },
+    {
+      "id": "both/haiku/1/dispatch/c07",
+      "arm": "both",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c07",
+      "dir": "both/haiku/1/dispatch/c07"
+    },
+    {
+      "id": "both/haiku/2/dispatch/c07",
+      "arm": "both",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c07",
+      "dir": "both/haiku/2/dispatch/c07"
+    },
+    {
+      "id": "source/opus/1/dispatch/c08",
+      "arm": "source",
+      "model": "opus",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c08",
+      "dir": "source/opus/1/dispatch/c08"
+    },
+    {
+      "id": "source/opus/2/dispatch/c08",
+      "arm": "source",
+      "model": "opus",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c08",
+      "dir": "source/opus/2/dispatch/c08"
+    },
+    {
+      "id": "source/haiku/1/dispatch/c08",
+      "arm": "source",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c08",
+      "dir": "source/haiku/1/dispatch/c08"
+    },
+    {
+      "id": "source/haiku/2/dispatch/c08",
+      "arm": "source",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c08",
+      "dir": "source/haiku/2/dispatch/c08"
+    },
+    {
+      "id": "contract/opus/1/dispatch/c08",
+      "arm": "contract",
+      "model": "opus",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c08",
+      "dir": "contract/opus/1/dispatch/c08"
+    },
+    {
+      "id": "contract/opus/2/dispatch/c08",
+      "arm": "contract",
+      "model": "opus",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c08",
+      "dir": "contract/opus/2/dispatch/c08"
+    },
+    {
+      "id": "contract/haiku/1/dispatch/c08",
+      "arm": "contract",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c08",
+      "dir": "contract/haiku/1/dispatch/c08"
+    },
+    {
+      "id": "contract/haiku/2/dispatch/c08",
+      "arm": "contract",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c08",
+      "dir": "contract/haiku/2/dispatch/c08"
+    },
+    {
+      "id": "both/opus/1/dispatch/c08",
+      "arm": "both",
+      "model": "opus",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c08",
+      "dir": "both/opus/1/dispatch/c08"
+    },
+    {
+      "id": "both/opus/2/dispatch/c08",
+      "arm": "both",
+      "model": "opus",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c08",
+      "dir": "both/opus/2/dispatch/c08"
+    },
+    {
+      "id": "both/haiku/1/dispatch/c08",
+      "arm": "both",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c08",
+      "dir": "both/haiku/1/dispatch/c08"
+    },
+    {
+      "id": "both/haiku/2/dispatch/c08",
+      "arm": "both",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c08",
+      "dir": "both/haiku/2/dispatch/c08"
+    },
+    {
+      "id": "source/opus/1/dispatch/c09",
+      "arm": "source",
+      "model": "opus",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c09",
+      "dir": "source/opus/1/dispatch/c09"
+    },
+    {
+      "id": "source/opus/2/dispatch/c09",
+      "arm": "source",
+      "model": "opus",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c09",
+      "dir": "source/opus/2/dispatch/c09"
+    },
+    {
+      "id": "source/haiku/1/dispatch/c09",
+      "arm": "source",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c09",
+      "dir": "source/haiku/1/dispatch/c09"
+    },
+    {
+      "id": "source/haiku/2/dispatch/c09",
+      "arm": "source",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c09",
+      "dir": "source/haiku/2/dispatch/c09"
+    },
+    {
+      "id": "contract/opus/1/dispatch/c09",
+      "arm": "contract",
+      "model": "opus",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c09",
+      "dir": "contract/opus/1/dispatch/c09"
+    },
+    {
+      "id": "contract/opus/2/dispatch/c09",
+      "arm": "contract",
+      "model": "opus",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c09",
+      "dir": "contract/opus/2/dispatch/c09"
+    },
+    {
+      "id": "contract/haiku/1/dispatch/c09",
+      "arm": "contract",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c09",
+      "dir": "contract/haiku/1/dispatch/c09"
+    },
+    {
+      "id": "contract/haiku/2/dispatch/c09",
+      "arm": "contract",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c09",
+      "dir": "contract/haiku/2/dispatch/c09"
+    },
+    {
+      "id": "both/opus/1/dispatch/c09",
+      "arm": "both",
+      "model": "opus",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c09",
+      "dir": "both/opus/1/dispatch/c09"
+    },
+    {
+      "id": "both/opus/2/dispatch/c09",
+      "arm": "both",
+      "model": "opus",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c09",
+      "dir": "both/opus/2/dispatch/c09"
+    },
+    {
+      "id": "both/haiku/1/dispatch/c09",
+      "arm": "both",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c09",
+      "dir": "both/haiku/1/dispatch/c09"
+    },
+    {
+      "id": "both/haiku/2/dispatch/c09",
+      "arm": "both",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c09",
+      "dir": "both/haiku/2/dispatch/c09"
+    },
+    {
+      "id": "source/opus/1/dispatch/c10",
+      "arm": "source",
+      "model": "opus",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c10",
+      "dir": "source/opus/1/dispatch/c10"
+    },
+    {
+      "id": "source/opus/2/dispatch/c10",
+      "arm": "source",
+      "model": "opus",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c10",
+      "dir": "source/opus/2/dispatch/c10"
+    },
+    {
+      "id": "source/haiku/1/dispatch/c10",
+      "arm": "source",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c10",
+      "dir": "source/haiku/1/dispatch/c10"
+    },
+    {
+      "id": "source/haiku/2/dispatch/c10",
+      "arm": "source",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c10",
+      "dir": "source/haiku/2/dispatch/c10"
+    },
+    {
+      "id": "contract/opus/1/dispatch/c10",
+      "arm": "contract",
+      "model": "opus",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c10",
+      "dir": "contract/opus/1/dispatch/c10"
+    },
+    {
+      "id": "contract/opus/2/dispatch/c10",
+      "arm": "contract",
+      "model": "opus",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c10",
+      "dir": "contract/opus/2/dispatch/c10"
+    },
+    {
+      "id": "contract/haiku/1/dispatch/c10",
+      "arm": "contract",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c10",
+      "dir": "contract/haiku/1/dispatch/c10"
+    },
+    {
+      "id": "contract/haiku/2/dispatch/c10",
+      "arm": "contract",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c10",
+      "dir": "contract/haiku/2/dispatch/c10"
+    },
+    {
+      "id": "both/opus/1/dispatch/c10",
+      "arm": "both",
+      "model": "opus",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c10",
+      "dir": "both/opus/1/dispatch/c10"
+    },
+    {
+      "id": "both/opus/2/dispatch/c10",
+      "arm": "both",
+      "model": "opus",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c10",
+      "dir": "both/opus/2/dispatch/c10"
+    },
+    {
+      "id": "both/haiku/1/dispatch/c10",
+      "arm": "both",
+      "model": "haiku",
+      "repetition": 1,
+      "package": "dispatch",
+      "change": "c10",
+      "dir": "both/haiku/1/dispatch/c10"
+    },
+    {
+      "id": "both/haiku/2/dispatch/c10",
+      "arm": "both",
+      "model": "haiku",
+      "repetition": 2,
+      "package": "dispatch",
+      "change": "c10",
+      "dir": "both/haiku/2/dispatch/c10"
+    }
+  ],
+  "dry_run": [],
+  "changes": [
+    {
+      "package": "billing",
+      "change": "c01",
+      "diff_bytes": 8047,
+      "report_bytes": 7802
+    },
+    {
+      "package": "billing",
+      "change": "c02",
+      "diff_bytes": 10194,
+      "report_bytes": 8876
+    },
+    {
+      "package": "billing",
+      "change": "c03",
+      "diff_bytes": 9164,
+      "report_bytes": 3203
+    },
+    {
+      "package": "billing",
+      "change": "c04",
+      "diff_bytes": 9305,
+      "report_bytes": 9025
+    },
+    {
+      "package": "billing",
+      "change": "c05",
+      "diff_bytes": 8900,
+      "report_bytes": 8569
+    },
+    {
+      "package": "billing",
+      "change": "c06",
+      "diff_bytes": 7949,
+      "report_bytes": 7743
+    },
+    {
+      "package": "billing",
+      "change": "c07",
+      "diff_bytes": 7246,
+      "report_bytes": 6238
+    },
+    {
+      "package": "billing",
+      "change": "c08",
+      "diff_bytes": 7639,
+      "report_bytes": 8142
+    },
+    {
+      "package": "billing",
+      "change": "c09",
+      "diff_bytes": 7399,
+      "report_bytes": 5995
+    },
+    {
+      "package": "billing",
+      "change": "c10",
+      "diff_bytes": 8708,
+      "report_bytes": 8676
+    },
+    {
+      "package": "dispatch",
+      "change": "c01",
+      "diff_bytes": 9521,
+      "report_bytes": 12632
+    },
+    {
+      "package": "dispatch",
+      "change": "c02",
+      "diff_bytes": 7306,
+      "report_bytes": 7866
+    },
+    {
+      "package": "dispatch",
+      "change": "c03",
+      "diff_bytes": 9999,
+      "report_bytes": 9383
+    },
+    {
+      "package": "dispatch",
+      "change": "c04",
+      "diff_bytes": 6069,
+      "report_bytes": 8633
+    },
+    {
+      "package": "dispatch",
+      "change": "c05",
+      "diff_bytes": 6235,
+      "report_bytes": 5050
+    },
+    {
+      "package": "dispatch",
+      "change": "c06",
+      "diff_bytes": 8105,
+      "report_bytes": 6079
+    },
+    {
+      "package": "dispatch",
+      "change": "c07",
+      "diff_bytes": 5973,
+      "report_bytes": 7570
+    },
+    {
+      "package": "dispatch",
+      "change": "c08",
+      "diff_bytes": 9525,
+      "report_bytes": 3999
+    },
+    {
+      "package": "dispatch",
+      "change": "c09",
+      "diff_bytes": 10260,
+      "report_bytes": 8197
+    },
+    {
+      "package": "dispatch",
+      "change": "c10",
+      "diff_bytes": 5760,
+      "report_bytes": 14020
+    }
+  ],
+  "bone_version": "bone 0.1.0-dev \u00b7 bad to the bone",
+  "commit": "ad13519e22dc9001a2ba56ba0f9f16df35e27aa1",
+  "materials_uncommitted": false
+}
