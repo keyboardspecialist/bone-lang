@@ -1459,6 +1459,15 @@ static void test_recursion_measures(void) {
 /* What the wider rule for recursion without a measure still rejects
    (specification, Recursion). */
 static void test_recursion_parts_rejected(void) {
+    /* Calls itself with its parameter unchanged: a cycle of calls that pass
+       a part that is not strict. */
+    check_rejected(
+        RECURSION_TREES
+        "function walk(t: Tree) -> Int64 effects { pure } {\n"
+        "    if t is leaf { return 0 }\n"
+        "    return walk(t)\n"
+        "}\n",
+        "BONE-CONTRACT-006");
     /* A `var` is never a part, even when bound to one. */
     check_rejected(
         RECURSION_TREES

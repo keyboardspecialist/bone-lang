@@ -1,0 +1,38 @@
+module programs.recursion_same_value
+
+enum Expr {
+    number(value: Int64),
+    sum(left: Expr, right: Expr),
+    scaled(factor: Int64, operand: Expr),
+}
+
+/// Passes its parameter on unchanged.
+function plain(expression: Expr) -> Int64 effects { pure } {
+    return expected(expression, 1)
+}
+
+/// Passes its parameter on unchanged, too.
+function expected(expression: Expr, factor: Int64) -> Int64 effects { pure } {
+    return factor * contextual(expression)
+}
+
+/// The only call that passes a strict part: every cycle goes through it.
+function contextual(expression: Expr) -> Int64 effects { pure } {
+    return match expression {
+        number(value) => value
+        sum(left, right) => plain(left) + plain(right)
+        scaled(factor, operand) => expected(operand, factor)
+    }
+}
+
+/// The value main prints.
+public function launch(a: Int64, b: Int64) -> Int64 effects { pure } {
+    return plain(Expr.sum(Expr.number(a), Expr.scaled(3, Expr.sum(Expr.number(b), Expr.number(1)))))
+}
+
+@entry
+public function main(console: capability Console, a: Int64, b: Int64) -> Int64
+effects { console.write<console> } {
+    console.write(to_text(launch(a, b)) + "\n")
+    return 0
+}

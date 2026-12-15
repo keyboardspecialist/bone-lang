@@ -38,10 +38,11 @@
  *
  * A callable is recursive when it lies on a cycle of that graph. Every
  * callable on a cycle needs a `decreases` measure or the `diverge` effect,
- * unless the cycle recurses only on parts of a parameter: then each call
- * along the cycle passes a strictly smaller value, and values are finite. A
- * wrapper's source is a strict part of the wrapper, so a wrapper's operation
- * that calls an operation on its source recurses on a part of `Self`.
+ * unless the cycle recurses only on parts of a parameter: then no call along
+ * the cycle passes a larger value, the calls that may pass one no smaller
+ * form no cycle of their own, and values are finite. A wrapper's source is a
+ * strict part of the wrapper, so a wrapper's operation that calls an
+ * operation on its source recurses on a part of `Self`.
  */
 
 typedef struct {
@@ -696,6 +697,10 @@ typedef struct {
     size_t edge_count;
     size_t *chosen;
     size_t *position;
+    /* For the test that the calls passing a part that is not strict form no
+       cycle: per member, whether it is still in the graph. */
+    bool *remaining;
+    bool *part_edge;
     size_t budget;
 } Search;
 
@@ -711,10 +716,42 @@ static unsigned char edge_kind(const Search *search, const Edge *edge) {
         search->chosen[to]), 0);
 }
 
+/* Whether the calls that pass a part that is not strict form no cycle:
+   members with no such call to a remaining member are taken away until
+   none is left. */
+static bool no_part_cycle(Search *search) {
+    for (size_t index = 0; index < search->edge_count; ++index) {
+        search->part_edge[index] = edge_kind(search, &search->edges[index]) == PART;
+    }
+    for (size_t member = 0; member < search->member_count; ++member) {
+        search->remaining[member] = true;
+    }
+    for (size_t left = search->member_count; left != 0;) {
+        size_t removed = 0;
+        for (size_t member = 0; member < search->member_count; ++member) {
+            if (!search->remaining[member]) continue;
+            bool calls = false;
+            for (size_t index = 0; !calls && index < search->edge_count; ++index) {
+                const Edge *edge = &search->edges[index];
+                calls = search->position[edge->from] == member
+                    && search->remaining[search->position[edge->to]]
+                    && search->part_edge[index];
+            }
+            if (!calls) {
+                search->remaining[member] = false;
+                ++removed;
+            }
+        }
+        if (removed == 0) return false;
+        left -= removed;
+    }
+    return true;
+}
+
 static bool choose(Search *search, size_t member) {
     if (search->budget == 0) return false;
     --search->budget;
-    if (member == search->member_count) return true;
+    if (member == search->member_count) return no_part_cycle(search);
     const BoneIrCallable *callable = &search->ir->callables[search->members[member]];
     for (size_t input = 0; input < input_count(callable); ++input) {
         if (search->marks[search->input_offset[member] + input] == NULL) continue;
@@ -725,7 +762,7 @@ static bool choose(Search *search, size_t member) {
             size_t from = search->position[edge->from];
             size_t to = search->position[edge->to];
             if ((from == member && to <= member) || (to == member && from < member)) {
-                holds = edge_kind(search, edge) == STRICT;
+                holds = edge_kind(search, edge) != NOT_PART;
             }
         }
         if (holds && choose(search, member + 1)) return true;
@@ -733,7 +770,8 @@ static bool choose(Search *search, size_t member) {
     return false;
 }
 
-/* Whether every call along the cycle passes a strict part of a parameter. */
+/* Whether every call along the cycle passes a part of a parameter, and
+   every cycle of calls passes a strict part. */
 static bool structural(const BoneIr *ir, const size_t *members, size_t member_count,
     const Edge *edges, size_t edge_count, size_t *position, bool *failed) {
     for (size_t index = 0; index < edge_count; ++index) {
@@ -742,10 +780,15 @@ static bool structural(const BoneIr *ir, const size_t *members, size_t member_co
     size_t total = 0;
     size_t *input_offset = calloc(member_count + 1, sizeof(*input_offset));
     size_t *chosen = calloc(member_count + 1, sizeof(*chosen));
+    bool *remaining = calloc(member_count + 1, sizeof(*remaining));
+    bool *part_edge = calloc(edge_count + 1, sizeof(*part_edge));
     unsigned char *next = malloc(ir->local_count + 1);
-    if (input_offset == NULL || chosen == NULL || next == NULL) {
+    if (input_offset == NULL || chosen == NULL || remaining == NULL || part_edge == NULL
+        || next == NULL) {
         free(input_offset);
         free(chosen);
+        free(remaining);
+        free(part_edge);
         free(next);
         *failed = true;
         return false;
@@ -783,7 +826,8 @@ static bool structural(const BoneIr *ir, const size_t *members, size_t member_co
         Search search = {
             .ir = ir, .members = members, .member_count = member_count, .marks = marks,
             .input_offset = input_offset, .edges = edges, .edge_count = edge_count,
-            .chosen = chosen, .position = position, .budget = 100000,
+            .chosen = chosen, .position = position, .remaining = remaining,
+            .part_edge = part_edge, .budget = 100000,
         };
         holds = choose(&search, 0);
     }
@@ -791,6 +835,8 @@ static bool structural(const BoneIr *ir, const size_t *members, size_t member_co
     free(marks);
     free(input_offset);
     free(chosen);
+    free(remaining);
+    free(part_edge);
     return holds;
 }
 
