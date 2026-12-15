@@ -497,10 +497,11 @@ corpus cases `list_large_build_and_update`, `map_large_build_and_update` and
 **Known gaps.**
 
 - Map lookup is linear in the number of entries.
-- A list or map passed as an `inout` argument is copied when the callee
-  first writes it, in each call, in both back ends. A function that appends one element
-  per call to an `inout` list is therefore quadratic; build the list inside
-  one function, or return it.
+- An `inout` argument is copied when the callee first writes it, in each
+  call, in both back ends, when the call can fail (a failed call leaves it as
+  it was), when the argument is part of a variable (`inout order.items`), or
+  when the callee's contract takes `old(...)` of it. A call that cannot fail,
+  given a whole variable, writes in place.
 - Wasm: memory freed during an entry call is reused but never returned to the
   host; a WebAssembly memory does not shrink.
 - A refinement predicate that constructs a value of its own type is rejected

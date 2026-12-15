@@ -76,7 +76,11 @@ expressed on locals:
   written back because the whole entry call is abandoned. The callee works on
   a local copy and stores it to the cell in its epilogue. A function allocates
   the cells for all its call sites once per activation, so a loop around an
-  `inout` call does not grow the heap.
+  `inout` call does not grow the heap. When the call cannot fail and the
+  argument is a whole local, the local gives its reference up once every
+  operand is evaluated, so the cell holds the only one and the callee writes
+  in place; the write-back stores it in the local again. A call that can fail
+  keeps the local's reference, so a failure leaves the local as it was.
 
 Equality is structural and type-directed: the backend emits one comparison
 helper per concrete type on demand. Two lists are equal when they have the

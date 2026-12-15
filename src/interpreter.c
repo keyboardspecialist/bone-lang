@@ -1460,7 +1460,7 @@ static bool value_matches_type(Interpreter *interpreter,
 static Flow evaluate(Interpreter *interpreter, BoneIrExpressionId expression_id);
 
 static Flow invoke(Interpreter *interpreter, BoneIrCallableId callable,
-    const BoneInterpreterValue *receiver, const BoneInterpreterValue *arguments,
+    const BoneInterpreterValue *receiver, BoneInterpreterValue *arguments,
     size_t argument_count, const BoneIrTypeId *type_arguments,
     size_t type_argument_count, const BoneIrDispatchEvidence *evidence,
     size_t evidence_count, BoneInterpreterValue *receiver_writeback,
@@ -2144,7 +2144,7 @@ static bool charge_host_list(Interpreter *interpreter, const BoneInterpreterValu
    of measured callables, through an interface. A host operation is not. */
 static Flow invoke_operation(Interpreter *interpreter,
     const BoneInterpreterValue *receiver, BoneIrCallableId callable,
-    const BoneInterpreterValue *arguments, size_t argument_count,
+    BoneInterpreterValue *arguments, size_t argument_count,
     BoneInterpreterValue *argument_writebacks, BoneSpan span) {
     Flow error = flow_new(FLOW_ERROR);
     const BoneIr *ir = interpreter->request->ir;
@@ -2420,7 +2420,7 @@ static Flow invoke_intrinsic(Interpreter *interpreter, const BoneIrCallable *cal
 }
 
 static Flow invoke(Interpreter *interpreter, BoneIrCallableId callable_id,
-    const BoneInterpreterValue *receiver, const BoneInterpreterValue *arguments,
+    const BoneInterpreterValue *receiver, BoneInterpreterValue *arguments,
     size_t argument_count, const BoneIrTypeId *type_arguments,
     size_t type_argument_count, const BoneIrDispatchEvidence *evidence,
     size_t evidence_count, BoneInterpreterValue *receiver_writeback,
@@ -2512,6 +2512,22 @@ static Flow invoke(Interpreter *interpreter, BoneIrCallableId callable_id,
         if (bound && bone_ir_callable_measure(ir, callable_id) != NULL) {
             interpreter->measure_cycle = callable->cycle;
             interpreter->measure = measure;
+        }
+    }
+    /* While the body runs it alone holds each `inout` parameter: the
+       argument and the contract frame's copy, which requires, the guards,
+       the snapshots and the measure have read, are let go, and
+       refresh_contract_writebacks binds the final value for ensures. When
+       the caller handed its local over (hand_over_inout_locals), the body
+       holds the only reference and changes the value in place. */
+    for (size_t index = 0; bound && !guarded && index < argument_count; ++index) {
+        BoneIrLocalId local = ir->roots[callable->parameters.offset + index];
+        if (ir->locals[local].access != BONE_ACCESS_EXCLUSIVE) continue;
+        bone_interpreter_value_free(&arguments[index]);
+        (void)bone_interpreter_value_unit(&arguments[index]);
+        if (contract_ready && contract.bound[local]) {
+            bone_interpreter_value_free(&contract.locals[local]);
+            (void)bone_interpreter_value_unit(&contract.locals[local]);
         }
     }
     Flow result = error;
@@ -2728,6 +2744,39 @@ static bool compound_integer(Interpreter *interpreter, BoneTokenKind operator_ki
     return valid;
 }
 
+/* Whether a call can fail: its effect row has a `fails<E>`, or is open. */
+static bool call_may_fail(const BoneIr *ir, const BoneIrExpression *expression) {
+    if (expression->as.call.effect_parameter != BONE_IR_NONE) return true;
+    for (size_t index = 0; index < expression->as.call.effects.count; ++index) {
+        if (ir->effects[expression->as.call.effects.offset + index].error_type
+            != BONE_IR_NONE) return true;
+    }
+    return false;
+}
+
+/*
+ * A call that cannot fail writes every `inout` argument back, so a whole
+ * local passed `inout` gives its value to the call instead of sharing it:
+ * the callee holds the only reference and changes it in place, and the
+ * write-back stores it in the local again. A call that can fail must leave
+ * its `inout` arguments as they were, so they stay shared. Done once every
+ * argument has been evaluated, when nothing but the call can read the local.
+ */
+static void hand_over_inout_locals(Interpreter *interpreter, const BoneIrExpression *expression) {
+    const BoneIr *ir = interpreter->request->ir;
+    for (size_t index = 0; index < expression->as.call.operands.count; ++index) {
+        const BoneIrOperand *operand = &ir->operands[expression->as.call.operands.offset + index];
+        if (operand->access != BONE_ACCESS_EXCLUSIVE
+            || ir->expressions[operand->value].kind != BONE_IR_EXPR_PLACE) continue;
+        const BoneIrPlace *place = runtime_expression_place(ir, operand->value);
+        if (place->root_kind != BONE_IR_PLACE_ROOT_LOCAL || place->projections.count != 0) continue;
+        BoneInterpreterValue *held = lookup_local(interpreter, place->local, NULL);
+        if (held->kind == BONE_INTERPRETER_VALUE_CAPABILITY) continue;
+        bone_interpreter_value_free(held);
+        (void)bone_interpreter_value_unit(held);
+    }
+}
+
 static Flow evaluate_call(Interpreter *interpreter,
     const BoneIrExpression *expression) {
     const BoneIr *ir = interpreter->request->ir;
@@ -2776,6 +2825,7 @@ static Flow evaluate_call(Interpreter *interpreter,
         }
         arguments[index] = argument.value;
     }
+    if (!call_may_fail(ir, expression)) hand_over_inout_locals(interpreter, expression);
     Flow output = flow_new(FLOW_ERROR);
     switch (expression->as.call.kind) {
         case BONE_IR_CALL_ENUM_CONSTRUCTOR:

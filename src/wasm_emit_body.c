@@ -1323,6 +1323,23 @@ static void lower_arguments(BoneWasmFunction *function, CallArguments *arguments
             arguments->values[leading + index] = take(function, held[index]);
         }
     }
+    /* A call that cannot fail writes every `inout` argument back, so a whole
+       local passed `inout` gives its reference up once every operand is
+       evaluated: the cell holds the only one, the callee changes the value
+       in place, and the write-back stores it in the local again. A call that
+       can fail leaves its `inout` arguments as they were, so they keep it. */
+    for (size_t index = 0; !function->call_may_fail && index < arguments->operands.count;
+        ++index) {
+        if (arguments->cells[index] == SIZE_MAX
+            || !function->cell_counted[arguments->cells[index]]) continue;
+        const BoneIrExpression *actual = &ir->expressions[
+            ir->operands[arguments->operands.offset + index].value];
+        const BoneIrPlace *place = &ir->places[actual->as.place];
+        if (place->root_kind != BONE_IR_PLACE_ROOT_LOCAL || place->projections.count != 0) {
+            continue;
+        }
+        push(function, &arguments->setup, clear(function, local_slot(function, place->local)));
+    }
     free(held);
 }
 

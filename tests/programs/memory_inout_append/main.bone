@@ -1,0 +1,47 @@
+module programs.memory_inout_append
+
+// Appends to a text and a list through `inout` parameters, `count` times
+// each, through two levels of calls. A call that cannot fail hands the
+// caller's variable over, so each append is in place and the run takes time
+// linear in count. Copies taken before a call keep what they held.
+
+function add_text(out: inout Text, piece: Text) -> () effects { pure }
+requires { byte_length(piece) > 0 }
+ensures { ends_with(out, piece) }
+{
+    out += piece
+}
+
+function add_twice(out: inout Text, items: inout List<Int64>, index: Int64) -> ()
+effects { pure } {
+    add_text(inout out, "ab")
+    add_text(inout out, "c")
+    items += [index]
+}
+
+function add_checked(out: inout Text, piece: Text) -> () effects { fails<Text> } {
+    out += piece
+    if piece == "!" { fail "refused" }
+}
+
+@entry
+public function main(console: capability Console, count: Int64) -> Int64
+effects { console.write<console> } {
+    var out = ""
+    var items: List<Int64> = []
+    var kept = ""
+    var kept_items: List<Int64> = []
+    for index in 0 .. count {
+        if index == 2 {
+            kept = out
+            kept_items = items
+        }
+        add_twice(inout out, inout items, index)
+    }
+    try add_checked(inout out, "!") recover { _: Text => () }
+    try add_checked(inout out, ".") recover { _: Text => () }
+    console.write(to_text(byte_length(out)) + " " + to_text(length(items)) + " "
+        + slice(out, byte_length(out) - 4, byte_length(out)) + " " + kept + " "
+        + to_text(length(kept_items)) + "\n")
+    return 0
+}
