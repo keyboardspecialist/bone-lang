@@ -1,0 +1,1242 @@
+module typecheck
+
+use lexer.Kind
+use resolved.{DeclarationKind, LocalKind, Target}
+use syntax.{
+    Arm,
+    Block,
+    Clause,
+    Expr,
+    FailsLine,
+    Field,
+    LoopClauses,
+    Mode,
+    Pattern,
+    Span,
+    Statement,
+    Type,
+    expr_span,
+    pattern_span,
+    type_span,
+}
+use types.{Atom, Ty, any_vacant, kind_code, kind_name, loosely_equal, mentions, nominal_declaration, replace_self, substitute, vacant}
+
+// Blocks and statements, `match`, `try … recover`, patterns, contracts,
+// and the settling of failure once every body is checked.
+
+/// What a statement that is reached makes the block's type.
+function reached(ty: Ty) -> (Ty, Bool) effects { pure } {
+    return (ty, true)
+}
+
+/// The frame of the innermost loop: whether its body breaks, continues.
+function set_loop(c: inout Checker, breaks: Bool) -> () effects { pure } {
+    if length(c.loops) == 0 || c.loop_overflow != 0 { return }
+    let (saw_break, saw_continue) = c.loops[length(c.loops) - 1]
+    c.loops[length(c.loops) - 1] = if breaks { (true, saw_continue) } else { (saw_break, true) }
+}
+
+function block_type(c: inout Checker, d: Int64, block: Block, dropped: Bool) -> Ty effects { pure }
+decreases { deepest() - d }
+{
+    var result = Ty.unit
+    var terminated = false
+    let count = length(block.statements)
+    var index = 0
+    for statement in block.statements {
+        index += 1
+        let last = index == count
+        let unreachable_transfer = terminated && length(c.loops) != 0
+        let saved_loop = if unreachable_transfer { c.loops[length(c.loops) - 1] } else { (false, false) }
+        let (ty, sets) = statement_effect(inout c, d + 1, statement, last, dropped, terminated)
+        if !terminated && sets {
+            result = ty
+            terminated = ty == Ty.never
+        }
+        if unreachable_transfer && length(c.loops) != 0 { c.loops[length(c.loops) - 1] = saved_loop }
+    }
+    if dropped && !(result is never | error) { result = Ty.unit }
+    return result
+}
+
+/// Checks a statement: what it makes the block's type when it is reached,
+/// and whether it sets it.
+function statement_effect(c: inout Checker, d: Int64, statement: Statement, last: Bool, dropped: Bool,
+    terminated: Bool) -> (Ty, Bool)
+effects { pure }
+decreases { deepest() - d }
+{
+    return match statement {
+        while_loop(span, condition, clauses, body) => {
+            loop_effect(inout c, d + 1, span, Option.some(condition), clauses, body)
+        }
+        loop_forever(span, clauses, body) => loop_effect(inout c, d + 1, span, Option.none, clauses, body)
+        for_loop(span, header) => {
+            let ty = iteration_type(inout c, d + 1, span, Option.none, header)
+            c.expressions[(c.source, span.start, span.end)] = (c.pass, ty)
+            reached(if ty == Ty.never { ty } else { Ty.unit })
+        }
+        break_statement(_) => {
+            if !terminated { set_loop(inout c, true) }
+            reached(Ty.never)
+        }
+        continue_statement(_) => {
+            if !terminated { set_loop(inout c, false) }
+            reached(Ty.never)
+        }
+        panic_statement(_, message) => {
+            let message_type = plain_type(inout c, d + 1, message)
+            if !(message_type is text | error) {
+                report(inout c, c_start(message), "BONE-TYPE-002", "panic message must have type Text")
+            }
+            reached(Ty.never)
+        }
+        fail_statement(_, failure) => {
+            fail_statement(inout c, d + 1, failure)
+            reached(Ty.never)
+        }
+        unreachable_statement(_) => (Ty.never, true)
+        require_statement(_, condition, else_block) => {
+            let condition_type = plain_type(inout c, d + 1, condition)
+            let fallback = plain_type(inout c, d + 1, Expr.block(else_block))
+            if !(condition_type is boolean | error) {
+                report(inout c, c_start(condition), "BONE-TYPE-003", "require condition must have type Bool")
+            }
+            if !(fallback is never | error) {
+                report(inout c, else_block.span.start, "BONE-TYPE-002", "require fallback must have type Never")
+            }
+            reached(Ty.unit)
+        }
+        let_binding(span, pattern, annotation, value, else_block) => {
+            let simple = match pattern {
+                binding(name) => Option.some(name)
+                _ => Option.none
+            }
+            binding_effect(inout c, d + 1, span, simple, Option.some(pattern), false, annotation, value, else_block)
+        }
+        var_binding(span, name, annotation, value, else_block) => {
+            binding_effect(inout c, d + 1, span, Option.some(name), Option.none, true, annotation, value, else_block)
+        }
+        assignment(span, operator, target, value) => assignment_effect(inout c, d + 1, span, operator, target, value)
+        return_statement(span, value) => {
+            let value_type = expected_type(inout c, d + 1, value, c.expected_return)
+            if !assignable(inout c, c.expected_return, value_type, Option.some(c_start(value))) {
+                report(inout c, span.start, "BONE-TYPE-004", "return type mismatch: expected "
+                    + kind_name(c.expected_return) + ", found " + kind_name(value_type))
+            }
+            reached(Ty.never)
+        }
+        expression(value) => {
+            let value_type = if !last || dropped {
+                statement_type(inout c, d + 1, value)
+            } else if !terminated && c.expected != Ty.unknown {
+                expected_type(inout c, d + 1, value, c.expected)
+            } else {
+                plain_type(inout c, d + 1, value)
+            }
+            return (value_type, true)
+        }
+    }
+}
+
+/// `while` and `loop`.
+function loop_effect(c: inout Checker, d: Int64, span: Span, condition: Option<Expr>, clauses: LoopClauses,
+    body: Block) -> (Ty, Bool)
+effects { pure }
+decreases { deepest() - d }
+{
+    let pushed = c.loop_overflow == 0 && length(c.loops) < 256
+    if pushed {
+        c.loops += [(false, false)]
+    } else {
+        c.loop_overflow += 1
+        report(inout c, span.start, "BONE-TYPE-007", "nested loops exceed the limit of 256")
+    }
+    var condition_type = Ty.boolean
+    if condition is some(written) {
+        condition_type = plain_type(inout c, d + 1, written)
+        if !loosely_equal(condition_type, Ty.boolean) {
+            report(inout c, c_start(written), "BONE-TYPE-003", "while condition must have type Bool")
+        }
+    }
+    let condition_transfers = if pushed { c.loops[length(c.loops) - 1] } else { (false, false) }
+    if clauses.invariants is some(invariants) {
+        for condition_line in invariants {
+            let enclosing = c.pure_context
+            c.pure_context = "a loop invariant"
+            let predicate = plain_type(inout c, d + 1, condition_line)
+            c.pure_context = enclosing
+            if !(predicate is boolean | error) {
+                report(inout c, c_start(condition_line), "BONE-CONTRACT-001", "loop invariant must have type Bool")
+            }
+        }
+    }
+    if clauses.measure is some(measure) {
+        let enclosing = c.pure_context
+        c.pure_context = "a loop measure"
+        let measure_type = plain_type(inout c, d + 1, measure)
+        c.pure_context = enclosing
+        if !(measure_type is int64 | error) {
+            report(inout c, c_start(measure), "BONE-CONTRACT-001", "loop decreases expression must have type Int64")
+        }
+    }
+    if pushed { c.loops[length(c.loops) - 1] = (false, false) }
+    let _ = statement_type(inout c, d + 1, Expr.block(body))
+    let body_transfers = if pushed { c.loops[length(c.loops) - 1] } else { (false, false) }
+    if pushed {
+        c.loops = slice(c.loops, 0, length(c.loops) - 1)
+    } else {
+        c.loop_overflow -= 1
+    }
+    let (condition_breaks, _) = condition_transfers
+    let (body_breaks, _) = body_transfers
+    let falls_through = (condition is some(_) && condition_type != Ty.never) || condition_breaks
+        || (condition_type != Ty.never && body_breaks)
+    return (if falls_through { Ty.unit } else { Ty.never }, true)
+}
+
+/// `let` and `var`.
+function binding_effect(c: inout Checker, d: Int64, span: Span, simple: Option<Span>, pattern: Option<Pattern>,
+    variable: Bool, annotation: Option<Type>, initializer: Expr, else_block: Option<Block>) -> (Ty, Bool)
+effects { pure }
+decreases { deepest() - d }
+{
+    let declared = match annotation {
+        some(written) => written_type(inout c, written)
+        none => Ty.unknown
+    }
+    var value = expected_type(inout c, d + 1, initializer, declared)
+    if declared != Ty.unknown && value != Ty.never {
+        if declared != Ty.error && !assignable(inout c, declared, value, Option.some(c_start(initializer))) {
+            report(inout c, span.start, "BONE-TYPE-002", "initializer does not have the binding's declared type")
+        }
+        value = declared
+    }
+    let local = match simple {
+        some(name) => get(c.local_at, (c.source, name.start))
+        none => Option.none
+    }
+    let covers_all = match simple {
+        some(_) => true
+        none => match pattern {
+            some(written) => pattern_coverage(inout c, written, value)
+            none => true
+        }
+    }
+    if else_block is some(block) {
+        let leaves = plain_type(inout c, d + 1, Expr.block(block))
+        if !covers_all && !(leaves is never | error) {
+            report(inout c, block.span.start, "BONE-TYPE-002",
+                "the else block of a 'let' must leave: end it with 'return', 'fail', 'panic', 'break' or 'continue'")
+        }
+    }
+    if value is function_value(routine) {
+        if kind_of(c, routine) == DeclarationKind.function_
+            && (parameter_count(c, routine) != 0 || has_effect_parameter(c, routine)) {
+                report(inout c, c_start(initializer), "BONE-TYPE-020",
+                    "a generic function is not a value: call it, or wrap the call in a function with concrete types")
+                value = Ty.error
+            }
+    }
+    if local is some(id) {
+        if variable || get(c.call_uses, id) == Option.some(1) { value = closed_signature(inout c, value) }
+        c.locals[id] = value
+    }
+    return (if value == Ty.never { value } else { Ty.unit }, true)
+}
+
+/// The local an assignment's target is a place of, and whether it is
+/// reached through a field or an index.
+function assignment_root(c: Checker, target: Expr) -> Option<(Int64, Bool)> effects { pure } {
+    var current = bare(target)
+    var projected = false
+    for _ in 0 .. 1024 {
+        match current {
+            field(_, base, _) => {
+                if get(c.value_reads, key_of(c, current)) != Option.some(true) { return Option.none }
+                current = bare(base)
+            }
+            index(_, base, _) => {
+                if is_bytes(c, type_at(c, key_of(c, base))) { return Option.none }
+                current = bare(base)
+            }
+            name(span) => {
+                let some(local(id)) = get(c.refs, (c.source, span.start)) else { return Option.none }
+                return Option.some((id, projected))
+            }
+            _ => { return Option.none }
+        }
+        projected = true
+    }
+    return Option.none
+}
+
+function assignment_effect(c: inout Checker, d: Int64, span: Span, operator: Kind, target: Expr, value_expression: Expr)
+    -> (Ty, Bool)
+effects { pure }
+decreases { deepest() - d }
+{
+    let target_type = plain_type(inout c, d + 1, target)
+    let root = assignment_root(c, target)
+    var valid_target = false
+    var capture = false
+    if root is some((id, _)) {
+        let local = c.resolution.locals[id]
+        let mutable_binding = local.kind == LocalKind.binding && local.mutable && local.mode == Mode.owned
+        let exclusive_parameter = local.kind == LocalKind.parameter && local.mode == Mode.exclusive
+        valid_target = local.owner == c.current && (mutable_binding || exclusive_parameter)
+        capture = local.kind == LocalKind.capture
+    }
+    if !valid_target && capture {
+        report(inout c, span.start, "BONE-TYPE-025", "a lambda cannot assign to a name it captures: it holds a copy")
+    } else if !valid_target {
+        report(inout c, span.start, "BONE-TYPE-025", "assignment target must be a mutable local or inout parameter place")
+    }
+    let compound = operator != Kind.equal
+    let joined = operator == Kind.plus_equal && joinable(c, target_type)
+    let expected = if compound && !joined { Ty.int64 } else { target_type }
+    let value = expected_type(inout c, d + 1, value_expression, expected)
+    let fits = valid_target && (!compound || joined || target_type == Ty.int64)
+        && (!compound || joined || value is int64 | never | error)
+        && assignable(inout c, expected, value, Option.some(c_start(value_expression)))
+    if valid_target && !fits {
+        report(inout c, span.start, "BONE-TYPE-002", "assignment value is not assignable to the mutable local's fixed type")
+    }
+    return (if value == Ty.never { value } else { Ty.unit }, true)
+}
+
+// `match`.
+
+function match_type(c: inout Checker, d: Int64, expression: Expr, value: Expr, arms: List<Arm>, dropped: Bool) -> Ty
+effects { pure }
+decreases { deepest() - d }
+{
+    let scrutinee = plain_type(inout c, d + 1, value)
+    let context = c.expected
+    var have_result = false
+    var result = Ty.unknown
+    var deferred: List<Arm> = []
+    for arm in arms {
+        let _ = pattern_type(inout c, arm.pattern, scrutinee, 0)
+        if arm.guard is some(guard) { guard_type(inout c, d + 1, guard, "match guard must have exact type Bool") }
+        if dropped {
+            result = dropped_branch(result, statement_type(inout c, d + 1, arm.value), !have_result)
+            have_result = true
+            continue
+        }
+        var arm_expected = context
+        if arm_expected == Ty.unknown && have_result && !(result is never | error) { arm_expected = result }
+        if arm_expected == Ty.unknown && needs_context(c, arm.value, 0) {
+            deferred += [arm]
+            continue
+        }
+        let arm_type = expected_type(inout c, d + 1, arm.value, arm_expected)
+        if !have_result || result == Ty.never {
+            result = arm_type
+            have_result = true
+        } else if arm_type != Ty.never && !loosely_equal(result, arm_type) {
+            report(inout c, pattern_span(arm.pattern).start, "BONE-TYPE-008", "match arms must produce the same type")
+            result = Ty.error
+        }
+    }
+    for arm in deferred {
+        let arm_expected = if have_result && !(result is never | error) { result } else { Ty.unknown }
+        let arm_type = expected_type(inout c, d + 1, arm.value, arm_expected)
+        if !have_result || result == Ty.never {
+            result = arm_type
+            have_result = true
+        } else if arm_type != Ty.never && !loosely_equal(result, arm_type) {
+            report(inout c, pattern_span(arm.pattern).start, "BONE-TYPE-008", "match arms must produce the same type")
+            result = Ty.error
+        }
+    }
+    if have_result { return result }
+    return if inhabited(c, scrutinee) { Ty.error } else { Ty.never }
+}
+
+/// A guard: a pure condition of type Bool.
+function guard_type(c: inout Checker, d: Int64, guard: Expr, message: Text) -> () effects { pure }
+decreases { deepest() - d }
+{
+    let enclosing = c.pure_context
+    c.pure_context = "a guard"
+    let ty = expected_type(inout c, d + 1, guard, Ty.boolean)
+    c.pure_context = enclosing
+    if !(ty is boolean | error) { report(inout c, c_start(guard), "BONE-TYPE-003", message) }
+}
+
+/// Whether a type may have a value (`bone_type_maybe_finitely_inhabited`).
+function inhabited(c: Checker, ty: Ty) -> Bool effects { pure } {
+    var steps = 0
+    let result = inhabitation(c, ty, [], 0, inout steps)
+    return result != 1 && result != 2
+}
+
+/// 0 inhabited, 1 empty, 2 a cycle, 3 indeterminate.
+function inhabitation(c: Checker, ty: Ty, stack: List<Ty>, depth: Int64, steps: inout Int64) -> Int64 effects { pure }
+decreases { 2 * (64 - depth) }
+{
+    if depth >= 64 || steps >= 1024 { return 3 }
+    steps += 1
+    if ty == Ty.never { return 1 }
+    if ty is unknown | error | parameter(_, _) | self_type(_) { return 3 }
+    if any seen in stack { seen == ty } { return 2 }
+    let deeper = stack + [ty]
+    if ty is tuple(elements) {
+        var result = 0
+        for element in elements {
+            let child = inhabitation(c, element, deeper, depth + 1, inout steps)
+            if child == 1 { return child }
+            if child == 3 { result = 3 } else if child == 2 && result == 0 { result = 2 }
+        }
+        return result
+    }
+    let definition = nominal_declaration(ty)
+    if definition < 0 { return 0 }
+    if kind_of(c, definition) == DeclarationKind.record_ {
+        return fields_inhabitation(c, ty, definition, record_fields(c, definition), deeper, depth + 1, inout steps)
+    }
+    if kind_of(c, definition) != DeclarationKind.enum_ { return 0 }
+    var result = 1
+    for variant in variants_of(c, definition) {
+        let constructor = fields_inhabitation(c, ty, definition, payload_of(variant), deeper, depth + 1, inout steps)
+        if constructor == 0 { return 0 }
+        if constructor == 3 { result = 3 } else if constructor == 2 && result == 1 { result = 2 }
+    }
+    return result
+}
+
+function fields_inhabitation(c: Checker, owner: Ty, definition: Int64, fields: List<Field>, stack: List<Ty>,
+    depth: Int64, steps: inout Int64) -> Int64
+effects { pure }
+decreases { 2 * (64 - depth) + 1 }
+{
+    var result = 0
+    for field in fields {
+        let field_type = match get(c.written, written_key(c, definition, field.written)) {
+            some(ty) => member_template(owner, ty)
+            none => Ty.unknown
+        }
+        let child = inhabitation(c, field_type, stack, depth, inout steps)
+        if child == 1 { return child }
+        if child == 3 { result = 3 } else if child == 2 && result == 0 { result = 2 }
+    }
+    return result
+}
+
+// Patterns.
+
+/// The local a binding at span declares, or the one of the first
+/// alternative it stands for.
+function pattern_local(c: Checker, span: Span) -> Int64 effects { pure } {
+    if get(c.local_at, (c.source, span.start)) is some(id) { return id }
+    if get(c.refs, (c.source, span.start)) is some(local(id)) { return id }
+    return -1
+}
+
+/// Checks a pattern against a value of expected (`bone_type_pattern`).
+function pattern_type(c: inout Checker, pattern: Pattern, expected: Ty, depth: Int64) -> Bool effects { pure } {
+    if depth >= 64 {
+        report(inout c, pattern_span(pattern).start, "BONE-MATCH-002", "pattern structure exceeds the semantic limit of 64")
+        return false
+    }
+    let bytes = source_bytes(c)
+    return match pattern {
+        wildcard(_) | error(_) => true
+        alternatives(_, alternatives) => {
+            var valid = true
+            var first = true
+            for alternative in alternatives {
+                if !first { c.later_alternative += 1 }
+                valid = pattern_type(inout c, alternative, expected, depth + 1) && valid
+                if !first { c.later_alternative -= 1 }
+                first = false
+            }
+            valid
+        }
+        binding(span) => binding_pattern(inout c, span, span, false, expected)
+        typed(span, name, _) => match name {
+            some(name_span) => binding_pattern(inout c, span, name_span, true, expected)
+            none => true
+        }
+        boolean(span, _) => {
+            if expected != Ty.boolean {
+                report(inout c, span.start, "BONE-MATCH-001", "boolean pattern requires an exact Bool value")
+                false
+            } else {
+                true
+            }
+        }
+        range(span, low, high) => {
+            if expected == Ty.error {
+                false
+            } else if expected != Ty.int64 {
+                report(inout c, span.start, "BONE-MATCH-001", "a range pattern requires an exact Int64 value")
+                false
+            } else {
+                let low_valid = literal_pattern(inout c, low, true, expected)
+                let valid = literal_pattern(inout c, high, true, expected) && low_valid
+                let inclusive = contains(slice(c.build.sources[c.source].text, low.end, high.start), "..=")
+                let bounds = (pattern_value(bytes, low), pattern_value(bytes, high))
+                match bounds {
+                    (some(from), some(to)) => {
+                        let empty = if inclusive { from > to } else { from >= to }
+                        if valid && empty {
+                            report(inout c, span.start, "BONE-MATCH-001", if inclusive {
+                                "this range matches nothing: its first bound must not be greater than its second"
+                            } else {
+                                    "this range matches nothing: its first bound must be less than its second"
+                                })
+                            false
+                        } else {
+                            valid
+                        }
+                    }
+                    _ => valid
+                }
+            }
+        }
+        integer(span) => literal_pattern(inout c, span, true, expected)
+        text(span) => literal_pattern(inout c, span, false, expected)
+        variant(span, name, payload) => {
+            let definition = nominal_declaration(expected)
+            if definition < 0 || kind_of(c, definition) != DeclarationKind.enum_ {
+                report(inout c, span.start, "BONE-MATCH-001", "variant pattern requires an exact enum value")
+                false
+            } else {
+                let found = variant_named(c, definition, text_of(c, name))
+                if found < 0 {
+                    report(inout c, name.start, "BONE-MATCH-001",
+                        "enum " + name_of(c, definition) + " has no variant '" + text_of(c, name) + "'")
+                    false
+                } else {
+                    let fields = payload_of(variants_of(c, definition)[found])
+                    var valid = true
+                    var count = 0
+                    if payload is some(children) {
+                        for child in children {
+                            if count < length(fields) {
+                                let child_type = member_template(expected,
+                                    written_in(inout c, c.entries[definition].declared.source, fields[count].written))
+                                valid = pattern_type(inout c, child, child_type, depth + 1) && valid
+                            }
+                            count += 1
+                        }
+                    }
+                    if count != length(fields) {
+                        report(inout c, span.start, "BONE-MATCH-001", "variant pattern has the wrong payload arity")
+                        valid = false
+                    }
+                    valid
+                }
+            }
+        }
+        tuple(span, elements) => {
+            let tuple(element_types) = expected else {
+                report(inout c, span.start, "BONE-MATCH-001", "tuple pattern requires an exact structural tuple value")
+                return false
+            }
+            if length(elements) != length(element_types) || length(elements) < 2 || length(elements) > 16 {
+                report(inout c, span.start, "BONE-MATCH-001", "tuple pattern has the wrong arity")
+                return false
+            }
+            var valid = true
+            var index = 0
+            for element in elements {
+                valid = pattern_type(inout c, element, element_types[index], depth + 1) && valid
+                index += 1
+            }
+            valid
+        }
+        record_pattern(span, name, fields) => {
+            let definition = nominal_declaration(expected)
+            if definition < 0 || kind_of(c, definition) != DeclarationKind.record_ || name_of(c, definition) != text_of(c, name) {
+                report(inout c, span.start, "BONE-MATCH-001", "record pattern head must name the exact record type")
+                return false
+            }
+            if is_intrinsic(c, definition) {
+                report(inout c, span.start, "BONE-TYPE-038", "a list or a map has no fields for a pattern to match")
+                return false
+            }
+            let declared_fields = record_fields(c, definition)
+            var valid = true
+            var seen: List<Int64> = []
+            for field in fields {
+                let wanted = text_of(c, field.name)
+                var found = -1
+                for index in 0 .. length(declared_fields) {
+                    if declared_text(c, definition, declared_fields[index].name) == wanted {
+                        found = index
+                        break
+                    }
+                }
+                if found < 0 {
+                    report(inout c, field.name.start, "BONE-MATCH-001", "record pattern contains an unknown field")
+                    valid = false
+                    seen += [-1]
+                    continue
+                }
+                if any earlier in seen { earlier == found } {
+                    report(inout c, field.name.start, "BONE-MATCH-001", "record pattern supplies a field more than once")
+                    valid = false
+                    seen += [-1]
+                    continue
+                }
+                seen += [found]
+                let child_type = member_template(expected,
+                    written_in(inout c, c.entries[definition].declared.source, declared_fields[found].written))
+                valid = match field.pattern {
+                    some(inner) => pattern_type(inout c, inner, child_type, depth + 1)
+                    none => binding_pattern(inout c, field.name, field.name, false, child_type)
+                } && valid
+            }
+            valid
+        }
+    }
+}
+
+/// A name a pattern binds, written `name` or `name: Type` (typed).
+function binding_pattern(c: inout Checker, span: Span, name: Span, typed: Bool, expected: Ty) -> Bool effects { pure } {
+    let local = pattern_local(c, name)
+    let first = if local < 0 { Ty.error } else { c.locals[local] }
+    if c.later_alternative != 0 && !(first is error | unknown) && expected != Ty.error && first != expected {
+        report(inout c, span.start, "BONE-MATCH-003", "every alternative binds a name with one type, but '"
+            + text_of(c, name) + "' has type " + spell(c, expected, 0) + " here and " + spell(c, first, 0)
+            + " in the first alternative")
+    }
+    if local >= 0 && c.later_alternative == 0 { c.locals[local] = expected }
+    let definition = nominal_declaration(expected)
+    if !typed && definition >= 0 && kind_of(c, definition) == DeclarationKind.enum_
+        && variant_named(c, definition, text_of(c, name)) >= 0 {
+            let spelled = text_of(c, name)
+            report(inout c, span.start, "BONE-MATCH-001", "'" + spelled + "' binds a value of " + spell(c, expected, 0)
+                + ", which has a variant '" + spelled + "'; write '" + spelled + "()' to match the variant, or rename the binding")
+            return false
+        }
+    if !binding_safe(c, expected) {
+        report(inout c, span.start, "BONE-TYPE-028", "a pattern binding requires a concrete authority-free value type")
+        return false
+    }
+    return true
+}
+
+/// An Int64 or Text literal pattern.
+function literal_pattern(c: inout Checker, span: Span, integer: Bool, expected: Ty) -> Bool effects { pure } {
+    let literal = if integer { Ty.int64 } else { Ty.text }
+    if expected == Ty.error { return false }
+    let bytes = source_bytes(c)
+    if expected != literal {
+        let definition = nominal_declaration(expected)
+        let over = definition >= 0 && kind_of(c, definition) == DeclarationKind.type_
+            && c.representations[definition] == literal
+        let character = integer && bytes[span.start] == '\''
+        report(inout c, span.start, "BONE-MATCH-001", if integer {
+            if over {
+                "an integer pattern requires an exact Int64 value; match on '.value'"
+            } else if character && expected == Ty.text {
+                "a character literal is an Int64 code point; a text pattern is written in double quotes"
+            } else {
+                "an integer pattern requires an exact Int64 value"
+            }
+        } else if over {
+                "a text pattern requires an exact Text value; match on '.value'"
+            } else {
+                "a text pattern requires an exact Text value"
+            })
+        return false
+    }
+    if integer && pattern_value(bytes, span) is none {
+        report(inout c, span.start, "BONE-TYPE-029", "integer literal is out of range for Int64")
+        return false
+    }
+    return true
+}
+
+/// Gives a pattern that could not be typed, and the names it binds, the
+/// error type.
+function poison(c: inout Checker, pattern: Pattern, depth: Int64) -> () effects { pure } {
+    if depth >= 64 { return }
+    match pattern {
+        binding(span) => {
+            let local = pattern_local(c, span)
+            if local >= 0 { c.locals[local] = Ty.error }
+        }
+        typed(_, name, _) => {
+            if name is some(span) {
+                let local = pattern_local(c, span)
+                if local >= 0 { c.locals[local] = Ty.error }
+            }
+        }
+        variant(_, _, payload) => {
+            if payload is some(elements) {
+                for element in elements { poison(inout c, element, depth + 1) }
+            }
+        }
+        tuple(_, elements) | alternatives(_, elements) => {
+            for element in elements { poison(inout c, element, depth + 1) }
+        }
+        record_pattern(_, _, fields) => {
+            for field in fields {
+                match field.pattern {
+                    some(inner) => poison(inout c, inner, depth + 1)
+                    none => {
+                        let local = pattern_local(c, field.name)
+                        if local >= 0 { c.locals[local] = Ty.error }
+                    }
+                }
+            }
+        }
+        _ => ()
+    }
+}
+
+/// Types a pattern that names the parts of a value and tells whether it
+/// surely matches every value of the type. Stage 1 decides only what the
+/// structure of the pattern shows; the exhaustiveness analysis of stage 2
+/// decides the rest (`bone_type_pattern_coverage`).
+function pattern_coverage(c: inout Checker, pattern: Pattern, ty: Ty) -> Bool effects { pure } {
+    if ty is error | unknown | never {
+        poison(inout c, pattern, 0)
+        return ty == Ty.never
+    }
+    if !pattern_type(inout c, pattern, ty, 0) {
+        poison(inout c, pattern, 0)
+        return false
+    }
+    if !inhabited(c, ty) { return true }
+    return irrefutable(c, pattern, ty, 0)
+}
+
+/// Whether a pattern matches every value of the type by its structure
+/// alone.
+function irrefutable(c: Checker, pattern: Pattern, ty: Ty, depth: Int64) -> Bool effects { pure } {
+    if depth >= 64 { return false }
+    return match pattern {
+        wildcard(_) | binding(_) | typed(_, _, _) => true
+        tuple(_, elements) => match ty {
+            tuple(element_types) => {
+                if length(element_types) != length(elements) {
+                    false
+                } else {
+                    var all_match = true
+                    var index = 0
+                    for element in elements {
+                        all_match = all_match && irrefutable(c, element, element_types[index], depth + 1)
+                        index += 1
+                    }
+                    all_match
+                }
+            }
+            _ => false
+        }
+        record_pattern(_, _, fields) => {
+            let definition = nominal_declaration(ty)
+            if definition < 0 {
+                false
+            } else {
+                all field in fields {
+                    match field.pattern {
+                        some(inner) => {
+                            let found = field_named(c, definition, c.build.sources[c.source].text, field.name)
+                            found >= 0 && irrefutable(c, inner, field_template(c, ty, definition,
+                                record_fields(c, definition)[found]), depth + 1)
+                        }
+                        none => true
+                    }
+                }
+            }
+        }
+        alternatives(_, alternatives) => any alternative in alternatives { irrefutable(c, alternative, ty, depth + 1) }
+        _ => false
+    }
+}
+
+function field_named(c: Checker, definition: Int64, text: Text, name: Span) -> Int64 effects { pure } {
+    let wanted = slice(text, name.start, name.end)
+    var index = 0
+    for field in record_fields(c, definition) {
+        if declared_text(c, definition, field.name) == wanted { return index }
+        index += 1
+    }
+    return -1
+}
+
+function field_template(c: Checker, owner: Ty, definition: Int64, field: Field) -> Ty effects { pure } {
+    return match get(c.written, written_key(c, definition, field.written)) {
+        some(ty) => member_template(owner, ty)
+        none => Ty.unknown
+    }
+}
+
+// Error patterns, of `recover` arms and `fails` lines.
+
+function names_builtin(c: Checker, ty: Ty, name: Span) -> Bool effects { pure } {
+    let spelled = text_of(c, name)
+    return match ty {
+        int64 => spelled == "Int64"
+        boolean => spelled == "Bool"
+        text => spelled == "Text"
+        parameter(declaration, index) => {
+            let parameters = type_parameters(c, declaration)
+            index < length(parameters) && declared_text(c, declaration, parameters[index].name) == spelled
+        }
+        _ => {
+            let definition = nominal_declaration(ty)
+            definition >= 0 && name_of(c, definition) == spelled
+        }
+    }
+}
+
+/// A bare name written as a pattern: no payload.
+function bare_name(pattern: Pattern) -> Option<Span> effects { pure } {
+    return match pattern {
+        variant(_, name, payload) => if payload is none { Option.some(name) } else { Option.none }
+        _ => Option.none
+    }
+}
+
+/// Whether a top-level recover pattern names the type.
+function names_type(c: inout Checker, pattern: Pattern, ty: Ty) -> Bool effects { pure } {
+    if ty is error | unknown | never { return false }
+    if pattern is typed(_, _, written) { return written_type(inout c, written) == ty }
+    return match bare_name(pattern) {
+        some(name) => names_builtin(c, ty, name)
+        none => false
+    }
+}
+
+/// Whether a pattern that does not name a type in full can match an error
+/// of the type.
+function error_fits(c: Checker, pattern: Pattern, ty: Ty) -> Bool effects { pure } {
+    let definition = nominal_declaration(ty)
+    return match pattern {
+        wildcard(_) => true
+        boolean(_, _) => ty == Ty.boolean
+        integer(_) | range(_, _, _) => ty == Ty.int64
+        text(_) => ty == Ty.text
+        tuple(_, _) => ty is tuple(_)
+        record_pattern(_, name, _) => definition >= 0 && kind_of(c, definition) == DeclarationKind.record_
+            && name_of(c, definition) == text_of(c, name)
+        variant(_, name, _) => definition >= 0 && kind_of(c, definition) == DeclarationKind.enum_
+            && variant_named(c, definition, text_of(c, name)) >= 0
+        _ => false
+    }
+}
+
+/// The error type a pattern with alternatives is about, or -1 after a
+/// report.
+function error_alternatives(c: inout Checker, pattern: Pattern, alternatives: List<Pattern>, errors: List<Ty>,
+    of_call: Bool) -> Int64
+effects { pure }
+{
+    let source = if of_call { "this call" } else { "this function" }
+    var found = -1
+    for alternative in alternatives {
+        var fits = 0
+        var index_found = -1
+        var named = false
+        let bare = bare_name(alternative)
+        var index = 0
+        for failure in errors {
+            if error_fits(c, alternative, failure) {
+                fits += 1
+                index_found = index
+            }
+            if bare is some(name) { named = named || names_builtin(c, failure, name) }
+            index += 1
+        }
+        let at = pattern_span(alternative).start
+        if fits == 0 && named {
+            report(inout c, at, "BONE-PARSE-016",
+                "a type name is not an alternative: it stands for every error of the type; write one arm for each type")
+        } else if fits != 1 {
+            report(inout c, at, "BONE-FAIL-007", if fits == 0 {
+                "this alternative matches none of the error types " + source + " can fail with"
+            } else {
+                    "this alternative could match more than one of the error types " + source + " can fail with"
+                })
+        } else if found >= 0 && found != index_found {
+            report(inout c, at, "BONE-FAIL-007",
+                "every alternative of an error pattern is about one error type, but this one is about another; write one arm for each type")
+            fits = 0
+        }
+        if fits != 1 {
+            poison(inout c, pattern, 0)
+            return -1
+        }
+        found = index_found
+    }
+    if found >= 0 && pattern_type(inout c, pattern, errors[found], 0) { return found }
+    poison(inout c, pattern, 0)
+    return -1
+}
+
+/// The one error type a top-level error pattern is about, checked against
+/// it; -1 after a report. With of_call it may instead name result, the
+/// call's result type: then the second is true and nothing is reported.
+function error_pattern(c: inout Checker, pattern: Pattern, errors: List<Ty>, of_call: Bool, result: Ty) -> (Int64, Bool)
+effects { pure }
+{
+    let span = pattern_span(pattern)
+    let written = match pattern {
+        typed(_, _, written_type_of) => Option.some(written_type(inout c, written_type_of))
+        _ => Option.none
+    }
+    if written == Option.some(Ty.error) {
+        poison(inout c, pattern, 0)
+        return (-1, false)
+    }
+    if pattern is alternatives(_, alternatives) { return (error_alternatives(inout c, pattern, alternatives, errors, of_call), false) }
+    let bare = bare_name(pattern)
+    var found = -1
+    var candidates = 0
+    var type_test = false
+    var index = 0
+    for failure in errors {
+        var matches = false
+        var named = false
+        match written {
+            some(ty) => { matches = ty == failure }
+            none => {
+                matches = error_fits(c, pattern, failure)
+                if bare is some(name) { named = names_builtin(c, failure, name) }
+            }
+        }
+        if matches || named {
+            candidates += 1
+            found = index
+            type_test = !matches
+        }
+        index += 1
+    }
+    let source = if of_call { "this call" } else { "this function" }
+    if of_call && names_type(inout c, pattern, result) {
+        if candidates == 0 {
+            if written is some(_) {
+                if !pattern_type(inout c, pattern, result, 0) {
+                    poison(inout c, pattern, 0)
+                    return (-1, false)
+                }
+            }
+            return (-1, true)
+        }
+        if any failure in errors { failure == result } {
+            report_named(inout c, span.start, "BONE-FAIL-011", "this arm is ambiguous: ", result,
+                " is both the result type of this call and one of its error types; give the error a type of its own")
+        } else {
+            report(inout c, span.start, "BONE-FAIL-007",
+                "this name is ambiguous: it names the result type of this call and also matches one of its error types; write 'name: Type' for a type or 'variant()' for a variant")
+        }
+        poison(inout c, pattern, 0)
+        return (-1, false)
+    }
+    if candidates == 1 {
+        if type_test { return (found, false) }
+        if pattern_type(inout c, pattern, errors[found], 0) { return (found, false) }
+        poison(inout c, pattern, 0)
+        return (-1, false)
+    }
+    match written {
+        some(ty) => {
+            report_named(inout c, span.start, "BONE-FAIL-007", "", ty, if of_call {
+                " is neither the result type of this call nor one of the error types it can fail with"
+            } else {
+                    " is not one of the error types this function can fail with"
+                })
+        }
+        none => {
+            report(inout c, span.start, "BONE-FAIL-007", if candidates == 0 {
+                "this pattern matches none of the error types " + source + " can fail with"
+            } else if pattern is wildcard(_) {
+                    "'_' is ambiguous because " + source + " can fail with several error types; name each error type instead"
+                } else {
+                    "this pattern could match more than one of the error types " + source
+                        + " can fail with; name the error type to handle all of its errors"
+                })
+        }
+    }
+    poison(inout c, pattern, 0)
+    return (-1, false)
+}
+
+// `try`.
+
+function try_type(c: inout Checker, d: Int64, key: (Int64, Int64, Int64), operation: Expr, recovery: Option<List<Arm>>,
+    dropped: Bool) -> Ty
+effects { pure }
+decreases { deepest() - d }
+{
+    let operation_key = key_of(c, operation)
+    c.try_call = Option.some(operation_key)
+    let call_type = expected_type(inout c, d + 1, operation, c.expected)
+    c.try_call = Option.none
+    let (known, pending) = call_failure(c, operation_key, operation, true)
+    let doubted = call_doubted(c, operation)
+    if doubted { failure_doubted(inout c) }
+    let some(arms) = recovery else {
+        failure_propagates(inout c, known, pending)
+        return call_type
+    }
+    let (_, try_start, _) = key
+    let resolvable = length(pending) == 0 && length(known) != 0 && !doubted
+    var rejected = length(pending) != 0
+    if length(pending) != 0 {
+        report(inout c, try_start, "BONE-FAIL-010",
+            "the errors of this call are still being inferred, because the function it calls is in a recursive group without effects clauses; declare that function's effects to recover from it")
+    }
+    let context = c.expected
+    var takes_result = false
+    if resolvable {
+        for arm in arms { takes_result = takes_result || names_type(inout c, arm.pattern, call_type) }
+    }
+    var mentioned: List<Bool> = []
+    for _ in known { mentioned += [false] }
+    var result_taken = false
+    var have_result = false
+    var result = Ty.unknown
+    var deferred: List<Arm> = []
+    for arm in arms {
+        var error_index = -1
+        var result_arm = false
+        if !resolvable {
+            poison(inout c, arm.pattern, 0)
+        } else {
+            let (index, takes) = error_pattern(inout c, arm.pattern, known, true, call_type)
+            error_index = index
+            result_arm = takes
+            rejected = rejected || (error_index < 0 && !result_arm)
+        }
+        if result_arm {
+            if !result_taken {
+                if arm.guard is some(guard) {
+                    report(inout c, c_start(guard), "BONE-FAIL-012",
+                        "the arm for the call's result cannot have a guard: it takes every result")
+                    rejected = true
+                }
+            }
+            result_taken = true
+        }
+        if error_index >= 0 { mentioned[error_index] = true }
+        if arm.guard is some(guard) { guard_type(inout c, d + 1, guard, "recover guard must have exact type Bool") }
+        let arm_start = pattern_span(arm.pattern).start
+        if dropped {
+            result = dropped_branch(result, statement_type(inout c, d + 1, arm.value), !have_result)
+            have_result = true
+            continue
+        }
+        if !takes_result {
+            let arm_type = expected_type(inout c, d + 1, arm.value, call_type)
+            if !(arm_type is never | error) && !(call_type is error | unknown)
+                && !assignable(inout c, call_type, arm_type, Option.some(c_start(arm.value))) {
+                    report(inout c, arm_start, "BONE-FAIL-006",
+                        "a recover arm must produce a value of the call's result type or leave the function")
+                }
+            continue
+        }
+        var arm_expected = context
+        if arm_expected == Ty.unknown && have_result && !(result is never | error) { arm_expected = result }
+        if arm_expected == Ty.unknown && needs_context(c, arm.value, 0) {
+            deferred += [arm]
+            continue
+        }
+        let arm_type = expected_type(inout c, d + 1, arm.value, arm_expected)
+        if !have_result || result == Ty.never {
+            result = arm_type
+            have_result = true
+        } else if !(arm_type is never | error) && result != Ty.error && !loosely_equal(result, arm_type) {
+            report(inout c, arm_start, "BONE-FAIL-006",
+                "the arms of a recover block that takes the call's result must all produce the same type or leave the function")
+            result = Ty.error
+        }
+    }
+    for arm in deferred {
+        let arm_expected = if have_result && !(result is never | error) { result } else { Ty.unknown }
+        let arm_type = expected_type(inout c, d + 1, arm.value, arm_expected)
+        if !have_result || result == Ty.never {
+            result = arm_type
+            have_result = true
+        } else if !(arm_type is never | error) && result != Ty.error && !loosely_equal(result, arm_type) {
+            report(inout c, pattern_span(arm.pattern).start, "BONE-FAIL-006",
+                "the arms of a recover block that takes the call's result must all produce the same type or leave the function")
+            result = Ty.error
+        }
+    }
+    if rejected { failure_doubted(inout c) }
+    var propagated: List<Ty> = []
+    if !rejected {
+        var index = 0
+        for failure in known {
+            if !mentioned[index] { propagated = add_error(propagated, failure) }
+            index += 1
+        }
+    }
+    failure_propagates(inout c, propagated, [])
+    if dropped && !takes_result { return dropped_branch(result, call_type, !have_result) }
+    if dropped { return result }
+    if !takes_result { return call_type }
+    return if have_result { result } else { Ty.error }
+}
+
+// Contracts.
+
+/// The conditions of a function's, an operation's or a method's clauses.
+function contracts(c: inout Checker, clauses: List<Clause>, result: Ty) -> () effects { pure } {
+    for clause in clauses {
+        match clause {
+            precondition(_, conditions) => {
+                for condition in conditions { contract_condition(inout c, Option.none, Option.some(condition), false, false, result) }
+            }
+            postcondition(_, conditions) => {
+                for condition in conditions { contract_condition(inout c, Option.none, Option.some(condition), true, false, result) }
+            }
+            failure(_, lines) => {
+                for line in lines {
+                    match line {
+                        guard(failure, condition) => {
+                            contract_condition(inout c, Option.some(failure), Option.some(condition), false, false, result)
+                        }
+                        error_pattern(_) => contract_condition(inout c, Option.none, Option.none, false, false, result)
+                    }
+                }
+            }
+            measure(_, measure) => contract_condition(inout c, Option.none, Option.some(measure), false, true, result)
+            _ => ()
+        }
+    }
+}
+
+function contract_condition(c: inout Checker, error: Option<Expr>, condition: Option<Expr>, in_ensures: Bool,
+    measure: Bool, result: Ty) -> ()
+effects { pure }
+{
+    c.in_contract = true
+    c.in_old = false
+    c.in_ensures = in_ensures
+    c.contract_result = result
+    c.expected_return = result
+    c.pass += 1
+    if error is some(written) { fails_guard(inout c, written) }
+    c.pure_context = if measure { "a recursion measure" } else { "a contract predicate" }
+    let predicate = match condition {
+        some(written) => plain_type(inout c, 0, written)
+        none => Ty.boolean
+    }
+    c.pure_context = ""
+    if condition is some(written) {
+        if measure {
+            if !(predicate is int64 | error) {
+                report(inout c, c_start(written), "BONE-CONTRACT-001", "decreases expression must have type Int64")
+            }
+        } else if !(predicate is boolean | error) {
+            report(inout c, c_start(written), "BONE-CONTRACT-001", "contract predicate must have type Bool")
+        }
+    }
+    c.in_contract = false
+}
+
+/// The error of a `fails` guard line.
+function fails_guard(c: inout Checker, error_expression: Expr) -> () effects { pure } {
+    let owner = failure_owner(c)
+    let expected = single_declared_error(c, true)
+    c.pure_context = "the error of a fails line"
+    let error = expected_type(inout c, 0, error_expression, expected)
+    c.pure_context = ""
+    if error is error | unknown | never || !valid_error_type(c, error) { return }
+    if inferred_owner(c, owner) {
+        let routine(declaration) = owner else { return }
+        c.errors[declaration] = add_error(c.errors[declaration], error)
+    }
+}
+
+/// The predicate of a refined type and the error it names.
+function refinement(c: inout Checker, index: Int64, predicate: Expr, error: Option<Expr>) -> () effects { pure } {
+    c.in_contract = true
+    c.in_old = false
+    c.in_ensures = false
+    c.contract_result = c.representations[index]
+    c.expected_return = c.representations[index]
+    c.pass += 1
+    if error is some(written) {
+        c.pure_context = "the error of a refined type"
+        let error_type = plain_type(inout c, 0, written)
+        c.pure_context = ""
+        if !(error_type is error | unknown | never) && valid_error_type(c, error_type) {
+            c.refinement_errors[index] = error_type
+        }
+    }
+    c.pure_context = "a refinement predicate"
+    let predicate_type = plain_type(inout c, 0, predicate)
+    c.pure_context = ""
+    if !(predicate_type is boolean | error) {
+        report(inout c, c_start(predicate), "BONE-CONTRACT-001", "contract predicate must have type Bool")
+    }
+    c.in_contract = false
+}
+
+// Failure, once every body is checked.
+
+/// Completes the errors of recursive functions, then checks the patterns
+/// of `fails` lines against what their functions can fail with.
+function settle_failures(c: inout Checker) -> () effects { pure } {
+    var changed = length(c.failure_edges) != 0
+    var rounds = 0
+    let limit = length(c.failure_edges) * 64 + 64
+    while changed && rounds < limit decreases { limit - rounds } {
+        rounds += 1
+        changed = false
+        for (from, to) in c.failure_edges {
+            let before = length(c.errors[from])
+            c.errors[from] = add_errors(c.errors[from], c.errors[to])
+            changed = changed || length(c.errors[from]) != before
+        }
+    }
+    for index in 0 .. length(c.entries) { c.error_states[index] = 2 }
+    for index in 0 .. length(c.entries) {
+        if c.entries[index].declared.lambda || kind_of(c, index) != DeclarationKind.function_ { continue }
+        enter(inout c, index, -1, -1)
+        fails_clauses(inout c, function_of(c, index).clauses, c.errors[index])
+    }
+    for index in 0 .. length(c.entries) {
+        if c.entries[index].declared.lambda || kind_of(c, index) != DeclarationKind.capability_ { continue }
+        var at = 0
+        for operation in members_of(c, index) {
+            enter(inout c, index, at, -1)
+            fails_clauses(inout c, operation.clauses, member_errors_of(c, index, at))
+            at += 1
+        }
+    }
+    for index in 0 .. length(c.entries) {
+        if c.entries[index].declared.lambda || !(kind_of(c, index) is trait_ | implementation_) { continue }
+        var at = 0
+        for method in members_of(c, index) {
+            enter(inout c, index, -1, at)
+            fails_clauses(inout c, method.clauses, member_errors_of(c, index, at))
+            at += 1
+        }
+    }
+    c.member = -1
+    c.trait_method = -1
+}
+
+function member_errors_of(c: Checker, declaration: Int64, index: Int64) -> List<Ty> effects { pure } {
+    return match get(c.member_errors, (declaration, index)) {
+        some(errors) => errors
+        none => []
+    }
+}
+
+function fails_clauses(c: inout Checker, clauses: List<Clause>, errors: List<Ty>) -> () effects { pure } {
+    for clause in clauses {
+        let failure(_, lines) = clause else { continue }
+        for line in lines {
+            let error_pattern(pattern) = line else { continue }
+            if length(errors) == 0 {
+                report(inout c, pattern_span(pattern).start, "BONE-FAIL-007",
+                    "this function cannot fail: its effects declare no fails<...>")
+                poison(inout c, pattern, 0)
+            } else {
+                let _ = error_pattern(inout c, pattern, errors, false, Ty.unknown)
+            }
+        }
+    }
+}
