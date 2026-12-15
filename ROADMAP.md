@@ -128,6 +128,31 @@ is larger than the text diff it describes.
 9. After v0.1, by design and with the owner: closures and callbacks that use
    capabilities.
 
+### Self-hosting and real tools (owner's decision, 2026-12-14)
+
+Real programs pull the language forward: many items in the specification's
+"Later" table wait on "a real program that needs it". The largest one is
+Bone's own compiler.
+
+1. Language and host features, each designed first (`docs/design/`), its
+   exact rules approved by the owner and recorded in the specification, then
+   implemented in both back ends with programs in `tests/programs`:
+   - a `Directory` capability scoped to roots given with `--dir`, standard
+     error output, the process exit status, and `fails<E>` raised by the host;
+   - `Bytes` and `Byte`, and Text slicing, searching and splitting, designed
+     together;
+   - tuple unpacking in `let` and `for`, and or-patterns;
+   - lambdas: anonymous functions with captured values;
+   - memory reclamation in WebAssembly within one entry call.
+2. Real tools written in Bone, each a test of robustness and speed in both
+   back ends, with timings recorded: a Bone lexer, a JSON reader and
+   formatter, and the like.
+3. The front end in Bone: lexer, parser and checks, compared with the C
+   compiler on every program of the corpus (tokens, trees, diagnostics).
+4. A back end in Bone that writes WebAssembly binaries directly, without
+   Binaryen. Bootstrap: the C compiler builds the Bone compiler to Wasm,
+   which rebuilds itself until the output stops changing.
+
 ### Approved cleanups (2026-12-14), all done
 
 Agreed with the owner after an audit of rules left by earlier work. Each is
