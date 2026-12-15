@@ -5,7 +5,7 @@ use load.{Build, Loaded, Located, Read, load}
 use main.describe
 use resolved.{Declared, LocalKind, Reference, Resolution, Role, Target}
 use resolver.resolve
-use typecheck.{Typed, check_types}
+use typecheck.{EffectAtom, EffectRow, Effected, Typed, check_effects, check_types}
 use types.{Atom, Ty}
 
 /// Resolves each package directory or file named after the first of
@@ -31,7 +31,8 @@ effects {
 {
     let references = arguments[0] == "--references"
     let typed = arguments[0] == "--typed"
-    let types_wanted = typed || arguments[0] == "--types"
+    let effects_wanted = arguments[0] == "--effects"
+    let types_wanted = typed || effects_wanted || arguments[0] == "--types"
     for path in slice(arguments, 1, length(arguments)) {
         if !valid_path(path) || path == "" {
             errors.write("compiler: " + path + ": not a path below the directory\n")
@@ -64,11 +65,25 @@ effects {
                     for line in lines { report += line + "\n" }
                 }
                 if types_wanted && length(resolution.diagnostics) == 0 {
-                    let checked = check_types(build, resolution)
+                    let (checked, effected) = if effects_wanted {
+                        check_effects(build, resolution)
+                    } else {
+                        (check_types(build, resolution), Effected { diagnostics = [], rows = [], listed = [] })
+                    }
                     report += "@@ " + path + " types " + to_text(length(checked.diagnostics)) + "\n"
                     for located in checked.diagnostics {
                         let file = build.sources[located.source]
                         report += file.path + ":" + describe(file.bytes, located.diagnostic) + "\n"
+                    }
+                    if effects_wanted && length(checked.diagnostics) == 0 {
+                        report += "@@ " + path + " effects " + to_text(length(effected.diagnostics)) + "\n"
+                        for located in effected.diagnostics {
+                            let file = build.sources[located.source]
+                            report += file.path + ":" + describe(file.bytes, located.diagnostic) + "\n"
+                        }
+                        let lines = describe_rows(build, resolution, effected)
+                        report += "@@ " + path + " rows " + to_text(length(lines)) + "\n"
+                        for line in lines { report += line + "\n" }
                     }
                     if typed {
                         let lines = describe_types(build, resolution, checked)
@@ -81,6 +96,31 @@ effects {
         }
     }
     return 0
+}
+
+/// The effect row of each function, lambda and test outside the prelude,
+/// one on each line: `row PLACE inferred|declared open|closed` and its
+/// atoms, as `bone inspect` lists them: `NAME KIND [PARAMETER]`, or `fails
+/// TYPE`.
+function describe_rows(build: Build, resolution: Resolution, effected: Effected) -> List<Text> effects { pure } {
+    var lines: List<Text> = []
+    var index = 0
+    for row in effected.rows {
+        let declared = resolution.declarations[index]
+        index += 1
+        if !effected.listed[index - 1] || declared.source == length(build.sources) - 1 { continue }
+        var line = "row " + place(build, declared) + (if row.inferred { " inferred" } else { " declared" })
+            + (if row.tail >= 0 { " open" } else { " closed" })
+        for atom in row.atoms { line += "; " + describe_atom(build, resolution, atom) }
+        lines += [line]
+    }
+    return lines
+}
+
+function describe_atom(build: Build, resolution: Resolution, atom: EffectAtom) -> Text effects { pure } {
+    if atom.kind == 4 { return "fails " + spell_type(build, resolution, atom.failure) }
+    let kinds = ["none", "static", "parameter", "self", "error"]
+    return atom.written + " " + kinds[atom.kind] + if atom.kind == 2 { " " + atom.parameter_name } else { "" }
 }
 
 /// The path of the source at index as `bone inspect` names it: from the

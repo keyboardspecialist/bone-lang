@@ -1,0 +1,1112 @@
+module typecheck
+
+use lexer.Diagnostic
+use load.Located
+use resolved.{DeclarationKind, Target}
+use syntax.{Argument, Arm, Block, Effect, Expr, Function, Parameter, Span, Statement, Type, type_span}
+use types.{Atom, Ty}
+
+// The effect checker of `src/effectcheck.c`, run on a build whose types
+// check: the rows functions, operations and methods declare, the rows of
+// functions without an effects clause inferred from their bodies, and
+// whether each call performs only effects its caller may.
+
+/// An effect of a row (`BoneEffectAtom`). Its kind is 0 for an effect with
+/// no argument, 1 for one whose argument is a static path, 2 for one on a
+/// capability parameter, 3 for one on `Self`, 4 for `fails<E>`. Names and
+/// static paths are compared without layout; a parameter is known by its
+/// source and the start of its name.
+public record EffectAtom {
+    kind: Int64,
+    name: Text,
+    written: Text,
+    argument: Text,
+    parameter: (Int64, Int64),
+    parameter_name: Text,
+    failure: Ty,
+    source: Int64,
+    start: Int64,
+}
+
+/// A row: its effects, whether it is inferred, and the declaration whose
+/// effect parameter is its tail, or -1.
+public record EffectRow { atoms: List<EffectAtom>, inferred: Bool, tail: Int64 }
+
+/// What the effect checker found: its errors, in the order the C checker
+/// reports them, and the row of each function, test and lambda, by
+/// declaration.
+public record Effected { diagnostics: List<Located>, rows: List<EffectRow>, listed: List<Bool> }
+
+/// The state of the effect checker. A walk is in one of four modes: 0
+/// finds the calls between functions, 1 infers rows, 2 checks calls
+/// against the rows declared, 3 records the instantiation of calls to
+/// functions with an effect parameter.
+record EffectState {
+    functions: List<EffectRow>,
+    /// The rows of capability operations and of trait and implementation
+    /// methods, by (declaration, index).
+    members: Map<(Int64, Int64), EffectRow>,
+    /// The calls from each function to others, in the order found.
+    outgoing: List<List<Int64>>,
+    incoming: List<List<Int64>>,
+    /// The arguments already reported as having no known authority.
+    reported: Map<(Int64, Int64, Int64), ()>,
+    diagnostics: List<Located>,
+    current: Int64,
+    member: Int64,
+    method: Int64,
+    mode: Int64,
+    source: Int64,
+}
+
+function effect_error(e: inout EffectState, start: Int64, code: Text, message: Text) -> () effects { pure } {
+    e.diagnostics += [Located { source = e.source, diagnostic = Diagnostic { code, start, message } }]
+}
+
+function same_atom(left: EffectAtom, right: EffectAtom) -> Bool effects { pure } {
+    if left.kind == 4 || right.kind == 4 { return left.kind == right.kind && left.failure == right.failure }
+    if left.kind != right.kind || left.name != right.name { return false }
+    return match left.kind {
+        1 => left.argument == right.argument
+        2 => left.parameter == right.parameter
+        _ => true
+    }
+}
+
+function contains_atom(atoms: List<EffectAtom>, atom: EffectAtom) -> Bool effects { pure } {
+    return any other in atoms { same_atom(other, atom) }
+}
+
+function with_atom(row: EffectRow, atom: EffectAtom) -> EffectRow effects { pure } {
+    if contains_atom(row.atoms, atom) { return row }
+    return row with { atoms = row.atoms + [atom] }
+}
+
+function empty_row() -> EffectRow effects { pure } {
+    return EffectRow { atoms = [], inferred = false, tail = -1 }
+}
+
+/// The text of a span without layout and comments, as effect names and
+/// arguments are compared.
+function compact_in(c: Checker, source: Int64, span: Span) -> Text effects { pure } {
+    let text = slice(c.build.sources[source].text, span.start, span.end)
+    var kept = ""
+    var at = 0
+    let size = byte_length(text)
+    let bytes = to_bytes(text)
+    var start = 0
+    while at < size decreases { size - at } {
+        let byte = bytes[at]
+        if byte == ' ' || byte == '\t' || byte == '\r' || byte == '\n' {
+            kept += slice(text, start, at)
+            at += 1
+            start = at
+        } else if byte == '/' && at + 1 < size && bytes[at + 1] == '/' {
+            kept += slice(text, start, at)
+            while at < size && bytes[at] != '\n' && bytes[at] != '\r' decreases { size - at } { at += 1 }
+            start = at
+        } else if byte == '/' && at + 1 < size && bytes[at + 1] == '*' {
+            kept += slice(text, start, at)
+            at += 2
+            var depth = 1
+            while at < size && depth != 0 decreases { size - at } {
+                if at + 1 < size && bytes[at] == '/' && bytes[at + 1] == '*' {
+                    depth += 1
+                    at += 2
+                } else if at + 1 < size && bytes[at] == '*' && bytes[at + 1] == '/' {
+                    depth -= 1
+                    at += 2
+                } else {
+                    at += 1
+                }
+            }
+            start = at
+        } else {
+            at += 1
+        }
+    }
+    return kept + slice(text, start, size)
+}
+
+function source_text(c: Checker, source: Int64, span: Span) -> Text effects { pure } {
+    return slice(c.build.sources[source].text, span.start, span.end)
+}
+
+/// The type written at span, as the type checker resolved it.
+function written_at(c: Checker, source: Int64, written: Type) -> Ty effects { pure } {
+    let span = type_span(written)
+    return match get(c.written, (source, span.start, span.end)) {
+        some(ty) => ty
+        none => Ty.error
+    }
+}
+
+function root_of(source: Int64, parameter: Parameter) -> (Int64, Int64) effects { pure } {
+    return (source, parameter.name.start)
+}
+
+// Declared rows.
+
+/// The span of an effect, its name, and its argument.
+function effect_parts(entry: Effect) -> (Span, Span, Option<Span>) effects { pure } {
+    return match entry {
+        pure_effect(span) => (span, span, Option.none)
+        panic_effect(span) => (span, Span { start = span.start, end = span.start + 5 }, Option.none)
+        fails_effect(span, failure) => (span, Span { start = span.start, end = span.start + 5 }, Option.some(type_span(failure)))
+        named(span, path, argument) => {
+            let name = Span { start = path[0].start, end = path[length(path) - 1].end }
+            (span, name, match argument {
+                some(parts) => if length(parts) == 0 {
+                    Option.some(name)
+                } else {
+                    Option.some(Span { start = parts[0].start, end = parts[length(parts) - 1].end })
+                }
+                none => Option.none
+            })
+        }
+    }
+}
+
+/// Validates the row a declaration writes and normalizes it
+/// (`bone_effect_validate_and_normalize_row`).
+function declared_row(c: Checker, e: inout EffectState, source: Int64, entries: List<Effect>, owner_start: Int64,
+    parameters: List<Parameter>, member: Bool) -> EffectRow
+effects { pure }
+{
+    e.source = source
+    var row = empty_row()
+    var saw_pure = false
+    var index = 0
+    for entry in entries {
+        let (span, name, argument) = effect_parts(entry)
+        if entry is pure_effect(_) { saw_pure = true }
+        for previous in slice(entries, 0, index) {
+            let (_, previous_name, previous_argument) = effect_parts(previous)
+            let same_argument = match argument {
+                some(written) => match previous_argument {
+                    some(earlier) => compact_in(c, source, written) == compact_in(c, source, earlier)
+                    none => false
+                }
+                none => previous_argument is none
+            }
+            if (previous is pure_effect(_)) == (entry is pure_effect(_)) && same_argument
+                && compact_in(c, source, previous_name) == compact_in(c, source, name) {
+                    effect_error(inout e, span.start, "BONE-EFFECT-001", "duplicate effect in function row")
+                    break
+                }
+        }
+        index += 1
+        if entry is pure_effect(_) { continue }
+        if entry is named(_, path, _) && length(path) == 1 {
+            if get(c.refs, (source, path[0].start)) is some(effect_parameter(owner)) {
+                if argument is some(_) {
+                    effect_error(inout e, span.start, "BONE-EFFECT-008", "an effect-row parameter cannot have an authority argument")
+                }
+                row = row with { tail = owner }
+                continue
+            }
+        }
+        let base = EffectAtom {
+            kind = 0,
+            name = compact_in(c, source, name),
+            written = source_text(c, source, name),
+            argument = "",
+            parameter = (-1, -1),
+            parameter_name = "",
+            failure = Ty.unknown,
+            source,
+            start = span.start,
+        }
+        if entry is fails_effect(_, failure) {
+            row = with_atom(row, base with { kind = 4, failure = written_at(c, source, failure) })
+            continue
+        }
+        var atom = base
+        if argument is some(written) {
+            if member && source_text(c, source, written) == "Self" {
+                atom = atom with { kind = 3 }
+            } else {
+                let wanted = compact_in(c, source, written)
+                var found = false
+                for parameter in parameters {
+                    if compact_in(c, source, parameter.name) == wanted
+                        && capability_declaration(c, written_at(c, source, parameter.written)) is some(_) {
+                            atom = atom with {
+                                kind = 2,
+                                parameter = root_of(source, parameter),
+                                parameter_name = source_text(c, source, parameter.name),
+                            }
+                            found = true
+                            break
+                        }
+                }
+                if !found { atom = atom with { kind = 1, argument = wanted } }
+            }
+        }
+        let bare_name = source_text(c, source, name)
+        if argument is none && bare_name != "panic" && bare_name != "diverge" {
+            effect_error(inout e, span.start, "BONE-EFFECT-010", "effect requires an explicit lexical capability authority")
+        } else if atom.kind == 1 {
+            let some(written) = argument else { continue }
+            effect_error(inout e, written.start, "BONE-EFFECT-010", "static authority is unavailable; use a lexical capability parameter")
+        }
+        row = with_atom(row, atom)
+    }
+    if saw_pure && length(entries) > 1 {
+        effect_error(inout e, owner_start, "BONE-EFFECT-001", "pure cannot be combined with other effects")
+    }
+    return row
+}
+
+/// Whether a type mentions the effect parameter of owner.
+function uses_parameter(ty: Ty, owner: Int64) -> Bool effects { pure } {
+    return match ty {
+        signature(parameters, _, result, _, tail) => tail == owner || uses_parameter(result, owner)
+            || any each in parameters { uses_parameter(each, owner) }
+        applied(_, arguments) => any argument in arguments { uses_parameter(argument, owner) }
+        tuple(elements) => any element in elements { uses_parameter(element, owner) }
+        _ => false
+    }
+}
+
+/// Whether the declaration has a row of its own: a function, a lambda or a
+/// test.
+function has_row(c: Checker, declaration: Int64) -> Bool effects { pure } {
+    return kind_of(c, declaration) is function_ | test_
+}
+
+/// The declared rows of functions, operations and methods, and the checks
+/// on them.
+function declared_rows(c: Checker, e: inout EffectState) -> () effects { pure } {
+    for index in 0 .. length(c.entries) {
+        if !has_row(c, index) { continue }
+        let source = c.entries[index].declared.source
+        let declared = function_of(c, index)
+        let start = item_span(c, index).start
+        e.functions[index] = declared_row(c, inout e, source, effect_entries(declared), start, declared.parameters, false)
+        if has_effect_parameter(c, index) {
+            let input_determined = any parameter in declared.parameters {
+                written_at(c, source, parameter.written) is signature(_, _, _, _, tail) && tail == index
+            }
+            let output_use = uses_parameter(c.definitions[index], index)
+            var name_start = start
+            for generic in generics_of(c.entries[index].tree) {
+                if generic.row {
+                    name_start = generic.name.start
+                    break
+                }
+            }
+            if !has_effect_clause(declared) || e.functions[index].tail != index {
+                effect_error(inout e, name_start, "BONE-EFFECT-008",
+                    "an effect parameter must occur in its owning function's explicit row")
+            }
+            if !input_determined || output_use {
+                effect_error(inout e, name_start, "BONE-EFFECT-008", if output_use {
+                    "an effect parameter cannot occur in a result type"
+                } else {
+                        "an effect parameter must be determined by a callback parameter"
+                    })
+            }
+        }
+        if c.entries[index].declared.exported && !has_effect_clause(declared) {
+            effect_error(inout e, start, "BONE-EFFECT-005", "public functions must declare an explicit effects clause")
+        }
+    }
+    for index in 0 .. length(c.entries) {
+        if c.entries[index].declared.lambda || kind_of(c, index) != DeclarationKind.capability_ { continue }
+        let source = c.entries[index].declared.source
+        var at = 0
+        for operation in members_of(c, index) {
+            e.members[(index, at)] = declared_row(c, inout e, source, effect_entries(operation), operation.span.start,
+                operation.parameters, true)
+            if !has_effect_clause(operation) {
+                effect_error(inout e, operation.span.start, "BONE-EFFECT-005",
+                    "capability members must declare an explicit effects clause")
+            }
+            at += 1
+        }
+    }
+    for index in 0 .. length(c.entries) {
+        if c.entries[index].declared.lambda || !(kind_of(c, index) is trait_ | implementation_) { continue }
+        let source = c.entries[index].declared.source
+        var at = 0
+        for method in members_of(c, index) {
+            let row = declared_row(c, inout e, source, effect_entries(method), method.span.start, method.parameters, false)
+            e.members[(index, at)] = row
+            if !has_effect_clause(method) {
+                effect_error(inout e, method.span.start, "BONE-EFFECT-005", "trait and implementation methods require explicit effects")
+            }
+            for entry in effect_entries(method) {
+                let (span, _, argument) = effect_parts(entry)
+                let some(written) = argument else { continue }
+                if entry is fails_effect(_, _) { continue }
+                let dependent = source_text(c, source, written) == "Self" || any parameter in method.parameters {
+                    compact_in(c, source, parameter.name) == compact_in(c, source, written)
+                }
+                if dependent {
+                    effect_error(inout e, span.start, "BONE-EFFECT-009", "trait method effects cannot depend on parameters or Self")
+                }
+            }
+            for atom in row.atoms {
+                if atom.kind == 2 || atom.kind == 3 {
+                    effect_error(inout e, atom.start, "BONE-EFFECT-009", "trait method effects cannot depend on parameters or Self")
+                }
+            }
+            at += 1
+        }
+    }
+    // An implementation method may do less than the trait's method, never
+    // more.
+    for index in 0 .. length(c.entries) {
+        if c.entries[index].declared.lambda || kind_of(c, index) != DeclarationKind.implementation_ { continue }
+        let trait_id = trait_of(c, index)
+        if trait_id < 0 { continue }
+        let source = c.entries[index].declared.source
+        e.source = source
+        var at = 0
+        for method in members_of(c, index) {
+            let wanted = compact_in(c, source, method.name)
+            var requirement = -1
+            var position = 0
+            for required in members_of(c, trait_id) {
+                if compact_in(c, c.entries[trait_id].declared.source, required.name) == wanted {
+                    requirement = position
+                    break
+                }
+                position += 1
+            }
+            if requirement >= 0 {
+                let expected = member_row(e, trait_id, requirement)
+                for atom in member_row(e, index, at).atoms {
+                    if !contains_atom(expected.atoms, atom) {
+                        effect_error(inout e, atom.start, "BONE-EFFECT-009",
+                            "an implementation method cannot have an effect the trait's method does not declare")
+                    }
+                }
+            }
+            at += 1
+        }
+    }
+    // An operation of a capability that implements an interface may do
+    // less than the interface's operation, never more; parameters are
+    // matched by position.
+    for index in 0 .. length(c.entries) {
+        if c.entries[index].declared.lambda || kind_of(c, index) != DeclarationKind.capability_ { continue }
+        let interface = trait_of(c, index)
+        if interface < 0 { continue }
+        let source = c.entries[index].declared.source
+        let interface_source = c.entries[interface].declared.source
+        e.source = source
+        var at = 0
+        for operation in members_of(c, index) {
+            let wanted = compact_in(c, source, operation.name)
+            var required = -1
+            var position = 0
+            for candidate in members_of(c, interface) {
+                if compact_in(c, interface_source, candidate.name) == wanted {
+                    required = position
+                    break
+                }
+                position += 1
+            }
+            if required >= 0 {
+                let required_parameters = members_of(c, interface)[required].parameters
+                let expected = member_row(e, interface, required)
+                for atom in member_row(e, index, at).atoms {
+                    var mapped = atom
+                    if atom.kind == 2 {
+                        var target = (-1, -1)
+                        var place = 0
+                        for parameter in operation.parameters {
+                            if place >= length(required_parameters) { break }
+                            if root_of(source, parameter) == atom.parameter {
+                                target = root_of(interface_source, required_parameters[place])
+                                break
+                            }
+                            place += 1
+                        }
+                        mapped = atom with { parameter = target }
+                    }
+                    if !contains_atom(expected.atoms, mapped) {
+                        effect_error(inout e, atom.start, "BONE-EFFECT-011",
+                            "an operation cannot have an effect the interface's operation does not declare")
+                    }
+                }
+            }
+            at += 1
+        }
+    }
+}
+
+function member_row(e: EffectState, declaration: Int64, index: Int64) -> EffectRow effects { pure } {
+    return match get(e.members, (declaration, index)) {
+        some(row) => row
+        none => empty_row()
+    }
+}
+
+// Calls.
+
+/// What a call calls, as far as its effects go.
+enum Callee {
+    nothing,
+    routine(declaration: Int64),
+    callback(row: List<Atom>, tail: Int64),
+    operation(declaration: Int64, index: Int64),
+    method(declaration: Int64, index: Int64),
+}
+
+function resolve_callee(c: Checker, key: (Int64, Int64, Int64), callee: Expr) -> Callee effects { pure } {
+    let callee_type = type_at(c, key_of(c, callee))
+    if callee_type is function_value(declaration) {
+        if kind_of(c, declaration) == DeclarationKind.function_ { return Callee.routine(declaration) }
+    }
+    if callee_target(c, callee) is declaration(declaration) {
+        if kind_of(c, declaration) == DeclarationKind.function_ { return Callee.routine(declaration) }
+    }
+    return match callee_type {
+        signature(_, _, _, row, tail) => Callee.callback(row, tail)
+        operation(capability_id, index) => Callee.operation(capability_id, index)
+        method(_, _) => match get(c.method_targets, key) {
+            some((declaration, index)) => Callee.method(declaration, index)
+            none => Callee.nothing
+        }
+        _ => Callee.nothing
+    }
+}
+
+/// The parameters of what is called, and the source they are written in.
+function callee_parameters(c: Checker, callee: Callee) -> (List<Parameter>, Int64) effects { pure } {
+    return match callee {
+        routine(declaration) => (function_of(c, declaration).parameters, c.entries[declaration].declared.source)
+        operation(declaration, index) | method(declaration, index) => {
+            (members_of(c, declaration)[index].parameters, c.entries[declaration].declared.source)
+        }
+        _ => ([], 0)
+    }
+}
+
+/// The argument given for the parameter root: argument i supplies
+/// parameter i.
+function actual_argument(parameters: List<Parameter>, source: Int64, root: (Int64, Int64), arguments: List<Argument>)
+    -> Option<Expr>
+effects { pure }
+{
+    var index = 0
+    for argument in arguments {
+        if index >= length(parameters) { break }
+        if root_of(source, parameters[index]) == root { return Option.some(argument.value) }
+        index += 1
+    }
+    return Option.none
+}
+
+/// The atoms of a function type's row.
+function callback_atoms(row: List<Atom>, start: Int64) -> List<EffectAtom> effects { pure } {
+    var atoms: List<EffectAtom> = []
+    for atom in row {
+        let base = EffectAtom {
+            kind = 0,
+            name = "",
+            written = "",
+            argument = "",
+            parameter = (-1, -1),
+            parameter_name = "",
+            failure = Ty.unknown,
+            source = 0,
+            start,
+        }
+        atoms += [match atom {
+            named(name, argument) => match argument {
+                some(path) => base with { kind = 1, name, written = name, argument = path }
+                none => base with { name, written = name }
+            }
+            failing(failure) => base with { kind = 4, name = "fails", written = "fails", failure }
+        }]
+    }
+    return atoms
+}
+
+/// The row of a value passed as a callback: its atoms, its tail, and the
+/// function it is when it is one.
+function value_row(c: Checker, e: EffectState, value: Expr) -> Option<(List<EffectAtom>, Int64, Int64)> effects { pure } {
+    return match type_at(c, key_of(c, value)) {
+        signature(_, _, _, row, tail) => Option.some((callback_atoms(row, c_start(value)), tail, -1))
+        function_value(declaration) => {
+            let row = e.functions[declaration]
+            Option.some((row.atoms, row.tail, declaration))
+        }
+        operation(declaration, index) => {
+            let row = member_row(e, declaration, index)
+            Option.some((row.atoms, row.tail, -1))
+        }
+        _ => Option.none
+    }
+}
+
+/// The row a call of a function with an effect parameter performs: the
+/// function's own atoms and those of the callbacks given for its open
+/// parameters (`bone_effect_infer_call_row`).
+function call_row(c: Checker, e: inout EffectState, call_start: Int64, function_id: Int64, arguments: List<Argument>)
+    -> EffectRow
+effects { pure }
+{
+    var row = empty_row() with { atoms = [] }
+    for atom in e.functions[function_id].atoms { row = with_atom(row, atom) }
+    let source = c.entries[function_id].declared.source
+    let parameters = function_of(c, function_id).parameters
+    var determined = false
+    for parameter in parameters {
+        let signature(_, _, _, fixed, tail) = written_at(c, source, parameter.written) else { continue }
+        if tail != function_id { continue }
+        let some(actual) = actual_argument(parameters, source, root_of(source, parameter), arguments) else { continue }
+        let some((atoms, actual_tail, _)) = value_row(c, e, actual) else { continue }
+        determined = true
+        let fixed_atoms = callback_atoms(fixed, 0)
+        for atom in atoms {
+            if atom.kind == 2 || atom.kind == 3 {
+                if e.mode == 3 {
+                    effect_error(inout e, c_start(actual), "BONE-EFFECT-007",
+                        "effect-row arguments must be authority-independent closed sets")
+                }
+                continue
+            }
+            if !contains_atom(fixed_atoms, atom) { row = with_atom(row, atom) }
+        }
+        if actual_tail >= 0 { row = row with { tail = actual_tail } }
+    }
+    if !determined && e.mode == 3 {
+        effect_error(inout e, call_start, "BONE-EFFECT-008", "effect-row argument cannot be inferred from a callback parameter")
+    }
+    return row
+}
+
+/// The row of the code being walked.
+function caller_row(e: EffectState) -> EffectRow effects { pure } {
+    if e.method >= 0 { return member_row(e, e.current, e.method) }
+    if e.member >= 0 { return member_row(e, e.current, e.member) }
+    return e.functions[e.current]
+}
+
+function set_caller_row(e: inout EffectState, row: EffectRow) -> () effects { pure } {
+    if e.method >= 0 {
+        e.members[(e.current, e.method)] = row
+    } else if e.member >= 0 {
+        e.members[(e.current, e.member)] = row
+    } else {
+        e.functions[e.current] = row
+    }
+}
+
+/// A call (`bone_effect_process_call`).
+function effect_call(c: Checker, e: inout EffectState, expression: Expr) -> () effects { pure } {
+    let call(_, callee, arguments, _) = expression else { return }
+    let key = key_of(c, expression)
+    let call_start = c_start(expression)
+    let resolved = resolve_callee(c, key, callee)
+    if resolved is nothing { return }
+    if e.mode == 0 {
+        let routine(target) = resolved else { return }
+        add_edge(inout e, e.current, target)
+        if has_effect_parameter(c, target) {
+            let source = c.entries[target].declared.source
+            let parameters = function_of(c, target).parameters
+            for parameter in parameters {
+                let signature(_, _, _, _, tail) = written_at(c, source, parameter.written) else { continue }
+                if tail != target { continue }
+                let some(actual) = actual_argument(parameters, source, root_of(source, parameter), arguments) else { continue }
+                if value_row(c, e, actual) is some((_, _, exact)) {
+                    if exact >= 0 { add_edge(inout e, e.current, exact) }
+                }
+            }
+        }
+        return
+    }
+    let polymorphic = match resolved {
+        routine(target) => has_effect_parameter(c, target)
+        _ => false
+    }
+    var instantiated = empty_row()
+    if polymorphic {
+        let routine(target) = resolved else { return }
+        instantiated = call_row(c, inout e, call_start, target, arguments)
+        if e.mode == 3 { return }
+    } else if e.mode == 3 {
+        return
+    }
+    let required = if polymorphic {
+        instantiated
+    } else {
+        match resolved {
+            routine(target) => e.functions[target]
+            callback(row, tail) => EffectRow { atoms = callback_atoms(row, call_start), inferred = false, tail }
+            operation(declaration, index) | method(declaration, index) => member_row(e, declaration, index) with { tail = -1 }
+            nothing => empty_row()
+        }
+    }
+    let (parameters, parameter_source) = callee_parameters(c, resolved)
+    let receiver = match resolved {
+        operation(_, _) => origin_at(c, key_of(c, callee), false)
+        _ => Option.none
+    }
+    var caller = caller_row(e)
+    if required.tail >= 0 {
+        // An inferred lambda calls an open callback of its function: its
+        // row ends in that function's row parameter.
+        if e.mode == 1 && e.member < 0 && e.method < 0 && c.entries[e.current].declared.lambda && caller.tail < 0 {
+            caller = caller with { tail = required.tail }
+            set_caller_row(inout e, caller)
+        }
+        if caller.tail != required.tail && e.mode == 2 {
+            effect_error(inout e, call_start, "BONE-EFFECT-008",
+                "an unresolved callee row must be present in the caller's declared row")
+        }
+    }
+    for atom in required.atoms {
+        if atom.kind == 4 { continue }
+        var roots: List<(Int64, Int64)> = []
+        var instance = atom
+        if atom.kind == 3 {
+            instance = atom with { kind = 2 }
+            if receiver is some(found) { roots = found }
+        } else if atom.kind == 2 {
+            let some(actual) = actual_argument(parameters, parameter_source, atom.parameter, arguments) else { continue }
+            let actual_key = key_of(c, actual)
+            let origin = if capability_declaration(c, type_at(c, actual_key)) is some(_) {
+                origin_at(c, actual_key, true)
+            } else {
+                Option.none
+            }
+            let some(found) = origin else {
+                if get(e.reported, actual_key) is none {
+                    effect_error(inout e, c_start(actual), "BONE-EFFECT-003",
+                        "effect-bearing arguments must have known capability parameter authority")
+                    e.reported[actual_key] = ()
+                }
+                continue
+            }
+            roots = found
+        }
+        // An effect on a capability built from nothing is no effect.
+        if instance.kind == 2 && length(roots) == 0 { continue }
+        var instances: List<EffectAtom> = []
+        if length(roots) == 0 {
+            instances = [instance]
+        } else {
+            for root in roots {
+                instances += [instance with { parameter = root, parameter_name = parameter_named(c, root) }]
+            }
+        }
+        for performed in instances {
+            if e.mode == 1 {
+                caller = with_atom(caller, performed)
+                set_caller_row(inout e, caller)
+                continue
+            }
+            let source_root = if e.member >= 0 { source_root(c, e.current) } else { Option.none }
+            let found = any allowed in caller.atoms {
+                (allowed.kind == 3 && performed.kind == 2 && source_root == Option.some(performed.parameter)
+                    && allowed.name == performed.name) || same_atom(allowed, performed)
+            }
+            if !found {
+                effect_error(inout e, call_start, "BONE-EFFECT-002", "call performs an effect not declared by the caller")
+            }
+        }
+    }
+}
+
+/// The name of the parameter at root.
+function parameter_named(c: Checker, root: (Int64, Int64)) -> Text effects { pure } {
+    let some(parameter) = get(c.parameters, root) else { return "" }
+    let (source, _) = root
+    return source_text(c, source, parameter.name)
+}
+
+function add_edge(e: inout EffectState, from: Int64, to: Int64) -> () effects { pure } {
+    e.outgoing[from] += [to]
+    e.incoming[to] += [from]
+}
+
+/// A `panic` statement performs `panic`.
+function effect_panic(e: inout EffectState, start: Int64) -> () effects { pure } {
+    if e.mode == 0 || e.mode == 3 { return }
+    let atom = EffectAtom {
+        kind = 0,
+        name = "panic",
+        written = "panic",
+        argument = "",
+        parameter = (-1, -1),
+        parameter_name = "",
+        failure = Ty.unknown,
+        source = e.source,
+        start,
+    }
+    let row = caller_row(e)
+    if e.mode == 1 {
+        set_caller_row(inout e, with_atom(row, atom))
+    } else if !contains_atom(row.atoms, atom) {
+        effect_error(inout e, start, "BONE-EFFECT-002", "panic statement performs an effect not declared by the caller")
+    }
+}
+
+// The walk over a body (`bone_effect_expression`).
+
+function effect_expression(c: Checker, e: inout EffectState, expression: Expr) -> () effects { pure } {
+    match expression {
+        unary(_, _, operand) => effect_expression(c, inout e, operand)
+        binary(_, _, left, right) => {
+            effect_expression(c, inout e, left)
+            effect_expression(c, inout e, right)
+        }
+        index(_, base, position) => {
+            effect_expression(c, inout e, base)
+            effect_expression(c, inout e, position)
+        }
+        is_test(_, value, _) => effect_expression(c, inout e, value)
+        call(_, callee, arguments, _) => {
+            effect_call(c, inout e, expression)
+            effect_expression(c, inout e, callee)
+            for argument in arguments { effect_expression(c, inout e, argument.value) }
+        }
+        type_application(_, base, _) => effect_expression(c, inout e, base)
+        tuple(_, elements) | list(_, elements) => {
+            for element in elements { effect_expression(c, inout e, element) }
+        }
+        map(_, entries) => {
+            for (entry_key, entry_value) in entries {
+                effect_expression(c, inout e, entry_key)
+                effect_expression(c, inout e, entry_value)
+            }
+        }
+        field(_, base, _) => effect_expression(c, inout e, base)
+        parenthesized(_, inner) => effect_expression(c, inout e, inner)
+        record_literal(_, _, fields) => {
+            for field in fields {
+                if field.value is some(value) { effect_expression(c, inout e, value) }
+            }
+        }
+        update(_, base, fields) => {
+            effect_expression(c, inout e, base)
+            for field in fields {
+                if field.value is some(value) { effect_expression(c, inout e, value) }
+            }
+        }
+        conditional(_, condition, then_block, else_branch) => {
+            effect_expression(c, inout e, condition)
+            effect_block(c, inout e, then_block)
+            if else_branch is some(other) { effect_expression(c, inout e, other) }
+        }
+        match_expr(_, value, arms) => {
+            effect_expression(c, inout e, value)
+            effect_arms(c, inout e, arms)
+        }
+        try_expr(_, operation, recovery) => {
+            effect_expression(c, inout e, operation)
+            if recovery is some(arms) { effect_arms(c, inout e, arms) }
+        }
+        block(inner) => effect_block(c, inout e, inner)
+        quantified(_, _, header) => {
+            effect_expression(c, inout e, header.source)
+            if header.range_end is some(end) { effect_expression(c, inout e, end) }
+            effect_block(c, inout e, header.body)
+        }
+        _ => ()
+    }
+}
+
+/// The arms of a `match` or a `recover`: a guard is checked as a predicate,
+/// and its calls only recorded.
+function effect_arms(c: Checker, e: inout EffectState, arms: List<Arm>) -> () effects { pure } {
+    for arm in arms {
+        if arm.guard is some(guard) && e.mode == 2 {
+            e.mode = 3
+            effect_expression(c, inout e, guard)
+            e.mode = 2
+        }
+        effect_expression(c, inout e, arm.value)
+    }
+}
+
+function effect_block(c: Checker, e: inout EffectState, block: Block) -> () effects { pure } {
+    for statement in block.statements { effect_statement(c, inout e, statement) }
+}
+
+function effect_statement(c: Checker, e: inout EffectState, statement: Statement) -> () effects { pure } {
+    match statement {
+        let_binding(_, _, _, value, else_block) => {
+            if else_block is some(block) { effect_block(c, inout e, block) }
+            effect_expression(c, inout e, value)
+        }
+        var_binding(_, _, _, value, _) => effect_expression(c, inout e, value)
+        assignment(_, _, target, value) => {
+            effect_expression(c, inout e, target)
+            effect_expression(c, inout e, value)
+        }
+        return_statement(_, value) | expression(value) | fail_statement(_, value) => effect_expression(c, inout e, value)
+        panic_statement(span, message) => {
+            effect_expression(c, inout e, message)
+            effect_panic(inout e, span.start)
+        }
+        while_loop(_, condition, _, body) => {
+            effect_expression(c, inout e, condition)
+            effect_block(c, inout e, body)
+        }
+        loop_forever(_, _, body) => effect_block(c, inout e, body)
+        for_loop(_, header) => {
+            effect_expression(c, inout e, header.source)
+            if header.range_end is some(end) { effect_expression(c, inout e, end) }
+            effect_block(c, inout e, header.body)
+        }
+        require_statement(_, condition, fallback) => {
+            effect_expression(c, inout e, condition)
+            effect_block(c, inout e, fallback)
+        }
+        _ => ()
+    }
+}
+
+/// Walks the body of a function, a lambda or a test in a mode.
+function walk_routine(c: inout Checker, e: inout EffectState, index: Int64, mode: Int64) -> () effects { pure } {
+    e.current = index
+    e.member = -1
+    e.method = -1
+    e.mode = mode
+    e.source = c.entries[index].declared.source
+    c.source = e.source
+    match c.entries[index].tree.item {
+        test_item(_, body) => {
+            if !c.entries[index].declared.lambda { effect_expression(c, inout e, body) }
+        }
+        _ => ()
+    }
+    if kind_of(c, index) == DeclarationKind.function_ {
+        if function_of(c, index).body is some(body) { effect_block(c, inout e, body) }
+    }
+}
+
+// Inference.
+
+/// The strongly connected components of the call graph, numbered as
+/// `bone_effect_find_components` numbers them.
+function components(e: EffectState) -> (List<Int64>, Int64) effects { pure } {
+    let count = length(e.outgoing)
+    var state: List<Int64> = []
+    var component: List<Int64> = []
+    for _ in 0 .. count {
+        state += [0]
+        component += [-1]
+    }
+    var order: List<Int64> = []
+    for root in 0 .. count {
+        if state[root] != 0 { continue }
+        // Each frame is a node and how many of its edges, newest first,
+        // are done.
+        var stack: List<(Int64, Int64)> = [(root, 0)]
+        state[root] = 1
+        var steps = 0
+        let limit = count * count + count + 1
+        while length(stack) != 0 && steps < limit decreases { limit - steps } {
+            steps += 1
+            let (node, done) = stack[length(stack) - 1]
+            let edges = e.outgoing[node]
+            if done == length(edges) {
+                state[node] = 2
+                order += [node]
+                stack = slice(stack, 0, length(stack) - 1)
+                continue
+            }
+            stack[length(stack) - 1] = (node, done + 1)
+            let target = edges[length(edges) - 1 - done]
+            if state[target] == 0 {
+                state[target] = 1
+                stack += [(target, 0)]
+            }
+        }
+    }
+    var component_count = 0
+    var remaining = length(order)
+    while remaining != 0 decreases { remaining } {
+        remaining -= 1
+        let root = order[remaining]
+        if component[root] >= 0 { continue }
+        var stack = [root]
+        component[root] = component_count
+        var steps = 0
+        let limit = count + 1
+        while length(stack) != 0 && steps < limit decreases { limit - steps } {
+            steps += 1
+            let current = stack[length(stack) - 1]
+            stack = slice(stack, 0, length(stack) - 1)
+            let sources = e.incoming[current]
+            var at = length(sources)
+            while at != 0 decreases { at } {
+                at -= 1
+                let source = sources[at]
+                if component[source] < 0 {
+                    component[source] = component_count
+                    stack += [source]
+                }
+            }
+        }
+        component_count += 1
+    }
+    return (component, component_count)
+}
+
+/// Whether a declaration's row is inferred: a function, lambda or test that
+/// is not public and has no effects clause.
+function inferred_row(c: Checker, index: Int64) -> Bool effects { pure } {
+    if !has_row(c, index) || c.entries[index].declared.exported { return false }
+    if kind_of(c, index) == DeclarationKind.test_ && !c.entries[index].declared.lambda { return true }
+    return !has_effect_clause(function_of(c, index))
+}
+
+function infer_rows(c: inout Checker, e: inout EffectState) -> () effects { pure } {
+    let (component, count) = components(e)
+    var members: List<List<Int64>> = []
+    for _ in 0 .. count { members += [[]] }
+    for index in 0 .. length(component) {
+        if component[index] >= 0 { members[component[index]] += [index] }
+    }
+    for index in 0 .. length(c.entries) {
+        if !inferred_row(c, index) { continue }
+        var row = e.functions[index] with { inferred = true }
+        let name = name_span(c, index)
+        for failure in c.errors[index] {
+            row = with_atom(row, EffectAtom {
+                kind = 4,
+                name = "fails",
+                written = "fails",
+                argument = "",
+                parameter = (-1, -1),
+                parameter_name = "",
+                failure,
+                source = c.entries[index].declared.source,
+                start = name.start,
+            })
+        }
+        e.functions[index] = row
+    }
+    var next = count
+    while next != 0 decreases { next } {
+        next -= 1
+        var changed = true
+        var rounds = 0
+        let limit = 64 * (length(members[next]) + 1) * (length(c.entries) + 1)
+        while changed && rounds < limit decreases { limit - rounds } {
+            rounds += 1
+            changed = false
+            for index in members[next] {
+                if !inferred_row(c, index) { continue }
+                let before = e.functions[index]
+                walk_routine(inout c, inout e, index, 1)
+                let after = e.functions[index]
+                if length(after.atoms) != length(before.atoms) || after.tail != before.tail { changed = true }
+            }
+        }
+    }
+}
+
+// Function values passed as callbacks.
+
+function effect_coercions(c: Checker, e: inout EffectState) -> () effects { pure } {
+    for (source, start, actual, expected) in c.coercions {
+        e.source = source
+        let (atoms, actual_tail) = match actual {
+            function_value(declaration) => (e.functions[declaration].atoms, e.functions[declaration].tail)
+            operation(declaration, index) => (member_row(e, declaration, index).atoms, -1)
+            _ => ([], -1)
+        }
+        let signature(_, _, _, row, expected_tail) = expected else { continue }
+        let allowed = callback_atoms(row, start)
+        var reported = false
+        if actual_tail >= 0 && expected_tail < 0 {
+            effect_error(inout e, start, "BONE-EFFECT-006",
+                "function value performs effects not permitted by the expected callback type")
+            reported = true
+        }
+        for atom in atoms {
+            if atom.kind == 2 || atom.kind == 3 {
+                if !reported {
+                    effect_error(inout e, start, "BONE-EFFECT-007",
+                        "function value has authority-dependent effects that a closed callback type cannot represent")
+                    reported = true
+                }
+                continue
+            }
+            if !contains_atom(allowed, atom) && expected_tail < 0 && !reported {
+                effect_error(inout e, start, "BONE-EFFECT-006",
+                    "function value performs effects not permitted by the expected callback type")
+                reported = true
+            }
+        }
+    }
+}
+
+// The entry.
+
+/// Checks the effects of a build whose types check (`bone_effect_check`),
+/// given the type checker that checked it.
+function check_effects_of(c: inout Checker) -> Effected effects { pure } {
+    let count = length(c.entries)
+    var e = EffectState {
+        functions = map(c.entries, function(entry: Entry) -> EffectRow effects { pure } { empty_row() }),
+        members = [:],
+        outgoing = map(c.entries, function(entry: Entry) -> List<Int64> effects { pure } { [] }),
+        incoming = map(c.entries, function(entry: Entry) -> List<Int64> effects { pure } { [] }),
+        reported = [:],
+        diagnostics = [],
+        current = 0,
+        member = -1,
+        method = -1,
+        mode = 0,
+        source = 0,
+    }
+    declared_rows(c, inout e)
+    for index in 0 .. count {
+        if has_row(c, index) { walk_routine(inout c, inout e, index, 0) }
+    }
+    infer_rows(inout c, inout e)
+    effect_coercions(c, inout e)
+    for node in c.survey.nodes {
+        if node.kind != 3 { continue }
+        let (source, _, _) = node.key
+        let some(expression) = get(c.survey.calls, node.key) else { continue }
+        c.source = source
+        e.current = node.owner
+        e.member = -1
+        e.method = -1
+        e.mode = 3
+        e.source = source
+        effect_call(c, inout e, expression)
+    }
+    for index in 0 .. count {
+        if kind_of(c, index) == DeclarationKind.function_ && has_effect_clause(function_of(c, index)) {
+            walk_routine(inout c, inout e, index, 2)
+        }
+    }
+    for capabilities in [true, false] {
+        for index in 0 .. count {
+            if c.entries[index].declared.lambda || !(kind_of(c, index) is capability_ | trait_ | implementation_)
+                || (kind_of(c, index) == DeclarationKind.capability_) != capabilities {
+                    continue
+                }
+            var at = 0
+            for member in members_of(c, index) {
+                if member.body is some(body) {
+                    e.current = index
+                    e.member = if capabilities { at } else { -1 }
+                    e.method = if capabilities { -1 } else { at }
+                    e.mode = 2
+                    e.source = c.entries[index].declared.source
+                    c.source = e.source
+                    effect_block(c, inout e, body)
+                }
+                at += 1
+            }
+        }
+    }
+    var listed: List<Bool> = []
+    for index in 0 .. count { listed += [has_row(c, index)] }
+    return Effected { diagnostics = e.diagnostics, rows = e.functions, listed }
+}

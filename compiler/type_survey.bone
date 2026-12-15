@@ -35,7 +35,7 @@ record Walk {
 }
 
 function survey(c: Checker) -> Survey effects { pure } {
-    var walk = Walk { source = 0, owner = 0, top = 0, survey = Survey { lambdas = [], names = [], named_calls = [], nodes = [] } }
+    var walk = Walk { source = 0, owner = 0, top = 0, survey = Survey { lambdas = [], names = [], named_calls = [], calls = [:], nodes = [] } }
     for index in 0 .. length(c.entries) {
         let entry = c.entries[index]
         if entry.declared.lambda { continue }
@@ -197,6 +197,7 @@ function walk_expression(c: Checker, walk: inout Walk, expression: Expr) -> () e
                 walk.survey.named_calls += [(walk.source, span.start, named)]
             }
             add_node(inout walk, 3, expression, Option.some(callee), Target.unresolved)
+            walk.survey.calls[walk_key(walk, bare(expression))] = bare(expression)
         }
         field(_, base, _) => {
             walk_expression(c, inout walk, base)

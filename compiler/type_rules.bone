@@ -529,7 +529,9 @@ function assignable(c: inout Checker, expected: Ty, actual: Ty, at: Option<Int64
         let parameter_type = written_in(inout c, c.entries[owner].declared.source, parameter.written)
         if !loosely_equal(parameter_type, parameters[index]) || parameter.mode != modes[index] { return false }
     }
-    return loosely_equal(given_result, result)
+    if !loosely_equal(given_result, result) { return false }
+    if at is some(start) { c.coercions += [(c.source, start, actual, expected)] }
+    return true
 }
 
 /// Infers type arguments of owner from a value of actual given where pattern

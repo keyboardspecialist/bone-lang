@@ -337,10 +337,11 @@ function method_call(c: inout Checker, key: (Int64, Int64, Int64), expression: E
     let call(_, callee, arguments, receiver_marked) = expression else { return Ty.error }
     let field(_, base, name) = bare(callee) else { return Ty.error }
     let receiver = plain_type(inout c, base)
-    let (trait_id, _, _) = resolve_method(inout c, receiver, name)
+    let (trait_id, implementing, method) = resolve_method(inout c, receiver, name)
     let requirement = trait_method_named(c, trait_id, text_of(c, name))
     if requirement < 0 { return Ty.error }
     c.method_calls[key] = (trait_id, requirement)
+    c.method_targets[key] = if implementing >= 0 { (implementing, method) } else { (trait_id, requirement) }
     let signature = members_of(c, trait_id)[requirement]
     let trait_source = c.entries[trait_id].declared.source
     let receiver_parameter = signature.parameters[0]
