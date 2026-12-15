@@ -23,7 +23,11 @@ def add_jobs(parser):
 
 
 def pool(jobs):
-    return concurrent.futures.ThreadPoolExecutor(max_workers=max(1, jobs))
+    """A pool of worker processes. Processes rather than threads: what a
+    worker does with a result, parsing it and reducing it to what is
+    compared, takes Python's lock, and a small worker starts processes
+    faster than a large script."""
+    return concurrent.futures.ProcessPoolExecutor(max_workers=max(1, jobs))
 
 
 def run(command, **keywords):

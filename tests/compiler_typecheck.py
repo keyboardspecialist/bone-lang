@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
-"""Checks the type checker in compiler/ against the C compiler.
-
-    compiler_typecheck.py --bone build/bone [--wasm]
+"""The type checker in compiler/ against the C compiler: what
+compiler_checks.py compares after type checking.
 
 The Bone type checker checks every Bone file of the program corpus, the
 examples, the prelude and compiler/ itself, each on its own as `bone check
 FILE` takes it, and every directory of the corpus and the examples that
 holds Bone files, and compiler/, as `bone check DIRECTORY` takes it; then
 the same units altered four ways, so that more of them are rejected. Units
-the C compiler does not resolve are left to compiler_resolver.py. For the
-others:
+the C compiler does not resolve are left to the resolver's comparison
+(compiler_resolver.py). For the others:
 
 (a) when the C type checker reports nothing, whatever later phases report,
     the Bone one must report nothing either;
@@ -21,23 +20,13 @@ others:
 
 For every package the C compiler checks without errors, the type the Bone
 checker gives each expression and each local outside the prelude must be
-the one `bone inspect` lists. The program runs in WebAssembly with --wasm,
-else in the interpreter; the counts and the time it takes are printed.
+the one `bone inspect` lists.
 """
 
-import argparse
 import collections
 import json
-import os
-import subprocess
-import sys
-import tempfile
-import time
 
 import compiler_resolver as resolver
-
-ROOT = resolver.ROOT
-PACKAGE = resolver.PACKAGE
 
 # Messages of codes that later phases report too, as the type checker words
 # them (src/typecheck.c).
@@ -117,13 +106,13 @@ def in_scope(diagnostic):
     return not diagnostic["message"].startswith(OUT_OF_SCOPE_MESSAGES.get(code, ()))
 
 
-def in_c(bone, root, unit):
-    """What the C type checker reports for unit: None when it does not get
-    there, else its errors as (description, in scope); whether it stopped at
-    its limit of 256 diagnostics, and so reports only the first; and whether
-    the C compiler checks unit without errors."""
-    done = subprocess.run([bone, "check", "--diagnostic-format=json", unit], capture_output=True, cwd=root)
-    lines = done.stdout.decode().splitlines()
+def in_c(output, status):
+    """What the C type checker reports for a unit, from the output and exit
+    status of `bone check --diagnostic-format=json`: None when it does not
+    get there, else its errors as (description, in scope); whether it
+    stopped at its limit of 256 diagnostics, and so reports only the first;
+    and whether the C compiler checks the unit without errors."""
+    lines = output.decode().splitlines()
     data = json.loads(lines[0])
     limited = len(lines) > 1 and "diagnostic limit exceeded" in lines[1]
     if isinstance(data, dict):
@@ -132,48 +121,13 @@ def in_c(bone, root, unit):
     if any(resolver.from_loader(d) or resolver.from_resolver(d) for d in errors):
         return None, False, False
     typing = [(resolver.describe(d), in_scope(d)) for d in errors if from_type_checker(d)]
-    return typing, limited, done.returncode == 0
+    return typing, limited, status == 0
 
 
-def in_bone(bone, wasm, root, units, typed):
-    """The Bone type checker's errors for each unit it gets to, the types it
-    gives when asked for, and the time it takes."""
-    results = {}
-    found = {}
-    elapsed = 0.0
-    for first in range(0, len(units), 250):
-        command = [bone, "run"] + (["--wasm"] if wasm else []) + [
-            PACKAGE, "--dir=source=" + root, "--dir=prelude=" + os.path.join(ROOT, "src"), "--",
-            "--typed" if typed else "--types"] + units[first:first + 250]
-        start = time.monotonic()
-        done = subprocess.run(command, capture_output=True)
-        elapsed += time.monotonic() - start
-        if done.returncode != 0:
-            raise RuntimeError(f"bone run compiler exited with {done.returncode}: "
-                               f"{done.stderr.decode(errors='replace')[-4000:]}")
-        lines = done.stdout.decode().split("\n")
-        at = 0
-        while at < len(lines) and lines[at]:
-            _, unit, verdict, *rest = lines[at].split(" ", 3)
-            at += 1
-            if verdict == "load":
-                continue
-            count = int(rest[0])
-            listed = lines[at:at + count]
-            at += count
-            if verdict == "types":
-                results[unit] = listed
-            elif verdict == "typed":
-                found[unit] = listed
-    return results, found, elapsed
-
-
-def inspected(bone, root, unit):
-    """The types `bone inspect` lists for unit outside the prelude, as the
+def inspected(artifacts):
+    """The types `bone inspect` lists for a unit outside the prelude, as the
     Bone checker prints them: expressions by span, each with the types the
     C compiler gives expressions of that span, and locals."""
-    done = subprocess.run([bone, "inspect", unit], capture_output=True, cwd=root)
-    artifacts = json.loads(done.stdout)["artifacts"]
     syntax = artifacts["syntax"]
     hir = artifacts["hir"]
     types = artifacts["types"]
@@ -270,83 +224,55 @@ def types_differ(wanted, found, counts):
     return differences
 
 
-def compare(bone, wasm, root, label, typed):
-    """Compares the two type checkers on every unit below root; the
-    failures and the counts."""
+def compare(label, kind, units, bone, c, listing):
+    """Compares the two type checkers on units, the files or the packages
+    of a tree: bone maps each unit to the sections the Bone compiler printed
+    for it, c to what the C compiler made of it (see compiler_checks.py).
+    With listing, the types are compared too. Prints the counts; returns
+    the failures and the counts."""
     failures = []
-    totals = collections.Counter()
-    for kind, units, listing in [("files", resolver.files(root), False),
-                                 ("packages", resolver.packages(root), typed)]:
-        got, found, elapsed = in_bone(bone, wasm, root, units, listing)
-        counts = collections.Counter()
-        for unit in units:
-            expected, limited, checks = in_c(bone, root, unit)
-            if expected is None:
-                counts["unresolved"] += 1
-                continue
-            result = got.get(unit)
-            if limited and result is not None:
-                result = result[:len(expected)]
-            if result is None:
-                failures.append(f"{label} {unit}: the Bone resolver stopped it")
-                continue
-            wanted = [description for description, _ in expected]
-            if not expected:
-                counts["accepted"] += 1
-                if result:
-                    failures.append(f"{label} {unit}: C accepts it, Bone reports\n  " + "\n  ".join(result[:10]))
-                else:
-                    counts["accepted alike"] += 1
-            elif all(scoped for _, scoped in expected):
-                counts["in scope"] += 1
-                if result == wanted:
-                    counts["in scope alike"] += 1
-                else:
-                    failures.append(f"{label} {unit}:\n  C: {wanted!r:.3000}\n  Bone: {result!r:.3000}")
+    counts = collections.Counter()
+    for unit in units:
+        expected, limited, checks = c[unit]["types"]
+        if expected is None:
+            counts["unresolved"] += 1
+            continue
+        sections = bone.get(unit) or {}
+        result = sections.get("types")
+        if limited and result is not None:
+            result = result[:len(expected)]
+        if result is None:
+            failures.append(f"{label} {unit}: the Bone resolver stopped it")
+            continue
+        wanted = [description for description, _ in expected]
+        if not expected:
+            counts["accepted"] += 1
+            if result:
+                failures.append(f"{label} {unit}: C accepts it, Bone reports\n  " + "\n  ".join(result[:10]))
             else:
-                counts["out of scope"] += 1
-                if result == [description for description, scoped in expected if scoped]:
-                    counts["out of scope alike"] += 1
-            if listing and checks:
-                counts["typed"] += 1
-                differences = types_differ(inspected(bone, root, unit), found.get(unit, []), counts)
-                if differences:
-                    failures.append(f"{label} {unit}: types differ\n  " + "\n  ".join(differences[:10]))
-                else:
-                    counts["typed alike"] += 1
-        print(f"{label} {kind}: {len(units)} units, {counts['unresolved']} not resolved; "
-              f"(a) {counts['accepted alike']}/{counts['accepted']} accepted alike; "
-              f"(b) {counts['in scope alike']}/{counts['in scope']} rejected alike; "
-              f"(c) {counts['out of scope']} with errors out of scope, {counts['out of scope alike']} of them "
-              f"alike in scope" + (f"; types alike in {counts['typed alike']}/{counts['typed']} packages, "
-                                   f"{counts['expressions']} expressions and {counts['locals']} locals"
-                                   if listing else "") + f"; {elapsed:.2f} s")
-        totals.update(counts)
-    return failures, totals
-
-
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--bone", required=True)
-    parser.add_argument("--wasm", action="store_true")
-    options = parser.parse_args()
-    bone = os.path.abspath(options.bone)
-
-    print("wasm" if options.wasm else "interpreter")
-    failures, totals = compare(bone, options.wasm, ROOT, "corpus", True)
-    for label, change in [("unimported", resolver.without_import), ("retyped", retyped), ("quoted", quoted),
-                          ("armless", without_last_arm)]:
-        with tempfile.TemporaryDirectory() as directory:
-            resolver.altered(directory, change)
-            more, counts = compare(bone, options.wasm, directory, label, False)
-            failures += more
-            totals.update(counts)
-    print(f"total: (a) {totals['accepted alike']}/{totals['accepted']}, (b) {totals['in scope alike']}/"
-          f"{totals['in scope']}, (c) {totals['out of scope']}, types {totals['typed alike']}/{totals['typed']}")
-    for failure in failures:
-        print(failure, file=sys.stderr)
-    return 1 if failures else 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())
+                counts["accepted alike"] += 1
+        elif all(scoped for _, scoped in expected):
+            counts["in scope"] += 1
+            if result == wanted:
+                counts["in scope alike"] += 1
+            else:
+                failures.append(f"{label} {unit}:\n  C: {wanted!r:.3000}\n  Bone: {result!r:.3000}")
+        else:
+            counts["out of scope"] += 1
+            if result == [description for description, scoped in expected if scoped]:
+                counts["out of scope alike"] += 1
+        if listing and checks:
+            counts["typed"] += 1
+            differences = types_differ(c[unit]["typed"], sections.get("typed", []), counts)
+            if differences:
+                failures.append(f"{label} {unit}: types differ\n  " + "\n  ".join(differences[:10]))
+            else:
+                counts["typed alike"] += 1
+    print(f"{label} {kind}: {len(units)} units, {counts['unresolved']} not resolved; "
+          f"(a) {counts['accepted alike']}/{counts['accepted']} accepted alike; "
+          f"(b) {counts['in scope alike']}/{counts['in scope']} rejected alike; "
+          f"(c) {counts['out of scope']} with errors out of scope, {counts['out of scope alike']} of them "
+          f"alike in scope" + (f"; types alike in {counts['typed alike']}/{counts['typed']} packages, "
+                               f"{counts['expressions']} expressions and {counts['locals']} locals"
+                               if listing else ""))
+    return failures, counts
