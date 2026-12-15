@@ -475,7 +475,7 @@ function at_fails_guard(p: Parser) -> Bool effects { pure } {
         if first.kind != Kind.left_paren { at += 1 }
         let opening = kind_at(p, at)
         var list = first.kind == Kind.left_paren || (first.kind == Kind.identifier
-            && opening is left_paren | left_brace && !next_fails_guard(p, at, first.end))
+            && opening is left_paren | left_brace && !line_break(p, first.end, p.tokens[at].start))
         var depth = 0
         while list && p.tokens[at].kind != Kind.eof decreases { length(p.tokens) - at } {
             let token = p.tokens[at]

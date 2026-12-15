@@ -211,7 +211,8 @@ are no ordering operators on lists.
 and `xs[i].field = v` work when the root of the place is a `var` or an `inout`
 parameter; otherwise the assignment is `BONE-TYPE-025`. The `[` of an index
 must be on the same line as what it indexes; at the start of a line `[`
-begins a list literal.
+begins a list literal, as `(` begins a parenthesized expression or tuple and
+`{` a block.
 
 *Settled: evaluation order.* In `p = e`, the index expressions of `p` are
 evaluated first, left to right, then `e`, and only then is the place checked
@@ -555,6 +556,3 @@ memory limit if this regresses.
   slow (already so for `while`).
 - A chain of more than about 250 `+` terms exceeds the compiler's semantic
   traversal limit (`BONE-RESOLVE-004`), as for other operators.
-- A `(` at the start of a line continues the previous expression as a call
-  (pre-existing), and the `[` of an index must be on the same line as what it
-  indexes.

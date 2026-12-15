@@ -296,11 +296,11 @@ variant of an enum and pass the others on, a typed binding re-raises the rest
 (`other: InventoryError => { fail other }`).
 
 Arms, and the lines of a `fails` clause, are separated by a new line or a
-comma; two on one line without a comma are `BONE-PARSE-001`. As in `match`, a line that begins with `(` continues the expression
-before it, so a tuple pattern after an arm value needs the comma. A line that
-begins `() =>` or `-` starts a new arm. In a `fails` clause a new line that has a
-`when` starts the next guard even when it begins with `(` or `-`; a pattern
-line that begins with `(` after another line still needs the comma.
+comma; two on one line without a comma are `BONE-PARSE-001`. As in `match`, a
+line that begins with `(`, including `() =>`, or with `-` starts a new arm, since
+a `(` at the start of a line never continues an expression. In a `fails` clause a
+new line that has a `when` starts the next guard even when it begins with `-`,
+and a line that begins with `(` always starts a new line of the clause.
 
 ## Arguments on failure
 

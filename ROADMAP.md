@@ -79,7 +79,6 @@ address that). Open:
 - A refinement predicate that constructs its own type is `BONE-WASM-001`.
 - Record-literal fields are evaluated in declaration order, not written
   order (record literals not yet decided).
-- A block statement cannot follow a statement that ends in a name.
 - A trait clause cannot pass a `Self` value to a generic function.
 - `bone_ir_callable_matches_requirement` re-derives trait dispatch the
   checker decided; delete it.

@@ -1,9 +1,7 @@
 # Design: newlines before `(` and `{`
 
-Status: draft for the owner's approval, 2026-12-15. Nothing in `src/`,
-`compiler/`, the tests or the specification changes before the decisions in
-section 4 are approved. No new diagnostic code is proposed; one
-(`BONE-PARSE-015`) is retired.
+Status: decisions 1 to 6 approved by the owner as recommended, 2026-12-15, and
+implemented. No new diagnostic code; `BONE-PARSE-015` is retired.
 
 ## 1. Summary
 

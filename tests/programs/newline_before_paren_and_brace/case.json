@@ -1,0 +1,12 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "prints_values",
+      "args": [],
+      "status": 0,
+      "stdout": "1 2 3 4\n0 1 -4\n2 5 1 5\n220\n",
+      "stderr": ""
+    }
+  ]
+}
