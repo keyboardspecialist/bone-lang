@@ -143,13 +143,10 @@ enum {
     /* A list or map, rather than an index: after a word it is set off by a
        space, as in `return [a, b]` and `for x in [a, b]`. */
     BONE_FORMAT_BEGINS_COLLECTION = 1,
-    /* The `(key, value)` of a `for` loop or a quantifier, which a space sets
-       off from the word before it: `all (k, v) in m`. */
-    BONE_FORMAT_BEGINS_ITERATION_PATTERN = 2,
-    BONE_FORMAT_BEGINS_NEGATION = 4,
-    BONE_FORMAT_BEGINS_NOT = 8,
+    BONE_FORMAT_BEGINS_NEGATION = 2,
+    BONE_FORMAT_BEGINS_NOT = 4,
     /* An integer pattern, whose `-` is unary: `-1`. */
-    BONE_FORMAT_BEGINS_INTEGER_PATTERN = 16,
+    BONE_FORMAT_BEGINS_INTEGER_PATTERN = 8,
 };
 
 /* Indexed by source offset; see the BONE_FORMAT_BEGINS_ flags. */
@@ -168,12 +165,6 @@ static unsigned char *bone_format_beginnings(
                 beginnings[start] |= BONE_FORMAT_BEGINS_NEGATION;
             } else if (expression->as.unary.operator_kind == BONE_TOKEN_BANG) {
                 beginnings[start] |= BONE_FORMAT_BEGINS_NOT;
-            }
-        } else if (expression->kind == BONE_EXPR_ITERATION
-            && expression->as.iteration.pattern < tree->pattern_count) {
-            size_t pattern = tree->patterns[expression->as.iteration.pattern].span.start;
-            if (pattern <= source->length) {
-                beginnings[pattern] |= BONE_FORMAT_BEGINS_ITERATION_PATTERN;
             }
         }
     }
@@ -207,6 +198,16 @@ static bool bone_format_is_unary(const unsigned char *beginnings, BoneToken toke
     }
     return token.kind == BONE_TOKEN_BANG
         && bone_format_begins(beginnings, token, BONE_FORMAT_BEGINS_NOT);
+}
+
+/* Whether token is a binary operator: what a line that continues an
+   expression begins or ends with. */
+static bool bone_format_is_operator(
+    BoneToken token, BoneFormatAngleRole angle, bool unary
+) {
+    if (angle == BONE_FORMAT_ANGLE_COMPARISON) return true;
+    if (token.kind == BONE_TOKEN_IS) return true;
+    return bone_format_is_binary(token.kind) && !unary;
 }
 
 static bool bone_format_needs_space(
@@ -263,10 +264,12 @@ static bool bone_format_needs_space(
     /* `-> () effects`, `f(x) else`, `xs[0] is 1`: a closing parenthesis or
        bracket never joins the next word. */
     if (bone_format_is_right_delimiter(previous) && bone_format_is_word(current)) return true;
-    /* `return (a, b)`, `if (a) == b`: only a callee or a function type, never
-       another keyword, is followed directly by its parenthesis. */
+    /* `return (a, b)`, `if (a) == b`: only a callee, a function type or
+       `panic`, whose message reads as an argument, is followed directly by its
+       parenthesis. A quantifier's word is an identifier, so its header is
+       spelled like a call: `all(k, v) in m`. */
     if (current == BONE_TOKEN_LEFT_PAREN && bone_format_is_keyword(previous)
-        && previous != BONE_TOKEN_FUNCTION) return true;
+        && previous != BONE_TOKEN_FUNCTION && previous != BONE_TOKEN_PANIC) return true;
     if (current == BONE_TOKEN_LEFT_BRACE) return true;
     if (bone_format_is_word(previous) && bone_format_is_word(current)) return true;
     return false;
@@ -389,11 +392,17 @@ static bool bone_format_render_raw(
         free(angle_roles);
         return false;
     }
-    /* The brackets open, each with the output line it was opened on. A line
-       is indented once for each earlier line that opened a bracket still
-       open, so `f(function(x: Int64) -> Int64 {` indents what follows it
-       once. */
-    struct { size_t line; } *open = tokens->count == 0 ? NULL
+    /* The brackets open, each with the output line it was opened on,
+       whether that line continues an expression, and whether the bracket's
+       contents begin on that line. A line is indented once for each earlier
+       line that opened a bracket still open, and once more for each of those
+       lines that is a continuation, so `f(function(x: Int64) -> Int64 {`
+       indents what follows it once. A line that continues an expression, by
+       beginning with a binary operator or following a line that ends with
+       one, is indented once more itself, unless the innermost bracket open
+       has contents on its first line, as in `f(a + b` above `+ c)`: there
+       the bracket's indentation already sets the line off. */
+    struct { size_t line; bool continues; bool hanging; } *open = tokens->count == 0 ? NULL
         : malloc(tokens->count * sizeof(*open));
     if (tokens->count != 0 && open == NULL) {
         free(beginnings);
@@ -402,7 +411,11 @@ static bool bone_format_render_raw(
     }
     size_t open_count = 0;
     size_t line = 0;
+    bool line_continues = false;
     size_t pending_newlines = 0;
+    /* Whether the last token that is not a comment is a binary operator, so
+       that the next line continues its expression. */
+    bool previous_operator = false;
     bool have_previous = false;
     bool previous_unary = false;
     BoneFormatAngleRole previous_angle = BONE_FORMAT_ANGLE_NONE;
@@ -437,26 +450,30 @@ static bool bone_format_render_raw(
                 current_angle,
                 previous_unary,
                 current_unary
-            ) || (bone_format_is_word(previous)
-                && ((token.kind == BONE_TOKEN_LEFT_BRACKET && bone_format_begins(
-                        beginnings, token, BONE_FORMAT_BEGINS_COLLECTION))
-                    || (token.kind == BONE_TOKEN_LEFT_PAREN && bone_format_begins(
-                        beginnings, token, BONE_FORMAT_BEGINS_ITERATION_PATTERN)))))) {
+            ) || (bone_format_is_word(previous) && token.kind == BONE_TOKEN_LEFT_BRACKET
+                && bone_format_begins(beginnings, token, BONE_FORMAT_BEGINS_COLLECTION)))) {
             if (!bone_format_append_byte(&writer, ' ')) goto failure;
         }
 
         bool closer = token.kind == BONE_TOKEN_RIGHT_BRACE
             || token.kind == BONE_TOKEN_RIGHT_PAREN || token.kind == BONE_TOKEN_RIGHT_BRACKET;
+        bool operator = bone_format_is_operator(token, current_angle, current_unary);
         if (bone_format_at_line_start(output)) {
             /* A closing bracket goes back to the line that opened it. */
             size_t limit = open_count;
+            size_t token_depth = 0;
+            line_continues = !closer && (operator || previous_operator)
+                && !(open_count != 0 && open[open_count - 1].hanging);
+            if (line_continues) ++token_depth;
             if (closer && limit != 0) {
                 size_t opened = open[--limit].line;
+                if (open[limit].continues) ++token_depth;
                 while (limit != 0 && open[limit - 1].line == opened) --limit;
             }
-            size_t token_depth = 0;
             for (size_t entry = 0; entry < limit; ++entry) {
-                if (entry == 0 || open[entry].line != open[entry - 1].line) ++token_depth;
+                if (entry == 0 || open[entry].line != open[entry - 1].line) {
+                    token_depth += open[entry].continues ? 2 : 1;
+                }
             }
             if (!bone_format_indent(&writer, token_depth)) goto failure;
         }
@@ -467,18 +484,27 @@ static bool bone_format_render_raw(
         } else if (token.kind == BONE_TOKEN_RIGHT_BRACE) {
             in_import_group = false;
         }
+        bool comment = token.kind == BONE_TOKEN_LINE_COMMENT
+            || token.kind == BONE_TOKEN_BLOCK_COMMENT;
+        if (!comment && open_count != 0 && open[open_count - 1].line == line) {
+            open[open_count - 1].hanging = true;
+        }
         if (token.kind == BONE_TOKEN_LEFT_BRACE || token.kind == BONE_TOKEN_LEFT_PAREN
             || token.kind == BONE_TOKEN_LEFT_BRACKET) {
-            open[open_count++].line = line;
+            open[open_count].line = line;
+            open[open_count].hanging = false;
+            open[open_count++].continues = line_continues;
         } else if (closer && open_count != 0) {
             --open_count;
         }
+        if (!comment) previous_operator = operator;
         previous = token.kind;
         previous_angle = current_angle;
         previous_unary = current_unary;
         if (edits[index] & BONE_FORMAT_COMMA_AFTER) {
             if (!bone_format_append_byte(&writer, ',')) goto failure;
             previous = BONE_TOKEN_COMMA;
+            previous_operator = false;
             previous_angle = BONE_FORMAT_ANGLE_NONE;
             previous_unary = false;
         }

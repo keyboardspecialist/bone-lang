@@ -357,6 +357,11 @@ if(BUILD_TESTING)
                 -DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/tests/formatter_cli/${formatter_cli_case}
                 -P ${BONE_TESTS_DIR}/formatter_cli/test_formatter_cli.cmake)
     endforeach()
+    # The examples and the prelude are in canonical form.
+    bone_add_test(formatter_canonical_examples LABELS cli
+        COMMAND $<TARGET_FILE:bone> fmt --check ${CMAKE_CURRENT_SOURCE_DIR}/examples)
+    bone_add_test(formatter_canonical_prelude LABELS cli
+        COMMAND $<TARGET_FILE:bone> fmt --check ${CMAKE_CURRENT_SOURCE_DIR}/src/prelude.bone)
     bone_add_test(test_cli LABELS cli
         COMMAND ${CMAKE_COMMAND}
             -DBONE_EXECUTABLE=$<TARGET_FILE:bone>

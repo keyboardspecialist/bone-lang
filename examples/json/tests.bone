@@ -51,100 +51,100 @@ function nested(count: Int64, value: Text) -> Text effects { pure } {
 
 test "scalars" {
     value_of("null") == Option.some(Json.null)
-    && value_of(" true ") == Option.some(Json.boolean(true))
-    && value_of("\n\tfalse\r\n") == Option.some(Json.boolean(false))
-    && value_of("\"\"") == Option.some(Json.text(""))
-    && value_of("[]") == Option.some(Json.array([]))
-    && value_of("{}") == Option.some(Json.object([]))
+        && value_of(" true ") == Option.some(Json.boolean(true))
+        && value_of("\n\tfalse\r\n") == Option.some(Json.boolean(false))
+        && value_of("\"\"") == Option.some(Json.text(""))
+        && value_of("[]") == Option.some(Json.array([]))
+        && value_of("{}") == Option.some(Json.object([]))
 }
 
 test "integers that fit in Int64 are integers; other numbers keep their spelling" {
     value_of("0") == Option.some(Json.integer(0))
-    && value_of("-0") == Option.some(Json.integer(0))
-    && value_of("-17") == Option.some(Json.integer(-17))
-    && value_of("9223372036854775807") == Option.some(Json.integer(9223372036854775807))
-    && value_of("-9223372036854775808") == Option.some(Json.integer(-9223372036854775807 - 1))
-    && value_of("9223372036854775808") == Option.some(Json.number("9223372036854775808"))
-    && value_of("1.50") == Option.some(Json.number("1.50"))
-    && value_of("-0.0e+00") == Option.some(Json.number("-0.0e+00"))
-    && value_of("6E23") == Option.some(Json.number("6E23"))
+        && value_of("-0") == Option.some(Json.integer(0))
+        && value_of("-17") == Option.some(Json.integer(-17))
+        && value_of("9223372036854775807") == Option.some(Json.integer(9223372036854775807))
+        && value_of("-9223372036854775808") == Option.some(Json.integer(-9223372036854775807 - 1))
+        && value_of("9223372036854775808") == Option.some(Json.number("9223372036854775808"))
+        && value_of("1.50") == Option.some(Json.number("1.50"))
+        && value_of("-0.0e+00") == Option.some(Json.number("-0.0e+00"))
+        && value_of("6E23") == Option.some(Json.number("6E23"))
 }
 
 test "escapes, surrogate pairs and UTF-8 in strings" {
     value_of("\"a\\\"b\\\\c\\/d\\b\\f\\n\\r\\t\"")
-    == Option.some(Json.text("a\"b\\c/d" + code_point_text(8) + code_point_text(12) + "\n\r\t"))
-    && value_of("\"\\u00e9\\u00E9é\"") == Option.some(Json.text("ééé"))
-    && value_of("\"\\ud83d\\ude00\"") == Option.some(Json.text("😀"))
-    && value_of("\"\\uD834\\uDD1E clef\"") == Option.some(Json.text("𝄞 clef"))
-    && value_of("\"\\u0000\"") == Option.some(Json.text(code_point_text(0)))
+        == Option.some(Json.text("a\"b\\c/d" + code_point_text(8) + code_point_text(12) + "\n\r\t"))
+        && value_of("\"\\u00e9\\u00E9é\"") == Option.some(Json.text("ééé"))
+        && value_of("\"\\ud83d\\ude00\"") == Option.some(Json.text("😀"))
+        && value_of("\"\\uD834\\uDD1E clef\"") == Option.some(Json.text("𝄞 clef"))
+        && value_of("\"\\u0000\"") == Option.some(Json.text(code_point_text(0)))
 }
 
 test "objects keep their members in order, duplicates included" {
     value_of("{\"b\": 1, \"a\": [true, null], \"b\": {}}") == Option.some(Json.object([
-                ("b", Json.integer(1)),
-                ("a", Json.array([Json.boolean(true), Json.null])),
-                ("b", Json.object([])),
-            ]))
+        ("b", Json.integer(1)),
+        ("a", Json.array([Json.boolean(true), Json.null])),
+        ("b", Json.object([])),
+    ]))
 }
 
 test "errors name the offset, line and column" {
     problem_at("") == (0, 1, 1, Problem.unexpected_end("a value"))
-    && problem_at("[1,\n 2,,]") == (7, 2, 4, Problem.unexpected(0x2C, "a value"))
-    && problem_at("[1 2]") == (3, 1, 4, Problem.unexpected(0x32, "',' or ']'"))
-    && problem_at("{\"a\" 1}") == (5, 1, 6, Problem.unexpected(0x31, "':'"))
-    && problem_at("{\"a\": 1,}") == (8, 1, 9, Problem.unexpected(0x7D, "a string key"))
-    && problem_at("{\"é\": 1 ") == (9, 1, 9, Problem.unexpected_end("',' or '}'"))
-    && problem_at("[1] 2") == (4, 1, 5, Problem.unexpected(0x32, "the end of the input"))
-    && problem_at("\"é\" é") == (5, 1, 5, Problem.unexpected(0xE9, "the end of the input"))
-    && problem_at("nul") == (3, 1, 4, Problem.unexpected_end("'null'"))
-    && problem_at("trUe") == (2, 1, 3, Problem.unexpected(0x55, "'true'"))
-    && problem_at("[01]") == (1, 1, 2, Problem.leading_zero)
-    && problem_at("-") == (1, 1, 2, Problem.unexpected_end("a digit"))
-    && problem_at("1.e5") == (2, 1, 3, Problem.unexpected(0x65, "a digit"))
-    && problem_at("1e+") == (3, 1, 4, Problem.unexpected_end("a digit"))
-    && problem_at("+1") == (0, 1, 1, Problem.unexpected(0x2B, "a value"))
-    && problem_at("\"abc") == (4, 1, 5, Problem.unexpected_end("'\"'"))
-    && problem_at("\"a\tb\"") == (2, 1, 3, Problem.control_character(9))
-    && problem_at("\"\\x\"") == (1, 1, 2, Problem.invalid_escape)
-    && problem_at("\"\\u12g4\"") == (1, 1, 2, Problem.invalid_escape)
-    && problem_at("\"\\ud800\"") == (1, 1, 2, Problem.lone_surrogate(0xD800))
-    && problem_at("\"\\ud800\\u0041\"") == (1, 1, 2, Problem.lone_surrogate(0xD800))
-    && problem_at("[\"\\udc00\"]") == (2, 1, 3, Problem.lone_surrogate(0xDC00))
+        && problem_at("[1,\n 2,,]") == (7, 2, 4, Problem.unexpected(0x2C, "a value"))
+        && problem_at("[1 2]") == (3, 1, 4, Problem.unexpected(0x32, "',' or ']'"))
+        && problem_at("{\"a\" 1}") == (5, 1, 6, Problem.unexpected(0x31, "':'"))
+        && problem_at("{\"a\": 1,}") == (8, 1, 9, Problem.unexpected(0x7D, "a string key"))
+        && problem_at("{\"é\": 1 ") == (9, 1, 9, Problem.unexpected_end("',' or '}'"))
+        && problem_at("[1] 2") == (4, 1, 5, Problem.unexpected(0x32, "the end of the input"))
+        && problem_at("\"é\" é") == (5, 1, 5, Problem.unexpected(0xE9, "the end of the input"))
+        && problem_at("nul") == (3, 1, 4, Problem.unexpected_end("'null'"))
+        && problem_at("trUe") == (2, 1, 3, Problem.unexpected(0x55, "'true'"))
+        && problem_at("[01]") == (1, 1, 2, Problem.leading_zero)
+        && problem_at("-") == (1, 1, 2, Problem.unexpected_end("a digit"))
+        && problem_at("1.e5") == (2, 1, 3, Problem.unexpected(0x65, "a digit"))
+        && problem_at("1e+") == (3, 1, 4, Problem.unexpected_end("a digit"))
+        && problem_at("+1") == (0, 1, 1, Problem.unexpected(0x2B, "a value"))
+        && problem_at("\"abc") == (4, 1, 5, Problem.unexpected_end("'\"'"))
+        && problem_at("\"a\tb\"") == (2, 1, 3, Problem.control_character(9))
+        && problem_at("\"\\x\"") == (1, 1, 2, Problem.invalid_escape)
+        && problem_at("\"\\u12g4\"") == (1, 1, 2, Problem.invalid_escape)
+        && problem_at("\"\\ud800\"") == (1, 1, 2, Problem.lone_surrogate(0xD800))
+        && problem_at("\"\\ud800\\u0041\"") == (1, 1, 2, Problem.lone_surrogate(0xD800))
+        && problem_at("[\"\\udc00\"]") == (2, 1, 3, Problem.lone_surrogate(0xDC00))
 }
 
 test "input that is not UTF-8 is rejected at its first invalid byte" {
     // A lone continuation byte, an overlong encoding, an encoded surrogate,
     // a sequence cut short, and a code point above U+10FFFF.
     error_of([0x22, 0x80, 0x22]).offset == 1
-    && error_of([0x20, 0x0A, 0x22, 0xC0, 0xAF, 0x22]) == JsonError {
-        offset = 3, line = 2, column = 2, problem = Problem.not_utf8,
-    }
-    && first_invalid([0x22, 0xED, 0xA0, 0x80, 0x22]) == 1
-    && first_invalid([0x22, 0xE2, 0x82]) == 1
-    && first_invalid([0x61, 0xC3, 0xA9, 0xF4, 0x90, 0x80, 0x80]) == 3
-    && error_of([0x5B, 0x31, 0x2C, 0xFF]).problem == Problem.not_utf8
+        && error_of([0x20, 0x0A, 0x22, 0xC0, 0xAF, 0x22]) == JsonError {
+            offset = 3, line = 2, column = 2, problem = Problem.not_utf8,
+        }
+        && first_invalid([0x22, 0xED, 0xA0, 0x80, 0x22]) == 1
+        && first_invalid([0x22, 0xE2, 0x82]) == 1
+        && first_invalid([0x61, 0xC3, 0xA9, 0xF4, 0x90, 0x80, 0x80]) == 3
+        && error_of([0x5B, 0x31, 0x2C, 0xFF]).problem == Problem.not_utf8
 }
 
 test "lines and columns count line feeds and characters" {
     location(to_bytes("ab\ncé\nx"), 0) == (1, 1)
-    && location(to_bytes("ab\ncé\nx"), 3) == (2, 1)
-    && location(to_bytes("ab\ncé\nx"), 6) == (2, 3)
-    && location(to_bytes("ab\ncé\nx"), 7) == (3, 1)
+        && location(to_bytes("ab\ncé\nx"), 3) == (2, 1)
+        && location(to_bytes("ab\ncé\nx"), 6) == (2, 3)
+        && location(to_bytes("ab\ncé\nx"), 7) == (3, 1)
 }
 
 test "nesting is limited to deepest() levels" {
     value_of(nested(deepest(), "1")) is some(_)
-    && problem_at(nested(deepest() + 1, "1")) == (deepest(), 1, deepest() + 1, Problem.too_deep)
+        && problem_at(nested(deepest() + 1, "1")) == (deepest(), 1, deepest() + 1, Problem.too_deep)
 }
 
 test "formatting indents by two and keeps member order" {
     formatted(" {\"b\":[1,2.50,{}],\"a\":{\"x\":[]}, \"c\":\"q\\\"\\u0001\\n\\/\"}")
-    == "{\n  \"b\": [\n    1,\n    2.50,\n    {}\n  ],\n  \"a\": {\n    \"x\": []\n  },\n"
-    + "  \"c\": \"q\\\"\\u0001\\n/\"\n}\n"
-    && formatted("[ ]") == "[]\n"
-    && formatted("-0") == "0\n"
-    && formatted("\"\\u00e9\\ud83d\\ude00\"") == "\"é😀\"\n"
-    && formatted("[1,]") == "input:1:4: unexpected ']', expected a value (offset 3)"
+        == "{\n  \"b\": [\n    1,\n    2.50,\n    {}\n  ],\n  \"a\": {\n    \"x\": []\n  },\n"
+        + "  \"c\": \"q\\\"\\u0001\\n/\"\n}\n"
+        && formatted("[ ]") == "[]\n"
+        && formatted("-0") == "0\n"
+        && formatted("\"\\u00e9\\ud83d\\ude00\"") == "\"é😀\"\n"
+        && formatted("[1,]") == "input:1:4: unexpected ']', expected a value (offset 3)"
 }
 
 test "the formatted text parses to the same value" {
@@ -155,6 +155,6 @@ test "the formatted text parses to the same value" {
     ]
     all sample in samples {
         value_of(sample) is some(_) && value_of(formatted(sample)) == value_of(sample)
-        && formatted(formatted(sample)) == formatted(sample)
+            && formatted(formatted(sample)) == formatted(sample)
     }
 }

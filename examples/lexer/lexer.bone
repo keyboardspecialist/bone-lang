@@ -284,12 +284,12 @@ public function count(source: Bytes) -> Counts effects { pure } {
 /// The counts, one `kind count` line each, in the order of Kind.
 public function report(counts: Counts) -> Text effects { pure } {
     return "whitespace " + to_text(counts.whitespace) + "\n"
-    + "newline " + to_text(counts.newline) + "\n"
-    + "comment " + to_text(counts.comment) + "\n"
-    + "identifier " + to_text(counts.identifier) + "\n"
-    + "keyword " + to_text(counts.keyword) + "\n"
-    + "integer " + to_text(counts.integer) + "\n"
-    + "text " + to_text(counts.text) + "\n"
-    + "punctuation " + to_text(counts.punctuation) + "\n"
-    + "invalid " + to_text(counts.invalid) + "\n"
+        + "newline " + to_text(counts.newline) + "\n"
+        + "comment " + to_text(counts.comment) + "\n"
+        + "identifier " + to_text(counts.identifier) + "\n"
+        + "keyword " + to_text(counts.keyword) + "\n"
+        + "integer " + to_text(counts.integer) + "\n"
+        + "text " + to_text(counts.text) + "\n"
+        + "punctuation " + to_text(counts.punctuation) + "\n"
+        + "invalid " + to_text(counts.invalid) + "\n"
 }
