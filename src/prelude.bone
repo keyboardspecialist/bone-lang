@@ -406,7 +406,7 @@ effects { pure }
 
 /// The list of transform applied to each element of list, in order.
 public function map<T, U, effects E>(list: List<T>, transform: function(T) -> U effects E)
--> List<U>
+    -> List<U>
 effects { E }
 ensures { length(result) == length(list) }
 {
@@ -419,7 +419,7 @@ ensures { length(result) == length(list) }
 
 /// The elements of list for which keep holds, in order.
 public function filter<T, effects E>(list: List<T>, keep: function(T) -> Bool effects E)
--> List<T>
+    -> List<T>
 effects { E }
 ensures { length(result) <= length(list) }
 {
@@ -450,7 +450,7 @@ effects { E }
 /// before the other keep their order. A bottom-up merge sort: O(n log n)
 /// calls of before, in an order fixed by the elements' positions alone.
 public function sort_by<T, effects E>(list: List<T>, before: function(T, T) -> Bool effects E)
--> List<T>
+    -> List<T>
 effects { E }
 ensures { length(result) == length(list) }
 {

@@ -80,9 +80,9 @@ public function message(problem: Problem) -> Text effects { pure } {
         not_utf8 => "the input is not UTF-8"
         unexpected_end(expected) => "unexpected end of input, expected " + expected
         unexpected(code_point, expected) =>
-        "unexpected " + character_name(code_point) + ", expected " + expected
+            "unexpected " + character_name(code_point) + ", expected " + expected
         control_character(code_point) =>
-        "unescaped control character " + unicode_name(code_point) + " in a string"
+            "unescaped control character " + unicode_name(code_point) + " in a string"
         invalid_escape => "invalid escape in a string"
         lone_surrogate(unit) => "unpaired surrogate \\u" + to_lower_hex4(unit) + " in a string"
         leading_zero => "a number may not have a leading zero"
@@ -103,5 +103,5 @@ ensures { byte_length(result) == 4 }
 public function describe(name: Text, error: JsonError) -> Text effects { pure } {
     let JsonError { offset, line, column, problem } = error
     return name + ":" + to_text(line) + ":" + to_text(column) + ": " + message(problem)
-    + " (offset " + to_text(offset) + ")"
+        + " (offset " + to_text(offset) + ")"
 }

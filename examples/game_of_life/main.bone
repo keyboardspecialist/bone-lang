@@ -5,9 +5,9 @@ module examples.game_of_life
 // first, and only 0 and 1 in its cells.
 function well_formed(board: List<List<Int64>>) -> Bool effects { pure } {
     return length(board) > 0
-    && all row in board {
-        length(row) == length(board[0]) && all cell in row { cell == 0 || cell == 1 }
-    }
+        && all row in board {
+            length(row) == length(board[0]) && all cell in row { cell == 0 || cell == 1 }
+        }
 }
 
 // The cell at row and column, or 0 for a position outside the board.

@@ -76,8 +76,8 @@ capability FixedTree: ReadDirectory {
 
 test "counts lines, words and bytes as wc does" {
     count(to_bytes("")) == Counts { lines = 0, words = 0, bytes = 0 }
-    && count(to_bytes("one  two\tthree\n\nfour")) == Counts { lines = 2, words = 4, bytes = 20 }
-    && count([0xFF, 0x20, 0x0A]) == Counts { lines = 1, words = 1, bytes = 3 }
+        && count(to_bytes("one  two\tthree\n\nfour")) == Counts { lines = 2, words = 4, bytes = 20 }
+        && count([0xFF, 0x20, 0x0A]) == Counts { lines = 1, words = 1, bytes = 3 }
 }
 
 test "a walk counts the files and names what it skipped" {
@@ -89,6 +89,6 @@ test "a walk counts the files and names what it skipped" {
         ("notes.txt", Counts { lines = 2, words = 5, bytes = 25 }),
         ("zebra", Counts { lines = 0, words = 1, bytes = 1 }),
     ]
-    && report.skipped == ["link", "private/"]
-    && total(report) == Counts { lines = 2, words = 6, bytes = 26 }
+        && report.skipped == ["link", "private/"]
+        && total(report) == Counts { lines = 2, words = 6, bytes = 26 }
 }

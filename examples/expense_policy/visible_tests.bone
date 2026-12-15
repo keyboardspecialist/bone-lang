@@ -25,8 +25,8 @@ effects { pure }
         submitted_days_ago = submitted_days_ago,
     })
     return result.outcome == outcome
-    && result.reason == reason
-    && result.reimbursable_cents == reimbursable_cents
+        && result.reason == reason
+        && result.reimbursable_cents == reimbursable_cents
 }
 
 test "unknown category has first precedence" {
