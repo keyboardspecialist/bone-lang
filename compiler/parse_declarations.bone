@@ -82,6 +82,9 @@ function annotation(p: inout Parser) -> Annotation effects { fails<Diagnostic> }
     }
     try expect(inout p, Kind.left_paren, "expected '(' after annotation name")
     let argument = try expect(inout p, Kind.text, "expected a string annotation argument")
+    if p.source[argument.start] == 0x52 {
+        fail found("BONE-PARSE-001", argument, "an annotation argument is a text in double quotes, not a raw text")
+    }
     try expect(inout p, Kind.right_paren, "expected ')' after annotation")
     return Annotation { name = span_of(name), argument = Option.some(span_of(argument)) }
 }

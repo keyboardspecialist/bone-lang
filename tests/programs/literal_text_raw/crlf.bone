@@ -1,0 +1,8 @@
+module programs.literal_text_raw.crlf
+
+/// Written in a file with CR LF line endings, which read as line feeds.
+public function lines() -> Text effects { pure } {
+    return R"(first
+second
+)"
+}

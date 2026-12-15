@@ -326,6 +326,91 @@ ensures { result > start && result <= length(source) }
     return at
 }
 
+/// The offset of the `(` that ends the delimiter of the raw text literal
+/// that starts at start, or of the byte where the delimiter goes wrong: its
+/// bytes are at most 16 of printable ASCII other than a space, a parenthesis
+/// and a backslash.
+function raw_open(source: Bytes, start: Int64) -> Int64 effects { pure }
+requires { start >= 0 && start + 2 <= length(source) }
+ensures { result >= start + 2 && result <= length(source) }
+{
+    var at = start + 2
+    while at < length(source) && at - start - 2 < 16 && is_delimiter(source[at])
+    decreases { length(source) - at } {
+        at += 1
+    }
+    return at
+}
+
+/// Whether a byte may be part of a raw text literal's delimiter.
+function is_delimiter(byte: Int64) -> Bool effects { pure } {
+    // Not ( ) or \.
+    return byte is 0x21 ..= 0x7E && !(byte is 0x28 | 0x29 | 0x5C)
+}
+
+/// The offset of the `)` that closes the raw text literal whose `(` is at
+/// open, or -1 when nothing does: a `)`, the delimiter, and a quote.
+function raw_close(source: Bytes, start: Int64, open: Int64) -> Int64 effects { pure }
+requires { start >= 0 && start + 2 <= open && open < length(source) }
+{
+    let size = open - start - 2
+    var close = open + 1
+    while close + size + 2 <= length(source) decreases { length(source) - close } {
+        let closing = source[close] == 0x29 && source[close + size + 1] == 0x22
+        if closing && slice(source, close + 1, close + size + 1) == slice(source, start + 2, open) {
+            return close
+        }
+        close += 1
+    }
+    return -1
+}
+
+/// The end of the raw text literal that starts at start: after its closing
+/// quote, or where its delimiter goes wrong, or at the end of the source.
+function raw_end(source: Bytes, start: Int64) -> Int64 effects { pure }
+requires { start >= 0 && start + 2 <= length(source) }
+ensures { result >= start + 2 && result <= length(source) }
+{
+    let open = raw_open(source, start)
+    if open >= length(source) || source[open] != 0x28 { return open }
+    let close = raw_close(source, start, open)
+    return if close < 0 { length(source) } else { close + open - start }
+}
+
+/// The first error in the raw text literal from start to end: a malformed
+/// delimiter, bytes that are not UTF-8, or no closing `)`, delimiter and
+/// quote.
+function raw_error(source: Bytes, start: Int64, end: Int64) -> Option<Diagnostic> effects { pure }
+requires { start >= 0 && start + 2 <= end && end <= length(source) }
+{
+    let open = raw_open(source, start)
+    if open >= length(source) || source[open] != 0x28 {
+        return Option.some(Diagnostic {
+            code = "BONE-LEX-002",
+            start = start,
+            message = "a raw text literal begins with R\", a delimiter of at most 16 characters other than spaces, parentheses and backslashes, and '('",
+        })
+    }
+    let close = raw_close(source, start, open)
+    var at = open + 1
+    let body_end = if close < 0 { end } else { close }
+    while at < body_end decreases { body_end - at } {
+        let size = utf8_length(source, at, body_end)
+        if size == 0 {
+            return Option.some(Diagnostic {
+                code = "BONE-LEX-007",
+                start = at,
+                message = "a literal must be well-formed UTF-8; byte 0x" + hex_byte(source[at]) + " is not",
+            })
+        }
+        at += size
+    }
+    if close >= 0 { return Option.none }
+    return Option.some(Diagnostic {
+        code = "BONE-LEX-002", start = start, message = "unterminated raw text literal",
+    })
+}
+
 /// The end of a block comment that starts at start, which may nest, and how
 /// many comments are still open there: 0 when it is terminated.
 function comment_end(source: Bytes, start: Int64) -> (Int64, Int64) effects { pure }
@@ -415,6 +500,9 @@ ensures { result.start == offset && result.end > offset && result.end <= length(
         let end = if byte == 0x0D && next == 0x0A { offset + 2 } else { offset + 1 }
         return Token { kind = Kind.newline, start = offset, end = end }
     }
+    if byte == 0x52 && next == 0x22 {
+        return Token { kind = Kind.text, start = offset, end = raw_end(source, offset) }
+    }
     if is_letter(byte) {
         let end = skip_word(source, offset)
         let some(word) = to_text(slice(source, offset, end)) else { unreachable }
@@ -472,7 +560,7 @@ requires { token.start >= 0 && token.start < token.end && token.end <= length(so
             start = start,
             message = "invalid source byte 0x" + hex_byte(source[start]),
         })
-        text => text_error(source, start, end)
+        text => if source[start] == 0x52 { raw_error(source, start, end) } else { text_error(source, start, end) }
         character => character_error(source, start, end)
         block_comment => {
             let (_, open) = comment_end(source, start)

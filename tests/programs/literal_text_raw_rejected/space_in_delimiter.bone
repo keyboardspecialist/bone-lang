@@ -1,0 +1,5 @@
+module programs.literal_text_raw_rejected.space_in_delimiter
+
+function f() -> Text effects { pure } {
+    return R"a b(text)a b"
+}

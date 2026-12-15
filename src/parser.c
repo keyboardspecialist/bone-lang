@@ -4940,6 +4940,12 @@ static BoneParsedAnnotation bone_parser_annotation(BoneParser *parser) {
     if (!bone_parser_expect(parser, BONE_TOKEN_STRING, "expected a string annotation argument")) {
         return (BoneParsedAnnotation){0};
     }
+    if (parser->source->text[argument.span.start] == 'R') {
+        /* An identity or intrinsic name is read as written. */
+        bone_parser_error(parser, "BONE-PARSE-001", argument,
+            "an annotation argument is a text in double quotes, not a raw text");
+        return (BoneParsedAnnotation){0};
+    }
     if (!bone_parser_expect(parser, BONE_TOKEN_RIGHT_PAREN, "expected ')' after annotation")) {
         return (BoneParsedAnnotation){0};
     }

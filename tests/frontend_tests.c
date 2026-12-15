@@ -3062,6 +3062,16 @@ static void test_failure_effect_diagnostics(void) {
         "module utf\nfunction f() -> Text { return \"\xc3\xa9\xe2\x82\xac\xf0\x9f\x98\x80\" }\n",
         "BONE-LEX-007") == 0);
 
+    /* A raw text literal is well-formed UTF-8 too, and ends at `)`, its
+       delimiter and `"`; `R` before anything but `"` is a name. */
+    CHECK(parse_diagnostic_count(
+        "module raw\nfunction f() -> Text { return R\"x(\xff)\")x\" }\n", "BONE-LEX-007") == 1);
+    CHECK(parse_diagnostic_count(
+        "module raw\nfunction f() -> Text { return R\"x(a)\" }\n", "BONE-LEX-002") == 1);
+    CHECK(parse_diagnostic_count(
+        "module raw\nfunction f(R: Text) -> Text { return R + R\"(\")\" + R }\n", "BONE-LEX-002")
+        == 0);
+
     /* A character literal holds one character or escape. */
     static const char *const characters[] = {"''", "'ab'", "'a", "'e\xcc\x81'"};
     for (size_t index = 0; index < sizeof(characters) / sizeof(characters[0]); ++index) {

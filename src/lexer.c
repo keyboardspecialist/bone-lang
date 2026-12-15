@@ -291,6 +291,74 @@ static bool bone_lex_string(
     return bone_tokens_add(tokens, BONE_TOKEN_STRING, start, *cursor);
 }
 
+/* Checks that the bytes from start up to end are well-formed UTF-8
+   (BONE-LEX-007). */
+static void bone_lex_utf8(
+    const BoneSource *source, BoneDiagnostics *diagnostics, size_t start, size_t end
+) {
+    for (size_t at = start; at < end;) {
+        uint32_t code_point = 0;
+        size_t size = bone_utf8_decode(source->text + at, end - at, &code_point);
+        if (size == 0) {
+            bone_diagnostics_add(diagnostics, "BONE-LEX-007", BONE_SEVERITY_ERROR,
+                (BoneSpan){.start = at, .end = at + 1},
+                "a literal must be well-formed UTF-8; byte 0x%02x is not",
+                (unsigned int)(unsigned char)source->text[at]);
+            size = 1;
+        }
+        at += size;
+    }
+}
+
+/* Whether a byte may be part of a raw text literal's delimiter: printable
+   ASCII other than a space, a parenthesis and a backslash. */
+static bool bone_is_raw_delimiter(unsigned char byte) {
+    return byte > ' ' && byte < 0x7F && byte != '(' && byte != ')' && byte != '\\';
+}
+
+/* The longest delimiter of a raw text literal. */
+enum { BONE_RAW_DELIMITER_LIMIT = 16 };
+
+/* A raw text literal, `R"(…)"` or `R"delim(…)delim"`: every byte between the
+   parentheses, up to the first `)` followed by the delimiter and `"`. */
+static bool bone_lex_raw_string(
+    const BoneSource *source,
+    BoneTokens *tokens,
+    BoneDiagnostics *diagnostics,
+    size_t *cursor
+) {
+    size_t start = *cursor;
+    size_t delimiter = start + 2;
+    size_t at = delimiter;
+    while (at < source->length && at - delimiter < BONE_RAW_DELIMITER_LIMIT
+        && bone_is_raw_delimiter((unsigned char)source->text[at])) {
+        ++at;
+    }
+    if (at >= source->length || source->text[at] != '(') {
+        bone_diagnostics_add(diagnostics, "BONE-LEX-002", BONE_SEVERITY_ERROR,
+            (BoneSpan){.start = start, .end = at},
+            "a raw text literal begins with R\", a delimiter of at most 16 characters "
+            "other than spaces, parentheses and backslashes, and '('");
+        *cursor = at;
+        return bone_tokens_add(tokens, BONE_TOKEN_STRING, start, at);
+    }
+    size_t size = at - delimiter;
+    size_t body = at + 1;
+    for (size_t close = body; close + size + 2 <= source->length; ++close) {
+        if (source->text[close] == ')' && source->text[close + size + 1] == '"'
+            && memcmp(source->text + close + 1, source->text + delimiter, size) == 0) {
+            bone_lex_utf8(source, diagnostics, body, close);
+            *cursor = close + size + 2;
+            return bone_tokens_add(tokens, BONE_TOKEN_STRING, start, *cursor);
+        }
+    }
+    bone_lex_utf8(source, diagnostics, body, source->length);
+    bone_diagnostics_add(diagnostics, "BONE-LEX-002", BONE_SEVERITY_ERROR,
+        (BoneSpan){.start = start, .end = source->length}, "unterminated raw text literal");
+    *cursor = source->length;
+    return bone_tokens_add(tokens, BONE_TOKEN_STRING, start, *cursor);
+}
+
 /* A character literal, `'a'`: one character or escape in single quotes,
    on one line. */
 static bool bone_lex_character(
@@ -401,6 +469,11 @@ bool bone_lex(
                 ++cursor;
             }
             if (!bone_tokens_add(tokens, BONE_TOKEN_NEWLINE, start, cursor)) return false;
+            continue;
+        }
+
+        if (byte == 'R' && cursor + 1 < source->length && source->text[cursor + 1] == '"') {
+            if (!bone_lex_raw_string(source, tokens, diagnostics, &cursor)) return false;
             continue;
         }
 
@@ -724,6 +797,26 @@ bool bone_text_literal_value(
     char *decoded = malloc(capacity + 1);
     if (decoded == NULL) return false;
     size_t count = 0;
+    if (source->text[span.start] == 'R') {
+        /* Raw: the bytes between the parentheses, each line break a line
+           feed. */
+        size_t open = span.start + 2;
+        while (open < span.end && source->text[open] != '(') ++open;
+        size_t size = open - (span.start + 2);
+        size_t end = span.end >= open + size + 3 ? span.end - size - 2 : open;
+        for (size_t index = open + 1; index < end; ++index) {
+            char byte = source->text[index];
+            if (byte == '\r') {
+                if (index + 1 < end && source->text[index + 1] == '\n') ++index;
+                byte = '\n';
+            }
+            decoded[count++] = byte;
+        }
+        decoded[count] = '\0';
+        *bytes = decoded;
+        *length = count;
+        return true;
+    }
     size_t end = span.end - 1;
     for (size_t index = span.start + 1; index < end;) {
         uint32_t code_point = 0;
