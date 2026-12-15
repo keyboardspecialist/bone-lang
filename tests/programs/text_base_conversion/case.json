@@ -1,0 +1,25 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "conversions",
+      "args": ["0"],
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "base_one",
+      "args": ["1"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] text_base_conversion/main.bone:16:23: requires contract was not satisfied\n"
+    },
+    {
+      "name": "base_thirty_seven",
+      "args": ["2"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] text_base_conversion/main.bone:6:18: requires contract was not satisfied\n"
+    }
+  ]
+}

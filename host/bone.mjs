@@ -16,7 +16,7 @@ const VERSION = 1;
 
 // Kinds in the description's type table.
 const INT64 = 0, BOOL = 1, TEXT = 2, UNIT = 3, TUPLE = 4, LIST = 5, MAP = 6,
-    RECORD = 7, ENUM = 8, DISTINCT = 9, REFINED = 10, CAPABILITY = 11;
+    RECORD = 7, ENUM = 8, DISTINCT = 9, REFINED = 10, CAPABILITY = 11, BYTES = 14;
 
 const CODES = {
     1: 'BONE-RUNTIME-INVALID-REQUEST', 4: 'BONE-RUNTIME-TYPE-INVARIANT',
@@ -31,6 +31,7 @@ const CODES = {
     22: 'BONE-RUNTIME-FAILS-VIOLATION', 23: 'BONE-RUNTIME-UNHANDLED-FAILURE',
     24: 'BONE-RUNTIME-INDEX-OUT-OF-RANGE', 25: 'BONE-RUNTIME-KEY-NOT-FOUND',
     26: 'BONE-RUNTIME-INVARIANT-VIOLATION', 27: 'BONE-RUNTIME-DECREASES-VIOLATION',
+    28: 'BONE-RUNTIME-BYTE-OUT-OF-RANGE',
 };
 const UNBOUND_OPERATION = 5, HOST_ERROR = 6, TYPE_INVARIANT = 4;
 
@@ -133,6 +134,8 @@ function render(types, index, value) {
         case UNIT: return '()';
         case TEXT: return `"${decoder.decode(value).replace(/["\\\n\r\t]/g,
             (character) => ESCAPES[character])}"`;
+        case BYTES: return `[${Array.from(value, (byte) =>
+            `0x${byte.toString(16).padStart(2, '0')}`).join(', ')}]`;
         case TUPLE: return `(${each(type.members, value)})`;
         case RECORD:
             return value.length === 0 ? `${type.name} {}` : `${type.name} { ${value.map((item, at) =>
@@ -207,7 +210,7 @@ export async function instantiate(source, options = {}) {
             case INT64: return value;
             case BOOL: return value ? 1n : 0n;
             case UNIT: return 0n;
-            case TEXT: return placeText(value);
+            case TEXT: case BYTES: return placeText(value);
             case TUPLE: case RECORD: return object(members(type.members, value));
             case ENUM: return object([BigInt(value.tag),
                 ...members(type.variants[value.tag].members, value.values)]);
@@ -310,6 +313,9 @@ export async function instantiate(source, options = {}) {
                 if (typeof value === 'string') return encoder.encode(value);
                 if (value instanceof Uint8Array) return value.slice();
                 throw `expected a string, not ${shown(value)}`;
+            case BYTES:
+                if (value instanceof Uint8Array) return value.slice();
+                throw `expected a Uint8Array for Bytes, not ${shown(value)}`;
             case UNIT:
                 if (value === null || value === undefined) return null;
                 throw `expected null for (), not ${shown(value)}`;

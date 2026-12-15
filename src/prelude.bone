@@ -31,6 +31,7 @@ effects { pure }
 ensures { result >= 0 }
 
 /// value in decimal, with a leading `-` when it is negative.
+@stable("bone.prelude.to_text.int")
 @intrinsic("int.to_text")
 public function to_text(value: Int64) -> Text
 effects { pure }
@@ -40,6 +41,236 @@ effects { pure }
 @intrinsic("text.to_int")
 public function to_int(text: Text) -> Option<Int64>
 effects { pure }
+
+/// The number of bytes in the UTF-8 encoding of text. Positions in a text
+/// are byte offsets from 0.
+@intrinsic("text.byte_length")
+public function byte_length(text: Text) -> Int64
+effects { pure }
+ensures { result >= 0 }
+
+/// Whether offset is a boundary of text: 0, byte_length(text), or the offset
+/// of a byte that does not continue a character (is not 10xxxxxx).
+@intrinsic("text.is_boundary")
+public function is_boundary(text: Text, offset: Int64) -> Bool
+effects { pure }
+
+/// The bytes of text from start up to, not including, end.
+@stable("bone.prelude.slice.text")
+@intrinsic("text.slice")
+public function slice(text: Text, start: Int64, end: Int64) -> Text
+effects { pure }
+requires { start <= end && is_boundary(text, start) && is_boundary(text, end) }
+ensures { byte_length(result) == end - start }
+
+/// Whether the bytes of needle occur in text at offset.
+@intrinsic("text.matches_at")
+public function matches_at(text: Text, offset: Int64, needle: Text) -> Bool
+effects { pure }
+requires { offset >= 0 && offset <= byte_length(text) }
+
+/// The least boundary at or after start where needle occurs and ends on a
+/// boundary, or none.
+@stable("bone.prelude.find_from.text")
+@intrinsic("text.find_from")
+public function find_from(text: Text, needle: Text, start: Int64) -> Option<Int64>
+effects { pure }
+requires { is_boundary(text, start) }
+
+/// The first boundary where needle occurs in text, or none.
+@stable("bone.prelude.find.text")
+public function find(text: Text, needle: Text) -> Option<Int64>
+effects { pure }
+{
+    return find_from(text, needle, 0)
+}
+
+/// Whether other occurs in text.
+public function contains(text: Text, other: Text) -> Bool
+effects { pure }
+{
+    return find(text, other) is some(_)
+}
+
+/// Whether text begins with the bytes of other.
+public function starts_with(text: Text, other: Text) -> Bool
+effects { pure }
+{
+    return matches_at(text, 0, other)
+}
+
+/// Whether text ends with the bytes of other.
+public function ends_with(text: Text, other: Text) -> Bool
+effects { pure }
+{
+    let start = byte_length(text) - byte_length(other)
+    return start >= 0 && matches_at(text, start, other)
+}
+
+/// The pieces of text between the non-overlapping occurrences of separator,
+/// found from left to right: split("a,,b", ",") is ["a", "", "b"].
+public function split(text: Text, separator: Text) -> List<Text>
+effects { pure }
+requires { byte_length(separator) > 0 }
+{
+    var pieces: List<Text> = []
+    var start = 0
+    loop decreases { byte_length(text) - start } {
+        match find_from(text, separator, start) {
+            some(found) => {
+                pieces += [slice(text, start, found)]
+                start = found + byte_length(separator)
+            }
+            none => {
+                pieces += [slice(text, start, byte_length(text))]
+                return pieces
+            }
+        }
+    }
+}
+
+/// The parts with separator between each two.
+public function join(parts: List<Text>, separator: Text) -> Text
+effects { pure }
+{
+    var joined = ""
+    var first = true
+    for part in parts {
+        if !first { joined += separator }
+        joined += part
+        first = false
+    }
+    return joined
+}
+
+/// text without the spaces, tabs, line feeds and carriage returns at either
+/// end.
+public function trim(text: Text) -> Text
+effects { pure }
+{
+    var start = 0
+    var end = byte_length(text)
+    while start < end && is_trimmed(text, start) decreases { end - start } {
+        start += 1
+    }
+    // Only in a text that is not UTF-8 can a continuation byte follow a
+    // space; that space stays, so the result starts on a boundary.
+    while !is_boundary(text, start) decreases { start } {
+        start -= 1
+    }
+    while end > start && is_trimmed(text, end - 1) decreases { end - start } {
+        end -= 1
+    }
+    return slice(text, start, end)
+}
+
+/// Whether the byte at offset is one trim removes.
+function is_trimmed(text: Text, offset: Int64) -> Bool
+effects { pure }
+{
+    return matches_at(text, offset, " ") || matches_at(text, offset, "\t")
+        || matches_at(text, offset, "\n") || matches_at(text, offset, "\r")
+}
+
+/// text with each non-overlapping occurrence of target, found from left to
+/// right, replaced by replacement.
+public function replace(text: Text, target: Text, replacement: Text) -> Text
+effects { pure }
+requires { byte_length(target) > 0 }
+{
+    var replaced = ""
+    var start = 0
+    loop decreases { byte_length(text) - start } {
+        match find_from(text, target, start) {
+            some(found) => {
+                replaced += slice(text, start, found)
+                replaced += replacement
+                start = found + byte_length(target)
+            }
+            none => {
+                replaced += slice(text, start, byte_length(text))
+                return replaced
+            }
+        }
+    }
+}
+
+/// The offset after the character at offset.
+public function next_boundary(text: Text, offset: Int64) -> Int64
+effects { pure }
+requires { offset < byte_length(text) && is_boundary(text, offset) }
+ensures { result > offset && is_boundary(text, result) }
+{
+    var next = offset + 1
+    while !is_boundary(text, next) decreases { byte_length(text) - next } {
+        next += 1
+    }
+    return next
+}
+
+/// value in base 2 to 36, with digits 0-9 and a-z and a leading `-` when it
+/// is negative.
+public function to_text_base(value: Int64, base: Int64) -> Text
+effects { pure }
+requires { base >= 2 && base <= 36 }
+{
+    let digits = "0123456789abcdefghijklmnopqrstuvwxyz"
+    // Digits from the last, of a value that is never positive, whose range
+    // includes the least Int64.
+    var rest = value
+    if rest > 0 { rest = -rest }
+    var digit = -(rest % base)
+    var spelled = slice(digits, digit, digit + 1)
+    rest = rest / base
+    while rest != 0 decreases { -rest } {
+        digit = -(rest % base)
+        spelled = slice(digits, digit, digit + 1) + spelled
+        rest = rest / base
+    }
+    if value < 0 { return "-" + spelled }
+    return spelled
+}
+
+/// The integer text spells in base 2 to 36: an optional `-` and digits 0-9
+/// and letters of either case, nothing else. none for any other text and for
+/// a value outside Int64.
+public function to_int_base(text: Text, base: Int64) -> Option<Int64>
+effects { pure }
+requires { base >= 2 && base <= 36 }
+{
+    let length = byte_length(text)
+    var position = 0
+    if starts_with(text, "-") { position = 1 }
+    if position >= length { return Option.none }
+    // Accumulated as a non-positive number, whose range includes the least Int64.
+    let least = -0x8000_0000_0000_0000
+    var value = 0
+    while position < length decreases { length - position } {
+        let digit = digit_value(text, position)
+        if digit < 0 || digit >= base { return Option.none }
+        if value < (least + digit) / base { return Option.none }
+        value = value * base - digit
+        position += 1
+    }
+    if starts_with(text, "-") { return Option.some(value) }
+    if value == least { return Option.none }
+    return Option.some(-value)
+}
+
+/// The value of the digit or letter that is the character at offset, or -1.
+function digit_value(text: Text, offset: Int64) -> Int64
+effects { pure }
+{
+    if !is_boundary(text, offset) || !is_boundary(text, offset + 1) { return -1 }
+    let character = slice(text, offset, offset + 1)
+    return match find("0123456789abcdefghijklmnopqrstuvwxyz", character) {
+        some(digit) => digit
+        none => match find("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ", character) {
+            some(digit) => digit
+            none => -1
+        }
+    }
+}
 
 /// An ordered sequence of values of one type: `[a, b, c]`, `list[index]`,
 /// `list + other`, `for element in list { ... }`.
@@ -62,6 +293,138 @@ effects { pure }
         return Option.some(list[index])
     }
     return Option.none
+}
+
+/// An immutable sequence of bytes: `[0x00, 0x61]` where Bytes is expected,
+/// `bytes[index]`, `a + b`, `out += [byte]`. A byte is an Int64 from 0 to 255.
+@intrinsic("bytes")
+public type Bytes
+
+/// The number of bytes in bytes.
+@stable("bone.prelude.length.bytes")
+@intrinsic("bytes.length")
+public function length(bytes: Bytes) -> Int64
+effects { pure }
+ensures { result >= 0 }
+
+/// The byte at index, or none when index is not a position in bytes.
+@stable("bone.prelude.get.bytes")
+public function get(bytes: Bytes, index: Int64) -> Option<Int64>
+effects { pure }
+{
+    if index >= 0 && index < length(bytes) {
+        return Option.some(bytes[index])
+    }
+    return Option.none
+}
+
+/// The UTF-8 encoding of text: its bytes, in constant time.
+@intrinsic("text.to_bytes")
+public function to_bytes(text: Text) -> Bytes
+effects { pure }
+ensures { length(result) == byte_length(text) }
+
+/// The text bytes encode when they are well-formed UTF-8 (shortest
+/// encodings of scalar values, no surrogates, nothing above U+10FFFF), else
+/// none.
+@stable("bone.prelude.to_text.bytes")
+@intrinsic("bytes.to_text")
+public function to_text(bytes: Bytes) -> Option<Text>
+effects { pure }
+
+/// The bytes from start up to, not including, end.
+@stable("bone.prelude.slice.bytes")
+@intrinsic("bytes.slice")
+public function slice(bytes: Bytes, start: Int64, end: Int64) -> Bytes
+effects { pure }
+requires { start >= 0 && start <= end && end <= length(bytes) }
+ensures { length(result) == end - start }
+
+/// The least position at or after start where the bytes of needle occur,
+/// or none.
+@stable("bone.prelude.find_from.bytes")
+@intrinsic("bytes.find_from")
+public function find_from(bytes: Bytes, needle: Bytes, start: Int64) -> Option<Int64>
+effects { pure }
+requires { start >= 0 && start <= length(bytes) }
+
+/// The first position where the bytes of needle occur, or none.
+@stable("bone.prelude.find.bytes")
+public function find(bytes: Bytes, needle: Bytes) -> Option<Int64>
+effects { pure }
+{
+    return find_from(bytes, needle, 0)
+}
+
+/// The scalar value the character at offset encodes, or 65533 (U+FFFD) when
+/// its bytes are not the shortest UTF-8 encoding of a scalar value.
+public function code_point_at(text: Text, offset: Int64) -> Int64
+effects { pure }
+requires { offset < byte_length(text) && is_boundary(text, offset) }
+ensures { result >= 0 && result <= 0x10FFFF }
+{
+    let bytes = to_bytes(text)
+    let count = next_boundary(text, offset) - offset
+    let lead = bytes[offset]
+    var value = 0
+    var least = 0
+    if count == 1 && lead < 0x80 {
+        return lead
+    } else if count == 2 && lead >= 0xC0 && lead <= 0xDF {
+        value = lead - 0xC0
+        least = 0x80
+    } else if count == 3 && lead >= 0xE0 && lead <= 0xEF {
+        value = lead - 0xE0
+        least = 0x800
+    } else if count == 4 && lead >= 0xF0 && lead <= 0xF7 {
+        value = lead - 0xF0
+        least = 0x10000
+    } else {
+        return 0xFFFD
+    }
+    // The bytes after the lead are continuation bytes, 10xxxxxx.
+    for index in offset + 1 .. offset + count {
+        value = value * 64 + bytes[index] - 0x80
+    }
+    if value < least || value > 0x10FFFF || (value >= 0xD800 && value <= 0xDFFF) {
+        return 0xFFFD
+    }
+    return value
+}
+
+/// code_point_at of every character of text, in order.
+public function code_points(text: Text) -> List<Int64>
+effects { pure }
+{
+    var values: List<Int64> = []
+    var offset = 0
+    while offset < byte_length(text) decreases { byte_length(text) - offset } {
+        values += [code_point_at(text, offset)]
+        offset = next_boundary(text, offset)
+    }
+    return values
+}
+
+/// The text of the one scalar value value.
+public function code_point_text(value: Int64) -> Text
+effects { pure }
+requires { value >= 0 && value <= 0x10FFFF && (value < 0xD800 || value > 0xDFFF) }
+{
+    var bytes: Bytes = []
+    if value < 0x80 {
+        bytes = [value]
+    } else if value < 0x800 {
+        bytes = [0xC0 + value / 64, 0x80 + value % 64]
+    } else if value < 0x10000 {
+        bytes = [0xE0 + value / 4096, 0x80 + value / 64 % 64, 0x80 + value % 64]
+    } else {
+        bytes = [0xF0 + value / 262144, 0x80 + value / 4096 % 64, 0x80 + value / 64 % 64,
+            0x80 + value % 64]
+    }
+    match to_text(bytes) {
+        some(text) => { return text }
+        none => { unreachable }
+    }
 }
 
 /// Associations from keys to values, each key at most once, in the order

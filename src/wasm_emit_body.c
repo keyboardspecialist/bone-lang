@@ -99,10 +99,12 @@ static BoneWasmTypeId concrete(BoneWasmFunction *function, BoneIrTypeId type, Bo
     return bone_wasm_type(function->emitter, &function->env, type, span);
 }
 
+/* Text, or Bytes, which is laid out and appended to as text is. */
 static bool is_text(BoneWasmFunction *function, BoneIrTypeId type, BoneSpan span) {
     /* Interning may move the type table, so the id comes first. */
     BoneWasmTypeId id = concrete(function, type, span);
-    return function->emitter->types[id].kind == BONE_IR_TYPE_TEXT;
+    return function->emitter->types[id].kind == BONE_IR_TYPE_TEXT
+        || bone_wasm_type_is_bytes(function->emitter, id);
 }
 
 /* Heap values */
@@ -370,6 +372,13 @@ static BoneWasmExpr read_projection(BoneWasmFunction *function, const BoneIrPlac
         if (bone_wasm_type_is_list(function->emitter, type)) {
             return load(function,
                 list_slot(function, base, get(function, key), projection->span), 0);
+        }
+        if (bone_wasm_type_is_bytes(function->emitter, type)) {
+            BoneWasmExpr operands[4] = {
+                base, get(function, key), constant(function, (int64_t)projection->span.start),
+                constant(function, (int64_t)projection->span.end),
+            };
+            return data_call(function, BONE_WASM_RUNTIME_BYTES_AT, operands, 4);
         }
         return load(function,
             map_slot(function, type, base, get(function, key), projection->span), 0);
@@ -640,6 +649,33 @@ static BoneWasmExpr lower_collection(BoneWasmFunction *function,
     const BoneIrExpression *expression) {
     const BoneIr *ir = function->emitter->ir;
     BoneIrSlice operands = expression->as.collection.operands;
+    if (bone_wasm_type_is_bytes(function->emitter,
+            concrete(function, expression->type, expression->span))) {
+        /* `[length][bytes...]`, each element checked to be a byte as it is
+           evaluated. */
+        BoneWasmExprList list = {0};
+        BinaryenIndex bytes = new_local(function);
+        BoneWasmExpr size = constant(function, (int64_t)(8 + operands.count));
+        push(function, &list, set(function, bytes, BinaryenCall(module_of(function),
+            bone_wasm_runtime(function->emitter, BONE_WASM_RUNTIME_ALLOC), &size, 1, I64)));
+        push(function, &list, store(function, get(function, bytes), 0,
+            constant(function, (int64_t)operands.count)));
+        for (size_t index = 0; index < operands.count; ++index) {
+            BoneIrExpressionId element = ir->operands[operands.offset + index].value;
+            BoneSpan span = ir->expressions[element].span;
+            BoneWasmExpr checked[3] = {
+                lower_expression(function, element),
+                constant(function, (int64_t)span.start), constant(function, (int64_t)span.end),
+            };
+            push(function, &list, BinaryenStore(module_of(function), 1,
+                (uint32_t)(8 + index), 0,
+                BinaryenUnary(module_of(function), BinaryenWrapInt64(), get(function, bytes)),
+                data_call(function, BONE_WASM_RUNTIME_BYTE_CHECK, checked, 3), I64,
+                BONE_WASM_MEMORY));
+        }
+        push(function, &list, get(function, bytes));
+        return sequence(function, &list, I64);
+    }
     if (expression->as.collection.is_map) {
         /* An empty map with room for every entry, then one insertion per
            entry: a key written twice keeps its place and its last value. */
@@ -897,10 +933,20 @@ static BoneWasmExpr enter(BoneWasmFunction *function, BoneWasmExpr start, BoneWa
  * last argument so no argument has to be spilled to make room for it.
  */
 static BoneWasmExpr call_body(BoneWasmFunction *function, const char *name,
-    BoneWasmExpr *arguments, size_t count, BoneSpan span) {
+    BoneWasmExpr *arguments, size_t count, BoneSpan span, BoneIrCallableId callee) {
     BinaryenModuleRef module = module_of(function);
     BoneWasmExpr check = enter(function, bone_wasm_offset(function->emitter, span.start),
         bone_wasm_offset(function->emitter, span.end));
+    if (bone_ir_requires_located_at_call(function->emitter->ir, callee)) {
+        /* Where the callee reports a violated `requires`. */
+        function->emitter->call_span_used = true;
+        BoneWasmExpr children[2] = {
+            BinaryenGlobalSet(module, BONE_WASM_GLOBAL_CALL_SPAN, constant(function,
+                (int64_t)(((uint64_t)span.start << 32) | (uint64_t)span.end))),
+            check,
+        };
+        check = BinaryenBlock(module, NULL, children, 2, BinaryenTypeNone());
+    }
     if (count == 0) {
         BoneWasmExpr children[2] = {check, BinaryenCall(module, name, NULL, 0, I64)};
         return BinaryenBlock(module, NULL, children, 2, I64);
@@ -1145,7 +1191,7 @@ static BoneWasmExpr lower_function_call(BoneWasmFunction *function,
         return BinaryenUnreachable(module_of(function));
     }
     BoneWasmExpr call = call_body(function, callee_unit(function, expression),
-        arguments.values, arguments.count, expression->span);
+        arguments.values, arguments.count, expression->span, expression->as.call.callable);
     return finish_call(function, call, &arguments, expression->span);
 }
 
@@ -1188,7 +1234,7 @@ static BoneWasmExpr lower_method_call(BoneWasmFunction *function,
     arguments.values[0] = receiver;
     BoneWasmExpr call = call_body(function,
         bone_wasm_unit(function->emitter, BONE_WASM_UNIT_BODY, method),
-        arguments.values, arguments.count, expression->span);
+        arguments.values, arguments.count, expression->span, method);
     if (cell == SIZE_MAX) return finish_call(function, call, &arguments, expression->span);
 
     /* The receiver is written back before the other inout arguments. */
@@ -1970,6 +2016,51 @@ static void lower_text_append(BoneWasmFunction *function, const BoneIrStatement 
             statement->span));
         return;
     }
+    const BoneIrExpression *right = &function->emitter->ir->expressions[statement->expression];
+    if (right->kind == BONE_IR_EXPR_COLLECTION && bone_wasm_type_is_bytes(function->emitter,
+            concrete(function, right->type, right->span))) {
+        /* `bytes += [a, b]`: each byte is evaluated and checked, then all are
+           written after the old ones, without building the literal. */
+        BoneIrSlice operands = right->as.collection.operands;
+        BinaryenIndex *bytes = malloc((operands.count + 1) * sizeof(*bytes));
+        if (bytes == NULL) {
+            (void)bone_wasm_internal_error(function->emitter, "out of memory");
+            return;
+        }
+        for (size_t index = 0; index < operands.count; ++index) {
+            BoneIrExpressionId element
+                = function->emitter->ir->operands[operands.offset + index].value;
+            BoneSpan span = function->emitter->ir->expressions[element].span;
+            BoneWasmExpr checked[3] = {
+                lower_expression(function, element),
+                constant(function, (int64_t)span.start), constant(function, (int64_t)span.end),
+            };
+            bytes[index] = new_local(function);
+            push(function, list, set(function, bytes[index],
+                data_call(function, BONE_WASM_RUNTIME_BYTE_CHECK, checked, 3)));
+        }
+        BoneWasmExpr reserve[3] = {
+            get(function, current), constant(function, (int64_t)operands.count),
+            get(function, spare),
+        };
+        push(function, list, set(function, slot,
+            data_call(function, BONE_WASM_RUNTIME_TEXT_RESERVE, reserve, 3)));
+        push(function, list, set(function, spare,
+            BinaryenGlobalGet(module, BONE_WASM_GLOBAL_SPARE, I64)));
+        /* The address of the first new byte, less the header. */
+        BinaryenIndex end = new_local(function);
+        push(function, list, set(function, end, BinaryenBinary(module, BinaryenSubInt64(),
+            BinaryenBinary(module, BinaryenAddInt64(), get(function, slot),
+                load(function, get(function, slot), 0)),
+            constant(function, (int64_t)operands.count))));
+        for (size_t index = 0; index < operands.count; ++index) {
+            push(function, list, BinaryenStore(module, 1, (uint32_t)(8 + index), 0,
+                BinaryenUnary(module, BinaryenWrapInt64(), get(function, end)),
+                get(function, bytes[index]), I64, BONE_WASM_MEMORY));
+        }
+        free(bytes);
+        return;
+    }
     BinaryenIndex more = new_local(function);
     push(function, list, set(function, more,
         lower_expression(function, statement->expression)));
@@ -2234,12 +2325,32 @@ static void lower_preconditions(BoneWasmFunction *function, BoneWasmExprList *li
     const BoneIr *ir = function->emitter->ir;
     BinaryenModuleRef module = module_of(function);
     alias_requirement_inputs(function);
+    /* A prelude function's clauses are reported at its call, whose span is
+       taken before a clause can call anything. */
+    BinaryenIndex call_span = BONE_WASM_NO_LOCAL;
     for (size_t index = 0; index < contract_count(function); ++index) {
         const BoneIrObligation *obligation = contract_at(function, index);
-        if (obligation->kind == BONE_CONTRACT_REQUIRES) {
+        if (obligation->kind != BONE_CONTRACT_REQUIRES) continue;
+        if (!bone_ir_requires_located_at_call(ir, function->instance->callable)) {
             push(function, list, check_predicate(function, obligation,
                 BONE_INTERPRETER_REQUIRE_VIOLATION, "requires contract was not satisfied"));
+            continue;
         }
+        if (call_span == BONE_WASM_NO_LOCAL) {
+            function->emitter->call_span_used = true;
+            call_span = new_local(function);
+            push(function, list, set(function, call_span,
+                BinaryenGlobalGet(module, BONE_WASM_GLOBAL_CALL_SPAN, I64)));
+        }
+        static const char message[] = "requires contract was not satisfied";
+        push(function, list, BinaryenIf(module,
+            negated(function, truthy(function, lower_expression(function, obligation->predicate))),
+            bone_wasm_fail_at(function->emitter, BONE_INTERPRETER_REQUIRE_VIOLATION,
+                BinaryenUnary(module, BinaryenWrapInt64(), BinaryenBinary(module,
+                    BinaryenShrUInt64(), get(function, call_span), constant(function, 32))),
+                BinaryenUnary(module, BinaryenWrapInt64(), get(function, call_span)),
+                message),
+            NULL));
     }
     for (size_t index = 0; index < contract_count(function); ++index) {
         const BoneIrObligation *obligation = contract_at(function, index);

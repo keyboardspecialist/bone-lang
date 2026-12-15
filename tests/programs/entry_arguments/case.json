@@ -245,10 +245,26 @@
     {
       "name": "int_hex",
       "program": "number.bone",
-      "args": ["0x1"],
+      "args": ["-0x1F"],
+      "status": 0,
+      "stdout": "-31\n",
+      "stderr": ""
+    },
+    {
+      "name": "int_hex_without_digits",
+      "program": "number.bone",
+      "args": ["0x"],
       "status": 2,
       "stdout": "",
-      "stderr": "bone: argument 1 ('0x1') for 'value: Int64': unexpected text at offset 1 after the value\n"
+      "stderr": "bone: argument 1 ('0x') for 'value: Int64': expected an Int64 at offset 0\n"
+    },
+    {
+      "name": "int_hex_out_of_range",
+      "program": "number.bone",
+      "args": ["0x8000000000000000"],
+      "status": 2,
+      "stdout": "",
+      "stderr": "bone: argument 1 ('0x8000000000000000') for 'value: Int64': the number at offset 0 is out of the range of Int64\n"
     },
     {
       "name": "int_suffix",

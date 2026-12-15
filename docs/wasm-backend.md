@@ -45,6 +45,7 @@ Every Bone value is one Wasm `i64`.
 | `Bool` | `0` or `1` |
 | `()` | `0` |
 | `Text` | pointer to `[length: i64][bytes…]` (UTF-8, not validated) |
+| `Bytes` | as `Text`: pointer to `[length: i64][bytes…]` |
 | `List<T>` | pointer to `[owner: i64][length: i64][capacity: i64][elements…]`, one 8-byte slot per element |
 | `Map<K, V>` | pointer to `[owner: i64][count: i64][capacity: i64][key, value, key, value…]`, entries in insertion order |
 | record, tuple | pointer to one 8-byte slot per field, in declaration order |
@@ -101,6 +102,18 @@ helpers' key comparison).
   counts the bytes that are not continuation bytes, `bone:text_concat` joins
   bytes and returns the other operand unchanged when one is empty.
   `bone:int_to_text` and `bone:text_to_int` implement `to_text` and `to_int`.
+- **Bytes** have the representation of text, so equality, ordering, `+`,
+  the amortized `+=` and lending use the text routines unchanged. A bytes
+  literal is allocated at its final size and each element goes through
+  `bone:byte_check`, which fails with `BONE-RUNTIME-BYTE-OUT-OF-RANGE` at the
+  element outside 0 to 255; `bytes[i]` is `bone:bytes_at`, which checks the
+  index as `bone:list_slot` does and loads one byte. `bytes += [a, b]` on a
+  local checks every element, then `bone:text_reserve` makes room as
+  `bone:text_append` does and the bytes are stored, so no literal is built.
+  `to_bytes` returns its argument and `to_text` returns it inside `some` when
+  `bone:utf8_valid` accepts it: a call whose result can hold the argument is
+  never lent it, so the two never share room to grow into. `slice` and `find`
+  on bytes are `bone:slice` and `bone:find` without the boundary test.
 - **A list literal** `[a, b, c]` is one object with owner 0, length and
   capacity equal to its element count. `xs + ys` (`bone:list_concat`) is a new
   list with owner 0 and no spare capacity. `length` reads the length slot.
@@ -374,7 +387,10 @@ Contracts follow the interpreter: `requires` is checked on entry, then the
 guards of a `fails` clause are tried in written order (a guard that holds
 fails the call at once), `old(...)` snapshots are captured after that,
 `ensures` is checked on every normal exit, and a refined type's predicate is
-checked at construction. A loop's `invariant` is checked at the top of the
+checked at construction. A prelude function's violated `requires` is reported
+at its call, as in the interpreter: each call of one stores the call's span in
+the global `bone.call.span` (start * 2^32 + end), and the function copies it
+into a local on entry, before a clause can call anything. A loop's `invariant` is checked at the top of the
 Wasm `loop`, before a `while` condition, so on entry and after every
 iteration; its `decreases` measure is evaluated after the condition, into a
 local that keeps the value from the body's previous run, with a second local
@@ -676,6 +692,7 @@ A call that does not return ends in a trap, and the failure globals say why:
 | 25 | `BONE-RUNTIME-KEY-NOT-FOUND` | module |
 | 26 | `BONE-RUNTIME-INVARIANT-VIOLATION` | module |
 | 27 | `BONE-RUNTIME-DECREASES-VIOLATION` | module |
+| 28 | `BONE-RUNTIME-BYTE-OUT-OF-RANGE` | module |
 
 `bone run` prints a failure as `bone: runtime error [<name>]
 <file>:<line>:<column>: <message>` and exits with status 1.
@@ -716,7 +733,7 @@ list(x)     := count x…
   (variants in declaration order; a value's tag is the variant's position), 9
   distinct type (member: the representation), 10 refined type that is not
   generic (member: the representation), 11 capability, 12 any other named type
-  (a generic refined type among them), 13 a function type.
+  (a generic refined type among them), 13 a function type, 14 `Bytes`.
   `written` is the type as source writes it (`Map<Text, Int64>`); `name` is a
   named type's own name, without type arguments, and empty otherwise. A
   parameter of kind 11 is a capability parameter (`Console`, `ErrorConsole`
@@ -778,7 +795,7 @@ try {
   `List`, it takes every value left over, one item each. Values are converted
   by the parameter's described type: `Int64` from a `BigInt` or a safe-integer
   number, `Bool` from a boolean, `Text` from a string (encoded as UTF-8) or a
-  `Uint8Array`, `()` from `null`, a tuple and a `List` from an array, a `Map`
+  `Uint8Array`, `Bytes` from a `Uint8Array`, `()` from `null`, a tuple and a `List` from an array, a `Map`
   from a `Map`, an array of pairs, or (for `Text` keys) a plain object, a
   record from an object with every field, an enum from its variant's name
   (`'none'`) or a one-key object holding the payload (`{ some: [5n] }`), and a

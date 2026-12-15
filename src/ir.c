@@ -2540,6 +2540,17 @@ bool bone_ir_capability_accepts(const BoneIr *ir, BoneIrDefinitionId expected,
             && ir->definitions[actual].implementation_trait == expected);
 }
 
+bool bone_ir_definition_in_prelude(const BoneIr *ir, BoneIrDefinitionId definition) {
+    return ir->prelude_definition_count <= ir->definition_count
+        && definition < ir->definition_count
+        && definition >= ir->definition_count - ir->prelude_definition_count;
+}
+
+bool bone_ir_requires_located_at_call(const BoneIr *ir, BoneIrCallableId callable) {
+    return ir->callables[callable].kind == BONE_IR_CALLABLE_FUNCTION
+        && bone_ir_definition_in_prelude(ir, ir->callables[callable].owner);
+}
+
 BoneIrDefinitionId bone_ir_prelude_definition(const BoneIr *ir, const char *name) {
     if (ir == NULL || name == NULL
         || ir->prelude_definition_count > ir->definition_count) return BONE_IR_NONE;
@@ -2602,6 +2613,10 @@ static bool bone_ir_type_collection(const BoneIr *ir, BoneIrTypeId type,
         && entry->argument_count == arity
         && entry->argument_offset <= ir->type_id_count
         && arity <= ir->type_id_count - entry->argument_offset;
+}
+
+bool bone_ir_type_is_bytes(const BoneIr *ir, BoneIrTypeId type) {
+    return bone_ir_type_collection(ir, type, BONE_INTRINSIC_BYTES, 0);
 }
 
 bool bone_ir_type_list_element(const BoneIr *ir, BoneIrTypeId type, BoneIrTypeId *element) {

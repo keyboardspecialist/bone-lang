@@ -140,6 +140,10 @@ bool bone_wasm_type_is_map(const BoneWasmEmitter *emitter, BoneWasmTypeId type) 
     return type_is_intrinsic(emitter, type, BONE_INTRINSIC_MAP);
 }
 
+bool bone_wasm_type_is_bytes(const BoneWasmEmitter *emitter, BoneWasmTypeId type) {
+    return type_is_intrinsic(emitter, type, BONE_INTRINSIC_BYTES);
+}
+
 static bool fields_hold(BoneWasmEmitter *emitter, const BoneWasmTypeEnv *env,
     BoneIrSlice fields, BoneWasmHeld held) {
     BoneSpan nowhere = {0, 0};
@@ -160,7 +164,8 @@ bool bone_wasm_type_holds(BoneWasmEmitter *emitter, BoneWasmTypeId id, BoneWasmH
     emitter->types[id].holds[held] = 1;
     /* Copied: looking at nested types may move the type table. */
     BoneWasmType type = emitter->types[id];
-    bool holds = type.kind == BONE_IR_TYPE_TEXT && held == BONE_WASM_HELD_TEXT;
+    bool holds = (type.kind == BONE_IR_TYPE_TEXT || bone_wasm_type_is_bytes(emitter, id))
+        && held == BONE_WASM_HELD_TEXT;
     bool collection = bone_wasm_type_is_list(emitter, id) || bone_wasm_type_is_map(emitter, id);
     if (collection && held == BONE_WASM_HELD_COLLECTION) holds = true;
     if (type.kind == BONE_IR_TYPE_TUPLE || collection) {
@@ -224,6 +229,11 @@ BoneWasmExpr bone_wasm_equal(BoneWasmEmitter *emitter, BoneWasmTypeId id,
                 BinaryenTypeInt32());
         case BONE_IR_TYPE_NOMINAL: {
             const BoneIrDefinition *definition = &emitter->ir->definitions[type->definition];
+            if (bone_wasm_type_is_bytes(emitter, id)) {
+                return BinaryenCall(module,
+                    bone_wasm_runtime(emitter, BONE_WASM_RUNTIME_TEXT_EQUAL), operands, 2,
+                    BinaryenTypeInt32());
+            }
             if (definition->kind == BONE_IR_DEFINITION_DISTINCT
                 || definition->kind == BONE_IR_DEFINITION_REFINED) {
                 /* Same representation as the underlying type, so the same test. */
@@ -836,6 +846,55 @@ static void define_renderer(BoneWasmEmitter *emitter, BoneWasmTypeId id) {
         (void)bone_wasm_list_push(emitter, &list, BinaryenIf(module,
             BinaryenUnary(module, BinaryenEqZInt64(), count),
             render_literal(emitter, ":"), NULL));
+        (void)bone_wasm_list_push(emitter, &list,
+            BinaryenBlock(module, "rendered", &loop, 1, BinaryenTypeNone()));
+        (void)bone_wasm_list_push(emitter, &list, render_literal(emitter, "]"));
+    } else if (bone_wasm_type_is_bytes(emitter, id)) {
+        /* `[0x00, 0x61]`, as the interpreter renders it. */
+        enum { INDEX = 1, BYTE = 2 };
+        local_count = 2;
+        BoneWasmExpr digits[2];
+        for (size_t half = 0; half < 2; ++half) {
+            BoneWasmExpr digit = half == 0
+                ? BinaryenBinary(module, BinaryenShrUInt64(), operand(emitter, BYTE),
+                    bone_wasm_i64(emitter, 4))
+                : BinaryenBinary(module, BinaryenAndInt64(), operand(emitter, BYTE),
+                    bone_wasm_i64(emitter, 15));
+            BoneWasmExpr character = BinaryenSelect(module,
+                BinaryenBinary(module, BinaryenLtUInt64(), digit, bone_wasm_i64(emitter, 10)),
+                BinaryenBinary(module, BinaryenAddInt64(),
+                    BinaryenExpressionCopy(digit, module), bone_wasm_i64(emitter, '0')),
+                BinaryenBinary(module, BinaryenAddInt64(),
+                    BinaryenExpressionCopy(digit, module), bone_wasm_i64(emitter, 'a' - 10)));
+            digits[half] = BinaryenCall(module,
+                bone_wasm_runtime(emitter, BONE_WASM_RUNTIME_RENDER_BYTE), &character, 1,
+                BinaryenTypeNone());
+        }
+        BoneWasmExpr step[7] = {
+            BinaryenBreak(module, "rendered",
+                BinaryenBinary(module, BinaryenGeUInt64(), operand(emitter, INDEX),
+                    bone_wasm_load(emitter, operand(emitter, LEFT), 0)), NULL),
+            BinaryenIf(module,
+                BinaryenBinary(module, BinaryenNeInt64(), operand(emitter, INDEX),
+                    bone_wasm_i64(emitter, 0)),
+                render_literal(emitter, ", "), NULL),
+            BinaryenLocalSet(module, BYTE, BinaryenLoad(module, 1, false, 8, 0,
+                BinaryenTypeInt64(), BinaryenUnary(module, BinaryenWrapInt64(),
+                    BinaryenBinary(module, BinaryenAddInt64(), operand(emitter, LEFT),
+                        operand(emitter, INDEX))), BONE_WASM_MEMORY)),
+            render_literal(emitter, "0x"),
+            digits[0],
+            digits[1],
+            BinaryenLocalSet(module, INDEX, BinaryenBinary(module, BinaryenAddInt64(),
+                operand(emitter, INDEX), bone_wasm_i64(emitter, 1))),
+        };
+        BoneWasmExpr repeat[2] = {
+            BinaryenBlock(module, NULL, step, 7, BinaryenTypeNone()),
+            BinaryenBreak(module, "bytes", NULL, NULL),
+        };
+        BoneWasmExpr loop = BinaryenLoop(module, "bytes",
+            BinaryenBlock(module, NULL, repeat, 2, BinaryenTypeUnreachable()));
+        (void)bone_wasm_list_push(emitter, &list, render_literal(emitter, "["));
         (void)bone_wasm_list_push(emitter, &list,
             BinaryenBlock(module, "rendered", &loop, 1, BinaryenTypeNone()));
         (void)bone_wasm_list_push(emitter, &list, render_literal(emitter, "]"));

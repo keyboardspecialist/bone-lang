@@ -46,8 +46,17 @@ typedef enum {
     BONE_WASM_RUNTIME_INT_TO_TEXT,
     BONE_WASM_RUNTIME_TEXT_TO_INT,
     BONE_WASM_RUNTIME_TEXT_APPEND,
+    BONE_WASM_RUNTIME_TEXT_RESERVE,
+    BONE_WASM_RUNTIME_IS_BOUNDARY,
+    BONE_WASM_RUNTIME_MATCHES_AT,
+    BONE_WASM_RUNTIME_SLICE,
+    BONE_WASM_RUNTIME_FIND,
+    BONE_WASM_RUNTIME_UTF8_VALID,
     BONE_WASM_RUNTIME_INDEX_FAILURE,
     BONE_WASM_RUNTIME_LIST_SLOT,
+    BONE_WASM_RUNTIME_BYTES_INDEX_FAILURE,
+    BONE_WASM_RUNTIME_BYTES_AT,
+    BONE_WASM_RUNTIME_BYTE_CHECK,
     BONE_WASM_RUNTIME_LIST_OWN,
     BONE_WASM_RUNTIME_LIST_APPEND,
     BONE_WASM_RUNTIME_LIST_CONCAT,
@@ -223,6 +232,9 @@ typedef struct {
     bool owner_used;
     /* Some emitted code appends to a text in place. */
     bool spare_used;
+    /* Some prelude function reports a violated `requires` at its call, whose
+       span the call leaves in `bone.call.span`. */
+    bool call_span_used;
     /* The local, token, spare and snapshot slots of the function being
        emitted, all BONE_WASM_NO_LOCAL between functions; see BoneWasmFunction. */
     BinaryenIndex *slots;
@@ -376,6 +388,9 @@ enum {
    (BoneIrCallable.cycle); the cycle is 0 when no measured body is running. */
 #define BONE_WASM_GLOBAL_MEASURE_CYCLE "bone.measure.cycle"
 #define BONE_WASM_GLOBAL_MEASURE "bone.measure"
+/* The span of the last call of a function whose violated `requires` is
+   reported at the call: start * 2^32 + end. */
+#define BONE_WASM_GLOBAL_CALL_SPAN "bone.call.span"
 /* Next free heap address; see bone.alloc. */
 #define BONE_WASM_GLOBAL_HEAP "bone.heap"
 #define BONE_WASM_MEMORY "memory"
@@ -477,6 +492,8 @@ BoneWasmTypeEnv bone_wasm_nominal_env(const BoneWasmEmitter *emitter, BoneWasmTy
 /* Whether the type is the standard prelude's List, or its Map. */
 bool bone_wasm_type_is_list(const BoneWasmEmitter *emitter, BoneWasmTypeId type);
 bool bone_wasm_type_is_map(const BoneWasmEmitter *emitter, BoneWasmTypeId type);
+/* Whether the type is the standard prelude's Bytes, which is laid out as text. */
+bool bone_wasm_type_is_bytes(const BoneWasmEmitter *emitter, BoneWasmTypeId type);
 /* The heap objects that are ever written in place: lists and maps, by the
    variable that owns them, and a text a variable is appending to. */
 typedef enum {

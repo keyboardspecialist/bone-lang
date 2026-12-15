@@ -72,7 +72,9 @@ if name < other { … }                      // ordering, by code point
 - `to_text(n)` formats an `Int64` in decimal. `to_int(text)` accepts an
   optional leading `-` and decimal digits and returns `none` for anything else
   or for a value outside `Int64`.
-- Not in this step: slicing, searching, splitting, interpolation, bytes.
+- Not in this step: interpolation. Byte offsets, slicing, searching,
+  splitting, characters and `Bytes` came later; see "Bytes and text
+  operations" below.
 
 *Settled.* `text += more` appends to a text in a `var` or `inout` place (a
 variable, a field, a list element, a map value), like `+=` on a number.
@@ -90,6 +92,59 @@ number of scalar values, and `+` joins bytes.
 *Settled.* `to_int` accepts an optional `-` followed by one or more ASCII
 digits and nothing else: no `+`, no spaces, no `_`. `to_int("-")` and
 `to_int("")` are `none`.
+
+## Bytes and text operations
+
+Designed in [design/bytes-and-text.md](design/bytes-and-text.md) and approved
+by the owner on 2026-12-14; the specification (Text) states the rules.
+
+- Positions in a text are byte offsets. `byte_length` is constant time;
+  `is_boundary(text, offset)` tells whether an offset is 0, the end, or the
+  offset of a byte that does not continue a character.
+- `slice(text, start, end)` copies the bytes between two boundaries;
+  `find`, `find_from`, `matches_at`, `contains`, `starts_with` and `ends_with`
+  search by bytes, and a match must start and end on boundaries.
+- `split`, `join`, `trim`, `replace` and `next_boundary` are Bone in the
+  prelude, on top of the search functions.
+- `to_text_base(value, base)` and `to_int_base(text, base)` convert in bases
+  2 to 36.
+- A violated `requires` of a prelude function (`slice` outside the text, a
+  base of 37) stops the program at the program's call, not at the clause.
+- `Bytes` is an immutable byte string in the prelude. A list literal where
+  `Bytes` is expected is a bytes literal, `let header: Bytes = [0x00, 0x61]`;
+  `bytes[i]` is the byte as an `Int64` and is not a place; `length`, `get`,
+  `+`, `+=`, `==` and bytewise ordering work as for text. A byte outside 0 to
+  255 is `BONE-TYPE-041` when it is a constant and
+  `BONE-RUNTIME-BYTE-OUT-OF-RANGE` otherwise. Both back ends store bytes as
+  they store text, so `+=` is amortized the same way.
+- `slice`, `find` and `find_from` work on bytes without boundary conditions;
+  `to_bytes(text)` is constant time, and `to_text(bytes)` is `some` only for
+  well-formed UTF-8. `code_point_at`, `code_points` and `code_point_text` are
+  Bone in the prelude, on top of `to_bytes` and `to_text`.
+- `bytes += [a, b]` appends in WebAssembly without building the literal: each
+  element is checked, then the bytes are written after the old ones. The
+  interpreter builds the literal and appends it, with the same result.
+
+*Settled.* `is_boundary` is an intrinsic, not Bone: it needs the byte at an
+offset, and the commit that adds it comes before `Bytes`. `code_point_at` and
+`code_points` need the bytes of a character, so they came with `Bytes`.
+
+*Settled.* A list literal is not given the type `Bytes` by an overloaded
+call: `to_text([0xff])` picks a declaration by the type of `[0xff]`, a
+`List<Int64>`, and finds none (`BONE-TYPE-034`). Name the bytes first, `let
+invalid: Bytes = [0xff]`.
+
+*Settled.* In a text that is not valid UTF-8, `trim` keeps a space that
+directly precedes a continuation byte, so that what it returns starts on a
+boundary and `slice` is never given an offset inside a character.
+
+*Settled.* A collection literal beside an operand of `+`, `==` or `!=` that
+is not a literal takes that operand's type, so `bytes + [0x0a]` and
+`bytes == [0x61]` are bytes literals. Before, the literal was typed on its
+own, which already gave the same result for lists.
+
+*Settled.* A bytes literal checks each element right after evaluating it,
+so the first element out of range is the one reported, in both back ends.
 
 ## `List<T>`
 

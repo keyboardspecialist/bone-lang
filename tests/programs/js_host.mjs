@@ -42,6 +42,9 @@ const VALUES = (() => {
             { paired: [[1n, { item: 0n }]] }],
         'entry_refined_arguments/generic_field_rejected': [split, { paired: [[1n, { item: 500n }]] }],
         'entry_refined_arguments/rest_items_in_order': [split, 'nothing', 3n, 101n, 0n],
+        'bytes_entry_argument/hexadecimal': [new Uint8Array([0x00, 0x61])],
+        'bytes_entry_argument/decimal_and_empty_spacing': [new Uint8Array([1, 255, 7])],
+        'bytes_entry_argument/empty': [new Uint8Array()],
     };
 })();
 

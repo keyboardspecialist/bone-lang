@@ -183,6 +183,119 @@ static bool text_to_int(Interpreter *interpreter, const BoneInterpreterText *tex
 }
 
 /*
+ * Byte offsets. A boundary of a text is 0, its length, or the offset of a
+ * byte that does not continue a character; for valid UTF-8 that is a
+ * position between two characters. The prelude's `requires` clauses keep
+ * every offset the functions below are given in range.
+ */
+static bool text_is_boundary(const BoneInterpreterText *text, int64_t offset) {
+    if (offset < 0 || (uint64_t)offset > text->length) return false;
+    return (size_t)offset == text->length
+        || ((unsigned char)text->bytes[offset] & 0xC0) != 0x80;
+}
+
+static bool text_matches_at(const BoneInterpreterText *text, size_t offset,
+    const BoneInterpreterText *needle) {
+    return needle->length <= text->length - offset
+        && (needle->length == 0 || memcmp(text->bytes + offset, needle->bytes,
+            needle->length) == 0);
+}
+
+/* The bytes from start up to end, which are offsets in the text. */
+static bool text_slice(Interpreter *interpreter, const BoneInterpreterText *text,
+    int64_t start, int64_t end, BoneSpan span, BoneInterpreterValue *result) {
+    size_t length = (size_t)(end - start);
+    if (!bone_interpreter_charge_values(interpreter, span, 1)
+        || !bone_interpreter_charge_text(interpreter, span, length)) return false;
+    if (!bone_interpreter_value_text(result, text->bytes + start, length)) {
+        return allocation_failed(interpreter, span);
+    }
+    return true;
+}
+
+/*
+ * The least position at or after start where the needle's bytes occur, or
+ * none; in a text (`boundaries`) the occurrence must start and end on a
+ * boundary. A step is charged for each position the needle is compared at.
+ */
+static bool text_find_from(Interpreter *interpreter, const BoneInterpreterText *text,
+    const BoneInterpreterText *needle, int64_t start, bool boundaries, BoneSpan span,
+    BoneInterpreterValue *result) {
+    const BoneIr *ir = interpreter->request->ir;
+    bool found = false;
+    size_t position = (size_t)start;
+    for (; needle->length <= text->length - position; ++position) {
+        if (boundaries && !text_is_boundary(text, (int64_t)position)) continue;
+        if (!bone_interpreter_charge_steps(interpreter, span, 1)) return false;
+        found = text_matches_at(text, position, needle)
+            && (!boundaries || text_is_boundary(text, (int64_t)(position + needle->length)));
+        if (found) break;
+    }
+    BoneInterpreterValue payload;
+    bone_interpreter_value_int64(&payload, found ? (int64_t)position : 0);
+    if (!bone_interpreter_charge_values(interpreter, span, found ? 2 : 1)) return false;
+    if (!bone_interpreter_value_option(result, ir, found ? &payload : NULL)) {
+        return allocation_failed(interpreter, span);
+    }
+    return true;
+}
+
+/* Whether the bytes are well-formed UTF-8: shortest encodings of scalar
+   values, no surrogates, nothing above U+10FFFF. */
+static bool utf8_valid(const BoneInterpreterText *bytes) {
+    const unsigned char *at = (const unsigned char *)bytes->bytes;
+    size_t index = 0;
+    while (index < bytes->length) {
+        unsigned char lead = at[index];
+        size_t follow = 0;
+        unsigned char low = 0x80;
+        unsigned char high = 0xBF;
+        if (lead < 0x80) {
+            follow = 0;
+        } else if (lead >= 0xC2 && lead <= 0xDF) {
+            follow = 1;
+        } else if (lead >= 0xE0 && lead <= 0xEF) {
+            follow = 2;
+            if (lead == 0xE0) low = 0xA0;
+            if (lead == 0xED) high = 0x9F;
+        } else if (lead >= 0xF0 && lead <= 0xF4) {
+            follow = 3;
+            if (lead == 0xF0) low = 0x90;
+            if (lead == 0xF4) high = 0x8F;
+        } else {
+            return false;
+        }
+        if (follow >= bytes->length - index) return false;
+        for (size_t next = 1; next <= follow; ++next) {
+            unsigned char byte = at[index + next];
+            if (byte < (next == 1 ? low : 0x80) || byte > (next == 1 ? high : 0xBF)) {
+                return false;
+            }
+        }
+        index += follow + 1;
+    }
+    return true;
+}
+
+/* `to_text(bytes)`: the same bytes as a text when they are valid UTF-8, else
+   none. A step is charged per 64 bytes validated. */
+static bool bytes_to_text(Interpreter *interpreter, const BoneInterpreterValue *bytes,
+    BoneSpan span, BoneInterpreterValue *result) {
+    const BoneIr *ir = interpreter->request->ir;
+    if (!bone_interpreter_charge_steps(interpreter, span, (bytes->as.text.length + 63) / 64)) {
+        return false;
+    }
+    bool valid = utf8_valid(&bytes->as.text);
+    BoneInterpreterValue payload = *bytes;
+    payload.kind = BONE_INTERPRETER_VALUE_TEXT;
+    if (!bone_interpreter_charge_values(interpreter, span, valid ? 2 : 1)) return false;
+    if (!bone_interpreter_value_option(result, ir, valid ? &payload : NULL)) {
+        return allocation_failed(interpreter, span);
+    }
+    return true;
+}
+
+/*
  * Lists and maps
  *
  * A list or map value points at a storage that other values may share (see
@@ -359,8 +472,49 @@ static bool list_append(Interpreter *interpreter, BoneInterpreterValue *list,
     return true;
 }
 
+/*
+ * A bytes literal: the elements in order, each a byte, or the run stops at
+ * the first that is not one with BONE-RUNTIME-BYTE-OUT-OF-RANGE.
+ */
+static Flow bytes_literal(Interpreter *interpreter, const BoneIrExpression *expression) {
+    const BoneIr *ir = interpreter->request->ir;
+    BoneIrSlice operands = expression->as.collection.operands;
+    if (!bone_interpreter_charge_values(interpreter, expression->span, 1)
+        || !bone_interpreter_charge_text(interpreter, expression->span, operands.count)) {
+        return bone_interpreter_flow(FLOW_ERROR);
+    }
+    char *bytes = bone_interpreter_text_block(operands.count + 1);
+    if (bytes == NULL) {
+        (void)allocation_failed(interpreter, expression->span);
+        return bone_interpreter_flow(FLOW_ERROR);
+    }
+    Flow output = bone_interpreter_flow(FLOW_VALUE);
+    text_adopt(&output.value, bytes, 0);
+    output.value.kind = BONE_INTERPRETER_VALUE_BYTES;
+    for (size_t index = 0; index < operands.count; ++index) {
+        BoneIrExpressionId element = ir->operands[operands.offset + index].value;
+        Flow item = bone_interpreter_evaluate(interpreter, element);
+        if (item.kind != FLOW_VALUE) {
+            bone_interpreter_value_free(&output.value);
+            return item;
+        }
+        int64_t byte = item.value.as.integer;
+        if (byte < 0 || byte > 255) {
+            bone_interpreter_fail(interpreter, BONE_INTERPRETER_BYTE_OUT_OF_RANGE,
+                ir->expressions[element].span, "%lld is not a byte (0 to 255)",
+                (long long)byte);
+            bone_interpreter_value_free(&output.value);
+            return bone_interpreter_flow(FLOW_ERROR);
+        }
+        bytes[output.value.as.text.length++] = (char)byte;
+    }
+    bytes[output.value.as.text.length] = '\0';
+    return output;
+}
+
 Flow bone_interpreter_collection(Interpreter *interpreter, const BoneIrExpression *expression) {
     const BoneIr *ir = interpreter->request->ir;
+    if (bone_ir_type_is_bytes(ir, expression->type)) return bytes_literal(interpreter, expression);
     bool map = expression->as.collection.is_map;
     BoneIrSlice operands = expression->as.collection.operands;
     BoneInterpreterCollection *collection = collection_new(operands.count);
@@ -423,10 +577,12 @@ bool bone_interpreter_place_indexed(const BoneIr *ir, const BoneIrPlace *place) 
     return false;
 }
 
-/* The index or key of each `base[index]` step of a place, by projection. */
+/* The index or key of each `base[index]` step of a place, by projection;
+   and the byte a read of `bytes[index]` gives, which no value holds. */
 typedef struct {
     BoneInterpreterValue *values;
     size_t count;
+    BoneInterpreterValue byte;
 } PlaceKeys;
 
 static void keys_free(PlaceKeys *keys) {
@@ -479,7 +635,7 @@ typedef enum {
  * map has no entry for, is a defect; NULL is returned once it is recorded.
  */
 static BoneInterpreterValue *place_slot(Interpreter *interpreter, BoneInterpreterValue *root,
-    const BoneIrPlace *place, const PlaceKeys *keys, PlaceUse use) {
+    const BoneIrPlace *place, PlaceKeys *keys, PlaceUse use) {
     const BoneIr *ir = interpreter->request->ir;
     BoneInterpreterValue *slot = root;
     for (size_t index = 0; slot != NULL && index < place->projections.count; ++index) {
@@ -495,6 +651,21 @@ static BoneInterpreterValue *place_slot(Interpreter *interpreter, BoneInterprete
             continue;
         }
         const BoneInterpreterValue *key = &keys->values[index];
+        if (slot->kind == BONE_INTERPRETER_VALUE_BYTES && use == PLACE_READ
+            && key->kind == BONE_INTERPRETER_VALUE_INT64) {
+            /* Bytes are read only: `bytes[index]` is never written. */
+            const BoneInterpreterText *bytes = &slot->as.text;
+            if (key->as.integer < 0 || (uint64_t)key->as.integer >= bytes->length) {
+                bone_interpreter_fail(interpreter, BONE_INTERPRETER_INDEX_OUT_OF_RANGE,
+                    projection->span, "index %lld is out of range for bytes of length %zu",
+                    (long long)key->as.integer, bytes->length);
+                return NULL;
+            }
+            bone_interpreter_value_int64(&keys->byte,
+                (unsigned char)bytes->bytes[key->as.integer]);
+            slot = &keys->byte;
+            continue;
+        }
         if ((slot->kind != BONE_INTERPRETER_VALUE_LIST
                 && slot->kind != BONE_INTERPRETER_VALUE_MAP)
             || (use != PLACE_READ && !collection_own(interpreter, slot, projection->span))) {
@@ -587,7 +758,7 @@ static void slot_store(BoneInterpreterValue *slot, BoneInterpreterValue *value) 
  * is the text it held before, and is extended where it is.
  */
 static bool assign_text_append(Interpreter *interpreter, const BoneIrStatement *statement,
-    const BoneIrPlace *place, const PlaceKeys *keys, Flow *interrupted) {
+    const BoneIrPlace *place, PlaceKeys *keys, Flow *interrupted) {
     BoneSpan span = statement->span;
     Flow right = bone_interpreter_evaluate(interpreter, statement->expression);
     if (right.kind != FLOW_VALUE) {
@@ -610,11 +781,12 @@ static bool assign_text_append(Interpreter *interpreter, const BoneIrStatement *
  * right-hand side cannot change the place.
  */
 static bool assign_compound(Interpreter *interpreter, const BoneIrStatement *statement,
-    const BoneIrPlace *place, const PlaceKeys *keys, Flow *interrupted) {
+    const BoneIrPlace *place, PlaceKeys *keys, Flow *interrupted) {
     BoneSpan span = statement->span;
     BoneInterpreterValue *root = bone_interpreter_local(interpreter, place->local);
     BoneInterpreterValue *slot = place_slot(interpreter, root, place, keys, PLACE_READ);
-    if (slot != NULL && slot->kind == BONE_INTERPRETER_VALUE_TEXT
+    if (slot != NULL && (slot->kind == BONE_INTERPRETER_VALUE_TEXT
+            || slot->kind == BONE_INTERPRETER_VALUE_BYTES)
         && !bone_ir_expression_assigns(interpreter->request->ir, statement->expression,
             place->local)) {
         return assign_text_append(interpreter, statement, place, keys, interrupted);
@@ -637,9 +809,11 @@ static bool assign_compound(Interpreter *interpreter, const BoneIrStatement *sta
         computed = bone_interpreter_compound_integer(interpreter, statement->operator_kind,
                 before.as.integer, right.value.as.integer, span, &integer)
             && bone_interpreter_value_int64(&result, integer);
-    } else if (before.kind == BONE_INTERPRETER_VALUE_TEXT) {
+    } else if (before.kind == BONE_INTERPRETER_VALUE_TEXT
+        || before.kind == BONE_INTERPRETER_VALUE_BYTES) {
         computed = bone_interpreter_text_binary(interpreter, BONE_TOKEN_PLUS,
             &before.as.text, &right.value.as.text, span, &result);
+        if (computed) result.kind = before.kind;
     } else {
         computed = append = true;
     }
@@ -894,6 +1068,47 @@ bool bone_interpreter_intrinsic(Interpreter *interpreter, BoneIntrinsic intrinsi
                 && int_to_text(interpreter, arguments[0].as.integer, span, result);
         case BONE_INTRINSIC_TEXT_TO_INT:
             return text_to_int(interpreter, &arguments[0].as.text, span, result);
+        case BONE_INTRINSIC_TEXT_BYTE_LENGTH:
+            return bone_interpreter_charge_values(interpreter, span, 1)
+                && bone_interpreter_value_int64(result,
+                    (int64_t)arguments[0].as.text.length);
+        case BONE_INTRINSIC_TEXT_IS_BOUNDARY:
+            return bone_interpreter_charge_values(interpreter, span, 1)
+                && bone_interpreter_value_bool(result, text_is_boundary(
+                    &arguments[0].as.text, arguments[1].as.integer));
+        case BONE_INTRINSIC_TEXT_MATCHES_AT:
+            return bone_interpreter_charge_values(interpreter, span, 1)
+                && bone_interpreter_charge_steps(interpreter, span, 1)
+                && bone_interpreter_value_bool(result, text_matches_at(
+                    &arguments[0].as.text, (size_t)arguments[1].as.integer,
+                    &arguments[2].as.text));
+        case BONE_INTRINSIC_TEXT_SLICE:
+            return text_slice(interpreter, &arguments[0].as.text, arguments[1].as.integer,
+                arguments[2].as.integer, span, result);
+        case BONE_INTRINSIC_TEXT_FIND_FROM:
+        case BONE_INTRINSIC_BYTES_FIND_FROM:
+            return text_find_from(interpreter, &arguments[0].as.text,
+                &arguments[1].as.text, arguments[2].as.integer,
+                intrinsic == BONE_INTRINSIC_TEXT_FIND_FROM, span, result);
+        case BONE_INTRINSIC_TEXT_TO_BYTES:
+            /* The same bytes, shared. */
+            if (!bone_interpreter_charge_values(interpreter, span, 1)) return false;
+            if (!bone_interpreter_value_clone(result, &arguments[0])) {
+                return allocation_failed(interpreter, span);
+            }
+            result->kind = BONE_INTERPRETER_VALUE_BYTES;
+            return true;
+        case BONE_INTRINSIC_BYTES_SLICE:
+            if (!text_slice(interpreter, &arguments[0].as.text, arguments[1].as.integer,
+                    arguments[2].as.integer, span, result)) return false;
+            result->kind = BONE_INTERPRETER_VALUE_BYTES;
+            return true;
+        case BONE_INTRINSIC_BYTES_TO_TEXT:
+            return bytes_to_text(interpreter, &arguments[0], span, result);
+        case BONE_INTRINSIC_BYTES_LENGTH:
+            return bone_interpreter_charge_values(interpreter, span, 1)
+                && bone_interpreter_value_int64(result,
+                    (int64_t)arguments[0].as.text.length);
         case BONE_INTRINSIC_LIST_LENGTH:
         case BONE_INTRINSIC_MAP_LENGTH:
             return bone_interpreter_charge_values(interpreter, span, 1)

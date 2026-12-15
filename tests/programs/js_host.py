@@ -39,6 +39,7 @@ SOME = {
         "holds", "fields_in_declaration_order", "parameters_in_order", "refined_record_rejected",
         "representation_before_value", "map_value_rejected", "generic_field_predicate_fails",
         "generic_field_rejected", "rest_items_in_order"],
+    "bytes_entry_argument": ["hexadecimal", "decimal_and_empty_spacing", "empty"],
 }
 QUOTED_ARGUMENT = re.compile(r"^(bone: argument \d+) \('.*'\)( for ')", re.MULTILINE)
 

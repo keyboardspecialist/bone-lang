@@ -1,0 +1,68 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "ascii",
+      "args": ["0"],
+      "status": 0,
+      "stdout": "[h]\n",
+      "stderr": ""
+    },
+    {
+      "name": "multi_byte",
+      "args": ["1"],
+      "status": 0,
+      "stdout": "[é]\n",
+      "stderr": ""
+    },
+    {
+      "name": "empty",
+      "args": ["2"],
+      "status": 0,
+      "stdout": "[]\n",
+      "stderr": ""
+    },
+    {
+      "name": "whole",
+      "args": ["3"],
+      "status": 0,
+      "stdout": "[héllo, wörld]\n",
+      "stderr": ""
+    },
+    {
+      "name": "to_the_end",
+      "args": ["4"],
+      "status": 0,
+      "stdout": "[wörld]\n",
+      "stderr": ""
+    },
+    {
+      "name": "start_after_end",
+      "args": ["5"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] text_slice/main.bone:13:28: requires contract was not satisfied\n"
+    },
+    {
+      "name": "end_past_the_text",
+      "args": ["6"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] text_slice/main.bone:14:28: requires contract was not satisfied\n"
+    },
+    {
+      "name": "inside_a_character",
+      "args": ["7"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] text_slice/main.bone:15:28: requires contract was not satisfied\n"
+    },
+    {
+      "name": "negative_start",
+      "args": ["8"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] text_slice/main.bone:16:12: requires contract was not satisfied\n"
+    }
+  ]
+}

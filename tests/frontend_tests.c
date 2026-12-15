@@ -3036,6 +3036,18 @@ static void test_failure_effect_diagnostics(void) {
         CHECK(parse_diagnostic_count(text, "BONE-PARSE-001") == 1);
     }
 
+    /* A malformed hexadecimal literal is one token and one diagnostic. */
+    static const char *const malformed[] = {"0x", "0xg", "0x_1", "0x1_", "0x1__2", "0x12z"};
+    for (size_t index = 0; index < sizeof(malformed) / sizeof(malformed[0]); ++index) {
+        char text[128];
+        (void)snprintf(text, sizeof(text),
+            "module hex\nfunction f() -> Int64 { return %s }\n", malformed[index]);
+        CHECK(parse_diagnostic_count(text, "BONE-LEX-004") == 1);
+    }
+    CHECK(parse_diagnostic_count(
+        "module hex\nfunction f() -> Int64 { return 0x0 + 0xFF_ff + 0x1_2_3 }\n",
+        "BONE-LEX-004") == 0);
+
     /* `?` is no token any more. */
     static const char question[] =
         "module question\nfunction f(x: Int64) -> Int64 { return x? }\n";
