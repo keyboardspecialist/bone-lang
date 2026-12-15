@@ -199,10 +199,16 @@ typedef struct {
     BoneSpan span;
     BoneStatementId next;
     union {
+        /* `let name = value`, or with a pattern in place of the name,
+           `let (a, b) = value`: then `pattern` is set and `name` is empty;
+           otherwise `pattern` is BONE_AST_NONE. `let p = value else { … }`
+           sets `else_block`, which runs when the value does not match. */
         struct {
             BoneSpan name;
             BoneExprId value;
             BoneTypeId type_id;
+            BonePatternId pattern;
+            BoneExprId else_block;
         } let_statement;
         struct {
             BoneExprId target;
@@ -321,6 +327,11 @@ typedef enum {
     BONE_PATTERN_INTEGER,
     /* A Text literal, `"add"`: span covers the quotes. */
     BONE_PATTERN_TEXT,
+    /* Alternatives, `p | q`: the children are the alternatives in order. */
+    BONE_PATTERN_OR,
+    /* An Int64 range, `0 .. 10`: two BONE_PATTERN_INTEGER children, the low
+       bound and the high bound, which the range does not include. */
+    BONE_PATTERN_RANGE,
 } BonePatternKind;
 
 typedef struct {

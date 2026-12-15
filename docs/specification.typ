@@ -402,7 +402,7 @@ Arguments are positional or named. Named arguments MUST be written in declaratio
   (1fr, 2.4fr),
   ([Form], [Meaning]),
   (
-    ([`let x = e`, `let x: T = e`], [Immutable binding.]),
+    ([`let x = e`, `let x: T = e`, `let (a, b) = e`, `let p = e else { … }`], [Immutable binding, or destructuring, with a block that leaves when the value does not match (@destructuring).]),
     ([`var x = e`, `var x: T = e`], [Mutable local (@bindings).]),
     ([`p = e`, `p += e` (`-=`, `*=`, `/=`, `%=`)], [Assignment to a place: a `var` local or `inout` parameter, or a path of fields, tuple elements and indexes rooted in one (@mutation). Compound assignment is checked `Int64` arithmetic; `+=` also appends to a `Text` or a list.]),
     ([`if c { … } else { … }`], [Expression; without `else` it is a statement.]),
@@ -425,11 +425,11 @@ Operators, from loosest to tightest binding: `..`, which only separates the boun
 
 A `for` loop visits the elements of a finite source, one per iteration:
 
-- `for x in xs { … }` visits the elements of a list in order.
-- `for (k, v) in m { … }` visits the entries of a map in insertion order (@maps).
+- `for pattern in xs { … }` visits the elements of a list in order.
+- `for (key, value) in m { … }` visits the entries of a map in insertion order (@maps).
 - `for i in a .. b { … }` visits the `Int64` values from `a` up to but not including `b`; it visits nothing when `a >= b`.
 
-A list or a range is named by one name and a map entry by `(key, value)` (`BONE-TYPE-037` otherwise); `_` may stand for a name that is not needed, as in `for _ in 0 .. 3` or `for (k, _) in m`. Any other source after `in` --- an integer, a text, a tuple, an `Option`, a function, a capability --- is `BONE-TYPE-037`; a malformed header is `BONE-PARSE-030`. A list of tuples is not destructured in the header: write `for pair in pairs` and `match` on `pair`.
+The header gives a pattern for each element: `_`, a name, a tuple pattern in parentheses whose parts are any patterns (@patterns), or a variant with its payload. The pattern MUST be irrefutable for the element's type (`BONE-MATCH-004`): a `for` loop does not skip elements, so filter with `if` or `match` in the body. The source's type decides what the pattern is matched against, never the shape of the header. For a list it is the element, for a range the `Int64`, and for a map the entry, which is matched as the pair `(key, value)`. A map is therefore named by a tuple pattern of two parts (`BONE-TYPE-037` otherwise), and a list of pairs by a pattern for one pair. `for (k, v) in m` names a map's keys and values. `for (name, count) in pairs` destructures each `(Text, Int64)` of a list. The parts may themselves be patterns: `for (key, (low, high)) in bounds` over a `Map<Text, (Int64, Int64)>`, and `for (index, Cell { row, column }) in cells` over a `List<(Int64, Cell)>`. A record pattern at the top of the header is not accepted (`BONE-PARSE-030`): write a name and destructure it with `let` in the body. Quantifiers (@quantifiers) take the same headers under the same rules. Any other source after `in` --- an integer, a text, a tuple, an `Option`, a function, a capability --- is `BONE-TYPE-037`; a malformed header is `BONE-PARSE-030`. Decided by the owner on 2026-12-14.
 
 - The source, and both bounds of a range, are evaluated exactly once, before the first iteration. Changing the variable the source came from inside the body does not change what the loop visits.
 - The loop variables are fresh immutable bindings in each iteration; assigning to one is `BONE-TYPE-025`. They are not visible after the loop.
@@ -481,7 +481,7 @@ A `for` loop needs no `decreases` clause and does not make its function `diverge
 
 - What is iterated is a finite value: a list, a map, or a range between two `Int64` values. There is no other source; in particular a `for` loop cannot iterate a function, a capability, or anything produced step by step.
 - The source is evaluated exactly once, before the first iteration. Nothing the body does --- assigning to the variable it came from, appending to it, calling a function --- can add to what remains to be visited.
-- The loop variable is an immutable binding. The body cannot assign to it, so it cannot move a range backward or revisit an element.
+- The names the header binds are immutable bindings. The body cannot assign to them, so it cannot move a range backward or revisit an element.
 - The number of iterations is therefore fixed on entry: the length of the list or map, or `b - a` for a range when `a < b`, otherwise zero.
 
 What the body does is tracked as everywhere else: a `while` loop inside a `for` loop still needs `decreases` or `diverge` (`BONE-CONTRACT-006`), and a call to a function that may not terminate still requires `diverge`. So a function whose only loops are `for` loops, and which calls nothing that diverges, terminates, and its effect row may say so. A recursive function needs a measure or `diverge` in the same way (@recursion). A later feature that broke one of the rules above, such as an iterator protocol, would not get the exemption.
@@ -494,6 +494,7 @@ What the body does is tracked as everywhere else: a `while` loop inside a `for` 
   ([Expressions, statements and operators above], [Implemented]),
   ([Contextual `in`, `all`, `any`, `count`, `sum`], [Implemented]),
   ([`for` over lists, maps and ranges; `..`; `break` and `continue` in `for`], [Implemented]),
+  ([Patterns in `for` and quantifier headers], [Implemented]),
   ([Named arguments in declaration order only], [Implemented]),
 ))
 
@@ -819,13 +820,61 @@ An implementation method may declare fewer effects than the trait's method, neve
 - an identifier, which binds the value;
 - a variant with sub-patterns for its payload, `circle(radius)`; a payloadless variant is written bare at the top of an arm (`empty`) and as `empty()` inside another pattern, where a bare identifier is always a binding;
 - a tuple of patterns, `(left, true)`;
-- a record pattern, `Placed { shape, x = 0 }`, in which unnamed fields are not examined.
+- a record pattern, `Placed { shape, x = 0 }`, in which unnamed fields are not examined;
+- alternatives, `red | green`, which match what any one of them matches;
+- an `Int64` range, `0 .. 10`, which matches the integers from the first literal up to but not including the second.
 
 Arms are separated by a newline or a comma; two arms on one line without a comma, `match b { true => false false => true }`, are `BONE-PARSE-001`. A line that begins with `(` continues the arm value before it, so a tuple pattern after an arm value on the line above needs the comma. A line that begins with `-` starts the next arm.
 
 An arm may have a guard, `pattern if condition => value`. Guards are pure (@purity) and do not count toward exhaustiveness. A `match` MUST be exhaustive; an arm that can never be reached is an error. A `match` with no arms is allowed on an enum with no variants and has the never type.
 
 *Literal patterns.* A literal pattern matches only a value of exactly `Int64` or `Text`, like `true` and `false` only a `Bool`; a literal of the other type, or against a distinct or refined type, is `BONE-MATCH-001`. A distinct or refined value is matched through its representation: `match id.value { 7 => … }`. A literal out of the range of `Int64` is `BONE-TYPE-029`, as in an expression. Two texts are the same literal when their bytes are equal after escapes, so `"\t"` and a tab written literally are one pattern. Literals cover only the values they name, so a `match` over an `Int64` or a `Text`, or over a position holding one, is exhaustive only with a `_` or a binding there (`BONE-MATCH-001`, whose message says so); and an arm that repeats a literal of an earlier guardless arm in the same position, with nothing else to match, is unreachable (`BONE-MATCH-001`). A line that begins with `-` outside any bracket of the arm value before it starts the next arm, so a negative literal pattern needs no comma; to continue an arm value with a subtraction on the next line, put the value in parentheses, so that the line beginning `- 1)` is inside them. Literal patterns may appear wherever patterns do: in `match`, after `is` (`command is "add"`, `found is some(0)`), in the arms of `recover`, and inside the patterns of a `fails` line. Decided with the owner on 2026-12-14. If a binding inside a pattern has the same name as a variant of the enum it would match, the compiler reports the collision instead of silently binding. The arms of a `recover` block use the same patterns, a bare type name, and `name: Type`, which binds a whole value of the type written (Chapter 7).
+
+*Alternatives.* `p | q` matches a value that `p` or `q` matches. It may stand wherever a pattern may, at the top of an arm or inside another pattern: `red | green => …`, `some(red() | green())`, `(0, _) | (_, 0)`. `|` separates alternatives up to the `,`, the closing bracket, the `if` of a guard or the `=>` around them, so `circle(r) | ring(r, _)` has two alternatives and `some(a | b, c)` has one pattern with alternatives followed by `c`. A line that begins with `|` continues the pattern before it. `||` is never a pattern (`BONE-PARSE-016`); after `is` it is the Boolean operator, so `a is red || b is green` needs no parentheses.
+
+- The alternatives are tried from left to right. The first one that matches binds the names, and the alternatives after it are not tried.
+- Every alternative MUST bind the same names, and each name MUST have the same type in every alternative (`BONE-MATCH-003`). After `is`, no alternative binds anything.
+- At the top of an arm a bare name is a variant in every alternative (`empty | full => …`). Inside another pattern a bare name binds, so a nested payloadless variant is written `empty()`.
+- A guard is evaluated once, after the first matching alternative has bound the names. If the guard is false, the arm does not apply and the next arm is tried; the later alternatives of the same arm are not. With `(x, 9) | (_, x) if x > 5`, the value `(1, 9)` binds `x` to 1 in the first alternative and goes on to the next arm.
+- Exhaustiveness counts an arm with alternatives as one arm per alternative. An alternative is unreachable when every value it matches is already matched by an earlier arm without a guard or by an earlier alternative of the same pattern (`BONE-MATCH-001`). So is an arm all of whose alternatives are unreachable.
+- In a `recover` arm every alternative MUST concern the same error type (`BONE-FAIL-007`). Bare type names, `name: Type` and `()` are not alternatives (`BONE-PARSE-016`). A `fails` line is one pattern without alternatives; write one line per alternative (`BONE-PARSE-016`).
+
+*Ranges.* `low .. high`, where `low` and `high` are `Int64` literals and either may be negative, matches the `Int64` values from `low` up to but not including `high`, as `..` does in a `for` loop: `0 .. 10` matches the ten values 0 to 9. A range MUST have `low < high`; an empty range matches nothing and is `BONE-MATCH-001`. A bound that is not a literal is `BONE-PARSE-016`. A literal out of the range of `Int64` is `BONE-TYPE-029`. Like an integer literal, a range matches only a value of exactly `Int64` (`BONE-MATCH-001`). Ranges and literals may overlap, and the first arm that matches wins. An arm whose range is covered by earlier guardless literals and ranges in the same position, with nothing else to match, is unreachable (`BONE-MATCH-001`). An `Int64` position is exhaustive only with a `_` or a binding there, whatever ranges and literals cover (`BONE-MATCH-001`). In the header of a `for` loop or quantifier, `x is 0 .. 10` reads `0 .. 10` as the pattern; to compare a range with a source, write the comparison in the body.
+
+Decided with the owner on 2026-12-14.
+
+#listing([Alternatives and ranges.], ```bone
+module tokens
+
+public enum Token {
+    plus,
+    minus,
+    star,
+    number(value: Int64),
+    name(text: Text),
+}
+
+public function precedence(token: Token) -> Int64 effects { pure } {
+    return match token {
+        plus | minus => 1
+        star => 2
+        number(_) | name(_) => 0
+    }
+}
+
+public function digit_kind(code: Int64) -> Text effects { pure } {
+    return match code {
+        48 .. 58 => "digit"
+        65 .. 91 | 97 .. 123 => "letter"
+        _ => "other"
+    }
+}
+
+test "alternatives and ranges" {
+    let operator = Token.minus is plus | minus
+    operator && precedence(Token.star) == 2 && digit_kind(55) == "digit" && digit_kind(122) == "letter"
+}
+```)
 
 *Variant tests.* `e is pattern` is a `Bool`: true when the value of `e` matches the pattern, which is written as at the top of a `match` arm. It is the `match` `match e { pattern => true, _ => false }`: `e` is evaluated once, the pattern is checked against its type the same way, and it works on everything `match` can scrutinize --- enums, `Option`, tuples, records, `Bool`, `Int64` and `Text`. The pattern binds no names: `_`, `true`, `false`, literals and nested patterns are allowed, as in `shape is circle(_)`, `command is "add"`, `wrapped is some(empty())` and `flag is some(true)`, and a name that would be bound, such as `radius` in `shape is circle(radius)` or `none` in `value is some(none)`, is `BONE-PARSE-016`; use a `match` to bind. A pattern that matches every value makes a test that always holds, which is `BONE-MATCH-001`. `is` binds like `==`, so `!(shape is empty)` needs its parentheses and `a is p && b is q` does not. Where a `{` would begin a block --- the condition of an `if` or `while`, a `match` value --- a record pattern after `is` is parenthesized, as a record literal is: `if (order is Order { status = pending() }) { … }`. Variant tests are pure and may appear in contracts. Decided with the owner on 2026-12-14.
 
@@ -979,6 +1028,7 @@ Parameters, results and the fields of records and enums always have declared typ
   ([Generics over data, traits with one bound, static dispatch], [Implemented]),
   ([Patterns, guards, exhaustiveness, zero-arm `match`], [Implemented]),
   ([`Int64` and `Text` literal patterns], [Implemented]),
+  ([Or-patterns and `Int64` range patterns], [Implemented]),
   ([`List<T>`, `Map<K, V>`: literals, `+`, `+=`, indexing and index places, `get`, `length`, `remove`, `keys`, equality], [Implemented]),
   ([Element-type inference for collection literals], [Implemented]),
   ([In-place update of unshared lists, maps and texts; amortized constant-time append and element assignment], [Implemented]),
@@ -1052,6 +1102,53 @@ test "a function value is data" {
 
 `let` binds a name to a value for the rest of the block. `var` declares a mutable local, which MUST be initialized where it is declared (`var x: T` alone is a syntax error). Expression-valued `if` and `match` initialize a binding in one step when the value depends on a condition.
 
+=== Destructuring <destructuring>
+
+`let` may bind several names at once by giving a pattern in place of the name: `let (quotient, remainder) = divide(17, 5)`. The pattern is a tuple pattern or a record pattern, written as in a `match` arm (@patterns): its parts may be names, `_`, literals, variants, ranges, alternatives, and further tuple and record patterns, and a bare name inside it always binds. `let name = e` and `let _ = e` keep their meaning. Decided by the owner on 2026-12-14.
+
+- The pattern MUST be irrefutable: it matches every value of its type, which means a `match` with this pattern as its only arm would be exhaustive. A tuple or record pattern whose parts are names and `_` is irrefutable. A literal, a range, or a variant of an enum that has more than one variant is not (`BONE-MATCH-004`, whose message points to `let … else` and `match`).
+- In `let (a, b): (Int64, Text) = e` the type is the type of the whole value, and the pattern is checked against it.
+- `e` is evaluated once. Then the parts are bound from left to right as written. The names are immutable bindings for the rest of the block, as with `let`. Two names in one pattern MUST differ (`BONE-RESOLVE-003`).
+- Every name binds data (`BONE-TYPE-028`, as in every pattern). A position that holds a capability or a bound operation is written `_`. A destructuring `let` uses the value of `e` the way `let x = e` does. So when `e` is a local that holds a capability, the whole local is moved, and the capability in the `_` position is not bound to anything (@value-semantics). To read the data parts of such a local without moving it, read them by field or element: `let n = pair.1`.
+- `var` declares exactly one name. `var (a, b) = e` is `BONE-PARSE-032`: destructure with `let` and copy into a `var`. A tuple of places is not a place, so `(a, b) = (b, a)` is `BONE-TYPE-025`. Parameters are names (@functions).
+
+*`let … else`.* `let pattern = e else { … }` accepts any pattern, including a refutable one. When the value matches, the names are bound as above. When it does not match, the block runs, and the block MUST NOT complete normally: like the block of `require … else` (@defects), it ends with `return`, `fail`, `panic`, `break` or `continue` (`BONE-TYPE-002`). The names are not visible in the block. If the pattern always matches, the block is unreachable (`BONE-MATCH-001`); so is the block after a plain name, `let x = e else { … }`. At the top of the pattern a bare name binds, so a payloadless variant is written `empty()`. Like `require`, `let … else` is a termination statement, which a contract or predicate block does not contain (`BONE-CONTRACT-002`).
+
+Matching counts toward the interpreter's step limit in the same way as matching a `match` arm.
+
+#listing([Destructuring with `let`, and `let … else`.], ```bone
+module spans
+
+record Span {
+    start: Int64,
+    end: Int64,
+}
+
+function divide(a: Int64, b: Int64) -> (Int64, Int64)
+effects { pure }
+requires { b != 0 }
+{
+    return (a / b, a % b)
+}
+
+function width(span: Span) -> Int64 effects { pure } {
+    let Span { start, end } = span
+    return end - start
+}
+
+function first_width(spans: List<Span>) -> Int64 effects { pure } {
+    let some(Span { start, end = stop }) = get(spans, 0) else { return 0 }
+    return stop - start
+}
+
+test "destructuring" {
+    let (q, r) = divide(17, 5)
+    let (_, (low, high)) = ("bounds", (q, r))
+    let spans = [Span { start = 2, end = 7 }]
+    low == 3 && high == 2 && width(spans[0]) == 5 && first_width(spans) == 5 && first_width([]) == 0
+}
+```)
+
 == Mutation <mutation>
 
 Assignment targets a _place_: a `var` local or an `inout` parameter, or a path of record fields, tuple elements, list indexes and map keys rooted in one (`order.total = 0`, `pair.0 += 1`, `grid[r][c] = true`, `stock["plum"] = 7`, `order.items[i].count += 1`). Assigning to a place rebuilds the aggregates along the path, as far as the program can observe, and stores the new value in the local. A place rooted in a `let` binding, a by-value or `borrow` parameter, a loop variable, a call result or a literal is `BONE-TYPE-025`; so is a place that ends in `.value` (@distinct).
@@ -1110,6 +1207,7 @@ test "swap exchanges the fields" swapped() == Pair { left = 2, right = 1 }
   ([Move-only capabilities and bound capability operations; no partial moves], [Implemented]),
   ([Copyable function values], [Implemented]),
   ([`let`, initialized `var`, place assignment, compound assignment], [Implemented]),
+  ([Destructuring `let`; `let … else`], [Implemented]),
   ([Index places, nested places, evaluation order of assignment], [Implemented]),
   ([`borrow` and `inout`; overlap checking], [Implemented]),
   ([Record update `with`], [Implemented (@record-update)]),
@@ -1703,7 +1801,7 @@ Quantifiers let a contract, and ordinary code, speak about every element of a li
   ),
 )
 
-- The source `s` is a list, a map (named `(k, v)`, as in `all (k, v) in m { … }`) or a range `a .. b`, with the same naming rules as `for` (@for, `BONE-TYPE-037`). It is evaluated once, and the elements are visited in order. The body of `all`, `any` and `count` has type `Bool`, and that of `sum` type `Int64` (`BONE-TYPE-037`).
+- The source `s` is a list, a map (named `(k, v)`, as in `all (k, v) in m { … }`) or a range `a .. b`, and the header is a pattern under the same rules as in `for` (@for, `BONE-TYPE-037`, `BONE-MATCH-004`). It is evaluated once, and the elements are visited in order. The body of `all`, `any` and `count` has type `Bool`, and that of `sum` type `Int64` (`BONE-TYPE-037`).
 - *Short-circuit.* `all` stops at the first element for which the condition is false and `any` at the first for which it is true; the remaining elements are not visited, which is observable through defects: an element that would divide by zero after the deciding one is never reached. `count` and `sum` visit every element.
 - *Purity.* The body is one pure expression, a predicate (@purity): no effects, no assignment (`BONE-EFFECT-010`), no `var` (`BONE-EFFECT-010`), no `return`, no `fail`, `panic`, loops or `break` (`BONE-PARSE-022`), no call that takes an `inout` argument (`BONE-EFFECT-010`), and no call that can fail (`BONE-FAIL-008`). It may read the enclosing function's variables and parameters.
 - Quantifiers are expressions and may appear anywhere an expression may: in ordinary code, in `requires` and `ensures`, in the guards of a `fails` block, and in refinement predicates. Quantifiers nest.
@@ -2846,7 +2944,6 @@ These are neither designed nor planned for now. Each line says what the item is 
     ([Decimal numbers], [Fixed-scale decimals for money and measurements. Waits on a real program that needs them.]),
     ([Graphemes], [User-perceived characters. Code points exist (@text); waits on a program that needs them.]),
     ([Record invariants], [A predicate over a record's fields, checked at construction, like a refined type. `.value` and refined `fails` exist; waits on a design for construction and field assignment.]),
-    ([Or-patterns and range patterns], [Several alternatives in one arm; integer ranges. Waits on demand from real programs.]),
     ([Effect aliases], [One name for a group of effects. Waits on signatures becoming long in real programs.]),
     ([Package capability policy], [Allowing or denying effects per dependency. Path dependencies exist (@packages); waits on programs that depend on code their authors do not control.]),
     ([Static proof], [Proving contracts for all executions instead of checking them in each. Waits on the contract surface settling; no prover is planned.]),
@@ -2933,7 +3030,7 @@ type            := NAME type_args? | "(" ")" | "(" type ("," type)+ ","? ")"
 type_args       := "<" type ("," type)* ","? ">"
 
 block           := "{" statement* expression? "}"
-statement       := "let" NAME (":" type)? "=" expression
+statement       := "let" let_pattern (":" type)? "=" expression ("else" block)?
                  | "var" NAME (":" type)? "=" expression
                  | place assign_op expression
                  | "return" expression?
@@ -2951,7 +3048,9 @@ if_expr         := "if" expression block ("else" (block | if_expr))?
 assign_op       := "=" | "+=" | "-=" | "*=" | "/=" | "%="
 place           := NAME ("." (NAME | INTEGER) | "[" expression "]")*
 loop_spec       := ("invariant" "{" condition* "}")? ("decreases" "{" expression "}")?
-binder          := name_or_ | "(" name_or_ "," name_or_ ")"
+let_pattern     := NAME | pattern                 (a bare NAME is the binding)
+binder          := name_or_ | "(" pattern ("," pattern)+ ","? ")"
+                 | NAME "(" (pattern ("," pattern)* ","?)? ")"
 name_or_        := NAME | "_"
 source          := expression (".." expression)?
 
@@ -2983,7 +3082,9 @@ field_value     := NAME ("=" expression)?
 quantifier      := ("all" | "any" | "count" | "sum") binder "in" source block
 arm             := pattern ("if" expression)? "=>" expression
 recover_arm     := (pattern | NAME ":" type | "(" ")") ("if" expression)? "=>" expression
-pattern         := "_" | "true" | "false" | "-"? INTEGER | TEXT | NAME
+pattern         := alternative ("|" alternative)*
+alternative     := "_" | "true" | "false" | "-"? INTEGER | TEXT | NAME
+                 | "-"? INTEGER ".." "-"? INTEGER
                  | NAME "(" (pattern ("," pattern)* ","?)? ")"
                  | "(" pattern ("," pattern)+ ","? ")"
                  | NAME "{" (field_pattern ("," field_pattern)* ","?)? "}"
@@ -2994,7 +3095,7 @@ binary_op       := "||" | "&&" | "==" | "!=" | "<" | "<=" | ">" | ">="
                  | "+" | "-" | "*" | "/" | "%"
 ```
 
-Notes. A public function declares `effects`; a private function may leave it out and has its row inferred (@rows). Trait methods, implementation methods and capability operations always declare it. Notes. Clauses appear in the order `authority`, `effects`, `requires`, `ensures`, `fails`, each at most once; capability operations and the method declarations of a trait may carry `requires`, `ensures` and `fails`, a capability operation with a body also `decreases`, and an implementation method `ensures`, `fails` and `decreases` but not `requires`. `try` binds to the call or update alone, the outermost operation of its operand, so `try f(x) == 5` compares the call's result and `try load(id) with { x = 1 }` covers the update but not `load(id)`. The patterns of a `recover` arm or a `fails` line may also be a bare type name. A `fails` line is a `pattern` when it has that shape and no `when`, and otherwise a guard; in a guard the first expression is the error. In a `recover` arm, `NAME ":" type` binds a whole value of that type and `"(" ")"` names the unit type; either, or a bare type name, is the success arm when the type is the call's result type (Chapter 7). `result` is valid only in `ensures`, and `old` only in `ensures`. `in`, `all`, `any`, `count` and `sum` are contextual words: they are read as written above only in the header of a `for` loop or a quantifier and are otherwise identifiers. `..` is valid only in a `source` and binds more loosely than every other operator. The `[` of an index is on the same line as the expression before it; a `[` that begins a line starts a literal. `@intrinsic`, a `type` without `=` and a function without a body are accepted only in the prelude. `with` is postfix, like `.` and a call. In an expression, `<…>` is read as type arguments only directly after a name or field and only when it closes before `(`, `.` or `{`; otherwise `<` is a comparison. A payloadless variant inside another pattern is written `name()`. In a pattern, `"-" INTEGER` is one negative literal, not an operation. In the value of a `match` or `recover` arm, a `-` that begins a line outside any bracket opened in that value ends the value and begins the next arm. The pattern after `is` binds no names, and `is` does not chain with another comparison. As an expression, `if` requires `else`. A zero-arm `match` is valid only on an enum with no variants. A test's expression is usually a block.
+Notes. A public function declares `effects`; a private function may leave it out and has its row inferred (@rows). Trait methods, implementation methods and capability operations always declare it. Notes. Clauses appear in the order `authority`, `effects`, `requires`, `ensures`, `fails`, each at most once; capability operations and the method declarations of a trait may carry `requires`, `ensures` and `fails`, a capability operation with a body also `decreases`, and an implementation method `ensures`, `fails` and `decreases` but not `requires`. `try` binds to the call or update alone, the outermost operation of its operand, so `try f(x) == 5` compares the call's result and `try load(id) with { x = 1 }` covers the update but not `load(id)`. The patterns of a `recover` arm or a `fails` line may also be a bare type name. A `fails` line is a `pattern` when it has that shape and no `when`, and otherwise a guard; in a guard the first expression is the error. In a `recover` arm, `NAME ":" type` binds a whole value of that type and `"(" ")"` names the unit type; either, or a bare type name, is the success arm when the type is the call's result type (Chapter 7). `result` is valid only in `ensures`, and `old` only in `ensures`. `in`, `all`, `any`, `count` and `sum` are contextual words: they are read as written above only in the header of a `for` loop or a quantifier and are otherwise identifiers. `..` is valid only in a `source`, where it binds more loosely than every other operator, and between the literals of a range pattern. The `[` of an index is on the same line as the expression before it; a `[` that begins a line starts a literal. `@intrinsic`, a `type` without `=` and a function without a body are accepted only in the prelude. `with` is postfix, like `.` and a call. In an expression, `<…>` is read as type arguments only directly after a name or field and only when it closes before `(`, `.` or `{`; otherwise `<` is a comparison. A payloadless variant inside another pattern is written `name()`. A `|` that begins a line continues the pattern before it. In a `for` or quantifier header, and after `is` there, `..` after an integer literal belongs to the pattern. In a pattern, `"-" INTEGER` is one negative literal, not an operation. In the value of a `match` or `recover` arm, a `-` that begins a line outside any bracket opened in that value ends the value and begins the next arm. The pattern after `is` binds no names, and `is` does not chain with another comparison. As an expression, `if` requires `else`. A zero-arm `match` is valid only on an enum with no variants. A test's expression is usually a block.
 
 = Not part of Bone <not-part>
 
@@ -3095,6 +3196,7 @@ This document is version 0.1 of the specification of Bone. Earlier documents wer
 - `bone patch` reports the contract check and the behavior comparison, and rejects a patch that newly breaks a contract unless given `--accept-broken` (@bone-patch).
 - The trailing-comma rule of `bone fmt` (@canonical).
 - In-place update of unshared lists, maps and texts, with amortized constant-time append (@runtime-representation).
+- Destructuring `let`, `let … else`, patterns in `for` and quantifier headers, alternatives `p | q`, and `Int64` range patterns (@destructuring, @for, @patterns).
 
 == Changed
 
@@ -3201,7 +3303,7 @@ Texts, bytes, lists, maps, `for` and quantifiers have these codes:
     ([`BONE-TYPE-034`], [A prelude function that is intrinsic or declared several times used as a value; no declaration of an overloaded prelude name such as `length` or `get` takes a first argument of the given type.]),
     ([`BONE-TYPE-035`], [The element, key or value type of a literal cannot be told, an element does not have it, or `[]` and `[:]` are confused.]),
     ([`BONE-TYPE-036`], [Indexing something other than a list, map or bytes, or with an index of the wrong type.]),
-    ([`BONE-TYPE-037`], [A `for` or quantifier source that is not a list, map or range; the wrong names for its elements; range bounds that are not `Int64`; a quantifier body of the wrong type.]),
+    ([`BONE-TYPE-037`], [A `for` or quantifier source that is not a list, map or range; a map entry not named by a pair of patterns; range bounds that are not `Int64`; a quantifier body of the wrong type.]),
     ([`BONE-TYPE-038`], [A list or map written or matched as a record.]),
     ([`BONE-TYPE-041`], [An element of a bytes literal, or of `p += [...]` on bytes, that is not an `Int64`, or a constant outside 0 to 255.]),
     ([`BONE-TYPE-025`], [Also: assigning to a loop variable, through a place not rooted in a `var` or `inout` parameter, or to `.value`.]),
@@ -3210,6 +3312,20 @@ Texts, bytes, lists, maps, `for` and quantifiers have these codes:
     ([`BONE-RUNTIME-INDEX-OUT-OF-RANGE`], [A list or bytes index outside `0 .. length - 1` (runtime).]),
     ([`BONE-RUNTIME-BYTE-OUT-OF-RANGE`], [A byte outside 0 to 255 in a bytes literal or append (runtime).]),
     ([`BONE-RUNTIME-KEY-NOT-FOUND`], [Reading a map key that is absent (runtime).]),
+  ),
+)
+
+Patterns have these codes:
+
+#spec-table(
+  (1.25fr, 2.6fr),
+  ([Code], [Meaning]),
+  (
+    ([`BONE-MATCH-004`], [A pattern that can fail to match where only an irrefutable one is allowed: a `let` without `else`, the header of a `for` loop or a quantifier.]),
+    ([`BONE-PARSE-032`], [A pattern after `var`.]),
+    ([`BONE-MATCH-003`], [The alternatives of a pattern bind different names, or one name with different types.]),
+    ([`BONE-PARSE-016`], [Also: a range bound that is not an `Int64` literal; `||` in a pattern; a type name or `name: Type` among alternatives in `recover`; alternatives in a `fails` line.]),
+    ([`BONE-MATCH-001`], [Also: an empty range; an unreachable alternative; an `else` block after a pattern that always matches.]),
   ),
 )
 

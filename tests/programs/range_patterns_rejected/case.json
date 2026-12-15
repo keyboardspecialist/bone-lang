@@ -1,0 +1,60 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "empty_range",
+      "program": "empty_range.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "range_patterns_rejected/empty_range.bone:5:9: error[BONE-MATCH-001]: this range matches nothing: its first bound must be less than its second\n"
+    },
+    {
+      "name": "reversed_range",
+      "program": "reversed_range.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "range_patterns_rejected/reversed_range.bone:5:9: error[BONE-MATCH-001]: this range matches nothing: its first bound must be less than its second\n"
+    },
+    {
+      "name": "bound_not_a_literal",
+      "program": "bound_not_a_literal.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "range_patterns_rejected/bound_not_a_literal.bone:5:14: error[BONE-PARSE-016]: a range bound is an Int64 literal; found identifier\n"
+    },
+    {
+      "name": "low_bound_not_a_literal",
+      "program": "low_bound_not_a_literal.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "range_patterns_rejected/low_bound_not_a_literal.bone:5:14: error[BONE-PARSE-016]: a range bound is an Int64 literal; found ..\n"
+    },
+    {
+      "name": "bound_out_of_range",
+      "program": "bound_out_of_range.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "range_patterns_rejected/bound_out_of_range.bone:5:14: error[BONE-TYPE-029]: integer literal is out of range for Int64\n"
+    },
+    {
+      "name": "not_int64",
+      "program": "not_int64.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "range_patterns_rejected/not_int64.bone:5:9: error[BONE-MATCH-001]: a range pattern requires an exact Int64 value\n"
+    },
+    {
+      "name": "covered_range",
+      "program": "covered_range.bone",
+      "status": 1,
+      "stdout": ""
+    },
+    {
+      "name": "ranges_are_not_exhaustive",
+      "program": "ranges_are_not_exhaustive.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "range_patterns_rejected/ranges_are_not_exhaustive.bone:4:12: error[BONE-MATCH-001]: match expression is not exhaustive: a literal pattern matches only the value it names; cover the rest with '_' or a binding\n"
+    }
+  ]
+}

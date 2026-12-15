@@ -1,0 +1,41 @@
+module programs.let_destructure_record
+
+// `let` with a record pattern, a record inside a tuple, a single-variant enum,
+// and a literal on a `Bool` field of a single-variant shape: all irrefutable.
+
+record Point {
+    x: Int64,
+    y: Int64,
+}
+
+record Labeled {
+    label: Text,
+    point: Point,
+}
+
+enum Wrapped {
+    wrapped(value: Int64, tag: Text),
+}
+
+function midpoint(a: Point, b: Point) -> Point effects { pure } {
+    let Point { x = ax, y = ay } = a
+    let Point { x, y } = b
+    return Point { x = (ax + x) / 2, y = (ay + y) / 2 }
+}
+
+@entry
+public function launch(console: capability Console) -> ()
+effects { console.write<console> }
+{
+    let Point { x, y = py } = midpoint(Point { x = 0, y = 10 }, Point { x = 4, y = 20 })
+    console.write(to_text(x) + "," + to_text(py) + "\n")
+    let (count, Labeled { label, point = Point { x = lx, y = _ } }) = (
+        2,
+        Labeled { label = "home", point = Point { x = 5, y = 6 } },
+    )
+    console.write(to_text(count) + " " + label + " " + to_text(lx) + "\n")
+    let wrapped(value, tag) = Wrapped.wrapped(42, "answer")
+    console.write(tag + "=" + to_text(value) + "\n")
+    let Labeled { label = name } = Labeled { label = "only", point = Point { x = 0, y = 0 } }
+    console.write(name + "\n")
+}

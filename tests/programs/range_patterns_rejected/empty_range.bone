@@ -1,0 +1,8 @@
+module programs.range_patterns_rejected.empty_range
+
+function f(value: Int64) -> Int64 effects { pure } {
+    return match value {
+        5 .. 5 => 1
+        _ => 0
+    }
+}

@@ -738,6 +738,14 @@ static bool bone_ir_lower_locals(BoneIrLowerer *lowerer) {
         local->name = bone_ir_copy_span(lowerer->source, name);
         if (local->name == NULL) return false;
     }
+    /* A name in an alternative after the first is the first one's local. */
+    size_t patterns = lowerer->hir->syntax_local_offsets[BONE_LOCAL_PATTERN];
+    for (size_t index = 0; index < lowerer->syntax->pattern_count; ++index) {
+        if (patterns + index < lowerer->hir->local_capacity
+            && lowerer->hir->syntax_locals[patterns + index] != BONE_AST_NONE) {
+            lowerer->pattern_locals[index] = lowerer->hir->syntax_locals[patterns + index];
+        }
+    }
     for (size_t index = 0; index < count; ++index) {
         BoneIrLocal *local = &lowerer->ir->locals[index];
         local->type = bone_ir_type(lowerer, lowerer->types->locals[index]);
@@ -1839,6 +1847,25 @@ static bool bone_ir_lower_place(
     return bone_ir_append_place(lowerer, place, &output->as.place);
 }
 
+/* Adds the locals a destructuring `let` binds to its block's cleanup. */
+static bool bone_ir_pattern_cleanup(
+    BoneIrLowerer *lowerer, BonePatternId id, size_t *count
+) {
+    const BonePattern *pattern = &lowerer->syntax->patterns[id];
+    if (pattern->kind == BONE_PATTERN_BINDING) {
+        if (!bone_ir_append_cleanup_local(lowerer, lowerer->pattern_locals[id])) return false;
+        ++*count;
+    }
+    for (BonePatternBindingId child = pattern->first_binding; child != BONE_AST_NONE;
+        child = lowerer->syntax->pattern_bindings[child].next) {
+        if (!bone_ir_pattern_cleanup(lowerer,
+                lowerer->syntax->pattern_bindings[child].pattern, count)) return false;
+        /* Every alternative binds the first one's locals. */
+        if (pattern->kind == BONE_PATTERN_OR) break;
+    }
+    return true;
+}
+
 static bool bone_ir_lower_expressions(BoneIrLowerer *lowerer) {
     size_t count = lowerer->syntax->expression_count;
     if (count != 0) {
@@ -2062,10 +2089,15 @@ static bool bone_ir_lower_expressions(BoneIrLowerer *lowerer) {
                 while (statement != BONE_AST_NONE) {
                     if (!bone_ir_append_statement_id(lowerer, statement)) return false;
                     ++output->as.block.statements.count;
-                    if (lowerer->syntax->statements[statement].kind
-                            == BONE_STATEMENT_LET
-                        || lowerer->syntax->statements[statement].kind
-                            == BONE_STATEMENT_VAR) {
+                    const BoneStatement *entry = &lowerer->syntax->statements[statement];
+                    if ((entry->kind == BONE_STATEMENT_LET
+                            || entry->kind == BONE_STATEMENT_VAR)
+                        && entry->as.let_statement.pattern != BONE_AST_NONE) {
+                        if (!bone_ir_pattern_cleanup(lowerer,
+                                entry->as.let_statement.pattern,
+                                &output->as.block.cleanup.count)) return false;
+                    } else if (entry->kind == BONE_STATEMENT_LET
+                        || entry->kind == BONE_STATEMENT_VAR) {
                         BoneIrLocalId local = lowerer->binding_locals[statement];
                         if (!bone_ir_append_cleanup_local(lowerer, local)) return false;
                         ++output->as.block.cleanup.count;
@@ -2148,6 +2180,8 @@ static bool bone_ir_lower_pattern(
         case BONE_PATTERN_TUPLE: pattern->kind = BONE_IR_PATTERN_TUPLE; break;
         case BONE_PATTERN_INTEGER: pattern->kind = BONE_IR_PATTERN_INTEGER; break;
         case BONE_PATTERN_TEXT: pattern->kind = BONE_IR_PATTERN_TEXT; break;
+        case BONE_PATTERN_OR: pattern->kind = BONE_IR_PATTERN_OR; break;
+        case BONE_PATTERN_RANGE: pattern->kind = BONE_IR_PATTERN_RANGE; break;
     }
     pattern->type = bone_ir_type(lowerer, lowerer->types->pattern_types[source_id]);
     pattern->span = source->span;
@@ -2210,22 +2244,43 @@ static bool bone_ir_lower_pattern(
     return true;
 }
 
-static bool bone_ir_collect_pattern_bindings(
-    BoneIrLowerer *lowerer, BoneIrPatternId id, BoneIrArm *arm
+/*
+ * Adds the locals a pattern binds to the arm's bindings, in order, and gives
+ * each binding pattern its slot among them. An alternative after the first
+ * binds the first alternative's locals, so its bindings only take a slot.
+ */
+static bool bone_ir_collect_bindings(
+    BoneIrLowerer *lowerer, BoneIrPatternId id, BoneIrArm *arm, bool later
 ) {
-    const BoneIrPattern *pattern = &lowerer->ir->patterns[id];
+    BoneIrPattern *pattern = &lowerer->ir->patterns[id];
+    if (pattern->kind == BONE_IR_PATTERN_BINDING && later) {
+        for (size_t slot = 0; slot < arm->bindings.count; ++slot) {
+            if (lowerer->ir->roots[arm->bindings.offset + slot] == pattern->binding) {
+                pattern->slot = slot;
+                return true;
+            }
+        }
+        return false;
+    }
     if (pattern->kind == BONE_IR_PATTERN_BINDING) {
+        pattern->slot = arm->bindings.count;
         if (!bone_ir_append_root(lowerer, pattern->binding)
             || !bone_ir_append_cleanup_local(lowerer, pattern->binding)) return false;
         ++arm->bindings.count;
         ++arm->cleanup.count;
     }
     for (size_t index = 0; index < pattern->children.count; ++index) {
-        if (!bone_ir_collect_pattern_bindings(lowerer,
+        if (!bone_ir_collect_bindings(lowerer,
             lowerer->ir->pattern_children[pattern->children.offset + index].pattern,
-            arm)) return false;
+            arm, later || (pattern->kind == BONE_IR_PATTERN_OR && index != 0))) return false;
     }
     return true;
+}
+
+static bool bone_ir_collect_pattern_bindings(
+    BoneIrLowerer *lowerer, BoneIrPatternId id, BoneIrArm *arm
+) {
+    return bone_ir_collect_bindings(lowerer, id, arm, false);
 }
 
 static bool bone_ir_lower_statements_arms(BoneIrLowerer *lowerer) {
@@ -2257,10 +2312,26 @@ static bool bone_ir_lower_statements_arms(BoneIrLowerer *lowerer) {
         output->expression = BONE_IR_NONE;
         output->condition = BONE_IR_NONE;
         output->operator_kind = BONE_TOKEN_EOF;
+        output->pattern = BONE_IR_NONE;
+        output->else_block = BONE_IR_NONE;
         if (source->kind == BONE_STATEMENT_LET || source->kind == BONE_STATEMENT_VAR) {
             output->kind = BONE_IR_STATEMENT_LET;
             output->expression = source->as.let_statement.value;
-            output->local = lowerer->binding_locals[index];
+            output->else_block = source->as.let_statement.else_block;
+            if (source->as.let_statement.pattern == BONE_AST_NONE) {
+                output->local = lowerer->binding_locals[index];
+                continue;
+            }
+            /* The block the statement is in releases what it binds. */
+            BoneIrArm bound = {
+                .bindings = {lowerer->ir->root_count, 0},
+                .cleanup = {lowerer->ir->cleanup_local_count, 0},
+            };
+            if (!bone_ir_lower_pattern(lowerer, source->as.let_statement.pattern,
+                    &output->pattern)
+                || !bone_ir_collect_pattern_bindings(lowerer, output->pattern,
+                    &bound)) return false;
+            output->bindings = bound.bindings;
         } else if (source->kind == BONE_STATEMENT_ASSIGNMENT) {
             output->kind = BONE_IR_STATEMENT_ASSIGNMENT;
             output->target = source->as.assignment.target;

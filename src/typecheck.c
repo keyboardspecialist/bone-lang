@@ -132,6 +132,14 @@ typedef struct {
     unsigned char *local_call_uses;
     /* Scratch for bone_type_equality_supported, indexed by item. */
     unsigned char *equality_active;
+    /* Nonzero while an alternative after the first is checked: its names
+       are the first alternative's, whose types they must have. */
+    size_t later_alternative;
+    /* Per pattern binding edge, whether that alternative was found useful;
+       set while `tracking_alternatives`, when the usefulness analysis tries
+       every way an arm can be useful instead of stopping at the first. */
+    unsigned char *alternative_reached;
+    bool tracking_alternatives;
     bool in_contract;
     bool in_old;
     bool allocation_failed;
@@ -4130,6 +4138,17 @@ static bool bone_type_is_intrinsic(const BoneTypeChecker *checker, BoneDefId def
             != checker->syntax->items[definition].intrinsic.end;
 }
 
+/* What part of the values of a type a pattern matches; see
+   bone_type_pattern_coverage. */
+typedef enum {
+    BONE_COVERAGE_INVALID,
+    BONE_COVERAGE_ALL,
+    BONE_COVERAGE_PART,
+} BonePatternCoverage;
+
+static BonePatternCoverage bone_type_pattern_coverage(
+    BoneTypeChecker *checker, BonePatternId pattern_id, BoneType type);
+
 static BoneType bone_type_block(BoneTypeChecker *checker, const BoneExpr *block) {
     BoneType result = {.kind = BONE_TYPE_UNIT};
     bool terminated = false;
@@ -4331,11 +4350,34 @@ static BoneType bone_type_block(BoneTypeChecker *checker, const BoneExpr *block)
                 }
                 value = declared;
             }
-            BoneLocalId local = bone_type_find_local(
-                checker,
-                BONE_LOCAL_BINDING,
-                statement_id
-            );
+            BonePatternId pattern = statement->as.let_statement.pattern;
+            BoneLocalId local = pattern != BONE_AST_NONE ? BONE_AST_NONE
+                : bone_type_find_local(checker, BONE_LOCAL_BINDING, statement_id);
+            /* A destructuring `let` matches every value of its type, unless
+               an `else` block leaves when the value does not match. */
+            BoneExprId else_block = statement->as.let_statement.else_block;
+            BonePatternCoverage coverage = pattern == BONE_AST_NONE ? BONE_COVERAGE_ALL
+                : bone_type_pattern_coverage(checker, pattern, value);
+            if (coverage == BONE_COVERAGE_PART && else_block == BONE_AST_NONE) {
+                bone_type_error(checker, "BONE-MATCH-004",
+                    checker->syntax->patterns[pattern].span,
+                    "this pattern does not match every value of its type; "
+                    "add 'else { … }' that leaves, or use 'match'");
+            }
+            if (else_block != BONE_AST_NONE) {
+                BoneType leaves = bone_type_expression(checker, else_block);
+                if (coverage == BONE_COVERAGE_ALL) {
+                    bone_type_error(checker, "BONE-MATCH-001",
+                        checker->syntax->expressions[else_block].span,
+                        "this else block never runs: the pattern matches every value "
+                        "of its type");
+                } else if (leaves.kind != BONE_TYPE_NEVER && leaves.kind != BONE_TYPE_ERROR) {
+                    bone_type_error(checker, "BONE-TYPE-002",
+                        checker->syntax->expressions[else_block].span,
+                        "the else block of a 'let' must leave: end it with 'return', "
+                        "'fail', 'panic', 'break' or 'continue'");
+                }
+            }
             /* A generic function has no one type to be a value of. */
             if (value.kind == BONE_TYPE_FUNCTION
                 && value.definition < checker->syntax->item_count
@@ -6102,6 +6144,40 @@ static size_t bone_type_pattern_child_count(
     return count;
 }
 
+/*
+ * The Int64 values a literal or range pattern matches, as the inclusive
+ * interval [*low, *high]; false when it is neither or a bound does not parse.
+ * A range's high bound is excluded, so an empty range has *low > *high.
+ */
+static bool bone_type_pattern_interval(
+    const BoneTypeChecker *checker, BonePatternId pattern_id, int64_t *low, int64_t *high
+) {
+    const BonePattern *pattern = &checker->syntax->patterns[pattern_id];
+    if (pattern->kind == BONE_PATTERN_INTEGER) {
+        if (!bone_integer_pattern_value(checker->source, pattern->span, low)) return false;
+        *high = *low;
+        return true;
+    }
+    if (pattern->kind != BONE_PATTERN_RANGE || pattern->first_binding == BONE_AST_NONE) {
+        return false;
+    }
+    const BonePatternBinding *first = &checker->syntax->pattern_bindings[pattern->first_binding];
+    if (first->next == BONE_AST_NONE) return false;
+    const BonePatternBinding *second = &checker->syntax->pattern_bindings[first->next];
+    int64_t end = 0;
+    if (!bone_integer_pattern_value(checker->source,
+            checker->syntax->patterns[first->pattern].span, low)
+        || !bone_integer_pattern_value(checker->source,
+            checker->syntax->patterns[second->pattern].span, &end)) return false;
+    if (end == INT64_MIN) {
+        *high = INT64_MIN;
+        if (*low == INT64_MIN) *low = INT64_MAX;
+        return true;
+    }
+    *high = end - 1;
+    return true;
+}
+
 static bool bone_type_pattern(
     BoneTypeChecker *checker,
     BonePatternId pattern_id,
@@ -6119,11 +6195,43 @@ static bool bone_type_pattern(
     checker->types->pattern_types[pattern_id] = expected;
     const BonePattern *pattern = &checker->syntax->patterns[pattern_id];
     if (pattern->kind == BONE_PATTERN_WILDCARD) return true;
+    if (pattern->kind == BONE_PATTERN_OR) {
+        /* Every alternative is checked against the same type. */
+        bool valid = true;
+        for (BonePatternBindingId child = pattern->first_binding; child != BONE_AST_NONE;
+            child = checker->syntax->pattern_bindings[child].next) {
+            bool later = child != pattern->first_binding;
+            checker->later_alternative += later;
+            valid = bone_type_pattern(checker, checker->syntax->pattern_bindings[child].pattern,
+                expected, depth + 1) && valid;
+            checker->later_alternative -= later;
+        }
+        return valid;
+    }
     if (pattern->kind == BONE_PATTERN_BINDING) {
         BoneLocalId local = bone_type_find_local(
             checker, BONE_LOCAL_PATTERN, pattern_id
         );
-        if (local != BONE_AST_NONE) checker->types->locals[local] = expected;
+        BoneType first = local == BONE_AST_NONE ? (BoneType){.kind = BONE_TYPE_ERROR}
+            : checker->types->locals[local];
+        if (checker->later_alternative != 0 && first.kind != BONE_TYPE_ERROR
+            && first.kind != BONE_TYPE_UNKNOWN && expected.kind != BONE_TYPE_ERROR
+            && !bone_type_exact_equal(first, expected)) {
+            char here[96];
+            char there[96];
+            char message[320];
+            bone_type_spell(checker, expected, here, sizeof(here), 0);
+            bone_type_spell(checker, first, there, sizeof(there), 0);
+            snprintf(message, sizeof(message),
+                "every alternative binds a name with one type, but '%.*s' has type %s "
+                "here and %s in the first alternative",
+                (int)(pattern->name.end - pattern->name.start),
+                checker->source->text + pattern->name.start, here, there);
+            bone_type_error(checker, "BONE-MATCH-003", pattern->span, message);
+        }
+        if (local != BONE_AST_NONE && checker->later_alternative == 0) {
+            checker->types->locals[local] = expected;
+        }
         /* `name: Type` says it binds; a bare name could have meant a variant. */
         BoneDefId definition = bone_type_nominal_definition(checker, expected);
         if (!pattern->has_type && definition < checker->syntax->item_count
@@ -6147,6 +6255,29 @@ static bool bone_type_pattern(
             return false;
         }
         return true;
+    }
+    if (pattern->kind == BONE_PATTERN_RANGE) {
+        if (expected.kind == BONE_TYPE_ERROR) return false;
+        if (expected.kind != BONE_TYPE_INT64) {
+            bone_type_error(checker, "BONE-MATCH-001", pattern->span,
+                "a range pattern requires an exact Int64 value");
+            return false;
+        }
+        bool valid = true;
+        for (BonePatternBindingId child = pattern->first_binding; child != BONE_AST_NONE;
+            child = checker->syntax->pattern_bindings[child].next) {
+            valid = bone_type_pattern(checker, checker->syntax->pattern_bindings[child].pattern,
+                expected, depth + 1) && valid;
+        }
+        int64_t low = 0;
+        int64_t high = 0;
+        if (valid && bone_type_pattern_interval(checker, pattern_id, &low, &high)
+            && low > high) {
+            bone_type_error(checker, "BONE-MATCH-001", pattern->span,
+                "this range matches nothing: its first bound must be less than its second");
+            return false;
+        }
+        return valid;
     }
     if (pattern->kind == BONE_PATTERN_INTEGER || pattern->kind == BONE_PATTERN_TEXT) {
         bool integer = pattern->kind == BONE_PATTERN_INTEGER;
@@ -6319,9 +6450,10 @@ static bool bone_type_pattern_constructor(
     }
     /* A literal is a constructor of no fields among infinitely many; it is
        identified by its pattern and compared by value. */
-    if (pattern->kind == BONE_PATTERN_INTEGER || pattern->kind == BONE_PATTERN_TEXT) {
+    if (pattern->kind == BONE_PATTERN_INTEGER || pattern->kind == BONE_PATTERN_TEXT
+        || pattern->kind == BONE_PATTERN_RANGE) {
         *constructor = (BoneMatchConstructor){
-            pattern->kind == BONE_PATTERN_INTEGER ? 4 : 5, pattern_id
+            pattern->kind == BONE_PATTERN_TEXT ? 5 : 4, pattern_id
         };
         return true;
     }
@@ -6336,7 +6468,68 @@ static bool bone_type_pattern_constructor(
         *constructor = (BoneMatchConstructor){3, 0};
         return true;
     }
+    /* Alternatives are not a constructor of their own: the analysis below
+       expands them before it looks at a column's constructors. */
+    if (pattern->kind == BONE_PATTERN_OR) {
+        *constructor = (BoneMatchConstructor){6, pattern_id};
+        return true;
+    }
     return false;
+}
+
+static bool bone_type_pattern_is_or(const BoneTypeChecker *checker, BonePatternId id) {
+    return id != BONE_AST_NONE && checker->syntax->patterns[id].kind == BONE_PATTERN_OR;
+}
+
+/*
+ * A copy of the matrix in which every row whose first cell is alternatives
+ * is replaced by one row for each alternative, in order. *overflow is set
+ * when it would exceed the analysis limit.
+ */
+static bool bone_type_match_expand(
+    const BoneTypeChecker *checker,
+    const BoneMatchMatrix *source,
+    BoneMatchMatrix *result,
+    bool *overflow
+) {
+    size_t rows = 0;
+    for (size_t row = 0; row < source->row_count; ++row) {
+        BonePatternId first = source->cells[row * source->column_count].pattern;
+        if (!bone_type_pattern_is_or(checker, first)) {
+            ++rows;
+            continue;
+        }
+        for (BonePatternBindingId child = checker->syntax->patterns[first].first_binding;
+            child != BONE_AST_NONE; child = checker->syntax->pattern_bindings[child].next) {
+            ++rows;
+        }
+    }
+    result->row_count = 0;
+    result->column_count = source->column_count;
+    if (rows > 8192 / source->column_count) {
+        *overflow = true;
+        result->cells = NULL;
+        return false;
+    }
+    result->cells = malloc(rows * source->column_count * sizeof(*result->cells));
+    if (result->cells == NULL) return false;
+    for (size_t row = 0; row < source->row_count; ++row) {
+        const BoneMatchCell *input = source->cells + row * source->column_count;
+        BonePatternId first = input[0].pattern;
+        BonePatternBindingId child = bone_type_pattern_is_or(checker, first)
+            ? checker->syntax->patterns[first].first_binding : BONE_AST_NONE;
+        do {
+            BoneMatchCell *output = result->cells + result->row_count++ * source->column_count;
+            memcpy(output, input, source->column_count * sizeof(*output));
+            if (child != BONE_AST_NONE) {
+                output[0].pattern = checker->syntax->pattern_bindings[child].pattern;
+                child = checker->syntax->pattern_bindings[child].next;
+            }
+        } while (child != BONE_AST_NONE);
+    }
+    /* An alternative may itself begin with alternatives only through
+       nesting, which a later expansion handles. */
+    return true;
 }
 
 static bool bone_type_match_constructor_same(
@@ -6344,6 +6537,15 @@ static bool bone_type_match_constructor_same(
     BoneMatchConstructor left,
     BoneMatchConstructor right
 ) {
+    /* Kind 7 is one Int64 value, held in the id: a literal or range
+       pattern (kind 4) is the same when it contains the value. */
+    if (left.kind == 4 && right.kind == 7) {
+        int64_t low = 0;
+        int64_t high = 0;
+        int64_t value = (int64_t)right.id;
+        return bone_type_pattern_interval(checker, left.id, &low, &high)
+            && low <= value && value <= high;
+    }
     if (left.kind != right.kind) return false;
     if (left.kind == 4) {
         int64_t left_value = 0;
@@ -6652,6 +6854,82 @@ static bool bone_type_match_useful(
     size_t depth,
     size_t *steps,
     bool *overflow
+);
+
+static int bone_type_compare_int64(const void *left, const void *right) {
+    int64_t a = *(const int64_t *)left;
+    int64_t b = *(const int64_t *)right;
+    return (a > b) - (a < b);
+}
+
+/*
+ * Usefulness of a candidate whose first cell is an Int64 literal or range.
+ * Its interval is split at the bounds of the rows' literals and ranges into
+ * pieces that each row either contains or misses; the candidate is useful
+ * when, for one piece, the rows that contain it leave the rest of the
+ * candidate useful.
+ */
+static bool bone_type_match_useful_interval(
+    BoneTypeChecker *checker,
+    const BoneMatchMatrix *matrix,
+    const BoneMatchCell *candidate,
+    const BoneType *types,
+    size_t depth,
+    size_t *steps,
+    bool *overflow
+) {
+    int64_t low = 0;
+    int64_t high = 0;
+    if (!bone_type_pattern_interval(checker, candidate[0].pattern, &low, &high)
+        || low > high) return false;
+    /* The pieces start at `low` and at every row bound inside the interval. */
+    int64_t *starts = malloc((2 * matrix->row_count + 1) * sizeof(*starts));
+    if (starts == NULL) {
+        checker->allocation_failed = true;
+        return false;
+    }
+    size_t count = 0;
+    starts[count++] = low;
+    for (size_t row = 0; row < matrix->row_count; ++row) {
+        int64_t row_low = 0;
+        int64_t row_high = 0;
+        if (!bone_type_pattern_interval(checker,
+                matrix->cells[row * matrix->column_count].pattern, &row_low, &row_high)
+            || row_low > row_high) continue;
+        if (row_low > low && row_low <= high) starts[count++] = row_low;
+        if (row_high >= low && row_high < high) starts[count++] = row_high + 1;
+    }
+    qsort(starts, count, sizeof(*starts), bone_type_compare_int64);
+    bool found = false;
+    for (size_t index = 0; index < count && !*overflow; ++index) {
+        if (index != 0 && starts[index] == starts[index - 1]) continue;
+        BoneMatchMatrix specialized;
+        if (!bone_type_match_specialize(checker, matrix,
+                (BoneMatchConstructor){7, (size_t)starts[index]}, 0, NULL,
+                &specialized, overflow)) {
+            if (!*overflow) checker->allocation_failed = true;
+            break;
+        }
+        bool useful = bone_type_match_useful(checker, &specialized, candidate + 1,
+            types + 1, depth + 1, steps, overflow);
+        free(specialized.cells);
+        if (useful) {
+            found = true;
+            if (!checker->tracking_alternatives) break;
+        }
+    }
+    free(starts);
+    return found;
+}
+
+static bool bone_type_match_useful(
+    BoneTypeChecker *checker,
+    const BoneMatchMatrix *matrix,
+    const BoneMatchCell *candidate,
+    const BoneType *types,
+    size_t depth,
+    size_t *steps,
+    bool *overflow
 ) {
     if (*overflow) return false;
     if (depth >= 64 || (*steps)++ >= 8192) {
@@ -6660,6 +6938,66 @@ static bool bone_type_match_useful(
     }
     if (matrix->column_count == 0) return matrix->row_count == 0;
     if (!bone_type_maybe_finitely_inhabited(checker, types[0])) return false;
+    for (size_t row = 0; row < matrix->row_count; ++row) {
+        if (!bone_type_pattern_is_or(checker,
+                matrix->cells[row * matrix->column_count].pattern)) continue;
+        BoneMatchMatrix expanded;
+        if (!bone_type_match_expand(checker, matrix, &expanded, overflow)) {
+            if (!*overflow) checker->allocation_failed = true;
+            return false;
+        }
+        bool useful = bone_type_match_useful(checker, &expanded, candidate, types,
+            depth + 1, steps, overflow);
+        free(expanded.cells);
+        return useful;
+    }
+    if (bone_type_pattern_is_or(checker, candidate[0].pattern)) {
+        /* Each alternative is tried against the rows and the alternatives
+           before it; the candidate is useful when one of them is. */
+        const BonePattern *alternatives = &checker->syntax->patterns[candidate[0].pattern];
+        size_t count = 0;
+        for (BonePatternBindingId child = alternatives->first_binding; child != BONE_AST_NONE;
+            child = checker->syntax->pattern_bindings[child].next) ++count;
+        size_t columns = matrix->column_count;
+        size_t rows = matrix->row_count + count;
+        if (rows > 8192 / columns) {
+            *overflow = true;
+            return false;
+        }
+        BoneMatchMatrix extended = {malloc(rows * columns * sizeof(BoneMatchCell)),
+            matrix->row_count, columns};
+        BoneMatchCell *alternative = malloc(columns * sizeof(*alternative));
+        if (extended.cells == NULL || alternative == NULL) {
+            free(extended.cells);
+            free(alternative);
+            checker->allocation_failed = true;
+            return false;
+        }
+        if (matrix->row_count != 0) {
+            memcpy(extended.cells, matrix->cells,
+                matrix->row_count * columns * sizeof(*extended.cells));
+        }
+        memcpy(alternative, candidate, columns * sizeof(*alternative));
+        bool useful = false;
+        for (BonePatternBindingId child = alternatives->first_binding;
+            child != BONE_AST_NONE && !*overflow;
+            child = checker->syntax->pattern_bindings[child].next) {
+            alternative[0].pattern = checker->syntax->pattern_bindings[child].pattern;
+            if (bone_type_match_useful(checker, &extended, alternative, types,
+                    depth + 1, steps, overflow)) {
+                useful = true;
+                if (checker->alternative_reached != NULL) {
+                    checker->alternative_reached[child] = 1;
+                }
+                if (!checker->tracking_alternatives) break;
+            }
+            memcpy(extended.cells + extended.row_count++ * columns, alternative,
+                columns * sizeof(*alternative));
+        }
+        free(extended.cells);
+        free(alternative);
+        return useful;
+    }
     bool candidate_wildcards = true;
     for (size_t column = 0; column < matrix->column_count; ++column) {
         BoneMatchConstructor ignored;
@@ -6681,6 +7019,10 @@ static bool bone_type_match_useful(
     BoneMatchConstructor direct;
     bool has_direct = bone_type_pattern_constructor(
         checker, candidate[0].pattern, &direct);
+    if (has_direct && direct.kind == 4) {
+        return bone_type_match_useful_interval(checker, matrix, candidate, types,
+            depth, steps, overflow);
+    }
     BoneDefId definition = bone_type_nominal_definition(checker, types[0]);
     bool product = bone_type_application(checker->types, types[0]) != NULL
         && bone_type_application(checker->types, types[0])->constructor
@@ -6707,6 +7049,7 @@ static bool bone_type_match_useful(
     }
 
     if (has_direct || complete) {
+        bool found = false;
         for (;;) {
             BoneMatchConstructor constructor;
             if (enum_constructor != BONE_AST_NONE) {
@@ -6766,9 +7109,10 @@ static bool bone_type_match_useful(
                 depth + 1, steps, overflow);
             free(fields); free(field_ids); free(specialized_types);
             free(specialized_candidate); free(specialized.cells);
-            if (useful) return true;
+            if (useful && !checker->tracking_alternatives) return true;
+            found = found || useful;
         }
-        return false;
+        return found;
     }
 
     BoneMatchConstructor fallback = {0, 0};
@@ -6789,7 +7133,8 @@ static bool bone_type_pattern_has_literal(
 ) {
     if (pattern_id >= checker->syntax->pattern_count || depth >= 64) return false;
     const BonePattern *pattern = &checker->syntax->patterns[pattern_id];
-    if (pattern->kind == BONE_PATTERN_INTEGER || pattern->kind == BONE_PATTERN_TEXT) {
+    if (pattern->kind == BONE_PATTERN_INTEGER || pattern->kind == BONE_PATTERN_TEXT
+        || pattern->kind == BONE_PATTERN_RANGE) {
         return true;
     }
     for (BonePatternBindingId child = pattern->first_binding;
@@ -6799,6 +7144,73 @@ static bool bone_type_pattern_has_literal(
             checker->syntax->pattern_bindings[child].pattern, depth + 1)) return true;
     }
     return false;
+}
+
+/* Clears the analysis's record of the alternatives in a pattern; true when
+   it has any. */
+static bool bone_type_alternatives_clear(
+    BoneTypeChecker *checker, BonePatternId pattern_id, size_t depth
+) {
+    if (pattern_id >= checker->syntax->pattern_count || depth >= 64) return false;
+    const BonePattern *pattern = &checker->syntax->patterns[pattern_id];
+    bool found = pattern->kind == BONE_PATTERN_OR;
+    for (BonePatternBindingId child = pattern->first_binding; child != BONE_AST_NONE;
+        child = checker->syntax->pattern_bindings[child].next) {
+        if (found) checker->alternative_reached[child] = 0;
+        found = bone_type_alternatives_clear(checker,
+            checker->syntax->pattern_bindings[child].pattern, depth + 1) || found;
+    }
+    return found;
+}
+
+/* Reports each alternative in a pattern that the analysis never found
+   useful; not those inside an alternative already reported. */
+static void bone_type_alternatives_report(
+    BoneTypeChecker *checker, BonePatternId pattern_id, size_t depth
+) {
+    if (pattern_id >= checker->syntax->pattern_count || depth >= 64) return;
+    const BonePattern *pattern = &checker->syntax->patterns[pattern_id];
+    for (BonePatternBindingId child = pattern->first_binding; child != BONE_AST_NONE;
+        child = checker->syntax->pattern_bindings[child].next) {
+        BonePatternId nested = checker->syntax->pattern_bindings[child].pattern;
+        if (pattern->kind == BONE_PATTERN_OR && !checker->alternative_reached[child]) {
+            bone_type_error(checker, "BONE-MATCH-001", checker->syntax->patterns[nested].span,
+                "this alternative is unreachable: every value it matches is matched "
+                "before it");
+            continue;
+        }
+        bone_type_alternatives_report(checker, nested, depth + 1);
+    }
+}
+
+/*
+ * Whether an arm's pattern matches a value the rows before it do not; when
+ * it does, an alternative in it that adds nothing is reported.
+ */
+static bool bone_type_arm_useful(
+    BoneTypeChecker *checker,
+    const BoneMatchMatrix *matrix,
+    BonePatternId pattern_id,
+    const BoneType *type,
+    bool *overflow
+) {
+    if (checker->alternative_reached == NULL && checker->syntax->pattern_binding_count != 0) {
+        checker->alternative_reached = calloc(checker->syntax->pattern_binding_count, 1);
+        if (checker->alternative_reached == NULL) {
+            checker->allocation_failed = true;
+            return true;
+        }
+    }
+    bool tracked = checker->alternative_reached != NULL
+        && bone_type_alternatives_clear(checker, pattern_id, 0);
+    checker->tracking_alternatives = tracked;
+    BoneMatchCell candidate = {pattern_id};
+    size_t steps = 0;
+    bool useful = bone_type_match_useful(checker, matrix, &candidate, type, 0,
+        &steps, overflow);
+    checker->tracking_alternatives = false;
+    if (tracked && useful && !*overflow) bone_type_alternatives_report(checker, pattern_id, 0);
+    return useful;
 }
 
 static BoneType bone_type_match(BoneTypeChecker *checker, const BoneExpr *match_expression) {
@@ -6840,11 +7252,9 @@ static BoneType bone_type_match(BoneTypeChecker *checker, const BoneExpr *match_
                     matrix_cells[index].pattern = rows[index];
                 }
                 BoneMatchMatrix matrix = {matrix_cells, row_count, 1};
-                BoneMatchCell candidate = {arm->pattern};
-                size_t steps = 0;
                 bool overflow = false;
-                bool useful = bone_type_match_useful(checker, &matrix,
-                    &candidate, &scrutinee, 0, &steps, &overflow);
+                bool useful = bone_type_arm_useful(checker, &matrix, arm->pattern,
+                    &scrutinee, &overflow);
                 if (overflow && !overflow_reported) {
                     bone_type_error(checker, "BONE-MATCH-002",
                         checker->syntax->patterns[arm->pattern].span,
@@ -6981,6 +7391,40 @@ static void bone_type_pattern_poison(
     }
 }
 
+/*
+ * Types a pattern that names the parts of a value of `type` and tells whether
+ * it matches every value of the type, as the only arm of a `match` that is
+ * exhaustive does. An invalid pattern has been reported, and it and its names
+ * have the error type.
+ */
+static BonePatternCoverage bone_type_pattern_coverage(
+    BoneTypeChecker *checker, BonePatternId pattern_id, BoneType type
+) {
+    if (type.kind == BONE_TYPE_ERROR || type.kind == BONE_TYPE_UNKNOWN
+        || type.kind == BONE_TYPE_NEVER) {
+        bone_type_pattern_poison(checker, pattern_id, 0);
+        return type.kind == BONE_TYPE_NEVER ? BONE_COVERAGE_ALL : BONE_COVERAGE_INVALID;
+    }
+    if (!bone_type_pattern(checker, pattern_id, type, 0)) {
+        bone_type_pattern_poison(checker, pattern_id, 0);
+        return BONE_COVERAGE_INVALID;
+    }
+    if (!bone_type_maybe_finitely_inhabited(checker, type)) return BONE_COVERAGE_ALL;
+    BoneMatchCell row = {pattern_id};
+    BoneMatchMatrix matrix = {&row, 1, 1};
+    BoneMatchCell wildcard = {BONE_AST_NONE};
+    size_t steps = 0;
+    bool overflow = false;
+    bool missing = bone_type_match_useful(checker, &matrix, &wildcard, &type, 0,
+        &steps, &overflow);
+    if (overflow) {
+        bone_type_error(checker, "BONE-MATCH-002", checker->syntax->patterns[pattern_id].span,
+            "nested match analysis exceeds the deterministic complexity limit");
+        return BONE_COVERAGE_INVALID;
+    }
+    return missing ? BONE_COVERAGE_PART : BONE_COVERAGE_ALL;
+}
+
 /* Whether a top-level pattern spelled as a bare name names this type. */
 static bool bone_type_error_type_named(
     const BoneTypeChecker *checker, BoneType type, BoneSpan name
@@ -7017,6 +7461,105 @@ static bool bone_type_pattern_names_type(
         && pattern->first_binding == BONE_AST_NONE
         && pattern->span.end == pattern->name.end
         && bone_type_error_type_named(checker, type, pattern->name);
+}
+
+/* Whether a pattern that does not name a type in full can match an error of
+   this type (see bone_type_error_pattern). */
+static bool bone_type_error_pattern_fits(
+    BoneTypeChecker *checker, const BonePattern *pattern, BoneType type
+) {
+    const BoneTypeApplication *application = bone_type_application(checker->types, type);
+    BoneDefId definition = bone_type_nominal_definition(checker, type);
+    switch (pattern->kind) {
+        case BONE_PATTERN_WILDCARD:
+            return true;
+        case BONE_PATTERN_BOOL:
+            return type.kind == BONE_TYPE_BOOL;
+        case BONE_PATTERN_INTEGER:
+        case BONE_PATTERN_RANGE:
+            return type.kind == BONE_TYPE_INT64;
+        case BONE_PATTERN_TEXT:
+            return type.kind == BONE_TYPE_TEXT;
+        case BONE_PATTERN_TUPLE:
+            return application != NULL
+                && application->constructor == BONE_TYPE_CONSTRUCTOR_TUPLE;
+        case BONE_PATTERN_RECORD:
+            return definition < checker->syntax->item_count
+                && checker->syntax->items[definition].kind == BONE_ITEM_RECORD
+                && bone_type_name_equal(checker->source,
+                    checker->syntax->items[definition].name, pattern->name);
+        case BONE_PATTERN_VARIANT:
+            return definition < checker->syntax->item_count
+                && checker->syntax->items[definition].kind == BONE_ITEM_ENUM
+                && bone_type_find_variant(checker, definition, pattern->name)
+                    != BONE_AST_NONE;
+        case BONE_PATTERN_BINDING:
+        case BONE_PATTERN_OR:
+            return false;
+    }
+    return false;
+}
+
+/*
+ * The error type an error pattern with alternatives is about: each
+ * alternative fits exactly one of the error types, the same one for all.
+ * A bare type name is not an alternative. Returns the index of the type, or
+ * SIZE_MAX after a report.
+ */
+static size_t bone_type_error_alternatives(
+    BoneTypeChecker *checker,
+    BonePatternId pattern_id,
+    const BoneType *errors,
+    size_t error_count,
+    bool of_call
+) {
+    const BonePattern *pattern = &checker->syntax->patterns[pattern_id];
+    const char *source = of_call ? "this call" : "this function";
+    char message[256];
+    size_t found = SIZE_MAX;
+    for (BonePatternBindingId child = pattern->first_binding; child != BONE_AST_NONE;
+        child = checker->syntax->pattern_bindings[child].next) {
+        const BonePattern *alternative
+            = &checker->syntax->patterns[checker->syntax->pattern_bindings[child].pattern];
+        size_t fits = 0;
+        size_t index_found = SIZE_MAX;
+        bool names_type = false;
+        bool bare_name = alternative->kind == BONE_PATTERN_VARIANT
+            && alternative->first_binding == BONE_AST_NONE
+            && alternative->span.end == alternative->name.end;
+        for (size_t index = 0; index < error_count; ++index) {
+            if (bone_type_error_pattern_fits(checker, alternative, errors[index])) {
+                ++fits;
+                index_found = index;
+            }
+            names_type = names_type || (bare_name
+                && bone_type_error_type_named(checker, errors[index], alternative->name));
+        }
+        if (fits == 0 && names_type) {
+            bone_type_error(checker, "BONE-PARSE-016", alternative->span,
+                "a type name is not an alternative: it stands for every error of the "
+                "type; write one arm for each type");
+        } else if (fits != 1) {
+            snprintf(message, sizeof(message), fits == 0
+                ? "this alternative matches none of the error types %s can fail with"
+                : "this alternative could match more than one of the error types %s "
+                    "can fail with", source);
+            bone_type_error(checker, "BONE-FAIL-007", alternative->span, message);
+        } else if (found != SIZE_MAX && found != index_found) {
+            bone_type_error(checker, "BONE-FAIL-007", alternative->span,
+                "every alternative of an error pattern is about one error type, "
+                "but this one is about another; write one arm for each type");
+            fits = 0;
+        }
+        if (fits != 1) {
+            bone_type_pattern_poison(checker, pattern_id, 0);
+            return SIZE_MAX;
+        }
+        found = index_found;
+    }
+    if (bone_type_pattern(checker, pattern_id, errors[found], 0)) return found;
+    bone_type_pattern_poison(checker, pattern_id, 0);
+    return SIZE_MAX;
 }
 
 /*
@@ -7056,47 +7599,18 @@ static size_t bone_type_error_pattern(
         bone_type_pattern_poison(checker, pattern_id, 0);
         return SIZE_MAX;
     }
+    if (pattern->kind == BONE_PATTERN_OR) {
+        return bone_type_error_alternatives(checker, pattern_id, errors, error_count, of_call);
+    }
     for (size_t index = 0; index < error_count; ++index) {
         BoneType type = errors[index];
-        const BoneTypeApplication *application = bone_type_application(checker->types, type);
-        BoneDefId definition = bone_type_nominal_definition(checker, type);
         bool matches = false;
         bool names_type = false;
         if (pattern->has_type) {
             matches = bone_type_exact_equal(written, type);
-        } else switch (pattern->kind) {
-            case BONE_PATTERN_WILDCARD:
-                matches = true;
-                break;
-            case BONE_PATTERN_BOOL:
-                matches = type.kind == BONE_TYPE_BOOL;
-                break;
-            case BONE_PATTERN_INTEGER:
-                matches = type.kind == BONE_TYPE_INT64;
-                break;
-            case BONE_PATTERN_TEXT:
-                matches = type.kind == BONE_TYPE_TEXT;
-                break;
-            case BONE_PATTERN_TUPLE:
-                matches = application != NULL
-                    && application->constructor == BONE_TYPE_CONSTRUCTOR_TUPLE;
-                break;
-            case BONE_PATTERN_RECORD:
-                matches = definition < checker->syntax->item_count
-                    && checker->syntax->items[definition].kind == BONE_ITEM_RECORD
-                    && bone_type_name_equal(checker->source,
-                        checker->syntax->items[definition].name, pattern->name);
-                break;
-            case BONE_PATTERN_VARIANT:
-                matches = definition < checker->syntax->item_count
-                    && checker->syntax->items[definition].kind == BONE_ITEM_ENUM
-                    && bone_type_find_variant(checker, definition, pattern->name)
-                        != BONE_AST_NONE;
-                names_type = bare_name
-                    && bone_type_error_type_named(checker, type, pattern->name);
-                break;
-            case BONE_PATTERN_BINDING:
-                break;
+        } else {
+            matches = bone_type_error_pattern_fits(checker, pattern, type);
+            names_type = bare_name && bone_type_error_type_named(checker, type, pattern->name);
         }
         if (matches || names_type) {
             /* A name that is both a variant of the type and the type's own
@@ -7299,14 +7813,11 @@ static BoneType bone_type_try(
                     ? BONE_AST_NONE : earlier->pattern;
             }
             BoneMatchMatrix matrix = {cells, row_count, 1};
-            BoneMatchCell candidate = {
-                checker->types->pattern_type_tests[arm->pattern]
-                    ? BONE_AST_NONE : arm->pattern
-            };
-            size_t steps = 0;
             bool overflow = false;
-            bool useful = bone_type_match_useful(checker, &matrix, &candidate,
-                &known.items[error_index], 0, &steps, &overflow);
+            bool useful = bone_type_arm_useful(checker, &matrix,
+                checker->types->pattern_type_tests[arm->pattern]
+                    ? BONE_AST_NONE : arm->pattern,
+                &known.items[error_index], &overflow);
             if (overflow && !overflow_reported) {
                 bone_type_error(checker, "BONE-MATCH-002",
                     checker->syntax->patterns[arm->pattern].span,
@@ -7386,8 +7897,9 @@ static BoneType bone_type_try(
             result = (BoneType){.kind = BONE_TYPE_ERROR};
         }
     }
-    /* The arms are exhaustive for every error type they mention. */
-    for (size_t error_index = 0; error_index < known.count; ++error_index) {
+    /* The arms are exhaustive for every error type they mention; after a
+       rejected arm the rows are incomplete, so that is not judged. */
+    for (size_t error_index = 0; !rejected && error_index < known.count; ++error_index) {
         if (!mentioned[error_index]) continue;
         size_t row_count = 0;
         for (size_t index = 0; index < arm_count; ++index) {
@@ -7706,9 +8218,9 @@ static BoneType bone_type_index(BoneTypeChecker *checker, const BoneExpr *expres
  * A `for` loop or a quantifier: `pattern in source { body }`. What is gone
  * through is a list, a map or a range between two Int64 values and nothing
  * else, which is what makes the number of iterations finite and known before
- * the first one. The pattern always matches: a name or `_` for an element of
- * a list or range, `(key, value)` for an entry of a map; the names it binds
- * are immutable.
+ * the first one. The pattern matches every element: an element of a list or
+ * range, or for a map the pair `(key, value)`; the names it binds are
+ * immutable.
  */
 static BoneType bone_type_iteration(BoneTypeChecker *checker, const BoneExpr *expression) {
     const BoneSyntaxTree *syntax = checker->syntax;
@@ -7755,34 +8267,24 @@ static BoneType bone_type_iteration(BoneTypeChecker *checker, const BoneExpr *ex
             syntax->expressions[expression->as.iteration.source].span, message, source, "");
     }
 
-    /* The pattern cannot fail to match, so the body runs once per element. */
+    /* The pattern cannot fail to match, so the body runs once per element:
+       an element of a list or range, or the pair `(key, value)` of a map
+       entry, which is named by a tuple pattern of two parts. */
     BonePatternId pattern_id = expression->as.iteration.pattern;
     const BonePattern *pattern = &syntax->patterns[pattern_id];
-    bool simple = pattern->kind == BONE_PATTERN_BINDING
-        || pattern->kind == BONE_PATTERN_WILDCARD;
-    bool pair = pattern->kind == BONE_PATTERN_TUPLE;
-    size_t children = 0;
-    for (BonePatternBindingId child = pattern->first_binding;
-        pair && child != BONE_AST_NONE && child < syntax->pattern_binding_count
-            && children <= syntax->pattern_binding_count;
-        child = syntax->pattern_bindings[child].next, ++children) {
-        BonePatternId part = syntax->pattern_bindings[child].pattern;
-        pair = part < syntax->pattern_count
-            && (syntax->patterns[part].kind == BONE_PATTERN_BINDING
-                || syntax->patterns[part].kind == BONE_PATTERN_WILDCARD);
-    }
-    pair = pair && children == 2;
-    bool pattern_valid = element.kind != BONE_TYPE_ERROR;
-    if (element.kind != BONE_TYPE_ERROR && (map ? !pair : !simple)) {
+    if (map && element.kind != BONE_TYPE_ERROR
+        && (pattern->kind != BONE_PATTERN_TUPLE
+            || bone_type_pattern_child_count(checker, pattern_id) != 2)) {
         bone_type_error(checker, "BONE-TYPE-037", pattern->span,
-            map ? "an entry of a map is named '(key, value)'; either name may be '_'"
-                : "an element of a list or a range is named by one name or '_'");
-        pattern_valid = false;
+            "an entry of a map is named by a pair of patterns, '(key, value)'; "
+            "either may be '_'");
+        element = (BoneType){.kind = BONE_TYPE_ERROR};
     }
-    if (pattern_valid) {
-        pattern_valid = bone_type_pattern(checker, pattern_id, element, 0);
-    } else {
-        bone_type_pattern_poison(checker, pattern_id, 0);
+    if (bone_type_pattern_coverage(checker, pattern_id, element) == BONE_COVERAGE_PART) {
+        (void)snprintf(message, sizeof(message),
+            "%s visits every element, so its pattern must match every one; "
+            "test the element in the body instead", what);
+        bone_type_error(checker, "BONE-MATCH-004", pattern->span, message);
     }
 
     BoneTypeLoopFrame outer_frame = {0};
@@ -8770,6 +9272,7 @@ static void bone_type_failure_release(BoneTypeChecker *checker) {
     free(checker->failure_sites);
     free(checker->local_call_uses);
     free(checker->equality_active);
+    free(checker->alternative_reached);
 }
 
 /* Resolves and checks the error patterns of a callable's `fails` clauses

@@ -1,0 +1,6 @@
+module programs.let_else_rejected.name_always_matches
+
+function f(value: Int64) -> Int64 effects { pure } {
+    let copy = value else { return 0 }
+    return copy
+}

@@ -320,7 +320,9 @@ static void bone_contract_statements(
         if (entry->kind == BONE_STATEMENT_PANIC
             || entry->kind == BONE_STATEMENT_FAIL
             || entry->kind == BONE_STATEMENT_UNREACHABLE
-            || entry->kind == BONE_STATEMENT_REQUIRE) {
+            || entry->kind == BONE_STATEMENT_REQUIRE
+            || (entry->kind == BONE_STATEMENT_LET
+                && entry->as.let_statement.else_block != BONE_AST_NONE)) {
             bone_contract_error(lowerer, "BONE-CONTRACT-002", entry->span,
                 "termination statements are not allowed in contract, refinement, or proof predicates");
         }

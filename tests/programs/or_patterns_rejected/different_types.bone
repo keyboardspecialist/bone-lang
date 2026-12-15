@@ -1,0 +1,14 @@
+module programs.or_patterns_rejected.different_types
+
+enum Shape {
+    circle(radius: Int64),
+    label(text: Text),
+    empty,
+}
+
+function size(shape: Shape) -> Int64 effects { pure } {
+    return match shape {
+        circle(x) | label(x) => 1
+        empty => 0
+    }
+}

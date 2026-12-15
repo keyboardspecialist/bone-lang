@@ -1,0 +1,15 @@
+module programs.or_patterns_rejected.alternatives_in_a_fails_line
+
+enum AccountError {
+    frozen,
+    overdrawn(amount: Int64),
+}
+
+function check(value: Int64) -> Int64 effects { fails<AccountError> }
+fails {
+    frozen | overdrawn(_)
+}
+{
+    if value < 0 { fail AccountError.frozen }
+    return value
+}

@@ -1202,6 +1202,11 @@ static void bone_effect_expression(BoneEffectChecker *checker, BoneExprId expres
                     bone_effect_expression(
                         checker, statement->as.require_statement.condition
                     );
+                } else if (statement->kind == BONE_STATEMENT_LET
+                    && statement->as.let_statement.else_block != BONE_AST_NONE) {
+                    bone_effect_expression(
+                        checker, statement->as.let_statement.else_block
+                    );
                 }
                 if (value != BONE_AST_NONE) bone_effect_expression(checker, value);
                 if (statement->kind == BONE_STATEMENT_PANIC) {

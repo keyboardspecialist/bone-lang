@@ -1,0 +1,7 @@
+module programs.let_destructure_rejected.refutable_variant
+
+@entry
+public function launch(o: Option<Int64>) -> Int64 effects { pure } {
+    let some(x) = o
+    return x
+}

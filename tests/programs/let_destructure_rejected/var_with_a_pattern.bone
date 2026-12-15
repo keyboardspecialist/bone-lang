@@ -1,0 +1,7 @@
+module programs.let_destructure_rejected.var_with_a_pattern
+
+@entry
+public function launch(a: Int64) -> Int64 effects { pure } {
+    var (x, y) = (a, 1)
+    return x
+}

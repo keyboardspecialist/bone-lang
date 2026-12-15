@@ -1646,6 +1646,16 @@ static void lower_pattern(BoneWasmFunction *function, BoneIrPatternId id,
                 BinaryenBinary(module, BinaryenNeInt64(), get(function, subject),
                     constant(function, pattern->integer)), NULL));
             return;
+        case BONE_IR_PATTERN_RANGE: {
+            const BoneIrPatternChild *bounds = &ir->pattern_children[pattern->children.offset];
+            push(function, tests, BinaryenBreak(module, miss,
+                BinaryenBinary(module, BinaryenLtSInt64(), get(function, subject),
+                    constant(function, ir->patterns[bounds[0].pattern].integer)), NULL));
+            push(function, tests, BinaryenBreak(module, miss,
+                BinaryenBinary(module, BinaryenGeSInt64(), get(function, subject),
+                    constant(function, ir->patterns[bounds[1].pattern].integer)), NULL));
+            return;
+        }
         case BONE_IR_PATTERN_TEXT: {
             BoneWasmExpr operands[2] = {
                 get(function, subject),
@@ -1667,6 +1677,35 @@ static void lower_pattern(BoneWasmFunction *function, BoneIrPatternId id,
                     constant(function, (int64_t)tag)), NULL));
             first_slot = 1;
             break;
+        }
+        case BONE_IR_PATTERN_OR: {
+            /* Each alternative is a block its tests leave for the next one;
+               the one that matches sets its bindings and leaves them all.
+               Every alternative binds the same locals. */
+            char matched[24];
+            label(function, "or", matched, sizeof(matched));
+            BoneWasmExprList alternatives = {0};
+            for (size_t index = 0; index < pattern->children.count; ++index) {
+                char next[24];
+                label(function, "alternative", next, sizeof(next));
+                BoneWasmExprList steps = {0};
+                BoneWasmExprList bound = {0};
+                lower_pattern(function, ir->pattern_children[pattern->children.offset + index]
+                    .pattern, subject, next, &steps, &bound);
+                for (size_t binding = 0; binding < bound.count; ++binding) {
+                    push(function, &steps, bound.items[binding]);
+                }
+                bone_wasm_list_free(&bound);
+                push(function, &steps, BinaryenBreak(module, matched, NULL, NULL));
+                push(function, &alternatives, BinaryenBlock(module, next, steps.items,
+                    (BinaryenIndex)steps.count, BinaryenTypeNone()));
+                bone_wasm_list_free(&steps);
+            }
+            push(function, &alternatives, BinaryenBreak(module, miss, NULL, NULL));
+            push(function, tests, BinaryenBlock(module, matched, alternatives.items,
+                (BinaryenIndex)alternatives.count, BinaryenTypeNone()));
+            bone_wasm_list_free(&alternatives);
+            return;
         }
         case BONE_IR_PATTERN_RECORD:
         case BONE_IR_PATTERN_TUPLE:
@@ -2120,11 +2159,49 @@ static BoneWasmExpr lower_assignment(BoneWasmFunction *function,
     return sequence(function, &list, BinaryenTypeNone());
 }
 
+/*
+ * A destructuring `let`: the value is evaluated once into a local and matched
+ * against the pattern, whose bindings are set once every test has passed.
+ */
+static BoneWasmExpr lower_let_pattern(BoneWasmFunction *function,
+    const BoneIrStatement *statement) {
+    BinaryenModuleRef module = module_of(function);
+    char done[24];
+    char miss[24];
+    label(function, "let", done, sizeof(done));
+    label(function, "miss", miss, sizeof(miss));
+    BinaryenIndex subject = new_local(function);
+    BoneWasmExprList tests = {0};
+    BoneWasmExprList bindings = {0};
+    push(function, &tests, set(function, subject,
+        lower_expression(function, statement->expression)));
+    lower_pattern(function, statement->pattern, subject, miss, &tests, &bindings);
+    for (size_t binding = 0; binding < bindings.count; ++binding) {
+        push(function, &tests, bindings.items[binding]);
+    }
+    bone_wasm_list_free(&bindings);
+    push(function, &tests, BinaryenBreak(module, done, NULL, NULL));
+    BoneWasmExpr matched = BinaryenBlock(module, miss, tests.items,
+        (BinaryenIndex)tests.count, BinaryenTypeNone());
+    bone_wasm_list_free(&tests);
+    /* A miss runs the else block, which leaves. */
+    BoneWasmExpr children[3] = {matched};
+    BinaryenIndex count = 1;
+    if (statement->else_block != BONE_IR_NONE) {
+        children[count++] = BinaryenDrop(module,
+            lower_expression(function, statement->else_block));
+    }
+    children[count++] = fail(function, BONE_INTERPRETER_NO_MATCH, statement->span,
+        "let pattern did not match");
+    return BinaryenBlock(module, done, children, count, BinaryenTypeNone());
+}
+
 static BoneWasmExpr lower_statement(BoneWasmFunction *function,
     const BoneIrStatement *statement) {
     BinaryenModuleRef module = module_of(function);
     switch (statement->kind) {
         case BONE_IR_STATEMENT_LET: {
+            if (statement->pattern != BONE_IR_NONE) return lower_let_pattern(function, statement);
             /* A `var` that can hold a list or map starts with a token of
                its own, under which nothing is its to write yet, and a text
                `var` with no room to grow its text. */

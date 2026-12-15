@@ -1,0 +1,14 @@
+module programs.or_patterns_rejected.not_exhaustive
+
+enum Color {
+    red,
+    green,
+    blue,
+}
+
+function warm(light: Option<Color>) -> Bool effects { pure } {
+    return match light {
+        some(red() | green()) => true
+        none => false
+    }
+}

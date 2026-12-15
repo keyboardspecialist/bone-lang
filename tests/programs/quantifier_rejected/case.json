@@ -108,14 +108,14 @@
       "program": "list_named_as_pair.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/list_named_as_pair.bone:6:18: error[BONE-TYPE-037]: an element of a list or a range is named by one name or '_'\n"
+      "stderr": "quantifier_rejected/list_named_as_pair.bone:6:18: error[BONE-MATCH-001]: tuple pattern requires an exact structural tuple value\n"
     },
     {
       "name": "map_named_once",
       "program": "map_named_once.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/map_named_once.bone:5:18: error[BONE-TYPE-037]: an entry of a map is named '(key, value)'; either name may be '_'\n"
+      "stderr": "quantifier_rejected/map_named_once.bone:5:18: error[BONE-TYPE-037]: an entry of a map is named by a pair of patterns, '(key, value)'; either may be '_'\n"
     },
     {
       "name": "old_of_bound_map_value",
@@ -150,7 +150,7 @@
       "program": "range_named_as_pair.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "quantifier_rejected/range_named_as_pair.bone:5:18: error[BONE-TYPE-037]: an element of a list or a range is named by one name or '_'\n"
+      "stderr": "quantifier_rejected/range_named_as_pair.bone:5:18: error[BONE-MATCH-001]: tuple pattern requires an exact structural tuple value\n"
     },
     {
       "name": "range_outside_quantifier",

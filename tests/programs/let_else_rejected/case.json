@@ -1,0 +1,33 @@
+{
+  "program": ".",
+  "runs": [
+    {
+      "name": "else_does_not_leave",
+      "program": "else_does_not_leave.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "let_else_rejected/else_does_not_leave.bone:4:34: error[BONE-TYPE-002]: the else block of a 'let' must leave: end it with 'return', 'fail', 'panic', 'break' or 'continue'\n"
+    },
+    {
+      "name": "pattern_always_matches",
+      "program": "pattern_always_matches.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "let_else_rejected/pattern_always_matches.bone:4:28: error[BONE-MATCH-001]: this else block never runs: the pattern matches every value of its type\n"
+    },
+    {
+      "name": "name_always_matches",
+      "program": "name_always_matches.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "let_else_rejected/name_always_matches.bone:4:27: error[BONE-MATCH-001]: this else block never runs: the pattern matches every value of its type\n"
+    },
+    {
+      "name": "names_not_visible_in_else",
+      "program": "names_not_visible_in_else.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "let_else_rejected/names_not_visible_in_else.bone:4:43: error[BONE-RESOLVE-002]: unresolved name\n"
+    }
+  ]
+}

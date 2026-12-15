@@ -1,0 +1,2 @@
+range_patterns_rejected/covered_range.bone:6:9: error[BONE-MATCH-001]: match arm is structurally unreachable
+range_patterns_rejected/covered_range.bone:8:9: error[BONE-MATCH-001]: match arm is structurally unreachable

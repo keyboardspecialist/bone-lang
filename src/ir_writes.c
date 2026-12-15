@@ -106,6 +106,8 @@ static bool expression_assigns(const BoneIr *ir, BoneIrExpressionId id, BoneIrLo
                         || ASSIGNS(statement->target)) return true;
                 }
                 if ((statement->condition != BONE_IR_NONE && ASSIGNS(statement->condition))
+                    || (statement->else_block != BONE_IR_NONE
+                        && ASSIGNS(statement->else_block))
                     || (statement->expression != BONE_IR_NONE
                         && ASSIGNS(statement->expression))) return true;
             }

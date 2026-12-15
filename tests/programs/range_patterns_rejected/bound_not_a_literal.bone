@@ -1,0 +1,8 @@
+module programs.range_patterns_rejected.bound_not_a_literal
+
+function f(value: Int64, limit: Int64) -> Int64 effects { pure } {
+    return match value {
+        0 .. limit => 1
+        _ => 0
+    }
+}

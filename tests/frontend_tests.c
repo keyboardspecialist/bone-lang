@@ -3502,6 +3502,129 @@ static void test_iteration_words_are_names(void) {
     data_parse_close(&parse);
 }
 
+/* The pattern of the `let` at a position in the body of the first item. */
+static const BonePattern *data_let_pattern(const DataParse *parse, size_t position) {
+    const BoneStatement *statement = data_statement(parse, position);
+    if (statement == NULL || statement->kind != BONE_STATEMENT_LET
+        || statement->as.let_statement.pattern >= parse->tree.pattern_count) return NULL;
+    return &parse->tree.patterns[statement->as.let_statement.pattern];
+}
+
+static void test_destructuring_syntax(void) {
+    DataParse parse;
+    data_parse_open(&parse,
+        "module shapes\n"
+        "function f(p: (Int64, Int64), q: Point, o: Wrapped) -> () {\n"
+        "    let (a, b) = p\n"
+        "    let Point { x, y = _ } = q\n"
+        "    let wrapped(v): Wrapped = o\n"
+        "    let c = a\n"
+        "    let some(d) = o else { return () }\n"
+        "}\n");
+    CHECK(parse.clean);
+    const BonePattern *tuple = data_let_pattern(&parse, 0);
+    CHECK(tuple != NULL && tuple->kind == BONE_PATTERN_TUPLE);
+    if (tuple != NULL) {
+        CHECK(span_text_equal(&parse.source, tuple->span, "(a, b)"));
+        const BonePattern *first = &parse.tree.patterns[
+            parse.tree.pattern_bindings[tuple->first_binding].pattern];
+        CHECK(first->kind == BONE_PATTERN_BINDING);
+    }
+    const BonePattern *record = data_let_pattern(&parse, 1);
+    CHECK(record != NULL && record->kind == BONE_PATTERN_RECORD);
+    const BonePattern *variant = data_let_pattern(&parse, 2);
+    CHECK(variant != NULL && variant->kind == BONE_PATTERN_VARIANT);
+    const BoneStatement *typed = data_statement(&parse, 2);
+    CHECK(typed != NULL && typed->as.let_statement.type_id != BONE_AST_NONE);
+    const BoneStatement *plain = data_statement(&parse, 3);
+    CHECK(plain != NULL && plain->as.let_statement.pattern == BONE_AST_NONE);
+    CHECK(plain != NULL && span_text_equal(&parse.source, plain->as.let_statement.name, "c"));
+    CHECK(plain != NULL && plain->as.let_statement.else_block == BONE_AST_NONE);
+    const BoneStatement *otherwise = data_statement(&parse, 4);
+    CHECK(otherwise != NULL && otherwise->as.let_statement.else_block != BONE_AST_NONE);
+    CHECK(otherwise != NULL && span_text_equal(&parse.source, otherwise->span,
+        "let some(d) = o else { return () }"));
+    data_parse_close(&parse);
+
+    CHECK(parse_has_code("module bad\nfunction f(p: (Int64, Int64)) -> () { var (a, b) = p }\n",
+        "BONE-PARSE-032"));
+    CHECK(parse_has_code("module bad\nfunction f(q: Point) -> () { var Point { x } = q }\n",
+        "BONE-PARSE-032"));
+
+    /* Loop and quantifier headers take tuple and variant patterns. */
+    CHECK(parse_has_code("module loops\nfunction f(m: Map<Text, (Int64, Int64)>) -> Bool {\n"
+        "    for (k, (a, _)) in m { }\n"
+        "    return all some(x) in [Option.some(1)] { x > 0 }\n}\n", NULL));
+    CHECK(parse_has_code("module bad\nfunction f(cells: List<Cell>) -> () {\n"
+        "    for Cell { row } in cells { }\n}\n", "BONE-PARSE-030"));
+    CHECK(parse_diagnostic_count("module bad\nfunction f(cells: List<Cell>) -> () {\n"
+        "    for Cell { row } in cells { }\n}\n", "BONE-PARSE-030") == 1);
+}
+
+static void test_alternative_syntax(void) {
+    DataParse parse;
+    data_parse_open(&parse,
+        "module shapes\n"
+        "function f(p: (Int64, Int64)) -> () {\n"
+        "    let (a, 0) | (0, a)\n"
+        "        | (a, _) = p\n"
+        "    let (b, some(1 | 2)) = q\n"
+        "    let (-5 .. -1, c) = r\n"
+        "}\n");
+    CHECK(parse.clean);
+    const BonePattern *top = data_let_pattern(&parse, 0);
+    CHECK(top != NULL && top->kind == BONE_PATTERN_OR);
+    if (top != NULL) {
+        /* One node for the whole line, its alternatives in source order. */
+        const char *texts[] = {"(a, 0)", "(0, a)", "(a, _)"};
+        size_t count = 0;
+        for (BonePatternBindingId child = top->first_binding; child != BONE_AST_NONE;
+            child = parse.tree.pattern_bindings[child].next) {
+            const BonePattern *alternative
+                = &parse.tree.patterns[parse.tree.pattern_bindings[child].pattern];
+            CHECK(count < 3 && alternative->kind == BONE_PATTERN_TUPLE
+                && span_text_equal(&parse.source, alternative->span, texts[count]));
+            ++count;
+        }
+        CHECK(count == 3);
+    }
+    const BonePattern *nested = data_let_pattern(&parse, 1);
+    CHECK(nested != NULL && nested->kind == BONE_PATTERN_TUPLE);
+    /* A range holds its two bounds, each a literal with its sign. */
+    const BonePattern *ranged = data_let_pattern(&parse, 2);
+    CHECK(ranged != NULL && ranged->kind == BONE_PATTERN_TUPLE);
+    if (ranged != NULL) {
+        const BonePattern *range = &parse.tree.patterns[
+            parse.tree.pattern_bindings[ranged->first_binding].pattern];
+        CHECK(range->kind == BONE_PATTERN_RANGE
+            && span_text_equal(&parse.source, range->span, "-5 .. -1"));
+        BonePatternBindingId low = range->first_binding;
+        CHECK(low != BONE_AST_NONE);
+        if (low != BONE_AST_NONE) {
+            BonePatternBindingId high = parse.tree.pattern_bindings[low].next;
+            const BonePattern *low_pattern
+                = &parse.tree.patterns[parse.tree.pattern_bindings[low].pattern];
+            CHECK(low_pattern->kind == BONE_PATTERN_INTEGER
+                && span_text_equal(&parse.source, low_pattern->span, "-5"));
+            CHECK(high != BONE_AST_NONE && span_text_equal(&parse.source,
+                parse.tree.patterns[parse.tree.pattern_bindings[high].pattern].span, "-1"));
+        }
+    }
+    data_parse_close(&parse);
+
+    CHECK(parse_has_code("module bad\nfunction f(c: Color) -> Int64 {\n"
+        "    return match c { red || green => 0\n _ => 1 }\n}\n", "BONE-PARSE-016"));
+    CHECK(parse_has_code("module bad\nfunction f(v: Int64, n: Int64) -> Int64 {\n"
+        "    return match v { 0 .. n => 0\n _ => 1 }\n}\n", "BONE-PARSE-016"));
+    CHECK(parse_has_code("module ok\nfunction f(c: Color, d: Color) -> Bool {\n"
+        "    return c is red || d is green | blue\n}\n", NULL));
+    CHECK(parse_has_code("module bad\nfunction f(v: Int64) -> Int64 effects { fails<E> }\n"
+        "fails {\n    a | b\n}\n{ return v }\n", "BONE-PARSE-016"));
+    CHECK(parse_has_code("module bad\nfunction f(v: Int64) -> Int64 {\n"
+        "    return try g(v) recover {\n        e: Problem | other => 0\n    }\n}\n",
+        "BONE-PARSE-016"));
+}
+
 int main(void) {
     test_type_declaration_syntax();
     test_refined_fails_syntax();
@@ -3561,6 +3684,8 @@ int main(void) {
     test_for_statement_syntax();
     test_quantifier_syntax();
     test_iteration_words_are_names();
+    test_destructuring_syntax();
+    test_alternative_syntax();
     if (failures != 0) {
         fprintf(stderr, "%d frontend test failure(s)\n", failures);
         return 1;

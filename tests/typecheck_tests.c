@@ -3229,8 +3229,13 @@ static void test_collection_and_iteration_diagnostics(void) {
         "function f() -> () effects { pure } { for x in g { } }");
     DATA_REJECTS("BONE-TYPE-037",
         "function f(m: Map<Text, Int64>) -> () effects { pure } { for x in m { } }");
-    DATA_REJECTS("BONE-TYPE-037",
+    DATA_REJECTS("BONE-MATCH-001",
         "function f(xs: List<Int64>) -> () effects { pure } { for (a, b) in xs { } }");
+    DATA_REJECTS("BONE-MATCH-004",
+        "function f(xs: List<(Int64, Bool)>) -> () effects { pure } { for (n, true) in xs { } }");
+    DATA_REJECTS("BONE-MATCH-004",
+        "function f(xs: List<Option<Int64>>) -> Int64 effects { pure } "
+        "{ return sum some(x) in xs { x } }");
     DATA_REJECTS("BONE-TYPE-037",
         "function f(t: Text) -> () effects { pure } { for i in 0 .. t { } }");
     DATA_REJECTS("BONE-TYPE-037",
@@ -3407,6 +3412,160 @@ static void test_inout_call_marker(void) {
         "before a whole argument", "inout");
 }
 
+static void test_destructuring_let(void) {
+    static const char valid[] =
+        "module m\n"
+        "record Point { x: Int64, y: Int64, }\n"
+        "enum Single { only(value: Int64), }\n"
+        "function f(p: (Int64, (Bool, Text)), q: Point, s: Single) -> Int64 {\n"
+        "    let (a, (_, _)) = p\n"
+        "    let Point { x, y = b } = q\n"
+        "    let only(v) = s\n"
+        "    let (c, d): (Int64, Int64) = (x, b)\n"
+        "    return a + x + b + v + c + d\n"
+        "}\n";
+    TestCompilation compilation;
+    CHECK(compile_source(&compilation, valid));
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
+    free_compilation(&compilation);
+
+    /* A pattern that can fail to match names where it stands. */
+    static const char refutable[] =
+        "module m\n"
+        "function f(o: Option<Int64>, p: (Int64, Bool)) -> Int64 {\n"
+        "    let some(x) = o\n"
+        "    let (y, true) = p\n"
+        "    return x + y\n"
+        "}\n";
+    CHECK(compile_source(&compilation, refutable));
+    CHECK(diagnostic_at(&compilation, "BONE-MATCH-004", "some(x)"));
+    CHECK(diagnostic_at(&compilation, "BONE-MATCH-004", "(y, true)"));
+    CHECK(diagnostic_count(&compilation, "BONE-MATCH-004") == 2);
+    free_compilation(&compilation);
+
+    /* With an else block that leaves, the pattern may be refutable; the
+       block must leave, and is unreachable after a pattern that always
+       matches. */
+    static const char otherwise[] =
+        "module m\n"
+        "function f(o: Option<Int64>, p: (Int64, Bool)) -> Int64 {\n"
+        "    let some(x) = o else { return 0 }\n"
+        "    let (y, true) = p else { return 1 }\n"
+        "    let (z, _) = p else { return 2 }\n"
+        "    let some(w) = o else { 3 }\n"
+        "    return x + y + z + w\n"
+        "}\n";
+    CHECK(compile_source(&compilation, otherwise));
+    CHECK(diagnostic_at(&compilation, "BONE-MATCH-001", "{ return 2 }"));
+    CHECK(diagnostic_at(&compilation, "BONE-TYPE-002", "{ 3 }"));
+    CHECK(diagnostic_count(&compilation, "BONE-MATCH-004") == 0);
+    free_compilation(&compilation);
+
+    /* The names are typed from the value; a wrong use is reported once. */
+    static const char mistyped[] =
+        "module m\n"
+        "function f(p: (Int64, Text)) -> Int64 {\n"
+        "    let (n, t) = p\n"
+        "    return t\n"
+        "}\n";
+    CHECK(compile_source(&compilation, mistyped));
+    CHECK(has_diagnostic(&compilation, "BONE-TYPE-004"));
+    free_compilation(&compilation);
+}
+
+static void test_alternatives_and_ranges(void) {
+    static const char valid[] =
+        "module m\n"
+        "enum Shape { circle(radius: Int64), ring(radius: Int64, width: Int64), empty, }\n"
+        "function f(s: Shape) -> Int64 {\n"
+        "    return match s {\n"
+        "        circle(r) | ring(r, _) => r\n"
+        "        empty => 0\n"
+        "    }\n"
+        "}\n";
+    TestCompilation compilation;
+    CHECK(compile_source(&compilation, valid));
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
+    free_compilation(&compilation);
+
+    /* Names and their types must agree across the alternatives. */
+    static const char names[] =
+        "module m\n"
+        "enum Shape { circle(radius: Int64), label(text: Text), empty, }\n"
+        "function f(s: Shape) -> Int64 {\n"
+        "    return match s {\n"
+        "        circle(r) | label(_) => 1\n"
+        "        _ => 0\n"
+        "    }\n"
+        "}\n";
+    CHECK(compile_source(&compilation, names));
+    CHECK(diagnostic_at(&compilation, "BONE-MATCH-003", "label(_)"));
+    free_compilation(&compilation);
+    static const char types[] =
+        "module m\n"
+        "enum Shape { circle(radius: Int64), label(text: Text), empty, }\n"
+        "function f(s: Shape) -> Int64 {\n"
+        "    return match s {\n"
+        "        circle(x) | label(x) => 2\n"
+        "        empty => 0\n"
+        "    }\n"
+        "}\n";
+    CHECK(compile_source(&compilation, types));
+    CHECK(diagnostic_at(&compilation, "BONE-MATCH-003", "x"));
+    CHECK(diagnostic_count(&compilation, "BONE-MATCH-003") == 1);
+    CHECK(diagnostic_count(&compilation, "BONE-MATCH-001") == 0);
+    free_compilation(&compilation);
+
+    /* Exhaustiveness counts each nested alternative as a row. */
+    static const char nested[] =
+        "module m\n"
+        "enum Color { red, green, blue, }\n"
+        "function f(p: (Color, Color)) -> Int64 {\n"
+        "    return match p {\n"
+        "        (red() | green(), _) => 1,\n"
+        "        (blue(), red() | green() | blue()) => 2\n"
+        "    }\n"
+        "}\n";
+    CHECK(compile_source(&compilation, nested));
+    CHECK(!bone_diagnostics_has_errors(&compilation.diagnostics));
+    free_compilation(&compilation);
+
+    /* Alternatives multiply the rows, within the analysis limit. */
+    static const char exponential[] =
+        "module m\n"
+        "function f(p: (Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool, Bool,"
+        " Bool, Bool)) -> Int64 {\n"
+        "    return match p {\n"
+        "        (true | false, true | false, true | false, true | false, true | false,"
+        " true | false, true | false, true | false, true | false, true | false,"
+        " true | false, true | false, true | false, true) => 1\n"
+        "        _ => 0\n"
+        "    }\n"
+        "}\n";
+    CHECK(compile_source(&compilation, exponential));
+    CHECK(diagnostic_count(&compilation, "BONE-MATCH-002") == 1);
+    free_compilation(&compilation);
+    /* Ranges split at each other's bounds: an arm is unreachable only when
+       earlier ranges and literals cover all of it. */
+    static const char ranges[] =
+        "module m\n"
+        "function f(p: (Int64, Bool)) -> Int64 {\n"
+        "    return match p {\n"
+        "        (0 .. 5, true) => 1,\n"
+        "        (5 .. 10, _) => 2,\n"
+        "        (3 .. 7, true) => 3,\n"
+        "        (2 .. 8, false) => 4,\n"
+        "        (6, false) => 5,\n"
+        "        _ => 0\n"
+        "    }\n"
+        "}\n";
+    CHECK(compile_source(&compilation, ranges));
+    CHECK(diagnostic_at(&compilation, "BONE-MATCH-001", "(3 .. 7, true)"));
+    CHECK(diagnostic_at(&compilation, "BONE-MATCH-001", "(6, false)"));
+    CHECK(diagnostic_count(&compilation, "BONE-MATCH-001") == 2);
+    free_compilation(&compilation);
+}
+
 int main(void) {
     test_variant_test_diagnostics();
     test_tuple_types_expressions_and_projections();
@@ -3493,6 +3652,8 @@ int main(void) {
     test_recover_success_arm_types();
     test_collection_and_iteration_types();
     test_collection_and_iteration_diagnostics();
+    test_destructuring_let();
+    test_alternatives_and_ranges();
     if (failures != 0) {
         fprintf(stderr, "%d type-checking test failure(s)\n", failures);
         return 1;

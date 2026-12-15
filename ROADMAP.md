@@ -127,12 +127,9 @@ is larger than the text diff it describes.
    [docs/static-checks.md](docs/static-checks.md).
 7. Tool parity: `bone merge` runs the behavior check; `--evidence` and
    `bone diff` run implementation methods.
-8. Tuple unpacking, requested by the owner: `let (a, b) = pair` and
-   `for (x, y) in pairs` over a list of tuples, with `_` for an unused
-   element; nested tuple patterns as in `match`. Today neither parses, and
-   the specification says to bind the pair and `match` on it. A language
-   change: the exact rules go in `docs/specification.typ` with the owner
-   before it lands.
+8. Done: tuple unpacking, requested by the owner: destructuring `let`,
+   `let … else`, patterns in `for` and quantifier headers, alternatives
+   `p | q` and `Int64` range patterns (decided 2026-12-14).
 9. On demand: `fails<E>` on host operations, very deep values in Wasm,
    entry arguments nested past 64 levels, generic refined entry arguments.
 10. After v0.1, by design and with the owner: closures and callbacks that use
@@ -151,7 +148,7 @@ Bone's own compiler.
      error output, the process exit status, and `fails<E>` raised by the host;
    - `Bytes` and `Byte`, and Text slicing, searching and splitting, designed
      together;
-   - tuple unpacking in `let` and `for`, and or-patterns;
+   - done: tuple unpacking in `let` and `for`, and or-patterns;
    - lambdas: anonymous functions with captured values;
    - memory reclamation in WebAssembly within one entry call.
 2. Real tools written in Bone, each a test of robustness and speed in both

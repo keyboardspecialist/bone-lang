@@ -1,0 +1,94 @@
+module programs.or_patterns
+
+// Alternatives `p | q` match what any one of them matches. They stand at the
+// top of an arm or nested, bind the same names in every alternative, and are
+// tried from left to right.
+
+enum Color {
+    red,
+    green,
+    blue,
+}
+
+enum Shape {
+    circle(radius: Int64),
+    ring(radius: Int64, width: Int64),
+    pair(a: Int64, b: Int64),
+    swapped(b: Int64, a: Int64),
+    empty,
+}
+
+enum AccountError {
+    frozen,
+    overdrawn(amount: Int64),
+    closed,
+}
+
+function warm(color: Color) -> Text effects { pure } {
+    return match color {
+        red | green => "warm"
+        blue => "cold"
+    }
+}
+
+function lit(light: Option<Color>) -> Text effects { pure } {
+    return match light {
+        some(red() | green()) => "warm"
+        some(blue()) => "cold"
+        none => "off"
+    }
+}
+
+function radius(shape: Shape) -> Int64 effects { pure } {
+    return match shape {
+        circle(r) | ring(r, _) => r
+        pair(a, b) | swapped(b, a) => a * 10 + b
+        empty => 0
+    }
+}
+
+function large(pair: (Int64, Int64)) -> Text effects { pure } {
+    // The guard runs once, after the first matching alternative has bound
+    // `x`; when it is false the next arm is tried, not the later alternative:
+    // (1, 9) binds x = 1 in the first alternative and is "small". (An arm that begins with
+    // `(` after an arm value on the line before needs a ',' between them.)
+    return match pair {
+        (x, 9) | (_, x) if x > 5 => "large " + to_text(x),
+        (0, _)
+            | (_, 0) => "zero"
+        _ => "small"
+    }
+}
+
+function withdraw(kind: Int64) -> Int64 effects { fails<AccountError> } {
+    if kind == 1 { fail AccountError.frozen }
+    if kind == 2 { fail AccountError.overdrawn(40) }
+    if kind == 3 { fail AccountError.closed }
+    return 100
+}
+
+function attempt(kind: Int64) -> Text effects { pure } {
+    let amount = try withdraw(kind) recover {
+        frozen | overdrawn(_) => 0 - 1
+        closed => 0 - 2
+    }
+    return to_text(amount)
+}
+
+@entry
+public function launch(console: capability Console) -> ()
+effects { console.write<console> }
+{
+    console.write(warm(Color.red) + " " + warm(Color.green) + " " + warm(Color.blue) + "\n")
+    console.write(lit(Option.some(Color.green)) + " " + lit(Option.some(Color.blue)) + " " + lit(Option.none) + "\n")
+    console.write(to_text(radius(Shape.circle(3))) + " " + to_text(radius(Shape.ring(4, 1)))
+        + " " + to_text(radius(Shape.pair(1, 2))) + " " + to_text(radius(Shape.swapped(1, 2)))
+        + " " + to_text(radius(Shape.empty)) + "\n")
+    console.write(large((7, 9)) + ", " + large((2, 8)) + ", " + large((1, 9)) + ", "
+        + large((1, 0)) + ", " + large((2, 3)) + "\n")
+    let shape = Shape.ring(2, 2)
+    if (shape is circle(_) | ring(_, _)) && !(shape is empty | pair(_, _)) {
+        console.write("round\n")
+    }
+    console.write(attempt(1) + " " + attempt(2) + " " + attempt(3) + " " + attempt(4) + "\n")
+}

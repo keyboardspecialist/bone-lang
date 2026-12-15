@@ -423,6 +423,14 @@ typedef struct {
     BoneIrExpressionId condition;
     BoneTokenKind operator_kind;
     BoneIrSlice loop_obligations;
+    /* A destructuring `let`: `expression` is evaluated once and matched
+       against `pattern`, which binds `bindings` (`local` is BONE_IR_NONE).
+       BONE_IR_NONE for every other statement. */
+    BoneIrPatternId pattern;
+    BoneIrSlice bindings;
+    /* `let pattern = expression else { … }`: the block, of the never type,
+       that runs when the value does not match; otherwise BONE_IR_NONE. */
+    BoneIrExpressionId else_block;
 } BoneIrStatement;
 
 typedef enum {
@@ -434,6 +442,12 @@ typedef enum {
     BONE_IR_PATTERN_TUPLE,
     BONE_IR_PATTERN_INTEGER,
     BONE_IR_PATTERN_TEXT,
+    /* Alternatives: the children are tried in order, and the first that
+       matches binds. */
+    BONE_IR_PATTERN_OR,
+    /* Two BONE_IR_PATTERN_INTEGER children, the low bound and the excluded
+       high bound. */
+    BONE_IR_PATTERN_RANGE,
 } BoneIrPatternKind;
 
 typedef struct {
@@ -447,7 +461,10 @@ typedef struct {
     char *text;
     BoneIrVariantId variant;
     BoneIrDefinitionId definition;
+    /* A BONE_IR_PATTERN_BINDING's local, and its position among the
+       bindings of the arm, loop or statement the pattern belongs to. */
     BoneIrLocalId binding;
+    size_t slot;
     BoneIrSlice children;
 } BoneIrPattern;
 
