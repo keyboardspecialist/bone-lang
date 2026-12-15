@@ -902,6 +902,10 @@ static void test_literal_patterns(void) {
             "    return match t { \"\\t\" => 1, \"\t\" => 2, _ => 3 }\n}\n"),
         ("module m\nfunction f(o: Option<Int64>) -> Int64 {\n"
             "    return match o { some(-2) => 1, some(-2) => 2, _ => 3 }\n}\n"),
+        ("module m\nfunction f(x: Int64) -> Int64 {\n"
+            "    return match x { 255 => 1, 0xff => 2, _ => 3 }\n}\n"),
+        ("module m\nfunction f(x: Int64) -> Int64 {\n"
+            "    return match x { -0x10 => 1, -16 => 2, _ => 3 }\n}\n"),
     };
     for (size_t index = 0; index < sizeof(repeated) / sizeof(repeated[0]); ++index) {
         CHECK(compile_source(&compilation, repeated[index]));
@@ -949,6 +953,18 @@ static void test_literal_patterns(void) {
     CHECK(compile_source(&compilation, range));
     CHECK(diagnostic_count(&compilation, "BONE-TYPE-029") == 1);
     CHECK(diagnostic_at(&compilation, "BONE-TYPE-029", "9223372036854775808"));
+    free_compilation(&compilation);
+
+    static const char hexadecimal[] =
+        "module m\nfunction f(x: Int64) -> Int64 {\n"
+        "    let a = -0x8000_0000_0000_0000 + 0x7FFF_FFFF_FFFF_FFFF\n"
+        "    let b = 0x8000_0000_0000_0000\n"
+        "    return match x { -0x8000_0000_0000_0000 => a, 0x1_0000_0000_0000_0000 => b, _ => 3 }\n"
+        "}\n";
+    CHECK(compile_source(&compilation, hexadecimal));
+    CHECK(diagnostic_count(&compilation, "BONE-TYPE-029") == 2);
+    CHECK(diagnostic_at(&compilation, "BONE-TYPE-029", "0x8000_0000_0000_0000"));
+    CHECK(diagnostic_at(&compilation, "BONE-TYPE-029", "0x1_0000_0000_0000_0000"));
     free_compilation(&compilation);
 }
 

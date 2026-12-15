@@ -1,6 +1,7 @@
 module programs.entry_arguments.number
 
-// An Int64 argument is written in decimal, by the rules of `to_int`.
+// An Int64 argument is written in decimal, by the rules of `to_int`, or in
+// hexadecimal after `0x`.
 @entry
 public function launch(console: capability Console, value: Int64) -> ()
 effects { console.write<console> } {

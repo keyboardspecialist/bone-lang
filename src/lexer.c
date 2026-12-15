@@ -259,6 +259,33 @@ bool bone_lex(
             continue;
         }
 
+        if (byte == '0' && cursor + 1 < source->length && source->text[cursor + 1] == 'x') {
+            /* A hexadecimal literal: `0x`, then hex digits with `_` between
+               them. Every letter, digit and `_` that follows is part of it. */
+            cursor += 2;
+            bool valid = true;
+            bool after_digit = false;
+            while (cursor < source->length
+                && bone_is_identifier_continue((unsigned char)source->text[cursor])) {
+                char current = source->text[cursor];
+                if (current == '_') {
+                    valid = valid && after_digit;
+                    after_digit = false;
+                } else {
+                    valid = valid && isxdigit((unsigned char)current) != 0;
+                    after_digit = true;
+                }
+                ++cursor;
+            }
+            if (!valid || !after_digit) {
+                bone_diagnostics_add(diagnostics, "BONE-LEX-004", BONE_SEVERITY_ERROR,
+                    (BoneSpan){.start = start, .end = cursor},
+                    "malformed hexadecimal literal");
+            }
+            if (!bone_tokens_add(tokens, BONE_TOKEN_INTEGER, start, cursor)) return false;
+            continue;
+        }
+
         if (isdigit(byte) != 0) {
             ++cursor;
             while (cursor < source->length
@@ -421,13 +448,23 @@ static bool bone_integer_literal_magnitude(
         || span.start >= span.end || span.end > source->length
         || isdigit((unsigned char)source->text[span.start]) == 0) return false;
     uint64_t total = 0;
-    for (size_t index = span.start; index < span.end; ++index) {
+    uint64_t base = 10;
+    size_t first = span.start;
+    if (span.end - span.start > 2 && source->text[span.start] == '0'
+        && source->text[span.start + 1] == 'x') {
+        base = 16;
+        first += 2;
+    }
+    for (size_t index = first; index < span.end; ++index) {
         unsigned char byte = (unsigned char)source->text[index];
         if (byte == '_') continue;
-        if (isdigit(byte) == 0) return false;
-        uint64_t digit = (uint64_t)(byte - '0');
-        if (total > (limit - digit) / 10) return false;
-        total = total * 10 + digit;
+        uint64_t digit;
+        if (isdigit(byte) != 0) digit = (uint64_t)(byte - '0');
+        else if (base == 16 && isxdigit(byte) != 0) {
+            digit = (uint64_t)(tolower(byte) - 'a' + 10);
+        } else return false;
+        if (total > (limit - digit) / base) return false;
+        total = total * base + digit;
     }
     *magnitude = total;
     return true;
