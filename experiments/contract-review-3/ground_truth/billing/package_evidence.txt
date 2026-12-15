@@ -1,0 +1,12 @@
+check: ok
+visible tests: 44 of 44 passed
+hidden tests: 122 of 122 passed
+lines of Bone: 3454
+bytes of Bone: 128979
+declarations: 233
+sample run (interpreter): status 0, output as recorded
+sample run (wasm): status 0, output as recorded
+visible and hidden tests (wasm): 166 tests, 166 passed, 0 failed
+contracts: source 128979 bytes, view 53521 bytes (41.5%)
+contracts: 115 public functions, 42 with requires, 85 with ensures, 20 with fails
+contracts: no postcondition: billing.cli::explain, billing.cli::launch, billing.collections::bucket_name, billing.collections::level_name, billing.collections::target_level, billing.commands::consistent, billing.commands::explain_customer, billing.commands::explain_pricing, billing.commands::explain_invoice, billing.commands::run_script, billing.invoices::status_name, billing.invoices::due_before, billing.invoices::is_fee_invoice, billing.ledger::account_name, billing.ledger::payment_postings, billing.ledger::credit_use_postings, billing.ledger::refund_postings, billing.ledger::late_fee_postings, billing.ledger::write_off_postings, billing.money::format_cents, billing.payments::credit_of, billing.payments::describe, billing.pricing::category_name, billing.statements::format_day, billing.statements::invoice_row, billing.statements::aging_line, billing.statements::reminder_line, billing.tax::standard_table

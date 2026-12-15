@@ -1,0 +1,39 @@
+module billing.cli
+
+use billing.commands.ParseError
+use billing.commands.run_script
+
+/// What to print for arguments that are not a list of commands.
+public function explain(error: ParseError) -> Text
+effects { pure }
+{
+    return match error {
+        unknown_command(position, text) => "argument " + to_text(position) + ": no command " + text
+        missing_value(position) => "argument " + to_text(position) + " is missing"
+        bad_number(position, text) => "argument " + to_text(position) + " should be a whole number, not " + text
+        bad_choice(position, text) => "argument " + to_text(position) + " is not one of the choices: " + text
+        unterminated(position) => "the invoice at argument " + to_text(position) + " has no end"
+    }
+}
+
+/// Runs the billing commands given as arguments and prints what each one
+/// said. Returns 0, or 2 when the arguments are not a list of commands.
+@entry
+public function launch(console: capability Console, words: List<Text>) -> Int64
+effects { console.write<console> }
+{
+    if length(words) == 0 {
+        console.write("usage: billing COMMAND...\n")
+        return 2
+    }
+    let lines = try run_script(words) recover {
+        error: ParseError => {
+            console.write("error: " + explain(error) + "\n")
+            return 2
+        }
+    }
+    for line in lines {
+        console.write(line + "\n")
+    }
+    return 0
+}
