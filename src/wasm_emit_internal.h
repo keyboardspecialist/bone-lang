@@ -52,6 +52,9 @@ typedef enum {
     BONE_WASM_RUNTIME_FIND,
     BONE_WASM_RUNTIME_INDEX_FAILURE,
     BONE_WASM_RUNTIME_LIST_SLOT,
+    BONE_WASM_RUNTIME_BYTES_INDEX_FAILURE,
+    BONE_WASM_RUNTIME_BYTES_AT,
+    BONE_WASM_RUNTIME_BYTE_CHECK,
     BONE_WASM_RUNTIME_LIST_OWN,
     BONE_WASM_RUNTIME_LIST_APPEND,
     BONE_WASM_RUNTIME_LIST_CONCAT,
@@ -487,6 +490,8 @@ BoneWasmTypeEnv bone_wasm_nominal_env(const BoneWasmEmitter *emitter, BoneWasmTy
 /* Whether the type is the standard prelude's List, or its Map. */
 bool bone_wasm_type_is_list(const BoneWasmEmitter *emitter, BoneWasmTypeId type);
 bool bone_wasm_type_is_map(const BoneWasmEmitter *emitter, BoneWasmTypeId type);
+/* Whether the type is the standard prelude's Bytes, which is laid out as text. */
+bool bone_wasm_type_is_bytes(const BoneWasmEmitter *emitter, BoneWasmTypeId type);
 /* The heap objects that are ever written in place: lists and maps, by the
    variable that owns them, and a text a variable is appending to. */
 typedef enum {

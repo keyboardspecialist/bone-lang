@@ -574,7 +574,19 @@ test "text operations" {
 
 *Preconditions of the prelude.* A violated `requires` of a prelude function stops the program with `BONE-RUNTIME-REQUIRE-VIOLATION` located at the call that entered the prelude, not at the clause, since the clause is not in the program's source. No prelude function written in Bone violates another prelude function's precondition, so a violation is always the program's. Decided by the owner on 2026-12-14.
 
-Characters and bytes are not in this version yet; interpolation is listed under Later (Chapter 12).
+Characters are not in this version yet; interpolation is listed under Later (Chapter 12).
+
+== Bytes <bytes>
+
+`Bytes` is an immutable sequence of bytes. It is a type of the prelude, like `List`, and is not generic. A byte is an `Int64` from 0 to 255; there is no `Byte` type. Decided by the owner on 2026-12-14.
+
+- A list literal where `Bytes` is expected is a bytes literal: `let header: Bytes = [0x00, 0x61, 0x73, 0x6d]`. `[]` is the empty bytes. Every element MUST be an `Int64`; an element that is a constant outside 0 to 255 is `BONE-TYPE-041`, and any other element outside that range stops the program with `BONE-RUNTIME-BYTE-OUT-OF-RANGE` and the message `N is not a byte (0 to 255)`, located at the element. The elements are evaluated from left to right, and each is checked when it has been evaluated.
+- `bytes[i]` is the byte at position `i` as an `Int64`, in constant time. An index outside `0 .. length(bytes) - 1` stops with `BONE-RUNTIME-INDEX-OUT-OF-RANGE` and the message `index N is out of range for bytes of length M`. `bytes[i]` is not a place: assigning to it is `BONE-TYPE-025`.
+- `length(bytes)` is the number of bytes, in constant time; `get(bytes, i)` is `Option.some` of the byte or `Option.none`.
+- `a + b` joins two byte strings. `p += e` appends to bytes held in a place (@mutation), in amortized constant time per byte added, under the same rules as text (@collection-values). A list literal beside a `Bytes` operand of `+`, `==` or `!=` is a bytes literal, as it is on the right of `+=`: `out + [0x0a]`.
+- `==` and `!=` compare the bytes; `<`, `<=`, `>` and `>=` order them bytewise, the shorter first when one is a prefix of the other.
+
+`Bytes` cannot be the source of a `for` (`BONE-TYPE-037`); loop over `0 .. length(bytes)`. There are no bytes patterns. A bytes value is written, in diagnostics and as a program argument (@entry), as a literal of two-digit hexadecimal bytes, `[0x00, 0x61]`.
 
 == Records <records>
 
@@ -800,7 +812,7 @@ public function extract(value: Envelope) -> Int64 effects { pure } {
 
 == Equality <equality>
 
-`==` and `!=` are structural on `Int64`, `Bool`, `Text`, `()`, records, enums, tuples, lists, maps, and distinct and refined types whose representations have equality. Two texts are equal when they have the same bytes. Two lists are equal when they have the same length and equal elements in the same positions. Two maps are equal when they have the same keys with equal values; their insertion order does not matter. Capabilities and function values have no equality.
+`==` and `!=` are structural on `Int64`, `Bool`, `Text`, `Bytes`, `()`, records, enums, tuples, lists, maps, and distinct and refined types whose representations have equality. Two texts, or two byte strings, are equal when they have the same bytes. Two lists are equal when they have the same length and equal elements in the same positions. Two maps are equal when they have the same keys with equal values; their insertion order does not matter. Capabilities and function values have no equality.
 
 == Lists <lists>
 
@@ -813,7 +825,7 @@ public function extract(value: Envelope) -> Int64 effects { pure } {
 - `get(xs, i)` is `Option.some` of the element, or `Option.none` when `i` is not a position in `xs`. `length(xs)` is the number of elements.
 - `==` and `!=` compare length and elements (@equality). Lists have no ordering.
 
-Indexing anything other than a list or a map, or a list by something other than an `Int64`, is `BONE-TYPE-036`. A list cannot hold a capability or a function (`BONE-TYPE-032`), cannot be written with record syntax (`List<Int64> {}`) or matched by a record pattern (`BONE-TYPE-038`), and cannot be matched by a list pattern: there are no list patterns.
+Indexing anything other than a list, a map or bytes (@bytes), or a list or bytes by something other than an `Int64`, is `BONE-TYPE-036`. A list cannot hold a capability or a function (`BONE-TYPE-032`), cannot be written with record syntax (`List<Int64> {}`) or matched by a record pattern (`BONE-TYPE-038`), and cannot be matched by a list pattern: there are no list patterns.
 
 #listing([Lists: literals, appending, indexing and assigning by position, `get`, and a loop over the positions.], ```bone
 module scores
@@ -906,7 +918,7 @@ A literal's element type (or key and value types) comes from the type the contex
 
 A list or a map is a value like a record (Chapter 5). Assigning, passing, returning or storing one gives an independent copy, and changing the copy never affects the original, at any depth of nesting: lists in records, records in lists, lists of lists, maps of lists, lists passed to a function or as `inout` arguments. Changing an element of a list in a `var` builds, as far as the program can observe, a new list and stores it in the variable.
 
-An implementation MAY update a list, a map or a text in place, without copying, when no other value can observe the change; it MUST NOT let two values share a change. Both back ends do this (@runtime-representation), and the language guarantees the cost it allows: in a `var` local, appending to a list with `+=` and assigning one element by index take amortized constant time per element, and appending to a text with `+=` takes time in proportion to the bytes added, in the interpreter and in WebAssembly. A list or map passed as an `inout` argument is copied once in each call that changes it, so a function that appends one element per call to an `inout` list takes quadratic time over many calls; build the list in one function, or return it (@data-gaps).
+An implementation MAY update a list, a map or a text in place, without copying, when no other value can observe the change; it MUST NOT let two values share a change. Both back ends do this (@runtime-representation), and the language guarantees the cost it allows: in a `var` local, appending to a list with `+=` and assigning one element by index take amortized constant time per element, and appending to a text or bytes with `+=` takes time in proportion to the bytes added, in the interpreter and in WebAssembly. A list or map passed as an `inout` argument is copied once in each call that changes it, so a function that appends one element per call to an `inout` list takes quadratic time over many calls; build the list in one function, or return it (@data-gaps).
 
 == Type annotations
 
@@ -916,7 +928,8 @@ Parameters, results and the fields of records and enums always have declared typ
   ([`Int64`, `Bool`, `Text` literals and equality, `()`, never], [Implemented]),
   ([Text `+`, `+=`, ordering, `length`, `to_text`, `to_int`], [Implemented]),
   ([Text byte offsets, slicing, searching, splitting, base conversion], [Implemented]),
-  ([Text characters, bytes], [Later (Chapter 12)]),
+  ([`Bytes`: literals, indexing, `length`, `get`, `+`, `+=`, equality, ordering, program arguments], [Implemented]),
+  ([Text characters], [Later (Chapter 12)]),
   ([Records, enums, tuples, structural equality], [Implemented]),
   ([Record update `with`], [Implemented]),
   ([Rejecting a record, or an enum with no base case, that contains itself], [Implemented]),
@@ -1910,9 +1923,9 @@ Identities are what the contract tools match declarations by (Chapter 11). Priva
 
 There is one prelude, a Bone source file (module `bone.prelude`, `src/prelude.bone` in the compiler) compiled with every package. Its public declarations are visible in every module without `use`, after the module's own declarations and its imports, so a module that declares its own `Option`, `List` or `length` uses that one. The module name `bone.prelude` is reserved (`BONE-RESOLVE-013`). The prelude declares `Option` (@option), the host capabilities `Console` and `Configuration` (@host), the text functions (@text), `List` (@lists) and `Map` (@maps).
 
-*Intrinsics.* What cannot be written in Bone is declared in the prelude as an ordinary declaration marked `@intrinsic("name")`, which the compiler implements once in the interpreter and once in WebAssembly. An intrinsic type, such as `List<T>`, is declared without a body; an intrinsic function has a signature, an effect row and contracts but no body. Its contracts are checked like any other function's, and a call to it counts toward the call depth. `@intrinsic` applies only to a function or a type (`BONE-PARSE-028`) and only in the prelude (`BONE-RESOLVE-014`). Everything else in the prelude is ordinary Bone: `get` on a list and `keys` are written in Bone on top of the intrinsics. The operators and syntax of the data layer --- `+`, `+=` and ordering on texts, `+` on lists, literals, indexing, `for` and quantifiers --- are compiled directly, not as calls.
+*Intrinsics.* What cannot be written in Bone is declared in the prelude as an ordinary declaration marked `@intrinsic("name")`, which the compiler implements once in the interpreter and once in WebAssembly. An intrinsic type, such as `List<T>`, is declared without a body; an intrinsic function has a signature, an effect row and contracts but no body. Its contracts are checked like any other function's, and a call to it counts toward the call depth. `@intrinsic` applies only to a function or a type (`BONE-PARSE-028`) and only in the prelude (`BONE-RESOLVE-014`). Everything else in the prelude is ordinary Bone: `get` on a list and `keys` are written in Bone on top of the intrinsics. The operators and syntax of the data layer --- `+`, `+=` and ordering on texts and bytes, `+` on lists, literals, indexing, `for` and quantifiers --- are compiled directly, not as calls.
 
-*One name, several declarations.* Only the prelude may declare a name more than once: `length` for `Text`, `List<T>` and `Map<K, V>`, and `get` for `List<T>` and `Map<K, V>`. Each declaration has its own `@stable` identity. A call chooses the declaration by the type of its first argument; a first argument of any other type is `BONE-TYPE-034`. A declaration of the same name in a module, function or local variable, shadows all of them. A prelude function that is intrinsic or declared several times is not a value: it can only be called (`BONE-TYPE-034`). A generic one, like `keys`, is not a value either, like any generic function (`BONE-TYPE-020`).
+*One name, several declarations.* Only the prelude may declare a name more than once: `length` for `Text`, `Bytes`, `List<T>` and `Map<K, V>`, and `get` for `Bytes`, `List<T>` and `Map<K, V>`. Each declaration has its own `@stable` identity. A call chooses the declaration by the type of its first argument; a first argument of any other type is `BONE-TYPE-034`. A declaration of the same name in a module, function or local variable, shadows all of them. A prelude function that is intrinsic or declared several times is not a value: it can only be called (`BONE-TYPE-034`). A generic one, like `keys`, is not a value either, like any generic function (`BONE-TYPE-020`).
 
 `bone contracts` does not list the prelude: it is the same for every program, and this section documents it. The prelude, in full:
 
@@ -2207,6 +2220,29 @@ effects { pure }
     return Option.none
 }
 
+/// An immutable sequence of bytes: `[0x00, 0x61]` where Bytes is expected,
+/// `bytes[index]`, `a + b`, `out += [byte]`. A byte is an Int64 from 0 to 255.
+@intrinsic("bytes")
+public type Bytes
+
+/// The number of bytes in bytes.
+@stable("bone.prelude.length.bytes")
+@intrinsic("bytes.length")
+public function length(bytes: Bytes) -> Int64
+effects { pure }
+ensures { result >= 0 }
+
+/// The byte at index, or none when index is not a position in bytes.
+@stable("bone.prelude.get.bytes")
+public function get(bytes: Bytes, index: Int64) -> Option<Int64>
+effects { pure }
+{
+    if index >= 0 && index < length(bytes) {
+        return Option.some(bytes[index])
+    }
+    return Option.none
+}
+
 /// Associations from keys to values, each key at most once, in the order
 /// the keys were first inserted: `[key: value]`, `map[key]`,
 /// `for (key, value) in map { ... }`. Keys are compared with `==`.
@@ -2264,7 +2300,7 @@ The checked program is lowered to one typed intermediate representation. The ref
 
 Execution is bounded. The interpreter limits steps, call depth, the number of live values, text bytes and host calls; `bone run` and `bone test` accept `--max-steps=N` and `--max-depth=N`. Exceeding a limit is a runtime error.
 
-The data layer is charged against the same budgets. Reading a value out of a variable counts one value, whatever its size, since the value is shared rather than copied (@runtime-representation). The storage of a list or map counts as one value; building or copying one counts one value and one step per item; a map lookup counts one step per key compared; each iteration of a `for` loop or a quantifier counts one step, plus its body; `==` and `!=` count one step for each pair of parts they compare below the two values. For texts, `a + b` counts the bytes of its result against the text budget, and `+=` counts the bytes it adds, plus the bytes it copies when the text is shared (the whole result when the right-hand side itself assigns to the target). `slice` counts the bytes of its result. A search counts one step for each position at which it compares the needle, and `matches_at` one step; `split`, `join`, `trim`, `replace` and the other text functions written in Bone are charged as Bone. The WebAssembly back end has no step or text budget: it has the call-depth limit and the memory limit (@wasm).
+The data layer is charged against the same budgets. Reading a value out of a variable counts one value, whatever its size, since the value is shared rather than copied (@runtime-representation). The storage of a list or map counts as one value; building or copying one counts one value and one step per item; a map lookup counts one step per key compared; each iteration of a `for` loop or a quantifier counts one step, plus its body; `==` and `!=` count one step for each pair of parts they compare below the two values. For texts, `a + b` counts the bytes of its result against the text budget, and `+=` counts the bytes it adds, plus the bytes it copies when the text is shared (the whole result when the right-hand side itself assigns to the target). `slice` counts the bytes of its result. `Bytes` counts against the text budget as texts do: building, joining and appending count the bytes of the result or the bytes added, and copying a shared one counts its bytes. A search counts one step for each position at which it compares the needle, and `matches_at` one step; `split`, `join`, `trim`, `replace` and the other text functions written in Bone are charged as Bone. The WebAssembly back end has no step or text budget: it has the call-depth limit and the memory limit (@wasm).
 
 == Entry points <entry>
 
@@ -2272,7 +2308,7 @@ An application has exactly one entry point, a public function marked `@entry`, w
 
 The entry point's parameters are the program's inputs, and every one is owned. A parameter whose type is a root capability is supplied by the host (@host). Every other parameter has a data type, any data type, and is bound to a program argument: the arguments given after `--`, in order, go to the data parameters in declaration order. Capability and data parameters may be mixed. No type is special, so an entry point is declared like any other function and can be called by tests like one.
 
-- *How an argument is written.* An `Int64` is written in decimal, by the rules of the prelude's `to_int`, or as `0x` and hexadecimal digits, `0x7f`, after the optional `-`. A `Bool` is `true` or `false`. A `Text` is the argument exactly as given. A value of any other type is written in Bone literal syntax and read as a value of the parameter's type: `Point { x = 1, y = 2 }` (fields in any order, each once), `Shape.circle(2)`, `Option.some(4)`, `[1, 2]`, `[]`, `["a": 1]`, `[:]`, `(1, true)`, `Count(3)` for a distinct or refined type. Inside such a value a text is quoted, with the escapes `\"`, `\\`, `\n`, `\r` and `\t`. This is the form in which values appear in diagnostics, so a value a diagnostic showed can be passed back as it was shown. Only literals and constructors are read: no function is called and no effect is performed.
+- *How an argument is written.* An `Int64` is written in decimal, by the rules of the prelude's `to_int`, or as `0x` and hexadecimal digits, `0x7f`, after the optional `-`. A `Bool` is `true` or `false`. A `Text` is the argument exactly as given. A `Bytes` is a list of bytes, each written as an `Int64` is, from 0 to 255: `[0x00, 0x61]`, `[]`. A value of any other type is written in Bone literal syntax and read as a value of the parameter's type: `Point { x = 1, y = 2 }` (fields in any order, each once), `Shape.circle(2)`, `Option.some(4)`, `[1, 2]`, `[]`, `["a": 1]`, `[:]`, `(1, true)`, `Count(3)` for a distinct or refined type. Inside such a value a text is quoted, with the escapes `\"`, `\\`, `\n`, `\r` and `\t`. This is the form in which values appear in diagnostics, so a value a diagnostic showed can be passed back as it was shown. Only literals and constructors are read: no function is called and no effect is performed.
 - *Refinements* are checked by the program when it starts, before the entry point's body runs: an argument for a refined type, or holding one, must satisfy its predicate. The refined values are checked in parameter order, and within an argument depth first in the order the value holds them (a record's fields and a variant's payload in declaration order, a list's items and a map's entries in order, a map entry's key before its value), each one's representation before the refined value itself. The first that does not hold is a runtime error, `BONE-RUNTIME-REFINEMENT-VIOLATION`, reported at the entry point's declaration with the message `argument N for 'name: Type': the predicate of R does not hold`, where N is the argument's position among the data parameters, counted from 1, and R is the refined type. A predicate that fails while it is evaluated is that runtime error instead. A value of a generic refined type cannot be given as an argument.
 - *Arity.* The number of arguments must equal the number of data parameters, except that a final `List<T>` parameter takes all remaining arguments, none or many, each read as a `T`. A program that wants its arguments as plain text declares `arguments: List<Text>`.
 - *Bad arguments.* A wrong number of arguments, or an argument that does not parse or has the wrong type, is a usage error: `bone run` exits with status 2 and a message naming the parameter, and the program does not start. With `--diagnostic-format=json` the message is a `bone.cli-error` object of kind `usage`.
@@ -2316,14 +2352,14 @@ Given a module that `bone build` wrote, `bone run` runs it as built, with the sa
 
 == Runtime errors <runtime-errors>
 
-A defect (@defects) or an exhausted limit stops the run: nothing is caught, unwound into user code or retried. `bone run` prints the error, with its code and `file:line:column`, to standard error and exits with status 1. Codes include precondition, postcondition, `fails`, refinement, loop invariant and loop measure violations, `panic`, overflow, division by zero, an index out of range (`BONE-RUNTIME-INDEX-OUT-OF-RANGE`), a missing map key (`BONE-RUNTIME-KEY-NOT-FOUND`), an unmatched case, reaching `unreachable`, and each exhausted limit. A failure that reaches the host is reported the same way (@unhandled). The message is printed whole in both back ends: a `panic` message, the rendering of an unhandled failure and every other message that includes program text are never shortened, so a multi-byte character is never split. With `--diagnostic-format=json` the message is one JSON string.
+A defect (@defects) or an exhausted limit stops the run: nothing is caught, unwound into user code or retried. `bone run` prints the error, with its code and `file:line:column`, to standard error and exits with status 1. Codes include precondition, postcondition, `fails`, refinement, loop invariant and loop measure violations, `panic`, overflow, division by zero, an index out of range (`BONE-RUNTIME-INDEX-OUT-OF-RANGE`), a byte out of range (`BONE-RUNTIME-BYTE-OUT-OF-RANGE`), a missing map key (`BONE-RUNTIME-KEY-NOT-FOUND`), an unmatched case, reaching `unreachable`, and each exhausted limit. A failure that reaches the host is reported the same way (@unhandled). The message is printed whole in both back ends: a `panic` message, the rendering of an unhandled failure and every other message that includes program text are never shortened, so a multi-byte character is never split. With `--diagnostic-format=json` the message is one JSON string.
 
 == WebAssembly <wasm>
 
 The WebAssembly backend compiles the same typed representation the interpreter executes and mirrors the interpreter construct by construct. It is correct when `bone run --wasm` produces the same standard output, standard error and exit status as `bone run` for every program; the program corpus, the examples and the conformance program check this. The model in brief (the design and module interface are in `docs/wasm-backend.md`):
 
 - *Instances.* Generic functions are monomorphized from the entry point; trait calls are resolved statically.
-- *Values.* Every Bone value is one Wasm `i64`: integers and Booleans directly, everything else as a pointer to a heap object (text, records, tuples, enums, function values, lists, maps). Copying a value copies the `i64`. Records, tuples, enum values and function values are immutable objects; texts, lists and maps may be extended or written in place under the rules of @runtime-representation.
+- *Values.* Every Bone value is one Wasm `i64`: integers and Booleans directly, everything else as a pointer to a heap object (text, bytes, records, tuples, enums, function values, lists, maps). Bytes have the representation of text, `[length: i64][bytes…]`. Copying a value copies the `i64`. Records, tuples, enum values and function values are immutable objects; texts, bytes, lists and maps may be extended or written in place under the rules of @runtime-representation.
 - *Mutation.* `var` locals are Wasm locals; assigning through a place rebuilds the records and tuples along the path and writes lists and maps in place when the local owns them; an `inout` argument is passed through a cell that is written back when the call returns.
 - *Memory.* One exported linear memory with a bump allocator. Nothing is freed during an entry call and the heap is reset at the start of each one. Exhausting memory is a runtime error.
 - *Contracts* are checked exactly where the interpreter checks them.
@@ -2337,7 +2373,7 @@ The WebAssembly backend compiles the same typed representation the interpreter e
 
 == Representation and in-place update <runtime-representation>
 
-Values are immutable (@value-semantics), and the back ends avoid copying them when no copy can be observed. In the interpreter, which is the reference, every value refers to what it is built from (the bytes of a text, the fields of a record, tuple or enum value, the value inside a distinct value, the storage of a list or map) through a shared, reference-counted block, and copying the value, by reading it out of a variable, passing it or storing it, adds a reference. A write through a place first makes every block on the path exclusively held, copying it (one level, not what it refers to) when it is shared, and then writes in place; `xs += more` appends in place when the place alone holds the storage, doubling its capacity as needed. `p += e` on a text extends its bytes in place, doubling their room as needed, when the place alone holds them and the right-hand side cannot assign to the variable the place is in (the compiler decides this statically; otherwise it builds a new text, so `p += e` is always the old `p` followed by `e`).
+Values are immutable (@value-semantics), and the back ends avoid copying them when no copy can be observed. In the interpreter, which is the reference, every value refers to what it is built from (the bytes of a text, the fields of a record, tuple or enum value, the value inside a distinct value, the storage of a list or map) through a shared, reference-counted block, and copying the value, by reading it out of a variable, passing it or storing it, adds a reference. A write through a place first makes every block on the path exclusively held, copying it (one level, not what it refers to) when it is shared, and then writes in place; `xs += more` appends in place when the place alone holds the storage, doubling its capacity as needed. `p += e` on a text or bytes extends its bytes in place, doubling their room as needed, when the place alone holds them and the right-hand side cannot assign to the variable the place is in (the compiler decides this statically; otherwise it builds a new text, so `p += e` is always the old `p` followed by `e`).
 
 In WebAssembly a list is an object `[owner][length][capacity][elements…]` with one 8-byte slot per element, and a map an object `[owner][count][capacity][key, value, …]` in insertion order. Every `var` local and `inout` parameter whose type can hold a list or map has a hidden owner token, and an object is written in place only when its owner field is the token of the local the write goes through; otherwise it is copied first and the copy is stamped with the token. When the value of such a local is read in a way that lets something else keep it --- `let b = xs`, storing it in a record, passing it to a function that may return or store it --- the local takes a fresh token, so both holders see the same unchanged objects and the next write through the local copies. Reads that only look (`==`, comparisons, `length(xs)`, a quantifier's source) keep the token. A `var` or `inout` text local has a similar hidden record of the room its text may grow into. The design is in `docs/wasm-backend.md`.
 
@@ -2647,7 +2683,6 @@ These are neither designed nor planned for now. Each line says what the item is 
     ([Lambda expressions], [Anonymous functions with captured values. Function values are copyable (@value-semantics); waits on a short design of capture under value semantics.]),
     ([`Float64`], [One floating-point type with defined NaN behavior. Waits on a real program that needs it.]),
     ([Decimal numbers], [Fixed-scale decimals for money and measurements. Waits on a real program that needs them.]),
-    ([`Bytes` and `Byte`], [Immutable byte strings and an 8-bit element type. Waits on a host interface that produces bytes.]),
     ([Characters and graphemes], [Unicode scalar and grapheme operations. `length` counts scalar values; waits on text slicing and searching.]),
     ([Record invariants], [A predicate over a record's fields, checked at construction, like a refined type. `.value` and refined `fails` exist; waits on a design for construction and field assignment.]),
     ([Or-patterns and range patterns], [Several alternatives in one arm; integer ranges. Waits on demand from real programs.]),
@@ -2872,6 +2907,7 @@ This document is version 0.1 of the specification of Bone. Earlier documents wer
 - Text operations: `+`, `+=`, ordering, `length`, `to_text`, `to_int` (@text).
 - Byte offsets in texts, `byte_length`, `is_boundary`, `slice`, `find`, `find_from`, `matches_at`, `contains`, `starts_with`, `ends_with`, `split`, `join`, `trim`, `replace`, `next_boundary`, `to_text_base` and `to_int_base` (@text).
 - A violated `requires` of a prelude function is reported at the program's call (@text).
+- `Bytes`: bytes literals, indexing, `length`, `get`, `+`, `+=`, equality, ordering and program arguments (@bytes).
 - `List<T>` and `Map<K, V>`, collection literals, indexing and index places (@lists, @maps, @literals).
 - `for` loops over lists, maps and ranges (@for).
 - Quantifiers `all`, `any`, `count` and `sum`, in contracts and in code (@quantifiers).
@@ -2986,7 +3022,7 @@ Loop clauses (@loops) and recursion measures (@recursion) have these runtime cod
   ),
 )
 
-Texts, lists, maps, `for` and quantifiers have these codes:
+Texts, bytes, lists, maps, `for` and quantifiers have these codes:
 
 #spec-table(
   (1.25fr, 2.6fr),
@@ -3000,13 +3036,15 @@ Texts, lists, maps, `for` and quantifiers have these codes:
     ([`BONE-TYPE-020`], [A generic function used as a value.]),
     ([`BONE-TYPE-034`], [A prelude function that is intrinsic or declared several times used as a value; no declaration of `length` or `get` takes a first argument of the given type.]),
     ([`BONE-TYPE-035`], [The element, key or value type of a literal cannot be told, an element does not have it, or `[]` and `[:]` are confused.]),
-    ([`BONE-TYPE-036`], [Indexing something other than a list or map, or with an index of the wrong type.]),
+    ([`BONE-TYPE-036`], [Indexing something other than a list, map or bytes, or with an index of the wrong type.]),
     ([`BONE-TYPE-037`], [A `for` or quantifier source that is not a list, map or range; the wrong names for its elements; range bounds that are not `Int64`; a quantifier body of the wrong type.]),
     ([`BONE-TYPE-038`], [A list or map written or matched as a record.]),
+    ([`BONE-TYPE-041`], [An element of a bytes literal, or of `p += [...]` on bytes, that is not an `Int64`, or a constant outside 0 to 255.]),
     ([`BONE-TYPE-025`], [Also: assigning to a loop variable, through a place not rooted in a `var` or `inout` parameter, or to `.value`.]),
     ([`BONE-OWNERSHIP-004`], [Also: an element of a list or map passed as `inout` or `borrow`, or the `.value` of a distinct or refined value passed as `inout`.]),
     ([`BONE-CONTRACT-003`], [Also: `old(…)` that mentions a name a quantifier binds.]),
-    ([`BONE-RUNTIME-INDEX-OUT-OF-RANGE`], [A list index outside `0 .. length - 1` (runtime).]),
+    ([`BONE-RUNTIME-INDEX-OUT-OF-RANGE`], [A list or bytes index outside `0 .. length - 1` (runtime).]),
+    ([`BONE-RUNTIME-BYTE-OUT-OF-RANGE`], [A byte outside 0 to 255 in a bytes literal or append (runtime).]),
     ([`BONE-RUNTIME-KEY-NOT-FOUND`], [Reading a map key that is absent (runtime).]),
   ),
 )

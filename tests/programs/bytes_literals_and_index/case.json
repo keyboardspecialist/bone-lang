@@ -1,0 +1,36 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "in_range",
+      "args": ["0"],
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "negative_index",
+      "args": ["1"],
+      "status": 1,
+      "stderr": "bone: runtime error [BONE-RUNTIME-INDEX-OUT-OF-RANGE] bytes_literals_and_index/main.bone:40:43: index -1 is out of range for bytes of length 5\n"
+    },
+    {
+      "name": "index_at_length",
+      "args": ["2"],
+      "status": 1,
+      "stderr": "bone: runtime error [BONE-RUNTIME-INDEX-OUT-OF-RANGE] bytes_literals_and_index/main.bone:41:43: index 5 is out of range for bytes of length 5\n"
+    },
+    {
+      "name": "computed_element_too_big",
+      "args": ["255"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-BYTE-OUT-OF-RANGE] bytes_literals_and_index/main.bone:28:35: 256 is not a byte (0 to 255)\n"
+    },
+    {
+      "name": "rendered_in_a_failure",
+      "args": ["3"],
+      "status": 1,
+      "stderr": "bone: runtime error [BONE-RUNTIME-UNHANDLED-FAILURE] bytes_literals_and_index/main.bone:19:5: unhandled failure: Problem.bad([0x68, 0x69, 0x0a, 0xff, 0x00])\n"
+    }
+  ]
+}

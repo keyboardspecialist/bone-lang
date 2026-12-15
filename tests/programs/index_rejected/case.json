@@ -6,42 +6,42 @@
       "program": "index_text.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "index_rejected/index_text.bone:6:18: error[BONE-TYPE-036]: only a list or a map can be indexed, but this value has type Text\n"
+      "stderr": "index_rejected/index_text.bone:6:18: error[BONE-TYPE-036]: only a list, a map or bytes can be indexed, but this value has type Text\n"
     },
     {
       "name": "index_int",
       "program": "index_int.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "index_rejected/index_int.bone:5:12: error[BONE-TYPE-036]: only a list or a map can be indexed, but this value has type Int64\n"
+      "stderr": "index_rejected/index_int.bone:5:12: error[BONE-TYPE-036]: only a list, a map or bytes can be indexed, but this value has type Int64\n"
     },
     {
       "name": "index_tuple",
       "program": "index_tuple.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "index_rejected/index_tuple.bone:6:12: error[BONE-TYPE-036]: only a list or a map can be indexed, but this value has type (Int64, Int64)\n"
+      "stderr": "index_rejected/index_tuple.bone:6:12: error[BONE-TYPE-036]: only a list, a map or bytes can be indexed, but this value has type (Int64, Int64)\n"
     },
     {
       "name": "index_option",
       "program": "index_option.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "index_rejected/index_option.bone:6:12: error[BONE-TYPE-036]: only a list or a map can be indexed, but this value has type Option<List<Int64>>\n"
+      "stderr": "index_rejected/index_option.bone:6:12: error[BONE-TYPE-036]: only a list, a map or bytes can be indexed, but this value has type Option<List<Int64>>\n"
     },
     {
       "name": "text_index",
       "program": "text_index.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "index_rejected/text_index.bone:6:15: error[BONE-TYPE-036]: a list is indexed by position, which has type Int64\n"
+      "stderr": "index_rejected/text_index.bone:6:15: error[BONE-TYPE-036]: a list or bytes is indexed by position, which has type Int64\n"
     },
     {
       "name": "bool_index",
       "program": "bool_index.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "index_rejected/bool_index.bone:6:15: error[BONE-TYPE-036]: a list is indexed by position, which has type Int64\n"
+      "stderr": "index_rejected/bool_index.bone:6:15: error[BONE-TYPE-036]: a list or bytes is indexed by position, which has type Int64\n"
     },
     {
       "name": "assign_through_let",

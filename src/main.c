@@ -903,6 +903,7 @@ static const char *bone_run_runtime_code(BoneInterpreterCode code) {
             return "BONE-RUNTIME-INVARIANT-VIOLATION";
         case BONE_INTERPRETER_LOOP_MEASURE_VIOLATION:
             return "BONE-RUNTIME-DECREASES-VIOLATION";
+        case BONE_INTERPRETER_BYTE_OUT_OF_RANGE: return "BONE-RUNTIME-BYTE-OUT-OF-RANGE";
         case BONE_INTERPRETER_OK: return "BONE-RUNTIME-OK";
     }
     return "BONE-RUNTIME-UNKNOWN";

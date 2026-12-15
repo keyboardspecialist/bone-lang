@@ -234,6 +234,38 @@ static bool read_collection(Reader *reader, size_t key, size_t element, size_t d
     return expect(reader, ']');
 }
 
+/* Bytes, written as a list of bytes: `[0x00, 0x61]`, `[]`. */
+static bool read_bytes(Reader *reader, BoneInterpreterValue *value) {
+    if (!expect(reader, '[')) return false;
+    char *bytes = NULL;
+    size_t length = 0;
+    size_t capacity = 0;
+    bool read = true;
+    if (!take(reader, ']')) {
+        do {
+            skip_space(reader);
+            size_t start = reader->at;
+            int64_t byte = 0;
+            read = read_integer(reader, &byte);
+            if (read && (byte < 0 || byte > 255)) {
+                read = reject(reader, "the number at offset %zu is not a byte (0 to 255)", start);
+            }
+            if (read && length == capacity) {
+                capacity = capacity == 0 ? 16 : 2 * capacity;
+                char *grown = realloc(bytes, capacity);
+                if (grown == NULL) read = exhausted(reader);
+                else bytes = grown;
+            }
+            if (read) bytes[length++] = (char)byte;
+        } while (read && take(reader, ','));
+        read = read && expect(reader, ']');
+    }
+    read = read && (bone_interpreter_value_text(value, bytes, length) || exhausted(reader));
+    if (read) value->kind = BONE_INTERPRETER_VALUE_BYTES;
+    free(bytes);
+    return read;
+}
+
 static bool read_named(Reader *reader, size_t type_index, size_t depth,
     BoneInterpreterValue *value) {
     const BoneProgramDescription *description = reader->description;
@@ -360,6 +392,8 @@ static bool read_value(Reader *reader, size_t type_index, size_t depth,
         }
         case BONE_DESCRIBED_TEXT:
             return read_text(reader, value);
+        case BONE_DESCRIBED_BYTES:
+            return read_bytes(reader, value);
         case BONE_DESCRIBED_UNIT:
             return expect(reader, '(') && expect(reader, ')')
                 && (bone_interpreter_value_unit(value) || exhausted(reader));

@@ -253,7 +253,9 @@ static size_t describe_nominal(Builder *builder, BoneIrTypeId type_id, const Sco
     BoneDescribedKind kind = BONE_DESCRIBED_OTHER;
     size_t first = 0;
     size_t count = 0;
-    if (bone_ir_type_list_element(ir, type_id, &element)
+    if (bone_ir_type_is_bytes(ir, type_id)) {
+        kind = BONE_DESCRIBED_BYTES;
+    } else if (bone_ir_type_list_element(ir, type_id, &element)
         || bone_ir_type_map_entry(ir, type_id, &key, &element)) {
         kind = key == BONE_IR_NONE ? BONE_DESCRIBED_LIST : BONE_DESCRIBED_MAP;
         count = key == BONE_IR_NONE ? 1 : 2;
@@ -659,7 +661,7 @@ static bool indices_valid(const BoneProgramDescription *out) {
         size_t needed = type->kind == BONE_DESCRIBED_LIST || type->kind == BONE_DESCRIBED_DISTINCT
             || type->kind == BONE_DESCRIBED_REFINED ? 1 : type->kind == BONE_DESCRIBED_MAP ? 2
             : SIZE_MAX;
-        if (type->kind > BONE_DESCRIBED_FUNCTION || type->written == NULL
+        if (type->kind > BONE_DESCRIBED_BYTES || type->written == NULL
             || (needed != SIZE_MAX && type->count != needed)) return false;
         bool named = type->kind >= BONE_DESCRIBED_RECORD && type->kind <= BONE_DESCRIBED_OTHER;
         if (named && type->name == NULL) return false;
@@ -851,6 +853,16 @@ static void render(const BoneProgramDescription *description, size_t type_index,
                 else put(out, &byte, 1);
             }
             puts_text(out, "\"");
+            return;
+        case BONE_INTERPRETER_VALUE_BYTES:
+            puts_text(out, "[");
+            for (size_t index = 0; index < value->as.text.length; ++index) {
+                char byte[8];
+                (void)snprintf(byte, sizeof(byte), "%s0x%02x", index == 0 ? "" : ", ",
+                    (unsigned int)(unsigned char)value->as.text.bytes[index]);
+                puts_text(out, byte);
+            }
+            puts_text(out, "]");
             return;
         case BONE_INTERPRETER_VALUE_TUPLE:
             puts_text(out, "(");

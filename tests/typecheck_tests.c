@@ -3161,6 +3161,32 @@ static void test_collection_and_iteration_types(void) {
         "}\n"));
 }
 
+static void test_bytes_types(void) {
+    CHECK(prelude_compiles_cleanly(
+        "module bytes\n"
+        "function f(b: Bytes) -> Bool effects { pure } {\n"
+        "    var out: Bytes = [0x00, 255]\n"
+        "    out += [b[0]]\n"
+        "    let empty: Bytes = []\n"
+        "    var seen: Map<Bytes, Int64> = [b: 1]\n"
+        "    seen[[1, 2]] = 2\n"
+        "    return out + [1] == b && out < b && length(b + empty) == 2 && get(b, 9) == Option.none\n"
+        "}\n"));
+#define BYTES_REJECT(code, count, body) \
+    CHECK(prelude_code_count("module rejected\n" \
+        "function f(b: Bytes, n: Int64) -> () effects { pure } {\n" body "\n}\n", \
+        code) == (count))
+    BYTES_REJECT("BONE-TYPE-041", 2, "let x: Bytes = [256, n, 0xff, -1]");
+    BYTES_REJECT("BONE-TYPE-041", 1, "let x: Bytes = [\"a\"]");
+    BYTES_REJECT("BONE-TYPE-041", 2, "var out: Bytes = []\nout += [true]\nout += [0x100]");
+    BYTES_REJECT("BONE-TYPE-025", 1, "var out: Bytes = [1]\nout[0] = 2");
+    BYTES_REJECT("BONE-TYPE-036", 1, "let x = b[\"x\"]");
+    BYTES_REJECT("BONE-TYPE-037", 1, "for x in b { }");
+    BYTES_REJECT("BONE-TYPE-002", 2, "let x = b + \"x\"\nlet y = b == \"x\"");
+    BYTES_REJECT("BONE-TYPE-035", 1, "let x = []");
+#undef BYTES_REJECT
+}
+
 static void test_collection_and_iteration_diagnostics(void) {
 #define DATA_REJECTS(code, body) \
     CHECK(prelude_code_count("module rejected\n" body "\n", code) != 0)
@@ -3416,6 +3442,7 @@ int main(void) {
     test_enum_constructors_and_match();
     test_invalid_match();
     test_literal_patterns();
+    test_bytes_types();
     test_recursive_pattern_semantics();
     test_recursive_uninhabited_match_domains();
     test_types_that_contain_themselves();

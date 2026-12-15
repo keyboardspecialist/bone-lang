@@ -1,0 +1,9 @@
+module programs.bytes_entry_argument
+
+@entry
+public function main(console: capability Console, data: Bytes) -> ()
+effects { console.write<console> } {
+    var total = 0
+    for i in 0 .. length(data) { total += data[i] }
+    console.write(to_text(length(data)) + " " + to_text(total) + "\n")
+}

@@ -99,10 +99,12 @@ static BoneWasmTypeId concrete(BoneWasmFunction *function, BoneIrTypeId type, Bo
     return bone_wasm_type(function->emitter, &function->env, type, span);
 }
 
+/* Text, or Bytes, which is laid out and appended to as text is. */
 static bool is_text(BoneWasmFunction *function, BoneIrTypeId type, BoneSpan span) {
     /* Interning may move the type table, so the id comes first. */
     BoneWasmTypeId id = concrete(function, type, span);
-    return function->emitter->types[id].kind == BONE_IR_TYPE_TEXT;
+    return function->emitter->types[id].kind == BONE_IR_TYPE_TEXT
+        || bone_wasm_type_is_bytes(function->emitter, id);
 }
 
 /* Heap values */
@@ -370,6 +372,13 @@ static BoneWasmExpr read_projection(BoneWasmFunction *function, const BoneIrPlac
         if (bone_wasm_type_is_list(function->emitter, type)) {
             return load(function,
                 list_slot(function, base, get(function, key), projection->span), 0);
+        }
+        if (bone_wasm_type_is_bytes(function->emitter, type)) {
+            BoneWasmExpr operands[4] = {
+                base, get(function, key), constant(function, (int64_t)projection->span.start),
+                constant(function, (int64_t)projection->span.end),
+            };
+            return data_call(function, BONE_WASM_RUNTIME_BYTES_AT, operands, 4);
         }
         return load(function,
             map_slot(function, type, base, get(function, key), projection->span), 0);
@@ -640,6 +649,33 @@ static BoneWasmExpr lower_collection(BoneWasmFunction *function,
     const BoneIrExpression *expression) {
     const BoneIr *ir = function->emitter->ir;
     BoneIrSlice operands = expression->as.collection.operands;
+    if (bone_wasm_type_is_bytes(function->emitter,
+            concrete(function, expression->type, expression->span))) {
+        /* `[length][bytes...]`, each element checked to be a byte as it is
+           evaluated. */
+        BoneWasmExprList list = {0};
+        BinaryenIndex bytes = new_local(function);
+        BoneWasmExpr size = constant(function, (int64_t)(8 + operands.count));
+        push(function, &list, set(function, bytes, BinaryenCall(module_of(function),
+            bone_wasm_runtime(function->emitter, BONE_WASM_RUNTIME_ALLOC), &size, 1, I64)));
+        push(function, &list, store(function, get(function, bytes), 0,
+            constant(function, (int64_t)operands.count)));
+        for (size_t index = 0; index < operands.count; ++index) {
+            BoneIrExpressionId element = ir->operands[operands.offset + index].value;
+            BoneSpan span = ir->expressions[element].span;
+            BoneWasmExpr checked[3] = {
+                lower_expression(function, element),
+                constant(function, (int64_t)span.start), constant(function, (int64_t)span.end),
+            };
+            push(function, &list, BinaryenStore(module_of(function), 1,
+                (uint32_t)(8 + index), 0,
+                BinaryenUnary(module_of(function), BinaryenWrapInt64(), get(function, bytes)),
+                data_call(function, BONE_WASM_RUNTIME_BYTE_CHECK, checked, 3), I64,
+                BONE_WASM_MEMORY));
+        }
+        push(function, &list, get(function, bytes));
+        return sequence(function, &list, I64);
+    }
     if (expression->as.collection.is_map) {
         /* An empty map with room for every entry, then one insertion per
            entry: a key written twice keeps its place and its last value. */

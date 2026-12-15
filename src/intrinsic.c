@@ -8,6 +8,7 @@ static const struct {
 } intrinsics[] = {
     {"list", BONE_INTRINSIC_LIST},
     {"map", BONE_INTRINSIC_MAP},
+    {"bytes", BONE_INTRINSIC_BYTES},
     {"text.length", BONE_INTRINSIC_TEXT_LENGTH},
     {"int.to_text", BONE_INTRINSIC_INT_TO_TEXT},
     {"text.to_int", BONE_INTRINSIC_TEXT_TO_INT},
@@ -16,6 +17,7 @@ static const struct {
     {"text.slice", BONE_INTRINSIC_TEXT_SLICE},
     {"text.find_from", BONE_INTRINSIC_TEXT_FIND_FROM},
     {"text.matches_at", BONE_INTRINSIC_TEXT_MATCHES_AT},
+    {"bytes.length", BONE_INTRINSIC_BYTES_LENGTH},
     {"list.length", BONE_INTRINSIC_LIST_LENGTH},
     {"map.length", BONE_INTRINSIC_MAP_LENGTH},
     {"map.get", BONE_INTRINSIC_MAP_GET},

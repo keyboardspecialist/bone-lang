@@ -120,11 +120,12 @@ static bool shape_push(BoneValueWalk *walk, const BoneInterpreterValue *value) {
 /* Whether one node is well formed; what it holds is pushed to be checked in
    turn. */
 static bool shape_node_valid(const BoneInterpreterValue *value, BoneValueWalk *walk) {
-    if ((int)value->kind < 0 || value->kind > BONE_INTERPRETER_VALUE_MAP) return false;
+    if ((int)value->kind < 0 || value->kind > BONE_INTERPRETER_VALUE_BYTES) return false;
     const BoneInterpreterValue *child = NULL;
     switch (value->kind) {
         case BONE_INTERPRETER_VALUE_INVALID: return false;
-        case BONE_INTERPRETER_VALUE_TEXT: return value->as.text.bytes != NULL;
+        case BONE_INTERPRETER_VALUE_TEXT:
+        case BONE_INTERPRETER_VALUE_BYTES: return value->as.text.bytes != NULL;
         case BONE_INTERPRETER_VALUE_TUPLE:
             if (value->as.aggregate.definition != BONE_IR_NONE
                 || value->as.aggregate.variant != BONE_IR_NONE
@@ -301,6 +302,7 @@ static void parts_release(BoneValueWalk *walk, BoneInterpreterValue *parts, size
 static void value_release(BoneInterpreterValue *value, BoneValueWalk *walk) {
     switch (value->kind) {
         case BONE_INTERPRETER_VALUE_TEXT:
+        case BONE_INTERPRETER_VALUE_BYTES:
             bone_interpreter_text_drop(&value->as.text);
             break;
         case BONE_INTERPRETER_VALUE_TUPLE:
@@ -382,7 +384,8 @@ bool bone_interpreter_value_clone(BoneInterpreterValue *destination,
     if (destination == NULL || source == NULL || destination == source) return false;
     size_t count = 0;
     bool shared = true;
-    if (source->kind == BONE_INTERPRETER_VALUE_TEXT) {
+    if (source->kind == BONE_INTERPRETER_VALUE_TEXT
+        || source->kind == BONE_INTERPRETER_VALUE_BYTES) {
         shared = block_retain(source->as.text.bytes);
     } else if (source->kind == BONE_INTERPRETER_VALUE_LIST
         || source->kind == BONE_INTERPRETER_VALUE_MAP) {
@@ -401,7 +404,8 @@ bool bone_interpreter_value_clone(BoneInterpreterValue *destination,
 
 bool bone_interpreter_value_own(BoneInterpreterValue *value) {
     if (value == NULL) return false;
-    if (value->kind == BONE_INTERPRETER_VALUE_TEXT) {
+    if (value->kind == BONE_INTERPRETER_VALUE_TEXT
+        || value->kind == BONE_INTERPRETER_VALUE_BYTES) {
         BoneInterpreterText *text = &value->as.text;
         if (!block_shared(text->bytes)) return true;
         char *bytes = bone_interpreter_text_block(text->length + 1);
@@ -442,8 +446,11 @@ static bool import_node(BoneValueWalk *walk, BoneInterpreterValue *destination,
     bone_interpreter_value_init(destination);
     switch (source->kind) {
         case BONE_INTERPRETER_VALUE_TEXT:
-            return bone_interpreter_value_text(destination, source->as.text.bytes,
-                source->as.text.length);
+        case BONE_INTERPRETER_VALUE_BYTES:
+            if (!bone_interpreter_value_text(destination, source->as.text.bytes,
+                    source->as.text.length)) return false;
+            destination->kind = source->kind;
+            return true;
         case BONE_INTERPRETER_VALUE_LIST:
         case BONE_INTERPRETER_VALUE_MAP:
             /* The storage of a list or map is shared as it is. */
@@ -738,7 +745,8 @@ static bool value_fits(const BoneInterpreterValue *value, size_t *nodes,
             break;
         }
         --*nodes;
-        if (value->kind == BONE_INTERPRETER_VALUE_TEXT) {
+        if (value->kind == BONE_INTERPRETER_VALUE_TEXT
+            || value->kind == BONE_INTERPRETER_VALUE_BYTES) {
             if (value->as.text.length > *text_bytes) {
                 *text = true;
                 fits = false;
@@ -1038,6 +1046,7 @@ static bool equal_node(BoneValueWalk *walk, const BoneInterpreterValue *left,
         case BONE_INTERPRETER_VALUE_INT64: return left->as.integer == right->as.integer;
         case BONE_INTERPRETER_VALUE_BOOL: return left->as.boolean == right->as.boolean;
         case BONE_INTERPRETER_VALUE_TEXT:
+        case BONE_INTERPRETER_VALUE_BYTES:
             return left->as.text.length == right->as.text.length
                 && (left->as.text.bytes == right->as.text.bytes
                     || memcmp(left->as.text.bytes, right->as.text.bytes,
@@ -1370,6 +1379,10 @@ static bool type_check_node(Interpreter *interpreter, BoneValueWalk *checks,
                     && bone_ir_capability_accepts(ir, type->definition,
                         value->as.capability.definition)
                     && capability_value_valid(ir, value, 0);
+            }
+            if (definition->intrinsic == BONE_INTRINSIC_BYTES) {
+                return value->kind == BONE_INTERPRETER_VALUE_BYTES
+                    && value->as.text.bytes != NULL;
             }
             if (definition->intrinsic == BONE_INTRINSIC_LIST
                 || definition->intrinsic == BONE_INTRINSIC_MAP) {
@@ -2582,8 +2595,13 @@ static Flow evaluate_binary(Interpreter *interpreter,
         valid = bone_interpreter_list_concat(interpreter, &left.value, &right.value,
             expression->span, &output.value);
     } else if (valid) {
+        /* Text, or bytes, which are compared and joined as text is. */
         valid = bone_interpreter_text_binary(interpreter, operator_kind,
             &left.value.as.text, &right.value.as.text, expression->span, &output.value);
+        if (valid && left.value.kind == BONE_INTERPRETER_VALUE_BYTES
+            && operator_kind == BONE_TOKEN_PLUS) {
+            output.value.kind = BONE_INTERPRETER_VALUE_BYTES;
+        }
     }
     bone_interpreter_value_free(&left.value);
     bone_interpreter_value_free(&right.value);
@@ -3585,6 +3603,16 @@ static void render_node(const BoneIr *ir, const BoneInterpreterValue *value,
                 else render_bytes(out, &byte, 1);
             }
             render_text(out, "\"");
+            return;
+        case BONE_INTERPRETER_VALUE_BYTES:
+            render_text(out, "[");
+            for (size_t index = 0; index < value->as.text.length; ++index) {
+                char byte[8];
+                (void)snprintf(byte, sizeof(byte), "%s0x%02x", index == 0 ? "" : ", ",
+                    (unsigned int)(unsigned char)value->as.text.bytes[index]);
+                render_text(out, byte);
+            }
+            render_text(out, "]");
             return;
         case BONE_INTERPRETER_VALUE_TUPLE:
             render_text(out, "(");

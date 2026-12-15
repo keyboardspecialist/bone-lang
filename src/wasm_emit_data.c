@@ -32,6 +32,9 @@ static const char *const names[BONE_WASM_RUNTIME_COUNT] = {
     [BONE_WASM_RUNTIME_FIND] = "bone:find",
     [BONE_WASM_RUNTIME_INDEX_FAILURE] = "bone:index_failure",
     [BONE_WASM_RUNTIME_LIST_SLOT] = "bone:list_slot",
+    [BONE_WASM_RUNTIME_BYTES_INDEX_FAILURE] = "bone:bytes_index_failure",
+    [BONE_WASM_RUNTIME_BYTES_AT] = "bone:bytes_at",
+    [BONE_WASM_RUNTIME_BYTE_CHECK] = "bone:byte_check",
     [BONE_WASM_RUNTIME_LIST_OWN] = "bone:list_own",
     [BONE_WASM_RUNTIME_LIST_APPEND] = "bone:list_append",
     [BONE_WASM_RUNTIME_LIST_CONCAT] = "bone:list_concat",
@@ -514,13 +517,11 @@ static X words(E e, X count) {
     return op(e, BinaryenShlInt64(), count, k(e, 3));
 }
 
-/* (index, length, span start, span end): the failure of `list[index]` with
-   an index that is no position in the list. Does not return. */
-static void define_index_failure(E e) {
+/* (index, length, span start, span end): the failure of `list[index]`, or of
+   `bytes[index]`, with an index that is no position in it. Does not return. */
+static void define_out_of_range(E e, BoneWasmRuntime routine, const char *what) {
     enum { INDEX, LENGTH, START, END };
-    static const char *const parts[2] = {
-        "index ", " is out of range for a list of length ",
-    };
+    const char *const parts[2] = {"index ", what};
     X text[2];
     for (size_t part = 0; part < 2; ++part) {
         text[part] = k(e, (int64_t)bone_wasm_static_text(e, parts[part], strlen(parts[part])));
@@ -540,8 +541,47 @@ static void define_index_failure(E e) {
             BinaryenGlobalGet(e->module, BONE_WASM_GLOBAL_RENDER, I64)),
     };
     e->render_used = true;
-    define(e, BONE_WASM_RUNTIME_INDEX_FAILURE, 4, 0, NONE,
-        block(e, NULL, body, 7, UNREACHABLE));
+    define(e, routine, 4, 0, NONE, block(e, NULL, body, 7, UNREACHABLE));
+}
+
+/* (bytes, index, span start, span end) -> the byte at the index, after
+   checking that the index is a position in the bytes. */
+static void define_bytes_at(E e) {
+    enum { BYTES, INDEX, START, END };
+    X failure[4] = {
+        local(e, INDEX), load(e, local(e, BYTES), 0), local(e, START), local(e, END),
+    };
+    X body[2] = {
+        when(e, ge_u(e, local(e, INDEX), load(e, local(e, BYTES), 0)),
+            call(e, BONE_WASM_RUNTIME_BYTES_INDEX_FAILURE, failure, 4, NONE)),
+        load8(e, add(e, add(e, local(e, BYTES), k(e, 8)), local(e, INDEX))),
+    };
+    define(e, BONE_WASM_RUNTIME_BYTES_AT, 4, 0, I64, block(e, NULL, body, 2, I64));
+}
+
+/* (value, span start, span end) -> the value, after checking that it is a
+   byte: an element of a bytes literal. */
+static void define_byte_check(E e) {
+    enum { VALUE, START, END };
+    static const char *const suffix = " is not a byte (0 to 255)";
+    X value = local(e, VALUE);
+    X text = k(e, (int64_t)bone_wasm_static_text(e, suffix, strlen(suffix)));
+    X failure[5] = {
+        BinaryenGlobalSet(e->module, BONE_WASM_GLOBAL_RENDER, alloc(e, k(e, 8))),
+        store(e, BinaryenGlobalGet(e->module, BONE_WASM_GLOBAL_RENDER, I64), 0, k(e, 0)),
+        call(e, BONE_WASM_RUNTIME_RENDER_INT, &value, 1, NONE),
+        call(e, BONE_WASM_RUNTIME_RENDER_TEXT, &text, 1, NONE),
+        bone_wasm_fail_at_text(e, BONE_INTERPRETER_BYTE_OUT_OF_RANGE,
+            address(e, local(e, START)), address(e, local(e, END)),
+            BinaryenGlobalGet(e->module, BONE_WASM_GLOBAL_RENDER, I64)),
+    };
+    X body[2] = {
+        /* Unsigned, so a negative value is out of range as well. */
+        when(e, lt_u(e, k(e, 255), local(e, VALUE)), block(e, NULL, failure, 5, UNREACHABLE)),
+        local(e, VALUE),
+    };
+    e->render_used = true;
+    define(e, BONE_WASM_RUNTIME_BYTE_CHECK, 3, 0, I64, block(e, NULL, body, 2, I64));
 }
 
 /* (list, index, span start, span end) -> the address of the element, after
@@ -809,7 +849,14 @@ BoneWasmExpr bone_wasm_data_call(BoneWasmEmitter *emitter, BoneWasmRuntime routi
 
 void bone_wasm_define_data_runtime(BoneWasmEmitter *emitter, BoneWasmRuntime routine) {
     switch (routine) {
-        case BONE_WASM_RUNTIME_INDEX_FAILURE: define_index_failure(emitter); break;
+        case BONE_WASM_RUNTIME_INDEX_FAILURE:
+            define_out_of_range(emitter, routine, " is out of range for a list of length ");
+            break;
+        case BONE_WASM_RUNTIME_BYTES_INDEX_FAILURE:
+            define_out_of_range(emitter, routine, " is out of range for bytes of length ");
+            break;
+        case BONE_WASM_RUNTIME_BYTES_AT: define_bytes_at(emitter); break;
+        case BONE_WASM_RUNTIME_BYTE_CHECK: define_byte_check(emitter); break;
         case BONE_WASM_RUNTIME_LIST_SLOT: define_list_slot(emitter); break;
         case BONE_WASM_RUNTIME_LIST_OWN: define_list_own(emitter); break;
         case BONE_WASM_RUNTIME_LIST_APPEND: define_list_append(emitter); break;
@@ -894,6 +941,7 @@ BoneWasmExpr bone_wasm_lower_intrinsic(BoneWasmFunction *function) {
         case BONE_INTRINSIC_TEXT_TO_INT:
             return call(e, BONE_WASM_RUNTIME_TEXT_TO_INT, parameters, 1, I64);
         case BONE_INTRINSIC_TEXT_BYTE_LENGTH:
+        case BONE_INTRINSIC_BYTES_LENGTH:
             return load(e, parameters[0], 0);
         case BONE_INTRINSIC_TEXT_IS_BOUNDARY:
             return is_boundary(e, parameters[0], parameters[1]);

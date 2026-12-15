@@ -17,6 +17,7 @@ typedef enum {
     /* Types. */
     BONE_INTRINSIC_LIST,
     BONE_INTRINSIC_MAP,
+    BONE_INTRINSIC_BYTES,
     /* Functions. */
     BONE_INTRINSIC_TEXT_LENGTH,
     BONE_INTRINSIC_INT_TO_TEXT,
@@ -26,6 +27,7 @@ typedef enum {
     BONE_INTRINSIC_TEXT_SLICE,
     BONE_INTRINSIC_TEXT_FIND_FROM,
     BONE_INTRINSIC_TEXT_MATCHES_AT,
+    BONE_INTRINSIC_BYTES_LENGTH,
     BONE_INTRINSIC_LIST_LENGTH,
     BONE_INTRINSIC_MAP_LENGTH,
     BONE_INTRINSIC_MAP_GET,
@@ -36,7 +38,8 @@ typedef enum {
 BoneIntrinsic bone_intrinsic_named(const char *name, size_t length);
 /* Whether the intrinsic is a type rather than a function. */
 static inline int bone_intrinsic_is_type(BoneIntrinsic intrinsic) {
-    return intrinsic == BONE_INTRINSIC_LIST || intrinsic == BONE_INTRINSIC_MAP;
+    return intrinsic == BONE_INTRINSIC_LIST || intrinsic == BONE_INTRINSIC_MAP
+        || intrinsic == BONE_INTRINSIC_BYTES;
 }
 
 #endif

@@ -288,6 +288,29 @@ effects { pure }
     return Option.none
 }
 
+/// An immutable sequence of bytes: `[0x00, 0x61]` where Bytes is expected,
+/// `bytes[index]`, `a + b`, `out += [byte]`. A byte is an Int64 from 0 to 255.
+@intrinsic("bytes")
+public type Bytes
+
+/// The number of bytes in bytes.
+@stable("bone.prelude.length.bytes")
+@intrinsic("bytes.length")
+public function length(bytes: Bytes) -> Int64
+effects { pure }
+ensures { result >= 0 }
+
+/// The byte at index, or none when index is not a position in bytes.
+@stable("bone.prelude.get.bytes")
+public function get(bytes: Bytes, index: Int64) -> Option<Int64>
+effects { pure }
+{
+    if index >= 0 && index < length(bytes) {
+        return Option.some(bytes[index])
+    }
+    return Option.none
+}
+
 /// Associations from keys to values, each key at most once, in the order
 /// the keys were first inserted: `[key: value]`, `map[key]`,
 /// `for (key, value) in map { ... }`. Keys are compared with `==`.

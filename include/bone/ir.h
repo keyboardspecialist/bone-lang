@@ -614,6 +614,8 @@ bool bone_ir_type_option_payload(const BoneIr *ir, BoneIrTypeId type, BoneIrType
 /* Whether type is an instantiation List<T> of the standard prelude's list;
    stores T in *element when it is and element is not NULL. */
 bool bone_ir_type_list_element(const BoneIr *ir, BoneIrTypeId type, BoneIrTypeId *element);
+/* Whether type is the standard prelude's Bytes. */
+bool bone_ir_type_is_bytes(const BoneIr *ir, BoneIrTypeId type);
 /* Whether type is an instantiation Map<K, V>; stores K and V when it is. */
 bool bone_ir_type_map_entry(const BoneIr *ir, BoneIrTypeId type, BoneIrTypeId *key,
     BoneIrTypeId *value);

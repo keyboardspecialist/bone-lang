@@ -624,6 +624,8 @@ static bool value_to_guest(const BoneProgramDescription *description, size_t typ
             *output = 0;
             return true;
         case BONE_INTERPRETER_VALUE_TEXT:
+        case BONE_INTERPRETER_VALUE_BYTES:
+            /* Bytes are laid out as text is. */
             return guest_text(value->as.text.bytes, value->as.text.length, call, output);
         case BONE_INTERPRETER_VALUE_DISTINCT:
             return value_to_guest(description, description->members[type->first].type,

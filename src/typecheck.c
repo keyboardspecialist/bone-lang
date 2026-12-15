@@ -103,9 +103,10 @@ typedef struct {
     BoneExprId try_call;
     BoneExprId try_expression;
     BoneExprId try_operand;
-    /* The standard prelude's List and Map types, or BONE_AST_NONE. */
+    /* The standard prelude's List, Map and Bytes types, or BONE_AST_NONE. */
     BoneDefId list_definition;
     BoneDefId map_definition;
+    BoneDefId bytes_definition;
     /* The path being checked as the callee of a call, or BONE_AST_NONE: only
        there may it name a prelude function declared for several types. */
     BoneExprId callee_path;
@@ -3409,6 +3410,12 @@ static BoneType bone_type_arguments(BoneTypeChecker *checker, BoneArgumentId arg
     return last;
 }
 
+/* Whether the type is the standard prelude's Bytes. */
+static bool bone_type_is_bytes(const BoneTypeChecker *checker, BoneType type) {
+    return type.kind == BONE_TYPE_NOMINAL && checker->bytes_definition != BONE_AST_NONE
+        && type.definition == checker->bytes_definition;
+}
+
 static bool bone_type_assignment_root(BoneTypeChecker *checker, BoneExprId expression_id,
     BoneResolution *resolution, bool *projected) {
     if (expression_id >= checker->syntax->expression_count) return false;
@@ -3422,8 +3429,13 @@ static bool bone_type_assignment_root(BoneTypeChecker *checker, BoneExprId expre
             current = node->as.field.base;
         } else if (node->kind == BONE_EXPR_BINARY
             && node->as.binary.operator_kind == BONE_TOKEN_LEFT_BRACKET) {
-            /* `base[index]` is a place when its base is one. */
+            /* `base[index]` is a place when its base is one, and is not
+               bytes, whose bytes are read only. */
             current = node->as.binary.left;
+            if (current < checker->syntax->expression_count
+                && bone_type_is_bytes(checker, checker->types->expressions[current])) {
+                return false;
+            }
         } else {
             break;
         }
@@ -4107,7 +4119,8 @@ static BoneType bone_type_collection_of(
 /* Whether `+` joins two values of the type rather than adding them. */
 static bool bone_type_joinable(const BoneTypeChecker *checker, BoneType type) {
     BoneType element;
-    return type.kind == BONE_TYPE_TEXT || bone_type_list_element(checker, type, &element);
+    return type.kind == BONE_TYPE_TEXT || bone_type_is_bytes(checker, type)
+        || bone_type_list_element(checker, type, &element);
 }
 
 /* Whether a type declaration is one whose values only the compiler builds. */
@@ -7512,8 +7525,58 @@ static BoneType bone_type_tuple_expression(
  * fixes them, and every other element must have them too. An empty literal
  * needs an expected type.
  */
+/*
+ * A list literal where Bytes is expected: each element is an Int64, and one
+ * that is a literal must be a byte (BONE-TYPE-041); the others are checked
+ * when the program runs.
+ */
+static BoneType bone_type_bytes_literal(BoneTypeChecker *checker, const BoneExpr *expression) {
+    const BoneSyntaxTree *syntax = checker->syntax;
+    const BoneType int64 = {.kind = BONE_TYPE_INT64};
+    bool valid = true;
+    size_t traversed = 0;
+    for (BoneArgumentId element = expression->as.collection.first_element;
+        element != BONE_AST_NONE && element < syntax->argument_count
+            && traversed++ < syntax->argument_count;
+        element = syntax->arguments[element].next) {
+        BoneExprId value = syntax->arguments[element].value;
+        BoneType actual = bone_type_expression_expected(checker, value, int64);
+        if (actual.kind == BONE_TYPE_ERROR || actual.kind == BONE_TYPE_UNKNOWN) {
+            valid = false;
+            continue;
+        }
+        if (actual.kind == BONE_TYPE_NEVER) continue;
+        const BoneExpr *node = &syntax->expressions[value];
+        int64_t constant = 0;
+        bool literal = node->kind == BONE_EXPR_INTEGER
+            ? bone_integer_literal_value(checker->source, node->span, &constant)
+            : node->kind == BONE_EXPR_UNARY
+                && node->as.unary.operator_kind == BONE_TOKEN_MINUS
+                && node->as.unary.operand < syntax->expression_count
+                && syntax->expressions[node->as.unary.operand].kind == BONE_EXPR_INTEGER
+                && bone_negated_integer_literal_value(checker->source, node->span,
+                    syntax->expressions[node->as.unary.operand].span, &constant);
+        if (!bone_type_equal(actual, int64)) {
+            bone_type_error_named(checker, "BONE-TYPE-041", node->span,
+                "a byte is an Int64 from 0 to 255, but this element has type ", actual, "");
+            valid = false;
+        } else if (literal && (constant < 0 || constant > 255)) {
+            char message[64];
+            (void)snprintf(message, sizeof(message), "%lld is not a byte (0 to 255)",
+                (long long)constant);
+            bone_type_error(checker, "BONE-TYPE-041", node->span, message);
+            valid = false;
+        }
+    }
+    return valid ? (BoneType){.kind = BONE_TYPE_NOMINAL, .definition = checker->bytes_definition}
+        : (BoneType){.kind = BONE_TYPE_ERROR};
+}
+
 static BoneType bone_type_collection(BoneTypeChecker *checker, const BoneExpr *expression) {
     bool is_map = expression->as.collection.is_map;
+    if (!is_map && bone_type_is_bytes(checker, checker->contextual_expected)) {
+        return bone_type_bytes_literal(checker, expression);
+    }
     BoneType parts[2] = {{.kind = BONE_TYPE_UNKNOWN}, {.kind = BONE_TYPE_UNKNOWN}};
     size_t part_count = is_map ? 2 : 1;
     if ((is_map ? checker->map_definition : checker->list_definition) == BONE_AST_NONE) {
@@ -7608,6 +7671,10 @@ static BoneType bone_type_index(BoneTypeChecker *checker, const BoneExpr *expres
     BoneType key = {.kind = BONE_TYPE_INT64};
     BoneType value = {.kind = BONE_TYPE_ERROR};
     bool list = bone_type_list_element(checker, base, &value);
+    if (!list && bone_type_is_bytes(checker, base)) {
+        list = true;
+        value = (BoneType){.kind = BONE_TYPE_INT64};
+    }
     bool indexable = list || bone_type_map_entry(checker, base, &key, &value);
     BoneType index = indexable
         ? bone_type_expression_expected(checker, expression->as.binary.right, key)
@@ -7617,7 +7684,7 @@ static BoneType bone_type_index(BoneTypeChecker *checker, const BoneExpr *expres
     }
     if (!indexable) {
         bone_type_error_named(checker, "BONE-TYPE-036", expression->span,
-            "only a list or a map can be indexed, but this value has type ", base, "");
+            "only a list, a map or bytes can be indexed, but this value has type ", base, "");
         return (BoneType){.kind = BONE_TYPE_ERROR};
     }
     if (index.kind == BONE_TYPE_ERROR || index.kind == BONE_TYPE_UNKNOWN) {
@@ -7627,7 +7694,7 @@ static BoneType bone_type_index(BoneTypeChecker *checker, const BoneExpr *expres
         && !bone_type_assignable(checker, key, index, expression->as.binary.right)) {
         bone_type_error_named(checker, "BONE-TYPE-036",
             checker->syntax->expressions[expression->as.binary.right].span,
-            list ? "a list is indexed by position, which has type "
+            list ? "a list or bytes is indexed by position, which has type "
                 : "this map is indexed by its keys, which have type ",
             key, "");
         return (BoneType){.kind = BONE_TYPE_ERROR};
@@ -7887,12 +7954,19 @@ static BoneType bone_type_expression_contextual(
                one whose type does not depend on context is checked first. */
             /* The same holds for `+`, which joins two values of one type. */
             bool paired = equality || operator_kind == BONE_TOKEN_PLUS;
-            bool left_contextual = paired && bone_type_expression_needs_context(
+            /* A collection literal beside an operand that is none takes that
+               operand's type as well, so `bytes + [0x0A]` joins two byte
+               strings. */
+            bool left_literal = checker->syntax->expressions[expression->as.binary.left].kind
+                == BONE_EXPR_COLLECTION;
+            bool right_literal = checker->syntax->expressions[expression->as.binary.right].kind
+                == BONE_EXPR_COLLECTION;
+            bool left_contextual = paired && (bone_type_expression_needs_context(
                 checker, expression->as.binary.left, 0
-            );
-            bool right_contextual = paired && bone_type_expression_needs_context(
+            ) || (left_literal && !right_literal));
+            bool right_contextual = paired && (bone_type_expression_needs_context(
                 checker, expression->as.binary.right, 0
-            );
+            ) || (right_literal && !left_literal));
             BoneType left;
             BoneType right;
             if (left_contextual && !right_contextual) {
@@ -7912,7 +7986,9 @@ static BoneType bone_type_expression_contextual(
             /* `+` also joins two texts, and the ordering operators also
                compare two texts. */
             bool textual = (comparison || operator_kind == BONE_TOKEN_PLUS)
-                && left.kind == BONE_TYPE_TEXT && right.kind == BONE_TYPE_TEXT;
+                && ((left.kind == BONE_TYPE_TEXT && right.kind == BONE_TYPE_TEXT)
+                    || (bone_type_is_bytes(checker, left)
+                        && bone_type_is_bytes(checker, right)));
             /* `+` also joins two lists of one element type. */
             textual = textual || (operator_kind == BONE_TOKEN_PLUS && equal_types
                 && bone_type_joinable(checker, left));
@@ -9331,6 +9407,7 @@ bool bone_type_check(
         .callee_path = BONE_AST_NONE,
         .list_definition = BONE_AST_NONE,
         .map_definition = BONE_AST_NONE,
+        .bytes_definition = BONE_AST_NONE,
     };
     for (size_t index = syntax == NULL || syntax->prelude_item_count > syntax->item_count
             ? SIZE_MAX : syntax->item_count - syntax->prelude_item_count;
@@ -9341,6 +9418,7 @@ bool bone_type_check(
             source->text + name.start + 1, name.end - name.start - 2);
         if (intrinsic == BONE_INTRINSIC_LIST) checker.list_definition = index;
         if (intrinsic == BONE_INTRINSIC_MAP) checker.map_definition = index;
+        if (intrinsic == BONE_INTRINSIC_BYTES) checker.bytes_definition = index;
     }
     if (!bone_type_allocate(&checker)
         || !bone_type_failure_prepare(&checker)) {

@@ -110,6 +110,13 @@ by the owner on 2026-12-14; the specification (Text) states the rules.
   2 to 36.
 - A violated `requires` of a prelude function (`slice` outside the text, a
   base of 37) stops the program at the program's call, not at the clause.
+- `Bytes` is an immutable byte string in the prelude. A list literal where
+  `Bytes` is expected is a bytes literal, `let header: Bytes = [0x00, 0x61]`;
+  `bytes[i]` is the byte as an `Int64` and is not a place; `length`, `get`,
+  `+`, `+=`, `==` and bytewise ordering work as for text. A byte outside 0 to
+  255 is `BONE-TYPE-041` when it is a constant and
+  `BONE-RUNTIME-BYTE-OUT-OF-RANGE` otherwise. Both back ends store bytes as
+  they store text, so `+=` is amortized the same way.
 
 *Settled.* `is_boundary` is an intrinsic, not Bone: it needs the byte at an
 offset, and the commit that adds it comes before `Bytes`. `code_point_at` and
@@ -118,6 +125,14 @@ offset, and the commit that adds it comes before `Bytes`. `code_point_at` and
 *Settled.* In a text that is not valid UTF-8, `trim` keeps a space that
 directly precedes a continuation byte, so that what it returns starts on a
 boundary and `slice` is never given an offset inside a character.
+
+*Settled.* A collection literal beside an operand of `+`, `==` or `!=` that
+is not a literal takes that operand's type, so `bytes + [0x0a]` and
+`bytes == [0x61]` are bytes literals. Before, the literal was typed on its
+own, which already gave the same result for lists.
+
+*Settled.* A bytes literal checks each element right after evaluating it,
+so the first element out of range is the one reported, in both back ends.
 
 ## `List<T>`
 

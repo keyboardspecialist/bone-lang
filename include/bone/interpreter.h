@@ -22,6 +22,8 @@ typedef enum {
     BONE_INTERPRETER_VALUE_BOUND_OPERATION,
     BONE_INTERPRETER_VALUE_LIST,
     BONE_INTERPRETER_VALUE_MAP,
+    /* The prelude's Bytes: its bytes in `as.text`, held as a text's are. */
+    BONE_INTERPRETER_VALUE_BYTES,
 } BoneInterpreterValueKind;
 
 typedef struct BoneInterpreterValue BoneInterpreterValue;
@@ -138,7 +140,7 @@ typedef enum {
     BONE_INTERPRETER_FAILS_VIOLATION = 22,
     /* A failure (`fail`) reached the entry point without being recovered. */
     BONE_INTERPRETER_UNHANDLED_FAILURE = 23,
-    /* `list[index]` with an index outside 0 .. length - 1. */
+    /* `list[index]` or `bytes[index]` with an index outside 0 .. length - 1. */
     BONE_INTERPRETER_INDEX_OUT_OF_RANGE = 24,
     /* `map[key]` read for a key the map has no entry for. */
     BONE_INTERPRETER_KEY_NOT_FOUND = 25,
@@ -147,6 +149,8 @@ typedef enum {
     /* A loop's `decreases` measure was negative, or no smaller than when
        the body last began. */
     BONE_INTERPRETER_LOOP_MEASURE_VIOLATION = 27,
+    /* An element of a bytes literal, or of `+= [...]` on bytes, outside 0 to 255. */
+    BONE_INTERPRETER_BYTE_OUT_OF_RANGE = 28,
 } BoneInterpreterCode;
 
 #define BONE_INTERPRETER_DIAGNOSTIC_FILE_CAPACITY 512

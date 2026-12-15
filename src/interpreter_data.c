@@ -417,8 +417,49 @@ static bool list_append(Interpreter *interpreter, BoneInterpreterValue *list,
     return true;
 }
 
+/*
+ * A bytes literal: the elements in order, each a byte, or the run stops at
+ * the first that is not one with BONE-RUNTIME-BYTE-OUT-OF-RANGE.
+ */
+static Flow bytes_literal(Interpreter *interpreter, const BoneIrExpression *expression) {
+    const BoneIr *ir = interpreter->request->ir;
+    BoneIrSlice operands = expression->as.collection.operands;
+    if (!bone_interpreter_charge_values(interpreter, expression->span, 1)
+        || !bone_interpreter_charge_text(interpreter, expression->span, operands.count)) {
+        return bone_interpreter_flow(FLOW_ERROR);
+    }
+    char *bytes = bone_interpreter_text_block(operands.count + 1);
+    if (bytes == NULL) {
+        (void)allocation_failed(interpreter, expression->span);
+        return bone_interpreter_flow(FLOW_ERROR);
+    }
+    Flow output = bone_interpreter_flow(FLOW_VALUE);
+    text_adopt(&output.value, bytes, 0);
+    output.value.kind = BONE_INTERPRETER_VALUE_BYTES;
+    for (size_t index = 0; index < operands.count; ++index) {
+        BoneIrExpressionId element = ir->operands[operands.offset + index].value;
+        Flow item = bone_interpreter_evaluate(interpreter, element);
+        if (item.kind != FLOW_VALUE) {
+            bone_interpreter_value_free(&output.value);
+            return item;
+        }
+        int64_t byte = item.value.as.integer;
+        if (byte < 0 || byte > 255) {
+            bone_interpreter_fail(interpreter, BONE_INTERPRETER_BYTE_OUT_OF_RANGE,
+                ir->expressions[element].span, "%lld is not a byte (0 to 255)",
+                (long long)byte);
+            bone_interpreter_value_free(&output.value);
+            return bone_interpreter_flow(FLOW_ERROR);
+        }
+        bytes[output.value.as.text.length++] = (char)byte;
+    }
+    bytes[output.value.as.text.length] = '\0';
+    return output;
+}
+
 Flow bone_interpreter_collection(Interpreter *interpreter, const BoneIrExpression *expression) {
     const BoneIr *ir = interpreter->request->ir;
+    if (bone_ir_type_is_bytes(ir, expression->type)) return bytes_literal(interpreter, expression);
     bool map = expression->as.collection.is_map;
     BoneIrSlice operands = expression->as.collection.operands;
     BoneInterpreterCollection *collection = collection_new(operands.count);
@@ -481,10 +522,12 @@ bool bone_interpreter_place_indexed(const BoneIr *ir, const BoneIrPlace *place) 
     return false;
 }
 
-/* The index or key of each `base[index]` step of a place, by projection. */
+/* The index or key of each `base[index]` step of a place, by projection;
+   and the byte a read of `bytes[index]` gives, which no value holds. */
 typedef struct {
     BoneInterpreterValue *values;
     size_t count;
+    BoneInterpreterValue byte;
 } PlaceKeys;
 
 static void keys_free(PlaceKeys *keys) {
@@ -537,7 +580,7 @@ typedef enum {
  * map has no entry for, is a defect; NULL is returned once it is recorded.
  */
 static BoneInterpreterValue *place_slot(Interpreter *interpreter, BoneInterpreterValue *root,
-    const BoneIrPlace *place, const PlaceKeys *keys, PlaceUse use) {
+    const BoneIrPlace *place, PlaceKeys *keys, PlaceUse use) {
     const BoneIr *ir = interpreter->request->ir;
     BoneInterpreterValue *slot = root;
     for (size_t index = 0; slot != NULL && index < place->projections.count; ++index) {
@@ -553,6 +596,21 @@ static BoneInterpreterValue *place_slot(Interpreter *interpreter, BoneInterprete
             continue;
         }
         const BoneInterpreterValue *key = &keys->values[index];
+        if (slot->kind == BONE_INTERPRETER_VALUE_BYTES && use == PLACE_READ
+            && key->kind == BONE_INTERPRETER_VALUE_INT64) {
+            /* Bytes are read only: `bytes[index]` is never written. */
+            const BoneInterpreterText *bytes = &slot->as.text;
+            if (key->as.integer < 0 || (uint64_t)key->as.integer >= bytes->length) {
+                bone_interpreter_fail(interpreter, BONE_INTERPRETER_INDEX_OUT_OF_RANGE,
+                    projection->span, "index %lld is out of range for bytes of length %zu",
+                    (long long)key->as.integer, bytes->length);
+                return NULL;
+            }
+            bone_interpreter_value_int64(&keys->byte,
+                (unsigned char)bytes->bytes[key->as.integer]);
+            slot = &keys->byte;
+            continue;
+        }
         if ((slot->kind != BONE_INTERPRETER_VALUE_LIST
                 && slot->kind != BONE_INTERPRETER_VALUE_MAP)
             || (use != PLACE_READ && !collection_own(interpreter, slot, projection->span))) {
@@ -645,7 +703,7 @@ static void slot_store(BoneInterpreterValue *slot, BoneInterpreterValue *value) 
  * is the text it held before, and is extended where it is.
  */
 static bool assign_text_append(Interpreter *interpreter, const BoneIrStatement *statement,
-    const BoneIrPlace *place, const PlaceKeys *keys, Flow *interrupted) {
+    const BoneIrPlace *place, PlaceKeys *keys, Flow *interrupted) {
     BoneSpan span = statement->span;
     Flow right = bone_interpreter_evaluate(interpreter, statement->expression);
     if (right.kind != FLOW_VALUE) {
@@ -668,11 +726,12 @@ static bool assign_text_append(Interpreter *interpreter, const BoneIrStatement *
  * right-hand side cannot change the place.
  */
 static bool assign_compound(Interpreter *interpreter, const BoneIrStatement *statement,
-    const BoneIrPlace *place, const PlaceKeys *keys, Flow *interrupted) {
+    const BoneIrPlace *place, PlaceKeys *keys, Flow *interrupted) {
     BoneSpan span = statement->span;
     BoneInterpreterValue *root = bone_interpreter_local(interpreter, place->local);
     BoneInterpreterValue *slot = place_slot(interpreter, root, place, keys, PLACE_READ);
-    if (slot != NULL && slot->kind == BONE_INTERPRETER_VALUE_TEXT
+    if (slot != NULL && (slot->kind == BONE_INTERPRETER_VALUE_TEXT
+            || slot->kind == BONE_INTERPRETER_VALUE_BYTES)
         && !bone_ir_expression_assigns(interpreter->request->ir, statement->expression,
             place->local)) {
         return assign_text_append(interpreter, statement, place, keys, interrupted);
@@ -695,9 +754,11 @@ static bool assign_compound(Interpreter *interpreter, const BoneIrStatement *sta
         computed = bone_interpreter_compound_integer(interpreter, statement->operator_kind,
                 before.as.integer, right.value.as.integer, span, &integer)
             && bone_interpreter_value_int64(&result, integer);
-    } else if (before.kind == BONE_INTERPRETER_VALUE_TEXT) {
+    } else if (before.kind == BONE_INTERPRETER_VALUE_TEXT
+        || before.kind == BONE_INTERPRETER_VALUE_BYTES) {
         computed = bone_interpreter_text_binary(interpreter, BONE_TOKEN_PLUS,
             &before.as.text, &right.value.as.text, span, &result);
+        if (computed) result.kind = before.kind;
     } else {
         computed = append = true;
     }
@@ -972,6 +1033,10 @@ bool bone_interpreter_intrinsic(Interpreter *interpreter, BoneIntrinsic intrinsi
         case BONE_INTRINSIC_TEXT_FIND_FROM:
             return text_find_from(interpreter, &arguments[0].as.text,
                 &arguments[1].as.text, arguments[2].as.integer, span, result);
+        case BONE_INTRINSIC_BYTES_LENGTH:
+            return bone_interpreter_charge_values(interpreter, span, 1)
+                && bone_interpreter_value_int64(result,
+                    (int64_t)arguments[0].as.text.length);
         case BONE_INTRINSIC_LIST_LENGTH:
         case BONE_INTRINSIC_MAP_LENGTH:
             return bone_interpreter_charge_values(interpreter, span, 1)

@@ -1055,8 +1055,12 @@ static bool translate(Translation *translation, const BoneInterpreterValue *sour
             *target = *source;
             return true;
         case BONE_INTERPRETER_VALUE_TEXT:
+        case BONE_INTERPRETER_VALUE_BYTES:
             if (bone_interpreter_value_text(target, source->as.text.bytes,
-                source->as.text.length)) return true;
+                source->as.text.length)) {
+                target->kind = source->kind;
+                return true;
+            }
             translation->exhausted = true;
             return false;
         case BONE_INTERPRETER_VALUE_TUPLE:
@@ -1409,6 +1413,7 @@ static bool plain_value(const BoneInterpreterValue *value, size_t depth) {
         case BONE_INTERPRETER_VALUE_INT64:
         case BONE_INTERPRETER_VALUE_BOOL:
         case BONE_INTERPRETER_VALUE_TEXT:
+        case BONE_INTERPRETER_VALUE_BYTES:
         case BONE_INTERPRETER_VALUE_UNIT:
             return true;
         case BONE_INTERPRETER_VALUE_TUPLE:

@@ -2615,6 +2615,10 @@ static bool bone_ir_type_collection(const BoneIr *ir, BoneIrTypeId type,
         && arity <= ir->type_id_count - entry->argument_offset;
 }
 
+bool bone_ir_type_is_bytes(const BoneIr *ir, BoneIrTypeId type) {
+    return bone_ir_type_collection(ir, type, BONE_INTRINSIC_BYTES, 0);
+}
+
 bool bone_ir_type_list_element(const BoneIr *ir, BoneIrTypeId type, BoneIrTypeId *element) {
     if (!bone_ir_type_collection(ir, type, BONE_INTRINSIC_LIST, 1)) return false;
     if (element != NULL) *element = ir->type_ids[ir->types[type].argument_offset];
