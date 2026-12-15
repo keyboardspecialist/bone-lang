@@ -960,8 +960,9 @@ static void lower_pattern(BoneWasmFunction *function, BoneIrPatternId id,
 /*
  * A `for` loop or a quantifier. What is gone through is evaluated once, into
  * locals, before the first iteration, which fixes the number of iterations: a
- * list's length, or `end - start` for a range that is not empty. The list or
- * map is borrowed, or held when the body can assign to where it came from.
+ * list's or bytes' length, or `end - start` for a range that is not empty. The
+ * list, bytes or map is borrowed, or held when the body can assign to where it
+ * came from.
  * `all` and `any` leave at the first element that decides them.
  */
 static BoneWasmExpr lower_iteration(BoneWasmFunction *function,
@@ -972,6 +973,7 @@ static BoneWasmExpr lower_iteration(BoneWasmFunction *function,
     bool loop_statement = kind == BONE_ITERATION_FOR;
     bool range = expression->as.iteration.range_end != BONE_IR_NONE;
     bool map = false;
+    bool bytes = false;
     BoneWasmExprList list = {0};
     BinaryenIndex source = new_local(function);
     BinaryenIndex limit = new_local(function);
@@ -985,6 +987,12 @@ static BoneWasmExpr lower_iteration(BoneWasmFunction *function,
         push(function, &list, set(function, limit,
             lower_expression(function, expression->as.iteration.range_end)));
         push(function, &list, set(function, position, get(function, source)));
+    } else if (bone_wasm_type_is_bytes(function->emitter, concrete(function,
+                   ir->expressions[expression->as.iteration.source].type, expression->span))) {
+        /* `[length: i64][bytes...]`. */
+        bytes = true;
+        push(function, &list, set(function, limit, load(function, get(function, source), 0)));
+        push(function, &list, set(function, position, constant(function, 0)));
     } else if (is_list(function, ir->expressions[expression->as.iteration.source].type,
             expression->span)) {
         push(function, &list, set(function, limit,
@@ -1009,12 +1017,22 @@ static BoneWasmExpr lower_iteration(BoneWasmFunction *function,
     push(function, &step, BinaryenBreak(module, loop.break_label,
         BinaryenBinary(module, range ? BinaryenGeSInt64() : BinaryenGeUInt64(),
             get(function, position), get(function, limit)), NULL));
-    /* An element is one slot; an entry of a map is two, its key first. */
+    /* An element is one slot; an entry of a map is two, its key first. A
+       byte is loaded unsigned, so 0xFF is 255. */
     BoneWasmExpr slots = BinaryenBinary(module, BinaryenAddInt64(), get(function, source),
         BinaryenBinary(module, BinaryenShlInt64(), get(function, position),
             constant(function, map ? 4 : 3)));
-    push(function, &step, set(function, element, range ? get(function, position)
-        : load(function, slots, BONE_WASM_COLLECTION_HEADER)));
+    if (range) {
+        push(function, &step, set(function, element, get(function, position)));
+    } else if (bytes) {
+        push(function, &step, set(function, element, BinaryenLoad(module, 1, false, 8, 0, I64,
+            BinaryenUnary(module, BinaryenWrapInt64(), BinaryenBinary(module,
+                BinaryenAddInt64(), get(function, source), get(function, position))),
+            BONE_WASM_MEMORY)));
+    } else {
+        push(function, &step, set(function, element,
+            load(function, slots, BONE_WASM_COLLECTION_HEADER)));
+    }
     BoneWasmExprList bindings = {0};
     const BoneIrPattern *pattern = &ir->patterns[expression->as.iteration.pattern];
     if (map) {

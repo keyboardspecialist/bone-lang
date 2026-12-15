@@ -459,8 +459,9 @@ A `for` loop visits the elements of a finite source, one per iteration:
 - `for pattern in xs { … }` visits the elements of a list in order.
 - `for (key, value) in m { … }` visits the entries of a map in insertion order (@maps).
 - `for i in a .. b { … }` visits the `Int64` values from `a` up to but not including `b`; it visits nothing when `a >= b`.
+- `for byte in bytes { … }` visits the bytes of a `Bytes` value (@bytes) in order, each an `Int64` from 0 to 255. Decided by the owner on 2026-12-15.
 
-The header gives a pattern for each element: `_`, a name, a tuple pattern in parentheses whose parts are any patterns (@patterns), or a variant with its payload. The pattern MUST be irrefutable for the element's type (`BONE-MATCH-004`): a `for` loop does not skip elements, so filter with `if` or `match` in the body. The source's type decides what the pattern is matched against, never the shape of the header. For a list it is the element, for a range the `Int64`, and for a map the entry, which is matched as the pair `(key, value)`. A map is therefore named by a tuple pattern of two parts (`BONE-TYPE-037` otherwise), and a list of pairs by a pattern for one pair. `for (k, v) in m` names a map's keys and values. `for (name, count) in pairs` destructures each `(Text, Int64)` of a list. The parts may themselves be patterns: `for (key, (low, high)) in bounds` over a `Map<Text, (Int64, Int64)>`, and `for (index, Cell { row, column }) in cells` over a `List<(Int64, Cell)>`. A record pattern at the top of the header is not accepted (`BONE-PARSE-030`): write a name and destructure it with `let` in the body. Quantifiers (@quantifiers) take the same headers under the same rules. Any other source after `in` --- an integer, a text, a tuple, an `Option`, a function, a capability --- is `BONE-TYPE-037`; a malformed header is `BONE-PARSE-030`. Decided by the owner on 2026-12-14.
+The header gives a pattern for each element: `_`, a name, a tuple pattern in parentheses whose parts are any patterns (@patterns), or a variant with its payload. The pattern MUST be irrefutable for the element's type (`BONE-MATCH-004`): a `for` loop does not skip elements, so filter with `if` or `match` in the body. The source's type decides what the pattern is matched against, never the shape of the header. For a list it is the element, for bytes the byte, an `Int64`, for a range the `Int64`, and for a map the entry, which is matched as the pair `(key, value)`. A map is therefore named by a tuple pattern of two parts (`BONE-TYPE-037` otherwise), and a list of pairs by a pattern for one pair. `for (k, v) in m` names a map's keys and values. `for (name, count) in pairs` destructures each `(Text, Int64)` of a list. The parts may themselves be patterns: `for (key, (low, high)) in bounds` over a `Map<Text, (Int64, Int64)>`, and `for (index, Cell { row, column }) in cells` over a `List<(Int64, Cell)>`. A record pattern at the top of the header is not accepted (`BONE-PARSE-030`): write a name and destructure it with `let` in the body. Quantifiers (@quantifiers) take the same headers under the same rules. Any other source after `in` --- an integer, a text, a tuple, an `Option`, a function, a capability --- is `BONE-TYPE-037`; a malformed header is `BONE-PARSE-030`. Decided by the owner on 2026-12-14.
 
 - The source, and both bounds of a range, are evaluated exactly once, before the first iteration. Changing the variable the source came from inside the body does not change what the loop visits.
 - The loop variables are fresh immutable bindings in each iteration; assigning to one is `BONE-TYPE-025`. They are not visible after the loop.
@@ -510,10 +511,10 @@ test "for loops" {
 
 A `for` loop needs no `decreases` clause and does not make its function `diverge` (@loops). The exemption rests on its form, and the compiler enforces every rule it depends on:
 
-- What is iterated is a finite value: a list, a map, or a range between two `Int64` values. There is no other source; in particular a `for` loop cannot iterate a function, a capability, or anything produced step by step.
+- What is iterated is a finite value: a list, bytes, a map, or a range between two `Int64` values. There is no other source; in particular a `for` loop cannot iterate a function, a capability, or anything produced step by step.
 - The source is evaluated exactly once, before the first iteration. Nothing the body does --- assigning to the variable it came from, appending to it, calling a function --- can add to what remains to be visited.
 - The names the header binds are immutable bindings. The body cannot assign to them, so it cannot move a range backward or revisit an element.
-- The number of iterations is therefore fixed on entry: the length of the list or map, or `b - a` for a range when `a < b`, otherwise zero.
+- The number of iterations is therefore fixed on entry: the length of the list, bytes or map, or `b - a` for a range when `a < b`, otherwise zero.
 
 What the body does is tracked as everywhere else: a `while` loop inside a `for` loop still needs `decreases` or `diverge` (`BONE-CONTRACT-006`), and a call to a function that may not terminate still requires `diverge`. So a function whose only loops are `for` loops, and which calls nothing that diverges, terminates, and its effect row may say so. A recursive function needs a measure or `diverge` in the same way (@recursion). A later feature that broke one of the rules above, such as an iterator protocol, would not get the exemption.
 
@@ -526,7 +527,7 @@ What the body does is tracked as everywhere else: a `while` loop inside a `for` 
   ([Trailing-comma rule], [Implemented]),
   ([Expressions, statements and operators above], [Implemented]),
   ([Contextual `in`, `all`, `any`, `count`, `sum`], [Implemented]),
-  ([`for` over lists, maps and ranges; `..`; `break` and `continue` in `for`], [Implemented]),
+  ([`for` over lists, bytes, maps and ranges; `..`; `break` and `continue` in `for`], [Implemented]),
   ([Patterns in `for` and quantifier headers], [Implemented]),
   ([Named arguments in declaration order only], [Implemented]),
   ([Bare `return` in a function that returns `()`], [Implemented]),
@@ -615,7 +616,7 @@ test "text operations" {
 
 *Preconditions of the prelude.* A violated `requires` of a prelude function, or of an operation of a prelude capability or of an implementation of one, stops the program with `BONE-RUNTIME-REQUIRE-VIOLATION` located at the call that entered the prelude, not at the clause, since the clause is not in the program's source; this is the rule for every runtime error in the prelude (@runtime-errors). No prelude function written in Bone violates another prelude function's precondition, so a violation is always the program's. Decided by the owner on 2026-12-14.
 
-There is no `Char` type: a character is a `Text`, and a code point an `Int64`, written as a character literal, `'é'` (@lexical). There is no `for` over a text; iterate `code_points(text)`, or the offsets from `0` with `next_boundary`. Graphemes and interpolation are listed under Later (Chapter 12).
+There is no `Char` type: a character is a `Text`, and a code point an `Int64`, written as a character literal, `'é'` (@lexical). There is no `for` over a text; iterate `to_bytes(text)` for its bytes, `code_points(text)` for its scalar values, or the offsets from `0` with `next_boundary`. Graphemes and interpolation are listed under Later (Chapter 12).
 
 == Bytes <bytes>
 
@@ -629,7 +630,7 @@ There is no `Char` type: a character is a `Text`, and a code point an `Int64`, w
 - `==` and `!=` compare the bytes; `<`, `<=`, `>` and `>=` order them bytewise, the shorter first when one is a prefix of the other.
 - `to_bytes(text) -> Bytes` is the UTF-8 encoding of the text, in constant time. `to_text(bytes) -> Option<Text>` is `Option.some` of the text when the bytes are well-formed UTF-8 (shortest encodings of scalar values, no surrogates, nothing above U+10FFFF), and `Option.none` otherwise; it takes time in proportion to the bytes. So `to_text(to_bytes(t))` is `Option.some(t)` for every valid `t`, and `Option.none` for a text from the host that is not valid UTF-8.
 
-`Bytes` cannot be the source of a `for` (`BONE-TYPE-037`); loop over `0 .. length(bytes)`. There are no bytes patterns. A bytes value is written, in diagnostics and as a program argument (@entry), as a literal of two-digit hexadecimal bytes, `[0x00, 0x61]`.
+`for byte in bytes { … }` and the quantifiers visit the bytes in order, each an `Int64` (@for). There is no indexed form: a loop that needs positions goes over `0 .. length(bytes)`. Decided by the owner on 2026-12-15. There are no bytes patterns. A bytes value is written, in diagnostics and as a program argument (@entry), as a literal of two-digit hexadecimal bytes, `[0x00, 0x61]`.
 
 #listing([Bytes and byte offsets: counting the identifiers in a source text.], ```bone
 module words
@@ -1968,7 +1969,7 @@ Quantifiers let a contract, and ordinary code, speak about every element of a li
   ),
 )
 
-- The source `s` is a list, a map (named `(k, v)`, as in `all(k, v) in m { … }`) or a range `a .. b`, and the header is a pattern under the same rules as in `for` (@for, `BONE-TYPE-037`, `BONE-MATCH-004`). It is evaluated once, and the elements are visited in order. The body of `all`, `any` and `count` has type `Bool`, and that of `sum` type `Int64` (`BONE-TYPE-037`).
+- The source `s` is a list, bytes, a map (named `(k, v)`, as in `all(k, v) in m { … }`) or a range `a .. b`, and the header is a pattern under the same rules as in `for` (@for, `BONE-TYPE-037`, `BONE-MATCH-004`). It is evaluated once, and the elements are visited in order. The body of `all`, `any` and `count` has type `Bool`, and that of `sum` type `Int64` (`BONE-TYPE-037`).
 - *Short-circuit.* `all` stops at the first element for which the condition is false and `any` at the first for which it is true; the remaining elements are not visited, which is observable through defects: an element that would divide by zero after the deciding one is never reached. `count` and `sum` visit every element.
 - *Purity.* The body is one pure expression, a predicate (@purity): no effects, no assignment (`BONE-EFFECT-010`), no `var` (`BONE-EFFECT-010`), no `return`, no `fail`, `panic`, loops or `break` (`BONE-PARSE-022`), no call that takes an `inout` argument (`BONE-EFFECT-010`), and no call that can fail (`BONE-FAIL-008`). It may read the enclosing function's variables and parameters.
 - Quantifiers are expressions and may appear anywhere an expression may: in ordinary code, in `requires` and `ensures`, in the guards of a `fails` block, and in refinement predicates. Quantifiers nest.
@@ -3807,6 +3808,7 @@ This document is version 0.1 of the specification of Bone. Earlier documents wer
 - `panic` and failure messages are printed whole (@runtime-errors).
 - A value may be dropped where nothing uses it, including at the end of a loop body, an `if` without `else` and a `()` function; a dropped value that is not `()` and that no call that passes `inout` or has effects produced is rejected (`BONE-TYPE-043`, @expressions).
 - An argument may read a place that its call takes `inout`, wherever it is written, including in a lambda's capture; no argument may change it, before the `inout` argument or after it (@parameter-modes).
+- `Bytes` is a source of `for` and the quantifiers, each byte an `Int64` from 0 to 255; `for` over a `Text` stays `BONE-TYPE-037`, whose message now names `to_bytes` and `code_points` (@for, @bytes).
 - `bone test` runs the root package's tests only (@packages).
 - Native back ends are left open, without LLVM, instead of ruled out (@later).
 - Callbacks that use capabilities, which v0.3 planned, are deferred past v0.1 (@callbacks, @not-part).
@@ -3900,7 +3902,7 @@ Texts, bytes, lists, maps, `for` and quantifiers have these codes:
     ([`BONE-TYPE-034`], [A prelude function that is intrinsic or declared several times used as a value; no declaration of an overloaded prelude name such as `length` or `get` takes a first argument of the given type.]),
     ([`BONE-TYPE-035`], [The element, key or value type of a literal cannot be told, an element does not have it, or `[]` and `[:]` are confused.]),
     ([`BONE-TYPE-036`], [Indexing something other than a list, map or bytes, or with an index of the wrong type.]),
-    ([`BONE-TYPE-037`], [A `for` or quantifier source that is not a list, map or range; a map entry not named by a pair of patterns; range bounds that are not `Int64`; a quantifier body of the wrong type.]),
+    ([`BONE-TYPE-037`], [A `for` or quantifier source that is not a list, bytes, map or range; a map entry not named by a pair of patterns; range bounds that are not `Int64`; a quantifier body of the wrong type.]),
     ([`BONE-TYPE-038`], [A list or map written or matched as a record.]),
     ([`BONE-TYPE-041`], [An element of a bytes literal, or of `p += [...]` on bytes, that is not an `Int64`, a constant outside 0 to 255, or a character literal of 128 or more.]),
     ([`BONE-TYPE-025`], [Also: assigning to a loop variable, through a place not rooted in a `var` or `inout` parameter, or to `.value`.]),

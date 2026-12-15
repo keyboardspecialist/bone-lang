@@ -6,42 +6,42 @@
       "program": "over_an_integer.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "for_rejected/over_an_integer.bone:5:14: error[BONE-TYPE-037]: a 'for' loop goes through a list, a map or a range 'a .. b', but this value has type Int64\n"
+      "stderr": "for_rejected/over_an_integer.bone:5:14: error[BONE-TYPE-037]: a 'for' loop goes through a list, bytes, a map or a range 'a .. b', but this value has type Int64\n"
     },
     {
       "name": "over_text",
       "program": "over_text.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "for_rejected/over_text.bone:5:19: error[BONE-TYPE-037]: a 'for' loop goes through a list, a map or a range 'a .. b', but this value has type Text\n"
+      "stderr": "for_rejected/over_text.bone:5:19: error[BONE-TYPE-037]: a 'for' loop goes through a list, bytes, a map or a range 'a .. b', but this value has type Text; go through to_bytes(text) or code_points(text)\n"
     },
     {
       "name": "over_an_option",
       "program": "over_an_option.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "for_rejected/over_an_option.bone:5:14: error[BONE-TYPE-037]: a 'for' loop goes through a list, a map or a range 'a .. b', but this value has type Option<List<Int64>>\n"
+      "stderr": "for_rejected/over_an_option.bone:5:14: error[BONE-TYPE-037]: a 'for' loop goes through a list, bytes, a map or a range 'a .. b', but this value has type Option<List<Int64>>\n"
     },
     {
       "name": "over_a_tuple",
       "program": "over_a_tuple.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "for_rejected/over_a_tuple.bone:5:14: error[BONE-TYPE-037]: a 'for' loop goes through a list, a map or a range 'a .. b', but this value has type (Int64, Int64)\n"
+      "stderr": "for_rejected/over_a_tuple.bone:5:14: error[BONE-TYPE-037]: a 'for' loop goes through a list, bytes, a map or a range 'a .. b', but this value has type (Int64, Int64)\n"
     },
     {
       "name": "over_a_function",
       "program": "over_a_function.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "for_rejected/over_a_function.bone:7:14: error[BONE-TYPE-037]: a 'for' loop goes through a list, a map or a range 'a .. b', but this value has type function\n"
+      "stderr": "for_rejected/over_a_function.bone:7:14: error[BONE-TYPE-037]: a 'for' loop goes through a list, bytes, a map or a range 'a .. b', but this value has type function\n"
     },
     {
       "name": "over_a_capability",
       "program": "over_a_capability.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "for_rejected/over_a_capability.bone:5:14: error[BONE-TYPE-037]: a 'for' loop goes through a list, a map or a range 'a .. b', but this value has type Console\n"
+      "stderr": "for_rejected/over_a_capability.bone:5:14: error[BONE-TYPE-037]: a 'for' loop goes through a list, bytes, a map or a range 'a .. b', but this value has type Console\n"
     },
     {
       "name": "pair_over_a_list",
@@ -49,6 +49,13 @@
       "status": 1,
       "stdout": "",
       "stderr": "for_rejected/pair_over_a_list.bone:5:9: error[BONE-MATCH-001]: tuple pattern requires an exact structural tuple value\n"
+    },
+    {
+      "name": "pair_over_bytes",
+      "program": "pair_over_bytes.bone",
+      "status": 1,
+      "stdout": "",
+      "stderr": "for_rejected/pair_over_bytes.bone:5:9: error[BONE-MATCH-001]: tuple pattern requires an exact structural tuple value\n"
     },
     {
       "name": "pair_over_a_range",

@@ -165,7 +165,9 @@ of keys).
 - **`for` and quantifiers** evaluate what they go through once, into locals,
   before the first iteration, which fixes the number of iterations: the
   length or count read at that point, or `end - start` for a non-empty range.
-  `all` and `any` leave the loop at the first element that decides them.
+  A byte of a `Bytes` source is loaded unsigned (`i64.load8_u`), so `0xFF`
+  is 255. `all` and `any` leave the loop at the first element that decides
+  them.
 
 ## In-place update
 
@@ -241,7 +243,7 @@ corpus checks the two against each other (`list_value_semantics_*`,
   quadratic; build the list inside one function, or return it. (The
   interpreter also copies once per call.)
 - A `for` loop over a variable that the body writes copies that variable's
-  list once, since the loop holds the list.
+  list or bytes once, since the loop holds it.
 - A value passed to a function that changes it is copied first, unless the
   caller's read was its last use of the variable (see Last uses below):
   `state = step(state)` changes the state in place, while
