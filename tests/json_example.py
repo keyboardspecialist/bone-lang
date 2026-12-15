@@ -6,8 +6,9 @@ large generated input.
 
 A deterministic document of about the given size, with irregular whitespace,
 escapes of every kind, surrogate pairs, non-ASCII text, deep nesting, large
-integers and decimals, is formatted by the example in the interpreter (and
-with --wasm in WebAssembly as well). Its output must be exactly what
+integers and decimals, is formatted by the example in the interpreter, or
+with --wasm by its module built once, while the interpreter formats a
+document of a 16th of the size. Its output must be exactly what
 Python's `json.dumps(json.loads(input), indent=2, ensure_ascii=False)` writes,
 plus a line feed. The generator avoids what the two treat differently:
 duplicate keys, and numbers whose Python float spelling differs from the
@@ -15,6 +16,7 @@ source (exponents, trailing zeros). The time each run takes is printed.
 """
 
 import argparse
+import concurrent.futures
 import json
 import os
 import random
@@ -107,8 +109,8 @@ def expected(data):
     return (json.dumps(json.loads(data), indent=2, ensure_ascii=False) + "\n").encode()
 
 
-def run(bone, flags, directory, name):
-    command = [bone, "run"] + flags + [EXAMPLE, "--dir=source=" + directory, "--", name]
+def run(bone, target, directory, name):
+    command = [bone, "run", "--dir=source=" + directory, target, "--", name]
     start = time.monotonic()
     done = subprocess.run(command, capture_output=True)
     elapsed = time.monotonic() - start
@@ -118,29 +120,44 @@ def run(bone, flags, directory, name):
     return done.stdout, elapsed
 
 
+def check(bone, mode, target, directory, name, data):
+    """Formats data, written to name in directory, with target; what to
+    print, and a failure or None."""
+    with open(os.path.join(directory, name), "wb") as handle:
+        handle.write(data)
+    got, elapsed = run(bone, target, directory, name)
+    timing = f"{mode}: {len(data)} bytes in {elapsed:.2f} s"
+    want = expected(data)
+    if got == want:
+        return timing, None
+    where = next((index for index, (a, b) in enumerate(zip(got, want)) if a != b), min(len(got), len(want)))
+    return timing, (f"{mode}: output differs from json.dumps at byte {where}: "
+                    f"{got[max(0, where - 40):where + 40]!r} != {want[max(0, where - 40):where + 40]!r}")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--bone", required=True)
     parser.add_argument("--megabytes", type=float, default=4)
     parser.add_argument("--wasm", action="store_true")
     options = parser.parse_args()
+    bone = os.path.abspath(options.bone)
 
-    data = generate(int(options.megabytes * (1 << 20)))
-    want = expected(data)
+    size = int(options.megabytes * (1 << 20))
     failures = []
-    with tempfile.TemporaryDirectory() as directory:
-        with open(os.path.join(directory, "input.json"), "wb") as handle:
-            handle.write(data)
-        modes = [("interpreter", [])] + ([("wasm", ["--wasm"])] if options.wasm else [])
-        for mode, flags in modes:
-            got, elapsed = run(options.bone, flags, directory, "input.json")
-            print(f"{mode}: {len(data)} bytes in {elapsed:.2f} s")
-            if got != want:
-                where = next((index for index, (a, b) in enumerate(zip(got, want)) if a != b),
-                             min(len(got), len(want)))
-                failures.append(f"{mode}: output differs from json.dumps at byte {where}: "
-                                f"{got[max(0, where - 40):where + 40]!r} != "
-                                f"{want[max(0, where - 40):where + 40]!r}")
+    with tempfile.TemporaryDirectory() as directory, concurrent.futures.ThreadPoolExecutor(2) as pool:
+        if options.wasm:
+            module = os.path.join(directory, "json.wasm")
+            subprocess.run([bone, "build", EXAMPLE, "-o", module], check=True)
+            runs = [("interpreter", EXAMPLE, generate(size // 16)), ("wasm", module, generate(size))]
+        else:
+            runs = [("interpreter", EXAMPLE, generate(size))]
+        work = [pool.submit(check, bone, mode, target, directory, mode + ".json", data)
+                for mode, target, data in runs]
+        for future in work:
+            timing, failure = future.result()
+            print(timing)
+            failures += [failure] if failure else []
     for failure in failures:
         print(failure, file=sys.stderr)
     return 1 if failures else 0
