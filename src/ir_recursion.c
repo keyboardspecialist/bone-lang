@@ -423,6 +423,14 @@ static int edge_order(const void *left, const void *right) {
 
 /* Structural recursion */
 
+/*
+ * What a value is to the chosen input of the function whose body is read
+ * (specification, Recursion): not a part, a part (no larger than the input),
+ * or a strict part (smaller). They are ordered, so the meet of branches is
+ * the least of them. UNSET is a local no binding has reached yet in a pass.
+ */
+enum { NOT_PART = 0, PART = 1, STRICT = 2, UNSET = 3 };
+
 /* A callable's inputs: its parameters, then its receiver when it has one. */
 static size_t input_count(const BoneIrCallable *callable) {
     return callable->parameters.count + (callable->receiver != BONE_IR_NONE ? 1u : 0u);
@@ -433,56 +441,13 @@ static BoneIrLocalId input_local(const BoneIr *ir, const BoneIrCallable *callabl
         ? ir->roots[callable->parameters.offset + input] : callable->receiver;
 }
 
-/* Marks, per local: 2 for the input itself, 1 for a strict part of it. */
-typedef struct {
-    const BoneIr *ir;
-    unsigned char *marks;
-} Parts;
-
-static void mark_pattern(Parts *parts, BoneIrPatternId id, bool strict, size_t depth) {
-    const BoneIr *ir = parts->ir;
-    if (id >= ir->pattern_count || depth > 1000) return;
-    const BoneIrPattern *pattern = &ir->patterns[id];
-    if (pattern->kind == BONE_IR_PATTERN_BINDING && pattern->binding < ir->local_count
-        && strict && parts->marks[pattern->binding] == 0) {
-        parts->marks[pattern->binding] = 1;
-    }
-    /* An alternative stands where the alternatives do; anything else's
-       children are strict parts. */
-    for (size_t index = 0; index < pattern->children.count; ++index) {
-        mark_pattern(parts, ir->pattern_children[pattern->children.offset + index].pattern,
-            strict || pattern->kind != BONE_IR_PATTERN_OR, depth + 1);
-    }
-}
-
-/* The mark of what the place is rooted in, 1 when it is a strict part. */
-static unsigned char place_mark(const Parts *parts, BoneIrExpressionId id) {
-    const BoneIr *ir = parts->ir;
-    if (id >= ir->expression_count || ir->expressions[id].kind != BONE_IR_EXPR_PLACE) return 0;
-    const BoneIrPlace *place = &ir->places[ir->expressions[id].as.place];
-    if (place->root_kind != BONE_IR_PLACE_ROOT_LOCAL || place->local >= ir->local_count) return 0;
-    unsigned char mark = parts->marks[place->local];
-    return mark == 2 && place->projections.count != 0 ? 1 : mark;
-}
-
-static void find_parts(void *context, BoneIrExpressionId id) {
-    Parts *parts = context;
-    const BoneIr *ir = parts->ir;
-    const BoneIrExpression *expression = &ir->expressions[id];
-    if (expression->kind == BONE_IR_EXPR_MATCH) {
-        unsigned char mark = place_mark(parts, expression->as.match_expr.scrutinee);
-        if (mark == 0) return;
-        BoneIrSlice arms = expression->as.match_expr.arms;
-        for (size_t index = 0; index < arms.count; ++index) {
-            mark_pattern(parts, ir->arms[ir->arm_ids[arms.offset + index]].pattern,
-                mark == 1, 0);
-        }
-    } else if (expression->kind == BONE_IR_EXPR_ITERATION
-        && expression->as.iteration.range_end == BONE_IR_NONE
-        && place_mark(parts, expression->as.iteration.source) != 0) {
-        /* The elements of a list, the entries of a map. */
-        mark_pattern(parts, expression->as.iteration.pattern, true, 0);
-    }
+/* Whether the input may be chosen: it is not `inout` and not assigned to. */
+static bool choosable(const BoneIr *ir, const BoneIrCallable *callable, size_t input) {
+    BoneIrLocalId local = input_local(ir, callable, input);
+    return local < ir->local_count && ir->locals[local].access != BONE_ACCESS_EXCLUSIVE
+        && !(input >= callable->parameters.count
+            && callable->receiver_access == BONE_ACCESS_EXCLUSIVE)
+        && !bone_ir_expression_assigns(ir, callable->body, local);
 }
 
 /* The argument a call passes for the callee's input, or BONE_IR_NONE. */
@@ -508,6 +473,219 @@ static BoneIrExpressionId argument(const BoneIr *ir, BoneIrExpressionId call,
 
 typedef struct {
     const BoneIr *ir;
+    /* Per local: its mark. `next` collects the marks of a pass, UNSET where
+       no binding has reached; `touched` lists the locals a pass reached. */
+    unsigned char *marks;
+    unsigned char *next;
+    size_t *touched;
+    size_t touched_count;
+    size_t touched_capacity;
+    bool failed;
+} Parts;
+
+/* Whether evaluating the expression never completes: it returns, fails,
+   panics, breaks or continues on every path, or its type is Never. */
+static bool leaves(const BoneIr *ir, BoneIrExpressionId id, size_t depth) {
+    if (id >= ir->expression_count || depth > 1000) return false;
+    const BoneIrExpression *expression = &ir->expressions[id];
+    if (expression->type < ir->type_count
+        && ir->types[expression->type].kind == BONE_IR_TYPE_NEVER) return true;
+    switch (expression->kind) {
+        case BONE_IR_EXPR_BLOCK:
+            for (size_t index = 0; index < expression->as.block.statements.count; ++index) {
+                const BoneIrStatement *statement = &ir->statements[ir->statement_ids[
+                    expression->as.block.statements.offset + index]];
+                switch (statement->kind) {
+                    case BONE_IR_STATEMENT_RETURN:
+                    case BONE_IR_STATEMENT_BREAK:
+                    case BONE_IR_STATEMENT_CONTINUE:
+                    case BONE_IR_STATEMENT_PANIC:
+                    case BONE_IR_STATEMENT_UNREACHABLE:
+                    case BONE_IR_STATEMENT_FAIL:
+                        return true;
+                    case BONE_IR_STATEMENT_EXPRESSION:
+                        if (leaves(ir, statement->expression, depth + 1)) return true;
+                        break;
+                    default: break;
+                }
+            }
+            return false;
+        case BONE_IR_EXPR_IF:
+            return expression->as.if_expr.else_branch != BONE_IR_NONE
+                && leaves(ir, expression->as.if_expr.then_branch, depth + 1)
+                && leaves(ir, expression->as.if_expr.else_branch, depth + 1);
+        case BONE_IR_EXPR_MATCH: {
+            BoneIrSlice arms = expression->as.match_expr.arms;
+            for (size_t index = 0; index < arms.count; ++index) {
+                if (!leaves(ir, ir->arms[ir->arm_ids[arms.offset + index]].body, depth + 1)) {
+                    return false;
+                }
+            }
+            return arms.count != 0;
+        }
+        default: return false;
+    }
+}
+
+static unsigned char part_of(const Parts *parts, BoneIrExpressionId id, size_t depth);
+
+/* A branch that does not complete yields nothing, so it does not lower the
+   meet of the branches. */
+static unsigned char branch(const Parts *parts, BoneIrExpressionId id, size_t depth) {
+    return leaves(parts->ir, id, depth) ? STRICT : part_of(parts, id, depth);
+}
+
+static unsigned char least(unsigned char a, unsigned char b) {
+    return a < b ? a : b;
+}
+
+/* What the value of the expression is to the root. */
+static unsigned char part_of(const Parts *parts, BoneIrExpressionId id, size_t depth) {
+    const BoneIr *ir = parts->ir;
+    if (id >= ir->expression_count || depth > 1000) return NOT_PART;
+    const BoneIrExpression *expression = &ir->expressions[id];
+    switch (expression->kind) {
+        case BONE_IR_EXPR_PLACE: {
+            /* A field, element or underlying value of a part is a strict
+               part. */
+            const BoneIrPlace *place = &ir->places[expression->as.place];
+            unsigned char root = NOT_PART;
+            if (place->root_kind == BONE_IR_PLACE_ROOT_LOCAL && place->local < ir->local_count) {
+                root = parts->marks[place->local];
+            } else if (place->root_kind == BONE_IR_PLACE_ROOT_TEMPORARY) {
+                root = part_of(parts, place->temporary, depth + 1);
+            }
+            return root != NOT_PART && place->projections.count != 0 ? STRICT : root;
+        }
+        case BONE_IR_EXPR_IF:
+            if (expression->as.if_expr.else_branch == BONE_IR_NONE) return NOT_PART;
+            return least(branch(parts, expression->as.if_expr.then_branch, depth + 1),
+                branch(parts, expression->as.if_expr.else_branch, depth + 1));
+        case BONE_IR_EXPR_MATCH: {
+            BoneIrSlice arms = expression->as.match_expr.arms;
+            unsigned char kind = arms.count != 0 ? STRICT : NOT_PART;
+            for (size_t index = 0; kind != NOT_PART && index < arms.count; ++index) {
+                kind = least(kind, branch(parts,
+                    ir->arms[ir->arm_ids[arms.offset + index]].body, depth + 1));
+            }
+            return kind;
+        }
+        case BONE_IR_EXPR_BLOCK: {
+            if (leaves(ir, id, depth)) return STRICT;
+            BoneIrSlice statements = expression->as.block.statements;
+            if (statements.count == 0) return NOT_PART;
+            const BoneIrStatement *last = &ir->statements[ir->statement_ids[
+                statements.offset + statements.count - 1]];
+            return last->kind == BONE_IR_STATEMENT_EXPRESSION
+                ? part_of(parts, last->expression, depth + 1) : NOT_PART;
+        }
+        default: return NOT_PART;
+    }
+}
+
+/* Records, for this pass, that a binding gives the local this kind; a local
+   bound in several places (alternatives) gets the least. */
+static void bind(Parts *parts, BoneIrLocalId local, unsigned char kind) {
+    const BoneIr *ir = parts->ir;
+    if (local >= ir->local_count || ir->locals[local].mutable) return;
+    if (parts->next[local] != UNSET) {
+        parts->next[local] = least(parts->next[local], kind);
+        return;
+    }
+    if (parts->touched_count == parts->touched_capacity) {
+        size_t capacity = parts->touched_capacity == 0 ? 64 : parts->touched_capacity * 2;
+        size_t *touched = realloc(parts->touched, capacity * sizeof(*touched));
+        if (touched == NULL) {
+            parts->failed = true;
+            return;
+        }
+        parts->touched = touched;
+        parts->touched_capacity = capacity;
+    }
+    parts->touched[parts->touched_count++] = local;
+    parts->next[local] = kind;
+}
+
+/* A name at the top of a pattern matched against a value is the same kind
+   of part as the value; a name inside a variant, record or tuple pattern is
+   a strict part. An alternative stands where the alternatives do. */
+static void mark_pattern(Parts *parts, BoneIrPatternId id, unsigned char kind, size_t depth) {
+    const BoneIr *ir = parts->ir;
+    if (id >= ir->pattern_count || depth > 1000) return;
+    const BoneIrPattern *pattern = &ir->patterns[id];
+    if (pattern->kind == BONE_IR_PATTERN_BINDING) bind(parts, pattern->binding, kind);
+    for (size_t index = 0; index < pattern->children.count; ++index) {
+        mark_pattern(parts, ir->pattern_children[pattern->children.offset + index].pattern,
+            pattern->kind == BONE_IR_PATTERN_OR ? kind : STRICT, depth + 1);
+    }
+}
+
+static void find_parts(void *context, BoneIrExpressionId id) {
+    Parts *parts = context;
+    const BoneIr *ir = parts->ir;
+    const BoneIrExpression *expression = &ir->expressions[id];
+    if (expression->kind == BONE_IR_EXPR_MATCH) {
+        unsigned char kind = part_of(parts, expression->as.match_expr.scrutinee, 0);
+        if (kind == NOT_PART) return;
+        BoneIrSlice arms = expression->as.match_expr.arms;
+        for (size_t index = 0; index < arms.count; ++index) {
+            mark_pattern(parts, ir->arms[ir->arm_ids[arms.offset + index]].pattern, kind, 0);
+        }
+    } else if (expression->kind == BONE_IR_EXPR_ITERATION
+        && expression->as.iteration.range_end == BONE_IR_NONE
+        && part_of(parts, expression->as.iteration.source, 0) != NOT_PART) {
+        /* The elements of a list, the entries of a map. */
+        mark_pattern(parts, expression->as.iteration.pattern, STRICT, 0);
+    } else if (expression->kind == BONE_IR_EXPR_BLOCK) {
+        /* `let` and `let … else`; a `var` is never a part. */
+        for (size_t index = 0; index < expression->as.block.statements.count; ++index) {
+            const BoneIrStatement *statement = &ir->statements[ir->statement_ids[
+                expression->as.block.statements.offset + index]];
+            if (statement->kind != BONE_IR_STATEMENT_LET) continue;
+            unsigned char kind = part_of(parts, statement->expression, 0);
+            if (kind == NOT_PART) continue;
+            if (statement->pattern != BONE_IR_NONE) {
+                mark_pattern(parts, statement->pattern, kind, 0);
+            } else {
+                bind(parts, statement->local, kind);
+            }
+        }
+    }
+}
+
+/* Marks the root input of the callable and every local that holds a part
+   of it. A binding may read a name bound further on in the walk, so the
+   body is walked again until no mark changes; marks only grow, so this
+   ends. Afterwards `touched` lists every local marked besides the roots. */
+static void find_all_parts(Parts *parts, const BoneIrCallable *callable, size_t input) {
+    const BoneIr *ir = parts->ir;
+    BoneIrLocalId local = input_local(ir, callable, input);
+    parts->marks[local] = PART;
+    /* A wrapper's source is a strict part of the wrapper. */
+    BoneIrLocalId source = callable->capability_source;
+    if (local == callable->receiver && source < ir->local_count
+        && !bone_ir_expression_assigns(ir, callable->body, source)) {
+        parts->marks[source] = STRICT;
+    }
+    for (;;) {
+        parts->touched_count = 0;
+        walk(ir, callable->body, find_parts, parts, 0);
+        bool changed = false;
+        for (size_t index = 0; index < parts->touched_count; ++index) {
+            BoneIrLocalId touched = parts->touched[index];
+            unsigned char kind = parts->next[touched];
+            parts->next[touched] = UNSET;
+            if (parts->marks[touched] != kind) {
+                parts->marks[touched] = kind;
+                changed = true;
+            }
+        }
+        if (!changed || parts->failed) return;
+    }
+}
+
+typedef struct {
+    const BoneIr *ir;
     const size_t *members;
     size_t member_count;
     /* Per member and input: a mark per local, NULL when the input cannot be
@@ -521,16 +699,16 @@ typedef struct {
     size_t budget;
 } Search;
 
-static bool edge_holds(const Search *search, const Edge *edge) {
+/* What the call passes for the callee's chosen input, to the caller's. */
+static unsigned char edge_kind(const Search *search, const Edge *edge) {
     const BoneIr *ir = search->ir;
     size_t from = search->position[edge->from];
     size_t to = search->position[edge->to];
     unsigned char *marks = search->marks[search->input_offset[from] + search->chosen[from]];
-    if (edge->call == BONE_IR_NONE || marks == NULL) return false;
-    BoneIrExpressionId value = argument(ir, edge->call, &ir->callables[edge->to],
-        search->chosen[to]);
+    if (edge->call == BONE_IR_NONE || marks == NULL) return NOT_PART;
     Parts parts = {.ir = ir, .marks = marks};
-    return place_mark(&parts, value) == 1;
+    return part_of(&parts, argument(ir, edge->call, &ir->callables[edge->to],
+        search->chosen[to]), 0);
 }
 
 static bool choose(Search *search, size_t member) {
@@ -547,7 +725,7 @@ static bool choose(Search *search, size_t member) {
             size_t from = search->position[edge->from];
             size_t to = search->position[edge->to];
             if ((from == member && to <= member) || (to == member && from < member)) {
-                holds = edge_holds(search, edge);
+                holds = edge_kind(search, edge) == STRICT;
             }
         }
         if (holds && choose(search, member + 1)) return true;
@@ -564,12 +742,15 @@ static bool structural(const BoneIr *ir, const size_t *members, size_t member_co
     size_t total = 0;
     size_t *input_offset = calloc(member_count + 1, sizeof(*input_offset));
     size_t *chosen = calloc(member_count + 1, sizeof(*chosen));
-    if (input_offset == NULL || chosen == NULL) {
+    unsigned char *next = malloc(ir->local_count + 1);
+    if (input_offset == NULL || chosen == NULL || next == NULL) {
         free(input_offset);
         free(chosen);
+        free(next);
         *failed = true;
         return false;
     }
+    memset(next, UNSET, ir->local_count + 1);
     for (size_t member = 0; member < member_count; ++member) {
         input_offset[member] = total;
         total += input_count(&ir->callables[members[member]]);
@@ -577,34 +758,26 @@ static bool structural(const BoneIr *ir, const size_t *members, size_t member_co
     unsigned char **marks = calloc(total + 1, sizeof(*marks));
     bool any = marks != NULL;
     if (marks == NULL) *failed = true;
+    Parts parts = {.ir = ir, .next = next};
     for (size_t member = 0; marks != NULL && member < member_count && !*failed; ++member) {
         const BoneIrCallable *callable = &ir->callables[members[member]];
         bool member_any = false;
         for (size_t input = 0; input < input_count(callable); ++input) {
-            BoneIrLocalId local = input_local(ir, callable, input);
-            if (local >= ir->local_count || ir->locals[local].access == BONE_ACCESS_EXCLUSIVE
-                || (input >= callable->parameters.count
-                    && callable->receiver_access == BONE_ACCESS_EXCLUSIVE)
-                || bone_ir_expression_assigns(ir, callable->body, local)) continue;
-            unsigned char *mark = calloc(ir->local_count + 1, 1);
-            if (mark == NULL) {
+            if (!choosable(ir, callable, input)) continue;
+            parts.marks = calloc(ir->local_count + 1, 1);
+            if (parts.marks == NULL) {
                 *failed = true;
                 break;
             }
-            mark[local] = 2;
-            /* A wrapper's source is a strict part of the wrapper. */
-            BoneIrLocalId source = callable->capability_source;
-            if (local == callable->receiver && source < ir->local_count
-                && !bone_ir_expression_assigns(ir, callable->body, source)) {
-                mark[source] = 1;
-            }
-            Parts parts = {.ir = ir, .marks = mark};
-            walk(ir, callable->body, find_parts, &parts, 0);
-            marks[input_offset[member] + input] = mark;
+            find_all_parts(&parts, callable, input);
+            marks[input_offset[member] + input] = parts.marks;
             member_any = true;
+            if (parts.failed) *failed = true;
         }
         any = any && member_any;
     }
+    free(parts.touched);
+    free(next);
     bool holds = false;
     if (any && !*failed) {
         Search search = {
