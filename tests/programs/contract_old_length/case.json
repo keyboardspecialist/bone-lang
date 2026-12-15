@@ -1,0 +1,19 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "linear",
+      "args": ["false"],
+      "status": 0,
+      "stdout": "100000 200001 1000 500\n",
+      "stderr": ""
+    },
+    {
+      "name": "violated",
+      "args": ["true"],
+      "status": 1,
+      "stdout": "100000 200001 1000 500\n",
+      "stderr": "bone: runtime error [BONE-RUNTIME-ENSURE-VIOLATION] contract_old_length/main.bone:47:11: ensures contract was not satisfied\n"
+    }
+  ]
+}

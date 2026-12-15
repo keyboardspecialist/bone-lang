@@ -2607,6 +2607,53 @@ static bool bone_ir_list_contracts(BoneIrLowerer *lowerer) {
     return true;
 }
 
+/*
+ * `length(old(e))` and `byte_length(old(e))` snapshot the length of `e` on
+ * entry rather than `e` itself. The value is the same, since a length cannot
+ * fail or stop, but a snapshot of a text, list, map or bytes would share it
+ * with the body, whose first write to an `inout` parameter would then copy
+ * it on every call. The `old` expression becomes the call on `e`, which the
+ * snapshot evaluates, and the call becomes the read of the snapshot.
+ */
+static bool bone_ir_snapshot_lengths(BoneIrLowerer *lowerer) {
+    BoneIr *ir = lowerer->ir;
+    for (BoneIrExpressionId id = 0; id < ir->expression_count; ++id) {
+        BoneIrExpression *call = &ir->expressions[id];
+        if (call->kind != BONE_IR_EXPR_CALL || call->as.call.kind != BONE_IR_CALL_FUNCTION
+            || call->as.call.operands.count != 1
+            || call->as.call.callable >= ir->callable_count) continue;
+        BoneIrDefinitionId owner = ir->callables[call->as.call.callable].owner;
+        if (owner >= ir->definition_count) continue;
+        BoneIntrinsic intrinsic = ir->definitions[owner].intrinsic;
+        if (intrinsic != BONE_INTRINSIC_TEXT_LENGTH
+            && intrinsic != BONE_INTRINSIC_TEXT_BYTE_LENGTH
+            && intrinsic != BONE_INTRINSIC_BYTES_LENGTH
+            && intrinsic != BONE_INTRINSIC_LIST_LENGTH
+            && intrinsic != BONE_INTRINSIC_MAP_LENGTH) continue;
+        BoneIrOperand operand = ir->operands[call->as.call.operands.offset];
+        if (operand.value >= ir->expression_count
+            || ir->expressions[operand.value].kind != BONE_IR_EXPR_SNAPSHOT_READ) continue;
+        BoneIrExpressionId old = operand.value;
+        BoneIrSnapshot *snapshot = &ir->snapshots[ir->expressions[old].as.snapshot];
+        BoneIrSlice operands = {.offset = ir->operand_count, .count = 1};
+        if (!bone_ir_append_operand(lowerer, operand.formal, snapshot->operand)) return false;
+        ir->operands[operands.offset].access = operand.access;
+        BoneIrExpression read = {
+            .kind = BONE_IR_EXPR_SNAPSHOT_READ,
+            .span = call->span,
+            .type = call->type,
+            .as.snapshot = ir->expressions[old].as.snapshot,
+        };
+        ir->expressions[old] = *call;
+        ir->expressions[old].as.call.operands = operands;
+        *call = read;
+        snapshot->read = id;
+        snapshot->operand = old;
+        snapshot->type = call->type;
+    }
+    return true;
+}
+
 static bool bone_ir_lower_contracts(BoneIrLowerer *lowerer) {
     size_t obligation_count = lowerer->contracts->obligation_count;
     size_t snapshot_count = lowerer->contracts->snapshot_count;
@@ -2692,6 +2739,7 @@ static bool bone_ir_lower_contracts(BoneIrLowerer *lowerer) {
         };
         if (output->expression_type == BONE_IR_NONE) return false;
     }
+    if (!bone_ir_snapshot_lengths(lowerer)) return false;
     return !lowerer->failed && bone_ir_list_contracts(lowerer);
 }
 

@@ -1,0 +1,75 @@
+module programs.contract_old_length
+
+// old(...) of an inout parameter read only through its length keeps the
+// length, not the value, so appending stays in place: 100,000 calls run in
+// linear time in both back ends.
+
+function push(items: inout List<Int64>, item: Int64) -> ()
+effects { pure }
+ensures { length(items) == length(old(items)) + 1 }
+{
+    items += [item]
+}
+
+function append(out: inout Text, piece: Text) -> ()
+effects { pure }
+ensures { byte_length(out) == byte_length(old(out)) + byte_length(piece) }
+{
+    out += piece
+}
+
+// length counts characters, so reading it is linear in the text.
+function shout(text: inout Text) -> ()
+effects { pure }
+ensures { length(text) == length(old(text)) + 1 }
+{
+    text += "!"
+}
+
+function add_space(data: inout Bytes) -> ()
+effects { pure }
+ensures { length(data) == length(old(data)) + 1 }
+{
+    data += to_bytes(" ")
+}
+
+function put(table: inout Map<Int64, Int64>, key: Int64) -> ()
+effects { pure }
+ensures { length(table) >= length(old(table)) }
+{
+    table[key] = key * 2
+}
+
+// Claims to keep the length but adds an element: the snapshot holds the
+// length on entry, so the claim is caught.
+function grow_claiming_same(items: inout List<Int64>) -> ()
+effects { pure }
+ensures { length(items) == length(old(items)) }
+{
+    items += [0]
+}
+
+@entry
+public function launch(console: capability Console, violate: Bool) -> Int64
+effects { console.write<console> }
+{
+    var items: List<Int64> = []
+    var text = ""
+    for i in 0 .. 100000 {
+        push(inout items, i)
+        append(inout text, "é")
+    }
+    shout(inout text)
+    var data = to_bytes("")
+    var table: Map<Int64, Int64> = [:]
+    for i in 0 .. 1000 {
+        add_space(inout data)
+        put(inout table, i % 500)
+    }
+    console.write(to_text(length(items)) + " " + to_text(byte_length(text)) + " "
+        + to_text(length(data)) + " " + to_text(length(table)) + "\n")
+    if violate {
+        grow_claiming_same(inout items)
+    }
+    return 0
+}
