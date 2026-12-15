@@ -109,11 +109,17 @@ is larger than the text diff it describes.
    protocol, the packages brought up to date and the harness are in
    [experiments/contract-review-3](experiments/contract-review-3/README.md);
    the changes are written next, then the 240 runs.
-5. Tool parity: `bone merge` runs the behavior check; `--evidence` and
+5. Proposed, needs the owner's decision: a declaration store, so that many
+   agents work on one Bone package at once without a worktree each.
+   Branches are overlays of declarations over a trunk snapshot, a commit is
+   a checked `bone patch`, landing is `bone merge` with the behavior check,
+   and files are an export; SQLite, vendored; git keeps the history. Design
+   only, in [docs/declaration-store.md](docs/declaration-store.md).
+6. Tool parity: `bone merge` runs the behavior check; `--evidence` and
    `bone diff` run implementation methods.
-6. On demand: `fails<E>` on host operations, very deep values in Wasm,
+7. On demand: `fails<E>` on host operations, very deep values in Wasm,
    entry arguments nested past 64 levels, generic refined entry arguments.
-7. After v0.1, by design and with the owner: closures and callbacks that use
+8. After v0.1, by design and with the owner: closures and callbacks that use
    capabilities.
 
 ### Approved cleanups (2026-12-14), all done
