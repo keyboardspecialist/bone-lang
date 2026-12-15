@@ -254,9 +254,6 @@ typedef struct {
     bool failure_used;
     /* Some emitted code builds a failure message at run time in `bone.render`. */
     bool render_used;
-    /* Some prelude function reports a violated `requires` at its call, whose
-       span the call leaves in `bone.call.span`. */
-    bool call_span_used;
     /* Per callable, allocated on first use. */
     BoneWasmMoves *moves;
     /* The local and snapshot slots of the function being
@@ -444,8 +441,9 @@ typedef enum {
    (BoneIrCallable.cycle); the cycle is 0 when no measured body is running. */
 #define BONE_WASM_GLOBAL_MEASURE_CYCLE "bone.measure.cycle"
 #define BONE_WASM_GLOBAL_MEASURE "bone.measure"
-/* The span of the last call of a function whose violated `requires` is
-   reported at the call: start * 2^32 + end. */
+/* The span of the innermost running call from the program's code into the
+   prelude's, start * 2^32 + end: where bone:fail reports a runtime error
+   whose span lies in the prelude. */
 #define BONE_WASM_GLOBAL_CALL_SPAN "bone.call.span"
 /* Next free heap address; see bone.alloc. */
 #define BONE_WASM_GLOBAL_HEAP "bone.heap"

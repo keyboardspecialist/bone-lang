@@ -699,10 +699,28 @@ const char *bone_interpreter_host_failure_message(const BoneInterpreterHostFailu
     return message;
 }
 
+/*
+ * Where a runtime error at span is reported: span itself in the program's
+ * code, and in the prelude's the innermost call the program made that is
+ * still running, the call that entered the prelude (specification, Runtime
+ * errors).
+ */
+static BoneSpan program_span(const Interpreter *interpreter, BoneSpan span) {
+    const BoneIr *ir = interpreter->request->ir;
+    if (!bone_ir_offset_in_prelude(ir, span.start)) return span;
+    for (const Frame *frame = interpreter->frame; frame != NULL; frame = frame->parent) {
+        if (frame->called && !bone_ir_offset_in_prelude(ir, frame->call.start)) {
+            return frame->call;
+        }
+    }
+    return span;
+}
+
 void bone_interpreter_fail(Interpreter *interpreter, BoneInterpreterCode code,
     BoneSpan span, const char *format, ...) {
     BoneInterpreterDiagnostic *output = &interpreter->result->diagnostic;
     if (output->code != BONE_INTERPRETER_OK) return;
+    span = program_span(interpreter, span);
     output->code = code;
     output->call_depth = interpreter->depth;
     bone_interpreter_diagnostic_locate(interpreter->request->ir, span, output);
@@ -1607,6 +1625,8 @@ static bool contract_frame_init(Interpreter *interpreter, Frame *contract,
     memset(contract, 0, sizeof(*contract));
     contract->contract_callable = callable_id;
     contract->parent = source->parent;
+    contract->call = source->call;
+    contract->called = source->called;
     contract->type_arguments = source->type_arguments;
     contract->type_argument_count = source->type_argument_count;
     contract->type_parameter_offset = source->type_parameter_offset;
@@ -1698,11 +1718,9 @@ static bool check_recursion_measure(Interpreter *interpreter, Frame *contract,
     return true;
 }
 
-/* A violated clause is reported at the clause, or at `call` when it is not
-   NULL (bone_ir_requires_located_at_call). */
+/* A violated clause is reported at the clause. */
 static bool evaluate_contract(Interpreter *interpreter, Frame *contract,
-    const BoneIrObligation *obligation, const BoneInterpreterValue *result,
-    const BoneSpan *call) {
+    const BoneIrObligation *obligation, const BoneInterpreterValue *result) {
     const BoneIr *ir = interpreter->request->ir;
     bool satisfied = false;
     if (!evaluate_predicate(interpreter, contract, obligation, result, &satisfied)) {
@@ -1712,7 +1730,7 @@ static bool evaluate_contract(Interpreter *interpreter, Frame *contract,
         bone_interpreter_fail(interpreter, obligation->kind == BONE_CONTRACT_REQUIRES
             ? BONE_INTERPRETER_REQUIRE_VIOLATION
             : BONE_INTERPRETER_ENSURE_VIOLATION,
-            call != NULL ? *call : ir->expressions[obligation->predicate].span,
+            ir->expressions[obligation->predicate].span,
             obligation->kind == BONE_CONTRACT_REQUIRES
                 ? "requires contract was not satisfied"
                 : "ensures contract was not satisfied");
@@ -1825,7 +1843,7 @@ static bool check_postconditions(Interpreter *interpreter, Frame *contract,
         const BoneIrObligation *obligation = callable_contract(ir, callable_id, index);
         if (obligation->kind != BONE_CONTRACT_ENSURES) continue;
         if (!evaluate_contract(interpreter, contract, obligation,
-            obligation->result_available ? result : NULL, NULL)) return false;
+            obligation->result_available ? result : NULL)) return false;
     }
     return true;
 }
@@ -2058,6 +2076,8 @@ static bool prepare_operation_contracts(Interpreter *interpreter,
     const BoneIrCallable *operation = &ir->callables[callable];
     memset(operation_frame, 0, sizeof(*operation_frame));
     operation_frame->parent = interpreter->frame;
+    operation_frame->call = span;
+    operation_frame->called = true;
     if (!frame_allocate(interpreter, operation_frame, span)) return false;
     interpreter->frame = operation_frame;
     bool bound = operation->receiver == BONE_IR_NONE
@@ -2081,8 +2101,7 @@ static bool prepare_operation_contracts(Interpreter *interpreter,
     for (size_t index = 0; bound && index < operation->contracts.count; ++index) {
         const BoneIrObligation *obligation = callable_contract(ir, callable, index);
         if (obligation->kind == BONE_CONTRACT_REQUIRES) {
-            bound = evaluate_contract(interpreter, contract, obligation, NULL,
-                bone_ir_requires_located_at_call(ir, callable) ? &span : NULL);
+            bound = evaluate_contract(interpreter, contract, obligation, NULL);
         }
     }
     *guarded = false;
@@ -2436,6 +2455,8 @@ static Flow invoke(Interpreter *interpreter, BoneIrCallableId callable_id,
     Frame frame;
     memset(&frame, 0, sizeof(frame));
     frame.parent = interpreter->frame;
+    frame.call = span;
+    frame.called = true;
     frame.type_arguments = type_arguments;
     frame.type_argument_count = type_argument_count;
     frame.type_parameter_offset = callable->generic_parameters.offset;
@@ -2505,8 +2526,7 @@ static Flow invoke(Interpreter *interpreter, BoneIrCallableId callable_id,
         for (size_t index = 0; bound && index < callable->contracts.count; ++index) {
             const BoneIrObligation *obligation = callable_contract(ir, callable_id, index);
             if (obligation->kind == BONE_CONTRACT_REQUIRES) {
-                bound = evaluate_contract(interpreter, &contract, obligation, NULL,
-                    bone_ir_requires_located_at_call(ir, callable_id) ? &span : NULL);
+                bound = evaluate_contract(interpreter, &contract, obligation, NULL);
             }
         }
     }

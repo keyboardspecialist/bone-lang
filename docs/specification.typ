@@ -436,7 +436,7 @@ Operators, from loosest to tightest binding: `..`, which only separates the boun
     ([`shift_right(value, amount) -> Int64`], [The bits moved `amount` places toward the least significant, copies of the sign bit entering: the floor of `value / 2^amount`, so `shift_right(-1, 7)` is `-1`. Requires `0 <= amount <= 63`.]),
     ([`shift_right_logical(value, amount) -> Int64`], [The same with zeros entering, so the result of a negative `value` is non-negative when `amount > 0`. Requires `0 <= amount <= 63`.]),
     ([`min`, `max` \ `(a, b) -> Int64`], [The smaller and the larger of `a` and `b`.]),
-    ([`abs(value) -> Int64`], [`value` without its sign. `abs` of the least `Int64` stops with `BONE-RUNTIME-INTEGER-OVERFLOW` at the call, as its negation does.]),
+    ([`abs(value) -> Int64`], [`value` without its sign. `abs` of the least `Int64` stops with `BONE-RUNTIME-INTEGER-OVERFLOW`, as its negation does, located at the call (@runtime-errors).]),
     ([`clamp(value, low, high) -> Int64`], [`value` limited to `low .. high` inclusive. Requires `low <= high`.]),
   ),
 )
@@ -603,7 +603,7 @@ test "text operations" {
 
 `length(text)` counts characters and takes time in proportion to the bytes. A program that walks a text by position uses `byte_length` and byte offsets, which are constant time to compare and to step over ASCII.
 
-*Preconditions of the prelude.* A violated `requires` of a prelude function, or of an operation of a prelude capability or of an implementation of one, stops the program with `BONE-RUNTIME-REQUIRE-VIOLATION` located at the call that entered the prelude, not at the clause, since the clause is not in the program's source. No prelude function written in Bone violates another prelude function's precondition, so a violation is always the program's. Decided by the owner on 2026-12-14.
+*Preconditions of the prelude.* A violated `requires` of a prelude function, or of an operation of a prelude capability or of an implementation of one, stops the program with `BONE-RUNTIME-REQUIRE-VIOLATION` located at the call that entered the prelude, not at the clause, since the clause is not in the program's source; this is the rule for every runtime error in the prelude (@runtime-errors). No prelude function written in Bone violates another prelude function's precondition, so a violation is always the program's. Decided by the owner on 2026-12-14.
 
 There is no `Char` type: a character is a `Text`, and a code point an `Int64`, written as a character literal, `'é'` (@lexical). There is no `for` over a text; iterate `code_points(text)`, or the offsets from `0` with `next_boundary`. Graphemes and interpolation are listed under Later (Chapter 12).
 
@@ -2596,10 +2596,13 @@ effects { pure }
 requires { amount >= 0 && amount <= 63 }
 
 /// value without its sign; the least Int64 overflows, as -value does.
-@intrinsic("int.abs")
 public function abs(value: Int64) -> Int64
 effects { pure }
 ensures { result >= 0 }
+{
+    if value < 0 { return -value }
+    return value
+}
 
 /// The smaller of a and b.
 public function min(a: Int64, b: Int64) -> Int64
@@ -3163,7 +3166,7 @@ effects { filesystem.read<source>, filesystem.write<target>, error_console.write
 
 == Runtime errors <runtime-errors>
 
-A defect (@defects) or an exhausted limit stops the run: nothing is caught, unwound into user code or retried. `bone run` prints the error, with its code and `file:line:column`, to standard error and exits with status 1. Codes include precondition, postcondition, `fails`, refinement, loop invariant and loop measure violations, `panic`, overflow, division by zero, an index out of range (`BONE-RUNTIME-INDEX-OUT-OF-RANGE`), a byte out of range (`BONE-RUNTIME-BYTE-OUT-OF-RANGE`), a missing map key (`BONE-RUNTIME-KEY-NOT-FOUND`), an unmatched case, reaching `unreachable`, and each exhausted limit. A failure that reaches the host is reported the same way (@unhandled). The message is printed whole in both back ends: a `panic` message, the rendering of an unhandled failure and every other message that includes program text are never shortened, so a multi-byte character is never split. With `--diagnostic-format=json` the message is one JSON string.
+A defect (@defects) or an exhausted limit stops the run: nothing is caught, unwound into user code or retried. `bone run` prints the error, with its code and `file:line:column`, to standard error and exits with status 1. The location is always in the program's source: a runtime error whose place is in the prelude's own code --- a violated `requires` (@text), an overflow, an index out of range, an exhausted limit --- is located at the call that entered the prelude, the innermost call made from the program's code that is still running. So an overflow in a lambda that `sort_by` calls is located in the lambda, and the call depth limit met when `sort_by` calls it is located at the call of `sort_by`. The message is the error's own. Codes include precondition, postcondition, `fails`, refinement, loop invariant and loop measure violations, `panic`, overflow, division by zero, an index out of range (`BONE-RUNTIME-INDEX-OUT-OF-RANGE`), a byte out of range (`BONE-RUNTIME-BYTE-OUT-OF-RANGE`), a missing map key (`BONE-RUNTIME-KEY-NOT-FOUND`), an unmatched case, reaching `unreachable`, and each exhausted limit. A failure that reaches the host is reported the same way (@unhandled). The message is printed whole in both back ends: a `panic` message, the rendering of an unhandled failure and every other message that includes program text are never shortened, so a multi-byte character is never split. With `--diagnostic-format=json` the message is one JSON string.
 
 == WebAssembly <wasm>
 
@@ -3793,6 +3796,7 @@ This document is version 0.1 of the specification of Bone. Earlier documents wer
 - Native back ends are left open, without LLVM, instead of ruled out (@later).
 - Callbacks that use capabilities, which v0.3 planned, are deferred past v0.1 (@callbacks, @not-part).
 - The WebAssembly back end frees memory during an entry call by counting references, and decides in-place update by the same rule as the interpreter (@wasm, @runtime-representation, @collection-values).
+- A runtime error in the prelude's own code is located at the call that entered the prelude, in the program's source, as a violated prelude `requires` already was (@runtime-errors).
 
 == Removed
 

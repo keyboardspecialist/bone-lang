@@ -358,10 +358,13 @@ effects { pure }
 requires { amount >= 0 && amount <= 63 }
 
 /// value without its sign; the least Int64 overflows, as -value does.
-@intrinsic("int.abs")
 public function abs(value: Int64) -> Int64
 effects { pure }
 ensures { result >= 0 }
+{
+    if value < 0 { return -value }
+    return value
+}
 
 /// The smaller of a and b.
 public function min(a: Int64, b: Int64) -> Int64

@@ -2856,12 +2856,26 @@ bool bone_ir_definition_in_prelude(const BoneIr *ir, BoneIrDefinitionId definiti
         && definition >= ir->definition_count - ir->prelude_definition_count;
 }
 
-bool bone_ir_requires_located_at_call(const BoneIr *ir, BoneIrCallableId callable) {
+bool bone_ir_callable_in_prelude(const BoneIr *ir, BoneIrCallableId callable) {
     const BoneIrCallable *entry = &ir->callables[callable];
     if (entry->kind == BONE_IR_CALLABLE_TEST) return false;
     if (bone_ir_definition_in_prelude(ir, entry->owner)) return true;
     return entry->requirement != BONE_IR_NONE
         && bone_ir_definition_in_prelude(ir, ir->callables[entry->requirement].owner);
+}
+
+size_t bone_ir_prelude_start(const BoneIr *ir) {
+    if (ir == NULL || ir->prelude_definition_count == 0 || ir->file_count == 0) return SIZE_MAX;
+    /* The prelude follows the program's files in the aggregate source. */
+    size_t end = 0;
+    for (size_t index = 0; index < ir->file_count; ++index) {
+        if (ir->files[index].aggregate_end > end) end = ir->files[index].aggregate_end;
+    }
+    return end + 1;
+}
+
+bool bone_ir_offset_in_prelude(const BoneIr *ir, size_t offset) {
+    return offset >= bone_ir_prelude_start(ir);
 }
 
 BoneIrDefinitionId bone_ir_prelude_definition(const BoneIr *ir, const char *name) {

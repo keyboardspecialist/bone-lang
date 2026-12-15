@@ -90,17 +90,33 @@ static BoneWasmExpr binary(BoneWasmEmitter *emitter, BinaryenOp op,
     return BinaryenBinary(emitter->module, op, left, right);
 }
 
-/* (code, span start, span end, message): publish the failure, then trap. */
+/*
+ * (code, span start, span end, message): publish the failure, then trap. A
+ * span in the prelude is replaced by the call that entered it, which the
+ * program's call left in bone.call.span (specification, Runtime errors).
+ */
 static void define_fail(BoneWasmEmitter *emitter) {
     BinaryenModuleRef module = emitter->module;
     const BinaryenType i32 = BinaryenTypeInt32();
     const BinaryenType i64 = BinaryenTypeInt64();
+    size_t prelude = bone_ir_prelude_start(emitter->ir);
+    BoneWasmExpr in_prelude[2];
+    for (size_t index = 0; index < 2; ++index) {
+        in_prelude[index] = binary(emitter, BinaryenGeUInt32(), local_get(emitter, 1, i32),
+            bone_wasm_offset(emitter, prelude));
+    }
+    BoneWasmExpr call_start = BinaryenUnary(module, BinaryenWrapInt64(),
+        binary(emitter, BinaryenShrUInt64(),
+            BinaryenGlobalGet(module, BONE_WASM_GLOBAL_CALL_SPAN, i64),
+            bone_wasm_i64(emitter, 32)));
+    BoneWasmExpr call_end = BinaryenUnary(module, BinaryenWrapInt64(),
+        BinaryenGlobalGet(module, BONE_WASM_GLOBAL_CALL_SPAN, i64));
     BoneWasmExpr body[5] = {
         BinaryenGlobalSet(module, BONE_WASM_EXPORT_FAILURE_CODE, local_get(emitter, 0, i32)),
-        BinaryenGlobalSet(module, BONE_WASM_EXPORT_FAILURE_SPAN_START,
-            local_get(emitter, 1, i32)),
-        BinaryenGlobalSet(module, BONE_WASM_EXPORT_FAILURE_SPAN_END,
-            local_get(emitter, 2, i32)),
+        BinaryenGlobalSet(module, BONE_WASM_EXPORT_FAILURE_SPAN_START, BinaryenSelect(module,
+            in_prelude[0], call_start, local_get(emitter, 1, i32))),
+        BinaryenGlobalSet(module, BONE_WASM_EXPORT_FAILURE_SPAN_END, BinaryenSelect(module,
+            in_prelude[1], call_end, local_get(emitter, 2, i32))),
         BinaryenGlobalSet(module, BONE_WASM_EXPORT_FAILURE_MESSAGE,
             local_get(emitter, 3, i64)),
         BinaryenUnreachable(module),

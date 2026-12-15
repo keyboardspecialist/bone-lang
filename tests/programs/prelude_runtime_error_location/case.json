@@ -1,0 +1,57 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "pad",
+      "args": ["pad", "3"],
+      "status": 0,
+      "stdout": "007\n",
+      "stderr": ""
+    },
+    {
+      "name": "pad_steps",
+      "args": ["pad", "100000"],
+      "max_steps": 2000,
+      "interpreter_only": true,
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-STEP-LIMIT] prelude_runtime_error_location/main.bone:18:23: step limit exceeded\n"
+    },
+    {
+      "name": "abs_least",
+      "args": ["abs", "-9223372036854775808"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-INTEGER-OVERFLOW] prelude_runtime_error_location/main.bone:21:31: checked Int64 arithmetic overflow\n"
+    },
+    {
+      "name": "sort_depth",
+      "args": ["sort", "0"],
+      "max_depth": 3,
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-CALL-DEPTH-LIMIT] prelude_runtime_error_location/main.bone:7:12: call depth limit exceeded\n"
+    },
+    {
+      "name": "comparator_overflow",
+      "args": ["sort", "9223372036854775807"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-INTEGER-OVERFLOW] prelude_runtime_error_location/main.bone:7:67: checked Int64 arithmetic overflow\n"
+    },
+    {
+      "name": "prelude_in_callback",
+      "args": ["callback", "-9223372036854775808"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-INTEGER-OVERFLOW] prelude_runtime_error_location/main.bone:11:67: checked Int64 arithmetic overflow\n"
+    },
+    {
+      "name": "fill_requires",
+      "args": ["fill", "3"],
+      "status": 1,
+      "stdout": "",
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] prelude_runtime_error_location/main.bone:30:23: requires contract was not satisfied\n"
+    }
+  ]
+}
