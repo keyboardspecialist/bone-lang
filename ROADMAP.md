@@ -15,7 +15,8 @@ a product of its contract; a tool earns its place by answering how a contract
 changed, how it is enforced, or whether the code honors it. Contracts must be
 compact, trustworthy (honest about what is checked) and strong enough to carry
 meaning. [docs/ai-native-workflow-notes.pdf](docs/ai-native-workflow-notes.pdf)
-describes the workflow.
+is the original vision; the specification narrowed it and rejects its process
+layer (attestations, evidence envelopes, `bone verify`; Appendix B).
 
 ## Now: self-hosting
 
@@ -35,7 +36,9 @@ built in both back ends with programs in `tests/programs`.
    until the output stops changing.
 4. **Real tools** around it, each in both back ends and timed: `grep`, `awk`,
    `wc`, `sed`, `sort`, `uniq`, `cut`, `head`/`tail`, each compared with the
-   system tool on the same inputs.
+   system tool on the same inputs. First a host design: streaming standard
+   input, files over 64 MiB, and no 256-argument limit. `awk` waits on
+   `Float64`.
 
 ## Proposals waiting on the owner
 
