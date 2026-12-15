@@ -79,7 +79,7 @@ tooling, not the back end.
 | --- | --- | --- |
 | C1 | Compact contract view: `bone contracts` | done |
 | C2 | Trustworthy contracts | done: loop clauses and recursion measures checked, evidence view with boundary values, shrinking and seeds, empty contracts reported |
-| C3 | Contract delta between two versions | done |
+| C3 | Contract delta between two versions | done; the report is smaller than the text diff for the median change |
 | C4 | Stronger contracts over data | done (with step 7) |
 | C5 | Measure the thesis | two experiments run, both inconclusive; review saved no context |
 | C6 | Semantic patches | first version done; patches that break a contract are rejected |
@@ -92,7 +92,9 @@ or agent working from contracts does better than one reading the code. Both
 experiments so far were inconclusive, largely because the `bone diff` report
 is larger than the text diff it describes.
 
-1. C3: make the report smaller than the diff it describes.
+1. Done: C3, make the report smaller than the diff it describes (median
+   0.96 of the diff over the 38 recorded changes, 0.77 over the second
+   experiment's twenty; see C3).
 2. Performance that larger packages hit: the interpreter copies a value on
    every variable read (loop-built chains are quadratic); compile time grows
    quadratically with the number of functions; a full `bone diff` of a
@@ -535,11 +537,25 @@ A difference of the last kind is one the contract is silent on: wanted, or a
 sign of what the contract should state.
 
 Source: the changed lines of a declaration whose implementation,
-documentation or comments changed, and the whole source of an added one. For
-a function whose body is all that changed, they are left out when the
-behavior was the same and no contract newly broken; `--source` shows every
-block, `--no-source` none. `--no-behavior` turns the runs off, and `bone
+documentation or comments changed, and the whole source of an added one. A
+changed body is settled when the versions behaved the same and no contract
+was newly broken; its lines are then left out (changed documentation is still
+shown). A settled function that broke no contract at all and changed nothing
+else has no entry: one summary line names it. So the report lists only the
+functions that differ, break a contract, changed their contract, signature
+or effects, or were not checked. `--source` shows every entry and block,
+`--no-source` no source lines. `--no-behavior` turns the runs off, and `bone
 patch` and `bone merge` print the facet lines and summary alone.
+
+Size: over the 38 recorded changes of the two experiments the report was
+1.49 times the text diff for the median change (7 of 38 smaller) and is now
+0.96 (20 of 38); over the second experiment's twenty changes, 1.24 and now
+0.77 (15 of 20). The pilot's one-hunk changes still get a larger report
+(median 1.36), because one example input with what each version did is as
+large as their diff. No broken contract, difference or contract line was
+dropped. The table and what the report no longer prints are in
+[the contract-review results](experiments/contract-review/RESULTS.md#after-the-experiment-report-size-c3);
+`experiments/report_size.py` measures it again.
 
 Inputs come from the parameter types, the literals of the function and what
 it calls, values already in the input, and functions of the same program that
@@ -578,14 +594,13 @@ is weak (C2).
 
 Next:
 
-- Reviewers given this report decided as well as reviewers given the source
-  and a text diff, and used as much context (C5,
-  [experiments/contract-review](experiments/contract-review/RESULTS.md)).
-  The report is larger than the diff it describes: it prints the changed
-  lines of every changed body and a line per function compared. Leave the
-  changed lines out where the contract check and the comparison settle the
-  question, and list only the functions that differ or break a contract;
-  measure report bytes against diff bytes before running subjects again.
+- Done: reviewers given this report decided as well as reviewers given the
+  source and a text diff, and used as much context (C5,
+  [experiments/contract-review](experiments/contract-review/RESULTS.md)),
+  partly because the report was larger than the diff. It now leaves out the
+  changed lines and entries the runs settle, and is smaller than the diff
+  for the median change (Size, above). Whether that saves a reviewer's
+  context is for the next experiment to measure.
 - State the invariants of data in the packages measured next. A refined type
   over a record (`refined Line where self.allocated <= self.requested`) says
   once what every function otherwise has to repeat in `requires`, and the
@@ -649,7 +664,7 @@ the report; and 74 of 80 Contract runs opened source anyway.
 
 What it says to do before measuring again:
 
-- Make the report smaller than the diff (C3, above).
+- Done: make the report smaller than the diff (C3, above).
 - Use changes a careful diff reader gets wrong some of the time: larger
   changes, and defects whose effect is far from any changed line. Neither
   experiment could separate the arms on accuracy.

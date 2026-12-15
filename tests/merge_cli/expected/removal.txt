@@ -4,17 +4,8 @@ wrote <work>/removal/merged/catalog.bone
 wrote <work>/removal/merged/extra.bone
 wrote <work>/removal/merged/main.bone
 
-changed  function       shop.catalog::discount  (public)
-    implementation:      changed (contract unchanged)
-removed  function       shop.catalog::unused_helper  (private)
+changed public function shop.catalog::discount (body)
+removed function shop.catalog::unused_helper
 
 summary
-  public API:      unchanged
-  effects:         unchanged
-  authority:       unchanged
-  contracts:       unchanged
-  failure:         unchanged
-  implementation:  changed in 1 declaration (1 with no contract change)
-  documentation:   unchanged
-  tests:           unchanged
-  behavior:        unknown (not analyzed)
+  behavior: unknown (not analyzed)

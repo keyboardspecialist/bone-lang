@@ -5,23 +5,15 @@ added    test shop.main::"total of a free item is zero"  in main.bone  new fp:a5
 wrote <package>/catalog.bone
 wrote <package>/main.bone
 
-changed  function       shop.catalog::reduction  (public)
-    name was:            shop.catalog::discount
-    name now:            shop.catalog::reduction
-    ensures added:       result >= 0
-    contract:            guarantees more / demands less (compatible for callers)
-removed  function       shop.catalog::unused_helper  (private)
-changed  function       shop.main::total  (public)
-    implementation:      changed (contract unchanged)
-added    test           shop.main::"total of a free item is zero"
+changed public function shop.catalog::reduction
+  name was: shop.catalog::discount
+  ensures added: result >= 0
+  contract: guarantees more / demands less (compatible for callers)
+removed function shop.catalog::unused_helper
+changed public function shop.main::total (body)
+added test shop.main::"total of a free item is zero"
 
 summary
-  public API:      changed (0 added, 0 removed, 1 changed in signature or shape)
-  effects:         unchanged
-  authority:       unchanged
-  contracts:       1 compatible, 0 may break callers, 0 unknown
-  failure:         unchanged
-  implementation:  changed in 1 declaration (1 with no contract change)
-  documentation:   unchanged
-  tests:           1 added, 0 removed, 0 changed
-  behavior:        unknown (not analyzed)
+  public API: 0 added, 0 removed, 1 changed in signature or shape
+  contracts: 1 compatible, 0 may break callers, 0 unknown
+  behavior: unknown (not analyzed)

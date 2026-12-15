@@ -3,16 +3,7 @@ removed  file           extra.bone  (deleted by theirs; no declarations left)
 wrote <work>/moved/merged/catalog.bone
 wrote <work>/moved/merged/main.bone
 
-changed  function       shop.catalog::bulk_price  (public)
-    implementation:      changed (contract unchanged)
+changed public function shop.catalog::bulk_price (body)
 
 summary
-  public API:      unchanged
-  effects:         unchanged
-  authority:       unchanged
-  contracts:       unchanged
-  failure:         unchanged
-  implementation:  changed in 1 declaration (1 with no contract change)
-  documentation:   unchanged
-  tests:           unchanged
-  behavior:        unknown (not analyzed)
+  behavior: unknown (not analyzed)
