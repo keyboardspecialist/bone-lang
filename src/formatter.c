@@ -136,30 +136,59 @@ static bool bone_format_is_binary(BoneTokenKind kind) {
     }
 }
 
-/* Whether a `[` begins a list or map rather than an index: after a word it
-   is then set off by a space, as in `return [a, b]` and `for x in [a, b]`. */
-static bool bone_format_begins_collection(const BoneSyntaxTree *tree, BoneToken token) {
-    if (token.kind != BONE_TOKEN_LEFT_BRACKET) return false;
+/* What syntax begins at a source offset, for the spacing decisions below
+   that depend on more than the tokens. */
+enum {
+    /* A list or map, rather than an index: after a word it is set off by a
+       space, as in `return [a, b]` and `for x in [a, b]`. */
+    BONE_FORMAT_BEGINS_COLLECTION = 1,
+    /* The `(key, value)` of a `for` loop or a quantifier, which a space sets
+       off from the word before it: `all (k, v) in m`. */
+    BONE_FORMAT_BEGINS_ITERATION_PATTERN = 2,
+    BONE_FORMAT_BEGINS_NEGATION = 4,
+    BONE_FORMAT_BEGINS_NOT = 8,
+    /* An integer pattern, whose `-` is unary: `-1`. */
+    BONE_FORMAT_BEGINS_INTEGER_PATTERN = 16,
+};
+
+/* Indexed by source offset; see the BONE_FORMAT_BEGINS_ flags. */
+static unsigned char *bone_format_beginnings(
+    const BoneSource *source, const BoneSyntaxTree *tree
+) {
+    unsigned char *beginnings = calloc(source->length + 1, 1);
+    if (beginnings == NULL) return NULL;
     for (size_t index = 0; index < tree->expression_count; ++index) {
         const BoneExpr *expression = &tree->expressions[index];
-        if (expression->kind == BONE_EXPR_COLLECTION
-            && expression->span.start == token.span.start) return true;
+        size_t start = expression->span.start;
+        if (expression->kind == BONE_EXPR_COLLECTION && start <= source->length) {
+            beginnings[start] |= BONE_FORMAT_BEGINS_COLLECTION;
+        } else if (expression->kind == BONE_EXPR_UNARY && start <= source->length) {
+            if (expression->as.unary.operator_kind == BONE_TOKEN_MINUS) {
+                beginnings[start] |= BONE_FORMAT_BEGINS_NEGATION;
+            } else if (expression->as.unary.operator_kind == BONE_TOKEN_BANG) {
+                beginnings[start] |= BONE_FORMAT_BEGINS_NOT;
+            }
+        } else if (expression->kind == BONE_EXPR_ITERATION
+            && expression->as.iteration.pattern < tree->pattern_count) {
+            size_t pattern = tree->patterns[expression->as.iteration.pattern].span.start;
+            if (pattern <= source->length) {
+                beginnings[pattern] |= BONE_FORMAT_BEGINS_ITERATION_PATTERN;
+            }
+        }
     }
-    return false;
+    for (size_t index = 0; index < tree->pattern_count; ++index) {
+        size_t start = tree->patterns[index].span.start;
+        if (tree->patterns[index].kind == BONE_PATTERN_INTEGER && start <= source->length) {
+            beginnings[start] |= BONE_FORMAT_BEGINS_INTEGER_PATTERN;
+        }
+    }
+    return beginnings;
 }
 
-/* Whether a `(` begins the `(key, value)` of a `for` loop or a quantifier,
-   which a space sets off from the word before it: `all (k, v) in m`. */
-static bool bone_format_begins_iteration_pattern(const BoneSyntaxTree *tree, BoneToken token) {
-    if (token.kind != BONE_TOKEN_LEFT_PAREN) return false;
-    for (size_t index = 0; index < tree->expression_count; ++index) {
-        const BoneExpr *expression = &tree->expressions[index];
-        if (expression->kind == BONE_EXPR_ITERATION
-            && expression->as.iteration.pattern < tree->pattern_count
-            && tree->patterns[expression->as.iteration.pattern].span.start
-                == token.span.start) return true;
-    }
-    return false;
+static bool bone_format_begins(
+    const unsigned char *beginnings, BoneToken token, unsigned char flags
+) {
+    return (beginnings[token.span.start] & flags) != 0;
 }
 
 static bool bone_format_is_left_delimiter(BoneTokenKind kind) {
@@ -170,28 +199,13 @@ static bool bone_format_is_right_delimiter(BoneTokenKind kind) {
     return kind == BONE_TOKEN_RIGHT_PAREN || kind == BONE_TOKEN_RIGHT_BRACKET;
 }
 
-static bool bone_format_is_unary(
-    const BoneSyntaxTree *tree,
-    BoneToken token
-) {
-    if (token.kind != BONE_TOKEN_MINUS && token.kind != BONE_TOKEN_BANG) return false;
-    for (size_t index = 0; index < tree->expression_count; ++index) {
-        const BoneExpr *expression = &tree->expressions[index];
-        if (expression->kind == BONE_EXPR_UNARY
-            && expression->span.start == token.span.start
-            && expression->as.unary.operator_kind == token.kind) {
-            return true;
-        }
+static bool bone_format_is_unary(const unsigned char *beginnings, BoneToken token) {
+    if (token.kind == BONE_TOKEN_MINUS) {
+        return bone_format_begins(beginnings, token,
+            BONE_FORMAT_BEGINS_NEGATION | BONE_FORMAT_BEGINS_INTEGER_PATTERN);
     }
-    /* The `-` of a negative literal pattern, `-1`. */
-    for (size_t index = 0; token.kind == BONE_TOKEN_MINUS
-        && index < tree->pattern_count; ++index) {
-        if (tree->patterns[index].kind == BONE_PATTERN_INTEGER
-            && tree->patterns[index].span.start == token.span.start) {
-            return true;
-        }
-    }
-    return false;
+    return token.kind == BONE_TOKEN_BANG
+        && bone_format_begins(beginnings, token, BONE_FORMAT_BEGINS_NOT);
 }
 
 static bool bone_format_needs_space(
@@ -295,9 +309,16 @@ static bool bone_format_classify_angles(
         size_t left_end = tree->expressions[expression->as.binary.left].span.end;
         size_t right_start = tree->expressions[expression->as.binary.right].span.start;
         bool found = false;
-        for (size_t token_index = 0; token_index < tokens->count; ++token_index) {
+        /* The first token at or after left_end; tokens are in source order. */
+        size_t first = 0;
+        size_t past = tokens->count;
+        while (first < past) {
+            size_t middle = first + (past - first) / 2;
+            if (tokens->items[middle].span.start < left_end) first = middle + 1;
+            else past = middle;
+        }
+        for (size_t token_index = first; token_index < tokens->count; ++token_index) {
             BoneToken token = tokens->items[token_index];
-            if (token.span.start < left_end) continue;
             if (token.span.end > right_start) break;
             if (token.kind == expression->as.binary.operator_kind) {
                 roles[token_index] = BONE_FORMAT_ANGLE_COMPARISON;
@@ -360,7 +381,9 @@ static bool bone_format_render_raw(
         angle_roles = calloc(tokens->count, sizeof(*angle_roles));
         if (angle_roles == NULL) return false;
     }
-    if (!bone_format_classify_angles(tokens, tree, angle_roles)) {
+    unsigned char *beginnings = bone_format_beginnings(source, tree);
+    if (beginnings == NULL || !bone_format_classify_angles(tokens, tree, angle_roles)) {
+        free(beginnings);
         free(angle_roles);
         return false;
     }
@@ -386,7 +409,7 @@ static bool bone_format_render_raw(
         }
         if (edits[index] & BONE_FORMAT_TRAILING_COMMA) continue;
 
-        bool current_unary = bone_format_is_unary(tree, token);
+        bool current_unary = bone_format_is_unary(beginnings, token);
         BoneFormatAngleRole current_angle = angle_roles[index];
         if (pending_newlines != 0) {
             if (!bone_format_break(&writer, pending_newlines)) goto failure;
@@ -401,8 +424,10 @@ static bool bone_format_render_raw(
                 previous_unary,
                 current_unary
             ) || (bone_format_is_word(previous)
-                && (bone_format_begins_collection(tree, token)
-                    || bone_format_begins_iteration_pattern(tree, token))))) {
+                && ((token.kind == BONE_TOKEN_LEFT_BRACKET && bone_format_begins(
+                        beginnings, token, BONE_FORMAT_BEGINS_COLLECTION))
+                    || (token.kind == BONE_TOKEN_LEFT_PAREN && bone_format_begins(
+                        beginnings, token, BONE_FORMAT_BEGINS_ITERATION_PATTERN)))))) {
             if (!bone_format_append_byte(&writer, ' ')) goto failure;
         }
 
@@ -449,10 +474,12 @@ static bool bone_format_render_raw(
     }
 
     if (!bone_format_append_byte(&writer, '\n')) goto failure;
+    free(beginnings);
     free(angle_roles);
     return !writer.allocation_failed;
 
 failure:
+    free(beginnings);
     free(angle_roles);
     return false;
 }

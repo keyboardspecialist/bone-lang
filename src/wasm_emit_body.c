@@ -90,7 +90,7 @@ static void label(BoneWasmFunction *function, const char *prefix, char *name, si
 
 static BinaryenIndex local_slot(BoneWasmFunction *function, BoneIrLocalId local) {
     if (function->local_slots[local] == BONE_WASM_NO_LOCAL) {
-        function->local_slots[local] = new_local(function);
+        bone_wasm_slot_set(function, &function->local_slots[local], new_local(function));
     }
     return function->local_slots[local];
 }
@@ -235,7 +235,7 @@ static BinaryenIndex token_slot(BoneWasmFunction *function, BoneIrLocalId local)
     if (!writable || !holds_collection(function, entry->type, (BoneSpan){0, 0})) {
         return BONE_WASM_NO_LOCAL;
     }
-    function->token_slots[local] = new_local(function);
+    bone_wasm_slot_set(function, &function->token_slots[local], new_local(function));
     return function->token_slots[local];
 }
 
@@ -260,7 +260,7 @@ static BinaryenIndex spare_slot(BoneWasmFunction *function, BoneIrLocalId local)
     if (!writable || !is_text(function, entry->type, (BoneSpan){0, 0})) {
         return BONE_WASM_NO_LOCAL;
     }
-    function->spare_slots[local] = new_local(function);
+    bone_wasm_slot_set(function, &function->spare_slots[local], new_local(function));
     return function->spare_slots[local];
 }
 
@@ -2203,11 +2203,13 @@ static void alias_requirement_inputs(BoneWasmFunction *function) {
     if (callable->requirement == BONE_IR_NONE) return;
     const BoneIrCallable *requirement = &ir->callables[callable->requirement];
     if (callable->receiver != BONE_IR_NONE && requirement->receiver != BONE_IR_NONE) {
-        function->local_slots[requirement->receiver] = function->local_slots[callable->receiver];
+        bone_wasm_slot_set(function, &function->local_slots[requirement->receiver],
+            function->local_slots[callable->receiver]);
     }
     for (size_t index = 0; index < callable->parameters.count; ++index) {
-        function->local_slots[ir->roots[requirement->parameters.offset + index]]
-            = function->local_slots[ir->roots[callable->parameters.offset + index]];
+        bone_wasm_slot_set(function,
+            &function->local_slots[ir->roots[requirement->parameters.offset + index]],
+            function->local_slots[ir->roots[callable->parameters.offset + index]]);
     }
 }
 
@@ -2259,7 +2261,8 @@ static void lower_preconditions(BoneWasmFunction *function, BoneWasmExprList *li
         for (size_t entry = 0; entry < obligation->snapshots.count; ++entry) {
             size_t index = obligation->snapshots.offset + entry;
             BoneWasmExpr value = lower_expression(function, ir->snapshots[index].operand);
-            function->snapshot_slots[index] = new_local(function);
+            bone_wasm_slot_set(function, &function->snapshot_slots[index],
+                new_local(function));
             push(function, list, set(function, function->snapshot_slots[index], value));
         }
     }
@@ -2374,7 +2377,7 @@ static void bind_frame(BoneWasmFunction *function, BoneWasmExprList *list) {
     for (size_t index = 0; index < input_count(function); ++index) {
         if (!input_exclusive(function, index)) continue;
         BoneIrLocalId local = input_local(function, index);
-        function->local_slots[local] = new_local(function);
+        bone_wasm_slot_set(function, &function->local_slots[local], new_local(function));
         push(function, list, set(function, function->local_slots[local],
             load(function, get(function, (BinaryenIndex)index), 0)));
         /* What the caller passed is not this activation's to write. */
@@ -2518,7 +2521,8 @@ BoneWasmExpr bone_wasm_lower_function(BoneWasmFunction *function) {
 
     for (size_t index = 0; index < inputs; ++index) {
         if (entry_values[index] == BONE_WASM_NO_LOCAL) continue;
-        function->local_slots[input_local(function, index)] = entry_values[index];
+        bone_wasm_slot_set(function, &function->local_slots[input_local(function, index)],
+            entry_values[index]);
     }
     lower_postconditions(function, &list, result);
 

@@ -80,7 +80,10 @@ typedef struct {
     const BoneHirModule *hir;
     BoneTypeTable *types;
     BoneDiagnostics *diagnostics;
-    unsigned char *states;
+    /* Per expression, the pass in which its type was found; an expression is
+       checked once per pass. A new pass starts with ++checked_pass. */
+    size_t *checked_in;
+    size_t checked_pass;
     unsigned char *declared_states;
     /* Failure analysis; see the block of functions that begins with
        bone_type_list_free. Indexed by BoneDefId: */
@@ -123,6 +126,11 @@ typedef struct {
     BoneTypeLoopFrame loops[256];
     size_t loop_count;
     size_t loop_overflow;
+    /* Per local: 1 if it is called, 2 if with a named argument; see
+       bone_type_local_needs_callback_signature. */
+    unsigned char *local_call_uses;
+    /* Scratch for bone_type_equality_supported, indexed by item. */
+    unsigned char *equality_active;
     bool in_contract;
     bool in_old;
     bool allocation_failed;
@@ -1740,15 +1748,15 @@ static bool bone_type_equality_supported(
     BoneTypeChecker *checker,
     BoneType type
 ) {
-    unsigned char *active = checker->syntax->item_count == 0 ? NULL
-        : calloc(checker->syntax->item_count, 1);
-    if (checker->syntax->item_count != 0 && active == NULL) {
-        checker->allocation_failed = true;
-        return false;
+    /* The search clears what it marks, so one buffer serves every call. */
+    if (checker->equality_active == NULL && checker->syntax->item_count != 0) {
+        checker->equality_active = calloc(checker->syntax->item_count, 1);
+        if (checker->equality_active == NULL) {
+            checker->allocation_failed = true;
+            return false;
+        }
     }
-    bool supported = bone_type_equality_supported_recursive(checker, type, active);
-    free(active);
-    return supported;
+    return bone_type_equality_supported_recursive(checker, type, checker->equality_active);
 }
 
 static bool bone_type_infer_argument(
@@ -2149,7 +2157,8 @@ static bool bone_type_allocate(BoneTypeChecker *checker) {
         checker->syntax->statement_count,
         sizeof(*checker->types->loop_facts)
     );
-    checker->states = calloc(expression_count, sizeof(*checker->states));
+    checker->checked_in = calloc(expression_count, sizeof(*checker->checked_in));
+    checker->checked_pass = 1;
     checker->declared_states = calloc(
         checker->syntax->type_count,
         sizeof(*checker->declared_states)
@@ -2166,7 +2175,7 @@ static bool bone_type_allocate(BoneTypeChecker *checker) {
                 || checker->types->value_projections == NULL
                 || checker->types->overloads == NULL
                 || checker->types->constructions == NULL
-                || checker->states == NULL))
+                || checker->checked_in == NULL))
         || (checker->syntax->statement_count != 0
             && checker->types->loop_facts == NULL)
         || (local_count != 0
@@ -3077,15 +3086,9 @@ static BoneLocalId bone_type_find_local(
     BoneLocalKind kind,
     size_t syntax_id
 ) {
-    for (size_t index = 0; index < checker->hir->local_count; ++index) {
-        const BoneHirLocal *local = &checker->hir->locals[index];
-        if (local->owner == checker->current_definition
-            && local->kind == kind
-            && local->syntax_id == syntax_id) {
-            return index;
-        }
-    }
-    return BONE_AST_NONE;
+    return bone_hir_local_for(
+        checker->hir, checker->current_definition, kind, syntax_id
+    );
 }
 
 static bool bone_type_is_capability(BoneTypeChecker *checker, BoneType type) {
@@ -3482,26 +3485,40 @@ static BoneType bone_type_closed_function_signature(BoneTypeChecker *checker,
 /* A local exact function remains a direct function unless every call through
  * that binding has callback syntax.  This preserves named-argument direct
  * calls while giving the bounded local callback producer its signature type. */
-static bool bone_type_local_needs_callback_signature(const BoneTypeChecker *checker,
+/* Whether a local is called, and only with positional arguments: then it
+   holds a function of a fixed signature. Computed for every local at once. */
+static bool bone_type_local_needs_callback_signature(BoneTypeChecker *checker,
     BoneLocalId local) {
-    bool callback_use = false;
-    for (size_t expression = 0; expression < checker->syntax->expression_count;
-            ++expression) {
-        const BoneExpr *call = &checker->syntax->expressions[expression];
-        if (call->kind != BONE_EXPR_CALL || call->as.call.callee
-                >= checker->hir->resolution_count) continue;
-        const BoneResolution *resolution
-            = &checker->hir->resolutions[call->as.call.callee];
-        if (resolution->kind != BONE_RESOLUTION_LOCAL || resolution->target != local) continue;
-        for (BoneArgumentId argument = call->as.call.first_argument;
-                argument != BONE_AST_NONE;) {
-            if (argument >= checker->syntax->argument_count
-                || checker->syntax->arguments[argument].is_named) return false;
-            argument = checker->syntax->arguments[argument].next;
+    if (checker->local_call_uses == NULL) {
+        size_t count = checker->hir->local_count;
+        checker->local_call_uses = calloc(count == 0 ? 1 : count, 1);
+        if (checker->local_call_uses == NULL) {
+            checker->allocation_failed = true;
+            return false;
         }
-        callback_use = true;
+        for (size_t expression = 0; expression < checker->syntax->expression_count;
+                ++expression) {
+            const BoneExpr *call = &checker->syntax->expressions[expression];
+            if (call->kind != BONE_EXPR_CALL || call->as.call.callee
+                    >= checker->hir->resolution_count) continue;
+            const BoneResolution *resolution
+                = &checker->hir->resolutions[call->as.call.callee];
+            if (resolution->kind != BONE_RESOLUTION_LOCAL
+                || resolution->target >= count) continue;
+            unsigned char use = 1;
+            for (BoneArgumentId argument = call->as.call.first_argument;
+                    argument != BONE_AST_NONE;) {
+                if (argument >= checker->syntax->argument_count
+                    || checker->syntax->arguments[argument].is_named) {
+                    use = 2;
+                    break;
+                }
+                argument = checker->syntax->arguments[argument].next;
+            }
+            checker->local_call_uses[resolution->target] |= use;
+        }
     }
-    return callback_use;
+    return local < checker->hir->local_count && checker->local_call_uses[local] == 1;
 }
 
 /*
@@ -4928,7 +4945,7 @@ static BoneType bone_type_call(
         checker->types->expressions[callee_path] = callee_type;
         if (callee_path != call->as.call.callee) {
             /* Explicit type arguments are those of the chosen function. */
-            checker->states[call->as.call.callee] = 0;
+            checker->checked_in[call->as.call.callee] = 0;
             callee_type = bone_type_expression(checker, call->as.call.callee);
         }
     }
@@ -6775,12 +6792,15 @@ static BoneType bone_type_match(BoneTypeChecker *checker, const BoneExpr *match_
     BoneType scrutinee = bone_type_expression(
         checker, match_expression->as.match_expr.scrutinee
     );
-    BonePatternId *rows = checker->syntax->match_arm_count == 0 ? NULL
-        : malloc(checker->syntax->match_arm_count * sizeof(*rows));
+    size_t arm_count = 0;
+    for (BoneMatchArmId arm = match_expression->as.match_expr.first_arm;
+        arm != BONE_AST_NONE && arm_count < checker->syntax->match_arm_count;
+        arm = checker->syntax->match_arms[arm].next) ++arm_count;
+    BonePatternId *rows = arm_count == 0 ? NULL : malloc(arm_count * sizeof(*rows));
     /* Arms whose value is checked after the others; see below. */
-    BoneMatchArmId *deferred = checker->syntax->match_arm_count == 0 ? NULL
-        : malloc(checker->syntax->match_arm_count * sizeof(*deferred));
-    if (checker->syntax->match_arm_count != 0 && (rows == NULL || deferred == NULL)) {
+    BoneMatchArmId *deferred = arm_count == 0 ? NULL
+        : malloc(arm_count * sizeof(*deferred));
+    if (arm_count != 0 && (rows == NULL || deferred == NULL)) {
         free(rows);
         free(deferred);
         checker->allocation_failed = true;
@@ -7749,7 +7769,7 @@ static BoneType bone_type_expression_contextual(
     if (expression_id >= checker->syntax->expression_count) {
         return (BoneType){.kind = BONE_TYPE_ERROR};
     }
-    if (checker->states[expression_id] == 2) {
+    if (checker->checked_in[expression_id] == checker->checked_pass) {
         return checker->types->expressions[expression_id];
     }
     if (checker->depth >= 256) {
@@ -7765,7 +7785,6 @@ static BoneType bone_type_expression_contextual(
         return (BoneType){.kind = BONE_TYPE_ERROR};
     }
 
-    checker->states[expression_id] = 1;
     ++checker->depth;
     const BoneExpr *expression = &checker->syntax->expressions[expression_id];
     BoneType type = {.kind = BONE_TYPE_UNKNOWN};
@@ -8255,7 +8274,7 @@ static BoneType bone_type_expression_contextual(
         }
     }
     --checker->depth;
-    checker->states[expression_id] = 2;
+    checker->checked_in[expression_id] = checker->checked_pass;
     checker->types->expressions[expression_id] = type;
     checker->types->expression_capability_origins[expression_id]
         = bone_type_expression_origin(checker, expression_id, type, true);
@@ -8344,11 +8363,7 @@ static void bone_type_contracts(
             checker->contract_kind = clause->kind;
             checker->contract_result = result;
             checker->expected_return = result;
-            memset(
-                checker->states,
-                0,
-                checker->syntax->expression_count * sizeof(*checker->states)
-            );
+            ++checker->checked_pass;
             if (condition->error != BONE_AST_NONE && owner_is_type) {
                 bone_type_refinement_error(checker, clause->owner, condition);
             } else if (condition->error != BONE_AST_NONE) {
@@ -8677,6 +8692,8 @@ static void bone_type_failure_release(BoneTypeChecker *checker) {
     free(checker->function_error_doubts);
     free(checker->failure_edges);
     free(checker->failure_sites);
+    free(checker->local_call_uses);
+    free(checker->equality_active);
 }
 
 /* Resolves and checks the error patterns of a callable's `fails` clauses
@@ -8974,8 +8991,7 @@ static void bone_type_function_body(BoneTypeChecker *checker, BoneDefId index) {
     checker->current_member = BONE_AST_NONE;
     checker->current_trait_method = BONE_AST_NONE;
     checker->expected_return = checker->types->definitions[index];
-    memset(checker->states, 0,
-        checker->syntax->expression_count * sizeof(*checker->states));
+    ++checker->checked_pass;
     BoneType body_type = bone_type_expression_expected(
         checker, item->body, checker->expected_return
     );
@@ -9210,10 +9226,14 @@ static bool bone_type_fields_reach(
 ) {
     for (size_t traversed = 0; field < checker->syntax->field_count
         && traversed < checker->syntax->field_count; ++traversed) {
-        memset(expanded, 0, checker->syntax->item_count);
+        /* A search that finds nothing leaves expanded clear; one that finds
+           the target may not. */
         if (bone_type_representation_reaches(checker,
                 bone_type_from_id(checker, checker->syntax->fields[field].type),
-                target, 0, expanded)) return true;
+                target, 0, expanded)) {
+            memset(expanded, 0, checker->syntax->item_count);
+            return true;
+        }
         field = checker->syntax->fields[field].next;
     }
     return false;
@@ -9325,7 +9345,7 @@ bool bone_type_check(
     if (!bone_type_allocate(&checker)
         || !bone_type_failure_prepare(&checker)) {
         checker.allocation_failed = true;
-        free(checker.states);
+        free(checker.checked_in);
         free(checker.declared_states);
         bone_type_failure_release(&checker);
         return false;
@@ -9482,18 +9502,16 @@ bool bone_type_check(
             }
         }
     }
-    for (BoneDefId item = 0; item < syntax->item_count; ++item) {
+    unsigned char *expanded = syntax->item_count == 0 ? NULL : calloc(syntax->item_count, 1);
+    if (syntax->item_count != 0 && expanded == NULL) checker.allocation_failed = true;
+    for (BoneDefId item = 0; expanded != NULL && item < syntax->item_count; ++item) {
         if (syntax->items[item].kind != BONE_ITEM_TYPE) continue;
         BoneType representation = checker.types->representations[item].representation;
-        unsigned char *expanded = calloc(syntax->item_count, 1);
-        if (syntax->item_count != 0 && expanded == NULL) {
-            checker.allocation_failed = true;
-            break;
-        }
+        /* A search that finds nothing leaves expanded clear. */
         bool reaches = bone_type_representation_reaches(
             &checker, representation, item, 0, expanded
         );
-        free(expanded);
+        if (reaches) memset(expanded, 0, syntax->item_count);
         if (reaches) {
             bone_type_error(
                 &checker,
@@ -9512,6 +9530,7 @@ bool bone_type_check(
             );
         }
     }
+    free(expanded);
     bone_type_reject_valueless_types(&checker);
     bone_type_validate_traits(&checker);
     for (size_t start = 0; start < syntax->item_count; ++start) {
@@ -9636,7 +9655,7 @@ bool bone_type_check(
             bone_type_from_id(&checker, method->return_type_id),
             checker.types->implementation_targets[method->owner_item]
         );
-        memset(checker.states, 0, syntax->expression_count * sizeof(*checker.states));
+        ++checker.checked_pass;
         BoneType body_type = bone_type_expression_expected(
             &checker, method->body, checker.expected_return
         );
@@ -9670,7 +9689,7 @@ bool bone_type_check(
         checker.current_member = member_id;
         checker.current_trait_method = BONE_AST_NONE;
         checker.expected_return = bone_type_from_id(&checker, member->return_type_id);
-        memset(checker.states, 0, syntax->expression_count * sizeof(*checker.states));
+        ++checker.checked_pass;
         BoneType body_type = bone_type_expression_expected(
             &checker, member->body, checker.expected_return
         );
@@ -9885,7 +9904,7 @@ bool bone_type_check(
         }
     }
 
-    free(checker.states);
+    free(checker.checked_in);
     free(checker.declared_states);
     bone_type_failure_release(&checker);
     return !checker.allocation_failed

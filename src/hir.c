@@ -39,6 +39,12 @@ typedef struct {
     size_t package_count;
     BoneDefId *import_targets;
     BoneSpan *import_names;
+    /* Declarations by name: name_buckets[hash % name_bucket_count] is the
+       first declaration whose name hashes there, name_next the next one, in
+       declaration order; see bone_resolver_index_names. */
+    size_t *name_buckets;
+    size_t *name_next;
+    size_t name_bucket_count;
     bool package_aware;
     bool allocation_failed;
     bool traversal_limit_reported;
@@ -48,9 +54,37 @@ void bone_hir_module_init(BoneHirModule *module) {
     memset(module, 0, sizeof(*module));
 }
 
+static size_t bone_hir_syntax_slot(
+    const BoneHirModule *module,
+    BoneLocalKind kind,
+    size_t syntax_id
+) {
+    if ((size_t)kind > BONE_LOCAL_PATTERN) return SIZE_MAX;
+    size_t start = module->syntax_local_offsets[kind];
+    size_t end = kind == BONE_LOCAL_PATTERN
+        ? module->local_capacity : module->syntax_local_offsets[kind + 1];
+    return syntax_id < end - start ? start + syntax_id : SIZE_MAX;
+}
+
+BoneLocalId bone_hir_local_for(
+    const BoneHirModule *module,
+    BoneDefId owner,
+    BoneLocalKind kind,
+    size_t syntax_id
+) {
+    size_t slot = bone_hir_syntax_slot(module, kind, syntax_id);
+    if (slot == SIZE_MAX || module->syntax_locals == NULL) return BONE_AST_NONE;
+    BoneLocalId local = module->syntax_locals[slot];
+    if (local == BONE_AST_NONE || module->locals[local].owner != owner) {
+        return BONE_AST_NONE;
+    }
+    return local;
+}
+
 void bone_hir_module_free(BoneHirModule *module) {
     free(module->definitions);
     free(module->locals);
+    free(module->syntax_locals);
     free(module->resolutions);
     free(module->expression_owners);
     free(module->type_resolutions);
@@ -448,11 +482,21 @@ static bool bone_resolver_allocate(BoneResolver *resolver) {
     if (!bone_resource_charge_arena(local_capacity)
         || !bone_resource_charge_arena(local_capacity)) return false;
     resolver->module->locals = calloc(local_capacity, sizeof(*resolver->module->locals));
+    resolver->module->syntax_locals
+        = malloc(local_capacity * sizeof(*resolver->module->syntax_locals));
     resolver->bindings = calloc(local_capacity, sizeof(*resolver->bindings));
     if (local_capacity != 0
-        && (resolver->module->locals == NULL || resolver->bindings == NULL)) {
+        && (resolver->module->locals == NULL || resolver->bindings == NULL
+            || resolver->module->syntax_locals == NULL)) {
         return false;
     }
+    for (size_t index = 0; index < local_capacity; ++index) {
+        resolver->module->syntax_locals[index] = BONE_AST_NONE;
+    }
+    resolver->module->syntax_local_offsets[BONE_LOCAL_PARAMETER] = 0;
+    resolver->module->syntax_local_offsets[BONE_LOCAL_BINDING] = syntax->parameter_count;
+    resolver->module->syntax_local_offsets[BONE_LOCAL_PATTERN]
+        = syntax->parameter_count + syntax->statement_count;
     resolver->module->local_capacity = local_capacity;
     resolver->binding_capacity = local_capacity;
     return true;
@@ -512,6 +556,54 @@ static size_t bone_resolver_dependency(
     return BONE_AST_NONE;
 }
 
+static size_t bone_resolver_name_hash(
+    const BoneResolver *resolver, BoneSpan name, bool test
+) {
+    uint64_t hash = UINT64_C(14695981039346656037);
+    size_t cursor = test ? name.start + 1 : name.start;
+    int byte;
+    while ((byte = test ? bone_string_next_byte(resolver->source, name, &cursor)
+                : bone_path_next_byte(resolver->source, name, &cursor)) >= 0) {
+        hash ^= (unsigned char)byte;
+        hash *= UINT64_C(1099511628211);
+    }
+    return (size_t)(hash % resolver->name_bucket_count);
+}
+
+/* Indexes every declaration by its name, so that finding a name looks only
+   at the declarations of that name (and of names whose hash collides). */
+static bool bone_resolver_index_names(BoneResolver *resolver) {
+    size_t count = resolver->syntax->item_count;
+    resolver->name_bucket_count = count * 2 + 1;
+    resolver->name_buckets = malloc(
+        resolver->name_bucket_count * sizeof(*resolver->name_buckets));
+    resolver->name_next = malloc((count == 0 ? 1 : count) * sizeof(*resolver->name_next));
+    if (resolver->name_buckets == NULL || resolver->name_next == NULL) {
+        resolver->allocation_failed = true;
+        resolver->name_bucket_count = 0;
+        return false;
+    }
+    for (size_t bucket = 0; bucket < resolver->name_bucket_count; ++bucket) {
+        resolver->name_buckets[bucket] = BONE_AST_NONE;
+    }
+    for (size_t index = count; index > 0; --index) {
+        const BoneSyntaxItem *item = &resolver->syntax->items[index - 1];
+        size_t bucket = bone_resolver_name_hash(
+            resolver, item->name, item->kind == BONE_ITEM_TEST);
+        resolver->name_next[index - 1] = resolver->name_buckets[bucket];
+        resolver->name_buckets[bucket] = index - 1;
+    }
+    return true;
+}
+
+/* The first declaration in bucket order that may be named name. */
+static size_t bone_resolver_named_first(
+    const BoneResolver *resolver, BoneSpan name, bool test
+) {
+    if (resolver->name_bucket_count == 0) return BONE_AST_NONE;
+    return resolver->name_buckets[bone_resolver_name_hash(resolver, name, test)];
+}
+
 static BoneResolution bone_resolver_visible_definition(
     BoneResolver *resolver,
     BoneDefId owner,
@@ -519,9 +611,9 @@ static BoneResolution bone_resolver_visible_definition(
 ) {
     size_t file = bone_resolver_owner_file(resolver, owner);
     if (file == BONE_AST_NONE) return (BoneResolution){BONE_RESOLUTION_ERROR, BONE_AST_NONE};
-    for (size_t definition = 0;
-        definition < resolver->module->definition_count;
-        ++definition) {
+    for (size_t definition = bone_resolver_named_first(resolver, name, false);
+        definition != BONE_AST_NONE;
+        definition = resolver->name_next[definition]) {
         if (resolver->syntax->items[definition].kind == BONE_ITEM_TEST) continue;
         if (bone_resolver_same_module(
                 resolver, file, resolver->module->item_files[definition]
@@ -606,15 +698,9 @@ static bool bone_resolver_add_binding(
         resolver->allocation_failed = true;
         return false;
     }
-    BoneLocalId local = BONE_AST_NONE;
-    for (size_t index = 0; index < resolver->module->local_count; ++index) {
-        const BoneHirLocal *candidate = &resolver->module->locals[index];
-        if (candidate->owner == resolver->current_definition
-            && candidate->kind == kind && candidate->syntax_id == syntax_id) {
-            local = index;
-            break;
-        }
-    }
+    BoneLocalId local = bone_hir_local_for(
+        resolver->module, resolver->current_definition, kind, syntax_id
+    );
     if (local == BONE_AST_NONE) {
         if (resolver->module->local_count >= resolver->module->local_capacity) {
             resolver->allocation_failed = true;
@@ -632,6 +718,8 @@ static bool bone_resolver_add_binding(
                 && syntax_id < resolver->syntax->statement_count
                 && resolver->syntax->statements[syntax_id].kind == BONE_STATEMENT_VAR,
         };
+        size_t slot = bone_hir_syntax_slot(resolver->module, kind, syntax_id);
+        if (slot != SIZE_MAX) resolver->module->syntax_locals[slot] = local;
     }
     resolver->bindings[resolver->binding_count++] = (BoneBinding){
         .name = name,
@@ -890,9 +978,23 @@ static void bone_resolver_expression(BoneResolver *resolver, BoneExprId expressi
 }
 
 static void bone_resolver_collect_definitions(BoneResolver *resolver) {
+    bone_resolver_index_names(resolver);
+    /* The declarations seen so far by semantic identity, open addressing. */
+    size_t identity_slot_count = resolver->syntax->item_count * 2 + 1;
+    size_t *identity_slots = malloc(identity_slot_count * sizeof(*identity_slots));
+    if (identity_slots == NULL) {
+        resolver->allocation_failed = true;
+        return;
+    }
+    for (size_t slot = 0; slot < identity_slot_count; ++slot) {
+        identity_slots[slot] = BONE_AST_NONE;
+    }
     for (size_t index = 0; index < resolver->syntax->item_count; ++index) {
         const BoneSyntaxItem *item = &resolver->syntax->items[index];
-        for (size_t previous = 0; previous < index; ++previous) {
+        for (size_t previous = bone_resolver_named_first(
+                resolver, item->name, item->kind == BONE_ITEM_TEST);
+            previous != BONE_AST_NONE && previous < index;
+            previous = resolver->name_next[previous]) {
             bool tests = item->kind == BONE_ITEM_TEST
                 && resolver->syntax->items[previous].kind == BONE_ITEM_TEST;
             bool declarations = item->kind != BONE_ITEM_TEST
@@ -1011,23 +1113,26 @@ static void bone_resolver_collect_definitions(BoneResolver *resolver) {
                 "stable identity must be a non-empty ASCII token using letters, digits, '.', '_', '-', ':', or '/'"
             );
         }
-        for (size_t previous = 0; previous < index; ++previous) {
-            if (bone_semantic_id_equal(
-                resolver->module->definitions[previous].semantic_id,
-                resolver->module->definitions[index].semantic_id
-            )) {
-                bone_diagnostics_add(
-                    resolver->diagnostics,
-                    "BONE-IDENTITY-003",
-                    BONE_SEVERITY_ERROR,
-                    item->stable_identity.start != item->stable_identity.end
-                        ? item->stable_identity : item->name,
-                    "semantic declaration identity collides within the package"
-                );
-                break;
-            }
+        BoneSemanticId identity = resolver->module->definitions[index].semantic_id;
+        size_t slot = (size_t)((identity.low ^ identity.high) % identity_slot_count);
+        while (identity_slots[slot] != BONE_AST_NONE && !bone_semantic_id_equal(
+                resolver->module->definitions[identity_slots[slot]].semantic_id, identity)) {
+            slot = (slot + 1) % identity_slot_count;
+        }
+        if (identity_slots[slot] == BONE_AST_NONE) {
+            identity_slots[slot] = index;
+        } else {
+            bone_diagnostics_add(
+                resolver->diagnostics,
+                "BONE-IDENTITY-003",
+                BONE_SEVERITY_ERROR,
+                item->stable_identity.start != item->stable_identity.end
+                    ? item->stable_identity : item->name,
+                "semantic declaration identity collides within the package"
+            );
         }
     }
+    free(identity_slots);
 }
 
 static void bone_resolver_resolve_imports(BoneResolver *resolver) {
@@ -1055,9 +1160,11 @@ static void bone_resolver_resolve_imports(BoneResolver *resolver) {
                     resolver->source, resolver->scopes[target_file].module_name, module
                 )) module_found = true;
             }
-            for (size_t definition = 0;
-                definition < resolver->module->definition_count;
-                ++definition) {
+            for (size_t definition = bone_resolver_named_first(
+                    resolver, written.name, false);
+                definition != BONE_AST_NONE;
+                definition = resolver->name_next[definition]) {
+                if (resolver->syntax->items[definition].kind == BONE_ITEM_TEST) continue;
                 size_t target_file = resolver->module->item_files[definition];
                 bool reachable = target_file == resolver->prelude_scope ? !dependency
                     : resolver->scopes[target_file].package == package;
@@ -1123,9 +1230,10 @@ static void bone_resolver_resolve_imports(BoneResolver *resolver) {
                     };
                 }
             }
-            for (size_t definition = 0;
-                definition < resolver->module->definition_count;
-                ++definition) {
+            for (size_t definition = bone_resolver_named_first(
+                    resolver, spelling, false);
+                definition != BONE_AST_NONE;
+                definition = resolver->name_next[definition]) {
                 if (bone_resolver_same_module(
                         resolver, file, resolver->module->item_files[definition]
                     ) && bone_path_span_equal(
@@ -1693,6 +1801,8 @@ static bool bone_hir_lower_impl(
     free(resolver.bindings);
     free(resolver.import_targets);
     free(resolver.import_names);
+    free(resolver.name_buckets);
+    free(resolver.name_next);
     free(extended);
     if (!package_aware) {
         free(module->file_scopes);

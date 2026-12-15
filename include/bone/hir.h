@@ -116,6 +116,11 @@ typedef struct {
     BoneHirLocal *locals;
     size_t local_count;
     size_t local_capacity;
+    /* The local each parameter, binding statement and binding pattern
+       declares, BONE_AST_NONE if none: parameters first, then statements,
+       then patterns. Use bone_hir_local_for. */
+    BoneLocalId *syntax_locals;
+    size_t syntax_local_offsets[3];
     BoneResolution *resolutions;
     size_t resolution_count;
     /* Indexed by BoneExprId. */
@@ -149,6 +154,13 @@ typedef struct {
 
 void bone_hir_module_init(BoneHirModule *module);
 void bone_hir_module_free(BoneHirModule *module);
+/* The local that syntax node declares in owner, or BONE_AST_NONE. */
+BoneLocalId bone_hir_local_for(
+    const BoneHirModule *module,
+    BoneDefId owner,
+    BoneLocalKind kind,
+    size_t syntax_id
+);
 bool bone_hir_lower(
     const BoneSource *source,
     const BoneSyntaxTree *syntax,
