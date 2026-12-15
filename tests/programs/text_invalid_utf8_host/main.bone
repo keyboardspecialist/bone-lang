@@ -34,4 +34,9 @@ effects {
     console.write(marks + "\n")
     console.write(at(find(text, "b")) + " " + at(find(text, "c")) + " " + at(find(text, "ab"))
         + " " + at(find_from(text, "", 3)) + " " + to_text(byte_length(slice(text, 2, 4))) + "\n")
+    // A character that is not a valid encoding is U+FFFD, and the bytes are
+    // not valid UTF-8.
+    var points = ""
+    for point in code_points(text) { points += to_text(point) + " " }
+    console.write(points + show(to_text(to_bytes(text)) == Option.none) + "\n")
 }

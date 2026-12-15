@@ -1,0 +1,23 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "characters",
+      "args": ["0"],
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "surrogate_text",
+      "args": ["1"],
+      "status": 1,
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] text_code_points/main.bone:24:35: requires contract was not satisfied\n"
+    },
+    {
+      "name": "inside_a_character",
+      "args": ["2"],
+      "status": 1,
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] text_code_points/main.bone:25:43: requires contract was not satisfied\n"
+    }
+  ]
+}

@@ -25,6 +25,7 @@ effects { pure }
 ensures { result >= 0 }
 
 /// value in decimal, with a leading `-` when it is negative.
+@stable("bone.prelude.to_text.int")
 @intrinsic("int.to_text")
 public function to_text(value: Int64) -> Text
 effects { pure }
@@ -309,6 +310,115 @@ effects { pure }
         return Option.some(bytes[index])
     }
     return Option.none
+}
+
+/// The UTF-8 encoding of text: its bytes, in constant time.
+@intrinsic("text.to_bytes")
+public function to_bytes(text: Text) -> Bytes
+effects { pure }
+ensures { length(result) == byte_length(text) }
+
+/// The text bytes encode when they are well-formed UTF-8 (shortest
+/// encodings of scalar values, no surrogates, nothing above U+10FFFF), else
+/// none.
+@stable("bone.prelude.to_text.bytes")
+@intrinsic("bytes.to_text")
+public function to_text(bytes: Bytes) -> Option<Text>
+effects { pure }
+
+/// The bytes from start up to, not including, end.
+@stable("bone.prelude.slice.bytes")
+@intrinsic("bytes.slice")
+public function slice(bytes: Bytes, start: Int64, end: Int64) -> Bytes
+effects { pure }
+requires { start >= 0 && start <= end && end <= length(bytes) }
+ensures { length(result) == end - start }
+
+/// The least position at or after start where the bytes of needle occur,
+/// or none.
+@stable("bone.prelude.find_from.bytes")
+@intrinsic("bytes.find_from")
+public function find_from(bytes: Bytes, needle: Bytes, start: Int64) -> Option<Int64>
+effects { pure }
+requires { start >= 0 && start <= length(bytes) }
+
+/// The first position where the bytes of needle occur, or none.
+@stable("bone.prelude.find.bytes")
+public function find(bytes: Bytes, needle: Bytes) -> Option<Int64>
+effects { pure }
+{
+    return find_from(bytes, needle, 0)
+}
+
+/// The scalar value the character at offset encodes, or 65533 (U+FFFD) when
+/// its bytes are not the shortest UTF-8 encoding of a scalar value.
+public function code_point_at(text: Text, offset: Int64) -> Int64
+effects { pure }
+requires { offset < byte_length(text) && is_boundary(text, offset) }
+ensures { result >= 0 && result <= 0x10FFFF }
+{
+    let bytes = to_bytes(text)
+    let count = next_boundary(text, offset) - offset
+    let lead = bytes[offset]
+    var value = 0
+    var least = 0
+    if count == 1 && lead < 0x80 {
+        return lead
+    } else if count == 2 && lead >= 0xC0 && lead <= 0xDF {
+        value = lead - 0xC0
+        least = 0x80
+    } else if count == 3 && lead >= 0xE0 && lead <= 0xEF {
+        value = lead - 0xE0
+        least = 0x800
+    } else if count == 4 && lead >= 0xF0 && lead <= 0xF7 {
+        value = lead - 0xF0
+        least = 0x10000
+    } else {
+        return 0xFFFD
+    }
+    // The bytes after the lead are continuation bytes, 10xxxxxx.
+    for index in offset + 1 .. offset + count {
+        value = value * 64 + bytes[index] - 0x80
+    }
+    if value < least || value > 0x10FFFF || (value >= 0xD800 && value <= 0xDFFF) {
+        return 0xFFFD
+    }
+    return value
+}
+
+/// code_point_at of every character of text, in order.
+public function code_points(text: Text) -> List<Int64>
+effects { pure }
+{
+    var values: List<Int64> = []
+    var offset = 0
+    while offset < byte_length(text) decreases { byte_length(text) - offset } {
+        values += [code_point_at(text, offset)]
+        offset = next_boundary(text, offset)
+    }
+    return values
+}
+
+/// The text of the one scalar value value.
+public function code_point_text(value: Int64) -> Text
+effects { pure }
+requires { value >= 0 && value <= 0x10FFFF && (value < 0xD800 || value > 0xDFFF) }
+{
+    var bytes: Bytes = []
+    if value < 0x80 {
+        bytes = [value]
+    } else if value < 0x800 {
+        bytes = [0xC0 + value / 64, 0x80 + value % 64]
+    } else if value < 0x10000 {
+        bytes = [0xE0 + value / 4096, 0x80 + value / 64 % 64, 0x80 + value % 64]
+    } else {
+        bytes = [0xF0 + value / 262144, 0x80 + value / 4096 % 64, 0x80 + value / 64 % 64,
+            0x80 + value % 64]
+    }
+    match to_text(bytes) {
+        some(text) => { return text }
+        none => { unreachable }
+    }
 }
 
 /// Associations from keys to values, each key at most once, in the order

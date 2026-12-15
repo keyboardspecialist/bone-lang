@@ -564,8 +564,11 @@ test "text operations" {
     ([`split(text, separator) -> List<Text>`], [The pieces between the non-overlapping occurrences of `separator`, found from left to right: `split("a,,b", ",")` is `["a", "", "b"]` and `split("", ",")` is `[""]`. Requires a non-empty separator.]),
     ([`join(parts: List<Text>, separator) -> Text`], [The parts with `separator` between each two. `join([], ",")` is `""`.]),
     ([`trim(text) -> Text`], [`text` without the spaces, tabs, line feeds and carriage returns at either end. Other whitespace is kept. In a text that is not valid UTF-8, a space directly before a continuation byte is kept, so the result starts on a boundary.]),
-    ([`replace(text, old, new) -> Text`], [`text` with each non-overlapping occurrence of `old`, found from left to right as by `find_from`, replaced by `new`. Requires a non-empty `old`.]),
+    ([`replace(text, target, replacement) -> Text`], [`text` with each non-overlapping occurrence of `target`, found from left to right as by `find_from`, replaced by `replacement`. Requires a non-empty `target`.]),
+    ([`code_point_at(text, offset) -> Int64`], [The scalar value the character at `offset` encodes, or 65533 (U+FFFD) when its bytes are not the shortest UTF-8 encoding of a scalar value. Requires a boundary before the end.]),
     ([`next_boundary(text, offset) -> Int64`], [The offset after the character at `offset`. Requires a boundary before the end.]),
+    ([`code_points(text) -> List<Int64>`], [`code_point_at` of every character, in order. Its length is `length(text)`.]),
+    ([`code_point_text(value) -> Text`], [The text of the one scalar value `value`. Requires `0 <= value <= 0x10FFFF` and `value` outside `0xD800 .. 0xDFFF`.]),
     ([`to_text_base(value, base) -> Text` \ `to_int_base(text, base) -> Option<Int64>`], [`value` in base 2 to 36 with digits `0`–`9`, `a`–`z` and a leading `-` when negative; and its inverse, which accepts either case of letter, rejects a `+`, a prefix, `_` and an empty digit string, and is `Option.none` outside `Int64`. Both require `2 <= base <= 36`.]),
   ),
 )
@@ -574,7 +577,7 @@ test "text operations" {
 
 *Preconditions of the prelude.* A violated `requires` of a prelude function stops the program with `BONE-RUNTIME-REQUIRE-VIOLATION` located at the call that entered the prelude, not at the clause, since the clause is not in the program's source. No prelude function written in Bone violates another prelude function's precondition, so a violation is always the program's. Decided by the owner on 2026-12-14.
 
-Characters are not in this version yet; interpolation is listed under Later (Chapter 12).
+There is no `Char` type: a character is a `Text`, and a code point an `Int64`. There is no `for` over a text; iterate `code_points(text)`, or the offsets from `0` with `next_boundary`. Graphemes and interpolation are listed under Later (Chapter 12).
 
 == Bytes <bytes>
 
@@ -583,10 +586,48 @@ Characters are not in this version yet; interpolation is listed under Later (Cha
 - A list literal where `Bytes` is expected is a bytes literal: `let header: Bytes = [0x00, 0x61, 0x73, 0x6d]`. `[]` is the empty bytes. Every element MUST be an `Int64`; an element that is a constant outside 0 to 255 is `BONE-TYPE-041`, and any other element outside that range stops the program with `BONE-RUNTIME-BYTE-OUT-OF-RANGE` and the message `N is not a byte (0 to 255)`, located at the element. The elements are evaluated from left to right, and each is checked when it has been evaluated.
 - `bytes[i]` is the byte at position `i` as an `Int64`, in constant time. An index outside `0 .. length(bytes) - 1` stops with `BONE-RUNTIME-INDEX-OUT-OF-RANGE` and the message `index N is out of range for bytes of length M`. `bytes[i]` is not a place: assigning to it is `BONE-TYPE-025`.
 - `length(bytes)` is the number of bytes, in constant time; `get(bytes, i)` is `Option.some` of the byte or `Option.none`.
-- `a + b` joins two byte strings. `p += e` appends to bytes held in a place (@mutation), in amortized constant time per byte added, under the same rules as text (@collection-values). A list literal beside a `Bytes` operand of `+`, `==` or `!=` is a bytes literal, as it is on the right of `+=`: `out + [0x0a]`.
+- `a + b` joins two byte strings. `p += e` appends to bytes held in a place (@mutation), in amortized constant time per byte added, under the same rules as text (@collection-values). `p += [e1, e2]` appends the elements without building the literal first, checking each as above; every element is checked before any is appended. A list literal beside a `Bytes` operand of `+`, `==` or `!=` is a bytes literal, as it is on the right of `+=`: `out + [0x0a]`.
+- `slice(bytes, start, end)` and `find_from(bytes, needle, start)` and `find(bytes, needle)` are as for text without the boundary conditions; `slice` requires `0 <= start <= end <= length(bytes)` and `find_from` requires `0 <= start <= length(bytes)`.
 - `==` and `!=` compare the bytes; `<`, `<=`, `>` and `>=` order them bytewise, the shorter first when one is a prefix of the other.
+- `to_bytes(text) -> Bytes` is the UTF-8 encoding of the text, in constant time. `to_text(bytes) -> Option<Text>` is `Option.some` of the text when the bytes are well-formed UTF-8 (shortest encodings of scalar values, no surrogates, nothing above U+10FFFF), and `Option.none` otherwise; it takes time in proportion to the bytes. So `to_text(to_bytes(t))` is `Option.some(t)` for every valid `t`, and `Option.none` for a text from the host that is not valid UTF-8.
 
 `Bytes` cannot be the source of a `for` (`BONE-TYPE-037`); loop over `0 .. length(bytes)`. There are no bytes patterns. A bytes value is written, in diagnostics and as a program argument (@entry), as a literal of two-digit hexadecimal bytes, `[0x00, 0x61]`.
+
+#listing([Bytes and byte offsets: counting the identifiers in a source text.], ```bone
+module words
+
+function is_letter(byte: Int64) -> Bool effects { pure } {
+    return (byte >= 0x61 && byte <= 0x7a) || (byte >= 0x41 && byte <= 0x5a) || byte == 0x5f
+}
+
+function identifiers(text: Text) -> List<Text> effects { pure } {
+    let source = to_bytes(text)
+    var found: List<Text> = []
+    var position = 0
+    while position < length(source)
+    decreases { length(source) - position } {
+        let start = position
+        while position < length(source) && is_letter(source[position])
+        decreases { length(source) - position } {
+            position += 1
+        }
+        if position > start {
+            found += [slice(text, start, position)]
+        } else {
+            position += 1
+        }
+    }
+    return found
+}
+
+test "identifiers and bytes" {
+    var out: Bytes = [0x00, 0x61, 0x73, 0x6d]
+    out += [0x01, 0x00, 0x00, 0x00]
+    let words = identifiers("let é = to_text(n)") == ["let", "to_text", "n"]
+    let invalid: Bytes = [0xff]
+    words && length(out) == 8 && out[1] == 0x61 && to_text(invalid) == Option.none
+}
+```)
 
 == Records <records>
 
@@ -928,8 +969,7 @@ Parameters, results and the fields of records and enums always have declared typ
   ([`Int64`, `Bool`, `Text` literals and equality, `()`, never], [Implemented]),
   ([Text `+`, `+=`, ordering, `length`, `to_text`, `to_int`], [Implemented]),
   ([Text byte offsets, slicing, searching, splitting, base conversion], [Implemented]),
-  ([`Bytes`: literals, indexing, `length`, `get`, `+`, `+=`, equality, ordering, program arguments], [Implemented]),
-  ([Text characters], [Later (Chapter 12)]),
+  ([Text characters and code points; `Bytes`: literals, indexing, `length`, `get`, `+`, `+=`, `slice`, `find`, `to_bytes`, `to_text`, equality, ordering, program arguments], [Implemented]),
   ([Records, enums, tuples, structural equality], [Implemented]),
   ([Record update `with`], [Implemented]),
   ([Rejecting a record, or an enum with no base case, that contains itself], [Implemented]),
@@ -1925,7 +1965,7 @@ There is one prelude, a Bone source file (module `bone.prelude`, `src/prelude.bo
 
 *Intrinsics.* What cannot be written in Bone is declared in the prelude as an ordinary declaration marked `@intrinsic("name")`, which the compiler implements once in the interpreter and once in WebAssembly. An intrinsic type, such as `List<T>`, is declared without a body; an intrinsic function has a signature, an effect row and contracts but no body. Its contracts are checked like any other function's, and a call to it counts toward the call depth. `@intrinsic` applies only to a function or a type (`BONE-PARSE-028`) and only in the prelude (`BONE-RESOLVE-014`). Everything else in the prelude is ordinary Bone: `get` on a list and `keys` are written in Bone on top of the intrinsics. The operators and syntax of the data layer --- `+`, `+=` and ordering on texts and bytes, `+` on lists, literals, indexing, `for` and quantifiers --- are compiled directly, not as calls.
 
-*One name, several declarations.* Only the prelude may declare a name more than once: `length` for `Text`, `Bytes`, `List<T>` and `Map<K, V>`, and `get` for `Bytes`, `List<T>` and `Map<K, V>`. Each declaration has its own `@stable` identity. A call chooses the declaration by the type of its first argument; a first argument of any other type is `BONE-TYPE-034`. A declaration of the same name in a module, function or local variable, shadows all of them. A prelude function that is intrinsic or declared several times is not a value: it can only be called (`BONE-TYPE-034`). A generic one, like `keys`, is not a value either, like any generic function (`BONE-TYPE-020`).
+*One name, several declarations.* Only the prelude may declare a name more than once: `length` for `Text`, `Bytes`, `List<T>` and `Map<K, V>`; `get` for `Bytes`, `List<T>` and `Map<K, V>`; `slice`, `find` and `find_from` for `Text` and `Bytes`; and `to_text` for `Int64` and `Bytes`. Each declaration has its own `@stable` identity. A call chooses the declaration by the type of its first argument; a first argument of any other type is `BONE-TYPE-034`. A declaration of the same name in a module, function or local variable, shadows all of them. A prelude function that is intrinsic or declared several times is not a value: it can only be called (`BONE-TYPE-034`). A generic one, like `keys`, is not a value either, like any generic function (`BONE-TYPE-020`).
 
 `bone contracts` does not list the prelude: it is the same for every program, and this section documents it. The prelude, in full:
 
@@ -1957,6 +1997,7 @@ effects { pure }
 ensures { result >= 0 }
 
 /// value in decimal, with a leading `-` when it is negative.
+@stable("bone.prelude.to_text.int")
 @intrinsic("int.to_text")
 public function to_text(value: Int64) -> Text
 effects { pure }
@@ -2243,6 +2284,115 @@ effects { pure }
     return Option.none
 }
 
+/// The UTF-8 encoding of text: its bytes, in constant time.
+@intrinsic("text.to_bytes")
+public function to_bytes(text: Text) -> Bytes
+effects { pure }
+ensures { length(result) == byte_length(text) }
+
+/// The text bytes encode when they are well-formed UTF-8 (shortest
+/// encodings of scalar values, no surrogates, nothing above U+10FFFF), else
+/// none.
+@stable("bone.prelude.to_text.bytes")
+@intrinsic("bytes.to_text")
+public function to_text(bytes: Bytes) -> Option<Text>
+effects { pure }
+
+/// The bytes from start up to, not including, end.
+@stable("bone.prelude.slice.bytes")
+@intrinsic("bytes.slice")
+public function slice(bytes: Bytes, start: Int64, end: Int64) -> Bytes
+effects { pure }
+requires { start >= 0 && start <= end && end <= length(bytes) }
+ensures { length(result) == end - start }
+
+/// The least position at or after start where the bytes of needle occur,
+/// or none.
+@stable("bone.prelude.find_from.bytes")
+@intrinsic("bytes.find_from")
+public function find_from(bytes: Bytes, needle: Bytes, start: Int64) -> Option<Int64>
+effects { pure }
+requires { start >= 0 && start <= length(bytes) }
+
+/// The first position where the bytes of needle occur, or none.
+@stable("bone.prelude.find.bytes")
+public function find(bytes: Bytes, needle: Bytes) -> Option<Int64>
+effects { pure }
+{
+    return find_from(bytes, needle, 0)
+}
+
+/// The scalar value the character at offset encodes, or 65533 (U+FFFD) when
+/// its bytes are not the shortest UTF-8 encoding of a scalar value.
+public function code_point_at(text: Text, offset: Int64) -> Int64
+effects { pure }
+requires { offset < byte_length(text) && is_boundary(text, offset) }
+ensures { result >= 0 && result <= 0x10FFFF }
+{
+    let bytes = to_bytes(text)
+    let count = next_boundary(text, offset) - offset
+    let lead = bytes[offset]
+    var value = 0
+    var least = 0
+    if count == 1 && lead < 0x80 {
+        return lead
+    } else if count == 2 && lead >= 0xC0 && lead <= 0xDF {
+        value = lead - 0xC0
+        least = 0x80
+    } else if count == 3 && lead >= 0xE0 && lead <= 0xEF {
+        value = lead - 0xE0
+        least = 0x800
+    } else if count == 4 && lead >= 0xF0 && lead <= 0xF7 {
+        value = lead - 0xF0
+        least = 0x10000
+    } else {
+        return 0xFFFD
+    }
+    // The bytes after the lead are continuation bytes, 10xxxxxx.
+    for index in offset + 1 .. offset + count {
+        value = value * 64 + bytes[index] - 0x80
+    }
+    if value < least || value > 0x10FFFF || (value >= 0xD800 && value <= 0xDFFF) {
+        return 0xFFFD
+    }
+    return value
+}
+
+/// code_point_at of every character of text, in order.
+public function code_points(text: Text) -> List<Int64>
+effects { pure }
+{
+    var values: List<Int64> = []
+    var offset = 0
+    while offset < byte_length(text) decreases { byte_length(text) - offset } {
+        values += [code_point_at(text, offset)]
+        offset = next_boundary(text, offset)
+    }
+    return values
+}
+
+/// The text of the one scalar value value.
+public function code_point_text(value: Int64) -> Text
+effects { pure }
+requires { value >= 0 && value <= 0x10FFFF && (value < 0xD800 || value > 0xDFFF) }
+{
+    var bytes: Bytes = []
+    if value < 0x80 {
+        bytes = [value]
+    } else if value < 0x800 {
+        bytes = [0xC0 + value / 64, 0x80 + value % 64]
+    } else if value < 0x10000 {
+        bytes = [0xE0 + value / 4096, 0x80 + value / 64 % 64, 0x80 + value % 64]
+    } else {
+        bytes = [0xF0 + value / 262144, 0x80 + value / 4096 % 64, 0x80 + value / 64 % 64,
+            0x80 + value % 64]
+    }
+    match to_text(bytes) {
+        some(text) => { return text }
+        none => { unreachable }
+    }
+}
+
 /// Associations from keys to values, each key at most once, in the order
 /// the keys were first inserted: `[key: value]`, `map[key]`,
 /// `for (key, value) in map { ... }`. Keys are compared with `==`.
@@ -2300,7 +2450,7 @@ The checked program is lowered to one typed intermediate representation. The ref
 
 Execution is bounded. The interpreter limits steps, call depth, the number of live values, text bytes and host calls; `bone run` and `bone test` accept `--max-steps=N` and `--max-depth=N`. Exceeding a limit is a runtime error.
 
-The data layer is charged against the same budgets. Reading a value out of a variable counts one value, whatever its size, since the value is shared rather than copied (@runtime-representation). The storage of a list or map counts as one value; building or copying one counts one value and one step per item; a map lookup counts one step per key compared; each iteration of a `for` loop or a quantifier counts one step, plus its body; `==` and `!=` count one step for each pair of parts they compare below the two values. For texts, `a + b` counts the bytes of its result against the text budget, and `+=` counts the bytes it adds, plus the bytes it copies when the text is shared (the whole result when the right-hand side itself assigns to the target). `slice` counts the bytes of its result. `Bytes` counts against the text budget as texts do: building, joining and appending count the bytes of the result or the bytes added, and copying a shared one counts its bytes. A search counts one step for each position at which it compares the needle, and `matches_at` one step; `split`, `join`, `trim`, `replace` and the other text functions written in Bone are charged as Bone. The WebAssembly back end has no step or text budget: it has the call-depth limit and the memory limit (@wasm).
+The data layer is charged against the same budgets. Reading a value out of a variable counts one value, whatever its size, since the value is shared rather than copied (@runtime-representation). The storage of a list or map counts as one value; building or copying one counts one value and one step per item; a map lookup counts one step per key compared; each iteration of a `for` loop or a quantifier counts one step, plus its body; `==` and `!=` count one step for each pair of parts they compare below the two values. For texts, `a + b` counts the bytes of its result against the text budget, and `+=` counts the bytes it adds, plus the bytes it copies when the text is shared (the whole result when the right-hand side itself assigns to the target). `slice` counts the bytes of its result. `Bytes` counts against the text budget as texts do: building, joining, slicing and appending count the bytes of the result or the bytes added, and copying a shared one counts its bytes. `to_bytes` counts nothing beyond the call; `to_text` of bytes counts one step per 64 bytes it validates. A search counts one step for each position at which it compares the needle, and `matches_at` one step; `split`, `join`, `trim`, `replace` and the other text functions written in Bone are charged as Bone. The WebAssembly back end has no step or text budget: it has the call-depth limit and the memory limit (@wasm).
 
 == Entry points <entry>
 
@@ -2359,7 +2509,7 @@ A defect (@defects) or an exhausted limit stops the run: nothing is caught, unwo
 The WebAssembly backend compiles the same typed representation the interpreter executes and mirrors the interpreter construct by construct. It is correct when `bone run --wasm` produces the same standard output, standard error and exit status as `bone run` for every program; the program corpus, the examples and the conformance program check this. The model in brief (the design and module interface are in `docs/wasm-backend.md`):
 
 - *Instances.* Generic functions are monomorphized from the entry point; trait calls are resolved statically.
-- *Values.* Every Bone value is one Wasm `i64`: integers and Booleans directly, everything else as a pointer to a heap object (text, bytes, records, tuples, enums, function values, lists, maps). Bytes have the representation of text, `[length: i64][bytes…]`. Copying a value copies the `i64`. Records, tuples, enum values and function values are immutable objects; texts, bytes, lists and maps may be extended or written in place under the rules of @runtime-representation.
+- *Values.* Every Bone value is one Wasm `i64`: integers and Booleans directly, everything else as a pointer to a heap object (text, bytes, records, tuples, enums, function values, lists, maps). Bytes have the representation of text, `[length: i64][bytes…]`, so `to_bytes` returns its argument. Copying a value copies the `i64`. Records, tuples, enum values and function values are immutable objects; texts, bytes, lists and maps may be extended or written in place under the rules of @runtime-representation.
 - *Mutation.* `var` locals are Wasm locals; assigning through a place rebuilds the records and tuples along the path and writes lists and maps in place when the local owns them; an `inout` argument is passed through a cell that is written back when the call returns.
 - *Memory.* One exported linear memory with a bump allocator. Nothing is freed during an entry call and the heap is reset at the start of each one. Exhausting memory is a runtime error.
 - *Contracts* are checked exactly where the interpreter checks them.
@@ -2683,7 +2833,7 @@ These are neither designed nor planned for now. Each line says what the item is 
     ([Lambda expressions], [Anonymous functions with captured values. Function values are copyable (@value-semantics); waits on a short design of capture under value semantics.]),
     ([`Float64`], [One floating-point type with defined NaN behavior. Waits on a real program that needs it.]),
     ([Decimal numbers], [Fixed-scale decimals for money and measurements. Waits on a real program that needs them.]),
-    ([Characters and graphemes], [Unicode scalar and grapheme operations. `length` counts scalar values; waits on text slicing and searching.]),
+    ([Graphemes], [User-perceived characters. Code points exist (@text); waits on a program that needs them.]),
     ([Record invariants], [A predicate over a record's fields, checked at construction, like a refined type. `.value` and refined `fails` exist; waits on a design for construction and field assignment.]),
     ([Or-patterns and range patterns], [Several alternatives in one arm; integer ranges. Waits on demand from real programs.]),
     ([Effect aliases], [One name for a group of effects. Waits on signatures becoming long in real programs.]),
@@ -2907,7 +3057,8 @@ This document is version 0.1 of the specification of Bone. Earlier documents wer
 - Text operations: `+`, `+=`, ordering, `length`, `to_text`, `to_int` (@text).
 - Byte offsets in texts, `byte_length`, `is_boundary`, `slice`, `find`, `find_from`, `matches_at`, `contains`, `starts_with`, `ends_with`, `split`, `join`, `trim`, `replace`, `next_boundary`, `to_text_base` and `to_int_base` (@text).
 - A violated `requires` of a prelude function is reported at the program's call (@text).
-- `Bytes`: bytes literals, indexing, `length`, `get`, `+`, `+=`, equality, ordering and program arguments (@bytes).
+- `Bytes`: bytes literals, indexing, `length`, `get`, `+`, `+=`, `slice`, `find`, `find_from`, `to_bytes`, `to_text`, equality, ordering and program arguments (@bytes).
+- Code points of a text: `code_point_at`, `code_points` and `code_point_text` (@text).
 - `List<T>` and `Map<K, V>`, collection literals, indexing and index places (@lists, @maps, @literals).
 - `for` loops over lists, maps and ranges (@for).
 - Quantifiers `all`, `any`, `count` and `sum`, in contracts and in code (@quantifiers).
@@ -3034,7 +3185,7 @@ Texts, bytes, lists, maps, `for` and quantifiers have these codes:
     ([`BONE-PARSE-030`], [A malformed `for` or quantifier header.]),
     ([`BONE-RESOLVE-014`], [`@intrinsic` outside the prelude.]),
     ([`BONE-TYPE-020`], [A generic function used as a value.]),
-    ([`BONE-TYPE-034`], [A prelude function that is intrinsic or declared several times used as a value; no declaration of `length` or `get` takes a first argument of the given type.]),
+    ([`BONE-TYPE-034`], [A prelude function that is intrinsic or declared several times used as a value; no declaration of an overloaded prelude name such as `length` or `get` takes a first argument of the given type.]),
     ([`BONE-TYPE-035`], [The element, key or value type of a literal cannot be told, an element does not have it, or `[]` and `[:]` are confused.]),
     ([`BONE-TYPE-036`], [Indexing something other than a list, map or bytes, or with an index of the wrong type.]),
     ([`BONE-TYPE-037`], [A `for` or quantifier source that is not a list, map or range; the wrong names for its elements; range bounds that are not `Int64`; a quantifier body of the wrong type.]),

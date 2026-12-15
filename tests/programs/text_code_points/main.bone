@@ -1,0 +1,26 @@
+module programs.text_code_points
+
+function listed(values: List<Int64>) -> Text effects { pure } {
+    var out = ""
+    for value in values { out += to_text_base(value, 16) + " " }
+    return out
+}
+
+/// Selects a case by its argument: 0 prints, 1 and 2 break a precondition.
+@entry
+public function main(console: capability Console, which: Int64) -> ()
+effects { console.write<console> } {
+    // ASCII, two, three and four bytes, and a letter with a combining mark,
+    // which is two code points.
+    let text = "aé€😀é"
+    console.write(listed(code_points(text)) + "\n")
+    console.write(to_text(length(code_points(text))) + " " + to_text(length(text)) + "\n")
+    console.write(to_text(code_point_at(text, 3)) + " " + to_text(code_point_at(text, 6)) + "\n")
+    var rebuilt = ""
+    for value in code_points(text) { rebuilt += code_point_text(value) }
+    if rebuilt == text { console.write("round trip\n") }
+    console.write(code_point_text(0x41) + code_point_text(0x10FFFF) + code_point_text(0xE000)
+        + "\n")
+    if which == 1 { console.write(code_point_text(0xD800)) }
+    if which == 2 { console.write(to_text(code_point_at(text, 2))) }
+}

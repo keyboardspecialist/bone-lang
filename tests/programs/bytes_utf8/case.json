@@ -1,0 +1,23 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "encode_decode",
+      "args": ["0"],
+      "status": 0,
+      "stderr": ""
+    },
+    {
+      "name": "slice_backwards",
+      "args": ["1"],
+      "status": 1,
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] bytes_utf8/main.bone:41:50: requires contract was not satisfied\n"
+    },
+    {
+      "name": "find_past_the_end",
+      "args": ["2"],
+      "status": 1,
+      "stderr": "bone: runtime error [BONE-RUNTIME-REQUIRE-VIOLATION] bytes_utf8/main.bone:42:38: requires contract was not satisfied\n"
+    }
+  ]
+}

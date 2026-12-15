@@ -2016,6 +2016,51 @@ static void lower_text_append(BoneWasmFunction *function, const BoneIrStatement 
             statement->span));
         return;
     }
+    const BoneIrExpression *right = &function->emitter->ir->expressions[statement->expression];
+    if (right->kind == BONE_IR_EXPR_COLLECTION && bone_wasm_type_is_bytes(function->emitter,
+            concrete(function, right->type, right->span))) {
+        /* `bytes += [a, b]`: each byte is evaluated and checked, then all are
+           written after the old ones, without building the literal. */
+        BoneIrSlice operands = right->as.collection.operands;
+        BinaryenIndex *bytes = malloc((operands.count + 1) * sizeof(*bytes));
+        if (bytes == NULL) {
+            (void)bone_wasm_internal_error(function->emitter, "out of memory");
+            return;
+        }
+        for (size_t index = 0; index < operands.count; ++index) {
+            BoneIrExpressionId element
+                = function->emitter->ir->operands[operands.offset + index].value;
+            BoneSpan span = function->emitter->ir->expressions[element].span;
+            BoneWasmExpr checked[3] = {
+                lower_expression(function, element),
+                constant(function, (int64_t)span.start), constant(function, (int64_t)span.end),
+            };
+            bytes[index] = new_local(function);
+            push(function, list, set(function, bytes[index],
+                data_call(function, BONE_WASM_RUNTIME_BYTE_CHECK, checked, 3)));
+        }
+        BoneWasmExpr reserve[3] = {
+            get(function, current), constant(function, (int64_t)operands.count),
+            get(function, spare),
+        };
+        push(function, list, set(function, slot,
+            data_call(function, BONE_WASM_RUNTIME_TEXT_RESERVE, reserve, 3)));
+        push(function, list, set(function, spare,
+            BinaryenGlobalGet(module, BONE_WASM_GLOBAL_SPARE, I64)));
+        /* The address of the first new byte, less the header. */
+        BinaryenIndex end = new_local(function);
+        push(function, list, set(function, end, BinaryenBinary(module, BinaryenSubInt64(),
+            BinaryenBinary(module, BinaryenAddInt64(), get(function, slot),
+                load(function, get(function, slot), 0)),
+            constant(function, (int64_t)operands.count))));
+        for (size_t index = 0; index < operands.count; ++index) {
+            push(function, list, BinaryenStore(module, 1, (uint32_t)(8 + index), 0,
+                BinaryenUnary(module, BinaryenWrapInt64(), get(function, end)),
+                get(function, bytes[index]), I64, BONE_WASM_MEMORY));
+        }
+        free(bytes);
+        return;
+    }
     BinaryenIndex more = new_local(function);
     push(function, list, set(function, more,
         lower_expression(function, statement->expression)));

@@ -117,10 +117,22 @@ by the owner on 2026-12-14; the specification (Text) states the rules.
   255 is `BONE-TYPE-041` when it is a constant and
   `BONE-RUNTIME-BYTE-OUT-OF-RANGE` otherwise. Both back ends store bytes as
   they store text, so `+=` is amortized the same way.
+- `slice`, `find` and `find_from` work on bytes without boundary conditions;
+  `to_bytes(text)` is constant time, and `to_text(bytes)` is `some` only for
+  well-formed UTF-8. `code_point_at`, `code_points` and `code_point_text` are
+  Bone in the prelude, on top of `to_bytes` and `to_text`.
+- `bytes += [a, b]` appends in WebAssembly without building the literal: each
+  element is checked, then the bytes are written after the old ones. The
+  interpreter builds the literal and appends it, with the same result.
 
 *Settled.* `is_boundary` is an intrinsic, not Bone: it needs the byte at an
 offset, and the commit that adds it comes before `Bytes`. `code_point_at` and
-`code_points` need the bytes of a character, so they come with `Bytes`.
+`code_points` need the bytes of a character, so they came with `Bytes`.
+
+*Settled.* A list literal is not given the type `Bytes` by an overloaded
+call: `to_text([0xff])` picks a declaration by the type of `[0xff]`, a
+`List<Int64>`, and finds none (`BONE-TYPE-034`). Name the bytes first, `let
+invalid: Bytes = [0xff]`.
 
 *Settled.* In a text that is not valid UTF-8, `trim` keeps a space that
 directly precedes a continuation byte, so that what it returns starts on a

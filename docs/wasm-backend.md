@@ -107,7 +107,13 @@ helpers' key comparison).
   literal is allocated at its final size and each element goes through
   `bone:byte_check`, which fails with `BONE-RUNTIME-BYTE-OUT-OF-RANGE` at the
   element outside 0 to 255; `bytes[i]` is `bone:bytes_at`, which checks the
-  index as `bone:list_slot` does and loads one byte.
+  index as `bone:list_slot` does and loads one byte. `bytes += [a, b]` on a
+  local checks every element, then `bone:text_reserve` makes room as
+  `bone:text_append` does and the bytes are stored, so no literal is built.
+  `to_bytes` returns its argument and `to_text` returns it inside `some` when
+  `bone:utf8_valid` accepts it: a call whose result can hold the argument is
+  never lent it, so the two never share room to grow into. `slice` and `find`
+  on bytes are `bone:slice` and `bone:find` without the boundary test.
 - **A list literal** `[a, b, c]` is one object with owner 0, length and
   capacity equal to its element count. `xs + ys` (`bone:list_concat`) is a new
   list with owner 0 and no spare capacity. `length` reads the length slot.

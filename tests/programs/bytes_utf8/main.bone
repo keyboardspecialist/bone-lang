@@ -1,0 +1,43 @@
+module programs.bytes_utf8
+
+function decoded(bytes: Bytes) -> Text effects { pure } {
+    return match to_text(bytes) {
+        some(text) => "[" + text + "]"
+        none => "none"
+    }
+}
+
+function at(found: Option<Int64>) -> Text effects { pure } {
+    return match found {
+        some(position) => to_text(position)
+        none => "none"
+    }
+}
+
+@entry
+public function main(console: capability Console, which: Int64) -> ()
+effects { console.write<console> } {
+    let text = "héllo €"
+    let bytes = to_bytes(text)
+    console.write(to_text(length(bytes)) + " " + to_text(byte_length(text)) + " "
+        + to_text(bytes[1]) + " " + to_text(bytes[2]) + "\n")
+    console.write(decoded(bytes) + " " + decoded([]) + " " + decoded([0x41, 0xC3, 0xA9]) + "\n")
+    // Malformed: a lone continuation byte, an overlong encoding of "/", a
+    // surrogate, a value above U+10FFFF, a lead byte cut short, and 0xFF.
+    console.write(decoded([0x80]) + " " + decoded([0xC0, 0xAF]) + " "
+        + decoded([0xED, 0xA0, 0x80]) + " " + decoded([0xF4, 0x90, 0x80, 0x80]) + " "
+        + decoded([0xE2, 0x82]) + " " + decoded([0xFF]) + "\n")
+    // The edges that are valid: the largest scalar value and the first after
+    // the surrogates.
+    console.write(to_text(length(text)) + " " + decoded([0xF4, 0x8F, 0xBF, 0xBF]) + " "
+        + decoded([0xEE, 0x80, 0x80]) + "\n")
+    // slice and find on bytes ignore character boundaries.
+    let middle = slice(bytes, 2, 3)
+    console.write(to_text(length(middle)) + " " + to_text(middle[0]) + " "
+        + decoded(middle) + "\n")
+    console.write(at(find(bytes, [0xA9])) + " " + at(find(bytes, [0x6C, 0x6C])) + " "
+        + at(find_from(bytes, [0x6C], 5)) + " " + at(find(bytes, [])) + " "
+        + at(find(bytes, [0x00])) + "\n")
+    if which == 1 { console.write(to_text(length(slice(bytes, 3, 2)))) }
+    if which == 2 { console.write(at(find_from(bytes, [0x6C], 11))) }
+}

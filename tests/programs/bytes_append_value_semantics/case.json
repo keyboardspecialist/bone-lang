@@ -1,0 +1,10 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "append",
+      "status": 1,
+      "stderr": "bone: runtime error [BONE-RUNTIME-BYTE-OUT-OF-RANGE] bytes_append_value_semantics/main.bone:45:20: 300 is not a byte (0 to 255)\n"
+    }
+  ]
+}
