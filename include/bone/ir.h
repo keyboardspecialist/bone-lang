@@ -596,6 +596,14 @@ typedef struct {
     BoneIrVariantId some;
 } BoneIrOption;
 
+/* Whether the definition is one of the standard prelude's. */
+bool bone_ir_definition_in_prelude(const BoneIr *ir, BoneIrDefinitionId definition);
+/*
+ * Whether a violated `requires` of the callable is reported at the call
+ * rather than at the clause: it is a prelude function, whose clauses are not
+ * in the program's source (specification, Text).
+ */
+bool bone_ir_requires_located_at_call(const BoneIr *ir, BoneIrCallableId callable);
 /* The public prelude definition with this name, or BONE_IR_NONE. */
 BoneIrDefinitionId bone_ir_prelude_definition(const BoneIr *ir, const char *name);
 /* Finds the prelude's Option; false when the IR carries no such prelude enum. */

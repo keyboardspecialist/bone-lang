@@ -897,10 +897,20 @@ static BoneWasmExpr enter(BoneWasmFunction *function, BoneWasmExpr start, BoneWa
  * last argument so no argument has to be spilled to make room for it.
  */
 static BoneWasmExpr call_body(BoneWasmFunction *function, const char *name,
-    BoneWasmExpr *arguments, size_t count, BoneSpan span) {
+    BoneWasmExpr *arguments, size_t count, BoneSpan span, BoneIrCallableId callee) {
     BinaryenModuleRef module = module_of(function);
     BoneWasmExpr check = enter(function, bone_wasm_offset(function->emitter, span.start),
         bone_wasm_offset(function->emitter, span.end));
+    if (bone_ir_requires_located_at_call(function->emitter->ir, callee)) {
+        /* Where the callee reports a violated `requires`. */
+        function->emitter->call_span_used = true;
+        BoneWasmExpr children[2] = {
+            BinaryenGlobalSet(module, BONE_WASM_GLOBAL_CALL_SPAN, constant(function,
+                (int64_t)(((uint64_t)span.start << 32) | (uint64_t)span.end))),
+            check,
+        };
+        check = BinaryenBlock(module, NULL, children, 2, BinaryenTypeNone());
+    }
     if (count == 0) {
         BoneWasmExpr children[2] = {check, BinaryenCall(module, name, NULL, 0, I64)};
         return BinaryenBlock(module, NULL, children, 2, I64);
@@ -1145,7 +1155,7 @@ static BoneWasmExpr lower_function_call(BoneWasmFunction *function,
         return BinaryenUnreachable(module_of(function));
     }
     BoneWasmExpr call = call_body(function, callee_unit(function, expression),
-        arguments.values, arguments.count, expression->span);
+        arguments.values, arguments.count, expression->span, expression->as.call.callable);
     return finish_call(function, call, &arguments, expression->span);
 }
 
@@ -1188,7 +1198,7 @@ static BoneWasmExpr lower_method_call(BoneWasmFunction *function,
     arguments.values[0] = receiver;
     BoneWasmExpr call = call_body(function,
         bone_wasm_unit(function->emitter, BONE_WASM_UNIT_BODY, method),
-        arguments.values, arguments.count, expression->span);
+        arguments.values, arguments.count, expression->span, method);
     if (cell == SIZE_MAX) return finish_call(function, call, &arguments, expression->span);
 
     /* The receiver is written back before the other inout arguments. */
@@ -2234,12 +2244,32 @@ static void lower_preconditions(BoneWasmFunction *function, BoneWasmExprList *li
     const BoneIr *ir = function->emitter->ir;
     BinaryenModuleRef module = module_of(function);
     alias_requirement_inputs(function);
+    /* A prelude function's clauses are reported at its call, whose span is
+       taken before a clause can call anything. */
+    BinaryenIndex call_span = BONE_WASM_NO_LOCAL;
     for (size_t index = 0; index < contract_count(function); ++index) {
         const BoneIrObligation *obligation = contract_at(function, index);
-        if (obligation->kind == BONE_CONTRACT_REQUIRES) {
+        if (obligation->kind != BONE_CONTRACT_REQUIRES) continue;
+        if (!bone_ir_requires_located_at_call(ir, function->instance->callable)) {
             push(function, list, check_predicate(function, obligation,
                 BONE_INTERPRETER_REQUIRE_VIOLATION, "requires contract was not satisfied"));
+            continue;
         }
+        if (call_span == BONE_WASM_NO_LOCAL) {
+            function->emitter->call_span_used = true;
+            call_span = new_local(function);
+            push(function, list, set(function, call_span,
+                BinaryenGlobalGet(module, BONE_WASM_GLOBAL_CALL_SPAN, I64)));
+        }
+        static const char message[] = "requires contract was not satisfied";
+        push(function, list, BinaryenIf(module,
+            negated(function, truthy(function, lower_expression(function, obligation->predicate))),
+            bone_wasm_fail_at(function->emitter, BONE_INTERPRETER_REQUIRE_VIOLATION,
+                BinaryenUnary(module, BinaryenWrapInt64(), BinaryenBinary(module,
+                    BinaryenShrUInt64(), get(function, call_span), constant(function, 32))),
+                BinaryenUnary(module, BinaryenWrapInt64(), get(function, call_span)),
+                message),
+            NULL));
     }
     for (size_t index = 0; index < contract_count(function); ++index) {
         const BoneIrObligation *obligation = contract_at(function, index);

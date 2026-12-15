@@ -549,6 +549,8 @@ test "text operations" {
 }
 ```)
 
+*Preconditions of the prelude.* A violated `requires` of a prelude function stops the program with `BONE-RUNTIME-REQUIRE-VIOLATION` located at the call that entered the prelude, not at the clause, since the clause is not in the program's source. No prelude function written in Bone violates another prelude function's precondition, so a violation is always the program's. Decided by the owner on 2026-12-14.
+
 Slices and substrings, searching, splitting, characters and bytes are not in this version; interpolation is listed under Later (Chapter 12).
 
 == Records <records>

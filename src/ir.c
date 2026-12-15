@@ -2540,6 +2540,17 @@ bool bone_ir_capability_accepts(const BoneIr *ir, BoneIrDefinitionId expected,
             && ir->definitions[actual].implementation_trait == expected);
 }
 
+bool bone_ir_definition_in_prelude(const BoneIr *ir, BoneIrDefinitionId definition) {
+    return ir->prelude_definition_count <= ir->definition_count
+        && definition < ir->definition_count
+        && definition >= ir->definition_count - ir->prelude_definition_count;
+}
+
+bool bone_ir_requires_located_at_call(const BoneIr *ir, BoneIrCallableId callable) {
+    return ir->callables[callable].kind == BONE_IR_CALLABLE_FUNCTION
+        && bone_ir_definition_in_prelude(ir, ir->callables[callable].owner);
+}
+
 BoneIrDefinitionId bone_ir_prelude_definition(const BoneIr *ir, const char *name) {
     if (ir == NULL || name == NULL
         || ir->prelude_definition_count > ir->definition_count) return BONE_IR_NONE;

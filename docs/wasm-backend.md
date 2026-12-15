@@ -374,7 +374,10 @@ Contracts follow the interpreter: `requires` is checked on entry, then the
 guards of a `fails` clause are tried in written order (a guard that holds
 fails the call at once), `old(...)` snapshots are captured after that,
 `ensures` is checked on every normal exit, and a refined type's predicate is
-checked at construction. A loop's `invariant` is checked at the top of the
+checked at construction. A prelude function's violated `requires` is reported
+at its call, as in the interpreter: each call of one stores the call's span in
+the global `bone.call.span` (start * 2^32 + end), and the function copies it
+into a local on entry, before a clause can call anything. A loop's `invariant` is checked at the top of the
 Wasm `loop`, before a `while` condition, so on entry and after every
 iteration; its `decreases` measure is evaluated after the condition, into a
 local that keeps the value from the body's previous run, with a second local

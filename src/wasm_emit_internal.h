@@ -223,6 +223,9 @@ typedef struct {
     bool owner_used;
     /* Some emitted code appends to a text in place. */
     bool spare_used;
+    /* Some prelude function reports a violated `requires` at its call, whose
+       span the call leaves in `bone.call.span`. */
+    bool call_span_used;
     /* The local, token, spare and snapshot slots of the function being
        emitted, all BONE_WASM_NO_LOCAL between functions; see BoneWasmFunction. */
     BinaryenIndex *slots;
@@ -376,6 +379,9 @@ enum {
    (BoneIrCallable.cycle); the cycle is 0 when no measured body is running. */
 #define BONE_WASM_GLOBAL_MEASURE_CYCLE "bone.measure.cycle"
 #define BONE_WASM_GLOBAL_MEASURE "bone.measure"
+/* The span of the last call of a function whose violated `requires` is
+   reported at the call: start * 2^32 + end. */
+#define BONE_WASM_GLOBAL_CALL_SPAN "bone.call.span"
 /* Next free heap address; see bone.alloc. */
 #define BONE_WASM_GLOBAL_HEAP "bone.heap"
 #define BONE_WASM_MEMORY "memory"

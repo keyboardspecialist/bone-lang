@@ -1668,8 +1668,11 @@ static bool check_recursion_measure(Interpreter *interpreter, Frame *contract,
     return true;
 }
 
+/* A violated clause is reported at the clause, or at `call` when it is not
+   NULL (bone_ir_requires_located_at_call). */
 static bool evaluate_contract(Interpreter *interpreter, Frame *contract,
-    const BoneIrObligation *obligation, const BoneInterpreterValue *result) {
+    const BoneIrObligation *obligation, const BoneInterpreterValue *result,
+    const BoneSpan *call) {
     const BoneIr *ir = interpreter->request->ir;
     bool satisfied = false;
     if (!evaluate_predicate(interpreter, contract, obligation, result, &satisfied)) {
@@ -1679,7 +1682,7 @@ static bool evaluate_contract(Interpreter *interpreter, Frame *contract,
         bone_interpreter_fail(interpreter, obligation->kind == BONE_CONTRACT_REQUIRES
             ? BONE_INTERPRETER_REQUIRE_VIOLATION
             : BONE_INTERPRETER_ENSURE_VIOLATION,
-            ir->expressions[obligation->predicate].span,
+            call != NULL ? *call : ir->expressions[obligation->predicate].span,
             obligation->kind == BONE_CONTRACT_REQUIRES
                 ? "requires contract was not satisfied"
                 : "ensures contract was not satisfied");
@@ -1792,7 +1795,7 @@ static bool check_postconditions(Interpreter *interpreter, Frame *contract,
         const BoneIrObligation *obligation = callable_contract(ir, callable_id, index);
         if (obligation->kind != BONE_CONTRACT_ENSURES) continue;
         if (!evaluate_contract(interpreter, contract, obligation,
-            obligation->result_available ? result : NULL)) return false;
+            obligation->result_available ? result : NULL, NULL)) return false;
     }
     return true;
 }
@@ -2048,7 +2051,7 @@ static bool prepare_operation_contracts(Interpreter *interpreter,
     for (size_t index = 0; bound && index < operation->contracts.count; ++index) {
         const BoneIrObligation *obligation = callable_contract(ir, callable, index);
         if (obligation->kind == BONE_CONTRACT_REQUIRES) {
-            bound = evaluate_contract(interpreter, contract, obligation, NULL);
+            bound = evaluate_contract(interpreter, contract, obligation, NULL, NULL);
         }
     }
     *guarded = false;
@@ -2395,7 +2398,8 @@ static Flow invoke(Interpreter *interpreter, BoneIrCallableId callable_id,
         for (size_t index = 0; bound && index < callable->contracts.count; ++index) {
             const BoneIrObligation *obligation = callable_contract(ir, callable_id, index);
             if (obligation->kind == BONE_CONTRACT_REQUIRES) {
-                bound = evaluate_contract(interpreter, &contract, obligation, NULL);
+                bound = evaluate_contract(interpreter, &contract, obligation, NULL,
+                    bone_ir_requires_located_at_call(ir, callable_id) ? &span : NULL);
             }
         }
     }
