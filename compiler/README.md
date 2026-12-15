@@ -175,16 +175,22 @@ the trees (the first `use` line removed, the first `Int64` written `Bool`,
 the first `true` written as a text, the last arm of the first `match` whose
 arms each take a line removed), with both checkers. Of the units the C
 compiler resolves: (a) when the C type checker reports nothing, the Bone one
-must report nothing: 3666 of 3666 agree; (b) when every C error is in the
-scope of stages 1 and 2, the Bone checker must report the same errors in
-order: 2367 of 2367 agree; (c) 135 units have errors of later stages, and in
-each the Bone errors are the C errors without those. For each of the 450
-packages the C compiler accepts, the type of each of 145717 expressions and
-14902 locals agrees with `bone inspect` (which shows type parameters,
-operations and trait methods by kind only). With a Release build on macOS
-x86-64, loading, resolving and checking the types of this package takes
-1.2 s in WebAssembly (1.1 s before stage 2) and 20 s in the interpreter;
-`bone check compiler` takes 0.07 s for every phase.
+must report nothing: 3709 of 3709 agree; (b) when the C type checker reports
+errors, the Bone checker must report the same errors in order: 2544 of 2544
+agree; (c) no unit has errors of a later stage. For each of the 455
+packages the C compiler accepts, the type of each of 158039 expressions and
+16271 locals agrees with `bone inspect` (which shows type parameters,
+operations and trait methods by kind only). Then, on each of the 987 units
+of the corpus whose types check, the effect checkers report the same errors
+(`tests/programs/effects_rejected` holds 21 of them), and in each of the 455
+packages the C compiler accepts, the 3100 rows of functions, lambdas and
+tests outside the prelude agree with `bone inspect`: whether each is
+inferred, whether it ends in an effect parameter, and its atoms in order.
+`tests/programs/authority_rejected` holds the authority errors, of which
+the rest of the corpus has none. With a Release build on macOS x86-64,
+loading, resolving and checking the types of this package takes 1.26 s in
+WebAssembly (1.22 s before stage 3), and with its effects 1.38 s;
+`bone check compiler` takes 0.1 s for every phase.
 
 ## Notes on writing it in Bone
 
