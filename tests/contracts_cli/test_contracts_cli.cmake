@@ -61,6 +61,39 @@ if(NOT evidence_result EQUAL 0 OR NOT evidence_stripped STREQUAL plain_output
     message(FATAL_ERROR "evidence mismatch: ${evidence_result}\n${evidence_output}${evidence_error}")
 endif()
 
+# Generated inputs start with boundary values, among them those at and next
+# to the bounds a refinement states, and the input shown for a broken
+# contract is shrunk to the smallest that still breaks it.
+set(generated "${FIXTURE_DIR}/generated")
+run_sol(generated contracts --evidence "${generated}")
+if(NOT generated_result EQUAL 0
+    OR NOT generated_output MATCHES "// evidence: runtime-checked; broken on 1 input, tried on [0-9]+ generated inputs; no test calls it; with name = Name\\(\"aaaaaaaaaaaa\"\\): stopped: ensures contract was not satisfied\n/// Claims"
+    OR NOT generated_output MATCHES "; with x = 500: stopped: ensures contract was not satisfied\n/// Breaks"
+    OR generated_output MATCHES "seed")
+    message(FATAL_ERROR "generated inputs mismatch: ${generated_result}\n${generated_output}${generated_error}")
+endif()
+
+# --seed draws other inputs and says so; the same seed gives the same report.
+run_sol(seeded contracts --evidence --seed 7 "${generated}")
+run_sol(seeded_again contracts --evidence --seed 7 "${generated}")
+string(REPLACE "// evidence: generated inputs from seed 7\n\n" "" seeded_view "${seeded_output}")
+if(NOT seeded_result EQUAL 0
+    OR NOT seeded_output MATCHES "^// evidence: generated inputs from seed 7\n\nmodule generated.main\n"
+    OR NOT seeded_again_output STREQUAL seeded_output
+    OR seeded_view STREQUAL generated_output
+    OR NOT seeded_output MATCHES "; with x = 500: stopped")
+    message(FATAL_ERROR "seeded evidence mismatch: ${seeded_result}\n${seeded_output}${seeded_error}")
+endif()
+run_sol(seed_zero contracts --evidence --seed 0 "${generated}")
+if(NOT seed_zero_output STREQUAL generated_output)
+    message(FATAL_ERROR "seed 0 is not the default: ${seed_zero_output}")
+endif()
+run_sol(bad_seed contracts --evidence --seed -1 "${generated}")
+if(NOT bad_seed_result EQUAL 2
+    OR NOT bad_seed_error STREQUAL "sol: --seed takes a whole number from 0 to 18446744073709551615\n")
+    message(FATAL_ERROR "bad seed mismatch: ${bad_seed_result} ${bad_seed_error}")
+endif()
+
 # A package that does not check prints exactly what `sol check` prints, and no view.
 set(invalid "${REPO_DIR}/tests/invalid_type.sol")
 foreach(format human json)

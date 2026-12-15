@@ -1798,14 +1798,13 @@ A violation stops the run with the code for its kind of clause (@runtime-errors)
 ```text
 // evidence: runtime-checked; held on 1 test call and 200 generated inputs
 // evidence: runtime-checked; broken on 1 input, tried on 108 generated inputs; no test calls it; with value = 0: stopped: ensures contract was not satisfied
-// evidence: runtime-checked; stopped on a defect on 2 inputs, tried on 200 generated inputs; no test calls it; with point = Point { x = -41162, y = 3 }, dx = -9223372036854775807: stopped: checked Int64 arithmetic overflow
+// evidence: runtime-checked; stopped on a defect on 2 inputs, tried on 200 generated inputs; no test calls it; with point = Point { x = -2, y = 0 }, dx = -9223372036854775807: stopped: checked Int64 arithmetic overflow
 ```
 
-_held_ means that no input tried broke a contract or stopped the function; when the function states no `ensures`, the line says so, because then it says only that the function did not stop. _broken_ means some input broke a contract the function is held to: its own `ensures` or `fails`, a refinement, the `requires` of something it calls, or a loop clause. _stopped on a defect_ means some input stopped it on a fault no contract describes, such as an overflow. Either line shows one such input and what happened. _not run_ gives the reason, for example that no generated input satisfied its `requires`. _no test calls it_ marks a function whose evidence comes from generated inputs alone. Like `sol diff`, this is evidence, not proof: a contract broken only on inputs that neither the tests nor the generator reach is not found. Proof is not planned.
+_held_ means that no input tried broke a contract or stopped the function; when the function states no `ensures`, the line says so, because then it says only that the function did not stop. _broken_ means some input broke a contract the function is held to: its own `ensures` or `fails`, a refinement, the `requires` of something it calls, or a loop clause. _stopped on a defect_ means some input stopped it on a fault no contract describes, such as an overflow. Either line shows one such input and what happened. _not run_ gives the reason, for example that no generated input satisfied its `requires`. _no test calls it_ marks a function whose evidence comes from generated inputs alone. Inputs are generated as for `sol diff` (@diff-inputs): boundary values first, among them those at the bounds a refinement states, then random ones, and the input shown is shrunk to a smallest one that fails in the same way. `--seed N` draws other inputs; the view then starts with `// evidence: generated inputs from seed N`. Like `sol diff`, this is evidence, not proof: a contract broken only on inputs that neither the tests nor the generator reach is not found. Proof is not planned.
 
 == Planned contract features
 
-- *Contract-driven testing beyond the first version:* boundary values from refinements, shrinking to the smallest failing input, and seeds.
 - *Reports of contracts that say nothing*, such as a postcondition that follows from the result type alone, and of public functions with no postcondition.
 
 None of these has settled syntax.
@@ -1822,6 +1821,7 @@ None of these has settled syntax.
   ([`test` declarations, `sol test`], [Implemented]),
   ([Quantifiers `all`, `any`, `count`, `sum` in contracts and code], [Implemented]),
   ([Evidence per function (`sol contracts --evidence`), contract-driven testing on generated inputs], [Implemented]),
+  ([Boundary values from refinements, shrinking of failing inputs, `--seed`], [Implemented]),
 ))
 
 = Modules, packages and identity
@@ -2141,13 +2141,13 @@ A declaration's text is its canonical source including the `///` comments direct
 // function bank.account::withdraw  sem:1:3eabaf7c0d73dc38fa2b0bc8233aa013  base fp:8256822041afb648
 ```
 
-`--evidence` runs each function that states a contract on its test calls and on generated inputs and precedes it with one `// evidence:` line saying whether its contract held (@evidence-status); with `--stats` it also counts the functions whose contract held, broke, stopped on a defect or could not be run, and those no test calls. The rest of the view is unchanged.
+`--evidence` runs each function that states a contract on its test calls and on generated inputs and precedes it with one `// evidence:` line saying whether its contract held (@evidence-status); with `--stats` it also counts the functions whose contract held, broke, stopped on a defect or could not be run, and those no test calls. The rest of the view is unchanged. `--seed N` draws other generated inputs (@diff-inputs).
 
 Showing one declaration together with what it depends on is planned. Doc comments in the contract view are the package's documentation; there is no separate documentation generator.
 
 == `sol diff` <sol-diff>
 
-`sol diff [--source|--no-source] [--no-behavior] <old> <new>` compares two checked packages and reports, for each declaration matched by identity, whether it was added, removed or changed, with one line per facet that differs: signature, name, visibility, attributes, effects added and removed, capability parameters added and removed, `requires` and `ensures` clauses added and removed, type shape (fields, variants, representation, predicate), the interface a capability implements, added and removed, documentation, tests, and whether the implementation changed. Contract changes are classified for callers:
+`sol diff [--source|--no-source] [--no-behavior] [--seed N] <old> <new>` compares two checked packages and reports, for each declaration matched by identity, whether it was added, removed or changed, with one line per facet that differs: signature, name, visibility, attributes, effects added and removed, capability parameters added and removed, `requires` and `ensures` clauses added and removed, type shape (fields, variants, representation, predicate), the interface a capability implements, added and removed, documentation, tests, and whether the implementation changed. Contract changes are classified for callers:
 
 #spec-table(
   (1.6fr, 1.6fr),
@@ -2241,17 +2241,20 @@ affected function       payroll.pay::overtime_pay  (public)
       now:               returned 150
 ```) <diff-behavior>
 
-=== Where inputs come from
+=== Where inputs come from <diff-inputs>
 
 The tests of both versions are run once, and the arguments of every call they make to a top-level function, directly or through other functions, are kept: up to 40 distinct calls of each function. These are inputs a person chose. The values inside them are kept too, by type, and serve the generator: for a type with an invariant that no value put together at random satisfies, the values the tests built are the well-formed ones there are. A test that fails or does not finish still shows the calls it made before that. Calls of generic functions and calls that pass a capability or a function are not kept.
 
 The other inputs are generated from the parameter types: of the new version for the check of its contract, of the old version for the comparison.
 
-- Integers and texts are drawn from small values, from the literals written in the function, in the functions it calls and in both programs, each integer also one more and one less, and from values the input already holds. So the boundaries the code tests are likely to be tried, and the parts of an input are related: a key that is in the map, an id that one of the records has.
+- The first 40 are built from boundary values: an `Int64` is 0, 1, -1, the least or the greatest value, and a text, list or map is empty. A value of a refined type is also one at or next to each bound its predicate states: a comparison of `self` with an integer literal gives that integer and the integers one less and one more, and a comparison of `length(self)` gives texts, lists and maps of those lengths. Comparisons joined by `&&` and `||` are read; a predicate written another way, such as a call of a function, gives no bounds of its own. A refined value still satisfies its predicate, so of `refined Int64 where self >= 0 && self < 100` the boundary values tried are 0, 1 and 99.
+- The rest are drawn at random. Integers and texts are drawn from small values, from the literals written in the function, in the functions it calls and in both programs, each integer also one more and one less, and from values the input already holds. So the boundaries the code tests are likely to be tried, and the parts of an input are related: a key that is in the map, an id that one of the records has.
 - A record, an enum value or a distinct value is built field by field, repeats one the input already holds, is one the tests built, or is the result of calling a function of the same program that returns the type. A value of a refined type always satisfies its predicate; when none can be built that does, one the tests built is used.
 - An input that `requires` refuses is discarded: it is outside the contract. In the comparison that is the `requires` of the old version, and an input that only the new version refuses counts as a difference.
 
-The inputs are the same on every run, so a report is repeatable. An input that was tried already is not tried or counted again, so a function over a small domain, such as one that takes an enum, is run on as many inputs as there are. A call may take 100,000 steps; an input on which the function does not finish is discarded.
+The input shown for a broken contract, a defect or a difference is shrunk before it is reported: integers move toward 0, texts, lists and maps lose characters or entries (the keys of a map are kept), an enum value becomes a variant with fewer fields, and a change is kept only when the input still satisfies its refinements and `requires` and still fails in the same way: the same contract (or the same defect) at the same place, or, in the comparison, a difference of the same kind (@diff-behavior). Shrinking stops after 500 runs. So `requires { x >= 0 } ensures { result < 1000 }` over the body `x * 2` is reported broken `with x = 500`, whatever input first showed it. The counts are of the inputs generated, not of those tried while shrinking.
+
+The inputs of a function are drawn from its identity and a seed, so they are the same on every run and a report is repeatable. The seed is 0 unless `--seed N` gives another (`sol contracts --evidence`, `sol diff`, `sol patch`); another seed draws other random inputs, and the report names it, so that it can be run again. An input that was tried already is not tried or counted again, so a function over a small domain, such as one that takes an enum, is run on as many inputs as there are. A call may take 100,000 steps; an input on which the function does not finish is discarded.
 
 Not run are a function that takes a capability or a function, one with a type parameter that has a trait bound (other type parameters are given `Int64`), and one for which no input satisfied `requires`. A function whose signature or parameter types changed is checked against its contract and not compared. Methods of implementations are not run, and a test is run only for the calls it makes: whether it passes is for `sol test` to say.
 
@@ -2265,7 +2268,7 @@ The block is left out for a function when all that the facet lines do not spell 
 
 === Summary
 
-A summary ends the report: public API, effects, authority, contracts and failure (each as compatible, may break callers, unknown), implementation (how many declarations changed their implementation, and how many of those changed nothing else), documentation, tests, and two lines about the runs. `honored:` counts the changed, added and affected functions that honor their contracts on generated inputs, that break one, that break one only as before the change, that state no `ensures`, that stop on a defect, and that were not checked. `behavior:` counts the functions that differ, how many of those differ only where the contract is silent, and the functions that are the same and that were not compared. Without the runs the summary says `behavior: unknown (not analyzed)`. Anything the tool cannot decide is reported as unknown, never as compatible.
+A summary ends the report: public API, effects, authority, contracts and failure (each as compatible, may break callers, unknown), implementation (how many declarations changed their implementation, and how many of those changed nothing else), documentation, tests, and two lines about the runs. `honored:` counts the changed, added and affected functions that honor their contracts on generated inputs, that break one, that break one only as before the change, that state no `ensures`, that stop on a defect, and that were not checked. `behavior:` counts the functions that differ, how many of those differ only where the contract is silent, and the functions that are the same and that were not compared. With `--seed N` other than 0, a last line `seed: N` names the seed the inputs were drawn from (@diff-inputs). Without the runs the summary says `behavior: unknown (not analyzed)`. Anything the tool cannot decide is reported as unknown, never as compatible.
 
 == `sol show`
 
@@ -2273,7 +2276,7 @@ A summary ends the report: public API, effects, authority, contracts and failure
 
 == `sol patch`
 
-`sol patch [--dry-run] [--no-behavior] [--accept-broken] <package> <patch-file|->` applies a patch: a plain-text list of operations addressed to declarations. New declarations are literal source between `<<<` and `>>>` lines, not escaped.
+`sol patch [--dry-run] [--no-behavior] [--accept-broken] [--seed N] <package> <patch-file|->` applies a patch: a plain-text list of operations addressed to declarations. New declarations are literal source between `<<<` and `>>>` lines, not escaped.
 
 ```text
 sol-patch 1
@@ -2349,7 +2352,6 @@ These are neither designed nor planned for now. Each line says what the item is 
     ([Trait coherence rules], [Which package may implement a trait for a type. Waits on package dependencies.]),
     ([Effect aliases], [One name for a group of effects. Waits on signatures becoming long in real programs.]),
     ([Package capability policy], [Allowing or denying effects per dependency. Waits on package dependencies.]),
-    ([Generated inputs from refinements], [Boundary values, shrinking and reproducible seeds for contract-driven testing. Waits on contract-driven testing.]),
     ([Static proof], [Proving contracts for all executions instead of checking them in each. Waits on the contract surface settling; no prover is planned.]),
     ([Structured concurrency], [Concurrent child tasks with a bounded lifetime, and suspension as an effect. Waits on a WebAssembly host that needs asynchrony.]),
     ([Dependency-qualified identities], [Declaration identities that span packages, forks and vendored copies. Waits on package dependencies.]),

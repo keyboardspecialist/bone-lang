@@ -940,6 +940,7 @@ SolPatchStatus sol_patch_apply(
     const char *patch_name,
     bool dry_run,
     bool check_behavior,
+    uint64_t seed,
     SolPatchResult *result,
     FILE *errors
 ) {
@@ -1074,7 +1075,7 @@ SolPatchStatus sol_patch_apply(
     sol_text_append_string(&out, "\n");
     if (check_behavior) {
         report.behavior = sol_behavior_open(sol_compilation_program(old_session),
-            sol_compilation_program(new_session));
+            sol_compilation_program(new_session), seed);
         if (report.behavior == NULL) {
             status = SOL_PATCH_NO_MEMORY;
             goto finish;

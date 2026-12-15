@@ -30,10 +30,10 @@ static void sol_print_usage(FILE *stream) {
     fputs(
         "usage: sol check [--diagnostic-format=human|json] <file.sol|package-directory>\n"
         "       sol inspect <file.sol|package-directory>\n"
-        "       sol contracts [--all] [--stats] [--targets] [--evidence] [--diagnostic-format=human|json] <file.sol|package-directory>\n"
-        "       sol diff [--source|--no-source] [--no-behavior] <old-file.sol|old-package> <new-file.sol|new-package>\n"
+        "       sol contracts [--all] [--stats] [--targets] [--evidence] [--seed N] [--diagnostic-format=human|json] <file.sol|package-directory>\n"
+        "       sol diff [--source|--no-source] [--no-behavior] [--seed N] <old-file.sol|old-package> <new-file.sol|new-package>\n"
         "       sol show <file.sol|package-directory> <target>\n"
-        "       sol patch [--dry-run] [--no-behavior] [--accept-broken] <file.sol|package-directory> <patch-file|->\n"
+        "       sol patch [--dry-run] [--no-behavior] [--accept-broken] [--seed N] <file.sol|package-directory> <patch-file|->\n"
         "       sol merge [--dry-run] <base> <ours> <theirs> -o <output-directory>\n"
         "       sol merge-file <base.sol> <ours.sol> <theirs.sol> [<path-label>]\n"
         "       sol test [--wasm [-O]] [--diagnostic-format=human|json] [--max-steps=N] [--max-depth=N] <file.sol|package-directory>\n"
@@ -1373,8 +1373,26 @@ static int sol_inspect_path(const char *path) {
     return outcome == SOL_COMPILATION_SUCCEEDED ? 0 : 1;
 }
 
+/* Reads `--seed N` at argv[*index]: 1 when it is there (and *index is moved
+   to N), 0 when the argument is something else, 2 when N is not a whole
+   number that fits in 64 bits. */
+static int sol_seed_option(int argc, char **argv, int *index, uint64_t *seed) {
+    if (strcmp(argv[*index], "--seed") != 0) return 0;
+    const char *text = *index + 1 < argc ? argv[*index + 1] : "";
+    char *end = NULL;
+    errno = 0;
+    unsigned long long value = strtoull(text, &end, 10);
+    if (text[0] < '0' || text[0] > '9' || *end != '\0' || errno == ERANGE) {
+        fputs("sol: --seed takes a whole number from 0 to 18446744073709551615\n", stderr);
+        return 2;
+    }
+    *seed = (uint64_t)value;
+    ++*index;
+    return 1;
+}
+
 static int sol_contracts_path(const char *path, bool json, bool all, bool stats,
-    bool targets, bool evidence) {
+    bool targets, bool evidence, uint64_t seed) {
     SolCompilationSession *session = sol_compilation_create();
     if (session == NULL) return sol_cli_infrastructure_failure(path, json,
         "compilation stopped because the compiler ran out of memory");
@@ -1408,11 +1426,14 @@ static int sol_contracts_path(const char *path, bool json, bool all, bool stats,
     sol_contract_view_init(&view);
     SolContractEvidence found = {0};
     bool rendered = evidence
-        ? sol_contract_evidence_render(session, all, targets, &view, &found)
+        ? sol_contract_evidence_render(session, all, targets, seed, &view, &found)
         : sol_compilation_contract_view_render_targets(session, all, targets, &view);
     sol_compilation_free(session);
     if (!rendered) return sol_cli_infrastructure_failure(path, json,
         "cannot construct contract view");
+    if (evidence && seed != 0) {
+        printf("// evidence: generated inputs from seed %" PRIu64 "\n\n", seed);
+    }
     (void)fwrite(view.text, 1, view.length, stdout);
     if (stats) {
         double percent = view.source_bytes == 0 ? 0.0
@@ -1470,13 +1491,13 @@ static SolCompilationSession *sol_compile_checked(const char *path, const char *
 }
 
 static int sol_diff_command(const char *old_path, const char *new_path,
-    SolContractDiffSource source, bool compare_behavior) {
+    SolContractDiffSource source, bool compare_behavior, uint64_t seed) {
     SolCompilationSession *old_session = sol_compile_checked(old_path, "old");
     SolCompilationSession *new_session = sol_compile_checked(new_path, "new");
     int result = 1;
     if (old_session != NULL && new_session != NULL) {
         if (sol_compilation_contract_diff_render(stdout, old_session, new_session, source,
-            compare_behavior)) result = 0;
+            compare_behavior, seed)) result = 0;
         else fputs("sol: cannot construct contract delta\n", stderr);
     }
     sol_compilation_free(old_session);
@@ -1494,7 +1515,7 @@ static int sol_show_command(const char *path, const char *target) {
 }
 
 static int sol_patch_command(const char *path, const char *patch_path, bool dry_run,
-    bool check_behavior, bool accept_broken) {
+    bool check_behavior, bool accept_broken, uint64_t seed) {
     struct stat operand_status;
     if (lstat(path, &operand_status) == 0 && S_ISLNK(operand_status.st_mode)) {
         fprintf(stderr, "sol: refusing to patch symbolic link '%s'\n", path);
@@ -1529,7 +1550,7 @@ static int sol_patch_command(const char *path, const char *patch_path, bool dry_
         goto done;
     }
     SolPatchStatus status = sol_patch_apply(&package, patch, patch_length,
-        from_stdin ? "<stdin>" : patch_path, dry_run, check_behavior, &patched, stderr);
+        from_stdin ? "<stdin>" : patch_path, dry_run, check_behavior, seed, &patched, stderr);
     if (status != SOL_PATCH_APPLIED) {
         result = status == SOL_PATCH_SYNTAX_ERROR ? 2 : 1;
         goto done;
@@ -1779,8 +1800,12 @@ static int sol_main(int argc, char **argv) {
         bool stats = false;
         bool targets = false;
         bool evidence = false;
+        uint64_t seed = 0;
         const char *path = NULL;
         for (int index = 2; index < argc; ++index) {
+            int seed_status = sol_seed_option(argc, argv, &index, &seed);
+            if (seed_status == 2) return 2;
+            if (seed_status == 1) continue;
             if (strcmp(argv[index], "--all") == 0) all = true;
             else if (strcmp(argv[index], "--stats") == 0) stats = true;
             else if (strcmp(argv[index], "--targets") == 0) targets = true;
@@ -1801,15 +1826,19 @@ static int sol_main(int argc, char **argv) {
             sol_print_usage(stderr);
             return 2;
         }
-        return sol_contracts_path(path, json, all, stats, targets, evidence);
+        return sol_contracts_path(path, json, all, stats, targets, evidence, seed);
     }
 
     if (strcmp(argv[1], "patch") == 0) {
         bool dry_run = false;
         bool check_behavior = true;
         bool accept_broken = false;
+        uint64_t seed = 0;
         int operand = 2;
         for (; operand < argc; ++operand) {
+            int seed_status = sol_seed_option(argc, argv, &operand, &seed);
+            if (seed_status == 2) return 2;
+            if (seed_status == 1) continue;
             if (strcmp(argv[operand], "--dry-run") == 0) dry_run = true;
             else if (strcmp(argv[operand], "--no-behavior") == 0) check_behavior = false;
             else if (strcmp(argv[operand], "--accept-broken") == 0) accept_broken = true;
@@ -1817,12 +1846,12 @@ static int sol_main(int argc, char **argv) {
         }
         if (argc != operand + 2 || argv[operand][0] == '-'
             || (argv[operand + 1][0] == '-' && argv[operand + 1][1] != '\0')) {
-            fputs("sol: patch accepts [--dry-run], [--no-behavior], [--accept-broken], one "
+            fputs("sol: patch accepts [--dry-run], [--no-behavior], [--accept-broken], [--seed N], one "
                 "source file or package directory, and one patch file or '-'\n", stderr);
             return 2;
         }
         return sol_patch_command(argv[operand], argv[operand + 1], dry_run, check_behavior,
-            accept_broken);
+            accept_broken, seed);
     }
 
     if (strcmp(argv[1], "merge") == 0) return sol_merge_command(argc, argv);
@@ -1839,8 +1868,12 @@ static int sol_main(int argc, char **argv) {
     if (strcmp(argv[1], "diff") == 0) {
         SolContractDiffSource source = SOL_DIFF_SOURCE_WHERE_NEEDED;
         bool compare_behavior = true;
+        uint64_t seed = 0;
         int first = 2;
         for (; first < argc; ++first) {
+            int seed_status = sol_seed_option(argc, argv, &first, &seed);
+            if (seed_status == 2) return 2;
+            if (seed_status == 1) continue;
             if (strcmp(argv[first], "--no-source") == 0) source = SOL_DIFF_SOURCE_NONE;
             else if (strcmp(argv[first], "--source") == 0) source = SOL_DIFF_SOURCE_ALL;
             else if (strcmp(argv[first], "--no-behavior") == 0) compare_behavior = false;
@@ -1848,11 +1881,11 @@ static int sol_main(int argc, char **argv) {
         }
         if (argc != first + 2 || (argv[first][0] == '-' && argv[first][1] != '\0')
             || argv[first + 1][0] == '-') {
-            fputs("sol: diff accepts --source, --no-source, --no-behavior and exactly an old and a new "
+            fputs("sol: diff accepts --source, --no-source, --no-behavior, --seed N and exactly an old and a new "
                 "source file or package directory\n", stderr);
             return 2;
         }
-        return sol_diff_command(argv[first], argv[first + 1], source, compare_behavior);
+        return sol_diff_command(argv[first], argv[first + 1], source, compare_behavior, seed);
     }
 
     if (strcmp(argv[1], "show") == 0) {

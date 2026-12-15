@@ -3,6 +3,7 @@
 #include "interpreter_internal.h"
 #include "validated_ir_internal.h"
 
+#include <limits.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -38,6 +39,12 @@
 /* Room to remember every input tried for one function; more than the
    attempts there can be. */
 #define SOL_BEHAVIOR_TRIED 2048
+/* Generated inputs built from boundary values before random ones, the bounds
+   read from one refinement, and the runs spent shrinking one input. */
+#define SOL_BEHAVIOR_BOUNDARY_INPUTS 40
+#define SOL_BEHAVIOR_BOUNDS 24
+#define SOL_BEHAVIOR_BOUNDARY_LENGTH 64
+#define SOL_BEHAVIOR_SHRINK_RUNS 500
 #define SOL_BEHAVIOR_UNMAPPED (SIZE_MAX - 1)
 
 struct SolBehavior {
@@ -65,6 +72,7 @@ struct SolBehavior {
     struct Witnesses *witnesses[2];
     bool harvested;
     SolInterpreterRequest budget;
+    uint64_t seed;
 };
 
 /* The arguments of one call. */
@@ -179,6 +187,23 @@ static uint64_t random_below(Random *random, uint64_t bound) {
     return random_next(random) % bound;
 }
 
+/* Where the inputs of one function start: from its identity, so that they do
+   not change when other functions do, and from the seed, which is 0 unless
+   the user asks for other inputs. */
+static uint64_t random_start(const SolBehavior *behavior, SolSemanticId function) {
+    return function.high ^ (function.low * UINT64_C(0x9E3779B97F4A7C15))
+        ^ (behavior->seed * UINT64_C(0xD1B54A32D192ED03));
+}
+
+/* The values at and next to the bounds a refinement states: for `self`, and
+   for `length(self)`. */
+typedef struct {
+    int64_t integers[SOL_BEHAVIOR_BOUNDS];
+    size_t integer_count;
+    int64_t lengths[SOL_BEHAVIOR_BOUNDS];
+    size_t length_count;
+} Bounds;
+
 /* The arguments the type parameters of one definition stand for. */
 typedef struct TypeScope {
     const struct TypeScope *parent;
@@ -211,6 +236,12 @@ typedef struct {
     /* No value satisfying a refined type's predicate was found this time. */
     bool rejected;
     bool exhausted;
+    /* In the boundary phase, the number of the input, else SIZE_MAX; the
+       boundary values drawn for it so far; and the bounds of the refinement
+       whose representation is generated next, if any. */
+    size_t boundary;
+    size_t boundary_draws;
+    const Bounds *bounds;
 } Generator;
 
 static SolIrTypeId resolve_type(const SolIr *ir, SolIrTypeId type, const TypeScope *scope) {
@@ -291,8 +322,38 @@ static int64_t near_integer(Random *random, int64_t value) {
     return value;
 }
 
-static int64_t generate_integer(Generator *generator, bool smallest) {
+/* In the boundary phase: which of count boundary values to take. The first
+   value of the input goes through all of them, input by input; the others
+   are drawn at random. */
+static size_t boundary_pick(Generator *generator, size_t count) {
+    size_t draw = generator->boundary_draws++;
+    return draw == 0 ? generator->boundary % count
+        : (size_t)random_below(&generator->random, count);
+}
+
+/* The boundary values of an Int64, or of the length of a text or collection:
+   the generic ones and those the refinement states. */
+static size_t boundary_values(const Bounds *bounds, bool lengths, int64_t *values) {
+    static const int64_t integers[] = {0, 1, -1, INT64_MIN, INT64_MAX};
+    size_t count = 0;
+    if (lengths) values[count++] = 0;
+    else for (size_t index = 0; index < 5; ++index) values[count++] = integers[index];
+    size_t stated = bounds == NULL ? 0 : lengths ? bounds->length_count : bounds->integer_count;
+    for (size_t index = 0; index < stated; ++index) {
+        int64_t value = lengths ? bounds->lengths[index] : bounds->integers[index];
+        if (lengths && (value < 0 || value > SOL_BEHAVIOR_BOUNDARY_LENGTH)) continue;
+        values[count++] = value;
+    }
+    return count;
+}
+
+static int64_t generate_integer(Generator *generator, bool smallest, const Bounds *bounds) {
     if (smallest) return 0;
+    if (generator->boundary != SIZE_MAX) {
+        int64_t values[5 + SOL_BEHAVIOR_BOUNDS];
+        size_t count = boundary_values(bounds, false, values);
+        return values[boundary_pick(generator, count)];
+    }
     const SolBehavior *behavior = generator->behavior;
     const Literals *local = generator->local;
     Random *random = &generator->random;
@@ -317,7 +378,18 @@ static int64_t generate_integer(Generator *generator, bool smallest) {
         : INT64_MIN + (int64_t)random_below(random, 2);
 }
 
-static bool generate_text(Generator *generator, bool smallest, SolInterpreterValue *value) {
+static bool generate_text(Generator *generator, bool smallest, const Bounds *bounds,
+    SolInterpreterValue *value) {
+    if (!smallest && generator->boundary != SIZE_MAX) {
+        int64_t lengths[1 + SOL_BEHAVIOR_BOUNDS];
+        size_t length = (size_t)lengths[boundary_pick(generator,
+            boundary_values(bounds, true, lengths))];
+        char letters[SOL_BEHAVIOR_BOUNDARY_LENGTH];
+        memset(letters, 'a', sizeof(letters));
+        if (sol_interpreter_value_text(value, letters, length)) return true;
+        generator->exhausted = true;
+        return false;
+    }
     const SolBehavior *behavior = generator->behavior;
     Random *random = &generator->random;
     const Literals *local = generator->local;
@@ -359,7 +431,7 @@ static bool generate_text(Generator *generator, bool smallest, SolInterpreterVal
            are evaluated is not fixed, and the inputs must not depend on it. */
         const char *form = forms[random_below(random, 6)];
         int written = snprintf(built, sizeof(built), form,
-            (long long)generate_integer(generator, false));
+            (long long)generate_integer(generator, false, NULL));
         bytes = built;
         length = written < 0 ? 0 : (size_t)written;
     } else if (choice >= 65) {
@@ -375,8 +447,12 @@ static bool generate_text(Generator *generator, bool smallest, SolInterpreterVal
     return false;
 }
 
-static size_t generate_length(Generator *generator, bool smallest) {
+static size_t generate_length(Generator *generator, bool smallest, const Bounds *bounds) {
     if (smallest) return 0;
+    if (generator->boundary != SIZE_MAX) {
+        int64_t lengths[1 + SOL_BEHAVIOR_BOUNDS];
+        return (size_t)lengths[boundary_pick(generator, boundary_values(bounds, true, lengths))];
+    }
     uint64_t choice = random_below(&generator->random, 100);
     if (choice < 15) return 0;
     if (choice < 35) return 1;
@@ -473,9 +549,10 @@ static bool generate_fields(Generator *generator, const SolIrTypeId *types,
 }
 
 static bool generate_collection(Generator *generator, SolIrTypeId key, SolIrTypeId element,
-    const TypeScope *scope, size_t depth, bool smallest, SolInterpreterValue *value) {
+    const TypeScope *scope, size_t depth, bool smallest, const Bounds *bounds,
+    SolInterpreterValue *value) {
     bool map = key != SOL_IR_NONE;
-    size_t length = generate_length(generator, smallest);
+    size_t length = generate_length(generator, smallest, bounds);
     SolInterpreterCollection *collection = calloc(1, sizeof(*collection));
     size_t capacity = map ? 2 * length : length;
     if (collection != NULL && capacity != 0) {
@@ -522,8 +599,91 @@ static bool generate_collection(Generator *generator, SolIrTypeId key, SolIrType
     return true;
 }
 
+/* Adds a bound and the values next to it, each once, while there is room. */
+static void bound_add(int64_t *values, size_t *count, int64_t bound) {
+    int64_t near[3] = {bound, bound, bound};
+    if (bound != INT64_MIN) near[1] = bound - 1;
+    if (bound != INT64_MAX) near[2] = bound + 1;
+    for (size_t index = 0; index < 3; ++index) {
+        bool known = false;
+        for (size_t other = 0; !known && other < *count; ++other) {
+            known = values[other] == near[index];
+        }
+        if (!known && *count < SOL_BEHAVIOR_BOUNDS) values[(*count)++] = near[index];
+    }
+}
+
+/* An integer literal, possibly negated. */
+static bool literal_integer(const SolIr *ir, SolIrExpressionId id, int64_t *value) {
+    const SolIrExpression *expression = &ir->expressions[id];
+    if (expression->kind == SOL_IR_EXPR_INTEGER) {
+        *value = expression->as.integer;
+        return true;
+    }
+    if (expression->kind != SOL_IR_EXPR_UNARY
+        || expression->as.unary.operator_kind != SOL_TOKEN_MINUS
+        || ir->expressions[expression->as.unary.operand].kind != SOL_IR_EXPR_INTEGER
+        || ir->expressions[expression->as.unary.operand].as.integer == INT64_MIN) return false;
+    *value = -ir->expressions[expression->as.unary.operand].as.integer;
+    return true;
+}
+
+/* Whether the expression is `self` (1), `length(self)` (2) or neither (0). */
+static int bounded_part(const SolIr *ir, SolIrExpressionId id) {
+    const SolIrExpression *expression = &ir->expressions[id];
+    if (expression->kind == SOL_IR_EXPR_REFINEMENT_SELF) return 1;
+    if (expression->kind != SOL_IR_EXPR_CALL
+        || expression->as.call.kind != SOL_IR_CALL_FUNCTION
+        || expression->as.call.callable >= ir->callable_count
+        || expression->as.call.operands.count != 1) return 0;
+    SolIntrinsic intrinsic = ir->definitions[ir->callables[
+        expression->as.call.callable].owner].intrinsic;
+    if (intrinsic != SOL_INTRINSIC_TEXT_LENGTH && intrinsic != SOL_INTRINSIC_LIST_LENGTH
+        && intrinsic != SOL_INTRINSIC_MAP_LENGTH) return 0;
+    SolIrExpressionId operand = ir->operands[expression->as.call.operands.offset].value;
+    return ir->expressions[operand].kind == SOL_IR_EXPR_REFINEMENT_SELF ? 2 : 0;
+}
+
+/* Reads the bounds a predicate states: comparisons of `self` or
+   `length(self)` with an integer literal, joined by `&&` and `||`. What it
+   cannot read so simply it leaves out. */
+static void predicate_bounds(const SolIr *ir, SolIrExpressionId id, Bounds *bounds,
+    size_t depth) {
+    if (id >= ir->expression_count || depth > 32) return;
+    const SolIrExpression *expression = &ir->expressions[id];
+    if (expression->kind != SOL_IR_EXPR_BINARY) return;
+    SolTokenKind operator_kind = expression->as.binary.operator_kind;
+    SolIrExpressionId left = expression->as.binary.left;
+    SolIrExpressionId right = expression->as.binary.right;
+    if (operator_kind == SOL_TOKEN_AMP_AMP || operator_kind == SOL_TOKEN_PIPE_PIPE) {
+        predicate_bounds(ir, left, bounds, depth + 1);
+        predicate_bounds(ir, right, bounds, depth + 1);
+        return;
+    }
+    if (operator_kind != SOL_TOKEN_LESS && operator_kind != SOL_TOKEN_LESS_EQUAL
+        && operator_kind != SOL_TOKEN_GREATER && operator_kind != SOL_TOKEN_GREATER_EQUAL
+        && operator_kind != SOL_TOKEN_EQUAL_EQUAL && operator_kind != SOL_TOKEN_BANG_EQUAL) return;
+    int64_t bound = 0;
+    int part = 0;
+    if (literal_integer(ir, right, &bound)) part = bounded_part(ir, left);
+    else if (literal_integer(ir, left, &bound)) part = bounded_part(ir, right);
+    if (part == 1) bound_add(bounds->integers, &bounds->integer_count, bound);
+    if (part == 2) bound_add(bounds->lengths, &bounds->length_count, bound);
+}
+
+static void refinement_bounds(const SolIr *ir, SolIrDefinitionId definition, Bounds *bounds) {
+    for (size_t index = 0; index < ir->obligation_count; ++index) {
+        const SolIrObligation *obligation = &ir->obligations[index];
+        if (obligation->owner_kind == SOL_CONTRACT_OWNER_TYPE
+            && obligation->owner == definition) {
+            predicate_bounds(ir, obligation->predicate, bounds, 0);
+        }
+    }
+}
+
 static bool generate_nominal(Generator *generator, SolIrTypeId type_id,
-    const TypeScope *scope, size_t depth, bool smallest, SolInterpreterValue *value) {
+    const TypeScope *scope, size_t depth, bool smallest, const Bounds *bounds,
+    SolInterpreterValue *value) {
     const SolIr *ir = generator->ir;
     const SolIrType *type = &ir->types[type_id];
     if (type->definition >= ir->definition_count) return false;
@@ -550,10 +710,11 @@ static bool generate_nominal(Generator *generator, SolIrTypeId type_id,
     SolIrTypeId element = SOL_IR_NONE;
     if (sol_ir_type_list_element(ir, type_id, &element)) {
         return generate_collection(generator, SOL_IR_NONE, element, scope, depth, smallest,
-            value);
+            bounds, value);
     }
     if (sol_ir_type_map_entry(ir, type_id, &key, &element)) {
-        return generate_collection(generator, key, element, scope, depth, smallest, value);
+        return generate_collection(generator, key, element, scope, depth, smallest, bounds,
+            value);
     }
     if (definition->intrinsic != SOL_INTRINSIC_NONE) {
         generator->unsupported = "takes a built-in type that cannot be generated";
@@ -562,7 +723,7 @@ static bool generate_nominal(Generator *generator, SolIrTypeId type_id,
     SolInterpreterValueKind kind = definition->kind == SOL_IR_DEFINITION_RECORD
         ? SOL_INTERPRETER_VALUE_RECORD : definition->kind == SOL_IR_DEFINITION_ENUM
         ? SOL_INTERPRETER_VALUE_ENUM : SOL_INTERPRETER_VALUE_DISTINCT;
-    if (!smallest && type->argument_count == 0
+    if (!smallest && generator->boundary == SIZE_MAX && type->argument_count == 0
         && (definition->kind == SOL_IR_DEFINITION_RECORD
             || definition->kind == SOL_IR_DEFINITION_ENUM
             || definition->kind == SOL_IR_DEFINITION_DISTINCT
@@ -634,9 +795,14 @@ static bool generate_nominal(Generator *generator, SolIrTypeId type_id,
             }
             bool found = false;
             size_t seen = generator->seen_count;
+            Bounds stated = {0};
+            if (refined && generator->boundary != SIZE_MAX) {
+                refinement_bounds(ir, type->definition, &stated);
+            }
             for (size_t tries = 0; !found && tries < SOL_BEHAVIOR_REFINEMENT_TRIES; ++tries) {
                 generator->seen_count = seen;
                 sol_interpreter_value_init(inside);
+                generator->bounds = &stated;
                 if (!generate(generator, definition->representation, &inner, depth + 1,
                     inside)) {
                     sol_interpreter_value_free(inside);
@@ -702,6 +868,9 @@ static bool generate(Generator *generator, SolIrTypeId type_id, const TypeScope 
 static bool generate_plain(Generator *generator, SolIrTypeId type_id, const TypeScope *scope,
     size_t depth, SolInterpreterValue *value) {
     const SolIr *ir = generator->ir;
+    /* A refinement's bounds are for the value it refines, not for its parts. */
+    const Bounds *bounds = generator->bounds;
+    generator->bounds = NULL;
     type_id = resolve_type(ir, type_id, scope);
     if (type_id == SOL_IR_NONE || depth > SOL_BEHAVIOR_TYPE_DEPTH) {
         generator->unsupported = type_id == SOL_IR_NONE
@@ -714,12 +883,13 @@ static bool generate_plain(Generator *generator, SolIrTypeId type_id, const Type
     const SolIrType *type = &ir->types[type_id];
     switch (type->kind) {
         case SOL_IR_TYPE_INT64:
-            return sol_interpreter_value_int64(value, generate_integer(generator, smallest));
+            return sol_interpreter_value_int64(value,
+                generate_integer(generator, smallest, bounds));
         case SOL_IR_TYPE_BOOL:
             return sol_interpreter_value_bool(value,
                 !smallest && random_below(&generator->random, 2) == 1);
         case SOL_IR_TYPE_TEXT:
-            return generate_text(generator, smallest, value);
+            return generate_text(generator, smallest, bounds, value);
         case SOL_IR_TYPE_UNIT:
             return sol_interpreter_value_unit(value);
         case SOL_IR_TYPE_TUPLE:
@@ -729,7 +899,7 @@ static bool generate_plain(Generator *generator, SolIrTypeId type_id, const Type
             return generate_fields(generator, ir->type_ids + type->argument_offset, NULL,
                 type->argument_count, scope, depth, value);
         case SOL_IR_TYPE_NOMINAL:
-            return generate_nominal(generator, type_id, scope, depth, smallest, value);
+            return generate_nominal(generator, type_id, scope, depth, smallest, bounds, value);
         case SOL_IR_TYPE_FUNCTION:
             generator->unsupported = "takes a function";
             return false;
@@ -1014,6 +1184,9 @@ typedef struct {
     bool broke_contract;
     /* It stopped on a defect no contract describes, such as an overflow. */
     bool defect;
+    /* Where and why it stopped, for telling one failure from another. */
+    SolInterpreterCode code;
+    SolSpan span;
     Text text;
 } Outcome;
 
@@ -1061,6 +1234,8 @@ static void run(SolBehavior *behavior, const Function *function,
     Text *text = &outcome->text;
     outcome->kind = OUTCOME_OBSERVED;
     outcome->returned = returned;
+    outcome->code = returned ? SOL_INTERPRETER_OK : result.diagnostic.code;
+    outcome->span = returned ? (SolSpan){0, 0} : result.diagnostic.span;
     if (returned) {
         text_append_string(text, "returned ");
         text_append_value(text, ir, &result.value);
@@ -1366,6 +1541,423 @@ static bool tried_before(Tried *tried, const Text *input) {
     return false;
 }
 
+/* ---- Shrinking -------------------------------------------------------------- */
+
+/*
+ * An input that broke a contract, or told two versions apart, made smaller
+ * while it still does the same: each integer toward 0, each text, list and
+ * map shorter, each enum a variant with fewer fields. A candidate is kept
+ * when the refinements inside the arguments hold and `fails` says that the
+ * same failure still occurs on it. At most SOL_BEHAVIOR_SHRINK_RUNS runs.
+ */
+typedef struct Shrink {
+    /* The generator of the program the arguments are values of. */
+    Generator *generator;
+    SolInterpreterValue *arguments;
+    size_t count;
+    size_t runs;
+    size_t kept;
+    bool exhausted;
+    bool (*fails)(struct Shrink *shrink);
+    void *context;
+} Shrink;
+
+static bool shrink_done(const Shrink *shrink) {
+    return shrink->exhausted || shrink->runs >= SOL_BEHAVIOR_SHRINK_RUNS;
+}
+
+/* Whether every refined value inside the value satisfies its predicate. */
+static bool refinements_hold(Shrink *shrink, const SolInterpreterValue *value, size_t depth) {
+    if (depth > 64) return false;
+    switch (value->kind) {
+        case SOL_INTERPRETER_VALUE_TUPLE:
+        case SOL_INTERPRETER_VALUE_RECORD:
+        case SOL_INTERPRETER_VALUE_ENUM:
+            for (size_t index = 0; index < value->as.aggregate.field_count; ++index) {
+                if (!refinements_hold(shrink, &value->as.aggregate.fields[index], depth + 1)) {
+                    return false;
+                }
+            }
+            return true;
+        case SOL_INTERPRETER_VALUE_LIST:
+        case SOL_INTERPRETER_VALUE_MAP: {
+            size_t items = value->kind == SOL_INTERPRETER_VALUE_MAP
+                ? 2 * value->as.collection->count : value->as.collection->count;
+            for (size_t index = 0; index < items; ++index) {
+                if (!refinements_hold(shrink, &value->as.collection->items[index], depth + 1)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        case SOL_INTERPRETER_VALUE_DISTINCT: {
+            if (!refinements_hold(shrink, value->as.distinct.value, depth + 1)) return false;
+            const Generator *generator = shrink->generator;
+            SolIrDefinitionId definition = value->as.distinct.definition;
+            if (definition >= generator->ir->definition_count
+                || generator->ir->definitions[definition].kind != SOL_IR_DEFINITION_REFINED
+                || generator->ir->definitions[definition].generic_parameters.count != 0) {
+                return true;
+            }
+            SolInterpreterResult check;
+            bool holds = sol_validated_ir_refinement_holds(generator->program, definition,
+                value->as.distinct.value, &generator->behavior->budget, &check);
+            sol_interpreter_result_free(&check);
+            return holds;
+        }
+        default:
+            return true;
+    }
+}
+
+/* Puts the candidate in place of *slot and keeps it when the input still
+   fails the same way. The candidate is consumed either way. */
+static bool shrink_try(Shrink *shrink, SolInterpreterValue *slot,
+    SolInterpreterValue *candidate) {
+    if (shrink_done(shrink)) {
+        sol_interpreter_value_free(candidate);
+        return false;
+    }
+    SolInterpreterValue saved = *slot;
+    *slot = *candidate;
+    sol_interpreter_value_init(candidate);
+    bool kept = true;
+    for (size_t index = 0; kept && index < shrink->count; ++index) {
+        kept = refinements_hold(shrink, &shrink->arguments[index], 0);
+    }
+    if (kept) {
+        ++shrink->runs;
+        kept = shrink->fails(shrink);
+    }
+    if (kept) {
+        sol_interpreter_value_free(&saved);
+        ++shrink->kept;
+    } else {
+        sol_interpreter_value_free(slot);
+        *slot = saved;
+    }
+    return kept;
+}
+
+static void shrink_integer(Shrink *shrink, SolInterpreterValue *slot) {
+    if (slot->as.integer == 0) return;
+    SolInterpreterValue candidate;
+    (void)sol_interpreter_value_int64(&candidate, 0);
+    if (shrink_try(shrink, slot, &candidate)) return;
+    /* The value nearest 0 known not to fail; it and the value in place have
+       the same sign, so their difference does not overflow. */
+    int64_t closest = 0;
+    for (;;) {
+        int64_t step = (slot->as.integer - closest) / 2;
+        if (step == 0 || shrink_done(shrink)) return;
+        (void)sol_interpreter_value_int64(&candidate, closest + step);
+        if (!shrink_try(shrink, slot, &candidate)) closest += step;
+    }
+}
+
+static bool inside_character(const char *bytes, size_t length, size_t at) {
+    return at < length && ((unsigned char)bytes[at] & 0xC0) == 0x80;
+}
+
+/* Leaves out ever smaller runs of characters, first all of them. */
+static void shrink_text(Shrink *shrink, SolInterpreterValue *slot) {
+    for (size_t chunk = slot->as.text.length; chunk != 0; chunk /= 2) {
+        for (size_t from = 0; from + chunk <= slot->as.text.length;) {
+            if (shrink_done(shrink)) return;
+            const char *bytes = slot->as.text.bytes;
+            size_t length = slot->as.text.length;
+            if (inside_character(bytes, length, from)
+                || inside_character(bytes, length, from + chunk)) {
+                ++from;
+                continue;
+            }
+            char *shorter = malloc(length - chunk + 1);
+            SolInterpreterValue candidate;
+            bool made = shorter != NULL;
+            if (made) {
+                memcpy(shorter, bytes, from);
+                memcpy(shorter + from, bytes + from + chunk, length - from - chunk);
+                made = sol_interpreter_value_text(&candidate, shorter, length - chunk);
+            }
+            free(shorter);
+            if (!made) {
+                shrink->exhausted = true;
+                return;
+            }
+            if (!shrink_try(shrink, slot, &candidate)) from += chunk;
+        }
+    }
+}
+
+/* A copy of a list or map without `removed` of its entries from `from`. */
+static bool collection_without(const SolInterpreterValue *source, size_t from, size_t removed,
+    SolInterpreterValue *copy) {
+    size_t width = source->kind == SOL_INTERPRETER_VALUE_MAP ? 2 : 1;
+    const SolInterpreterCollection *items = source->as.collection;
+    size_t count = items->count - removed;
+    SolInterpreterCollection *collection = calloc(1, sizeof(*collection));
+    if (collection != NULL && count != 0) {
+        collection->items = calloc(width * count, sizeof(*collection->items));
+    }
+    if (collection == NULL || (count != 0 && collection->items == NULL)) {
+        free(collection);
+        return false;
+    }
+    collection->references = 1;
+    collection->capacity = width * count;
+    sol_interpreter_value_init(copy);
+    copy->kind = source->kind;
+    copy->as.collection = collection;
+    for (size_t entry = 0; entry < items->count; ++entry) {
+        if (entry >= from && entry - from < removed) continue;
+        SolInterpreterValue *slot = &collection->items[width * collection->count];
+        bool cloned = true;
+        for (size_t part = 0; cloned && part < width; ++part) {
+            cloned = sol_interpreter_value_clone(&slot[part], &items->items[width * entry + part]);
+        }
+        if (!cloned) {
+            /* The entry is not counted yet; its key may be. */
+            sol_interpreter_value_free(&slot[0]);
+            sol_interpreter_value_free(copy);
+            return false;
+        }
+        ++collection->count;
+    }
+    return true;
+}
+
+static void shrink_value(Shrink *shrink, SolInterpreterValue *slot, size_t depth);
+
+/* Leaves out ever smaller runs of entries, first all of them, then shrinks
+   each item, or each entry's value: the keys stay as they are, so that they
+   stay distinct. */
+static void shrink_collection(Shrink *shrink, SolInterpreterValue *slot, size_t depth) {
+    for (size_t chunk = slot->as.collection->count; chunk != 0; chunk /= 2) {
+        for (size_t from = 0; from + chunk <= slot->as.collection->count;) {
+            if (shrink_done(shrink)) return;
+            SolInterpreterValue candidate;
+            if (!collection_without(slot, from, chunk, &candidate)) {
+                shrink->exhausted = true;
+                return;
+            }
+            if (!shrink_try(shrink, slot, &candidate)) from += chunk;
+        }
+    }
+    /* A list or map may be shared; its items are changed in a copy of its own. */
+    if (slot->as.collection->references != 1) {
+        SolInterpreterValue copy;
+        if (!collection_without(slot, 0, 0, &copy)) {
+            shrink->exhausted = true;
+            return;
+        }
+        sol_interpreter_value_free(slot);
+        *slot = copy;
+    }
+    size_t width = slot->kind == SOL_INTERPRETER_VALUE_MAP ? 2 : 1;
+    for (size_t entry = 0; entry < slot->as.collection->count; ++entry) {
+        shrink_value(shrink, &slot->as.collection->items[width * entry + width - 1], depth + 1);
+    }
+}
+
+/* Tries the variants with fewer fields than the one in place, built from the
+   smallest values. */
+static void shrink_variant(Shrink *shrink, SolInterpreterValue *slot) {
+    Generator *generator = shrink->generator;
+    const SolIr *ir = generator->ir;
+    SolIrDefinitionId type = slot->as.aggregate.definition;
+    if (type >= ir->definition_count
+        || ir->definitions[type].generic_parameters.count != 0) return;
+    const SolIrDefinition *definition = &ir->definitions[type];
+    for (size_t index = 0; index < definition->variants.count && !shrink_done(shrink);
+        ++index) {
+        SolIrVariantId variant = definition->variants.offset + index;
+        const SolIrVariant *simpler = &ir->variants[variant];
+        if (simpler->fields.count >= ir->variants[slot->as.aggregate.variant].fields.count) {
+            continue;
+        }
+        SolInterpreterValue candidate;
+        sol_interpreter_value_init(&candidate);
+        candidate.kind = SOL_INTERPRETER_VALUE_ENUM;
+        candidate.as.aggregate.definition = type;
+        candidate.as.aggregate.variant = variant;
+        generator->nodes = SOL_BEHAVIOR_INPUT_NODES;
+        generator->seen_count = 0;
+        generator->boundary = SIZE_MAX;
+        bool built = generate_fields(generator, NULL, ir->fields + simpler->fields.offset,
+            simpler->fields.count, NULL, 0, &candidate);
+        generator->unsupported = NULL;
+        generator->rejected = false;
+        if (!built) {
+            sol_interpreter_value_free(&candidate);
+            if (generator->exhausted) shrink->exhausted = true;
+            continue;
+        }
+        (void)shrink_try(shrink, slot, &candidate);
+    }
+}
+
+static void shrink_value(Shrink *shrink, SolInterpreterValue *slot, size_t depth) {
+    if (depth > 64 || shrink_done(shrink)) return;
+    switch (slot->kind) {
+        case SOL_INTERPRETER_VALUE_INT64:
+            shrink_integer(shrink, slot);
+            break;
+        case SOL_INTERPRETER_VALUE_BOOL:
+            if (slot->as.boolean) {
+                SolInterpreterValue candidate;
+                (void)sol_interpreter_value_bool(&candidate, false);
+                (void)shrink_try(shrink, slot, &candidate);
+            }
+            break;
+        case SOL_INTERPRETER_VALUE_TEXT:
+            shrink_text(shrink, slot);
+            break;
+        case SOL_INTERPRETER_VALUE_LIST:
+        case SOL_INTERPRETER_VALUE_MAP:
+            shrink_collection(shrink, slot, depth);
+            break;
+        case SOL_INTERPRETER_VALUE_ENUM:
+            shrink_variant(shrink, slot);
+            /* fall through */
+        case SOL_INTERPRETER_VALUE_TUPLE:
+        case SOL_INTERPRETER_VALUE_RECORD:
+            for (size_t index = 0; index < slot->as.aggregate.field_count; ++index) {
+                shrink_value(shrink, &slot->as.aggregate.fields[index], depth + 1);
+            }
+            break;
+        case SOL_INTERPRETER_VALUE_DISTINCT:
+            shrink_value(shrink, slot->as.distinct.value, depth + 1);
+            break;
+        default:
+            break;
+    }
+}
+
+/* Shrinks the arguments pass after pass while a pass still makes progress. */
+static void shrink_input(Shrink *shrink) {
+    size_t kept = 0;
+    do {
+        kept = shrink->kept;
+        for (size_t index = 0; index < shrink->count; ++index) {
+            shrink_value(shrink, &shrink->arguments[index], 0);
+        }
+    } while (shrink->kept != kept && !shrink_done(shrink));
+}
+
+/* "a = 1, b = 2" */
+static void render_input(Text *input, const SolIr *ir, const SolIrCallable *callable,
+    const SolInterpreterValue *arguments, size_t count) {
+    for (size_t index = 0; index < count; ++index) {
+        if (index != 0) text_append_string(input, ", ");
+        text_append_string(input, ir->locals[ir->roots[callable->parameters.offset + index]].name);
+        text_append_string(input, " = ");
+        text_append_value(input, ir, &arguments[index]);
+    }
+}
+
+static bool same_span(SolSpan left, SolSpan right) {
+    return left.start == right.start && left.end == right.end;
+}
+
+/* Clones count values; false when memory runs out. */
+static bool clone_values(SolInterpreterValue *target, const SolInterpreterValue *source,
+    size_t count) {
+    for (size_t index = 0; index < count; ++index) {
+        if (!sol_interpreter_value_clone(&target[index], &source[index])) return false;
+    }
+    return true;
+}
+
+/* ---- Comparing and checking ------------------------------------------------- */
+
+/* What the two versions did with one input of the old version. */
+typedef struct {
+    Outcome was;
+    Outcome now;
+    /* The input has a counterpart in the new version. */
+    bool carried;
+    /* The types of the parameters changed, or memory ran out. */
+    bool changed;
+    bool exhausted;
+} Pair;
+
+static void compare_input(SolBehavior *behavior, const Function *was, const Function *now,
+    const SolInterpreterValue *arguments, size_t count, SolInterpreterValue *translated,
+    SolInterpreterValue *writebacks, Pair *pair) {
+    run(behavior, was, arguments, writebacks, &pair->was);
+    if (pair->was.kind != OUTCOME_OBSERVED) return;
+    Translation translation = {.behavior = behavior};
+    pair->carried = true;
+    for (size_t index = 0; pair->carried && index < count; ++index) {
+        pair->carried = translate(&translation, &arguments[index], &translated[index]);
+    }
+    if (pair->carried) {
+        run(behavior, now, translated, writebacks, &pair->now);
+        if (pair->now.kind == OUTCOME_INVALID) translation.changed = true;
+    } else if (translation.invalid != NULL && !translation.changed) {
+        text_append_string(&pair->now.text, "refused: the input is not a valid ");
+        text_append_string(&pair->now.text, translation.invalid);
+    }
+    pair->changed = translation.changed;
+    pair->exhausted = translation.exhausted;
+    free_values(translated, count);
+}
+
+static void pair_free(Pair *pair) {
+    free(pair->was.text.bytes);
+    free(pair->now.text.bytes);
+}
+
+/* What the new version did on an input the versions differ on: broke a
+   contract (0), refused the input (1), stopped on a defect (2), or did
+   something its contract allows (3). */
+static unsigned difference_kind(const Pair *pair) {
+    if (pair->now.broke_contract) return 0;
+    if (pair->now.kind == OUTCOME_REFUSED || !pair->carried) return 1;
+    if (pair->now.defect) return 2;
+    return 3;
+}
+
+static unsigned abnormal_count(const Pair *pair) {
+    return (pair->was.returned ? 0u : 1u) + (pair->now.returned ? 0u : 1u);
+}
+
+/* The difference an input of sol_behavior_compare is shrunk under, and what
+   each version did with the input as it is now. */
+typedef struct {
+    SolBehavior *behavior;
+    const Function *was;
+    const Function *now;
+    SolInterpreterValue *translated;
+    SolInterpreterValue *writebacks;
+    unsigned kind;
+    unsigned abnormal;
+    SolInterpreterCode code;
+    SolSpan span;
+    Pair pair;
+} Difference;
+
+static bool still_differs(Shrink *shrink) {
+    Difference *difference = shrink->context;
+    Pair pair = {0};
+    compare_input(difference->behavior, difference->was, difference->now, shrink->arguments,
+        shrink->count, difference->translated, difference->writebacks, &pair);
+    if (pair.exhausted || pair.was.text.failed || pair.now.text.failed) shrink->exhausted = true;
+    bool same = !shrink->exhausted && pair.was.kind == OUTCOME_OBSERVED && !pair.changed
+        && pair.was.text.bytes != NULL && pair.now.text.bytes != NULL
+        && strcmp(pair.was.text.bytes, pair.now.text.bytes) != 0
+        && difference_kind(&pair) == difference->kind
+        && abnormal_count(&pair) == difference->abnormal
+        && pair.now.code == difference->code && same_span(pair.now.span, difference->span);
+    if (same) {
+        pair_free(&difference->pair);
+        difference->pair = pair;
+    } else {
+        pair_free(&pair);
+    }
+    return same;
+}
+
 static void not_compared(SolBehaviorResult *result, const char *reason) {
     result->verdict = SOL_BEHAVIOR_NOT_COMPARED;
     snprintf(result->reason, sizeof(result->reason), "%s", reason);
@@ -1413,8 +2005,9 @@ bool sol_behavior_compare(SolBehavior *behavior, SolSemanticId old_function,
     }
     SolInterpreterValue *arguments = values;
     SolInterpreterValue *translated = values + count;
-    SolInterpreterValue *old_writebacks = values + 2 * count;
-    SolInterpreterValue *new_writebacks = values + 3 * count;
+    SolInterpreterValue *writebacks = values + 2 * count;
+    /* The input shown, shrunk once all are run. */
+    SolInterpreterValue *example = values + 3 * count;
     TypeScope scope = {
         .offset = callable->generic_parameters.offset,
         .count = was.type_argument_count,
@@ -1431,7 +2024,11 @@ bool sol_behavior_compare(SolBehavior *behavior, SolSemanticId old_function,
         .factory_count = behavior->factory_counts[0],
         .witnesses = behavior->witnesses[0],
         .local = &local,
-        .random = {old_function.high ^ (old_function.low * UINT64_C(0x9E3779B97F4A7C15))},
+        .random = {random_start(behavior, old_function)},
+    };
+    Difference difference = {
+        .behavior = behavior, .was = &was, .now = &now, .translated = translated,
+        .writebacks = writebacks,
     };
     size_t from_tests = count == 0 ? 0 : tested->count;
     size_t wanted = count == 0 ? 1 : SOL_BEHAVIOR_INPUTS;
@@ -1439,7 +2036,7 @@ bool sol_behavior_compare(SolBehavior *behavior, SolSemanticId old_function,
     size_t refused = 0;
     size_t unfinished = 0;
     size_t shortest = SIZE_MAX;
-    size_t fewest_abnormal = SIZE_MAX;
+    unsigned fewest_abnormal = UINT_MAX;
     bool complete = true;
     const char *stopped = NULL;
     for (size_t attempt = 0; attempt < attempts
@@ -1450,6 +2047,10 @@ bool sol_behavior_compare(SolBehavior *behavior, SolSemanticId old_function,
         generator.rejected = false;
         bool generated = true;
         bool tested_call = attempt < from_tests;
+        /* Boundary values first, then random ones. */
+        generator.boundary = !tested_call && attempt - from_tests < SOL_BEHAVIOR_BOUNDARY_INPUTS
+            ? attempt - from_tests : SIZE_MAX;
+        generator.boundary_draws = 0;
         if (tested_call) {
             if (!take_call(&tested->calls[attempt], arguments)) generator.exhausted = true;
             generated = !generator.exhausted;
@@ -1458,11 +2059,8 @@ bool sol_behavior_compare(SolBehavior *behavior, SolSemanticId old_function,
             generated = generate(&generator, old_ir->locals[old_ir->roots[
                 callable->parameters.offset + index]].type, &scope, 0, &arguments[index]);
         }
-        Translation translation = {.behavior = behavior};
-        Outcome old_outcome = {0};
-        Outcome new_outcome = {0};
+        Pair pair = {0};
         Text input = {0};
-        bool carried = true;
         if (!generated) {
             if (generator.exhausted) complete = false;
             else if (generator.rejected) ++refused;
@@ -1470,76 +2068,80 @@ bool sol_behavior_compare(SolBehavior *behavior, SolSemanticId old_function,
                 : "takes a type that cannot be generated";
             goto next;
         }
-        for (size_t index = 0; index < count; ++index) {
-            if (index != 0) text_append_string(&input, ", ");
-            text_append_string(&input, old_ir->locals[old_ir->roots[
-                callable->parameters.offset + index]].name);
-            text_append_string(&input, " = ");
-            text_append_value(&input, old_ir, &arguments[index]);
-        }
+        render_input(&input, old_ir, callable, arguments, count);
         if (input.failed) {
             complete = false;
             goto next;
         }
         /* An input is tried once: what is counted is distinct inputs. */
         if (count != 0 && tried_before(tried, &input)) goto next;
-        run(behavior, &was, arguments, old_writebacks, &old_outcome);
-        if (old_outcome.kind == OUTCOME_REFUSED) ++refused;
-        if (old_outcome.kind == OUTCOME_UNFINISHED) {
+        compare_input(behavior, &was, &now, arguments, count, translated, writebacks, &pair);
+        if (pair.was.kind == OUTCOME_REFUSED) ++refused;
+        if (pair.was.kind == OUTCOME_UNFINISHED) {
             /* A function that keeps running out of budget is not worth the
                time of every attempt. */
             if (!tested_call && ++unfinished >= SOL_BEHAVIOR_UNFINISHED) attempts = attempt;
         }
-        if (old_outcome.kind == OUTCOME_INVALID && !tested_call) stopped = "could not be run";
-        if (old_outcome.kind != OUTCOME_OBSERVED) goto next;
-        for (size_t index = 0; carried && index < count; ++index) {
-            carried = translate(&translation, &arguments[index], &translated[index]);
-        }
-        if (carried) {
-            run(behavior, &now, translated, new_writebacks, &new_outcome);
-            if (new_outcome.kind == OUTCOME_INVALID) translation.changed = true;
-        } else if (translation.invalid != NULL && !translation.changed) {
-            text_append_string(&new_outcome.text, "refused: the input is not a valid ");
-            text_append_string(&new_outcome.text, translation.invalid);
-        }
-        if (translation.exhausted) complete = false;
-        else if (translation.changed) stopped = "the types of its parameters changed";
+        if (pair.was.kind == OUTCOME_INVALID && !tested_call) stopped = "could not be run";
+        if (pair.was.kind != OUTCOME_OBSERVED) goto next;
+        if (pair.exhausted) complete = false;
+        else if (pair.changed) stopped = "the types of its parameters changed";
         if (!complete || stopped != NULL) goto next;
-        if (input.failed || old_outcome.text.failed || new_outcome.text.failed
-            || old_outcome.text.bytes == NULL || new_outcome.text.bytes == NULL) {
+        if (pair.was.text.failed || pair.now.text.failed
+            || pair.was.text.bytes == NULL || pair.now.text.bytes == NULL) {
             complete = false;
             goto next;
         }
         ++result->inputs;
         if (tested_call) ++result->from_tests;
-        if (old_outcome.returned) ++result->returned;
-        if (strcmp(old_outcome.text.bytes, new_outcome.text.bytes) != 0) {
+        if (pair.was.returned) ++result->returned;
+        if (strcmp(pair.was.text.bytes, pair.now.text.bytes) != 0) {
             ++result->differing;
-            if (new_outcome.broke_contract) ++result->breaking;
-            else if (new_outcome.kind == OUTCOME_REFUSED || !carried) ++result->refused;
-            else if (new_outcome.defect) ++result->stopped;
+            unsigned kind = difference_kind(&pair);
+            if (kind == 0) ++result->breaking;
+            else if (kind == 1) ++result->refused;
+            else if (kind == 2) ++result->stopped;
             /* The example shown is one where both versions returned, when
                there is one, and among those the shortest input. */
-            size_t abnormal = (old_outcome.returned ? 0u : 1u) + (new_outcome.returned ? 0u : 1u);
+            unsigned abnormal = abnormal_count(&pair);
             if (abnormal < fewest_abnormal
                 || (abnormal == fewest_abnormal && input.length < shortest)) {
                 fewest_abnormal = abnormal;
                 shortest = input.length;
-                sol_behavior_result_free(result);
-                result->input = count == 0 ? NULL : text_shown(&input);
-                result->was = text_shown(&old_outcome.text);
-                result->now = text_shown(&new_outcome.text);
-                if ((count != 0 && result->input == NULL) || result->was == NULL
-                    || result->now == NULL) complete = false;
+                free_values(example, count);
+                if (!clone_values(example, arguments, count)) complete = false;
+                pair_free(&difference.pair);
+                difference.pair = pair;
+                memset(&pair, 0, sizeof(pair));
+                difference.kind = kind;
+                difference.abnormal = abnormal;
+                difference.code = difference.pair.now.code;
+                difference.span = difference.pair.now.span;
             }
         }
     next:
         free(input.bytes);
-        free(old_outcome.text.bytes);
-        free(new_outcome.text.bytes);
+        pair_free(&pair);
         free_values(arguments, count);
-        free_values(translated, count);
     }
+    if (complete && stopped == NULL && result->differing != 0) {
+        /* The example is shown as small as it still differs in the same way. */
+        Shrink shrink = {
+            .generator = &generator, .arguments = example, .count = count,
+            .fails = still_differs, .context = &difference,
+        };
+        shrink_input(&shrink);
+        Text input = {0};
+        render_input(&input, old_ir, callable, example, count);
+        result->input = count == 0 ? NULL : text_shown(&input);
+        result->was = text_shown(&difference.pair.was.text);
+        result->now = text_shown(&difference.pair.now.text);
+        free(input.bytes);
+        if (shrink.exhausted || input.failed || (count != 0 && result->input == NULL)
+            || result->was == NULL || result->now == NULL) complete = false;
+    }
+    pair_free(&difference.pair);
+    free_values(example, count);
     free(values);
     free(tried);
     if (!complete) {
@@ -1563,6 +2165,69 @@ bool sol_behavior_compare(SolBehavior *behavior, SolSemanticId old_function,
 static void not_checked(SolBehaviorCheck *check, const char *reason) {
     check->verdict = SOL_BEHAVIOR_NOT_CHECKED;
     snprintf(check->reason, sizeof(check->reason), "%s", reason);
+}
+
+/* Whether the old version stops on the input just as the new one did. */
+static bool stopped_before(SolBehavior *behavior, const Function *was,
+    const SolInterpreterValue *arguments, size_t count, SolInterpreterValue *translated,
+    SolInterpreterValue *writebacks, const Outcome *outcome, bool *exhausted) {
+    Translation translation = {.behavior = behavior, .to_old = true};
+    bool carried = true;
+    for (size_t index = 0; carried && index < count; ++index) {
+        carried = translate(&translation, &arguments[index], &translated[index]);
+    }
+    bool before = false;
+    if (translation.exhausted) {
+        *exhausted = true;
+    } else if (carried) {
+        Outcome old_outcome = {0};
+        run(behavior, was, translated, writebacks, &old_outcome);
+        before = old_outcome.text.bytes != NULL && !old_outcome.text.failed
+            && strcmp(old_outcome.text.bytes, outcome->text.bytes) == 0;
+        free(old_outcome.text.bytes);
+    }
+    free_values(translated, count);
+    return before;
+}
+
+/* The failure an input of sol_behavior_check is shrunk under, and what
+   happened on the input as it is now. */
+typedef struct {
+    SolBehavior *behavior;
+    const Function *function;
+    /* The old version, when the input is given to it too. */
+    const Function *was;
+    SolInterpreterValue *translated;
+    SolInterpreterValue *writebacks;
+    bool broke_contract;
+    bool before;
+    SolInterpreterCode code;
+    SolSpan span;
+    Text outcome;
+} Failure;
+
+static bool still_fails(Shrink *shrink) {
+    Failure *failure = shrink->context;
+    Outcome outcome = {0};
+    run(failure->behavior, failure->function, shrink->arguments, failure->writebacks,
+        &outcome);
+    if (outcome.text.failed) shrink->exhausted = true;
+    bool same = !shrink->exhausted && outcome.kind == OUTCOME_OBSERVED
+        && outcome.text.bytes != NULL && (outcome.broke_contract || outcome.defect)
+        && outcome.broke_contract == failure->broke_contract
+        && outcome.code == failure->code && same_span(outcome.span, failure->span);
+    if (same && failure->was != NULL) {
+        same = stopped_before(failure->behavior, failure->was, shrink->arguments,
+            shrink->count, failure->translated, failure->writebacks, &outcome,
+            &shrink->exhausted) == failure->before && !shrink->exhausted;
+    }
+    if (same) {
+        free(failure->outcome.bytes);
+        failure->outcome = outcome.text;
+    } else {
+        free(outcome.text.bytes);
+    }
+    return same;
 }
 
 bool sol_behavior_check(SolBehavior *behavior, const SolSemanticId *old_identity,
@@ -1605,7 +2270,7 @@ bool sol_behavior_check(SolBehavior *behavior, const SolSemanticId *old_identity
     /* The calls the tests of the new version make come first, then generated
        inputs. */
     const Calls *tested = &behavior->calls[1][function.callable];
-    SolInterpreterValue *values = calloc(3 * (count == 0 ? 1 : count), sizeof(*values));
+    SolInterpreterValue *values = calloc(4 * (count == 0 ? 1 : count), sizeof(*values));
     Tried *tried = calloc(1, sizeof(*tried));
     if (values == NULL || tried == NULL) {
         free(values);
@@ -1615,6 +2280,8 @@ bool sol_behavior_check(SolBehavior *behavior, const SolSemanticId *old_identity
     SolInterpreterValue *arguments = values;
     SolInterpreterValue *writebacks = values + count;
     SolInterpreterValue *translated = values + 2 * count;
+    /* The input shown, shrunk once all are run. */
+    SolInterpreterValue *example = values + 3 * count;
     TypeScope scope = {
         .offset = callable->generic_parameters.offset,
         .count = function.type_argument_count,
@@ -1630,8 +2297,12 @@ bool sol_behavior_check(SolBehavior *behavior, const SolSemanticId *old_identity
         .factory_count = behavior->factory_counts[1],
         .witnesses = behavior->witnesses[1],
         .local = &local,
-        .random = {function_identity.high
-            ^ (function_identity.low * UINT64_C(0x9E3779B97F4A7C15))},
+        .random = {random_start(behavior, function_identity)},
+    };
+    Failure failure = {
+        .behavior = behavior, .function = &function,
+        .was = check->compared ? &was : NULL,
+        .translated = translated, .writebacks = writebacks,
     };
     size_t from_tests = count == 0 ? 0 : tested->count;
     size_t wanted = count == 0 ? 1 : SOL_BEHAVIOR_INPUTS;
@@ -1650,6 +2321,10 @@ bool sol_behavior_check(SolBehavior *behavior, const SolSemanticId *old_identity
         generator.rejected = false;
         bool generated = true;
         bool tested_call = attempt < from_tests;
+        /* Boundary values first, then random ones. */
+        generator.boundary = !tested_call && attempt - from_tests < SOL_BEHAVIOR_BOUNDARY_INPUTS
+            ? attempt - from_tests : SIZE_MAX;
+        generator.boundary_draws = 0;
         if (tested_call) {
             if (!take_call(&tested->calls[attempt], arguments)) generator.exhausted = true;
             generated = !generator.exhausted;
@@ -1659,7 +2334,6 @@ bool sol_behavior_check(SolBehavior *behavior, const SolSemanticId *old_identity
                 callable->parameters.offset + index]].type, &scope, 0, &arguments[index]);
         }
         Outcome outcome = {0};
-        Outcome old_outcome = {0};
         Text input = {0};
         bool before = false;
         unsigned rank = 0;
@@ -1670,13 +2344,7 @@ bool sol_behavior_check(SolBehavior *behavior, const SolSemanticId *old_identity
                 : "takes a type that cannot be generated";
             goto next;
         }
-        for (size_t index = 0; index < count; ++index) {
-            if (index != 0) text_append_string(&input, ", ");
-            text_append_string(&input, ir->locals[ir->roots[
-                callable->parameters.offset + index]].name);
-            text_append_string(&input, " = ");
-            text_append_value(&input, ir, &arguments[index]);
-        }
+        render_input(&input, ir, callable, arguments, count);
         if (input.failed) {
             complete = false;
             goto next;
@@ -1696,19 +2364,12 @@ bool sol_behavior_check(SolBehavior *behavior, const SolSemanticId *old_identity
         if (tested_call) ++check->from_tests;
         if (!outcome.broke_contract && !outcome.defect) goto next;
         if (check->compared) {
-            Translation translation = {.behavior = behavior, .to_old = true};
-            bool carried = true;
-            for (size_t index = 0; carried && index < count; ++index) {
-                carried = translate(&translation, &arguments[index], &translated[index]);
-            }
-            if (translation.exhausted) {
+            bool exhausted = false;
+            before = stopped_before(behavior, &was, arguments, count, translated, writebacks,
+                &outcome, &exhausted);
+            if (exhausted) {
                 complete = false;
                 goto next;
-            }
-            if (carried) {
-                run(behavior, &was, translated, writebacks, &old_outcome);
-                before = old_outcome.text.bytes != NULL && !old_outcome.text.failed
-                    && strcmp(old_outcome.text.bytes, outcome.text.bytes) == 0;
             }
         }
         if (outcome.broke_contract) {
@@ -1726,18 +2387,38 @@ bool sol_behavior_check(SolBehavior *behavior, const SolSemanticId *old_identity
         if (rank > shown || input.length < shortest) {
             shown = rank;
             shortest = input.length;
-            sol_behavior_check_free(check);
-            check->input = count == 0 ? NULL : text_shown(&input);
-            check->outcome = text_shown(&outcome.text);
-            if ((count != 0 && check->input == NULL) || check->outcome == NULL) complete = false;
+            free_values(example, count);
+            if (!clone_values(example, arguments, count)) complete = false;
+            free(failure.outcome.bytes);
+            failure.outcome = outcome.text;
+            outcome.text = (Text){0};
+            failure.broke_contract = outcome.broke_contract;
+            failure.before = before;
+            failure.code = outcome.code;
+            failure.span = outcome.span;
         }
     next:
         free(input.bytes);
         free(outcome.text.bytes);
-        free(old_outcome.text.bytes);
         free_values(arguments, count);
-        free_values(translated, count);
     }
+    if (complete && stopped == NULL && shown != 0) {
+        /* The example is shown as small as it still fails in the same way. */
+        Shrink shrink = {
+            .generator = &generator, .arguments = example, .count = count,
+            .fails = still_fails, .context = &failure,
+        };
+        shrink_input(&shrink);
+        Text input = {0};
+        render_input(&input, ir, callable, example, count);
+        check->input = count == 0 ? NULL : text_shown(&input);
+        check->outcome = text_shown(&failure.outcome);
+        free(input.bytes);
+        if (shrink.exhausted || input.failed || (count != 0 && check->input == NULL)
+            || check->outcome == NULL) complete = false;
+    }
+    free(failure.outcome.bytes);
+    free_values(example, count);
     free(values);
     free(tried);
     if (!complete) {
@@ -1827,10 +2508,11 @@ static bool collect_factories(const SolIr *ir, Factory **factories, size_t *fact
 }
 
 SolBehavior *sol_behavior_open(const SolValidatedIr *old_program,
-    const SolValidatedIr *new_program) {
+    const SolValidatedIr *new_program, uint64_t seed) {
     if (old_program == NULL || new_program == NULL) return NULL;
     SolBehavior *behavior = calloc(1, sizeof(*behavior));
     if (behavior == NULL) return NULL;
+    behavior->seed = seed;
     behavior->old_program = old_program;
     behavior->new_program = new_program;
     for (size_t side = 0; side < 2; ++side) {
@@ -1866,6 +2548,10 @@ SolBehavior *sol_behavior_open(const SolValidatedIr *old_program,
         .stack_bytes = SOL_BEHAVIOR_STACK_BYTES,
     };
     return behavior;
+}
+
+uint64_t sol_behavior_seed(const SolBehavior *behavior) {
+    return behavior->seed;
 }
 
 void sol_behavior_close(SolBehavior *behavior) {

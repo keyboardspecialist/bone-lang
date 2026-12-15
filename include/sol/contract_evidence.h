@@ -5,6 +5,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
 /*
  * The contract view with the evidence for each function that states a
@@ -32,8 +33,9 @@ typedef struct {
     size_t untested;
 } SolContractEvidence;
 
-/* False when memory runs out or the session holds no compiled program. */
+/* False when memory runs out or the session holds no compiled program. seed
+   chooses the generated inputs, as for sol_behavior_open. */
 bool sol_contract_evidence_render(const SolCompilationSession *session, bool all,
-    bool targets, SolContractView *view, SolContractEvidence *evidence);
+    bool targets, uint64_t seed, SolContractView *view, SolContractEvidence *evidence);
 
 #endif

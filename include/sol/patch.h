@@ -5,6 +5,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 
 /*
@@ -71,7 +72,7 @@ void sol_patch_result_free(SolPatchResult *result);
  * the patch changes, adds or affects, as `sol diff` does: whether each one
  * honors its contract and behaves as before is reported, and the functions
  * that newly break a contract are named in result->broken for the caller to
- * decide on.
+ * decide on. seed chooses the generated inputs, as for sol_behavior_open.
  */
 SolPatchStatus sol_patch_apply(
     const SolPackage *package,
@@ -80,6 +81,7 @@ SolPatchStatus sol_patch_apply(
     const char *patch_name,
     bool dry_run,
     bool check_behavior,
+    uint64_t seed,
     SolPatchResult *result,
     FILE *errors
 );

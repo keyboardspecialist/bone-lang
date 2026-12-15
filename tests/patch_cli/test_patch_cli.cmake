@@ -162,6 +162,13 @@ if(NOT round_trip_behavior_output MATCHES "\n    ensures added:       result == 
     message(FATAL_ERROR "round trip behavior report: ${round_trip_behavior_output}")
 endif()
 expect_fixture_bytes(round_trip_behavior "${package}")
+# --seed draws other generated inputs and names the seed in the summary.
+run_sol(round_trip_seeded patch --dry-run --seed 5 "${package}" "${WORK_DIR}/round_trip.patch")
+expect_success(round_trip_seeded)
+if(NOT round_trip_seeded_output MATCHES "\n  behavior:        0 functions differ, [^\n]*\n  seed:            5\n$"
+    OR round_trip_behavior_output MATCHES "seed")
+    message(FATAL_ERROR "seeded round trip report: ${round_trip_seeded_output}")
+endif()
 # --no-behavior leaves the runs out: the report is the contract delta alone.
 run_sol(round_trip patch --no-behavior "${package}" "${WORK_DIR}/round_trip.patch")
 expect_success(round_trip)

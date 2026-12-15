@@ -6,6 +6,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
 /*
  * Evidence about a change that comes from running it: whether a function of
@@ -28,12 +29,24 @@
  * same program called with generated arguments. An input the function's `requires` refuses is
  * discarded.
  *
+ * Boundary inputs come before random ones: Int64 values 0, 1, -1 and the
+ * least and greatest, empty texts, lists and maps, and for a refined type
+ * the values at and next to each bound its predicate states as a comparison
+ * of `self`, or of `length(self)`, with an integer literal.
+ *
+ * The input shown for a broken contract or a difference is shrunk first:
+ * integers toward 0, texts, lists and maps shorter, enums to variants with
+ * fewer fields, for as long as the same failure (or the same kind of
+ * difference) still occurs, within a bounded number of runs.
+ *
  * What a call does is the value returned and what every `inout` parameter
  * holds at the end, the error the call fails with, or what stops it: a
  * contract that is checked as the program runs, or a defect no contract
  * describes.
  *
- * The same generator state is used on every run, so a result is repeatable.
+ * The inputs of a function are drawn from its identity and the seed, so a
+ * result is repeatable; seed 0 is the default, another seed gives other
+ * inputs.
  * "Honored" and "same" mean that no input tried showed otherwise, not that
  * none can.
  */
@@ -70,7 +83,7 @@ typedef struct {
     char reason[96];
     /* SOL_BEHAVIOR_DIFFERS: an input that told the versions apart and what
        each did with it: the shortest one on which both returned, when there
-       is one. Owned; long texts are cut. input is NULL for a function
+       is one, shrunk. Owned; long texts are cut. input is NULL for a function
        without parameters. */
     char *input;
     char *was;
@@ -79,7 +92,8 @@ typedef struct {
 
 /* NULL when either program is NULL or memory runs out. */
 SolBehavior *sol_behavior_open(const SolValidatedIr *old_program,
-    const SolValidatedIr *new_program);
+    const SolValidatedIr *new_program, uint64_t seed);
+uint64_t sol_behavior_seed(const SolBehavior *behavior);
 void sol_behavior_close(SolBehavior *behavior);
 
 /*
@@ -122,7 +136,7 @@ typedef struct {
     char reason[96];
     /* An input on which it broke a contract, or else one on which it stopped
        on a defect, and what happened; one on which the old version did not do
-       the same, when there is one. Owned; NULL when there is none. input is
+       the same, when there is one; shrunk. Owned; NULL when there is none. input is
        also NULL for a function without parameters. */
     char *input;
     char *outcome;
