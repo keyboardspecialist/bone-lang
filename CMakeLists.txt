@@ -360,6 +360,9 @@ if(BUILD_TESTING)
     # The examples, the prelude and the Bone compiler are in canonical form.
     bone_add_test(formatter_canonical_examples LABELS cli
         COMMAND $<TARGET_FILE:bone> fmt --check ${CMAKE_CURRENT_SOURCE_DIR}/examples)
+    # examples/lexer has its own manifest, so checking examples/ stops at it.
+    bone_add_test(formatter_canonical_lexer_example LABELS cli
+        COMMAND $<TARGET_FILE:bone> fmt --check ${CMAKE_CURRENT_SOURCE_DIR}/examples/lexer)
     bone_add_test(formatter_canonical_compiler LABELS cli
         COMMAND $<TARGET_FILE:bone> fmt --check ${CMAKE_CURRENT_SOURCE_DIR}/compiler)
     bone_add_test(formatter_canonical_prelude LABELS cli
