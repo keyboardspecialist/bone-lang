@@ -39,6 +39,7 @@ static const char *const names[BONE_WASM_RUNTIME_COUNT] = {
     [BONE_WASM_RUNTIME_BYTE_CHECK] = "bone:byte_check",
     [BONE_WASM_RUNTIME_LIST_APPEND] = "bone:list_append",
     [BONE_WASM_RUNTIME_LIST_CONCAT] = "bone:list_concat",
+    [BONE_WASM_RUNTIME_TEXT_HASH] = "bone:text_hash",
 };
 
 const char *bone_wasm_data_runtime_name(BoneWasmRuntime routine) {
@@ -252,6 +253,24 @@ static void define_text_append(E e) {
         local(e, RESULT),
     };
     define(e, BONE_WASM_RUNTIME_TEXT_APPEND, 2, 2, I64, block(e, NULL, body, 5, I64));
+}
+
+/* (text) -> a hash of the text's bytes (FNV-1a), for the index of a map. */
+static void define_text_hash(E e) {
+    enum { TEXT, LENGTH, INDEX, HASH };
+    X step[2] = {
+        set(e, HASH, mul(e, op(e, BinaryenXorInt64(), local(e, HASH),
+            load8(e, add(e, add(e, local(e, TEXT), k(e, 8)), local(e, INDEX)))),
+            k(e, INT64_C(0x100000001B3)))),
+        set(e, INDEX, add(e, local(e, INDEX), k(e, 1))),
+    };
+    X body[4] = {
+        set(e, LENGTH, load(e, local(e, TEXT), 0)),
+        set(e, HASH, k(e, (int64_t)UINT64_C(0xCBF29CE484222325))),
+        repeat_while(e, "bytes", lt_u(e, local(e, INDEX), local(e, LENGTH)), step, 2),
+        local(e, HASH),
+    };
+    define(e, BONE_WASM_RUNTIME_TEXT_HASH, 1, 3, I64, block(e, NULL, body, 4, I64));
 }
 
 /* The byte `index` of the text `text`. */
@@ -570,7 +589,8 @@ static void define_text_to_int(E e) {
  * whose count is one. See "In-place update" in docs/wasm-backend.md.
  */
 
-enum { RESERVED = BONE_WASM_COLLECTION_RESERVED, COUNT = BONE_WASM_COLLECTION_COUNT,
+enum { RESERVED = BONE_WASM_COLLECTION_RESERVED, INDEX_WORD = BONE_WASM_COLLECTION_INDEX,
+    COUNT = BONE_WASM_COLLECTION_COUNT,
     CAPACITY = BONE_WASM_COLLECTION_CAPACITY, HEADER = BONE_WASM_COLLECTION_HEADER };
 
 /* The address of slot `index` (an expression) after a collection's header. */
@@ -741,10 +761,17 @@ static void define_list_concat(E e) {
 /*
  * Maps
  *
- * `[reserved][count][capacity][key, value, ...]`, entries in insertion order.
- * Looking a key up compares it with the keys in that order, so it takes time
- * proportional to the number of entries. A map is written in place as a list
- * is.
+ * `[index][count][capacity][key, value, ...]`, entries in insertion order. A
+ * map is written in place as a list is. The index finds the entry of a key
+ * without looking at the others: `[mask][slot: i32...]`, mask + 1 slots (a
+ * power of two), each 0 or one more than the position of an entry, the
+ * entries placed by the hash of their keys with linear probing. It is built
+ * on the first lookup in a map that has entries (a map someone else built,
+ * a copy, a map `remove` returned) at most a quarter full; an insertion
+ * adds to it, and frees it when it would be more than half full, so that
+ * the next lookup builds it again twice as large. Only the map refers to
+ * its index, which is a leaf object freed with the map (see bone:children);
+ * a copy of the map has none.
  */
 
 /* The address of entry `index` (an expression): its key; its value follows. */
@@ -752,9 +779,31 @@ static X entry_address(E e, X map, X index) {
     return add(e, add(e, map, k(e, 8 * HEADER)), op(e, BinaryenShlInt64(), index, k(e, 4)));
 }
 
+/* The address of slot `position` of the index `index`. */
+static X index_slot(E e, X index, X position) {
+    return add(e, add(e, index, k(e, 8)), op(e, BinaryenShlInt64(), position, k(e, 2)));
+}
+
+static X load32(E e, X pointer) {
+    return BinaryenLoad(e->module, 4, false, 0, 0, I64, address(e, pointer), BONE_WASM_MEMORY);
+}
+
+static X store32(E e, X pointer, X value) {
+    return BinaryenStore(e->module, 4, 0, 0, address(e, pointer), value, I64,
+        BONE_WASM_MEMORY);
+}
+
+/* The first slot to look at for a key whose hash is `hash`: the hash, mixed
+   so that its low bits depend on all of it, under the index's mask. */
+static X first_slot(E e, X hash, X mask) {
+    X mixed = mul(e, hash, k(e, (int64_t)UINT64_C(0x9E3779B97F4A7C15)));
+    return op(e, BinaryenAndInt64(), op(e, BinaryenXorInt64(), mixed,
+        op(e, BinaryenShrUInt64(), BinaryenExpressionCopy(mixed, e->module), k(e, 32))), mask);
+}
+
 static void map_helper_name(BoneWasmTypeId map, BoneWasmMapHelper helper, char *name,
     size_t capacity) {
-    static const char *const helpers[] = {"find", "slot", "insert", "remove"};
+    static const char *const helpers[] = {"find", "slot", "insert", "remove", "index", "probe"};
     (void)snprintf(name, capacity, "bone:map_%s:%zu", helpers[helper], map);
 }
 
@@ -781,22 +830,89 @@ static X map_find(E e, BoneWasmTypeId map, X target, X key) {
     return bone_wasm_map_call(e, map, BONE_WASM_MAP_FIND, operands, 2);
 }
 
-static void define_map_find(E e, BoneWasmTypeId map, BoneWasmTypeId key_type) {
-    enum { MAP, KEY, ENTRIES, INDEX };
+static X map_probe(E e, BoneWasmTypeId map, X target, X key) {
+    X operands[2] = {target, key};
+    return bone_wasm_map_call(e, map, BONE_WASM_MAP_PROBE, operands, 2);
+}
+
+/* (map) -> the map's index, built from its entries and stored in the map. */
+static void define_map_index(E e, BoneWasmTypeId map, BoneWasmTypeId key_type) {
+    enum { MAP, ENTRIES, SIZE, INDEX, AT, ENTRY };
     BoneSpan nowhere = {0, 0};
-    X scan[2] = {
-        when(e, bone_wasm_equal(e, key_type,
-                load(e, entry_address(e, local(e, MAP), local(e, INDEX)), 0),
-                local(e, KEY), nowhere),
-            give(e, local(e, INDEX))),
-        set(e, INDEX, add(e, local(e, INDEX), k(e, 1))),
+    X mask = sub(e, local(e, SIZE), k(e, 1));
+    X widen = set(e, SIZE, op(e, BinaryenShlInt64(), local(e, SIZE), k(e, 1)));
+    X clear[2] = {
+        store(e, add(e, add(e, local(e, INDEX), k(e, 8)), local(e, AT)), 0, k(e, 0)),
+        set(e, AT, add(e, local(e, AT), k(e, 8))),
     };
-    X body[3] = {
+    X next = set(e, AT, op(e, BinaryenAndInt64(), add(e, local(e, AT), k(e, 1)),
+        BinaryenExpressionCopy(mask, e->module)));
+    X place[4] = {
+        set(e, AT, first_slot(e, bone_wasm_hash(e, key_type,
+            load(e, entry_address(e, local(e, MAP), local(e, ENTRY)), 0), nowhere),
+            BinaryenExpressionCopy(mask, e->module))),
+        repeat_while(e, "taken", ne(e, load32(e, index_slot(e, local(e, INDEX),
+            local(e, AT))), k(e, 0)), &next, 1),
+        store32(e, index_slot(e, local(e, INDEX), local(e, AT)),
+            add(e, local(e, ENTRY), k(e, 1))),
+        set(e, ENTRY, add(e, local(e, ENTRY), k(e, 1))),
+    };
+    X body[9] = {
         set(e, ENTRIES, load(e, local(e, MAP), COUNT)),
-        repeat_while(e, "entries", lt_u(e, local(e, INDEX), local(e, ENTRIES)), scan, 2),
-        k(e, -1),
+        set(e, SIZE, k(e, 8)),
+        repeat_while(e, "widen", lt_u(e, op(e, BinaryenShrUInt64(), local(e, SIZE), k(e, 2)),
+            local(e, ENTRIES)), &widen, 1),
+        set(e, INDEX, alloc(e, add(e, k(e, 8), op(e, BinaryenShlInt64(), local(e, SIZE),
+            k(e, 2))))),
+        store(e, local(e, INDEX), 0, mask),
+        repeat_while(e, "clear", lt_u(e, local(e, AT), op(e, BinaryenShlInt64(),
+            local(e, SIZE), k(e, 2))), clear, 2),
+        repeat_while(e, "entries", lt_u(e, local(e, ENTRY), local(e, ENTRIES)), place, 4),
+        store(e, local(e, MAP), INDEX_WORD, local(e, INDEX)),
+        local(e, INDEX),
     };
-    define_map_helper(e, map, BONE_WASM_MAP_FIND, 2, 2, block(e, NULL, body, 3, I64));
+    define_map_helper(e, map, BONE_WASM_MAP_INDEX, 1, 5, block(e, NULL, body, 9, I64));
+}
+
+/* (map, key) -> the address of the slot of the map's index that holds the
+   entry of the key, or that is empty where an entry for it would go. */
+static void define_map_probe(E e, BoneWasmTypeId map, BoneWasmTypeId key_type) {
+    enum { MAP, KEY, INDEX, MASK, AT, ENTRY };
+    BoneSpan nowhere = {0, 0};
+    X found = give(e, index_slot(e, local(e, INDEX), local(e, AT)));
+    X step[4] = {
+        set(e, ENTRY, load32(e, index_slot(e, local(e, INDEX), local(e, AT)))),
+        when(e, eq(e, local(e, ENTRY), k(e, 0)), found),
+        when(e, bone_wasm_equal(e, key_type,
+                load(e, entry_address(e, local(e, MAP), sub(e, local(e, ENTRY), k(e, 1))), 0),
+                local(e, KEY), nowhere),
+            BinaryenExpressionCopy(found, e->module)),
+        set(e, AT, op(e, BinaryenAndInt64(), add(e, local(e, AT), k(e, 1)), local(e, MASK))),
+    };
+    X loop = BinaryenLoop(e->module, "slots", block(e, NULL, (X[]){
+        block(e, NULL, step, 4, NONE), BinaryenBreak(e->module, "slots", NULL, NULL),
+    }, 2, UNREACHABLE));
+    X body[5] = {
+        set(e, INDEX, load(e, local(e, MAP), INDEX_WORD)),
+        when(e, eq(e, local(e, INDEX), k(e, 0)), set(e, INDEX,
+            bone_wasm_map_call(e, map, BONE_WASM_MAP_INDEX, (X[]){local(e, MAP)}, 1))),
+        set(e, MASK, load(e, local(e, INDEX), 0)),
+        set(e, AT, first_slot(e, bone_wasm_hash(e, key_type, local(e, KEY), nowhere),
+            local(e, MASK))),
+        loop,
+    };
+    define_map_helper(e, map, BONE_WASM_MAP_PROBE, 2, 4, block(e, NULL, body, 5, UNREACHABLE));
+}
+
+/* (map, key) -> the position of the key's entry, or -1. A map without
+   entries gets no index. */
+static void define_map_find(E e, BoneWasmTypeId map) {
+    enum { MAP, KEY };
+    X body[2] = {
+        when(e, eq(e, load(e, local(e, MAP), COUNT), k(e, 0)), give(e, k(e, -1))),
+        sub(e, load32(e, map_probe(e, map, local(e, MAP), local(e, KEY))), k(e, 1)),
+    };
+    define_map_helper(e, map, BONE_WASM_MAP_FIND, 2, 0, block(e, NULL, body, 2, I64));
 }
 
 static void define_map_slot(E e, BoneWasmTypeId map) {
@@ -821,7 +937,7 @@ static X retain_if(E e, BoneWasmTypeId type, X value) {
    itself unless it had to grow. The entry's value is 0 until the caller
    stores one; the key is only looked at. */
 static void define_map_insert(E e, BoneWasmTypeId map) {
-    enum { MAP, KEY, ENTRIES, ROOM, COPY };
+    enum { MAP, KEY, ENTRIES, ROOM, COPY, SLOT, INDEX };
     size_t shape = bone_wasm_shape(e, map);
     BoneWasmTypeId key_type = e->types[map].arguments[0];
     X grow[8] = {
@@ -829,20 +945,24 @@ static void define_map_insert(E e, BoneWasmTypeId map) {
             k(e, 4), op(e, BinaryenShlInt64(), local(e, ENTRIES), k(e, 1)))),
         set(e, COPY, bone_wasm_alloc(e, add(e, k(e, 8 * HEADER),
             op(e, BinaryenShlInt64(), local(e, ROOM), k(e, 4))), shape)),
-        store(e, local(e, COPY), RESERVED, k(e, 0)),
+        store(e, local(e, COPY), INDEX_WORD, load(e, local(e, MAP), INDEX_WORD)),
         store(e, local(e, COPY), COUNT, local(e, ENTRIES)),
         store(e, local(e, COPY), CAPACITY, local(e, ROOM)),
         copy_bytes(e, add(e, local(e, COPY), k(e, 8 * HEADER)),
             add(e, local(e, MAP), k(e, 8 * HEADER)),
             op(e, BinaryenShlInt64(), local(e, ENTRIES), k(e, 4))),
-        /* The entries moved: nothing else held the map. */
+        /* The entries and the index moved: nothing else held the map. */
         bone_wasm_free_block(e, local(e, MAP)),
         set(e, MAP, local(e, COPY)),
     };
-    X body[7] = {
-        when(e, op(e, BinaryenGeSInt64(),
-                map_find(e, map, local(e, MAP), local(e, KEY)), k(e, 0)),
-            give(e, local(e, MAP))),
+    /* The index has room for the entry, or is dropped. */
+    X drop[2] = {
+        bone_wasm_free_block(e, local(e, INDEX)),
+        store(e, local(e, MAP), INDEX_WORD, k(e, 0)),
+    };
+    X body[10] = {
+        set(e, SLOT, map_probe(e, map, local(e, MAP), local(e, KEY))),
+        when(e, ne(e, load32(e, local(e, SLOT)), k(e, 0)), give(e, local(e, MAP))),
         set(e, ENTRIES, load(e, local(e, MAP), COUNT)),
         when(e, ge_u(e, local(e, ENTRIES), load(e, local(e, MAP), CAPACITY)),
             block(e, NULL, grow, 8, NONE)),
@@ -850,13 +970,19 @@ static void define_map_insert(E e, BoneWasmTypeId map) {
             retain_if(e, key_type, local(e, KEY))),
         store(e, entry_address(e, local(e, MAP), local(e, ENTRIES)), 1, k(e, 0)),
         store(e, local(e, MAP), COUNT, add(e, local(e, ENTRIES), k(e, 1))),
+        set(e, INDEX, load(e, local(e, MAP), INDEX_WORD)),
+        BinaryenIf(e->module, lt_u(e, op(e, BinaryenShlInt64(), local(e, ENTRIES), k(e, 1)),
+                load(e, local(e, INDEX), 0)),
+            store32(e, local(e, SLOT), add(e, local(e, ENTRIES), k(e, 1))),
+            block(e, NULL, drop, 2, NONE)),
         local(e, MAP),
     };
-    define_map_helper(e, map, BONE_WASM_MAP_INSERT, 2, 3, block(e, NULL, body, 7, I64));
+    define_map_helper(e, map, BONE_WASM_MAP_INSERT, 2, 5, block(e, NULL, body, 10, I64));
 }
 
-/* (map, key) -> the map without the key's entry: a new map, or the map
-   itself, one more reference to it, when it has no such entry. */
+/* (map, key) -> the map without the key's entry: a new map, without an
+   index, or the map itself, one more reference to it, when it has no such
+   entry. */
 static void define_map_remove(E e, BoneWasmTypeId map) {
     enum { MAP, KEY, INDEX, REST, RESULT };
     size_t shape = bone_wasm_shape(e, map);
@@ -868,7 +994,7 @@ static void define_map_remove(E e, BoneWasmTypeId map) {
         set(e, REST, sub(e, load(e, local(e, MAP), COUNT), k(e, 1))),
         set(e, RESULT, bone_wasm_alloc(e, add(e, k(e, 8 * HEADER),
             op(e, BinaryenShlInt64(), local(e, REST), k(e, 4))), shape)),
-        store(e, local(e, RESULT), RESERVED, k(e, 0)),
+        store(e, local(e, RESULT), INDEX_WORD, k(e, 0)),
         store(e, local(e, RESULT), COUNT, local(e, REST)),
         store(e, local(e, RESULT), CAPACITY, local(e, REST)),
         copy_bytes(e, add(e, local(e, RESULT), k(e, 8 * HEADER)),
@@ -889,7 +1015,9 @@ bool bone_wasm_define_map_helpers(BoneWasmEmitter *emitter) {
         if (!emitter->types[id].map_requested || emitter->types[id].map_defined) continue;
         emitter->types[id].map_defined = true;
         BoneWasmTypeId key_type = emitter->types[id].arguments[0];
-        define_map_find(emitter, id, key_type);
+        define_map_index(emitter, id, key_type);
+        define_map_probe(emitter, id, key_type);
+        define_map_find(emitter, id);
         define_map_slot(emitter, id);
         define_map_insert(emitter, id);
         define_map_remove(emitter, id);
@@ -929,6 +1057,7 @@ void bone_wasm_define_data_runtime(BoneWasmEmitter *emitter, BoneWasmRuntime rou
         case BONE_WASM_RUNTIME_SLICE: define_slice(emitter); break;
         case BONE_WASM_RUNTIME_FIND: define_find(emitter); break;
         case BONE_WASM_RUNTIME_UTF8_VALID: define_utf8_valid(emitter); break;
+        case BONE_WASM_RUNTIME_TEXT_HASH: define_text_hash(emitter); break;
         default:
             (void)bone_wasm_internal_error(emitter, "an undefined runtime routine is used");
             break;

@@ -1,0 +1,59 @@
+{
+  "program": "main.bone",
+  "runs": [
+    {
+      "name": "none",
+      "args": [
+        "0"
+      ],
+      "status": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    },
+    {
+      "name": "one",
+      "args": [
+        "1"
+      ],
+      "status": 0,
+      "stdout": "0\n",
+      "stderr": ""
+    },
+    {
+      "name": "two",
+      "args": [
+        "2"
+      ],
+      "status": 0,
+      "stdout": "3\n",
+      "stderr": ""
+    },
+    {
+      "name": "hundred",
+      "args": [
+        "100"
+      ],
+      "status": 0,
+      "stdout": "17100\n",
+      "stderr": ""
+    },
+    {
+      "name": "two_thousand",
+      "args": [
+        "2000"
+      ],
+      "status": 0,
+      "stdout": "944487\n",
+      "stderr": ""
+    },
+    {
+      "name": "two_hundred_thousand",
+      "args": [
+        "200000"
+      ],
+      "status": 0,
+      "stdout": "338403\n",
+      "stderr": ""
+    }
+  ]
+}

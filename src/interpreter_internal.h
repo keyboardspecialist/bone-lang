@@ -130,6 +130,9 @@ bool bone_interpreter_compound_integer(Interpreter *interpreter, BoneTokenKind o
    equal values, in whatever order. */
 bool bone_interpreter_values_equal(const BoneInterpreterValue *left,
     const BoneInterpreterValue *right, bool *supported);
+/* A hash of a value that agrees with structural equality: equal values have
+   equal hashes. False when memory ran out. */
+bool bone_interpreter_value_hash(const BoneInterpreterValue *value, uint64_t *hash);
 /* 1 when the pattern matches, with the values its bindings take appended to
    `leaves` in binding order; 0 when it does not; -1 when the run failed. */
 int bone_interpreter_match(Interpreter *interpreter, BoneIrPatternId pattern,
@@ -153,6 +156,9 @@ void bone_interpreter_text_drop(BoneInterpreterText *text);
 
 /* Lists and maps (interpreter_data.c). */
 
+/* Builds the index of a map that has none (see BoneInterpreterCollection);
+   false when memory ran out. */
+bool bone_interpreter_map_index(BoneInterpreterCollection *map);
 /* Drops one reference to a storage, freeing it with its items at the last. */
 void bone_interpreter_collection_release(BoneInterpreterCollection *collection, bool map);
 bool bone_interpreter_list_concat(Interpreter *interpreter, const BoneInterpreterValue *left,

@@ -306,9 +306,15 @@ static bool bytes_to_text(Interpreter *interpreter, const BoneInterpreterValue *
  * linear in the number of operations, and no holder of the old storage ever
  * sees the change.
  *
+ * A map keeps its entries in insertion order and finds a key through its
+ * index, a hash table of entry positions with linear probing that is built
+ * on the first lookup and kept at most half full: an entry added to a map
+ * goes into the index, or drops it when it would be fuller, to be built
+ * again twice as large. A copy or a map `remove` builds has no index yet.
+ *
  * Budgets: a storage counts one value node, building or copying one counts a
- * node and a step per item, and looking a key up in a map, which compares it
- * with the keys in insertion order, counts a step per key compared.
+ * node and a step per item, and looking a key up in a map counts a step per
+ * key it is compared with.
  */
 
 static size_t collection_items(const BoneInterpreterCollection *collection, bool map) {
@@ -340,6 +346,7 @@ void bone_interpreter_collection_release(BoneInterpreterCollection *collection, 
         bone_interpreter_value_free(&collection->items[index]);
     }
     free(collection->items);
+    free(collection->index);
     free(collection);
 }
 
@@ -411,19 +418,68 @@ static bool collection_own(Interpreter *interpreter, BoneInterpreterValue *value
     return true;
 }
 
-/* Finds the entry of a map with a key equal to `key`. */
-static bool map_find(Interpreter *interpreter, const BoneInterpreterCollection *map,
-    const BoneInterpreterValue *key, BoneSpan span, size_t *entry, bool *found) {
+bool bone_interpreter_map_index(BoneInterpreterCollection *map) {
+    if (map->index != NULL) return true;
+    size_t size = 8;
+    while (size / 4 < map->count) {
+        if (size > SIZE_MAX / 2 / sizeof(*map->index)) return false;
+        size *= 2;
+    }
+    size_t *index = calloc(size, sizeof(*index));
+    if (index == NULL) return false;
+    for (size_t entry = 0; entry < map->count; ++entry) {
+        uint64_t hash = 0;
+        if (!bone_interpreter_value_hash(&map->items[2 * entry], &hash)) {
+            free(index);
+            return false;
+        }
+        size_t slot = (size_t)hash & (size - 1);
+        while (index[slot] != 0) slot = (slot + 1) & (size - 1);
+        index[slot] = entry + 1;
+    }
+    map->index = index;
+    map->index_size = size;
+    return true;
+}
+
+/* Finds the entry of a map with a key equal to `key`. `slot`, when given, is
+   set to the slot of the index that holds the entry, or that an entry for
+   the key would take. */
+static bool map_find(Interpreter *interpreter, BoneInterpreterCollection *map,
+    const BoneInterpreterValue *key, BoneSpan span, size_t *entry, bool *found,
+    size_t **slot) {
+    uint64_t hash = 0;
+    if (!bone_interpreter_map_index(map) || !bone_interpreter_value_hash(key, &hash)) {
+        return allocation_failed(interpreter, span);
+    }
+    size_t mask = map->index_size - 1;
+    size_t at = (size_t)hash & mask;
+    size_t compared = 0;
     *found = false;
-    for (size_t index = 0; index < map->count; ++index) {
+    for (; map->index[at] != 0; at = (at + 1) & mask) {
         bool supported = true;
-        if (bone_interpreter_values_equal(&map->items[2 * index], key, &supported)) {
-            *entry = index;
+        ++compared;
+        if (bone_interpreter_values_equal(&map->items[2 * (map->index[at] - 1)], key,
+                &supported)) {
+            *entry = map->index[at] - 1;
             *found = true;
-            return bone_interpreter_charge_steps(interpreter, span, index + 1);
+            break;
         }
     }
-    return bone_interpreter_charge_steps(interpreter, span, map->count);
+    if (slot != NULL) *slot = &map->index[at];
+    return bone_interpreter_charge_steps(interpreter, span, compared);
+}
+
+/* Records in the index the entry just added at the end of a map, whose key
+   map_find gave `slot` for. */
+static void map_indexed(BoneInterpreterCollection *map, size_t *slot) {
+    if (2 * map->count <= map->index_size) {
+        *slot = map->count;
+        return;
+    }
+    free(map->index);
+    map->index = NULL;
+    map->index_size = 0;
 }
 
 bool bone_interpreter_list_concat(Interpreter *interpreter, const BoneInterpreterValue *left,
@@ -542,7 +598,9 @@ Flow bone_interpreter_collection(Interpreter *interpreter, const BoneIrExpressio
             /* A key written twice keeps its first place and its last value. */
             size_t entry = 0;
             bool found = false;
-            if (!map_find(interpreter, collection, &key, expression->span, &entry, &found)) {
+            size_t *slot = NULL;
+            if (!map_find(interpreter, collection, &key, expression->span, &entry, &found,
+                    &slot)) {
                 bone_interpreter_value_free(&key);
                 bone_interpreter_value_free(&item.value);
                 bone_interpreter_value_free(&output.value);
@@ -556,6 +614,7 @@ Flow bone_interpreter_collection(Interpreter *interpreter, const BoneIrExpressio
                 collection->items[2 * collection->count] = key;
                 collection->items[2 * collection->count + 1] = item.value;
                 ++collection->count;
+                map_indexed(collection, slot);
             }
             bone_interpreter_value_init(&key);
         }
@@ -689,7 +748,9 @@ static BoneInterpreterValue *place_slot(Interpreter *interpreter, BoneInterprete
         }
         size_t entry = 0;
         bool found = false;
-        if (!map_find(interpreter, collection, key, projection->span, &entry, &found)) {
+        size_t *index_slot = NULL;
+        if (!map_find(interpreter, collection, key, projection->span, &entry, &found,
+                use == PLACE_INSERT ? &index_slot : NULL)) {
             return NULL;
         }
         if (found) {
@@ -702,6 +763,7 @@ static BoneInterpreterValue *place_slot(Interpreter *interpreter, BoneInterprete
             slot = &collection->items[2 * collection->count + 1];
             bone_interpreter_value_init(slot);
             ++collection->count;
+            map_indexed(collection, index_slot);
             return slot;
         } else {
             bone_interpreter_fail(interpreter, BONE_INTERPRETER_KEY_NOT_FOUND,
@@ -1016,11 +1078,11 @@ Flow bone_interpreter_iteration(Interpreter *interpreter, const BoneIrExpression
 /* Intrinsics */
 
 /* `get(map, key)`: some(value) when the map has an entry for the key. */
-static bool map_get(Interpreter *interpreter, const BoneInterpreterCollection *map,
+static bool map_get(Interpreter *interpreter, BoneInterpreterCollection *map,
     const BoneInterpreterValue *key, BoneSpan span, BoneInterpreterValue *result) {
     size_t entry = 0;
     bool found = false;
-    if (!map_find(interpreter, map, key, span, &entry, &found)
+    if (!map_find(interpreter, map, key, span, &entry, &found, NULL)
         || !bone_interpreter_charge_values(interpreter, span, 1)) return false;
     if (!bone_interpreter_value_option(result, interpreter->request->ir,
             found ? &map->items[2 * entry + 1] : NULL)) {
@@ -1033,10 +1095,10 @@ static bool map_get(Interpreter *interpreter, const BoneInterpreterCollection *m
    order; the map itself when it has no such entry. */
 static bool map_remove(Interpreter *interpreter, const BoneInterpreterValue *map,
     const BoneInterpreterValue *key, BoneSpan span, BoneInterpreterValue *result) {
-    const BoneInterpreterCollection *source = map->as.collection;
+    BoneInterpreterCollection *source = map->as.collection;
     size_t entry = 0;
     bool found = false;
-    if (!map_find(interpreter, source, key, span, &entry, &found)) return false;
+    if (!map_find(interpreter, source, key, span, &entry, &found, NULL)) return false;
     if (!found) {
         if (!bone_interpreter_value_clone(result, map)) {
             return allocation_failed(interpreter, span);
