@@ -1,0 +1,100 @@
+module dispatch.change_tests
+
+use dispatch.cli.parse_vehicle
+use dispatch.fleet.Kind
+use dispatch.fleet.RawVehicle
+use dispatch.fleet.Vehicle
+use dispatch.fleet.can_carry
+use dispatch.fleet.largest_first
+use dispatch.geo.Speed
+use dispatch.geo.point
+use dispatch.loading.add_parcel
+use dispatch.loading.empty_load
+use dispatch.loading.fill_percent
+use dispatch.loading.first_fit_decreasing
+use dispatch.loading.fits
+use dispatch.loading.remaining_liters
+use dispatch.loading.within_capacity
+use dispatch.parcels.Grams
+use dispatch.parcels.Liters
+use dispatch.parcels.Parcel
+use dispatch.parcels.Priority
+use dispatch.parcels.parcel_ids
+use dispatch.pricing.Quote
+use dispatch.reports.day_summary
+use dispatch.reports.manifest
+use dispatch.schedule.plan_day
+use dispatch.time.window
+use dispatch.tracking.empty_history
+
+function box(id: Text, grams: Int64, liters: Int64) -> Parcel
+effects { pure }
+requires { grams > 0 && grams <= 40000 && liters > 0 && liters <= 300 }
+{
+    return Parcel { id = id, order = "o1", weight = Grams(grams), volume = Liters(liters), priority = Priority.standard, destination = point(130, 100), window = window(480, 900), fragile = false, signature = false }
+}
+
+function rig(id: Text, kind: Kind, kilograms: Int64, liters: Int64) -> Vehicle
+effects { pure }
+requires { kilograms > 0 && kilograms <= 3000 && liters >= 0 && liters <= 20000 }
+{
+    return Vehicle(RawVehicle { id = id, kind = kind, max_grams = kilograms * 1000, max_liters = liters, speed = Speed(30), cents_per_km = 35, cents_per_hour = 1500, shift = window(480, 1020) })
+}
+
+test "a vehicle with a volume limit is checked as before" {
+    let van = rig("v", Kind.van, 100, 50)
+    var load = empty_load(van)
+    try add_parcel(inout load, van, box("a", 1000, 40))
+    !can_carry(van, box("big", 1000, 51)) && remaining_liters(load, van) == 10 && !fits(load, van, box("b", 1000, 11)) && within_capacity(load, van) && fill_percent(load, van) == 80
+}
+
+test "a vehicle loaded by weight alone is never refused for volume" {
+    let flatbed = rig("f", Kind.truck, 20, 0)
+    var load = empty_load(flatbed)
+    try add_parcel(inout load, flatbed, box("a", 1000, 300))
+    try add_parcel(inout load, flatbed, box("b", 1000, 300))
+    can_carry(flatbed, box("c", 1000, 300)) && fits(load, flatbed, box("c", 1000, 300)) && within_capacity(load, flatbed) && !can_carry(flatbed, box("heavy", 21000, 1))
+}
+
+test "a vehicle loaded by weight alone is as full as its weight says" {
+    let flatbed = rig("f", Kind.truck, 20, 0)
+    var load = empty_load(flatbed)
+    try add_parcel(inout load, flatbed, box("a", 5000, 300))
+    fill_percent(load, flatbed) == 25 && fill_percent(empty_load(flatbed), flatbed) == 0
+}
+
+test "the day summary shows how full a vehicle loaded by weight alone is" {
+    let flatbed = rig("f1", Kind.truck, 20, 0)
+    let parcels = [box("a", 5000, 300), box("b", 3000, 10)]
+    let plan = plan_day(point(100, 100), [flatbed], parcels)
+    let none: List<Quote> = []
+    let lines = day_summary(plan, [flatbed], none, empty_history())
+    lines[1] == "f1       stops 2 6.0 km full 40% on time 2/2 cost 6.10"
+}
+
+test "first fit decreasing fills a vehicle loaded by weight alone before an equal one with a limit" {
+    let boxed = rig("a", Kind.van, 100, 500)
+    let open = rig("b", Kind.van, 100, 0)
+    var ids: List<Text> = []
+    for v in largest_first([boxed, open]) {
+        ids += [v.value.id]
+    }
+    let assignment = first_fit_decreasing([box("p", 1000, 300), box("q", 1000, 300)], [boxed, open])
+    ids == ["b", "a"] && parcel_ids(assignment.loads[0].value.parcels) == ["p", "q"] && length(assignment.unassigned) == 0
+}
+
+test "a vehicle is read with 0 or any liters" {
+    let zero = try parse_vehicle(["f1", "truck", "800", "0", "40", "800", "1700", "35", "900"], 0)
+    let any = try parse_vehicle(["f2", "truck", "800", "any", "40", "800", "1700", "35", "900"], 0)
+    let given = try parse_vehicle(["v1", "van", "800", "3000", "40", "800", "1700", "35", "900"], 0)
+    zero.value.max_liters == 0 && any.value.max_liters == 0 && given.value.max_liters == 3000
+}
+
+test "the manifest of a vehicle loaded by weight alone says so" {
+    let flatbed = rig("f1", Kind.truck, 20, 0)
+    let van = rig("v1", Kind.van, 20, 100)
+    let parcels = [box("a", 5000, 30)]
+    let open_plan = plan_day(point(100, 100), [flatbed], parcels)
+    let van_plan = plan_day(point(100, 100), [van], parcels)
+    manifest(flatbed, open_plan.routes[0], parcels)[0] == "manifest f1 (truck, by weight)" && manifest(van, van_plan.routes[0], parcels)[0] == "manifest v1 (van)"
+}

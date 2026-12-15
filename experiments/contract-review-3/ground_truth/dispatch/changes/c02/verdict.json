@@ -1,0 +1,9 @@
+{
+  "kind": "G2",
+  "verdict": "good",
+  "why": "The new failure same_day_out_of_area is raised by check_service's guard only for a same-day parcel whose zone is remote, propagated by fee_lines and quote (whose fails blocks list it after the unchanged empty_order guard) and by the new quote_all, and handled in launch, which prints explain_pricing's message and returns 2. Orders without such a parcel get the same lines, totals and messages as before, and the empty-order message is unchanged.",
+  "at_fault": [],
+  "damage_at": [],
+  "superseded": [],
+  "delta_evidence": []
+}

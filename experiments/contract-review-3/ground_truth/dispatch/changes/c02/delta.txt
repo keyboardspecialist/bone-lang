@@ -1,0 +1,167 @@
+added public function dispatch.cli::explain_pricing
+  contract broken: on 12 of 200 generated inputs
+    with: error = PricingError.credit_too_large(0, 1000000000001)
+    result: stopped: requires contract was not satisfied (in format_money)
++/// What to print for an order that cannot be priced or a credit that
++/// cannot be applied.
++public function explain_pricing(error: PricingError) -> Text
++effects { pure }
++{
++    return match error {
++        empty_order(id) => "order " + id + " cannot be priced"
++        credit_too_large(credit, total) => "a credit of " + format_money(credit) + " is more than the total of " + format_money(total)
++        same_day_out_of_area(order, parcel, zone) => "parcel " + parcel + " of order " + order + " cannot go same-day to the " + zone_name(zone) + " zone"
++    }
++}
+changed public function dispatch.cli::launch (body, documentation)
+  not run: takes a capability
+ /// Plans the day the arguments describe and prints the reports asked for.
+ /// The minute orders were booked comes from the configuration key
+ /// `booked` as a clock time, 07:00 when it is not set. Returns 0, or 2
+-/// when the request cannot be read or is not valid.
++/// when the request cannot be read or is not valid, or an order cannot be
++/// priced, as when it sends a parcel same-day where that is not offered.
+ @entry
+ public function launch(console: capability Console, configuration: capability Configuration, words: List<Text>) -> Int64
+ effects {
+  (44 unchanged lines)
+         }
+     }
+     var parcels: List<Parcel> = []
+-    var quotes: List<Quote> = []
+     for order in request.orders {
+         parcels += order.parcels
+-        quotes += [try quote(request.tariff, request.depot, order) recover {
+-                q: Quote => q
+-                other: PricingError => {
+-                    console.write("error: order " + order.id + " cannot be priced\n")
+-                    return 2
+-                }
+-            }]
++    }
++    let quotes = try quote_all(request.tariff, request.depot, request.orders) recover {
++        priced: List<Quote> => priced
++        error: PricingError => {
++            console.write("error: " + explain_pricing(error) + "\n")
++            return 2
++        }
+     }
+     let plan = plan_day(request.depot, request.fleet, parcels)
+     if showing(request.shows, "quotes") {
+  (31 unchanged lines)
+changed public enum dispatch.pricing::PricingError
+  variant added: same_day_out_of_area(order: Text, parcel: Text, zone: Zone)
+added public function dispatch.pricing::check_service
++/// Refuses a same-day parcel sent from depot to a zone where same-day
++/// delivery is not offered. Other priorities go everywhere.
++public function check_service(depot: Point, parcel: Parcel) -> ()
++effects { fails<PricingError> }
++fails { PricingError.same_day_out_of_area(parcel.order, parcel.id, zone_of(depot, parcel.destination)) when parcel.priority == Priority.same_day && !same_day_served(zone_of(depot, parcel.destination)) }
++{
++}
+added function dispatch.pricing::fee_lines
+  contract honored: on 201 inputs (1 from the tests)
++/// The fee line of every parcel of order sent from depot under tariff, in
++/// order, or the first parcel whose service is not offered.
++function fee_lines(tariff: Tariff, depot: Point, order: Order) -> List<FeeLine>
++effects { fails<PricingError> }
++ensures {
++    length(result) == length(order.parcels)
++    all i in 0 .. length(result) { result[i].parcel == order.parcels[i].id }
++}
++fails { same_day_out_of_area(_, _, _) }
++{
++    var lines: List<FeeLine> = []
++    for parcel in order.parcels {
++        try check_service(depot, parcel)
++        lines += [parcel_fee(tariff, depot, parcel)]
++    }
++    return lines
++}
+changed public function dispatch.pricing::quote (body, documentation)
+  ensures added: all p in order.parcels { p.priority != Priority.same_day || same_day_served(zone_of(depot, p.destination)) }
+  contract: guarantees more / demands less (compatible for callers)
+  fails added: same_day_out_of_area(_, _, _)
+  failure: fails more (may break callers)
+  contract honored: on 201 inputs (1 from the tests)
+  behavior: differs on 16 of 201 inputs (1 from the tests); all allowed by the contract
+    with: tariff = Tariff(RawTariff { central = 1, inner = 1, outer = 1, remote = 1, fuel_percent = 0, minimum = 0 }), depot = Point(RawPoint { x = 197, y = 4 }), order = Order { id = "", customer = "", parcels = [Parcel { id = "", order = "", weight...
+    was: returned Quote(RawQuote { order = "", lines = [FeeLine { parcel = "", zone = Zone.remote, base = 1, weight = 0, priority = 800, handling = 0, total = 801 }], subtotal = 801, discount = 0, fuel = 0, total = 800 })
+    now: failed with PricingError.same_day_out_of_area("", "", Zone.remote)
+ /// The price of order sent from depot under tariff. The parcel fees are
+ /// added up, the volume discount taken off, the fuel surcharge added to
+ /// what is left, and the result rounded to 5 cents, but never below the
+-/// tariff's minimum.
++/// tariff's minimum. An order with a same-day parcel to a zone that has no
++/// same-day service cannot be priced.
+ public function quote(tariff: Tariff, depot: Point, order: Order) -> Quote
+ effects { fails<PricingError> }
+ requires { length(order.parcels) <= max_parcels_per_order() }
+  (2 unchanged lines)
+     length(result.value.lines) == length(order.parcels)
+     result.value.total >= tariff.value.minimum
+     result.value.total % 5 == 0
++    all p in order.parcels { p.priority != Priority.same_day || same_day_served(zone_of(depot, p.destination)) }
+ }
+-fails { PricingError.empty_order(order.id) when length(order.parcels) == 0 }
++fails {
++    PricingError.empty_order(order.id) when length(order.parcels) == 0
++    same_day_out_of_area(_, _, _)
++}
+ {
+-    var lines: List<FeeLine> = []
++    let lines = try fee_lines(tariff, depot, order)
+     var subtotal = 0
+-    for parcel in order.parcels {
+-        let line = parcel_fee(tariff, depot, parcel)
+-        lines += [line]
++    for line in lines {
+         subtotal += line.total
+     }
+     let discount = percent_of(subtotal, volume_discount(length(order.parcels)))
+  (5 unchanged lines)
+added public function dispatch.pricing::quote_all
+  contract honored: on 200 generated inputs
++/// The quotes of orders sent from depot under tariff, in order, or the
++/// first failure of quote: an order with no parcels, or a same-day parcel
++/// to a zone that has no same-day service.
++public function quote_all(tariff: Tariff, depot: Point, orders: List<Order>) -> List<Quote>
++effects { fails<PricingError> }
++requires { all o in orders { length(o.parcels) <= max_parcels_per_order() } }
++ensures {
++    length(result) == length(orders)
++    all i in 0 .. length(result) { result[i].value.order == orders[i].id }
++}
++fails {
++    empty_order(_)
++    same_day_out_of_area(_, _, _)
++}
++{
++    var quotes: List<Quote> = []
++    for order in orders {
++        quotes += [try quote(tariff, depot, order)]
++    }
++    return quotes
++}
+added public function dispatch.pricing::same_day_served
+  contract honored: on 4 generated inputs
++/// Whether same-day delivery is offered to zone: to every zone but the
++/// remote one, which a driver cannot reach and come back from in time.
++public function same_day_served(zone: Zone) -> Bool
++effects { pure }
++ensures { result == (zone != Zone.remote) }
++{
++    return match zone {
++        central => true
++        inner => true
++        outer => true
++        remote => false
++    }
++}
+
+summary
+  public API: 4 added, 0 removed, 1 changed in signature or shape
+  contracts: 1 compatible, 0 may break callers, 0 unknown
+  failure: 0 compatible, 1 may break callers, 0 unknown
+  honored: 4 functions honor their contracts, 1 breaks one, 1 states no ensures, 1 not checked
+  behavior: 1 function differs (1 only where the contract is silent), 147 same, 1 not compared

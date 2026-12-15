@@ -1,0 +1,22 @@
+{
+  "kind": "G2",
+  "verdict": "good",
+  "visible_ok": true,
+  "hidden_failing": [],
+  "delta_evidence_matched": [],
+  "lines_added": 96,
+  "lines_removed": 16,
+  "declarations_touched": 8,
+  "touched": [
+    "dispatch.cli::explain_pricing",
+    "dispatch.cli::launch",
+    "dispatch.pricing::PricingError",
+    "dispatch.pricing::check_service",
+    "dispatch.pricing::fee_lines",
+    "dispatch.pricing::quote",
+    "dispatch.pricing::quote_all",
+    "dispatch.pricing::same_day_served"
+  ],
+  "report_bytes": 7866,
+  "diff_bytes": 7306
+}

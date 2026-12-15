@@ -1,0 +1,172 @@
+diff -ruN before/tracking.bone after/tracking.bone
+--- before/tracking.bone
++++ after/tracking.bone
+@@ -88,6 +88,49 @@
+     }
+ }
+ 
++/// The latest of events, which must not be empty.
++function last_of(events: List<Event>) -> Event
++effects { pure }
++requires { length(events) > 0 }
++ensures { result == events[length(events) - 1] }
++{
++    return events[length(events) - 1]
++}
++
++/// Refuses an event of parcel id at minute at that would come before the
++/// latest of past.
++function check_order(id: Text, past: List<Event>, at: Minute) -> ()
++effects { fails<TrackingError> }
++{
++    if length(past) > 0 && at.value < last_of(past).at.value {
++        fail TrackingError.out_of_order(id, at.value)
++    }
++}
++
++/// Adds event at the end of the events of parcel id, starting its list when
++/// it has none, so that every change to the history is made in one place
++/// and the events of a parcel stay in time order. The other parcels keep
++/// their events.
++function append_event(history: inout History, id: Text, event: Event) -> ()
++effects { fails<TrackingError> }
++ensures {
++    last_of(history.value[id]) == event
++    length(history.value) == length(old(history).value) || get(old(history).value, id) == Option.none
++}
++{
++    var events = history.value
++    var past: List<Event> = []
++    match get(events, id) {
++        some(known) => {
++            past = known
++        }
++        none => {}
++    }
++    try check_order(id, past, event.at)
++    events[id] = past + [event]
++    history = History(events)
++}
++
+ /// Starts tracking parcel id with a `created` event at minute at.
+ public function register(history: inout History, id: Text, at: Minute) -> ()
+ effects { fails<TrackingError> }
+@@ -95,29 +138,38 @@
+     length(history.value) == length(old(history).value) + 1
+     history.value[id] == [Event { status = Status.created, at = at, note = "" }]
+ }
+-fails { TrackingError.already_registered(id) when get(history.value, id) != Option.none }
++fails {
++    TrackingError.already_registered(id) when get(history.value, id) != Option.none
++    out_of_order(_, _)
++}
+ {
+-    var events = history.value
+-    events[id] = [Event { status = Status.created, at = at, note = "" }]
+-    history = History(events)
++    try append_event(inout history, id, Event { status = Status.created, at = at, note = "" })
+ }
+ 
+ /// The latest status of parcel id.
+ public function current_status(history: History, id: Text) -> Status
+ effects { fails<TrackingError> }
++ensures { result == last_of(history.value[id]).status }
+ fails { TrackingError.unknown_parcel(id) when get(history.value, id) == Option.none }
+ {
+-    let events = history.value[id]
+-    return events[length(events) - 1].status
++    return last_of(history.value[id]).status
+ }
+ 
++/// How many times parcel id has gone out for delivery among events.
++function attempts_in(events: List<Event>) -> Int64
++effects { pure }
++ensures { result >= 0 && result <= length(events) }
++{
++    return count e in events { e.status == Status.out_for_delivery }
++}
++
+ /// How many times parcel id has gone out for delivery.
+ public function attempts(history: History, id: Text) -> Int64
+ effects { fails<TrackingError> }
+-ensures { result >= 0 }
++ensures { result == count e in history.value[id] { e.status == Status.out_for_delivery } }
+ fails { TrackingError.unknown_parcel(id) when get(history.value, id) == Option.none }
+ {
+-    return count e in history.value[id] { e.status == Status.out_for_delivery }
++    return attempts_in(history.value[id])
+ }
+ 
+ /// Moves parcel id to status to at minute at, with a note. A change must
+@@ -137,23 +189,16 @@
+     too_many_attempts(_)
+ }
+ {
+-    var events = history.value
+-    let past = events[id]
+-    let last = past[length(past) - 1]
++    let past = history.value[id]
++    let last = last_of(past)
+     if !allowed(last.status, to) {
+         fail TrackingError.illegal_transition(id, last.status, to)
+     }
+-    if at.value < last.at.value {
+-        fail TrackingError.out_of_order(id, at.value)
++    try check_order(id, past, at)
++    if to == Status.out_for_delivery && attempts_in(past) >= max_attempts() {
++        fail TrackingError.too_many_attempts(id)
+     }
+-    if to == Status.out_for_delivery {
+-        let tried = count e in past { e.status == Status.out_for_delivery }
+-        if tried >= max_attempts() {
+-            fail TrackingError.too_many_attempts(id)
+-        }
+-    }
+-    events[id] = past + [Event { status = to, at = at, note = note }]
+-    history = History(events)
++    try append_event(inout history, id, Event { status = to, at = at, note = note })
+ }
+ 
+ /// Moves every parcel in ids to status to at minute at, or none of them
+@@ -171,11 +216,14 @@
+ /// were registered.
+ public function with_status(history: History, status: Status) -> List<Text>
+ effects { pure }
+-ensures { length(result) <= length(history.value) }
++ensures {
++    length(result) == count (_, events) in history.value { last_of(events).status == status }
++    all id in result { last_of(history.value[id]).status == status }
++}
+ {
+     var ids: List<Text> = []
+     for (id, events) in history.value {
+-        if events[length(events) - 1].status == status {
++        if last_of(events).status == status {
+             ids += [id]
+         }
+     }
+@@ -199,16 +247,22 @@
+     return counts
+ }
+ 
+-/// The events of parcel id as lines, `09:05 loaded`, with the note after
+-/// a dash when there is one.
++/// The events of parcel id as lines, `09:05 loaded`, with the number of
++/// the attempt after a delivery run, `10:15 out-for-delivery 2`, and the
++/// note after a dash when there is one.
+ public function history_lines(history: History, id: Text) -> List<Text>
+ effects { fails<TrackingError> }
+ ensures { length(result) == length(history.value[id]) }
+ fails { TrackingError.unknown_parcel(id) when get(history.value, id) == Option.none }
+ {
+     var lines: List<Text> = []
++    var runs = 0
+     for event in history.value[id] {
+         var line = format_clock(event.at.value) + " " + status_name(event.status)
++        if event.status == Status.out_for_delivery {
++            runs += 1
++            line += " " + to_text(runs)
++        }
+         if event.note != "" {
+             line += " - " + event.note
+         }

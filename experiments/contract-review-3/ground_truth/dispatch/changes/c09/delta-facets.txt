@@ -1,0 +1,26 @@
+changed public function dispatch.cli::parse_vehicle (body, documentation)
+changed public record dispatch.fleet::RawVehicle (documentation)
+changed public type dispatch.fleet::Vehicle (documentation)
+  predicate was: self.max_grams > 0 && self.max_grams <= 3000000 && self.max_liters > 0 && self.max_liters <= 20000 && self.cents_per_km >= 0 && self.cents_per_km <= 1000 && self.cents_per_hour >= 0 && self.cents_per_hour <= 10000 fails FleetError.invalid_vehicle(self.id)
+  predicate now: self.max_grams > 0 && self.max_grams <= 3000000 && self.max_liters >= 0 && self.max_liters <= 20000 && self.cents_per_km >= 0 && self.cents_per_km <= 1000 && self.cents_per_hour >= 0 && self.cents_per_hour <= 10000 fails FleetError.invalid_vehicle(self.id)
+changed public function dispatch.fleet::can_carry (body, documentation)
+  ensures added: !result || (parcel.weight.value <= vehicle.value.max_grams && parcel.volume.value <= volume_limit(vehicle))
+  contract: guarantees more / demands less (compatible for callers)
+changed function dispatch.fleet::fill_before (body, documentation)
+added public function dispatch.fleet::has_volume_limit
+added public function dispatch.fleet::volume_limit
+changed public function dispatch.loading::remaining_liters (body, documentation)
+  ensures added: result == volume_limit(vehicle) - load.value.liters
+  ensures removed: result == vehicle.value.max_liters - load.value.liters
+  contract: changed (unknown)
+changed public function dispatch.loading::within_capacity (body, documentation)
+  ensures added: result == (load.value.grams <= vehicle.value.max_grams && load.value.liters <= volume_limit(vehicle))
+  contract: guarantees more / demands less (compatible for callers)
+changed public function dispatch.reports::manifest (body, documentation)
+added test dispatch.tests::"a vehicle given with any liters is read as loaded by weight"
+added test dispatch.tests::"a vehicle loaded by weight alone takes any volume"
+
+summary
+  public API: 2 added, 0 removed, 1 changed in signature or shape
+  contracts: 2 compatible, 0 may break callers, 1 unknown
+  behavior: unknown (not analyzed)

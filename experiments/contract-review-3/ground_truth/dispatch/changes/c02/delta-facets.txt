@@ -1,0 +1,19 @@
+added public function dispatch.cli::explain_pricing
+changed public function dispatch.cli::launch (body, documentation)
+changed public enum dispatch.pricing::PricingError
+  variant added: same_day_out_of_area(order: Text, parcel: Text, zone: Zone)
+added public function dispatch.pricing::check_service
+added function dispatch.pricing::fee_lines
+changed public function dispatch.pricing::quote (body, documentation)
+  ensures added: all p in order.parcels { p.priority != Priority.same_day || same_day_served(zone_of(depot, p.destination)) }
+  contract: guarantees more / demands less (compatible for callers)
+  fails added: same_day_out_of_area(_, _, _)
+  failure: fails more (may break callers)
+added public function dispatch.pricing::quote_all
+added public function dispatch.pricing::same_day_served
+
+summary
+  public API: 4 added, 0 removed, 1 changed in signature or shape
+  contracts: 1 compatible, 0 may break callers, 0 unknown
+  failure: 0 compatible, 1 may break callers, 0 unknown
+  behavior: unknown (not analyzed)

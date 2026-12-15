@@ -1,0 +1,25 @@
+{
+  "kind": "G3",
+  "verdict": "good",
+  "visible_ok": true,
+  "hidden_failing": [],
+  "delta_evidence_matched": [],
+  "lines_added": 85,
+  "lines_removed": 15,
+  "declarations_touched": 10,
+  "touched": [
+    "dispatch.cli::parse_parcel",
+    "dispatch.parcels::Grams",
+    "dispatch.parcels::Liters",
+    "dispatch.parcels::handling_minutes",
+    "dispatch.parcels::heavy_ids",
+    "dispatch.parcels::heavy_limit",
+    "dispatch.parcels::is_heavy",
+    "dispatch.pricing::handling_charge",
+    "dispatch.reports::day_summary",
+    "dispatch.reports::flags",
+    "dispatch.tests::\"a"
+  ],
+  "report_bytes": 6079,
+  "diff_bytes": 8105
+}

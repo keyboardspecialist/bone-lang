@@ -1,0 +1,243 @@
+diff -ruN before/cli.bone after/cli.bone
+--- before/cli.bone
++++ after/cli.bone
+@@ -106,7 +106,8 @@
+ }
+ 
+ /// Reads `vehicle ID KIND KG LITERS SPEED FROM TO CENTS_PER_KM
+-/// CENTS_PER_HOUR` starting at the word after `vehicle`.
++/// CENTS_PER_HOUR` starting at the word after `vehicle`. LITERS may be 0,
++/// or the word `any`, for a vehicle that is loaded by weight alone.
+ public function parse_vehicle(words: List<Text>, index: Int64) -> Vehicle
+ effects { fails<InputError> }
+ requires { index >= 0 && index <= 1000000 }
+@@ -121,7 +122,11 @@
+         }
+     }
+     let kilograms = try number_at(words, index + 2, 1, 3000)
+-    let liters = try number_at(words, index + 3, 1, 20000)
++    var liters = 0
++    let liters_word = try word_at(words, index + 3)
++    if liters_word != "any" {
++        liters = try number_at(words, index + 3, 0, 20000)
++    }
+     let speed = try number_at(words, index + 4, 5, 120)
+     let from = try clock_at(words, index + 5)
+     let to = try clock_at(words, index + 6)
+diff -ruN before/fleet.bone after/fleet.bone
+--- before/fleet.bone
++++ after/fleet.bone
+@@ -15,11 +15,14 @@
+     truck,
+ }
+ 
+-/// A vehicle as it is described, before it is checked.
++/// A vehicle as it is described, before it is checked. A max_liters of 0
++/// describes a vehicle that is loaded by weight alone, such as a flatbed
++/// truck or a cargo bike with a trailer, whose volume nobody measures.
+ public record RawVehicle {
+     id: Text,
+     kind: Kind,
+     max_grams: Int64,
++    // 0 for a vehicle loaded by weight alone
+     max_liters: Int64,
+     speed: Speed,
+     cents_per_km: Int64,
+@@ -27,10 +30,14 @@
+     shift: Window,
+ }
+ 
+-/// A vehicle of the fleet: it carries something, carries no more than a
+-/// truck can, and costs nothing negative to run. Built with `try`, a
+-/// description that is not a vehicle fails with `invalid_vehicle`.
+-public type Vehicle = refined RawVehicle where self.max_grams > 0 && self.max_grams <= 3000000 && self.max_liters > 0 && self.max_liters <= 20000 && self.cents_per_km >= 0 && self.cents_per_km <= 1000 && self.cents_per_hour >= 0 && self.cents_per_hour <= 10000 fails FleetError.invalid_vehicle(self.id)
++/// A vehicle of the fleet: it carries some weight, carries no more than a
++/// truck can, and costs nothing negative to run. Its volume is either
++/// given, or 0 when the vehicle is loaded by weight alone: such a vehicle
++/// is never refused a parcel for its volume, and its loads are checked
++/// against the most any vehicle may hold (see volume_limit). Built with
++/// `try`, a description that is not a vehicle fails with
++/// `invalid_vehicle`.
++public type Vehicle = refined RawVehicle where self.max_grams > 0 && self.max_grams <= 3000000 && self.max_liters >= 0 && self.max_liters <= 20000 && self.cents_per_km >= 0 && self.cents_per_km <= 1000 && self.cents_per_hour >= 0 && self.cents_per_hour <= 10000 fails FleetError.invalid_vehicle(self.id)
+ 
+ /// Why a vehicle cannot be found or a fleet is not acceptable.
+ public enum FleetError {
+@@ -48,16 +55,47 @@
+     return 5000
+ }
+ 
++/// Whether vehicle has a volume limit of its own. A vehicle described with
++/// 0 liters has none and is loaded by weight alone.
++public function has_volume_limit(vehicle: Vehicle) -> Bool
++effects { pure }
++ensures { result == (vehicle.value.max_liters > 0) }
++{
++    return vehicle.value.max_liters > 0
++}
++
++/// The liters vehicle may hold: its own limit, or, for a vehicle loaded by
++/// weight alone, the 20000 liters that are the most any vehicle may hold,
++/// so that volume never stops it before weight does.
++public function volume_limit(vehicle: Vehicle) -> Int64
++effects { pure }
++ensures {
++    result > 0 && result <= 20000
++    !has_volume_limit(vehicle) || result == vehicle.value.max_liters
++    has_volume_limit(vehicle) || result == 20000
++}
++{
++    if has_volume_limit(vehicle) {
++        return vehicle.value.max_liters
++    }
++    return 20000
++}
++
+ /// Whether vehicle may carry parcel at all, ignoring what it already
+-/// carries: the parcel must fit the empty vehicle, and a bike takes no
+-/// fragile parcel and none above its parcel limit.
++/// carries: the parcel must fit the empty vehicle, by weight and, when the
++/// vehicle has a volume limit, by volume, and a bike takes no fragile
++/// parcel and none above its parcel limit.
+ public function can_carry(vehicle: Vehicle, parcel: Parcel) -> Bool
+ effects { pure }
++ensures { !result || (parcel.weight.value <= vehicle.value.max_grams && parcel.volume.value <= volume_limit(vehicle)) }
+ {
+     let spec = vehicle.value
+-    if parcel.weight.value > spec.max_grams || parcel.volume.value > spec.max_liters {
++    if parcel.weight.value > spec.max_grams {
+         return false
+     }
++    if parcel.volume.value > volume_limit(vehicle) {
++        return false
++    }
+     if spec.kind == Kind.bike {
+         return !parcel.fragile && chargeable_grams(parcel) <= bike_parcel_limit()
+     }
+@@ -174,8 +212,9 @@
+ }
+ 
+ /// Whether first should be filled before second: the one that carries
+-/// more weight, then more volume, then the cheaper per kilometer, then the
+-/// smaller id.
++/// more weight, then more volume (a vehicle loaded by weight alone counts
++/// as holding the most), then the cheaper per kilometer, then the smaller
++/// id.
+ function fill_before(first: Vehicle, second: Vehicle) -> Bool
+ effects { pure }
+ {
+@@ -184,8 +223,10 @@
+     if a.max_grams != b.max_grams {
+         return a.max_grams > b.max_grams
+     }
+-    if a.max_liters != b.max_liters {
+-        return a.max_liters > b.max_liters
++    let a_liters = volume_limit(first)
++    let b_liters = volume_limit(second)
++    if a_liters != b_liters {
++        return a_liters > b_liters
+     }
+     if a.cents_per_km != b.cents_per_km {
+         return a.cents_per_km < b.cents_per_km
+diff -ruN before/loading.bone after/loading.bone
+--- before/loading.bone
++++ after/loading.bone
+@@ -2,6 +2,7 @@
+ 
+ use dispatch.fleet.Vehicle
+ use dispatch.fleet.can_carry
++use dispatch.fleet.volume_limit
+ use dispatch.fleet.largest_first
+ use dispatch.parcels.Parcel
+ use dispatch.parcels.chargeable_grams
+@@ -58,13 +59,15 @@
+     return vehicle.value.max_grams - load.value.grams
+ }
+ 
+-/// The liters vehicle can still take on top of load.
++/// The liters vehicle can still take on top of load: what is left of its
++/// volume limit, or of the most any vehicle may hold for a vehicle loaded
++/// by weight alone.
+ public function remaining_liters(load: Load, vehicle: Vehicle) -> Int64
+ effects { pure }
+ requires { load.value.vehicle == vehicle.value.id }
+-ensures { result == vehicle.value.max_liters - load.value.liters }
++ensures { result == volume_limit(vehicle) - load.value.liters }
+ {
+-    return vehicle.value.max_liters - load.value.liters
++    return volume_limit(vehicle) - load.value.liters
+ }
+ 
+ /// Whether parcel can go into load on vehicle: the vehicle may carry it,
+@@ -160,11 +163,13 @@
+     return sorted
+ }
+ 
+-/// Whether load stays within vehicle's capacity.
++/// Whether load stays within vehicle's capacity: its weight, and its
++/// volume limit when it has one.
+ public function within_capacity(load: Load, vehicle: Vehicle) -> Bool
+ effects { pure }
++ensures { result == (load.value.grams <= vehicle.value.max_grams && load.value.liters <= volume_limit(vehicle)) }
+ {
+-    return load.value.grams <= vehicle.value.max_grams && load.value.liters <= vehicle.value.max_liters
++    return load.value.grams <= vehicle.value.max_grams && load.value.liters <= volume_limit(vehicle)
+ }
+ 
+ /// Assigns parcels to the fleet by first-fit decreasing: the parcels,
+diff -ruN before/reports.bone after/reports.bone
+--- before/reports.bone
++++ after/reports.bone
+@@ -1,6 +1,7 @@
+ module dispatch.reports
+ 
+ use dispatch.fleet.Vehicle
++use dispatch.fleet.has_volume_limit
+ use dispatch.fleet.kind_name
+ use dispatch.geo.format_blocks
+ use dispatch.geo.zone_name
+@@ -131,14 +132,20 @@
+ 
+ /// The manifest for the driver of vehicle on route: a heading, the times
+ /// of the day, the order to load the parcels, one line per stop and the
+-/// break. parcels are the parcels the route delivers.
++/// break. The heading says when the vehicle is loaded by weight alone, so
++/// that the driver does not expect the load to be checked for volume.
++/// parcels are the parcels the route delivers.
+ public function manifest(vehicle: Vehicle, route: VehicleRoute, parcels: List<Parcel>) -> List<Text>
+ effects { pure }
+ requires { route.value.vehicle == vehicle.value.id && length(route.value.timeline.value.visits) == length(route.value.stops) }
+ ensures { length(result) == length(route.value.stops) + 4 }
+ {
+     let plan = route.value.timeline
+-    var lines = ["manifest " + vehicle.value.id + " (" + kind_name(vehicle.value.kind) + ")"]
++    var heading = "manifest " + vehicle.value.id + " (" + kind_name(vehicle.value.kind)
++    if !has_volume_limit(vehicle) {
++        heading += ", by weight"
++    }
++    var lines = [heading + ")"]
+     lines += ["depart " + format_clock(plan.value.depart) + " back " + format_clock(plan.value.back) + " distance " + format_blocks(route.value.blocks) + " cost " + format_money(route.value.cost)]
+     var delivery: List<Parcel> = []
+     for stop in route.value.stops {
+diff -ruN before/tests.bone after/tests.bone
+--- before/tests.bone
++++ after/tests.bone
+@@ -386,3 +386,19 @@
+         InputError => false
+     }
+ }
++
++test "a vehicle loaded by weight alone takes any volume" {
++    var bulky = parcel("bulky", 0, 0, 3000, Priority.standard, 480, 600)
++    bulky.volume = Liters(300)
++    let flatbed = vehicle("f1", Kind.truck, 800, 200)
++    let open = Vehicle(RawVehicle { id = "f2", kind = Kind.truck, max_grams = 800000, max_liters = 0, speed = Speed(30), cents_per_km = 35, cents_per_hour = 1500, shift = window(480, 1020) })
++    var load = empty_load(open)
++    try add_parcel(inout load, open, bulky)
++    !can_carry(flatbed, bulky) && can_carry(open, bulky) && load.value.liters == 300
++}
++
++test "a vehicle given with any liters is read as loaded by weight" {
++    let words = ["depot", "100", "100", "vehicle", "f1", "truck", "800", "any", "30", "800", "1700", "35", "1500", "show", "quotes"]
++    let request = try parse_request(words)
++    request.fleet[0].value.max_liters == 0
++}
