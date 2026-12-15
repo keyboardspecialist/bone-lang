@@ -3187,8 +3187,13 @@ static void test_collection_and_iteration_diagnostics(void) {
         "function f() -> () effects { pure } { for x in g { } }");
     DATA_REJECTS("BONE-TYPE-037",
         "function f(m: Map<Text, Int64>) -> () effects { pure } { for x in m { } }");
-    DATA_REJECTS("BONE-TYPE-037",
+    DATA_REJECTS("BONE-MATCH-001",
         "function f(xs: List<Int64>) -> () effects { pure } { for (a, b) in xs { } }");
+    DATA_REJECTS("BONE-MATCH-004",
+        "function f(xs: List<(Int64, Bool)>) -> () effects { pure } { for (n, true) in xs { } }");
+    DATA_REJECTS("BONE-MATCH-004",
+        "function f(xs: List<Option<Int64>>) -> Int64 effects { pure } "
+        "{ return sum some(x) in xs { x } }");
     DATA_REJECTS("BONE-TYPE-037",
         "function f(t: Text) -> () effects { pure } { for i in 0 .. t { } }");
     DATA_REJECTS("BONE-TYPE-037",

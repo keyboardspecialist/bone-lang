@@ -1906,16 +1906,28 @@ static BoneExprId bone_parser_collection_expression(BoneParser *parser) {
 /*
  * The rest of a `for` loop or a quantifier after its first word:
  * `pattern in source { body }` or `pattern in from .. to { body }`. The
- * pattern is a name, `_`, or `(key, value)`. `in` is a word with meaning only
- * here. The body of a quantifier is one pure expression.
+ * pattern is a name, `_`, a tuple of patterns such as `(key, value)`, or a
+ * variant with its payload; the type checker requires it to match every
+ * element. `in` is a word with meaning only here. The body of a quantifier
+ * is one pure expression.
  */
 static BoneExprId bone_parser_iteration(
     BoneParser *parser, BoneIterationKind kind, BoneToken keyword
 ) {
     BonePatternId pattern = BONE_AST_NONE;
+    bool rejected = false;
     BoneToken binding = bone_parser_current(parser);
-    if (binding.kind == BONE_TOKEN_LEFT_PAREN) {
+    if (binding.kind == BONE_TOKEN_LEFT_PAREN
+        || (binding.kind == BONE_TOKEN_IDENTIFIER
+            && bone_parser_peek_kind(parser, 1) == BONE_TOKEN_LEFT_PAREN)) {
         pattern = bone_parser_pattern_depth(parser, 1, true);
+    } else if (binding.kind == BONE_TOKEN_IDENTIFIER
+        && bone_parser_peek_kind(parser, 1) == BONE_TOKEN_LEFT_BRACE) {
+        bone_parser_error(parser, "BONE-PARSE-030", binding,
+            "a record pattern does not name the elements of a loop; write a name "
+            "and destructure it with 'let' in the body");
+        pattern = bone_parser_pattern_depth(parser, 1, true);
+        rejected = true;
     } else if (binding.kind == BONE_TOKEN_IDENTIFIER) {
         bone_parser_advance(parser);
         bool wildcard = bone_token_text_equal(parser->source, binding, "_");
@@ -1927,7 +1939,8 @@ static BoneExprId bone_parser_iteration(
         });
     } else {
         bone_parser_error(parser, "BONE-PARSE-030", binding,
-            "expected a name, '_' or '(key, value)' for what each element is called");
+            "expected a name, '_' or a tuple pattern such as '(key, value)' for "
+            "what each element is called");
     }
     BoneToken in_token = bone_parser_current(parser);
     if (in_token.kind == BONE_TOKEN_IDENTIFIER
@@ -1961,7 +1974,8 @@ static BoneExprId bone_parser_iteration(
     parser->quantifier_body = outer_quantifier;
     size_t end = body == BONE_AST_NONE ? keyword.span.end
         : parser->tree->expressions[body].span.end;
-    if (pattern == BONE_AST_NONE || source == BONE_AST_NONE || body == BONE_AST_NONE
+    if (rejected || pattern == BONE_AST_NONE || source == BONE_AST_NONE
+        || body == BONE_AST_NONE
         || parser->tree->expressions[body].kind != BONE_EXPR_BLOCK) {
         return bone_parser_add_expression(parser, (BoneExpr){
             .kind = BONE_EXPR_ERROR,
@@ -1983,8 +1997,9 @@ static BoneExprId bone_parser_iteration(
 
 /*
  * Whether the current identifier begins a quantifier: `all`, `any`, `count`
- * or `sum`, then a name or `(a, b)`, then `in`. None of the words is
- * reserved; elsewhere each is an ordinary name.
+ * or `sum`, then a name, a tuple pattern such as `(a, b)` or a variant with
+ * its payload, then `in`. None of the words is reserved; elsewhere each is an
+ * ordinary name.
  */
 static bool bone_parser_at_quantifier(BoneParser *parser, BoneIterationKind *kind) {
     BoneToken token = bone_parser_current(parser);
@@ -1993,13 +2008,17 @@ static bool bone_parser_at_quantifier(BoneParser *parser, BoneIterationKind *kin
     else if (bone_token_text_equal(parser->source, token, "count")) *kind = BONE_ITERATION_COUNT;
     else if (bone_token_text_equal(parser->source, token, "sum")) *kind = BONE_ITERATION_SUM;
     else return false;
+    size_t first = 1;
     if (bone_parser_peek_kind(parser, 1) == BONE_TOKEN_IDENTIFIER) {
-        return bone_parser_peek_word(parser, 2, "in");
+        if (bone_parser_peek_kind(parser, 2) != BONE_TOKEN_LEFT_PAREN) {
+            return bone_parser_peek_word(parser, 2, "in");
+        }
+        first = 2;
     }
-    if (bone_parser_peek_kind(parser, 1) != BONE_TOKEN_LEFT_PAREN) return false;
+    if (bone_parser_peek_kind(parser, first) != BONE_TOKEN_LEFT_PAREN) return false;
     /* `(a, b) in`: the word after the closing parenthesis decides. */
     size_t depth = 0;
-    for (size_t distance = 1; distance < 64; ++distance) {
+    for (size_t distance = first; distance < 64; ++distance) {
         BoneTokenKind next = bone_parser_peek_kind(parser, distance);
         if (next == BONE_TOKEN_EOF) return false;
         if (next == BONE_TOKEN_LEFT_PAREN) ++depth;

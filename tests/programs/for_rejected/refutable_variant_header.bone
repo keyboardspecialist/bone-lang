@@ -1,0 +1,7 @@
+module programs.for_rejected.refutable_variant_header
+
+@entry
+public function launch(a: Int64) -> Int64 effects { pure } {
+    let total = sum some(x) in [Option.some(a), Option.none] { x }
+    return total
+}

@@ -7691,9 +7691,9 @@ static BoneType bone_type_index(BoneTypeChecker *checker, const BoneExpr *expres
  * A `for` loop or a quantifier: `pattern in source { body }`. What is gone
  * through is a list, a map or a range between two Int64 values and nothing
  * else, which is what makes the number of iterations finite and known before
- * the first one. The pattern always matches: a name or `_` for an element of
- * a list or range, `(key, value)` for an entry of a map; the names it binds
- * are immutable.
+ * the first one. The pattern matches every element: an element of a list or
+ * range, or for a map the pair `(key, value)`; the names it binds are
+ * immutable.
  */
 static BoneType bone_type_iteration(BoneTypeChecker *checker, const BoneExpr *expression) {
     const BoneSyntaxTree *syntax = checker->syntax;
@@ -7740,34 +7740,24 @@ static BoneType bone_type_iteration(BoneTypeChecker *checker, const BoneExpr *ex
             syntax->expressions[expression->as.iteration.source].span, message, source, "");
     }
 
-    /* The pattern cannot fail to match, so the body runs once per element. */
+    /* The pattern cannot fail to match, so the body runs once per element:
+       an element of a list or range, or the pair `(key, value)` of a map
+       entry, which is named by a tuple pattern of two parts. */
     BonePatternId pattern_id = expression->as.iteration.pattern;
     const BonePattern *pattern = &syntax->patterns[pattern_id];
-    bool simple = pattern->kind == BONE_PATTERN_BINDING
-        || pattern->kind == BONE_PATTERN_WILDCARD;
-    bool pair = pattern->kind == BONE_PATTERN_TUPLE;
-    size_t children = 0;
-    for (BonePatternBindingId child = pattern->first_binding;
-        pair && child != BONE_AST_NONE && child < syntax->pattern_binding_count
-            && children <= syntax->pattern_binding_count;
-        child = syntax->pattern_bindings[child].next, ++children) {
-        BonePatternId part = syntax->pattern_bindings[child].pattern;
-        pair = part < syntax->pattern_count
-            && (syntax->patterns[part].kind == BONE_PATTERN_BINDING
-                || syntax->patterns[part].kind == BONE_PATTERN_WILDCARD);
-    }
-    pair = pair && children == 2;
-    bool pattern_valid = element.kind != BONE_TYPE_ERROR;
-    if (element.kind != BONE_TYPE_ERROR && (map ? !pair : !simple)) {
+    if (map && element.kind != BONE_TYPE_ERROR
+        && (pattern->kind != BONE_PATTERN_TUPLE
+            || bone_type_pattern_child_count(checker, pattern_id) != 2)) {
         bone_type_error(checker, "BONE-TYPE-037", pattern->span,
-            map ? "an entry of a map is named '(key, value)'; either name may be '_'"
-                : "an element of a list or a range is named by one name or '_'");
-        pattern_valid = false;
+            "an entry of a map is named by a pair of patterns, '(key, value)'; "
+            "either may be '_'");
+        element = (BoneType){.kind = BONE_TYPE_ERROR};
     }
-    if (pattern_valid) {
-        pattern_valid = bone_type_pattern(checker, pattern_id, element, 0);
-    } else {
-        bone_type_pattern_poison(checker, pattern_id, 0);
+    if (bone_type_pattern_coverage(checker, pattern_id, element) == BONE_COVERAGE_PART) {
+        (void)snprintf(message, sizeof(message),
+            "%s visits every element, so its pattern must match every one; "
+            "test the element in the body instead", what);
+        bone_type_error(checker, "BONE-MATCH-004", pattern->span, message);
     }
 
     BoneTypeLoopFrame outer_frame = {0};

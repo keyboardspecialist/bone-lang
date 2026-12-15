@@ -95,14 +95,14 @@
       "program": "for_one_name_over_map.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "map_rejected/for_one_name_over_map.bone:6:9: error[BONE-TYPE-037]: an entry of a map is named '(key, value)'; either name may be '_'\n"
+      "stderr": "map_rejected/for_one_name_over_map.bone:6:9: error[BONE-TYPE-037]: an entry of a map is named by a pair of patterns, '(key, value)'; either may be '_'\n"
     },
     {
       "name": "for_pair_over_list",
       "program": "for_pair_over_list.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "map_rejected/for_pair_over_list.bone:6:9: error[BONE-TYPE-037]: an element of a list or a range is named by one name or '_'\n"
+      "stderr": "map_rejected/for_pair_over_list.bone:6:9: error[BONE-MATCH-001]: tuple pattern requires an exact structural tuple value\n"
     },
     {
       "name": "function_key",
@@ -184,7 +184,7 @@
       "program": "quantifier_one_name_over_map.bone",
       "status": 1,
       "stdout": "",
-      "stderr": "map_rejected/quantifier_one_name_over_map.bone:5:12: error[BONE-TYPE-037]: an entry of a map is named '(key, value)'; either name may be '_'\n"
+      "stderr": "map_rejected/quantifier_one_name_over_map.bone:5:12: error[BONE-TYPE-037]: an entry of a map is named by a pair of patterns, '(key, value)'; either may be '_'\n"
     },
     {
       "name": "wrong_key_type",

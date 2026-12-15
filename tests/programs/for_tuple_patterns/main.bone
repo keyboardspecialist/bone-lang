@@ -1,0 +1,45 @@
+module programs.for_tuple_patterns
+
+// The header of a `for` loop or a quantifier is a pattern that matches every
+// element: a list of pairs is destructured by a pattern for one pair, a map
+// entry is always the pair `(key, value)`, and the parts may be patterns.
+
+record Cell {
+    row: Int64,
+    column: Int64,
+}
+
+enum Tagged {
+    tagged(label: Text, weight: Int64),
+}
+
+@entry
+public function launch(console: capability Console) -> ()
+effects { console.write<console> }
+{
+    let pairs = [("pear", 3), ("fig", 0), ("plum", 7)]
+    for (name, count) in pairs { console.write(name + "=" + to_text(count) + " ") }
+    console.write("\n")
+    let nested = [(1, (2, 3)), (4, (5, 6))]
+    for (i, (a, b)) in nested { console.write(to_text(i + a * b) + " ") }
+    console.write("\n")
+    let bounds = ["low": (0, 10), "high": (90, 100)]
+    for (key, (low, high)) in bounds { console.write(key + ":" + to_text(high - low) + " ") }
+    console.write("\n")
+    let cells = [(0, Cell { row = 1, column = 2 }), (1, Cell { row = 3, column = 4 })]
+    for (_, Cell { row, column }) in cells { console.write(to_text(row * column) + " ") }
+    console.write("\n")
+    for tagged(label, weight) in [Tagged.tagged("a", 1), Tagged.tagged("b", 2)] {
+        console.write(label + to_text(weight) + " ")
+    }
+    console.write("\n")
+    let total = sum (_, n) in pairs { n }
+    let ordered = all (a, b) in [(1, 2), (2, 2), (0, 5)] { a <= b }
+    let any_zero = any (_, n) in pairs { n == 0 }
+    let wide = count (_, (low, high)) in bounds { high - low >= 10 }
+    console.write(to_text(total) + " " + (if ordered { "ordered" } else { "unordered" })
+        + " " + (if any_zero { "zero" } else { "none" }) + " " + to_text(wide) + "\n")
+    // A list of pairs with one name keeps each pair whole.
+    for pair in pairs { console.write(pair.0) }
+    console.write("\n")
+}

@@ -3532,6 +3532,15 @@ static void test_destructuring_syntax(void) {
         "BONE-PARSE-032"));
     CHECK(parse_has_code("module bad\nfunction f(q: Point) -> () { var Point { x } = q }\n",
         "BONE-PARSE-032"));
+
+    /* Loop and quantifier headers take tuple and variant patterns. */
+    CHECK(parse_has_code("module loops\nfunction f(m: Map<Text, (Int64, Int64)>) -> Bool {\n"
+        "    for (k, (a, _)) in m { }\n"
+        "    return all some(x) in [Option.some(1)] { x > 0 }\n}\n", NULL));
+    CHECK(parse_has_code("module bad\nfunction f(cells: List<Cell>) -> () {\n"
+        "    for Cell { row } in cells { }\n}\n", "BONE-PARSE-030"));
+    CHECK(parse_diagnostic_count("module bad\nfunction f(cells: List<Cell>) -> () {\n"
+        "    for Cell { row } in cells { }\n}\n", "BONE-PARSE-030") == 1);
 }
 
 int main(void) {

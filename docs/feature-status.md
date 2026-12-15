@@ -17,7 +17,7 @@ order of work.
 | Text operations: `+`, `+=`, ordering by code point, `length`, `to_text`, `to_int` ([data-layer.md](data-layer.md)) | yes | yes |
 | `List<T>`: literals, `+`, `+=`, indexing as a place, `length`, `get`, value equality | yes | yes (in-place update, [wasm-backend.md](wasm-backend.md)) |
 | `Map<K, V>`: literals, insertion order, `m[k]` as a place, `get`, `remove`, `keys`, `length`, order-independent equality; linear lookup | yes | yes |
-| `for` over a list, a map or a range `a .. b`, without `decreases` | yes | yes |
+| `for` over a list, a map or a range `a .. b`, without `decreases`, with a pattern in the header | yes | yes |
 | Quantifiers `all`, `any`, `count`, `sum` in code and contracts | yes | yes |
 | `.value` of distinct and refined values; refined types with `fails E` and `try Type(x)` | yes | yes |
 | Control: `if`, `match` with nested patterns, `Int64` and `Text` literal patterns and guards, variant tests `e is pattern`, destructuring `let`, `while`, `loop`, `panic`, `require … else`, `unreachable` | yes | yes |

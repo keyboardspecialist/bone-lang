@@ -222,12 +222,15 @@ for index in 0 .. length(scores) {
 - `a .. b` is only a part of `for` and of the quantifiers below; it is not a
   value.
 
-*Settled: patterns.* A list or a range is gone through with one name, a map
-with `(key, value)`; anything else is `BONE-TYPE-037`. `_` stands for a name
-that is not needed: `for _ in 0 .. 3`, `for (key, _) in m`. There is no tuple
-destructuring of list elements: for a list of tuples, write
-`for pair in pairs` and `match pair { (a, b) => … }`. Assigning to the loop
-variable is `BONE-TYPE-025`. A malformed header is `BONE-PARSE-030`.
+*Settled: patterns.* The header is a pattern that matches every element
+(`BONE-MATCH-004` otherwise): a name, `_`, a tuple pattern whose parts are
+any patterns, or a variant with its payload. A map entry is the pair
+`(key, value)`, so a map is named by a tuple pattern of two parts
+(`BONE-TYPE-037` otherwise); a list of pairs is destructured by the same
+spelling, `for (name, count) in pairs`. `_` stands for a part that is not
+needed: `for _ in 0 .. 3`, `for (key, _) in m`. Assigning to a name the
+header binds is `BONE-TYPE-025`. A malformed header, or a record pattern at
+its top, is `BONE-PARSE-030`.
 
 *Settled.* What follows `in` must be a list, a map or a range: a `for` loop
 over text, a tuple, an `Option`, a function or a capability is

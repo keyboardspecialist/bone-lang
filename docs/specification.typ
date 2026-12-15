@@ -424,11 +424,11 @@ Operators, from loosest to tightest binding: `..`, which only separates the boun
 
 A `for` loop visits the elements of a finite source, one per iteration:
 
-- `for x in xs { … }` visits the elements of a list in order.
-- `for (k, v) in m { … }` visits the entries of a map in insertion order (@maps).
+- `for pattern in xs { … }` visits the elements of a list in order.
+- `for (key, value) in m { … }` visits the entries of a map in insertion order (@maps).
 - `for i in a .. b { … }` visits the `Int64` values from `a` up to but not including `b`; it visits nothing when `a >= b`.
 
-A list or a range is named by one name and a map entry by `(key, value)` (`BONE-TYPE-037` otherwise); `_` may stand for a name that is not needed, as in `for _ in 0 .. 3` or `for (k, _) in m`. Any other source after `in` --- an integer, a text, a tuple, an `Option`, a function, a capability --- is `BONE-TYPE-037`; a malformed header is `BONE-PARSE-030`. A list of tuples is not destructured in the header: write `for pair in pairs` and `match` on `pair`.
+The header gives a pattern for each element: `_`, a name, a tuple pattern in parentheses whose parts are any patterns (@patterns), or a variant with its payload. The pattern MUST be irrefutable for the element's type (`BONE-MATCH-004`): a `for` loop does not skip elements, so filter with `if` or `match` in the body. The source's type decides what the pattern is matched against, never the shape of the header. For a list it is the element, for a range the `Int64`, and for a map the entry, which is matched as the pair `(key, value)`. A map is therefore named by a tuple pattern of two parts (`BONE-TYPE-037` otherwise), and a list of pairs by a pattern for one pair. `for (k, v) in m` names a map's keys and values. `for (name, count) in pairs` destructures each `(Text, Int64)` of a list. The parts may themselves be patterns: `for (key, (low, high)) in bounds` over a `Map<Text, (Int64, Int64)>`, and `for (index, Cell { row, column }) in cells` over a `List<(Int64, Cell)>`. A record pattern at the top of the header is not accepted (`BONE-PARSE-030`): write a name and destructure it with `let` in the body. Quantifiers (@quantifiers) take the same headers under the same rules. Any other source after `in` --- an integer, a text, a tuple, an `Option`, a function, a capability --- is `BONE-TYPE-037`; a malformed header is `BONE-PARSE-030`. Decided by the owner on 2026-12-14.
 
 - The source, and both bounds of a range, are evaluated exactly once, before the first iteration. Changing the variable the source came from inside the body does not change what the loop visits.
 - The loop variables are fresh immutable bindings in each iteration; assigning to one is `BONE-TYPE-025`. They are not visible after the loop.
@@ -480,7 +480,7 @@ A `for` loop needs no `decreases` clause and does not make its function `diverge
 
 - What is iterated is a finite value: a list, a map, or a range between two `Int64` values. There is no other source; in particular a `for` loop cannot iterate a function, a capability, or anything produced step by step.
 - The source is evaluated exactly once, before the first iteration. Nothing the body does --- assigning to the variable it came from, appending to it, calling a function --- can add to what remains to be visited.
-- The loop variable is an immutable binding. The body cannot assign to it, so it cannot move a range backward or revisit an element.
+- The names the header binds are immutable bindings. The body cannot assign to them, so it cannot move a range backward or revisit an element.
 - The number of iterations is therefore fixed on entry: the length of the list or map, or `b - a` for a range when `a < b`, otherwise zero.
 
 What the body does is tracked as everywhere else: a `while` loop inside a `for` loop still needs `decreases` or `diverge` (`BONE-CONTRACT-006`), and a call to a function that may not terminate still requires `diverge`. So a function whose only loops are `for` loops, and which calls nothing that diverges, terminates, and its effect row may say so. A recursive function needs a measure or `diverge` in the same way (@recursion). A later feature that broke one of the rules above, such as an iterator protocol, would not get the exemption.
@@ -493,6 +493,7 @@ What the body does is tracked as everywhere else: a `while` loop inside a `for` 
   ([Expressions, statements and operators above], [Implemented]),
   ([Contextual `in`, `all`, `any`, `count`, `sum`], [Implemented]),
   ([`for` over lists, maps and ranges; `..`; `break` and `continue` in `for`], [Implemented]),
+  ([Patterns in `for` and quantifier headers], [Implemented]),
   ([Named arguments in declaration order only], [Implemented]),
 ))
 
@@ -1663,7 +1664,7 @@ Quantifiers let a contract, and ordinary code, speak about every element of a li
   ),
 )
 
-- The source `s` is a list, a map (named `(k, v)`, as in `all (k, v) in m { … }`) or a range `a .. b`, with the same naming rules as `for` (@for, `BONE-TYPE-037`). It is evaluated once, and the elements are visited in order. The body of `all`, `any` and `count` has type `Bool`, and that of `sum` type `Int64` (`BONE-TYPE-037`).
+- The source `s` is a list, a map (named `(k, v)`, as in `all (k, v) in m { … }`) or a range `a .. b`, and the header is a pattern under the same rules as in `for` (@for, `BONE-TYPE-037`, `BONE-MATCH-004`). It is evaluated once, and the elements are visited in order. The body of `all`, `any` and `count` has type `Bool`, and that of `sum` type `Int64` (`BONE-TYPE-037`).
 - *Short-circuit.* `all` stops at the first element for which the condition is false and `any` at the first for which it is true; the remaining elements are not visited, which is observable through defects: an element that would divide by zero after the deciding one is never reached. `count` and `sum` visit every element.
 - *Purity.* The body is one pure expression, a predicate (@purity): no effects, no assignment (`BONE-EFFECT-010`), no `var` (`BONE-EFFECT-010`), no `return`, no `fail`, `panic`, loops or `break` (`BONE-PARSE-022`), no call that takes an `inout` argument (`BONE-EFFECT-010`), and no call that can fail (`BONE-FAIL-008`). It may read the enclosing function's variables and parameters.
 - Quantifiers are expressions and may appear anywhere an expression may: in ordinary code, in `requires` and `ensures`, in the guards of a `fails` block, and in refinement predicates. Quantifiers nest.
@@ -2540,7 +2541,8 @@ assign_op       := "=" | "+=" | "-=" | "*=" | "/=" | "%="
 place           := NAME ("." (NAME | INTEGER) | "[" expression "]")*
 loop_spec       := ("invariant" "{" condition* "}")? ("decreases" "{" expression "}")?
 let_pattern     := NAME | pattern                 (a bare NAME is the binding)
-binder          := name_or_ | "(" name_or_ "," name_or_ ")"
+binder          := name_or_ | "(" pattern ("," pattern)+ ","? ")"
+                 | NAME "(" (pattern ("," pattern)* ","?)? ")"
 name_or_        := NAME | "_"
 source          := expression (".." expression)?
 
@@ -2677,7 +2679,7 @@ This document is version 0.1 of the specification of Bone. Earlier documents wer
 - `bone patch` reports the contract check and the behavior comparison, and rejects a patch that newly breaks a contract unless given `--accept-broken` (@bone-patch).
 - The trailing-comma rule of `bone fmt` (@canonical).
 - In-place update of unshared lists, maps and texts, with amortized constant-time append (@runtime-representation).
-- Destructuring `let` (@destructuring).
+- Destructuring `let`, and patterns in `for` and quantifier headers (@destructuring, @for).
 
 == Changed
 
@@ -2783,7 +2785,7 @@ Texts, lists, maps, `for` and quantifiers have these codes:
     ([`BONE-TYPE-034`], [A prelude function that is intrinsic or declared several times used as a value; no declaration of `length` or `get` takes a first argument of the given type.]),
     ([`BONE-TYPE-035`], [The element, key or value type of a literal cannot be told, an element does not have it, or `[]` and `[:]` are confused.]),
     ([`BONE-TYPE-036`], [Indexing something other than a list or map, or with an index of the wrong type.]),
-    ([`BONE-TYPE-037`], [A `for` or quantifier source that is not a list, map or range; the wrong names for its elements; range bounds that are not `Int64`; a quantifier body of the wrong type.]),
+    ([`BONE-TYPE-037`], [A `for` or quantifier source that is not a list, map or range; a map entry not named by a pair of patterns; range bounds that are not `Int64`; a quantifier body of the wrong type.]),
     ([`BONE-TYPE-038`], [A list or map written or matched as a record.]),
     ([`BONE-TYPE-025`], [Also: assigning to a loop variable, through a place not rooted in a `var` or `inout` parameter, or to `.value`.]),
     ([`BONE-OWNERSHIP-004`], [Also: an element of a list or map passed as `inout` or `borrow`, or the `.value` of a distinct or refined value passed as `inout`.]),
@@ -2799,7 +2801,7 @@ Patterns have these codes:
   (1.25fr, 2.6fr),
   ([Code], [Meaning]),
   (
-    ([`BONE-MATCH-004`], [A pattern that can fail to match where only an irrefutable one is allowed: a `let`.]),
+    ([`BONE-MATCH-004`], [A pattern that can fail to match where only an irrefutable one is allowed: a `let`, the header of a `for` loop or a quantifier.]),
     ([`BONE-PARSE-032`], [A pattern after `var`.]),
   ),
 )
