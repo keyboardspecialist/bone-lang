@@ -113,8 +113,8 @@ is larger than the text diff it describes.
    agents work on one Bone package at once without a worktree each.
    Branches are overlays of declarations over a trunk snapshot, a commit is
    a checked `bone patch`, landing is `bone merge` with the behavior check,
-   and files are an export; SQLite, vendored; git keeps the history. Design
-   only, in [docs/declaration-store.md](docs/declaration-store.md).
+   and files are an export; git keeps the history. Storage is open (the
+   note proposes SQLite; not settled). Early proposal, design only, in [docs/declaration-store.md](docs/declaration-store.md).
 6. Tool parity: `bone merge` runs the behavior check; `--evidence` and
    `bone diff` run implementation methods.
 7. On demand: `fails<E>` on host operations, very deep values in Wasm,

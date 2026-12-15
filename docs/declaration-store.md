@@ -1,7 +1,8 @@
 # A declaration store for concurrent agents (proposal)
 
 **Status: proposal. Nothing here is implemented, and nothing should be until the
-owner has decided on it.** It is a short design for the step proposed after C5
+owner has decided on it.** The owner has kept it as an early proposal; the
+storage choice in particular is open (SQLite is not settled). It is a short design for the step proposed after C5
 in [ROADMAP.md](../ROADMAP.md).
 
 ## The problem
@@ -187,7 +188,10 @@ so this stays open. It would replace git as the transport and need a remote
 protocol, a review flow and a story for non-Bone files. It should wait until the
 local store has been shown to help.
 
-## Storage: SQLite
+## Storage: SQLite (open)
+
+The owner is not yet sure SQLite is the right choice; this section is the
+proposal's recommendation, not a decision.
 
 **Recommendation: SQLite, vendored as its public-domain amalgamation**
 (`sqlite3.c`, `sqlite3.h`) in `third_party/sqlite/`, built as a static library
