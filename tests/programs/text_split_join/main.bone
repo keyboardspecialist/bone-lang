@@ -1,0 +1,31 @@
+module programs.text_split_join
+
+function show(pieces: List<Text>) -> Text effects { pure } {
+    var shown = to_text(length(pieces)) + ":"
+    for piece in pieces {
+        shown += "[" + piece + "]"
+    }
+    return shown
+}
+
+@entry
+public function main(console: capability Console, which: Int64) -> ()
+effects { console.write<console> } {
+    if which == 1 {
+        console.write(show(split("abc", "")) + "\n")
+        return ()
+    }
+    console.write(show(split("a,,b", ",")) + "\n")
+    console.write(show(split("", ",")) + "\n")
+    console.write(show(split(",a,", ",")) + "\n")
+    console.write(show(split("x→y→→z", "→")) + "\n")
+    console.write(show(split("aaaa", "aa")) + " " + show(split("aaa", "aa")) + "\n")
+    console.write(show(split("no separator", ";")) + "\n")
+    console.write(join(["a", "b", "c"], ", ") + "|" + join([], ",") + "|" + join(["only"], ",")
+        + "|" + join(["", ""], "-") + "\n")
+    var held = true
+    for text in ["a,b", ",", "", "a,,", "é,è,ê"] {
+        held = held && join(split(text, ","), ",") == text
+    }
+    if held { console.write("join undoes split\n") }
+}

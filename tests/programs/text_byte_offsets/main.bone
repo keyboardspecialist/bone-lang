@@ -22,4 +22,13 @@ effects { console.write<console> } {
     console.write(marks + "\n")
     console.write(show(is_boundary("", 0)) + show(is_boundary("", 1))
         + show(is_boundary("😀", 2)) + show(is_boundary("😀", 4)) + "\n")
+    // Walking a text character by character with next_boundary.
+    var offsets = ""
+    var offset = 0
+    let mixed = "a€😀é"
+    while offset < byte_length(mixed) decreases { byte_length(mixed) - offset } {
+        offsets += to_text(offset) + " "
+        offset = next_boundary(mixed, offset)
+    }
+    console.write(offsets + to_text(offset) + "\n")
 }

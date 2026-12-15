@@ -100,6 +100,107 @@ effects { pure }
     return start >= 0 && matches_at(text, start, other)
 }
 
+/// The pieces of text between the non-overlapping occurrences of separator,
+/// found from left to right: split("a,,b", ",") is ["a", "", "b"].
+public function split(text: Text, separator: Text) -> List<Text>
+effects { pure }
+requires { byte_length(separator) > 0 }
+{
+    var pieces: List<Text> = []
+    var start = 0
+    loop decreases { byte_length(text) - start } {
+        match find_from(text, separator, start) {
+            some(found) => {
+                pieces += [slice(text, start, found)]
+                start = found + byte_length(separator)
+            }
+            none => {
+                pieces += [slice(text, start, byte_length(text))]
+                return pieces
+            }
+        }
+    }
+}
+
+/// The parts with separator between each two.
+public function join(parts: List<Text>, separator: Text) -> Text
+effects { pure }
+{
+    var joined = ""
+    var first = true
+    for part in parts {
+        if !first { joined += separator }
+        joined += part
+        first = false
+    }
+    return joined
+}
+
+/// text without the spaces, tabs, line feeds and carriage returns at either
+/// end.
+public function trim(text: Text) -> Text
+effects { pure }
+{
+    var start = 0
+    var end = byte_length(text)
+    while start < end && is_trimmed(text, start) decreases { end - start } {
+        start += 1
+    }
+    // Only in a text that is not UTF-8 can a continuation byte follow a
+    // space; that space stays, so the result starts on a boundary.
+    while !is_boundary(text, start) decreases { start } {
+        start -= 1
+    }
+    while end > start && is_trimmed(text, end - 1) decreases { end - start } {
+        end -= 1
+    }
+    return slice(text, start, end)
+}
+
+/// Whether the byte at offset is one trim removes.
+function is_trimmed(text: Text, offset: Int64) -> Bool
+effects { pure }
+{
+    return matches_at(text, offset, " ") || matches_at(text, offset, "\t")
+        || matches_at(text, offset, "\n") || matches_at(text, offset, "\r")
+}
+
+/// text with each non-overlapping occurrence of target, found from left to
+/// right, replaced by replacement.
+public function replace(text: Text, target: Text, replacement: Text) -> Text
+effects { pure }
+requires { byte_length(target) > 0 }
+{
+    var replaced = ""
+    var start = 0
+    loop decreases { byte_length(text) - start } {
+        match find_from(text, target, start) {
+            some(found) => {
+                replaced += slice(text, start, found)
+                replaced += replacement
+                start = found + byte_length(target)
+            }
+            none => {
+                replaced += slice(text, start, byte_length(text))
+                return replaced
+            }
+        }
+    }
+}
+
+/// The offset after the character at offset.
+public function next_boundary(text: Text, offset: Int64) -> Int64
+effects { pure }
+requires { offset < byte_length(text) && is_boundary(text, offset) }
+ensures { result > offset && is_boundary(text, result) }
+{
+    var next = offset + 1
+    while !is_boundary(text, next) decreases { byte_length(text) - next } {
+        next += 1
+    }
+    return next
+}
+
 /// value in base 2 to 36, with digits 0-9 and a-z and a leading `-` when it
 /// is negative.
 public function to_text_base(value: Int64, base: Int64) -> Text

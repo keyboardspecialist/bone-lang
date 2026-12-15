@@ -104,13 +104,20 @@ by the owner on 2026-12-14; the specification (Text) states the rules.
 - `slice(text, start, end)` copies the bytes between two boundaries;
   `find`, `find_from`, `matches_at`, `contains`, `starts_with` and `ends_with`
   search by bytes, and a match must start and end on boundaries.
+- `split`, `join`, `trim`, `replace` and `next_boundary` are Bone in the
+  prelude, on top of the search functions.
 - `to_text_base(value, base)` and `to_int_base(text, base)` convert in bases
   2 to 36.
 - A violated `requires` of a prelude function (`slice` outside the text, a
   base of 37) stops the program at the program's call, not at the clause.
 
 *Settled.* `is_boundary` is an intrinsic, not Bone: it needs the byte at an
-offset, and the commit that adds it comes before `Bytes`.
+offset, and the commit that adds it comes before `Bytes`. `code_point_at` and
+`code_points` need the bytes of a character, so they come with `Bytes`.
+
+*Settled.* In a text that is not valid UTF-8, `trim` keeps a space that
+directly precedes a continuation byte, so that what it returns starts on a
+boundary and `slice` is never given an offset inside a character.
 
 ## `List<T>`
 
