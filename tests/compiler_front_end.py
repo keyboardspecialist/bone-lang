@@ -62,7 +62,8 @@ def in_bone(bone, wasm, directory, paths):
     # A run takes at most 256 arguments.
     for first in range(0, len(paths), 250):
         command = [bone, "run"] + (["--wasm"] if wasm else []) + [
-            PACKAGE, "--dir=source=" + directory, "--"] + paths[first:first + 250]
+            PACKAGE, "--dir=source=" + directory, "--dir=prelude=" + os.path.join(ROOT, "src"),
+            "--"] + paths[first:first + 250]
         start = time.monotonic()
         done = subprocess.run(command, capture_output=True)
         elapsed += time.monotonic() - start
