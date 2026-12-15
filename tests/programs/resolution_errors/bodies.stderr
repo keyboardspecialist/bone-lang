@@ -1,0 +1,5 @@
+resolution_errors/bodies/main.bone:10:9: error[BONE-RESOLVE-003]: duplicate name in the same lexical scope
+resolution_errors/bodies/main.bone:12:26: error[BONE-MATCH-003]: every alternative binds the same names, but this one binds 'side' and the first does not
+resolution_errors/bodies/main.bone:18:9: error[BONE-RESOLVE-002]: unresolved name: the error of a fails line is a value, written as after 'fail' (an enum variant as Type.variant)
+resolution_errors/bodies/main.bone:20:12: error[BONE-RESOLVE-002]: unresolved name
+resolution_errors/bodies/main.bone:25:92: error[BONE-RESOLVE-002]: unresolved name

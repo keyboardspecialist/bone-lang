@@ -1,5 +1,6 @@
 module main
 
+use check.check_paths
 use format.format_source
 use lexer.Diagnostic
 
@@ -33,12 +34,22 @@ public function describe(source: Bytes, diagnostic: Diagnostic) -> Text effects 
 /// Formats each file at paths below source as `bone fmt` would. For each
 /// file it prints `@@ path ok N` and the N bytes of the formatted source, or
 /// `@@ path error N` and the N errors in the file, one on each line. Exits
-/// with 3 when a file cannot be read.
+/// with 3 when a file cannot be read. With `--resolve` or `--references`
+/// first, it resolves each package or file instead (see check.bone); prelude
+/// is the directory of the standard prelude, `prelude.bone`.
 @entry
-public function main(source: capability ReadDirectory, console: capability Console,
-    errors: capability ErrorConsole, paths: List<Text>) -> Int64
-effects { filesystem.read<source>, console.write<console>, error_console.write<errors> }
+public function main(source: capability ReadDirectory, prelude: capability ReadDirectory,
+    console: capability Console, errors: capability ErrorConsole, paths: List<Text>) -> Int64
+effects {
+    filesystem.read<source>,
+    filesystem.read<prelude>,
+    console.write<console>,
+    error_console.write<errors>,
+}
 {
+    if length(paths) > 0 && paths[0] is "--resolve" | "--references" {
+        return check_paths(source, prelude, console, errors, paths)
+    }
     for path in paths {
         if !valid_path(path) || path == "" {
             errors.write("compiler: " + path + ": not a path to a file below the directory\n")

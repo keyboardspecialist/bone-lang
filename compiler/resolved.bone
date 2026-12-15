@@ -1,0 +1,109 @@
+module resolved
+
+use load.Located
+use syntax.{Mode, Span}
+
+/// What a declaration declares. A type the compiler provides
+/// (`@intrinsic type List<T>`) is a record, as it is to the C resolver.
+public enum DeclarationKind {
+    record_,
+    enum_,
+    type_,
+    capability_,
+    trait_,
+    implementation_,
+    function_,
+    test_,
+}
+
+/// A declaration of a build, or a lambda, which the C compiler also makes a
+/// declaration of its own.
+public record Declared {
+    /// The source it is written in, an index into Build.sources.
+    source: Int64,
+    /// Its place among the declarations of its source; for a lambda, that of
+    /// the declaration it is written in.
+    index: Int64,
+    kind: DeclarationKind,
+    /// The name as names are compared, without layout and comments: for an
+    /// implementation the words from `implementation` to the end of its
+    /// type, for a test its label as written, for a lambda `function`.
+    name: Text,
+    /// Where the name is written; for a lambda, the whole lambda.
+    span: Span,
+    /// The whole declaration, from its first annotation.
+    whole: Span,
+    exported: Bool,
+    lambda: Bool,
+}
+
+/// What a local is: a parameter, a name a `let` or `var` declares, a name
+/// a pattern binds, or a lambda's copy of a name of a body around it.
+public enum LocalKind { parameter, binding, pattern, capture }
+
+/// A name bound in a body.
+public record Local {
+    kind: LocalKind,
+    name: Text,
+    source: Int64,
+    /// Where it is declared; for a capture, where the lambda first uses it.
+    span: Span,
+    /// The declaration or lambda whose body it belongs to.
+    owner: Int64,
+    mode: Mode,
+    mutable: Bool,
+    /// For a capture, the local of the body around the lambda that it
+    /// copies; else -1.
+    copies: Int64,
+}
+
+/// What a name refers to.
+public enum Target {
+    declaration(id: Int64),
+    local(id: Int64),
+    /// `self` in the predicate of a refined type, or in its error.
+    refinement_self(declaration: Int64),
+    /// `Int64`, `Bool` or `Text`.
+    builtin(name: Text),
+    /// The generic parameter at index among a declaration's generics.
+    type_parameter(declaration: Int64, index: Int64),
+    /// `Self` in a trait or an implementation.
+    self_type(declaration: Int64),
+    /// The effect parameter of a function, in an effect row.
+    effect_parameter(declaration: Int64),
+    /// Nothing: an error was reported, or a later check reports it (a type
+    /// that names no type, a bare variant name at the top of a match arm).
+    unresolved,
+}
+
+/// Where a reference is written.
+public enum Role {
+    /// A name in an expression.
+    name,
+    /// The name of a type.
+    type_name,
+    /// The trait an implementation implements, or the interface a
+    /// capability implements.
+    trait_name,
+    /// The trait bound of a generic parameter.
+    bound,
+    /// The name a `use` line imports.
+    imported,
+    /// An effect of a row, or the tail of a function type's row.
+    effect,
+    /// A name an alternative of a pattern after the first binds: the local
+    /// of the same name the first alternative declares.
+    alternative,
+}
+
+/// A name and what it refers to.
+public record Reference { role: Role, source: Int64, span: Span, target: Target }
+
+/// The result of resolving a build: every declaration and local, every
+/// reference, and the errors, in the order the C compiler reports them.
+public record Resolution {
+    declarations: List<Declared>,
+    locals: List<Local>,
+    references: List<Reference>,
+    diagnostics: List<Located>,
+}

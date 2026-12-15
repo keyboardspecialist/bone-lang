@@ -483,6 +483,11 @@ if(BUILD_TESTING)
     bone_add_test(compiler_front_end LABELS cli slow
         COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/compiler_front_end.py
             --bone $<TARGET_FILE:bone> ${BONE_LEXER_EXAMPLE_WASM})
+    # Its resolver against the C resolver's diagnostics on every corpus file and
+    # package, and against `bone inspect`'s references.
+    bone_add_test(compiler_resolver LABELS cli slow
+        COMMAND "${Python3_EXECUTABLE}" ${BONE_TESTS_DIR}/compiler_resolver.py
+            --bone $<TARGET_FILE:bone> ${BONE_LEXER_EXAMPLE_WASM})
     # examples/json, a JSON formatter in Bone, against Python's json module on
     # a 4 MB generated document.
     bone_add_test(json_example LABELS cli slow

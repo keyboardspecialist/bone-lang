@@ -1,0 +1,2 @@
+resolution_errors/dependency/main.bone:1:8: error[BONE-RESOLVE-015]: module path begins with the name of a dependency of its package
+resolution_errors/dependency/main.bone:3:5: error[BONE-RESOLVE-010]: imported declaration is private

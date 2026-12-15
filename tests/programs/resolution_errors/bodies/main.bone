@@ -1,0 +1,31 @@
+module bodies
+
+enum Shape {
+    circle(radius: Int64),
+    square(side: Int64),
+}
+
+function area(shape: Shape) -> Int64 effects { pure } {
+    let size = 1
+    let size = 2
+    return match shape {
+        circle(radius) | square(side) => size
+    }
+}
+
+function checked(value: Int64) -> Int64
+effects { fails<Int64> }
+fails { Problem.negative when value < 0 }
+{
+    return missing + value
+}
+
+function captured(values: List<Int64>) -> List<Int64> effects { pure } {
+    let offset = 1
+    return map(values, function(value: Int64) -> Int64 effects { pure } { value + offset + unknown })
+}
+
+@entry
+public function main() -> Int64 effects { pure } {
+    return 0
+}
