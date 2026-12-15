@@ -31,15 +31,6 @@ decreases { deepest() - d }
     return Block { span = Span { start = opening.start, end = closing.end }, statements }
 }
 
-/// Reports a record literal whose `{` is on the line after its type name.
-function check_multiline_record(p: inout Parser, value: Expr) -> () effects { pure } {
-    if kind(p) == Kind.left_brace && is_path_like(value)
-        && line_break(p, expr_span(bare(value)).end, current(p).start) {
-            report(inout p, error_at("BONE-PARSE-015", current(p).start,
-                "a record literal's opening brace must be on the same line as its type"))
-        }
-}
-
 /// Whether what follows `let` or `var` is a pattern rather than one name.
 function at_let_pattern(p: Parser) -> Bool effects { pure } {
     let first = kind(p)
@@ -70,14 +61,12 @@ decreases { deepest() - d }
         panic_ => {
             advance(inout p)
             let message = expression(inout p, d + 1, 1)
-            check_multiline_record(inout p, message)
             Statement.panic_statement(Span { start = start.start, end = expr_span(message).end },
                 message)
         }
         fail_ => {
             advance(inout p)
             let error = expression(inout p, d + 1, 1)
-            check_multiline_record(inout p, error)
             Statement.fail_statement(Span { start = start.start, end = expr_span(error).end }, error)
         }
         unreachable_ => {
@@ -102,7 +91,6 @@ decreases { deepest() - d }
             } else {
                 expression(inout p, d + 1, 1)
             }
-            check_multiline_record(inout p, value)
             Statement.return_statement(Span { start = start.start, end = expr_span(value).end }, value)
         }
         for_ => {
@@ -133,11 +121,9 @@ decreases { deepest() - d }
         _ => {
             p.statement_if = if start.kind == Kind.if_ { p.at + 1 } else { 0 }
             let value = expression(inout p, d + 1, 1)
-            check_multiline_record(inout p, value)
             if is_assignment(kind(p)) {
                 let operator = advance(inout p)
                 let assigned = expression(inout p, d + 1, 1)
-                check_multiline_record(inout p, assigned)
                 Statement.assignment(
                     Span { start = expr_span(value).start, end = expr_span(assigned).end },
                     operator.kind, value, assigned)
@@ -190,7 +176,6 @@ decreases { deepest() - d }
             "expected '=' after binding name"
         })
     let value = expression(inout p, d + 1, 1)
-    check_multiline_record(inout p, value)
     var else_block: Option<Block> = Option.none
     var end = expr_span(value).end
     if accept(inout p, Kind.else_) {

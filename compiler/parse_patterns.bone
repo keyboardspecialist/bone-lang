@@ -139,9 +139,8 @@ decreases { 2 * (64 - depth) }
     advance(inout p)
     let name = span_of(token)
     if is_word(p, token, "_") { return Pattern.wildcard(name) }
-    // A bare name ends a `fails` pattern line when the next line is a guard,
-    // although that line begins with a bracket.
-    if depth == 0 && at_next_fails_guard(p, token.end) {
+    // A `(` or `{` that begins a line does not continue the pattern.
+    if line_break(p, token.end, current(p).start) {
         return if bare { Pattern.binding(name) } else { Pattern.variant(name, name, Option.none) }
     }
     if !(depth == 0 && p.suppress_record_pattern) && accept(inout p, Kind.left_brace) {

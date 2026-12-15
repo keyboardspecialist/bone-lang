@@ -100,15 +100,15 @@ function interval(c: Checker, pattern: Pattern) -> Option<(Int64, Int64)> effect
 /// values before it is compared, and alternatives are expanded, so neither
 /// is compared with its own kind.
 function same(c: Checker, actual: Head, wanted: Head) -> Bool effects { pure } {
-    return match actual {
-        integer(pattern) => wanted is value(number) && interval(c, pattern) is some((low, high)) && low <= number
+    return match (actual, wanted) {
+        (integer(pattern), value(number)) => interval(c, pattern) is some((low, high)) && low <= number
             && number <= high
-        boolean(left) => wanted is boolean(right) && left == right
-        variant(left) => wanted is variant(right) && left == right
-        product => wanted is product
-        text(left) => {
+        (boolean(left), boolean(right)) => left == right
+        (variant(left), variant(right)) => left == right
+        (product(), product()) => true
+        (text(left), text(right)) => {
             let source = c.build.sources[c.source]
-            wanted is text(right) && text_value(source, left) == text_value(source, right)
+            text_value(source, left) == text_value(source, right)
         }
         _ => false
     }

@@ -1441,36 +1441,6 @@ static void test_failed_function_parameter_rollback(void) {
     bone_source_free(&source);
 }
 
-static void test_multiline_record_return_rejected(void) {
-    static const char source_text[] =
-        "module multiline_record\n"
-        "record Pair {}\n"
-        "function make() -> Pair {\n"
-        "    return Pair\n"
-        "    {}\n"
-        "}\n";
-    BoneSource source;
-    BoneTokens tokens;
-    BoneDiagnostics diagnostics;
-    BoneSyntaxTree tree;
-    CHECK(bone_source_from_text(&source, "multiline_record.bone", source_text));
-    bone_tokens_init(&tokens);
-    bone_diagnostics_init(&diagnostics);
-    bone_syntax_tree_init(&tree);
-    CHECK(bone_lex(&source, &tokens, &diagnostics));
-    CHECK(bone_parse(&source, &tokens, &tree, &diagnostics));
-    bool found = false;
-    for (size_t index = 0; index < diagnostics.count; ++index) {
-        found = found || strcmp(diagnostics.items[index].code, "BONE-PARSE-015") == 0;
-    }
-    CHECK(found);
-
-    bone_syntax_tree_free(&tree);
-    bone_diagnostics_free(&diagnostics);
-    bone_tokens_free(&tokens);
-    bone_source_free(&source);
-}
-
 static void test_function_types(void) {
     static const char source_text[] =
         "module function_types\n"
@@ -3467,6 +3437,101 @@ static void test_index_syntax(void) {
     data_parse_close(&parse);
 }
 
+/* The diagnostic with a code, or NULL. */
+static const BoneDiagnostic *data_diagnostic(const DataParse *parse, const char *code) {
+    for (size_t index = 0; index < parse->diagnostics.count; ++index) {
+        if (strcmp(parse->diagnostics.items[index].code, code) == 0) {
+            return &parse->diagnostics.items[index];
+        }
+    }
+    return NULL;
+}
+
+/* A `(` or `{` that begins a line never continues the expression before it. */
+static void test_newline_before_paren_and_brace(void) {
+    DataParse parse;
+    data_parse_open(&parse,
+        "module lines\n"
+        "function f(g: Int64) -> (Int64, Int64) {\n"
+        "    g\n"
+        "    (1, 2)\n"
+        "}\n");
+    CHECK(parse.clean);
+    const BoneStatement *first = data_statement(&parse, 0);
+    const BoneStatement *second = data_statement(&parse, 1);
+    CHECK(first != NULL && first->kind == BONE_STATEMENT_EXPRESSION
+        && data_is_path(&parse, first->as.expression, "g"));
+    CHECK(second != NULL && second->kind == BONE_STATEMENT_EXPRESSION
+        && second->as.expression < parse.tree.expression_count
+        && parse.tree.expressions[second->as.expression].kind == BONE_EXPR_TUPLE);
+    data_parse_close(&parse);
+
+    /* Inside brackets too: the `(` does not continue `g` as a call. */
+    static const char inside[] =
+        "module lines\n"
+        "function f(g: Int64) -> Int64 {\n"
+        "    return f(g\n"
+        "    (1))\n"
+        "}\n";
+    data_parse_open(&parse, inside);
+    const BoneDiagnostic *separator = data_diagnostic(&parse, "BONE-PARSE-001");
+    CHECK(separator != NULL && separator->span.start == (size_t)(strstr(inside, "(1)") - inside));
+    data_parse_close(&parse);
+
+    /* A block statement may follow a statement that ends in a name. */
+    data_parse_open(&parse,
+        "module lines\n"
+        "function f(y: Int64) -> () {\n"
+        "    var x = 0\n"
+        "    x = y\n"
+        "    {\n"
+        "        x += 1\n"
+        "    }\n"
+        "}\n");
+    CHECK(parse.clean);
+    const BoneStatement *assignment = data_statement(&parse, 1);
+    const BoneStatement *block = data_statement(&parse, 2);
+    CHECK(assignment != NULL && assignment->kind == BONE_STATEMENT_ASSIGNMENT
+        && data_is_path(&parse, assignment->as.assignment.value, "y"));
+    CHECK(block != NULL && block->kind == BONE_STATEMENT_EXPRESSION
+        && block->as.expression < parse.tree.expression_count
+        && parse.tree.expressions[block->as.expression].kind == BONE_EXPR_BLOCK);
+    data_parse_close(&parse);
+
+    /* A `{` on the line after a type name is a block, not a record literal. */
+    data_parse_open(&parse,
+        "module lines\n"
+        "function make() -> Pair {\n"
+        "    return Pair\n"
+        "    {}\n"
+        "}\n"
+        "record Pair {}\n");
+    CHECK(parse.clean);
+    const BoneStatement *returned = data_statement(&parse, 0);
+    const BoneStatement *after = data_statement(&parse, 1);
+    CHECK(returned != NULL && returned->kind == BONE_STATEMENT_RETURN
+        && data_is_path(&parse, returned->as.expression, "Pair"));
+    CHECK(after != NULL && after->kind == BONE_STATEMENT_EXPRESSION
+        && after->as.expression < parse.tree.expression_count
+        && parse.tree.expressions[after->as.expression].kind == BONE_EXPR_BLOCK);
+    data_parse_close(&parse);
+
+    /* In a pattern, a `(` on the next line does not continue a variant. */
+    static const char arm[] =
+        "module lines\n"
+        "function f(o: Option<Int64>) -> Int64 {\n"
+        "    return match o {\n"
+        "        some\n"
+        "        (x) => x\n"
+        "        _ => 0\n"
+        "    }\n"
+        "}\n";
+    data_parse_open(&parse, arm);
+    const BoneDiagnostic *arrow = data_diagnostic(&parse, "BONE-PARSE-001");
+    CHECK(arrow != NULL && arrow->span.start == (size_t)(strstr(arm, "(x)") - arm));
+    data_parse_close(&parse);
+}
+
 /* The iteration of a `for` statement at a position in the first item's body. */
 static const BoneExpr *data_for_iteration(const DataParse *parse, size_t position) {
     const BoneStatement *statement = data_statement(parse, position);
@@ -3769,7 +3834,6 @@ int main(void) {
     test_derived_capability_syntax();
     test_derived_capability_requires_member_bodies();
     test_failed_function_parameter_rollback();
-    test_multiline_record_return_rejected();
     test_function_types();
     test_function_type_requires_effects();
     test_function_type_recovery_skips_nested_function();
@@ -3792,6 +3856,7 @@ int main(void) {
     test_recursive_pattern_syntax();
     test_collection_literal_syntax();
     test_index_syntax();
+    test_newline_before_paren_and_brace();
     test_for_statement_syntax();
     test_quantifier_syntax();
     test_iteration_words_are_names();

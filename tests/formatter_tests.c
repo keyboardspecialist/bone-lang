@@ -1196,6 +1196,34 @@ static void test_data_layer_formatting(void) {
         "    }\n"
         "    return first + field\n"
         "}\n");
+    /* A `(` or `{` that begins a line begins a new statement, at the
+       statement's indentation; a call and a record literal keep their
+       bracket on the line of what they follow. */
+    check_formats_to(
+        "module places\n"
+        "record Point { x: Int64, y: Int64 }\n"
+        "function f(ys: Int64, y: Int64) -> (Int64, Int64) {\n"
+        "    var x = g(ys)\n"
+        "    let p = Point {  x = 1, y = 2 }\n"
+        "    x = y\n"
+        "        {\n"
+        "    x += 1\n"
+        "        }\n"
+        "    ys\n"
+        "      (1, 2)\n"
+        "}\n",
+        "module places\n"
+        "record Point { x: Int64, y: Int64 }\n"
+        "function f(ys: Int64, y: Int64) -> (Int64, Int64) {\n"
+        "    var x = g(ys)\n"
+        "    let p = Point { x = 1, y = 2 }\n"
+        "    x = y\n"
+        "    {\n"
+        "        x += 1\n"
+        "    }\n"
+        "    ys\n"
+        "    (1, 2)\n"
+        "}\n");
     /* The `inout` marker before an argument and before a method call. */
     check_formats_to(
         "module markers\n"

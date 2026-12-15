@@ -1,0 +1,70 @@
+module programs.newline_before_paren_and_brace
+
+// A `(` or `{` that begins a line never continues the expression before it.
+
+// Every arm begins with a tuple pattern, with no commas between arms.
+function quadrant(x: Int64, y: Int64) -> Int64 effects { pure } {
+    return match (x >= 0, y >= 0) {
+        (true, true) => 1
+        (false, true) => 2
+        (false, false) => 3
+        (true, false) => 4
+    }
+}
+
+// A pattern line `(code, true)` follows a guard line without a comma.
+function check(value: Int64) -> ()
+effects { fails<Text>, fails<(Int64, Bool)> }
+fails {
+    "zero" when value == 0
+    (code, true)
+}
+{
+    if value < 0 { fail (value, true) }
+}
+
+// An error arm, the unit arm `() =>` and a tuple-pattern arm, without commas.
+function classify(value: Int64) -> Int64 effects { pure } {
+    return try check(value) recover {
+        Text => 0
+        () => 1
+        (code, _) => code
+    }
+}
+
+// A block may end with a tuple on the line after a `let` or an `if` statement.
+function bounds(a: Int64, b: Int64) -> (Int64, Int64) effects { pure } {
+    let pair = if a < b {
+        let sum = a + b
+        (a, sum)
+    } else {
+        var y = a
+        if y > 5 { y = 5 }
+        (b, y)
+    }
+    return pair
+}
+
+// A block statement may follow a statement that ends in a name.
+function taxed(subtotal: Int64, rate: Int64) -> Int64 effects { pure } {
+    var total = 0
+    total = subtotal
+    {
+        let tax = rate * total / 100
+        total += tax
+    }
+    return total
+}
+
+@entry
+public function main(console: capability Console) -> Int64
+effects { console.write<console> } {
+    let q = (quadrant(1, 1), quadrant(-1, 1), quadrant(-1, -1), quadrant(1, -1))
+    console.write(to_text(q.0) + " " + to_text(q.1) + " " + to_text(q.2) + " " + to_text(q.3) + "\n")
+    console.write(to_text(classify(0)) + " " + to_text(classify(7)) + " " + to_text(classify(-4)) + "\n")
+    let low = bounds(2, 3)
+    let high = bounds(9, 1)
+    console.write(to_text(low.0) + " " + to_text(low.1) + " " + to_text(high.0) + " " + to_text(high.1) + "\n")
+    console.write(to_text(taxed(200, 10)) + "\n")
+    return 0
+}

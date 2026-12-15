@@ -273,13 +273,8 @@ decreases { deepest() - d }
             }
             value = Expr.type_application(Span { start = span.start, end = p.tokens[closing].end },
                 value, arguments)
-        } else if k == Kind.left_paren {
-            // A line that begins `() =>` is the next arm of a recover block.
-            if peek(p, 1) == Kind.right_paren && peek(p, 2) == Kind.fat_arrow
-                && line_break(p, value_end, current(p).start) {
-                    break
-                }
-            if at_next_fails_guard(p, value_end) { break }
+        } else if k == Kind.left_paren && !line_break(p, value_end, current(p).start) {
+            // On a new line `(` begins a parenthesized expression, not a call.
             advance(inout p)
             let (arguments, closed, end) = argument_list(inout p, d + 1)
             if !closed {
