@@ -5,6 +5,9 @@ before the rules in section 3 are approved. Codes proposed here
 (`BONE-PARSE-034`) were free at commit 1470a6ab; check again when the work
 lands, since other designs are in flight.
 
+
+> **Owner's decisions, 2026-12-15.** All six recommendations in §4 are accepted.
+
 ## 1. Summary
 
 - **Binding `is`.** `e is pattern` may bind names. The names are visible in
